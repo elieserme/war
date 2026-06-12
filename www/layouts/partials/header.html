@@ -1,0 +1,52 @@
+<header id="header" {{ if .Scratch.Get "header_transparent" }}class="transparent-header dark"{{ end }} data-sticky-class="semi-transparent">
+  <div id="header-wrap">
+    <div class="container">
+      <div class="header-row">
+        <div id="logo">
+          {{ if hugo.IsProduction }}
+          <a {{ if not .IsHome }}href='{{ "" | relLangURL }}'{{ end }}>
+            <img class="logo-default" srcset="/static/custom/img/brand/logo.webp, /static/custom/img/brand/logo@2x.webp 2x"
+                 src="/static/custom/img/brand/logo@2x.webp" alt="Logo">
+            <img class="logo-dark" srcset="/static/custom/img/brand/logo-dark.webp, /static/custom/img/brand/logo-dark@2x.webp 2x"
+                 src="/static/custom/img/brand/logo-dark@2x.webp" alt="Canvas Logo">
+          </a>
+          {{ end }}
+        </div>
+        <div class="header-misc">
+          <div id="top-search" class="header-misc-icon">
+            <a href="#" id="top-search-trigger"><i class="uil uil-search"></i><i class="bi-x-lg"></i></a>
+          </div>
+          <!-----
+          <button type="button" class="btn btn-dark body-scheme-toggle ms-3 d-none d-md-block" data-bodyclass-toggle="dark" data-add-class="btn-warning"
+                  data-remove-class="btn-dark"
+                  data-add-html="<i class='bi-brightness-high'></i><span class='visually-hidden'>Light Mode</span>"
+                  data-remove-html="<i class='bi-moon-stars'></i><span class='visually-hidden'>Dark Mode</span>"><span
+            class="visually-hidden">Dark Toggle</span></button>
+          ------>
+        </div>
+        <div class="primary-menu-trigger">
+          <button class="cnvs-hamburger" type="button" title="Open Mobile Menu">
+            <span class="cnvs-hamburger-box"><span class="cnvs-hamburger-inner"></span></span>
+          </button>
+        </div>
+        <nav class="primary-menu">
+          <ul class="menu-container">
+            {{ if ne .Kind "home" }}
+            <li class='menu-item {{ if eq .Kind "home" }}current{{ end }}'><a class="menu-link" {{ if not .IsHome }}href='{{ "" | relLangURL }}'{{ end }}>
+              <div>{{ T "home"}}</div>
+            </a></li>
+            {{ end }}
+            <li class='menu-item {{ if eq .Params.menu "contact" }}current{{ end }}'><a class="menu-link" {{ if ne .Params.menu "contact" }}href='{{ "" | relLangURL }}contact'{{ end }}>
+              <div>{{ T "contact"}}</div><span>Get In Touch</span>
+            </a></li>
+          </ul>
+        </nav>
+        <form class="top-search-form" action="#" method="get">
+          <input type="text" name="q" class="form-control" value placeholder='{{ T "search_txt" }}'
+                 autocomplete="off">
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="header-wrap-clone"></div>
+</header>

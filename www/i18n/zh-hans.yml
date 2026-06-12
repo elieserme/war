@@ -1,0 +1,248 @@
+slogan:
+  other: 盈余管理
+slogan_sub:
+  other: 管理公司的最佳工具
+language:
+  other: 语言
+account:
+  other: 帐户
+login:
+  other: 登录
+signup:
+  other: 报名
+recover:
+  other: 忘记密码？
+en:
+  other: 英语
+pt-br:
+  other: 巴西葡萄牙语
+home:
+  other: 家
+es:
+  other: 西班牙语
+zh-hans:
+  other: Simplified Chinese
+home1a:
+  other: 更好的决定
+home2a:
+  other: 结果管理
+home3a:
+  other: 支持管理您的业务以取得成果和盈利
+home1b:
+  other: 更多时间
+home2b:
+  other: 做得更多更好
+home3b:
+  other: 投资工具以节省时间并更好地管理
+home1c:
+  other: 全球办事处
+home2c:
+  other: 随时随地工作
+home3c:
+  other: 管理您的公司和销售点，无论您身在何处开展业务
+social:
+  other: 社会的
+company:
+  other: 公司
+pricing:
+  other: 价钱
+privacy:
+  other: 隐私
+help:
+  other: 帮助支持
+contact:
+  other: 接触
+backend:
+  other: 后端
+warning:
+  other: 警告
+cookies:
+  other: 我们使用第三方服务的 cookie 来监控流量并为您提供更好的体验。 单击“隐私政策”了解我们如何使用 cookie 以及您如何控制它们。
+policy:
+  other: 隐私政策
+agree:
+  other: 我同意
+noscript:
+  other: 没有 JavaScript，请检查您的浏览器
+modules:
+  other: 模块
+inventory:
+  other: 存货
+home_tools1:
+  other: 工具
+home_tools2:
+  other: 有决策权
+home_tools3:
+  other: 专注于您的业务，将技术交给我们
+box1:
+  other: 专为企业家打造
+box2:
+  other: 管理
+box3:
+  other: 更少的复杂性和更多的态度来完成交易
+box1header:
+  other: 销售点
+box1text:
+  other: 通过签发必要的税务文件来控制库存和销售
+box2header:
+  other: 提供服务
+box2text:
+  other: 在您所在的城市使用 NFS-e 控制技术人员和服务订单
+box3header:
+  other: 运营商
+box3text:
+  other: 根据巴西市场要求发行CT-e
+pricing_sub:
+  other: 查看我们的定价
+pricing_sub2:
+  other: 每个计划都有许多资源和高级支持
+pricing1_title:
+  other: 微
+pricing1a:
+  other: 包括 3 个用户
+pricing1b:
+  other: 对于一个公司
+pricing1c:
+  other: 包括 100 个税务问题
+pricing1d:
+  other: 电子邮件支持
+pricing2_title:
+  other: 专业的
+pricing2a:
+  other: 最超值
+pricing2b:
+  other: 包括 20 个用户
+pricing2c:
+  other: 包括3家公司
+pricing2d:
+  other: 每个税务问题 0.10
+pricing2e:
+  other: 电子邮件和电话支持
+pricing3_title:
+  other: 公司的
+pricing3a:
+  other: 完整的系统
+pricing3b:
+  other: 无限用户
+pricing3c:
+  other: 无限公司
+pricing3d:
+  other: 个人出席
+bestpricing_header:
+  other: 最有价值的开始
+bestpricing_header2:
+  other: 您可以创建一个帐户并开始免费使用它，然后再决定是否需要更完整的计划
+bestpricing_title:
+  other: 免费开始
+bestpricing_text:
+  other: 准备好开始管理您的业务和了解我们的工具的关键资源
+bestpricing_include:
+  other: 包括什么
+bestpricing1:
+  other: 库存和销售控制
+bestpricing2:
+  other: 应付账款和应收账款
+bestpricing3:
+  other: 教程和培训
+bestpricing4:
+  other: 单用户和公司
+bestpricing_above:
+  other: 每个月使用
+bestpricing_botton:
+  other: 或随时取消
+bestpricing_free:
+  other: 自由的
+QA_title:
+  other: 经常问的问题
+real:
+  other: BRL
+consulte:
+  other: 问
+accept_close:
+  other: 接受并关闭
+close:
+  other: 关闭
+welcome:
+  other: 欢迎
+welcome_sub:
+  other: 探索我们的解决方案以开展更多业务并赚取更多利润
+terms:
+  other: 使用条款
+try:
+  other: 免费试用 <span>30 天</span>，包括所有功能
+try_sub:
+  other: 透明的计划，<em>无隐藏费用</em>。 随时取消。
+try_button:
+  other: 开始试用
+video_title:
+  other: 小型企业的首选平台
+video_sub:
+  other: 随时随地掌控您的公司，并拥有开展更多业务所需的所有信息
+links:
+  other: 快速链接
+page_not_found:
+  other: 找不到网页
+contact_header:
+  other: 给我们发电子邮件
+contact_name:
+  other: 姓名
+contact_email:
+  other: 电子邮件
+contact_subject:
+  other: 主题
+contact_message:
+  other: 信息
+contact_send:
+  other: 发送
+headquarters:
+  other: 我们的总部
+speak:
+  other: 与我们联系
+chat:
+  other: 与我们聊天
+youtube:
+  other: 在 YouTube 上关注
+watch:
+  other: 看视频
+commerce:
+  other: 商业
+commerce_slogan:
+  other: 电子或实体商店
+services:
+  other: 服务
+services_slogan:
+  other: 技术援助或维护
+logistics:
+  other: 后勤
+logistics_slogan:
+  other: 运输公司和送货
+financial:
+  other: 金融的
+financial_slogan:
+  other: 应付账款、应收账款和现金流量
+contact_title:
+  other: 发送电子邮件  
+contact_txt:
+  other: 我们可以回复您的消息
+whatsapp_txt:
+  other: 我们可以随时通过 WhatsApp 聊天
+youtube_txt:
+  other: 我们有提示和完整的视频教程来帮助您
+search_txt:
+  other: 输入并按 Enter 键...    
+features:
+  other: 您会喜欢的功能
+features_txt:
+  other: 快捷方式既节省时间又易于使用
+mobile:
+  other: 移动应用
+mobile_txt:
+  other: 使用手机或平板电脑即可掌握所有功能
+tips:
+  other: 尖端
+tips_txt:
+  other: 一切都进行了解释，以便您更快地理解
+training:
+  other: 训练
+training_txt:
+  other: 供您学习和培训他人的视频教程

@@ -1,0 +1,110 @@
+package net.decisao.resource;
+
+import io.smallrye.common.annotation.RunOnVirtualThread;
+import io.smallrye.jwt.build.Jwt;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
+import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.tags.Tag;
+
+import io.quarkus.elytron.security.common.BcryptUtil;
+import jakarta.annotation.security.PermitAll;
+import jakarta.transaction.Transactional;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotNull;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+import net.decisao.model.User;
+
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Optional;
+
+import io.quarkus.logging.Log;
+
+@Path("/v1/auth")
+@Tag(name = "Auth (v1)", description = "Authentication endpoints")
+@Consumes(MediaType.APPLICATION_JSON)
+@Produces(MediaType.APPLICATION_JSON)  
+public class AuthResourceV1 {
+
+    @ConfigProperty(name = "mp.jwt.verify.issuer")
+    String issuer;
+
+    record SignInRequest(@NotNull String email, @NotNull String password) {
+
+        @Override
+        public String toString() {
+            return "SignInRequest{" +
+                    "email='" + email + '\'' +
+                    ", password='*********'" +
+                    '}';
+        }
+    }
+
+    record SignUpRequest(@NotNull @Email String email, @NotNull String password, @NotNull String roles,
+            @NotNull String name, @NotNull String cpfCnpj) {
+    }
+
+    record MessageResponse(String message) {
+    }
+
+    record SignUpResponse(String email, String roles) {
+    }
+
+    record TokenResponse(String token, String expiresIn) {
+    }
+
+    private String generateJwtToken(final User user) {
+
+        Log.info("Generating JWT token for user: " + user.id + ", issuer: " + issuer + ", tenant: "
+                + user.company.id.toString() + ", roles: "
+                + String.join(", ", Arrays.asList(user.roles.toUpperCase().split(",", -1))));
+
+        return Jwt.issuer(issuer)
+                .upn(user.id.toString())
+                .groups(new HashSet<>(Arrays.asList(user.roles.split(", ", -1))))
+                .expiresIn(3600)
+                .claim("TenantId", user.company.id.toString())
+                .sign();
+    }
+
+    @POST
+    @Operation(summary = "Signin", description = "Login user and give a token")
+    @PermitAll
+    @RunOnVirtualThread
+    @Path("/signin")
+    public Response signin(@Valid final SignInRequest signInRequest) {
+        Optional<User> optionalUser = User.findByEmailOptional(signInRequest.email());
+        if (optionalUser.isPresent()) {
+            User user = optionalUser.get();
+            if (BcryptUtil.matches(signInRequest.password(), user.password)) {
+                final var token = generateJwtToken(user);
+                return Response.ok().entity(new TokenResponse("Bearer " + token, "3600")).build();
+            } else {
+                return Response.status(Response.Status.UNAUTHORIZED)
+                        .entity(new MessageResponse("Email ou senha inválidos")).build();
+            }
+        } else {
+            return Response.status(Response.Status.UNAUTHORIZED).entity(new MessageResponse("Email ou senha inválidos"))
+                    .build();
+        }
+    }
+
+    @POST
+    @Operation(summary = "SignUp", description = "Create a new user")
+    @PermitAll
+    @Path("/signup")
+    @Transactional
+    @RunOnVirtualThread
+    public Response signup(@Valid final SignUpRequest signUpRequest) {
+        User.add(signUpRequest.email(), signUpRequest.password(), signUpRequest.roles(), signUpRequest.name(),
+                signUpRequest.cpfCnpj());
+        return Response.ok(new SignUpResponse(signUpRequest.email(), signUpRequest.roles())).build();
+    }
+
+}

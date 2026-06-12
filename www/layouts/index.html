@@ -1,0 +1,236 @@
+{{ define "cssextra" }}
+<link rel="stylesheet" href="/static/css/swiper.css">
+{{ end }}
+
+{{ define "main" }}
+{{- partial "topbar.html" . -}}
+{{- partial "header.html" . -}}
+<section id="slider" class="slider-element slider-parallax swiper_wrapper vh-75" data-loop="true" data-autoplay="5000" data-effect="fade">
+  <div class="slider-inner">
+
+    <div class="swiper swiper-parent">
+      <div class="swiper-wrapper">
+
+        <div class="swiper-slide dark">
+          <div class="container">
+            <div class="slider-caption slider-caption-center">
+              <h2 data-animate="fadeInUp" style="text-shadow: 5px 5px 10px black;">{{ T "welcome"}}</h2>
+              <p class="d-none d-sm-block" data-animate="fadeInUp" data-delay="200" style="text-shadow: 2px 2px 10px black;">
+                {{ T "welcome_sub"}}
+              </p>
+            </div>
+          </div>
+          <div class="swiper-slide-bg" style="background-image: url('/static/custom/img/aimg3.webp');"></div>
+        </div>
+
+        <div class="swiper-slide dark">
+          <div class="container">
+            <div class="slider-caption slider-caption-center">
+              <h2 data-animate="fadeInUp" style="text-shadow: 5px 5px 10px black;">{{ T "slogan" }}</h2>
+              <p class="d-none d-sm-block" data-animate="fadeInUp" data-delay="200" style="text-shadow: 2px 2px 10px black;">
+                {{ T "slogan_sub" }}
+              </p>
+            </div>
+          </div>
+          <div class="swiper-slide-bg"
+               style="background-image: url('/static/custom/img/bimg4.webp');">
+          </div>
+        </div>
+
+      </div>
+      <div class="slider-arrow-left"><i class="uil uil-angle-left-b"></i></div>
+      <div class="slider-arrow-right"><i class="uil uil-angle-right-b"></i></div>/div>
+      <div class="slide-number">
+        <div class="slide-number-current"></div><span>/</span>
+        <div class="slide-number-total"></div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- Content
+============================================= -->
+<section id="content">
+  <div class="content-wrap">
+
+    <div class="promo promo-light promo-full mb-6 header-stick border-top-0 p-5">
+      <div class="container">
+        <div class="row align-items-center">
+          <div class="col-12 col-lg">
+            <h3>{{ T "try" |safeHTML}}</h3>
+            <span>
+              {{ T "try_sub" |safeHTML}}
+            </span>
+          </div>
+          <div class="col-12 col-lg-auto mt-4 mt-lg-0">
+            <a href="{{ $.Site.Params.APPURL }}{{ .Site.Language.Lang }}/accounts/signup/" class="button button-large button-circle m-0">{{ T "try_button"}}</a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="container">
+
+      <div class="row col-mb-50">
+        <div class="col-sm-6 col-lg-3">
+          <div class="feature-box fbox-center fbox-light fbox-effect border-bottom-0">
+            <div class="fbox-icon">
+              <a href="#"><i class="i-alt border-0 bi-cart"></i></a>
+            </div>
+            <div class="fbox-content">
+              <h3>{{ T "commerce" }}<span class="subtitle">{{ T "commerce_slogan" }}</span></h3>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-sm-6 col-lg-3">
+          <div class="feature-box fbox-center fbox-light fbox-effect border-bottom-0">
+            <div class="fbox-icon">
+              <a href="#"><i class="i-alt border-0 bi-gear"></i></a>
+            </div>
+            <div class="fbox-content">
+              <h3>{{ T "services" }}<span class="subtitle">{{ T "services_slogan" }}</span></h3>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-sm-6 col-lg-3">
+          <div class="feature-box fbox-center fbox-light fbox-effect border-bottom-0">
+            <div class="fbox-icon">
+              <a href="#"><i class="i-alt border-0 bi-truck"></i></a>
+            </div>
+            <div class="fbox-content">
+              <h3>{{ T "logistics" }}<span class="subtitle">{{ T "logistics_slogan" }}</span></h3>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-sm-6 col-lg-3">
+          <div class="feature-box fbox-center fbox-light fbox-effect border-bottom-0">
+            <div class="fbox-icon">
+              <a href="#"><i class="i-alt border-0 bi-credit-card"></i></a>
+            </div>
+            <div class="fbox-content">
+              <h3>{{ T "financial" }}<span class="subtitle">{{ T "financial_slogan" }}</span></h3>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <div class="line"></div>
+
+      <div class="row col-mb-50">
+        <div class="col-md-5">
+          <a href="#" class="d-block position-relative rounded overflow-hidden"
+             data-lightbox="iframe">
+            <img src="/static/images/blog/full/12-1.webp" alt="Image" class="w-100">
+            <div class="bg-overlay">
+              <div class="bg-overlay-content dark">
+                <i class="i-circled i-light uil uil-play m-0"></i>
+              </div>
+              <div class="bg-overlay-bg op-06 dark"></div>
+            </div>
+          </a>
+        </div>
+
+        <div class="col-md-7">
+          <div class="heading-block">
+            <h2>{{ T "video_title" }}</h2>
+          </div>
+          <p>{{ T "video_sub" }}</p>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="section mt-6">
+      <div class="container">
+
+        <div class="heading-block text-center">
+          <h2>{{ T "features" }}</h2>
+          <span>{{ T "features_txt" }}</span>
+        </div>
+
+        <div class="row justify-content-center col-mb-50">
+
+          <div class="col-sm-6 col-lg-4">
+            <div class="feature-box fbox-sm fbox-plain" data-animate="fadeIn">
+              <div class="fbox-icon">
+                <a href="#"><i class="bi-phone"></i></a>
+              </div>
+              <div class="fbox-content">
+                <h3>{{ T "mobile" }}</h3>
+                <p>{{ T "mobile_txt" }}</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-sm-6 col-lg-4">
+            <div class="feature-box fbox-sm fbox-plain" data-animate="fadeIn" data-delay="200">
+              <div class="fbox-icon">
+                <a href="#"><i class="bi-lightbulb"></i></a>
+              </div>
+              <div class="fbox-content">
+                <h3>{{ T "tips" }}</h3>
+                <p>{{ T "tips_txt" }}</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-sm-6 col-lg-4">
+            <div class="feature-box fbox-sm fbox-plain" data-animate="fadeIn" data-delay="400">
+              <div class="fbox-icon">
+                <a href="#"><i class="bi-card-text"></i></a>
+              </div>
+              <div class="fbox-content">
+                <h3>{{ T "training" }}</h3>
+                <p>{{ T "training_txt" }}</p>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+    </div>
+
+    <div class="container mw-md">
+
+      <h4 class="mt-5 mb-3">{{ T "help"}}</h4>
+      <div class="row">
+        <div class="col-md-4 text-center">
+          <div class="card bg-secondary bg-opacity-10 border-0">
+            <div class="card-body p-4">
+              <h4 class="mb-3">{{ T "contact_title" }}</h4>
+              <p class="mb-3 text-muted">{{ T "contact_txt" }}</p>
+              <a href='{{ "" | relLangURL }}contact' class="button button-small button-primary rounded">{{ T "contact" }}</a>
+            </div>
+          </div>
+        </div>
+        <div class="col-md-4 text-center">
+          <div class="card bg-secondary bg-opacity-10 border-0">
+            <div class="card-body p-4">
+              <h4 class="mb-3">{{ T "chat" }}</h4>
+              <p class="mb-3 text-muted">{{ T "whatsapp_txt" }}</p>
+              <a href="https://wa.me/55{{ $.Site.Params.PHONE }}" class="button button-small button-primary rounded">WhatsApp</a>
+            </div>
+          </div>
+        </div>
+        <div class="col-md-4 text-center">
+          <div class="card bg-secondary bg-opacity-10 border-0">
+            <div class="card-body p-4">
+              <h4 class="mb-3">{{ T "youtube" }}</h4>
+              <p class="mb-3 text-muted">{{ T "youtube_txt" }}</p>
+              <a class="button button-small button-primary rounded">Youtube</a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+</section><!-- #content end -->
+{{ end }}

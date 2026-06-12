@@ -1,0 +1,30 @@
+<div id="top-bar">
+  <div class="container">
+    <div class="row justify-content-between align-items-center">
+      <div class="col-12 col-md-auto d-none d-md-block">
+        <p class="mb-0 py-2 text-center text-md-start">
+          {{- partial "contacts.html" . -}}
+        </p>
+      </div>
+      <div class="col-12 col-md-auto">
+        <div class="top-links">
+          <ul class="top-links-container">
+            <li class="top-links-item"><a href="#"><i class="bi bi-translate me-1"></i>{{.Language.LanguageName}}</a>
+              <ul class="top-links-sub-menu">
+                {{ range $.AllTranslations }}
+                {{if ne .Lang $.Lang}}
+                <li class="top-links-item">
+                  <a href="{{.RelPermalink}}">{{.Language.LanguageName}}</a>
+                </li>
+                {{ end }}
+                {{ end }}
+              </ul>
+            </li>
+            <li class="top-links-item"><a href="{{ $.Site.Params.APPURL }}{{ .Site.Language.Lang }}/accounts/login/"><strong><i class="fa-solid fa-user me-1"></i>{{ T "login"}}</strong></a>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

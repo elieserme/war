@@ -1,0 +1,248 @@
+slogan:
+  other: Gestão de Resultado
+slogan_sub:
+  other: As melhores ferramentas para gerenciar sua empresa
+language:
+  other: Idioma
+account:
+  other: Conta
+login:
+  other: Entrar
+signup:
+  other: Criar conta
+recover:
+  other: Esqueceu a senha?
+en:
+  other: Inglês
+pt-br:
+  other: Português Brasileiro
+es:
+  other: Espanhol
+zh-hans:
+  other: Chinês Simplificado
+home:
+  other: Início
+home1a:
+  other: Mais negócios
+home2a:
+  other: Gestão de Resultado
+home3a:
+  other: Apoio a gestão da sua empresa para obter resultados e lucros
+home1b:
+  other: Mais tempo
+home2b:
+  other: Faça mais e melhor
+home3b:
+  other: Invista em ferramentas para ganhar tempo e gerenciar melhor
+home1c:
+  other: Escritório global
+home2c:
+  other: Trabalhe de qualquer lugar
+home3c:
+  other: Gerencie sua empresa e pontos de venda fazendo negócios onde estiver
+social:
+  other: Social
+company:
+  other: Empresa
+pricing:
+  other: Planos
+privacy:
+  other: Privacidade
+help:
+  other: Ajuda & Suporte
+contact:
+  other: Contato
+backend:
+  other: Backend
+warning:
+  other: Aviso
+cookies:
+  other: Utilizamos cookies de serviços de terceiros para monitorar o tráfego e oferecer-lhe uma melhor experiência. Leia sobre como usamos cookies e como você pode controlá-los clicando em 'Política de Privacidade'.
+policy:
+  other: Política de Privacidade
+agree:
+  other: Concordo
+noscript:
+  other: Sem JavaScript, verifique seu navegador
+modules:
+  other: Módulos
+inventory:
+  other: Estoque
+home_tools1:
+  other: Ferramentas
+home_tools2:
+  other: com poder de decisão
+home_tools3:
+  other: Foco no seu negócio e deixe a tecnologia conosco
+box1:
+  other: Feito para Empreendedores
+box2:
+  other: Gestão
+box3:
+  other: Menos complexidade e mais atitude para fechar negócios
+box1header:
+  other: Ponto de Vendas
+box1text:
+  other: Controle estoque e vendas emitindo documentos fiscais necessários
+box2header:
+  other: Prestação de Serviço
+box2text:
+  other: Controle técnicos e ordens de serviços com NFS-e na sua cidade
+box3header:
+  other: Transportadoras
+box3text:
+  other: Controle embarques e emita CT-e de acordo com as normas brasileiras
+pricing_sub:
+  other: Veja nossos planos
+pricing_sub2:
+  other: Muitos recursos e suporte premium em cada plano
+pricing1_title:
+  other: Micro
+pricing1a:
+  other: Inclui 3 usuários
+pricing1b:
+  other: Para uma empresa
+pricing1c:
+  other: Inclui 100 emissões fiscais
+pricing1d:
+  other: Suporte por e-mail
+pricing2_title:
+  other: Profissional
+pricing2a:
+  other: Melhor custo benefício
+pricing2b:
+  other: Inclui 20 usuários
+pricing2c:
+  other: Inclui 3 empresas
+pricing2d:
+  other: 0,10 por emissão fiscal
+pricing2e:
+  other: Suporte por e-mail e telefone
+pricing3_title:
+  other: Corporativo
+pricing3a:
+  other: Sistema completo
+pricing3b:
+  other: Usuários ilimitados
+pricing3c:
+  other: Empresas ilimitadas
+pricing3d:
+  other: Atendimento pessoal
+bestpricing_header:
+  other: Melhor negócio para começar
+bestpricing_header2:
+  other: Você pode criar uma conta e começar a usar gratuitamete e depois decidir se deseja um plano mais completo
+bestpricing_title:
+  other: Comece sem custo
+bestpricing_text:
+  other: Principais recursos prontos para começar a gerenciar sua empresa e conhecer nossas ferramentas
+bestpricing_include:
+  other: O que está incluído
+bestpricing1:
+  other: Controle de estoque e vendas
+bestpricing2:
+  other: Contas a pagar e receber
+bestpricing3:
+  other: Tutoriais e treinamento
+bestpricing4:
+  other: Usuário e empresa única
+bestpricing_above:
+  other: Usando todos os meses
+bestpricing_botton:
+  other: ou cancele quando quiser
+bestpricing_free:
+  other: Grátis
+QA_title:
+  other: Perguntas frequentes
+real:
+  other: R$
+consulte:
+  other: consulte
+accept_close:
+  other: Aceitar e fechar
+close:
+  other: Fechar
+welcome:
+  other: Bem-vindo
+welcome_sub:
+  other: Conheça nossas soluções para fazer mais negócios e lucrar mais
+terms:
+  other: Termos de uso
+try:
+  other: Experimente <span>30 dias</span> gratuitamente, incluindo todos os recursos
+try_sub:
+  other: Planos transparentes, <em>sem taxas ocultas</em>. Cancele quando quiser.
+try_button:
+  other: Iniciar teste
+video_title:
+  other: Plataforma preferida para pequenas empresas
+video_sub:
+  other: Assuma o controle da sua empresa em qualquer lugar e tenha todas as informações necessárias para fazer mais negócios
+links:
+  other: Links Rápidos
+page_not_found:
+  other: Página não encontrada
+contact_header:
+  other: Envie uma mensagem
+contact_name:
+  other: Nome
+contact_email:
+  other: Email
+contact_subject:
+  other: Assunto
+contact_message:
+  other: Mensagem
+contact_send:
+  other: Enviar
+headquarters:
+  other: Nossa Sede
+speak:
+  other: Ligue pra nós
+chat:
+  other: Troque mensagens
+youtube:
+  other: Veja no Youtube
+watch:
+  other: Assista Videos
+commerce:
+  other: Comércio
+commerce_slogan:
+  other: Loja eletrônica ou física
+services:
+  other: Serviços
+services_slogan:
+  other: Assistência técnica ou manutenção
+logistics:
+  other: Logística
+logistics_slogan:
+  other: Empresas de transporte e entregas
+financial:
+  other: Financeiro
+financial_slogan:
+  other: Contas a pagar, receber e fluxo de caixa
+contact_title:
+  other: Enviar um email
+contact_txt:
+  other: Estamos disponíveis para responder às suas mensagens
+whatsapp_txt:
+  other: Estamos disponíveis no WhatsApp para conversar a qualquer hora
+youtube_txt:
+  other: Temos dicas e tutoriais em vídeo completos para ajudar
+search_txt:
+  other: Digite e pressione Enter...   
+features:
+  other: Recursos que você vai gostar
+features_txt:
+  other: Atalhos que economizam tempo e também são fáceis de usar
+mobile:
+  other: Aplicativo móvel
+mobile_txt:
+  other: Todas as funções em suas mãos usando um celular ou tablet
+tips:
+  other: Dicas
+tips_txt:
+  other: Tudo explicado para você entender mais rápido
+training:
+  other: Treinamento
+training_txt:
+  other: Tutoriais em vídeo para você aprender e treinar outras pessoas

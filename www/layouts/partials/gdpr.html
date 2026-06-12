@@ -1,0 +1,39 @@
+<div class="gdpr-settings gdpr-settings-sm dark">
+  <div class="container-fluid">
+    <div class="row align-items-center">
+      <div class="col-12 mb-5 text-center">
+        <p class="lead mb-0">
+          {{ T "cookies"}}
+        </p>
+      </div>
+      <div class="col-12 text-center">
+        <button class="btn btn-lg btn-outline-warning gdpr-accept">{{ T "accept_close"}}</button><br>
+        <a href="#" class="btn btn-link text-light op-07 mt-2" data-bs-toggle="modal" data-bs-target=".bs-example-modal-scrollable">{{ T "policy" }}</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="view-pp" class="modal fade text-start bs-example-modal-scrollable" tabindex="-1" role="dialog" aria-labelledby="scrollableModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h4 class="modal-title" id="myModalLabel">{{ T "privacy" }}</h4>
+        <button type="button" class="btn-close btn-sm" data-bs-dismiss="modal" aria-hidden="true"></button>
+      </div>
+      <div class="modal-body">
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-bs-dismiss="modal">{{ T "close"}}</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  jQuery('#view-pp').on('show.bs.modal', function (e) {
+    jQuery.get('{{ "" | relLangURL }}privacy', function(data) {
+      jQuery('#view-pp .modal-body').html(data);
+    });
+  })
+</script>
