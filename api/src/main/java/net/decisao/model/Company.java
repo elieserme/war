@@ -1,9 +1,9 @@
 package net.decisao.model;
 
-import net.decisao.custom.CustomUuid7Str;
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import jakarta.persistence.*;
 
+import org.hibernate.annotations.UuidGenerator;
 import org.hibernate.envers.Audited;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
@@ -18,8 +18,8 @@ import java.util.Optional;
 public class Company extends PanacheEntityBase {
 
     @Id
-    @CustomUuid7Str
-    @Column(length = 36)
+    @GeneratedValue
+    @UuidGenerator
     public String id;
 
     @JsonIgnore

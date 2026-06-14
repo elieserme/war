@@ -1,34 +1,32 @@
 package net.decisao.custom;
 
-import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.context.ContextNotActiveException;
+import jakarta.enterprise.inject.Instance;
+import jakarta.enterprise.inject.UnsatisfiedResolutionException;
 import jakarta.enterprise.inject.spi.CDI;
+import jakarta.ws.rs.core.SecurityContext;
 import org.hibernate.envers.RevisionListener;
-import io.quarkus.security.identity.SecurityIdentity;
-
-import io.quarkus.arc.Arc;
-import io.quarkus.arc.ManagedContext;
-
 import java.util.UUID;
 
-@ApplicationScoped
 public class CustomRevisionEntityListener implements RevisionListener {
 
-    @Override
     public void newRevision(Object revisionEntity) {
-        CustomRevisionEntity customRevisionEntity = (CustomRevisionEntity) revisionEntity;
-
-        ManagedContext requestContext = Arc.container().requestContext();
-        if (requestContext.isActive()) {
-            try {
-                SecurityIdentity identity = CDI.current().select(SecurityIdentity.class).get();
-                if (identity != null && identity.getPrincipal() != null) {
-                    customRevisionEntity.setUserId(UUID.fromString(identity.getPrincipal().getName()));
-                }
-            } catch (IllegalStateException e) {
-                customRevisionEntity.setUserId(UUID.fromString("00000000-0000-0000-0000-000000000000"));
+        SecurityContext securityContext = null;
+        try {
+            Instance<SecurityContext> instance = CDI.current().select(SecurityContext.class);
+            if (!instance.isUnsatisfied() && !instance.isAmbiguous()) {
+                securityContext = instance.get();
             }
-        } else {
-            customRevisionEntity.setUserId(UUID.fromString("00000000-0000-0000-0000-000000000000"));
+        } catch (UnsatisfiedResolutionException | ContextNotActiveException e) {
+            System.err.println("Security Context not available");
+        }
+        if (securityContext != null) {
+            if (securityContext.getUserPrincipal() == null) {
+                System.err.println("Security Context is empty");
+            } else {
+                CustomRevisionEntity customRevEntity = (CustomRevisionEntity) revisionEntity;
+                customRevEntity.setUserId(UUID.fromString(securityContext.getUserPrincipal().getName()));
+            }
         }
     }
 }
