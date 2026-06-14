@@ -20,6 +20,7 @@ public class Company extends PanacheEntityBase {
     @Id
     @GeneratedValue
     @UuidGenerator
+    @Column(length = 36, updatable = false, nullable = false)
     public String id;
 
     @JsonIgnore
