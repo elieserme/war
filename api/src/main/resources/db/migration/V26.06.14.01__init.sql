@@ -214,3 +214,4 @@ alter table store_rev
     add constraint FK8js2l2ti88prh549r2r2nnjk0
         foreign key (rev_id)
             references rev;
+
