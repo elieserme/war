@@ -68,6 +68,10 @@
             <artifactId>quarkus-elytron-security</artifactId>
         </dependency>
         <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-jdbc-h2</artifactId>
+        </dependency>
+        <dependency>
             <groupId>io.quarkus.junit</groupId>
             <artifactId>junit-virtual-threads</artifactId>
             <scope>test</scope>
