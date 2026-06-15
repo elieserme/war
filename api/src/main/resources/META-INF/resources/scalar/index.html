@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-br">
+
+<head>
+    <title>API Reference</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+</head>
+
+<body>
+    <!-- Scalar renders inside this element -->
+    <div id="app"></div>
+
+    <noscript>
+        API documentation requires Javascript to function. Please enable it to browse the documentation."
+    </noscript>
+    <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference"></script>
+    <script>
+        Scalar.createApiReference('#app', {
+            sources: [{
+                title: "API",
+                slug: "api",
+                url: "/q/openapi",
+                proxyUrl: "",
+                default: true,
+            }],
+            authentication: {
+                preferredSecurityScheme: 'SecurityScheme',
+            },
+        })
+    </script>
+</body>
+
+</html>
