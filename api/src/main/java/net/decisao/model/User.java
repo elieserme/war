@@ -56,12 +56,12 @@ public class User extends PanacheEntityBase {
 
     public static void add(String email, String password, String roles, String companyName, String cpfCnpj) {
         Company company;
-        Optional<Company> optionalCompany = Company.findByCpfCnpjOptional(cpfCnpj);
+        Optional<Company> optionalCompany = Company.findByIdOptional(cpfCnpj);
         if (optionalCompany.isPresent()) {
             company = optionalCompany.get();
         } else {
             company = new Company();
-            company.cpfCnpj = cpfCnpj;
+            company.id = cpfCnpj;
             company.name = companyName;
             company.persist();
         }

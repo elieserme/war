@@ -33,7 +33,7 @@ public class Model extends PanacheEntityBase {
 
     @JsonIgnore
     @TenantId
-    @Column(length = 36)
+    @Column(length = 14)
     public String companyId;
 
     public String name;
