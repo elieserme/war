@@ -3,12 +3,10 @@ package net.decisao.model;
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import jakarta.persistence.*;
 
-import org.hibernate.annotations.UuidGenerator;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.hibernate.envers.Audited;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
-
-import java.util.Optional;
 
 @Entity
 @Audited
@@ -18,6 +16,7 @@ public class Company extends PanacheEntityBase {
 
     @Id
     @Column(length = 14, updatable = false, nullable = false)
+    @Schema(description = "The unique identifier for the company, aka CNPJ or CPF")
     public String id;
 
     @JsonIgnore
