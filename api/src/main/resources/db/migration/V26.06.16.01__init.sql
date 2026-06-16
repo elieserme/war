@@ -26,7 +26,6 @@
 
     create table color (
         version number(10,0) not null,
-        company_id varchar2(14 char) not null,
         id raw(16) not null,
         name varchar2(255 char),
         rgb varchar2(255 char),
@@ -35,7 +34,6 @@
 
     create table color_rev (
         rev_type number(3,0),
-        company_id varchar2(14 char),
         id raw(16) not null,
         rev_id raw(16) not null,
         name varchar2(255 char),
@@ -127,9 +125,6 @@
     alter table brand 
        add constraint brand_uni_name_company unique (name, company_id);
 
-    alter table color 
-       add constraint color_uni_name_company unique (name, company_id);
-
     alter table company 
        add constraint company_uni_name unique (name);
 
@@ -159,11 +154,6 @@
        add constraint FKpchlrbxtplsx1kiyc3hi4o68d 
        foreign key (rev_id) 
        references rev;
-
-    alter table color 
-       add constraint color_fk_company 
-       foreign key (company_id) 
-       references company;
 
     alter table color_rev 
        add constraint FKes6w2r16h9bt6yhmge6ynnvmw 

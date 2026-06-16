@@ -39,7 +39,7 @@ public class ColorResourceV1 {
     @GET
     @Operation(summary = "Get all colors", description = "Returns colors in v1 format.")
     @RunOnVirtualThread
-    @RolesAllowed({ "ADMIN", "USER" })
+    // @RolesAllowed({ "ADMIN", "USER" })
     public List<Color> list() {
         return Color.listAll(Sort.by("name"));
     }
@@ -47,7 +47,7 @@ public class ColorResourceV1 {
     @GET
     @Path("/{id}")  
     @RunOnVirtualThread
-    @RolesAllowed({ "ADMIN", "USER" })
+    // @RolesAllowed({ "ADMIN", "USER" })
     public Response get(@PathParam("id") UUID id) {
         Optional<Color> color = Color.findByIdOptional(id);
         return color.isPresent() ? Response.ok(color.get()).build()
@@ -57,7 +57,7 @@ public class ColorResourceV1 {
     @POST
     @RunOnVirtualThread
     @Transactional
-    @RolesAllowed({ "ADMIN", "USER" })
+    // @RolesAllowed({ "ADMIN", "USER" })
     public Response add(ColorRequest colorRequest) {
         Color color = new Color();
         color.name = colorRequest.name;
@@ -70,7 +70,7 @@ public class ColorResourceV1 {
     @Path("/{id}")
     @RunOnVirtualThread
     @Transactional
-    @RolesAllowed({ "ADMIN", "USER" })
+    // @RolesAllowed({ "ADMIN", "USER" })
     public Response update(@PathParam("id") UUID id, ColorRequest colorRequest) {
         Optional<Color> optColor = Color.findByIdOptional(id);
         if (optColor.isPresent()) {
@@ -87,7 +87,7 @@ public class ColorResourceV1 {
     @Path("/{id}")
     @RunOnVirtualThread
     @Transactional
-    @RolesAllowed({ "ADMIN", "USER" })
+    // @RolesAllowed({ "ADMIN", "USER" })
     public Response delete(@PathParam("id") UUID id) {
         boolean deleted = Color.deleteById(id);
         if (deleted) {
