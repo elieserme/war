@@ -1,13 +1,23 @@
-import { Admin } from "@/components/admin";
-import { Resource } from 'ra-core';
-// import { ListGuesser } from './components/list-guesser';
-import { ColorList } from "./colors/ColorList";
-import simpleRestProvider from 'ra-data-simple-rest';
+import {
+  Admin,
+  Resource,
+  ListGuesser,
+  EditGuesser,
+  ShowGuesser,
+} from "react-admin";
+import { ColorList } from "./pages/color/color-list";
+import { ColorEdit } from "./pages/color/color-edit";
+import { ColorShow } from "./pages/color/color-show";
+import { Layout } from "./Layout";
+import { dataProvider } from "./dataProvider";
 
-const dataProvider = simpleRestProvider('http://localhost:8080/v1');
-
-const App = () => <Admin dataProvider={dataProvider}>
-    <Resource name="color" list={ ColorList }/>
-    </Admin>;
-
-export default App;
+export const App = () => (
+  <Admin layout={Layout} dataProvider={dataProvider}>
+    <Resource
+      name="color"
+      list={ColorList}
+      edit={ColorEdit}
+      show={ColorShow}
+    />
+  </Admin>
+);

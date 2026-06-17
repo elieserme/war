@@ -50,15 +50,18 @@ public class ColorResourceV1 {
             @RestQuery @DefaultValue("{}") String filter,
             @RestQuery @DefaultValue("[0,9]") String range,
             @RestQuery @DefaultValue("[\"name\",\"ASC\"]") String sort) {
-
-        ObjectMapper mapper = new ObjectMapper();
-        List<Integer> rangeValues;
         try {
-            rangeValues = mapper.readValue(
+            ObjectMapper mapper = new ObjectMapper();
+            List<Integer> rangeValues = mapper.readValue(
                 range, new TypeReference<List<Integer>>() {}
             );
             int start = rangeValues.get(0);
             int end = rangeValues.get(1);
+            List<String> sortValues = mapper.readValue(
+                sort, new TypeReference<List<String>>() {}
+            );
+            String sortField = sortValues.get(0);
+            String sortDirection = sortValues.get(1);
             PanacheQuery<Color> query = Color.findAll();
             List<Color> items = query.range(start, end).list();
             long totalCount = Color.count();
