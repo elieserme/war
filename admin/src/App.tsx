@@ -1,23 +1,25 @@
 import {
   Admin,
   Resource,
-  ListGuesser,
-  EditGuesser,
-  ShowGuesser,
 } from "react-admin";
 import { ColorList } from "./pages/color/color-list";
 import { ColorEdit } from "./pages/color/color-edit";
 import { ColorShow } from "./pages/color/color-show";
+import { ColorCreate } from "./pages/color/color-create";
 import { Layout } from "./Layout";
 import { dataProvider } from "./dataProvider";
+import { ColorLens } from "@mui/icons-material";
 
 export const App = () => (
   <Admin layout={Layout} dataProvider={dataProvider}>
     <Resource
+      options={{ label: 'Cores' }} 
       name="color"
+      icon={ColorLens}
       list={ColorList}
       edit={ColorEdit}
       show={ColorShow}
+      create={ColorCreate}
     />
   </Admin>
 );
