@@ -62,7 +62,12 @@ public class ColorResourceV1 {
             );
             String sortField = sortValues.get(0);
             String sortDirection = sortValues.get(1);
-            PanacheQuery<Color> query = Color.findAll();
+            PanacheQuery<Color> query;
+            if (sortDirection.equalsIgnoreCase("DESC")) {
+                query = Color.findAll(Sort.by(sortField).descending());
+            } else {
+                query = Color.findAll(Sort.by(sortField));
+            }
             List<Color> items = query.range(start, end).list();
             long totalCount = Color.count();
             return Response.ok(items)
