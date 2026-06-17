@@ -23,6 +23,7 @@ export const authProvider = {
         const status = error.status;
         if (status === 401 || status === 403) {
             localStorage.removeItem('auth');
+            localStorage.removeItem('username');
             throw new Error('Session expired');
         }
         // other error codes (404, 500, etc): no need to log out
@@ -34,6 +35,7 @@ export const authProvider = {
     },
     async logout() {
         localStorage.removeItem('auth');
+        localStorage.removeItem('username');
     },
     async getIdentity() {
         const username = localStorage.getItem('username');
