@@ -1,4 +1,4 @@
-package net.decisao.model;
+package net.decisao.auth;
 
 import net.decisao.custom.CustomUuid7Id;
 import io.quarkus.security.jpa.Password;

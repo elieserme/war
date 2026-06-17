@@ -1,4 +1,4 @@
-package net.decisao.model;
+package net.decisao.store;
 
 import jakarta.persistence.*;
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
@@ -10,6 +10,7 @@ import org.hibernate.envers.Audited;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
+import net.decisao.auth.Company;
 import net.decisao.custom.CustomUuid7Id;
 
 @Entity

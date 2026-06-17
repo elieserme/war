@@ -1,4 +1,4 @@
-package net.decisao.model;
+package net.decisao.auth;
 
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import jakarta.persistence.*;

@@ -1,4 +1,4 @@
-package net.decisao.resource;
+package net.decisao.store;
 
 import java.util.List;
 import java.util.Optional;
@@ -22,22 +22,21 @@ import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import net.decisao.model.Brand;
 
 
-@Path("/v1/brand")
-@Tag(name = "Brand (v1)", description = "Brand management endpoints")
+@Path("/v1/store")
+@Tag(name = "Store (v1)", description = "Store management endpoints")
 @Consumes(MediaType.APPLICATION_JSON)
 @Produces(MediaType.APPLICATION_JSON)  
 @ApplicationScoped
-public class BrandResourceV1 {
+public class StoreResourceV1 {
 
     @GET
-    @Operation(summary = "Get all brands", description = "Returns brands in v1 format.")
+    @Operation(summary = "Get all stores", description = "Returns stores in v1 format.")
     @RunOnVirtualThread
     @RolesAllowed({ "ADMIN", "USER" })
-    public List<Brand> list() {
-        return Brand.listAll(Sort.by("name"));
+    public List<Store> list() {
+        return Store.listAll(Sort.by("name"));
     }
 
     @GET
@@ -45,8 +44,8 @@ public class BrandResourceV1 {
     @RunOnVirtualThread
     @RolesAllowed({ "ADMIN", "USER" })
     public Response get(@PathParam("id") UUID id) {
-        Optional<Brand> brand = Brand.findByIdOptional(id);
-        return brand.isPresent() ? Response.ok(brand.get()).build()
+        Optional<Store> store = Store.findByIdOptional(id);
+        return store.isPresent() ? Response.ok(store.get()).build()
                 : Response.status(Response.Status.NOT_FOUND).build();
     }
 
@@ -54,9 +53,9 @@ public class BrandResourceV1 {
     @RunOnVirtualThread
     @Transactional
     @RolesAllowed({ "ADMIN", "USER" })
-    public Response add(Brand brand) {
-        brand.persistAndFlush();
-        return Response.status(Response.Status.CREATED).entity(brand).build();
+    public Response add(Store store) {
+        store.persistAndFlush();
+        return Response.status(Response.Status.CREATED).entity(store).build();
     }
 
     @PUT
@@ -64,12 +63,12 @@ public class BrandResourceV1 {
     @RunOnVirtualThread
     @Transactional
     @RolesAllowed({ "ADMIN", "USER" })
-    public Response update(@PathParam("id") UUID id, Brand brand) {
-        Optional<Brand> optBrand = Brand.findByIdOptional(id);
-        if (optBrand.isPresent()) {
-            optBrand.get().name = brand.name;
-            optBrand.get().persistAndFlush();
-            return Response.ok(optBrand.get()).build();
+    public Response update(@PathParam("id") UUID id, Store store) {
+        Optional<Store> optStore = Store.findByIdOptional(id);
+        if (optStore.isPresent()) {
+            optStore.get().name = store.name;
+            optStore.get().persistAndFlush();
+            return Response.ok(optStore.get()).build();
         } else {
             return Response.status(Response.Status.NOT_FOUND).build();
         }
@@ -81,7 +80,7 @@ public class BrandResourceV1 {
     @Transactional
     @RolesAllowed({ "ADMIN", "USER" })
     public Response delete(@PathParam("id") UUID id) {
-        boolean deleted = Brand.deleteById(id);
+        boolean deleted = Store.deleteById(id);
         if (deleted) {
             return Response.noContent().build();
         } else {

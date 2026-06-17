@@ -1,4 +1,4 @@
-package net.decisao.resource;
+package net.decisao.auth;
 
 import io.smallrye.common.annotation.RunOnVirtualThread;
 import io.smallrye.jwt.build.Jwt;
@@ -18,13 +18,12 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import net.decisao.model.User;
 
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Optional;
 
-import io.quarkus.logging.Log;
+// import io.quarkus.logging.Log;
 
 @Path("/v1/auth")
 @Tag(name = "Auth (v1)", description = "Authentication endpoints")
@@ -61,9 +60,9 @@ public class AuthResourceV1 {
 
     private String generateJwtToken(final User user) {
 
-        Log.info("Generating JWT token for user: " + user.id + ", issuer: " + issuer + ", tenant: "
-                + user.company.id.toString() + ", roles: "
-                + String.join(", ", Arrays.asList(user.roles.toUpperCase().split(",", -1))));
+        // Log.info("Generating JWT token for user: " + user.id + ", issuer: " + issuer + ", tenant: "
+        //         + user.company.id.toString() + ", roles: "
+        //         + String.join(", ", Arrays.asList(user.roles.toUpperCase().split(",", -1))));
 
         return Jwt.issuer(issuer)
                 .upn(user.id.toString())

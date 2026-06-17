@@ -1,4 +1,4 @@
-package net.decisao.model;
+package net.decisao.color;
 
 import jakarta.persistence.*;
 import net.decisao.custom.CustomUuid7Id;
