@@ -1,6 +1,7 @@
 package net.decisao.color;
 
 import jakarta.persistence.*;
+import net.decisao.auth.Company;
 import net.decisao.custom.CustomUuid7Id;
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 
@@ -13,8 +14,8 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 
 @Entity
 @Audited
-// @Table(uniqueConstraints = {
-//         @UniqueConstraint(columnNames = { "name", "companyId" }, name = "color_uni_name_company") })
+@Table(uniqueConstraints = {
+        @UniqueConstraint(columnNames = { "name", "companyId" }, name = "color_uni_name_company") })
 public class Color extends PanacheEntityBase {
 
     @Id
@@ -25,15 +26,15 @@ public class Color extends PanacheEntityBase {
     @Version
     public int version;    
 
-    // @JsonIgnore
-    // @ManyToOne(targetEntity = Company.class, fetch = FetchType.LAZY)
-    // @JoinColumn(name = "companyId", insertable = false, updatable = false, foreignKey = @ForeignKey(name = "color_fk_company"))
-    // public Company company;
+    @JsonIgnore
+    @ManyToOne(targetEntity = Company.class, fetch = FetchType.LAZY)
+    @JoinColumn(name = "companyId", insertable = false, updatable = false, foreignKey = @ForeignKey(name = "color_fk_company"))
+    public Company company;
 
-    // @JsonIgnore
-    // @TenantId
-    // @Column(length = 14)
-    // public String companyId;
+    @JsonIgnore
+    @TenantId
+    @Column(length = 14)
+    public String companyId;
 
     public String name;
 

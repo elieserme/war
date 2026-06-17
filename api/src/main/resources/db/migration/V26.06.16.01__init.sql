@@ -26,6 +26,7 @@
 
     create table color (
         id uuid not null,
+        company_id varchar(14) not null,
         name varchar(255),
         rgb varchar(255),
         version integer not null,
@@ -36,6 +37,7 @@
         id uuid not null,
         rev_id uuid not null,
         rev_type tinyint,
+        company_id varchar(14),
         name varchar(255),
         rgb varchar(255),
         primary key (id, rev_id)
@@ -128,6 +130,12 @@
     alter table if exists brand 
        add constraint brand_uni_name_company unique (name, company_id);
 
+    alter table if exists color 
+       drop constraint if exists color_uni_name_company;
+
+    alter table if exists color 
+       add constraint color_uni_name_company unique (name, company_id);
+
     alter table if exists company 
        drop constraint if exists company_uni_name;
 
@@ -169,6 +177,11 @@
        add constraint FKpchlrbxtplsx1kiyc3hi4o68d 
        foreign key (rev_id) 
        references rev;
+
+    alter table if exists color 
+       add constraint color_fk_company 
+       foreign key (company_id) 
+       references company;
 
     alter table if exists color_rev 
        add constraint FKes6w2r16h9bt6yhmge6ynnvmw 

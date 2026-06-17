@@ -1,5 +1,5 @@
 export const authProvider = {
-    async login({ username, password })  {
+    async login({ username, password }: { username: string; password: string })  {
         let email = username;
         const request = new Request(import.meta.env.VITE_SIMPLE_REST_URL + '/auth/signin', {
             method: 'POST',
