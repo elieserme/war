@@ -18,7 +18,7 @@ export const Homepage: React.FC = () => {
 
                 <Grid container spacing={3}>
                     {/* Stat Card 1 */}
-                    <Grid item xs={12} sm={4}>
+                    <Grid>
                         <Card sx={{ backgroundColor: '#f5f5f5' }}>
                             <CardContent>
                                 <Typography color="textSecondary" gutterBottom>
@@ -32,7 +32,7 @@ export const Homepage: React.FC = () => {
                     </Grid>
 
                     {/* Stat Card 2 */}
-                    <Grid item xs={12} sm={4}>
+                    <Grid>
                         <Card sx={{ backgroundColor: '#f5f5f5' }}>
                             <CardContent>
                                 <Typography color="textSecondary" gutterBottom>
@@ -46,7 +46,7 @@ export const Homepage: React.FC = () => {
                     </Grid>
 
                     {/* Stat Card 3 */}
-                    <Grid item xs={12} sm={4}>
+                    <Grid>
                         <Card sx={{ backgroundColor: '#f5f5f5' }}>
                             <CardContent>
                                 <Typography color="textSecondary" gutterBottom>

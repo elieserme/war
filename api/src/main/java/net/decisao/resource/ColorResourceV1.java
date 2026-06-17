@@ -31,7 +31,6 @@ import net.decisao.model.Color;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-
 @Path("/v1/color")
 @Tag(name = "Color (v1)", description = "Color management endpoints")
 @Consumes(MediaType.APPLICATION_JSON)
@@ -39,7 +38,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 @ApplicationScoped
 public class ColorResourceV1 {
 
-    private static final com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+    @Inject
+    ObjectMapper mapper;
 
     record ColorRequest(@NotNull String name, @NotNull String rgb) {
     }
@@ -47,7 +47,7 @@ public class ColorResourceV1 {
     @GET
     @Operation(summary = "Get all colors", description = "Returns colors in v1 format.")
     @RunOnVirtualThread
-    // @RolesAllowed({ "ADMIN", "USER" })
+    @RolesAllowed({ "ADMIN", "USER" })
     public Response list(
             @RestQuery @DefaultValue("{}") String filter,
             @RestQuery @DefaultValue("[0,9]") String range,
@@ -119,7 +119,7 @@ public class ColorResourceV1 {
     @GET
     @Path("/{id}")  
     @RunOnVirtualThread
-    // @RolesAllowed({ "ADMIN", "USER" })
+    @RolesAllowed({ "ADMIN", "USER" })
     public Response get(@PathParam("id") UUID id) {
         Optional<Color> color = Color.findByIdOptional(id);
         return color.isPresent() ? Response.ok(color.get()).build()
@@ -129,7 +129,7 @@ public class ColorResourceV1 {
     @POST
     @RunOnVirtualThread
     @Transactional
-    // @RolesAllowed({ "ADMIN", "USER" })
+    @RolesAllowed({ "ADMIN", "USER" })
     public Response add(ColorRequest colorRequest) {
         Color color = new Color();
         color.name = colorRequest.name;
@@ -142,7 +142,7 @@ public class ColorResourceV1 {
     @Path("/{id}")
     @RunOnVirtualThread
     @Transactional
-    // @RolesAllowed({ "ADMIN", "USER" })
+    @RolesAllowed({ "ADMIN", "USER" })
     public Response update(@PathParam("id") UUID id, ColorRequest colorRequest) {
         Optional<Color> optColor = Color.findByIdOptional(id);
         if (optColor.isPresent()) {
@@ -159,7 +159,7 @@ public class ColorResourceV1 {
     @Path("/{id}")
     @RunOnVirtualThread
     @Transactional
-    // @RolesAllowed({ "ADMIN", "USER" })
+    @RolesAllowed({ "ADMIN", "USER" })
     public Response delete(@PathParam("id") UUID id) {
         boolean deleted = Color.deleteById(id);
         if (deleted) {

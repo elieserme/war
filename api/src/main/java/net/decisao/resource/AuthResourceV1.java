@@ -84,7 +84,7 @@ public class AuthResourceV1 {
             User user = optionalUser.get();
             if (BcryptUtil.matches(signInRequest.password(), user.password)) {
                 final var token = generateJwtToken(user);
-                return Response.ok().entity(new TokenResponse("Bearer " + token, "3600")).build();
+                return Response.ok().entity(new TokenResponse(token, "3600")).build();
             } else {
                 return Response.status(Response.Status.UNAUTHORIZED)
                         .entity(new MessageResponse("Email ou senha inválidos")).build();

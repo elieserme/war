@@ -10,9 +10,10 @@ import { Layout } from "./Layout";
 import { dataProvider } from "./dataProvider";
 import { ColorLens } from "@mui/icons-material";
 import { Homepage } from "./pages/homepage";
+import { authProvider } from './authProvider';
 
 export const App = () => (
-  <Admin layout={Layout} dataProvider={dataProvider} dashboard={Homepage}>
+  <Admin layout={Layout} dataProvider={dataProvider} authProvider={authProvider} dashboard={Homepage}>
     <Resource
       options={{ label: 'Cor' }} 
       name="color"
