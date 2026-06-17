@@ -9,11 +9,12 @@ import { ColorCreate } from "./pages/color/color-create";
 import { Layout } from "./Layout";
 import { dataProvider } from "./dataProvider";
 import { ColorLens } from "@mui/icons-material";
+import { Homepage } from "./pages/homepage";
 
 export const App = () => (
-  <Admin layout={Layout} dataProvider={dataProvider}>
+  <Admin layout={Layout} dataProvider={dataProvider} dashboard={Homepage}>
     <Resource
-      options={{ label: 'Cores' }} 
+      options={{ label: 'Cor' }} 
       name="color"
       icon={ColorLens}
       list={ColorList}
