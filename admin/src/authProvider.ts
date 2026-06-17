@@ -19,7 +19,7 @@ export const authProvider = {
         localStorage.setItem('auth', auth.token);
         localStorage.setItem('username', email);
     },
-    async checkError(error) {
+    async checkError(error: { status?: number }) {
         const status = error.status;
         if (status === 401 || status === 403) {
             localStorage.removeItem('auth');
