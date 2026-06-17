@@ -6,15 +6,19 @@ import java.util.UUID;
 
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
+import org.jboss.resteasy.reactive.RestQuery;
 
+import io.quarkus.hibernate.orm.panache.PanacheQuery;
 import io.quarkus.panache.common.Sort;
 import io.smallrye.common.annotation.RunOnVirtualThread;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import jakarta.validation.constraints.NotNull;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
+import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
@@ -24,6 +28,8 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import net.decisao.model.Color;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 
 @Path("/v1/color")
@@ -40,8 +46,31 @@ public class ColorResourceV1 {
     @Operation(summary = "Get all colors", description = "Returns colors in v1 format.")
     @RunOnVirtualThread
     // @RolesAllowed({ "ADMIN", "USER" })
-    public List<Color> list() {
-        return Color.listAll(Sort.by("name"));
+    public Response list(
+            @RestQuery @DefaultValue("{}") String filter,
+            @RestQuery @DefaultValue("[0,9]") String range,
+            @RestQuery @DefaultValue("[\"name\",\"ASC\"]") String sort) {
+
+        ObjectMapper mapper = new ObjectMapper();
+        List<Integer> rangeValues;
+        try {
+            rangeValues = mapper.readValue(
+                range, new TypeReference<List<Integer>>() {}
+            );
+            int start = rangeValues.get(0);
+            int end = rangeValues.get(1);
+            PanacheQuery<Color> query = Color.findAll();
+            List<Color> items = query.range(start, end).list();
+            long totalCount = Color.count();
+            return Response.ok(items)
+                    .header("Content-Range", "resources 0-" + (items.size() - 1) + "/" + totalCount)
+                    .header("Access-Control-Expose-Headers", "Content-Range")
+                    .build();        
+        } catch (Exception e) {
+            return Response.status(Response.Status.BAD_REQUEST)
+                    .entity("Invalid range format. Expected JSON array of integers.")
+                    .build();
+        }
     }
 
     @GET
