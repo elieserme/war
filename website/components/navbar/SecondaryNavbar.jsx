@@ -155,7 +155,7 @@ const SecondaryNavbar = ({ hideTopBar = false }) => {
             </li>
             <li className="flex items-center max-lg:hidden">
               <Link href="/request-demo" className="btn btn-navbar btn-sm">
-                Request Demo
+                Entrar
               </Link>
             </li>
             <li className="max-lg:inline-block lg:hidden">
@@ -272,7 +272,7 @@ const SecondaryNavbar = ({ hideTopBar = false }) => {
 
               <li>
                 <Link href="/request-demo" className="btn btn-navbar btn-sm">
-                  Request Demo
+                  Entrar
                 </Link>
               </li>
             </ul>

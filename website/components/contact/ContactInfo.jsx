@@ -28,8 +28,8 @@ const ContactInfo = () => {
                     className="fill-paragraph dark:fill-white"
                   />
                 </svg>
-                <h3 className="mb-2.5">Our Address</h3>
-                <p>2464 Royal Ln. Mesa, New Jersey 45463</p>
+                <h3 className="mb-2.5">Endereço</h3>
+                <p>Caixa Postal 5022, Ribeirão Preto - SP</p>
               </div>
             </FadeUpAnimation>
             <FadeUpAnimation className="rounded-medium shadow-box dark:bg-dark-200 bg-white p-2.5">
@@ -47,8 +47,8 @@ const ContactInfo = () => {
                     className="fill-paragraph dark:fill-white"
                   />
                 </svg>
-                <h3 className="mb-2.5">Email Us</h3>
-                <Link href="mailto:hallo@aplio.com"> hallo@aplio.com </Link>
+                <h3 className="mb-2.5">Email</h3>
+                <Link href="mailto:info@decisao.net"> info@decisao.net </Link>
               </div>
             </FadeUpAnimation>
             <FadeUpAnimation className="rounded-medium shadow-box dark:bg-dark-200 bg-white p-2.5">
@@ -77,8 +77,8 @@ const ContactInfo = () => {
                     className="fill-paragraph dark:fill-white"
                   />
                 </svg>
-                <h3 className="mb-2.5">Call Us</h3>
-                <Link href="tel:+391(0)355684593">+391 (0)35 2568 4593</Link>
+                <h3 className="mb-2.5">WhatsApp</h3>
+                <Link href="tel:+5511966010101">11 966 010101</Link>
               </div>
             </FadeUpAnimation>
           </div>

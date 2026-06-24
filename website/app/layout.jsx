@@ -30,7 +30,7 @@ const playfair = Playfair_Display({
 export const metadata = {
   title: {
     default: 'decisao.net',
-    template: '%s - decisao.net',
+    template: 'decisao.net • %s',
   },
   description:
     'decisao.net é um site de decisões inteligentes para empresas mais eficientes',

@@ -1,7 +1,4 @@
 import Image from 'next/image'
-import bitcoinShape from '@/public/images/home-7-img/bitcoin.png'
-import heroShapeClip from '@/public/images/home-7-img/clip.png'
-import heroShapeClipDark from '@/public/images/home-7-img/clip-dark.png'
 import heroShapeWorld from '@/public/images/home-7-img/crypto-hero-world.svg'
 import heroShapeWorldDark from '@/public/images/home-7-img/crypto-hero-world-dark.svg'
 import heroGraph from '@/public/images/home-7-img/crypto-hero-graph.png'
@@ -15,7 +12,7 @@ import Link from 'next/link'
 const Hero = () => {
   return (
     <section
-      className="hero crypto-hero dark:bg-dark-300 relative overflow-hidden bg-white pt-[150px] pb-[140px] max-lg:pt-[160px] max-lg:pb-25 max-md:pb-[70px]"
+      className="hero crypto-hero dark:bg-dark-300 relative overflow-hidden bg-white pt-[200px] pb-[140px] max-lg:pt-[160px] max-lg:pb-25 max-md:pb-[70px]"
       id="scene">
       <div className="bg-primary/50 absolute -top-10 left-1/2 h-[200px] w-full max-w-[900px] -translate-x-1/2 rounded-full blur-[145px]"></div>
 

@@ -266,7 +266,7 @@ const PrimaryNavbar = () => {
 
               <li>
                 <Link href="/request-demo" className="btn btn-navbar btn-sm">
-                  Request Demo
+                  Entrar
                 </Link>
               </li>
             </ul>
