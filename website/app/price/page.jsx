@@ -1,14 +1,13 @@
-import Footer from '@/components/footer/Footer'
+import FooterV2 from '@/components/footer/FooterV2'
 import SecondaryNavbar from '@/components/navbar/SecondaryNavbar'
 import PriceChoose from '@/components/price/PriceChoose'
 
 import Counter from '@/components/shared/Counter'
 import Faq from '@/components/shared/Faq'
-import NewsLetter from '@/components/shared/NewsLetter'
 import Pricing from '@/components/shared/Pricing'
 
 export const metadata = {
-  title: 'Pricing Page',
+  title: 'Planos',
 }
 
 const Price = () => {
@@ -22,9 +21,8 @@ const Price = () => {
         <Counter />
         <PriceChoose />
         <Faq />
-        <NewsLetter />
       </main>
-      <Footer />
+      <FooterV2 />
     </>
   )
 }

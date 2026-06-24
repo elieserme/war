@@ -1,8 +1,7 @@
 import AboutCoreValue from '@/components/about/AboutCoreValue'
 import AboutDetails from '@/components/about/AboutDetails'
-import Footer from '@/components/footer/Footer'
+import FooterV2 from '@/components/footer/FooterV2'
 import SecondaryNavbar from '@/components/navbar/SecondaryNavbar'
-import CallToAction from '@/components/shared/CallToAction'
 import Counter from '@/components/shared/Counter'
 import PageHero from '@/components/shared/PageHero'
 import PaymentFeatures from '@/components/shared/PaymentFeatures'
@@ -11,7 +10,7 @@ import TestimonialSlider from '@/components/shared/TestimonialSlider'
 import AboutFeature from '@/data/aboutFeaturesData'
 
 export const metadata = {
-  title: 'About',
+  title: 'Sobre',
 }
 const About = () => {
   const { AboutFeaturesData } = AboutFeature
@@ -35,9 +34,8 @@ const About = () => {
         <TestimonialSlider />
         <Counter />
         <TeamMembers />
-        <CallToAction title="Start your best payment experience now!" />
       </main>
-      <Footer />
+      <FooterV2 />
     </>
   )
 }
