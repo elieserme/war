@@ -2,7 +2,7 @@ import FadeUpAnimation from '../animations/FadeUpAnimation'
 
 const PageHero = ({ subtitle, title, paragraph }) => {
   return (
-    <section className="hero relative overflow-hidden pb-[60px] pt-[240px] max-lg:pt-150">
+    <section className="hero relative overflow-hidden pt-[240px] pb-[60px] max-lg:pt-150">
       <div className="container">
         <FadeUpAnimation className="mx-auto max-w-[948px] text-center">
           {subtitle && <p className="mb-4 font-medium uppercase">{subtitle}</p>}

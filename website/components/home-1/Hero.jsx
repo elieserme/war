@@ -7,15 +7,15 @@ import HeroContent from './HeroContent'
 const Hero = () => {
   return (
     <section
-      className="hero max-mb:pb-[70px] max-mb:pb-[70px] relative overflow-hidden bg-gray pb-[140px] pt-[230px] dark:bg-dark max-lg:pb-25 max-lg:pt-[160px]"
+      className="hero max-mb:pb-[70px] max-mb:pb-[70px] bg-gray dark:bg-dark relative overflow-hidden pt-[230px] pb-[140px] max-lg:pt-[160px] max-lg:pb-25"
       id="scene">
-      <div className="absolute left-1/2 top-0 max-w-[1612px] -translate-x-1/2 max-lg:hidden">
+      <div className="absolute top-0 left-1/2 max-w-[1612px] -translate-x-1/2 max-lg:hidden">
         <HeroLine1 />
       </div>
       <div className="absolute bottom-0 left-0 w-full max-lg:hidden">
         <HeroLine2 />
       </div>
-      <div className="absolute left-1/2 top-0 max-w-[1612px] -translate-x-1/2 lg:hidden">
+      <div className="absolute top-0 left-1/2 max-w-[1612px] -translate-x-1/2 lg:hidden">
         <HeroLine3 />
       </div>
       <div className="absolute bottom-0 left-0 w-full lg:hidden">

@@ -4,10 +4,10 @@ const TopBar = ({ sticky }) => {
   return (
     <div
       className={cn(
-        'top-nav fixed left-0 top-0 z-10 w-full origin-top bg-primary py-2 text-center transition-all duration-500',
-        sticky ? ' scale-y-0' : 'scale-y-100',
+        'top-nav bg-primary fixed top-0 left-0 z-10 w-full origin-top py-2 text-center transition-all duration-500',
+        sticky ? 'scale-y-0' : 'scale-y-100',
       )}>
-      <p className="font-medium text-paragraph dark:text-paragraph max-lg:text-sm">
+      <p className="text-paragraph dark:text-paragraph font-medium max-lg:text-sm">
         Temos um plano grátis para MEI e empresas individuais
       </p>
     </div>

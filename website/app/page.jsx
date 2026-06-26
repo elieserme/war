@@ -17,7 +17,7 @@ export const metadata = {
 export default function Home() {
   return (
     <>
-    <SecondaryNavbar />
+      <SecondaryNavbar />
       <main>
         <Hero />
         <AboutCrypto />

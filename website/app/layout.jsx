@@ -32,8 +32,7 @@ export const metadata = {
     default: 'decisao.net',
     template: 'decisao.net • %s',
   },
-  description:
-    'decisao.net é um site de decisões inteligentes para empresas mais eficientes',
+  description: 'decisao.net é um site de decisões inteligentes para empresas mais eficientes',
 }
 
 export default function RootLayout({ children }) {
