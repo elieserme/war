@@ -1,0 +1,96 @@
+{{ define "jsextra" }}
+{{ with resources.Get "/cache/assets/libs/jarallax/dist/jarallax.min.js" }}
+{{ with . | fingerprint "sha256" }}
+<script src="{{ .RelPermalink }}" integrity="{{ .Data.Integrity }}" crossorigin="anonymous"></script>
+{{ end }}
+{{ end }}
+{{ with resources.Get "/cache/assets/js/vendors/jarallax.js" }}
+{{ with . | fingerprint "sha256" }}
+<script src="{{ .RelPermalink }}" integrity="{{ .Data.Integrity }}" crossorigin="anonymous"></script>
+{{ end }}
+{{ end }}
+{{ with resources.Get "/cache/assets/libs/parallax-js/dist/parallax.min.js" }}
+{{ with . | fingerprint "sha256" }}
+<script src="{{ .RelPermalink }}" integrity="{{ .Data.Integrity }}" crossorigin="anonymous"></script>
+{{ end }}
+{{ end }}
+{{ with resources.Get "/cache/assets/js/vendors/parallax.js" }}
+{{ with . | fingerprint "sha256" }}
+<script src="{{ .RelPermalink }}" integrity="{{ .Data.Integrity }}" crossorigin="anonymous"></script>
+{{ end }}
+{{ end }}
+{{ end }}
+
+{{ define "main" }}
+
+<main class="w-100">
+    <!--404 error start-->
+    <div class="container d-flex flex-column overflow-hidden">
+        <div class="row align-items-center justify-content-center min-vh-100 text-center">
+            <div class="col-lg-6 col-12">
+                <div class="position-relative mb-7">
+                    <div class="scene d-none d-lg-block" data-relative-input="true">
+                        <div class="position-absolute top-0" data-depth="0.5">
+                            {{ with resources.Get "/cache/assets/images/error/stars.svg" }}
+                            {{ with . | fingerprint "sha256" }}
+                            <img src="{{ .RelPermalink }}" integrity="{{ .Data.Integrity }}" alt="" />
+                            {{ end }}
+                            {{ end }}
+                        </div>
+                    </div>
+                    <div class="scene d-none d-lg-block" data-relative-input="true">
+                        <div class="position-absolute" data-depth="0.1">
+                            {{ with resources.Get "/cache/assets/images/error/rocket.svg" }}
+                            {{ with . | fingerprint "sha256" }}
+                            <img src="{{ .RelPermalink }}" integrity="{{ .Data.Integrity }}" alt="" />
+                            {{ end }}
+                            {{ end }}
+                        </div>
+                    </div>
+                    <div class="scene d-none d-lg-block" data-relative-input="true">
+                        <div class="position-absolute top-0 start-50 translate-middle"
+                            style="margin-top: -80px; margin-left: -80px" data-depth="0.1">
+                            {{ with resources.Get "/cache/assets/images/error/globe.svg" }}
+                            {{ with . | fingerprint "sha256" }}
+                            <img src="{{ .RelPermalink }}" integrity="{{ .Data.Integrity }}" alt="" />
+                            {{ end }}
+                            {{ end }}
+                        </div>
+                    </div>
+                    <div class="scene d-none d-lg-block" data-relative-input="true">
+                        <div class="position-absolute start-50" data-depth="0.1">
+                            {{ with resources.Get "/cache/assets/images/error/astronut.svg" }}
+                            {{ with . | fingerprint "sha256" }}
+                            <img src="{{ .RelPermalink }}" integrity="{{ .Data.Integrity }}" alt style="top: -110px; position: absolute; bottom: 0" />
+                            {{ end }}
+                            {{ end }}
+                        </div>
+                    </div>
+                    <div class="position-relative z-n1">
+                        {{ with resources.Get "/cache/assets/images/error/404-number.svg" }}
+                        {{ with . | fingerprint "sha256" }}
+                        <img alt class="img-fluid" src="{{ .RelPermalink }}" integrity="{{ .Data.Integrity }}" />
+                        {{ end }}
+                        {{ end }}
+                    </div>
+                    <div class="scene d-none d-lg-block" data-relative-input="true">
+                        <div class="position-absolute start-100 bottom-0" style data-depth="0.1">
+                            {{ with resources.Get "/cache/assets/images/error/planet.svg" }}
+                            {{ with . | fingerprint "sha256" }}
+                            <img src="{{ .RelPermalink }}" integrity="{{ .Data.Integrity }}" alt="" />
+                            {{ end }}
+                            {{ end }}
+                        </div>
+                    </div>
+                </div>
+
+                <h2>{{ T "404_Page" }}</h2>
+                <p>{{ T "404_Message" }}</p>
+                <a href='{{ "" | relLangURL }}' class="btn btn-primary">{{ T "Home" }}</a>
+            </div>
+        </div>
+    </div>
+    <!--404 error end-->
+</main>
+
+{{ end }}
