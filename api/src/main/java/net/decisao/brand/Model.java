@@ -9,12 +9,9 @@ import net.decisao.custom.CustomUuid7Id;
 import java.util.UUID;
 
 import org.hibernate.annotations.TenantId;
-import org.hibernate.envers.Audited;
-
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
 @Entity
-@Audited
 @Table(uniqueConstraints = {
         @UniqueConstraint(columnNames = { "name", "brandId" }, name = "model_uni_name_brand") })
 public class Model extends PanacheEntityBase {

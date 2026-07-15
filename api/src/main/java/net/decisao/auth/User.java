@@ -12,14 +12,10 @@ import java.util.UUID;
 
 import io.quarkus.elytron.security.common.BcryptUtil;
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
-
-import org.hibernate.envers.Audited;
-
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
 
 @Entity
-@Audited
 @UserDefinition
 @Table(name = "custom_user", uniqueConstraints = {
         @UniqueConstraint(columnNames = { "email" }, name = "user_uni_email") })

@@ -6,15 +6,12 @@ import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import java.util.UUID;
 
 import org.hibernate.annotations.TenantId;
-import org.hibernate.envers.Audited;
-
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import net.decisao.auth.Company;
 import net.decisao.custom.CustomUuid7Id;
 
 @Entity
-@Audited
 @Table(uniqueConstraints = {
         @UniqueConstraint(columnNames = { "name", "companyId" }, name = "store_uni_name_company") })
 public class Store extends PanacheEntityBase {

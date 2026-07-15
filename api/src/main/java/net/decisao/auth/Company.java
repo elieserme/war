@@ -4,12 +4,9 @@ import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import jakarta.persistence.*;
 
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
-import org.hibernate.envers.Audited;
-
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
 @Entity
-@Audited
 @Table(uniqueConstraints = {
         @UniqueConstraint(columnNames = { "name" }, name = "company_uni_name") })
 public class Company extends PanacheEntityBase {

@@ -8,12 +8,9 @@ import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import java.util.UUID;
 
 import org.hibernate.annotations.TenantId;
-import org.hibernate.envers.Audited;
-
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
 @Entity
-@Audited
 @Table(uniqueConstraints = {
         @UniqueConstraint(columnNames = { "name", "companyId" }, name = "color_uni_name_company") })
 public class Color extends PanacheEntityBase {

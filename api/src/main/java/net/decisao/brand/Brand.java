@@ -6,8 +6,6 @@ import net.decisao.custom.CustomUuid7Id;
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 
 import org.hibernate.annotations.TenantId;
-import org.hibernate.envers.Audited;
-
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import java.util.ArrayList;
@@ -15,7 +13,6 @@ import java.util.List;
 import java.util.UUID;
 
 @Entity
-@Audited()
 @Table(uniqueConstraints = {
         @UniqueConstraint(columnNames = { "name", "companyId" }, name = "brand_uni_name_company") })
 public class Brand extends PanacheEntityBase {
