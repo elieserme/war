@@ -2,11 +2,19 @@ package net.decisao.auth;
 
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import jakarta.persistence.*;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.SoftDelete;
+import org.hibernate.annotations.SoftDeleteType;
+import org.hibernate.annotations.UpdateTimestamp;
+import java.util.UUID;
+import net.decisao.custom.CustomAuditListener;
 
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
 @Entity
+@SoftDelete(columnName = "deletedAt", strategy = SoftDeleteType.TIMESTAMP)
+@EntityListeners(CustomAuditListener.class)
 @Table(uniqueConstraints = {
         @UniqueConstraint(columnNames = { "name" }, name = "company_uni_name") })
 public class Company extends PanacheEntityBase {
@@ -18,7 +26,24 @@ public class Company extends PanacheEntityBase {
 
     @JsonIgnore
     @Version
-    public int version;    
+    public int version;
+    
+    @JsonIgnore
+    @CreationTimestamp
+    public java.time.Instant createdAt;
+
+    @JsonIgnore
+    public UUID createdBy;
+
+    @JsonIgnore
+    @UpdateTimestamp
+    public java.time.Instant updatedAt;
+
+    @JsonIgnore
+    public UUID updatedBy;
+
+    @JsonIgnore
+    public UUID deletedBy;
 
     public String name;
 
@@ -28,6 +53,18 @@ public class Company extends PanacheEntityBase {
 
     public void setName(String name) {
         this.name = name.toUpperCase();
+    }
+
+    public void setCreatedBy(UUID createdBy) {
+        this.createdBy = createdBy;
+    }
+
+    public void setUpdatedBy(UUID updatedBy) {
+        this.updatedBy = updatedBy;
+    }
+
+    public void setDeletedBy(UUID deletedBy) {
+        this.deletedBy = deletedBy;
     }
 
 }

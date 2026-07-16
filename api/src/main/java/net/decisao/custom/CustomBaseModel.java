@@ -47,8 +47,8 @@ public abstract class CustomBaseModel extends PanacheEntityBase {
     public UUID deletedBy;
 
     @JsonIgnore
-    @ManyToOne(targetEntity = Company.class, fetch = FetchType.LAZY)
-    @JoinColumn(name = "companyId", insertable = false, updatable = false, foreignKey = @ForeignKey(name = "color_fk_company"))
+    @ManyToOne(targetEntity = Company.class, fetch = FetchType.EAGER)
+    @JoinColumn(name = "companyId", insertable = false, updatable = false)
     public Company company;
 
     @JsonIgnore

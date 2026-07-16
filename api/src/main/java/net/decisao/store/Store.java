@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import org.hibernate.annotations.TenantId;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import net.decisao.custom.CustomBaseModel;
 
 import net.decisao.auth.Company;
 import net.decisao.custom.CustomUuid7Id;
@@ -14,29 +15,11 @@ import net.decisao.custom.CustomUuid7Id;
 @Entity
 @Table(uniqueConstraints = {
         @UniqueConstraint(columnNames = { "name", "companyId" }, name = "store_uni_name_company") })
-public class Store extends PanacheEntityBase {
-
-    @Id
-    @CustomUuid7Id
-    public UUID id;
-
-    @JsonIgnore
-    @Version
-    public int version;    
-
-    @JsonIgnore
-    @ManyToOne(targetEntity = Company.class, fetch = FetchType.LAZY)
-    @JoinColumn(name = "companyId", insertable = false, updatable = false, foreignKey=@ForeignKey(name="store_fk_company"))
-    public Company company;
-
-    @JsonIgnore
-    @TenantId
-    @Column(length = 14)
-    public String companyId;
+public class Store extends CustomBaseModel {
 
     public String name;
 
-    public String cpfCnpj;
+    public String cnpj;
 
     public String getName() {
         return name.toUpperCase();
@@ -44,6 +27,14 @@ public class Store extends PanacheEntityBase {
 
     public void setName(String name) {
         this.name = name.toUpperCase();
+    }
+
+    public String getCnpj() {
+        return cnpj;
+    }
+
+    public void setCnpj(String cnpj) {
+        this.cnpj = cnpj;
     }
 
 }

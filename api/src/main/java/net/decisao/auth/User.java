@@ -9,6 +9,12 @@ import io.quarkus.security.jpa.Roles;
 
 import java.util.Optional;
 import java.util.UUID;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.SoftDelete;
+import org.hibernate.annotations.SoftDeleteType;
+import org.hibernate.annotations.UpdateTimestamp;
+import java.util.UUID;
+import net.decisao.custom.CustomAuditListener;
 
 import io.quarkus.elytron.security.common.BcryptUtil;
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
@@ -17,6 +23,8 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 
 @Entity
 @UserDefinition
+@SoftDelete(columnName = "deletedAt", strategy = SoftDeleteType.TIMESTAMP)
+@EntityListeners(CustomAuditListener.class)
 @Table(name = "custom_user", uniqueConstraints = {
         @UniqueConstraint(columnNames = { "email" }, name = "user_uni_email") })
 public class User extends PanacheEntityBase {
@@ -27,7 +35,24 @@ public class User extends PanacheEntityBase {
 
     @JsonIgnore
     @Version
-    public int version;    
+    public int version;
+    
+    @JsonIgnore
+    @CreationTimestamp
+    public java.time.Instant createdAt;
+
+    @JsonIgnore
+    public UUID createdBy;
+
+    @JsonIgnore
+    @UpdateTimestamp
+    public java.time.Instant updatedAt;
+
+    @JsonIgnore
+    public UUID updatedBy;
+
+    @JsonIgnore
+    public UUID deletedBy;
 
     @Username
     public String email;
@@ -38,8 +63,8 @@ public class User extends PanacheEntityBase {
     @Roles
     public String roles;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "companyId", foreignKey=@ForeignKey(name="user_fk_company"))
+    @ManyToOne(targetEntity = Company.class, fetch = FetchType.EAGER)
+    @JoinColumn(name = "companyId", insertable = false, updatable = false)
     public Company company;
 
     public String getRoles() {
@@ -48,6 +73,18 @@ public class User extends PanacheEntityBase {
 
     public void setRoles(String roles) {
         this.roles = roles.toUpperCase();
+    }
+
+    public void setCreatedBy(UUID createdBy) {
+        this.createdBy = createdBy;
+    }
+
+    public void setUpdatedBy(UUID updatedBy) {
+        this.updatedBy = updatedBy;
+    }
+
+    public void setDeletedBy(UUID deletedBy) {
+        this.deletedBy = deletedBy;
     }
 
     public static void add(String email, String password, String roles, String companyName, String cpfCnpj) {

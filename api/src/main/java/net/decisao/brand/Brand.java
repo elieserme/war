@@ -7,6 +7,7 @@ import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 
 import org.hibernate.annotations.TenantId;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import net.decisao.custom.CustomBaseModel;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -15,25 +16,7 @@ import java.util.UUID;
 @Entity
 @Table(uniqueConstraints = {
         @UniqueConstraint(columnNames = { "name", "companyId" }, name = "brand_uni_name_company") })
-public class Brand extends PanacheEntityBase {
-
-    @Id
-    @CustomUuid7Id
-    public UUID id;
-
-    @JsonIgnore
-    @Version
-    public int version;    
-
-    @JsonIgnore
-    @ManyToOne(targetEntity = Company.class, fetch = FetchType.LAZY)
-    @JoinColumn(name = "companyId", insertable = false, updatable = false, foreignKey=@ForeignKey(name="brand_fk_company"))
-    public Company company;
-
-    @JsonIgnore
-    @TenantId
-    @Column(length = 14)
-    public String companyId;
+public class Brand extends CustomBaseModel {
 
     public String name;
 
