@@ -18,6 +18,7 @@ import jakarta.persistence.MappedSuperclass;
 
 @MappedSuperclass
 @SoftDelete(columnName = "deletedAt", strategy = SoftDeleteType.TIMESTAMP)
+@EntityListeners(CustomAuditListener.class)
 public abstract class CustomBaseModel extends PanacheEntityBase {
 
     @Id
@@ -33,8 +34,17 @@ public abstract class CustomBaseModel extends PanacheEntityBase {
     public java.time.Instant createdAt;
 
     @JsonIgnore
+    public UUID createdBy;
+
+    @JsonIgnore
     @UpdateTimestamp
     public java.time.Instant updatedAt;
+
+    @JsonIgnore
+    public UUID updatedBy;
+
+    @JsonIgnore
+    public UUID deletedBy;
 
     @JsonIgnore
     @ManyToOne(targetEntity = Company.class, fetch = FetchType.LAZY)
@@ -45,5 +55,17 @@ public abstract class CustomBaseModel extends PanacheEntityBase {
     @TenantId
     @Column(length = 14)
     public String companyId;
+
+    public void setCreatedBy(UUID createdBy) {
+        this.createdBy = createdBy;
+    }
+
+    public void setUpdatedBy(UUID updatedBy) {
+        this.updatedBy = updatedBy;
+    }
+
+    public void setDeletedBy(UUID deletedBy) {
+        this.deletedBy = deletedBy;
+    }
 
 }
