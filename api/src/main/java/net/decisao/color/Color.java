@@ -1,13 +1,6 @@
 package net.decisao.color;
 
 import jakarta.persistence.*;
-import net.decisao.auth.Company;
-import net.decisao.custom.CustomUuid7Id;
-import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
-
-import java.util.UUID;
-
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import net.decisao.custom.CustomBaseModel;
 
 @Entity
