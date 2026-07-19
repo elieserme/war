@@ -1,16 +1,7 @@
 package net.decisao.store;
 
 import jakarta.persistence.*;
-import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
-
-import java.util.UUID;
-
-import org.hibernate.annotations.TenantId;
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import net.decisao.custom.CustomBaseModel;
-
-import net.decisao.auth.Company;
-import net.decisao.custom.CustomUuid7Id;
 
 @Entity
 @Table(uniqueConstraints = {

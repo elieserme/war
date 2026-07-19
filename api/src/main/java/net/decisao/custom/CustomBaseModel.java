@@ -2,7 +2,6 @@ package net.decisao.custom;
 
 import jakarta.persistence.*;
 import net.decisao.auth.Company;
-import net.decisao.custom.CustomUuid7Id;
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 
 import java.util.UUID;
