@@ -1,10 +1,10 @@
 x-common-variables: &common-variables
   DJANGO_SETTINGS_MODULE: core.settings.production
-  APP_PORT:
+  API_PORT:
+  MEDIA_PORT:
   EMAIL_HOST:
   EMAIL_USER:
   EMAIL_PASS:
-  MEDIA_PORT:
   AWS_MEDIA_S3_ACCESS_KEY_ID:
   AWS_MEDIA_S3_SECRET_ACCESS_KEY:
   AWS_MEDIA_STORAGE_BUCKET_NAME:
@@ -35,13 +35,13 @@ services:
     networks:
       - live
 
-  app:
+  api:
     build:
       context: .
       dockerfile: ./src/main/docker/Dockerfile.native
-    container_name: app
+    container_name: api
     ports:
-      - "${APP_PORT:-8080}:${APP_PORT:-8080}"
+      - "${API_PORT:-8080}:${API_PORT:-8080}"
     environment: *common-variables
     labels:
       - "autoheal=true"
@@ -51,7 +51,7 @@ services:
       media:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "--fail", "http://localhost:${APP_PORT:-8080}/q/health"]
+      test: ["CMD", "curl", "--fail", "http://localhost:${API_PORT:-8080}/q/health"]
       interval: 60s
       timeout: 5s
       retries: 3
@@ -106,11 +106,20 @@ services:
     restart: unless-stopped
     labels:
       - "autoheal=true"
+    depends_on:
+      database:
+        condition: service_healthy
     ports:
       - 8090:80
     environment:
       - PMA_HOST=database
       - PMA_PORT=3306
+    healthcheck:
+      test: ["CMD", "curl", "-Ss", "http://localhost/robots.txt"]
+      start_period: 5s
+      interval: 3s
+      timeout: 60s
+      retries: 10
     networks:
       - live
 
