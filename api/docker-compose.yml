@@ -1,6 +1,6 @@
 x-common-variables: &common-variables
   DJANGO_SETTINGS_MODULE: core.settings.production
-  API_PORT:
+  QUARKUS_HTTP_PORT:
   MEDIA_PORT:
   EMAIL_HOST:
   EMAIL_USER:
@@ -41,7 +41,7 @@ services:
       dockerfile: ./src/main/docker/Dockerfile.native
     container_name: api
     ports:
-      - "${API_PORT:-8080}:${API_PORT:-8080}"
+      - "${QUARKUS_HTTP_PORT:-8080}:${QUARKUS_HTTP_PORT:-8080}"
     environment: *common-variables
     labels:
       - "autoheal=true"
@@ -51,7 +51,7 @@ services:
       media:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "--fail", "http://localhost:${API_PORT:-8080}/q/health"]
+      test: ["CMD", "curl", "--fail", "http://localhost:${QUARKUS_HTTP_PORT:-8080}/q/health"]
       interval: 60s
       timeout: 5s
       retries: 3
