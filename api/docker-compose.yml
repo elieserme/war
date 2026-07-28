@@ -1,9 +1,12 @@
 x-common-variables: &common-variables
-  DJANGO_SETTINGS_MODULE: core.settings.production
   QUARKUS_HTTP_PORT:
+  QUARKUS_HTTP_SSL_PORT:
+  CUSTOM_DB_HOST: 
+  CUSTOM_DB_PORT:
+  CUSTOM_DB_NAME:
   QUARKUS_DATASOURCE_USERNAME:
   QUARKUS_DATASOURCE_PASSWORD:
-  QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://127.0.0.1:5432/api
+  QUARKUS_DATASOURCE_JDBC_URL: jdbc:mariadb://${CUSTOM_DB_HOST:-127.0.0.1}:${CUSTOM_DB_PORT:-3306}/${CUSTOM_DB_NAME:-api}
 
 services:
 
@@ -19,8 +22,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - /etc/localtime:/etc/localtime:ro
     restart: unless-stopped
-    networks:
-      - live
+    network_mode: host
 
   api:
     build:
@@ -30,6 +32,9 @@ services:
     environment: *common-variables
     labels:
       - "autoheal=true"
+    ports:
+      - "${QUARKUS_HTTP_PORT:-8080}:${QUARKUS_HTTP_PORT:-8080}"
+      - "${QUARKUS_HTTP_SSL_PORT:-8443}:${QUARKUS_HTTP_SSL_PORT:-8443}"
     depends_on:
       database:
         condition: service_healthy
@@ -43,21 +48,20 @@ services:
     network_mode: host
 
   database:
-    image: postgres:18.3-alpine3.23
-    container_name: postgres
-    security_opt:
-      - seccomp=unconfined
+    image: mariadb:12.3.2-ubi10
+    container_name: mysql
     environment:
-      POSTGRES_USER: ${QUARKUS_DATASOURCE_USERNAME}
-      POSTGRES_PASSWORD: ${QUARKUS_DATASOURCE_PASSWORD}
-      POSTGRES_DATABASE: api
+      MYSQL_ROOT_PASSWORD: ${QUARKUS_DATASOURCE_PASSWORD}
+      MYSQL_DATABASE: ${CUSTOM_DB_NAME:-api}
+      MYSQL_USER: ${QUARKUS_DATASOURCE_USERNAME}
+      MYSQL_PASSWORD: ${QUARKUS_DATASOURCE_PASSWORD}
     volumes:
-      - data:/var/lib/postgresql
+      - data:/var/lib/mysql
     restart: unless-stopped
     labels:
       - "autoheal=true"
     healthcheck:
-      test: ['CMD', 'pg_isready', '-U', '${QUARKUS_DATASOURCE_USERNAME}']
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -66,3 +70,4 @@ services:
 
 volumes:
   data:
+
