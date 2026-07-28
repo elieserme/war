@@ -1,22 +1,9 @@
 x-common-variables: &common-variables
   DJANGO_SETTINGS_MODULE: core.settings.production
   QUARKUS_HTTP_PORT:
-  MEDIA_PORT:
-  EMAIL_HOST:
-  EMAIL_USER:
-  EMAIL_PASS:
-  AWS_MEDIA_S3_ACCESS_KEY_ID:
-  AWS_MEDIA_S3_SECRET_ACCESS_KEY:
-  AWS_MEDIA_STORAGE_BUCKET_NAME:
-  AWS_MEDIA_REGION_NAME:
-  AWS_MEDIA_S3_ENDPOINT_URL:
-  AWS_MEDIA_LOCATION:
-  AWS_MEDIA_QUERYSTRING_EXPIRE:
-  AWS_REQUEST_CHECKSUM_CALCULATION:
-  AWS_RESPONSE_CHECKSUM_VALIDATION:
   QUARKUS_DATASOURCE_USERNAME:
   QUARKUS_DATASOURCE_PASSWORD:
-  QUARKUS_DATASOURCE_JDBC_URL: jdbc:mariadb://database:3306/decisao
+  QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://127.0.0.1:5432/api
 
 services:
 
@@ -40,15 +27,11 @@ services:
       context: .
       dockerfile: ./src/main/docker/Dockerfile.native
     container_name: api
-    ports:
-      - "${QUARKUS_HTTP_PORT:-8080}:${QUARKUS_HTTP_PORT:-8080}"
     environment: *common-variables
     labels:
       - "autoheal=true"
     depends_on:
       database:
-        condition: service_healthy
-      media:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "--fail", "http://localhost:${QUARKUS_HTTP_PORT:-8080}/q/health"]
@@ -57,99 +40,29 @@ services:
       retries: 3
       start_period: 60s
     restart: unless-stopped
-    networks:
-      - live
-
-  media:
-    image: rustfs/rustfs:latest
-    container_name: media
-    environment:
-      RUSTFS_ACCESS_KEY: ${AWS_MEDIA_S3_ACCESS_KEY_ID}
-      RUSTFS_SECRET_KEY: ${AWS_MEDIA_S3_SECRET_ACCESS_KEY}
-      RUSTFS_CORS_ALLOWED_ORIGINS: "*"
-      RUSTFS_ADDRESS: ":${MEDIA_PORT:-9000}"
-    ports:
-      - "${MEDIA_PORT:-9000}:${MEDIA_PORT:-9000}"
-    volumes:
-      - media:/data
-    restart: unless-stopped
-    labels:
-      - "autoheal=true"
-    healthcheck:
-      test: ["CMD", "sh", "-c", "curl -f http://localhost:${MEDIA_PORT:-9000}/health"]
-      interval: 5s
-      timeout: 5s
-      retries: 3
-      start_period: 60s
-    networks:
-      - live
-
-  buckets:
-    image: rustfs/rc:latest
-    container_name: buckets
-    depends_on:
-      media:
-        condition: service_healthy
-    entrypoint: >
-      /bin/sh -c "
-      until (/usr/bin/rc alias set rustfs http://media:${MEDIA_PORT:-9000} ${AWS_MEDIA_S3_ACCESS_KEY_ID} ${AWS_MEDIA_S3_SECRET_ACCESS_KEY}) do echo '...waiting...' && sleep 1; done;
-      /usr/bin/rc mb rustfs/media;
-      echo 'RustFS initialization complete';
-      tail -f /dev/null
-      "
-    networks:
-      - live
-
-  phpmyadmin:
-    image: phpmyadmin:5.2.3-apache
-    container_name: myadmin
-    restart: unless-stopped
-    labels:
-      - "autoheal=true"
-    depends_on:
-      database:
-        condition: service_healthy
-    ports:
-      - 8090:80
-    environment:
-      - PMA_HOST=database
-      - PMA_PORT=3306
-    healthcheck:
-      test: ["CMD", "curl", "-Ss", "http://localhost/robots.txt"]
-      start_period: 5s
-      interval: 3s
-      timeout: 60s
-      retries: 10
-    networks:
-      - live
+    network_mode: host
 
   database:
-    image: mariadb:12.3.2-ubi10
-    container_name: mysql
-    ports:
-      - "3306:3306"
+    image: postgres:18.3-alpine3.23
+    container_name: postgres
+    security_opt:
+      - seccomp=unconfined
     environment:
-      MYSQL_ROOT_PASSWORD: ${QUARKUS_DATASOURCE_PASSWORD}
-      MYSQL_DATABASE: decisao
-      MYSQL_USER: ${QUARKUS_DATASOURCE_USERNAME}
-      MYSQL_PASSWORD: ${QUARKUS_DATASOURCE_PASSWORD}
+      POSTGRES_USER: ${QUARKUS_DATASOURCE_USERNAME}
+      POSTGRES_PASSWORD: ${QUARKUS_DATASOURCE_PASSWORD}
+      POSTGRES_DATABASE: api
     volumes:
-      - data:/var/lib/mysql
+      - data:/var/lib/postgresql
     restart: unless-stopped
     labels:
       - "autoheal=true"
     healthcheck:
-      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      test: ['CMD', 'pg_isready', '-U', '${QUARKUS_DATASOURCE_USERNAME}']
       interval: 10s
       timeout: 5s
       retries: 10
       start_period: 30s
-    networks:
-      - live
+    network_mode: host
 
 volumes:
-  media:
   data:
-
-networks:
-  live:
