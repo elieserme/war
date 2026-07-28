@@ -1,6 +1,5 @@
 x-common-variables: &common-variables
   QUARKUS_HTTP_PORT:
-  QUARKUS_HTTP_SSL_PORT:
   CUSTOM_DB_HOST: 
   CUSTOM_DB_PORT:
   CUSTOM_DB_NAME:
