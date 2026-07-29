@@ -14,7 +14,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 
 @Entity
 @SoftDelete(columnName = "deletedAt", strategy = SoftDeleteType.TIMESTAMP)
-@EntityListeners(CustomAuditListener.class)
+// @EntityListeners(CustomAuditListener.class)
 @Table(uniqueConstraints = {
         @UniqueConstraint(columnNames = { "name" }, name = "company_uni_name") })
 public class Company extends PanacheEntityBase {
