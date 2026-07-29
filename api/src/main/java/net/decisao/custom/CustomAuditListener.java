@@ -1,14 +1,14 @@
 package net.decisao.custom;
 
 import java.util.UUID;
-import io.quarkus.security.identity.SecurityIdentity;
-import jakarta.enterprise.inject.spi.CDI;
+
+import io.quarkus.runtime.annotations.RegisterForReflection;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
-import org.eclipse.microprofile.jwt.JsonWebToken;
 import jakarta.enterprise.context.ApplicationScoped;
 
 @ApplicationScoped
+@RegisterForReflection
 public class CustomAuditListener {
 
     @PrePersist
