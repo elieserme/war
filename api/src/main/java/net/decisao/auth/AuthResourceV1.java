@@ -7,6 +7,7 @@ import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 import io.quarkus.elytron.security.common.BcryptUtil;
+import io.quarkus.runtime.annotations.RegisterForReflection;
 import jakarta.annotation.security.PermitAll;
 import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
@@ -34,6 +35,7 @@ public class AuthResourceV1 {
     @ConfigProperty(name = "mp.jwt.verify.issuer")
     String issuer;
 
+    @RegisterForReflection
     record SignInRequest(@NotNull String email, @NotNull String password) {
 
         @Override
@@ -45,6 +47,7 @@ public class AuthResourceV1 {
         }
     }
 
+    @RegisterForReflection
     record SignUpRequest(@NotNull @Email String email, @NotNull String password, @NotNull String roles,
             @NotNull String name, @NotNull String cpfCnpj) {
     }
