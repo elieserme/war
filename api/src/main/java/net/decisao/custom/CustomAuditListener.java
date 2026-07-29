@@ -31,11 +31,11 @@ public class CustomAuditListener {
     }
 
     private UUID getCurrentUserUUID() {
-        SecurityIdentity identity = CDI.current().select(SecurityIdentity.class).get();
-        if (identity != null && identity.getPrincipal() instanceof JsonWebToken) {
-            JsonWebToken jwt = (JsonWebToken) identity.getPrincipal();
-            return UUID.fromString(jwt.getName()); 
-        }
+        // SecurityIdentity identity = CDI.current().select(SecurityIdentity.class).get();
+        // if (identity != null && identity.getPrincipal() instanceof JsonWebToken) {
+        //     JsonWebToken jwt = (JsonWebToken) identity.getPrincipal();
+        //     return UUID.fromString(jwt.getName()); 
+        // }
         return UUID.fromString("00000000-0000-0000-0000-000000000000");
     }
 }
