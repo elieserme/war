@@ -45,7 +45,6 @@ public class ColorResourceV1 {
 
     @GET
     @Operation(summary = "Get all colors", description = "Returns colors in v1 format.")
-    @RunOnVirtualThread
     @RolesAllowed({ "ADMIN", "USER" })
     public Response list(
             @RestQuery @DefaultValue("{}") String filter,
@@ -117,7 +116,6 @@ public class ColorResourceV1 {
 
     @GET
     @Path("/{id}")  
-    @RunOnVirtualThread
     @RolesAllowed({ "ADMIN", "USER" })
     public Response get(@PathParam("id") UUID id) {
         Optional<Color> color = Color.findByIdOptional(id);
@@ -126,7 +124,6 @@ public class ColorResourceV1 {
     }
 
     @POST
-    @RunOnVirtualThread
     @Transactional
     @RolesAllowed({ "ADMIN", "USER" })
     public Response add(ColorRequest colorRequest) {
@@ -139,7 +136,6 @@ public class ColorResourceV1 {
 
     @PUT
     @Path("/{id}")
-    @RunOnVirtualThread
     @Transactional
     @RolesAllowed({ "ADMIN", "USER" })
     public Response update(@PathParam("id") UUID id, ColorRequest colorRequest) {
@@ -156,7 +152,6 @@ public class ColorResourceV1 {
 
     @DELETE
     @Path("/{id}")
-    @RunOnVirtualThread
     @Transactional
     @RolesAllowed({ "ADMIN", "USER" })
     public Response delete(@PathParam("id") UUID id) {

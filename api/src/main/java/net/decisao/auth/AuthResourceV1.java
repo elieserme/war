@@ -35,7 +35,6 @@ public class AuthResourceV1 {
     @ConfigProperty(name = "mp.jwt.verify.issuer")
     String issuer;
 
-    @RegisterForReflection
     record SignInRequest(@NotNull String email, @NotNull String password) {
 
         @Override
@@ -47,20 +46,16 @@ public class AuthResourceV1 {
         }
     }
 
-    @RegisterForReflection
     record SignUpRequest(@NotNull @Email String email, @NotNull String password, @NotNull String roles,
             @NotNull String name, @NotNull String cpfCnpj) {
     }
 
-    @RegisterForReflection
     record MessageResponse(String message) {
     }
 
-    @RegisterForReflection
     record SignUpResponse(String email, String roles) {
     }
 
-    @RegisterForReflection
     record TokenResponse(String token, String expiresIn) {
     }
 
@@ -81,7 +76,6 @@ public class AuthResourceV1 {
     @POST
     @Operation(summary = "Signin", description = "Login user and give a token")
     @PermitAll
-    @RunOnVirtualThread
     @Path("/signin")
     public Response signin(@Valid final SignInRequest signInRequest) {
         Optional<User> optionalUser = User.findByEmailOptional(signInRequest.email());
@@ -105,7 +99,6 @@ public class AuthResourceV1 {
     @PermitAll
     @Path("/signup")
     @Transactional
-    @RunOnVirtualThread
     public Response signup(@Valid final SignUpRequest signUpRequest) {
         User.add(signUpRequest.email(), signUpRequest.password(), signUpRequest.roles(), signUpRequest.name(),
                 signUpRequest.cpfCnpj());

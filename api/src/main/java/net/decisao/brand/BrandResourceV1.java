@@ -33,7 +33,6 @@ public class BrandResourceV1 {
 
     @GET
     @Operation(summary = "Get all brands", description = "Returns brands in v1 format.")
-    @RunOnVirtualThread
     @RolesAllowed({ "ADMIN", "USER" })
     public List<Brand> list() {
         return Brand.listAll(Sort.by("name"));
@@ -41,7 +40,6 @@ public class BrandResourceV1 {
 
     @GET
     @Path("/{id}")  
-    @RunOnVirtualThread
     @RolesAllowed({ "ADMIN", "USER" })
     public Response get(@PathParam("id") UUID id) {
         Optional<Brand> brand = Brand.findByIdOptional(id);
@@ -50,7 +48,6 @@ public class BrandResourceV1 {
     }
 
     @POST
-    @RunOnVirtualThread
     @Transactional
     @RolesAllowed({ "ADMIN", "USER" })
     public Response add(Brand brand) {
@@ -60,7 +57,6 @@ public class BrandResourceV1 {
 
     @PUT
     @Path("/{id}")
-    @RunOnVirtualThread
     @Transactional
     @RolesAllowed({ "ADMIN", "USER" })
     public Response update(@PathParam("id") UUID id, Brand brand) {
@@ -76,7 +72,6 @@ public class BrandResourceV1 {
 
     @DELETE
     @Path("/{id}")
-    @RunOnVirtualThread
     @Transactional
     @RolesAllowed({ "ADMIN", "USER" })
     public Response delete(@PathParam("id") UUID id) {

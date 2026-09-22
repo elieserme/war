@@ -33,7 +33,6 @@ public class StoreResourceV1 {
 
     @GET
     @Operation(summary = "Get all stores", description = "Returns stores in v1 format.")
-    @RunOnVirtualThread
     @RolesAllowed({ "ADMIN", "USER" })
     public List<Store> list() {
         return Store.listAll(Sort.by("name"));
@@ -41,7 +40,6 @@ public class StoreResourceV1 {
 
     @GET
     @Path("/{id}")  
-    @RunOnVirtualThread
     @RolesAllowed({ "ADMIN", "USER" })
     public Response get(@PathParam("id") UUID id) {
         Optional<Store> store = Store.findByIdOptional(id);
@@ -50,7 +48,6 @@ public class StoreResourceV1 {
     }
 
     @POST
-    @RunOnVirtualThread
     @Transactional
     @RolesAllowed({ "ADMIN", "USER" })
     public Response add(Store store) {
@@ -60,7 +57,6 @@ public class StoreResourceV1 {
 
     @PUT
     @Path("/{id}")
-    @RunOnVirtualThread
     @Transactional
     @RolesAllowed({ "ADMIN", "USER" })
     public Response update(@PathParam("id") UUID id, Store store) {
@@ -76,7 +72,6 @@ public class StoreResourceV1 {
 
     @DELETE
     @Path("/{id}")
-    @RunOnVirtualThread
     @Transactional
     @RolesAllowed({ "ADMIN", "USER" })
     public Response delete(@PathParam("id") UUID id) {

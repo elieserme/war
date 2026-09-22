@@ -1,6 +1,7 @@
 package net.decisao.auth;
 
 import net.decisao.custom.CustomUuid7Id;
+import net.decisao.custom.CustomAuditable;
 import io.quarkus.security.jpa.Password;
 import io.quarkus.security.jpa.UserDefinition;
 import io.quarkus.security.jpa.Username;
@@ -24,10 +25,10 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 @Entity
 @UserDefinition
 @SoftDelete(columnName = "deletedAt", strategy = SoftDeleteType.TIMESTAMP)
-// @EntityListeners(CustomAuditListener.class)
+@EntityListeners(CustomAuditListener.class)
 @Table(name = "custom_user", uniqueConstraints = {
         @UniqueConstraint(columnNames = { "email" }, name = "user_uni_email") })
-public class User extends PanacheEntityBase {
+public class User extends PanacheEntityBase implements CustomAuditable {
 
     @Id
     @CustomUuid7Id
@@ -64,7 +65,7 @@ public class User extends PanacheEntityBase {
     public String roles;
 
     @ManyToOne(targetEntity = Company.class, fetch = FetchType.EAGER)
-    @JoinColumn(name = "companyId", insertable = false, updatable = false)
+    @JoinColumn(name = "companyId")
     public Company company;
 
     public String getRoles() {

@@ -8,16 +8,17 @@ import org.hibernate.annotations.SoftDeleteType;
 import org.hibernate.annotations.UpdateTimestamp;
 import java.util.UUID;
 import net.decisao.custom.CustomAuditListener;
+import net.decisao.custom.CustomAuditable;
 
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
 @Entity
 @SoftDelete(columnName = "deletedAt", strategy = SoftDeleteType.TIMESTAMP)
-// @EntityListeners(CustomAuditListener.class)
+@EntityListeners(CustomAuditListener.class)
 @Table(uniqueConstraints = {
         @UniqueConstraint(columnNames = { "name" }, name = "company_uni_name") })
-public class Company extends PanacheEntityBase {
+public class Company extends PanacheEntityBase implements CustomAuditable {
 
     @Id
     @Column(length = 14, updatable = false, nullable = false)

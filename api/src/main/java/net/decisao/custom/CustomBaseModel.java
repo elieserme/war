@@ -18,7 +18,7 @@ import jakarta.persistence.MappedSuperclass;
 @MappedSuperclass
 @SoftDelete(columnName = "deletedAt", strategy = SoftDeleteType.TIMESTAMP)
 @EntityListeners(CustomAuditListener.class)
-public abstract class CustomBaseModel extends PanacheEntityBase {
+public abstract class CustomBaseModel extends PanacheEntityBase implements CustomAuditable {
 
     @Id
     @CustomUuid7Id
