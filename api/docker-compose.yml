@@ -1,11 +1,13 @@
 x-common-variables: &common-variables
+  TZ:
   QUARKUS_HTTP_PORT:
+  QUARKUS_HTTP_SSL_PORT:
   CUSTOM_DB_HOST: 
   CUSTOM_DB_PORT:
   CUSTOM_DB_NAME:
   QUARKUS_DATASOURCE_USERNAME:
   QUARKUS_DATASOURCE_PASSWORD:
-  QUARKUS_DATASOURCE_JDBC_URL: jdbc:mariadb://${CUSTOM_DB_HOST:-127.0.0.1}:${CUSTOM_DB_PORT:-3306}/${CUSTOM_DB_NAME:-api}
+  QUARKUS_DATASOURCE_JDBC_URL: jdbc:mariadb://${CUSTOM_DB_HOST:-database}:${CUSTOM_DB_PORT:-3306}/${CUSTOM_DB_NAME:-api}
 
 services:
 
@@ -21,7 +23,8 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - /etc/localtime:/etc/localtime:ro
     restart: unless-stopped
-    network_mode: host
+    networks:
+      - live
 
   api:
     build:
@@ -31,8 +34,9 @@ services:
     environment: *common-variables
     labels:
       - "autoheal=true"
-    security_opt:
-      - seccomp=unconfined
+    ports:
+      - "${QUARKUS_HTTP_PORT:-8080}:${QUARKUS_HTTP_PORT:-8080}"
+      - "${QUARKUS_HTTP_SSL_PORT:-8443}:${QUARKUS_HTTP_SSL_PORT:-8443}"
     depends_on:
       database:
         condition: service_healthy
@@ -43,11 +47,12 @@ services:
       retries: 3
       start_period: 60s
     restart: unless-stopped
-    network_mode: host
+    networks:
+      - live
 
   database:
     image: mariadb:12.3.2-ubi10
-    container_name: mysql
+    container_name: database
     security_opt:
       - seccomp=unconfined
     environment:
@@ -55,6 +60,7 @@ services:
       MYSQL_DATABASE: ${CUSTOM_DB_NAME:-api}
       MYSQL_USER: ${QUARKUS_DATASOURCE_USERNAME}
       MYSQL_PASSWORD: ${QUARKUS_DATASOURCE_PASSWORD}
+      TZ: "${TZ:-America/Sao_Paulo}"
     volumes:
       - data:/var/lib/mysql
     restart: unless-stopped
@@ -66,7 +72,11 @@ services:
       timeout: 5s
       retries: 10
       start_period: 30s
-    network_mode: host
+    networks:
+      - live
 
 volumes:
   data:
+
+networks:
+  live:
