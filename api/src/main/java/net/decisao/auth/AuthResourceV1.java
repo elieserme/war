@@ -49,12 +49,15 @@ public class AuthResourceV1 {
             @NotNull String name, @NotNull String cpfCnpj) {
     }
 
+    @RegisterForReflection
     record MessageResponse(String message) {
     }
 
+    @RegisterForReflection
     record SignUpResponse(String email, String roles) {
     }
 
+    @RegisterForReflection
     record TokenResponse(String token, String expiresIn) {
     }
 
