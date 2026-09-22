@@ -1,5 +1,6 @@
 package net.decisao.auth;
 
+import io.smallrye.common.annotation.RunOnVirtualThread;
 import io.smallrye.jwt.build.Jwt;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.openapi.annotations.Operation;
@@ -29,6 +30,7 @@ import java.util.Optional;
 @Tag(name = "Auth (v1)", description = "Authentication endpoints")
 @Consumes(MediaType.APPLICATION_JSON)
 @Produces(MediaType.APPLICATION_JSON)  
+@RunOnVirtualThread
 public class AuthResourceV1 {
 
     @ConfigProperty(name = "mp.jwt.verify.issuer")
