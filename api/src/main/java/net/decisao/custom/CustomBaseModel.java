@@ -14,6 +14,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.MappedSuperclass;
+import org.hibernate.annotations.UuidGenerator;
 
 @MappedSuperclass
 @SoftDelete(columnName = "deletedAt", strategy = SoftDeleteType.TIMESTAMP)
@@ -21,7 +22,7 @@ import jakarta.persistence.MappedSuperclass;
 public abstract class CustomBaseModel extends PanacheEntityBase implements CustomAuditable {
 
     @Id
-    @CustomUuid7Id
+    @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     public UUID id;
 
     @JsonIgnore

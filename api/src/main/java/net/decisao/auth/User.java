@@ -1,6 +1,5 @@
 package net.decisao.auth;
 
-import net.decisao.custom.CustomUuid7Id;
 import net.decisao.custom.CustomAuditable;
 import io.quarkus.security.jpa.Password;
 import io.quarkus.security.jpa.UserDefinition;
@@ -20,6 +19,7 @@ import net.decisao.custom.CustomAuditListener;
 import io.quarkus.elytron.security.common.BcryptUtil;
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import org.hibernate.annotations.UuidGenerator;
 
 
 @Entity
@@ -31,7 +31,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 public class User extends PanacheEntityBase implements CustomAuditable {
 
     @Id
-    @CustomUuid7Id
+    @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     public UUID id;
 
     @JsonIgnore
