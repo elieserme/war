@@ -2,13 +2,20 @@ package net.decisao.brand;
 
 import jakarta.persistence.*;
 import net.decisao.custom.CustomBaseModel;
+import org.hibernate.annotations.Cache;
+import org.hibernate.annotations.CacheConcurrencyStrategy;
 
 import java.util.ArrayList;
 import java.util.List;
 
 @Entity
 @Table(uniqueConstraints = {
-        @UniqueConstraint(columnNames = { "name", "companyId" }, name = "brand_uni_name_company") })
+        @UniqueConstraint(columnNames = { "name", "companyId" }, name = "brand_uni_name_company") },
+    indexes = {
+        @Index(name = "idx_brand_company", columnList = "companyId"),
+        @Index(name = "idx_brand_name_company", columnList = "name,companyId")
+    })
+@Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
 public class Brand extends CustomBaseModel {
 
     public String name;

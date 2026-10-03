@@ -2,14 +2,17 @@ package net.decisao.custom;
 
 import java.util.UUID;
 import io.quarkus.security.identity.SecurityIdentity;
-import jakarta.enterprise.inject.spi.CDI;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import org.eclipse.microprofile.jwt.JsonWebToken;
-import jakarta.enterprise.context.ApplicationScoped;
 
 @ApplicationScoped
 public class CustomAuditListener {
+
+    @Inject
+    SecurityIdentity identity;
 
     @PrePersist
     public void prePersist(CustomAuditable entity) {
@@ -31,7 +34,6 @@ public class CustomAuditListener {
     }
 
     private UUID getCurrentUserUUID() {
-        SecurityIdentity identity = CDI.current().select(SecurityIdentity.class).get();
         if (identity != null && identity.getPrincipal() instanceof JsonWebToken) {
             JsonWebToken jwt = (JsonWebToken) identity.getPrincipal();
             return UUID.fromString(jwt.getName()); 

@@ -2,6 +2,9 @@ package net.decisao.auth;
 
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import jakarta.persistence.*;
+import org.hibernate.annotations.BatchSize;
+import org.hibernate.annotations.Cache;
+import org.hibernate.annotations.CacheConcurrencyStrategy;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.SoftDelete;
 import org.hibernate.annotations.SoftDeleteType;
@@ -17,7 +20,12 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 @SoftDelete(columnName = "deletedAt", strategy = SoftDeleteType.TIMESTAMP)
 @EntityListeners(CustomAuditListener.class)
 @Table(uniqueConstraints = {
-        @UniqueConstraint(columnNames = { "name" }, name = "company_uni_name") })
+        @UniqueConstraint(columnNames = { "name" }, name = "company_uni_name") },
+    indexes = {
+        @Index(name = "idx_company_name", columnList = "name")
+    })
+@Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
+@BatchSize(size = 20)
 public class Company extends PanacheEntityBase implements CustomAuditable {
 
     @Id
