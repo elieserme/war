@@ -44,21 +44,21 @@ echo 'net.ipv4.ping_group_range=0 2000000' | sudo tee -a /etc/sysctl.d/99-custom
 echo 'net.ipv4.ip_unprivileged_port_start=0' | sudo tee -a /etc/sysctl.d/99-custom.conf
 
 # Disk write cache can cause data loss in case of power failure, so we disable it.
-sudo apt install -y hdparm dos2unix
-sudo tee -a /etc/hdparm.conf > /dev/null << EOL
-/dev/sda {
-  write_cache = off
-}
-EOL
-sudo hdparm -W /dev/sda
+# sudo apt install -y hdparm dos2unix
+# sudo tee -a /etc/hdparm.conf > /dev/null << EOL
+# /dev/sda {
+#   write_cache = off
+# }
+# EOL
+# sudo hdparm -W /dev/sda
 
 # Firewall
-sudo apt install -y ufw
-sudo ufw allow ssh
-sudo ufw default deny incoming
-sudo ufw default allow outgoing
-yes | sudo ufw enable
-sudo ufw status
+# sudo apt install -y ufw
+# sudo ufw allow ssh
+# sudo ufw default deny incoming
+# sudo ufw default allow outgoing
+# yes | sudo ufw enable
+# sudo ufw status
 
 # Disable root login
 echo 'PermitRootLogin no' | sudo tee -a /etc/ssh/sshd_config
@@ -67,7 +67,7 @@ echo 'PermitRootLogin no' | sudo tee -a /etc/ssh/sshd_config
 sudo apt-get -y install watchdog btop
 
 # SUDO without password
-sudo usermod -aG sudo "$USER"
+# sudo usermod -aG sudo "$USER"
 sudo tee -a /etc/sudoers > /dev/null << EOL
 $USER ALL=(ALL) NOPASSWD:ALL
 EOL
