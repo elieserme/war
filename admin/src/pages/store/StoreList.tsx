@@ -1,0 +1,62 @@
+import type { HttpError } from "@refinedev/core";
+import { useForm } from "react-hook-form";
+
+import { Box, Button, TextField } from "@mui/material";
+import { DataGrid, type GridColDef } from "@mui/x-data-grid";
+import { CreateButton, EditButton, List, ShowButton, useDataGrid } from "@refinedev/mui";
+import { SearchOutlined } from "@mui/icons-material";
+
+import type { Store } from "../../models";
+
+type SearchValues = { name: string };
+
+export const StoreList = () => {
+  const { dataGridProps, search } = useDataGrid<Store, HttpError, SearchValues>({
+    onSearch: (values) =>
+      values.name ? [{ field: "name", operator: "contains", value: values.name }] : [],
+  });
+
+  const { register, handleSubmit } = useForm<SearchValues>({ defaultValues: { name: "" } });
+
+  const columns: GridColDef[] = [
+    { field: "name", headerName: "Name", flex: 1, minWidth: 180 },
+    { field: "cnpj", headerName: "CNPJ", width: 180 },
+    {
+      field: "actions",
+      headerName: "",
+      headerAlign: "right",
+      align: "right",
+      width: 120,
+      sortable: false,
+      filterable: false,
+      renderCell: (params) => (
+        <Box sx={{ display: "flex", gap: 0.5, alignItems: "center", height: "100%" }}>
+          <EditButton hideText recordItemId={params.id} />
+          <ShowButton hideText recordItemId={params.id} />
+        </Box>
+      ),
+    },
+  ];
+
+  return (
+    <List
+      headerButtons={({ createButtonProps }) => (
+        <Box component="form" onSubmit={handleSubmit((values) => search(values))} sx={{ display: "flex", gap: 1 }}>
+          <TextField label="Search by name" size="small" {...register("name")} sx={{ width: 240 }} />
+          <Button type="submit" variant="outlined" startIcon={<SearchOutlined />}>
+            Search
+          </Button>
+          <CreateButton {...createButtonProps} />
+        </Box>
+      )}
+    >
+      <DataGrid
+        {...dataGridProps}
+        columns={columns}
+        autoHeight
+        disableRowSelectionOnClick
+        sx={{ border: 0 }}
+      />
+    </List>
+  );
+};

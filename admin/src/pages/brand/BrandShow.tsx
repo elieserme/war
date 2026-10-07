@@ -1,0 +1,40 @@
+import { useShow } from "@refinedev/core";
+
+import { Box, Chip, Divider, Stack, Typography } from "@mui/material";
+import { Show } from "@refinedev/mui";
+
+import type { Brand } from "../../models";
+
+export const BrandShow = () => {
+  const { query } = useShow<Brand>();
+  const record = query.data?.data;
+
+  return (
+    <Show>
+      <Stack spacing={2}>
+        <Box>
+          <Typography variant="caption" color="text.secondary">
+            Name
+          </Typography>
+          <Typography variant="h6">{record?.name}</Typography>
+        </Box>
+        <Divider />
+        <Box>
+          <Typography variant="caption" color="text.secondary">
+            Models ({record?.models?.length ?? 0})
+          </Typography>
+          <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", gap: 1, mt: 1 }}>
+            {(record?.models ?? []).map((model, index) => (
+              <Chip key={model.id ?? index} label={model.name} />
+            ))}
+            {(record?.models ?? []).length === 0 && (
+              <Typography variant="body2" color="text.secondary">
+                No models
+              </Typography>
+            )}
+          </Stack>
+        </Box>
+      </Stack>
+    </Show>
+  );
+};

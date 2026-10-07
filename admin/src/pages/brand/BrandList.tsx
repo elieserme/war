@@ -1,0 +1,88 @@
+import type { HttpError } from "@refinedev/core";
+import { useForm } from "react-hook-form";
+
+import { Box, Button, Chip, Stack, TextField, Typography } from "@mui/material";
+import { DataGrid, type GridColDef } from "@mui/x-data-grid";
+import { CreateButton, EditButton, List, ShowButton, useDataGrid } from "@refinedev/mui";
+import { SearchOutlined } from "@mui/icons-material";
+
+import type { Brand } from "../../models";
+
+type SearchValues = { name: string };
+
+export const BrandList = () => {
+  const { dataGridProps, search } = useDataGrid<Brand, HttpError, SearchValues>({
+    onSearch: (values) =>
+      values.name ? [{ field: "name", operator: "contains", value: values.name }] : [],
+  });
+
+  const { register, handleSubmit } = useForm<SearchValues>({ defaultValues: { name: "" } });
+
+  const columns: GridColDef[] = [
+    { field: "name", headerName: "Name", flex: 1, minWidth: 180 },
+    {
+      field: "models",
+      headerName: "Models",
+      flex: 2,
+      minWidth: 260,
+      sortable: false,
+      renderCell: (params) => {
+        const models: { id?: string; name: string }[] = params.value ?? [];
+        if (models.length === 0) {
+          return (
+            <Typography variant="body2" color="text.secondary" sx={{ alignSelf: "center" }}>
+              No models
+            </Typography>
+          );
+        }
+        return (
+          <Stack direction="row" spacing={0.5} sx={{ alignItems: "center", height: "100%", overflow: "hidden" }}>
+            {models.slice(0, 4).map((model, index) => (
+              <Chip key={model.id ?? index} label={model.name} size="small" />
+            ))}
+            {models.length > 4 && (
+              <Chip label={`+${models.length - 4}`} size="small" variant="outlined" />
+            )}
+          </Stack>
+        );
+      },
+    },
+    {
+      field: "actions",
+      headerName: "",
+      headerAlign: "right",
+      align: "right",
+      width: 120,
+      sortable: false,
+      filterable: false,
+      renderCell: (params) => (
+        <Box sx={{ display: "flex", gap: 0.5, alignItems: "center", height: "100%" }}>
+          <EditButton hideText recordItemId={params.id} />
+          <ShowButton hideText recordItemId={params.id} />
+        </Box>
+      ),
+    },
+  ];
+
+  return (
+    <List
+      headerButtons={({ createButtonProps }) => (
+        <Box component="form" onSubmit={handleSubmit((values) => search(values))} sx={{ display: "flex", gap: 1 }}>
+          <TextField label="Search by name" size="small" {...register("name")} sx={{ width: 240 }} />
+          <Button type="submit" variant="outlined" startIcon={<SearchOutlined />}>
+            Search
+          </Button>
+          <CreateButton {...createButtonProps} />
+        </Box>
+      )}
+    >
+      <DataGrid
+        {...dataGridProps}
+        columns={columns}
+        autoHeight
+        disableRowSelectionOnClick
+        sx={{ border: 0 }}
+      />
+    </List>
+  );
+};
