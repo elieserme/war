@@ -3,7 +3,7 @@ title: "Privacidade"
 subtitle:
 menu: "privacidade"
 layout: "legal"
-url: "/pt-br/legal/privacidade/"
+url: "/br/legal/privacidade/"
 ---
 A política de privacidade e termos de uso se aplicam a todos os usuários que acessam nosso website.
 

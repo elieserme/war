@@ -1479,24 +1479,14 @@ Footer
                             </div>
                             <div class="col-span-12 md:col-span-4">
                                 <div data-ns-animate data-delay="0.5" class="space-y-8">
-                                    <p class="sm:text-heading-6 text-tagline-1 text-secondary font-normal">Support</p>
+                                    <p class="sm:text-heading-6 text-tagline-1 text-secondary font-normal">{{ T "Language" }}</p>
                                     <ul class="space-y-3 sm:space-y-5">
+                                        {{ range .Page.AllTranslations }}
                                         <li>
-                                            <a href="./faq.html"
-                                               class="footer-link text-secondary before:bg-secondary">FAQ</a>
+                                            <a href="{{.RelPermalink}}"
+                                               class="footer-link text-secondary before:bg-secondary">{{.Language.Label}}</a>
                                         </li>
-                                        <li>
-                                            <a href="./documentation.html"
-                                               class="footer-link text-secondary before:bg-secondary">Documentation</a>
-                                        </li>
-                                        <li>
-                                            <a href="./tutorial.html"
-                                               class="footer-link text-secondary before:bg-secondary">Tutorial</a>
-                                        </li>
-                                        <li>
-                                            <a href="./support.html"
-                                               class="footer-link text-secondary before:bg-secondary">Support</a>
-                                        </li>
+                                        {{ end }}
                                     </ul>
                                 </div>
                             </div>

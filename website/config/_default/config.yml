@@ -1,15 +1,15 @@
 baseURL: /
-locale: pt-br
+locale: en
 title: DEV
 enableRobotsTXT: true
-defaultContentLanguage: pt-br
-defaultContentLanguageInSubdir: true
+defaultContentLanguage: en
+defaultContentLanguageInSubdir: false
 assetDir: static/
 languages:
   en:
     label: English
     weight: 10
-  pt-br:
+  br:
     label: Português
     weight: 20
   es:
