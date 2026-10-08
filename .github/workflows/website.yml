@@ -1,4 +1,4 @@
-name: WWW
+name: website
 
 on:
   # Runs on pushes targeting the main branch
@@ -30,13 +30,13 @@ jobs:
             ${{ runner.os }}-hugomod-
 
       - name: Build Hugo site
-        run: cd www && hugo --minify 
+        run: cd website && hugo --minify 
 
       - name: Upload to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy www/public --project-name=sb-website
+          command: pages deploy website/public --project-name=sb-website
           # Optional: Enable this if you want to have GitHub Deployments triggered
           # gitHubToken: ${{ secrets.GITHUB_TOKEN }}

@@ -26,27 +26,27 @@ jobs:
       - name: Get npm cache directory
         id: npm-cache-dir
         shell: bash
-        run: cd app && echo "dir=$(npm config get cache)" >> ${GITHUB_OUTPUT}
+        run: cd admin && echo "dir=$(npm config get cache)" >> ${GITHUB_OUTPUT}
 
       - name: Install dependencies
-        run: cd app && npm install --force
+        run: cd admin && npm install --force
 
       - uses: actions/cache@v4
         id: npm-cache # use this to check for `cache-hit` ==> if: steps.npm-cache.outputs.cache-hit != 'true'
         with:
           path: ${{ steps.npm-cache-dir.outputs.dir }}
-          key: ${{ runner.os }}-node-${{ hashFiles('**/app/package-lock.json') }}
+          key: ${{ runner.os }}-node-${{ hashFiles('**/admin/package-lock.json') }}
           restore-keys: |
             ${{ runner.os }}-node-
 
       - name: Build with Vite
-        run: cd app && npm run build
+        run: cd admin && npm run build
 
       - name: Upload to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy app/dist --project-name=sb-app
+          command: pages deploy admin/dist --project-name=sb-admin
           # Optional: Enable this if you want to have GitHub Deployments triggered
           # gitHubToken: ${{ secrets.GITHUB_TOKEN }}
