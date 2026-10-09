@@ -17,7 +17,7 @@ Head links
               content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
         <meta name="googlebot" content="index, follow" />
         <meta name="bingbot" content="index, follow" />
-        <meta name="language" content="{{ .Site.Language.Lang }}" />
+        <meta name="language" content='{{ if eq .Lang "br" }}pt-BR{{ else }}{{ .Site.Language.Lang }}{{ end }}' />
         <meta name="geo.region" content="BR" />
         <meta name="geo.placename" content="Brazil" />
         <link rel="canonical" href="{{ .Permalink }}" />
@@ -40,7 +40,7 @@ Head links
         <meta property="og:image:alt"
               content="{{ .Site.Title }}" />
         <meta property="og:site_name" content="{{ .Site.Title }}" />
-        <meta property="og:locale" content="{{ .Site.Language.Lang }}" />
+        <meta property="og:locale" content='{{ if eq .Lang "br" }}pt-BR{{ else }}{{ .Site.Language.Lang }}{{ end }}' />
         <meta property="article:author" content="{{ .Site.Title }}" />
         <meta property="article:publisher" content="{{ .Site.Title }}" />
         <!-- Twitter -->
