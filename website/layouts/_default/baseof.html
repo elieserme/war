@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{ .Site.Language.Lang }}" data-force-theme="light" class="light">
+<html lang='{{ if eq .Lang "br" }}pt-BR{{ else }}{{ .Site.Language.Lang }}{{ end }}' data-force-theme="light" class="light">
     <head>
         <!-- =========================
 Head links
@@ -1484,7 +1484,7 @@ Footer
                                         {{ range .Page.AllTranslations }}
                                         <li>
                                             <a href="{{.RelPermalink}}"
-                                               class="footer-link text-secondary before:bg-secondary">{{.Language.Label}}</a>
+                                               class="footer-link text-secondary before:bg-secondary">{{.Language.Label}}{{ if eq .Lang $.Lang }} •{{ end }}</a>
                                         </li>
                                         {{ end }}
                                     </ul>
