@@ -348,7 +348,7 @@ Header
                                         </a>
                                     </li>
                                     <li>
-                                        <a href="{{ $.Page.Site.Params.APPURL }}{{ .Page.Site.Language.Lang }}/app/"
+                                        <a href="{{ $.Page.Site.Params.APPURL }}"
                                            class="group relative flex items-start gap-3 rounded-2xl p-3 transition-all duration-300">
                                             <div class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 group-hover:bg-ns-ivory/70">
                                             </div>
@@ -370,7 +370,7 @@ Header
                                         </a>
                                     </li>
                                     <li>
-                                        <a href="{{ $.Page.Site.Params.APPURL }}{{ .Page.Site.Language.Lang }}/app/"
+                                        <a href="{{ $.Page.Site.Params.APPURL }}"
                                            class="group relative flex items-start gap-3 rounded-2xl p-3 transition-all duration-300">
                                             <div class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 group-hover:bg-ns-ivory/70">
                                             </div>
@@ -1044,7 +1044,7 @@ Header
                 </nav>
                 <div class="hidden items-center justify-center xl:flex">
                     <div class="group/btn-v2 {=$class} mx-auto inline-block xl:w-[85%] rounded-full transition-transform duration-500 ease-in-out md:mx-0 md:w-auto">
-                        <a href="{{ $.Page.Site.Params.APPURL }}{{ .Page.Site.Language.Lang }}/app/"
+                        <a href="{{ $.Page.Site.Params.APPURL }}"
                            class="btn-md-v2 btn-v2-white group-hover/btn-v2:btn-secondary-v2 !border-0 mx-auto inline-flex h-12 w-full cursor-pointer items-center justify-center gap-1.5 rounded-full text-center font-medium text-nowrap lowercase transition-all duration-500 ease-in-out md:mx-0 md:h-auto md:w-auto">
                             <span class="inline-block transition-transform duration-300 ease-in-out first-letter:uppercase">Entrar</span>
                             <div class="relative size-6 overflow-hidden">
@@ -1176,11 +1176,11 @@ Mobile Menu
                                            class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200">Referral</a>
                                     </li>
                                     <li>
-                                        <a href="{{ $.Page.Site.Params.APPURL }}{{ .Page.Site.Language.Lang }}/app/"
+                                        <a href="{{ $.Page.Site.Params.APPURL }}"
                                            class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200">Login</a>
                                     </li>
                                     <li>
-                                        <a href="{% url 'account_signup"
+                                        <a href="{{ $.Page.Site.Params.APPURL }}"
                                            class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200">Create Account</a>
                                     </li>
                                     <li>
