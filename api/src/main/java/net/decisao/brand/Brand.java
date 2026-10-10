@@ -4,11 +4,13 @@ import jakarta.persistence.*;
 import net.decisao.custom.CustomBaseModel;
 import org.hibernate.annotations.Cache;
 import org.hibernate.annotations.CacheConcurrencyStrategy;
+import org.hibernate.envers.Audited;
 
 import java.util.ArrayList;
 import java.util.List;
 
 @Entity
+@Audited
 @Table(uniqueConstraints = {
         @UniqueConstraint(columnNames = { "name", "companyId" }, name = "brand_uni_name_company") },
     indexes = {

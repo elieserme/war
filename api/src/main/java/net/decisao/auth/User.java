@@ -20,9 +20,11 @@ import io.quarkus.elytron.security.common.BcryptUtil;
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import org.hibernate.annotations.UuidGenerator;
+import org.hibernate.envers.Audited;
 
 
 @Entity
+@Audited
 @UserDefinition
 @SoftDelete(columnName = "deletedAt", strategy = SoftDeleteType.TIMESTAMP)
 @EntityListeners(CustomAuditListener.class)

@@ -15,8 +15,10 @@ import net.decisao.custom.CustomAuditable;
 
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import org.hibernate.envers.Audited;
 
 @Entity
+@Audited
 @SoftDelete(columnName = "deletedAt", strategy = SoftDeleteType.TIMESTAMP)
 @EntityListeners(CustomAuditListener.class)
 @Table(uniqueConstraints = {

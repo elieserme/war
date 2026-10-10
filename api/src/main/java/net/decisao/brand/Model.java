@@ -2,8 +2,10 @@ package net.decisao.brand;
 
 import jakarta.persistence.*;
 import net.decisao.custom.CustomBaseModel;
+import org.hibernate.envers.Audited;
 
 @Entity
+@Audited
 @Table(uniqueConstraints = {
         @UniqueConstraint(columnNames = { "name", "brandId" }, name = "model_uni_name_brand") },
     indexes = {

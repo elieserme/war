@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-const API_TARGET = "https://localhost:8443";
+const API_TARGET = "https://localhost";
 
 // The Quarkus API runs on https://localhost:8443 (self-signed certificate).
 // In development every request to /api/* is proxied by Vite to the API, which
