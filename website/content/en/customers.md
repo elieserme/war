@@ -362,12 +362,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
         >
           <figure class="w-[123px]">
             <img
-              src="./images/icons/stripe.svg"
+              src="/images/icons/stripe.svg"
               alt="Stripe"
               class="inline-block h-full w-full object-cover dark:hidden"
             />
             <img
-              src="./images/icons/stripe-dark.svg"
+              src="/images/icons/stripe-dark.svg"
               alt="Stripe"
               class="hidden h-full w-full object-cover dark:block"
             />
@@ -379,7 +379,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </p>
             <div>
               <a
-                href="./customer-details.html"
+                href="/customer-details.html"
                 class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
               >
                 <span>Read more</span>
@@ -400,12 +400,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
         >
           <figure class="w-[123px]">
             <img
-              src="./images/icons/notion-v2.svg"
+              src="/images/icons/notion-v2.svg"
               alt="Notion"
               class="inline-block h-full w-full object-cover dark:hidden"
             />
             <img
-              src="./images/icons/notion-v2-dark.svg"
+              src="/images/icons/notion-v2-dark.svg"
               alt="Notion"
               class="hidden h-full w-full object-cover dark:block"
             />
@@ -417,7 +417,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </p>
             <div>
               <a
-                href="./customer-details.html"
+                href="/customer-details.html"
                 class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
               >
                 <span>Read more</span>
@@ -438,12 +438,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
         >
           <figure class="w-[123px]">
             <img
-              src="./images/icons/dropbox-v2.svg"
+              src="/images/icons/dropbox-v2.svg"
               alt="Dropbox"
               class="inline-block h-full w-full object-cover dark:hidden"
             />
             <img
-              src="./images/icons/dropbox-v2-dark.svg"
+              src="/images/icons/dropbox-v2-dark.svg"
               alt="Dropbox"
               class="hidden h-full w-full object-cover dark:block"
             />
@@ -455,7 +455,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </p>
             <div>
               <a
-                href="./customer-details.html"
+                href="/customer-details.html"
                 class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
               >
                 <span>Read more</span>
@@ -476,12 +476,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
         >
           <figure class="w-[123px]">
             <img
-              src="./images/icons/squarespace.svg"
+              src="/images/icons/squarespace.svg"
               alt="Squarespace"
               class="inline-block h-full w-full object-cover dark:hidden"
             />
             <img
-              src="./images/icons/squarespace-dark.svg"
+              src="/images/icons/squarespace-dark.svg"
               alt="Squarespace"
               class="hidden h-full w-full object-cover dark:block"
             />
@@ -493,7 +493,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </p>
             <div>
               <a
-                href="./customer-details.html"
+                href="/customer-details.html"
                 class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
               >
                 <span>Read more</span>
@@ -514,12 +514,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
         >
           <figure class="w-[123px]">
             <img
-              src="./images/icons/scapic.svg"
+              src="/images/icons/scapic.svg"
               alt="ScaPic"
               class="inline-block h-full w-full object-cover dark:hidden"
             />
             <img
-              src="./images/icons/scapic-dark.svg"
+              src="/images/icons/scapic-dark.svg"
               alt="ScaPic"
               class="hidden h-full w-full object-cover dark:block"
             />
@@ -531,7 +531,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </p>
             <div>
               <a
-                href="./customer-details.html"
+                href="/customer-details.html"
                 class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
               >
                 <span>Read more</span>
@@ -552,12 +552,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
         >
           <figure class="w-[123px]">
             <img
-              src="./images/icons/discord.svg"
+              src="/images/icons/discord.svg"
               alt="Discord"
               class="inline-block h-full w-full object-cover dark:hidden"
             />
             <img
-              src="./images/icons/discord-dark.svg"
+              src="/images/icons/discord-dark.svg"
               alt="Discord"
               class="hidden h-full w-full object-cover dark:block"
             />
@@ -569,7 +569,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </p>
             <div>
               <a
-                href="./customer-details.html"
+                href="/customer-details.html"
                 class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
               >
                 <span>Read more</span>
@@ -590,12 +590,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
         >
           <figure class="w-[123px]">
             <img
-              src="./images/icons/hotjar.svg"
+              src="/images/icons/hotjar.svg"
               alt="Hotjar"
               class="inline-block h-full w-full object-cover dark:hidden"
             />
             <img
-              src="./images/icons/hotjar-dark.svg"
+              src="/images/icons/hotjar-dark.svg"
               alt="Hotjar"
               class="hidden h-full w-full object-cover dark:block"
             />
@@ -607,7 +607,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </p>
             <div>
               <a
-                href="./customer-details.html"
+                href="/customer-details.html"
                 class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
               >
                 <span>Read more</span>
@@ -628,12 +628,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
         >
           <figure class="w-[123px]">
             <img
-              src="./images/icons/lattice.svg"
+              src="/images/icons/lattice.svg"
               alt="Lattice"
               class="inline-block h-full w-full object-cover dark:hidden"
             />
             <img
-              src="./images/icons/lattice-dark.svg"
+              src="/images/icons/lattice-dark.svg"
               alt="Lattice"
               class="hidden h-full w-full object-cover dark:block"
             />
@@ -645,7 +645,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </p>
             <div>
               <a
-                href="./customer-details.html"
+                href="/customer-details.html"
                 class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
               >
                 <span>Read more</span>
@@ -666,12 +666,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
         >
           <figure class="w-[123px]">
             <img
-              src="./images/icons/spotify.svg"
+              src="/images/icons/spotify.svg"
               alt="Notion"
               class="inline-block h-full w-full object-cover dark:hidden"
             />
             <img
-              src="./images/icons/spotify-dark.svg"
+              src="/images/icons/spotify-dark.svg"
               alt="Notion"
               class="hidden h-full w-full object-cover dark:block"
             />
@@ -682,7 +682,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
               Workflow Builder.
             </p>
             <a
-              href="./customer-details.html"
+              href="/customer-details.html"
               class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
             >
               <span>Read more</span>
@@ -702,12 +702,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
         >
           <figure class="w-[123px]">
             <img
-              src="./images/icons/asana-v2.svg"
+              src="/images/icons/asana-v2.svg"
               alt="Spotify"
               class="inline-block h-full w-full object-cover dark:hidden"
             />
             <img
-              src="./images/icons/spotify-dark.svg"
+              src="/images/icons/spotify-dark.svg"
               alt="Spotify"
               class="hidden h-full w-full object-cover dark:block"
             />
@@ -719,7 +719,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </p>
             <div>
               <a
-                href="./customer-details.html"
+                href="/customer-details.html"
                 class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
               >
                 <span>Read more</span>
@@ -739,7 +739,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
           data-delay="0.3"
         >
           <figure class="w-[123px]">
-            <img src="./images/icons/stripe.svg" alt="Asana" class="h-full w-full object-cover" />
+            <img src="/images/icons/stripe.svg" alt="Asana" class="h-full w-full object-cover" />
           </figure>
           <div class="space-y-13">
             <p class="text-tagline-1">
@@ -748,7 +748,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </p>
             <div>
               <a
-                href="./customer-details.html"
+                href="/customer-details.html"
                 class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
               >
                 <span>Read more</span>
@@ -769,12 +769,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
         >
           <figure class="w-[123px]">
             <img
-              src="./images/icons/notion-v2.svg"
+              src="/images/icons/notion-v2.svg"
               alt="Dropbox"
               class="inline-block h-full w-full object-cover dark:hidden"
             />
             <img
-              src="./images/icons/notion-v2-dark.svg"
+              src="/images/icons/notion-v2-dark.svg"
               alt="Dropbox"
               class="hidden h-full w-full object-cover dark:block"
             />
@@ -786,7 +786,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </p>
             <div>
               <a
-                href="./customer-details.html"
+                href="/customer-details.html"
                 class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
               >
                 <span>Read more</span>
@@ -810,7 +810,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
     >
       <p class="text-secondary dark:text-accent text-tagline-1" data-ns-animate data-delay="0.1">
         <span class="pr-5.5">We protect your data.</span>
-        <a href="./security.html" class="text-primary-500  underline"
+        <a href="/security.html" class="text-primary-500  underline"
           >More on Security</a
         >
       </p>

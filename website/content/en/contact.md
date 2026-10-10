@@ -41,14 +41,14 @@ Contact
               class="pointer-events-none absolute top-[-187px] left-[174px] size-[350px] -rotate-[78deg] overflow-hidden select-none"
             >
               <img
-                src="./images/ns-img-510.png"
+                src="/images/ns-img-510.png"
                 alt="Decorative gradient overlay"
                 class="size-full object-cover"
               />
             </figure>
             <figure class="mx-auto size-10 overflow-hidden">
               <img
-                src="./images/icons/home.svg"
+                src="/images/icons/home.svg"
                 alt="Office location icon"
                 class="size-full object-cover"
               />
@@ -69,7 +69,7 @@ Contact
               class="pointer-events-none absolute top-[-206px] left-[-36px] size-[350px] rotate-[62deg] overflow-hidden select-none"
             >
               <img
-                src="./images/ns-img-509.png"
+                src="/images/ns-img-509.png"
                 alt="Decorative gradient overlay"
                 class="size-full object-cover"
               />
@@ -78,7 +78,7 @@ Contact
             <div class="space-y-6">
               <figure class="mx-auto size-10 overflow-hidden">
                 <img
-                  src="./images/icons/mail-open.svg"
+                  src="/images/icons/mail-open.svg"
                   alt="Email icon"
                   class="size-full object-cover"
                 />
@@ -101,13 +101,13 @@ Contact
             <figure
               class="pointer-events-none absolute top-[-264px] left-[-255px] size-[450px] select-none"
             >
-              <img src="./images/ns-img-498.png" alt="Decorative gradient overlay" />
+              <img src="/images/ns-img-498.png" alt="Decorative gradient overlay" />
             </figure>
 
             <div class="space-y-6">
               <figure class="mx-auto size-10 overflow-hidden">
                 <img
-                  src="./images/icons/phone-right.svg"
+                  src="/images/icons/phone-right.svg"
                   alt="Phone icon"
                   class="size-full object-cover"
                 />

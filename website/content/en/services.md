@@ -37,7 +37,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="./service-details.html"
+              href="/service-details.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Sign up free</span></a
             >
@@ -55,7 +55,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="./service-details.html"
+              href="/service-details.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Read more</span></a
             >
@@ -73,7 +73,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="./service-details.html"
+              href="/service-details.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Read more</span></a
             >
@@ -91,7 +91,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="./service-details.html"
+              href="/service-details.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Read more</span></a
             >
@@ -109,7 +109,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="./service-details.html"
+              href="/service-details.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Read more</span></a
             >
@@ -127,7 +127,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="./service-details.html"
+              href="/service-details.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Read more</span></a
             >
@@ -145,7 +145,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="./service-details.html"
+              href="/service-details.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Read more</span></a
             >
@@ -163,7 +163,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="./service-details.html"
+              href="/service-details.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Read more</span></a
             >
@@ -181,7 +181,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="./service-details.html"
+              href="/service-details.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Read more</span></a
             >
@@ -207,12 +207,12 @@ Integration section
         <div class="relative z-10 inline-block max-lg:left-1/2 max-lg:-translate-x-1/2">
           <figure data-ns-animate data-delay="0.2" class="max-w-[358px] rounded-[20px]">
             <img
-              src="./images/ns-img-57.png"
+              src="/images/ns-img-57.png"
               alt="about-data-integration"
               class="size-full dark:hidden rounded-[20px] object-cover"
             />
             <img
-              src="./images/ns-img-dark-35.png"
+              src="/images/ns-img-dark-35.png"
               alt="about-data-integration"
               class="size-full hidden dark:inline-block rounded-[20px] object-cover"
             />
@@ -224,12 +224,12 @@ Integration section
             class="absolute max-sm:w-[200px] md:w-[250px] lg:w-[260px] xl:w-auto -top-12 -right-14 sm:-top-[90px] sm:-right-[200px] md:-right-[150px] lg:-right-[150px] xl:-right-[200px] rounded-2xl overflow-hidden"
           >
             <img
-              src="./images/ns-img-58.svg"
+              src="/images/ns-img-58.svg"
               alt="about-data-integration"
               class="size-full object-cover block dark:hidden"
             />
             <img
-              src="./images/ns-img-dark-36.svg"
+              src="/images/ns-img-dark-36.svg"
               alt="about-data"
               class="size-full object-cover hidden dark:block"
             />
@@ -241,12 +241,12 @@ Integration section
             class="absolute max-sm:w-[130px] bottom-12 -right-14 sm:bottom-[85px] sm:-right-[200px] md:-right-[150px] lg:-right-[150px] xl:-right-[200px] -z-10 rounded-2xl overflow-hidden"
           >
             <img
-              src="./images/ns-img-59.svg"
+              src="/images/ns-img-59.svg"
               alt="about-data-integration"
               class="size-full object-cover block dark:hidden"
             />
             <img
-              src="./images/ns-img-dark-37.svg"
+              src="/images/ns-img-dark-37.svg"
               alt="about-data-integration"
               class="size-full object-cover hidden dark:inline-block"
             />
@@ -337,7 +337,7 @@ Integration section
           </ul>
           <div data-ns-animate data-delay="0.8">
             <a
-              href="./integration.html"
+              href="/integration.html"
               class="btn hover:btn-primary btn-xl btn-secondary dark:btn-accent"
             >
               <span>Start Your Journey</span>
@@ -389,7 +389,7 @@ Use Case section
           </div>
           <div class="lg:text-left text-center">
             <a
-              href="./use-cases.html"
+              href="/use-cases.html"
               class="btn btn-md btn-white hover:btn-primary dark:btn-transparent"
               ><span>Read more</span></a
             >
@@ -409,7 +409,7 @@ Use Case section
           </div>
           <div class="lg:text-left text-center">
             <a
-              href="./use-cases.html"
+              href="/use-cases.html"
               class="btn btn-md btn-white hover:btn-primary dark:btn-transparent"
               ><span>Read more</span></a
             >
@@ -429,7 +429,7 @@ Use Case section
           </div>
           <div class="lg:text-left text-center">
             <a
-              href="./use-cases.html"
+              href="/use-cases.html"
               class="btn btn-md btn-white hover:btn-primary dark:btn-transparent"
               ><span>Read more</span></a
             >
@@ -447,7 +447,7 @@ Feature section
   <div class="main-container" data-ns-animate data-delay="0.2">
     <div class="relative z-10">
       <div class="absolute top-0 left-0 right-0 bottom-0 -z-10 rounded-[20px] overflow-hidden">
-        <img src="./images/ns-img-14.png" alt="about bg" class="w-full h-full object-cover" />
+        <img src="/images/ns-img-14.png" alt="about bg" class="w-full h-full object-cover" />
       </div>
 
       <div class="py-14 lg:px-11 px-6 grid max-lg:grid-cols-1 grid-cols-2 max-sm:gap-10 gap-5">
@@ -456,7 +456,7 @@ Feature section
             We appreciate our valued clients and strive to provide them with the best service
             possible.
           </h2>
-          <a href="./features.html" class="section-button btn btn-md hover:btn-primary btn-white">
+          <a href="/features.html" class="section-button btn btn-md hover:btn-primary btn-white">
             <span> Get started </span>
           </a>
         </div>

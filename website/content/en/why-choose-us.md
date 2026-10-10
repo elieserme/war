@@ -138,12 +138,12 @@ bodyClass: "dark:bg-background-5 bg-white"
           class="lg:max-w-[669px] max-w-[500px] lg:mx-0 mx-auto w-full"
         >
           <img
-            src="./images/ns-img-208.png"
+            src="/images/ns-img-208.png"
             alt="select-us-reason"
             class="size-full dark:hidden"
           />
           <img
-            src="./images/ns-img-dark-141.png"
+            src="/images/ns-img-dark-141.png"
             alt="select-us-reason"
             class="size-full dark:block hidden"
           />
@@ -166,7 +166,7 @@ bodyClass: "dark:bg-background-5 bg-white"
     </div>
     <figure data-ns-animate data-delay="0.3" class="rounded-4xl overflow-hidden">
       <img
-        src="./images/ns-img-418.jpg"
+        src="/images/ns-img-418.jpg"
         alt="service-compliance"
         class="w-full h-full object-cover"
       />
@@ -191,7 +191,7 @@ bodyClass: "dark:bg-background-5 bg-white"
         data-duration="2.4"
       >
         <img
-          src="./images/ns-img-336.svg"
+          src="/images/ns-img-336.svg"
           alt="cta image"
           class="select-none pointer-events-none max-sm:scale-75"
         />
@@ -206,7 +206,7 @@ bodyClass: "dark:bg-background-5 bg-white"
         data-duration="2.4"
       >
         <img
-          src="./images/ns-img-337.svg"
+          src="/images/ns-img-337.svg"
           alt="cta image"
           class="select-none pointer-events-none max-sm:scale-75"
         />
@@ -234,7 +234,7 @@ bodyClass: "dark:bg-background-5 bg-white"
           class="list-none w-[90%] sm:w-auto"
         >
           <a
-            href="./signup.html"
+            href="/signup.html"
             class="btn btn-secondary hover:btn-primary dark:hover:btn-primary dark:btn-accent btn-lg md:btn-xl w-full md:w-auto mx-auto md:mx-0"
           >
             <span>Get started</span>

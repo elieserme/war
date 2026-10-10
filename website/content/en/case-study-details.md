@@ -25,7 +25,7 @@ Case Study Details section
 
       <figure data-ns-animate data-delay="0.3" class="max-w-[1290px] overflow-hidden rounded-4xl">
         <img
-          src="./images/ns-img-492.png"
+          src="/images/ns-img-492.png"
           alt="Detailed view of Velocity Finance case study implementation"
           class="size-full object-cover"
         />
@@ -133,7 +133,7 @@ Testimonial section
           class=" size-14 overflow-hidden rounded-full bg-(image:--color-gradient-7)"
         >
           <img
-            src="./images/ns-avatar-5.png"
+            src="/images/ns-avatar-5.png"
             class="size-full object-cover"
             alt="Darren Mitchell, CFO at VelocityFinance"
           />

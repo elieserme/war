@@ -4,7 +4,7 @@
   <li class="group">
     <a
       href="{{ .URL }}"
-      aria-label="Previous page"
+      aria-label="{{ i18n "pag_prev" }}"
       class="flex w-10 h-10 items-center justify-center border border-stroke-3 dark:border-stroke-7 rounded-full hover:bg-primary-500 duration-300 group"
     >
       <span>{{ partial "icon-arrow-prev.html" . }}</span>
@@ -25,7 +25,7 @@
   <li class="group">
     <a
       href="{{ .URL }}"
-      aria-label="Next page"
+      aria-label="{{ i18n "pag_next" }}"
       class="flex w-10 h-10 items-center justify-center border border-stroke-3 dark:border-stroke-7 rounded-full hover:bg-primary-500 duration-300 group"
     >
       <span>{{ partial "icon-arrow-next.html" . }}</span>

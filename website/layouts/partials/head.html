@@ -21,9 +21,9 @@ Head links
 <meta name="googlebot" content="index, follow" />
 <meta name="bingbot" content="index, follow" />
 
-<meta name="language" content="English" />
-<meta name="geo.region" content="US" />
-<meta name="geo.placename" content="United States" />
+<meta name="language" content="{{ site.Language.Locale }}" />
+<meta name="geo.region" content="{{ i18n "meta_geo" }}" />
+<meta name="geo.placename" content="{{ i18n "meta_geo_place" }}" />
 
 <link rel="canonical" href="{{ .Permalink }}" />
 
@@ -49,7 +49,7 @@ Head links
 <meta property="og:image:height" content="630" />
 <meta property="og:image:alt" content="{{ site.Title }}" />
 <meta property="og:site_name" content="{{ site.Title }}" />
-<meta property="og:locale" content="en_US" />
+<meta property="og:locale" content="{{ i18n "meta_og_locale" }}" />
 <meta property="article:author" content="{{ site.Params.author }}" />
 <meta property="article:publisher" content="{{ site.Params.author }}" />
 

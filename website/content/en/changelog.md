@@ -228,7 +228,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </ul>
             <figure class="overflow-hidden rounded-[20px]">
               <img
-                src="./images/ns-img-381.jpg"
+                src="/images/ns-img-381.jpg"
                 alt="changelog"
                 class="h-full w-full object-cover"
               />
@@ -369,7 +369,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
 
             <figure class="overflow-hidden rounded-[12px]">
               <img
-                src="./images/ns-img-382.jpg"
+                src="/images/ns-img-382.jpg"
                 alt="changelog"
                 class="h-full w-full object-cover"
               />
@@ -488,7 +488,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
 
             <figure class="overflow-hidden rounded-[12px]">
               <img
-                src="./images/ns-img-383.jpg"
+                src="/images/ns-img-383.jpg"
                 alt="changelog"
                 class="h-full w-full object-cover"
               />
@@ -606,7 +606,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </ul>
             <figure class="overflow-hidden rounded-[20px]">
               <img
-                src="./images/ns-img-381.jpg"
+                src="/images/ns-img-381.jpg"
                 alt="changelog"
                 class="h-full w-full object-cover"
               />
@@ -747,7 +747,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
 
             <figure class="overflow-hidden rounded-[12px]">
               <img
-                src="./images/ns-img-382.jpg"
+                src="/images/ns-img-382.jpg"
                 alt="changelog"
                 class="h-full w-full object-cover"
               />
@@ -866,7 +866,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
 
             <figure class="overflow-hidden rounded-[12px]">
               <img
-                src="./images/ns-img-383.jpg"
+                src="/images/ns-img-383.jpg"
                 alt="changelog"
                 class="h-full w-full object-cover"
               />
@@ -984,7 +984,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </ul>
             <figure class="overflow-hidden rounded-[20px]">
               <img
-                src="./images/ns-img-381.jpg"
+                src="/images/ns-img-381.jpg"
                 alt="changelog"
                 class="h-full w-full object-cover"
               />

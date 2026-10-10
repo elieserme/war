@@ -25,7 +25,7 @@ bodyClass: "bg-background-12 dark:bg-background-5"
       <div class="flex flex-col items-center justify-center gap-x-4 gap-y-3 md:flex-row md:gap-y-0">
         <div data-ns-animate data-delay="0.4" data-direction="left" data-offset="50" data-instant>
           <a
-            href="./brandkit.html"
+            href="/brandkit.html"
             class="btn btn-secondary hover:btn-primary dark:hover:btn-primary dark:btn-accent btn-lg md:btn-xl mx-auto w-full md:mx-0 md:w-auto"
           >
             <span>Download press kit</span>
@@ -34,7 +34,7 @@ bodyClass: "bg-background-12 dark:bg-background-5"
 
         <div data-ns-animate data-delay="0.5" data-direction="left" data-offset="50" data-instant>
           <a
-            href="./pricing.html"
+            href="/pricing.html"
             class="btn btn-white hover:btn-secondary dark:hover:btn-primary dark:btn-accent btn-lg md:btn-xl mx-auto w-full md:mx-0 md:w-auto"
           >
             <span>Build Ai</span>
@@ -349,7 +349,7 @@ bodyClass: "bg-background-12 dark:bg-background-5"
     </div>
     <figure data-ns-animate data-delay="0.4" class="w-full max-w-full">
       <img
-        src="./images/ns-img-390.jpg"
+        src="/images/ns-img-390.jpg"
         alt="saas-innovation"
         class="h-full w-full rounded-3xl object-cover"
       />
@@ -367,35 +367,35 @@ bodyClass: "bg-background-12 dark:bg-background-5"
         <figure data-ns-animate data-delay="0.2" class="max-w-[120px] w-full">
           <img
             class="w-full h-full object-cover"
-            src="./images/badge/badge-1.svg"
+            src="/images/badge/badge-1.svg"
             alt="g2-award-1"
           />
         </figure>
         <figure data-ns-animate data-delay="0.3" class="max-w-[120px] w-full">
           <img
             class="w-full h-full object-cover"
-            src="./images/badge/badge-2.svg"
+            src="/images/badge/badge-2.svg"
             alt="g2-award-2"
           />
         </figure>
         <figure data-ns-animate data-delay="0.4" class="max-w-[120px] w-full">
           <img
             class="w-full h-full object-cover"
-            src="./images/badge/badge-3.svg"
+            src="/images/badge/badge-3.svg"
             alt="g2-award-3"
           />
         </figure>
         <figure data-ns-animate data-delay="0.5" class="max-w-[120px] w-full">
           <img
             class="w-full h-full object-cover"
-            src="./images/badge/badge-4.svg"
+            src="/images/badge/badge-4.svg"
             alt="g2-award-4"
           />
         </figure>
         <figure data-ns-animate data-delay="0.6" class="max-w-[120px] w-full">
           <img
             class="w-full h-full object-cover"
-            src="./images/badge/badge-5.svg"
+            src="/images/badge/badge-5.svg"
             alt="g2-award-5"
           />
         </figure>

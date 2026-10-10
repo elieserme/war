@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+	<channel>
+		<title>Healthcare on Seguros || Nexsas</title>
+		<link>https://example.com/pt-br/tags/healthcare/</link>
+		<description>Recent content in Healthcare on Seguros || Nexsas</description>
+		<generator>Hugo</generator>
+		<language>pt-br</language>
+		
+		
+		
+		
+			<lastBuildDate>Thu, 20 Mar 2025 00:00:00 +0000</lastBuildDate>
+		
+			<atom:link href="https://example.com/pt-br/tags/healthcare/index.xml" rel="self" type="application/rss+xml" />
+			<item>
+				<title>Uma receita eletrônica personalizada projetada para a saúde</title>
+				<link>https://example.com/pt-br/blog/customized-electronic-prescription/</link>
+				<pubDate>Thu, 20 Mar 2025 00:00:00 +0000</pubDate>
+				<guid>https://example.com/pt-br/blog/customized-electronic-prescription/</guid>
+				<description>&lt;h3 id=&#34;introdução&#34;&gt;Introdução&lt;/h3&gt;&#xA;&lt;p&gt;As receitas eletrônicas são um problema resolvido na teoria e uma bagunça na prática. Ferramentas genéricas funcionam até encontrarem as realidades de uma clínica movimentada: formas farmacêuticas incomuns, trocas de plano de saúde, redes de farmácias e médicos que digitam sob pressão de tempo.&lt;/p&gt;&#xA;&lt;p&gt;Um sistema de receita eletrônica personalizado muda essa conversa — veja como é um sistema bem projetado.&lt;/p&gt;&#xA;&lt;h3 id=&#34;por-que-as-ferramentas-genéricas-ficam-aquém&#34;&gt;Por que as ferramentas genéricas ficam aquém&lt;/h3&gt;&#xA;&lt;h4 id=&#34;feitas-para-o-comum-não-para-a-sua-clínica&#34;&gt;Feitas para o comum, não para a sua clínica&lt;/h4&gt;&#xA;&lt;p&gt;As plataformas de receita eletrônica prontas para uso pressupõem um fluxo de trabalho padrão. No momento em que o seu consultório lida com medicamentos especializados, substâncias controladas ou uma integração específica com o prontuário eletrônico (EHR), a ferramenta genérica se torna uma fonte de erros de copiar-e-colar e de dupla digitação.&lt;/p&gt;</description>
+			</item>
+	</channel>
+</rss>

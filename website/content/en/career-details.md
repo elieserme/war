@@ -38,7 +38,7 @@ Career Details section
           class="pointer-events-none absolute top-[-27%] right-[-77%] size-[500px] overflow-hidden select-none max-[377px]:right-[-90%] md:top-[-27%] md:right-[-83%] lg:top-[-49%] lg:right-[-102%] lg:size-[800px] xl:top-[-60%] xl:right-[-99%] xl:size-[1000px]"
         >
           <img
-            src="./images/ns-img-533.png"
+            src="/images/ns-img-533.png"
             alt="career-details-bg-gradient-img"
             class="size-full object-cover"
           />

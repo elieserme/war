@@ -24,7 +24,7 @@ Feature Intro section
 
     <figure data-ns-animate data-delay="0.3" class="h-auto w-full overflow-hidden rounded-[20px]">
       <img
-        src="./images/ns-img-353.png"
+        src="/images/ns-img-353.png"
         alt="feature-intro"
         class="size-full object-cover object-center"
       />
@@ -60,7 +60,7 @@ Finance and Operation section
           <figure
             class="pointer-events-none absolute top-[-95%] left-[-85%] size-[800px] rotate-[82deg] overflow-hidden select-none"
           >
-            <img src="./images/ns-img-523.png" alt="border-img" class="size-full" />
+            <img src="/images/ns-img-523.png" alt="border-img" class="size-full" />
           </figure>
 
           <!-- card content  -->
@@ -86,7 +86,7 @@ Finance and Operation section
           <figure
             class="pointer-events-none absolute top-[-95%] left-[-85%] size-[800px] rotate-[82deg] overflow-hidden select-none"
           >
-            <img src="./images/ns-img-523.png" alt="border-img" class="size-full" />
+            <img src="/images/ns-img-523.png" alt="border-img" class="size-full" />
           </figure>
 
           <!-- card content  -->
@@ -112,7 +112,7 @@ Finance and Operation section
           <figure
             class="pointer-events-none absolute top-[-95%] left-[-85%] size-[800px] rotate-[82deg] overflow-hidden select-none"
           >
-            <img src="./images/ns-img-523.png" alt="border-img" class="size-full" />
+            <img src="/images/ns-img-523.png" alt="border-img" class="size-full" />
           </figure>
 
           <!-- card content  -->
@@ -138,7 +138,7 @@ Finance and Operation section
           <figure
             class="pointer-events-none absolute top-[-95%] left-[-85%] size-[800px] rotate-[82deg] overflow-hidden select-none"
           >
-            <img src="./images/ns-img-523.png" alt="border-img" class="size-full" />
+            <img src="/images/ns-img-523.png" alt="border-img" class="size-full" />
           </figure>
 
           <!-- card content  -->

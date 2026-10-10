@@ -25,7 +25,7 @@ affiliate-program section
         </p>
         <div data-ns-animate data-delay="0.4" data-instant class="mt-7 md:mt-14">
           <a
-            href="./affiliate-policy-page.html"
+            href="/affiliate-policy-page.html"
             class="btn btn-primary btn-xl hover:btn-secondary dark:hover:btn-accent block w-full first-letter:uppercase md:inline-block md:w-auto"
             >Join now</a
           >
@@ -39,7 +39,7 @@ affiliate-program section
         class="max-w-full overflow-hidden rounded-[20px]"
       >
         <img
-          src="./images/ns-img-371.png"
+          src="/images/ns-img-371.png"
           class="h-full w-full object-cover object-center"
           alt="blog-details-cover"
         />

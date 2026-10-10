@@ -1,6 +1,6 @@
 {{ $page := .Page }}
-{{ $heading := .heading | default $page.Params.heading | default "Our recent" }}
-{{ $accent := .accent | default $page.Params.headingAccent | default "news & insights" }}
+{{ $heading := .heading | default $page.Params.heading | default (i18n "blog_default_heading") }}
+{{ $accent := .accent | default $page.Params.headingAccent | default (i18n "blog_default_accent") }}
 {{ $intro := .intro | default $page.Params.intro | default $page.Site.Params.blogIntro }}
 <!-- =============================================
 Blog List

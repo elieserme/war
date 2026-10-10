@@ -24,7 +24,7 @@
  <img src="/images/shared/dark-logo.svg" class="hidden dark:block" alt="Nexsass" />
  </figure>
  <p class="text-secondary dark:text-accent mt-4 mb-7">
- Turpis tortor nunc sed amet et faucibus vitae morbi congue sed id mauris.
+ {{ i18n "footer_tagline" }}
  </p>
  <div class="flex items-center gap-3">
  <a href="#" class="footer-social-link">
@@ -203,23 +203,23 @@
  <div class="col-span-12 md:col-span-4">
  <div data-ns-animate data-delay="0.4" class="space-y-8">
  <p class="sm:text-heading-6 text-tagline-1 text-secondary dark:text-accent font-normal">
- Company
+ {{ i18n "nav_company" }}
  </p>
  <ul class="space-y-5">
  <li>
- <a href="/about.html" class="footer-link-v2"> About Us </a>
+ <a href="{{ relLangURL "/about.html" }}" class="footer-link-v2"> {{ i18n "nav_about" }} </a>
  </li>
  <li>
- <a href="/career.html" class="footer-link-v2"> Career </a>
+ <a href="{{ relLangURL "/career.html" }}" class="footer-link-v2"> {{ i18n "nav_career" }} </a>
  </li>
  <li>
- <a href="/why-choose-us.html" class="footer-link-v2"> Why Choose Us </a>
+ <a href="{{ relLangURL "/why-choose-us.html" }}" class="footer-link-v2"> {{ i18n "footer_why_choose_us" }} </a>
  </li>
  <li>
- <a href="/case-study.html" class="footer-link-v2"> Case Studies </a>
+ <a href="{{ relLangURL "/case-study.html" }}" class="footer-link-v2"> {{ i18n "nav_case_studies" }} </a>
  </li>
  <li>
- <a href="/contact.html" class="footer-link-v2"> Contact Us </a>
+ <a href="{{ relLangURL "/contact.html" }}" class="footer-link-v2"> {{ i18n "footer_contact_us" }} </a>
  </li>
  </ul>
  </div>
@@ -227,23 +227,23 @@
  <div class="col-span-12 md:col-span-4">
  <div data-ns-animate data-delay="0.5" class="space-y-8">
  <p class="sm:text-heading-6 text-tagline-1 text-secondary dark:text-accent font-normal">
- Support
+ {{ i18n "nav_support" }}
  </p>
  <ul class="space-y-5">
  <li>
- <a href="/faq.html" class="footer-link-v2"> FAQ </a>
+ <a href="{{ relLangURL "/faq.html" }}" class="footer-link-v2"> {{ i18n "nav_faq" }} </a>
  </li>
  <li>
- <a href="/documentation.html" class="footer-link-v2"> Documentation </a>
+ <a href="{{ relLangURL "/documentation.html" }}" class="footer-link-v2"> {{ i18n "nav_documentation" }} </a>
  </li>
  <li>
- <a href="/brandkit.html" class="footer-link-v2"> Brandkit </a>
+ <a href="{{ relLangURL "/brandkit.html" }}" class="footer-link-v2"> {{ i18n "footer_brandkit" }} </a>
  </li>
  <li>
- <a href="/our-manifesto.html" class="footer-link-v2"> Our Manifesto </a>
+ <a href="{{ relLangURL "/our-manifesto.html" }}" class="footer-link-v2"> {{ i18n "footer_manifesto" }} </a>
  </li>
  <li>
- <a href="/support.html" class="footer-link-v2"> Support </a>
+ <a href="{{ relLangURL "/support.html" }}" class="footer-link-v2"> {{ i18n "nav_support" }} </a>
  </li>
  </ul>
  </div>
@@ -251,28 +251,28 @@
  <div class="col-span-12 md:col-span-4">
  <div data-ns-animate data-delay="0.6" class="space-y-8">
  <p class="sm:text-heading-6 text-tagline-1 text-secondary dark:text-accent font-normal">
- Legal Policies
+ {{ i18n "footer_legal_policies" }}
  </p>
  <ul class="space-y-5">
  <li>
- <a href="/terms-conditions.html" class="footer-link-v2">
- Terms & Conditions
+ <a href="{{ relLangURL "/terms-conditions.html" }}" class="footer-link-v2">
+ {{ i18n "nav_terms" }}
  </a>
  </li>
  <li>
- <a href="/privacy-policy.html" class="footer-link-v2">
- Privacy Policy
+ <a href="{{ relLangURL "/privacy-policy.html" }}" class="footer-link-v2">
+ {{ i18n "nav_privacy" }}
  </a>
  </li>
  <li>
- <a href="/refund-policy.html" class="footer-link-v2"> Refund Policy </a>
+ <a href="{{ relLangURL "/refund-policy.html" }}" class="footer-link-v2"> {{ i18n "nav_refund" }} </a>
  </li>
  <li>
- <a href="/gdpr.html" class="footer-link-v2"> GDPR Compliance </a>
+ <a href="{{ relLangURL "/gdpr.html" }}" class="footer-link-v2"> {{ i18n "nav_gdpr" }} </a>
  </li>
  <li>
- <a href="/affiliate-policy.html" class="footer-link-v2">
- Affiliate Policy
+ <a href="{{ relLangURL "/affiliate-policy.html" }}" class="footer-link-v2">
+ {{ i18n "nav_affiliate_policy" }}
  </a>
  </li>
  </ul>
@@ -291,7 +291,7 @@
  data-start="top 105%"
  class="text-secondary dark:text-accent/60"
  >
- Copyright &copy;Nexsas – smart application for modern business
+ {{ i18n "footer_copyright" }}
  </p>
  </div>
  </div>

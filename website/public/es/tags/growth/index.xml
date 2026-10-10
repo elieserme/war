@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+	<channel>
+		<title>Growth on Seguros || Nexsas</title>
+		<link>https://example.com/es/tags/growth/</link>
+		<description>Recent content in Growth on Seguros || Nexsas</description>
+		<generator>Hugo</generator>
+		<language>es</language>
+		
+		
+		
+		
+			<lastBuildDate>Wed, 14 May 2025 00:00:00 +0000</lastBuildDate>
+		
+			<atom:link href="https://example.com/es/tags/growth/index.xml" rel="self" type="application/rss+xml" />
+			<item>
+				<title>Crecimiento liderado por el producto vs. crecimiento liderado por ventas: ¿cuál gana?</title>
+				<link>https://example.com/es/blog/product-led-growth-vs-sales-led-growth/</link>
+				<pubDate>Wed, 14 May 2025 00:00:00 +0000</pubDate>
+				<guid>https://example.com/es/blog/product-led-growth-vs-sales-led-growth/</guid>
+				<description>&lt;h3 id=&#34;introducción&#34;&gt;Introducción&lt;/h3&gt;&#xA;&lt;p&gt;El crecimiento es la métrica que obsesiona a todo fundador de SaaS, pero el camino hacia ella rara vez es evidente. En la última década han surgido dos enfoques dominantes — el crecimiento liderado por el producto (PLG) y el crecimiento liderado por ventas (SLG). Cada uno tiene sus defensores, su economía y sus modos de fracaso.&lt;/p&gt;&#xA;&lt;p&gt;Este artículo desglosa las disyuntivas entre ambos, muestra cuándo cada enfoque es la decisión correcta y explica por qué la mayoría de las empresas maduras terminan combinando los dos.&lt;/p&gt;</description>
+			</item>
+	</channel>
+</rss>

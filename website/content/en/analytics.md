@@ -42,12 +42,12 @@ Hero section
         class="absolute -top-10 left-10 z-20 max-w-[120px] overflow-hidden rounded-[20px] sm:max-w-[200px] lg:top-20 lg:left-20 lg:max-w-[282px] xl:top-1/2 xl:left-0 xl:-translate-y-1/2"
       >
         <img
-          src="./images/ns-img-77.png"
+          src="/images/ns-img-77.png"
           alt="hero"
           class="block h-full w-full object-cover dark:hidden"
         />
         <img
-          src="./images/ns-img-dark-52.png"
+          src="/images/ns-img-dark-52.png"
           alt="hero"
           class="hidden h-full w-full object-cover dark:block"
         />
@@ -56,7 +56,7 @@ Hero section
         class="relative z-10 mx-auto max-w-[860px] overflow-hidden rounded-[20px] px-10 lg:px-0 xl:mx-0 xl:translate-x-[36%]"
       >
         <img
-          src="./images/ns-img-78.png"
+          src="/images/ns-img-78.png"
           alt="hero"
           class="h-full w-full rounded-[20px] object-cover lg:rounded-none"
         />
@@ -67,8 +67,8 @@ Hero section
         data-direction="right"
         class="shadow-3 absolute right-0 bottom-0 z-20 max-w-[150px] overflow-hidden rounded-[20px] sm:right-14 sm:bottom-14 sm:max-w-[200px] lg:right-20 lg:bottom-5 lg:max-w-[320px] xl:top-1/2 xl:-right-0 xl:bottom-auto xl:-translate-y-1/2"
       >
-        <img src="./images/ns-img-79.png" alt="hero" class="block h-full w-full dark:hidden" />
-        <img src="./images/ns-img-dark-53.png" alt="hero" class="hidden h-full w-full dark:block" />
+        <img src="/images/ns-img-79.png" alt="hero" class="block h-full w-full dark:hidden" />
+        <img src="/images/ns-img-dark-53.png" alt="hero" class="hidden h-full w-full dark:block" />
       </figure>
     </div>
   </div>
@@ -169,15 +169,15 @@ Analytics Details section
     <div class="grid-column-12 grid gap-y-[50px] overflow-hidden">
       <div data-ns-animate data-delay="0.2" class="cols-span-12">
         <figure>
-          <img src="./images/ns-img-367.png" alt="analytics" class="rounded-[20px]" />
+          <img src="/images/ns-img-367.png" alt="analytics" class="rounded-[20px]" />
         </figure>
       </div>
       <div class="cols-span-12 flex flex-col gap-[50px] md:col-span-6 md:flex-row">
         <figure data-ns-animate data-delay="0.2">
-          <img src="./images/ns-img-368.png" alt="analytics" class="rounded-[24px]" />
+          <img src="/images/ns-img-368.png" alt="analytics" class="rounded-[24px]" />
         </figure>
         <figure data-ns-animate data-delay="0.3">
-          <img src="./images/ns-img-369.png" alt="analytics" class="rounded-[24px]" />
+          <img src="/images/ns-img-369.png" alt="analytics" class="rounded-[24px]" />
         </figure>
       </div>
     </div>
@@ -335,7 +335,7 @@ Testimonial section
     >
       <figure data-ns-animate data-delay="0.2">
         <img
-          src="./images/ns-avatar-5.png"
+          src="/images/ns-avatar-5.png"
           alt="author"
           class="inline-block size-14 rounded-full bg-linear-[156deg,#ffffff_0%,#83E7EE_100%]"
         />
@@ -354,7 +354,7 @@ Testimonial section
 
     <div data-ns-animate data-delay="0.2" class="w-fit">
       <a
-        href="./testimonial.html"
+        href="/testimonial.html"
         class="btn btn-primary btn-xl hover:btn-secondary dark:hover:btn-accent"
       >
         <span>Get started</span>

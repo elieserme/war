@@ -1,6 +1,6 @@
     <article data-ns-animate data-delay="0.2" class="mx-auto mt-10 max-w-[850px] md:mt-[72px]">
       <div class="mb-[70px] space-y-4">
-        <h5 class="text-heading-4">Comments</h5>
+        <h5 class="text-heading-4">{{ i18n "blog_comments" }}</h5>
         <div class="flex items-center gap-3">
           <figure
             class="size-14 overflow-hidden rounded-2xl bg-linear-[156deg,_#FFF_32.92%,_#A585FF_91%]"
@@ -8,39 +8,37 @@
             <img
               src="/images/ns-avatar-6.png"
               class="object-cover object-center"
-              alt="Esther Howard's avatar"
+              alt="{{ i18n "blog_comment_author" }}'s avatar"
               width="56"
               height="56"
               loading="lazy"
             />
           </figure>
           <div>
-            <h3 class="text-tagline-1 font-medium">Esther Howard</h3>
+            <h3 class="text-tagline-1 font-medium">{{ i18n "blog_comment_author" }}</h3>
 
             <time
               datetime="2024-04-17"
               class="text-tagline-2 text-secondary/60 dark:text-accent/60 flex items-center gap-2 font-normal"
             >
-              Apr 17, 2024
+              {{ i18n "blog_comment_date" }}
             </time>
           </div>
         </div>
         <p>
-          This article provides excellent insights into maximizing online banking rewards. The tips
-          about consolidating financial activities really helped me understand how to earn more from
-          my everyday banking.
+          {{ i18n "blog_comment_text" }}
         </p>
-        <h6 class="text-tagline-1">Reply</h6>
+        <h6 class="text-tagline-1">{{ i18n "blog_reply" }}</h6>
       </div>
 
       <div
         class="dark:bg-background-8 max-w-[850px] rounded-[20px] bg-white px-4 py-6 md:w-full md:p-6 lg:p-[42px]"
       >
-        <form action="/index.html" method="post">
+        <form action="{{ relLangURL "/index.html" }}" method="post">
           <!-- name field  -->
           <fieldset class="mb-8 flex w-full flex-col items-start justify-start gap-2">
             <label for="fullName" class="text-tagline-1 text-secondary dark:text-accent font-medium"
-              >Full Name</label
+              >{{ i18n "blog_name" }}</label
             >
             <input
               type="text"
@@ -58,7 +56,7 @@
             <label
               for="emailAddress"
               class="text-tagline-1 text-secondary dark:text-accent font-medium"
-              >Email address</label
+              >{{ i18n "blog_email" }}</label
             >
             <input
               type="email"
@@ -74,7 +72,7 @@
           <!-- message field  -->
           <fieldset class="mb-4 flex w-full flex-col items-start justify-start gap-2">
             <label for="messages" class="text-tagline-1 text-secondary dark:text-accent font-medium"
-              >Message</label
+              >{{ i18n "blog_message" }}</label
             >
             <textarea
               name="messages"
@@ -86,7 +84,7 @@
             ></textarea>
           </fieldset>
 
-          <!-- terms and conditions checkbox -->
+          <!-- {{ i18n "blog_terms" }} checkbox -->
           <fieldset class="mb-4 flex items-center gap-2">
             <label for="agree-terms" class="flex items-center gap-x-3">
               <input id="agree-terms" type="checkbox" class="peer sr-only" required />
@@ -98,8 +96,8 @@
               for="agree-terms"
               class="text-tagline-3 text-secondary/60 dark:text-accent/60 cursor-pointer"
             >
-              I agree with the
-              <a href="#" class="text-primary-500 text-tagline-3 underline">terms and conditions</a>
+              {{ i18n "blog_agree" }}
+              <a href="#" class="text-primary-500 text-tagline-3 underline">{{ i18n "blog_terms" }}</a>
             </label>
           </fieldset>
 
@@ -107,9 +105,9 @@
           <button
             type="submit"
             class="btn btn-secondary dark:btn-accent btn-md hover:btn-primary w-full first-letter:uppercase before:content-none"
-            aria-label="Submit contact form"
+            aria-label="{{ i18n "blog_submit" }} contact form"
           >
-            Submit
+            {{ i18n "blog_submit" }}
           </button>
         </form>
       </div>

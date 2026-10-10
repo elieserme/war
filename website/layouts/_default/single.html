@@ -33,7 +33,7 @@ Details Body
             data-delay="0.4"
             class="text-tagline-2 text-secondary/60 dark:text-accent/60 flex items-center gap-2 font-normal"
           >
-            {{ $.Date.Format "January 2, 2006" }} <span>•</span> {{ with $.Params.readTime }}{{ . }}{{ else }}4{{ end }} min read
+            {{ $.Date.Format "January 2, 2006" }} <span>•</span> {{ with $.Params.readTime }}{{ . }}{{ else }}4{{ end }} {{ i18n "blog_min_read" }}
           </time>
         </div>
       </div>

@@ -93,7 +93,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
 
       <div data-ns-animate data-delay="0.4">
         <a
-          href="./refund-policy.html"
+          href="/refund-policy.html"
           class="section-button btn dark:btn-accent hover:btn-primary btn-xl btn-secondary"
         >
           <span>Learn more about our refund policy</span>
@@ -145,7 +145,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
 
       <div data-ns-animate data-delay="0.4">
         <a
-          href="./privacy-policy.html"
+          href="/privacy-policy.html"
           class="section-button btn btn-xl dark:btn-accent hover:btn-primary btn-secondary"
         >
           <span>Read our detailed privacy policy</span>

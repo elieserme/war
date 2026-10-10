@@ -6,8 +6,8 @@
  data-offset="100"
  >
  <div>
- <a href="/">
- <span class="sr-only">Home</span>
+ <a href="{{ relLangURL "/" }}">
+ <span class="sr-only">{{ i18n "nav_home" }}</span>
  <figure class="hidden lg:block lg:max-w-[198px]">
  <img src="/images/shared/main-logo.svg" alt="Nexsas" class="dark:invert" />
  </figure>
@@ -24,7 +24,7 @@
  href="#"
  class="hover:border-stroke-2 dark:hover:border-stroke-7 text-tagline-1 text-secondary/60 hover:text-secondary dark:text-accent/60 dark:hover:text-accent flex items-center gap-1 rounded-full border border-transparent px-4 py-2 font-normal transition-all duration-200"
  >
- <span>Company</span>
+ <span>{{ i18n "nav_company" }}</span>
  <span class="nav-arrow block origin-center translate-y-px transition-all duration-300">
  <svg
  xmlns="http://www.w3.org/2000/svg"
@@ -53,7 +53,7 @@
  <ul class="space-y-2 md:max-w-[284px] w-full">
  <li>
  <a
- href="/about.html"
+ href="{{ relLangURL "/about.html" }}"
  class="p-3 rounded-[10px] flex items-start gap-3 transition-all duration-300 relative group"
  >
  <div
@@ -84,16 +84,16 @@
 
  </div>
  <div class="relative z-10 space-y-0.5">
- <p class="text-tagline-1 font-normal text-secondary dark:text-accent">About Us</p>
+ <p class="text-tagline-1 font-normal text-secondary dark:text-accent">{{ i18n "nav_about" }}</p>
  <p class="text-tagline-3 font-normal text-secondary/60 dark:text-accent/60">
- Learn about our mission, values, and dedicated team
+ {{ i18n "nav_about_desc" }}
  </p>
  </div>
  </a>
  </li>
  <li>
  <a
- href="/services.html"
+ href="{{ relLangURL "/services.html" }}"
  class="p-3 rounded-[10px] flex items-start gap-3 transition-all duration-300 relative group"
  >
  <div
@@ -118,16 +118,16 @@
 
  </div>
  <div class="relative z-10 space-y-0.5">
- <p class="text-tagline-1 font-normal text-secondary dark:text-accent">Our Services</p>
+ <p class="text-tagline-1 font-normal text-secondary dark:text-accent">{{ i18n "nav_services" }}</p>
  <p class="text-tagline-3 font-normal text-secondary/60 dark:text-accent/60">
- Explore our comprehensive insurance solutions
+ {{ i18n "nav_services_desc" }}
  </p>
  </div>
  </a>
  </li>
  <li>
  <a
- href="/features.html"
+ href="{{ relLangURL "/features.html" }}"
  class="p-3 rounded-[10px] flex items-start gap-3 transition-all duration-300 relative group"
  >
  <div
@@ -147,17 +147,17 @@
  </div>
  <div class="relative z-10 space-y-0.5">
  <p class="text-tagline-1 font-normal text-secondary dark:text-accent">
- Product Features
+ {{ i18n "nav_features" }}
  </p>
  <p class="text-tagline-3 font-normal text-secondary/60 dark:text-accent/60">
- Discover powerful insurance tools and capabilities
+ {{ i18n "nav_features_desc" }}
  </p>
  </div>
  </a>
  </li>
  <li>
  <a
- href="/blog/"
+ href="{{ relLangURL "/blog/" }}"
  class="p-3 rounded-[10px] flex items-start gap-3 transition-all duration-300 relative group"
  >
  <div
@@ -182,31 +182,31 @@
 
  </div>
  <div class="relative z-10 space-y-0.5">
- <p class="text-tagline-1 font-normal text-secondary dark:text-accent">Blog & News</p>
+ <p class="text-tagline-1 font-normal text-secondary dark:text-accent">{{ i18n "nav_blog" }}</p>
  <p class="text-tagline-3 font-normal text-secondary/60 dark:text-accent/60">
- Stay updated with latest articles and insights
+ {{ i18n "nav_blog_desc" }}
  </p>
  </div>
  </a>
  </li>
  </ul>
  <figure class="flex-1 space-y-3">
- <p class="text-tagline-2 font-medium text-secondary/60 dark:text-accent/60">What's New</p>
- <a href="/blog/" class="block">
+ <p class="text-tagline-2 font-medium text-secondary/60 dark:text-accent/60">{{ i18n "nav_whats_new" }}</p>
+ <a href="{{ relLangURL "/blog/" }}" class="block">
  <figure
  class="overflow-hidden rounded-[14px] max-w-full w-full min-h-[272px] relative group"
  >
  <img
  src="/images/ns-img-419.jpg"
- alt="What's New"
+ alt="{{ i18n "nav_whats_new" }}"
  class="w-full h-full object-cover rounded-[14px] group-hover:scale-105 transition-all duration-500 ease-in-out"
  />
  <div
  class="absolute group-hover:top-5 group-hover:left-5 top-4 left-4 size-full space-y-1 transition-all duration-500 ease-in-out"
  >
- <p class="text-white text-tagline-1 font-medium">Insurance</p>
+ <p class="text-white text-tagline-1 font-medium">{{ i18n "nav_insurance" }}</p>
  <p class="text-white/60 max-w-[212px] w-full text-tagline-3 font-normal">
- Insurance is a platform that provides comprehensive insurance solutions.
+ {{ i18n "nav_insurance_desc" }}
  </p>
  </div>
  </figure>
@@ -222,7 +222,7 @@
  href="#"
  class="hover:border-stroke-2 dark:hover:border-stroke-7 text-tagline-1 text-secondary/60 hover:text-secondary dark:text-accent/60 dark:hover:text-accent flex items-center gap-1 rounded-full border border-transparent px-4 py-2 font-normal transition-all duration-200"
  >
- <span>Collaborate</span>
+ <span>{{ i18n "nav_collaborate" }}</span>
  <span class="nav-arrow block origin-center translate-y-px transition-all duration-300">
  <svg
  xmlns="http://www.w3.org/2000/svg"
@@ -251,7 +251,7 @@
  >
  <li>
  <a
- href="/affiliates.html"
+ href="{{ relLangURL "/affiliates.html" }}"
  class="p-3 rounded-2xl flex items-start gap-3 transition-all duration-300 relative group"
  >
  <div
@@ -302,16 +302,16 @@
 
  </div>
  <div class="relative z-10">
- <p class="text-tagline-1 font-normal text-secondary dark:text-accent">Affiliate</p>
+ <p class="text-tagline-1 font-normal text-secondary dark:text-accent">{{ i18n "nav_affiliate" }}</p>
  <p class="text-tagline-2 font-normal text-secondary/60 dark:text-accent/60">
- Partner program
+ {{ i18n "nav_affiliate_desc" }}
  </p>
  </div>
  </a>
  </li>
  <li>
  <a
- href="/referral-program.html"
+ href="{{ relLangURL "/referral-program.html" }}"
  class="p-3 rounded-2xl flex items-start gap-3 transition-all duration-300 relative group"
  >
  <div
@@ -344,16 +344,16 @@
 
  </div>
  <div class="relative z-10">
- <p class="text-tagline-1 font-normal text-secondary dark:text-accent">Referral</p>
+ <p class="text-tagline-1 font-normal text-secondary dark:text-accent">{{ i18n "nav_referral" }}</p>
  <p class="text-tagline-2 font-normal text-secondary/60 dark:text-accent/60">
- Invite friends
+ {{ i18n "nav_referral_desc" }}
  </p>
  </div>
  </a>
  </li>
  <li>
  <a
- href="/login.html"
+ href="{{ relLangURL "/login.html" }}"
  class="p-3 rounded-2xl flex items-start gap-3 transition-all duration-300 relative group"
  >
  <div
@@ -385,16 +385,16 @@
 
  </div>
  <div class="relative z-10">
- <p class="text-tagline-1 font-normal text-secondary dark:text-accent">Login</p>
+ <p class="text-tagline-1 font-normal text-secondary dark:text-accent">{{ i18n "nav_login" }}</p>
  <p class="text-tagline-2 font-normal text-secondary/60 dark:text-accent/60">
- Sign in now
+ {{ i18n "nav_login_desc" }}
  </p>
  </div>
  </a>
  </li>
  <li>
  <a
- href="/signup.html"
+ href="{{ relLangURL "/signup.html" }}"
  class="p-3 rounded-2xl flex items-start gap-3 transition-all duration-300 relative group"
  >
  <div
@@ -420,16 +420,16 @@
 
  </div>
  <div class="relative z-10">
- <p class="text-tagline-1 font-normal text-secondary dark:text-accent">Create Account</p>
+ <p class="text-tagline-1 font-normal text-secondary dark:text-accent">{{ i18n "nav_signup" }}</p>
  <p class="text-tagline-2 font-normal text-secondary/60 dark:text-accent/60">
- Join community
+ {{ i18n "nav_signup_desc" }}
  </p>
  </div>
  </a>
  </li>
  <li>
  <a
- href="/download.html"
+ href="{{ relLangURL "/download.html" }}"
  class="p-3 rounded-2xl flex items-start gap-3 transition-all duration-300 relative group"
  >
  <div
@@ -462,16 +462,16 @@
 
  </div>
  <div class="relative z-10">
- <p class="text-tagline-1 font-normal text-secondary dark:text-accent">Download</p>
+ <p class="text-tagline-1 font-normal text-secondary dark:text-accent">{{ i18n "nav_download" }}</p>
  <p class="text-tagline-2 font-normal text-secondary/60 dark:text-accent/60">
- Get the app
+ {{ i18n "nav_download_desc" }}
  </p>
  </div>
  </a>
  </li>
  <li>
  <a
- href="/integration.html"
+ href="{{ relLangURL "/integration.html" }}"
  class="p-3 rounded-2xl flex items-start gap-3 transition-all duration-300 relative group"
  >
  <div
@@ -498,9 +498,9 @@
 
  </div>
  <div class="relative z-10">
- <p class="text-tagline-1 font-normal text-secondary dark:text-accent">Integration</p>
+ <p class="text-tagline-1 font-normal text-secondary dark:text-accent">{{ i18n "nav_integration" }}</p>
  <p class="text-tagline-2 font-normal text-secondary/60 dark:text-accent/60">
- Integrate tools
+ {{ i18n "nav_integration_desc" }}
  </p>
  </div>
  </a>
@@ -515,7 +515,7 @@
  href="#"
  class="hover:border-stroke-2 dark:hover:border-stroke-7 text-tagline-1 text-secondary/60 hover:text-secondary dark:text-accent/60 dark:hover:text-accent flex items-center gap-1 rounded-full border border-transparent px-4 py-2 font-normal transition-all duration-200"
  >
- <span>Resources</span>
+ <span>{{ i18n "nav_resources" }}</span>
  <span class="nav-arrow block origin-center translate-y-px transition-all duration-300">
  <svg
  xmlns="http://www.w3.org/2000/svg"
@@ -544,11 +544,11 @@
  <div class="grid grid-cols-12 items-start md:gap-x-12 gap-y-6">
  <div class="space-y-3 col-span-4">
  <p class="text-tagline-2 font-medium text-secondary/60 dark:text-accent/60 px-3">
- Help & Documentation
+ {{ i18n "nav_help_docs" }}
  </p>
  <ul>
  <li>
- <a href="/documentation.html" class="flex items-start gap-2 p-3 relative group">
+ <a href="{{ relLangURL "/documentation.html" }}" class="flex items-start gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 "
 ></div>
@@ -580,16 +580,16 @@
  </div>
  <div class="relative z-10">
  <p class="text-tagline-1 font-normal text-secondary dark:text-accent">
- Documentation
+ {{ i18n "nav_documentation" }}
  </p>
  <p class="text-tagline-2 font-normal text-secondary/60 dark:text-accent/60">
- Detailed documentation of the product.
+ {{ i18n "nav_documentation_desc" }}
  </p>
  </div>
  </a>
  </li>
  <li>
- <a href="/documentation.html#getting-started" class="flex items-start gap-2 p-3 relative group">
+ <a href="{{ relLangURL "/documentation.html#getting-started" }}" class="flex items-start gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 "
 ></div>
@@ -620,15 +620,15 @@
 
  </div>
  <div class="relative z-10">
- <p class="text-tagline-1 font-normal text-secondary dark:text-accent">Tutorials</p>
+ <p class="text-tagline-1 font-normal text-secondary dark:text-accent">{{ i18n "nav_tutorials" }}</p>
  <p class="text-tagline-2 font-normal text-secondary/60 dark:text-accent/60">
- Step-by-step guides to help you get started.
+ {{ i18n "nav_tutorials_desc" }}
  </p>
  </div>
  </a>
  </li>
  <li>
- <a href="/faq.html" class="flex items-start gap-2 p-3 relative group">
+ <a href="{{ relLangURL "/faq.html" }}" class="flex items-start gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 "
 ></div>
@@ -657,15 +657,15 @@
 
  </div>
  <div class="relative z-10">
- <p class="text-tagline-1 font-normal text-secondary dark:text-accent">FAQ</p>
+ <p class="text-tagline-1 font-normal text-secondary dark:text-accent">{{ i18n "nav_faq" }}</p>
  <p class="text-tagline-2 font-normal text-secondary/60 dark:text-accent/60">
- Frequently asked questions and answers.
+ {{ i18n "nav_faq_desc" }}
  </p>
  </div>
  </a>
  </li>
  <li>
- <a href="/case-study.html" class="flex items-start gap-2 p-3 relative group">
+ <a href="{{ relLangURL "/case-study.html" }}" class="flex items-start gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 "
 ></div>
@@ -691,16 +691,16 @@
  </div>
  <div class="relative z-10">
  <p class="text-tagline-1 font-normal text-secondary dark:text-accent">
- Case Studies
+ {{ i18n "nav_case_studies" }}
  </p>
  <p class="text-tagline-2 font-normal text-secondary/60 dark:text-accent/60">
- Real-world examples of how the product is used.
+ {{ i18n "nav_case_studies_desc" }}
  </p>
  </div>
  </a>
  </li>
  <li>
- <a href="/whitepaper.html" class="flex items-start gap-2 p-3 relative group">
+ <a href="{{ relLangURL "/whitepaper.html" }}" class="flex items-start gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 "
 ></div>
@@ -738,16 +738,16 @@
  </div>
  <div class="relative z-10">
  <p class="text-tagline-1 font-normal text-secondary dark:text-accent">
- Whitepapers
+ {{ i18n "nav_whitepapers" }}
  </p>
  <p class="text-tagline-2 font-normal text-secondary/60 dark:text-accent/60">
- Detailed whitepapers on the product.
+ {{ i18n "nav_whitepapers_desc" }}
  </p>
  </div>
  </a>
  </li>
  <li>
- <a href="/support.html" class="flex items-start gap-2 p-3 relative group">
+ <a href="{{ relLangURL "/support.html" }}" class="flex items-start gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 "
 ></div>
@@ -772,9 +772,9 @@
 
  </div>
  <div class="relative z-10">
- <p class="text-tagline-1 font-normal text-secondary dark:text-accent">Support</p>
+ <p class="text-tagline-1 font-normal text-secondary dark:text-accent">{{ i18n "nav_support" }}</p>
  <p class="text-tagline-2 font-normal text-secondary/60 dark:text-accent/60">
- Get help and support from our team.
+ {{ i18n "nav_support_desc" }}
  </p>
  </div>
  </a>
@@ -783,11 +783,11 @@
  </div>
  <div class="space-y-3 col-span-4">
  <p class="text-tagline-2 font-medium text-secondary/60 dark:text-accent/60 px-3">
- Knowledge & Research
+ {{ i18n "nav_knowledge" }}
  </p>
  <ul>
  <li>
- <a href="/use-cases.html" class="flex items-start gap-2 p-3 relative group">
+ <a href="{{ relLangURL "/use-cases.html" }}" class="flex items-start gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 "
 ></div>
@@ -824,15 +824,15 @@
 
  </div>
  <div class="relative z-10">
- <p class="text-tagline-1 font-normal text-secondary dark:text-accent">Use Cases</p>
+ <p class="text-tagline-1 font-normal text-secondary dark:text-accent">{{ i18n "nav_use_cases" }}</p>
  <p class="text-tagline-2 font-normal text-secondary/60 dark:text-accent/60">
- Explore real-world scenarios where our insurance delivers results.
+ {{ i18n "nav_use_cases_desc" }}
  </p>
  </div>
  </a>
  </li>
  <li>
- <a href="/success-stories.html" class="flex items-start gap-2 p-3 relative group">
+ <a href="{{ relLangURL "/success-stories.html" }}" class="flex items-start gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 "
 ></div>
@@ -864,16 +864,16 @@
  </div>
  <div class="relative z-10">
  <p class="text-tagline-1 font-normal text-secondary dark:text-accent">
- Success Stories
+ {{ i18n "nav_success" }}
  </p>
  <p class="text-tagline-2 font-normal text-secondary/60 dark:text-accent/60">
- Discover measurable outcomes achieved by clients.
+ {{ i18n "nav_success_desc" }}
  </p>
  </div>
  </a>
  </li>
  <li>
- <a href="/analytics.html" class="flex items-start gap-2 p-3 relative group">
+ <a href="{{ relLangURL "/analytics.html" }}" class="flex items-start gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 "
 ></div>
@@ -904,15 +904,15 @@
 
  </div>
  <div class="relative z-10">
- <p class="text-tagline-1 font-normal text-secondary dark:text-accent">Analytics</p>
+ <p class="text-tagline-1 font-normal text-secondary dark:text-accent">{{ i18n "nav_analytics" }}</p>
  <p class="text-tagline-2 font-normal text-secondary/60 dark:text-accent/60">
- Dive into performance metrics and data insights.
+ {{ i18n "nav_analytics_desc" }}
  </p>
  </div>
  </a>
  </li>
  <li>
- <a href="/changelog.html" class="flex items-start gap-2 p-3 relative group">
+ <a href="{{ relLangURL "/changelog.html" }}" class="flex items-start gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 "
 ></div>
@@ -949,15 +949,15 @@
 
  </div>
  <div class="relative z-10">
- <p class="text-tagline-1 font-normal text-secondary dark:text-accent">Changelog</p>
+ <p class="text-tagline-1 font-normal text-secondary dark:text-accent">{{ i18n "nav_changelog" }}</p>
  <p class="text-tagline-2 font-normal text-secondary/60 dark:text-accent/60">
- Stay updated with the latest changes and improvements.
+ {{ i18n "nav_changelog_desc" }}
  </p>
  </div>
  </a>
  </li>
  <li>
- <a href="/glossary.html" class="flex items-start gap-2 p-3 relative group">
+ <a href="{{ relLangURL "/glossary.html" }}" class="flex items-start gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 "
 ></div>
@@ -982,9 +982,9 @@
 
  </div>
  <div class="relative z-10">
- <p class="text-tagline-1 font-normal text-secondary dark:text-accent">Glossary</p>
+ <p class="text-tagline-1 font-normal text-secondary dark:text-accent">{{ i18n "nav_glossary" }}</p>
  <p class="text-tagline-2 font-normal text-secondary/60 dark:text-accent/60">
- Terms and definitions.
+ {{ i18n "nav_glossary_desc" }}
  </p>
  </div>
  </a>
@@ -994,11 +994,11 @@
  <div class="col-span-4">
  <div class="bg-background-2 dark:bg-background-7 rounded-[10px] px-3 pb-3">
  <p class="p-3 text-tagline-2 font-medium text-secondary/60 dark:text-accent/60">
- Trust & Compliance
+ {{ i18n "nav_trust" }}
  </p>
  <ul>
  <li>
- <a href="/security.html" class="flex items-center gap-2 p-3 relative group">
+ <a href="{{ relLangURL "/security.html" }}" class="flex items-center gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 group-hover:bg-background-4 dark:group-hover:bg-background-8"
 ></div>
@@ -1023,12 +1023,12 @@
 
  </div>
  <div class="relative z-10">
- <p class="text-tagline-1 font-normal text-secondary dark:text-accent">Security</p>
+ <p class="text-tagline-1 font-normal text-secondary dark:text-accent">{{ i18n "nav_security" }}</p>
  </div>
  </a>
  </li>
  <li>
- <a href="/gdpr.html" class="flex items-center gap-2 p-3 relative group">
+ <a href="{{ relLangURL "/gdpr.html" }}" class="flex items-center gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 group-hover:bg-background-4 dark:group-hover:bg-background-8"
 ></div>
@@ -1054,13 +1054,13 @@
  </div>
  <div class="relative z-10">
  <p class="text-tagline-1 font-normal text-secondary dark:text-accent">
- GDPR Compliance
+ {{ i18n "nav_gdpr" }}
  </p>
  </div>
  </a>
  </li>
  <li>
- <a href="/privacy-policy.html" class="flex items-center gap-2 p-3 relative group">
+ <a href="{{ relLangURL "/privacy-policy.html" }}" class="flex items-center gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 group-hover:bg-background-4 dark:group-hover:bg-background-8"
 ></div>
@@ -1080,13 +1080,13 @@
  </div>
  <div class="relative z-10">
  <p class="text-tagline-1 font-normal text-secondary dark:text-accent">
- Privacy Policy
+ {{ i18n "nav_privacy" }}
  </p>
  </div>
  </a>
  </li>
  <li>
- <a href="/terms-conditions.html" class="flex items-center gap-2 p-3 relative group">
+ <a href="{{ relLangURL "/terms-conditions.html" }}" class="flex items-center gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 group-hover:bg-background-4 dark:group-hover:bg-background-8"
 ></div>
@@ -1119,14 +1119,14 @@
  </div>
  <div class="relative z-10">
  <p class="text-tagline-1 font-normal text-secondary dark:text-accent">
- Terms & Conditions
+ {{ i18n "nav_terms" }}
  </p>
  </div>
  </a>
  </li>
  <li>
  <a
- href="/press.html"
+ href="{{ relLangURL "/press.html" }}"
  class="flex items-center gap-2 p-3 relative group"
  >
  <div
@@ -1155,13 +1155,13 @@
  </div>
  <div class="relative z-10">
  <p class="text-tagline-1 font-normal text-secondary dark:text-accent">
- Press Coverage
+ {{ i18n "nav_press" }}
  </p>
  </div>
  </a>
  </li>
  <li>
- <a href="/affiliate-policy.html" class="flex items-center gap-2 p-3 relative group">
+ <a href="{{ relLangURL "/affiliate-policy.html" }}" class="flex items-center gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 group-hover:bg-background-4 dark:group-hover:bg-background-8"
 ></div>
@@ -1205,13 +1205,13 @@
  </div>
  <div class="relative z-10">
  <p class="text-tagline-1 font-normal text-secondary dark:text-accent">
- Affiliate Policy
+ {{ i18n "nav_affiliate_policy" }}
  </p>
  </div>
  </a>
  </li>
  <li>
- <a href="/legal.html" class="flex items-center gap-2 p-3 relative group">
+ <a href="{{ relLangURL "/legal.html" }}" class="flex items-center gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 group-hover:bg-background-4 dark:group-hover:bg-background-8"
 ></div>
@@ -1248,7 +1248,7 @@
 
  </div>
  <div class="relative z-10">
- <p class="text-tagline-1 font-normal text-secondary dark:text-accent">Legal</p>
+ <p class="text-tagline-1 font-normal text-secondary dark:text-accent">{{ i18n "nav_legal" }}</p>
  </div>
  </a>
  </li>
@@ -1266,7 +1266,7 @@
  href="#"
  class="hover:border-stroke-2 dark:hover:border-stroke-7 text-tagline-1 text-secondary/60 hover:text-secondary dark:text-accent/60 dark:hover:text-accent flex items-center gap-1 rounded-full border border-transparent px-4 py-2 font-normal transition-all duration-200"
  >
- <span>People & Culture</span>
+ <span>{{ i18n "nav_people" }}</span>
  <span class="nav-arrow block origin-center translate-y-px transition-all duration-300">
  <svg
  xmlns="http://www.w3.org/2000/svg"
@@ -1295,7 +1295,7 @@
  >
  <li>
  <a
- href="/process.html"
+ href="{{ relLangURL "/process.html" }}"
  class="p-3 rounded-2xl flex items-start gap-3 transition-all duration-300 relative group"
  >
  <div
@@ -1316,16 +1316,16 @@
 
  </div>
  <div class="relative z-10">
- <p class="text-tagline-1 font-normal text-secondary dark:text-accent">Process</p>
+ <p class="text-tagline-1 font-normal text-secondary dark:text-accent">{{ i18n "nav_process" }}</p>
  <p class="text-tagline-3 font-normal text-secondary/60 dark:text-accent/60">
- See how we work
+ {{ i18n "nav_process_desc" }}
  </p>
  </div>
  </a>
  </li>
  <li>
  <a
- href="/team.html"
+ href="{{ relLangURL "/team.html" }}"
  class="p-3 rounded-2xl flex items-start gap-3 transition-all duration-300 relative group"
  >
  <div
@@ -1364,16 +1364,16 @@
 
  </div>
  <div class="relative z-10">
- <p class="text-tagline-1 font-normal text-secondary dark:text-accent">Team</p>
+ <p class="text-tagline-1 font-normal text-secondary dark:text-accent">{{ i18n "nav_team" }}</p>
  <p class="text-tagline-3 font-normal text-secondary/60 dark:text-accent/60">
- Meet our experts
+ {{ i18n "nav_team_desc" }}
  </p>
  </div>
  </a>
  </li>
  <li>
  <a
- href="/career.html"
+ href="{{ relLangURL "/career.html" }}"
  class="p-3 rounded-2xl flex items-start gap-3 transition-all duration-300 relative group"
  >
  <div
@@ -1412,16 +1412,16 @@
 
  </div>
  <div class="relative z-10">
- <p class="text-tagline-1 font-normal text-secondary dark:text-accent">Career</p>
+ <p class="text-tagline-1 font-normal text-secondary dark:text-accent">{{ i18n "nav_career" }}</p>
  <p class="text-tagline-3 font-normal text-secondary/60 dark:text-accent/60">
- View job openings
+ {{ i18n "nav_career_desc" }}
  </p>
  </div>
  </a>
  </li>
  <li>
  <a
- href="/testimonial.html"
+ href="{{ relLangURL "/testimonial.html" }}"
  class="p-3 rounded-2xl flex items-start gap-3 transition-all duration-300 relative group"
  >
  <div
@@ -1454,16 +1454,16 @@
 
  </div>
  <div class="relative z-10">
- <p class="text-tagline-1 font-normal text-secondary dark:text-accent">Testimonial</p>
+ <p class="text-tagline-1 font-normal text-secondary dark:text-accent">{{ i18n "nav_testimonial" }}</p>
  <p class="text-tagline-3 font-normal text-secondary/60 dark:text-accent/60">
- Explore testimonials
+ {{ i18n "nav_testimonial_desc" }}
  </p>
  </div>
  </a>
  </li>
  <li>
  <a
- href="/customers.html"
+ href="{{ relLangURL "/customers.html" }}"
  class="p-3 rounded-2xl flex items-start gap-3 transition-all duration-300 relative group"
  >
  <div
@@ -1490,16 +1490,16 @@
 
  </div>
  <div class="relative z-10">
- <p class="text-tagline-1 font-normal text-secondary dark:text-accent">Customer</p>
+ <p class="text-tagline-1 font-normal text-secondary dark:text-accent">{{ i18n "nav_customers" }}</p>
  <p class="text-tagline-3 font-normal text-secondary/60 dark:text-accent/60">
- Plan, track, and deliver
+ {{ i18n "nav_customers_desc" }}
  </p>
  </div>
  </a>
  </li>
  <li>
  <a
- href="/contact.html"
+ href="{{ relLangURL "/contact.html" }}"
  class="p-3 rounded-2xl flex items-start gap-3 transition-all duration-300 relative group"
  >
  <div
@@ -1527,9 +1527,9 @@
 
  </div>
  <div class="relative z-10">
- <p class="text-tagline-1 font-normal text-secondary dark:text-accent">Contact</p>
+ <p class="text-tagline-1 font-normal text-secondary dark:text-accent">{{ i18n "nav_contact" }}</p>
  <p class="text-tagline-3 font-normal text-secondary/60 dark:text-accent/60">
- Get support help
+ {{ i18n "nav_contact_desc" }}
  </p>
  </div>
  </a>
@@ -1541,10 +1541,10 @@
  </li>
  <li class="nav-item relative cursor-pointer py-2.5">
  <a
- href="/pricing.html"
+ href="{{ relLangURL "/pricing.html" }}"
  class="hover:border-stroke-2 dark:hover:border-stroke-7 text-tagline-1 text-secondary/60 hover:text-secondary dark:text-accent/60 dark:hover:text-accent flex items-center gap-1 rounded-full border border-transparent px-4 py-2 font-normal transition-all duration-200"
  >
- <span>Pricing</span>
+ <span>{{ i18n "nav_pricing" }}</span>
  </a>
  </li>
  </ul>
@@ -1552,17 +1552,17 @@
 
  <div class="hidden items-center justify-center xl:flex">
  <a
- href="/signup.html"
+ href="{{ relLangURL "/signup.html" }}"
  class="btn btn-md btn-primary hover:btn-secondary dark:hover:btn-accent"
  >
- <span>Get started</span>
+ <span>{{ i18n "nav_get_started" }}</span>
  </a>
  </div>
  <div class="block xl:hidden">
  <button
  class="nav-hamburger bg-background-4 dark:bg-background-6 flex size-12 cursor-pointer flex-col items-center justify-center gap-[5px] rounded-full"
  >
- <span class="sr-only">Menu</span>
+ <span class="sr-only">{{ i18n "nav_menu" }}</span>
  <span class="bg-stroke-9 dark:bg-stroke-1 block h-0.5 w-6"></span>
  <span class="bg-stroke-9 dark:bg-stroke-1 block h-0.5 w-6"></span>
  <span class="bg-stroke-9 dark:bg-stroke-1 block h-0.5 w-6"></span>
@@ -1570,7 +1570,7 @@
  </div>
  </div>
  <!-- =========================
-Mobile Menu
+Mobile {{ i18n "nav_menu" }}
 ===========================-->
 
 <aside
@@ -1578,8 +1578,8 @@ Mobile Menu
 >
  <div class="space-y-4 p-5 sm:p-8 lg:p-9">
  <div class="flex items-center justify-between">
- <a href="/">
- <span class="sr-only">Home</span>
+ <a href="{{ relLangURL "/" }}">
+ <span class="sr-only">{{ i18n "nav_home" }}</span>
  <figure class="max-w-[44px]">
  <img src="/images/shared/logo.svg" alt="Nexsas" class="block w-full dark:hidden" />
  <img src="/images/shared/logo-dark.svg" alt="Nexsas" class="hidden w-full dark:block" />
@@ -1588,7 +1588,7 @@ Mobile Menu
  <button
  class="nav-hamburger-close bg-background-4 dark:bg-background-9 relative flex size-10 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-full"
  >
- <span class="sr-only">Close Menu</span>
+ <span class="sr-only">{{ i18n "nav_close_menu" }}</span>
  <span class="bg-stroke-9/60 dark:bg-stroke-1 absolute block h-0.5 w-4 rotate-45"></span>
  <span class="bg-stroke-9/60 dark:bg-stroke-1 absolute block h-0.5 w-4 -rotate-45"></span>
  </button>
@@ -1597,7 +1597,7 @@ Mobile Menu
  <p
  class="text-secondary dark:text-accent text-tagline-1 before:bg-stroke-4 dark:before:bg-stroke-6 relative mb-2 block font-normal before:absolute before:top-1/2 before:-right-16 before:h-px before:w-full before:-translate-y-1/2 before:content-['']"
  >
- Menu
+ {{ i18n "nav_menu" }}
  </p>
  <ul class="space-y-2">
  <li class="space-y-2">
@@ -1606,7 +1606,7 @@ Mobile Menu
  data-menu="company"
  >
  <span class="text-secondary/60 dark:text-accent/60 text-tagline-1 block font-normal"
- >Company</span
+ >{{ i18n "nav_company" }}</span
  >
 
  <span class="menu-arrow rotate-90 transition-transform duration-300">
@@ -1630,30 +1630,30 @@ Mobile Menu
  <ul class="mobile-submenu block" data-submenu="company">
  <li>
  <a
- href="/about.html"
+ href="{{ relLangURL "/about.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >About Us</a
+ >{{ i18n "nav_about" }}</a
  >
  </li>
  <li>
  <a
- href="/services.html"
+ href="{{ relLangURL "/services.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >Our Services</a
+ >{{ i18n "nav_services" }}</a
  >
  </li>
  <li>
  <a
- href="/features.html"
+ href="{{ relLangURL "/features.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >Product Features</a
+ >{{ i18n "nav_features" }}</a
  >
  </li>
  <li>
  <a
- href="/blog/"
+ href="{{ relLangURL "/blog/" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >Blog &amp; News</a
+ >{{ i18n "nav_blog" }}</a
  >
  </li>
  </ul>
@@ -1665,7 +1665,7 @@ Mobile Menu
  >
  <span
  class="text-secondary/60 dark:text-accent/60 text-tagline-1 relative block font-normal"
- >Collaborate</span
+ >{{ i18n "nav_collaborate" }}</span
  >
 
  <span class="menu-arrow transition-transform duration-300">
@@ -1689,44 +1689,44 @@ Mobile Menu
  <ul class="mobile-submenu hidden" data-submenu="collaborate">
  <li>
  <a
- href="/affiliates.html"
+ href="{{ relLangURL "/affiliates.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >Affiliate</a
+ >{{ i18n "nav_affiliate" }}</a
  >
  </li>
  <li>
  <a
- href="/referral-program.html"
+ href="{{ relLangURL "/referral-program.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >Referral</a
+ >{{ i18n "nav_referral" }}</a
  >
  </li>
  <li>
  <a
- href="/login.html"
+ href="{{ relLangURL "/login.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >Login</a
+ >{{ i18n "nav_login" }}</a
  >
  </li>
  <li>
  <a
- href="/signup.html"
+ href="{{ relLangURL "/signup.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >Create Account</a
+ >{{ i18n "nav_signup" }}</a
  >
  </li>
  <li>
  <a
- href="/download.html"
+ href="{{ relLangURL "/download.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >Download</a
+ >{{ i18n "nav_download" }}</a
  >
  </li>
  <li>
  <a
- href="/integration.html"
+ href="{{ relLangURL "/integration.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >Integration</a
+ >{{ i18n "nav_integration" }}</a
  >
  </li>
  </ul>
@@ -1738,7 +1738,7 @@ Mobile Menu
  >
  <span
  class="text-secondary/60 dark:text-accent/60 text-tagline-1 relative block font-normal"
- >Resources</span
+ >{{ i18n "nav_resources" }}</span
  >
 
  <span class="menu-arrow transition-transform duration-300">
@@ -1762,135 +1762,135 @@ Mobile Menu
  <ul class="mobile-submenu hidden" data-submenu="resources">
  <li>
  <a
- href="/documentation.html"
+ href="{{ relLangURL "/documentation.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >Documentation</a
+ >{{ i18n "nav_documentation" }}</a
  >
  </li>
  <li>
  <a
- href="/documentation.html#getting-started"
+ href="{{ relLangURL "/documentation.html#getting-started" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >Tutorials</a
+ >{{ i18n "nav_tutorials" }}</a
  >
  </li>
  <li>
  <a
- href="/faq.html"
+ href="{{ relLangURL "/faq.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >FAQ</a
+ >{{ i18n "nav_faq" }}</a
  >
  </li>
  <li>
  <a
- href="/case-study.html"
+ href="{{ relLangURL "/case-study.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >Case Studies</a
+ >{{ i18n "nav_case_studies" }}</a
  >
  </li>
  <li>
  <a
- href="/whitepaper.html"
+ href="{{ relLangURL "/whitepaper.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >Whitepapers</a
+ >{{ i18n "nav_whitepapers" }}</a
  >
  </li>
  <li>
  <a
- href="/support.html"
+ href="{{ relLangURL "/support.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >Support</a
+ >{{ i18n "nav_support" }}</a
  >
  </li>
  <li>
  <a
- href="/use-cases.html"
+ href="{{ relLangURL "/use-cases.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >Use Cases</a
+ >{{ i18n "nav_use_cases" }}</a
  >
  </li>
  <li>
  <a
- href="/success-stories.html"
+ href="{{ relLangURL "/success-stories.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >Success Stories</a
+ >{{ i18n "nav_success" }}</a
  >
  </li>
  <li>
  <a
- href="/analytics.html"
+ href="{{ relLangURL "/analytics.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >Analytics</a
+ >{{ i18n "nav_analytics" }}</a
  >
  </li>
  <li>
  <a
- href="/changelog.html"
+ href="{{ relLangURL "/changelog.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >Changelog</a
+ >{{ i18n "nav_changelog" }}</a
  >
  </li>
  <li>
  <a
- href="/glossary.html"
+ href="{{ relLangURL "/glossary.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >Glossary</a
+ >{{ i18n "nav_glossary" }}</a
  >
  </li>
  <li>
  <a
- href="/security.html"
+ href="{{ relLangURL "/security.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >Security</a
+ >{{ i18n "nav_security" }}</a
  >
  </li>
  <li>
  <a
- href="/gdpr.html"
+ href="{{ relLangURL "/gdpr.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >GDPR Compliance</a
+ >{{ i18n "nav_gdpr" }}</a
  >
  </li>
  <li>
  <a
- href="/privacy-policy.html"
+ href="{{ relLangURL "/privacy-policy.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >Privacy Policy</a
+ >{{ i18n "nav_privacy" }}</a
  >
  </li>
  <li>
  <a
- href="/terms-conditions.html"
+ href="{{ relLangURL "/terms-conditions.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >Terms &amp; Conditions</a
+ >{{ i18n "nav_terms" }}</a
  >
  </li>
  <li>
  <a
- href="/refund-policy.html"
+ href="{{ relLangURL "/refund-policy.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >Refund Policy</a
+ >{{ i18n "nav_refund" }}</a
  >
  </li>
  <li>
  <a
- href="/affiliate-policy.html"
+ href="{{ relLangURL "/affiliate-policy.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >Affiliate Policy</a
+ >{{ i18n "nav_affiliate_policy" }}</a
  >
  </li>
  <li>
  <a
- href="/legal.html"
+ href="{{ relLangURL "/legal.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >Legal</a
+ >{{ i18n "nav_legal" }}</a
  >
  </li>
  <li>
  <a
- href="/press.html"
+ href="{{ relLangURL "/press.html" }}"
  class="text-tagline-1 font-normal text-secondary dark:text-accent transition-all duration-200 py-2.5 text-left block ml-4"
- >Press Coverage</a
+ >{{ i18n "nav_press" }}</a
  >
  </li>
  </ul>
@@ -1902,7 +1902,7 @@ Mobile Menu
  >
  <span
  class="text-secondary/60 dark:text-accent/60 text-tagline-1 relative block font-normal"
- >People & Culture</span
+ >{{ i18n "nav_people" }}</span
  >
 
  <span class="menu-arrow transition-transform duration-300">
@@ -1926,51 +1926,51 @@ Mobile Menu
  <ul class="mobile-submenu hidden" data-submenu="people-culture">
  <li>
  <a
- href="/process.html"
+ href="{{ relLangURL "/process.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >Process</a
+ >{{ i18n "nav_process" }}</a
  >
  </li>
  <li>
  <a
- href="/team.html"
+ href="{{ relLangURL "/team.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >Team</a
+ >{{ i18n "nav_team" }}</a
  >
  </li>
  <li>
  <a
- href="/career.html"
+ href="{{ relLangURL "/career.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >Career</a
+ >{{ i18n "nav_career" }}</a
  >
  </li>
  <li>
  <a
- href="/testimonial.html"
+ href="{{ relLangURL "/testimonial.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >Testimonial</a
+ >{{ i18n "nav_testimonial" }}</a
  >
  </li>
  <li>
  <a
- href="/customers.html"
+ href="{{ relLangURL "/customers.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >Customer</a
+ >{{ i18n "nav_customers" }}</a
  >
  </li>
  <li>
  <a
- href="/contact.html"
+ href="{{ relLangURL "/contact.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >Contact</a
+ >{{ i18n "nav_contact" }}</a
  >
  </li>
  <li>
  <a
- href="/pricing.html"
+ href="{{ relLangURL "/pricing.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >Pricing</a
+ >{{ i18n "nav_pricing" }}</a
  >
  </li>
  </ul>

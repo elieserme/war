@@ -6,6 +6,7 @@
     <title>{{ block "title" . }}{{ with .Title }}{{ . }} - {{ end }}{{ site.Title }}{{ end }}</title>
   </head>
   <body class="{{ with .Params.bodyClass }}{{ . }}{{ else }}bg-background-3 dark:bg-background-7{{ end }}">
+    {{ partial "lang-switcher.html" . }}
     {{ partial "header.html" . }}
 
     <main>

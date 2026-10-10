@@ -7,21 +7,21 @@
     action="#"
     method="post"
     role="search"
-    aria-label="Search articles"
+    aria-label="{{ i18n "blog_search" }}"
     class="flex items-center justify-start gap-3 relative"
   >
     <input
       type="search"
       name="search"
       id="searchArticles"
-      placeholder="Search articles"
+      placeholder="{{ i18n "blog_search" }}"
       required
-      aria-label="Search articles"
+      aria-label="{{ i18n "blog_search" }}"
       class="px-[18px] h-11 py-3 placeholder:text-secondary/60 rounded-[360px] focus:outline-1 focus:outline-primary-500 font-normal border placeholder:font-normal border-stroke-3 dark:border-stroke-7 dark:placeholder:text-accent/60 bg-background-1 dark:bg-background-6 shadow-1 max-md:max-w-full w-full dark:text-accent"
     />
     <button
       type="submit"
-      aria-label="Submit search"
+      aria-label="{{ i18n "blog_submit_search" }}"
       class="absolute right-4 top-1/2 cursor-pointer -translate-y-1/2"
     >
       <svg
@@ -50,7 +50,7 @@
 
   {{ with site.Taxonomies.categories }}
   <div>
-    <h3 class="text-heading-5">Categories</h3>
+    <h3 class="text-heading-5">{{ i18n "blog_categories" }}</h3>
     <div class="space-y-2 mt-2.5">
       {{ range $index, $value := . }}
       {{ $term := site.GetPage (printf "/categories/%s" $index) }}
@@ -67,7 +67,7 @@
   {{ end }}
 
   <div>
-    <h3 class="text-heading-5">Recent articles</h3>
+    <h3 class="text-heading-5">{{ i18n "blog_recent" }}</h3>
     <div class="space-y-5 mt-6">
       {{ range first 3 (where site.RegularPages "Section" "blog") }}
       <div class="flex items-center gap-4">
@@ -95,7 +95,7 @@
 
   {{ with site.Taxonomies.tags }}
   <div>
-    <h3 class="text-heading-5">Tags</h3>
+    <h3 class="text-heading-5">{{ i18n "blog_tags" }}</h3>
     <div class="flex flex-wrap gap-4 mt-6">
       {{ range $key, $value := . }}
       {{ $term := site.GetPage (printf "/tags/%s" $key) }}
@@ -112,7 +112,7 @@
 
   {{ with .Pages.GroupByDate "January 2006" }}
   <div>
-    <h3 class="text-heading-5">Past records</h3>
+    <h3 class="text-heading-5">{{ i18n "blog_past_records" }}</h3>
     <div class="space-y-2 mt-2.5">
       {{ range .Reverse }}
       <a

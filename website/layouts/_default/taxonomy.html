@@ -1,7 +1,10 @@
 {{ define "main" }}
 {{ if eq .Kind "term" }}
   <!-- Term page: posts filed under a category or tag -->
-  {{ partial "blog-listing.html" (dict "Page" . "heading" .Title "accent" "articles" "intro" (printf "%d article%s filed under %s" (len .Pages) (cond (gt (len .Pages) 1) "s" "") .Title)) }}
+  {{ $count := len .Pages }}
+  {{ $articleWord := cond (eq $count 1) (i18n "tax_article") (i18n "tax_articles") }}
+  {{ $intro := printf "%d %s %s %s" $count $articleWord (i18n "tax_under") .Title }}
+  {{ partial "blog-listing.html" (dict "Page" . "heading" .Title "accent" (i18n "tax_articles") "intro" $intro) }}
 {{ else }}
   <!-- Taxonomy index page: /categories/ or /tags/ -->
   <section class="pt-32 pb-14 sm:pt-36 md:pt-42 md:pb-16 lg:pb-[88px] xl:pt-[180px] xl:pb-[200px]">
@@ -9,10 +12,10 @@
       <div class="text-center space-y-3 mb-14 md:mb-[70px]">
         <h2 data-ns-animate data-delay="0.2">
           {{ .Title }}
-          <span class="text-primary-500 inline-block">{{ len .Data.Terms }} terms</span>
+          <span class="text-primary-500 inline-block">{{ len .Data.Terms }} {{ i18n "tax_terms" }}</span>
         </h2>
         <p data-ns-animate data-delay="0.3" class="max-w-[738px] mx-auto">
-          Browse every {{ lower .Title }} referenced across the blog.
+          {{ i18n "tax_browse" }}
         </p>
       </div>
 

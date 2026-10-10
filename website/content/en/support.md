@@ -23,7 +23,7 @@ Need Help section
       </div>
       <div data-ns-animate data-delay="0.5" class="section-button">
         <a
-          href="./contact.html"
+          href="/contact.html"
           class="btn btn-xl hover:btn-secondary dark:hover:btn-accent btn-primary"
         >
           <span>Get help</span>
@@ -32,7 +32,7 @@ Need Help section
     </div>
     <div data-ns-animate data-delay="0.6" data-instant class="section-reveal">
       <figure class="overflow-hidden rounded-[20px]">
-        <img src="./images/ns-img-401.jpg" alt="support" />
+        <img src="/images/ns-img-401.jpg" alt="support" />
       </figure>
     </div>
   </div>
@@ -64,7 +64,7 @@ Services section
           <figure
             class="pointer-events-none absolute -top-[66%] -left-[60%] -z-10 size-[410px] rotate-[304deg] select-none"
           >
-            <img src="./images/ns-img-495.png" class="size-full object-contain" alt="gradient-16" />
+            <img src="/images/ns-img-495.png" class="size-full object-contain" alt="gradient-16" />
           </figure>
           <div>
             <div class="flex items-center justify-center">
@@ -80,7 +80,7 @@ Services section
           </div>
           <div class="text-center">
             <a
-              href="./services.html"
+              href="/services.html"
               class="btn btn-white hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md"
             >
               <span>Check bottom-right</span>
@@ -95,7 +95,7 @@ Services section
           <figure
             class="pointer-events-none absolute -top-[74%] -right-[70%] -z-10 size-[410px] rotate-[175deg] select-none"
           >
-            <img src="./images/ns-img-515.png" class="size-full object-contain" alt="gradient-16" />
+            <img src="/images/ns-img-515.png" class="size-full object-contain" alt="gradient-16" />
           </figure>
           <div>
             <div class="flex items-center justify-center">
@@ -111,7 +111,7 @@ Services section
           </div>
           <div class="text-center">
             <a
-              href="./services.html"
+              href="/services.html"
               class="btn btn-white hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md"
             >
               <span>Submit a ticket</span>
@@ -126,7 +126,7 @@ Services section
           <figure
             class="pointer-events-none absolute -top-[74%] -right-[35%] -z-10 size-[410px] rotate-[175deg] select-none"
           >
-            <img src="./images/ns-img-508.png" class="size-full object-contain" alt="gradient-16" />
+            <img src="/images/ns-img-508.png" class="size-full object-contain" alt="gradient-16" />
           </figure>
 
           <div>
@@ -143,7 +143,7 @@ Services section
           </div>
           <div class="text-center">
             <a
-              href="./services.html"
+              href="/services.html"
               class="btn btn-white hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md"
             >
               <span>Visit knowledge base</span>
@@ -181,7 +181,7 @@ Support section
           data-delay="0.4"
           class="w-full overflow-hidden rounded-[20px] lg:max-w-[595px]"
         >
-          <img src="./images/ns-img-402.jpg" class="size-full object-cover" alt="support-contact" />
+          <img src="/images/ns-img-402.jpg" class="size-full object-cover" alt="support-contact" />
         </figure>
       </div>
       <div class="col-span-12 lg:col-span-6">

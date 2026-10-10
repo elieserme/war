@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+	<channel>
+		<title>Technology on Seguros || Nexsas</title>
+		<link>https://example.com/es/categories/technology/</link>
+		<description>Recent content in Technology on Seguros || Nexsas</description>
+		<generator>Hugo</generator>
+		<language>es</language>
+		
+		
+		
+		
+			<lastBuildDate>Tue, 01 Apr 2025 00:00:00 +0000</lastBuildDate>
+		
+			<atom:link href="https://example.com/es/categories/technology/index.xml" rel="self" type="application/rss+xml" />
+			<item>
+				<title>Lo digital se abre paso en el back-office de los fondos</title>
+				<link>https://example.com/es/blog/digital-in-funds-back-office/</link>
+				<pubDate>Tue, 01 Apr 2025 00:00:00 +0000</pubDate>
+				<guid>https://example.com/es/blog/digital-in-funds-back-office/</guid>
+				<description>&lt;h3 id=&#34;introducción&#34;&gt;Introducción&lt;/h3&gt;&#xA;&lt;p&gt;Durante décadas, el back-office de los fondos funcionó con hojas de cálculo, PDFs enviados por correo y una heroica conciliación manual. Cada cierre de trimestre desencadenaba el mismo ritual de copiar y pegar, verificación cruzada y correcciones de madrugada.&lt;/p&gt;&#xA;&lt;p&gt;Eso está cambiando. Las plataformas más nuevas, los estándares de datos y un cambio generacional en el talento operativo están arrastrando la administración de fondos hacia la era digital.&lt;/p&gt;&#xA;&lt;h3 id=&#34;el-problema-del-back-office-en-cifras&#34;&gt;El problema del back-office en cifras&lt;/h3&gt;&#xA;&lt;h4 id=&#34;dónde-vive-la-fricción&#34;&gt;Dónde vive la fricción&lt;/h4&gt;&#xA;&lt;p&gt;Un fondo mediano típico todavía dedica la mayor parte de sus horas operativas a tareas que el software resuelve en minutos:&lt;/p&gt;</description>
+			</item>
+	</channel>
+</rss>

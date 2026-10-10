@@ -43,7 +43,7 @@
             datetime="PT{{ with .Params.readTime }}{{ . }}{{ else }}4{{ end }}M"
           >
             {{ partial "icon-clock.html" . }}
-            {{ with .Params.readTime }}{{ . }}{{ else }}4{{ end }} min
+            {{ with .Params.readTime }}{{ . }}{{ else }}4{{ end }} {{ i18n "blog_min" }}
           </time>
         </div>
 
@@ -59,7 +59,7 @@
             class="btn btn-md btn-white hover:btn-primary dark:btn-transparent inline-block"
             aria-label="Read full article about {{ .Title }}"
           >
-            <span>Read more</span>
+            <span>{{ i18n "blog_read_more" }}</span>
           </a>
         </div>
       </div>

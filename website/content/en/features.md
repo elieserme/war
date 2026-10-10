@@ -35,13 +35,13 @@ Feature v1 section
           <div class="dark:bg-background-5 w-full max-w-[409px] rounded-[20px] bg-white p-2.5">
             <figure class="bg-background-3 dark:bg-background-7 overflow-hidden rounded-2xl p-4">
               <img
-                src="./images/ns-img-90.png"
+                src="/images/ns-img-90.png"
                 alt="Fast and secure cloud upload feature"
                 class="h-full w-full object-cover dark:hidden"
                 loading="lazy"
               />
               <img
-                src="./images/ns-img-dark-63.png"
+                src="/images/ns-img-dark-63.png"
                 alt="Fast and secure cloud upload feature"
                 class="hidden h-full w-full object-cover dark:block"
                 loading="lazy"
@@ -62,13 +62,13 @@ Feature v1 section
           <div class="dark:bg-background-5 w-full max-w-[409px] rounded-[20px] bg-white p-2.5">
             <figure class="bg-background-3 dark:bg-background-7 overflow-hidden rounded-2xl p-4">
               <img
-                src="./images/ns-img-91.png"
+                src="/images/ns-img-91.png"
                 alt="Automated workflows feature"
                 class="h-full w-full object-cover dark:hidden"
                 loading="lazy"
               />
               <img
-                src="./images/ns-img-dark-64.png"
+                src="/images/ns-img-dark-64.png"
                 alt="Automated workflows feature"
                 class="hidden h-full w-full object-cover dark:block"
                 loading="lazy"
@@ -89,13 +89,13 @@ Feature v1 section
           <div class="dark:bg-background-5 w-full max-w-[409px] rounded-[20px] bg-white p-2.5">
             <figure class="bg-background-3 dark:bg-background-7 overflow-hidden rounded-2xl p-4">
               <img
-                src="./images/ns-img-92.png"
+                src="/images/ns-img-92.png"
                 alt="Smart search and AI insights feature"
                 class="h-full w-full object-cover dark:hidden"
                 loading="lazy"
               />
               <img
-                src="./images/ns-img-dark-65.png"
+                src="/images/ns-img-dark-65.png"
                 alt="Smart search and AI insights feature"
                 class="hidden h-full w-full object-cover dark:block"
                 loading="lazy"
@@ -119,13 +119,13 @@ Feature v1 section
           <div class="dark:bg-background-5 w-full max-w-[409px] rounded-[20px] bg-white p-2.5">
             <figure class="bg-background-3 dark:bg-background-7 overflow-hidden rounded-2xl p-4">
               <img
-                src="./images/ns-img-93.png"
+                src="/images/ns-img-93.png"
                 alt="Teamwork and leadership feature"
                 class="h-full w-full object-cover dark:hidden"
                 loading="lazy"
               />
               <img
-                src="./images/ns-img-dark-66.png"
+                src="/images/ns-img-dark-66.png"
                 alt="Teamwork and leadership feature"
                 class="hidden h-full w-full object-cover dark:block"
                 loading="lazy"
@@ -146,13 +146,13 @@ Feature v1 section
           <div class="dark:bg-background-5 w-full max-w-[409px] rounded-[20px] bg-white p-2.5">
             <figure class="bg-background-3 dark:bg-background-7 overflow-hidden rounded-2xl p-4">
               <img
-                src="./images/ns-img-94.png"
+                src="/images/ns-img-94.png"
                 alt="Custom dashboards feature"
                 class="h-full w-full object-cover dark:hidden"
                 loading="lazy"
               />
               <img
-                src="./images/ns-img-dark-67.png"
+                src="/images/ns-img-dark-67.png"
                 alt="Custom dashboards feature"
                 class="hidden h-full w-full object-cover dark:block"
                 loading="lazy"
@@ -178,7 +178,7 @@ Feature section
   <div class="main-container" data-ns-animate data-delay="0.2">
     <div class="relative z-10">
       <div class="absolute top-0 left-0 right-0 bottom-0 -z-10 rounded-[20px] overflow-hidden">
-        <img src="./images/ns-img-14.png" alt="about bg" class="w-full h-full object-cover" />
+        <img src="/images/ns-img-14.png" alt="about bg" class="w-full h-full object-cover" />
       </div>
 
       <div class="py-14 lg:px-11 px-6 grid max-lg:grid-cols-1 grid-cols-2 max-sm:gap-10 gap-5">
@@ -187,7 +187,7 @@ Feature section
             We appreciate our valued clients and strive to provide them with the best service
             possible.
           </h2>
-          <a href="./process.html" class="section-button btn-accent dark:btn-dark hover:btn-primary border-0 btn-md btn">
+          <a href="/process.html" class="section-button btn-accent dark:btn-dark hover:btn-primary border-0 btn-md btn">
             <span> Get started </span>
           </a>
         </div>
@@ -354,12 +354,12 @@ Why Choose Us section
         class="rounded-[20px] max-w-[735px] w-full h-full object-cover"
       >
         <img
-          src="./images/ns-img-74.png"
+          src="/images/ns-img-74.png"
           alt="transaction-statistics"
           class="block dark:hidden size-full object-cover"
         />
         <img
-          src="./images/ns-img-dark-50.png"
+          src="/images/ns-img-dark-50.png"
           alt="transaction-statistics"
           class="hidden dark:block size-full object-cover"
         />
@@ -374,12 +374,12 @@ Why Choose Us section
         class="rounded-[20px] overflow-hidden absolute top-[15%] right-6 md:right-0 max-w-[140px] md:max-w-[253px] lg:max-w-[200px] xl:max-w-[253px] w-full"
       >
         <img
-          src="./images/ns-img-235.svg"
+          src="/images/ns-img-235.svg"
           alt="features"
           class="w-full h-full object-cover inline-block dark:hidden"
         />
         <img
-          src="./images/ns-img-dark-157.svg"
+          src="/images/ns-img-dark-157.svg"
           alt="features"
           class="w-full h-full object-cover hidden dark:block"
         />
@@ -417,12 +417,12 @@ Why Choose Us section
         class="rounded-[20px] overflow-hidden absolute bottom-0 sm:bottom-10 md:bottom-[10%] right-0 shadow-3 max-w-[200px] sm:max-w-[320px] md:max-w-[395px] w-full"
       >
         <img
-          src="./images/ns-img-240.png"
+          src="/images/ns-img-240.png"
           alt="features"
           class="w-full h-full dark:hidden"
         />
         <img
-          src="./images/ns-img-dark-161.png"
+          src="/images/ns-img-dark-161.png"
           alt="features"
           class="w-full h-full hidden dark:block"
         />
@@ -467,7 +467,7 @@ Reviews section
             <div class="flex items-center gap-3">
               <figure class="size-12 overflow-hidden rounded-full">
                 <img
-                  src="./images/ns-avatar-1.png"
+                  src="/images/ns-avatar-1.png"
                   alt="avatar"
                   class=" h-full w-full bg-linear-[156deg,#83E7EE_2.92%,#C6F56F_91%]"
                 />
@@ -493,7 +493,7 @@ Reviews section
             <div class="flex items-center gap-3">
               <figure class="size-12 overflow-hidden rounded-full">
                 <img
-                  src="./images/ns-avatar-3.png"
+                  src="/images/ns-avatar-3.png"
                   alt="avatar"
                   class=" h-full w-full bg-linear-[156deg,#83E7EE_2.92%,#C6F56F_91%]"
                 />
@@ -520,7 +520,7 @@ Reviews section
             <div class="flex items-center gap-3">
               <figure class="size-12 overflow-hidden rounded-full">
                 <img
-                  src="./images/ns-avatar-4.png"
+                  src="/images/ns-avatar-4.png"
                   alt="avatar"
                   class=" h-full w-full bg-linear-[156deg,#83E7EE_2.92%,#C6F56F_91%]"
                 />
@@ -548,7 +548,7 @@ Reviews section
             <div class="flex items-center gap-3">
               <figure class="size-12 overflow-hidden rounded-full">
                 <img
-                  src="./images/ns-avatar-5.png"
+                  src="/images/ns-avatar-5.png"
                   alt="avatar"
                   class=" h-full w-full bg-linear-[156deg,#83E7EE_2.92%,#C6F56F_91%]"
                 />
@@ -577,7 +577,7 @@ Reviews section
             <div class="flex items-center gap-3">
               <figure class="size-12 overflow-hidden rounded-full">
                 <img
-                  src="./images/ns-avatar-6.png"
+                  src="/images/ns-avatar-6.png"
                   alt="avatar"
                   class=" h-full w-full bg-linear-[156deg,#83E7EE_2.92%,#C6F56F_91%]"
                 />

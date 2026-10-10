@@ -88,28 +88,28 @@ Sign Up hero v4 section
                 class="flex items-center justify-center gap-2 w-full bg-background-4 dark:bg-background-6 p-4 rounded-full cursor-pointer hover:-translate-y-1.5 transition-transform ease-in-out duration-500"
               >
                 <span class="size-6 block">
-                  <img src="./images/icons/google.svg" alt="google" class="size-full" />
+                  <img src="/images/icons/google.svg" alt="google" class="size-full" />
                 </span>
               </button>
               <button
                 class="flex items-center justify-center gap-2 w-full bg-background-4 dark:bg-background-6 p-4 rounded-full cursor-pointer hover:-translate-y-1.5 transition-transform ease-in-out duration-500"
               >
                 <span class="size-6 block">
-                  <img src="./images/icons/facebook-v2.svg" alt="facebook" class="size-full" />
+                  <img src="/images/icons/facebook-v2.svg" alt="facebook" class="size-full" />
                 </span>
               </button>
               <button
                 class="flex items-center justify-center gap-2 w-full bg-background-4 dark:bg-background-6 p-4 rounded-full cursor-pointer hover:-translate-y-1.5 transition-transform ease-in-out duration-500"
               >
                 <span class="size-6 block">
-                  <img src="./images/icons/apple.svg" alt="apple" class="size-full dark:invert" />
+                  <img src="/images/icons/apple.svg" alt="apple" class="size-full dark:invert" />
                 </span>
               </button>
               <button
                 class="flex items-center justify-center gap-2 w-full bg-background-4 dark:bg-background-6 p-4 rounded-full cursor-pointer hover:-translate-y-1.5 transition-transform ease-in-out duration-500"
               >
                 <span class="size-6 block">
-                  <img src="./images/icons/microsoft.svg" alt="microsoft" class="size-full" />
+                  <img src="/images/icons/microsoft.svg" alt="microsoft" class="size-full" />
                 </span>
               </button>
             </div>
@@ -117,7 +117,7 @@ Sign Up hero v4 section
         </div>
         <div data-ns-animate data-delay="0.2" data-direction="up" class="hidden lg:block">
           <figure class="max-w-[456px] h-[665px] w-full rounded-[20px] overflow-hidden">
-            <img src="./images/ns-img-374.jpg" alt="login-bg" class="size-full object-cover" />
+            <img src="/images/ns-img-374.jpg" alt="login-bg" class="size-full object-cover" />
           </figure>
         </div>
       </div>

@@ -55,7 +55,7 @@ bodyClass: "dark:bg-secondary bg-white"
         <div class="flex items-center justify-center gap-x-14">
           <figure class="ml-14 h-[45px] w-[135px] shrink-0" itemprop="logo">
             <img
-              src="./images/icons/scapic-metal.svg"
+              src="/images/icons/scapic-metal.svg"
               class="dark:invert"
               alt="Scapic company logo"
               width="135"
@@ -66,7 +66,7 @@ bodyClass: "dark:bg-secondary bg-white"
           </figure>
           <figure class="h-[45px] w-[128px] shrink-0" itemprop="logo">
             <img
-              src="./images/icons/asana-metal.svg"
+              src="/images/icons/asana-metal.svg"
               class="dark:invert"
               alt="Asana company logo"
               width="128"
@@ -77,7 +77,7 @@ bodyClass: "dark:bg-secondary bg-white"
           </figure>
           <figure class="h-[45px] w-[160px] shrink-0" itemprop="logo">
             <img
-              src="./images/icons/discord-metal.svg"
+              src="/images/icons/discord-metal.svg"
               class="dark:invert"
               alt="Discord company logo"
               width="160"
@@ -88,7 +88,7 @@ bodyClass: "dark:bg-secondary bg-white"
           </figure>
           <figure class="h-[45px] w-[164px] shrink-0" itemprop="logo">
             <img
-              src="./images/icons/dropbox-metal.svg"
+              src="/images/icons/dropbox-metal.svg"
               class="dark:invert"
               alt="Dropbox company logo"
               width="164"
@@ -99,7 +99,7 @@ bodyClass: "dark:bg-secondary bg-white"
           </figure>
           <figure class="h-[45px] w-[124px] shrink-0" itemprop="logo">
             <img
-              src="./images/icons/hotjar-metal.svg"
+              src="/images/icons/hotjar-metal.svg"
               class="dark:invert"
               alt="Hotjar company logo"
               width="124"
@@ -110,7 +110,7 @@ bodyClass: "dark:bg-secondary bg-white"
           </figure>
           <figure class="h-[45px] w-[148px] shrink-0" itemprop="logo">
             <img
-              src="./images/icons/lattice-metal.svg"
+              src="/images/icons/lattice-metal.svg"
               class="dark:invert"
               alt="Lattice company logo"
               width="148"
@@ -121,7 +121,7 @@ bodyClass: "dark:bg-secondary bg-white"
           </figure>
           <figure class="h-[45px] w-[128px] shrink-0" itemprop="logo">
             <img
-              src="./images/icons/notion-metal.svg"
+              src="/images/icons/notion-metal.svg"
               class="dark:invert"
               alt="Notion company logo"
               width="128"
@@ -132,7 +132,7 @@ bodyClass: "dark:bg-secondary bg-white"
           </figure>
           <figure class="h-[45px] w-[168px] shrink-0" itemprop="logo">
             <img
-              src="./images/icons/outreach-metal.svg"
+              src="/images/icons/outreach-metal.svg"
               class="dark:invert"
               alt="Outreach company logo"
               width="168"
@@ -143,7 +143,7 @@ bodyClass: "dark:bg-secondary bg-white"
           </figure>
           <figure class="h-[45px] w-[136px] shrink-0" itemprop="logo">
             <img
-              src="./images/icons/spotify-metal.svg"
+              src="/images/icons/spotify-metal.svg"
               class="dark:invert"
               alt="Spotify company logo"
               width="136"
@@ -154,7 +154,7 @@ bodyClass: "dark:bg-secondary bg-white"
           </figure>
           <figure class="h-[45px] w-[250px] shrink-0" itemprop="logo">
             <img
-              src="./images/icons/squarespace-metal.svg"
+              src="/images/icons/squarespace-metal.svg"
               class="dark:invert"
               alt="Squarespace company logo"
               width="250"
@@ -165,7 +165,7 @@ bodyClass: "dark:bg-secondary bg-white"
           </figure>
           <figure class="h-[45px] w-[123px] shrink-0" itemprop="logo">
             <img
-              src="./images/icons/stripe-metal.svg"
+              src="/images/icons/stripe-metal.svg"
               class="dark:invert"
               alt="Stripe company logo"
               width="123"
@@ -217,7 +217,7 @@ bodyClass: "dark:bg-secondary bg-white"
           class="w-[90%] md:w-auto"
         >
           <a
-            href="./customers.html"
+            href="/customers.html"
             class="btn btn-secondary hover:btn-primary dark:btn-white dark:hover:btn-primary btn-lg md:btn-xl w-full md:w-auto mx-auto md:mx-0"
           >
             <span>Read customer stories</span>
@@ -232,7 +232,7 @@ bodyClass: "dark:bg-secondary bg-white"
           class="list-none w-[90%] md:w-auto"
         >
           <a
-            href="./contact.html"
+            href="/contact.html"
             class="btn btn-ash border-0 hover:btn-secondary dark:btn-primary dark:hover:btn-accent btn-lg md:btn-xl w-full md:w-auto mx-auto md:mx-0"
           >
             <span>Share your story</span>
@@ -249,7 +249,7 @@ bodyClass: "dark:bg-secondary bg-white"
         data-delay="0.1"
       >
         <figure>
-          <img src="./images/icons/hotjar.svg" alt="story" />
+          <img src="/images/icons/hotjar.svg" alt="story" />
         </figure>
         <p class="text-secondary dark:text-accent pt-16 pb-8">
           We easily converted scripts into natural voices and scaled our ad campaigns faster than
@@ -258,7 +258,7 @@ bodyClass: "dark:bg-secondary bg-white"
 
         <figure class="flex items-center gap-3">
           <img
-            src="./images/ns-avatar-20.png"
+            src="/images/ns-avatar-20.png"
             class="size-11 rounded-full object-center object-cover"
             alt="Andrew Gasiorowski's avatar"
             width="44"
@@ -297,7 +297,7 @@ bodyClass: "dark:bg-secondary bg-white"
 
           <div class="w-[90%] md:w-auto">
             <a
-              href="./case-study-details.html"
+              href="/case-study-details.html"
               class="btn btn-secondary hover:btn-primary dark:btn-accent dark:hover:btn-primary btn-lg w-full md:w-auto mx-auto md:mx-0"
             >
               <span>Read now</span>
@@ -329,7 +329,7 @@ bodyClass: "dark:bg-secondary bg-white"
           data-delay="0.4"
         >
           <figure>
-            <img src="./images/icons/stripe.svg" alt="story" />
+            <img src="/images/icons/stripe.svg" alt="story" />
           </figure>
           <p class="text-secondary dark:text-accent pt-37.5 pb-8">
             The voice clarity and tone customization blew us away!
@@ -337,7 +337,7 @@ bodyClass: "dark:bg-secondary bg-white"
 
           <figure class="flex items-center gap-3">
             <img
-              src="./images/ns-avatar-21.png"
+              src="/images/ns-avatar-21.png"
               class="size-11 rounded-full object-center object-cover"
               alt="Andrew Gasiorowski's avatar"
               width="44"
@@ -360,7 +360,7 @@ bodyClass: "dark:bg-secondary bg-white"
           data-delay="0.2"
         >
           <figure>
-            <img src="./images/icons/notion-v2.svg" alt="story" />
+            <img src="/images/icons/notion-v2.svg" alt="story" />
           </figure>
           <p class="text-secondary dark:text-accent pt-31 pb-8">
             We instantly localize our campaigns with natural accents — no extra cost, no delays.
@@ -368,7 +368,7 @@ bodyClass: "dark:bg-secondary bg-white"
 
           <figure class="flex items-center gap-3">
             <img
-              src="./images/ns-avatar-23.png"
+              src="/images/ns-avatar-23.png"
               class="size-11 rounded-full object-center object-cover"
               alt="Andrew Gasiorowski's avatar"
               width="44"
@@ -406,7 +406,7 @@ bodyClass: "dark:bg-secondary bg-white"
 
           <div class="w-[90%] md:w-auto">
             <a
-              href="./case-study-details.html"
+              href="/case-study-details.html"
               class="btn btn-white-v2 hover:btn-primary dark:btn-accent dark:hover:btn-primary btn-lg w-full md:w-auto mx-auto md:mx-0"
             >
               <span>Read now</span>
@@ -420,7 +420,7 @@ bodyClass: "dark:bg-secondary bg-white"
           data-delay="0.3"
         >
           <figure>
-            <img src="./images/icons/scapic.svg" alt="story" />
+            <img src="/images/icons/scapic.svg" alt="story" />
           </figure>
           <p class="text-secondary dark:text-accent pt-19 pb-8">
             Our explainer videos now sound professional without hiring multiple voice actors. It’s a
@@ -429,7 +429,7 @@ bodyClass: "dark:bg-secondary bg-white"
 
           <figure class="flex items-center gap-3">
             <img
-              src="./images/ns-avatar-17.png"
+              src="/images/ns-avatar-17.png"
               class="size-11 rounded-full object-center object-cover"
               alt="Andrew Gasiorowski's avatar"
               width="44"

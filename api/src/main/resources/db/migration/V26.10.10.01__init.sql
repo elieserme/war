@@ -1,0 +1,163 @@
+
+    create table brand (
+        version integer not null,
+        created_at datetime(6),
+        deleted_at datetime(6) comment 'Soft-delete indicator',
+        updated_at datetime(6),
+        company_id varchar(14) not null,
+        created_by uuid,
+        deleted_by uuid,
+        id uuid not null,
+        updated_by uuid,
+        name varchar(255),
+        primary key (id)
+    ) engine=InnoDB;
+
+    create table color (
+        version integer not null,
+        created_at datetime(6),
+        deleted_at datetime(6) comment 'Soft-delete indicator',
+        updated_at datetime(6),
+        company_id varchar(14) not null,
+        created_by uuid,
+        deleted_by uuid,
+        id uuid not null,
+        updated_by uuid,
+        name varchar(255),
+        rgb varchar(255),
+        primary key (id)
+    ) engine=InnoDB;
+
+    create table company (
+        version integer not null,
+        created_at datetime(6),
+        deleted_at datetime(6) comment 'Soft-delete indicator',
+        updated_at datetime(6),
+        id varchar(14) not null,
+        created_by uuid,
+        deleted_by uuid,
+        updated_by uuid,
+        name varchar(255),
+        primary key (id)
+    ) engine=InnoDB;
+
+    create table custom_user (
+        version integer not null,
+        created_at datetime(6),
+        deleted_at datetime(6) comment 'Soft-delete indicator',
+        updated_at datetime(6),
+        company_id varchar(14),
+        created_by uuid,
+        deleted_by uuid,
+        id uuid not null,
+        updated_by uuid,
+        email varchar(255),
+        password varchar(255),
+        roles varchar(255),
+        primary key (id)
+    ) engine=InnoDB;
+
+    create table model (
+        version integer not null,
+        created_at datetime(6),
+        deleted_at datetime(6) comment 'Soft-delete indicator',
+        updated_at datetime(6),
+        company_id varchar(14) not null,
+        brand_id uuid,
+        created_by uuid,
+        deleted_by uuid,
+        id uuid not null,
+        updated_by uuid,
+        name varchar(255),
+        primary key (id)
+    ) engine=InnoDB;
+
+    create table store (
+        version integer not null,
+        created_at datetime(6),
+        deleted_at datetime(6) comment 'Soft-delete indicator',
+        updated_at datetime(6),
+        company_id varchar(14) not null,
+        created_by uuid,
+        deleted_by uuid,
+        id uuid not null,
+        updated_by uuid,
+        cnpj varchar(255),
+        name varchar(255),
+        primary key (id)
+    ) engine=InnoDB;
+
+    create index idx_brand_company 
+       on brand (company_id);
+
+    create index idx_brand_name_company 
+       on brand (name, company_id);
+
+    alter table if exists brand 
+       add constraint brand_uni_name_company unique (name, company_id);
+
+    create index idx_color_company 
+       on color (company_id);
+
+    create index idx_color_name_company 
+       on color (name, company_id);
+
+    alter table if exists color 
+       add constraint color_uni_name_company unique (name, company_id);
+
+    create index idx_company_name 
+       on company (name);
+
+    alter table if exists company 
+       add constraint company_uni_name unique (name);
+
+    alter table if exists custom_user 
+       add constraint user_uni_email unique (email);
+
+    create index idx_model_brand 
+       on model (brand_id);
+
+    create index idx_model_name_brand 
+       on model (name, brand_id);
+
+    alter table if exists model 
+       add constraint model_uni_name_brand unique (name, brand_id);
+
+    create index idx_store_company 
+       on store (company_id);
+
+    create index idx_store_name_company 
+       on store (name, company_id);
+
+    alter table if exists store 
+       add constraint store_uni_name_company unique (name, company_id);
+
+    alter table if exists brand 
+       add constraint FK41u1r96pwm51oidpqqpon5b5s 
+       foreign key (company_id) 
+       references company (id);
+
+    alter table if exists color 
+       add constraint FK8144npn8iu7tmo4jse89ljyvq 
+       foreign key (company_id) 
+       references company (id);
+
+    alter table if exists custom_user 
+       add constraint FKd0mn32c4bohkcn1gfr3g3wj57 
+       foreign key (company_id) 
+       references company (id);
+
+    alter table if exists model 
+       add constraint FK53hjh7490118ym36jlwpgy1ak 
+       foreign key (company_id) 
+       references company (id);
+
+    alter table if exists model 
+       add constraint brand_fk_model 
+       foreign key (brand_id) 
+       references brand (id);
+
+    alter table if exists store 
+       add constraint FKq9ktqdkaycdcknuhslsk22uwd 
+       foreign key (company_id) 
+       references company (id);

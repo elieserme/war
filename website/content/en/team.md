@@ -34,7 +34,7 @@ Team Members section
         >
           <figure class="mx-auto overflow-hidden lg:max-w-[408px]">
             <img
-              src="./images/ns-avatar-1.png"
+              src="/images/ns-avatar-1.png"
               alt="team member"
               class="bg-background-3 dark:bg-background-5 h-full w-full rounded-2xl object-cover"
             />
@@ -44,7 +44,7 @@ Team Members section
           >
             <div class="text-center">
               <h3 class="text-heading-5 text-secondary dark:text-accent font-normal">
-                <a href="./team-details.html"> John Smith </a>
+                <a href="/team-details.html"> John Smith </a>
               </h3>
               <p class="text-tagline-2 text-secondary/40 dark:text-accent/40 font-normal">
                 CEO & Founder
@@ -242,7 +242,7 @@ Social Links
         >
           <figure class="mx-auto overflow-hidden lg:max-w-[408px]">
             <img
-              src="./images/ns-avatar-2.png"
+              src="/images/ns-avatar-2.png"
               alt="team member"
               class="bg-background-3 dark:bg-background-5 h-full w-full rounded-2xl object-cover"
             />
@@ -252,7 +252,7 @@ Social Links
           >
             <div class="text-center">
               <h3 class="text-heading-5 text-secondary dark:text-accent font-normal">
-                <a href="./team-details.html"> John Lacker </a>
+                <a href="/team-details.html"> John Lacker </a>
               </h3>
               <p class="text-tagline-2 text-secondary/40 dark:text-accent/40 font-normal">CTO</p>
             </div>
@@ -448,7 +448,7 @@ Social Links
         >
           <figure class="mx-auto overflow-hidden lg:max-w-[408px]">
             <img
-              src="./images/ns-avatar-3.png"
+              src="/images/ns-avatar-3.png"
               alt="team member"
               class="bg-background-3 dark:bg-background-5 h-full w-full rounded-2xl object-cover"
             />
@@ -458,7 +458,7 @@ Social Links
           >
             <div class="text-center">
               <h3 class="text-heading-5 text-secondary dark:text-accent font-normal">
-                <a href="./team-details.html"> William Finley </a>
+                <a href="/team-details.html"> William Finley </a>
               </h3>
               <p class="text-tagline-2 text-secondary/40 dark:text-accent/40 font-normal">
                 Lead Designer
@@ -656,7 +656,7 @@ Social Links
         >
           <figure class="mx-auto overflow-hidden lg:max-w-[408px]">
             <img
-              src="./images/ns-avatar-4.png"
+              src="/images/ns-avatar-4.png"
               alt="team member"
               class="bg-background-3 dark:bg-background-5 h-full w-full rounded-2xl object-cover"
             />
@@ -666,7 +666,7 @@ Social Links
           >
             <div class="text-center">
               <h3 class="text-heading-5 text-secondary dark:text-accent font-normal">
-                <a href="./team-details.html"> Micheal Jordan </a>
+                <a href="/team-details.html"> Micheal Jordan </a>
               </h3>
               <p class="text-tagline-2 text-secondary/40 dark:text-accent/40 font-normal">
                 Product Manager
@@ -864,7 +864,7 @@ Social Links
         >
           <figure class="mx-auto overflow-hidden lg:max-w-[408px]">
             <img
-              src="./images/ns-avatar-5.png"
+              src="/images/ns-avatar-5.png"
               alt="team member"
               class="bg-background-3 dark:bg-background-5 h-full w-full rounded-2xl object-cover"
             />
@@ -874,7 +874,7 @@ Social Links
           >
             <div class="text-center">
               <h3 class="text-heading-5 text-secondary dark:text-accent font-normal">
-                <a href="./team-details.html"> Jack Lavis </a>
+                <a href="/team-details.html"> Jack Lavis </a>
               </h3>
               <p class="text-tagline-2 text-secondary/40 dark:text-accent/40 font-normal">
                 Senior Developer
@@ -1072,7 +1072,7 @@ Social Links
         >
           <figure class="mx-auto overflow-hidden lg:max-w-[408px]">
             <img
-              src="./images/ns-avatar-6.png"
+              src="/images/ns-avatar-6.png"
               alt="team member"
               class="bg-background-3 dark:bg-background-5 h-full w-full rounded-2xl object-cover"
             />
@@ -1082,7 +1082,7 @@ Social Links
           >
             <div class="text-center">
               <h3 class="text-heading-5 text-secondary dark:text-accent font-normal">
-                <a href="./team-details.html">WIlls Jack </a>
+                <a href="/team-details.html">WIlls Jack </a>
               </h3>
               <p class="text-tagline-2 text-secondary/40 dark:text-accent/40 font-normal">
                 Marketing Director
@@ -1280,7 +1280,7 @@ Social Links
         >
           <figure class="mx-auto overflow-hidden lg:max-w-[408px]">
             <img
-              src="./images/ns-avatar-3.png"
+              src="/images/ns-avatar-3.png"
               alt="team member"
               class="bg-background-3 dark:bg-background-5 h-full w-full rounded-2xl object-cover"
             />
@@ -1290,7 +1290,7 @@ Social Links
           >
             <div class="text-center">
               <h3 class="text-heading-5 text-secondary dark:text-accent font-normal">
-                <a href="./team-details.html">Jordan Mack</a>
+                <a href="/team-details.html">Jordan Mack</a>
               </h3>
               <p class="text-tagline-2 text-secondary/40 dark:text-accent/40 font-normal">
                 UX Designer
@@ -1488,7 +1488,7 @@ Social Links
         >
           <figure class="mx-auto overflow-hidden lg:max-w-[408px]">
             <img
-              src="./images/ns-avatar-5.png"
+              src="/images/ns-avatar-5.png"
               alt="team member"
               class="bg-background-3 dark:bg-background-5 h-full w-full rounded-2xl object-cover"
             />
@@ -1498,7 +1498,7 @@ Social Links
           >
             <div class="text-center">
               <h3 class="text-heading-5 text-secondary dark:text-accent font-normal">
-                <a href="./team-details.html">Picaso Mack</a>
+                <a href="/team-details.html">Picaso Mack</a>
               </h3>
               <p class="text-tagline-2 text-secondary/40 dark:text-accent/40 font-normal">
                 Frontend Developer
@@ -1696,7 +1696,7 @@ Social Links
         >
           <figure class="mx-auto overflow-hidden lg:max-w-[408px]">
             <img
-              src="./images/ns-avatar-2.png"
+              src="/images/ns-avatar-2.png"
               alt="team member"
               class="bg-background-3 dark:bg-background-5 h-full w-full rounded-2xl object-cover"
             />
@@ -1706,7 +1706,7 @@ Social Links
           >
             <div class="text-center">
               <h3 class="text-heading-5 text-secondary dark:text-accent font-normal">
-                <a href="./team-details.html">Nill Pack</a>
+                <a href="/team-details.html">Nill Pack</a>
               </h3>
               <p class="text-tagline-2 text-secondary/40 dark:text-accent/40 font-normal">
                 Backend Developer
@@ -1930,7 +1930,7 @@ Experience section
         <figure
           class="flex items-center justify-center bg-ns-yellow rounded-full mx-auto px-7 py-3.5 w-20 h-[52px]"
         >
-          <img src="./images/icons/check-circle.svg" alt="Satisfied clients" class="size-6" />
+          <img src="/images/icons/check-circle.svg" alt="Satisfied clients" class="size-6" />
         </figure>
 
         <div class="text-center">
@@ -1955,7 +1955,7 @@ Experience section
         <figure
           class="flex items-center justify-center bg-ns-cyan rounded-full mx-auto px-7 py-3.5 w-20 h-[52px]"
         >
-          <img src="./images/icons/users.svg" alt="Satisfied clients" class="size-6" />
+          <img src="/images/icons/users.svg" alt="Satisfied clients" class="size-6" />
         </figure>
         <div class="text-center">
           <h3 class="text-white flex items-center justify-center gap-1 text-heading-6 font-normal">
@@ -1976,7 +1976,7 @@ Experience section
         <figure
           class="flex items-center justify-center bg-ns-red rounded-full mx-auto px-7 py-3.5 w-20 h-[52px]"
         >
-          <img src="./images/icons/thumbs-up.svg" alt="Satisfied clients" class="size-6" />
+          <img src="/images/icons/thumbs-up.svg" alt="Satisfied clients" class="size-6" />
         </figure>
         <div class="text-center">
           <h3 class="text-white flex items-center justify-center gap-1 text-heading-6 font-normal">
@@ -2035,7 +2035,7 @@ Testimonial section
             <div class="border-stroke-4 dark:border-stroke-5 border-t"></div>
             <figure class="flex items-center gap-3">
               <img
-                src="./images/ns-avatar-1.png"
+                src="/images/ns-avatar-1.png"
                 class="size-11 rounded-full bg-linear-[156deg,#FFF_32.92%,#A585FF_91%] object-cover object-center"
                 alt="Sarah Johnson's avatar"
                 width="44"
@@ -2059,7 +2059,7 @@ Testimonial section
             <h3 class="text-ns-green relative z-20 text-[64px] leading-[1.1] font-light">4.9</h3>
             <figure class="relative z-20 h-10 w-20">
               <img
-                src="./images/icons/trustpilot-logo.svg"
+                src="/images/icons/trustpilot-logo.svg"
                 alt="Trustpilot logo"
                 class="h-full w-full object-contain"
               />
@@ -2083,7 +2083,7 @@ Testimonial section
             <div class="border-stroke-4 dark:border-stroke-5 border-t"></div>
             <figure class="flex items-center gap-3">
               <img
-                src="./images/ns-avatar-2.png"
+                src="/images/ns-avatar-2.png"
                 class="size-11 rounded-full bg-linear-[156deg,#FFF_32.92%,#A585FF_91%] object-cover object-center"
                 alt="Michael Chen's avatar"
                 width="44"
@@ -2107,7 +2107,7 @@ Testimonial section
             <h3 class="text-ns-green relative z-20 text-[64px] leading-[1.1] font-light">5.0</h3>
             <figure class="relative z-20 h-10 w-20">
               <img
-                src="./images/icons/trustpilot-logo.svg"
+                src="/images/icons/trustpilot-logo.svg"
                 alt="Trustpilot logo"
                 class="h-full w-full object-contain"
               />
@@ -2131,7 +2131,7 @@ Testimonial section
             <div class="border-stroke-4 dark:border-stroke-5 border-t"></div>
             <figure class="flex items-center gap-3">
               <img
-                src="./images/ns-avatar-3.png"
+                src="/images/ns-avatar-3.png"
                 class="size-11 rounded-full bg-linear-[156deg,#FFF_32.92%,#A585FF_91%] object-cover object-center"
                 alt="Emma Rodriguez's avatar"
                 width="44"
@@ -2155,7 +2155,7 @@ Testimonial section
             <h3 class="text-ns-green relative z-20 text-[64px] leading-[1.1] font-light">4.8</h3>
             <figure class="relative z-20 h-10 w-20">
               <img
-                src="./images/icons/trustpilot-logo.svg"
+                src="/images/icons/trustpilot-logo.svg"
                 alt="Trustpilot logo"
                 class="h-full w-full object-contain"
               />
@@ -2179,7 +2179,7 @@ Testimonial section
             <div class="border-stroke-4 dark:border-stroke-5 border-t"></div>
             <figure class="flex items-center gap-3">
               <img
-                src="./images/ns-avatar-4.png"
+                src="/images/ns-avatar-4.png"
                 class="size-11 rounded-full bg-linear-[156deg,#FFF_32.92%,#A585FF_91%] object-cover object-center"
                 alt="Emma Rodriguez's avatar"
                 width="44"
@@ -2203,7 +2203,7 @@ Testimonial section
             <h3 class="text-ns-green relative z-20 text-[64px] leading-[1.1] font-light">3.8</h3>
             <figure class="relative z-20 h-10 w-20">
               <img
-                src="./images/icons/trustpilot-logo.svg"
+                src="/images/icons/trustpilot-logo.svg"
                 alt="Trustpilot logo"
                 class="h-full w-full object-contain"
               />
@@ -2434,13 +2434,13 @@ Accordian Icon
       >
         <img
           class="size-full object-cover dark:hidden"
-          src="./images/ns-img-52.png"
+          src="/images/ns-img-52.png"
           alt="Business agency services illustration"
           loading="lazy"
         />
         <img
           class="hidden size-full object-cover dark:inline-block"
-          src="./images/ns-img-dark-31.png"
+          src="/images/ns-img-dark-31.png"
           alt="Business agency services illustration"
           loading="lazy"
         />

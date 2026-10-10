@@ -1,0 +1,29 @@
+{{ $current := . }}
+{{ $sites := hugo.Sites }}
+{{ if gt (len $sites) 1 }}
+<nav
+  aria-label="{{ i18n "lang_switcher" }}"
+  class="fixed top-20 right-4 z-[99999] flex items-center rounded-full border border-stroke-1 dark:border-background-7 bg-white/80 dark:bg-background-8/80 p-1 backdrop-blur-[20px]"
+>
+  {{ range $sites }}
+  {{ $s := . }}
+  {{ $active := eq $s.Language.Lang $current.Lang }}
+  {{ $url := $s.Home.RelPermalink }}
+  {{ if $active }}
+  {{ $url = $current.RelPermalink }}
+  {{ else }}
+  {{ range $current.AllTranslations }}
+  {{ if eq .Language.Lang $s.Language.Lang }}{{ $url = .RelPermalink }}{{ end }}
+  {{ end }}
+  {{ end }}
+  <a
+    href="{{ $url }}"
+    class="px-3 py-1 text-tagline-2 font-medium transition-all duration-200 rounded-full {{ if $active }}text-accent bg-primary-500/15 dark:bg-accent/15{{ else }}text-secondary/60 hover:text-secondary dark:text-accent/60 dark:hover:text-accent{{ end }}"
+    hreflang="{{ $s.Language.Lang }}"
+    lang="{{ $s.Language.Lang }}"
+  >
+    {{ upper $s.Language.Lang }}
+  </a>
+  {{ end }}
+</nav>
+{{ end }}
