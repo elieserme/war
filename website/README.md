@@ -8,7 +8,7 @@ built as plain HTML into `../dist` (a Vite + Tailwind project).
 ```
 hugo/
 ├── content/
-│   ├── _index.md            # home page front matter (optional)
+│   ├── <page>.md            # one per converted static page (services, pricing, ...)
 │   └── blog/
 │       ├── _index.md        # blog list front matter (heading, bodyClass, intro)
 │       └── *.md             # blog posts (single pages)
@@ -16,6 +16,7 @@ hugo/
 │   ├── index.html           # home page (copied from dist/index.html)
 │   ├── _default/
 │   │   ├── baseof.html      # html shell: head + header + main + footer
+│   │   ├── static.html      # child of baseof.html for content/<page>.md
 │   │   ├── list.html        # blog section list  (/blog/)
 │   │   ├── single.html      # blog post           (/blog/<slug>/)
 │   │   ├── term.html        # category/tag pages  (/categories/<x>/, /tags/<x>/)
@@ -31,17 +32,33 @@ hugo/
 │       ├── blog-share.html
 │       ├── blog-comments.html
 │       └── icon-*.html      # small inline SVG icons
-├── static/                  # all theme assets + non-blog HTML pages
+├── static/                  # theme assets + the two blog redirect stubs
 │   ├── assets/  vendor/  images/  fonts/  audio/  video/  ...
-│   ├── *.html               # copied static pages (services.html, pricing.html, ...)
 │   ├── blog.html            # redirect stub → /blog/
 │   └── blog-details.html    # redirect stub → /blog/
 ├── archetypes/default.md
 ├── hugo.toml
 └── scripts/
     ├── migrate.sh             # recreates the static tree from ../dist
+    ├── to-baseof.py           # converts static/*.html into content/*.md
     └── clean-placeholders.py  # strips unresolved {=$...} tokens from static pages
 ```
+
+## Static content pages
+
+Every marketing page (`services.html`, `pricing.html`, …) is a child of
+`layouts/_default/baseof.html`. It is stored as `content/<page>.md`:
+
+- Front matter carries `title`, `seoTitle`, `description`, `keywords`,
+  `bodyClass`, and `url: "/<page>.html"` (so the original `.html` URLs, and the
+  relative links between pages, keep working).
+- The body is the original page's `<main>` markup. `layouts/_default/static.html`
+  emits it verbatim inside the `main` block, so `baseof.html` supplies the one
+  shared `<head>`, `<header>` and `<footer>`.
+
+`scripts/to-baseof.py` performs this conversion from the `static/*.html` copies
+and removes the source files (they would otherwise collide with the generated
+output). The blog redirect stubs are intentionally left in `static/`.
 
 ## URLs
 

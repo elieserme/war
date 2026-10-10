@@ -41,3 +41,6 @@ echo "Done copying. Template files (layouts/**, content/**, config) are versione
 
 # 3. Remove leftover {=$...} inject placeholders from the copied pages.
 python3 "$HERE/scripts/clean-placeholders.py"
+
+# 4. Turn the copied static pages into content/*.md rendered by baseof.html.
+python3 "$HERE/scripts/to-baseof.py"

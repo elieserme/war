@@ -1,0 +1,5 @@
+{{ define "title" }}{{ with .Params.seoTitle }}{{ . }}{{ else }}{{ with .Title }}{{ . }} - {{ end }}{{ site.Title }}{{ end }}{{ end }}
+
+{{ define "main" }}
+{{ .RawContent | safeHTML }}
+{{ end }}
