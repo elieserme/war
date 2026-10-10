@@ -1,0 +1,36 @@
+{{ if gt .Paginator.TotalPages 1 }}
+<ul data-ns-animate data-delay="0.2" class="flex items-center justify-center mt-14 gap-2">
+  {{ with .Paginator.Prev }}
+  <li class="group">
+    <a
+      href="{{ .URL }}"
+      aria-label="Previous page"
+      class="flex w-10 h-10 items-center justify-center border border-stroke-3 dark:border-stroke-7 rounded-full hover:bg-primary-500 duration-300 group"
+    >
+      <span>{{ partial "icon-arrow-prev.html" . }}</span>
+    </a>
+  </li>
+  {{ end }}
+  {{ range .Paginator.Pagers }}
+  <li class="group{{ if eq .PageNumber $.Paginator.PageNumber }} page-active{{ end }}">
+    <a
+      href="{{ .URL }}"
+      class="flex w-10 h-10 items-center text-tagline-2 font-medium justify-center rounded-full dark:text-accent hover:bg-primary-500 duration-300 hover:text-accent group-[.page-active]:bg-primary-500 group-[.page-active]:text-accent dark:group-[.page-active]:text-accent"
+    >
+      {{ .PageNumber }}
+    </a>
+  </li>
+  {{ end }}
+  {{ with .Paginator.Next }}
+  <li class="group">
+    <a
+      href="{{ .URL }}"
+      aria-label="Next page"
+      class="flex w-10 h-10 items-center justify-center border border-stroke-3 dark:border-stroke-7 rounded-full hover:bg-primary-500 duration-300 group"
+    >
+      <span>{{ partial "icon-arrow-next.html" . }}</span>
+    </a>
+  </li>
+  {{ end }}
+</ul>
+{{ end }}

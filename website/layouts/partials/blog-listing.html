@@ -1,0 +1,40 @@
+{{ $page := .Page }}
+{{ $heading := .heading | default $page.Params.heading | default "Our recent" }}
+{{ $accent := .accent | default $page.Params.headingAccent | default "news & insights" }}
+{{ $intro := .intro | default $page.Params.intro | default $page.Site.Params.blogIntro }}
+<!-- =============================================
+Blog List
+============================================= -->
+<section class="pb-14 md:pb-16 lg:pb-[88px] xl:pb-[100px] xl:pt-[180px] md:pt-42 sm:pt-36 pt-32">
+  <div class="main-container">
+    <div class="text-center space-y-3 mb-14 md:mb-[70px]">
+      <h2 data-ns-animate data-delay="0.2">
+        {{ $heading }}
+        <span class="text-primary-500 inline-block">{{ $accent }}</span>
+      </h2>
+      <p data-ns-animate data-delay="0.3" class="max-w-[738px] mx-auto">
+        {{ $intro }}
+      </p>
+    </div>
+
+    <!-- Blog List -->
+    <div class="grid grid-cols-12 max-md:gap-y-20 md:gap-5 lg:gap-16">
+      <div
+        class="max-md:col-span-full max-lg:col-span-7 lg:col-span-8 max-md:order-2 max-w-[793px] space-y-14 md:space-y-[70px]"
+      >
+        {{ range $index, $post := $page.Paginator.Pages }}
+        {{ $delay := "0.1" }}{{ if eq $index 0 }}{{ $delay = "0.3" }}{{ end }}
+        <!-- Blog Item -->
+        <article data-ns-animate data-delay="{{ $delay }}" class="group">
+          {{ partial "blog-card.html" $post }}
+        </article>
+        {{ end }}
+      </div>
+
+      <!-- Blog List Sidebar -->
+      {{ partial "blog-sidebar.html" $page }}
+    </div>
+
+    {{ partial "pagination.html" $page }}
+  </div>
+</section>

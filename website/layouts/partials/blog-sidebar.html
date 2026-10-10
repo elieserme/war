@@ -1,0 +1,129 @@
+<div
+  data-ns-animate
+  data-delay="0.3"
+  class="max-md:col-span-full max-lg:col-span-5 lg:col-span-4 max-md:order-1 blog-item bg-background-2 dark:bg-background-6 rounded-[20px] shadow-1 self-start space-y-[52px] max-w-full md:max-w-[410px] px-8 py-[44px]"
+>
+  <form
+    action="#"
+    method="post"
+    role="search"
+    aria-label="Search articles"
+    class="flex items-center justify-start gap-3 relative"
+  >
+    <input
+      type="search"
+      name="search"
+      id="searchArticles"
+      placeholder="Search articles"
+      required
+      aria-label="Search articles"
+      class="px-[18px] h-11 py-3 placeholder:text-secondary/60 rounded-[360px] focus:outline-1 focus:outline-primary-500 font-normal border placeholder:font-normal border-stroke-3 dark:border-stroke-7 dark:placeholder:text-accent/60 bg-background-1 dark:bg-background-6 shadow-1 max-md:max-w-full w-full dark:text-accent"
+    />
+    <button
+      type="submit"
+      aria-label="Submit search"
+      class="absolute right-4 top-1/2 cursor-pointer -translate-y-1/2"
+    >
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        width="25"
+        height="24"
+        viewBox="0 0 25 24"
+        fill="none"
+        aria-hidden="true"
+      >
+        <path
+          d="M11.3404 18.6798C15.6446 18.6798 19.1339 15.1905 19.1339 10.8863C19.1339 6.58205 15.6446 3.09277 11.3404 3.09277C7.03615 3.09277 3.54688 6.58205 3.54688 10.8863C3.54688 15.1905 7.03615 18.6798 11.3404 18.6798Z"
+          class="stroke-secondary dark:stroke-accent"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+        <path
+          d="M16.8516 16.3975L21.3607 20.9066"
+          class="stroke-secondary dark:stroke-accent"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+    </button>
+  </form>
+
+  {{ with site.Taxonomies.categories }}
+  <div>
+    <h3 class="text-heading-5">Categories</h3>
+    <div class="space-y-2 mt-2.5">
+      {{ range $index, $value := . }}
+      {{ $term := site.GetPage (printf "/categories/%s" $index) }}
+      <a
+        href="{{ with $term }}{{ .RelPermalink }}{{ else }}#{{ end }}"
+        class="flex items-center justify-between py-1.5 text-tagline-1 {{ if eq $index 0 }}text-primary-500{{ else }}hover:text-primary-500 transition-colors duration-300 dark:text-accent{{ end }}"
+      >
+        <span>{{ with $term }}{{ .Title }}{{ else }}{{ $index }}{{ end }}</span>
+        <span>({{ len $value }})</span>
+      </a>
+      {{ end }}
+    </div>
+  </div>
+  {{ end }}
+
+  <div>
+    <h3 class="text-heading-5">Recent articles</h3>
+    <div class="space-y-5 mt-6">
+      {{ range first 3 (where site.RegularPages "Section" "blog") }}
+      <div class="flex items-center gap-4">
+        <figure
+          class="max-w-[102px] w-full max-h-[77px] overflow-hidden rounded-[5px] flex-shrink-0"
+        >
+          <img
+            src="{{ with .Params.image }}{{ . }}{{ else }}{{ site.Params.defaultImage }}{{ end }}"
+            alt="{{ .Title }}"
+            class="w-full object-cover"
+            loading="lazy"
+          />
+        </figure>
+        <div class="space-y-1 flex-1">
+          <h4 class="text-tagline-1">
+            <a href="{{ .RelPermalink }}">{{ .Title }}</a>
+          </h4>
+
+          <p class="text-tagline-3">{{ .Date.Format "2 Jan 2006" }}</p>
+        </div>
+      </div>
+      {{ end }}
+    </div>
+  </div>
+
+  {{ with site.Taxonomies.tags }}
+  <div>
+    <h3 class="text-heading-5">Tags</h3>
+    <div class="flex flex-wrap gap-4 mt-6">
+      {{ range $key, $value := . }}
+      {{ $term := site.GetPage (printf "/tags/%s" $key) }}
+      <a href="{{ with $term }}{{ .RelPermalink }}{{ else }}#{{ end }}">
+        <span
+          class="badge badge-white font-medium dark:!bg-transparent dark:!border dark:!border-stroke-5 dark:!text-accent/60 dark:backdrop-blur-[17px]"
+          >{{ with $term }}{{ .Title }}{{ else }}{{ $key }}{{ end }}</span
+        >
+      </a>
+      {{ end }}
+    </div>
+  </div>
+  {{ end }}
+
+  {{ with .Pages.GroupByDate "January 2006" }}
+  <div>
+    <h3 class="text-heading-5">Past records</h3>
+    <div class="space-y-2 mt-2.5">
+      {{ range .Reverse }}
+      <a
+        href="#"
+        class="flex items-center justify-between py-1.5 text-tagline-1 hover:text-primary-500 dark:text-accent transition-colors duration-300"
+      >
+        <span>{{ .Key }}</span>
+        <span>({{ len .Pages }})</span>
+      </a>
+      {{ end }}
+    </div>
+  </div>
+  {{ end }}
+</div>

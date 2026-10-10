@@ -1,0 +1,4 @@
+{{ define "main" }}
+  {{ partial "blog-listing.html" (dict "Page" . "heading" .Title "accent" "articles" "intro" (printf "%d article%s filed under %s" (len .Pages) (cond (gt (len .Pages) 1) "s" "") .Title)) }}
+  {{ partial "cta.html" . }}
+{{ end }}

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+	<channel>
+		<title>Research on Insurance || Nexsas</title>
+		<link>http://localhost:1313/categories/research/</link>
+		<description>Recent content in Research on Insurance || Nexsas</description>
+		<generator>Hugo</generator>
+		<language>en-us</language>
+		
+		
+		
+		
+			<lastBuildDate>Wed, 14 May 2025 00:00:00 +0000</lastBuildDate>
+		
+			<atom:link href="http://localhost:1313/categories/research/index.xml" rel="self" type="application/rss+xml" />
+			<item>
+				<title>Product-led growth vs sales-led growth: which one wins</title>
+				<link>http://localhost:1313/blog/product-led-growth-vs-sales-led-growth/</link>
+				<pubDate>Wed, 14 May 2025 00:00:00 +0000</pubDate>
+				<guid>http://localhost:1313/blog/product-led-growth-vs-sales-led-growth/</guid>
+				<description>&lt;h3 id=&#34;introduction&#34;&gt;Introduction&lt;/h3&gt;&#xA;&lt;p&gt;Growth is the metric every SaaS founder obsesses over, but the path to it is rarely obvious. Two dominant playbooks have emerged over the past decade — product-led growth (PLG) and sales-led growth (SLG). Each has its champions, its economics, and its failure modes.&lt;/p&gt;&#xA;&lt;p&gt;This article breaks down the trade-offs between the two, shows when each motion is the right call, and explains why most mature companies eventually blend both.&lt;/p&gt;</description>
+			</item>
+			<item>
+				<title>Decoding SaaS consolidation: what it means for founders</title>
+				<link>http://localhost:1313/blog/decoding-saas-consolidation/</link>
+				<pubDate>Mon, 14 Apr 2025 00:00:00 +0000</pubDate>
+				<guid>http://localhost:1313/blog/decoding-saas-consolidation/</guid>
+				<description>&lt;h3 id=&#34;introduction&#34;&gt;Introduction&lt;/h3&gt;&#xA;&lt;p&gt;If it feels like the SaaS market is thinning out, you are not imagining it. Categories that had twenty vendors three years ago now have five. Platforms are absorbing point solutions at a record pace, and investors are steering capital toward fewer, larger bets.&lt;/p&gt;&#xA;&lt;p&gt;Consolidation is not a crash — it is an evolution. But it changes the rules for every founder still building in a contested category.&lt;/p&gt;&#xA;&lt;h3 id=&#34;why-the-market-is-consolidating-now&#34;&gt;Why the market is consolidating now&lt;/h3&gt;&#xA;&lt;h4 id=&#34;the-cost-of-capital-reset&#34;&gt;The cost of capital reset&lt;/h4&gt;&#xA;&lt;p&gt;When money was cheap, every niche could support a venture-backed contender. Higher rates changed the math. Companies that cannot grow efficiently cannot raise, so they either merge, sell, or quietly shut down.&lt;/p&gt;</description>
+			</item>
+			<item>
+				<title>Digital is making a place in funds back-office</title>
+				<link>http://localhost:1313/blog/digital-in-funds-back-office/</link>
+				<pubDate>Tue, 01 Apr 2025 00:00:00 +0000</pubDate>
+				<guid>http://localhost:1313/blog/digital-in-funds-back-office/</guid>
+				<description>&lt;h3 id=&#34;introduction&#34;&gt;Introduction&lt;/h3&gt;&#xA;&lt;p&gt;For decades, the fund back-office ran on spreadsheets, emailed PDFs, and heroic manual reconciliation. Every quarter-end triggered the same ritual of copy-paste, cross-check, and late-night corrections.&lt;/p&gt;&#xA;&lt;p&gt;That is changing. Newer platforms, data standards, and a generational shift in operating talent are dragging fund administration into the digital age.&lt;/p&gt;&#xA;&lt;h3 id=&#34;the-back-office-problem-in-numbers&#34;&gt;The back-office problem in numbers&lt;/h3&gt;&#xA;&lt;h4 id=&#34;where-the-friction-lives&#34;&gt;Where the friction lives&lt;/h4&gt;&#xA;&lt;p&gt;A typical mid-size fund still spends most of its operational hours on tasks that software solves in minutes:&lt;/p&gt;</description>
+			</item>
+	</channel>
+</rss>

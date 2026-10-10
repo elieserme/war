@@ -5,9 +5,8 @@ import net.decisao.auth.Company;
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 
 import java.util.UUID;
-import java.time.Instant;
-import java.nio.ByteBuffer;
-import java.security.SecureRandom;
+
+import com.github.f4b6a3.uuid.UuidCreator;
 
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.SoftDelete;
@@ -63,26 +62,14 @@ public abstract class CustomBaseModel extends PanacheEntityBase implements Custo
         }
     }
 
-    private static final SecureRandom random = new SecureRandom();
-
     private static UUID generateUuidV7() {
-        long timestamp = Instant.now().toEpochMilli();
-        byte[] bytes = new byte[16];
-        
-        random.nextBytes(bytes);
-        
-        // 48-bit timestamp in bytes 0-5 (big endian)
-        ByteBuffer.wrap(bytes, 0, 6).putInt((int) (timestamp >>> 16)).putShort((short) timestamp);
-        
-        // Version 7 in byte 6 (bits 4-7)
-        bytes[6] = (byte) ((bytes[6] & 0x0f) | 0x70);
-        // Variant RFC 4122 in byte 8 (bits 6-7)
-        bytes[8] = (byte) ((bytes[8] & 0x3f) | 0x80);
-        
-        long mostSigBits = ByteBuffer.wrap(bytes, 0, 8).getLong();
-        long leastSigBits = ByteBuffer.wrap(bytes, 8, 8).getLong();
-        
-        return new UUID(mostSigBits, leastSigBits);
+        // UuidCreator produces RFC 9562 UUIDv7 (Unix-epoch time-ordered) identifiers.
+        // It is GraalVM Native Image friendly: its random generator is initialized
+        // lazily at runtime, so no Random/SecureRandom instance is placed in the
+        // native image heap (unlike a static final SecureRandom field, which makes
+        // native-image fail with "Detected an instance of Random/SplittableRandom
+        // class in the image heap").
+        return UuidCreator.getTimeOrderedEpoch();
     }
 
     @JsonIgnore

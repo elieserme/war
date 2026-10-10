@@ -1,1 +1,4 @@
-<!DOCTYPE html>
+{{ define "main" }}
+  {{ partial "blog-listing.html" (dict "Page" .) }}
+  {{ partial "cta.html" . }}
+{{ end }}

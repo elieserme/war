@@ -1,0 +1,68 @@
+<article class="group">
+  <div
+    class="bg-background-2 dark:bg-background-6 rounded-[20px] relative overflow-hidden scale-100 hover:scale-[102%] transition-transform duration-500 hover:transition-transform hover:duration-500"
+  >
+    <div class="grid grid-cols-2 max-lg:grid-cols-1 gap-[26px] items-center">
+      <figure class="lg:max-w-[380px] lg:max-h-[370px]">
+        <img
+          src="{{ with .Params.image }}{{ . }}{{ else }}{{ site.Params.defaultImage }}{{ end }}"
+          alt="{{ .Title }}"
+          class="w-full object-cover rounded-[20px]"
+          loading="lazy"
+        />
+      </figure>
+
+      <!-- Blog Content -->
+      <div class="max-lg:pl-4 pr-8 sm:py-8 py-5">
+        <div class="flex items-center gap-2 mb-8">
+          {{ range .Params.categories }}
+          <span
+            class="badge badge-white font-medium dark:!bg-accent/10 dark:!text-accent/60 dark:backdrop-blur-[17px]"
+            aria-label="Article category"
+            >{{ . }}</span
+          >
+          {{ end }}
+        </div>
+
+        <div class="flex items-center gap-4 mb-3">
+          <time
+            class="flex items-center gap-2 text-tagline-2 font-medium text-secondary/60 dark:text-accent/60"
+            datetime="{{ .Date.Format "2006-01-02" }}"
+          >
+            {{ partial "icon-calendar.html" . }}
+            {{ .Date.Format "02.01.2006" }}
+          </time>
+
+          <div
+            aria-hidden="true"
+            class="w-px inline-block h-5 bg-stroke-2 dark:bg-stroke-6"
+          ></div>
+
+          <time
+            class="flex items-center gap-2 text-tagline-2 font-medium text-secondary/60 dark:text-accent/60"
+            datetime="PT{{ with .Params.readTime }}{{ . }}{{ else }}4{{ end }}M"
+          >
+            {{ partial "icon-clock.html" . }}
+            {{ with .Params.readTime }}{{ . }}{{ else }}4{{ end }} min
+          </time>
+        </div>
+
+        <h3 class="font-normal sm:text-heading-5 text-tagline-1 line-clamp-2 mb-4">
+          <a href="{{ .RelPermalink }}" aria-label="Read full article about {{ .Title }}">
+            {{ .Title }}
+          </a>
+        </h3>
+
+        <div>
+          <a
+            href="{{ .RelPermalink }}"
+            class="btn btn-md btn-white hover:btn-primary dark:btn-transparent inline-block"
+            aria-label="Read full article about {{ .Title }}"
+          >
+            <span>Read more</span>
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+</article>

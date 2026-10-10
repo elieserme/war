@@ -1,1 +1,72 @@
-<!DOCTYPE html>
+{{ define "main" }}
+<!-- =========================
+Details Body
+===========================-->
+<section class="pt-32 pb-14 sm:pt-36 md:pt-42 md:pb-16 lg:pb-[88px] xl:pt-[180px] xl:pb-[200px]">
+  <div class="main-container">
+    <div class="mx-auto max-w-[1209px] space-y-3">
+      <h2 data-ns-animate data-delay="0.1" class="max-w-[884px]">
+        {{ .Title }}
+      </h2>
+
+      {{ with .Params.author }}
+      <div class="flex items-center gap-3">
+        <figure
+          data-ns-animate
+          data-delay="0.2"
+          class="size-12 overflow-hidden rounded-full bg-[#ECEAED]"
+        >
+          <img
+            src="{{ with $.Params.authorImage }}{{ . }}{{ else }}{{ site.Params.authorImage }}{{ end }}"
+            class="object-cover object-center"
+            alt="{{ . }}'s avatar"
+            width="48"
+            height="48"
+            loading="lazy"
+          />
+        </figure>
+        <div>
+          <h3 data-ns-animate data-delay="0.3" class="text-tagline-1 font-medium">{{ . }}</h3>
+          <time
+            datetime="{{ $.Date.Format "2006-01-02" }}"
+            data-ns-animate
+            data-delay="0.4"
+            class="text-tagline-2 text-secondary/60 dark:text-accent/60 flex items-center gap-2 font-normal"
+          >
+            {{ $.Date.Format "January 2, 2006" }} <span>•</span> {{ with $.Params.readTime }}{{ . }}{{ else }}4{{ end }} min read
+          </time>
+        </div>
+      </div>
+      {{ end }}
+    </div>
+
+    {{ with .Params.image }}
+    <figure
+      data-ns-animate
+      data-delay="0.4"
+      class="my-10 max-w-full overflow-hidden rounded-lg md:my-[70px] md:rounded-4xl"
+    >
+      <img
+        src="{{ . }}"
+        class="h-full w-full object-cover object-center"
+        alt="{{ $.Title }}"
+        loading="lazy"
+      />
+    </figure>
+    {{ end }}
+
+    <!-- Blog details-body -->
+    <article class="details-body">
+      {{ .Content }}
+    </article>
+
+    {{ partial "blog-share.html" . }}
+
+    {{ with site.Params.comments.enabled }}
+    {{ partial "blog-comments.html" $ }}
+    {{ end }}
+  </div>
+</section>
+
+{{ partial "cta.html" . }}
+{{ end }}

@@ -1,103 +1,102 @@
-# WWW
+# Nexsas Insurance site — Hugo
 
-Hugo static site for [decisao.net](https://decisao.net) — multilingual (pt-br, en, es).
+This folder is a Hugo static-site conversion of the Nexsas insurance template that was previously
+built as plain HTML into `../dist` (a Vite + Tailwind project).
 
-## Prerequisites
-
-- [mise](https://mise.jdx.dev) — installs Hugo and Node automatically
-- Hugo 0.163.0+ (pinned in `mise.toml`)
-
-## Quick start
-
-```sh
-# Install tools (Hugo, Node)
-mise install
-
-# Start dev server with live reload
-hugo server
-
-# Build for production
-hugo --environment production --minify
-```
-
-The production build outputs to `public/`. Set `baseURL` in `config/production/` before deploying.
-
-## Project structure
+## Layout
 
 ```
-content/          # Markdown content per language
-  modules/        # Product module pages (vendas, servicos, financeiro)
-  pages/          # Static pages (about, contact, pricing, app)
-  legal/          # Legal pages (privacy, terms)
-  faq/            # FAQ pages
-layouts/          # Hugo templates
-  _default/       # baseof, single, list
-  pages/          # Page-specific layouts
-  modules/        # Module-specific layouts
-  partials/       # header, footer
-assets/           # Hugo Pipes assets (symlinked to static/cache)
-static/           # Static files
-  _headers        # Cloudflare headers (CSP, HSTS, etc.)
-  cache/          # CSS, JS, images, fonts
-config/           # Hugo config
-  _default/       # Shared config
-  production/     # Production overrides (baseURL, API URL, brand info)
-i18n/             # Translation strings (currently empty — content-based i18n)
+hugo/
+├── content/
+│   ├── _index.md            # home page front matter (optional)
+│   └── blog/
+│       ├── _index.md        # blog list front matter (heading, bodyClass, intro)
+│       └── *.md             # blog posts (single pages)
+├── layouts/
+│   ├── index.html           # home page (copied from dist/index.html)
+│   ├── _default/
+│   │   ├── baseof.html      # html shell: head + header + main + footer
+│   │   ├── list.html        # blog section list  (/blog/)
+│   │   ├── single.html      # blog post           (/blog/<slug>/)
+│   │   ├── term.html        # category/tag pages  (/categories/<x>/, /tags/<x>/)
+│   │   └── taxonomy.html    # taxonomy index + term dispatcher (see note below)
+│   └── partials/
+│       ├── head.html        # parameterized <head> (SEO/OG/Twitter)
+│       ├── header.html      # navigation (from dist/blog.html)
+│       ├── footer.html      # footer + theme toggle + vendor scripts
+│       ├── cta.html         # "Get started" CTA section
+│       ├── blog-listing.html
+│       ├── blog-card.html
+│       ├── blog-sidebar.html
+│       ├── blog-share.html
+│       ├── blog-comments.html
+│       └── icon-*.html      # small inline SVG icons
+├── static/                  # all theme assets + non-blog HTML pages
+│   ├── assets/  vendor/  images/  fonts/  audio/  video/  ...
+│   ├── *.html               # copied static pages (services.html, pricing.html, ...)
+│   ├── blog.html            # redirect stub → /blog/
+│   └── blog-details.html    # redirect stub → /blog/
+├── archetypes/default.md
+├── hugo.toml
+└── scripts/
+    ├── migrate.sh             # recreates the static tree from ../dist
+    └── clean-placeholders.py  # strips unresolved {=$...} tokens from static pages
 ```
 
-## Adding content
+## URLs
 
-Create a new page in `content/<section>/<name>/_index.<lang>.md`:
+- Blog list: `/blog/`
+- Blog post: `/blog/<slug>/`
+- Categories: `/categories/<name>/`, index `/categories/`
+- Tags: `/tags/<name>/`, index `/tags/`
 
-```yaml
+The original `blog.html` / `blog-details.html` URLs redirect to `/blog/` so inbound links from the
+copied static pages keep working.
+
+## Writing a post
+
+Create `content/blog/my-post.md`:
+
+```markdown
 ---
-title: "Page Title"
-description: "SEO description"
-date: 2024-01-01
+title: "My post title"
+date: 2025-05-14
+author: "Esther Howard"
+authorImage: "/images/ns-avatar-6.png"
+categories: ["Design", "Research"]
+tags: ["Product", "Growth"]
+image: "/images/ns-img-453.png"
+readTime: 4
+description: "Optional SEO description."
 ---
-Content here...
 ```
 
-Available languages: `en`, `pt-br`, `es`.
+Use `###` and `####` headings inside the body: the theme's `.details-body` styles target
+`h3`, `h4`, `p`, `ul`, `ol`, `img` (h2 is not styled). Paragraphs, lists, images, and quotes all work.
 
-## Key config
+## Build & preview
 
-| Setting | Dev | Production |
-|---|---|---|
-| `APPURL` | `http://127.0.0.1:8000` | `https://api.decisao.net` |
-| `baseURL` | `/` | `https://decisao.net` |
-| `SITENAME` | `DEV` | (set in production config) |
-
-Override any param in `config/production/params.yml`.
-
-## Cloudflare rules for language detection
-
-- setup a custom redirect rule _(below example for pt-br language)_:
-
-```
-(http.host eq "decisao.net") and starts_with(http.request.accepted_languages[0], "pt") and not starts_with(http.request.uri.path, "/pt-br") and not starts_with(http.request.uri.path, "/en") and not starts_with(http.request.uri.path, "/es") and not starts_with(http.request.uri.path, "/assets") and not starts_with(http.request.uri.path, "/favicon.ico") and not starts_with(http.request.uri.path, "/apple-touch-icon.png") and not starts_with(http.request.uri.path, "/apple-touch-icon-precomposed.png") and not starts_with(http.request.uri.path, "/cdn-cgi") and not starts_with(http.request.uri.path, "/cf-fonts")
+```bash
+cd hugo
+hugo                 # builds ./public
+hugo server -D       # local preview with drafts
 ```
 
-- Type: **Dynamic**
-- Status Code: **302 - Temporary redirect**
-- Expression:
-```
-concat("https://",http.host,"/pt-br",http.request.uri.path)
-```
+Requires Hugo ≥ 0.146. Validated with Hugo v0.163.0 (installed via `mise`:
+`mise use -g hugo@0.163.0`).
 
-- For partial language code (like only pt) create another simple rule with same Expression but with custom:
+## Notes
 
-```
-(http.host eq "decisao.net") and ((http.request.uri.path eq "/pt") or (http.request.uri.path eq "/pt/"))
-```
-
-## Cloudflare cache config
-
-- Create a new cache rule with **Custom filter expression**
-- Field: **URI Full**
-- Operator: **Wildcard**
-- Value: **https://decisao.net/***
-- Cache eligibility: **Eligible for cache**
-- Edge TTL: **Use cache-control header if present, cache request with Cloudflare's default TTL for the response status if not**
-- Browser TTL: **Override origin and use this TTL (1 year)**
-- Use Origin error page pass-thru: **Enabled**
+- `baseURL` in `hugo.toml` is a placeholder; set it to your production domain before deploying.
+- Pagination uses `[pagination] pagersize = 4` (the top-level `paginate` key was removed in Hugo
+  v0.163). Adjust it in `hugo.toml`.
+- In-page links (cards, sidebar, taxonomy) use `.RelPermalink` so the site works from any host;
+  canonical/OG/Twitter URLs use `absURL` and render fully qualified once `baseURL` is correct.
+- Taxonomy layout lookup in this Hugo version routes **both** taxonomy index pages and term pages
+  through `layouts/_default/taxonomy.html` when present. That template therefore branches on
+  `.Kind` (`term` renders the post listing, anything else renders the term cloud). `term.html`
+  remains as a fallback.
+- The copied static pages originally contained unresolved `{=$...}` placeholders from the Vite
+  build; `scripts/clean-placeholders.py` strips them (run automatically by `scripts/migrate.sh`).
+- The theme toggle reads `localStorage` and system preferences via `assets/main.js`; no forced
+  theme attribute is emitted, so the toggle stays functional.
