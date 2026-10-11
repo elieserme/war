@@ -1,6 +1,6 @@
 # Hugo configuration for the Nexsas insurance site
 # Replace baseURL with the production domain when deploying.
-baseURL = "https://example.com/"
+baseURL = "https://decisao.net/"
 enableRobotsTXT = true
 
 defaultContentLanguage = "en"
@@ -15,7 +15,7 @@ defaultContentLanguageInSubdir = false
 
 [params]
   keywords = "insurance, SaaS, Nexsas, blog, fintech, growth"
-  author = "Nexsas"
+  author = "decisao.net"
   ogImage = "/images/ns-img-221.png"
   defaultImage = "/images/ns-img-453.png"
   authorImage = "/images/ns-avatar-6.png"
