@@ -2,12 +2,12 @@ name: API
 
 on:
   # Runs on pushes targeting the main branch
-  push:
-    branches:
-      - main
-    paths-ignore:
-      - '.github/workflows/api.yml'
-      - 'api/**'      
+  # push:
+  #   branches:
+  #     - main
+  #   paths-ignore:
+  #     - '.github/workflows/api.yml'
+  #     - 'api/**'      
 
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
