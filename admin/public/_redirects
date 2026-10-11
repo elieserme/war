@@ -1,0 +1,3 @@
+# Cloudflare Pages SPA fallback: serve index.html for every client-side route
+# so deep links and refreshes (e.g. /login, /color) do not 404 or go blank.
+/*    /index.html  200

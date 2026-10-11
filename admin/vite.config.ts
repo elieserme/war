@@ -31,5 +31,8 @@ export default defineConfig(({ mode }) => ({
   build: {
     sourcemap: mode === "development",
   },
-  base: "./",
+  // Served from the root of the Cloudflare Pages domain, so assets must be
+  // referenced absolutely. A relative base (".") breaks deep links such as
+  // /login or /color, where "./assets/..." resolves to /<route>/assets/...".
+  base: "/",
 }));
