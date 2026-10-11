@@ -21,7 +21,7 @@ jobs:
         with:
           node-version: 22
           cache: 'npm'
-          cache-dependency-path: app/package-lock.json
+          cache-dependency-path: admin/package-lock.json
 
       - name: Get npm cache directory
         id: npm-cache-dir
@@ -47,6 +47,6 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy admin/dist --project-name=sb-admin
+          command: pages deploy admin/dist --project-name=admin-decisao
           # Optional: Enable this if you want to have GitHub Deployments triggered
           # gitHubToken: ${{ secrets.GITHUB_TOKEN }}
