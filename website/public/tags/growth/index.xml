@@ -2,7 +2,7 @@
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
 	<channel>
 		<title>Growth on Insurance || Nexsas</title>
-		<link>https://example.com/tags/growth/</link>
+		<link>http://localhost:1313/tags/growth/</link>
 		<description>Recent content in Growth on Insurance || Nexsas</description>
 		<generator>Hugo</generator>
 		<language>en-us</language>
@@ -12,12 +12,12 @@
 		
 			<lastBuildDate>Wed, 14 May 2025 00:00:00 +0000</lastBuildDate>
 		
-			<atom:link href="https://example.com/tags/growth/index.xml" rel="self" type="application/rss+xml" />
+			<atom:link href="http://localhost:1313/tags/growth/index.xml" rel="self" type="application/rss+xml" />
 			<item>
 				<title>Product-led growth vs sales-led growth: which one wins</title>
-				<link>https://example.com/blog/product-led-growth-vs-sales-led-growth/</link>
+				<link>http://localhost:1313/blog/product-led-growth-vs-sales-led-growth/</link>
 				<pubDate>Wed, 14 May 2025 00:00:00 +0000</pubDate>
-				<guid>https://example.com/blog/product-led-growth-vs-sales-led-growth/</guid>
+				<guid>http://localhost:1313/blog/product-led-growth-vs-sales-led-growth/</guid>
 				<description>&lt;h3 id=&#34;introduction&#34;&gt;Introduction&lt;/h3&gt;&#xA;&lt;p&gt;Growth is the metric every SaaS founder obsesses over, but the path to it is rarely obvious. Two dominant playbooks have emerged over the past decade — product-led growth (PLG) and sales-led growth (SLG). Each has its champions, its economics, and its failure modes.&lt;/p&gt;&#xA;&lt;p&gt;This article breaks down the trade-offs between the two, shows when each motion is the right call, and explains why most mature companies eventually blend both.&lt;/p&gt;</description>
 			</item>
 	</channel>

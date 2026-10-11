@@ -2,7 +2,7 @@
 
 This folder is a Hugo static-site conversion of the Nexsas insurance template that was previously
 built as plain HTML into `../dist` (a Vite + Tailwind project). The site is multilingual: English
-(default, served from `/`), Brazilian Portuguese (`/pt-br/`) and Spanish (`/es/`).
+(default, served from `/`) and Brazilian Portuguese (`/pt-br/`).
 
 ## Layout
 
@@ -15,12 +15,10 @@ hugo/
 │   │   └── blog/
 │   │       ├── _index.md        # blog list front matter (heading, bodyClass, intro)
 │   │       └── *.md             # blog posts (single pages)
-│   ├── pt-br/                   # Brazilian Portuguese (/pt-br/)
-│   └── es/                      # Spanish (/es/)
+│   └── pt-br/                   # Brazilian Portuguese (/pt-br/)
 ├── i18n/
 │   ├── en.toml                  # UI strings (nav, footer, CTA, blog, meta)
-│   ├── pt-br.toml
-│   └── es.toml
+│   └── pt-br.toml
 ├── layouts/
 │   ├── index.html               # home page layout (renders content/<lang>/_index.md)
 │   ├── _default/
@@ -34,7 +32,7 @@ hugo/
 │       ├── head.html            # parameterized <head> (SEO/OG/Twitter, per-language meta)
 │       ├── header.html          # navigation (i18n labels + relLangURL links)
 │       ├── footer.html          # footer + theme toggle + vendor scripts
-│       ├── lang-switcher.html   # EN / PT-BR / ES switcher (fixed top-right)
+│       ├── lang-switcher.html   # EN / PT-BR switcher (fixed top-right)
 │       ├── cta.html             # "Get started" CTA section
 │       ├── blog-listing.html
 │       ├── blog-card.html
@@ -45,8 +43,8 @@ hugo/
 │       └── icon-*.html          # small inline SVG icons
 ├── static/                      # theme assets + the two blog redirect stubs
 │   ├── assets/  vendor/  images/  fonts/  audio/  video/  ...
-│   ├── blog.html            # redirect stub → /blog/
-│   └── blog-details.html    # redirect stub → /blog/
+│   ├── blog.html                # redirect stub → /blog/
+│   └── blog-details.html        # redirect stub → /blog/
 ├── archetypes/default.md
 ├── hugo.toml
 └── scripts/
@@ -58,7 +56,7 @@ hugo/
 
 ## Multilingual configuration
 
-`hugo.toml` declares three languages:
+`hugo.toml` declares two languages:
 
 ```toml
 defaultContentLanguage = "en"
@@ -74,12 +72,19 @@ defaultContentLanguageInSubdir = false
   [languages.en.params]
     description = "..."
     blogIntro = "..."
-# [languages.pt-br] → /pt-br/   (title "Seguros || Nexsas")
-# [languages.es]    → /es/      (title "Seguros || Nexsas")
+[languages.pt-br]
+  label = "Português (Brasil)"
+  weight = 2
+  locale = "pt-br"
+  title = "Seguros || Nexsas"
+  contentDir = "content/pt-br"
+  [languages.pt-br.params]
+    description = "..."
+    blogIntro = "..."
 ```
 
 - `defaultContentLanguageInSubdir = false` keeps the English site at the root (`/services.html`).
-- `pt-br` and `es` are served under their language prefixes (`/pt-br/services.html`, `/es/services.html`).
+- `pt-br` is served under its language prefix (`/pt-br/services.html`).
 - Per-language `title` and `params` (description, blogIntro) drive `<title>`, SEO meta and the blog intro.
 
 ## Static content pages
@@ -102,7 +107,6 @@ and removes the source files. The blog redirect stubs are intentionally left in 
 
 - English (default): `/services.html`, `/blog/`, `/blog/<slug>/`
 - Portuguese: `/pt-br/services.html`, `/pt-br/blog/`, `/pt-br/blog/<slug>/`
-- Spanish: `/es/services.html`, `/es/blog/`, `/es/blog/<slug>/`
 - Categories: `/categories/<name>/`, index `/categories/` (per language)
 - Tags: `/tags/<name>/`, index `/tags/` (per language)
 
@@ -121,8 +125,7 @@ copied static pages keep working.
 
 ## Writing a post
 
-Create `content/en/blog/my-post.md` (mirror it in `content/pt-br/blog/` and `content/es/blog/`
-for the translated versions):
+Create `content/en/blog/my-post.md` (mirror it in `content/pt-br/blog/` for the translated version):
 
 ```markdown
 ---

@@ -2,7 +2,7 @@
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
 	<channel>
 		<title>SaaS on Insurance || Nexsas</title>
-		<link>https://example.com/tags/saas/</link>
+		<link>http://localhost:1313/tags/saas/</link>
 		<description>Recent content in SaaS on Insurance || Nexsas</description>
 		<generator>Hugo</generator>
 		<language>en-us</language>
@@ -12,26 +12,26 @@
 		
 			<lastBuildDate>Wed, 14 May 2025 00:00:00 +0000</lastBuildDate>
 		
-			<atom:link href="https://example.com/tags/saas/index.xml" rel="self" type="application/rss+xml" />
+			<atom:link href="http://localhost:1313/tags/saas/index.xml" rel="self" type="application/rss+xml" />
 			<item>
 				<title>Product-led growth vs sales-led growth: which one wins</title>
-				<link>https://example.com/blog/product-led-growth-vs-sales-led-growth/</link>
+				<link>http://localhost:1313/blog/product-led-growth-vs-sales-led-growth/</link>
 				<pubDate>Wed, 14 May 2025 00:00:00 +0000</pubDate>
-				<guid>https://example.com/blog/product-led-growth-vs-sales-led-growth/</guid>
+				<guid>http://localhost:1313/blog/product-led-growth-vs-sales-led-growth/</guid>
 				<description>&lt;h3 id=&#34;introduction&#34;&gt;Introduction&lt;/h3&gt;&#xA;&lt;p&gt;Growth is the metric every SaaS founder obsesses over, but the path to it is rarely obvious. Two dominant playbooks have emerged over the past decade — product-led growth (PLG) and sales-led growth (SLG). Each has its champions, its economics, and its failure modes.&lt;/p&gt;&#xA;&lt;p&gt;This article breaks down the trade-offs between the two, shows when each motion is the right call, and explains why most mature companies eventually blend both.&lt;/p&gt;</description>
 			</item>
 			<item>
 				<title>Our SaaS SEO strategy: 6 months, 300% organic traffic growth</title>
-				<link>https://example.com/blog/our-saas-seo-strategy-300-percent-organic-traffic-growth/</link>
+				<link>http://localhost:1313/blog/our-saas-seo-strategy-300-percent-organic-traffic-growth/</link>
 				<pubDate>Thu, 01 May 2025 00:00:00 +0000</pubDate>
-				<guid>https://example.com/blog/our-saas-seo-strategy-300-percent-organic-traffic-growth/</guid>
+				<guid>http://localhost:1313/blog/our-saas-seo-strategy-300-percent-organic-traffic-growth/</guid>
 				<description>&lt;h3 id=&#34;introduction&#34;&gt;Introduction&lt;/h3&gt;&#xA;&lt;p&gt;Six months ago, organic search drove roughly 11% of our new signups. Today it drives 44%, and total organic sessions are up 300%. We did not buy links, we did not game the algorithm, and we did not spin up a content mill.&lt;/p&gt;&#xA;&lt;p&gt;This is the exact playbook we ran, the mistakes we made, and the metrics that actually mattered.&lt;/p&gt;&#xA;&lt;h3 id=&#34;phase-one-fix-the-technical-foundation&#34;&gt;Phase one: fix the technical foundation&lt;/h3&gt;&#xA;&lt;h4 id=&#34;crawlability-and-indexation&#34;&gt;Crawlability and indexation&lt;/h4&gt;&#xA;&lt;p&gt;Before writing a single new article, we audited what search engines could actually reach. We discovered whole template categories were blocking Googlebot through disallowed query-string URLs and orphaned pages.&lt;/p&gt;</description>
 			</item>
 			<item>
 				<title>Raising your first round: SaaS fundraising tips from the trenches</title>
-				<link>https://example.com/blog/saas-fundraising-tips/</link>
+				<link>http://localhost:1313/blog/saas-fundraising-tips/</link>
 				<pubDate>Thu, 27 Feb 2025 00:00:00 +0000</pubDate>
-				<guid>https://example.com/blog/saas-fundraising-tips/</guid>
+				<guid>http://localhost:1313/blog/saas-fundraising-tips/</guid>
 				<description>&lt;h3 id=&#34;introduction&#34;&gt;Introduction&lt;/h3&gt;&#xA;&lt;p&gt;Raising a first round feels like a full-time job that pays in possibility. Founders spend months in meetings, build endless decks, and hear &amp;ldquo;not yet&amp;rdquo; more times than they expected. The truth is that most first rounds are won long before the first investor email.&lt;/p&gt;&#xA;&lt;p&gt;Here is what actually moved the needle when we raised ours — and the mistakes we would never repeat.&lt;/p&gt;&#xA;&lt;h3 id=&#34;get-the-pre-raise-questions-answered-first&#34;&gt;Get the pre-raise questions answered first&lt;/h3&gt;&#xA;&lt;h4 id=&#34;why-that-matters&#34;&gt;Why that matters&lt;/h4&gt;&#xA;&lt;p&gt;Before you pitch, you need brutal clarity on three questions, because every investor conversation will circle them:&lt;/p&gt;</description>
 			</item>
 	</channel>

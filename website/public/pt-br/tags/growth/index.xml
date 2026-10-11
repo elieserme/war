@@ -2,7 +2,7 @@
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
 	<channel>
 		<title>Growth on Seguros || Nexsas</title>
-		<link>https://example.com/pt-br/tags/growth/</link>
+		<link>http://localhost:1313/pt-br/tags/growth/</link>
 		<description>Recent content in Growth on Seguros || Nexsas</description>
 		<generator>Hugo</generator>
 		<language>pt-br</language>
@@ -12,12 +12,12 @@
 		
 			<lastBuildDate>Wed, 14 May 2025 00:00:00 +0000</lastBuildDate>
 		
-			<atom:link href="https://example.com/pt-br/tags/growth/index.xml" rel="self" type="application/rss+xml" />
+			<atom:link href="http://localhost:1313/pt-br/tags/growth/index.xml" rel="self" type="application/rss+xml" />
 			<item>
 				<title>Crescimento liderado pelo produto vs. crescimento liderado por vendas: quem vence</title>
-				<link>https://example.com/pt-br/blog/product-led-growth-vs-sales-led-growth/</link>
+				<link>http://localhost:1313/pt-br/blog/product-led-growth-vs-sales-led-growth/</link>
 				<pubDate>Wed, 14 May 2025 00:00:00 +0000</pubDate>
-				<guid>https://example.com/pt-br/blog/product-led-growth-vs-sales-led-growth/</guid>
+				<guid>http://localhost:1313/pt-br/blog/product-led-growth-vs-sales-led-growth/</guid>
 				<description>&lt;h3 id=&#34;introdução&#34;&gt;Introdução&lt;/h3&gt;&#xA;&lt;p&gt;O crescimento é a métrica com a qual todo fundador de SaaS obcecado, mas o caminho até ele raramente é óbvio. Dois playbooks dominantes surgiram na última década — o crescimento liderado pelo produto (PLG) e o crescimento liderado por vendas (SLG). Cada um tem seus campeões, sua economia e seus modos de falha.&lt;/p&gt;&#xA;&lt;p&gt;Este artigo detalha as compensações (trade-offs) entre os dois, mostra quando cada movimento é a escolha certa e explica por que a maioria das empresas maduras acaba mesclando ambos.&lt;/p&gt;</description>
 			</item>
 	</channel>

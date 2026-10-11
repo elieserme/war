@@ -47,12 +47,3 @@ defaultContentLanguageInSubdir = false
     description = "Nexsas - planos de seguro flexíveis para sua saúde, casa, carro e futuro. Proteção inteligente e personalizada, rápida e simples."
     blogIntro = "Nossas notícias e insights recentes destacam os últimos desenvolvimentos, conquistas e liderança de pensamento que moldam nossa jornada. De inovações de produto e parcerias estratégicas a tendências do setor"
 
-[languages.es]
-  label = "Español"
-  weight = 3
-  locale = "es"
-  title = "Seguros || Nexsas"
-  contentDir = "content/es"
-  [languages.es.params]
-    description = "Nexsas - planes de seguro flexibles para tu salud, hogar, coche y futuro. Protección inteligente y personalizada, rápida y sencilla."
-    blogIntro = "Nuestras noticias y perspectivas recientes destacan los últimos avances, logros y liderazgo de pensamiento que dan forma a nuestro camino. Desde innovaciones de producto y alianzas estratégicas hasta tendencias del sector"

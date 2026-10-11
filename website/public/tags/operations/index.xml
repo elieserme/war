@@ -2,7 +2,7 @@
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
 	<channel>
 		<title>Operations on Insurance || Nexsas</title>
-		<link>https://example.com/tags/operations/</link>
+		<link>http://localhost:1313/tags/operations/</link>
 		<description>Recent content in Operations on Insurance || Nexsas</description>
 		<generator>Hugo</generator>
 		<language>en-us</language>
@@ -12,12 +12,12 @@
 		
 			<lastBuildDate>Tue, 01 Apr 2025 00:00:00 +0000</lastBuildDate>
 		
-			<atom:link href="https://example.com/tags/operations/index.xml" rel="self" type="application/rss+xml" />
+			<atom:link href="http://localhost:1313/tags/operations/index.xml" rel="self" type="application/rss+xml" />
 			<item>
 				<title>Digital is making a place in funds back-office</title>
-				<link>https://example.com/blog/digital-in-funds-back-office/</link>
+				<link>http://localhost:1313/blog/digital-in-funds-back-office/</link>
 				<pubDate>Tue, 01 Apr 2025 00:00:00 +0000</pubDate>
-				<guid>https://example.com/blog/digital-in-funds-back-office/</guid>
+				<guid>http://localhost:1313/blog/digital-in-funds-back-office/</guid>
 				<description>&lt;h3 id=&#34;introduction&#34;&gt;Introduction&lt;/h3&gt;&#xA;&lt;p&gt;For decades, the fund back-office ran on spreadsheets, emailed PDFs, and heroic manual reconciliation. Every quarter-end triggered the same ritual of copy-paste, cross-check, and late-night corrections.&lt;/p&gt;&#xA;&lt;p&gt;That is changing. Newer platforms, data standards, and a generational shift in operating talent are dragging fund administration into the digital age.&lt;/p&gt;&#xA;&lt;h3 id=&#34;the-back-office-problem-in-numbers&#34;&gt;The back-office problem in numbers&lt;/h3&gt;&#xA;&lt;h4 id=&#34;where-the-friction-lives&#34;&gt;Where the friction lives&lt;/h4&gt;&#xA;&lt;p&gt;A typical mid-size fund still spends most of its operational hours on tasks that software solves in minutes:&lt;/p&gt;</description>
 			</item>
 	</channel>

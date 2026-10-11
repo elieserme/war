@@ -2,1041 +2,908 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
   xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
-    <loc>https://example.com/pt-br/blog/</loc>
+    <loc>http://localhost:1313/pt-br/blog/</loc>
     <lastmod>2025-05-14T00:00:00+00:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/blog/"
+                href="http://localhost:1313/blog/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/blog/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/blog/"
+                href="http://localhost:1313/pt-br/blog/"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/categories/</loc>
+    <loc>http://localhost:1313/pt-br/categories/</loc>
     <lastmod>2025-05-14T00:00:00+00:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/categories/"
+                href="http://localhost:1313/categories/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/categories/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/categories/"
+                href="http://localhost:1313/pt-br/categories/"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/blog/product-led-growth-vs-sales-led-growth/</loc>
+    <loc>http://localhost:1313/pt-br/blog/product-led-growth-vs-sales-led-growth/</loc>
     <lastmod>2025-05-14T00:00:00+00:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/blog/product-led-growth-vs-sales-led-growth/"
+                href="http://localhost:1313/blog/product-led-growth-vs-sales-led-growth/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/blog/product-led-growth-vs-sales-led-growth/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/blog/product-led-growth-vs-sales-led-growth/"
+                href="http://localhost:1313/pt-br/blog/product-led-growth-vs-sales-led-growth/"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/categories/design/</loc>
+    <loc>http://localhost:1313/pt-br/categories/design/</loc>
     <lastmod>2025-05-14T00:00:00+00:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/categories/design/"
+                href="http://localhost:1313/categories/design/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/categories/design/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/categories/design/"
+                href="http://localhost:1313/pt-br/categories/design/"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/tags/growth/</loc>
+    <loc>http://localhost:1313/pt-br/tags/growth/</loc>
     <lastmod>2025-05-14T00:00:00+00:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/tags/growth/"
+                href="http://localhost:1313/tags/growth/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/tags/growth/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/tags/growth/"
+                href="http://localhost:1313/pt-br/tags/growth/"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/</loc>
+    <loc>http://localhost:1313/pt-br/</loc>
     <lastmod>2025-05-14T00:00:00+00:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/"
+                href="http://localhost:1313/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/"
+                href="http://localhost:1313/pt-br/"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/tags/product/</loc>
+    <loc>http://localhost:1313/pt-br/tags/product/</loc>
     <lastmod>2025-05-14T00:00:00+00:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/tags/product/"
+                href="http://localhost:1313/tags/product/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/tags/product/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/tags/product/"
+                href="http://localhost:1313/pt-br/tags/product/"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/categories/research/</loc>
+    <loc>http://localhost:1313/pt-br/categories/research/</loc>
     <lastmod>2025-05-14T00:00:00+00:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/categories/research/"
+                href="http://localhost:1313/categories/research/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/categories/research/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/categories/research/"
+                href="http://localhost:1313/pt-br/categories/research/"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/tags/saas/</loc>
+    <loc>http://localhost:1313/pt-br/tags/saas/</loc>
     <lastmod>2025-05-14T00:00:00+00:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/tags/saas/"
+                href="http://localhost:1313/tags/saas/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/tags/saas/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/tags/saas/"
+                href="http://localhost:1313/pt-br/tags/saas/"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/tags/</loc>
+    <loc>http://localhost:1313/pt-br/tags/</loc>
     <lastmod>2025-05-14T00:00:00+00:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/tags/"
+                href="http://localhost:1313/tags/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/tags/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/tags/"
+                href="http://localhost:1313/pt-br/tags/"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/categories/marketing/</loc>
+    <loc>http://localhost:1313/pt-br/categories/marketing/</loc>
     <lastmod>2025-05-01T00:00:00+00:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/categories/marketing/"
+                href="http://localhost:1313/categories/marketing/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/categories/marketing/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/categories/marketing/"
+                href="http://localhost:1313/pt-br/categories/marketing/"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/tags/marketing/</loc>
+    <loc>http://localhost:1313/pt-br/tags/marketing/</loc>
     <lastmod>2025-05-01T00:00:00+00:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/tags/marketing/"
+                href="http://localhost:1313/tags/marketing/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/tags/marketing/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/tags/marketing/"
+                href="http://localhost:1313/pt-br/tags/marketing/"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/blog/our-saas-seo-strategy-300-percent-organic-traffic-growth/</loc>
+    <loc>http://localhost:1313/pt-br/blog/our-saas-seo-strategy-300-percent-organic-traffic-growth/</loc>
     <lastmod>2025-05-01T00:00:00+00:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/blog/our-saas-seo-strategy-300-percent-organic-traffic-growth/"
+                href="http://localhost:1313/blog/our-saas-seo-strategy-300-percent-organic-traffic-growth/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/blog/our-saas-seo-strategy-300-percent-organic-traffic-growth/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/blog/our-saas-seo-strategy-300-percent-organic-traffic-growth/"
+                href="http://localhost:1313/pt-br/blog/our-saas-seo-strategy-300-percent-organic-traffic-growth/"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/tags/seo/</loc>
+    <loc>http://localhost:1313/pt-br/tags/seo/</loc>
     <lastmod>2025-05-01T00:00:00+00:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/tags/seo/"
+                href="http://localhost:1313/tags/seo/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/tags/seo/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/tags/seo/"
+                href="http://localhost:1313/pt-br/tags/seo/"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/categories/strategy/</loc>
+    <loc>http://localhost:1313/pt-br/categories/strategy/</loc>
     <lastmod>2025-05-01T00:00:00+00:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/categories/strategy/"
+                href="http://localhost:1313/categories/strategy/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/categories/strategy/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/categories/strategy/"
+                href="http://localhost:1313/pt-br/categories/strategy/"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/tags/consolidation/</loc>
+    <loc>http://localhost:1313/pt-br/tags/consolidation/</loc>
     <lastmod>2025-04-14T00:00:00+00:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/tags/consolidation/"
+                href="http://localhost:1313/tags/consolidation/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/tags/consolidation/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/tags/consolidation/"
+                href="http://localhost:1313/pt-br/tags/consolidation/"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/blog/decoding-saas-consolidation/</loc>
+    <loc>http://localhost:1313/pt-br/blog/decoding-saas-consolidation/</loc>
     <lastmod>2025-04-14T00:00:00+00:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/blog/decoding-saas-consolidation/"
+                href="http://localhost:1313/blog/decoding-saas-consolidation/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/blog/decoding-saas-consolidation/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/blog/decoding-saas-consolidation/"
+                href="http://localhost:1313/pt-br/blog/decoding-saas-consolidation/"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/tags/startup/</loc>
+    <loc>http://localhost:1313/pt-br/tags/startup/</loc>
     <lastmod>2025-04-14T00:00:00+00:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/tags/startup/"
+                href="http://localhost:1313/tags/startup/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/tags/startup/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/tags/startup/"
+                href="http://localhost:1313/pt-br/tags/startup/"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/tags/digital/</loc>
+    <loc>http://localhost:1313/pt-br/tags/digital/</loc>
     <lastmod>2025-04-01T00:00:00+00:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/tags/digital/"
+                href="http://localhost:1313/tags/digital/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/tags/digital/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/tags/digital/"
+                href="http://localhost:1313/pt-br/tags/digital/"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/tags/fintech/</loc>
+    <loc>http://localhost:1313/pt-br/tags/fintech/</loc>
     <lastmod>2025-04-01T00:00:00+00:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/tags/fintech/"
+                href="http://localhost:1313/tags/fintech/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/tags/fintech/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/tags/fintech/"
+                href="http://localhost:1313/pt-br/tags/fintech/"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/blog/digital-in-funds-back-office/</loc>
+    <loc>http://localhost:1313/pt-br/blog/digital-in-funds-back-office/</loc>
     <lastmod>2025-04-01T00:00:00+00:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/blog/digital-in-funds-back-office/"
+                href="http://localhost:1313/blog/digital-in-funds-back-office/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/blog/digital-in-funds-back-office/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/blog/digital-in-funds-back-office/"
+                href="http://localhost:1313/pt-br/blog/digital-in-funds-back-office/"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/tags/operations/</loc>
+    <loc>http://localhost:1313/pt-br/tags/operations/</loc>
     <lastmod>2025-04-01T00:00:00+00:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/tags/operations/"
+                href="http://localhost:1313/tags/operations/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/tags/operations/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/tags/operations/"
+                href="http://localhost:1313/pt-br/tags/operations/"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/categories/technology/</loc>
+    <loc>http://localhost:1313/pt-br/categories/technology/</loc>
     <lastmod>2025-04-01T00:00:00+00:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/categories/technology/"
+                href="http://localhost:1313/categories/technology/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/categories/technology/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/categories/technology/"
+                href="http://localhost:1313/pt-br/categories/technology/"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/categories/crypto/</loc>
+    <loc>http://localhost:1313/pt-br/categories/crypto/</loc>
     <lastmod>2025-03-20T00:00:00+00:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/categories/crypto/"
+                href="http://localhost:1313/categories/crypto/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/categories/crypto/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/categories/crypto/"
+                href="http://localhost:1313/pt-br/categories/crypto/"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/tags/healthcare/</loc>
+    <loc>http://localhost:1313/pt-br/tags/healthcare/</loc>
     <lastmod>2025-03-20T00:00:00+00:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/tags/healthcare/"
+                href="http://localhost:1313/tags/healthcare/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/tags/healthcare/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/tags/healthcare/"
+                href="http://localhost:1313/pt-br/tags/healthcare/"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/blog/customized-electronic-prescription/</loc>
+    <loc>http://localhost:1313/pt-br/blog/customized-electronic-prescription/</loc>
     <lastmod>2025-03-20T00:00:00+00:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/blog/customized-electronic-prescription/"
+                href="http://localhost:1313/blog/customized-electronic-prescription/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/blog/customized-electronic-prescription/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/blog/customized-electronic-prescription/"
+                href="http://localhost:1313/pt-br/blog/customized-electronic-prescription/"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/blog/saas-fundraising-tips/</loc>
+    <loc>http://localhost:1313/pt-br/blog/saas-fundraising-tips/</loc>
     <lastmod>2025-02-27T00:00:00+00:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/blog/saas-fundraising-tips/"
+                href="http://localhost:1313/blog/saas-fundraising-tips/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/blog/saas-fundraising-tips/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/blog/saas-fundraising-tips/"
+                href="http://localhost:1313/pt-br/blog/saas-fundraising-tips/"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/tags/fundraising/</loc>
+    <loc>http://localhost:1313/pt-br/tags/fundraising/</loc>
     <lastmod>2025-02-27T00:00:00+00:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/tags/fundraising/"
+                href="http://localhost:1313/tags/fundraising/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/tags/fundraising/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/tags/fundraising/"
+                href="http://localhost:1313/pt-br/tags/fundraising/"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/404.html</loc>
+    <loc>http://localhost:1313/pt-br/404.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/404.html"
+                href="http://localhost:1313/404.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/404.html"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/404.html"
+                href="http://localhost:1313/pt-br/404.html"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/affiliates.html</loc>
+    <loc>http://localhost:1313/pt-br/affiliates.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/affiliates.html"
+                href="http://localhost:1313/affiliates.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/affiliates.html"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/affiliates.html"
+                href="http://localhost:1313/pt-br/affiliates.html"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/analytics.html</loc>
+    <loc>http://localhost:1313/pt-br/analytics.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/analytics.html"
+                href="http://localhost:1313/analytics.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/analytics.html"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/analytics.html"
+                href="http://localhost:1313/pt-br/analytics.html"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/brandkit.html</loc>
+    <loc>http://localhost:1313/pt-br/brandkit.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/brandkit.html"
+                href="http://localhost:1313/brandkit.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/brandkit.html"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/brandkit.html"
+                href="http://localhost:1313/pt-br/brandkit.html"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/signup.html</loc>
+    <loc>http://localhost:1313/pt-br/signup.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/signup.html"
+                href="http://localhost:1313/signup.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/signup.html"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/signup.html"
+                href="http://localhost:1313/pt-br/signup.html"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/career.html</loc>
+    <loc>http://localhost:1313/pt-br/career.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/career.html"
+                href="http://localhost:1313/career.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/career.html"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/career.html"
+                href="http://localhost:1313/pt-br/career.html"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/use-cases.html</loc>
+    <loc>http://localhost:1313/pt-br/use-cases.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/use-cases.html"
+                href="http://localhost:1313/use-cases.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/use-cases.html"
+                href="http://localhost:1313/pt-br/use-cases.html"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/customers.html</loc>
+    <loc>http://localhost:1313/pt-br/changelog.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/customers.html"
+                href="http://localhost:1313/changelog.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/customers.html"
+                href="http://localhost:1313/pt-br/changelog.html"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/career-details.html</loc>
+    <loc>http://localhost:1313/pt-br/customers.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/career-details.html"
+                href="http://localhost:1313/customers.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/career-details.html"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/career-details.html"
+                href="http://localhost:1313/pt-br/customers.html"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/case-study-details.html</loc>
+    <loc>http://localhost:1313/pt-br/contact.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/case-study-details.html"
+                href="http://localhost:1313/contact.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/case-study-details.html"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/case-study-details.html"
+                href="http://localhost:1313/pt-br/contact.html"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/service-details.html</loc>
+    <loc>http://localhost:1313/pt-br/testimonial.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/service-details.html"
+                href="http://localhost:1313/testimonial.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/service-details.html"
+                href="http://localhost:1313/pt-br/testimonial.html"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/team-details.html</loc>
+    <loc>http://localhost:1313/pt-br/career-details.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/team-details.html"
+                href="http://localhost:1313/career-details.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/team-details.html"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/team-details.html"
+                href="http://localhost:1313/pt-br/career-details.html"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/whitepaper-details.html</loc>
+    <loc>http://localhost:1313/pt-br/customer-details.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/whitepaper-details.html"
+                href="http://localhost:1313/customer-details.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/whitepaper-details.html"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/whitepaper-details.html"
+                href="http://localhost:1313/pt-br/customer-details.html"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/documentation.html</loc>
+    <loc>http://localhost:1313/pt-br/case-study-details.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/documentation.html"
+                href="http://localhost:1313/case-study-details.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/documentation.html"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/documentation.html"
+                href="http://localhost:1313/pt-br/case-study-details.html"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/download.html</loc>
+    <loc>http://localhost:1313/pt-br/glossary-details.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/download.html"
+                href="http://localhost:1313/glossary-details.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/download.html"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/download.html"
+                href="http://localhost:1313/pt-br/glossary-details.html"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/login.html</loc>
+    <loc>http://localhost:1313/pt-br/service-details.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/login.html"
+                href="http://localhost:1313/service-details.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/login.html"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/login.html"
+                href="http://localhost:1313/pt-br/service-details.html"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/team.html</loc>
+    <loc>http://localhost:1313/pt-br/team-details.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/team.html"
+                href="http://localhost:1313/team-details.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/team.html"
+                href="http://localhost:1313/pt-br/team-details.html"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/case-study.html</loc>
+    <loc>http://localhost:1313/pt-br/whitepaper-details.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/case-study.html"
+                href="http://localhost:1313/whitepaper-details.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/case-study.html"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/case-study.html"
+                href="http://localhost:1313/pt-br/whitepaper-details.html"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/faq.html</loc>
+    <loc>http://localhost:1313/pt-br/documentation.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/faq.html"
+                href="http://localhost:1313/documentation.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/faq.html"
+                href="http://localhost:1313/pt-br/documentation.html"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/success-stories.html</loc>
+    <loc>http://localhost:1313/pt-br/download.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/success-stories.html"
+                href="http://localhost:1313/download.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/success-stories.html"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/success-stories.html"
+                href="http://localhost:1313/pt-br/download.html"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/press.html</loc>
+    <loc>http://localhost:1313/pt-br/login.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/press.html"
+                href="http://localhost:1313/login.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/press.html"
+                href="http://localhost:1313/pt-br/login.html"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/legal.html</loc>
+    <loc>http://localhost:1313/pt-br/team.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/legal.html"
+                href="http://localhost:1313/team.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/legal.html"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/legal.html"
+                href="http://localhost:1313/pt-br/team.html"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/our-manifesto.html</loc>
+    <loc>http://localhost:1313/pt-br/case-study.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/our-manifesto.html"
+                href="http://localhost:1313/case-study.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/our-manifesto.html"
+                href="http://localhost:1313/pt-br/case-study.html"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/affiliate-policy.html</loc>
+    <loc>http://localhost:1313/pt-br/faq.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/affiliate-policy.html"
+                href="http://localhost:1313/faq.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/affiliate-policy.html"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/affiliate-policy.html"
+                href="http://localhost:1313/pt-br/faq.html"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/privacy-policy.html</loc>
+    <loc>http://localhost:1313/pt-br/gdpr.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/privacy-policy.html"
+                href="http://localhost:1313/gdpr.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/privacy-policy.html"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/privacy-policy.html"
+                href="http://localhost:1313/pt-br/gdpr.html"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/refund-policy.html</loc>
+    <loc>http://localhost:1313/pt-br/glossary.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/refund-policy.html"
+                href="http://localhost:1313/glossary.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/refund-policy.html"
+                href="http://localhost:1313/pt-br/glossary.html"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/why-choose-us.html</loc>
+    <loc>http://localhost:1313/pt-br/success-stories.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/why-choose-us.html"
+                href="http://localhost:1313/success-stories.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/why-choose-us.html"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/why-choose-us.html"
+                href="http://localhost:1313/pt-br/success-stories.html"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/process.html</loc>
+    <loc>http://localhost:1313/pt-br/press.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/process.html"
+                href="http://localhost:1313/press.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/process.html"
+                href="http://localhost:1313/pt-br/press.html"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/features.html</loc>
+    <loc>http://localhost:1313/pt-br/legal.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/features.html"
+                href="http://localhost:1313/legal.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/features.html"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/features.html"
+                href="http://localhost:1313/pt-br/legal.html"
                 />
   </url><url>
-    <loc>https://example.com/referral-program.html</loc>
+    <loc>http://localhost:1313/pt-br/integration.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/referral-program.html"
+                href="http://localhost:1313/integration.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/referral-program.html"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/referral-program.html"
+                href="http://localhost:1313/pt-br/integration.html"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/security.html</loc>
+    <loc>http://localhost:1313/pt-br/our-manifesto.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/security.html"
+                href="http://localhost:1313/our-manifesto.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/security.html"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/security.html"
+                href="http://localhost:1313/pt-br/our-manifesto.html"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/support.html</loc>
+    <loc>http://localhost:1313/pt-br/affiliate-policy.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/support.html"
+                href="http://localhost:1313/affiliate-policy.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/support.html"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/support.html"
+                href="http://localhost:1313/pt-br/affiliate-policy.html"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/terms-conditions.html</loc>
+    <loc>http://localhost:1313/pt-br/privacy-policy.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/terms-conditions.html"
+                href="http://localhost:1313/privacy-policy.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/terms-conditions.html"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/terms-conditions.html"
+                href="http://localhost:1313/pt-br/privacy-policy.html"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/whitepaper.html</loc>
+    <loc>http://localhost:1313/pt-br/refund-policy.html</loc>
     <xhtml:link
                 rel="alternate"
                 hreflang="en-us"
-                href="https://example.com/whitepaper.html"
+                href="http://localhost:1313/refund-policy.html"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="pt-br"
-                href="https://example.com/pt-br/whitepaper.html"
+                href="http://localhost:1313/pt-br/refund-policy.html"
+                />
+  </url><url>
+    <loc>http://localhost:1313/pt-br/why-choose-us.html</loc>
+    <xhtml:link
+                rel="alternate"
+                hreflang="en-us"
+                href="http://localhost:1313/why-choose-us.html"
                 />
     <xhtml:link
                 rel="alternate"
-                hreflang="es"
-                href="https://example.com/es/whitepaper.html"
+                hreflang="pt-br"
+                href="http://localhost:1313/pt-br/why-choose-us.html"
+                />
+  </url><url>
+    <loc>http://localhost:1313/pt-br/pricing.html</loc>
+    <xhtml:link
+                rel="alternate"
+                hreflang="en-us"
+                href="http://localhost:1313/pricing.html"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="pt-br"
+                href="http://localhost:1313/pt-br/pricing.html"
+                />
+  </url><url>
+    <loc>http://localhost:1313/pt-br/process.html</loc>
+    <xhtml:link
+                rel="alternate"
+                hreflang="en-us"
+                href="http://localhost:1313/process.html"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="pt-br"
+                href="http://localhost:1313/pt-br/process.html"
+                />
+  </url><url>
+    <loc>http://localhost:1313/pt-br/referral-program.html</loc>
+    <xhtml:link
+                rel="alternate"
+                hreflang="en-us"
+                href="http://localhost:1313/referral-program.html"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="pt-br"
+                href="http://localhost:1313/pt-br/referral-program.html"
+                />
+  </url><url>
+    <loc>http://localhost:1313/pt-br/features.html</loc>
+    <xhtml:link
+                rel="alternate"
+                hreflang="en-us"
+                href="http://localhost:1313/features.html"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="pt-br"
+                href="http://localhost:1313/pt-br/features.html"
+                />
+  </url><url>
+    <loc>http://localhost:1313/pt-br/security.html</loc>
+    <xhtml:link
+                rel="alternate"
+                hreflang="en-us"
+                href="http://localhost:1313/security.html"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="pt-br"
+                href="http://localhost:1313/pt-br/security.html"
+                />
+  </url><url>
+    <loc>http://localhost:1313/pt-br/services.html</loc>
+    <xhtml:link
+                rel="alternate"
+                hreflang="en-us"
+                href="http://localhost:1313/services.html"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="pt-br"
+                href="http://localhost:1313/pt-br/services.html"
+                />
+  </url><url>
+    <loc>http://localhost:1313/pt-br/about.html</loc>
+    <xhtml:link
+                rel="alternate"
+                hreflang="en-us"
+                href="http://localhost:1313/about.html"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="pt-br"
+                href="http://localhost:1313/pt-br/about.html"
+                />
+  </url><url>
+    <loc>http://localhost:1313/pt-br/support.html</loc>
+    <xhtml:link
+                rel="alternate"
+                hreflang="en-us"
+                href="http://localhost:1313/support.html"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="pt-br"
+                href="http://localhost:1313/pt-br/support.html"
+                />
+  </url><url>
+    <loc>http://localhost:1313/pt-br/terms-conditions.html</loc>
+    <xhtml:link
+                rel="alternate"
+                hreflang="en-us"
+                href="http://localhost:1313/terms-conditions.html"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="pt-br"
+                href="http://localhost:1313/pt-br/terms-conditions.html"
+                />
+  </url><url>
+    <loc>http://localhost:1313/pt-br/whitepaper.html</loc>
+    <xhtml:link
+                rel="alternate"
+                hreflang="en-us"
+                href="http://localhost:1313/whitepaper.html"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="pt-br"
+                href="http://localhost:1313/pt-br/whitepaper.html"
                 />
   </url>
 </urlset>
