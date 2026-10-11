@@ -1,1 +1,8 @@
 User-agent: *
+Allow: /
+
+# Sitemap
+# One sitemap covering every page in every language: English at the root and
+# Portuguese (pt-br) under /pt-br/. Translation pairs are linked with
+# <xhtml:link rel="alternate" hreflang="..."> inside the sitemap.
+Sitemap: https://example.com/sitemap.xml

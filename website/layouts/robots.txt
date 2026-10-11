@@ -1,0 +1,10 @@
+{{- /* Custom robots.txt (https://gohugo.io/templates/robots/).
+       Hugo renders this once at the site root from layouts/robots.txt. */ -}}
+User-agent: *
+Allow: /
+
+# Sitemap
+# One sitemap covering every page in every language: English at the root and
+# Portuguese (pt-br) under /pt-br/. Translation pairs are linked with
+# <xhtml:link rel="alternate" hreflang="..."> inside the sitemap.
+Sitemap: {{ "sitemap.xml" | absURL }}
