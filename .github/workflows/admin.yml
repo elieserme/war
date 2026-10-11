@@ -43,6 +43,9 @@ jobs:
             ${{ runner.os }}-node-
 
       - name: Build with Vite
+        run: echo "VITE_API_URL=${{ secrets.VITE_API_URL }}" > admin/.env.local 
+
+      - name: Build with Vite
         run: cd admin && npm run build
 
       - name: Upload to Cloudflare Pages
