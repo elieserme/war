@@ -28,18 +28,8 @@
                 href="https://example.com/pt-br/categories/"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/blog/product-led-growth-vs-sales-led-growth/</loc>
+    <loc>https://example.com/pt-br/blog/crescimento-liderado-por-produto-vs-crescimento-liderado-por-vendas/</loc>
     <lastmod>2025-05-14T00:00:00+00:00</lastmod>
-    <xhtml:link
-                rel="alternate"
-                hreflang="en-us"
-                href="https://example.com/blog/product-led-growth-vs-sales-led-growth/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="pt-br"
-                href="https://example.com/pt-br/blog/product-led-growth-vs-sales-led-growth/"
-                />
   </url><url>
     <loc>https://example.com/pt-br/categories/design/</loc>
     <lastmod>2025-05-14T00:00:00+00:00</lastmod>
@@ -158,18 +148,8 @@
                 href="https://example.com/pt-br/tags/marketing/"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/blog/our-saas-seo-strategy-300-percent-organic-traffic-growth/</loc>
+    <loc>https://example.com/pt-br/blog/nossa-estrategia-seo-saas-crescimento-300-porcento-trafego-organico/</loc>
     <lastmod>2025-05-01T00:00:00+00:00</lastmod>
-    <xhtml:link
-                rel="alternate"
-                hreflang="en-us"
-                href="https://example.com/blog/our-saas-seo-strategy-300-percent-organic-traffic-growth/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="pt-br"
-                href="https://example.com/pt-br/blog/our-saas-seo-strategy-300-percent-organic-traffic-growth/"
-                />
   </url><url>
     <loc>https://example.com/pt-br/tags/seo/</loc>
     <lastmod>2025-05-01T00:00:00+00:00</lastmod>
@@ -210,18 +190,8 @@
                 href="https://example.com/pt-br/tags/consolidation/"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/blog/decoding-saas-consolidation/</loc>
+    <loc>https://example.com/pt-br/blog/decodificando-consolidacao-saas/</loc>
     <lastmod>2025-04-14T00:00:00+00:00</lastmod>
-    <xhtml:link
-                rel="alternate"
-                hreflang="en-us"
-                href="https://example.com/blog/decoding-saas-consolidation/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="pt-br"
-                href="https://example.com/pt-br/blog/decoding-saas-consolidation/"
-                />
   </url><url>
     <loc>https://example.com/pt-br/tags/startup/</loc>
     <lastmod>2025-04-14T00:00:00+00:00</lastmod>
@@ -262,19 +232,6 @@
                 href="https://example.com/pt-br/tags/fintech/"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/blog/digital-in-funds-back-office/</loc>
-    <lastmod>2025-04-01T00:00:00+00:00</lastmod>
-    <xhtml:link
-                rel="alternate"
-                hreflang="en-us"
-                href="https://example.com/blog/digital-in-funds-back-office/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="pt-br"
-                href="https://example.com/pt-br/blog/digital-in-funds-back-office/"
-                />
-  </url><url>
     <loc>https://example.com/pt-br/tags/operations/</loc>
     <lastmod>2025-04-01T00:00:00+00:00</lastmod>
     <xhtml:link
@@ -300,6 +257,9 @@
                 hreflang="pt-br"
                 href="https://example.com/pt-br/categories/technology/"
                 />
+  </url><url>
+    <loc>https://example.com/pt-br/blog/digital-no-back-office-de-fundos/</loc>
+    <lastmod>2025-04-01T00:00:00+00:00</lastmod>
   </url><url>
     <loc>https://example.com/pt-br/categories/crypto/</loc>
     <lastmod>2025-03-20T00:00:00+00:00</lastmod>
@@ -327,31 +287,11 @@
                 href="https://example.com/pt-br/tags/healthcare/"
                 />
   </url><url>
-    <loc>https://example.com/pt-br/blog/customized-electronic-prescription/</loc>
+    <loc>https://example.com/pt-br/blog/prescricao-eletronica-personalizada/</loc>
     <lastmod>2025-03-20T00:00:00+00:00</lastmod>
-    <xhtml:link
-                rel="alternate"
-                hreflang="en-us"
-                href="https://example.com/blog/customized-electronic-prescription/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="pt-br"
-                href="https://example.com/pt-br/blog/customized-electronic-prescription/"
-                />
   </url><url>
-    <loc>https://example.com/pt-br/blog/saas-fundraising-tips/</loc>
+    <loc>https://example.com/pt-br/blog/dicas-captacao-saas/</loc>
     <lastmod>2025-02-27T00:00:00+00:00</lastmod>
-    <xhtml:link
-                rel="alternate"
-                hreflang="en-us"
-                href="https://example.com/blog/saas-fundraising-tips/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="pt-br"
-                href="https://example.com/pt-br/blog/saas-fundraising-tips/"
-                />
   </url><url>
     <loc>https://example.com/pt-br/tags/fundraising/</loc>
     <lastmod>2025-02-27T00:00:00+00:00</lastmod>

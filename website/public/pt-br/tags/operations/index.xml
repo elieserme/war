@@ -14,11 +14,11 @@
 		
 			<atom:link href="https://example.com/pt-br/tags/operations/index.xml" rel="self" type="application/rss+xml" />
 			<item>
-				<title>O digital está conquistando seu espaço no back-office de fundos</title>
-				<link>https://example.com/pt-br/blog/digital-in-funds-back-office/</link>
+				<title>Transformação digital no back-office de fundos: eficiência e conformidade</title>
+				<link>https://example.com/pt-br/blog/digital-no-back-office-de-fundos/</link>
 				<pubDate>Tue, 01 Apr 2025 00:00:00 +0000</pubDate>
-				<guid>https://example.com/pt-br/blog/digital-in-funds-back-office/</guid>
-				<description>&lt;h3 id=&#34;introdução&#34;&gt;Introdução&lt;/h3&gt;&#xA;&lt;p&gt;Por décadas, o back-office de fundos funcionou com planilhas, PDFs enviados por e-mail e conciliações manuais heroicas. Todo fim de trimestre disparava o mesmo ritual de copiar-e-colar, conferências cruzadas e correções até tarde da noite.&lt;/p&gt;&#xA;&lt;p&gt;Isso está mudando. Plataformas mais novas, padrões de dados e uma mudança geracional no talento operacional estão arrastando a administração de fundos para a era digital.&lt;/p&gt;&#xA;&lt;h3 id=&#34;o-problema-do-back-office-em-números&#34;&gt;O problema do back-office em números&lt;/h3&gt;&#xA;&lt;h4 id=&#34;onde-a-fricção-mora&#34;&gt;Onde a fricção mora&lt;/h4&gt;&#xA;&lt;p&gt;Um fundo de médio porte típico ainda gasta a maior parte de suas horas operacionais em tarefas que o software resolve em minutos:&lt;/p&gt;</description>
+				<guid>https://example.com/pt-br/blog/digital-no-back-office-de-fundos/</guid>
+				<description>&lt;h3 id=&#34;introduction&#34;&gt;Introduction&lt;/h3&gt;&#xA;&lt;p&gt;For decades, the fund back-office ran on spreadsheets, emailed PDFs, and heroic manual reconciliation. Every quarter-end triggered the same ritual of copy-paste, cross-check, and late-night corrections.&lt;/p&gt;&#xA;&lt;p&gt;That is changing. Newer platforms, data standards, and a generational shift in operating talent are dragging fund administration into the digital age.&lt;/p&gt;&#xA;&lt;h3 id=&#34;the-back-office-problem-in-numbers&#34;&gt;The back-office problem in numbers&lt;/h3&gt;&#xA;&lt;h4 id=&#34;where-the-friction-lives&#34;&gt;Where the friction lives&lt;/h4&gt;&#xA;&lt;p&gt;A typical mid-size fund still spends most of its operational hours on tasks that software solves in minutes:&lt;/p&gt;</description>
 			</item>
 	</channel>
 </rss>

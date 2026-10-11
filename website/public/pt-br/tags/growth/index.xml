@@ -14,11 +14,11 @@
 		
 			<atom:link href="https://example.com/pt-br/tags/growth/index.xml" rel="self" type="application/rss+xml" />
 			<item>
-				<title>Crescimento liderado pelo produto vs. crescimento liderado por vendas: quem vence</title>
-				<link>https://example.com/pt-br/blog/product-led-growth-vs-sales-led-growth/</link>
+				<title>Crescimento liderado por produto vs. crescimento liderado por vendas: qual escolher?</title>
+				<link>https://example.com/pt-br/blog/crescimento-liderado-por-produto-vs-crescimento-liderado-por-vendas/</link>
 				<pubDate>Wed, 14 May 2025 00:00:00 +0000</pubDate>
-				<guid>https://example.com/pt-br/blog/product-led-growth-vs-sales-led-growth/</guid>
-				<description>&lt;h3 id=&#34;introdução&#34;&gt;Introdução&lt;/h3&gt;&#xA;&lt;p&gt;O crescimento é a métrica com a qual todo fundador de SaaS obcecado, mas o caminho até ele raramente é óbvio. Dois playbooks dominantes surgiram na última década — o crescimento liderado pelo produto (PLG) e o crescimento liderado por vendas (SLG). Cada um tem seus campeões, sua economia e seus modos de falha.&lt;/p&gt;&#xA;&lt;p&gt;Este artigo detalha as compensações (trade-offs) entre os dois, mostra quando cada movimento é a escolha certa e explica por que a maioria das empresas maduras acaba mesclando ambos.&lt;/p&gt;</description>
+				<guid>https://example.com/pt-br/blog/crescimento-liderado-por-produto-vs-crescimento-liderado-por-vendas/</guid>
+				<description>&lt;h3 id=&#34;introduction&#34;&gt;Introduction&lt;/h3&gt;&#xA;&lt;p&gt;Growth is the metric every SaaS founder obsesses over, but the path to it is rarely obvious. Two dominant playbooks have emerged over the past decade — product-led growth (PLG) and sales-led growth (SLG). Each has its champions, its economics, and its failure modes.&lt;/p&gt;&#xA;&lt;p&gt;This article breaks down the trade-offs between the two, shows when each motion is the right call, and explains why most mature companies eventually blend both.&lt;/p&gt;</description>
 			</item>
 	</channel>
 </rss>

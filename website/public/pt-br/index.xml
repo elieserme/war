@@ -14,46 +14,46 @@
 		
 			<atom:link href="https://example.com/pt-br/index.xml" rel="self" type="application/rss+xml" />
 			<item>
-				<title>Crescimento liderado pelo produto vs. crescimento liderado por vendas: quem vence</title>
-				<link>https://example.com/pt-br/blog/product-led-growth-vs-sales-led-growth/</link>
+				<title>Crescimento liderado por produto vs. crescimento liderado por vendas: qual escolher?</title>
+				<link>https://example.com/pt-br/blog/crescimento-liderado-por-produto-vs-crescimento-liderado-por-vendas/</link>
 				<pubDate>Wed, 14 May 2025 00:00:00 +0000</pubDate>
-				<guid>https://example.com/pt-br/blog/product-led-growth-vs-sales-led-growth/</guid>
-				<description>&lt;h3 id=&#34;introdução&#34;&gt;Introdução&lt;/h3&gt;&#xA;&lt;p&gt;O crescimento é a métrica com a qual todo fundador de SaaS obcecado, mas o caminho até ele raramente é óbvio. Dois playbooks dominantes surgiram na última década — o crescimento liderado pelo produto (PLG) e o crescimento liderado por vendas (SLG). Cada um tem seus campeões, sua economia e seus modos de falha.&lt;/p&gt;&#xA;&lt;p&gt;Este artigo detalha as compensações (trade-offs) entre os dois, mostra quando cada movimento é a escolha certa e explica por que a maioria das empresas maduras acaba mesclando ambos.&lt;/p&gt;</description>
+				<guid>https://example.com/pt-br/blog/crescimento-liderado-por-produto-vs-crescimento-liderado-por-vendas/</guid>
+				<description>&lt;h3 id=&#34;introduction&#34;&gt;Introduction&lt;/h3&gt;&#xA;&lt;p&gt;Growth is the metric every SaaS founder obsesses over, but the path to it is rarely obvious. Two dominant playbooks have emerged over the past decade — product-led growth (PLG) and sales-led growth (SLG). Each has its champions, its economics, and its failure modes.&lt;/p&gt;&#xA;&lt;p&gt;This article breaks down the trade-offs between the two, shows when each motion is the right call, and explains why most mature companies eventually blend both.&lt;/p&gt;</description>
 			</item>
 			<item>
-				<title>Nossa estratégia de SEO para SaaS: 6 meses, 300% de crescimento no tráfego orgânico</title>
-				<link>https://example.com/pt-br/blog/our-saas-seo-strategy-300-percent-organic-traffic-growth/</link>
+				<title>Nossa estratégia de SEO para SaaS: 300% de crescimento no tráfego orgânico</title>
+				<link>https://example.com/pt-br/blog/nossa-estrategia-seo-saas-crescimento-300-porcento-trafego-organico/</link>
 				<pubDate>Thu, 01 May 2025 00:00:00 +0000</pubDate>
-				<guid>https://example.com/pt-br/blog/our-saas-seo-strategy-300-percent-organic-traffic-growth/</guid>
-				<description>&lt;h3 id=&#34;introdução&#34;&gt;Introdução&lt;/h3&gt;&#xA;&lt;p&gt;Há seis meses, a busca orgânica gerava cerca de 11% das nossas novas inscrições. Hoje, ela gera 44%, e as sessões orgânicas totais cresceram 300%. Não compramos links, não manipulamos o algoritmo e não criamos uma fábrica de conteúdo.&lt;/p&gt;&#xA;&lt;p&gt;Este é exatamente o playbook que executamos, os erros que cometemos e as métricas que realmente importaram.&lt;/p&gt;&#xA;&lt;h3 id=&#34;fase-um-corrigir-a-base-técnica&#34;&gt;Fase um: corrigir a base técnica&lt;/h3&gt;&#xA;&lt;h4 id=&#34;rastreabilidade-e-indexação&#34;&gt;Rastreabilidade e indexação&lt;/h4&gt;&#xA;&lt;p&gt;Antes de escrever um único artigo novo, auditamos o que os mecanismos de busca conseguiam de fato alcançar. Descobrimos categorias inteiras de templates bloqueando o Googlebot por meio de URLs com query strings não permitidas e páginas órfãs.&lt;/p&gt;</description>
+				<guid>https://example.com/pt-br/blog/nossa-estrategia-seo-saas-crescimento-300-porcento-trafego-organico/</guid>
+				<description>&lt;h3 id=&#34;introduction&#34;&gt;Introduction&lt;/h3&gt;&#xA;&lt;p&gt;Six months ago, organic search drove roughly 11% of our new signups. Today it drives 44%, and total organic sessions are up 300%. We did not buy links, we did not game the algorithm, and we did not spin up a content mill.&lt;/p&gt;&#xA;&lt;p&gt;This is the exact playbook we ran, the mistakes we made, and the metrics that actually mattered.&lt;/p&gt;&#xA;&lt;h3 id=&#34;phase-one-fix-the-technical-foundation&#34;&gt;Phase one: fix the technical foundation&lt;/h3&gt;&#xA;&lt;h4 id=&#34;crawlability-and-indexation&#34;&gt;Crawlability and indexation&lt;/h4&gt;&#xA;&lt;p&gt;Before writing a single new article, we audited what search engines could actually reach. We discovered whole template categories were blocking Googlebot through disallowed query-string URLs and orphaned pages.&lt;/p&gt;</description>
 			</item>
 			<item>
-				<title>Decodificando a consolidação de SaaS: o que ela significa para fundadores</title>
-				<link>https://example.com/pt-br/blog/decoding-saas-consolidation/</link>
+				<title>Decodificando a consolidação de SaaS: o que os fundadores precisam saber</title>
+				<link>https://example.com/pt-br/blog/decodificando-consolidacao-saas/</link>
 				<pubDate>Mon, 14 Apr 2025 00:00:00 +0000</pubDate>
-				<guid>https://example.com/pt-br/blog/decoding-saas-consolidation/</guid>
-				<description>&lt;h3 id=&#34;introdução&#34;&gt;Introdução&lt;/h3&gt;&#xA;&lt;p&gt;Se parece que o mercado de SaaS está ficando mais enxuto, você não está imaginando. Categorias que tinham vinte fornecedores há três anos agora têm cinco. As plataformas estão absorvendo soluções pontuais em ritmo recorde, e os investidores estão direcionando capital para menos apostas, porém maiores.&lt;/p&gt;&#xA;&lt;p&gt;A consolidação não é um colapso — é uma evolução. Mas ela muda as regras para todo fundador que ainda constrói em uma categoria contestada.&lt;/p&gt;</description>
+				<guid>https://example.com/pt-br/blog/decodificando-consolidacao-saas/</guid>
+				<description>&lt;h3 id=&#34;introduction&#34;&gt;Introduction&lt;/h3&gt;&#xA;&lt;p&gt;If it feels like the SaaS market is thinning out, you are not imagining it. Categories that had twenty vendors three years ago now have five. Platforms are absorbing point solutions at a record pace, and investors are steering capital toward fewer, larger bets.&lt;/p&gt;&#xA;&lt;p&gt;Consolidation is not a crash — it is an evolution. But it changes the rules for every founder still building in a contested category.&lt;/p&gt;&#xA;&lt;h3 id=&#34;why-the-market-is-consolidating-now&#34;&gt;Why the market is consolidating now&lt;/h3&gt;&#xA;&lt;h4 id=&#34;the-cost-of-capital-reset&#34;&gt;The cost of capital reset&lt;/h4&gt;&#xA;&lt;p&gt;When money was cheap, every niche could support a venture-backed contender. Higher rates changed the math. Companies that cannot grow efficiently cannot raise, so they either merge, sell, or quietly shut down.&lt;/p&gt;</description>
 			</item>
 			<item>
-				<title>O digital está conquistando seu espaço no back-office de fundos</title>
-				<link>https://example.com/pt-br/blog/digital-in-funds-back-office/</link>
+				<title>Transformação digital no back-office de fundos: eficiência e conformidade</title>
+				<link>https://example.com/pt-br/blog/digital-no-back-office-de-fundos/</link>
 				<pubDate>Tue, 01 Apr 2025 00:00:00 +0000</pubDate>
-				<guid>https://example.com/pt-br/blog/digital-in-funds-back-office/</guid>
-				<description>&lt;h3 id=&#34;introdução&#34;&gt;Introdução&lt;/h3&gt;&#xA;&lt;p&gt;Por décadas, o back-office de fundos funcionou com planilhas, PDFs enviados por e-mail e conciliações manuais heroicas. Todo fim de trimestre disparava o mesmo ritual de copiar-e-colar, conferências cruzadas e correções até tarde da noite.&lt;/p&gt;&#xA;&lt;p&gt;Isso está mudando. Plataformas mais novas, padrões de dados e uma mudança geracional no talento operacional estão arrastando a administração de fundos para a era digital.&lt;/p&gt;&#xA;&lt;h3 id=&#34;o-problema-do-back-office-em-números&#34;&gt;O problema do back-office em números&lt;/h3&gt;&#xA;&lt;h4 id=&#34;onde-a-fricção-mora&#34;&gt;Onde a fricção mora&lt;/h4&gt;&#xA;&lt;p&gt;Um fundo de médio porte típico ainda gasta a maior parte de suas horas operacionais em tarefas que o software resolve em minutos:&lt;/p&gt;</description>
+				<guid>https://example.com/pt-br/blog/digital-no-back-office-de-fundos/</guid>
+				<description>&lt;h3 id=&#34;introduction&#34;&gt;Introduction&lt;/h3&gt;&#xA;&lt;p&gt;For decades, the fund back-office ran on spreadsheets, emailed PDFs, and heroic manual reconciliation. Every quarter-end triggered the same ritual of copy-paste, cross-check, and late-night corrections.&lt;/p&gt;&#xA;&lt;p&gt;That is changing. Newer platforms, data standards, and a generational shift in operating talent are dragging fund administration into the digital age.&lt;/p&gt;&#xA;&lt;h3 id=&#34;the-back-office-problem-in-numbers&#34;&gt;The back-office problem in numbers&lt;/h3&gt;&#xA;&lt;h4 id=&#34;where-the-friction-lives&#34;&gt;Where the friction lives&lt;/h4&gt;&#xA;&lt;p&gt;A typical mid-size fund still spends most of its operational hours on tasks that software solves in minutes:&lt;/p&gt;</description>
 			</item>
 			<item>
-				<title>Uma receita eletrônica personalizada projetada para a saúde</title>
-				<link>https://example.com/pt-br/blog/customized-electronic-prescription/</link>
+				<title>Por que ferramentas genéricas de prescrição eletrônica falham em clínicas modernas</title>
+				<link>https://example.com/pt-br/blog/prescricao-eletronica-personalizada/</link>
 				<pubDate>Thu, 20 Mar 2025 00:00:00 +0000</pubDate>
-				<guid>https://example.com/pt-br/blog/customized-electronic-prescription/</guid>
-				<description>&lt;h3 id=&#34;introdução&#34;&gt;Introdução&lt;/h3&gt;&#xA;&lt;p&gt;As receitas eletrônicas são um problema resolvido na teoria e uma bagunça na prática. Ferramentas genéricas funcionam até encontrarem as realidades de uma clínica movimentada: formas farmacêuticas incomuns, trocas de plano de saúde, redes de farmácias e médicos que digitam sob pressão de tempo.&lt;/p&gt;&#xA;&lt;p&gt;Um sistema de receita eletrônica personalizado muda essa conversa — veja como é um sistema bem projetado.&lt;/p&gt;&#xA;&lt;h3 id=&#34;por-que-as-ferramentas-genéricas-ficam-aquém&#34;&gt;Por que as ferramentas genéricas ficam aquém&lt;/h3&gt;&#xA;&lt;h4 id=&#34;feitas-para-o-comum-não-para-a-sua-clínica&#34;&gt;Feitas para o comum, não para a sua clínica&lt;/h4&gt;&#xA;&lt;p&gt;As plataformas de receita eletrônica prontas para uso pressupõem um fluxo de trabalho padrão. No momento em que o seu consultório lida com medicamentos especializados, substâncias controladas ou uma integração específica com o prontuário eletrônico (EHR), a ferramenta genérica se torna uma fonte de erros de copiar-e-colar e de dupla digitação.&lt;/p&gt;</description>
+				<guid>https://example.com/pt-br/blog/prescricao-eletronica-personalizada/</guid>
+				<description>&lt;h3 id=&#34;introduction&#34;&gt;Introduction&lt;/h3&gt;&#xA;&lt;p&gt;Electronic prescriptions are a solved problem in theory and a mess in practice. Generic tools work until they meet the realities of a busy clinic: unusual dosage forms, insurance switches, pharmacy networks, and clinicians who type under time pressure.&lt;/p&gt;&#xA;&lt;p&gt;A customized electronic prescription system changes the conversation — here is what a well-designed one looks like.&lt;/p&gt;&#xA;&lt;h3 id=&#34;why-generic-tools-fall-short&#34;&gt;Why generic tools fall short&lt;/h3&gt;&#xA;&lt;h4 id=&#34;built-for-the-average-not-for-your-clinic&#34;&gt;Built for the average, not for your clinic&lt;/h4&gt;&#xA;&lt;p&gt;Off-the-shelf e-prescribing platforms assume a standard workflow. The moment your practice deals with specialty drugs, controlled substances, or a particular EHR integration, the generic tool turns into a source of copy-paste errors and double entry.&lt;/p&gt;</description>
 			</item>
 			<item>
-				<title>Captando sua primeira rodada: dicas de captação para SaaS vindas da trincheira</title>
-				<link>https://example.com/pt-br/blog/saas-fundraising-tips/</link>
+				<title>Dicas de captação para SaaS: lições da trincheira</title>
+				<link>https://example.com/pt-br/blog/dicas-captacao-saas/</link>
 				<pubDate>Thu, 27 Feb 2025 00:00:00 +0000</pubDate>
-				<guid>https://example.com/pt-br/blog/saas-fundraising-tips/</guid>
-				<description>&lt;h3 id=&#34;introdução&#34;&gt;Introdução&lt;/h3&gt;&#xA;&lt;p&gt;Captar uma primeira rodada parece um emprego em tempo integral que paga em possibilidades. Os fundadores passam meses em reuniões, criam decks intermináveis e ouvem &amp;ldquo;ainda não&amp;rdquo; mais vezes do que esperavam. A verdade é que a maioria das primeiras rodadas é conquistada muito antes do primeiro e-mail para um investidor.&lt;/p&gt;&#xA;&lt;p&gt;Aqui está o que realmente mexeu o ponteiro quando captamos a nossa — e os erros que nunca repetiríamos.&lt;/p&gt;</description>
+				<guid>https://example.com/pt-br/blog/dicas-captacao-saas/</guid>
+				<description>&lt;h3 id=&#34;introduction&#34;&gt;Introduction&lt;/h3&gt;&#xA;&lt;p&gt;Raising a first round feels like a full-time job that pays in possibility. Founders spend months in meetings, build endless decks, and hear &amp;ldquo;not yet&amp;rdquo; more times than they expected. The truth is that most first rounds are won long before the first investor email.&lt;/p&gt;&#xA;&lt;p&gt;Here is what actually moved the needle when we raised ours — and the mistakes we would never repeat.&lt;/p&gt;&#xA;&lt;h3 id=&#34;get-the-pre-raise-questions-answered-first&#34;&gt;Get the pre-raise questions answered first&lt;/h3&gt;&#xA;&lt;h4 id=&#34;why-that-matters&#34;&gt;Why that matters&lt;/h4&gt;&#xA;&lt;p&gt;Before you pitch, you need brutal clarity on three questions, because every investor conversation will circle them:&lt;/p&gt;</description>
 			</item>
 			<item>
 				<title>404</title>

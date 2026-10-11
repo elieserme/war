@@ -14,25 +14,25 @@
 		
 			<atom:link href="https://example.com/pt-br/categories/research/index.xml" rel="self" type="application/rss+xml" />
 			<item>
-				<title>Crescimento liderado pelo produto vs. crescimento liderado por vendas: quem vence</title>
-				<link>https://example.com/pt-br/blog/product-led-growth-vs-sales-led-growth/</link>
+				<title>Crescimento liderado por produto vs. crescimento liderado por vendas: qual escolher?</title>
+				<link>https://example.com/pt-br/blog/crescimento-liderado-por-produto-vs-crescimento-liderado-por-vendas/</link>
 				<pubDate>Wed, 14 May 2025 00:00:00 +0000</pubDate>
-				<guid>https://example.com/pt-br/blog/product-led-growth-vs-sales-led-growth/</guid>
-				<description>&lt;h3 id=&#34;introdução&#34;&gt;Introdução&lt;/h3&gt;&#xA;&lt;p&gt;O crescimento é a métrica com a qual todo fundador de SaaS obcecado, mas o caminho até ele raramente é óbvio. Dois playbooks dominantes surgiram na última década — o crescimento liderado pelo produto (PLG) e o crescimento liderado por vendas (SLG). Cada um tem seus campeões, sua economia e seus modos de falha.&lt;/p&gt;&#xA;&lt;p&gt;Este artigo detalha as compensações (trade-offs) entre os dois, mostra quando cada movimento é a escolha certa e explica por que a maioria das empresas maduras acaba mesclando ambos.&lt;/p&gt;</description>
+				<guid>https://example.com/pt-br/blog/crescimento-liderado-por-produto-vs-crescimento-liderado-por-vendas/</guid>
+				<description>&lt;h3 id=&#34;introduction&#34;&gt;Introduction&lt;/h3&gt;&#xA;&lt;p&gt;Growth is the metric every SaaS founder obsesses over, but the path to it is rarely obvious. Two dominant playbooks have emerged over the past decade — product-led growth (PLG) and sales-led growth (SLG). Each has its champions, its economics, and its failure modes.&lt;/p&gt;&#xA;&lt;p&gt;This article breaks down the trade-offs between the two, shows when each motion is the right call, and explains why most mature companies eventually blend both.&lt;/p&gt;</description>
 			</item>
 			<item>
-				<title>Decodificando a consolidação de SaaS: o que ela significa para fundadores</title>
-				<link>https://example.com/pt-br/blog/decoding-saas-consolidation/</link>
+				<title>Decodificando a consolidação de SaaS: o que os fundadores precisam saber</title>
+				<link>https://example.com/pt-br/blog/decodificando-consolidacao-saas/</link>
 				<pubDate>Mon, 14 Apr 2025 00:00:00 +0000</pubDate>
-				<guid>https://example.com/pt-br/blog/decoding-saas-consolidation/</guid>
-				<description>&lt;h3 id=&#34;introdução&#34;&gt;Introdução&lt;/h3&gt;&#xA;&lt;p&gt;Se parece que o mercado de SaaS está ficando mais enxuto, você não está imaginando. Categorias que tinham vinte fornecedores há três anos agora têm cinco. As plataformas estão absorvendo soluções pontuais em ritmo recorde, e os investidores estão direcionando capital para menos apostas, porém maiores.&lt;/p&gt;&#xA;&lt;p&gt;A consolidação não é um colapso — é uma evolução. Mas ela muda as regras para todo fundador que ainda constrói em uma categoria contestada.&lt;/p&gt;</description>
+				<guid>https://example.com/pt-br/blog/decodificando-consolidacao-saas/</guid>
+				<description>&lt;h3 id=&#34;introduction&#34;&gt;Introduction&lt;/h3&gt;&#xA;&lt;p&gt;If it feels like the SaaS market is thinning out, you are not imagining it. Categories that had twenty vendors three years ago now have five. Platforms are absorbing point solutions at a record pace, and investors are steering capital toward fewer, larger bets.&lt;/p&gt;&#xA;&lt;p&gt;Consolidation is not a crash — it is an evolution. But it changes the rules for every founder still building in a contested category.&lt;/p&gt;&#xA;&lt;h3 id=&#34;why-the-market-is-consolidating-now&#34;&gt;Why the market is consolidating now&lt;/h3&gt;&#xA;&lt;h4 id=&#34;the-cost-of-capital-reset&#34;&gt;The cost of capital reset&lt;/h4&gt;&#xA;&lt;p&gt;When money was cheap, every niche could support a venture-backed contender. Higher rates changed the math. Companies that cannot grow efficiently cannot raise, so they either merge, sell, or quietly shut down.&lt;/p&gt;</description>
 			</item>
 			<item>
-				<title>O digital está conquistando seu espaço no back-office de fundos</title>
-				<link>https://example.com/pt-br/blog/digital-in-funds-back-office/</link>
+				<title>Transformação digital no back-office de fundos: eficiência e conformidade</title>
+				<link>https://example.com/pt-br/blog/digital-no-back-office-de-fundos/</link>
 				<pubDate>Tue, 01 Apr 2025 00:00:00 +0000</pubDate>
-				<guid>https://example.com/pt-br/blog/digital-in-funds-back-office/</guid>
-				<description>&lt;h3 id=&#34;introdução&#34;&gt;Introdução&lt;/h3&gt;&#xA;&lt;p&gt;Por décadas, o back-office de fundos funcionou com planilhas, PDFs enviados por e-mail e conciliações manuais heroicas. Todo fim de trimestre disparava o mesmo ritual de copiar-e-colar, conferências cruzadas e correções até tarde da noite.&lt;/p&gt;&#xA;&lt;p&gt;Isso está mudando. Plataformas mais novas, padrões de dados e uma mudança geracional no talento operacional estão arrastando a administração de fundos para a era digital.&lt;/p&gt;&#xA;&lt;h3 id=&#34;o-problema-do-back-office-em-números&#34;&gt;O problema do back-office em números&lt;/h3&gt;&#xA;&lt;h4 id=&#34;onde-a-fricção-mora&#34;&gt;Onde a fricção mora&lt;/h4&gt;&#xA;&lt;p&gt;Um fundo de médio porte típico ainda gasta a maior parte de suas horas operacionais em tarefas que o software resolve em minutos:&lt;/p&gt;</description>
+				<guid>https://example.com/pt-br/blog/digital-no-back-office-de-fundos/</guid>
+				<description>&lt;h3 id=&#34;introduction&#34;&gt;Introduction&lt;/h3&gt;&#xA;&lt;p&gt;For decades, the fund back-office ran on spreadsheets, emailed PDFs, and heroic manual reconciliation. Every quarter-end triggered the same ritual of copy-paste, cross-check, and late-night corrections.&lt;/p&gt;&#xA;&lt;p&gt;That is changing. Newer platforms, data standards, and a generational shift in operating talent are dragging fund administration into the digital age.&lt;/p&gt;&#xA;&lt;h3 id=&#34;the-back-office-problem-in-numbers&#34;&gt;The back-office problem in numbers&lt;/h3&gt;&#xA;&lt;h4 id=&#34;where-the-friction-lives&#34;&gt;Where the friction lives&lt;/h4&gt;&#xA;&lt;p&gt;A typical mid-size fund still spends most of its operational hours on tasks that software solves in minutes:&lt;/p&gt;</description>
 			</item>
 	</channel>
 </rss>
