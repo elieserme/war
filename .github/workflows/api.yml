@@ -1,13 +1,13 @@
-name: API
+name: api
 
 on:
   # Runs on pushes targeting the main branch
-  # push:
-  #   branches:
-  #     - main
-  #   paths-ignore:
-  #     - '.github/workflows/api.yml'
-  #     - 'api/**'      
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/api.yml'
+      - 'api/**'      
 
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
@@ -18,7 +18,7 @@ jobs:
     permissions:
       contents: read
       deployments: write
-    name: API
+    name: api
     steps:
       - name: Checkout
         uses: actions/checkout@v3
