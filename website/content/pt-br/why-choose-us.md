@@ -4,7 +4,7 @@ seoTitle: "Por Que Nos Escolher - Seguros || Nexsas"
 description: "Nexsas - a coleção definitiva de mais de 35 modelos HTML premium para empresas SaaS e startups. Construída com Tailwind CSS, apresentando design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeita para aplicações web e produtos digitais."
 keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
 layout: "static"
-url: "/pt-br/why-choose-us.html"
+url: "/pt-br/por-que-escolher-nos.html"
 bodyClass: "dark:bg-background-5 bg-white"
 ---
 
@@ -234,7 +234,7 @@ bodyClass: "dark:bg-background-5 bg-white"
           class="list-none w-[90%] sm:w-auto"
         >
           <a
-            href="/pt-br/signup.html"
+            href="/pt-br/cadastro.html"
             class="btn btn-secondary hover:btn-primary dark:hover:btn-primary dark:btn-accent btn-lg md:btn-xl w-full md:w-auto mx-auto md:mx-0"
           >
             <span>Começar</span>

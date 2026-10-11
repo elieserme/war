@@ -4,7 +4,7 @@ seoTitle: "Programa de Indicação - Seguros || Nexsas"
 description: "Nexsas - a coleção definitiva de 35+ templates HTML premium para negócios SaaS e startups. Construído com Tailwind CSS, com design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeito para aplicações web e produtos digitais."
 keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
 layout: "static"
-url: "/pt-br/referral-program.html"
+url: "/pt-br/programa-indicacao.html"
 bodyClass: "dark:bg-background-8 bg-white"
 ---
 
@@ -27,7 +27,7 @@ bodyClass: "dark:bg-background-8 bg-white"
         class="group mx-auto w-[90%] list-none pt-7 pb-6 md:inline-block md:w-auto lg:pt-14"
       >
         <a
-          href="/pt-br/customers.html"
+          href="/pt-br/clientes.html"
           class="btn btn-secondary hover:btn-primary dark:btn-white btn-lg md:btn-xl dark:hover:btn-primary mx-auto w-full md:mx-0 md:w-auto"
         >
           <span>Leia histórias de clientes</span>

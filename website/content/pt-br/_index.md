@@ -37,7 +37,7 @@ Hero section
           class="w-full sm:w-auto"
         >
           <a
-            href="/pt-br/pricing.html"
+            href="/pt-br/precos.html"
             class="btn btn-secondary btn-lg md:btn-xl hover:btn-primary dark:btn-accent w-[90%] sm:w-auto"
           >
             <span>Solicite um orçamento</span>
@@ -51,7 +51,7 @@ Hero section
           class="w-full sm:w-auto"
         >
           <a
-            href="/pt-br/services.html"
+            href="/pt-br/servicos.html"
             class="btn btn-light btn-lg md:btn-xl hover:btn-secondary dark:btn-white-dark dark:hover:btn-accent w-[90%] sm:w-auto"
           >
             <span>Explorar Coberturas</span>
@@ -243,7 +243,7 @@ Hero section
             </div>
             <div data-ns-animate data-delay="0.3" class="text-center sm:text-left">
               <a
-                href="/pt-br/services.html"
+                href="/pt-br/servicos.html"
                 class="text-tagline-2 btn btn-primary hover:btn-secondary dark:hover:btn-accent btn-md mx-auto w-[90%] font-medium md:mx-0 md:w-auto"
               >
                 <span>Saiba Mais</span>
@@ -413,7 +413,7 @@ Services section
     </div>
     <div data-ns-animate data-delay="1" class="text-center">
       <a
-        href="/pt-br/contact.html"
+        href="/pt-br/contato.html"
         class="btn btn-secondary btn-md inline-block hover:btn-primary dark:btn-transparent w-[85%] md:w-auto mx-auto md:mx-0"
       >
         <span>Fale com um especialista</span>
@@ -520,7 +520,7 @@ Why Us section
         </div>
         <div data-ns-animate data-delay="0.6" class="text-center lg:text-left">
           <a
-            href="/pt-br/documentation.html"
+            href="/pt-br/documentacao.html"
             class="btn btn-dark btn-base hover:btn-primary mx-auto inline-block w-[85%] border-0 font-medium md:mx-0 md:w-auto"
           >
             <span>Fale com um consultor</span>
@@ -949,7 +949,7 @@ Contact section
           </div>
           <div data-ns-animate data-delay="0.3">
             <a
-              href="/pt-br/support.html"
+              href="/pt-br/suporte.html"
               class="btn btn-white btn-lg dark:btn-transparent hover:btn-primary mx-auto w-[85%] md:mx-0 md:w-auto"
             >
               <span>Fale com o suporte</span>
@@ -1183,7 +1183,7 @@ CTA section
           </div>
           <div data-ns-animate data-delay="0.4">
             <a
-              href="/pt-br/pricing.html"
+              href="/pt-br/precos.html"
               class="btn btn-primary btn-md hover:btn-white mx-auto w-[85%] border-0 md:mx-0 md:w-auto"
             >
               <span>Agende uma demonstração</span>

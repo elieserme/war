@@ -2,7 +2,7 @@
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
 	<channel>
 		<title>Tags on Seguros || Nexsas</title>
-		<link>http://localhost:1313/pt-br/tags/</link>
+		<link>https://example.com/pt-br/tags/</link>
 		<description>Recent content in Tags on Seguros || Nexsas</description>
 		<generator>Hugo</generator>
 		<language>pt-br</language>
@@ -12,89 +12,89 @@
 		
 			<lastBuildDate>Wed, 14 May 2025 00:00:00 +0000</lastBuildDate>
 		
-			<atom:link href="http://localhost:1313/pt-br/tags/index.xml" rel="self" type="application/rss+xml" />
+			<atom:link href="https://example.com/pt-br/tags/index.xml" rel="self" type="application/rss+xml" />
 			<item>
 				<title>Growth</title>
-				<link>http://localhost:1313/pt-br/tags/growth/</link>
+				<link>https://example.com/pt-br/tags/growth/</link>
 				<pubDate>Wed, 14 May 2025 00:00:00 +0000</pubDate>
-				<guid>http://localhost:1313/pt-br/tags/growth/</guid>
+				<guid>https://example.com/pt-br/tags/growth/</guid>
 				<description></description>
 			</item>
 			<item>
 				<title>Product</title>
-				<link>http://localhost:1313/pt-br/tags/product/</link>
+				<link>https://example.com/pt-br/tags/product/</link>
 				<pubDate>Wed, 14 May 2025 00:00:00 +0000</pubDate>
-				<guid>http://localhost:1313/pt-br/tags/product/</guid>
+				<guid>https://example.com/pt-br/tags/product/</guid>
 				<description></description>
 			</item>
 			<item>
 				<title>SaaS</title>
-				<link>http://localhost:1313/pt-br/tags/saas/</link>
+				<link>https://example.com/pt-br/tags/saas/</link>
 				<pubDate>Wed, 14 May 2025 00:00:00 +0000</pubDate>
-				<guid>http://localhost:1313/pt-br/tags/saas/</guid>
+				<guid>https://example.com/pt-br/tags/saas/</guid>
 				<description></description>
 			</item>
 			<item>
 				<title>Marketing</title>
-				<link>http://localhost:1313/pt-br/tags/marketing/</link>
+				<link>https://example.com/pt-br/tags/marketing/</link>
 				<pubDate>Thu, 01 May 2025 00:00:00 +0000</pubDate>
-				<guid>http://localhost:1313/pt-br/tags/marketing/</guid>
+				<guid>https://example.com/pt-br/tags/marketing/</guid>
 				<description></description>
 			</item>
 			<item>
 				<title>SEO</title>
-				<link>http://localhost:1313/pt-br/tags/seo/</link>
+				<link>https://example.com/pt-br/tags/seo/</link>
 				<pubDate>Thu, 01 May 2025 00:00:00 +0000</pubDate>
-				<guid>http://localhost:1313/pt-br/tags/seo/</guid>
+				<guid>https://example.com/pt-br/tags/seo/</guid>
 				<description></description>
 			</item>
 			<item>
 				<title>Consolidation</title>
-				<link>http://localhost:1313/pt-br/tags/consolidation/</link>
+				<link>https://example.com/pt-br/tags/consolidation/</link>
 				<pubDate>Mon, 14 Apr 2025 00:00:00 +0000</pubDate>
-				<guid>http://localhost:1313/pt-br/tags/consolidation/</guid>
+				<guid>https://example.com/pt-br/tags/consolidation/</guid>
 				<description></description>
 			</item>
 			<item>
 				<title>Startup</title>
-				<link>http://localhost:1313/pt-br/tags/startup/</link>
+				<link>https://example.com/pt-br/tags/startup/</link>
 				<pubDate>Mon, 14 Apr 2025 00:00:00 +0000</pubDate>
-				<guid>http://localhost:1313/pt-br/tags/startup/</guid>
+				<guid>https://example.com/pt-br/tags/startup/</guid>
 				<description></description>
 			</item>
 			<item>
 				<title>Digital</title>
-				<link>http://localhost:1313/pt-br/tags/digital/</link>
+				<link>https://example.com/pt-br/tags/digital/</link>
 				<pubDate>Tue, 01 Apr 2025 00:00:00 +0000</pubDate>
-				<guid>http://localhost:1313/pt-br/tags/digital/</guid>
+				<guid>https://example.com/pt-br/tags/digital/</guid>
 				<description></description>
 			</item>
 			<item>
 				<title>Fintech</title>
-				<link>http://localhost:1313/pt-br/tags/fintech/</link>
+				<link>https://example.com/pt-br/tags/fintech/</link>
 				<pubDate>Tue, 01 Apr 2025 00:00:00 +0000</pubDate>
-				<guid>http://localhost:1313/pt-br/tags/fintech/</guid>
+				<guid>https://example.com/pt-br/tags/fintech/</guid>
 				<description></description>
 			</item>
 			<item>
 				<title>Operations</title>
-				<link>http://localhost:1313/pt-br/tags/operations/</link>
+				<link>https://example.com/pt-br/tags/operations/</link>
 				<pubDate>Tue, 01 Apr 2025 00:00:00 +0000</pubDate>
-				<guid>http://localhost:1313/pt-br/tags/operations/</guid>
+				<guid>https://example.com/pt-br/tags/operations/</guid>
 				<description></description>
 			</item>
 			<item>
 				<title>Healthcare</title>
-				<link>http://localhost:1313/pt-br/tags/healthcare/</link>
+				<link>https://example.com/pt-br/tags/healthcare/</link>
 				<pubDate>Thu, 20 Mar 2025 00:00:00 +0000</pubDate>
-				<guid>http://localhost:1313/pt-br/tags/healthcare/</guid>
+				<guid>https://example.com/pt-br/tags/healthcare/</guid>
 				<description></description>
 			</item>
 			<item>
 				<title>Fundraising</title>
-				<link>http://localhost:1313/pt-br/tags/fundraising/</link>
+				<link>https://example.com/pt-br/tags/fundraising/</link>
 				<pubDate>Thu, 27 Feb 2025 00:00:00 +0000</pubDate>
-				<guid>http://localhost:1313/pt-br/tags/fundraising/</guid>
+				<guid>https://example.com/pt-br/tags/fundraising/</guid>
 				<description></description>
 			</item>
 	</channel>

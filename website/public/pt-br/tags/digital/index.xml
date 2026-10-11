@@ -2,7 +2,7 @@
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
 	<channel>
 		<title>Digital on Seguros || Nexsas</title>
-		<link>http://localhost:1313/pt-br/tags/digital/</link>
+		<link>https://example.com/pt-br/tags/digital/</link>
 		<description>Recent content in Digital on Seguros || Nexsas</description>
 		<generator>Hugo</generator>
 		<language>pt-br</language>
@@ -12,19 +12,19 @@
 		
 			<lastBuildDate>Tue, 01 Apr 2025 00:00:00 +0000</lastBuildDate>
 		
-			<atom:link href="http://localhost:1313/pt-br/tags/digital/index.xml" rel="self" type="application/rss+xml" />
+			<atom:link href="https://example.com/pt-br/tags/digital/index.xml" rel="self" type="application/rss+xml" />
 			<item>
 				<title>O digital está conquistando seu espaço no back-office de fundos</title>
-				<link>http://localhost:1313/pt-br/blog/digital-in-funds-back-office/</link>
+				<link>https://example.com/pt-br/blog/digital-in-funds-back-office/</link>
 				<pubDate>Tue, 01 Apr 2025 00:00:00 +0000</pubDate>
-				<guid>http://localhost:1313/pt-br/blog/digital-in-funds-back-office/</guid>
+				<guid>https://example.com/pt-br/blog/digital-in-funds-back-office/</guid>
 				<description>&lt;h3 id=&#34;introdução&#34;&gt;Introdução&lt;/h3&gt;&#xA;&lt;p&gt;Por décadas, o back-office de fundos funcionou com planilhas, PDFs enviados por e-mail e conciliações manuais heroicas. Todo fim de trimestre disparava o mesmo ritual de copiar-e-colar, conferências cruzadas e correções até tarde da noite.&lt;/p&gt;&#xA;&lt;p&gt;Isso está mudando. Plataformas mais novas, padrões de dados e uma mudança geracional no talento operacional estão arrastando a administração de fundos para a era digital.&lt;/p&gt;&#xA;&lt;h3 id=&#34;o-problema-do-back-office-em-números&#34;&gt;O problema do back-office em números&lt;/h3&gt;&#xA;&lt;h4 id=&#34;onde-a-fricção-mora&#34;&gt;Onde a fricção mora&lt;/h4&gt;&#xA;&lt;p&gt;Um fundo de médio porte típico ainda gasta a maior parte de suas horas operacionais em tarefas que o software resolve em minutos:&lt;/p&gt;</description>
 			</item>
 			<item>
 				<title>Uma receita eletrônica personalizada projetada para a saúde</title>
-				<link>http://localhost:1313/pt-br/blog/customized-electronic-prescription/</link>
+				<link>https://example.com/pt-br/blog/customized-electronic-prescription/</link>
 				<pubDate>Thu, 20 Mar 2025 00:00:00 +0000</pubDate>
-				<guid>http://localhost:1313/pt-br/blog/customized-electronic-prescription/</guid>
+				<guid>https://example.com/pt-br/blog/customized-electronic-prescription/</guid>
 				<description>&lt;h3 id=&#34;introdução&#34;&gt;Introdução&lt;/h3&gt;&#xA;&lt;p&gt;As receitas eletrônicas são um problema resolvido na teoria e uma bagunça na prática. Ferramentas genéricas funcionam até encontrarem as realidades de uma clínica movimentada: formas farmacêuticas incomuns, trocas de plano de saúde, redes de farmácias e médicos que digitam sob pressão de tempo.&lt;/p&gt;&#xA;&lt;p&gt;Um sistema de receita eletrônica personalizado muda essa conversa — veja como é um sistema bem projetado.&lt;/p&gt;&#xA;&lt;h3 id=&#34;por-que-as-ferramentas-genéricas-ficam-aquém&#34;&gt;Por que as ferramentas genéricas ficam aquém&lt;/h3&gt;&#xA;&lt;h4 id=&#34;feitas-para-o-comum-não-para-a-sua-clínica&#34;&gt;Feitas para o comum, não para a sua clínica&lt;/h4&gt;&#xA;&lt;p&gt;As plataformas de receita eletrônica prontas para uso pressupõem um fluxo de trabalho padrão. No momento em que o seu consultório lida com medicamentos especializados, substâncias controladas ou uma integração específica com o prontuário eletrônico (EHR), a ferramenta genérica se torna uma fonte de erros de copiar-e-colar e de dupla digitação.&lt;/p&gt;</description>
 			</item>
 	</channel>

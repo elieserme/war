@@ -4,7 +4,7 @@ seoTitle: "Política de Reembolso - Seguros || Nexsas"
 description: "Nexsas - a coleção definitiva de mais de 35 modelos HTML premium para empresas SaaS e startups. Construída com Tailwind CSS, apresentando design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeita para aplicações web e produtos digitais."
 keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
 layout: "static"
-url: "/pt-br/refund-policy.html"
+url: "/pt-br/politica-reembolso.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
 ---
 

@@ -2,7 +2,7 @@
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
 	<channel>
 		<title>Strategy on Seguros || Nexsas</title>
-		<link>http://localhost:1313/pt-br/categories/strategy/</link>
+		<link>https://example.com/pt-br/categories/strategy/</link>
 		<description>Recent content in Strategy on Seguros || Nexsas</description>
 		<generator>Hugo</generator>
 		<language>pt-br</language>
@@ -12,19 +12,19 @@
 		
 			<lastBuildDate>Thu, 01 May 2025 00:00:00 +0000</lastBuildDate>
 		
-			<atom:link href="http://localhost:1313/pt-br/categories/strategy/index.xml" rel="self" type="application/rss+xml" />
+			<atom:link href="https://example.com/pt-br/categories/strategy/index.xml" rel="self" type="application/rss+xml" />
 			<item>
 				<title>Nossa estratégia de SEO para SaaS: 6 meses, 300% de crescimento no tráfego orgânico</title>
-				<link>http://localhost:1313/pt-br/blog/our-saas-seo-strategy-300-percent-organic-traffic-growth/</link>
+				<link>https://example.com/pt-br/blog/our-saas-seo-strategy-300-percent-organic-traffic-growth/</link>
 				<pubDate>Thu, 01 May 2025 00:00:00 +0000</pubDate>
-				<guid>http://localhost:1313/pt-br/blog/our-saas-seo-strategy-300-percent-organic-traffic-growth/</guid>
+				<guid>https://example.com/pt-br/blog/our-saas-seo-strategy-300-percent-organic-traffic-growth/</guid>
 				<description>&lt;h3 id=&#34;introdução&#34;&gt;Introdução&lt;/h3&gt;&#xA;&lt;p&gt;Há seis meses, a busca orgânica gerava cerca de 11% das nossas novas inscrições. Hoje, ela gera 44%, e as sessões orgânicas totais cresceram 300%. Não compramos links, não manipulamos o algoritmo e não criamos uma fábrica de conteúdo.&lt;/p&gt;&#xA;&lt;p&gt;Este é exatamente o playbook que executamos, os erros que cometemos e as métricas que realmente importaram.&lt;/p&gt;&#xA;&lt;h3 id=&#34;fase-um-corrigir-a-base-técnica&#34;&gt;Fase um: corrigir a base técnica&lt;/h3&gt;&#xA;&lt;h4 id=&#34;rastreabilidade-e-indexação&#34;&gt;Rastreabilidade e indexação&lt;/h4&gt;&#xA;&lt;p&gt;Antes de escrever um único artigo novo, auditamos o que os mecanismos de busca conseguiam de fato alcançar. Descobrimos categorias inteiras de templates bloqueando o Googlebot por meio de URLs com query strings não permitidas e páginas órfãs.&lt;/p&gt;</description>
 			</item>
 			<item>
 				<title>Captando sua primeira rodada: dicas de captação para SaaS vindas da trincheira</title>
-				<link>http://localhost:1313/pt-br/blog/saas-fundraising-tips/</link>
+				<link>https://example.com/pt-br/blog/saas-fundraising-tips/</link>
 				<pubDate>Thu, 27 Feb 2025 00:00:00 +0000</pubDate>
-				<guid>http://localhost:1313/pt-br/blog/saas-fundraising-tips/</guid>
+				<guid>https://example.com/pt-br/blog/saas-fundraising-tips/</guid>
 				<description>&lt;h3 id=&#34;introdução&#34;&gt;Introdução&lt;/h3&gt;&#xA;&lt;p&gt;Captar uma primeira rodada parece um emprego em tempo integral que paga em possibilidades. Os fundadores passam meses em reuniões, criam decks intermináveis e ouvem &amp;ldquo;ainda não&amp;rdquo; mais vezes do que esperavam. A verdade é que a maioria das primeiras rodadas é conquistada muito antes do primeiro e-mail para um investidor.&lt;/p&gt;&#xA;&lt;p&gt;Aqui está o que realmente mexeu o ponteiro quando captamos a nossa — e os erros que nunca repetiríamos.&lt;/p&gt;</description>
 			</item>
 	</channel>

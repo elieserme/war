@@ -4,7 +4,7 @@ seoTitle: "Preços - Seguros || Nexsas"
 description: "Nexsas - a coleção definitiva de mais de 35 templates HTML premium para negócios SaaS e startups. Desenvolvido com Tailwind CSS, com design responsivo, fluxos de autenticação, páginas de preços e componentes modernos de UI. Perfeito para aplicações web e produtos digitais."
 keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
 layout: "static"
-url: "/pt-br/pricing.html"
+url: "/pt-br/precos.html"
 bodyClass: "bg-background-1 dark:bg-background-6"
 ---
 
@@ -127,7 +127,7 @@ Preços section
                 <p class="text-secondary/60 dark:text-accent/60">Grátis plan for all users</p>
               </div>
               <a
-                href="/pt-br/contact.html"
+                href="/pt-br/contato.html"
                 class="btn btn-white hover:btn-primary dark:btn-white-dark btn-md w-full before:content-none first-letter:uppercase"
                 >Começar</a
               >
@@ -450,7 +450,7 @@ Preços section
             <div
               class="btn btn-primary hover:btn-white-dark dark:hover:btn-accent btn-md w-fit mx-auto"
             >
-              <a href="/pt-br/contact.html"> <span>Começar </span> </a>
+              <a href="/pt-br/contato.html"> <span>Começar </span> </a>
             </div>
           </div>
         </div>
@@ -470,7 +470,7 @@ Preços section
                   <p class="text-accent/60">Plans for advanced users</p>
                 </div>
                 <a
-                  href="/pt-br/contact.html"
+                  href="/pt-br/contato.html"
                   class="btn btn-primary hover:btn-white dark:hover:btn-accent btn-md w-full before:content-none first-letter:uppercase"
                   >Começar</a
                 >
@@ -782,7 +782,7 @@ Preços section
             <div
               class="btn btn-primary hover:btn-white-dark dark:hover:btn-accent text-center btn-md w-fit mx-auto"
             >
-              <a href="/pt-br/contact.html"> <span>Começar </span> </a>
+              <a href="/pt-br/contato.html"> <span>Começar </span> </a>
             </div>
           </div>
         </div>
@@ -802,7 +802,7 @@ Preços section
                 <p class="text-secondary/60 dark:text-accent/60">Entre em contato for enterprise users</p>
               </div>
               <a
-                href="/pt-br/contact.html"
+                href="/pt-br/contato.html"
                 class="btn dark:btn-white-dark hover:btn-primary btn-white btn-md w-full before:content-none first-letter:uppercase"
                 >Começar
               </a>
@@ -1090,7 +1090,7 @@ Preços section
             <div
               class="btn btn-primary hover:btn-white-dark dark:hover:btn-accent btn-md w-fit mx-auto"
             >
-              <a href="/pt-br/contact.html"> <span>Começar </span> </a>
+              <a href="/pt-br/contato.html"> <span>Começar </span> </a>
             </div>
           </div>
         </div>

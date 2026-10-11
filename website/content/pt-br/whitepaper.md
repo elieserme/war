@@ -54,7 +54,7 @@ bodyClass: "dark:bg-background-5 bg-white"
                   </p>
                 </div>
                 <div>
-                  <a href="/pt-br/whitepaper-details.html" class="btn btn-md btn-accent">
+                  <a href="/pt-br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
                     <span>Ler mais</span>
                   </a>
                 </div>
@@ -88,7 +88,7 @@ bodyClass: "dark:bg-background-5 bg-white"
                   </p>
                 </div>
                 <div>
-                  <a href="/pt-br/whitepaper-details.html" class="btn btn-md btn-accent">
+                  <a href="/pt-br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
                     <span>Ler mais</span>
                   </a>
                 </div>
@@ -115,7 +115,7 @@ bodyClass: "dark:bg-background-5 bg-white"
                   </p>
                 </div>
                 <div>
-                  <a href="/pt-br/whitepaper-details.html" class="btn btn-md btn-accent">
+                  <a href="/pt-br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
                     <span>Ler mais</span>
                   </a>
                 </div>
@@ -140,7 +140,7 @@ bodyClass: "dark:bg-background-5 bg-white"
                   </p>
                 </div>
                 <div>
-                  <a href="/pt-br/whitepaper-details.html" class="btn btn-md btn-accent">
+                  <a href="/pt-br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
                     <span>Ler mais</span>
                   </a>
                 </div>
@@ -165,7 +165,7 @@ bodyClass: "dark:bg-background-5 bg-white"
                   </p>
                 </div>
                 <div>
-                  <a href="/pt-br/whitepaper-details.html" class="btn btn-md btn-accent">
+                  <a href="/pt-br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
                     <span>Ler mais</span>
                   </a>
                 </div>
@@ -190,7 +190,7 @@ bodyClass: "dark:bg-background-5 bg-white"
                   </p>
                 </div>
                 <div>
-                  <a href="/pt-br/whitepaper-details.html" class="btn btn-md btn-accent">
+                  <a href="/pt-br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
                     <span>Ler mais</span>
                   </a>
                 </div>
@@ -215,7 +215,7 @@ bodyClass: "dark:bg-background-5 bg-white"
                   </p>
                 </div>
                 <div>
-                  <a href="/pt-br/whitepaper-details.html" class="btn btn-md btn-accent">
+                  <a href="/pt-br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
                     <span>Ler mais</span>
                   </a>
                 </div>
@@ -240,7 +240,7 @@ bodyClass: "dark:bg-background-5 bg-white"
                   </p>
                 </div>
                 <div>
-                  <a href="/pt-br/whitepaper-details.html" class="btn btn-md btn-accent">
+                  <a href="/pt-br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
                     <span>Ler mais</span>
                   </a>
                 </div>
@@ -265,7 +265,7 @@ bodyClass: "dark:bg-background-5 bg-white"
                   </p>
                 </div>
                 <div>
-                  <a href="/pt-br/whitepaper-details.html" class="btn btn-md btn-accent">
+                  <a href="/pt-br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
                     <span>Ler mais</span>
                   </a>
                 </div>
@@ -290,7 +290,7 @@ bodyClass: "dark:bg-background-5 bg-white"
                   </p>
                 </div>
                 <div>
-                  <a href="/pt-br/whitepaper-details.html" class="btn btn-md btn-accent">
+                  <a href="/pt-br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
                     <span>Ler mais</span>
                   </a>
                 </div>
@@ -315,7 +315,7 @@ bodyClass: "dark:bg-background-5 bg-white"
                   </p>
                 </div>
                 <div>
-                  <a href="/pt-br/whitepaper-details.html" class="btn btn-md btn-accent">
+                  <a href="/pt-br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
                     <span>Ler mais</span>
                   </a>
                 </div>
@@ -340,7 +340,7 @@ bodyClass: "dark:bg-background-5 bg-white"
                   </p>
                 </div>
                 <div>
-                  <a href="/pt-br/whitepaper-details.html" class="btn btn-md btn-accent">
+                  <a href="/pt-br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
                     <span>Ler mais</span>
                   </a>
                 </div>
@@ -365,7 +365,7 @@ bodyClass: "dark:bg-background-5 bg-white"
                   </p>
                 </div>
                 <div>
-                  <a href="/pt-br/whitepaper-details.html" class="btn btn-md btn-accent">
+                  <a href="/pt-br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
                     <span>Ler mais</span>
                   </a>
                 </div>
