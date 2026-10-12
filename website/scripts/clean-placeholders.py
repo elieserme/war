@@ -15,7 +15,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TARGET = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "static")
 # Known real value for the footer gradient art (decorative, hidden by default).
-GRADIENT_IMG = "/images/ns-img-dark-209.svg"
+GRADIENT_IMG = "/cache/images/ns-img-dark-209.svg"
 
 TOKENS = {
     "{=$class}": "",

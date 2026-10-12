@@ -20,7 +20,7 @@ Career section
       </h2>
     </div>
     <figure class="mb-18" data-ns-animate data-delay="0.4">
-      <img src="/images/ns-img-379.png" alt="banner-image" class="rounded-2xl" />
+      <img src="/cache/images/ns-img-379.png" alt="banner-image" class="rounded-2xl" />
     </figure>
     <div data-ns-animate data-delay="0.5" class="mx-auto max-w-[840px] space-y-8">
       <h4>Become part of a passionate community fueled by common interests.</h4>
@@ -90,12 +90,12 @@ Feature section
       >
         <figure>
           <img
-            src="/images/ns-img-67.png"
+            src="/cache/images/ns-img-67.png"
             alt="feature"
             class="w-full h-full object-cover rounded-2xl block dark:hidden"
           />
           <img
-            src="/images/ns-img-dark-44.png"
+            src="/cache/images/ns-img-dark-44.png"
             alt="feature"
             class="w-full h-full object-cover rounded-2xl hidden dark:block"
           />
@@ -116,12 +116,12 @@ Feature section
       >
         <figure>
           <img
-            src="/images/ns-img-68.png"
+            src="/cache/images/ns-img-68.png"
             alt="feature"
             class="w-full h-full object-cover rounded-2xl block dark:hidden"
           />
           <img
-            src="/images/ns-img-dark-45.png"
+            src="/cache/images/ns-img-dark-45.png"
             alt="feature"
             class="w-full h-full object-cover rounded-2xl hidden dark:block"
           />
@@ -142,12 +142,12 @@ Feature section
       >
         <figure>
           <img
-            src="/images/ns-img-69.png"
+            src="/cache/images/ns-img-69.png"
             alt="feature"
             class="w-full h-full object-cover rounded-2xl block dark:hidden"
           />
           <img
-            src="/images/ns-img-dark-46.png"
+            src="/cache/images/ns-img-dark-46.png"
             alt="feature"
             class="w-full h-full object-cover rounded-2xl hidden dark:block"
           />
@@ -168,12 +168,12 @@ Feature section
       >
         <figure>
           <img
-            src="/images/ns-img-70.png"
+            src="/cache/images/ns-img-70.png"
             alt="feature"
             class="w-full h-full object-cover rounded-2xl block dark:hidden"
           />
           <img
-            src="/images/ns-img-dark-47.png"
+            src="/cache/images/ns-img-dark-47.png"
             alt="feature"
             class="w-full h-full object-cover rounded-2xl hidden dark:block"
           />
@@ -194,12 +194,12 @@ Feature section
       >
         <figure>
           <img
-            src="/images/ns-img-71.png"
+            src="/cache/images/ns-img-71.png"
             alt="feature"
             class="w-full h-full object-cover rounded-2xl block dark:hidden"
           />
           <img
-            src="/images/ns-img-dark-48.png"
+            src="/cache/images/ns-img-dark-48.png"
             alt="feature"
             class="w-full h-full object-cover rounded-2xl hidden dark:block"
           />
@@ -220,12 +220,12 @@ Feature section
       >
         <figure>
           <img
-            src="/images/ns-img-72.png"
+            src="/cache/images/ns-img-72.png"
             alt="feature"
             class="w-full h-full object-cover rounded-2xl block dark:hidden"
           />
           <img
-            src="/images/ns-img-dark-49.png"
+            src="/cache/images/ns-img-dark-49.png"
             alt="feature"
             class="w-full h-full object-cover rounded-2xl hidden dark:block"
           />

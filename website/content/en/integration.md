@@ -55,7 +55,7 @@ Integration-page-3 section
             <div
               class="size-[80px] 2xl:size-[100px] bg-white dark:bg-background-8 rounded-full p-6"
             >
-              <img src="/images/icons/google-meet.svg" class="size-full" alt="integration icon" />
+              <img src="/cache/images/icons/google-meet.svg" class="size-full" alt="integration icon" />
             </div>
           </figure>
         </div>
@@ -70,7 +70,7 @@ Integration-page-3 section
             <div
               class="size-[80px] 2xl:size-[100px] bg-white dark:bg-background-8 rounded-full p-6"
             >
-              <img src="/images/icons/gmail.svg" class="size-full" alt="integration icon" />
+              <img src="/cache/images/icons/gmail.svg" class="size-full" alt="integration icon" />
             </div>
           </figure>
           <figure
@@ -79,7 +79,7 @@ Integration-page-3 section
             <div
               class="size-[80px] 2xl:size-[100px] bg-white dark:bg-background-8 rounded-full p-6"
             >
-              <img src="/images/icons/marvel.svg" class="size-full" alt="integration icon" />
+              <img src="/cache/images/icons/marvel.svg" class="size-full" alt="integration icon" />
             </div>
           </figure>
         </div>
@@ -94,7 +94,7 @@ Integration-page-3 section
             <div
               class="size-[80px] 2xl:size-[100px] bg-white dark:bg-background-8 rounded-full p-6"
             >
-              <img src="/images/icons/confluence.svg" class="size-full" alt="integration icon" />
+              <img src="/cache/images/icons/confluence.svg" class="size-full" alt="integration icon" />
             </div>
           </figure>
           <figure
@@ -103,7 +103,7 @@ Integration-page-3 section
             <div
               class="size-[80px] 2xl:size-[100px] bg-white dark:bg-background-8 rounded-full p-6"
             >
-              <img src="/images/icons/framer.svg" class="size-full" alt="integration icon" />
+              <img src="/cache/images/icons/framer.svg" class="size-full" alt="integration icon" />
             </div>
           </figure>
         </div>
@@ -119,12 +119,12 @@ Integration-page-3 section
               class="size-[80px] 2xl:size-[100px] bg-white dark:bg-background-8 rounded-full p-6"
             >
               <img
-                src="/images/icons/vl.svg"
+                src="/cache/images/icons/vl.svg"
                 class="size-full dark:hidden"
                 alt="integration icon"
               />
               <img
-                src="/images/icons/vl-white.svg"
+                src="/cache/images/icons/vl-white.svg"
                 class="size-full hidden dark:block"
                 alt="integration icon"
               />
@@ -136,7 +136,7 @@ Integration-page-3 section
             <div
               class="size-[80px] 2xl:size-[100px] bg-white dark:bg-background-8 rounded-full p-6"
             >
-              <img src="/images/icons/edge.svg" class="size-full" alt="integration icon" />
+              <img src="/cache/images/icons/edge.svg" class="size-full" alt="integration icon" />
             </div>
           </figure>
         </div>
@@ -155,7 +155,7 @@ Integration-page-3 section
             <div
               class="size-[80px] 2xl:size-[100px] bg-white dark:bg-background-8 rounded-full p-6"
             >
-              <img src="/images/icons/confluence.svg" class="size-full" alt="integration icon" />
+              <img src="/cache/images/icons/confluence.svg" class="size-full" alt="integration icon" />
             </div>
           </figure>
         </div>
@@ -170,7 +170,7 @@ Integration-page-3 section
             <div
               class="size-[80px] 2xl:size-[100px] bg-white dark:bg-background-8 rounded-full p-6"
             >
-              <img src="/images/icons/slack.svg" class="size-full" alt="integration icon" />
+              <img src="/cache/images/icons/slack.svg" class="size-full" alt="integration icon" />
             </div>
           </figure>
           <figure
@@ -179,7 +179,7 @@ Integration-page-3 section
             <div
               class="size-[80px] 2xl:size-[100px] bg-white dark:bg-background-8 rounded-full p-6"
             >
-              <img src="/images/icons/snapchat.svg" class="size-full" alt="integration icon" />
+              <img src="/cache/images/icons/snapchat.svg" class="size-full" alt="integration icon" />
             </div>
           </figure>
         </div>
@@ -194,7 +194,7 @@ Integration-page-3 section
             <div
               class="size-[80px] 2xl:size-[100px] bg-white dark:bg-background-8 rounded-full p-6"
             >
-              <img src="/images/icons/google.svg" class="size-full" alt="integration icon" />
+              <img src="/cache/images/icons/google.svg" class="size-full" alt="integration icon" />
             </div>
           </figure>
           <figure
@@ -203,7 +203,7 @@ Integration-page-3 section
             <div
               class="size-[80px] 2xl:size-[100px] bg-white dark:bg-background-8 rounded-full p-6"
             >
-              <img src="/images/icons/ms_yammer.svg" class="size-full" alt="integration icon" />
+              <img src="/cache/images/icons/ms_yammer.svg" class="size-full" alt="integration icon" />
             </div>
           </figure>
         </div>
@@ -218,7 +218,7 @@ Integration-page-3 section
             <div
               class="size-[80px] 2xl:size-[100px] bg-white dark:bg-background-8 rounded-full p-6"
             >
-              <img src="/images/icons/microsoft.svg" class="size-full" alt="integration icon" />
+              <img src="/cache/images/icons/microsoft.svg" class="size-full" alt="integration icon" />
             </div>
           </figure>
           <figure
@@ -227,7 +227,7 @@ Integration-page-3 section
             <div
               class="size-[80px] 2xl:size-[100px] bg-white dark:bg-background-8 rounded-full p-6"
             >
-              <img src="/images/icons/figma.svg" class="size-full" alt="integration icon" />
+              <img src="/cache/images/icons/figma.svg" class="size-full" alt="integration icon" />
             </div>
           </figure>
         </div>
@@ -242,7 +242,7 @@ Integration-page-3 section
         class="sm:size-[75px] size-14 flex items-center justify-center bg-background-2 dark:bg-background-7 rounded-full"
       >
         <div class="sm:size-[60px] size-10 bg-white dark:bg-background-6 rounded-full p-2">
-          <img src="/images/icons/google-meet.svg" class="size-full" alt="integration icon" />
+          <img src="/cache/images/icons/google-meet.svg" class="size-full" alt="integration icon" />
         </div>
       </figure>
       <figure
@@ -251,7 +251,7 @@ Integration-page-3 section
         class="sm:size-[75px] size-14 flex items-center justify-center bg-background-2 dark:bg-background-7 rounded-full"
       >
         <div class="sm:size-[60px] size-10 bg-white dark:bg-background-6 rounded-full p-2">
-          <img src="/images/icons/gmail.svg" class="size-full" alt="integration icon" />
+          <img src="/cache/images/icons/gmail.svg" class="size-full" alt="integration icon" />
         </div>
       </figure>
       <figure
@@ -260,7 +260,7 @@ Integration-page-3 section
         class="sm:size-[75px] size-14 flex items-center justify-center bg-background-2 dark:bg-background-7 rounded-full"
       >
         <div class="sm:size-[60px] size-10 bg-white dark:bg-background-6 rounded-full p-2">
-          <img src="/images/icons/marvel.svg" class="size-full" alt="integration icon" />
+          <img src="/cache/images/icons/marvel.svg" class="size-full" alt="integration icon" />
         </div>
       </figure>
       <figure
@@ -269,7 +269,7 @@ Integration-page-3 section
         class="sm:size-[75px] size-14 flex items-center justify-center bg-background-2 dark:bg-background-7 rounded-full"
       >
         <div class="sm:size-[60px] size-10 bg-white dark:bg-background-6 rounded-full p-2">
-          <img src="/images/icons/confluence.svg" class="size-full" alt="integration icon" />
+          <img src="/cache/images/icons/confluence.svg" class="size-full" alt="integration icon" />
         </div>
       </figure>
       <figure
@@ -278,7 +278,7 @@ Integration-page-3 section
         class="sm:size-[75px] size-14 flex items-center justify-center bg-background-2 dark:bg-background-7 rounded-full"
       >
         <div class="sm:size-[60px] size-10 bg-white dark:bg-background-6 rounded-full p-2">
-          <img src="/images/icons/framer.svg" class="size-full" alt="integration icon" />
+          <img src="/cache/images/icons/framer.svg" class="size-full" alt="integration icon" />
         </div>
       </figure>
       <figure
@@ -287,9 +287,9 @@ Integration-page-3 section
         class="sm:size-[75px] size-14 flex items-center justify-center bg-background-2 dark:bg-background-7 rounded-full"
       >
         <div class="sm:size-[60px] size-10 bg-white dark:bg-background-6 rounded-full p-2">
-          <img src="/images/icons/vl.svg" class="size-full dark:hidden" alt="integration icon" />
+          <img src="/cache/images/icons/vl.svg" class="size-full dark:hidden" alt="integration icon" />
           <img
-            src="/images/icons/vl-white.svg"
+            src="/cache/images/icons/vl-white.svg"
             class="size-full hidden dark:block"
             alt="integration icon"
           />
@@ -301,7 +301,7 @@ Integration-page-3 section
         class="sm:size-[75px] size-14 flex items-center justify-center bg-background-2 dark:bg-background-7 rounded-full"
       >
         <div class="sm:size-[60px] size-10 bg-white dark:bg-background-6 rounded-full p-2">
-          <img src="/images/icons/edge.svg" class="size-full" alt="integration icon" />
+          <img src="/cache/images/icons/edge.svg" class="size-full" alt="integration icon" />
         </div>
       </figure>
 
@@ -311,7 +311,7 @@ Integration-page-3 section
         class="sm:size-[75px] size-14 flex items-center justify-center bg-background-2 dark:bg-background-7 rounded-full"
       >
         <div class="sm:size-[60px] size-10 bg-white dark:bg-background-6 rounded-full p-2">
-          <img src="/images/icons/confluence.svg" class="size-full" alt="integration icon" />
+          <img src="/cache/images/icons/confluence.svg" class="size-full" alt="integration icon" />
         </div>
       </figure>
       <figure
@@ -320,7 +320,7 @@ Integration-page-3 section
         class="sm:size-[75px] size-14 flex items-center justify-center bg-background-2 dark:bg-background-7 rounded-full"
       >
         <div class="sm:size-[60px] size-10 bg-white dark:bg-background-6 rounded-full p-2">
-          <img src="/images/icons/slack.svg" class="size-full" alt="integration icon" />
+          <img src="/cache/images/icons/slack.svg" class="size-full" alt="integration icon" />
         </div>
       </figure>
       <figure
@@ -329,7 +329,7 @@ Integration-page-3 section
         class="sm:size-[75px] size-14 flex items-center justify-center bg-background-2 dark:bg-background-7 rounded-full"
       >
         <div class="sm:size-[60px] size-10 bg-white dark:bg-background-6 rounded-full p-2">
-          <img src="/images/icons/snapchat.svg" class="size-full" alt="integration icon" />
+          <img src="/cache/images/icons/snapchat.svg" class="size-full" alt="integration icon" />
         </div>
       </figure>
       <figure
@@ -338,7 +338,7 @@ Integration-page-3 section
         class="sm:size-[75px] size-14 flex items-center justify-center bg-background-2 dark:bg-background-7 rounded-full"
       >
         <div class="sm:size-[60px] size-10 bg-white dark:bg-background-6 rounded-full p-2">
-          <img src="/images/icons/google.svg" class="size-full" alt="integration icon" />
+          <img src="/cache/images/icons/google.svg" class="size-full" alt="integration icon" />
         </div>
       </figure>
       <figure
@@ -347,7 +347,7 @@ Integration-page-3 section
         class="sm:size-[75px] size-14 flex items-center justify-center bg-background-2 dark:bg-background-7 rounded-full"
       >
         <div class="sm:size-[60px] size-10 bg-white dark:bg-background-6 rounded-full p-2">
-          <img src="/images/icons/ms_yammer.svg" class="size-full" alt="integration icon" />
+          <img src="/cache/images/icons/ms_yammer.svg" class="size-full" alt="integration icon" />
         </div>
       </figure>
       <figure
@@ -356,7 +356,7 @@ Integration-page-3 section
         class="sm:size-[75px] size-14 flex items-center justify-center bg-background-2 dark:bg-background-7 rounded-full"
       >
         <div class="sm:size-[60px] size-10 bg-white dark:bg-background-6 rounded-full p-2">
-          <img src="/images/icons/microsoft.svg" class="size-full" alt="integration icon" />
+          <img src="/cache/images/icons/microsoft.svg" class="size-full" alt="integration icon" />
         </div>
       </figure>
       <figure
@@ -365,7 +365,7 @@ Integration-page-3 section
         class="sm:size-[75px] size-14 flex items-center justify-center bg-background-2 dark:bg-background-7 rounded-full"
       >
         <div class="sm:size-[60px] size-10 bg-white dark:bg-background-6 rounded-full p-2">
-          <img src="/images/icons/figma.svg" class="size-full" alt="integration icon" />
+          <img src="/cache/images/icons/figma.svg" class="size-full" alt="integration icon" />
         </div>
       </figure>
     </div>

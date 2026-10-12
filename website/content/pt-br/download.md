@@ -183,7 +183,7 @@ bodyClass: "dark:bg-background-7 bg-white"
       >
         <div class="flex items-center gap-x-3">
           <figure class="flex size-13 shrink-0 items-center justify-center rounded-lg bg-white p-2">
-            <img src="/images/ns-img-384.png" alt="Aplicativo do iPhone" />
+            <img src="/cache/images/ns-img-384.png" alt="Aplicativo do iPhone" />
           </figure>
           <div>
             <p class="text-secondary dark:text-accent">Aplicativo do iPhone</p>

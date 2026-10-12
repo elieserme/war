@@ -461,7 +461,7 @@ Preços section
           <div class="px-4 relative z-10">
             <div class="rounded-[20px] relative py-8 px-6 bg-secondary overflow-hidden">
               <div class="absolute z-20 h-full w-full -top-28 -right-20">
-                <img src="/images/ns-img-496.png" alt="pricing bg" />
+                <img src="/cache/images/ns-img-496.png" alt="pricing bg" />
               </div>
               <div class="relative z-30 space-y-8">
                 <div>
@@ -1113,7 +1113,7 @@ Client Feedback section
       aria-hidden="true"
     >
       <img
-        src="/images/ns-img-498.png"
+        src="/cache/images/ns-img-498.png"
         alt="Decorative gradient background overlay"
         class="scale-[60%]"
       />
@@ -1129,21 +1129,21 @@ Client Feedback section
       >
         <img
           class="inline-block size-[38px] rounded-full ring-2 ring-accent dark:ring-black bg-ns-yellow"
-          src="/images/ns-avatar-1.png"
+          src="/cache/images/ns-avatar-1.png"
           alt="Personalizadoer avatar 1"
           width="38"
           height="38"
         />
         <img
           class="inline-block size-[38px] rounded-full ring-2 ring-accent dark:ring-black bg-ns-red"
-          src="/images/ns-avatar-2.png"
+          src="/cache/images/ns-avatar-2.png"
           alt="Personalizadoer avatar 2"
           width="38"
           height="38"
         />
         <img
           class="inline-block size-[38px] rounded-full relative z-0 ring-2 ring-accent dark:ring-black bg-ns-green"
-          src="/images/ns-avatar-3.png"
+          src="/cache/images/ns-avatar-3.png"
           alt="Personalizadoer avatar 3"
           width="38"
           height="38"
@@ -1178,7 +1178,7 @@ Client Feedback section
         >
           <figure class="min-w-[140px] md:min-w-[201px] ml-8">
             <img
-              src="/images/icons/client-logo-6.svg"
+              src="/cache/images/icons/client-logo-6.svg"
               alt="Client company logo 1"
               class="lg:w-auto inline-block dark:hidden"
               width="120"
@@ -1186,7 +1186,7 @@ Client Feedback section
             />
 
             <img
-              src="/images/icons/client-logo-6-dark.svg"
+              src="/cache/images/icons/client-logo-6-dark.svg"
               alt="Client company logo 1"
               class="lg:w-auto hidden dark:block"
               width="120"
@@ -1195,14 +1195,14 @@ Client Feedback section
           </figure>
           <figure class="min-w-[140px] md:min-w-[201px]">
             <img
-              src="/images/icons/client-logo-7.svg"
+              src="/cache/images/icons/client-logo-7.svg"
               alt="Client company logo 2"
               class="lg:w-auto inline-block dark:hidden"
               width="120"
               height="40"
             />
             <img
-              src="/images/icons/client-logo-7-dark.svg"
+              src="/cache/images/icons/client-logo-7-dark.svg"
               alt="Client company logo 2"
               class="lg:w-auto hidden dark:block"
               width="120"
@@ -1211,14 +1211,14 @@ Client Feedback section
           </figure>
           <figure class="min-w-[140px] md:min-w-[201px]">
             <img
-              src="/images/icons/client-logo-8.svg"
+              src="/cache/images/icons/client-logo-8.svg"
               alt="Client company logo 3"
               class="lg:w-auto inline-block dark:hidden"
               width="120"
               height="40"
             />
             <img
-              src="/images/icons/client-logo-8-dark.svg"
+              src="/cache/images/icons/client-logo-8-dark.svg"
               alt="Client company logo 3"
               class="lg:w-auto hidden dark:block"
               width="120"
@@ -1227,14 +1227,14 @@ Client Feedback section
           </figure>
           <figure class="min-w-[140px] md:min-w-[201px]">
             <img
-              src="/images/icons/client-logo-9.svg"
+              src="/cache/images/icons/client-logo-9.svg"
               alt="Client company logo 4"
               class="lg:w-auto inline-block dark:hidden"
               width="120"
               height="40"
             />
             <img
-              src="/images/icons/client-logo-9-dark.svg"
+              src="/cache/images/icons/client-logo-9-dark.svg"
               alt="Client company logo 4"
               class="lg:w-auto hidden dark:block"
               width="120"
@@ -1243,14 +1243,14 @@ Client Feedback section
           </figure>
           <figure class="min-w-[140px] md:min-w-[201px]">
             <img
-              src="/images/icons/client-logo-10.svg"
+              src="/cache/images/icons/client-logo-10.svg"
               alt="Client company logo 5"
               class="lg:w-auto inline-block dark:hidden"
               width="120"
               height="40"
             />
             <img
-              src="/images/icons/client-logo-10-dark.svg"
+              src="/cache/images/icons/client-logo-10-dark.svg"
               alt="Client company logo 5"
               class="lg:w-auto hidden dark:block"
               width="120"
@@ -1482,13 +1482,13 @@ Accordian Icon
       >
         <img
           class="size-full object-cover dark:hidden"
-          src="/images/ns-img-52.png"
+          src="/cache/images/ns-img-52.png"
           alt="Business agency services illustration"
           loading="lazy"
         />
         <img
           class="size-full object-cover dark:inline-block hidden"
-          src="/images/ns-img-dark-31.png"
+          src="/cache/images/ns-img-dark-31.png"
           alt="Business agency services illustration"
           loading="lazy"
         />

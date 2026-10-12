@@ -32,7 +32,7 @@ Need Help section
     </div>
     <div data-ns-animate data-delay="0.6" data-instant class="section-reveal">
       <figure class="overflow-hidden rounded-[20px]">
-        <img src="/images/ns-img-401.jpg" alt="suporte" />
+        <img src="/cache/images/ns-img-401.jpg" alt="suporte" />
       </figure>
     </div>
   </div>
@@ -64,7 +64,7 @@ Services section
           <figure
             class="pointer-events-none absolute -top-[66%] -left-[60%] -z-10 size-[410px] rotate-[304deg] select-none"
           >
-            <img src="/images/ns-img-495.png" class="size-full object-contain" alt="gradient-16" />
+            <img src="/cache/images/ns-img-495.png" class="size-full object-contain" alt="gradient-16" />
           </figure>
           <div>
             <div class="flex items-center justify-center">
@@ -95,7 +95,7 @@ Services section
           <figure
             class="pointer-events-none absolute -top-[74%] -right-[70%] -z-10 size-[410px] rotate-[175deg] select-none"
           >
-            <img src="/images/ns-img-515.png" class="size-full object-contain" alt="gradient-16" />
+            <img src="/cache/images/ns-img-515.png" class="size-full object-contain" alt="gradient-16" />
           </figure>
           <div>
             <div class="flex items-center justify-center">
@@ -126,7 +126,7 @@ Services section
           <figure
             class="pointer-events-none absolute -top-[74%] -right-[35%] -z-10 size-[410px] rotate-[175deg] select-none"
           >
-            <img src="/images/ns-img-508.png" class="size-full object-contain" alt="gradient-16" />
+            <img src="/cache/images/ns-img-508.png" class="size-full object-contain" alt="gradient-16" />
           </figure>
 
           <div>
@@ -182,7 +182,7 @@ Support section
           data-delay="0.4"
           class="w-full overflow-hidden rounded-[20px] lg:max-w-[595px]"
         >
-          <img src="/images/ns-img-402.jpg" class="size-full object-cover" alt="contato-suporte" />
+          <img src="/cache/images/ns-img-402.jpg" class="size-full object-cover" alt="contato-suporte" />
         </figure>
       </div>
       <div class="col-span-12 lg:col-span-6">

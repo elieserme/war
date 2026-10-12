@@ -2,10 +2,10 @@
 title: "Our SaaS SEO strategy: 6 months, 300% organic traffic growth"
 date: 2025-05-01
 author: "Darlene Robertson"
-authorImage: "/images/ns-avatar-13.png"
+authorImage: "/cache/images/ns-avatar-13.png"
 categories: ["Marketing", "Strategy"]
 tags: ["SEO", "Marketing", "SaaS"]
-image: "/images/ns-img-454.png"
+image: "/cache/images/ns-img-454.png"
 readTime: 5
 description: "An inside look at the six-month SEO overhaul that tripled organic traffic for our SaaS product, including the exact playbook we followed."
 keywords: ["SaaS SEO", "organic traffic", "content strategy", "link building"]

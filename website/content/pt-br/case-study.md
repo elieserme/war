@@ -77,7 +77,7 @@ Case Study section
         class="max-w-[1288px] overflow-hidden rounded-4xl"
       >
         <img
-          src="/images/ns-img-380.png"
+          src="/cache/images/ns-img-380.png"
           alt="Painel do estudo de caso da VelocityFinance mostrando a interface de relatórios financeiros"
           class="size-full object-cover"
         />
@@ -182,7 +182,7 @@ Testimonial section
       >
         <figure class="size-14 overflow-hidden rounded-full bg-(image:--color-gradient-7)">
           <img
-            src="/images/ns-avatar-5.png"
+            src="/cache/images/ns-avatar-5.png"
             class="size-full object-cover"
             alt="Darren Mitchell, CFO da VelocityFinance"
           />
@@ -249,7 +249,7 @@ Success section
             >
               <figure class="max-w-[409px] h-[260px] overflow-hidden rounded-t-[20px]">
                 <img
-                  src="/images/ns-img-436.png"
+                  src="/cache/images/ns-img-436.png"
                   alt="Estudo de caso da Acme agency mostrando o dashboard de automação de marketing"
                   class="size-full object-cover"
                   itemprop="image"
@@ -301,7 +301,7 @@ Success section
             >
               <figure class="max-w-[409px] h-[260px] overflow-hidden rounded-t-[20px]">
                 <img
-                  src="/images/ns-img-434.png"
+                  src="/cache/images/ns-img-434.png"
                   alt="Estudo de caso da InsightAI mostrando análises de desenvolvimento de produto"
                   class="size-full object-cover"
                   itemprop="image"
@@ -353,7 +353,7 @@ Success section
             >
               <figure class="max-w-[409px] h-[260px] overflow-hidden rounded-t-[20px]">
                 <img
-                  src="/images/ns-img-435.png"
+                  src="/cache/images/ns-img-435.png"
                   alt="Estudo de caso da MediCore mostrando dashboard de dados de saúde"
                   class="size-full object-cover"
                   itemprop="image"
@@ -497,7 +497,7 @@ Feature section
     <div data-ns-animate data-delay="0.1" class="relative z-10">
       <div class="absolute top-0 left-0 right-0 bottom-0 -z-10 rounded-[20px] overflow-hidden">
         <img
-          src="/images/ns-img-14.png"
+          src="/cache/images/ns-img-14.png"
           alt="Padrão de fundo decorativo"
           class="w-full h-full object-cover"
         />

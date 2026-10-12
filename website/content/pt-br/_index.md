@@ -7,7 +7,7 @@ layout: "static"
 Hero section
 ===========================-->
 <section
-  class="hero-section relative bg-[url('/images/ns-img-221.png')] bg-top bg-no-repeat pt-[150px] pb-[100px] md:pt-[180px] lg:pt-[200px] 2xl:pt-[230px]"
+  class="hero-section relative bg-[url('/cache/images/ns-img-221.png')] bg-top bg-no-repeat pt-[150px] pb-[100px] md:pt-[180px] lg:pt-[200px] 2xl:pt-[230px]"
 >
   <div class="main-container z-10">
     <div class="flex flex-col items-center text-center">
@@ -71,7 +71,7 @@ Hero section
           data-direction="right"
           data-offset="50"
           class="inline-block size-12 rounded-full bg-[#98AAC3] ring-2 ring-white max-[400px]:size-10 dark:ring-black"
-          src="/images/ns-avatar-1.png"
+          src="/cache/images/ns-avatar-1.png"
           alt="Avatar 1"
         />
         <img
@@ -80,7 +80,7 @@ Hero section
           data-direction="right"
           data-offset="50"
           class="inline-block size-12 rounded-full bg-[#98AAC3] ring-2 ring-white max-[400px]:size-10 dark:ring-black"
-          src="/images/ns-avatar-2.png"
+          src="/cache/images/ns-avatar-2.png"
           alt="Avatar 2"
         />
         <img
@@ -89,7 +89,7 @@ Hero section
           data-direction="right"
           data-offset="50"
           class="inline-block size-12 rounded-full bg-[#98AAC3] ring-2 ring-white max-[400px]:size-10 dark:ring-black"
-          src="/images/ns-avatar-3.png"
+          src="/cache/images/ns-avatar-3.png"
           alt="Avatar 3"
         />
         <div
@@ -119,8 +119,8 @@ Hero section
       data-delay="0.8"
       class="lp:max-w-[1240px] mx-auto w-full max-w-[320px] min-[425px]:max-w-[350px] min-[475px]:max-w-[450px] sm:max-w-[600px] md:max-w-[700px] lg:max-w-[980px] xl:max-w-[1140px]"
     >
-      <img src="/images/ns-img-222.png" alt="imagem-hero" class="dark:hidden" />
-      <img src="/images/ns-img-dark-150.png" alt="imagem-hero" class="hidden dark:block" />
+      <img src="/cache/images/ns-img-222.png" alt="imagem-hero" class="dark:hidden" />
+      <img src="/cache/images/ns-img-dark-150.png" alt="imagem-hero" class="hidden dark:block" />
     </figure>
     <div class="space-y-4 py-[50px] text-center md:space-y-8 md:py-[100px]">
       <h5 data-ns-animate data-delay="0.1">Confiado por milhares</h5>
@@ -136,60 +136,60 @@ Hero section
           <div class="flex items-center justify-center gap-8">
             <figure class="ml-8 min-w-[140px] md:min-w-[201px]">
               <img
-                src="/images/icons/client-logo-6.svg"
+                src="/cache/images/icons/client-logo-6.svg"
                 alt="Logotipo do cliente"
                 class="lg:w-auto dark:hidden"
               />
               <img
-                src="/images/icons/client-logo-6-dark.svg"
+                src="/cache/images/icons/client-logo-6-dark.svg"
                 alt="Logotipo do cliente"
                 class="hidden lg:w-auto dark:block"
               />
             </figure>
             <figure class="min-w-[140px] md:min-w-[201px]">
               <img
-                src="/images/icons/client-logo-7.svg"
+                src="/cache/images/icons/client-logo-7.svg"
                 alt="Logotipo do cliente"
                 class="lg:w-auto dark:hidden"
               />
               <img
-                src="/images/icons/client-logo-7-dark.svg"
+                src="/cache/images/icons/client-logo-7-dark.svg"
                 alt="Logotipo do cliente"
                 class="hidden lg:w-auto dark:block"
               />
             </figure>
             <figure class="min-w-[140px] md:min-w-[201px]">
               <img
-                src="/images/icons/client-logo-8.svg"
+                src="/cache/images/icons/client-logo-8.svg"
                 alt="Logotipo do cliente"
                 class="lg:w-auto dark:hidden"
               />
               <img
-                src="/images/icons/client-logo-8-dark.svg"
+                src="/cache/images/icons/client-logo-8-dark.svg"
                 alt="Logotipo do cliente"
                 class="hidden lg:w-auto dark:block"
               />
             </figure>
             <figure class="min-w-[140px] md:min-w-[201px]">
               <img
-                src="/images/icons/client-logo-9.svg"
+                src="/cache/images/icons/client-logo-9.svg"
                 alt="Logotipo do cliente"
                 class="lg:w-auto dark:hidden"
               />
               <img
-                src="/images/icons/client-logo-9-dark.svg"
+                src="/cache/images/icons/client-logo-9-dark.svg"
                 alt="Logotipo do cliente"
                 class="hidden lg:w-auto dark:block"
               />
             </figure>
             <figure class="min-w-[140px] md:min-w-[201px]">
               <img
-                src="/images/icons/client-logo-10.svg"
+                src="/cache/images/icons/client-logo-10.svg"
                 alt="Logotipo do cliente"
                 class="lg:w-auto dark:hidden"
               />
               <img
-                src="/images/icons/client-logo-10-dark.svg"
+                src="/cache/images/icons/client-logo-10-dark.svg"
                 alt="Logotipo do cliente"
                 class="hidden lg:w-auto dark:block"
               />
@@ -214,7 +214,7 @@ Hero section
             data-start="top 10%"
             class="pointer-events-none absolute -top-[110%] -right-[75%] -z-10 size-[1060px] rotate-[10deg] select-none sm:-top-[75%] md:-top-[65%] md:-right-[70%] md:rotate-[60deg] lg:-top-[170%] lg:-right-[40%]"
           >
-            <img src="/images/ns-img-504.png" alt="gradiente" />
+            <img src="/cache/images/ns-img-504.png" alt="gradiente" />
           </figure>
         </div>
         <div class="flex flex-col lg:flex-row">
@@ -259,7 +259,7 @@ Hero section
                 data-offset="100"
                 class="mx-auto max-w-[250px] max-md:flex max-md:items-center max-md:justify-center sm:max-w-[300px] md:absolute md:right-0 md:bottom-0 md:mx-0 md:max-w-[350px] lg:max-w-[525px]"
               >
-                <img src="/images/ns-img-171.png" alt="formato" class="h-full w-full" />
+                <img src="/cache/images/ns-img-171.png" alt="formato" class="h-full w-full" />
               </figure>
             </div>
           </div>
@@ -433,7 +433,7 @@ Why Us section
         data-start="top 10%"
         class="pointer-events-none absolute -top-[54%] -right-[67%] -z-10 size-[600px] -rotate-[20deg] select-none md:-top-[47%] md:-right-[37%] lg:-top-[63%] lg:-right-[22%] xl:-top-[46%] xl:-right-[15%] xl:size-[650px]"
       >
-        <img src="/images/ns-img-497.png" alt="gradiente" />
+        <img src="/cache/images/ns-img-497.png" alt="gradiente" />
       </figure>
       <div class="col-span-12 space-y-10 md:space-y-14 lg:col-span-6 xl:col-span-5">
         <div class="space-y-4 md:space-y-8">
@@ -528,12 +528,12 @@ Why Us section
           class="mx-auto flex w-full max-w-[350px] items-center justify-center lg:max-w-[595px]"
         >
           <img
-            src="/images/ns-img-209.png"
+            src="/cache/images/ns-img-209.png"
             alt="imagem-por-que-nos"
             class="h-full w-full dark:hidden"
           />
           <img
-            src="/images/ns-img-dark-142.png"
+            src="/cache/images/ns-img-dark-142.png"
             alt="imagem-por-que-nos"
             class="hidden dark:block"
           />
@@ -557,12 +557,12 @@ Feature section
           class="lg:max-w-[669px] max-w-[500px] lg:mx-0 mx-auto w-full"
         >
           <img
-            src="/images/ns-img-208.png"
+            src="/cache/images/ns-img-208.png"
             alt="motivo-para-nos-escolher"
             class="size-full dark:hidden"
           />
           <img
-            src="/images/ns-img-dark-141.png"
+            src="/cache/images/ns-img-dark-141.png"
             alt="motivo-para-nos-escolher"
             class="size-full dark:block hidden"
           />
@@ -674,7 +674,7 @@ Testimonial card v2
         class="size-7 sm:size-8 md:size-9 overflow-hidden rounded-full bg-white ring-2 ring-stroke-1 -mr-2 cursor-pointer z-0"
       >
         <img
-          src="/images/ns-avatar-11.png"
+          src="/cache/images/ns-avatar-11.png"
           alt="Avatar do depoimento de cliente"
           data-avatar-index="0"
           class="testimonial-avatar size-full object-cover transition-opacity duration-300"
@@ -684,7 +684,7 @@ Testimonial card v2
         class="size-8 sm:size-10 md:size-11 overflow-hidden rounded-full bg-white ring-2 ring-stroke-1 -mr-2 cursor-pointer transition-all z-10"
       >
         <img
-          src="/images/ns-avatar-10.png"
+          src="/cache/images/ns-avatar-10.png"
           alt="Avatar do depoimento de cliente"
           data-avatar-index="1"
           class="testimonial-avatar size-full object-cover transition-opacity duration-300"
@@ -694,7 +694,7 @@ Testimonial card v2
         class="size-12 sm:size-16 md:size-[72px] overflow-hidden rounded-full bg-primary-500 ring-2 ring-white relative z-10 cursor-pointer transition-all"
       >
         <img
-          src="/images/ns-avatar-9.png"
+          src="/cache/images/ns-avatar-9.png"
           alt="Avatar do depoimento de cliente"
           data-avatar-index="2"
           class="testimonial-avatar size-full object-cover transition-opacity duration-300"
@@ -704,7 +704,7 @@ Testimonial card v2
         class="size-8 sm:size-10 md:size-11 overflow-hidden rounded-full bg-white ring-2 ring-stroke-1 -ml-2 z-[2] cursor-pointer transition-all"
       >
         <img
-          src="/images/ns-avatar-13.png"
+          src="/cache/images/ns-avatar-13.png"
           alt="Avatar do depoimento de cliente"
           data-avatar-index="3"
           class="testimonial-avatar size-full object-cover transition-opacity duration-300"
@@ -714,7 +714,7 @@ Testimonial card v2
         class="size-7 sm:size-8 md:size-9 overflow-hidden rounded-full bg-white ring-2 ring-stroke-1 -ml-2 z-0 cursor-pointer transition-all"
       >
         <img
-          src="/images/ns-avatar-11.png"
+          src="/cache/images/ns-avatar-11.png"
           alt="Avatar do depoimento de cliente"
           data-avatar-index="4"
           class="testimonial-avatar size-full object-cover transition-opacity duration-300"
@@ -765,7 +765,7 @@ FAQ section
             <div
               class="pointer-events-none absolute -top-[150%] -right-[10%] -z-10 size-[708px] opacity-0 transition-opacity duration-300 select-none group-hover:opacity-100 sm:-top-[220%] sm:-right-[50%] md:-top-[300%] lg:-top-[190%] xl:-top-[290%]"
             >
-              <img src="/images/ns-img-511.png" alt="gradiente" />
+              <img src="/cache/images/ns-img-511.png" alt="gradiente" />
             </div>
             <button
               class="accordion-action flex w-full cursor-pointer items-center justify-between pt-6 pb-6"
@@ -796,7 +796,7 @@ FAQ section
             <div
               class="pointer-events-none absolute -top-[150%] -right-[10%] -z-10 size-[708px] opacity-0 transition-opacity duration-300 select-none group-hover:opacity-100 sm:-top-[220%] sm:-right-[50%] md:-top-[300%] lg:-top-[190%] xl:-top-[290%]"
             >
-              <img src="/images/ns-img-511.png" alt="gradiente" />
+              <img src="/cache/images/ns-img-511.png" alt="gradiente" />
             </div>
             <button
               class="accordion-action flex w-full cursor-pointer items-center justify-between pt-6 pb-4"
@@ -827,7 +827,7 @@ FAQ section
             <div
               class="pointer-events-none absolute -top-[150%] -right-[10%] -z-10 size-[708px] opacity-0 transition-opacity duration-300 select-none group-hover:opacity-100 sm:-top-[220%] sm:-right-[50%] md:-top-[300%] lg:-top-[190%] xl:-top-[290%]"
             >
-              <img src="/images/ns-img-511.png" alt="gradiente" />
+              <img src="/cache/images/ns-img-511.png" alt="gradiente" />
             </div>
             <button
               class="accordion-action flex w-full cursor-pointer items-center justify-between pt-6 pb-6"
@@ -858,7 +858,7 @@ FAQ section
             <div
               class="pointer-events-none absolute -top-[150%] -right-[10%] -z-10 size-[708px] opacity-0 transition-opacity duration-300 select-none group-hover:opacity-100 sm:-top-[220%] sm:-right-[50%] md:-top-[300%] lg:-top-[190%] xl:-top-[290%]"
             >
-              <img src="/images/ns-img-511.png" alt="gradiente" />
+              <img src="/cache/images/ns-img-511.png" alt="gradiente" />
             </div>
             <button
               class="accordion-action flex w-full cursor-pointer items-center justify-between pt-6 pb-6"
@@ -889,7 +889,7 @@ FAQ section
             <div
               class="pointer-events-none absolute -top-[150%] -right-[10%] -z-10 size-[708px] opacity-0 transition-opacity duration-300 select-none group-hover:opacity-100 sm:-top-[220%] sm:-right-[50%] md:-top-[300%] lg:-top-[190%] xl:-top-[290%]"
             >
-              <img src="/images/ns-img-511.png" alt="gradiente" />
+              <img src="/cache/images/ns-img-511.png" alt="gradiente" />
             </div>
             <button
               class="accordion-action flex w-full cursor-pointer items-center justify-between pt-6 pb-6"
@@ -1155,7 +1155,7 @@ CTA section
         data-offset="100"
         class="absolute top-[-83%] left-[-132%] -z-10 max-w-[700px] rotate-[276deg] max-[376px]:left-[-152%] md:top-[-77%] md:left-[-73%] lg:left-[-51%] xl:-top-[65%] xl:left-[-39%] 2xl:-left-[34%]"
       >
-        <img src="/images/ns-img-510.png" alt="fundo-cta" />
+        <img src="/cache/images/ns-img-510.png" alt="fundo-cta" />
       </figure>
       <div class="space-y-5 text-center">
         <span data-ns-animate data-delay="0.1" class="badge badge-blur text-ns-green"

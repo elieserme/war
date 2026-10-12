@@ -138,12 +138,12 @@ bodyClass: "dark:bg-background-5 bg-white"
           class="lg:max-w-[669px] max-w-[500px] lg:mx-0 mx-auto w-full"
         >
           <img
-            src="/images/ns-img-208.png"
+            src="/cache/images/ns-img-208.png"
             alt="motivo-para-nos-escolher"
             class="size-full dark:hidden"
           />
           <img
-            src="/images/ns-img-dark-141.png"
+            src="/cache/images/ns-img-dark-141.png"
             alt="motivo-para-nos-escolher"
             class="size-full dark:block hidden"
           />
@@ -166,7 +166,7 @@ bodyClass: "dark:bg-background-5 bg-white"
     </div>
     <figure data-ns-animate data-delay="0.3" class="rounded-4xl overflow-hidden">
       <img
-        src="/images/ns-img-418.jpg"
+        src="/cache/images/ns-img-418.jpg"
         alt="conformidade-de-serviço"
         class="w-full h-full object-cover"
       />
@@ -191,7 +191,7 @@ bodyClass: "dark:bg-background-5 bg-white"
         data-duration="2.4"
       >
         <img
-          src="/images/ns-img-336.svg"
+          src="/cache/images/ns-img-336.svg"
           alt="imagem de CTA"
           class="select-none pointer-events-none max-sm:scale-75"
         />
@@ -206,7 +206,7 @@ bodyClass: "dark:bg-background-5 bg-white"
         data-duration="2.4"
       >
         <img
-          src="/images/ns-img-337.svg"
+          src="/cache/images/ns-img-337.svg"
           alt="imagem de CTA"
           class="select-none pointer-events-none max-sm:scale-75"
         />

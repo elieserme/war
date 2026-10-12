@@ -2,10 +2,10 @@
 title: "A customized electronic prescription designed for healthcare"
 date: 2025-03-20
 author: "Arlene McCoy"
-authorImage: "/images/ns-avatar-16.png"
+authorImage: "/cache/images/ns-avatar-16.png"
 categories: ["Marketing", "Crypto"]
 tags: ["Digital", "Healthcare", "Fintech"]
-image: "/images/ns-img-457.png"
+image: "/cache/images/ns-img-457.png"
 readTime: 4
 description: "Why generic e-prescription tools fail in modern clinics, and how a customized electronic prescription workflow fixes errors, speed, and compliance."
 keywords: ["electronic prescription", "healthtech", "e-prescription", "healthcare"]

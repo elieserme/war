@@ -26,11 +26,11 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             <figure
               class="bg-secondary flex w-full items-center justify-center overflow-hidden rounded-[20px] px-[92px] py-[127px]"
             >
-              <img src="/images/shared/main-logo-dark.svg" alt="Logotipo Nexsas.ai" />
+              <img src="/cache/images/shared/main-logo-dark.svg" alt="Logotipo Nexsas.ai" />
             </figure>
             <a
               download
-              href="/images/shared/main-logo-dark.svg"
+              href="/cache/images/shared/main-logo-dark.svg"
               class="text-tagline-1 text-secondary dark:text-accent px-5 font-normal underline underline-offset-2"
               >Baixar (SVG + PNG)</a
             >
@@ -39,11 +39,11 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             <figure
               class="flex w-full items-center justify-center overflow-hidden rounded-[20px] bg-white px-[92px] py-[127px]"
             >
-              <img src="/images/shared/main-logo-light.svg" alt="Logotipo Nexsas.ai" />
+              <img src="/cache/images/shared/main-logo-light.svg" alt="Logotipo Nexsas.ai" />
             </figure>
             <a
               download
-              href="/images/shared/main-logo-light.svg"
+              href="/cache/images/shared/main-logo-light.svg"
               class="text-tagline-1 text-secondary dark:text-accent px-5 font-normal underline underline-offset-2"
               >Baixar (SVG + PNG)</a
             >
@@ -100,7 +100,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             >
               <figure class="w-full max-w-[145px]">
                 <img
-                  src="/images/ns-img-376.svg"
+                  src="/cache/images/ns-img-376.svg"
                   alt="Logotipo Nexsas.ai"
                   class="size-full object-cover"
                 />
@@ -128,7 +128,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             >
               <figure class="w-full max-w-[145px]">
                 <img
-                  src="/images/ns-img-377.svg"
+                  src="/cache/images/ns-img-377.svg"
                   alt="Logotipo Arts Club"
                   class="size-full object-cover"
                 />
@@ -157,7 +157,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             >
               <figure class="w-full max-w-[145px]">
                 <img
-                  src="/images/ns-img-378.svg"
+                  src="/cache/images/ns-img-378.svg"
                   alt="Logotipo Wavey"
                   class="size-full object-cover"
                 />

@@ -38,7 +38,7 @@ Content  section
             class="max-w-[767px] overflow-hidden rounded-xl"
           >
             <img
-              src="/images/ns-img-397.png"
+              src="/cache/images/ns-img-397.png"
               alt="service-details"
               class="size-full object-cover"
             />
@@ -169,7 +169,7 @@ Content list section
 
           <figure data-ns-animate data-delay="0.3" class="max-w-[767px] overflow-hidden rounded-xl">
             <img
-              src="/images/ns-img-398.png"
+              src="/cache/images/ns-img-398.png"
               alt="service-details"
               class="size-full object-cover"
             />
@@ -223,9 +223,9 @@ Content list v2  section
 
 
           <figure data-ns-animate data-delay="0.4" class="max-w-[767px] overflow-hidden rounded-xl">
-            <img src="/images/ns-img-399.jpg" alt="service-details" class="block dark:hidden" />
+            <img src="/cache/images/ns-img-399.jpg" alt="service-details" class="block dark:hidden" />
             <img
-              src="/images/ns-img-dark-216.jpg"
+              src="/cache/images/ns-img-dark-216.jpg"
               alt="service-details"
               class="hidden dark:block"
             />
@@ -296,7 +296,7 @@ Content list v3  section
             <figure
               class="size-16 overflow-hidden rounded-full bg-linear-[180deg,#ffffff_0%,#83e7ee_100%]"
             >
-              <img class="size-full object-cover" src="/images/ns-avatar-1.png" alt="avatar" />
+              <img class="size-full object-cover" src="/cache/images/ns-avatar-1.png" alt="avatar" />
             </figure>
             <blockquote>
               <p data-ns-animate data-delay="0.3" class="text-white">

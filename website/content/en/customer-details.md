@@ -20,7 +20,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
     <div class="flex flex-col justify-between gap-y-4 md:flex-row md:gap-x-16 lg:gap-x-10">
       <figure data-ns-animate data-delay="0.1">
         <img
-          src="/images/icons/notion-v2.svg"
+          src="/cache/images/icons/notion-v2.svg"
           alt="customer details info 1"
           class="sticky top-28"
         />
@@ -32,7 +32,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
           Example corp innovative solutions
         </h1>
         <figure class="overflow-hidden rounded-[30px]">
-          <img src="/images/ns-img-428.png" alt="customer details info" />
+          <img src="/cache/images/ns-img-428.png" alt="customer details info" />
         </figure>
       </div>
     </div>
@@ -93,7 +93,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
         >
           <figure class="flex items-center gap-3">
             <img
-              src="/images/ns-avatar-15.png"
+              src="/cache/images/ns-avatar-15.png"
               class="size-11 rounded-full object-cover object-center"
               alt="Darrell Steward's avatar"
               width="44"
@@ -241,7 +241,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
         >
           <figure class="flex items-center gap-3">
             <img
-              src="/images/ns-avatar-16.png"
+              src="/cache/images/ns-avatar-16.png"
               class="size-11 rounded-full object-cover object-center"
               alt="Andrew Gasiorowski's avatar"
               width="44"
@@ -397,7 +397,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
         >
           <figure class="flex items-center gap-3">
             <img
-              src="/images/ns-avatar-18.png"
+              src="/cache/images/ns-avatar-18.png"
               class="size-11 rounded-full object-cover object-center"
               alt="Andrew Gasiorowski's avatar"
               width="44"

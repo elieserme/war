@@ -52,13 +52,13 @@ Feature  section
           class="shadow-5 max-h-[250px] max-w-[254px] overflow-hidden rounded-2xl"
         >
           <img
-            src="/images/ns-img-362.svg"
+            src="/cache/images/ns-img-362.svg"
             class="shadow-5 block size-full object-cover dark:hidden"
             alt="Sales performance visualization"
             loading="lazy"
           />
           <img
-            src="/images/ns-img-dark-209.svg"
+            src="/cache/images/ns-img-dark-209.svg"
             class="shadow-5 hidden size-full object-cover dark:block"
             alt="Sales performance visualization"
             loading="lazy"
@@ -73,12 +73,12 @@ Feature  section
           class="shadow-2 max-h-[110px] max-w-[143px] overflow-hidden rounded-2xl"
         >
           <img
-            src="/images/ns-img-363.png"
+            src="/cache/images/ns-img-363.png"
             class="block size-full object-cover dark:hidden"
             alt="Sales Asset"
           />
           <img
-            src="/images/ns-img-364.png"
+            src="/cache/images/ns-img-364.png"
             class="hidden size-full object-cover dark:block"
             alt="Sales Asset"
           />
@@ -94,7 +94,7 @@ Feature  section
         class="max-h-[564px] max-w-[630px]"
       >
         <img
-          src="/images/ns-img-365.png"
+          src="/cache/images/ns-img-365.png"
           alt="Main platform feature visualization"
           loading="lazy"
           class="size-full object-cover"
@@ -104,7 +104,7 @@ Feature  section
       <!-- Right Column  Balance -->
       <article class="space-y-[37px] max-md:w-full">
         <figure data-ns-animate data-delay="0.5" data-spring data-duration="2.2">
-          <img src="/images/ns-img-66.svg" alt="Achievement badge" loading="lazy" />
+          <img src="/cache/images/ns-img-66.svg" alt="Achievement badge" loading="lazy" />
         </figure>
 
         <!-- Investment  -->
@@ -271,12 +271,12 @@ Nossa Missão Section
           class="absolute max-w-[360px] z-20 overflow-hidden left-1/2 -translate-x-1/2 top-[78%] rounded-[12px]"
         >
           <img
-            src="/images/ns-img-366.png"
+            src="/cache/images/ns-img-366.png"
             alt="business growth card"
             class="h-full w-full block dark:hidden"
           />
           <img
-            src="/images/ns-img-dark-210.png"
+            src="/cache/images/ns-img-dark-210.png"
             alt="business growth card"
             class="h-full w-full hidden dark:block"
           />
@@ -294,7 +294,7 @@ Nossa Missão Section
             class="absolute select-none pointer-events-none max-[376px]:bottom-[-45%] bottom-[-54%] md:bottom-[-112%] lg:bottom-[-80%] right-[-33%] md:right-[-30%] xl:bottom-[-90%] xl:right-[-32%] max-w-[500px] md:max-w-[700px] w-full -z-10 rotate-180"
           >
             <img
-              src="/images/ns-img-496.png"
+              src="/cache/images/ns-img-496.png"
               alt="hero author bg"
               class="size-full object-cover"
             />
@@ -306,9 +306,9 @@ Nossa Missão Section
                 <figure
                   class="inline-block size-11 rounded-full ring-3 ring-white bg-linear-[156deg,_#FFF_32.92%,_#A585FF_91%] overflow-hidden relative"
                 >
-                  <img src="/images/ns-avatar-1.png" alt="avatar" class="max-w-full" />
+                  <img src="/cache/images/ns-avatar-1.png" alt="avatar" class="max-w-full" />
                   <img
-                    src="/images/ns-author-avatar-bg.png"
+                    src="/cache/images/ns-author-avatar-bg.png"
                     alt="avatar"
                     class="absolute top-0 left-0 -z-10"
                   />
@@ -316,9 +316,9 @@ Nossa Missão Section
                 <figure
                   class="inline-block size-11 rounded-full ring-3 ring-white bg-linear-[156deg,_#FFF_32.92%,_#A585FF_91%] overflow-hidden relative"
                 >
-                  <img src="/images/ns-avatar-2.png" alt="avatar" class="max-w-full" />
+                  <img src="/cache/images/ns-avatar-2.png" alt="avatar" class="max-w-full" />
                   <img
-                    src="/images/ns-author-avatar-bg.png"
+                    src="/cache/images/ns-author-avatar-bg.png"
                     alt="avatar"
                     class="absolute top-0 left-0 -z-10"
                   />
@@ -326,9 +326,9 @@ Nossa Missão Section
                 <figure
                   class="inline-block size-11 rounded-full ring-3 ring-white bg-linear-[156deg,_#FFF_32.92%,_#A585FF_91%] overflow-hidden relative"
                 >
-                  <img src="/images/ns-avatar-3.png" alt="avatar" class="max-w-full" />
+                  <img src="/cache/images/ns-avatar-3.png" alt="avatar" class="max-w-full" />
                   <img
-                    src="/images/ns-author-avatar-bg.png"
+                    src="/cache/images/ns-author-avatar-bg.png"
                     alt="avatar"
                     class="absolute top-0 left-0 -z-10"
                   />
@@ -426,12 +426,12 @@ Nossa Visão Section
           class="lg:max-w-[780px] lg:min-h-[424px] rounded-4xl overflow-hidden mx-auto"
         >
           <img
-            src="/images/ns-img-124.png"
+            src="/cache/images/ns-img-124.png"
             alt="hero image"
             class="w-full block dark:hidden"
           />
           <img
-            src="/images/ns-img-dark-93.png"
+            src="/cache/images/ns-img-dark-93.png"
             alt="hero image"
             class="w-full hidden dark:block"
           />
@@ -447,7 +447,7 @@ Nossa Visão Section
             class="size-[140px] rounded-2xl lg:absolute lg:top-0 lg:left-11 overflow-hidden"
           >
             <img
-              src="/images/ns-img-359.png"
+              src="/cache/images/ns-img-359.png"
               alt="Vision Avatar"
               class="w-full h-full object-cover"
             />
@@ -458,7 +458,7 @@ Nossa Visão Section
             class="size-[140px] rounded-2xl lg:absolute lg:top-[41%] lg:right-[14%] overflow-hidden"
           >
             <img
-              src="/images/ns-img-360.png"
+              src="/cache/images/ns-img-360.png"
               alt="Vision Avatar"
               class="w-full h-full object-cover"
             />
@@ -469,7 +469,7 @@ Nossa Visão Section
             class="size-[140px] rounded-2xl lg:absolute lg:-bottom-22 xl:bottom-0 lg:left-96 xl:left-0 overflow-hidden"
           >
             <img
-              src="/images/ns-img-361.png"
+              src="/cache/images/ns-img-361.png"
               alt="Vision Avatar"
               class="w-full h-full object-cover"
             />
@@ -491,7 +491,7 @@ Innovation Section
     <div class="relative z-10">
       <div class="absolute top-0 left-0 right-0 bottom-0 -z-10 rounded-[20px] overflow-hidden">
         <img
-          src="/images/ns-img-14.png"
+          src="/cache/images/ns-img-14.png"
           alt=" about bg"
           class="w-full h-full object-cover"
         />
@@ -647,7 +647,7 @@ Teams section
         >
           <figure class="lg:max-w-[408px] mx-auto overflow-hidden">
             <img
-              src="/images/ns-avatar-1.png"
+              src="/cache/images/ns-avatar-1.png"
               alt="team member"
               class="w-full h-full object-cover bg-background-1 rounded-2xl dark:bg-background-5"
             />
@@ -855,7 +855,7 @@ Social Links
         >
           <figure class="lg:max-w-[408px] mx-auto overflow-hidden">
             <img
-              src="/images/ns-avatar-2.png"
+              src="/cache/images/ns-avatar-2.png"
               alt="team member"
               class="w-full h-full object-cover bg-background-1 rounded-2xl dark:bg-background-5"
             />
@@ -1063,7 +1063,7 @@ Social Links
         >
           <figure class="lg:max-w-[408px] mx-auto overflow-hidden">
             <img
-              src="/images/ns-avatar-3.png"
+              src="/cache/images/ns-avatar-3.png"
               alt="team member"
               class="w-full h-full object-cover bg-background-1 rounded-2xl dark:bg-background-5"
             />
@@ -1269,7 +1269,7 @@ Social Links
         >
           <figure class="lg:max-w-[408px] mx-auto overflow-hidden">
             <img
-              src="/images/ns-avatar-4.png"
+              src="/cache/images/ns-avatar-4.png"
               alt="team member"
               class="w-full h-full object-cover bg-background-1 rounded-2xl dark:bg-background-5"
             />
@@ -1475,7 +1475,7 @@ Social Links
         >
           <figure class="lg:max-w-[408px] mx-auto overflow-hidden">
             <img
-              src="/images/ns-avatar-5.png"
+              src="/cache/images/ns-avatar-5.png"
               alt="team member"
               class="w-full h-full object-cover bg-background-1 rounded-2xl dark:bg-background-5"
             />
@@ -1683,7 +1683,7 @@ Social Links
         >
           <figure class="lg:max-w-[408px] mx-auto overflow-hidden">
             <img
-              src="/images/ns-avatar-6.png"
+              src="/cache/images/ns-avatar-6.png"
               alt="team member"
               class="w-full h-full object-cover bg-background-1 rounded-2xl dark:bg-background-5"
             />
@@ -1922,7 +1922,7 @@ CTA section
       data-offset="200"
       class="absolute -z-10 sm:-top-[35%] -top-[100%] -left-[7%] size-[850px] rotate-[275deg] pointer-events-none select-none"
     >
-      <img src="/images/ns-img-499.png" alt="cta-bg" class="w-[50%] sm:w-full" />
+      <img src="/cache/images/ns-img-499.png" alt="cta-bg" class="w-[50%] sm:w-full" />
     </div>
     <div class="text-center space-y-5 sm:mb-14 mb-10">
       <span data-ns-animate data-delay="0.1" class="badge badge-blur text-ns-yellow"

@@ -99,7 +99,7 @@ Privacy section
               class="w-full max-w-[595px] self-end overflow-hidden rounded-[20px]"
             >
               <img
-                src="/images/ns-img-391.png"
+                src="/cache/images/ns-img-391.png"
                 class="size-full object-cover"
                 alt="support-contact"
               />

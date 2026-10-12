@@ -26,11 +26,11 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             <figure
               class="bg-secondary flex w-full items-center justify-center overflow-hidden rounded-[20px] px-[92px] py-[127px]"
             >
-              <img src="/images/shared/main-logo-dark.svg" alt="Nexsas.ai logo" />
+              <img src="/cache/images/shared/main-logo-dark.svg" alt="Nexsas.ai logo" />
             </figure>
             <a
               download
-              href="/images/shared/main-logo-dark.svg"
+              href="/cache/images/shared/main-logo-dark.svg"
               class="text-tagline-1 text-secondary dark:text-accent px-5 font-normal underline underline-offset-2"
               >Download (SVG + PNG)</a
             >
@@ -39,11 +39,11 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             <figure
               class="flex w-full items-center justify-center overflow-hidden rounded-[20px] bg-white px-[92px] py-[127px]"
             >
-              <img src="/images/shared/main-logo-light.svg" alt="Nexsas.ai logo" />
+              <img src="/cache/images/shared/main-logo-light.svg" alt="Nexsas.ai logo" />
             </figure>
             <a
               download
-              href="/images/shared/main-logo-light.svg"
+              href="/cache/images/shared/main-logo-light.svg"
               class="text-tagline-1 text-secondary dark:text-accent px-5 font-normal underline underline-offset-2"
               >Download (SVG + PNG)</a
             >
@@ -99,7 +99,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             >
               <figure class="w-full max-w-[145px]">
                 <img
-                  src="/images/ns-img-376.svg"
+                  src="/cache/images/ns-img-376.svg"
                   alt="Nexsas.ai logo"
                   class="size-full object-cover"
                 />
@@ -127,7 +127,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             >
               <figure class="w-full max-w-[145px]">
                 <img
-                  src="/images/ns-img-377.svg"
+                  src="/cache/images/ns-img-377.svg"
                   alt="Arts Club logo"
                   class="size-full object-cover"
                 />
@@ -156,7 +156,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             >
               <figure class="w-full max-w-[145px]">
                 <img
-                  src="/images/ns-img-378.svg"
+                  src="/cache/images/ns-img-378.svg"
                   alt="Wavey logo"
                   class="size-full object-cover"
                 />

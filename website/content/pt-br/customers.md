@@ -362,12 +362,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
         >
           <figure class="w-[123px]">
             <img
-              src="/images/icons/stripe.svg"
+              src="/cache/images/icons/stripe.svg"
               alt="Stripe"
               class="inline-block h-full w-full object-cover dark:hidden"
             />
             <img
-              src="/images/icons/stripe-dark.svg"
+              src="/cache/images/icons/stripe-dark.svg"
               alt="Stripe"
               class="hidden h-full w-full object-cover dark:block"
             />
@@ -400,12 +400,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
         >
           <figure class="w-[123px]">
             <img
-              src="/images/icons/notion-v2.svg"
+              src="/cache/images/icons/notion-v2.svg"
               alt="Notion"
               class="inline-block h-full w-full object-cover dark:hidden"
             />
             <img
-              src="/images/icons/notion-v2-dark.svg"
+              src="/cache/images/icons/notion-v2-dark.svg"
               alt="Notion"
               class="hidden h-full w-full object-cover dark:block"
             />
@@ -438,12 +438,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
         >
           <figure class="w-[123px]">
             <img
-              src="/images/icons/dropbox-v2.svg"
+              src="/cache/images/icons/dropbox-v2.svg"
               alt="Dropbox"
               class="inline-block h-full w-full object-cover dark:hidden"
             />
             <img
-              src="/images/icons/dropbox-v2-dark.svg"
+              src="/cache/images/icons/dropbox-v2-dark.svg"
               alt="Dropbox"
               class="hidden h-full w-full object-cover dark:block"
             />
@@ -476,12 +476,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
         >
           <figure class="w-[123px]">
             <img
-              src="/images/icons/squarespace.svg"
+              src="/cache/images/icons/squarespace.svg"
               alt="Squarespace"
               class="inline-block h-full w-full object-cover dark:hidden"
             />
             <img
-              src="/images/icons/squarespace-dark.svg"
+              src="/cache/images/icons/squarespace-dark.svg"
               alt="Squarespace"
               class="hidden h-full w-full object-cover dark:block"
             />
@@ -514,12 +514,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
         >
           <figure class="w-[123px]">
             <img
-              src="/images/icons/scapic.svg"
+              src="/cache/images/icons/scapic.svg"
               alt="ScaPic"
               class="inline-block h-full w-full object-cover dark:hidden"
             />
             <img
-              src="/images/icons/scapic-dark.svg"
+              src="/cache/images/icons/scapic-dark.svg"
               alt="ScaPic"
               class="hidden h-full w-full object-cover dark:block"
             />
@@ -552,12 +552,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
         >
           <figure class="w-[123px]">
             <img
-              src="/images/icons/discord.svg"
+              src="/cache/images/icons/discord.svg"
               alt="Discord"
               class="inline-block h-full w-full object-cover dark:hidden"
             />
             <img
-              src="/images/icons/discord-dark.svg"
+              src="/cache/images/icons/discord-dark.svg"
               alt="Discord"
               class="hidden h-full w-full object-cover dark:block"
             />
@@ -590,12 +590,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
         >
           <figure class="w-[123px]">
             <img
-              src="/images/icons/hotjar.svg"
+              src="/cache/images/icons/hotjar.svg"
               alt="Hotjar"
               class="inline-block h-full w-full object-cover dark:hidden"
             />
             <img
-              src="/images/icons/hotjar-dark.svg"
+              src="/cache/images/icons/hotjar-dark.svg"
               alt="Hotjar"
               class="hidden h-full w-full object-cover dark:block"
             />
@@ -628,12 +628,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
         >
           <figure class="w-[123px]">
             <img
-              src="/images/icons/lattice.svg"
+              src="/cache/images/icons/lattice.svg"
               alt="Lattice"
               class="inline-block h-full w-full object-cover dark:hidden"
             />
             <img
-              src="/images/icons/lattice-dark.svg"
+              src="/cache/images/icons/lattice-dark.svg"
               alt="Lattice"
               class="hidden h-full w-full object-cover dark:block"
             />
@@ -666,12 +666,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
         >
           <figure class="w-[123px]">
             <img
-              src="/images/icons/spotify.svg"
+              src="/cache/images/icons/spotify.svg"
               alt="Notion"
               class="inline-block h-full w-full object-cover dark:hidden"
             />
             <img
-              src="/images/icons/spotify-dark.svg"
+              src="/cache/images/icons/spotify-dark.svg"
               alt="Notion"
               class="hidden h-full w-full object-cover dark:block"
             />
@@ -702,12 +702,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
         >
           <figure class="w-[123px]">
             <img
-              src="/images/icons/asana-v2.svg"
+              src="/cache/images/icons/asana-v2.svg"
               alt="Spotify"
               class="inline-block h-full w-full object-cover dark:hidden"
             />
             <img
-              src="/images/icons/spotify-dark.svg"
+              src="/cache/images/icons/spotify-dark.svg"
               alt="Spotify"
               class="hidden h-full w-full object-cover dark:block"
             />
@@ -739,7 +739,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
           data-delay="0.3"
         >
           <figure class="w-[123px]">
-            <img src="/images/icons/stripe.svg" alt="Asana" class="h-full w-full object-cover" />
+            <img src="/cache/images/icons/stripe.svg" alt="Asana" class="h-full w-full object-cover" />
           </figure>
           <div class="space-y-13">
             <p class="text-tagline-1">
@@ -769,12 +769,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
         >
           <figure class="w-[123px]">
             <img
-              src="/images/icons/notion-v2.svg"
+              src="/cache/images/icons/notion-v2.svg"
               alt="Dropbox"
               class="inline-block h-full w-full object-cover dark:hidden"
             />
             <img
-              src="/images/icons/notion-v2-dark.svg"
+              src="/cache/images/icons/notion-v2-dark.svg"
               alt="Dropbox"
               class="hidden h-full w-full object-cover dark:block"
             />

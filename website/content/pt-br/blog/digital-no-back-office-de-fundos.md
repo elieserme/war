@@ -3,10 +3,10 @@
 title: "Transformação digital no back-office de fundos: eficiência e conformidade"
 date: 2025-04-01
 author: "Kathryn Murphy"
-authorImage: "/images/ns-avatar-14.png"
+authorImage: "/cache/images/ns-avatar-14.png"
 categories: ["Technology", "Research"]
 tags: ["Digital", "Fintech", "Operations"]
-image: "/images/ns-img-456.png"
+image: "/cache/images/ns-img-456.png"
 readTime: 5
 description: "Como a automação e a inteligência de dados estão modernizando operações de fundos, reduzindo riscos operacionais e acelerando fechamentos."
 keywords: ["fund back-office", "digital transformation", "fintech", "operations"]

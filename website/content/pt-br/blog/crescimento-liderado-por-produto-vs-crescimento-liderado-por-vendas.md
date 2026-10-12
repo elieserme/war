@@ -3,10 +3,10 @@
 title: "Crescimento liderado por produto vs. crescimento liderado por vendas: qual escolher?"
 date: 2025-05-14
 author: "Esther Howard"
-authorImage: "/images/ns-avatar-6.png"
+authorImage: "/cache/images/ns-avatar-6.png"
 categories: ["Design", "Research"]
 tags: ["Product", "Growth", "SaaS"]
-image: "/images/ns-img-453.png"
+image: "/cache/images/ns-img-453.png"
 readTime: 4
 description: "Comparação prática dos modelos PLG e SLG — métricas-chave, momentos de transição e como hibridizar o melhor dos dois mundos."
 keywords: ["product-led growth", "sales-led growth", "SaaS", "GTM"]

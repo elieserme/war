@@ -54,7 +54,7 @@ Depoimentos Marquee v1 section
       <div class="flex items-center gap-3">
         <figure class="size-12 rounded-full overflow-hidden bg-(image:--color-gradient-6)">
           <img
-            src="/images/ns-avatar-10.png"
+            src="/cache/images/ns-avatar-10.png"
             alt="Jessica Lee avatar"
             class="size-full object-cover"
           />
@@ -79,7 +79,7 @@ Depoimentos Marquee v1 section
       <div class="flex items-center gap-3">
         <figure class="size-12 rounded-full overflow-hidden bg-(image:--color-gradient-6)">
           <img
-            src="/images/ns-avatar-13.png"
+            src="/cache/images/ns-avatar-13.png"
             alt="Brian Kim avatar"
             class="size-full object-cover"
           />
@@ -104,7 +104,7 @@ Depoimentos Marquee v1 section
       <div class="flex items-center gap-3">
         <figure class="size-12 rounded-full overflow-hidden bg-(image:--color-gradient-6)">
           <img
-            src="/images/ns-avatar-3.png"
+            src="/cache/images/ns-avatar-3.png"
             alt="Olivia Martin avatar"
             class="size-full object-cover"
           />
@@ -129,7 +129,7 @@ Depoimentos Marquee v1 section
       <div class="flex items-center gap-3">
         <figure class="size-12 rounded-full overflow-hidden bg-(image:--color-gradient-6)">
           <img
-            src="/images/ns-avatar-2.png"
+            src="/cache/images/ns-avatar-2.png"
             alt="Ethan Clark avatar"
             class="size-full object-cover"
           />
@@ -154,7 +154,7 @@ Depoimentos Marquee v1 section
       <div class="flex items-center gap-3">
         <figure class="size-12 rounded-full overflow-hidden bg-(image:--color-gradient-6)">
           <img
-            src="/images/ns-avatar-14.png"
+            src="/cache/images/ns-avatar-14.png"
             alt="Sophia Patel avatar"
             class="size-full object-cover"
           />
@@ -186,7 +186,7 @@ Depoimentos Marquee 2 section
       <div class="flex items-center gap-3">
         <figure class="size-12 rounded-full overflow-hidden bg-(image:--color-gradient-6)">
           <img
-            src="/images/ns-avatar-10.png"
+            src="/cache/images/ns-avatar-10.png"
             alt="Jessica Lee avatar"
             class="size-full object-cover"
           />
@@ -211,7 +211,7 @@ Depoimentos Marquee 2 section
       <div class="flex items-center gap-3">
         <figure class="size-12 rounded-full overflow-hidden bg-(image:--color-gradient-6)">
           <img
-            src="/images/ns-avatar-13.png"
+            src="/cache/images/ns-avatar-13.png"
             alt="Brian Kim avatar"
             class="size-full object-cover"
           />
@@ -236,7 +236,7 @@ Depoimentos Marquee 2 section
       <div class="flex items-center gap-3">
         <figure class="size-12 rounded-full overflow-hidden bg-(image:--color-gradient-6)">
           <img
-            src="/images/ns-avatar-3.png"
+            src="/cache/images/ns-avatar-3.png"
             alt="Olivia Martin avatar"
             class="size-full object-cover"
           />
@@ -261,7 +261,7 @@ Depoimentos Marquee 2 section
       <div class="flex items-center gap-3">
         <figure class="size-12 rounded-full overflow-hidden bg-(image:--color-gradient-6)">
           <img
-            src="/images/ns-avatar-2.png"
+            src="/cache/images/ns-avatar-2.png"
             alt="Ethan Clark avatar"
             class="size-full object-cover"
           />
@@ -286,7 +286,7 @@ Depoimentos Marquee 2 section
       <div class="flex items-center gap-3">
         <figure class="size-12 rounded-full overflow-hidden bg-(image:--color-gradient-6)">
           <img
-            src="/images/ns-avatar-14.png"
+            src="/cache/images/ns-avatar-14.png"
             alt="Sophia Patel avatar"
             class="size-full object-cover"
           />
@@ -311,7 +311,7 @@ Depoimentos Marquee 2 section
       <div class="flex items-center gap-3">
         <figure class="size-12 rounded-full overflow-hidden bg-(image:--color-gradient-6)">
           <img
-            src="/images/ns-avatar-14.png"
+            src="/cache/images/ns-avatar-14.png"
             alt="Liam Johnson avatar"
             class="size-full object-cover"
           />
@@ -343,7 +343,7 @@ Depoimentos Marquee v3 section
       <div class="flex items-center gap-3">
         <figure class="size-12 rounded-full overflow-hidden bg-(image:--color-gradient-6)">
           <img
-            src="/images/ns-avatar-10.png"
+            src="/cache/images/ns-avatar-10.png"
             alt="Jessica Lee avatar"
             class="size-full object-cover"
           />
@@ -368,7 +368,7 @@ Depoimentos Marquee v3 section
       <div class="flex items-center gap-3">
         <figure class="size-12 rounded-full overflow-hidden bg-(image:--color-gradient-6)">
           <img
-            src="/images/ns-avatar-13.png"
+            src="/cache/images/ns-avatar-13.png"
             alt="Brian Kim avatar"
             class="size-full object-cover"
           />
@@ -393,7 +393,7 @@ Depoimentos Marquee v3 section
       <div class="flex items-center gap-3">
         <figure class="size-12 rounded-full overflow-hidden bg-(image:--color-gradient-6)">
           <img
-            src="/images/ns-avatar-3.png"
+            src="/cache/images/ns-avatar-3.png"
             alt="Olivia Martin avatar"
             class="size-full object-cover"
           />
@@ -418,7 +418,7 @@ Depoimentos Marquee v3 section
       <div class="flex items-center gap-3">
         <figure class="size-12 rounded-full overflow-hidden bg-(image:--color-gradient-6)">
           <img
-            src="/images/ns-avatar-2.png"
+            src="/cache/images/ns-avatar-2.png"
             alt="Ethan Clark avatar"
             class="size-full object-cover"
           />
@@ -443,7 +443,7 @@ Depoimentos Marquee v3 section
       <div class="flex items-center gap-3">
         <figure class="size-12 rounded-full overflow-hidden bg-(image:--color-gradient-6)">
           <img
-            src="/images/ns-avatar-14.png"
+            src="/cache/images/ns-avatar-14.png"
             alt="Sophia Patel avatar"
             class="size-full object-cover"
           />
@@ -640,12 +640,12 @@ integration section
             class="max-w-[358px] rounded-[20px]"
           >
             <img
-              src="/images/ns-img-57.png"
+              src="/cache/images/ns-img-57.png"
               alt="about-data-integration"
               class="size-full dark:hidden rounded-[20px] object-cover"
             />
             <img
-              src="/images/ns-img-dark-35.png"
+              src="/cache/images/ns-img-dark-35.png"
               alt="about-data-integration"
               class="size-full hidden dark:inline-block rounded-[20px] object-cover"
             />
@@ -657,12 +657,12 @@ integration section
             class="absolute max-sm:w-[200px] md:w-[250px] lg:w-[260px] xl:w-auto -top-12 -right-14 sm:-top-[90px] sm:-right-[200px] md:-right-[150px] lg:-right-[150px] xl:-right-[200px] rounded-2xl overflow-hidden"
           >
             <img
-              src="/images/ns-img-58.svg"
+              src="/cache/images/ns-img-58.svg"
               alt="about-data-integration"
               class="size-full object-cover block dark:hidden"
             />
             <img
-              src="/images/ns-img-dark-36.svg"
+              src="/cache/images/ns-img-dark-36.svg"
               alt="about-data"
               class="size-full object-cover hidden dark:block"
             />
@@ -674,12 +674,12 @@ integration section
             class="absolute max-sm:w-[130px] bottom-12 -right-14 sm:bottom-[85px] sm:-right-[200px] md:-right-[150px] lg:-right-[150px] xl:-right-[200px] -z-10 rounded-2xl overflow-hidden"
           >
             <img
-              src="/images/ns-img-59.svg"
+              src="/cache/images/ns-img-59.svg"
               alt="about-data-integration"
               class="size-full object-cover block dark:hidden"
             />
             <img
-              src="/images/ns-img-dark-37.svg"
+              src="/cache/images/ns-img-dark-37.svg"
               alt="about-data-integration"
               class="size-full object-cover hidden dark:inline-block"
             />

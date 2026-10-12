@@ -349,7 +349,7 @@ bodyClass: "bg-background-12 dark:bg-background-5"
     </div>
     <figure data-ns-animate data-delay="0.4" class="w-full max-w-full">
       <img
-        src="/images/ns-img-390.jpg"
+        src="/cache/images/ns-img-390.jpg"
         alt="inovação-saas"
         class="h-full w-full rounded-3xl object-cover"
       />
@@ -367,35 +367,35 @@ bodyClass: "bg-background-12 dark:bg-background-5"
         <figure data-ns-animate data-delay="0.2" class="max-w-[120px] w-full">
           <img
             class="w-full h-full object-cover"
-            src="/images/badge/badge-1.svg"
+            src="/cache/images/badge/badge-1.svg"
             alt="prêmio-g2-1"
           />
         </figure>
         <figure data-ns-animate data-delay="0.3" class="max-w-[120px] w-full">
           <img
             class="w-full h-full object-cover"
-            src="/images/badge/badge-2.svg"
+            src="/cache/images/badge/badge-2.svg"
             alt="prêmio-g2-2"
           />
         </figure>
         <figure data-ns-animate data-delay="0.4" class="max-w-[120px] w-full">
           <img
             class="w-full h-full object-cover"
-            src="/images/badge/badge-3.svg"
+            src="/cache/images/badge/badge-3.svg"
             alt="prêmio-g2-3"
           />
         </figure>
         <figure data-ns-animate data-delay="0.5" class="max-w-[120px] w-full">
           <img
             class="w-full h-full object-cover"
-            src="/images/badge/badge-4.svg"
+            src="/cache/images/badge/badge-4.svg"
             alt="prêmio-g2-4"
           />
         </figure>
         <figure data-ns-animate data-delay="0.6" class="max-w-[120px] w-full">
           <img
             class="w-full h-full object-cover"
-            src="/images/badge/badge-5.svg"
+            src="/cache/images/badge/badge-5.svg"
             alt="prêmio-g2-5"
           />
         </figure>

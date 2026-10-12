@@ -2,10 +2,10 @@
 title: "Raising your first round: SaaS fundraising tips from the trenches"
 date: 2025-02-27
 author: "Marvin McKinney"
-authorImage: "/images/ns-avatar-18.png"
+authorImage: "/cache/images/ns-avatar-18.png"
 categories: ["Marketing", "Strategy"]
 tags: ["Fundraising", "SaaS", "Startup"]
-image: "/images/ns-img-458.png"
+image: "/cache/images/ns-img-458.png"
 readTime: 5
 description: "Practical, hard-won advice for raising your first SaaS round — from pipeline discipline to the metrics investors actually ask about."
 keywords: ["SaaS fundraising", "seed round", "venture capital", "founders"]

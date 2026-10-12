@@ -2,10 +2,10 @@
 title: "Decoding SaaS consolidation: what it means for founders"
 date: 2025-04-14
 author: "Cody Fisher"
-authorImage: "/images/ns-avatar-15.png"
+authorImage: "/cache/images/ns-avatar-15.png"
 categories: ["Design", "Research"]
 tags: ["Product", "Consolidation", "Startup"]
-image: "/images/ns-img-455.png"
+image: "/cache/images/ns-img-455.png"
 readTime: 6
 description: "SaaS consolidation is reshaping the market. Here is what founders should know about the wave of mergers, cutbacks, and category convergence."
 keywords: ["SaaS consolidation", "startups", "funding", "M&A"]

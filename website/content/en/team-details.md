@@ -25,7 +25,7 @@ Details section
         <div
           class="-z-100 absolute -right-[125%] -bottom-[25%] sm:-right-[85%] sm:-bottom-[15%] md:-right-[135%] md:-bottom-[25%] xl:-right-[105%] xl:-bottom-[15%] -rotate-[75deg] size-[860px] pointer-events-none"
         >
-          <img src="/images/ns-img-516.png" alt="gradient" />
+          <img src="/cache/images/ns-img-516.png" alt="gradient" />
         </div>
 
         <figure
@@ -41,13 +41,13 @@ Details section
             class="absolute left-[-31%] top-[-35%] lg:top-[-32%] -z-1 w-[700px] md:w-[550px] lg:w-[750px] xl:w-[940px] select-none pointer-events-none"
           >
             <img
-              src="/images/ns-img-498.png"
+              src="/cache/images/ns-img-498.png"
               alt="bg image"
               class="size-full object-cover"
             />
           </figure>
 
-          <img src="/images/ns-img-389.png" alt="team-member-single img" />
+          <img src="/cache/images/ns-img-389.png" alt="team-member-single img" />
         </figure>
         <div class="p-11 space-y-[22px]">
           <div class="space-y-2">

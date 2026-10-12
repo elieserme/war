@@ -16,9 +16,9 @@ defaultContentLanguageInSubdir = false
 [params]
   keywords = "insurance, SaaS, Nexsas, blog, fintech, growth"
   author = "decisao.net"
-  ogImage = "/images/ns-img-221.png"
-  defaultImage = "/images/ns-img-453.png"
-  authorImage = "/images/ns-avatar-6.png"
+  ogImage = "/cache/images/ns-img-221.png"
+  defaultImage = "/cache/images/ns-img-453.png"
+  authorImage = "/cache/images/ns-avatar-6.png"
 
   [params.comments]
     enabled = true

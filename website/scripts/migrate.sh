@@ -19,11 +19,15 @@ echo "This script documents the manual migration. See README.md for the layout."
 echo "Static assets and non-blog pages are already copied into static/."
 
 mkdir -p "$HERE/content/blog" "$HERE/layouts/_default" "$HERE/layouts/partials" \
-  "$HERE/static" "$HERE/archetypes"
+  "$HERE/static" "$HERE/static/cache" "$HERE/archetypes"
 
 # 1. Copy all static assets except the three pages that became templates.
-for item in assets vendor images fonts audio video favicon.ico favicon.svg \
-  favicon-96x96.png apple-touch-icon.png site.webmanifest; do
+#    Bundled theme assets live under static/cache/ (served from /cache/...).
+for item in assets vendor images fonts audio video; do
+  [ -e "$DIST/$item" ] && cp -R "$DIST/$item" "$HERE/static/cache/"
+done
+for item in favicon.ico favicon.svg favicon-96x96.png apple-touch-icon.png \
+  site.webmanifest; do
   [ -e "$DIST/$item" ] && cp -R "$DIST/$item" "$HERE/static/"
 done
 

@@ -3,10 +3,10 @@
 title: "Por que ferramentas genéricas de prescrição eletrônica falham em clínicas modernas"
 date: 2025-03-20
 author: "Arlene McCoy"
-authorImage: "/images/ns-avatar-16.png"
+authorImage: "/cache/images/ns-avatar-16.png"
 categories: ["Marketing", "Crypto"]
 tags: ["Digital", "Healthcare", "Fintech"]
-image: "/images/ns-img-457.png"
+image: "/cache/images/ns-img-457.png"
 readTime: 4
 description: "Por que ferramentas genéricas de prescrição eletrônica falham em clínicas modernas e como um fluxo de trabalho personalizado corrige erros, velocidade e conformidade."
 keywords: ["electronic prescription", "healthtech", "e-prescription", "healthcare"]

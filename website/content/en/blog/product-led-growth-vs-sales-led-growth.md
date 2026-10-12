@@ -2,10 +2,10 @@
 title: "Product-led growth vs sales-led growth: which one wins"
 date: 2025-05-14
 author: "Esther Howard"
-authorImage: "/images/ns-avatar-6.png"
+authorImage: "/cache/images/ns-avatar-6.png"
 categories: ["Design", "Research"]
 tags: ["Product", "Growth", "SaaS"]
-image: "/images/ns-img-453.png"
+image: "/cache/images/ns-img-453.png"
 readTime: 4
 description: "A practical comparison of product-led growth versus sales-led growth, when each works best, and how to combine both motions."
 keywords: ["product-led growth", "sales-led growth", "SaaS", "GTM"]

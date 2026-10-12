@@ -34,7 +34,7 @@ Documentation
             <div
               class="md:[1060px] pointer-events-none absolute -top-[110%] -right-[107%] -z-100 size-[650px] -rotate-[138deg] -skew-[10deg] select-none sm:-top-[105%] sm:-right-[65%] md:-top-[112%] md:-right-[99%] lg:-top-[108%] lg:-right-[79%] xl:-top-[107%] xl:-right-[62%]"
             >
-              <img src="/images/ns-img-515.png" alt="gradient" />
+              <img src="/cache/images/ns-img-515.png" alt="gradient" />
             </div>
             <h5>Getting started</h5>
             <ul
@@ -92,7 +92,7 @@ Documentation
             <div
               class="md:[1060px] pointer-events-none absolute -top-[110%] -right-[107%] -z-100 size-[650px] -rotate-[138deg] -skew-[10deg] select-none sm:-top-[105%] sm:-right-[65%] md:-top-[112%] md:-right-[99%] lg:-top-[108%] lg:-right-[79%] xl:-top-[107%] xl:-right-[62%]"
             >
-              <img src="/images/ns-img-515.png" alt="gradient" />
+              <img src="/cache/images/ns-img-515.png" alt="gradient" />
             </div>
             <h5>User management</h5>
             <ul

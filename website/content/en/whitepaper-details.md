@@ -136,7 +136,7 @@ bodyClass: "dark:bg-background-5 bg-white"
         class="min-h-[300px] w-full overflow-hidden rounded-[20px] lg:min-h-[490px] lg:max-w-[613px]"
       >
         <img
-          src="/images/ns-img-404.jpg"
+          src="/cache/images/ns-img-404.jpg"
           alt="whitepaper-details"
           class="h-full min-h-[300px] w-full object-cover lg:min-h-[490px]"
         />

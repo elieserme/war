@@ -42,7 +42,8 @@ hugo/
 │       ├── pagination.html
 │       └── icon-*.html          # small inline SVG icons
 ├── static/                      # theme assets + the two blog redirect stubs
-│   ├── assets/  vendor/  images/  fonts/  audio/  video/  ...
+│   ├── cache/                   # bundled assets, served from /cache/...
+│   │   └── assets/  vendor/  images/  fonts/  audio/  video/  ...
 │   ├── blog.html                # redirect stub → /blog/
 │   └── blog-details.html        # redirect stub → /blog/
 ├── archetypes/default.md
@@ -98,7 +99,7 @@ Every marketing page (`services.html`, `pricing.html`, …) is a child of
   `layouts/_default/static.html` emits it verbatim inside the `main` block.
 - Internal page links inside bodies are language-prefixed
   (`href="/pt-br/features.html"`); asset links stay root-absolute
-  (`src="/images/..."`).
+  (`src="/cache/images/..."`).
 
 `scripts/to-baseof.py` performs the original conversion from the `static/*.html` copies
 and removes the source files. The blog redirect stubs are intentionally left in `static/`.
@@ -154,10 +155,10 @@ Create `content/en/blog/my-post.md` (mirror it in `content/pt-br/blog/` for the 
 title: "My post title"
 date: 2025-05-14
 author: "Esther Howard"
-authorImage: "/images/ns-avatar-6.png"
+authorImage: "/cache/images/ns-avatar-6.png"
 categories: ["Design", "Research"]
 tags: ["Product", "Growth"]
-image: "/images/ns-img-453.png"
+image: "/cache/images/ns-img-453.png"
 readTime: 4
 description: "Optional SEO description."
 ---
@@ -194,5 +195,5 @@ Validated with Hugo v0.165.0 (installed via `snap`).
   remains as a fallback.
 - The copied static pages originally contained unresolved `{=$...}` placeholders from the Vite
   build; `scripts/clean-placeholders.py` strips them (run automatically by `scripts/migrate.sh`).
-- The theme toggle reads `localStorage` and system preferences via `assets/main.js`; no forced
+- The theme toggle reads `localStorage` and system preferences via `cache/assets/main.js`; no forced
   theme attribute is emitted, so the toggle stays functional.

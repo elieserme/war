@@ -45,7 +45,7 @@ bodyClass: "dark:bg-background-8 bg-white"
       <div class="flex items-start justify-center gap-4">
         <figure data-ns-animate data-delay="0.5" class="size-14">
           <img
-            src="/images/shared/logo.svg"
+            src="/cache/images/shared/logo.svg"
             alt="Nexsas"
             class="size-full object-cover dark:invert"
           />
@@ -249,7 +249,7 @@ bodyClass: "dark:bg-background-8 bg-white"
             <div class="flex items-center justify-center gap-x-3">
               <figure class="size-12 overflow-hidden rounded-full">
                 <img
-                  src="/images/ns-avatar-15.png"
+                  src="/cache/images/ns-avatar-15.png"
                   alt="Imagem de perfil de Nora F., Arquiteta"
                   class="h-full w-full object-cover"
                   width="48"
@@ -399,7 +399,7 @@ bodyClass: "dark:bg-background-8 bg-white"
             <div class="flex items-center justify-center gap-x-3">
               <figure class="size-12 overflow-hidden rounded-full">
                 <img
-                  src="/images/ns-avatar-17.png"
+                  src="/cache/images/ns-avatar-17.png"
                   alt="Imagem de perfil de Henry K., Designer de UX"
                   class="h-full w-full object-cover"
                   width="48"
@@ -549,7 +549,7 @@ bodyClass: "dark:bg-background-8 bg-white"
             <div class="flex items-center justify-center gap-x-3">
               <figure class="size-12 overflow-hidden rounded-full">
                 <img
-                  src="/images/ns-avatar-21.png"
+                  src="/cache/images/ns-avatar-21.png"
                   alt="Imagem de perfil de Sarah P., Líder de Marketing"
                   width="48"
                   height="48"
@@ -698,7 +698,7 @@ bodyClass: "dark:bg-background-8 bg-white"
             <div class="flex items-center justify-center gap-x-3">
               <figure class="size-12 overflow-hidden rounded-full">
                 <img
-                  src="/images/ns-avatar-22.png"
+                  src="/cache/images/ns-avatar-22.png"
                   alt="Imagem de perfil de Priya R., Engenheira de Software"
                   width="48"
                   height="48"
@@ -848,7 +848,7 @@ bodyClass: "dark:bg-background-8 bg-white"
             <div class="flex items-center justify-center gap-x-3">
               <figure class="size-12 overflow-hidden rounded-full">
                 <img
-                  src="/images/ns-avatar-23.png"
+                  src="/cache/images/ns-avatar-23.png"
                   alt="Imagem de perfil de Mark D., Analista de Negócios"
                   width="48"
                   height="48"
@@ -998,7 +998,7 @@ bodyClass: "dark:bg-background-8 bg-white"
             <div class="flex items-center justify-center gap-x-3">
               <figure class="size-12 overflow-hidden rounded-full">
                 <img
-                  src="/images/ns-avatar-16.png"
+                  src="/cache/images/ns-avatar-16.png"
                   alt="Imagem de perfil de Julia W., Líder de Operações"
                   width="48"
                   height="48"
@@ -1148,7 +1148,7 @@ bodyClass: "dark:bg-background-8 bg-white"
               <div class="flex items-center justify-center gap-x-3">
                 <figure class="size-12 overflow-hidden rounded-full">
                   <img
-                    src="/images/ns-avatar-15.png"
+                    src="/cache/images/ns-avatar-15.png"
                     alt="Imagem de perfil de Emily S., Gerente de Produto"
                     class="h-full w-full object-cover"
                     width="48"
@@ -1294,7 +1294,7 @@ bodyClass: "dark:bg-background-8 bg-white"
               <div class="flex items-center justify-center gap-x-3">
                 <figure class="size-12 overflow-hidden rounded-full">
                   <img
-                    src="/images/ns-avatar-17.png"
+                    src="/cache/images/ns-avatar-17.png"
                     alt="Imagem de perfil de Henry K., Designer de UX"
                     class="h-full w-full object-cover"
                     width="48"
@@ -1444,7 +1444,7 @@ bodyClass: "dark:bg-background-8 bg-white"
               <div class="flex items-center justify-center gap-x-3">
                 <figure class="size-12 overflow-hidden rounded-full">
                   <img
-                    src="/images/ns-avatar-21.png"
+                    src="/cache/images/ns-avatar-21.png"
                     alt="Imagem de perfil de Sarah P., Líder de Marketing"
                     width="48"
                     height="48"
@@ -1589,7 +1589,7 @@ bodyClass: "dark:bg-background-8 bg-white"
               <div class="flex items-center justify-center gap-x-3">
                 <figure class="size-12 overflow-hidden rounded-full">
                   <img
-                    src="/images/ns-avatar-22.png"
+                    src="/cache/images/ns-avatar-22.png"
                     alt="Imagem de perfil de Priya R., Engenheira de Software"
                     width="48"
                     height="48"
@@ -1735,7 +1735,7 @@ bodyClass: "dark:bg-background-8 bg-white"
               <div class="flex items-center justify-center gap-x-3">
                 <figure class="size-12 overflow-hidden rounded-full">
                   <img
-                    src="/images/ns-avatar-23.png"
+                    src="/cache/images/ns-avatar-23.png"
                     alt="Imagem de perfil de Mark D., Analista de Negócios"
                     width="48"
                     height="48"
@@ -1881,7 +1881,7 @@ bodyClass: "dark:bg-background-8 bg-white"
               <div class="flex items-center justify-center gap-x-3">
                 <figure class="size-12 overflow-hidden rounded-full">
                   <img
-                    src="/images/ns-avatar-16.png"
+                    src="/cache/images/ns-avatar-16.png"
                     alt="Imagem de perfil de Julia W., Líder de Operações"
                     width="48"
                     height="48"

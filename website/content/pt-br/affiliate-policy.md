@@ -34,7 +34,7 @@ Affiliate Guidelines section
         class="max-w-full overflow-hidden rounded-[20px]"
       >
         <img
-          src="/images/ns-img-370.png"
+          src="/cache/images/ns-img-370.png"
           class="h-full w-full object-cover object-center"
           alt="blog-details-cover"
         />

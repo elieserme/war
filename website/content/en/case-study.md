@@ -77,7 +77,7 @@ Case Study section
         class="max-w-[1288px] overflow-hidden rounded-4xl"
       >
         <img
-          src="/images/ns-img-380.png"
+          src="/cache/images/ns-img-380.png"
           alt="VelocityFinance case study dashboard showing financial reporting interface"
           class="size-full object-cover"
         />
@@ -182,7 +182,7 @@ Testimonial section
       >
         <figure class="size-14 overflow-hidden rounded-full bg-(image:--color-gradient-7)">
           <img
-            src="/images/ns-avatar-5.png"
+            src="/cache/images/ns-avatar-5.png"
             class="size-full object-cover"
             alt="Darren Mitchell, CFO at VelocityFinance"
           />
@@ -249,7 +249,7 @@ Success section
             >
               <figure class="max-w-[409px] h-[260px] overflow-hidden rounded-t-[20px]">
                 <img
-                  src="/images/ns-img-436.png"
+                  src="/cache/images/ns-img-436.png"
                   alt="Acme agency case study showing marketing automation dashboard"
                   class="size-full object-cover"
                   itemprop="image"
@@ -301,7 +301,7 @@ Success section
             >
               <figure class="max-w-[409px] h-[260px] overflow-hidden rounded-t-[20px]">
                 <img
-                  src="/images/ns-img-434.png"
+                  src="/cache/images/ns-img-434.png"
                   alt="InsightAI case study showing product development analytics"
                   class="size-full object-cover"
                   itemprop="image"
@@ -353,7 +353,7 @@ Success section
             >
               <figure class="max-w-[409px] h-[260px] overflow-hidden rounded-t-[20px]">
                 <img
-                  src="/images/ns-img-435.png"
+                  src="/cache/images/ns-img-435.png"
                   alt="MediCore case study showing healthcare data dashboard"
                   class="size-full object-cover"
                   itemprop="image"
@@ -497,7 +497,7 @@ Feature section
     <div data-ns-animate data-delay="0.1" class="relative z-10">
       <div class="absolute top-0 left-0 right-0 bottom-0 -z-10 rounded-[20px] overflow-hidden">
         <img
-          src="/images/ns-img-14.png"
+          src="/cache/images/ns-img-14.png"
           alt="Decorative background pattern"
           class="w-full h-full object-cover"
         />

@@ -63,7 +63,7 @@ bodyClass: "dark:bg-background-5 bg-white"
                 class="md:max-w-[613px] w-full md:min-h-[405px] rounded-[20px] overflow-hidden"
               >
                 <img
-                  src="/images/ns-img-405.jpg"
+                  src="/cache/images/ns-img-405.jpg"
                   alt="O futuro da automação SaaS (Relatório 2025)"
                   class="w-full h-full object-cover rounded-[20px] md:min-h-[405px] group-hover:scale-105 transition-all duration-500 ease-in-out"
                 />
@@ -74,7 +74,7 @@ bodyClass: "dark:bg-background-5 bg-white"
             <article class="p-2 bg-white dark:bg-background-6 rounded-[20px] h-full flex flex-col">
               <figure class="rounded-xl overflow-hidden flex-shrink-0 aspect-[4/3]">
                 <img
-                  src="/images/ns-img-406.jpg"
+                  src="/cache/images/ns-img-406.jpg"
                   alt="Escalando com segurança na nuvem"
                   class="w-full h-full object-cover rounded-xl"
                 />
@@ -99,7 +99,7 @@ bodyClass: "dark:bg-background-5 bg-white"
             <article class="p-2 bg-white dark:bg-background-6 rounded-[20px] h-full flex flex-col">
               <figure class="rounded-xl overflow-hidden flex-shrink-0 aspect-[4/3]">
                 <img
-                  src="/images/ns-img-407.jpg"
+                  src="/cache/images/ns-img-407.jpg"
                   alt="Retenção de clientes em modelos de assinatura"
                   class="w-full h-full object-cover rounded-xl"
                 />
@@ -126,7 +126,7 @@ bodyClass: "dark:bg-background-5 bg-white"
             <article class="p-2 bg-white dark:bg-background-6 rounded-[20px] h-full flex flex-col">
               <figure class="rounded-xl overflow-hidden flex-shrink-0 aspect-[4/3]">
                 <img
-                  src="/images/ns-img-408.jpg"
+                  src="/cache/images/ns-img-408.jpg"
                   alt="Sistemas de design para SaaS empresarial"
                   class="w-full h-full object-cover rounded-xl"
                 />
@@ -151,7 +151,7 @@ bodyClass: "dark:bg-background-5 bg-white"
             <article class="p-2 bg-white dark:bg-background-6 rounded-[20px] h-full flex flex-col">
               <figure class="rounded-xl overflow-hidden flex-shrink-0 aspect-[4/3]">
                 <img
-                  src="/images/ns-img-409.jpg"
+                  src="/cache/images/ns-img-409.jpg"
                   alt="IA no onboarding de produtos: O que vem a seguir?"
                   class="w-full h-full object-cover rounded-xl"
                 />
@@ -176,7 +176,7 @@ bodyClass: "dark:bg-background-5 bg-white"
             <article class="p-2 bg-white dark:bg-background-6 rounded-[20px] h-full flex flex-col">
               <figure class="rounded-xl overflow-hidden flex-shrink-0 aspect-[4/3]">
                 <img
-                  src="/images/ns-img-410.jpg"
+                  src="/cache/images/ns-img-410.jpg"
                   alt="Otimizando estratégias de preços SaaS"
                   class="w-full h-full object-cover rounded-xl"
                 />
@@ -201,7 +201,7 @@ bodyClass: "dark:bg-background-5 bg-white"
             <article class="p-2 bg-white dark:bg-background-6 rounded-[20px] h-full flex flex-col">
               <figure class="rounded-xl overflow-hidden flex-shrink-0 aspect-[4/3]">
                 <img
-                  src="/images/ns-img-411.jpg"
+                  src="/cache/images/ns-img-411.jpg"
                   alt="Construindo arquiteturas SaaS resilientes"
                   class="w-full h-full object-cover rounded-xl"
                 />
@@ -226,7 +226,7 @@ bodyClass: "dark:bg-background-5 bg-white"
             <article class="p-2 bg-white dark:bg-background-6 rounded-[20px] h-full flex flex-col">
               <figure class="rounded-xl overflow-hidden flex-shrink-0 aspect-[4/3]">
                 <img
-                  src="/images/ns-img-412.jpg"
+                  src="/cache/images/ns-img-412.jpg"
                   alt="O avanço das plataformas API-First"
                   class="w-full h-full object-cover rounded-xl"
                 />
@@ -251,7 +251,7 @@ bodyClass: "dark:bg-background-5 bg-white"
             <article class="p-2 bg-white dark:bg-background-6 rounded-[20px] h-full flex flex-col">
               <figure class="rounded-xl overflow-hidden flex-shrink-0 aspect-[4/3]">
                 <img
-                  src="/images/ns-img-413.jpg"
+                  src="/cache/images/ns-img-413.jpg"
                   alt="Do onboarding à defesa da marca"
                   class="w-full h-full object-cover rounded-xl"
                 />
@@ -276,7 +276,7 @@ bodyClass: "dark:bg-background-5 bg-white"
             <article class="p-2 bg-white dark:bg-background-6 rounded-[20px] h-full flex flex-col">
               <figure class="rounded-xl overflow-hidden flex-shrink-0 aspect-[4/3]">
                 <img
-                  src="/images/ns-img-414.jpg"
+                  src="/cache/images/ns-img-414.jpg"
                   alt="Análises de assinatura que importam"
                   class="w-full h-full object-cover rounded-xl"
                 />
@@ -301,7 +301,7 @@ bodyClass: "dark:bg-background-5 bg-white"
             <article class="p-2 bg-white dark:bg-background-6 rounded-[20px] h-full flex flex-col">
               <figure class="rounded-xl overflow-hidden flex-shrink-0 aspect-[4/3]">
                 <img
-                  src="/images/ns-img-415.jpg"
+                  src="/cache/images/ns-img-415.jpg"
                   alt="O impacto da IA no crescimento orientado por produto"
                   class="w-full h-full object-cover rounded-xl"
                 />
@@ -326,7 +326,7 @@ bodyClass: "dark:bg-background-5 bg-white"
             <article class="p-2 bg-white dark:bg-background-6 rounded-[20px] h-full flex flex-col">
               <figure class="rounded-xl overflow-hidden flex-shrink-0 aspect-[4/3]">
                 <img
-                  src="/images/ns-img-416.jpg"
+                  src="/cache/images/ns-img-416.jpg"
                   alt="Projetando para experiências multi-dispositivo"
                   class="w-full h-full object-cover rounded-xl"
                 />
@@ -351,7 +351,7 @@ bodyClass: "dark:bg-background-5 bg-white"
             <article class="p-2 bg-white dark:bg-background-6 rounded-[20px] h-full flex flex-col">
               <figure class="rounded-xl overflow-hidden flex-shrink-0 aspect-[4/3]">
                 <img
-                  src="/images/ns-img-417.jpg"
+                  src="/cache/images/ns-img-417.jpg"
                   alt="Automatizando o suporte ao cliente com IA"
                   class="w-full h-full object-cover rounded-xl"
                 />
@@ -392,60 +392,60 @@ bodyClass: "dark:bg-background-5 bg-white"
         <div class="flex items-center justify-center gap-8">
           <figure class="ml-8 w-28 md:w-36">
             <img
-              src="/images/icons/client-logo-1.svg"
+              src="/cache/images/icons/client-logo-1.svg"
               alt="Logotipo do cliente"
               class="inline-block lg:w-auto dark:hidden"
             />
             <img
-              src="/images/icons/client-logo-dark-1.svg"
+              src="/cache/images/icons/client-logo-dark-1.svg"
               alt="Logotipo do cliente"
               class="hidden lg:w-auto dark:inline-block"
             />
           </figure>
           <figure class="w-28 md:w-36">
             <img
-              src="/images/icons/client-logo-2.svg"
+              src="/cache/images/icons/client-logo-2.svg"
               alt="Logotipo do cliente"
               class="inline-block lg:w-auto dark:hidden"
             />
             <img
-              src="/images/icons/client-logo-dark-2.svg"
+              src="/cache/images/icons/client-logo-dark-2.svg"
               alt="Logotipo do cliente"
               class="hidden lg:w-auto dark:inline-block"
             />
           </figure>
           <figure class="w-28 md:w-36">
             <img
-              src="/images/icons/client-logo-3.svg"
+              src="/cache/images/icons/client-logo-3.svg"
               alt="Logotipo do cliente"
               class="inline-block lg:w-auto dark:hidden"
             />
             <img
-              src="/images/icons/client-logo-dark-3.svg"
+              src="/cache/images/icons/client-logo-dark-3.svg"
               alt="Logotipo do cliente"
               class="hidden lg:w-auto dark:inline-block"
             />
           </figure>
           <figure class="w-28 md:w-36">
             <img
-              src="/images/icons/client-logo-4.svg"
+              src="/cache/images/icons/client-logo-4.svg"
               alt="Logotipo do cliente"
               class="inline-block lg:w-auto dark:hidden"
             />
             <img
-              src="/images/icons/client-logo-dark-4.svg"
+              src="/cache/images/icons/client-logo-dark-4.svg"
               alt="Logotipo do cliente"
               class="hidden lg:w-auto dark:inline-block"
             />
           </figure>
           <figure class="w-28 md:w-36">
             <img
-              src="/images/icons/client-logo-5.svg"
+              src="/cache/images/icons/client-logo-5.svg"
               alt="Logotipo do cliente"
               class="inline-block lg:w-auto dark:hidden"
             />
             <img
-              src="/images/icons/client-logo-dark-5.svg"
+              src="/cache/images/icons/client-logo-dark-5.svg"
               alt="Logotipo do cliente"
               class="hidden lg:w-auto dark:inline-block"
             />

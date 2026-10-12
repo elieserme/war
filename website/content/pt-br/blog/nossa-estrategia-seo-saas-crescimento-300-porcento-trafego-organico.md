@@ -3,10 +3,10 @@
 title: "Nossa estratégia de SEO para SaaS: 300% de crescimento no tráfego orgânico"
 date: 2025-05-01
 author: "Darlene Robertson"
-authorImage: "/images/ns-avatar-13.png"
+authorImage: "/cache/images/ns-avatar-13.png"
 categories: ["Marketing", "Strategy"]
 tags: ["SEO", "Marketing", "SaaS"]
-image: "/images/ns-img-454.png"
+image: "/cache/images/ns-img-454.png"
 readTime: 5
 description: "O plano detalhado que usamos para triplicar o tráfego orgânico em 12 meses — da arquitetura técnica à estratégia de conteúdo baseada em intenção."
 keywords: ["SaaS SEO", "organic traffic", "content strategy", "link building"]

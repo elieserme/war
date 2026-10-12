@@ -207,12 +207,12 @@ Integration section
         <div class="relative z-10 inline-block max-lg:left-1/2 max-lg:-translate-x-1/2">
           <figure data-ns-animate data-delay="0.2" class="max-w-[358px] rounded-[20px]">
             <img
-              src="/images/ns-img-57.png"
+              src="/cache/images/ns-img-57.png"
               alt="about-data-integration"
               class="size-full dark:hidden rounded-[20px] object-cover"
             />
             <img
-              src="/images/ns-img-dark-35.png"
+              src="/cache/images/ns-img-dark-35.png"
               alt="about-data-integration"
               class="size-full hidden dark:inline-block rounded-[20px] object-cover"
             />
@@ -224,12 +224,12 @@ Integration section
             class="absolute max-sm:w-[200px] md:w-[250px] lg:w-[260px] xl:w-auto -top-12 -right-14 sm:-top-[90px] sm:-right-[200px] md:-right-[150px] lg:-right-[150px] xl:-right-[200px] rounded-2xl overflow-hidden"
           >
             <img
-              src="/images/ns-img-58.svg"
+              src="/cache/images/ns-img-58.svg"
               alt="about-data-integration"
               class="size-full object-cover block dark:hidden"
             />
             <img
-              src="/images/ns-img-dark-36.svg"
+              src="/cache/images/ns-img-dark-36.svg"
               alt="about-data"
               class="size-full object-cover hidden dark:block"
             />
@@ -241,12 +241,12 @@ Integration section
             class="absolute max-sm:w-[130px] bottom-12 -right-14 sm:bottom-[85px] sm:-right-[200px] md:-right-[150px] lg:-right-[150px] xl:-right-[200px] -z-10 rounded-2xl overflow-hidden"
           >
             <img
-              src="/images/ns-img-59.svg"
+              src="/cache/images/ns-img-59.svg"
               alt="about-data-integration"
               class="size-full object-cover block dark:hidden"
             />
             <img
-              src="/images/ns-img-dark-37.svg"
+              src="/cache/images/ns-img-dark-37.svg"
               alt="about-data-integration"
               class="size-full object-cover hidden dark:inline-block"
             />
@@ -447,7 +447,7 @@ Feature section
   <div class="main-container" data-ns-animate data-delay="0.2">
     <div class="relative z-10">
       <div class="absolute top-0 left-0 right-0 bottom-0 -z-10 rounded-[20px] overflow-hidden">
-        <img src="/images/ns-img-14.png" alt="about bg" class="w-full h-full object-cover" />
+        <img src="/cache/images/ns-img-14.png" alt="about bg" class="w-full h-full object-cover" />
       </div>
 
       <div class="py-14 lg:px-11 px-6 grid max-lg:grid-cols-1 grid-cols-2 max-sm:gap-10 gap-5">
