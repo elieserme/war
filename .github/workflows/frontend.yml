@@ -32,15 +32,15 @@ jobs:
         run: cd frontend && echo "dir=$(npm config get cache)" >> ${GITHUB_OUTPUT}
 
       - name: Install dependencies
-        run: cd frontend && npm install --force
+        run: cd frontend && npm install 
 
       - uses: actions/cache@v4
         id: npm-cache # use this to check for `cache-hit` ==> if: steps.npm-cache.outputs.cache-hit != 'true'
         with:
           path: ${{ steps.npm-cache-dir.outputs.dir }}
-          key: ${{ runner.os }}-node-${{ hashFiles('**/frontend/package-lock.json') }}
+          key: ${{ runner.os }}-nodef-${{ hashFiles('**/frontend/package-lock.json') }}
           restore-keys: |
-            ${{ runner.os }}-node-
+            ${{ runner.os }}-nodef-
 
       - name: Build with Vite
         run: echo "VITE_API_URL=${{ secrets.VITE_API_URL }}" > frontend/.env.local 
