@@ -267,13 +267,6 @@ Hero section
         </div>
       </div>
     </div>
-    <div
-      class="absolute top-0 left-0 -z-10 hidden h-full w-full before:absolute before:top-0 before:left-[110px] before:z-10 before:h-[100%] before:w-px before:bg-[linear-gradient(180deg,#ECE8FF_0%,#FAF9FC_100%)] before:content-[''] after:absolute after:top-0 after:right-[110px] after:z-10 after:h-[100%] after:w-px after:bg-[linear-gradient(180deg,#ECE8FF_0%,#FAF9FC_100%)] after:content-[''] md:block dark:before:bg-[linear-gradient(180deg,#303B49_0%,#748eaf00_100%)] dark:after:bg-[linear-gradient(180deg,#303B49_0%,#748eaf00_100%)]"
-    >
-      <div
-        class="bg-stroke-1 dark:bg-stroke-8 before:bg-stroke-1 dark:before:bg-accent dark:before:ring-background-7 after:bg-stroke-1 dark:after:bg-accent dark:after:ring-background-7 absolute top-[106px] h-px w-[100%] before:absolute before:-top-1 before:left-[106px] before:z-20 before:h-2 before:w-2 before:rotate-45 before:ring-8 before:ring-white before:content-[''] after:absolute after:-top-1 after:right-[106px] after:z-20 after:h-2 after:w-2 after:rotate-[-45deg] after:ring-8 after:ring-white after:content-['']"
-      ></div>
-    </div>
   </div>
 </section>
 
