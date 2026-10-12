@@ -7,7 +7,7 @@ layout: "static"
 Hero section
 ===========================-->
 <section
-  class="hero-section relative bg-[url('/cache/images/ns-img-221.png')] bg-top bg-no-repeat pt-[150px] pb-[100px] md:pt-[180px] lg:pt-[200px] 2xl:pt-[230px]"
+  class="hero-section relative bg-[url('/images/ns-img-221.png')] bg-top bg-no-repeat pt-[150px] pb-[100px] md:pt-[180px] lg:pt-[200px] 2xl:pt-[230px]"
 >
   <div class="main-container z-10">
     <div class="flex flex-col items-center text-center">
