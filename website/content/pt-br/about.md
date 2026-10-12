@@ -78,7 +78,7 @@ Feature  section
             alt="Sales Asset"
           />
           <img
-            src="/cache/images/ns-img-364.png"
+            src="/cache/images/ns-img-363.png"
             class="hidden size-full object-cover dark:block"
             alt="Sales Asset"
           />
@@ -458,7 +458,7 @@ Nossa Visão Section
             class="size-[140px] rounded-2xl lg:absolute lg:top-[41%] lg:right-[14%] overflow-hidden"
           >
             <img
-              src="/cache/images/ns-img-360.png"
+              src="/cache/images/ns-img-359.png"
               alt="Vision Avatar"
               class="w-full h-full object-cover"
             />

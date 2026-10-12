@@ -5,7 +5,7 @@ author: "Marvin McKinney"
 authorImage: "/cache/images/ns-avatar-18.png"
 categories: ["Marketing", "Strategy"]
 tags: ["Fundraising", "SaaS", "Startup"]
-image: "/cache/images/ns-img-458.png"
+image: "/cache/images/ns-img-453.png"
 readTime: 5
 description: "Practical, hard-won advice for raising your first SaaS round — from pipeline discipline to the metrics investors actually ask about."
 keywords: ["SaaS fundraising", "seed round", "venture capital", "founders"]

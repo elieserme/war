@@ -5,10 +5,7 @@ Head links
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta name="title" content="{{ with .Title }}{{ . }} - {{ end }}{{ site.Title }}" />
-<meta
-  name="description"
-  content="{{ with .Description }}{{ . }}{{ else }}{{ with .Summary }}{{ . }}{{ else }}{{ site.Params.description }}{{ end }}{{ end }}"
-/>
+<meta name="description" content="{{ partial "meta-description.html" . }}" />
 <meta
   name="keywords"
   content="{{ with .Params.keywords }}{{ delimit . ", " }}{{ else }}{{ site.Params.keywords }}{{ end }}"
@@ -37,10 +34,7 @@ Head links
 <meta property="og:type" content="{{ if .IsPage }}article{{ else }}website{{ end }}" />
 <meta property="og:url" content="{{ .Permalink }}" />
 <meta property="og:title" content="{{ with .Title }}{{ . }} - {{ end }}{{ site.Title }}" />
-<meta
-  property="og:description"
-  content="{{ with .Description }}{{ . }}{{ else }}{{ with .Summary }}{{ . }}{{ else }}{{ site.Params.description }}{{ end }}{{ end }}"
-/>
+<meta property="og:description" content="{{ partial "meta-description.html" . }}" />
 <meta
   property="og:image"
   content="{{ with .Params.image }}{{ partial "image-permalink.html" . }}{{ else }}{{ partial "image-permalink.html" site.Params.ogImage }}{{ end }}"
@@ -59,10 +53,7 @@ Head links
 <meta name="twitter:creator" content="@Nexsas" />
 <meta name="twitter:url" content="{{ .Permalink }}" />
 <meta name="twitter:title" content="{{ with .Title }}{{ . }} - {{ end }}{{ site.Title }}" />
-<meta
-  name="twitter:description"
-  content="{{ with .Description }}{{ . }}{{ else }}{{ with .Summary }}{{ . }}{{ else }}{{ site.Params.description }}{{ end }}{{ end }}"
-/>
+<meta name="twitter:description" content="{{ partial "meta-description.html" . }}" />
 <meta
   name="twitter:image"
   content="{{ with .Params.image }}{{ partial "image-permalink.html" . }}{{ else }}{{ partial "image-permalink.html" site.Params.ogImage }}{{ end }}"
@@ -90,5 +81,5 @@ Head links
   href="https://fonts.googleapis.com/css2?family=Inter+Tight:ital,wght@0,100..900;1,100..900&display=swap"
   rel="stylesheet"
 />
-{{ $css := resources.Get "cache/assets/main.css" | fingerprint "sha256" }}
+{{ $css := resources.Get "cache/assets/main.css" | minify | fingerprint "sha256" }}
 <link rel="stylesheet" href="{{ $css.RelPermalink }}" integrity="{{ $css.Data.Integrity }}" />

@@ -6,6 +6,9 @@ enableRobotsTXT = true
 defaultContentLanguage = "en"
 defaultContentLanguageInSubdir = false
 
+[minify]
+  minifyOutput = true
+
 [pagination]
   pagersize = 4
 

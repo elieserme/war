@@ -1,14 +1,68 @@
+{{- /*
+  Call-to-action section.
+
+  Two calling conventions:
+    {{ partial "cta.html" . }}                        -> uses i18n defaults
+    {{ partial "cta.html" (dict "page" $ "cta" .Params.cta) }}
+
+  The second form lets raw-HTML content pages (which cannot use shortcodes)
+  declare their own copy/heading colours via front matter while sharing this
+  single markup skeleton.
+*/ -}}
+{{- $page := . -}}
+{{- $cta := dict -}}
+{{- if reflect.IsMap . -}}
+  {{- $page = .page -}}
+  {{- $cta = .cta | default dict -}}
+{{- end -}}
+
+{{- $darkBg := $cta.darkBg | default "7" -}}
+{{- $bg := $cta.bg | default "white" -}}
+{{- $aria := $cta.aria | default "Use Case Overview" -}}
+{{- $badgeMap := dict
+  "yellow" "badge badge-green badge-yellow-v2"
+  "cyan"   "badge badge-green badge-cyan"
+  "green"  "badge badge-green badge-green"
+  "hidden" "badge badge-green hidden"
+-}}
+{{- $badge := index $badgeMap ($cta.badge | default "yellow") -}}
+{{- $badgeText := $cta.badgeText | default (i18n "nav_get_started") -}}
+{{- if eq ($cta.badge | default "yellow") "hidden" -}}{{- $badgeText = "" -}}{{- end -}}
+{{- $lead := $cta.lead | default (i18n "cta_text") -}}
+{{- $buttonText := $cta.button | default (i18n "nav_get_started") -}}
+{{- $point1 := $cta.point1 | default (i18n "cta_no_card") -}}
+{{- $point2 := $cta.point2 | default (i18n "cta_trial") -}}
+{{- $placeholder := $cta.placeholder | default "Enter your email" -}}
+
+{{- /* Button class: legacy callers keep their exact classes. */ -}}
+{{- $btnClass := "btn btn-md btn-primary h-12 w-full sm:w-[28%] lg:w-auto hover:btn-secondary dark:hover:btn-accent" -}}
+{{- if not $cta -}}
+  {{- $btnClass = "btn btn-md btn-primary h-12 w-full sm:w-[28%] lg:w-auto btn-primary hover:btn-secondary dark:hover:btn-white" -}}
+{{- end -}}
+
+{{- /* Headline: default i18n, else front-matter text with the reference span. */ -}}
+{{- $heading := i18n "cta_heading" -}}
+{{- with $cta.headline -}}
+  {{- if $cta.highlight -}}
+    {{- $words := split . " " -}}
+    {{- $last := index $words (sub (len $words) 1) -}}
+    {{- $head := delimit (first (sub (len $words) 1) $words) " " -}}
+    {{- $heading = printf `%s <span class="text-primary-500 ">%s</span>` $head $last -}}
+  {{- else -}}
+    {{- $heading = printf `%s <span class="text-primary-500 hidden"></span>` . -}}
+  {{- end -}}
+{{- end -}}
 <!-- =========================
 CTA v1 section
 ===========================-->
-<section class="py-[50px] md:py-20 lg:py-28 dark:bg-background-7 bg-white" aria-label="Use Case Overview">
+<section class="py-[50px] md:py-20 lg:py-28 dark:bg-background-{{ $darkBg }} bg-{{ $bg }}" aria-label="{{ $aria }}">
   <div class="main-container">
     <div class="flex items-center flex-col lg:flex-row justify-between">
       <div
         class="xl:max-w-[650px] lg:max-w-[476px] max-[400px]:max-w-[300px] w-full space-y-5 text-center lg:text-left"
       >
-        <span data-ns-animate data-delay="0.3" class="badge badge-green badge-yellow-v2"
-          >{{ i18n "nav_get_started" }}</span
+        <span data-ns-animate data-delay="0.3" class="{{ $badge }}"
+          >{{ $badgeText }}</span
         >
         <div class="space-y-3">
           <h2
@@ -16,10 +70,10 @@ CTA v1 section
             data-delay="0.4"
             class="text-secondary dark:text-accent text-heading-5 sm:text-heading-4 lg:text-heading-2"
           >
-            {{ i18n "cta_heading" }}
+            {{ $heading | safeHTML }}
           </h2>
           <p data-ns-animate data-delay="0.5">
-            {{ i18n "cta_text" }}
+            {{ $lead }}
           </p>
         </div>
       </div>
@@ -38,16 +92,16 @@ CTA v1 section
             type="email"
             name="email"
             id="userEmail-cta-v1"
-            placeholder="Enter your email"
+            placeholder="{{ $placeholder }}"
             required
             class="px-[18px] shadow-1 h-12 py-3 placeholder:text-secondary/50 rounded-full border border-stroke-1 lg:max-w-[340px] md:w-[71%] w-full max-[376px]:w-full dark:border-stroke-7 dark:placeholder:text-accent/60 focus:outline-none focus:border-primary-600 dark:focus:border-primary-400 dark:text-accent placeholder:font-normal font-normal"
           />
 
           <button
             type="submit"
-            class="btn btn-md btn-primary h-12 w-full sm:w-[28%] lg:w-auto btn-primary hover:btn-secondary dark:hover:btn-white"
+            class="{{ $btnClass }}"
           >
-            <span>{{ i18n "nav_get_started" }}</span>
+            <span>{{ $buttonText }}</span>
           </button>
         </form>
         <ul
@@ -71,7 +125,7 @@ CTA v1 section
                 />
               </svg>
             </span>
-            <p class="text-tagline-3 sm:text-tagline-2">{{ i18n "cta_no_card" }}</p>
+            <p class="text-tagline-3 sm:text-tagline-2">{{ $point1 }}</p>
           </li>
           <li data-ns-animate data-delay="0.8" class="flex items-center justify-center gap-2">
             <span
@@ -91,7 +145,7 @@ CTA v1 section
                 />
               </svg>
             </span>
-            <p class="text-tagline-3 sm:text-tagline-2">{{ i18n "cta_trial" }}</p>
+            <p class="text-tagline-3 sm:text-tagline-2">{{ $point2 }}</p>
           </li>
         </ul>
       </div>

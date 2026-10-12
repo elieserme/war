@@ -1,0 +1,13 @@
+{{- /*
+  Returns a clean, single-line meta description for the current page.
+
+  Content pages render raw HTML, so `.Summary` can contain markup, HTML
+  comments and newlines. Strip everything to plain text and cap the length so
+  the description is valid inside a `content="..."` attribute.
+
+  Usage: {{ partial "meta-description.html" . }}
+*/ -}}
+{{- $d := "" -}}
+{{- with .Description }}{{ $d = . }}{{ else }}{{ $d = .RawContent }}{{ end -}}
+{{- $d = $d | replaceRE `(?s)<!--.*?-->` " " | replaceRE `(?s)<script\b.*?</script>` " " | replaceRE `(?s)<style\b.*?</style>` " " | plainify | htmlUnescape | replaceRE `\s+` " " | strings.TrimSpace | truncate 160 -}}
+{{- with $d }}{{ . }}{{ else }}{{ site.Params.description }}{{ end -}}

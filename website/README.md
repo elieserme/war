@@ -33,7 +33,9 @@ hugo/
 │       ├── header.html          # navigation (i18n labels + relLangURL links)
 │       ├── footer.html          # footer + theme toggle + vendor scripts
 │       ├── lang-switcher.html   # EN / PT-BR switcher (fixed top-right)
-│       ├── cta.html             # "Get started" CTA section
+│       ├── cta.html             # CTA section (i18n defaults or per-page `cta:` front matter)
+│       ├── fingerprint-content.html # fingerprints/+optimizes images in raw-HTML pages
+│       ├── meta-description.html # clean, single-line meta description
 │       ├── blog-listing.html
 │       ├── blog-card.html
 │       ├── blog-sidebar.html
@@ -49,10 +51,13 @@ hugo/
 │       └── images/              # *.svg and *.png/jpg/jpeg (→ WebP q90)
 ├── static/                      # verbatim static files + the two blog redirect stubs
 │   ├── cache/                   # served as-is from /cache/...
-│   │   ├── fonts/  audio/  video/  ...
+│   │   ├── fonts/               # next-sass.woff only (legacy eot/ttf/svg removed)
 │   │   └── images/              # checkmark-white.svg, ns-img-221.png, ns-img-501.png
 │   ├── blog.html                # redirect stub → /blog/
 │   └── blog-details.html        # redirect stub → /blog/
+├── media/                       # unreferenced video/audio, kept in-repo but not published
+│   ├── video/
+│   └── audio/
 ├── archetypes/default.md
 ├── hugo.toml
 └── scripts/
@@ -108,6 +113,32 @@ Every marketing page (`services.html`, `pricing.html`, …) is a child of
   (`href="/pt-br/features.html"`); asset links are root-absolute and are
   rewritten/fingerprinted on build (see the asset pipeline below).
 
+### CTA section
+
+The closing "Get started" section is no longer copied into every page body.
+Instead each page carries a `cta:` front-matter block and
+`layouts/partials/static.html` renders `layouts/partials/cta.html` once:
+
+```yaml
+cta:
+  darkBg: '6'                 # dark:bg-background-<n>
+  bg: white                   # white | accent
+  aria: Use Case Overview
+  badge: green                # yellow | cyan | green | hidden
+  badgeText: Get started
+  headline: Build a complete website using the assistance
+  highlight: false            # true wraps the last word in a coloured <span>
+  lead: Start your free trial today...
+  button: Get started
+  point1: No credit card required
+  point2: 14-Day free trial
+  placeholder: Enter your email
+```
+
+When a page (or a blog/list/taxonomy template) calls `cta.html` with only the
+page context, the i18n defaults (`cta_heading`, `cta_text`, `cta_no_card`,
+`cta_trial`, `nav_get_started`) are used instead.
+
 ### Asset pipeline (fingerprinting & WebP)
 
 CSS, JS, SVG and raster images (`.png`/`.jpg`/`.jpeg`) live under `assets/` and
@@ -122,7 +153,14 @@ changes. Raster images are additionally converted to **WebP at 90% quality**:
 - Open Graph / Twitter images use `layouts/partials/image-permalink.html`,
   which returns an absolute WebP URL.
 - Content pages render `.RawContent` verbatim, so their standalone image
-  references are rewritten by `layouts/partials/fingerprint-content.html`.
+  references are rewritten by `layouts/partials/fingerprint-content.html`. That
+  partial also adds intrinsic `width`/`height` (prevents layout shift),
+  `decoding="async"` to every content image and `loading="lazy"` to all but the
+  first one.
+
+CSS and JS are minified in the pipeline and **HTML output is minified** via the
+`[minify] minifyOutput = true` block in `hugo.toml`. Every `<script>` tag emitted
+by `asset-js.html` carries `defer`, so vendor JS no longer blocks parsing.
 
 A few files stay on their `static/` path because they are baked into the
 compiled Tailwind CSS and cannot be rehashed without rebuilding it:
@@ -133,8 +171,13 @@ compiled Tailwind CSS and cannot be rehashed without rebuilding it:
 
 `favicon-96x96.png` and `apple-touch-icon.png` (plus `site.webmanifest` icons)
 are also left untouched, since PWA/browser icons are requested by convention
-rather than through the pipeline. `fonts/`, `audio/` and `video/` remain under
-`static/cache/` and are served verbatim.
+rather than through the pipeline. `cache/fonts/` keeps only `next-sass.woff`
+(the legacy `.eot`/`.ttf`/`.svg` formats were removed). The unreferenced
+`video/` and `audio/` files were moved to `media/` so they are no longer
+published on every build.
+
+Byte-identical images under `assets/cache/images/` were canonicalised: the
+redundant copies were deleted and the surviving file is referenced everywhere.
 
 `scripts/to-baseof.py` performs the original conversion from the `static/*.html` copies
 and removes the source files. The blog redirect stubs are intentionally left in `static/`.

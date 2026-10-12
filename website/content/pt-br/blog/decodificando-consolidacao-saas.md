@@ -6,7 +6,7 @@ author: "Cody Fisher"
 authorImage: "/cache/images/ns-avatar-15.png"
 categories: ["Design", "Research"]
 tags: ["Product", "Consolidation", "Startup"]
-image: "/cache/images/ns-img-455.png"
+image: "/cache/images/ns-img-453.png"
 readTime: 6
 description: "Entenda as forças que impulsionam a consolidação no mercado de SaaS e como posicionar sua empresa para prosperar — ou sair com vantagem."
 keywords: ["SaaS consolidation", "startups", "funding", "M&A"]

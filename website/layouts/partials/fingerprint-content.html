@@ -1,11 +1,17 @@
 {{- /*
-  Rewrites standalone image references inside a page's raw HTML to their
-  fingerprinted URLs. PNG/JPG/JPEG references are also converted to WebP at
-  90% quality.
+  Rewrites image references inside a page's raw HTML to their fingerprinted
+  URLs and improves image markup.
 
   Pages render `.RawContent` verbatim, so markdown render hooks do not apply.
-  This partial scans the HTML for `/cache/...{svg,png,jpg,jpeg}` references,
-  processes the matching resource and swaps the URL in place.
+  This partial instead:
+    1. Finds every `<img>` tag and, when its `src` points at a `/cache/...`
+       resource, swaps in the fingerprinted URL (PNG/JPG/JPEG are also
+       converted to WebP at 90% quality).
+    2. Adds intrinsic `width`/`height` (from the processed resource, to avoid
+       layout shift), `decoding="async"` and, for every image except the first
+       on the page, `loading="lazy"`.
+    3. Rewrites any remaining `/cache/...{svg,png,jpg,jpeg}` references
+       (e.g. `<source>`/`poster`), without touching their markup.
 
   `checkmark-white.svg` is intentionally skipped: it is embedded in the
   compiled Tailwind CSS (`url("../images/icons/checkmark-white.svg")`) and in
@@ -16,6 +22,41 @@
   Usage: {{ partial "fingerprint-content.html" . | safeHTML }}
 */ -}}
 {{- $html := .RawContent -}}
+
+{{- /* 1. Image tags: fingerprinted src, intrinsic size, lazy loading. */ -}}
+{{- $first := "" -}}
+{{- $tags := findRE `<img[^>]*>` $html -}}
+{{- if $tags -}}{{- $first = index $tags 0 -}}{{- end -}}
+{{- range $tags -}}
+  {{- $tag := . -}}
+  {{- $src := "" -}}
+  {{- with findRESubmatch `src="([^"]+)"` $tag -}}
+    {{- $src = index (index . 0) 1 -}}
+  {{- end -}}
+  {{- $newTag := $tag -}}
+  {{- if hasPrefix $src "/cache/" -}}
+    {{- $path := strings.TrimPrefix "/" $src -}}
+    {{- with resources.Get $path -}}
+      {{- $r := . -}}
+      {{- $isRaster := in (slice "png" "jpg" "jpeg") $r.MediaType.SubType -}}
+      {{- if $isRaster -}}{{- $r = $r.Process "webp q90" -}}{{- end -}}
+      {{- $url := ($r | fingerprint "sha256").RelPermalink -}}
+      {{- $newTag = replace $newTag (printf `src="%s"` $src) (printf `src="%s"` $url) -}}
+      {{- if and $isRaster (not (strings.Contains $newTag "width=")) -}}
+        {{- $newTag = replaceRE `(\s*/?>)$` (printf ` width="%d" height="%d"$1` $r.Width $r.Height) $newTag -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+  {{- if not (strings.Contains $newTag "decoding=") -}}
+    {{- $newTag = replaceRE `(\s*/?>)$` (printf ` decoding="async"$1`) $newTag -}}
+  {{- end -}}
+  {{- if and (not (strings.Contains $newTag "loading=")) (ne $tag $first) -}}
+    {{- $newTag = replaceRE `(\s*/?>)$` (printf ` loading="lazy"$1`) $newTag -}}
+  {{- end -}}
+  {{- $html = replace $html $tag $newTag -}}
+{{- end -}}
+
+{{- /* 2. Remaining /cache image references (sources, posters, etc.). */ -}}
 {{- range findRE `(/cache/[^"'\s)>]+\.(?:svg|png|jpe?g))` $html -}}
   {{- $url := . -}}
   {{- if ne $url "/cache/images/icons/checkmark-white.svg" -}}

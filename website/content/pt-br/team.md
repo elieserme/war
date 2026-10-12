@@ -2440,7 +2440,7 @@ Accordian Icon
         />
         <img
           class="hidden size-full object-cover dark:inline-block"
-          src="/cache/images/ns-img-dark-31.png"
+          src="/cache/images/ns-img-52.png"
           alt="Ilustração de serviços de agência de negócios"
           loading="lazy"
         />

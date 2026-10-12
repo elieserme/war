@@ -217,7 +217,7 @@
             </p>
             <ul class="space-y-5">
               <li>
-                {{ $slug := index (index site.Data.slugs "pt-br") "about" |
+                {{ $slug := index (index hugo.Data.slugs "pt-br") "about" |
                 default "about" }} {{ $url := printf "/%s.html" $slug }} {{
                 $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url)
                 (relLangURL "/about.html") }}
@@ -226,7 +226,7 @@
                 </a>
               </li>
               <li>
-                {{ $slug := index (index site.Data.slugs "pt-br") "career" |
+                {{ $slug := index (index hugo.Data.slugs "pt-br") "career" |
                 default "career" }} {{ $url := printf "/%s.html" $slug }} {{
                 $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url)
                 (relLangURL "/career.html") }}
@@ -235,7 +235,7 @@
                 </a>
               </li>
               <li>
-                {{ $slug := index (index site.Data.slugs "pt-br")
+                {{ $slug := index (index hugo.Data.slugs "pt-br")
                 "why-choose-us" | default "why-choose-us" }} {{ $url := printf
                 "/%s.html" $slug }} {{ $href := cond (eq site.Language.Lang
                 "pt-br") (relLangURL $url) (relLangURL "/why-choose-us.html") }}
@@ -244,7 +244,7 @@
                 </a>
               </li>
               <li>
-                {{ $slug := index (index site.Data.slugs "pt-br") "case-study" |
+                {{ $slug := index (index hugo.Data.slugs "pt-br") "case-study" |
                 default "case-study" }} {{ $url := printf "/%s.html" $slug }} {{
                 $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url)
                 (relLangURL "/case-study.html") }}
@@ -253,7 +253,7 @@
                 </a>
               </li>
               <li>
-                {{ $slug := index (index site.Data.slugs "pt-br") "contact" |
+                {{ $slug := index (index hugo.Data.slugs "pt-br") "contact" |
                 default "contact" }} {{ $url := printf "/%s.html" $slug }} {{
                 $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url)
                 (relLangURL "/contact.html") }}
@@ -301,7 +301,7 @@
             </p>
             <ul class="space-y-5">
               <li>
-                {{ $slug := index (index site.Data.slugs "pt-br") "faq" |
+                {{ $slug := index (index hugo.Data.slugs "pt-br") "faq" |
                 default "faq" }} {{ $url := printf "/%s.html" $slug }} {{ $href
                 := cond (eq site.Language.Lang "pt-br") (relLangURL $url)
                 (relLangURL "/faq.html") }}
@@ -310,7 +310,7 @@
                 </a>
               </li>
               <li>
-                {{ $slug := index (index site.Data.slugs "pt-br")
+                {{ $slug := index (index hugo.Data.slugs "pt-br")
                 "documentation" | default "documentation" }} {{ $url := printf
                 "/%s.html" $slug }} {{ $href := cond (eq site.Language.Lang
                 "pt-br") (relLangURL $url) (relLangURL "/documentation.html") }}
@@ -319,7 +319,7 @@
                 </a>
               </li>
               <li>
-                {{ $slug := index (index site.Data.slugs "pt-br") "brandkit" |
+                {{ $slug := index (index hugo.Data.slugs "pt-br") "brandkit" |
                 default "brandkit" }} {{ $url := printf "/%s.html" $slug }} {{
                 $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url)
                 (relLangURL "/brandkit.html") }}
@@ -328,7 +328,7 @@
                 </a>
               </li>
               <li>
-                {{ $slug := index (index site.Data.slugs "pt-br")
+                {{ $slug := index (index hugo.Data.slugs "pt-br")
                 "our-manifesto" | default "our-manifesto" }} {{ $url := printf
                 "/%s.html" $slug }} {{ $href := cond (eq site.Language.Lang
                 "pt-br") (relLangURL $url) (relLangURL "/our-manifesto.html") }}
@@ -337,7 +337,7 @@
                 </a>
               </li>
               <li>
-                {{ $slug := index (index site.Data.slugs "pt-br") "support" |
+                {{ $slug := index (index hugo.Data.slugs "pt-br") "support" |
                 default "support" }} {{ $url := printf "/%s.html" $slug }} {{
                 $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url)
                 (relLangURL "/support.html") }}
@@ -359,7 +359,7 @@
             </p>
             <ul class="space-y-5">
               <li>
-                {{ $slug := index (index site.Data.slugs "pt-br")
+                {{ $slug := index (index hugo.Data.slugs "pt-br")
                 "terms-conditions" | default "terms-conditions" }} {{ $url :=
                 printf "/%s.html" $slug }} {{ $href := cond (eq
                 site.Language.Lang "pt-br") (relLangURL $url) (relLangURL
@@ -369,7 +369,7 @@
                 </a>
               </li>
               <li>
-                {{ $slug := index (index site.Data.slugs "pt-br")
+                {{ $slug := index (index hugo.Data.slugs "pt-br")
                 "privacy-policy" | default "privacy-policy" }} {{ $url := printf
                 "/%s.html" $slug }} {{ $href := cond (eq site.Language.Lang
                 "pt-br") (relLangURL $url) (relLangURL "/privacy-policy.html")
@@ -379,7 +379,7 @@
                 </a>
               </li>
               <li>
-                {{ $slug := index (index site.Data.slugs "pt-br")
+                {{ $slug := index (index hugo.Data.slugs "pt-br")
                 "refund-policy" | default "refund-policy" }} {{ $url := printf
                 "/%s.html" $slug }} {{ $href := cond (eq site.Language.Lang
                 "pt-br") (relLangURL $url) (relLangURL "/refund-policy.html") }}
@@ -388,7 +388,7 @@
                 </a>
               </li>
               <li>
-                {{ $slug := index (index site.Data.slugs "pt-br") "gdpr" |
+                {{ $slug := index (index hugo.Data.slugs "pt-br") "gdpr" |
                 default "gdpr" }} {{ $url := printf "/%s.html" $slug }} {{ $href
                 := cond (eq site.Language.Lang "pt-br") (relLangURL $url)
                 (relLangURL "/gdpr.html") }}
@@ -397,7 +397,7 @@
                 </a>
               </li>
               <li>
-                {{ $slug := index (index site.Data.slugs "pt-br")
+                {{ $slug := index (index hugo.Data.slugs "pt-br")
                 "affiliate-policy" | default "affiliate-policy" }} {{ $url :=
                 printf "/%s.html" $slug }} {{ $href := cond (eq
                 site.Language.Lang "pt-br") (relLangURL $url) (relLangURL
@@ -469,19 +469,15 @@ Theme Toggle Button
       </span>
     </button>
   </div>
-  {{ partial "asset-js.html" "cache/vendor/swiper.min.js" }}
-  {{ partial "asset-js.html" "cache/vendor/leaflet.min.js" }}
   {{ partial "asset-js.html" "cache/vendor/vanilla-infinite-marquee.min.js" }}
   {{ partial "asset-js.html" "cache/vendor/split-text.min.js" }}
   {{ partial "asset-js.html" "cache/vendor/gsap.min.js" }}
   {{ partial "asset-js.html" "cache/vendor/scroll-trigger.min.js" }}
   {{ partial "asset-js.html" "cache/vendor/draw-svg.min.js" }}
-  {{ partial "asset-js.html" "cache/vendor/scroll-trigger.min.js" }}
   {{ partial "asset-js.html" "cache/vendor/motionpathplugin.min.js" }}
   {{ partial "asset-js.html" "cache/vendor/lenis.min.js" }}
   {{ partial "asset-js.html" "cache/vendor/springer.min.js" }}
   {{ partial "asset-js.html" "cache/vendor/number-counter.js" }}
-  {{ partial "asset-js.html" "cache/vendor/stack-card.min.js" }}
 
   {{ partial "asset-js.html" "cache/assets/main.js" }}
 </footer>

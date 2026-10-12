@@ -24,9 +24,10 @@ mkdir -p "$HERE/content/blog" "$HERE/layouts/_default" "$HERE/layouts/partials" 
 # 1. Copy all static assets except the three pages that became templates.
 #    Theme assets are split:
 #      assets/cache/...  -> processed by Hugo Pipes (fingerprint; raster -> WebP q90)
-#      static/cache/...  -> served verbatim (fonts, audio, video) plus the files
-#                           embedded in the compiled CSS (checkmark-white.svg,
-#                           ns-img-221.png, ns-img-501.png).
+#      static/cache/...  -> served verbatim (fonts) plus the files embedded in
+#                           the compiled CSS (checkmark-white.svg, ns-img-221.png,
+#                           ns-img-501.png). audio/ and video/ are moved out of
+#                           the published tree into media/ afterwards.
 for item in assets vendor images fonts audio video; do
   [ -e "$DIST/$item" ] && cp -R "$DIST/$item" "$HERE/static/cache/"
 done
@@ -56,6 +57,17 @@ done
 # Favicon SVG is fingerprinted via Hugo Pipes.
 [ -e "$DIST/favicon.svg" ] && cp -R "$DIST/favicon.svg" "$HERE/assets/"
 
+# 1c. Keep only the woff webfont; the legacy eot/ttf/svg formats are unused by
+#     modern browsers.
+rm -f "$HERE/static/cache/fonts/next-sass.eot" "$HERE/static/cache/fonts/next-sass.ttf" \
+      "$HERE/static/cache/fonts/next-sass.svg"
+
+# 1d. Unreferenced audio/video stays in the repo but out of the published tree.
+mkdir -p "$HERE/media"
+for item in audio video; do
+  [ -e "$HERE/static/cache/$item" ] && mv "$HERE/static/cache/$item" "$HERE/media/"
+done
+
 # 2. Copy every page except index/blog/blog-details.
 for f in "$DIST"/*.html; do
   base="$(basename "$f")"
@@ -73,3 +85,7 @@ python3 "$HERE/scripts/clean-placeholders.py"
 
 # 4. Turn the copied static pages into content/*.md rendered by baseof.html.
 python3 "$HERE/scripts/to-baseof.py"
+
+# 5. Move each page's inline CTA section into `cta:` front matter (rendered by
+#    layouts/partials/cta.html).
+python3 "$HERE/scripts/extract-cta.py" --apply

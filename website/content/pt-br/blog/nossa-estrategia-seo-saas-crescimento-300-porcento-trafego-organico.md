@@ -6,7 +6,7 @@ author: "Darlene Robertson"
 authorImage: "/cache/images/ns-avatar-13.png"
 categories: ["Marketing", "Strategy"]
 tags: ["SEO", "Marketing", "SaaS"]
-image: "/cache/images/ns-img-454.png"
+image: "/cache/images/ns-img-453.png"
 readTime: 5
 description: "O plano detalhado que usamos para triplicar o tráfego orgânico em 12 meses — da arquitetura técnica à estratégia de conteúdo baseada em intenção."
 keywords: ["SaaS SEO", "organic traffic", "content strategy", "link building"]

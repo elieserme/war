@@ -552,7 +552,7 @@ Feature section
             class="size-full dark:hidden"
           />
           <img
-            src="/cache/images/ns-img-dark-141.png"
+            src="/cache/images/ns-img-208.png"
             alt="select-us-reason"
             class="size-full dark:block hidden"
           />

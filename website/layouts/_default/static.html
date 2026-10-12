@@ -2,4 +2,5 @@
 
 {{ define "main" }}
 {{ partial "fingerprint-content.html" . | safeHTML }}
+{{ with .Params.cta }}{{ partial "cta.html" (dict "page" $ "cta" .) }}{{ end }}
 {{ end }}

@@ -1503,6 +1503,7 @@ window.addEventListener("DOMContentLoaded", () => {
   svgDraw.init();
 });
 function initReviewsSwiper() {
+  if (typeof Swiper === "undefined") return;
   const reviewsSwiper = new Swiper(".reviews-swiper", {
     slidesPerView: 1,
     padding: 10,
@@ -3912,7 +3913,7 @@ document.addEventListener("DOMContentLoaded", function() {
 const leaflet = {
   init() {
     const mapContainer = document.getElementById("map");
-    if (!mapContainer) {
+    if (!mapContainer || typeof L === "undefined") {
       return;
     }
     const leafletMap = L.map("map").setView([39.8283, -98.5795], 6);

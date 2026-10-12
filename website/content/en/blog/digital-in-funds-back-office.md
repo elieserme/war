@@ -5,7 +5,7 @@ author: "Kathryn Murphy"
 authorImage: "/cache/images/ns-avatar-14.png"
 categories: ["Technology", "Research"]
 tags: ["Digital", "Fintech", "Operations"]
-image: "/cache/images/ns-img-456.png"
+image: "/cache/images/ns-img-453.png"
 readTime: 5
 description: "How fund administrators and investors are digitizing the back-office — and why paper-heavy processes are finally giving way."
 keywords: ["fund back-office", "digital transformation", "fintech", "operations"]
