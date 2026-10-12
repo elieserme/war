@@ -143,9 +143,6 @@ export const Login = () => {
               textAlign: "center",
             }}
           >
-            <Typography variant="caption" color="text.secondary">
-              Test user: eliesermorais@gmail.com / 12345678
-            </Typography>
           </Box>
         </CardContent>
       </Card>
