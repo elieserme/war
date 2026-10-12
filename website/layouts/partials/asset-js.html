@@ -3,8 +3,10 @@
 
   Usage: {{ partial "asset-js.html" "cache/vendor/gsap.min.js" }}
 
-  The path is relative to the project `assets/` directory. If the resource is
-  not found the original root-relative path is emitted unchanged.
+  The path is relative to the project `assets/` directory. Every script runs
+  through Hugo's JS minifier and is fingerprinted (SRI), and `defer` is added so
+  vendor bundles never block parsing. If the resource is not found the original
+  root-relative path is emitted unchanged.
 */ -}}
 {{- $path := strings.TrimPrefix "/" . -}}
 {{- with resources.Get $path -}}
