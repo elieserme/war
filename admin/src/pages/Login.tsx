@@ -73,7 +73,7 @@ export const Login = () => {
             </Box>
             <Typography variant="h5">Admin</Typography>
             <Typography variant="body2" color="text.secondary">
-              Sign in to manage colors, brands and stores
+              Sign in to admin dashboard
             </Typography>
           </Box>
 
@@ -134,16 +134,6 @@ export const Login = () => {
             </Button>
           </Box>
 
-          <Box
-            sx={{
-              mt: 3,
-              p: 1.5,
-              borderRadius: 1.5,
-              bgcolor: "action.hover",
-              textAlign: "center",
-            }}
-          >
-          </Box>
         </CardContent>
       </Card>
     </Box>
