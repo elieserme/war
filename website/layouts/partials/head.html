@@ -43,7 +43,7 @@ Head links
 />
 <meta
   property="og:image"
-  content="{{ with .Params.image }}{{ . | absURL }}{{ else }}{{ site.Params.ogImage }}{{ end }}"
+  content="{{ with .Params.image }}{{ partial "image-permalink.html" . }}{{ else }}{{ partial "image-permalink.html" site.Params.ogImage }}{{ end }}"
 />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
@@ -65,7 +65,7 @@ Head links
 />
 <meta
   name="twitter:image"
-  content="{{ with .Params.image }}{{ . | absURL }}{{ else }}{{ site.Params.ogImage }}{{ end }}"
+  content="{{ with .Params.image }}{{ partial "image-permalink.html" . }}{{ else }}{{ partial "image-permalink.html" site.Params.ogImage }}{{ end }}"
 />
 <meta name="twitter:image:alt" content="{{ site.Title }}" />
 
@@ -80,7 +80,7 @@ Head links
 <meta name="msapplication-starturl" content="/" />
 <!-- Favicon and Icons -->
 <link rel="icon" type="image/png" href="/favicon-96x96.png" sizes="96x96" />
-<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<link rel="icon" type="image/svg+xml" href="{{ partial "asset-url.html" "favicon.svg" }}" />
 <link rel="shortcut icon" href="/favicon.ico" />
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
 <link rel="manifest" href="/site.webmanifest" />
@@ -90,4 +90,5 @@ Head links
   href="https://fonts.googleapis.com/css2?family=Inter+Tight:ital,wght@0,100..900;1,100..900&display=swap"
   rel="stylesheet"
 />
-<link rel="stylesheet" href="/cache/assets/main.css" />
+{{ $css := resources.Get "cache/assets/main.css" | fingerprint "sha256" }}
+<link rel="stylesheet" href="{{ $css.RelPermalink }}" integrity="{{ $css.Data.Integrity }}" />

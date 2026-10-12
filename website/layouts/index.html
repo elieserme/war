@@ -1,5 +1,5 @@
 {{ define "title" }}{{ site.Title }}{{ end }}
 
 {{ define "main" }}
-{{ .RawContent | safeHTML }}
+{{ partial "fingerprint-content.html" . | safeHTML }}
 {{ end }}

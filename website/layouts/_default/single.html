@@ -17,7 +17,7 @@ Details Body
           class="size-12 overflow-hidden rounded-full bg-[#ECEAED]"
         >
           <img
-            src="{{ with $.Params.authorImage }}{{ . }}{{ else }}{{ site.Params.authorImage }}{{ end }}"
+            src="{{ with $.Params.authorImage }}{{ partial "asset-url.html" . }}{{ else }}{{ partial "asset-url.html" site.Params.authorImage }}{{ end }}"
             class="object-cover object-center"
             alt="{{ . }}'s avatar"
             width="48"
@@ -47,7 +47,7 @@ Details Body
       class="my-10 max-w-full overflow-hidden rounded-lg md:my-[70px] md:rounded-4xl"
     >
       <img
-        src="{{ . }}"
+        src="{{ partial "asset-url.html" . }}"
         class="h-full w-full object-cover object-center"
         alt="{{ $.Title }}"
         loading="lazy"

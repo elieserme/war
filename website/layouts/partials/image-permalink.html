@@ -1,0 +1,21 @@
+{{- /*
+  Returns the absolute (fully qualified) fingerprinted URL for a bundled image,
+  for use in Open Graph / Twitter meta tags.
+
+  Usage: {{ partial "image-permalink.html" "/cache/images/ns-img-1.png" }}
+
+  PNG/JPG/JPEG images are converted to WebP at 90% quality before
+  fingerprinting. Falls back to `absURL` of the input when the resource is not
+  found.
+*/ -}}
+{{- $p := . -}}
+{{- $path := strings.TrimPrefix "/" $p -}}
+{{- $url := $p | absURL -}}
+{{- with resources.Get $path -}}
+  {{- $r := . -}}
+  {{- if in (slice "png" "jpg" "jpeg") $r.MediaType.SubType -}}
+    {{- $r = $r.Process "webp q90" -}}
+  {{- end -}}
+  {{- $url = ($r | fingerprint "sha256").Permalink -}}
+{{- end -}}
+{{- return $url -}}

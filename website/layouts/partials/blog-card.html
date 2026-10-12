@@ -5,7 +5,7 @@
     <div class="grid grid-cols-2 max-lg:grid-cols-1 gap-[26px] items-center">
       <figure class="lg:max-w-[380px] lg:max-h-[370px]">
         <img
-          src="{{ with .Params.image }}{{ . }}{{ else }}{{ site.Params.defaultImage }}{{ end }}"
+          src="{{ with .Params.image }}{{ partial "asset-url.html" . }}{{ else }}{{ partial "asset-url.html" site.Params.defaultImage }}{{ end }}"
           alt="{{ .Title }}"
           class="w-full object-cover rounded-[20px]"
           loading="lazy"

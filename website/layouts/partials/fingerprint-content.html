@@ -1,0 +1,32 @@
+{{- /*
+  Rewrites standalone image references inside a page's raw HTML to their
+  fingerprinted URLs. PNG/JPG/JPEG references are also converted to WebP at
+  90% quality.
+
+  Pages render `.RawContent` verbatim, so markdown render hooks do not apply.
+  This partial scans the HTML for `/cache/...{svg,png,jpg,jpeg}` references,
+  processes the matching resource and swaps the URL in place.
+
+  `checkmark-white.svg` is intentionally skipped: it is embedded in the
+  compiled Tailwind CSS (`url("../images/icons/checkmark-white.svg")`) and in
+  matching `before:content-[url(...)]` class names, so it must keep its path.
+  (Tailwind background images such as `ns-img-221.png` use `/images/...` class
+  names and therefore do not match the `/cache/` pattern here.)
+
+  Usage: {{ partial "fingerprint-content.html" . | safeHTML }}
+*/ -}}
+{{- $html := .RawContent -}}
+{{- range findRE `(/cache/[^"'\s)>]+\.(?:svg|png|jpe?g))` $html -}}
+  {{- $url := . -}}
+  {{- if ne $url "/cache/images/icons/checkmark-white.svg" -}}
+    {{- $path := strings.TrimPrefix "/" $url -}}
+    {{- with resources.Get $path -}}
+      {{- $r := . -}}
+      {{- if in (slice "png" "jpg" "jpeg") $r.MediaType.SubType -}}
+        {{- $r = $r.Process "webp q90" -}}
+      {{- end -}}
+      {{- $html = replace $html $url ($r | fingerprint "sha256").RelPermalink -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- return $html -}}

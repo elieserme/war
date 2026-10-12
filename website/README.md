@@ -41,9 +41,16 @@ hugo/
 │       ├── blog-comments.html
 │       ├── pagination.html
 │       └── icon-*.html          # small inline SVG icons
-├── static/                      # theme assets + the two blog redirect stubs
-│   ├── cache/                   # bundled assets, served from /cache/...
-│   │   └── assets/  vendor/  images/  fonts/  audio/  video/  ...
+├── assets/                      # Hugo Pipes sources, fingerprinted on build
+│   ├── favicon.svg
+│   └── cache/
+│       ├── assets/              # main.css, main.js
+│       ├── vendor/              # vendor *.js
+│       └── images/              # *.svg and *.png/jpg/jpeg (→ WebP q90)
+├── static/                      # verbatim static files + the two blog redirect stubs
+│   ├── cache/                   # served as-is from /cache/...
+│   │   ├── fonts/  audio/  video/  ...
+│   │   └── images/              # checkmark-white.svg, ns-img-221.png, ns-img-501.png
 │   ├── blog.html                # redirect stub → /blog/
 │   └── blog-details.html        # redirect stub → /blog/
 ├── archetypes/default.md
@@ -98,8 +105,36 @@ Every marketing page (`services.html`, `pricing.html`, …) is a child of
 - The body is the original page's `<main>` markup translated into the language.
   `layouts/_default/static.html` emits it verbatim inside the `main` block.
 - Internal page links inside bodies are language-prefixed
-  (`href="/pt-br/features.html"`); asset links stay root-absolute
-  (`src="/cache/images/..."`).
+  (`href="/pt-br/features.html"`); asset links are root-absolute and are
+  rewritten/fingerprinted on build (see the asset pipeline below).
+
+### Asset pipeline (fingerprinting & WebP)
+
+CSS, JS, SVG and raster images (`.png`/`.jpg`/`.jpeg`) live under `assets/` and
+are processed through Hugo Pipes, so their URLs change whenever the file
+changes. Raster images are additionally converted to **WebP at 90% quality**:
+
+- `layouts/partials/head.html` pipes `cache/assets/main.css` (plus SRI).
+- `layouts/partials/footer.html` pipes `main.js` and every `cache/vendor/*.js`
+  via `layouts/partials/asset-url.html` / `asset-js.html`.
+- Layout SVG/raster references (logos, header art, blog avatars) use
+  `{{ partial "asset-url.html" "cache/images/..." }}`.
+- Open Graph / Twitter images use `layouts/partials/image-permalink.html`,
+  which returns an absolute WebP URL.
+- Content pages render `.RawContent` verbatim, so their standalone image
+  references are rewritten by `layouts/partials/fingerprint-content.html`.
+
+A few files stay on their `static/` path because they are baked into the
+compiled Tailwind CSS and cannot be rehashed without rebuilding it:
+
+- `cache/images/icons/checkmark-white.svg` (`before:content-[url(...)]` classes)
+- `cache/images/ns-img-221.png` and `cache/images/ns-img-501.png`
+  (`bg-[url('/images/...')]` classes, referenced from `main.css`)
+
+`favicon-96x96.png` and `apple-touch-icon.png` (plus `site.webmanifest` icons)
+are also left untouched, since PWA/browser icons are requested by convention
+rather than through the pipeline. `fonts/`, `audio/` and `video/` remain under
+`static/cache/` and are served verbatim.
 
 `scripts/to-baseof.py` performs the original conversion from the `static/*.html` copies
 and removes the source files. The blog redirect stubs are intentionally left in `static/`.
@@ -195,5 +230,5 @@ Validated with Hugo v0.165.0 (installed via `snap`).
   remains as a fallback.
 - The copied static pages originally contained unresolved `{=$...}` placeholders from the Vite
   build; `scripts/clean-placeholders.py` strips them (run automatically by `scripts/migrate.sh`).
-- The theme toggle reads `localStorage` and system preferences via `cache/assets/main.js`; no forced
+- The theme toggle reads `localStorage` and system preferences via `cache/assets/main.js` (source: `assets/cache/assets/main.js`); no forced
   theme attribute is emitted, so the toggle stays functional.

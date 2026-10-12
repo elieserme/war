@@ -75,7 +75,7 @@
           class="max-w-[102px] w-full max-h-[77px] overflow-hidden rounded-[5px] flex-shrink-0"
         >
           <img
-            src="{{ with .Params.image }}{{ . }}{{ else }}{{ site.Params.defaultImage }}{{ end }}"
+            src="{{ with .Params.image }}{{ partial "asset-url.html" . }}{{ else }}{{ partial "asset-url.html" site.Params.defaultImage }}{{ end }}"
             alt="{{ .Title }}"
             class="w-full object-cover"
             loading="lazy"

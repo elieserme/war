@@ -1,0 +1,21 @@
+{{- /*
+  Returns the fingerprinted URL for a bundled asset.
+
+  Usage: {{ partial "asset-url.html" "cache/images/shared/logo.svg" }}
+         {{ partial "asset-url.html" "cache/images/ns-img-1.png" }}
+
+  The path is relative to the project `assets/` directory. PNG/JPG/JPEG images
+  are additionally converted to WebP at 90% quality before fingerprinting.
+  If the resource is not found the original root-relative path is returned
+  unchanged, so references to files still served from `static/` keep working.
+*/ -}}
+{{- $path := strings.TrimPrefix "/" . -}}
+{{- $url := printf "/%s" $path -}}
+{{- with resources.Get $path -}}
+  {{- $r := . -}}
+  {{- if in (slice "png" "jpg" "jpeg") $r.MediaType.SubType -}}
+    {{- $r = $r.Process "webp q90" -}}
+  {{- end -}}
+  {{- $url = ($r | fingerprint "sha256").RelPermalink -}}
+{{- end -}}
+{{- return $url -}}

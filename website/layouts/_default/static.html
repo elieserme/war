@@ -1,5 +1,5 @@
 {{ define "title" }}{{ with .Params.seoTitle }}{{ . }}{{ else }}{{ with .Title }}{{ . }} - {{ end }}{{ site.Title }}{{ end }}{{ end }}
 
 {{ define "main" }}
-{{ .RawContent | safeHTML }}
+{{ partial "fingerprint-content.html" . | safeHTML }}
 {{ end }}

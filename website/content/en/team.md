@@ -2054,7 +2054,7 @@ Testimonial section
             class="back bg-secondary dark:bg-background-6 absolute top-0 left-0 flex h-full min-h-[245px] w-full max-w-[340px] min-w-[340px] flex-col items-center justify-center space-y-2 overflow-hidden rounded-[20px] p-8 sm:max-w-[358px] sm:min-w-[358px]"
           >
             <div
-              class="absolute -top-[185px] -left-[184px] z-10 h-full w-full -rotate-[90deg] bg-[url('/cache/images/ns-img-501.png')] bg-contain bg-no-repeat"
+              class="absolute -top-[185px] -left-[184px] z-10 h-full w-full -rotate-[90deg] bg-[url('/images/ns-img-501.png')] bg-contain bg-no-repeat"
             ></div>
             <h3 class="text-ns-green relative z-20 text-[64px] leading-[1.1] font-light">4.9</h3>
             <figure class="relative z-20 h-10 w-20">
@@ -2102,7 +2102,7 @@ Testimonial section
             class="back bg-secondary dark:bg-background-6 absolute top-0 left-0 flex h-full min-h-[245px] w-full max-w-[340px] min-w-[340px] flex-col items-center justify-center space-y-2 overflow-hidden rounded-[20px] p-8 sm:max-w-[358px] sm:min-w-[358px]"
           >
             <div
-              class="absolute -top-[185px] -left-[184px] z-10 h-full w-full -rotate-[90deg] bg-[url('/cache/images/ns-img-501.png')] bg-contain bg-no-repeat"
+              class="absolute -top-[185px] -left-[184px] z-10 h-full w-full -rotate-[90deg] bg-[url('/images/ns-img-501.png')] bg-contain bg-no-repeat"
             ></div>
             <h3 class="text-ns-green relative z-20 text-[64px] leading-[1.1] font-light">5.0</h3>
             <figure class="relative z-20 h-10 w-20">
@@ -2150,7 +2150,7 @@ Testimonial section
             class="back bg-secondary dark:bg-background-6 absolute top-0 left-0 flex h-full min-h-[245px] w-full max-w-[340px] min-w-[340px] flex-col items-center justify-center space-y-2 overflow-hidden rounded-[20px] p-8 sm:max-w-[358px] sm:min-w-[358px]"
           >
             <div
-              class="absolute -top-[185px] -left-[184px] z-10 h-full w-full -rotate-[90deg] bg-[url('/cache/images/ns-img-501.png')] bg-contain bg-no-repeat"
+              class="absolute -top-[185px] -left-[184px] z-10 h-full w-full -rotate-[90deg] bg-[url('/images/ns-img-501.png')] bg-contain bg-no-repeat"
             ></div>
             <h3 class="text-ns-green relative z-20 text-[64px] leading-[1.1] font-light">4.8</h3>
             <figure class="relative z-20 h-10 w-20">
@@ -2198,7 +2198,7 @@ Testimonial section
             class="back bg-secondary dark:bg-background-6 absolute top-0 left-0 flex h-full min-h-[245px] w-full max-w-[340px] min-w-[340px] flex-col items-center justify-center space-y-2 overflow-hidden rounded-[20px] p-8 sm:max-w-[358px] sm:min-w-[358px]"
           >
             <div
-              class="absolute -top-[185px] -left-[184px] z-10 h-full w-full -rotate-[90deg] bg-[url('/cache/images/ns-img-501.png')] bg-contain bg-no-repeat"
+              class="absolute -top-[185px] -left-[184px] z-10 h-full w-full -rotate-[90deg] bg-[url('/images/ns-img-501.png')] bg-contain bg-no-repeat"
             ></div>
             <h3 class="text-ns-green relative z-20 text-[64px] leading-[1.1] font-light">3.8</h3>
             <figure class="relative z-20 h-10 w-20">

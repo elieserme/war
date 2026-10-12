@@ -1,0 +1,15 @@
+{{- /*
+  Emits a fingerprinted <script> tag for a bundled JS asset.
+
+  Usage: {{ partial "asset-js.html" "cache/vendor/swiper.min.js" }}
+
+  The path is relative to the project `assets/` directory. If the resource is
+  not found the original root-relative path is emitted unchanged.
+*/ -}}
+{{- $path := strings.TrimPrefix "/" . -}}
+{{- with resources.Get $path -}}
+  {{- $js := . | fingerprint "sha256" -}}
+  <script src="{{ $js.RelPermalink }}" integrity="{{ $js.Data.Integrity }}"></script>
+{{- else -}}
+  <script src="{{ printf "/%s" $path }}"></script>
+{{- end -}}

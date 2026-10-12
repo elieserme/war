@@ -21,12 +21,12 @@
         <div data-ns-animate data-delay="0.3" class="xl:max-w-[306px]">
           <figure>
             <img
-              src="/cache/images/shared/main-logo.svg"
+              src="{{ partial "asset-url.html" "cache/images/shared/main-logo.svg" }}"
               class="dark:hidden"
               alt="Nexsass"
             />
             <img
-              src="/cache/images/shared/dark-logo.svg"
+              src="{{ partial "asset-url.html" "cache/images/shared/dark-logo.svg" }}"
               class="hidden dark:block"
               alt="Nexsass"
             />
@@ -266,35 +266,34 @@
         </div>
         <div class="col-span-12 md:col-span-4">
           <div data-ns-animate data-delay="0.5" class="space-y-8">
-{{ $current := . }}
-{{ $sites := hugo.Sites }}
-{{ if gt (len $sites) 1 }}
+            {{ $current := . }} {{ $sites := hugo.Sites }} {{ if gt (len $sites)
+            1 }}
             <p
               class="sm:text-heading-6 text-tagline-1 text-secondary dark:text-accent font-normal"
             >
               {{ i18n "nav_support" }}
             </p>
             <ul class="space-y-5">
-  {{ range $sites }}
-  {{ $s := . }}
-  {{ $active := eq $s.Language.Lang $current.Lang }}
-  {{ $url := $s.Home.RelPermalink }}
-  {{ if $active }}
-  {{ $url = $current.RelPermalink }}
-  {{ else }}
-  {{ range $current.AllTranslations }}
-  {{ if eq .Language.Lang $s.Language.Lang }}{{ $url = .RelPermalink }}{{ end }}
-  {{ end }}
-  {{ end }}
+              {{ range $sites }} {{ $s := . }} {{ $active := eq $s.Language.Lang
+              $current.Lang }} {{ $url := $s.Home.RelPermalink }} {{ if $active
+              }} {{ $url = $current.RelPermalink }} {{ else }} {{ range
+              $current.AllTranslations }} {{ if eq .Language.Lang
+              $s.Language.Lang }}{{ $url = .RelPermalink }}{{ end }} {{ end }}
+              {{ end }}
               <li>
-                <a href="{{ $url }}" class="footer-link-v2" hreflang="{{ $s.Language.Lang }}"
-    lang="{{ $s.Language.Lang }}">
-                  {{ $s.Language.Label }}{{ if eq $s.Language.Lang $current.Lang }} •{{ end }}
+                <a
+                  href="{{ $url }}"
+                  class="footer-link-v2"
+                  hreflang="{{ $s.Language.Lang }}"
+                  lang="{{ $s.Language.Lang }}"
+                >
+                  {{ $s.Language.Label }}{{ if eq $s.Language.Lang $current.Lang
+                  }} •{{ end }}
                 </a>
               </li>
-{{ end }}
+              {{ end }}
             </ul>
-{{ else }}
+            {{ else }}
             <p
               class="sm:text-heading-6 text-tagline-1 text-secondary dark:text-accent font-normal"
             >
@@ -348,7 +347,7 @@
               </li>
             </ul>
 
-{{ end }}
+            {{ end }}
           </div>
         </div>
         <div class="col-span-12 md:col-span-4">
@@ -470,19 +469,19 @@ Theme Toggle Button
       </span>
     </button>
   </div>
-  <script src="/cache/vendor/swiper.min.js"></script>
-  <script src="/cache/vendor/leaflet.min.js"></script>
-  <script src="/cache/vendor/vanilla-infinite-marquee.min.js"></script>
-  <script src="/cache/vendor/split-text.min.js"></script>
-  <script src="/cache/vendor/gsap.min.js"></script>
-  <script src="/cache/vendor/scroll-trigger.min.js"></script>
-  <script src="/cache/vendor/draw-svg.min.js"></script>
-  <script src="/cache/vendor/scroll-trigger.min.js"></script>
-  <script src="/cache/vendor/motionpathplugin.min.js"></script>
-  <script src="/cache/vendor/lenis.min.js"></script>
-  <script src="/cache/vendor/springer.min.js"></script>
-  <script src="/cache/vendor/number-counter.js"></script>
-  <script src="/cache/vendor/stack-card.min.js"></script>
+  {{ partial "asset-js.html" "cache/vendor/swiper.min.js" }}
+  {{ partial "asset-js.html" "cache/vendor/leaflet.min.js" }}
+  {{ partial "asset-js.html" "cache/vendor/vanilla-infinite-marquee.min.js" }}
+  {{ partial "asset-js.html" "cache/vendor/split-text.min.js" }}
+  {{ partial "asset-js.html" "cache/vendor/gsap.min.js" }}
+  {{ partial "asset-js.html" "cache/vendor/scroll-trigger.min.js" }}
+  {{ partial "asset-js.html" "cache/vendor/draw-svg.min.js" }}
+  {{ partial "asset-js.html" "cache/vendor/scroll-trigger.min.js" }}
+  {{ partial "asset-js.html" "cache/vendor/motionpathplugin.min.js" }}
+  {{ partial "asset-js.html" "cache/vendor/lenis.min.js" }}
+  {{ partial "asset-js.html" "cache/vendor/springer.min.js" }}
+  {{ partial "asset-js.html" "cache/vendor/number-counter.js" }}
+  {{ partial "asset-js.html" "cache/vendor/stack-card.min.js" }}
 
-  <script src="/cache/assets/main.js"></script>
+  {{ partial "asset-js.html" "cache/assets/main.js" }}
 </footer>
