@@ -36,10 +36,6 @@ public class Company extends PanacheEntityBase implements CustomAuditable {
     public String id;
 
     @JsonIgnore
-    @Version
-    public int version;
-    
-    @JsonIgnore
     @CreationTimestamp
     public java.time.Instant createdAt;
 

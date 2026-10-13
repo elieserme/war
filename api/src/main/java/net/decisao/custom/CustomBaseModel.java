@@ -73,10 +73,6 @@ public abstract class CustomBaseModel extends PanacheEntityBase implements Custo
     }
 
     @JsonIgnore
-    @Version
-    public int version;
-    
-    @JsonIgnore
     @CreationTimestamp
     public java.time.Instant createdAt;
 

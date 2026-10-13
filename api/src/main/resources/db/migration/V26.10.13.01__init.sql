@@ -1,6 +1,5 @@
 
     create table brand (
-        version integer not null,
         created_at datetime(6),
         deleted_at datetime(6) comment 'Soft-delete indicator',
         updated_at datetime(6),
@@ -13,8 +12,23 @@
         primary key (id)
     ) engine=InnoDB;
 
+    create table brand_model_rev (
+        rev_type tinyint,
+        brand_id uuid not null,
+        id uuid not null,
+        rev_id uuid not null,
+        primary key (brand_id, id, rev_id)
+    ) engine=InnoDB;
+
+    create table brand_rev (
+        rev_type tinyint,
+        id uuid not null,
+        rev_id uuid not null,
+        name varchar(255),
+        primary key (id, rev_id)
+    ) engine=InnoDB;
+
     create table color (
-        version integer not null,
         created_at datetime(6),
         deleted_at datetime(6) comment 'Soft-delete indicator',
         updated_at datetime(6),
@@ -28,8 +42,16 @@
         primary key (id)
     ) engine=InnoDB;
 
+    create table color_rev (
+        rev_type tinyint,
+        id uuid not null,
+        rev_id uuid not null,
+        name varchar(255),
+        rgb varchar(255),
+        primary key (id, rev_id)
+    ) engine=InnoDB;
+
     create table company (
-        version integer not null,
         created_at datetime(6),
         deleted_at datetime(6) comment 'Soft-delete indicator',
         updated_at datetime(6),
@@ -41,8 +63,20 @@
         primary key (id)
     ) engine=InnoDB;
 
+    create table company_rev (
+        rev_type tinyint,
+        created_at datetime(6),
+        updated_at datetime(6),
+        id varchar(14) not null,
+        created_by uuid,
+        deleted_by uuid,
+        rev_id uuid not null,
+        updated_by uuid,
+        name varchar(255),
+        primary key (id, rev_id)
+    ) engine=InnoDB;
+
     create table custom_user (
-        version integer not null,
         created_at datetime(6),
         deleted_at datetime(6) comment 'Soft-delete indicator',
         updated_at datetime(6),
@@ -57,8 +91,23 @@
         primary key (id)
     ) engine=InnoDB;
 
+    create table custom_user_rev (
+        rev_type tinyint,
+        created_at datetime(6),
+        updated_at datetime(6),
+        company_id varchar(14),
+        created_by uuid,
+        deleted_by uuid,
+        id uuid not null,
+        rev_id uuid not null,
+        updated_by uuid,
+        email varchar(255),
+        password varchar(255),
+        roles varchar(255),
+        primary key (id, rev_id)
+    ) engine=InnoDB;
+
     create table model (
-        version integer not null,
         created_at datetime(6),
         deleted_at datetime(6) comment 'Soft-delete indicator',
         updated_at datetime(6),
@@ -72,8 +121,23 @@
         primary key (id)
     ) engine=InnoDB;
 
+    create table model_rev (
+        rev_type tinyint,
+        id uuid not null,
+        rev_id uuid not null,
+        name varchar(255),
+        primary key (id, rev_id)
+    ) engine=InnoDB;
+
+    create table rev (
+        rev_num bigint not null,
+        timestamp bigint not null,
+        id uuid not null,
+        user_id uuid,
+        primary key (id)
+    ) engine=InnoDB;
+
     create table store (
-        version integer not null,
         created_at datetime(6),
         deleted_at datetime(6) comment 'Soft-delete indicator',
         updated_at datetime(6),
@@ -85,6 +149,15 @@
         cnpj varchar(255),
         name varchar(255),
         primary key (id)
+    ) engine=InnoDB;
+
+    create table store_rev (
+        rev_type tinyint,
+        id uuid not null,
+        rev_id uuid not null,
+        cnpj varchar(255),
+        name varchar(255),
+        primary key (id, rev_id)
     ) engine=InnoDB;
 
     create index idx_brand_company 
@@ -123,6 +196,9 @@
     alter table if exists model 
        add constraint model_uni_name_brand unique (name, brand_id);
 
+    create index idx_user_id 
+       on rev (user_id);
+
     create index idx_store_company 
        on store (company_id);
 
@@ -137,15 +213,40 @@
        foreign key (company_id) 
        references company (id);
 
+    alter table if exists brand_model_rev 
+       add constraint FK9l83p328ik0wb7jvix2qknmpf 
+       foreign key (rev_id) 
+       references rev (id);
+
+    alter table if exists brand_rev 
+       add constraint FKpchlrbxtplsx1kiyc3hi4o68d 
+       foreign key (rev_id) 
+       references rev (id);
+
     alter table if exists color 
        add constraint FK8144npn8iu7tmo4jse89ljyvq 
        foreign key (company_id) 
        references company (id);
 
+    alter table if exists color_rev 
+       add constraint FKes6w2r16h9bt6yhmge6ynnvmw 
+       foreign key (rev_id) 
+       references rev (id);
+
+    alter table if exists company_rev 
+       add constraint FKkol07ecuejigedtmpooduenwd 
+       foreign key (rev_id) 
+       references rev (id);
+
     alter table if exists custom_user 
        add constraint FKd0mn32c4bohkcn1gfr3g3wj57 
        foreign key (company_id) 
        references company (id);
+
+    alter table if exists custom_user_rev 
+       add constraint FKjdb3st9myg74gdgx8hcvmggsc 
+       foreign key (rev_id) 
+       references rev (id);
 
     alter table if exists model 
        add constraint FK53hjh7490118ym36jlwpgy1ak 
@@ -157,7 +258,17 @@
        foreign key (brand_id) 
        references brand (id);
 
+    alter table if exists model_rev 
+       add constraint FKalj5mxy9rifw0vcqr567qwomv 
+       foreign key (rev_id) 
+       references rev (id);
+
     alter table if exists store 
        add constraint FKq9ktqdkaycdcknuhslsk22uwd 
        foreign key (company_id) 
        references company (id);
+
+    alter table if exists store_rev 
+       add constraint FK8js2l2ti88prh549r2r2nnjk0 
+       foreign key (rev_id) 
+       references rev (id);

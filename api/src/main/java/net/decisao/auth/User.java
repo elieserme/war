@@ -37,10 +37,6 @@ public class User extends PanacheEntityBase implements CustomAuditable {
     public UUID id;
 
     @JsonIgnore
-    @Version
-    public int version;
-    
-    @JsonIgnore
     @CreationTimestamp
     public java.time.Instant createdAt;
 
