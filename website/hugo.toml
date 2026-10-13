@@ -1,6 +1,6 @@
 # Hugo configuration for the Nexsas insurance site
 # Replace baseURL with the production domain when deploying.
-baseURL = "https://decisao.net/"
+baseURL = "https://new.decisao.net/"
 enableRobotsTXT = true
 
 defaultContentLanguage = "en"
