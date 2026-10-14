@@ -4,7 +4,7 @@ seoTitle: "Serviços - Seguros || Nexsas"
 description: "Nexsas - a coleção definitiva de mais de 35 templates HTML premium para negócios SaaS e startups. Desenvolvido com Tailwind CSS, com design responsivo, fluxos de autenticação, páginas de preços e componentes modernos de UI. Perfeito para aplicações web e produtos digitais."
 keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
 layout: "static"
-url: "/pt-br/servicos.html"
+url: "/br/servicos.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
 cta:
   darkBg: '6'
@@ -50,7 +50,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="/pt-br/detalhes-servico.html"
+              href="/br/detalhes-servico.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Cadastre-se grátis</span></a
             >
@@ -68,7 +68,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="/pt-br/detalhes-servico.html"
+              href="/br/detalhes-servico.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Ler mais</span></a
             >
@@ -86,7 +86,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="/pt-br/detalhes-servico.html"
+              href="/br/detalhes-servico.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Ler mais</span></a
             >
@@ -104,7 +104,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="/pt-br/detalhes-servico.html"
+              href="/br/detalhes-servico.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Ler mais</span></a
             >
@@ -122,7 +122,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="/pt-br/detalhes-servico.html"
+              href="/br/detalhes-servico.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Ler mais</span></a
             >
@@ -140,7 +140,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="/pt-br/detalhes-servico.html"
+              href="/br/detalhes-servico.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Ler mais</span></a
             >
@@ -158,7 +158,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="/pt-br/detalhes-servico.html"
+              href="/br/detalhes-servico.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Ler mais</span></a
             >
@@ -176,7 +176,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="/pt-br/detalhes-servico.html"
+              href="/br/detalhes-servico.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Ler mais</span></a
             >
@@ -194,7 +194,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="/pt-br/detalhes-servico.html"
+              href="/br/detalhes-servico.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Ler mais</span></a
             >
@@ -350,7 +350,7 @@ Integration section
           </ul>
           <div data-ns-animate data-delay="0.8">
             <a
-              href="/pt-br/integracao.html"
+              href="/br/integracao.html"
               class="btn hover:btn-primary btn-xl btn-secondary dark:btn-accent"
             >
               <span>Comece sua jornada</span>
@@ -402,7 +402,7 @@ Use Case section
           </div>
           <div class="lg:text-left text-center">
             <a
-              href="/pt-br/casos-uso.html"
+              href="/br/casos-uso.html"
               class="btn btn-md btn-white hover:btn-primary dark:btn-transparent"
               ><span>Ler mais</span></a
             >
@@ -422,7 +422,7 @@ Use Case section
           </div>
           <div class="lg:text-left text-center">
             <a
-              href="/pt-br/casos-uso.html"
+              href="/br/casos-uso.html"
               class="btn btn-md btn-white hover:btn-primary dark:btn-transparent"
               ><span>Ler mais</span></a
             >
@@ -442,7 +442,7 @@ Use Case section
           </div>
           <div class="lg:text-left text-center">
             <a
-              href="/pt-br/casos-uso.html"
+              href="/br/casos-uso.html"
               class="btn btn-md btn-white hover:btn-primary dark:btn-transparent"
               ><span>Ler mais</span></a
             >
@@ -469,7 +469,7 @@ Feature section
             We appreciate our valued clients and strive to provide them with the best service
             possible.
           </h2>
-          <a href="/pt-br/recursos.html" class="section-button btn btn-md hover:btn-primary btn-white">
+          <a href="/br/recursos.html" class="section-button btn btn-md hover:btn-primary btn-white">
             <span> Começar </span>
           </a>
         </div>

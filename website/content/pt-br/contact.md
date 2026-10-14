@@ -4,7 +4,7 @@ seoTitle: "Contato - Seguros || Nexsas"
 description: "Nexsas - a coleção definitiva de mais de 35 templates HTML premium para negócios SaaS e startups. Construído com Tailwind CSS, apresentando design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeito para aplicações web e produtos digitais."
 keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
 layout: "static"
-url: "/pt-br/contato.html"
+url: "/br/contato.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
 cta:
   darkBg: '5'
@@ -142,7 +142,7 @@ Contact
           data-delay="0.3"
           class="dark:bg-background-6 mx-auto w-full max-w-[847px] rounded-4xl bg-white p-6 md:p-8 lg:p-11"
         >
-          <form action="/pt-br/index.html" method="POST" class="space-y-8">
+          <form action="/br/index.html" method="POST" class="space-y-8">
             <!-- name and phone number  -->
             <div class="flex flex-col items-center justify-between gap-8 md:flex-row">
               <!--  name -->

@@ -4,7 +4,7 @@ seoTitle: "Análises - Seguros || Nexsas"
 description: "Nexsas - a coleção definitiva de mais de 35 modelos HTML premium para empresas SaaS e startups. Construída com Tailwind CSS, apresentando design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeita para aplicações web e produtos digitais."
 keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
 layout: "static"
-url: "/pt-br/analises.html"
+url: "/br/analises.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
 cta:
   darkBg: '7'
@@ -369,7 +369,7 @@ Testimonial section
 
     <div data-ns-animate data-delay="0.2" class="w-fit">
       <a
-        href="/pt-br/depoimentos.html"
+        href="/br/depoimentos.html"
         class="btn btn-primary btn-xl hover:btn-secondary dark:hover:btn-accent"
       >
         <span>Começar</span>

@@ -19,8 +19,8 @@
   <a
     href="{{ $url }}"
     class="px-3 py-1 text-tagline-2 font-medium transition-all duration-200 rounded-full {{ if $active }}text-accent bg-primary-500/15 dark:bg-accent/15{{ else }}text-secondary/60 hover:text-secondary dark:text-accent/60 dark:hover:text-accent{{ end }}"
-    hreflang="{{ $s.Language.Lang }}"
-    lang="{{ $s.Language.Lang }}"
+    hreflang="{{ $s.Language.Locale }}"
+    lang="{{ $s.Language.Locale }}"
   >
     {{ upper $s.Language.Lang }}
   </a>

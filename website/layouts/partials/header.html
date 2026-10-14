@@ -55,7 +55,7 @@
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "about" | default "about" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/about.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/about.html") }}
  href="{{ $href }}"
  class="p-3 rounded-[10px] flex items-start gap-3 transition-all duration-300 relative group"
  >
@@ -98,7 +98,7 @@
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "services" | default "services" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/services.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/services.html") }}
  href="{{ $href }}"
  class="p-3 rounded-[10px] flex items-start gap-3 transition-all duration-300 relative group"
  >
@@ -135,7 +135,7 @@
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "features" | default "features" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/features.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/features.html") }}
  href="{{ $href }}"
  class="p-3 rounded-[10px] flex items-start gap-3 transition-all duration-300 relative group"
  >
@@ -262,7 +262,7 @@
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "affiliates" | default "affiliates" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/affiliates.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/affiliates.html") }}
  href="{{ $href }}"
  class="p-3 rounded-2xl flex items-start gap-3 transition-all duration-300 relative group"
  >
@@ -325,7 +325,7 @@
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "referral-program" | default "referral-program" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/referral-program.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/referral-program.html") }}
  href="{{ $href }}"
  class="p-3 rounded-2xl flex items-start gap-3 transition-all duration-300 relative group"
  >
@@ -370,7 +370,7 @@
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "login" | default "login" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/login.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/login.html") }}
  href="{{ $href }}"
  class="p-3 rounded-2xl flex items-start gap-3 transition-all duration-300 relative group"
  >
@@ -414,7 +414,7 @@
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "signup" | default "signup" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/signup.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/signup.html") }}
  href="{{ $href }}"
  class="p-3 rounded-2xl flex items-start gap-3 transition-all duration-300 relative group"
  >
@@ -454,7 +454,7 @@
  {{ $url := printf "/%s.html" $slug }}
  {{ $slug := index (index hugo.Data.slugs "pt-br") "download" | default "download" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/download.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/download.html") }}
  href="{{ $href }}"
  class="p-3 rounded-2xl flex items-start gap-3 transition-all duration-300 relative group"
  >
@@ -499,7 +499,7 @@
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "integration" | default "integration" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/integration.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/integration.html") }}
  href="{{ $href }}"
  class="p-3 rounded-2xl flex items-start gap-3 transition-all duration-300 relative group"
  >
@@ -579,7 +579,7 @@
  <li>
  {{ $slug := index (index hugo.Data.slugs "pt-br") "documentation" | default "documentation" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/documentation.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/documentation.html") }}
  <a href="{{ $href }}" class="flex items-start gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 "
@@ -623,7 +623,7 @@
  <li>
  <a {{ $slug := index (index hugo.Data.slugs "pt-br") "documentation" | default "documentation" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL (printf "%s#getting-started" $url)) (relLangURL "/documentation.html#getting-started") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL (printf "%s#getting-started" $url)) (relLangURL "/documentation.html#getting-started") }}
  href="{{ $href }}" class="flex items-start gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 "
@@ -665,7 +665,7 @@
  <li>
  {{ $slug := index (index hugo.Data.slugs "pt-br") "faq" | default "faq" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/faq.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/faq.html") }}
  <a href="{{ $href }}" class="flex items-start gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 "
@@ -705,7 +705,7 @@
  <li>
  {{ $slug := index (index hugo.Data.slugs "pt-br") "case-study" | default "case-study" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/case-study.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/case-study.html") }}
  <a href="{{ $href }}" class="flex items-start gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 "
@@ -743,7 +743,7 @@
  <li>
  {{ $slug := index (index hugo.Data.slugs "pt-br") "whitepaper" | default "whitepaper" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/whitepaper.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/whitepaper.html") }}
  <a href="{{ $href }}" class="flex items-start gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 "
@@ -793,7 +793,7 @@
  <li>
  {{ $slug := index (index hugo.Data.slugs "pt-br") "support" | default "support" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/support.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/support.html") }}
  <a href="{{ $href }}" class="flex items-start gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 "
@@ -836,7 +836,7 @@
  <li>
  {{ $slug := index (index hugo.Data.slugs "pt-br") "use-cases" | default "use-cases" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/use-cases.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/use-cases.html") }}
  <a href="{{ $href }}" class="flex items-start gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 "
@@ -884,7 +884,7 @@
  <li>
  {{ $slug := index (index hugo.Data.slugs "pt-br") "success-stories" | default "success-stories" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/success-stories.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/success-stories.html") }}
  <a href="{{ $href }}" class="flex items-start gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 "
@@ -928,7 +928,7 @@
  <li>
  {{ $slug := index (index hugo.Data.slugs "pt-br") "analytics" | default "analytics" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/analytics.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/analytics.html") }}
  <a href="{{ $href }}" class="flex items-start gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 "
@@ -970,7 +970,7 @@
  <li>
  {{ $slug := index (index hugo.Data.slugs "pt-br") "changelog" | default "changelog" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/changelog.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/changelog.html") }}
  <a href="{{ $href }}" class="flex items-start gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 "
@@ -1018,7 +1018,7 @@
  <li>
  {{ $slug := index (index hugo.Data.slugs "pt-br") "glossary" | default "glossary" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/glossary.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/glossary.html") }}
  <a href="{{ $href }}" class="flex items-start gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 "
@@ -1062,7 +1062,7 @@
  <li>
  {{ $slug := index (index hugo.Data.slugs "pt-br") "security" | default "security" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/security.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/security.html") }}
  <a href="{{ $href }}" class="flex items-center gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 group-hover:bg-background-4 dark:group-hover:bg-background-8"
@@ -1095,7 +1095,7 @@
  <li>
  {{ $slug := index (index hugo.Data.slugs "pt-br") "gdpr" | default "gdpr" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/gdpr.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/gdpr.html") }}
  <a href="{{ $href }}" class="flex items-center gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 group-hover:bg-background-4 dark:group-hover:bg-background-8"
@@ -1130,7 +1130,7 @@
  <li>
  {{ $slug := index (index hugo.Data.slugs "pt-br") "privacy-policy" | default "privacy-policy" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/privacy-policy.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/privacy-policy.html") }}
  <a href="{{ $href }}" class="flex items-center gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 group-hover:bg-background-4 dark:group-hover:bg-background-8"
@@ -1159,7 +1159,7 @@
  <li>
  {{ $slug := index (index hugo.Data.slugs "pt-br") "terms-conditions" | default "terms-conditions" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/terms-conditions.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/terms-conditions.html") }}
  <a href="{{ $href }}" class="flex items-center gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 group-hover:bg-background-4 dark:group-hover:bg-background-8"
@@ -1202,7 +1202,7 @@
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "press" | default "press" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/press.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/press.html") }}
  href="{{ $href }}"
  class="flex items-center gap-2 p-3 relative group"
  >
@@ -1240,7 +1240,7 @@
  <li>
  {{ $slug := index (index hugo.Data.slugs "pt-br") "affiliate-policy" | default "affiliate-policy" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/affiliate-policy.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/affiliate-policy.html") }}
  <a href="{{ $href }}" class="flex items-center gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 group-hover:bg-background-4 dark:group-hover:bg-background-8"
@@ -1293,7 +1293,7 @@
  <li>
  {{ $slug := index (index hugo.Data.slugs "pt-br") "legal" | default "legal" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/legal.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/legal.html") }}
  <a href="{{ $href }}" class="flex items-center gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 group-hover:bg-background-4 dark:group-hover:bg-background-8"
@@ -1380,7 +1380,7 @@
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "process" | default "process" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/process.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/process.html") }}
  href="{{ $href }}"
  class="p-3 rounded-2xl flex items-start gap-3 transition-all duration-300 relative group"
  >
@@ -1413,7 +1413,7 @@
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "team" | default "team" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/team.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/team.html") }}
  href="{{ $href }}"
  class="p-3 rounded-2xl flex items-start gap-3 transition-all duration-300 relative group"
  >
@@ -1464,7 +1464,7 @@
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "career" | default "career" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/career.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/career.html") }}
  href="{{ $href }}"
  class="p-3 rounded-2xl flex items-start gap-3 transition-all duration-300 relative group"
  >
@@ -1515,7 +1515,7 @@
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "testimonial" | default "testimonial" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/testimonial.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/testimonial.html") }}
  href="{{ $href }}"
  class="p-3 rounded-2xl flex items-start gap-3 transition-all duration-300 relative group"
  >
@@ -1560,7 +1560,7 @@
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "customers" | default "customers" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/customers.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/customers.html") }}
  href="{{ $href }}"
  class="p-3 rounded-2xl flex items-start gap-3 transition-all duration-300 relative group"
  >
@@ -1599,7 +1599,7 @@
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "contact" | default "contact" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/contact.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/contact.html") }}
  href="{{ $href }}"
  class="p-3 rounded-2xl flex items-start gap-3 transition-all duration-300 relative group"
  >
@@ -1644,7 +1644,7 @@
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "pricing" | default "pricing" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/pricing.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/pricing.html") }}
  href="{{ $href }}"
  class="hover:border-stroke-2 dark:hover:border-stroke-7 text-tagline-1 text-secondary/60 hover:text-secondary dark:text-accent/60 dark:hover:text-accent flex items-center gap-1 rounded-full border border-transparent px-4 py-2 font-normal transition-all duration-200"
  >
@@ -1658,7 +1658,7 @@
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "signup" | default "signup" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/signup.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/signup.html") }}
  href="{{ $href }}"
  class="btn btn-md btn-primary hover:btn-secondary dark:hover:btn-accent"
  >
@@ -1739,7 +1739,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "about" | default "about" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/about.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/about.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_about" }}</a
@@ -1749,7 +1749,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "services" | default "services" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/services.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/services.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_services" }}</a
@@ -1759,7 +1759,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "features" | default "features" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/features.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/features.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_features" }}</a
@@ -1807,7 +1807,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "affiliates" | default "affiliates" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/affiliates.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/affiliates.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_affiliate" }}</a
@@ -1817,7 +1817,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "referral-program" | default "referral-program" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/referral-program.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/referral-program.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_referral" }}</a
@@ -1827,7 +1827,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "login" | default "login" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/login.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/login.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_login" }}</a
@@ -1837,7 +1837,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "signup" | default "signup" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/signup.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/signup.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_signup" }}</a
@@ -1849,7 +1849,7 @@ Mobile {{ i18n "nav_menu" }}
  {{ $url := printf "/%s.html" $slug }}
  {{ $slug := index (index hugo.Data.slugs "pt-br") "download" | default "download" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/download.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/download.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_download" }}</a
@@ -1859,7 +1859,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "integration" | default "integration" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/integration.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/integration.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_integration" }}</a
@@ -1900,7 +1900,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "documentation" | default "documentation" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/documentation.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/documentation.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_documentation" }}</a
@@ -1910,7 +1910,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "documentation" | default "documentation" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL (printf "%s#getting-started" $url)) (relLangURL "/documentation.html#getting-started") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL (printf "%s#getting-started" $url)) (relLangURL "/documentation.html#getting-started") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_tutorials" }}</a
@@ -1920,7 +1920,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "faq" | default "faq" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/faq.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/faq.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_faq" }}</a
@@ -1930,7 +1930,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "case-study" | default "case-study" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/case-study.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/case-study.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_case_studies" }}</a
@@ -1940,7 +1940,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "whitepaper" | default "whitepaper" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/whitepaper.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/whitepaper.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_whitepapers" }}</a
@@ -1950,7 +1950,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "support" | default "support" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/support.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/support.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_support" }}</a
@@ -1960,7 +1960,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "use-cases" | default "use-cases" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/use-cases.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/use-cases.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_use_cases" }}</a
@@ -1970,7 +1970,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "success-stories" | default "success-stories" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/success-stories.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/success-stories.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_success" }}</a
@@ -1980,7 +1980,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "analytics" | default "analytics" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/analytics.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/analytics.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_analytics" }}</a
@@ -1990,7 +1990,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "changelog" | default "changelog" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/changelog.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/changelog.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_changelog" }}</a
@@ -2000,7 +2000,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "glossary" | default "glossary" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/glossary.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/glossary.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_glossary" }}</a
@@ -2010,7 +2010,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "security" | default "security" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/security.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/security.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_security" }}</a
@@ -2020,7 +2020,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "gdpr" | default "gdpr" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/gdpr.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/gdpr.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_gdpr" }}</a
@@ -2030,7 +2030,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "privacy-policy" | default "privacy-policy" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/privacy-policy.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/privacy-policy.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_privacy" }}</a
@@ -2040,7 +2040,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "terms-conditions" | default "terms-conditions" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/terms-conditions.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/terms-conditions.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_terms" }}</a
@@ -2050,7 +2050,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "refund-policy" | default "refund-policy" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/refund-policy.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/refund-policy.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_refund" }}</a
@@ -2060,7 +2060,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "affiliate-policy" | default "affiliate-policy" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/affiliate-policy.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/affiliate-policy.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_affiliate_policy" }}</a
@@ -2070,7 +2070,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "legal" | default "legal" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/legal.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/legal.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_legal" }}</a
@@ -2080,7 +2080,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "press" | default "press" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/press.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/press.html") }}
  href="{{ $href }}"
  class="text-tagline-1 font-normal text-secondary dark:text-accent transition-all duration-200 py-2.5 text-left block ml-4"
  >{{ i18n "nav_press" }}</a
@@ -2121,7 +2121,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "process" | default "process" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/process.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/process.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_process" }}</a
@@ -2131,7 +2131,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "team" | default "team" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/team.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/team.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_team" }}</a
@@ -2141,7 +2141,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "career" | default "career" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/career.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/career.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_career" }}</a
@@ -2151,7 +2151,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "testimonial" | default "testimonial" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/testimonial.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/testimonial.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_testimonial" }}</a
@@ -2161,7 +2161,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "customers" | default "customers" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/customers.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/customers.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_customers" }}</a
@@ -2171,7 +2171,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "contact" | default "contact" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/contact.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/contact.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_contact" }}</a
@@ -2181,7 +2181,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "pricing" | default "pricing" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url) (relLangURL "/pricing.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/pricing.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_pricing" }}</a

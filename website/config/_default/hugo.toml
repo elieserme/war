@@ -1,6 +1,8 @@
-# Hugo configuration for the Nexsas insurance site
-# Replace baseURL with the production domain when deploying.
-baseURL = "https://new.decisao.net/"
+# Hugo configuration for the Nexsas insurance site (shared defaults)
+#
+# `baseURL` is environment-specific and lives in:
+#   config/development/hugo.toml  -> http://localhost:1313/  (hugo server)
+#   config/production/hugo.toml   -> https://new.decisao.net/ (hugo build / CI)
 enableRobotsTXT = true
 
 defaultContentLanguage = "en"
@@ -40,13 +42,12 @@ defaultContentLanguageInSubdir = true
     description = "Nexsas - flexible insurance plans for your health, home, car, and future. Get smart, personalized coverage fast."
     blogIntro = "Our recent news and insights highlight the latest developments, achievements, and thought leadership shaping our journey forward. From product innovations and strategic partnerships to industry trends"
 
-[languages.pt-br]
+[languages.br]
   label = "Português (Brasil)"
   weight = 2
   locale = "pt-br"
   title = "Seguros || Nexsas"
   contentDir = "content/pt-br"
-  [languages.pt-br.params]
+  [languages.br.params]
     description = "Nexsas - planos de seguro flexíveis para sua saúde, casa, carro e futuro. Proteção inteligente e personalizada, rápida e simples."
     blogIntro = "Nossas notícias e insights recentes destacam os últimos desenvolvimentos, conquistas e liderança de pensamento que moldam nossa jornada. De inovações de produto e parcerias estratégicas a tendências do setor"
-

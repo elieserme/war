@@ -219,7 +219,7 @@
               <li>
                 {{ $slug := index (index hugo.Data.slugs "pt-br") "about" |
                 default "about" }} {{ $url := printf "/%s.html" $slug }} {{
-                $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url)
+                $href := cond (eq site.Language.Lang "br") (relLangURL $url)
                 (relLangURL "/about.html") }}
                 <a href="{{ $href }}" class="footer-link-v2">
                   {{ i18n "nav_about" }}
@@ -228,7 +228,7 @@
               <li>
                 {{ $slug := index (index hugo.Data.slugs "pt-br") "career" |
                 default "career" }} {{ $url := printf "/%s.html" $slug }} {{
-                $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url)
+                $href := cond (eq site.Language.Lang "br") (relLangURL $url)
                 (relLangURL "/career.html") }}
                 <a href="{{ $href }}" class="footer-link-v2">
                   {{ i18n "nav_career" }}
@@ -238,7 +238,7 @@
                 {{ $slug := index (index hugo.Data.slugs "pt-br")
                 "why-choose-us" | default "why-choose-us" }} {{ $url := printf
                 "/%s.html" $slug }} {{ $href := cond (eq site.Language.Lang
-                "pt-br") (relLangURL $url) (relLangURL "/why-choose-us.html") }}
+                "br") (relLangURL $url) (relLangURL "/why-choose-us.html") }}
                 <a href="{{ $href }}" class="footer-link-v2">
                   {{ i18n "footer_why_choose_us" }}
                 </a>
@@ -246,7 +246,7 @@
               <li>
                 {{ $slug := index (index hugo.Data.slugs "pt-br") "case-study" |
                 default "case-study" }} {{ $url := printf "/%s.html" $slug }} {{
-                $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url)
+                $href := cond (eq site.Language.Lang "br") (relLangURL $url)
                 (relLangURL "/case-study.html") }}
                 <a href="{{ $href }}" class="footer-link-v2">
                   {{ i18n "nav_case_studies" }}
@@ -255,7 +255,7 @@
               <li>
                 {{ $slug := index (index hugo.Data.slugs "pt-br") "contact" |
                 default "contact" }} {{ $url := printf "/%s.html" $slug }} {{
-                $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url)
+                $href := cond (eq site.Language.Lang "br") (relLangURL $url)
                 (relLangURL "/contact.html") }}
                 <a href="{{ $href }}" class="footer-link-v2">
                   {{ i18n "footer_contact_us" }}
@@ -284,8 +284,8 @@
                 <a
                   href="{{ $url }}"
                   class="footer-link-v2"
-                  hreflang="{{ $s.Language.Lang }}"
-                  lang="{{ $s.Language.Lang }}"
+                  hreflang="{{ $s.Language.Locale }}"
+                  lang="{{ $s.Language.Locale }}"
                 >
                   {{ $s.Language.Label }}{{ if eq $s.Language.Lang $current.Lang
                   }} •{{ end }}
@@ -303,7 +303,7 @@
               <li>
                 {{ $slug := index (index hugo.Data.slugs "pt-br") "faq" |
                 default "faq" }} {{ $url := printf "/%s.html" $slug }} {{ $href
-                := cond (eq site.Language.Lang "pt-br") (relLangURL $url)
+                := cond (eq site.Language.Lang "br") (relLangURL $url)
                 (relLangURL "/faq.html") }}
                 <a href="{{ $href }}" class="footer-link-v2">
                   {{ i18n "nav_faq" }}
@@ -313,7 +313,7 @@
                 {{ $slug := index (index hugo.Data.slugs "pt-br")
                 "documentation" | default "documentation" }} {{ $url := printf
                 "/%s.html" $slug }} {{ $href := cond (eq site.Language.Lang
-                "pt-br") (relLangURL $url) (relLangURL "/documentation.html") }}
+                "br") (relLangURL $url) (relLangURL "/documentation.html") }}
                 <a href="{{ $href }}" class="footer-link-v2">
                   {{ i18n "nav_documentation" }}
                 </a>
@@ -321,7 +321,7 @@
               <li>
                 {{ $slug := index (index hugo.Data.slugs "pt-br") "brandkit" |
                 default "brandkit" }} {{ $url := printf "/%s.html" $slug }} {{
-                $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url)
+                $href := cond (eq site.Language.Lang "br") (relLangURL $url)
                 (relLangURL "/brandkit.html") }}
                 <a href="{{ $href }}" class="footer-link-v2">
                   {{ i18n "footer_brandkit" }}
@@ -331,7 +331,7 @@
                 {{ $slug := index (index hugo.Data.slugs "pt-br")
                 "our-manifesto" | default "our-manifesto" }} {{ $url := printf
                 "/%s.html" $slug }} {{ $href := cond (eq site.Language.Lang
-                "pt-br") (relLangURL $url) (relLangURL "/our-manifesto.html") }}
+                "br") (relLangURL $url) (relLangURL "/our-manifesto.html") }}
                 <a href="{{ $href }}" class="footer-link-v2">
                   {{ i18n "footer_manifesto" }}
                 </a>
@@ -339,7 +339,7 @@
               <li>
                 {{ $slug := index (index hugo.Data.slugs "pt-br") "support" |
                 default "support" }} {{ $url := printf "/%s.html" $slug }} {{
-                $href := cond (eq site.Language.Lang "pt-br") (relLangURL $url)
+                $href := cond (eq site.Language.Lang "br") (relLangURL $url)
                 (relLangURL "/support.html") }}
                 <a href="{{ $href }}" class="footer-link-v2">
                   {{ i18n "nav_support" }}
@@ -362,7 +362,7 @@
                 {{ $slug := index (index hugo.Data.slugs "pt-br")
                 "terms-conditions" | default "terms-conditions" }} {{ $url :=
                 printf "/%s.html" $slug }} {{ $href := cond (eq
-                site.Language.Lang "pt-br") (relLangURL $url) (relLangURL
+                site.Language.Lang "br") (relLangURL $url) (relLangURL
                 "/terms-conditions.html") }}
                 <a href="{{ $href }}" class="footer-link-v2">
                   {{ i18n "nav_terms" }}
@@ -372,7 +372,7 @@
                 {{ $slug := index (index hugo.Data.slugs "pt-br")
                 "privacy-policy" | default "privacy-policy" }} {{ $url := printf
                 "/%s.html" $slug }} {{ $href := cond (eq site.Language.Lang
-                "pt-br") (relLangURL $url) (relLangURL "/privacy-policy.html")
+                "br") (relLangURL $url) (relLangURL "/privacy-policy.html")
                 }}
                 <a href="{{ $href }}" class="footer-link-v2">
                   {{ i18n "nav_privacy" }}
@@ -382,7 +382,7 @@
                 {{ $slug := index (index hugo.Data.slugs "pt-br")
                 "refund-policy" | default "refund-policy" }} {{ $url := printf
                 "/%s.html" $slug }} {{ $href := cond (eq site.Language.Lang
-                "pt-br") (relLangURL $url) (relLangURL "/refund-policy.html") }}
+                "br") (relLangURL $url) (relLangURL "/refund-policy.html") }}
                 <a href="{{ $href }}" class="footer-link-v2">
                   {{ i18n "nav_refund" }}
                 </a>
@@ -390,7 +390,7 @@
               <li>
                 {{ $slug := index (index hugo.Data.slugs "pt-br") "gdpr" |
                 default "gdpr" }} {{ $url := printf "/%s.html" $slug }} {{ $href
-                := cond (eq site.Language.Lang "pt-br") (relLangURL $url)
+                := cond (eq site.Language.Lang "br") (relLangURL $url)
                 (relLangURL "/gdpr.html") }}
                 <a href="{{ $href }}" class="footer-link-v2">
                   {{ i18n "nav_gdpr" }}
@@ -400,7 +400,7 @@
                 {{ $slug := index (index hugo.Data.slugs "pt-br")
                 "affiliate-policy" | default "affiliate-policy" }} {{ $url :=
                 printf "/%s.html" $slug }} {{ $href := cond (eq
-                site.Language.Lang "pt-br") (relLangURL $url) (relLangURL
+                site.Language.Lang "br") (relLangURL $url) (relLangURL
                 "/affiliate-policy.html") }}
                 <a href="{{ $href }}" class="footer-link-v2">
                   {{ i18n "nav_affiliate_policy" }}

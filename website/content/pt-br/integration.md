@@ -4,7 +4,7 @@ seoTitle: "Integração - Seguros || Nexsas"
 description: "Nexsas - a coleção definitiva de mais de 35 templates HTML premium para negócios SaaS e startups. Construído com Tailwind CSS, apresentando design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeito para aplicações web e produtos digitais."
 keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
 layout: "static"
-url: "/pt-br/integracao.html"
+url: "/br/integracao.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
 cta:
   darkBg: '5'
@@ -43,7 +43,7 @@ Integration-page-3 section
       </p>
       <div data-ns-animate data-delay="0.4">
         <a
-          href="/pt-br/precos.html"
+          href="/br/precos.html"
           class="section-button btn btn-secondary btn-md hover:btn-primary dark:btn-accent inline-block"
         >
           <span>Veja em Ação</span>

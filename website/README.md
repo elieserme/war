@@ -2,7 +2,7 @@
 
 This folder is a Hugo static-site conversion of the Nexsas insurance template that was previously
 built as plain HTML into `../dist` (a Vite + Tailwind project). The site is multilingual: English
-(default, served from `/en/`) and Brazilian Portuguese (`/pt-br/`).
+(default, served from `/en/`) and Brazilian Portuguese (`/br/`).
 
 ## Layout
 
@@ -15,7 +15,7 @@ hugo/
 │   │   └── blog/
 │   │       ├── _index.md        # blog list front matter (heading, bodyClass, intro)
 │   │       └── *.md             # blog posts (single pages)
-│   └── pt-br/                   # Brazilian Portuguese (/pt-br/)
+│   └── pt-br/                   # Brazilian Portuguese content (/br/)
 ├── i18n/
 │   ├── en.toml                  # UI strings (nav, footer, CTA, blog, meta)
 │   └── pt-br.toml
@@ -24,7 +24,7 @@ hugo/
 │   ├── _default/
 │   │   ├── baseof.html          # html shell: head + header + main + footer
 │   │   ├── static.html          # child of baseof.html for content/<lang>/<page>.md
-│   │   ├── list.html            # blog section list  (/en/blog/, /pt-br/blog/)
+│   │   ├── list.html            # blog section list  (/en/blog/, /br/blog/)
 │   │   ├── single.html          # blog post           (/en/blog/<slug>/)
 │   │   ├── term.html            # category/tag pages  (/categories/<x>/, /tags/<x>/)
 │   │   └── taxonomy.html        # taxonomy index + term dispatcher (see note below)
@@ -59,7 +59,10 @@ hugo/
 │   ├── video/
 │   └── audio/
 ├── archetypes/default.md
-├── hugo.toml
+├── config/                      # environment-aware Hugo configuration
+│   ├── _default/hugo.toml       # shared settings (languages, params, markup, ...)
+│   ├── development/hugo.toml    # baseURL = http://localhost:1313/   (hugo server)
+│   └── production/hugo.toml     # baseURL = https://new.decisao.net/ (hugo build / CI)
 └── scripts/
     ├── migrate.sh             # recreates the static tree from ../dist
     ├── to-baseof.py           # converts static/*.html into content/*.md
@@ -69,7 +72,7 @@ hugo/
 
 ## Multilingual configuration
 
-`hugo.toml` declares two languages:
+`config/_default/hugo.toml` declares two languages:
 
 ```toml
 defaultContentLanguage = "en"
@@ -85,21 +88,24 @@ defaultContentLanguageInSubdir = true
   [languages.en.params]
     description = "..."
     blogIntro = "..."
-[languages.pt-br]
+[languages.br]
   label = "Português (Brasil)"
   weight = 2
   locale = "pt-br"
   title = "Seguros || Nexsas"
   contentDir = "content/pt-br"
-  [languages.pt-br.params]
+  [languages.br.params]
     description = "..."
     blogIntro = "..."
 ```
 
 - `defaultContentLanguageInSubdir = true` serves every language, including the default (en),
-  under its own prefix (`/en/services.html`, `/pt-br/servicos.html`). Hugo also emits a redirect
+  under its own prefix (`/en/services.html`, `/br/servicos.html`). Hugo also emits a redirect
   from the site root `/` to `/en/`.
-- The English site is served under `/en/`; `pt-br` under `/pt-br/`.
+- The English site is served under `/en/`; Brazilian Portuguese under `/br/`.
+- The URL prefix comes from the **language key** (`en`, `br`), not the `locale`. Portuguese keeps
+  `locale = "pt-br"`, so `lang`/`hreflang`/`og:locale` stay `pt-br` while the path is `/br/`.
+  Template checks therefore compare `site.Language.Lang` against `"br"`.
 - Per-language `title` and `params` (description, blogIntro) drive `<title>`, SEO meta and the blog intro.
 
 ## Static content pages
@@ -109,11 +115,11 @@ Every marketing page (`services.html`, `pricing.html`, …) is a child of
 
 - Front matter carries `title`, `seoTitle`, `description`, `keywords`,
   `bodyClass`, and `url` (e.g. `url: "/en/services.html"` for English,
-  `url: "/pt-br/servicos.html"` for Portuguese).
+  `url: "/br/servicos.html"` for Portuguese).
 - The body is the original page's `<main>` markup translated into the language.
   `layouts/_default/static.html` emits it verbatim inside the `main` block.
 - Internal page links inside bodies are language-prefixed
-  (`href="/en/features.html"` in English, `href="/pt-br/recursos.html"` in
+  (`href="/en/features.html"` in English, `href="/br/recursos.html"` in
   Portuguese); asset links are root-absolute (`/cache/...`) and are
   rewritten/fingerprinted on build (see the asset pipeline below).
 
@@ -163,7 +169,7 @@ changes. Raster images are additionally converted to **WebP at 90% quality**:
   first one.
 
 CSS and JS are minified in the pipeline and **HTML output is minified** via the
-`[minify] minifyOutput = true` block in `hugo.toml`. Every `<script>` tag emitted
+`[minify] minifyOutput = true` block in `config/_default/hugo.toml`. Every `<script>` tag emitted
 by `asset-js.html` carries `defer`, so vendor JS no longer blocks parsing.
 
 A few files stay on their `static/` path because they are baked into the
@@ -189,7 +195,7 @@ and removes the source files. The blog redirect stubs are intentionally left in 
 ## URLs
 
 - English (default): `/en/services.html`, `/en/blog/`, `/en/blog/<slug>/`
-- Portuguese: `/pt-br/servicos.html`, `/pt-br/blog/`, `/pt-br/blog/<slug>/`
+- Portuguese: `/br/servicos.html`, `/br/blog/`, `/br/blog/<slug>/`
 - Categories: `/en/categories/<name>/`, index `/en/categories/` (per language)
 - Tags: `/en/tags/<name>/`, index `/en/tags/` (per language)
 
@@ -207,7 +213,7 @@ Both files are generated by Hugo on every build (no `static/` copies):
   `/sitemap.xml` containing **every page of every language**. Each
   translation pair is linked with `<xhtml:link rel="alternate" hreflang=...>`,
   and the default-language URL also gets `hreflang="x-default"`. Hugo also
-  still emits per-language sitemaps (`/en/sitemap.xml`, `/pt-br/sitemap.xml`)
+  still emits per-language sitemaps (`/en/sitemap.xml`, `/br/sitemap.xml`)
   via its embedded sitemap template; they are valid fallbacks but not
   referenced from `robots.txt`.
 
@@ -225,7 +231,7 @@ template requires Hugo ≥ 0.156 (see the version note below).
   the language switcher.
 - Shared UI strings (navigation, footer, CTA, blog widgets, meta tags) live in `i18n/<lang>.toml`
   and are referenced from templates with `{{ i18n "key" }}`.
-- To add a new language: create a `[languages.xx]` block in `hugo.toml`, copy the `i18n/en.toml`
+- To add a new language: create a `[languages.xx]` block in `config/_default/hugo.toml`, copy the `i18n/en.toml`
   keys into `i18n/xx.toml` translated, and create the `content/xx/` tree.
 
 ## Writing a post
@@ -254,19 +260,60 @@ Use `###` and `####` headings inside the body: the theme's `.details-body` style
 ## Build & preview
 
 ```bash
-cd hugo
-hugo                 # builds ./public
-hugo server -D       # local preview with drafts
+hugo                 # production build -> ./public (baseURL = https://new.decisao.net/)
+hugo server          # local preview -> http://localhost:1313/ (development baseURL)
+hugo server -D       # local preview including drafts
 ```
+
+Hugo picks the environment automatically: `hugo build` (a.k.a. `hugo`) uses **production**, while
+`hugo server` uses **development**. Configuration is split by environment:
+
+```text
+config/
+├── _default/hugo.toml      # shared settings (languages, params, markup, ...)
+├── development/hugo.toml   # baseURL = "http://localhost:1313/"
+└── production/hugo.toml    # baseURL = "https://new.decisao.net/"
+```
+
+So local development always resolves URLs to `localhost:1313`, and a plain `hugo` build resolves
+them to `new.decisao.net`. You can force an environment with `hugo --environment <name>`, or
+override `baseURL` ad hoc with `hugo --baseURL https://...` or the `HUGO_BASEURL` env var.
 
 Requires Hugo ≥ 0.156 (`layouts/sitemapindex.xml` uses `hugo.Sites`).
 Validated with Hugo v0.165.0 (installed via `snap`).
 
+## Deployment (Cloudflare Pages)
+
+Connect the repository and use these build settings:
+
+- **Framework preset:** Hugo (or None)
+- **Build command:** `hugo --gc --minify`
+- **Build output directory:** `public`
+- **Environment variable:** `HUGO_VERSION = 0.165.0`
+
+No `baseURL` variable is needed: `hugo` runs in the production environment, so
+`config/production/hugo.toml` supplies `https://new.decisao.net/`.
+
+Pin `HUGO_VERSION` (or set `HUGO_VERSION` to any ≥ 0.156 release) because Cloudflare's default
+Hugo may be older than the `hugo.Sites` feature the sitemap template relies on.
+
+If you also serve branch/preview deployments and want their canonical/OG URLs to point at the
+preview host instead of production, override the base URL for those builds, e.g.:
+
+```bash
+# in the Cloudflare Pages build command, production branch keeps the default
+if [ "$CF_PAGES_BRANCH" != "main" ]; then
+  export HUGO_BASEURL="$CF_PAGES_URL/"
+fi
+hugo --gc --minify
+```
+
 ## Notes
 
-- `baseURL` in `hugo.toml` is a placeholder; set it to your production domain before deploying.
+- `baseURL` is environment-specific: `config/development/hugo.toml` (`http://localhost:1313/`)
+  for `hugo server`, `config/production/hugo.toml` (`https://new.decisao.net/`) for `hugo` builds.
 - Pagination uses `[pagination] pagersize = 4` (the top-level `paginate` key was removed in Hugo
-  v0.163). Adjust it in `hugo.toml`.
+  v0.163). Adjust it in `config/_default/hugo.toml`.
 - The language switcher (`layouts/partials/lang-switcher.html`) iterates `hugo.Sites` and links to
   the translated page (or to the other language's home when a page has no translation).
 - In-page links (cards, sidebar, taxonomy) use `.RelPermalink` so the site works from any host;

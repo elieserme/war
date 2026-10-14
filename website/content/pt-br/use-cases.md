@@ -4,7 +4,7 @@ seoTitle: "Casos de uso - Seguros || Nexsas"
 description: "Nexsas - a coleção definitiva de mais de 35 templates HTML premium para negócios SaaS e startups. Desenvolvido com Tailwind CSS, com design responsivo, fluxos de autenticação, páginas de preços e componentes modernos de UI. Perfeito para aplicações web e produtos digitais."
 keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
 layout: "static"
-url: "/pt-br/casos-uso.html"
+url: "/br/casos-uso.html"
 bodyClass: "bg-background-3 dark:bg-background-5"
 cta:
   darkBg: '5'

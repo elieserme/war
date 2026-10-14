@@ -4,7 +4,7 @@ seoTitle: "Histórias de Sucesso - Seguros || Nexsas"
 description: "Nexsas - a coleção definitiva de 35+ templates HTML premium para negócios SaaS e startups. Construído com Tailwind CSS, com design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeito para aplicações web e produtos digitais."
 keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
 layout: "static"
-url: "/pt-br/historias-sucesso.html"
+url: "/br/historias-sucesso.html"
 bodyClass: "dark:bg-secondary bg-white"
 ---
 
@@ -217,7 +217,7 @@ bodyClass: "dark:bg-secondary bg-white"
           class="w-[90%] md:w-auto"
         >
           <a
-            href="/pt-br/clientes.html"
+            href="/br/clientes.html"
             class="btn btn-secondary hover:btn-primary dark:btn-white dark:hover:btn-primary btn-lg md:btn-xl w-full md:w-auto mx-auto md:mx-0"
           >
             <span>Ler histórias de clientes</span>
@@ -232,7 +232,7 @@ bodyClass: "dark:bg-secondary bg-white"
           class="list-none w-[90%] md:w-auto"
         >
           <a
-            href="/pt-br/contato.html"
+            href="/br/contato.html"
             class="btn btn-ash border-0 hover:btn-secondary dark:btn-primary dark:hover:btn-accent btn-lg md:btn-xl w-full md:w-auto mx-auto md:mx-0"
           >
             <span>Compartilhe sua história</span>
@@ -297,7 +297,7 @@ bodyClass: "dark:bg-secondary bg-white"
 
           <div class="w-[90%] md:w-auto">
             <a
-              href="/pt-br/detalhes-estudo-caso.html"
+              href="/br/detalhes-estudo-caso.html"
               class="btn btn-secondary hover:btn-primary dark:btn-accent dark:hover:btn-primary btn-lg w-full md:w-auto mx-auto md:mx-0"
             >
               <span>Ler agora</span>
@@ -407,7 +407,7 @@ bodyClass: "dark:bg-secondary bg-white"
 
           <div class="w-[90%] md:w-auto">
             <a
-              href="/pt-br/detalhes-estudo-caso.html"
+              href="/br/detalhes-estudo-caso.html"
               class="btn btn-white-v2 hover:btn-primary dark:btn-accent dark:hover:btn-primary btn-lg w-full md:w-auto mx-auto md:mx-0"
             >
               <span>Ler agora</span>

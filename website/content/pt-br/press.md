@@ -4,7 +4,7 @@ seoTitle: "Imprensa - Seguros || Nexsas"
 description: "Nexsas - a coleção definitiva de mais de 35 templates HTML premium para negócios SaaS e startups. Desenvolvido com Tailwind CSS, com design responsivo, fluxos de autenticação, páginas de preços e componentes modernos de UI. Perfeito para aplicações web e produtos digitais."
 keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
 layout: "static"
-url: "/pt-br/imprensa.html"
+url: "/br/imprensa.html"
 bodyClass: "bg-background-12 dark:bg-background-5"
 ---
 
@@ -25,7 +25,7 @@ bodyClass: "bg-background-12 dark:bg-background-5"
       <div class="flex flex-col items-center justify-center gap-x-4 gap-y-3 md:flex-row md:gap-y-0">
         <div data-ns-animate data-delay="0.4" data-direction="left" data-offset="50" data-instant>
           <a
-            href="/pt-br/brandkit.html"
+            href="/br/brandkit.html"
             class="btn btn-secondary hover:btn-primary dark:hover:btn-primary dark:btn-accent btn-lg md:btn-xl mx-auto w-full md:mx-0 md:w-auto"
           >
             <span>Baixar kit de imprensa</span>
@@ -34,7 +34,7 @@ bodyClass: "bg-background-12 dark:bg-background-5"
 
         <div data-ns-animate data-delay="0.5" data-direction="left" data-offset="50" data-instant>
           <a
-            href="/pt-br/precos.html"
+            href="/br/precos.html"
             class="btn btn-white hover:btn-secondary dark:hover:btn-primary dark:btn-accent btn-lg md:btn-xl mx-auto w-full md:mx-0 md:w-auto"
           >
             <span>Criar com IA</span>

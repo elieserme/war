@@ -4,7 +4,7 @@ seoTitle: "Whitepaper - Seguros || Nexsas"
 description: "Nexsas - a coleção definitiva de mais de 35 modelos HTML premium para empresas SaaS e startups. Construída com Tailwind CSS, apresentando design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeita para aplicações web e produtos digitais."
 keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
 layout: "static"
-url: "/pt-br/whitepaper.html"
+url: "/br/whitepaper.html"
 bodyClass: "dark:bg-background-5 bg-white"
 ---
 
@@ -54,7 +54,7 @@ bodyClass: "dark:bg-background-5 bg-white"
                   </p>
                 </div>
                 <div>
-                  <a href="/pt-br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
+                  <a href="/br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
                     <span>Ler mais</span>
                   </a>
                 </div>
@@ -88,7 +88,7 @@ bodyClass: "dark:bg-background-5 bg-white"
                   </p>
                 </div>
                 <div>
-                  <a href="/pt-br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
+                  <a href="/br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
                     <span>Ler mais</span>
                   </a>
                 </div>
@@ -115,7 +115,7 @@ bodyClass: "dark:bg-background-5 bg-white"
                   </p>
                 </div>
                 <div>
-                  <a href="/pt-br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
+                  <a href="/br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
                     <span>Ler mais</span>
                   </a>
                 </div>
@@ -140,7 +140,7 @@ bodyClass: "dark:bg-background-5 bg-white"
                   </p>
                 </div>
                 <div>
-                  <a href="/pt-br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
+                  <a href="/br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
                     <span>Ler mais</span>
                   </a>
                 </div>
@@ -165,7 +165,7 @@ bodyClass: "dark:bg-background-5 bg-white"
                   </p>
                 </div>
                 <div>
-                  <a href="/pt-br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
+                  <a href="/br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
                     <span>Ler mais</span>
                   </a>
                 </div>
@@ -190,7 +190,7 @@ bodyClass: "dark:bg-background-5 bg-white"
                   </p>
                 </div>
                 <div>
-                  <a href="/pt-br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
+                  <a href="/br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
                     <span>Ler mais</span>
                   </a>
                 </div>
@@ -215,7 +215,7 @@ bodyClass: "dark:bg-background-5 bg-white"
                   </p>
                 </div>
                 <div>
-                  <a href="/pt-br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
+                  <a href="/br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
                     <span>Ler mais</span>
                   </a>
                 </div>
@@ -240,7 +240,7 @@ bodyClass: "dark:bg-background-5 bg-white"
                   </p>
                 </div>
                 <div>
-                  <a href="/pt-br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
+                  <a href="/br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
                     <span>Ler mais</span>
                   </a>
                 </div>
@@ -265,7 +265,7 @@ bodyClass: "dark:bg-background-5 bg-white"
                   </p>
                 </div>
                 <div>
-                  <a href="/pt-br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
+                  <a href="/br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
                     <span>Ler mais</span>
                   </a>
                 </div>
@@ -290,7 +290,7 @@ bodyClass: "dark:bg-background-5 bg-white"
                   </p>
                 </div>
                 <div>
-                  <a href="/pt-br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
+                  <a href="/br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
                     <span>Ler mais</span>
                   </a>
                 </div>
@@ -315,7 +315,7 @@ bodyClass: "dark:bg-background-5 bg-white"
                   </p>
                 </div>
                 <div>
-                  <a href="/pt-br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
+                  <a href="/br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
                     <span>Ler mais</span>
                   </a>
                 </div>
@@ -340,7 +340,7 @@ bodyClass: "dark:bg-background-5 bg-white"
                   </p>
                 </div>
                 <div>
-                  <a href="/pt-br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
+                  <a href="/br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
                     <span>Ler mais</span>
                   </a>
                 </div>
@@ -365,7 +365,7 @@ bodyClass: "dark:bg-background-5 bg-white"
                   </p>
                 </div>
                 <div>
-                  <a href="/pt-br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
+                  <a href="/br/detalhes-whitepaper.html" class="btn btn-md btn-accent">
                     <span>Ler mais</span>
                   </a>
                 </div>

@@ -4,7 +4,7 @@ seoTitle: "Estudo de Caso - Seguros || Nexsas"
 description: "Nexsas - a coleção definitiva de 35+ templates HTML premium para negócios SaaS e startups. Construído com Tailwind CSS, com design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeito para aplicações web e produtos digitais."
 keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
 layout: "static"
-url: "/pt-br/estudo-caso.html"
+url: "/br/estudo-caso.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
 cta:
   darkBg: '5'
@@ -216,7 +216,7 @@ Testimonial section
 
       <div data-ns-animate data-delay="0.4" class="text-center lg:text-left">
         <a
-          href="/pt-br/detalhes-estudo-caso.html"
+          href="/br/detalhes-estudo-caso.html"
           class="btn btn-primary hover:btn-secondary dark:hover:btn-accent lg:btn-xl btn-md w-[85%] md:w-[55%] lg:w-auto"
           aria-label="Leia o estudo de caso completo da VelocityFinance"
         >
@@ -288,7 +288,7 @@ Success section
                 <!-- btn  -->
                 <div>
                   <a
-                    href="/pt-br/detalhes-estudo-caso.html"
+                    href="/br/detalhes-estudo-caso.html"
                     rel="noopener noreferrer"
                     class="btn btn-md btn-white dark:btn-transparent hover:btn-primary"
                     aria-label="Leia mais sobre o estudo de caso da Acme agency"
@@ -340,7 +340,7 @@ Success section
                 <!-- btn  -->
                 <div>
                   <a
-                    href="/pt-br/detalhes-estudo-caso.html"
+                    href="/br/detalhes-estudo-caso.html"
                     rel="noopener noreferrer"
                     class="btn btn-md btn-white dark:btn-transparent hover:btn-primary"
                     aria-label="Leia mais sobre o estudo de caso da InsightAI"
@@ -392,7 +392,7 @@ Success section
                 <!-- btn  -->
                 <div>
                   <a
-                    href="/pt-br/detalhes-estudo-caso.html"
+                    href="/br/detalhes-estudo-caso.html"
                     rel="noopener noreferrer"
                     class="btn btn-md btn-white dark:btn-transparent hover:btn-primary"
                     aria-label="Leia mais sobre o estudo de caso da MediCore"
@@ -410,7 +410,7 @@ Success section
         <ul data-ns-animate data-delay="0.5" class="flex items-center justify-center mt-14 gap-2">
           <li class="group">
             <a
-              href="/pt-br/detalhes-estudo-caso.html"
+              href="/br/detalhes-estudo-caso.html"
               class="flex w-10 h-10 items-center justify-center border border-stroke-3 dark:border-stroke-7 rounded-full hover:bg-primary-500 duration-300 group"
             >
               <span>
@@ -434,7 +434,7 @@ Success section
           </li>
           <li class="group page-active">
             <a
-              href="/pt-br/detalhes-estudo-caso.html"
+              href="/br/detalhes-estudo-caso.html"
               class="flex w-10 h-10 items-center text-tagline-2 font-medium justify-center rounded-full dark:text-accent hover:bg-primary-500 duration-300 hover:text-accent group-[.page-active]:bg-primary-500 group-[.page-active]:text-accent dark:group-[.page-active]:bg-accent dark:group-[.page-active]:text-primary-500"
             >
               1
@@ -442,7 +442,7 @@ Success section
           </li>
           <li class="group">
             <a
-              href="/pt-br/detalhes-estudo-caso.html"
+              href="/br/detalhes-estudo-caso.html"
               class="flex w-10 h-10 items-center text-tagline-2 font-medium justify-center rounded-full hover:bg-primary-500 duration-300 hover:text-accent group-[.page-active]::bg-primary-500 text-secondary/60 dark:text-accent/60 dark:hover:bg-accent dark:hover:text-primary-500"
             >
               2
@@ -450,7 +450,7 @@ Success section
           </li>
           <li class="group">
             <a
-              href="/pt-br/detalhes-estudo-caso.html"
+              href="/br/detalhes-estudo-caso.html"
               class="flex w-10 h-10 items-center text-tagline-2 font-medium justify-center rounded-full hover:bg-primary-500 duration-300 hover:text-accent group-[.page-active]::bg-primary-500 text-secondary/60 dark:text-accent/60 dark:hover:bg-accent dark:hover:text-primary-500"
             >
               3
@@ -458,7 +458,7 @@ Success section
           </li>
           <li class="group max-md:hidden">
             <a
-              href="/pt-br/detalhes-estudo-caso.html"
+              href="/br/detalhes-estudo-caso.html"
               class="flex w-10 h-10 items-center text-tagline-2 font-medium justify-center rounded-full hover:bg-primary-500 duration-300 hover:text-accent group-[.page-active]::bg-primary-500 text-secondary/60 dark:text-accent/60 dark:hover:bg-accent dark:hover:text-primary-500"
             >
               4
@@ -466,7 +466,7 @@ Success section
           </li>
           <li class="group max-md:hidden">
             <a
-              href="/pt-br/detalhes-estudo-caso.html"
+              href="/br/detalhes-estudo-caso.html"
               class="flex w-10 h-10 items-center text-tagline-2 font-medium justify-center rounded-full hover:bg-primary-500 duration-300 hover:text-accent group-[.page-active]::bg-primary-500 text-secondary/60 dark:text-accent/60 dark:hover:bg-accent dark:hover:text-primary-500"
             >
               5
@@ -474,7 +474,7 @@ Success section
           </li>
           <li class="group">
             <a
-              href="/pt-br/detalhes-estudo-caso.html"
+              href="/br/detalhes-estudo-caso.html"
               class="flex w-10 h-10 items-center justify-center border border-stroke-3 dark:border-stroke-7 rounded-full hover:bg-primary-500 duration-300 group"
             >
               <span>
@@ -524,7 +524,7 @@ Feature section
           </h2>
           <div>
             <a
-              href="/pt-br/servicos.html"
+              href="/br/servicos.html"
               class="btn btn-md dark:btn-dark dark:hover:btn-white hover:btn-primary border-0 btn-white"
             >
               <span>Comece agora</span>

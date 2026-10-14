@@ -4,7 +4,7 @@ seoTitle: "FAQ - Seguros || Nexsas"
 description: "Nexsas - a coleção definitiva de mais de 35 modelos HTML premium para empresas SaaS e startups. Construída com Tailwind CSS, apresentando design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeita para aplicações web e produtos digitais."
 keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
 layout: "static"
-url: "/pt-br/faq.html"
+url: "/br/faq.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
 cta:
   darkBg: '6'
@@ -1286,7 +1286,7 @@ Contact section
         data-delay="0.5"
         class="contact-form max-w-[850px] md:w-full mx-auto bg-white dark:bg-background-6 rounded-[20px] p-5 sm:p-[42px]"
       >
-        <form action="/pt-br/index.html" method="POST">
+        <form action="/br/index.html" method="POST">
           <!-- full name -->
           <div class="space-y-2 mb-8">
             <label

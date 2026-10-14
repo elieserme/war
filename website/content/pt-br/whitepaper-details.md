@@ -4,7 +4,7 @@ seoTitle: "Detalhes do Whitepaper - Seguros || Nexsas"
 description: "Nexsas - a coleção definitiva de 35+ templates HTML premium para negócios SaaS e startups. Construído com Tailwind CSS, com design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeito para aplicações web e produtos digitais."
 keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
 layout: "static"
-url: "/pt-br/detalhes-whitepaper.html"
+url: "/br/detalhes-whitepaper.html"
 bodyClass: "dark:bg-background-5 bg-white"
 ---
 

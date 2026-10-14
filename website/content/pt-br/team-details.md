@@ -4,7 +4,7 @@ seoTitle: "Detalhes do Time - Seguros || Nexsas"
 description: "Nexsas - a coleção definitiva de mais de 35 modelos HTML premium para empresas SaaS e startups. Construída com Tailwind CSS, apresentando design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeita para aplicações web e produtos digitais."
 keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
 layout: "static"
-url: "/pt-br/detalhes-equipe.html"
+url: "/br/detalhes-equipe.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
 ---
 
@@ -285,7 +285,7 @@ Contact section
       data-delay="0.4"
       class="p-6 lg:p-11 bg-background-3 dark:bg-background-6 rounded-[32px] max-w-[850px] mx-auto w-full"
     >
-      <form action="/pt-br/index.html" method="post" class="grid grid-cols-12 sm:gap-x-8 gap-y-8">
+      <form action="/br/index.html" method="post" class="grid grid-cols-12 sm:gap-x-8 gap-y-8">
         <!-- name field  -->
         <fieldset class="col-span-12 md:col-span-6 flex flex-col gap-y-2 items-start justify-start">
           <label for="fullName" class="text-tagline-1 text-secondary dark:text-accent font-medium"

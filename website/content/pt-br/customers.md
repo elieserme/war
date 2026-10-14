@@ -4,7 +4,7 @@ seoTitle: "Clientes - Seguros || Nexsas"
 description: "Nexsas - a coleção definitiva de mais de 35 templates HTML premium para negócios SaaS e startups. Desenvolvido com Tailwind CSS, com design responsivo, fluxos de autenticação, páginas de preços e componentes modernos de UI. Perfeito para aplicações web e produtos digitais."
 keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
 layout: "static"
-url: "/pt-br/clientes.html"
+url: "/br/clientes.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
 ---
 
@@ -379,7 +379,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </p>
             <div>
               <a
-                href="/pt-br/detalhes-cliente.html"
+                href="/br/detalhes-cliente.html"
                 class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
               >
                 <span>Leia mais</span>
@@ -417,7 +417,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </p>
             <div>
               <a
-                href="/pt-br/detalhes-cliente.html"
+                href="/br/detalhes-cliente.html"
                 class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
               >
                 <span>Leia mais</span>
@@ -455,7 +455,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </p>
             <div>
               <a
-                href="/pt-br/detalhes-cliente.html"
+                href="/br/detalhes-cliente.html"
                 class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
               >
                 <span>Leia mais</span>
@@ -493,7 +493,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </p>
             <div>
               <a
-                href="/pt-br/detalhes-cliente.html"
+                href="/br/detalhes-cliente.html"
                 class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
               >
                 <span>Leia mais</span>
@@ -531,7 +531,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </p>
             <div>
               <a
-                href="/pt-br/detalhes-cliente.html"
+                href="/br/detalhes-cliente.html"
                 class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
               >
                 <span>Leia mais</span>
@@ -569,7 +569,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </p>
             <div>
               <a
-                href="/pt-br/detalhes-cliente.html"
+                href="/br/detalhes-cliente.html"
                 class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
               >
                 <span>Leia mais</span>
@@ -607,7 +607,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </p>
             <div>
               <a
-                href="/pt-br/detalhes-cliente.html"
+                href="/br/detalhes-cliente.html"
                 class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
               >
                 <span>Leia mais</span>
@@ -645,7 +645,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </p>
             <div>
               <a
-                href="/pt-br/detalhes-cliente.html"
+                href="/br/detalhes-cliente.html"
                 class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
               >
                 <span>Leia mais</span>
@@ -682,7 +682,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
               Nexsas Workflow Builder.
             </p>
             <a
-              href="/pt-br/detalhes-cliente.html"
+              href="/br/detalhes-cliente.html"
               class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
             >
               <span>Leia mais</span>
@@ -719,7 +719,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </p>
             <div>
               <a
-                href="/pt-br/detalhes-cliente.html"
+                href="/br/detalhes-cliente.html"
                 class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
               >
                 <span>Leia mais</span>
@@ -748,7 +748,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </p>
             <div>
               <a
-                href="/pt-br/detalhes-cliente.html"
+                href="/br/detalhes-cliente.html"
                 class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
               >
                 <span>Leia mais</span>
@@ -786,7 +786,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </p>
             <div>
               <a
-                href="/pt-br/detalhes-cliente.html"
+                href="/br/detalhes-cliente.html"
                 class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
               >
                 <span>Leia mais</span>
@@ -810,7 +810,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
     >
       <p class="text-secondary dark:text-accent text-tagline-1" data-ns-animate data-delay="0.1">
         <span class="pr-5.5">Protegemos seus dados.</span>
-        <a href="/pt-br/seguranca.html" class="text-primary-500  underline"
+        <a href="/br/seguranca.html" class="text-primary-500  underline"
           >Mais sobre Segurança</a
         >
       </p>

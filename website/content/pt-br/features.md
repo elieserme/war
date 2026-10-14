@@ -4,7 +4,7 @@ seoTitle: "Recursos - Seguros || Nexsas"
 description: "Nexsas - a coleção definitiva de mais de 35 modelos HTML premium para empresas SaaS e startups. Construída com Tailwind CSS, apresentando design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeita para aplicações web e produtos digitais."
 keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
 layout: "static"
-url: "/pt-br/recursos.html"
+url: "/br/recursos.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
 cta:
   darkBg: '6'
@@ -200,7 +200,7 @@ Feature section
             Agradecemos nossos valiosos clientes e nos esforçamos para oferecer a eles o melhor
             serviço possível.
           </h2>
-          <a href="/pt-br/processo.html" class="section-button btn-accent dark:btn-dark hover:btn-primary border-0 btn-md btn">
+          <a href="/br/processo.html" class="section-button btn-accent dark:btn-dark hover:btn-primary border-0 btn-md btn">
             <span> Começar </span>
           </a>
         </div>

@@ -1,0 +1,2 @@
+# Production environment (used by `hugo` / `hugo build`, e.g. on Cloudflare Pages).
+baseURL = "https://new.decisao.net/"

@@ -4,7 +4,7 @@ seoTitle: "Sobre Nós - Seguros || Nexsas"
 description: "Nexsas - a coleção definitiva de mais de 35 templates HTML premium para negócios SaaS e startups. Desenvolvido com Tailwind CSS, com design responsivo, fluxos de autenticação, páginas de preços e componentes modernos de UI. Perfeito para aplicações web e produtos digitais."
 keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
 layout: "static"
-url: "/pt-br/sobre.html"
+url: "/br/sobre.html"
 bodyClass: "bg-background-3 dark:bg-background-5"
 ---
 
@@ -504,7 +504,7 @@ Innovation Section
           </h2>
           <div>
             <a
-              href="/pt-br/servicos.html"
+              href="/br/servicos.html"
               class="btn btn-md btn-white hover:btn-primary dark:btn-transparent"
             >
               <span>Começar</span>
@@ -657,7 +657,7 @@ Teams section
           >
             <div class="text-center">
               <h3 class="text-heading-5 font-normal text-secondary dark:text-accent">
-                <a href="/pt-br/detalhes-equipe.html"> John Smith </a>
+                <a href="/br/detalhes-equipe.html"> John Smith </a>
               </h3>
               <p class="text-tagline-2 font-normal text-secondary/40 dark:text-accent/40">
                 New York
@@ -865,7 +865,7 @@ Social Links
           >
             <div class="text-center">
               <h3 class="text-heading-5 font-normal text-secondary dark:text-accent">
-                <a href="/pt-br/detalhes-equipe.html"> Michael Chen </a>
+                <a href="/br/detalhes-equipe.html"> Michael Chen </a>
               </h3>
               <p class="text-tagline-2 font-normal text-secondary/40 dark:text-accent/40">
                 San Francisco
@@ -1073,7 +1073,7 @@ Social Links
           >
             <div class="text-center">
               <h3 class="text-heading-5 font-normal text-secondary dark:text-accent">
-                <a href="/pt-br/detalhes-equipe.html"> Robert Wilson </a>
+                <a href="/br/detalhes-equipe.html"> Robert Wilson </a>
               </h3>
               <p class="text-tagline-2 font-normal text-secondary/40 dark:text-accent/40">London</p>
             </div>
@@ -1279,7 +1279,7 @@ Social Links
           >
             <div class="text-center">
               <h3 class="text-heading-5 font-normal text-secondary dark:text-accent">
-                <a href="/pt-br/detalhes-equipe.html"> David Kim </a>
+                <a href="/br/detalhes-equipe.html"> David Kim </a>
               </h3>
               <p class="text-tagline-2 font-normal text-secondary/40 dark:text-accent/40">Seoul</p>
             </div>
@@ -1485,7 +1485,7 @@ Social Links
           >
             <div class="text-center">
               <h3 class="text-heading-5 font-normal text-secondary dark:text-accent">
-                <a href="/pt-br/detalhes-equipe.html"> Thomas Martinez </a>
+                <a href="/br/detalhes-equipe.html"> Thomas Martinez </a>
               </h3>
               <p class="text-tagline-2 font-normal text-secondary/40 dark:text-accent/40">
                 Barcelona
@@ -1693,7 +1693,7 @@ Social Links
           >
             <div class="text-center">
               <h3 class="text-heading-5 font-normal text-secondary dark:text-accent">
-                <a href="/pt-br/detalhes-equipe.html"> James Anderson </a>
+                <a href="/br/detalhes-equipe.html"> James Anderson </a>
               </h3>
               <p class="text-tagline-2 font-normal text-secondary/40 dark:text-accent/40">Sydney</p>
             </div>

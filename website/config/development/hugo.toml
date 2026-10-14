@@ -1,0 +1,2 @@
+# Development environment (used by `hugo server`).
+baseURL = "http://localhost:1313/"
