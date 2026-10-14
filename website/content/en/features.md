@@ -4,7 +4,7 @@ seoTitle: "Features - Insurance || Nexsas"
 description: "Nexsas - the ultimate collection of 35+ premium HTML templates for SaaS businesses and startups. Built with Tailwind CSS, featuring responsive design, authentication flows, pricing pages, and modern UI components. Perfect for web applications and digital products."
 keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
 layout: "static"
-url: "/features.html"
+url: "/en/features.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
 cta:
   darkBg: '6'
@@ -200,7 +200,7 @@ Feature section
             We appreciate our valued clients and strive to provide them with the best service
             possible.
           </h2>
-          <a href="/process.html" class="section-button btn-accent dark:btn-dark hover:btn-primary border-0 btn-md btn">
+          <a href="/en/process.html" class="section-button btn-accent dark:btn-dark hover:btn-primary border-0 btn-md btn">
             <span> Get started </span>
           </a>
         </div>

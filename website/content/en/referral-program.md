@@ -4,7 +4,7 @@ seoTitle: "Referral Program - Insurance || Nexsas"
 description: "Nexsas - the ultimate collection of 35+ premium HTML templates for SaaS businesses and startups. Built with Tailwind CSS, featuring responsive design, authentication flows, pricing pages, and modern UI components. Perfect for web applications and digital products."
 keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
 layout: "static"
-url: "/referral-program.html"
+url: "/en/referral-program.html"
 bodyClass: "dark:bg-background-8 bg-white"
 ---
 
@@ -27,7 +27,7 @@ bodyClass: "dark:bg-background-8 bg-white"
         class="group mx-auto w-[90%] list-none pt-7 pb-6 md:inline-block md:w-auto lg:pt-14"
       >
         <a
-          href="/customers.html"
+          href="/en/customers.html"
           class="btn btn-secondary hover:btn-primary dark:btn-white btn-lg md:btn-xl dark:hover:btn-primary mx-auto w-full md:mx-0 md:w-auto"
         >
           <span>Read customer stories</span>

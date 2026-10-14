@@ -4,7 +4,7 @@ seoTitle: "Support - Insurance || Nexsas"
 description: "Nexsas - the ultimate collection of 35+ premium HTML templates for SaaS businesses and startups. Built with Tailwind CSS, featuring responsive design, authentication flows, pricing pages, and modern UI components. Perfect for web applications and digital products."
 keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
 layout: "static"
-url: "/support.html"
+url: "/en/support.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
 cta:
   darkBg: '5'
@@ -36,7 +36,7 @@ Need Help section
       </div>
       <div data-ns-animate data-delay="0.5" class="section-button">
         <a
-          href="/contact.html"
+          href="/en/contact.html"
           class="btn btn-xl hover:btn-secondary dark:hover:btn-accent btn-primary"
         >
           <span>Get help</span>
@@ -93,7 +93,7 @@ Services section
           </div>
           <div class="text-center">
             <a
-              href="/services.html"
+              href="/en/services.html"
               class="btn btn-white hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md"
             >
               <span>Check bottom-right</span>
@@ -124,7 +124,7 @@ Services section
           </div>
           <div class="text-center">
             <a
-              href="/services.html"
+              href="/en/services.html"
               class="btn btn-white hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md"
             >
               <span>Submit a ticket</span>
@@ -156,7 +156,7 @@ Services section
           </div>
           <div class="text-center">
             <a
-              href="/services.html"
+              href="/en/services.html"
               class="btn btn-white hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md"
             >
               <span>Visit knowledge base</span>

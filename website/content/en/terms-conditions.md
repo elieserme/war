@@ -4,7 +4,7 @@ seoTitle: "Terms Conditions - Insurance || Nexsas"
 description: "Nexsas - the ultimate collection of 35+ premium HTML templates for SaaS businesses and startups. Built with Tailwind CSS, featuring responsive design, authentication flows, pricing pages, and modern UI components. Perfect for web applications and digital products."
 keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
 layout: "static"
-url: "/terms-conditions.html"
+url: "/en/terms-conditions.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
 cta:
   darkBg: '5'
@@ -106,7 +106,7 @@ cta:
 
       <div data-ns-animate data-delay="0.4">
         <a
-          href="/refund-policy.html"
+          href="/en/refund-policy.html"
           class="section-button btn dark:btn-accent hover:btn-primary btn-xl btn-secondary"
         >
           <span>Learn more about our refund policy</span>
@@ -158,7 +158,7 @@ cta:
 
       <div data-ns-animate data-delay="0.4">
         <a
-          href="/privacy-policy.html"
+          href="/en/privacy-policy.html"
           class="section-button btn btn-xl dark:btn-accent hover:btn-primary btn-secondary"
         >
           <span>Read our detailed privacy policy</span>

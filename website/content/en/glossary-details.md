@@ -4,7 +4,7 @@ seoTitle: "Glossary details - Insurance || Nexsas"
 description: "Nexsas - the ultimate collection of 35+ premium HTML templates for SaaS businesses and startups. Built with Tailwind CSS, featuring responsive design, authentication flows, pricing pages, and modern UI components. Perfect for web applications and digital products."
 keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
 layout: "static"
-url: "/glossary-details.html"
+url: "/en/glossary-details.html"
 bodyClass: "bg-background-2 dark:bg-background-7"
 ---
 
@@ -31,7 +31,7 @@ bodyClass: "bg-background-2 dark:bg-background-7"
     >
       <div data-ns-animate data-delay="0.2" class="flex items-center gap-x-3">
         <p class="flex items-center gap-x-1 text-secondary dark:text-accent font-medium">
-          <a href="/glossary-page-02.html">Glossary</a>
+          <a href="/en/glossary-page-02.html">Glossary</a>
           <span class="size-[22px] flex items-center justify-center shrink-0">
             <svg
               xmlns="http://www.w3.org/2000/svg"

@@ -2,14 +2,14 @@
 
 This folder is a Hugo static-site conversion of the Nexsas insurance template that was previously
 built as plain HTML into `../dist` (a Vite + Tailwind project). The site is multilingual: English
-(default, served from `/`) and Brazilian Portuguese (`/pt-br/`).
+(default, served from `/en/`) and Brazilian Portuguese (`/pt-br/`).
 
 ## Layout
 
 ```
 hugo/
 ├── content/
-│   ├── en/                      # English (default language, served from /)
+│   ├── en/                      # English (default language, served from /en/)
 │   │   ├── <page>.md            # one per converted static page (services, pricing, ...)
 │   │   ├── _index.md            # home page
 │   │   └── blog/
@@ -24,8 +24,8 @@ hugo/
 │   ├── _default/
 │   │   ├── baseof.html          # html shell: head + header + main + footer
 │   │   ├── static.html          # child of baseof.html for content/<lang>/<page>.md
-│   │   ├── list.html            # blog section list  (/blog/)
-│   │   ├── single.html          # blog post           (/blog/<slug>/)
+│   │   ├── list.html            # blog section list  (/en/blog/, /pt-br/blog/)
+│   │   ├── single.html          # blog post           (/en/blog/<slug>/)
 │   │   ├── term.html            # category/tag pages  (/categories/<x>/, /tags/<x>/)
 │   │   └── taxonomy.html        # taxonomy index + term dispatcher (see note below)
 │   └── partials/
@@ -53,8 +53,8 @@ hugo/
 │   ├── cache/                   # served as-is from /cache/...
 │   │   ├── fonts/               # next-sass.woff only (legacy eot/ttf/svg removed)
 │   │   └── images/              # checkmark-white.svg, ns-img-221.png, ns-img-501.png
-│   ├── blog.html                # redirect stub → /blog/
-│   └── blog-details.html        # redirect stub → /blog/
+│   ├── blog.html                # redirect stub → /en/blog/
+│   └── blog-details.html        # redirect stub → /en/blog/
 ├── media/                       # unreferenced video/audio, kept in-repo but not published
 │   ├── video/
 │   └── audio/
@@ -73,7 +73,7 @@ hugo/
 
 ```toml
 defaultContentLanguage = "en"
-defaultContentLanguageInSubdir = false
+defaultContentLanguageInSubdir = true
 
 [languages]
 [languages.en]
@@ -96,8 +96,10 @@ defaultContentLanguageInSubdir = false
     blogIntro = "..."
 ```
 
-- `defaultContentLanguageInSubdir = false` keeps the English site at the root (`/services.html`).
-- `pt-br` is served under its language prefix (`/pt-br/services.html`).
+- `defaultContentLanguageInSubdir = true` serves every language, including the default (en),
+  under its own prefix (`/en/services.html`, `/pt-br/servicos.html`). Hugo also emits a redirect
+  from the site root `/` to `/en/`.
+- The English site is served under `/en/`; `pt-br` under `/pt-br/`.
 - Per-language `title` and `params` (description, blogIntro) drive `<title>`, SEO meta and the blog intro.
 
 ## Static content pages
@@ -106,11 +108,13 @@ Every marketing page (`services.html`, `pricing.html`, …) is a child of
 `layouts/_default/baseof.html`. Each language stores its own copy:
 
 - Front matter carries `title`, `seoTitle`, `description`, `keywords`,
-  `bodyClass`, and `url` (e.g. `url: "/pt-br/services.html"`).
+  `bodyClass`, and `url` (e.g. `url: "/en/services.html"` for English,
+  `url: "/pt-br/servicos.html"` for Portuguese).
 - The body is the original page's `<main>` markup translated into the language.
   `layouts/_default/static.html` emits it verbatim inside the `main` block.
 - Internal page links inside bodies are language-prefixed
-  (`href="/pt-br/features.html"`); asset links are root-absolute and are
+  (`href="/en/features.html"` in English, `href="/pt-br/recursos.html"` in
+  Portuguese); asset links are root-absolute (`/cache/...`) and are
   rewritten/fingerprinted on build (see the asset pipeline below).
 
 ### CTA section
@@ -184,12 +188,12 @@ and removes the source files. The blog redirect stubs are intentionally left in 
 
 ## URLs
 
-- English (default): `/services.html`, `/blog/`, `/blog/<slug>/`
-- Portuguese: `/pt-br/services.html`, `/pt-br/blog/`, `/pt-br/blog/<slug>/`
-- Categories: `/categories/<name>/`, index `/categories/` (per language)
-- Tags: `/tags/<name>/`, index `/tags/` (per language)
+- English (default): `/en/services.html`, `/en/blog/`, `/en/blog/<slug>/`
+- Portuguese: `/pt-br/servicos.html`, `/pt-br/blog/`, `/pt-br/blog/<slug>/`
+- Categories: `/en/categories/<name>/`, index `/en/categories/` (per language)
+- Tags: `/en/tags/<name>/`, index `/en/tags/` (per language)
 
-The original `blog.html` / `blog-details.html` URLs redirect to `/blog/` so inbound links from the
+The original `blog.html` / `blog-details.html` URLs redirect to `/en/blog/` so inbound links from the
 copied static pages keep working.
 
 ## robots.txt & sitemap

@@ -4,7 +4,7 @@ seoTitle: "Press - Insurance || Nexsas"
 description: "Nexsas - the ultimate collection of 35+ premium HTML templates for SaaS businesses and startups. Built with Tailwind CSS, featuring responsive design, authentication flows, pricing pages, and modern UI components. Perfect for web applications and digital products."
 keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
 layout: "static"
-url: "/press.html"
+url: "/en/press.html"
 bodyClass: "bg-background-12 dark:bg-background-5"
 ---
 
@@ -25,7 +25,7 @@ bodyClass: "bg-background-12 dark:bg-background-5"
       <div class="flex flex-col items-center justify-center gap-x-4 gap-y-3 md:flex-row md:gap-y-0">
         <div data-ns-animate data-delay="0.4" data-direction="left" data-offset="50" data-instant>
           <a
-            href="/brandkit.html"
+            href="/en/brandkit.html"
             class="btn btn-secondary hover:btn-primary dark:hover:btn-primary dark:btn-accent btn-lg md:btn-xl mx-auto w-full md:mx-0 md:w-auto"
           >
             <span>Download press kit</span>
@@ -34,7 +34,7 @@ bodyClass: "bg-background-12 dark:bg-background-5"
 
         <div data-ns-animate data-delay="0.5" data-direction="left" data-offset="50" data-instant>
           <a
-            href="/pricing.html"
+            href="/en/pricing.html"
             class="btn btn-white hover:btn-secondary dark:hover:btn-primary dark:btn-accent btn-lg md:btn-xl mx-auto w-full md:mx-0 md:w-auto"
           >
             <span>Build Ai</span>

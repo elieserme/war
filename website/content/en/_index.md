@@ -2,7 +2,7 @@
 title: "Home"
 seoTitle: "Insurance || Nexsas"
 layout: "static"
-url: "/"
+url: "/en/"
 ---
       <!-- =========================
 Hero section
@@ -38,7 +38,7 @@ Hero section
           class="w-full sm:w-auto"
         >
           <a
-            href="/pricing.html"
+            href="/en/pricing.html"
             class="btn btn-secondary btn-lg md:btn-xl hover:btn-primary dark:btn-accent w-[90%] sm:w-auto"
           >
             <span>Get a quote</span>
@@ -52,7 +52,7 @@ Hero section
           class="w-full sm:w-auto"
         >
           <a
-            href="/services.html"
+            href="/en/services.html"
             class="btn btn-light btn-lg md:btn-xl hover:btn-secondary dark:btn-white-dark dark:hover:btn-accent w-[90%] sm:w-auto"
           >
             <span>Explore Coverage</span>
@@ -244,7 +244,7 @@ Hero section
             </div>
             <div data-ns-animate data-delay="0.3" class="text-center sm:text-left">
               <a
-                href="/services.html"
+                href="/en/services.html"
                 class="text-tagline-2 btn btn-primary hover:btn-secondary dark:hover:btn-accent btn-md mx-auto w-[90%] font-medium md:mx-0 md:w-auto"
               >
                 <span>Learn More</span>
@@ -404,7 +404,7 @@ Services section
     </div>
     <div data-ns-animate data-delay="1" class="text-center">
       <a
-        href="/contact.html"
+        href="/en/contact.html"
         class="btn btn-secondary btn-md inline-block hover:btn-primary dark:btn-transparent w-[85%] md:w-auto mx-auto md:mx-0"
       >
         <span>Talk to an expert</span>
@@ -511,7 +511,7 @@ Why Us section
         </div>
         <div data-ns-animate data-delay="0.6" class="text-center lg:text-left">
           <a
-            href="/documentation.html"
+            href="/en/documentation.html"
             class="btn btn-dark btn-base hover:btn-primary mx-auto inline-block w-[85%] border-0 font-medium md:mx-0 md:w-auto"
           >
             <span>Talk to an Advisor</span>
@@ -739,7 +739,7 @@ FAQ section
         </div>
         <div data-ns-animate data-delay="0.3" class="text-center lg:text-left">
           <a
-            href="/faq.html"
+            href="/en/faq.html"
             class="btn btn-secondary btn-md hover:btn-primary dark:btn-accent mx-auto w-[85%] md:mx-0 md:w-auto"
           >
             <span>Read more</span>
@@ -931,7 +931,7 @@ Contact section
           </div>
           <div data-ns-animate data-delay="0.3">
             <a
-              href="/support.html"
+              href="/en/support.html"
               class="btn btn-white btn-lg dark:btn-transparent hover:btn-primary mx-auto w-[85%] md:mx-0 md:w-auto"
             >
               <span>Contact support</span>
@@ -1163,7 +1163,7 @@ CTA section
           </div>
           <div data-ns-animate data-delay="0.4">
             <a
-              href="/pricing.html"
+              href="/en/pricing.html"
               class="btn btn-primary btn-md hover:btn-white mx-auto w-[85%] border-0 md:mx-0 md:w-auto"
             >
               <span>Book a demo</span>

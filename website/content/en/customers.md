@@ -4,7 +4,7 @@ seoTitle: "Customers - Insurance || Nexsas"
 description: "Nexsas - the ultimate collection of 35+ premium HTML templates for SaaS businesses and startups. Built with Tailwind CSS, featuring responsive design, authentication flows, pricing pages, and modern UI components. Perfect for web applications and digital products."
 keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
 layout: "static"
-url: "/customers.html"
+url: "/en/customers.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
 ---
 
@@ -379,7 +379,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </p>
             <div>
               <a
-                href="/customer-details.html"
+                href="/en/customer-details.html"
                 class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
               >
                 <span>Read more</span>
@@ -417,7 +417,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </p>
             <div>
               <a
-                href="/customer-details.html"
+                href="/en/customer-details.html"
                 class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
               >
                 <span>Read more</span>
@@ -455,7 +455,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </p>
             <div>
               <a
-                href="/customer-details.html"
+                href="/en/customer-details.html"
                 class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
               >
                 <span>Read more</span>
@@ -493,7 +493,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </p>
             <div>
               <a
-                href="/customer-details.html"
+                href="/en/customer-details.html"
                 class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
               >
                 <span>Read more</span>
@@ -531,7 +531,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </p>
             <div>
               <a
-                href="/customer-details.html"
+                href="/en/customer-details.html"
                 class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
               >
                 <span>Read more</span>
@@ -569,7 +569,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </p>
             <div>
               <a
-                href="/customer-details.html"
+                href="/en/customer-details.html"
                 class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
               >
                 <span>Read more</span>
@@ -607,7 +607,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </p>
             <div>
               <a
-                href="/customer-details.html"
+                href="/en/customer-details.html"
                 class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
               >
                 <span>Read more</span>
@@ -645,7 +645,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </p>
             <div>
               <a
-                href="/customer-details.html"
+                href="/en/customer-details.html"
                 class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
               >
                 <span>Read more</span>
@@ -682,7 +682,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
               Workflow Builder.
             </p>
             <a
-              href="/customer-details.html"
+              href="/en/customer-details.html"
               class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
             >
               <span>Read more</span>
@@ -719,7 +719,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </p>
             <div>
               <a
-                href="/customer-details.html"
+                href="/en/customer-details.html"
                 class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
               >
                 <span>Read more</span>
@@ -748,7 +748,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </p>
             <div>
               <a
-                href="/customer-details.html"
+                href="/en/customer-details.html"
                 class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
               >
                 <span>Read more</span>
@@ -786,7 +786,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </p>
             <div>
               <a
-                href="/customer-details.html"
+                href="/en/customer-details.html"
                 class="btn btn-md btn-white hover:btn-primary dark:btn-transparent mt-13"
               >
                 <span>Read more</span>
@@ -810,7 +810,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
     >
       <p class="text-secondary dark:text-accent text-tagline-1" data-ns-animate data-delay="0.1">
         <span class="pr-5.5">We protect your data.</span>
-        <a href="/security.html" class="text-primary-500  underline"
+        <a href="/en/security.html" class="text-primary-500  underline"
           >More on Security</a
         >
       </p>

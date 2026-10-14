@@ -4,7 +4,7 @@ seoTitle: "Success Stories - Insurance || Nexsas"
 description: "Nexsas - the ultimate collection of 35+ premium HTML templates for SaaS businesses and startups. Built with Tailwind CSS, featuring responsive design, authentication flows, pricing pages, and modern UI components. Perfect for web applications and digital products."
 keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
 layout: "static"
-url: "/success-stories.html"
+url: "/en/success-stories.html"
 bodyClass: "dark:bg-secondary bg-white"
 ---
 
@@ -217,7 +217,7 @@ bodyClass: "dark:bg-secondary bg-white"
           class="w-[90%] md:w-auto"
         >
           <a
-            href="/customers.html"
+            href="/en/customers.html"
             class="btn btn-secondary hover:btn-primary dark:btn-white dark:hover:btn-primary btn-lg md:btn-xl w-full md:w-auto mx-auto md:mx-0"
           >
             <span>Read customer stories</span>
@@ -232,7 +232,7 @@ bodyClass: "dark:bg-secondary bg-white"
           class="list-none w-[90%] md:w-auto"
         >
           <a
-            href="/contact.html"
+            href="/en/contact.html"
             class="btn btn-ash border-0 hover:btn-secondary dark:btn-primary dark:hover:btn-accent btn-lg md:btn-xl w-full md:w-auto mx-auto md:mx-0"
           >
             <span>Share your story</span>
@@ -297,7 +297,7 @@ bodyClass: "dark:bg-secondary bg-white"
 
           <div class="w-[90%] md:w-auto">
             <a
-              href="/case-study-details.html"
+              href="/en/case-study-details.html"
               class="btn btn-secondary hover:btn-primary dark:btn-accent dark:hover:btn-primary btn-lg w-full md:w-auto mx-auto md:mx-0"
             >
               <span>Read now</span>
@@ -406,7 +406,7 @@ bodyClass: "dark:bg-secondary bg-white"
 
           <div class="w-[90%] md:w-auto">
             <a
-              href="/case-study-details.html"
+              href="/en/case-study-details.html"
               class="btn btn-white-v2 hover:btn-primary dark:btn-accent dark:hover:btn-primary btn-lg w-full md:w-auto mx-auto md:mx-0"
             >
               <span>Read now</span>

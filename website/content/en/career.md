@@ -4,7 +4,7 @@ seoTitle: "Career - Insurance || Nexsas"
 description: "Nexsas - the ultimate collection of 35+ premium HTML templates for SaaS businesses and startups. Built with Tailwind CSS, featuring responsive design, authentication flows, pricing pages, and modern UI components. Perfect for web applications and digital products."
 keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
 layout: "static"
-url: "/career.html"
+url: "/en/career.html"
 bodyClass: "bg-background-3 dark:bg-background-5"
 cta:
   darkBg: '6'
@@ -291,7 +291,7 @@ Career Positions section
           </div>
           <div>
             <a
-              href="/career-details.html"
+              href="/en/career-details.html"
               class="btn hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md btn-white"
             >
               <span>Read more</span>
@@ -317,7 +317,7 @@ Career Positions section
           </div>
           <div class="">
             <a
-              href="/career-details.html"
+              href="/en/career-details.html"
               class="btn hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md btn-white"
             >
               <span>Read more</span>
@@ -343,7 +343,7 @@ Career Positions section
           </div>
           <div class="">
             <a
-              href="/career-details.html"
+              href="/en/career-details.html"
               class="btn hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md btn-white"
             >
               <span>Read more</span>
@@ -369,7 +369,7 @@ Career Positions section
           </div>
           <div class="">
             <a
-              href="/career-details.html"
+              href="/en/career-details.html"
               class="btn hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md btn-white"
             >
               <span>Read more</span>
@@ -395,7 +395,7 @@ Career Positions section
           </div>
           <div class="">
             <a
-              href="/career-details.html"
+              href="/en/career-details.html"
               class="btn hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md btn-white"
             >
               <span>Read more</span>
@@ -421,7 +421,7 @@ Career Positions section
           </div>
           <div class="">
             <a
-              href="/career-details.html"
+              href="/en/career-details.html"
               class="btn hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md btn-white"
             >
               <span>Read more</span>

@@ -4,7 +4,7 @@ seoTitle: "Affiliates - Insurance || Nexsas"
 description: "Nexsas - the ultimate collection of 35+ premium HTML templates for SaaS businesses and startups. Built with Tailwind CSS, featuring responsive design, authentication flows, pricing pages, and modern UI components. Perfect for web applications and digital products."
 keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
 layout: "static"
-url: "/affiliates.html"
+url: "/en/affiliates.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
 cta:
   darkBg: '5'
@@ -38,7 +38,7 @@ affiliate-program section
         </p>
         <div data-ns-animate data-delay="0.4" data-instant class="mt-7 md:mt-14">
           <a
-            href="/affiliate-policy-page.html"
+            href="/en/affiliate-policy-page.html"
             class="btn btn-primary btn-xl hover:btn-secondary dark:hover:btn-accent block w-full first-letter:uppercase md:inline-block md:w-auto"
             >Join now</a
           >

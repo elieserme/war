@@ -4,7 +4,7 @@ seoTitle: "Team - Insurance || Nexsas"
 description: "Nexsas - the ultimate collection of 35+ premium HTML templates for SaaS businesses and startups. Built with Tailwind CSS, featuring responsive design, authentication flows, pricing pages, and modern UI components. Perfect for web applications and digital products."
 keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
 layout: "static"
-url: "/team.html"
+url: "/en/team.html"
 bodyClass: "dark:bg-background-8 bg-white"
 ---
 
@@ -44,7 +44,7 @@ Team Members section
           >
             <div class="text-center">
               <h3 class="text-heading-5 text-secondary dark:text-accent font-normal">
-                <a href="/team-details.html"> John Smith </a>
+                <a href="/en/team-details.html"> John Smith </a>
               </h3>
               <p class="text-tagline-2 text-secondary/40 dark:text-accent/40 font-normal">
                 CEO & Founder
@@ -252,7 +252,7 @@ Social Links
           >
             <div class="text-center">
               <h3 class="text-heading-5 text-secondary dark:text-accent font-normal">
-                <a href="/team-details.html"> John Lacker </a>
+                <a href="/en/team-details.html"> John Lacker </a>
               </h3>
               <p class="text-tagline-2 text-secondary/40 dark:text-accent/40 font-normal">CTO</p>
             </div>
@@ -458,7 +458,7 @@ Social Links
           >
             <div class="text-center">
               <h3 class="text-heading-5 text-secondary dark:text-accent font-normal">
-                <a href="/team-details.html"> William Finley </a>
+                <a href="/en/team-details.html"> William Finley </a>
               </h3>
               <p class="text-tagline-2 text-secondary/40 dark:text-accent/40 font-normal">
                 Lead Designer
@@ -666,7 +666,7 @@ Social Links
           >
             <div class="text-center">
               <h3 class="text-heading-5 text-secondary dark:text-accent font-normal">
-                <a href="/team-details.html"> Micheal Jordan </a>
+                <a href="/en/team-details.html"> Micheal Jordan </a>
               </h3>
               <p class="text-tagline-2 text-secondary/40 dark:text-accent/40 font-normal">
                 Product Manager
@@ -874,7 +874,7 @@ Social Links
           >
             <div class="text-center">
               <h3 class="text-heading-5 text-secondary dark:text-accent font-normal">
-                <a href="/team-details.html"> Jack Lavis </a>
+                <a href="/en/team-details.html"> Jack Lavis </a>
               </h3>
               <p class="text-tagline-2 text-secondary/40 dark:text-accent/40 font-normal">
                 Senior Developer
@@ -1082,7 +1082,7 @@ Social Links
           >
             <div class="text-center">
               <h3 class="text-heading-5 text-secondary dark:text-accent font-normal">
-                <a href="/team-details.html">WIlls Jack </a>
+                <a href="/en/team-details.html">WIlls Jack </a>
               </h3>
               <p class="text-tagline-2 text-secondary/40 dark:text-accent/40 font-normal">
                 Marketing Director
@@ -1290,7 +1290,7 @@ Social Links
           >
             <div class="text-center">
               <h3 class="text-heading-5 text-secondary dark:text-accent font-normal">
-                <a href="/team-details.html">Jordan Mack</a>
+                <a href="/en/team-details.html">Jordan Mack</a>
               </h3>
               <p class="text-tagline-2 text-secondary/40 dark:text-accent/40 font-normal">
                 UX Designer
@@ -1498,7 +1498,7 @@ Social Links
           >
             <div class="text-center">
               <h3 class="text-heading-5 text-secondary dark:text-accent font-normal">
-                <a href="/team-details.html">Picaso Mack</a>
+                <a href="/en/team-details.html">Picaso Mack</a>
               </h3>
               <p class="text-tagline-2 text-secondary/40 dark:text-accent/40 font-normal">
                 Frontend Developer
@@ -1706,7 +1706,7 @@ Social Links
           >
             <div class="text-center">
               <h3 class="text-heading-5 text-secondary dark:text-accent font-normal">
-                <a href="/team-details.html">Nill Pack</a>
+                <a href="/en/team-details.html">Nill Pack</a>
               </h3>
               <p class="text-tagline-2 text-secondary/40 dark:text-accent/40 font-normal">
                 Backend Developer
