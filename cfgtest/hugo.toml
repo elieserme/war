@@ -1,4 +1,0 @@
-baseURL = "http://localhost:1313/"
-title = "RootTitle"
-[params]
-foo = "root"
