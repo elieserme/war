@@ -26,4 +26,7 @@ COPY --chown=1001:root --chmod=0755 target/*-runner /work/application
 EXPOSE 8080
 USER 1001
 
+# Set capability for binding to privileged ports (optional, consider removing if not needed)
+RUN setcap 'cap_net_bind_service=+ep' $(readlink -f ./application) 2>/dev/null || true
+
 ENTRYPOINT ["./application", "-Dquarkus.http.host=0.0.0.0"]
