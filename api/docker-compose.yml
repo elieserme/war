@@ -140,8 +140,10 @@ services:
     labels:
       - "autoheal=true"
     environment:
-      - PMA_ARBITRARY=1
+      - PMA_ARBITRARY=0
       - APACHE_PORT=8090
+      - PMA_HOST=${CUSTOM_DB_HOST:-database}
+      - PMA_PORT=${CUSTOM_DB_PORT:-3306}
       - TZ=${TZ:-America/Sao_Paulo}
     healthcheck:
       test: ["CMD", "curl", "-Ss", "http://localhost:8090/robots.txt"]
