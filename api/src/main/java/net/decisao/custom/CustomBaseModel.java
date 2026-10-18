@@ -87,6 +87,10 @@ public abstract class CustomBaseModel extends PanacheEntityBase implements Custo
     public UUID updatedBy;
 
     @JsonIgnore
+    @Column(name = "deletedAt", insertable = false, updatable = false)
+    public java.time.Instant deletedAt;
+
+    @JsonIgnore
     public UUID deletedBy;
 
     @JsonIgnore

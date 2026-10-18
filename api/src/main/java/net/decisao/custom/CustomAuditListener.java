@@ -5,6 +5,7 @@ import io.quarkus.security.identity.SecurityIdentity;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreRemove;
 import jakarta.persistence.PreUpdate;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 
@@ -26,9 +27,9 @@ public class CustomAuditListener {
         UUID userId = getCurrentUserUUID();
         entity.setUpdatedBy(userId);
     }
-    
-    // For soft deletes, you would manually trigger this before calling .delete()
-    public void preDelete(CustomAuditable entity) {
+
+    @PreRemove
+    public void preRemove(CustomAuditable entity) {
         UUID userId = getCurrentUserUUID();
         entity.setDeletedBy(userId);
     }
