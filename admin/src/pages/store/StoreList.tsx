@@ -3,7 +3,7 @@ import { useForm } from "react-hook-form";
 
 import { Box, Button, TextField } from "@mui/material";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
-import { CreateButton, EditButton, List, ShowButton, useDataGrid } from "@refinedev/mui";
+import { CreateButton, DeleteButton, EditButton, List, ShowButton, useDataGrid } from "@refinedev/mui";
 import { SearchOutlined } from "@mui/icons-material";
 
 import type { Store } from "../../models";
@@ -26,13 +26,14 @@ export const StoreList = () => {
       headerName: "",
       headerAlign: "right",
       align: "right",
-      width: 120,
+      width: 150,
       sortable: false,
       filterable: false,
       renderCell: (params) => (
         <Box sx={{ display: "flex", gap: 0.5, alignItems: "center", height: "100%" }}>
           <EditButton hideText recordItemId={params.id} />
           <ShowButton hideText recordItemId={params.id} />
+          <DeleteButton hideText recordItemId={params.id} />
         </Box>
       ),
     },
