@@ -26,6 +26,14 @@ public class CustomAuditListener {
     public void preUpdate(CustomAuditable entity) {
         UUID userId = getCurrentUserUUID();
         entity.setUpdatedBy(userId);
+        
+        // Detect soft delete: when deletedAt is being set from null to a value
+        if (entity instanceof CustomBaseModel) {
+            CustomBaseModel model = (CustomBaseModel) entity;
+            if (model.deletedAt != null && model.deletedBy == null) {
+                model.setDeletedBy(userId);
+            }
+        }
     }
 
     @PreRemove
