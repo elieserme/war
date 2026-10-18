@@ -1,3 +1,4 @@
 [tools]
+graalvm = "25"
 java = "25"
 quarkus = "latest"
