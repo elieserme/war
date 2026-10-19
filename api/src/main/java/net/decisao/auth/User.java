@@ -10,10 +10,7 @@ import io.quarkus.security.jpa.Roles;
 import java.util.Optional;
 import java.util.UUID;
 import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.SoftDelete;
-import org.hibernate.annotations.SoftDeleteType;
 import org.hibernate.annotations.UpdateTimestamp;
-import java.util.UUID;
 import net.decisao.custom.CustomAuditListener;
 
 import io.quarkus.elytron.security.common.BcryptUtil;
@@ -26,7 +23,6 @@ import org.hibernate.envers.Audited;
 @Entity
 @Audited
 @UserDefinition
-@SoftDelete(columnName = "deletedAt", strategy = SoftDeleteType.TIMESTAMP)
 @EntityListeners(CustomAuditListener.class)
 @Table(name = "custom_user", uniqueConstraints = {
         @UniqueConstraint(columnNames = { "email" }, name = "user_uni_email") })
@@ -49,9 +45,6 @@ public class User extends PanacheEntityBase implements CustomAuditable {
 
     @JsonIgnore
     public UUID updatedBy;
-
-    @JsonIgnore
-    public UUID deletedBy;
 
     @Username
     public String email;
@@ -80,10 +73,6 @@ public class User extends PanacheEntityBase implements CustomAuditable {
 
     public void setUpdatedBy(UUID updatedBy) {
         this.updatedBy = updatedBy;
-    }
-
-    public void setDeletedBy(UUID deletedBy) {
-        this.deletedBy = deletedBy;
     }
 
     public static void add(String email, String password, String roles, String companyName, String cpfCnpj) {

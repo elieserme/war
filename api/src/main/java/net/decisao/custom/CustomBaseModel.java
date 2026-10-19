@@ -9,8 +9,6 @@ import java.util.UUID;
 import com.github.f4b6a3.uuid.UuidCreator;
 
 import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.SoftDelete;
-import org.hibernate.annotations.SoftDeleteType;
 import org.hibernate.annotations.TenantId;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -18,7 +16,6 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.MappedSuperclass;
 
 @MappedSuperclass
-@SoftDelete(columnName = "deletedAt", strategy = SoftDeleteType.TIMESTAMP)
 @EntityListeners(CustomAuditListener.class)
 public abstract class CustomBaseModel extends PanacheEntityBase implements CustomAuditable {
 
@@ -87,13 +84,6 @@ public abstract class CustomBaseModel extends PanacheEntityBase implements Custo
     public UUID updatedBy;
 
     @JsonIgnore
-    @Column(name = "deletedAt", insertable = false, updatable = false)
-    public java.time.Instant deletedAt;
-
-    @JsonIgnore
-    public UUID deletedBy;
-
-    @JsonIgnore
     @ManyToOne(targetEntity = Company.class, fetch = FetchType.EAGER)
     @JoinColumn(name = "companyId", insertable = false, updatable = false)
     public Company company;
@@ -109,10 +99,6 @@ public abstract class CustomBaseModel extends PanacheEntityBase implements Custo
 
     public void setUpdatedBy(UUID updatedBy) {
         this.updatedBy = updatedBy;
-    }
-
-    public void setDeletedBy(UUID deletedBy) {
-        this.deletedBy = deletedBy;
     }
 
 }

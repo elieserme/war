@@ -16,6 +16,4 @@ public interface CustomAuditable {
 
     void setUpdatedBy(UUID updatedBy);
 
-    void setDeletedBy(UUID deletedBy);
-
 }

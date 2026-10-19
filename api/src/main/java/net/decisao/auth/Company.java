@@ -6,8 +6,6 @@ import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.Cache;
 import org.hibernate.annotations.CacheConcurrencyStrategy;
 import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.SoftDelete;
-import org.hibernate.annotations.SoftDeleteType;
 import org.hibernate.annotations.UpdateTimestamp;
 import java.util.UUID;
 import net.decisao.custom.CustomAuditListener;
@@ -19,7 +17,6 @@ import org.hibernate.envers.Audited;
 
 @Entity
 @Audited
-@SoftDelete(columnName = "deletedAt", strategy = SoftDeleteType.TIMESTAMP)
 @EntityListeners(CustomAuditListener.class)
 @Table(uniqueConstraints = {
         @UniqueConstraint(columnNames = { "name" }, name = "company_uni_name") },
@@ -49,9 +46,6 @@ public class Company extends PanacheEntityBase implements CustomAuditable {
     @JsonIgnore
     public UUID updatedBy;
 
-    @JsonIgnore
-    public UUID deletedBy;
-
     public String name;
 
     public String getName() {
@@ -68,10 +62,6 @@ public class Company extends PanacheEntityBase implements CustomAuditable {
 
     public void setUpdatedBy(UUID updatedBy) {
         this.updatedBy = updatedBy;
-    }
-
-    public void setDeletedBy(UUID deletedBy) {
-        this.deletedBy = deletedBy;
     }
 
 }
