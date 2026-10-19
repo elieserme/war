@@ -36,12 +36,10 @@ public class CustomAuditListener {
     @PreRemove
     public void preRemove(CustomAuditable entity) {
         UUID userId = getCurrentUserUUID();
-        // Keeps the value on the in-memory entity, so Envers stores it in the DEL revision
-        // (quarkus.hibernate-envers.store-data-at-delete=true).
-        entity.setDeletedBy(userId);
-
-        // @SoftDelete only issues "update ... set deleted_at = ?" and a removed entity is
-        // never dirty-checked, so deletedBy has to be written explicitly.
+        // @SoftDelete only issues "update ... set deleted_at = ?", so deletedBy has to be written explicitly.
+        // Do NOT call entity.setDeletedBy() here: the enhanced entity would mark deletedBy as dirty and,
+        // at flush, Hibernate writes the state captured before this callback (deletedBy = null),
+        // overwriting the update below.
         // FlushMode.MANUAL avoids triggering an auto-flush while Hibernate is processing the remove.
         session.createMutationQuery(
                 "update " + session.getEntityName(entity) + " e set e.deletedBy = :userId where e.id = :id")
