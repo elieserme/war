@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <Component src="src/components/shared/head-links.htm" />
+    <title>Services - Insurance || Nexsas</title>
+  </head>
+  <body class="bg-background-3 dark:bg-background-7">
+    <Component src="src/components/pages/insurance/header.htm" />
+    <main>
+      <Component
+        src="src/components/pages/our-services-03/services.htm"
+        page-link="./service-details.html"
+      />
+      <Component
+        src="src/components/pages/our-services-03/integrations.htm"
+        page-link="./integration.html"
+      />
+      <Component
+        src="src/components/pages/our-services-03/use-cases.htm"
+        page-link="./use-cases.html"
+      />
+      <Component
+        src="src/components/pages/our-services-03/feature.htm"
+        btn-class="btn btn-md hover:btn-primary btn-white"
+        class="bg-background-3 dark:bg-background-7 py-[100px] lg:py-[200px]"
+        page-link="./features.html"
+      />
+      <Component
+        src="src/components/shared/cta/cta-v1.htm"
+        class="dark:bg-background-6 bg-white"
+        badge-class="hidden"
+        cta-heading="Build a complete website using the"
+        span-text="assistance"
+        description="Start your free trial today and see your ideas come to life easily and creatively."
+        btn-class="hover:btn-secondary dark:hover:btn-accent"
+        cta-btn-text="Get started"
+      />
+    </main>
+    <Component src="src/components/pages/insurance/footer.htm" />
+  </body>
+</html>
