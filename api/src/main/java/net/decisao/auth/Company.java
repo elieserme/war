@@ -10,15 +10,19 @@ import org.hibernate.annotations.UpdateTimestamp;
 import java.util.UUID;
 import net.decisao.custom.CustomAuditListener;
 import net.decisao.custom.CustomAuditable;
+import net.decisao.custom.CustomPublicSchemaGuard;
+import net.decisao.custom.CustomTenantSchemas;
 
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import org.hibernate.envers.AuditTable;
 import org.hibernate.envers.Audited;
 
 @Entity
 @Audited
-@EntityListeners(CustomAuditListener.class)
-@Table(uniqueConstraints = {
+@EntityListeners({ CustomAuditListener.class, CustomPublicSchemaGuard.class })
+@AuditTable(value = "company_rev", schema = CustomTenantSchemas.PUBLIC_SCHEMA)
+@Table(schema = CustomTenantSchemas.PUBLIC_SCHEMA, uniqueConstraints = {
         @UniqueConstraint(columnNames = { "name" }, name = "company_uni_name") },
     indexes = {
         @Index(name = "idx_company_name", columnList = "name")

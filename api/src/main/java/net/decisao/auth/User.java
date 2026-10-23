@@ -12,19 +12,23 @@ import java.util.UUID;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 import net.decisao.custom.CustomAuditListener;
+import net.decisao.custom.CustomPublicSchemaGuard;
+import net.decisao.custom.CustomTenantSchemas;
 
 import io.quarkus.elytron.security.common.BcryptUtil;
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import org.hibernate.annotations.UuidGenerator;
+import org.hibernate.envers.AuditTable;
 import org.hibernate.envers.Audited;
 
 
 @Entity
 @Audited
 @UserDefinition
-@EntityListeners(CustomAuditListener.class)
-@Table(name = "custom_user", uniqueConstraints = {
+@EntityListeners({ CustomAuditListener.class, CustomPublicSchemaGuard.class })
+@AuditTable(value = "custom_user_rev", schema = CustomTenantSchemas.PUBLIC_SCHEMA)
+@Table(schema = CustomTenantSchemas.PUBLIC_SCHEMA, name = "custom_user", uniqueConstraints = {
         @UniqueConstraint(columnNames = { "email" }, name = "user_uni_email") })
 public class User extends PanacheEntityBase implements CustomAuditable {
 

@@ -114,10 +114,15 @@ public class AuthResourceV1 {
             return Response.status(Response.Status.CONFLICT)
                     .entity(new MessageResponse("Empresa já cadastrada")).build();
         }
+        if (User.findByEmailOptional(signUpRequest.email()).isPresent()) {
+            return Response.status(Response.Status.CONFLICT)
+                    .entity(new MessageResponse("E-mail já cadastrado")).build();
+        }
+        // Schema first: if Flyway fails nothing is saved and the signup can be retried.
+        // Outside the transaction, since Flyway commits on its own connections.
+        tenantSchemas.migrate(signUpRequest.cpfCnpj());
         QuarkusTransaction.requiringNew().run(() -> User.add(signUpRequest.email(), signUpRequest.password(),
                 signUpRequest.roles(), signUpRequest.name(), signUpRequest.cpfCnpj()));
-        // Outside the transaction: Flyway commits on its own connections
-        tenantSchemas.migrate(signUpRequest.cpfCnpj());
         return Response.ok(new SignUpResponse(signUpRequest.email(), signUpRequest.roles())).build();
     }
 
