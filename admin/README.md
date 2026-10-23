@@ -55,11 +55,20 @@ src/
 
 ### Data provider notes
 
-The Quarkus endpoints (`GET/POST/PUT/DELETE /v1/color|brand|store`) paginate via
-`page`/`size` query params but never return a total count. The data provider
-therefore fetches lists without pagination and slices + sorts in memory
-(equality filters are still pushed to the API). That is perfectly fine for this
-dataset and keeps pagination/totals correct in the Data Grids.
+The Quarkus endpoints (`GET/POST/PUT/DELETE /v1/color|brand|store`) filter,
+sort and paginate lists, so the Data Grids run in server mode:
+
+- `page`/`size` select the page, and `X-Total-Count` carries the total.
+- `sort=name,-rgb` sorts (a `-` prefix means descending).
+- Filters go as `field=value` (equals) or `field:operator=value`, with the
+  operators the Data Grid produces: `ne`, `contains`, `ncontains`,
+  `startswith`, `endswith`, `in` (one parameter per value), `null` and `nnull`.
+  They only apply to text fields and ignore case. An `or` over several
+  filters is not supported.
+
+The API also sends `Link` headers (`first`, `last`, `previous`, `next`), but
+the provider does not use them: their URLs point at the API host, which is
+not what the browser sees behind the Vite proxy.
 
 `PUT` performs a full replace and cannot merge nested collections that carry an
 `id` (it answers `500`), so the provider strips ids from nested collections

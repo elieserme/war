@@ -65,9 +65,10 @@ const SummaryCard = ({ label, description, icon, route, count, loading }: Summar
 };
 
 export const DashboardPage = () => {
-  const colors = useList<Color>({ resource: "color", pagination: { mode: "off" } });
-  const brands = useList<Brand>({ resource: "brand", pagination: { mode: "off" } });
-  const stores = useList<Store>({ resource: "store", pagination: { mode: "off" } });
+  // Only the totals are shown, so a single row per resource is enough
+  const colors = useList<Color>({ resource: "color", pagination: { pageSize: 1 } });
+  const brands = useList<Brand>({ resource: "brand", pagination: { pageSize: 1 } });
+  const stores = useList<Store>({ resource: "store", pagination: { pageSize: 1 } });
 
   return (
     <Box>
