@@ -46,7 +46,7 @@ export class ApiHttpError extends Error {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function send(path: string, init: RequestInit = {}): Promise<{ body: unknown; headers: Headers }> {
   const headers = new Headers(init.headers);
   headers.set("Accept", "application/json");
   if (init.body) {
@@ -91,7 +91,11 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new ApiHttpError(message, response.status);
   }
 
-  return body as T;
+  return { body, headers: response.headers };
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  return (await send(path, init)).body as T;
 }
 
 /**
@@ -135,135 +139,58 @@ function stripIds(value: Record<string, unknown>): Record<string, unknown> {
 const isLogicalFilter = (filter: CrudFilter): filter is LogicalFilter =>
   "field" in filter && "operator" in filter;
 
-function matchesFilter(row: Record<string, unknown>, filter: CrudFilter): boolean {
-  if (!isLogicalFilter(filter)) {
-    const children = filter.value ?? [];
-    return filter.operator === "or"
-      ? children.some((child) => matchesFilter(row, child))
-      : children.every((child) => matchesFilter(row, child));
-  }
+/** Operators the API takes as `field:operator=value` (`eq` is plain `field=value`). */
+const API_OPERATORS = new Set([
+  "eq",
+  "ne",
+  "contains",
+  "ncontains",
+  "startswith",
+  "endswith",
+  "in",
+  "null",
+  "nnull",
+]);
 
-  const value = row[filter.field];
-  const target: unknown = filter.value;
-
-  switch (filter.operator) {
-    case "eq":
-      return equals(value, target);
-    case "ne":
-      return !equals(value, target);
-    case "lt":
-      return compare(value, target) < 0;
-    case "gt":
-      return compare(value, target) > 0;
-    case "lte":
-      return compare(value, target) <= 0;
-    case "gte":
-      return compare(value, target) >= 0;
-    case "contains":
-      return contains(value, target, true, false);
-    case "ncontains":
-      return !contains(value, target, true, false);
-    case "containss":
-      return contains(value, target, false, false);
-    case "ncontainss":
-      return !contains(value, target, false, false);
-    case "startswith":
-      return contains(value, target, true, true);
-    case "nstartswith":
-      return !contains(value, target, true, true);
-    case "startswiths":
-      return contains(value, target, false, true);
-    case "nstartswiths":
-      return !contains(value, target, false, true);
-    case "endswith":
-      return contains(value, target, true, "end");
-    case "nendswith":
-      return !contains(value, target, true, "end");
-    case "endswiths":
-      return contains(value, target, false, "end");
-    case "nendswiths":
-      return !contains(value, target, false, "end");
-    case "in":
-      return Array.isArray(target) && target.some((entry) => equals(value, entry));
-    case "nin":
-      return Array.isArray(target) && !target.some((entry) => equals(value, entry));
-    case "ina":
-      return Array.isArray(value) && value.some((entry) => equals(entry, target));
-    case "nina":
-      return Array.isArray(value) && !value.some((entry) => equals(entry, target));
-    case "between": {
-      if (!Array.isArray(target) || target.length !== 2) return false;
-      return compare(value, target[0]) >= 0 && compare(value, target[1]) <= 0;
-    }
-    case "nbetween": {
-      if (!Array.isArray(target) || target.length !== 2) return false;
-      return compare(value, target[0]) < 0 || compare(value, target[1]) > 0;
-    }
-    case "null":
-      return value === null || value === undefined;
-    case "nnull":
-      return value !== null && value !== undefined;
-    default:
-      return true;
-  }
-}
-
-function equals(value: unknown, target: unknown): boolean {
-  if (value === null || value === undefined || target === null || target === undefined) {
-    return value === target;
-  }
-  if (typeof value === "string" || typeof target === "string") {
-    return String(value) === String(target);
-  }
-  return value === target;
-}
-
-function contains(
-  value: unknown,
-  target: unknown,
-  ignoreCase: boolean,
-  mode: boolean | "end",
-): boolean {
-  const rawValue = String(value ?? "");
-  const rawTarget = String(target ?? "");
-  const haystack = ignoreCase ? rawValue.toLowerCase() : rawValue;
-  const needle = ignoreCase ? rawTarget.toLowerCase() : rawTarget;
-  if (mode === "end") return haystack.endsWith(needle);
-  if (mode === true) return haystack.startsWith(needle);
-  return haystack.includes(needle);
-}
-
-/** Null/undefined values sort last, strings compare case-insensitively. */
-function compare(a: unknown, b: unknown): number {
-  const aEmpty = a === null || a === undefined || a === "";
-  const bEmpty = b === null || b === undefined || b === "";
-  if (aEmpty && bEmpty) return 0;
-  if (aEmpty) return 1;
-  if (bEmpty) return -1;
-
-  if (typeof a === "number" && typeof b === "number") {
-    return a - b;
-  }
-  if (typeof a === "boolean" && typeof b === "boolean") {
-    return Number(a) - Number(b);
-  }
-  return String(a).localeCompare(String(b), undefined, {
-    numeric: true,
-    sensitivity: "base",
-  });
-}
-
-function sortRows(rows: Record<string, unknown>[], sorters: CrudSort[]): Record<string, unknown>[] {
-  if (sorters.length === 0) return rows;
-  return [...rows].sort((a, b) => {
-    for (const { field, order } of sorters) {
-      const result = compare(a[field], b[field]);
-      if (result !== 0) {
-        return order === "desc" ? -result : result;
+function appendFilters(query: URLSearchParams, filters: CrudFilter[]): void {
+  for (const filter of filters) {
+    if (!isLogicalFilter(filter)) {
+      // The API ANDs every filter; an "or" over a single filter (what the Data
+      // Grid sends with its "Or" logic operator) means the same thing
+      const children = filter.value ?? [];
+      if (filter.operator === "and" || children.length <= 1) {
+        appendFilters(query, children);
+        continue;
       }
+      throw new ApiHttpError(`Unsupported "${filter.operator}" filter`);
     }
-    return 0;
-  });
+    if (!API_OPERATORS.has(filter.operator)) {
+      throw new ApiHttpError(`Unsupported "${filter.operator}" filter on ${filter.field}`);
+    }
+
+    const key = filter.operator === "eq" ? filter.field : `${filter.field}:${filter.operator}`;
+    if (filter.operator === "null" || filter.operator === "nnull") {
+      query.append(key, "");
+      continue;
+    }
+
+    // Filters still being typed in the Data Grid have no value yet: skip them
+    const values: unknown[] = Array.isArray(filter.value) ? filter.value : [filter.value];
+    const present = values.filter((value) => value !== null && value !== undefined && value !== "");
+    if (present.length === 0) {
+      continue;
+    }
+    if (filter.operator !== "in" && present.length > 1) {
+      throw new ApiHttpError(`Unsupported "${filter.operator}" filter with many values on ${filter.field}`);
+    }
+    present.forEach((value) => query.append(key, String(value)));
+  }
+}
+
+function appendSorters(query: URLSearchParams, sorters: CrudSort[]): void {
+  if (sorters.length > 0) {
+    query.set("sort", sorters.map(({ field, order }) => (order === "desc" ? `-${field}` : field)).join(","));
+  }
 }
 
 function asRows(body: unknown): Record<string, unknown>[] {
@@ -299,51 +226,57 @@ async function removeOne(resource: string, id: BaseKey): Promise<unknown> {
   return previous;
 }
 
+/** Page size used when a list is requested without pagination. */
+const FETCH_ALL_PAGE_SIZE = 100;
+
+async function fetchPage(
+  resource: string,
+  query: URLSearchParams,
+  page: number,
+  size: number,
+): Promise<{ rows: Record<string, unknown>[]; total: number }> {
+  const pageQuery = new URLSearchParams(query);
+  pageQuery.set("page", String(page));
+  pageQuery.set("size", String(size));
+  const { body, headers } = await send(`/${resource}?${pageQuery}`);
+  const rows = asRows(body);
+  const total = Number(headers.get("X-Total-Count") ?? rows.length);
+  return { rows, total };
+}
+
 /**
- * Data provider for the Quarkus REST Data with Panache endpoints.
+ * Data provider for the Quarkus endpoints of `CustomBaseResource`.
  *
- * The API supports `page`/`size` slicing but never reports a total count, so
- * lists are fetched without pagination and paginated here — which also makes
- * sorting and non-equality filters (both unsupported by the API) work in
- * memory. Equality filters are pushed down to the API to shrink the payload.
+ * Filters, sorting and pagination all run in the API, which answers the
+ * number of matching rows in `X-Total-Count`.
  */
 export const dataProvider: DataProvider = {
   async getList<TData extends BaseRecord>(params: GetListParams) {
     const { resource, pagination, filters = [], sorters = [] } = params;
 
     const query = new URLSearchParams();
-    const memoryFilters: CrudFilter[] = [];
+    appendFilters(query, filters);
+    appendSorters(query, sorters);
 
-    for (const filter of filters) {
-      if (
-        isLogicalFilter(filter) &&
-        filter.operator === "eq" &&
-        filter.value !== null &&
-        filter.value !== undefined &&
-        filter.value !== "" &&
-        !Array.isArray(filter.value)
-      ) {
-        query.append(filter.field, String(filter.value));
-      } else {
-        memoryFilters.push(filter);
+    const mode = pagination?.mode ?? "server";
+    if (mode === "server") {
+      const current = pagination?.current ?? 1;
+      const pageSize = pagination?.pageSize ?? 10;
+      const { rows, total } = await fetchPage(resource, query, current - 1, pageSize);
+      return { data: rows as TData[], total };
+    }
+
+    // "client" and "off" need every row: read page after page until the total
+    const data: Record<string, unknown>[] = [];
+    let total = 0;
+    for (let page = 0; ; page++) {
+      const result = await fetchPage(resource, query, page, FETCH_ALL_PAGE_SIZE);
+      data.push(...result.rows);
+      total = result.total;
+      if (result.rows.length < FETCH_ALL_PAGE_SIZE || data.length >= total) {
+        break;
       }
     }
-
-    const search = query.toString();
-    const rows = asRows(await request<unknown[]>(`/${resource}${search ? `?${search}` : ""}`));
-
-    let data = rows.filter((row) => memoryFilters.every((filter) => matchesFilter(row, filter)));
-    data = sortRows(data, sorters);
-
-    const total = data.length;
-    const mode = pagination?.mode ?? "server";
-
-    if (pagination && mode !== "client" && mode !== "off") {
-      const current = pagination.current ?? 1;
-      const pageSize = pagination.pageSize ?? 10;
-      data = data.slice((current - 1) * pageSize, current * pageSize);
-    }
-
     return { data: data as TData[], total };
   },
 

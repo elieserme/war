@@ -26,6 +26,7 @@ export const BrandList = () => {
       flex: 2,
       minWidth: 260,
       sortable: false,
+      filterable: false,
       renderCell: (params) => {
         const models: { id?: string; name: string }[] = params.value ?? [];
         if (models.length === 0) {
