@@ -1,14 +1,16 @@
 package net.decisao.brand;
 
-import java.util.UUID;
-import io.smallrye.common.annotation.RunOnVirtualThread;
-import io.quarkus.hibernate.orm.rest.data.panache.PanacheEntityResource;
-import io.quarkus.rest.data.panache.ResourceProperties;
-import jakarta.annotation.security.RolesAllowed;
+import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
-@ResourceProperties(path = "/v1/brand")
-@RolesAllowed({ "ADMIN", "USER" })
-@RunOnVirtualThread
-public interface BrandResourceV1 extends PanacheEntityResource<Brand, UUID> {
+import jakarta.ws.rs.Path;
+import net.decisao.custom.CustomBaseResource;
+
+@Path("/v1/brand")
+@Tag(name = "BrandResourceV1", description = "Brand endpoints")
+public class BrandResourceV1 extends CustomBaseResource<Brand> {
+
+    public BrandResourceV1() {
+        super(Brand.class);
+    }
 
 }

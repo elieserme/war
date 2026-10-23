@@ -1,14 +1,16 @@
 package net.decisao.color;
 
-import java.util.UUID;
-import io.smallrye.common.annotation.RunOnVirtualThread;
-import io.quarkus.hibernate.orm.rest.data.panache.PanacheEntityResource;
-import io.quarkus.rest.data.panache.ResourceProperties;
-import jakarta.annotation.security.RolesAllowed;
+import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
-@ResourceProperties(path = "/v1/color")
-@RolesAllowed({ "ADMIN", "USER" })
-@RunOnVirtualThread
-public interface ColorResourceV1 extends PanacheEntityResource<Color, UUID> {
+import jakarta.ws.rs.Path;
+import net.decisao.custom.CustomBaseResource;
+
+@Path("/v1/color")
+@Tag(name = "ColorResourceV1", description = "Color endpoints")
+public class ColorResourceV1 extends CustomBaseResource<Color> {
+
+    public ColorResourceV1() {
+        super(Color.class);
+    }
 
 }
