@@ -9,11 +9,7 @@ import org.hibernate.envers.Audited;
 @Entity
 @Audited
 @Table(uniqueConstraints = {
-        @UniqueConstraint(columnNames = { "name", "companyId" }, name = "store_uni_name_company") },
-    indexes = {
-        @Index(name = "idx_store_company", columnList = "companyId"),
-        @Index(name = "idx_store_name_company", columnList = "name,companyId")
-    })
+        @UniqueConstraint(columnNames = { "name" }, name = "store_uni_name") })
 @Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
 public class Store extends CustomBaseModel {
 

@@ -7,12 +7,14 @@ import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 import io.quarkus.elytron.security.common.BcryptUtil;
+import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 import jakarta.annotation.security.PermitAll;
-import jakarta.transaction.Transactional;
+import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
@@ -23,6 +25,8 @@ import jakarta.ws.rs.core.Response;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Optional;
+
+import net.decisao.custom.CustomTenantSchemas;
 
 // import io.quarkus.logging.Log;
 
@@ -36,6 +40,9 @@ public class AuthResourceV1 {
     @ConfigProperty(name = "mp.jwt.verify.issuer")
     String issuer;
 
+    @Inject
+    CustomTenantSchemas tenantSchemas;
+
     record SignInRequest(@NotNull String email, @NotNull String password) {
 
         @Override
@@ -48,7 +55,7 @@ public class AuthResourceV1 {
     }
 
     record SignUpRequest(@NotNull @Email String email, @NotNull String password, @NotNull String roles,
-            @NotNull String name, @NotNull String cpfCnpj) {
+            @NotNull String name, @NotNull @Pattern(regexp = "[0-9A-Za-z]{11,14}") String cpfCnpj) {
     }
 
     @RegisterForReflection
@@ -102,10 +109,15 @@ public class AuthResourceV1 {
     @Operation(summary = "SignUp", description = "Create a new user")
     @PermitAll
     @Path("/signup")
-    @Transactional
     public Response signup(@Valid final SignUpRequest signUpRequest) {
-        User.add(signUpRequest.email(), signUpRequest.password(), signUpRequest.roles(), signUpRequest.name(),
-                signUpRequest.cpfCnpj());
+        if (Company.findByIdOptional(signUpRequest.cpfCnpj()).isPresent()) {
+            return Response.status(Response.Status.CONFLICT)
+                    .entity(new MessageResponse("Empresa já cadastrada")).build();
+        }
+        QuarkusTransaction.requiringNew().run(() -> User.add(signUpRequest.email(), signUpRequest.password(),
+                signUpRequest.roles(), signUpRequest.name(), signUpRequest.cpfCnpj()));
+        // Outside the transaction: Flyway commits on its own connections
+        tenantSchemas.migrate(signUpRequest.cpfCnpj());
         return Response.ok(new SignUpResponse(signUpRequest.email(), signUpRequest.roles())).build();
     }
 

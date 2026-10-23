@@ -12,11 +12,7 @@ import java.util.List;
 @Entity
 @Audited
 @Table(uniqueConstraints = {
-        @UniqueConstraint(columnNames = { "name", "companyId" }, name = "brand_uni_name_company") },
-    indexes = {
-        @Index(name = "idx_brand_company", columnList = "companyId"),
-        @Index(name = "idx_brand_name_company", columnList = "name,companyId")
-    })
+        @UniqueConstraint(columnNames = { "name" }, name = "brand_uni_name") })
 @Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
 public class Brand extends CustomBaseModel {
 

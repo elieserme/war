@@ -16,14 +16,14 @@ public class CustomTenantResolver implements TenantResolver {
 
     @Override
     public String getDefaultTenantId() {
-        return "00000000000000";
+        return CustomTenantSchemas.PUBLIC_SCHEMA;
     }
 
     @Override
     public String resolveTenantId() {
 
         if (jwt.getClaimNames() != null) {
-            return jwt.getClaim("TenantId").toString();
+            return CustomTenantSchemas.schemaOf(jwt.getClaim("TenantId").toString());
         } else {
             return getDefaultTenantId();
         }

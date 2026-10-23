@@ -1,7 +1,6 @@
 package net.decisao.custom;
 
 import jakarta.persistence.*;
-import net.decisao.auth.Company;
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 
 import java.util.UUID;
@@ -9,7 +8,6 @@ import java.util.UUID;
 import com.github.f4b6a3.uuid.UuidCreator;
 
 import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.TenantId;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
@@ -82,16 +80,6 @@ public abstract class CustomBaseModel extends PanacheEntityBase implements Custo
 
     @JsonIgnore
     public UUID updatedBy;
-
-    @JsonIgnore
-    @ManyToOne(targetEntity = Company.class, fetch = FetchType.EAGER)
-    @JoinColumn(name = "companyId", insertable = false, updatable = false)
-    public Company company;
-
-    @JsonIgnore
-    @TenantId
-    @Column(length = 14)
-    public String companyId;
 
     public void setCreatedBy(UUID createdBy) {
         this.createdBy = createdBy;

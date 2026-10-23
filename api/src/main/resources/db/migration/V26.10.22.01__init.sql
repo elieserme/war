@@ -1,52 +1,4 @@
 
-    create table brand (
-        created_at timestamp(6) with time zone,
-        updated_at timestamp(6) with time zone,
-        company_id varchar(14) not null,
-        created_by uuid,
-        id uuid not null,
-        updated_by uuid,
-        name varchar(255),
-        primary key (id)
-    );
-
-    create table brand_model_rev (
-        rev_type smallint,
-        brand_id uuid not null,
-        id uuid not null,
-        rev_id uuid not null,
-        primary key (brand_id, id, rev_id)
-    );
-
-    create table brand_rev (
-        rev_type smallint,
-        id uuid not null,
-        rev_id uuid not null,
-        name varchar(255),
-        primary key (id, rev_id)
-    );
-
-    create table color (
-        created_at timestamp(6) with time zone,
-        updated_at timestamp(6) with time zone,
-        company_id varchar(14) not null,
-        created_by uuid,
-        id uuid not null,
-        updated_by uuid,
-        name varchar(255),
-        rgb varchar(255),
-        primary key (id)
-    );
-
-    create table color_rev (
-        rev_type smallint,
-        id uuid not null,
-        rev_id uuid not null,
-        name varchar(255),
-        rgb varchar(255),
-        primary key (id, rev_id)
-    );
-
     create table company (
         created_at timestamp(6) with time zone,
         updated_at timestamp(6) with time zone,
@@ -97,26 +49,6 @@
         primary key (id, rev_id)
     );
 
-    create table model (
-        created_at timestamp(6) with time zone,
-        updated_at timestamp(6) with time zone,
-        company_id varchar(14) not null,
-        brand_id uuid,
-        created_by uuid,
-        id uuid not null,
-        updated_by uuid,
-        name varchar(255),
-        primary key (id)
-    );
-
-    create table model_rev (
-        rev_type smallint,
-        id uuid not null,
-        rev_id uuid not null,
-        name varchar(255),
-        primary key (id, rev_id)
-    );
-
     create table rev (
         rev_num bigint not null,
         timestamp bigint not null,
@@ -124,45 +56,6 @@
         user_id uuid,
         primary key (id)
     );
-
-    create table store (
-        created_at timestamp(6) with time zone,
-        updated_at timestamp(6) with time zone,
-        company_id varchar(14) not null,
-        created_by uuid,
-        id uuid not null,
-        updated_by uuid,
-        cnpj varchar(255),
-        name varchar(255),
-        primary key (id)
-    );
-
-    create table store_rev (
-        rev_type smallint,
-        id uuid not null,
-        rev_id uuid not null,
-        cnpj varchar(255),
-        name varchar(255),
-        primary key (id, rev_id)
-    );
-
-    create index idx_brand_company 
-       on brand (company_id);
-
-    create index idx_brand_name_company 
-       on brand (name, company_id);
-
-    alter table if exists brand 
-       add constraint brand_uni_name_company unique (name, company_id);
-
-    create index idx_color_company 
-       on color (company_id);
-
-    create index idx_color_name_company 
-       on color (name, company_id);
-
-    alter table if exists color 
-       add constraint color_uni_name_company unique (name, company_id);
 
     create index idx_company_name 
        on company (name);
@@ -173,51 +66,8 @@
     alter table if exists custom_user 
        add constraint user_uni_email unique (email);
 
-    create index idx_model_brand 
-       on model (brand_id);
-
-    create index idx_model_name_brand 
-       on model (name, brand_id);
-
-    alter table if exists model 
-       add constraint model_uni_name_brand unique (name, brand_id);
-
     create index idx_user_id 
        on rev (user_id);
-
-    create index idx_store_company 
-       on store (company_id);
-
-    create index idx_store_name_company 
-       on store (name, company_id);
-
-    alter table if exists store 
-       add constraint store_uni_name_company unique (name, company_id);
-
-    alter table if exists brand 
-       add constraint FK41u1r96pwm51oidpqqpon5b5s 
-       foreign key (company_id) 
-       references company;
-
-    alter table if exists brand_model_rev 
-       add constraint FK9l83p328ik0wb7jvix2qknmpf 
-       foreign key (rev_id) 
-       references rev;
-
-    alter table if exists brand_rev 
-       add constraint FKpchlrbxtplsx1kiyc3hi4o68d 
-       foreign key (rev_id) 
-       references rev;
-
-    alter table if exists color 
-       add constraint FK8144npn8iu7tmo4jse89ljyvq 
-       foreign key (company_id) 
-       references company;
-
-    alter table if exists color_rev 
-       add constraint FKes6w2r16h9bt6yhmge6ynnvmw 
-       foreign key (rev_id) 
-       references rev;
 
     alter table if exists company_rev 
        add constraint FKkol07ecuejigedtmpooduenwd 
@@ -231,30 +81,5 @@
 
     alter table if exists custom_user_rev 
        add constraint FKjdb3st9myg74gdgx8hcvmggsc 
-       foreign key (rev_id) 
-       references rev;
-
-    alter table if exists model 
-       add constraint FK53hjh7490118ym36jlwpgy1ak 
-       foreign key (company_id) 
-       references company;
-
-    alter table if exists model 
-       add constraint brand_fk_model 
-       foreign key (brand_id) 
-       references brand;
-
-    alter table if exists model_rev 
-       add constraint FKalj5mxy9rifw0vcqr567qwomv 
-       foreign key (rev_id) 
-       references rev;
-
-    alter table if exists store 
-       add constraint FKq9ktqdkaycdcknuhslsk22uwd 
-       foreign key (company_id) 
-       references company;
-
-    alter table if exists store_rev 
-       add constraint FK8js2l2ti88prh549r2r2nnjk0 
        foreign key (rev_id) 
        references rev;

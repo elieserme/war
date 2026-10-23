@@ -76,22 +76,19 @@ public class User extends PanacheEntityBase implements CustomAuditable {
     }
 
     public static void add(String email, String password, String roles, String companyName, String cpfCnpj) {
-        Company company;
-        Optional<Company> optionalCompany = Company.findByIdOptional(cpfCnpj);
-        if (optionalCompany.isPresent()) {
-            company = optionalCompany.get();
-        } else {
-            company = new Company();
-            company.id = cpfCnpj;
-            company.name = companyName;
-            company.persist();
-        }
+        // Signup always creates the company; users join an existing one by invitation
+        Company company = new Company();
+        company.id = cpfCnpj;
+        company.name = companyName;
+        company.persist();
         User user = new User();
         user.email = email;
         user.password = BcryptUtil.bcryptHash(password);
         user.roles = roles;
         user.company = company;
         user.persist();
+        // A duplicate company or email fails here, so CustomConstraintViolationMapper answers 409
+        user.flush();
     }
 
     public static Optional<User> findByEmailOptional(String email) {
