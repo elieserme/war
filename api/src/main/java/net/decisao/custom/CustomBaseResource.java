@@ -1,11 +1,19 @@
 package net.decisao.custom;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
+import org.hibernate.envers.AuditReader;
+import org.hibernate.envers.AuditReaderFactory;
+import org.hibernate.envers.RevisionType;
+import org.hibernate.envers.query.AuditEntity;
+import org.hibernate.envers.query.AuditQuery;
+
+import io.quarkus.runtime.annotations.RegisterForReflection;
 import io.smallrye.common.annotation.RunOnVirtualThread;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
@@ -19,6 +27,7 @@ import jakarta.persistence.criteria.Root;
 import jakarta.persistence.metamodel.Attribute;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.ClientErrorException;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.DefaultValue;
@@ -57,6 +66,14 @@ import jakarta.ws.rs.core.UriInfo;
  * - X-Total-Count with the number of matching rows, and Link with the first, last,
  *   previous and next pages (same rels as PanacheEntityResource).
  *
+ * History comes from Envers, kept in the company schema:
+ * - GET /{id}/revisions lists every change to one record, oldest first, with who
+ *   made it and the record as it was (a delete keeps the data, store-data-at-delete).
+ * - GET /trash lists the records whose last revision is a delete, newest first,
+ *   paginated like the list.
+ * - POST /{id}/restore recreates a deleted record with the same id, from its delete
+ *   revision. Fields that are not audited (createdAt, createdBy) start over.
+ *
  * Writes flush inside the method so a unique constraint violation reaches
  * CustomConstraintViolationMapper (409) instead of failing at commit (500).
  */
@@ -70,6 +87,10 @@ public abstract class CustomBaseResource<E extends CustomBaseModel> {
 
     // Not '\\': some databases read a backslash inside a string literal as an escape
     private static final char LIKE_ESCAPE = '!';
+
+    @RegisterForReflection
+    public record Revision<T>(long revision, Instant timestamp, UUID userId, String type, T data) {
+    }
 
     private final Class<E> entityClass;
 
@@ -106,21 +127,7 @@ public abstract class CustomBaseResource<E extends CustomBaseModel> {
         countQuery.select(cb.count(countRoot)).where(toPredicates(cb, countRoot, params));
         long total = em.createQuery(countQuery).getSingleResult();
 
-        int lastPage = (int) Math.max(0, (total - 1) / size);
-        List<Link> links = new ArrayList<>();
-        links.add(pageLink(0, size, "first"));
-        links.add(pageLink(lastPage, size, "last"));
-        if (page > 0) {
-            links.add(pageLink(Math.min(page - 1, lastPage), size, "previous"));
-        }
-        if (page < lastPage) {
-            links.add(pageLink(page + 1, size, "next"));
-        }
-
-        return Response.ok(entities)
-                .links(links.toArray(Link[]::new))
-                .header("X-Total-Count", total)
-                .build();
+        return paged(entities, page, size, total);
     }
 
     @GET
@@ -184,6 +191,95 @@ public abstract class CustomBaseResource<E extends CustomBaseModel> {
         }
         em.remove(entity);
         return Response.noContent().build();
+    }
+
+    @GET
+    @Path("/{id}/revisions")
+    public List<Revision<E>> revisions(@PathParam("id") UUID id) {
+        List<?> rows = auditReader().createQuery()
+                .forRevisionsOfEntity(entityClass, false, true)
+                .add(AuditEntity.id().eq(id))
+                .addOrder(AuditEntity.revisionNumber().asc())
+                .getResultList();
+        if (rows.isEmpty()) {
+            throw new NotFoundException();
+        }
+        return rows.stream().map(this::toRevision).toList();
+    }
+
+    @GET
+    @Path("/trash")
+    public Response trash(@QueryParam("page") @DefaultValue("0") int page,
+            @QueryParam("size") @DefaultValue("20") int size) {
+        if (page < 0 || size < 1) {
+            throw new BadRequestException("Invalid page or size");
+        }
+        List<Revision<E>> deleted = deleted()
+                .addOrder(AuditEntity.revisionNumber().desc())
+                .setFirstResult(page * size)
+                .setMaxResults(size)
+                .getResultList().stream().map(this::toRevision).toList();
+        long total = (Long) deleted().addProjection(AuditEntity.id().count()).getSingleResult();
+        return paged(deleted, page, size, total);
+    }
+
+    @POST
+    @Path("/{id}/restore")
+    @Transactional
+    public E restore(@PathParam("id") UUID id) {
+        if (em.find(entityClass, id) != null) {
+            throw new ClientErrorException(Response.Status.CONFLICT);
+        }
+        List<?> rows = deleted().add(AuditEntity.id().eq(id)).getResultList();
+        if (rows.isEmpty()) {
+            throw new NotFoundException();
+        }
+        E entity = entityClass.cast(((Object[]) rows.getFirst())[0]);
+        em.persist(entity);
+        em.flush();
+        return entity;
+    }
+
+    private AuditReader auditReader() {
+        return AuditReaderFactory.get(em);
+    }
+
+    // Records whose last revision is a delete: deleted and not restored since
+    private AuditQuery deleted() {
+        return auditReader().createQuery()
+                .forRevisionsOfEntity(entityClass, false, true)
+                .add(AuditEntity.revisionNumber().maximize().computeAggregationInInstanceContext())
+                .add(AuditEntity.revisionType().eq(RevisionType.DEL));
+    }
+
+    private Revision<E> toRevision(Object row) {
+        Object[] columns = (Object[]) row;
+        CustomRevisionEntity revision = (CustomRevisionEntity) columns[1];
+        String type = switch ((RevisionType) columns[2]) {
+            case ADD -> "create";
+            case MOD -> "update";
+            case DEL -> "delete";
+        };
+        return new Revision<>(revision.id, Instant.ofEpochMilli(revision.timestamp), revision.userId, type,
+                entityClass.cast(columns[0]));
+    }
+
+    private Response paged(List<?> entities, int page, int size, long total) {
+        int lastPage = (int) Math.max(0, (total - 1) / size);
+        List<Link> links = new ArrayList<>();
+        links.add(pageLink(0, size, "first"));
+        links.add(pageLink(lastPage, size, "last"));
+        if (page > 0) {
+            links.add(pageLink(Math.min(page - 1, lastPage), size, "previous"));
+        }
+        if (page < lastPage) {
+            links.add(pageLink(page + 1, size, "next"));
+        }
+
+        return Response.ok(entities)
+                .links(links.toArray(Link[]::new))
+                .header("X-Total-Count", total)
+                .build();
     }
 
     // Same syntax as PanacheEntityResource: ?sort=name,-rgb or ?sort=name&sort=-rgb

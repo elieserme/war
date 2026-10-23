@@ -5,7 +5,6 @@ import org.hibernate.envers.RevisionEntity;
 import org.hibernate.envers.RevisionNumber;
 import org.hibernate.envers.RevisionTimestamp;
 import java.util.UUID;
-import org.hibernate.annotations.UuidGenerator;
 
 @Entity(name = "CustomRevisionEntity")
 @Table(name = "rev", indexes = {
@@ -14,12 +13,11 @@ import org.hibernate.annotations.UuidGenerator;
 @RevisionEntity(CustomRevisionEntityListener.class)
 public class CustomRevisionEntity {
 
-    @Id 
-    @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
-    public UUID id;
-
-    @RevisionNumber  
-    public long revNum;
+    // Envers identifies, orders and caches revisions by this number, so it must be the id
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @RevisionNumber
+    public long id;
 
     @RevisionTimestamp
     public long timestamp;
