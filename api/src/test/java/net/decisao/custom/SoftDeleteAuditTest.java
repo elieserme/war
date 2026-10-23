@@ -19,7 +19,7 @@ class SoftDeleteAuditTest {
     @Test
     void deleteFillsDeletedBy() {
         UUID id = QuarkusTransaction.requiringNew().call(() -> {
-            em.createNativeQuery("insert ignore into company (id, name) values ('00000000000000', 'default')").executeUpdate();
+            em.createNativeQuery("insert into company (id, name) values ('00000000000000', 'default') on conflict do nothing").executeUpdate();
             Color c = new Color();
             c.setName("red" + System.nanoTime());
             c.persist();

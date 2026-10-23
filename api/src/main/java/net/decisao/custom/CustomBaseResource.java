@@ -68,7 +68,7 @@ public abstract class CustomBaseResource<E extends CustomBaseModel> {
 
     private static final Set<String> RESERVED_PARAMS = Set.of("page", "size", "sort");
 
-    // Not '\\': MariaDB reads a backslash inside a string literal as an escape
+    // Not '\\': some databases read a backslash inside a string literal as an escape
     private static final char LIKE_ESCAPE = '!';
 
     private final Class<E> entityClass;
