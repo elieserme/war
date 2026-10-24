@@ -71,6 +71,9 @@ public class User extends PanacheEntityBase implements CustomAuditable {
 
     public Instant passwordChangedAt;
 
+    // Storage key of the avatar (02 §9.2); the thumbnail key comes from it
+    public String avatarPath;
+
     @JsonIgnore
     @NotAudited
     public Instant lastLoginAt;

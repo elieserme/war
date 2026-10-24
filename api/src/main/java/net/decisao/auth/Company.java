@@ -83,6 +83,9 @@ public class Company extends PanacheEntityBase implements CustomAuditable {
 
     public String termsVersion;
 
+    // Storage key of the logo (02 §9.2); the thumbnail key comes from it
+    public String logoPath;
+
     public void setCreatedBy(UUID createdBy) {
         this.createdBy = createdBy;
     }

@@ -12,6 +12,7 @@ import java.util.UUID;
 
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.jwt.Claims;
+import org.jboss.resteasy.reactive.multipart.FileUpload;
 
 import com.github.f4b6a3.uuid.UuidCreator;
 
@@ -34,6 +35,7 @@ import net.decisao.custom.CustomProblem;
 import net.decisao.custom.CustomTenantContext;
 import net.decisao.custom.CustomTenantSchemas;
 import net.decisao.mail.EmailOutbox;
+import net.decisao.storage.Images;
 import net.decisao.user.Membership;
 import net.decisao.user.MembershipService;
 import net.decisao.user.Role;
@@ -92,6 +94,9 @@ public class AuthService {
 
     @Inject
     CurrentVertxRequest request;
+
+    @Inject
+    Images images;
 
     public record SignupData(String name, String email, String password, String phone, Boolean acceptTerms,
             String cnpj, String legalName, String tradeName, String taxRegime, String stateRegistration,
@@ -352,7 +357,7 @@ public class AuthService {
     public MeResponse me(UUID userId, String companyId, UUID membershipId) {
         User user = User.findById(userId);
         CustomAccess.Access granted = access.load(companyId, membershipId);
-        return new MeResponse(UserView.of(user), CompanyView.of(Company.findById(companyId)), granted.roles(),
+        return new MeResponse(UserView.of(user, images), CompanyView.of(Company.findById(companyId), images), granted.roles(),
                 granted.visiblePermissions(), granted.storeIds(), companies(userId));
     }
 
@@ -362,6 +367,16 @@ public class AuthService {
             user.name = name;
             user.phone = phone;
             user.locale = locale == null ? user.locale : locale;
+        });
+    }
+
+    // In {userId}/avatar: the user is global, so the key has no company prefix
+    public void updateAvatar(UUID userId, FileUpload file) {
+        images.replace("users/" + userId + "/avatar", file, key -> {
+            User user = User.findById(userId);
+            String previous = user.avatarPath;
+            user.avatarPath = key;
+            return previous;
         });
     }
 
@@ -481,7 +496,7 @@ public class AuthService {
                 .expiresAt(accessExpiresAt)
                 .sign();
         return new Issued(new AuthResponse(accessToken, accessExpiresAt, refreshToken, refresh.expiresAt,
-                UserView.of(user), CompanyView.of(company), granted.roles(), granted.visiblePermissions(),
+                UserView.of(user, images), CompanyView.of(company, images), granted.roles(), granted.visiblePermissions(),
                 companies(user.id)), refresh.id);
     }
 

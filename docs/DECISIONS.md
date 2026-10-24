@@ -51,6 +51,17 @@ O que existe hoje: autenticação e conta (`/v1/auth`), membros, convites, perfi
 - **IP das sessões como texto** (`varchar`), não `inet`.
 - **Um usuário por signup**, que cria sempre uma empresa nova. Entrar numa empresa existente é só por convite.
 
+### Arquivos e imagens (02 §9)
+
+- **`quarkus-amazon-s3`** pela BOM da plataforma (`quarkus-amazon-services-bom` 3.36.2, extensão 3.19.0), com `S3Client` síncrono e cliente HTTP `url-connection`. `Storage` tem duas implementações: `S3Storage` e `MemoryStorage` (`STORAGE_BACKEND=memory`).
+- **Dev Services com Floci** (`floci/floci`) em vez do LocalStack: desde a 2026.03 o LocalStack exige token de conta, e o Floci é um emulador S3 livre, padrão da extensão. Em dev e teste ele sobe sozinho e cria o bucket (`quarkus.s3.devservices.buckets`). Como um `endpoint-override` desliga o Dev Service, as variáveis `S3_*` só valem no perfil `prod`.
+- **Avatar e logo** (`PUT/DELETE /auth/me/avatar`, `PUT/DELETE /companies/current/logo` com `company.update`), multipart com o campo `file`. O `ImageProcessor` segue 02 §9.3 (JPEG, PNG ou WebP pelo conteúdo, até 8000×8000, orientação EXIF, sem metadados, 1600 px e miniatura de 320 px, JPEG 0,82 ou PNG com transparência). As respostas trazem `avatarUrl`/`avatarThumbUrl` e `logoUrl`/`logoThumbUrl`.
+- **Chave do avatar sem empresa:** `users/{userId}/avatar/{uuid}.{ext}`, porque o usuário é global. O logo segue 02 §9.2: `{companyId}/company/logo/{uuid}.{ext}`. A miniatura é a mesma chave com `_thumb`.
+- **Troca de imagem:** envia os objetos novos, grava a chave numa transação e só então apaga os antigos; se a transação falhar, apaga os novos. Uma falha ao apagar fica para a limpeza (02 §9.5), sem falhar a requisição.
+- **`/v1/companies/*` resolve `public`** no `CustomTenantResolver`, como `/v1/auth/*`, porque grava `Company`.
+- **Limite do corpo em 11 MB** (`quarkus.http.limits.max-body-size`), acima de `MAX_UPLOAD_BYTES` (10 MB) mais o envelope multipart, para o `413` sair em problem+json.
+- **Imagem nativa:** `quarkus-awt` e, no `Dockerfile.native` (ubi-minimal), `freetype` e `fontconfig`, que o AWT exige em tempo de execução.
+
 ## Regras herdadas da primeira implementação
 
 - `sales_orders` é único por `(tenant_id, code)`: orçamentos (`ORC-`) e vendas (`PV-`) usam sequências próprias.
@@ -78,7 +89,7 @@ O que existe hoje: autenticação e conta (`/v1/auth`), membros, convites, perfi
 
 ## Pendente
 
-- Reimplementação da API em Quarkus a partir de 02, 03 e 04: faltam rate limit, storage S3 (avatar e logo: `avatarUrl` e `logoUrl` saem `null`), relatórios e os módulos de negócio.
+- Reimplementação da API em Quarkus a partir de 02, 03 e 04: faltam rate limit, `GET/PUT /companies/current` e o restante da empresa, imagens dos demais cadastros, anexos (02 §9.4), a limpeza de órfãos do storage (02 §9.5), o health check do storage, relatórios e os módulos de negócio.
 - Seed do restante do tenant no signup (loja Matriz, configurações): hoje o signup cria só os perfis de sistema e o vínculo do proprietário.
 - Filtro por loja (`membership_store`) nos dados: as lojas do vínculo já vêm em `/auth/me`, mas nenhum endpoint as usa ainda.
 - Migração de dados do modelo discriminador para schemas: não há, porque as migrations foram recriadas (`V26.10.22.01`).

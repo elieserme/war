@@ -21,10 +21,9 @@ import { clearSession, getAccessToken, problemMessage, refreshSession } from "./
 /**
  * Base URL of the Quarkus API.
  *
- * By default Vite proxies `/api/*` to `https://localhost:8443` during
- * development (see vite.config.ts), which avoids CORS issues and the
- * self-signed certificate warning. Set `VITE_API_URL` to talk to the API
- * directly, e.g. `https://localhost:8443/v1`.
+ * By default Vite proxies `/api/*` to `http://localhost:8080` during
+ * development (see vite.config.ts), which avoids CORS issues. Set
+ * `VITE_API_URL` to talk to the API directly, e.g. `http://localhost:8080/v1`.
  */
 export const API_URL = import.meta.env.VITE_API_URL ?? "/api/v1";
 
@@ -50,7 +49,8 @@ async function send(
 ): Promise<{ body: unknown; headers: Headers }> {
   const headers = new Headers(init.headers);
   headers.set("Accept", "application/json");
-  if (init.body) {
+  // A FormData body sets its own multipart Content-Type with the boundary
+  if (init.body && !(init.body instanceof FormData)) {
     headers.set("Content-Type", "application/json");
   }
 
@@ -106,6 +106,13 @@ async function send(
 
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (await send(path, init)).body as T;
+}
+
+/** Sends an image as the multipart field `file` (avatar, logo). */
+export async function uploadImage<T>(path: string, file: File): Promise<T> {
+  const body = new FormData();
+  body.append("file", file);
+  return request<T>(path, { method: "PUT", body });
 }
 
 /**

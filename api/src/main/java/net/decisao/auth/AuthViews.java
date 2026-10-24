@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 
 import io.quarkus.runtime.annotations.RegisterForReflection;
+import net.decisao.storage.Images;
 
 // Responses of /v1/auth (04 §3)
 public final class AuthViews {
@@ -13,18 +14,22 @@ public final class AuthViews {
     }
 
     @RegisterForReflection
-    public record UserView(UUID id, String name, String email, String phone, String locale, String avatarUrl) {
+    public record UserView(UUID id, String name, String email, String phone, String locale, String avatarUrl,
+            String avatarThumbUrl) {
 
-        static UserView of(User user) {
-            return new UserView(user.id, user.name, user.email, user.phone, user.locale, null);
+        static UserView of(User user, Images images) {
+            return new UserView(user.id, user.name, user.email, user.phone, user.locale, images.url(user.avatarPath),
+                    images.thumbnailUrl(user.avatarPath));
         }
     }
 
     @RegisterForReflection
-    public record CompanyView(String id, String cnpj, String legalName, String tradeName, String logoUrl) {
+    public record CompanyView(String id, String cnpj, String legalName, String tradeName, String logoUrl,
+            String logoThumbUrl) {
 
-        static CompanyView of(Company company) {
-            return new CompanyView(company.id, company.id, company.legalName, company.tradeName, null);
+        public static CompanyView of(Company company, Images images) {
+            return new CompanyView(company.id, company.id, company.legalName, company.tradeName,
+                    images.url(company.logoPath), images.thumbnailUrl(company.logoPath));
         }
     }
 

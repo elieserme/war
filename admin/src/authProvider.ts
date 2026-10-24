@@ -2,6 +2,8 @@ import type { AuthProvider } from "@refinedev/core";
 import { API_URL, request } from "./dataProvider";
 import {
   type AuthResponse,
+  type CompanyView,
+  type UserView,
   clearSession,
   getAccessToken,
   getRefreshToken,
@@ -10,9 +12,20 @@ import {
 } from "./session";
 
 interface MeResponse {
-  user: { id: string; name: string; email: string; avatarUrl?: string | null };
-  company: { id: string; tradeName: string } | null;
+  user: UserView;
+  company: CompanyView | null;
   roles: string[];
+  permissions: string[];
+}
+
+/** What useGetIdentity returns: refine's header reads name and avatar. */
+export interface Identity {
+  id: string;
+  name: string;
+  email: string;
+  avatar?: string;
+  avatarUrl: string | null;
+  company?: CompanyView;
   permissions: string[];
 }
 
@@ -81,15 +94,18 @@ export const authProvider: AuthProvider = {
 
   getPermissions: async () => (await me())?.permissions ?? null,
 
-  getIdentity: async () => {
+  getIdentity: async (): Promise<Identity | null> => {
     const current = await me();
     return current
       ? {
           id: current.user.id,
           name: current.user.name,
           email: current.user.email,
-          avatar: current.user.avatarUrl ?? undefined,
-          company: current.company?.tradeName,
+          // The header shows a small avatar, so the thumbnail is enough
+          avatar: current.user.avatarThumbUrl ?? undefined,
+          avatarUrl: current.user.avatarUrl,
+          company: current.company ?? undefined,
+          permissions: current.permissions,
         }
       : null;
   },

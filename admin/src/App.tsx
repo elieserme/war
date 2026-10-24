@@ -6,7 +6,6 @@ import { CssBaseline, ThemeProvider } from "@mui/material";
 import {
   ErrorComponent,
   RefineSnackbarProvider,
-  ThemedHeaderV2,
   ThemedLayoutV2,
   ThemedSiderV2,
   useNotificationProvider,
@@ -17,8 +16,11 @@ import { authProvider } from "./authProvider";
 import { dataProvider } from "./dataProvider";
 import { theme } from "./theme";
 
+import { CompanyTitle } from "./components/CompanyTitle";
+import { Header } from "./components/Header";
 import { DashboardPage } from "./pages/DashboardPage";
 import { Login } from "./pages/Login";
+import { ProfilePage } from "./pages/profile/ProfilePage";
 import { ColorCreate } from "./pages/color/ColorCreate";
 import { ColorEdit } from "./pages/color/ColorEdit";
 import { ColorList } from "./pages/color/ColorList";
@@ -85,13 +87,14 @@ export const App = () => (
             <Route
               element={
                 <Authenticated key="authenticated" fallback={<Navigate to="/login" replace />}>
-                  <ThemedLayoutV2 Header={ThemedHeaderV2} Sider={ThemedSiderV2}>
+                  <ThemedLayoutV2 Header={Header} Sider={ThemedSiderV2} Title={CompanyTitle}>
                     <Outlet />
                   </ThemedLayoutV2>
                 </Authenticated>
               }
             >
               <Route index element={<DashboardPage />} />
+              <Route path="/profile" element={<ProfilePage />} />
               <Route path="/color" element={<ColorList />} />
               <Route path="/color/create" element={<ColorCreate />} />
               <Route path="/color/edit/:id" element={<ColorEdit />} />

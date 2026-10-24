@@ -12,11 +12,28 @@ export interface AuthResponse {
   accessTokenExpiresAt: string;
   refreshToken: string;
   refreshTokenExpiresAt: string;
-  user: { id: string; name: string; email: string; avatarUrl?: string | null };
-  company: { id: string; cnpj: string; tradeName: string; logoUrl?: string | null };
+  user: UserView;
+  company: CompanyView;
   roles: string[];
   permissions: string[];
   companies: { tenantId: string; cnpj: string; tradeName: string; roles: string[] }[];
+}
+
+export interface UserView {
+  id: string;
+  name: string;
+  email: string;
+  avatarUrl: string | null;
+  avatarThumbUrl: string | null;
+}
+
+export interface CompanyView {
+  id: string;
+  cnpj: string;
+  legalName: string;
+  tradeName: string;
+  logoUrl: string | null;
+  logoThumbUrl: string | null;
 }
 
 /** Body of the API's errors (application/problem+json). */

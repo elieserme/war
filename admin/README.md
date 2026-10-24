@@ -7,7 +7,7 @@ and a **Material UI** theme. It manages the `color`, `brand` (with nested
 ## Requirements
 
 - Node.js 18+ (npm)
-- The Quarkus API running on `https://localhost:8443`
+- The Quarkus API running on `http://localhost:8080`
 
 ## Install
 
@@ -28,8 +28,7 @@ Open http://localhost:5173 and sign in with the test credentials:
 | eliesermorais@gmail.com   | 12345678  |
 
 The Vite dev server proxies every `/api/*` request to
-`https://localhost:8443` (see `vite.config.ts`), so no browser CORS setup or
-certificate acceptance is needed.
+`http://localhost:8080` (see `vite.config.ts`), so no browser CORS setup is needed.
 
 ## Production build
 
@@ -76,12 +75,12 @@ not what the browser sees behind the Vite proxy.
 
 ### Talking to the API directly
 
-To call `https://localhost:8443/v1` directly (bypassing the Vite proxy) instead
+To call `http://localhost:8080/v1` directly (bypassing the Vite proxy) instead
 of `/api/v1`, create a `.env.local` with:
 
 ```
-VITE_API_URL=https://localhost:8443/v1
+VITE_API_URL=http://localhost:8080/v1
 ```
 
-In that case the browser must trust the API certificate and the API must allow
+In that case the API must allow
 CORS for the app origin (the dev profile allows `http://localhost:5173`).

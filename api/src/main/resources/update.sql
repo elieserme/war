@@ -9,6 +9,7 @@
         district varchar(255),
         email varchar(255),
         legal_name varchar(255),
+        logo_path varchar(255),
         number varchar(255),
         phone varchar(255),
         state varchar(255),
@@ -36,6 +37,7 @@
         district varchar(255),
         email varchar(255),
         legal_name varchar(255),
+        logo_path varchar(255),
         number varchar(255),
         phone varchar(255),
         state varchar(255),
@@ -53,6 +55,7 @@
 
     create table public.custom_user (
         id uuid not null,
+        avatar_path varchar(255),
         created_at timestamp(6) with time zone,
         created_by uuid,
         email varchar(255),
@@ -75,6 +78,7 @@
         id uuid not null,
         rev_id bigint not null,
         rev_type smallint,
+        avatar_path varchar(255),
         created_at timestamp(6) with time zone,
         created_by uuid,
         email varchar(255),

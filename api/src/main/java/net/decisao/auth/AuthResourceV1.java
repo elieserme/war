@@ -4,6 +4,8 @@ import io.smallrye.common.annotation.RunOnVirtualThread;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
+import org.jboss.resteasy.reactive.RestForm;
+import org.jboss.resteasy.reactive.multipart.FileUpload;
 
 import io.quarkus.security.Authenticated;
 import io.quarkus.security.identity.SecurityIdentity;
@@ -32,6 +34,7 @@ import net.decisao.auth.AuthViews.AuthResponse;
 import net.decisao.auth.AuthViews.InvitationPreview;
 import net.decisao.auth.AuthViews.MeResponse;
 import net.decisao.auth.AuthViews.SessionView;
+import net.decisao.custom.CustomProblem;
 
 /**
  * Authentication and account (04 §3). Access tokens are JWTs of 15 min with the company
@@ -201,6 +204,25 @@ public class AuthResourceV1 {
         return me();
     }
 
+    @PUT
+    @Operation(summary = "Update avatar", description = "Set the user's avatar from an image in the file field")
+    @Authenticated
+    @Path("/me/avatar")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    public MeResponse updateAvatar(@RestForm("file") FileUpload file) {
+        auth.updateAvatar(userId(), requireFile(file));
+        return me();
+    }
+
+    @DELETE
+    @Operation(summary = "Remove avatar", description = "Remove the user's avatar")
+    @Authenticated
+    @Path("/me/avatar")
+    public Response removeAvatar() {
+        auth.updateAvatar(userId(), null);
+        return Response.noContent().build();
+    }
+
     @POST
     @Operation(summary = "Switch tenant", description = "New tokens for another company of the user")
     @Authenticated
@@ -242,6 +264,13 @@ public class AuthResourceV1 {
         UUID signedIn = identity.isAnonymous() ? null : userId();
         return auth.acceptInvitation(token, request == null ? null : request.name(),
                 request == null ? null : request.password(), signedIn);
+    }
+
+    static FileUpload requireFile(FileUpload file) {
+        if (file == null) {
+            throw CustomProblem.validation("file", "Envie a imagem no campo file.");
+        }
+        return file;
     }
 
     private UUID userId() {

@@ -1,5 +1,7 @@
 package net.decisao.custom;
 
+import java.util.List;
+
 import io.quarkus.hibernate.orm.PersistenceUnitExtension;
 
 import io.quarkus.hibernate.orm.runtime.tenant.TenantResolver;
@@ -13,8 +15,9 @@ import org.eclipse.microprofile.jwt.JsonWebToken;
 @RequestScoped
 public class CustomTenantResolver implements TenantResolver {
 
-    // AuthResourceV1's path: signin and signup only touch public, even when a token is sent
-    private static final String AUTH_PATH = "/v1/auth/";
+    // Resources that write only public (Company, User), even when a token is sent:
+    // AuthResourceV1 and CompanyResourceV1
+    private static final List<String> PUBLIC_PATHS = List.of("/v1/auth/", "/v1/companies/");
 
     @Inject
     JsonWebToken jwt;
@@ -37,7 +40,7 @@ public class CustomTenantResolver implements TenantResolver {
         }
 
         RoutingContext routingContext = request.getCurrent();
-        if (routingContext != null && routingContext.normalizedPath().startsWith(AUTH_PATH)) {
+        if (routingContext != null && PUBLIC_PATHS.stream().anyMatch(routingContext.normalizedPath()::startsWith)) {
             return getDefaultTenantId();
         }
 
