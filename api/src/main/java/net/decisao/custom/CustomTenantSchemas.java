@@ -28,7 +28,8 @@ import jakarta.inject.Inject;
  * One PostgreSQL schema per company (Hibernate SCHEMA multitenancy).
  *
  * public keeps what is shared and needed before a token exists: company and
- * custom_user (signup and signin), migrated from db/migration. Each company schema
+ * custom_user (signup and signin), migrated from db/migration. Their entities are
+ * pinned to public, so they read the same from any schema. Each company schema
  * keeps the business tables and its own Envers rev table, migrated from db/tenant.
  *
  * Quarkus' migrate-at-start is off because it would run both locations on public.
@@ -57,8 +58,13 @@ public class CustomTenantSchemas {
 
     void onStart(@Observes StartupEvent event) throws SQLException {
         flyway(PUBLIC_SCHEMA, PUBLIC_LOCATION).migrate();
+        // One broken company schema must not keep the API down for every other company
         for (String companyId : companyIds()) {
-            migrate(companyId);
+            try {
+                migrate(companyId);
+            } catch (RuntimeException e) {
+                Log.errorf(e, "Failed to migrate the schema of company %s", companyId);
+            }
         }
     }
 
