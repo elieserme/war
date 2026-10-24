@@ -197,3 +197,18 @@ Regras principais:
 
 - **Senha antiga do admin:** foi removida do `admin/README.md`, mas continua no histórico do git (commit `be1eb447`, remoto `elieserme/war`). Ela precisa ser trocada.
 - **Imagem nativa em contêiner:** o `Dockerfile.native` já instala `freetype` e `fontconfig`, que o AWT do JasperReports exige. Uma imagem `micro` precisaria deles também.
+
+### 5.5 Testes a reforçar
+
+Os testes deste commit chamam a API por HTTP com banco real (`*Test`) e rodam de novo contra o binário nativo (`*IT`). Conferindo rota por rota, quase tudo é exercitado. Estes são os pontos em que a cobertura ficou rasa e que valem uma revisita:
+
+| Ponto | Situação hoje | O que falta |
+|-------|---------------|-------------|
+| `PUT/DELETE /product-categories/{id}/image` | Nenhum teste chama a rota. Ela usa o mesmo código da imagem do produto, que é testada | Enviar, trocar e remover a imagem da categoria; conferir a URL e a miniatura |
+| `POST /sales-orders/{id}/complete` | A conclusão é testada só pelo atalho `complete: true` na criação, que passa pela mesma lógica | Concluir uma venda salva e uma confirmada (com reserva), e recusar a conclusão de orçamento vencido (`409 quote_expired`) |
+| Permissões | O 403 e a visibilidade são testados nos pontos principais: vendedor, técnico, custo, `view_all` | A falta de cada permissão em cada rota (`*.create`, `*.update`, `*.cancel`, `*.complete`, `reports.*`, `dashboard.read`), talvez como um teste de tabela |
+| Regras de cálculo | Testadas só pelos resultados da API; não há testes de unidade | Testes de unidade para o rateio do desconto geral (`SalesTotals`), a divisão das parcelas (`Finance.split`, centavos na primeira), o custo médio ponderado (`StockService`) e as classes da curva ABC (empates, `includeZero`, limites) |
+| Valores dos relatórios | Todos os 16 são gerados nos três formatos. Os valores só são conferidos em `price-list`, `stock-valuation`, `abc-curve`, `sales` por forma de pagamento, `low-stock`, `cash-session` e `sales-orders` por vendedor | Conferir linhas e totais de `stock-position`, `stock-movements` (saldos inicial e final), `inventory-count-sheet`, `sales` nos demais agrupamentos, `commissions`, `service-orders`, `financial-titles`, `cash-flow` (realizado e projetado), `dre` e `aging` |
+| Limites dos relatórios | Não testados | `422 report_too_large` (com `report.max-rows` baixo num perfil de teste) e o `503` com `Retry-After` quando o semáforo esgota |
+| CSV dos relatórios | Conteúdo conferido só na lista de preços | Um relatório agrupado e um com datas, para conferir o formato de grupo, data e número |
+| Dashboard | Testado com vendas só no período atual | A comparação com o período anterior (`totalChangePercent`), as contas que vencem hoje e as vencidas, e o filtro `storeId` |
