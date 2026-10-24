@@ -31,7 +31,7 @@ import net.decisao.custom.CustomTenantSchemas;
 // import io.quarkus.logging.Log;
 
 @Path("/v1/auth")
-@Tag(name = "AuthResourceV1", description = "Authentication endpoints")
+@Tag(name = "Auth (v1)", description = "Authentication endpoints")
 @Consumes(MediaType.APPLICATION_JSON)
 @Produces(MediaType.APPLICATION_JSON)  
 @RunOnVirtualThread

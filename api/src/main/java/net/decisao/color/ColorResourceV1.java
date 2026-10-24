@@ -6,7 +6,7 @@ import jakarta.ws.rs.Path;
 import net.decisao.custom.CustomBaseResource;
 
 @Path("/v1/color")
-@Tag(name = "ColorResourceV1", description = "Color endpoints")
+@Tag(name = "Color (v1)", description = "Color endpoints")
 public class ColorResourceV1 extends CustomBaseResource<Color> {
 
     public ColorResourceV1() {

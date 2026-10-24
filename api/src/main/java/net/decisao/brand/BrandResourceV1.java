@@ -6,7 +6,7 @@ import jakarta.ws.rs.Path;
 import net.decisao.custom.CustomBaseResource;
 
 @Path("/v1/brand")
-@Tag(name = "BrandResourceV1", description = "Brand endpoints")
+@Tag(name = "Brand (v1)", description = "Brand endpoints")
 public class BrandResourceV1 extends CustomBaseResource<Brand> {
 
     public BrandResourceV1() {
