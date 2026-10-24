@@ -178,7 +178,7 @@
         created_by uuid,
         updated_at timestamp(6) with time zone,
         updated_by uuid,
-        name varchar(255),
+        name varchar(255) not null,
         primary key (id)
     );
 
@@ -204,7 +204,7 @@
         created_by uuid,
         updated_at timestamp(6) with time zone,
         updated_by uuid,
-        name varchar(255),
+        name varchar(255) not null,
         rgb varchar(255),
         primary key (id)
     );
@@ -282,7 +282,7 @@
         created_by uuid,
         updated_at timestamp(6) with time zone,
         updated_by uuid,
-        name varchar(255),
+        name varchar(255) not null,
         brand_id uuid,
         primary key (id)
     );
@@ -346,7 +346,7 @@
         updated_at timestamp(6) with time zone,
         updated_by uuid,
         cnpj varchar(255),
-        name varchar(255),
+        name varchar(255) not null,
         primary key (id)
     );
 

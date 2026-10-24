@@ -16,6 +16,7 @@ import type {
   UpdateManyParams,
   UpdateParams,
 } from "@refinedev/core";
+import { i18n } from "./i18n";
 import { clearSession, getAccessToken, problemMessage, refreshSession } from "./session";
 
 /**
@@ -181,10 +182,10 @@ function appendFilters(query: URLSearchParams, filters: CrudFilter[]): void {
         appendFilters(query, children);
         continue;
       }
-      throw new ApiHttpError(`Unsupported "${filter.operator}" filter`);
+      throw new ApiHttpError(i18n.t("errors.unsupportedFilter", { operator: filter.operator }));
     }
     if (!API_OPERATORS.has(filter.operator)) {
-      throw new ApiHttpError(`Unsupported "${filter.operator}" filter on ${filter.field}`);
+      throw new ApiHttpError(i18n.t("errors.unsupportedFieldFilter", { operator: filter.operator, field: filter.field }));
     }
 
     const key = filter.operator === "eq" ? filter.field : `${filter.field}:${filter.operator}`;
@@ -200,7 +201,9 @@ function appendFilters(query: URLSearchParams, filters: CrudFilter[]): void {
       continue;
     }
     if (filter.operator !== "in" && present.length > 1) {
-      throw new ApiHttpError(`Unsupported "${filter.operator}" filter with many values on ${filter.field}`);
+      throw new ApiHttpError(
+        i18n.t("errors.unsupportedManyValues", { operator: filter.operator, field: filter.field }),
+      );
     }
     present.forEach((value) => query.append(key, String(value)));
   }

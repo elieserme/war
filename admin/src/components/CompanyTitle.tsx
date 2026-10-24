@@ -1,4 +1,5 @@
 import { useGetIdentity } from "@refinedev/core";
+import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 
 import { Avatar, Box, Typography } from "@mui/material";
@@ -7,6 +8,7 @@ import type { Identity } from "../authProvider";
 
 /** Sider title: the company logo and trade name, or its initial while there is no logo. */
 export const CompanyTitle = ({ collapsed }: { collapsed: boolean }) => {
+  const { t } = useTranslation();
   const { data: identity } = useGetIdentity<Identity>();
   const company = identity?.company;
 
@@ -31,7 +33,7 @@ export const CompanyTitle = ({ collapsed }: { collapsed: boolean }) => {
       </Avatar>
       {!collapsed && (
         <Typography variant="h6" noWrap sx={{ fontSize: 16 }}>
-          {company?.tradeName ?? "Admin"}
+          {company?.tradeName ?? t("dashboard.title")}
         </Typography>
       )}
     </Box>

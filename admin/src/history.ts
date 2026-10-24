@@ -1,8 +1,10 @@
 import { useGetIdentity } from "@refinedev/core";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import { type Identity, can } from "./authProvider";
 import { request } from "./dataProvider";
+import { LOCALE } from "./i18n";
 
 /** One Envers revision of a record (GET /{resource}/{id}/revisions, /trash). */
 export interface Revision<T> {
@@ -46,9 +48,10 @@ function loadNames(): Promise<Map<string, string>> {
 
 /**
  * Name of the user behind a revision. Without users.read only the signed-in user
- * is known; anyone else shows as "Another user".
+ * is known; anyone else shows as "Outro usuário".
  */
 export function useUserName(): (userId: string | null) => string {
+  const { t } = useTranslation();
   const { data: identity } = useGetIdentity<Identity>();
   const canReadUsers = can(identity, "users.read");
   const [members, setMembers] = useState<Map<string, string>>(new Map());
@@ -60,9 +63,9 @@ export function useUserName(): (userId: string | null) => string {
   }, [canReadUsers]);
 
   return (userId) => {
-    if (!userId) return "System";
+    if (!userId) return t("history.system");
     if (userId === identity?.id) return identity.name;
-    return members.get(userId) ?? "Another user";
+    return members.get(userId) ?? t("history.anotherUser");
   };
 }
 
@@ -81,4 +84,4 @@ export function formatValue(value: unknown): string {
 }
 
 export const formatTimestamp = (timestamp: string): string =>
-  new Date(timestamp).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  new Date(timestamp).toLocaleString(LOCALE, { dateStyle: "medium", timeStyle: "short" });

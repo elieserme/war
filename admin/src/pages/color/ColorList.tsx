@@ -1,4 +1,5 @@
 import type { HttpError } from "@refinedev/core";
+import { useTranslation } from "react-i18next";
 import { useForm } from "react-hook-form";
 
 import { Box, Button, TextField, Typography } from "@mui/material";
@@ -12,6 +13,7 @@ import type { Color } from "../../models";
 type SearchValues = { name: string };
 
 export const ColorList = () => {
+  const { t } = useTranslation();
   const { dataGridProps, search } = useDataGrid<Color, HttpError, SearchValues>({
     onSearch: (values) =>
       values.name ? [{ field: "name", operator: "contains", value: values.name }] : [],
@@ -20,10 +22,10 @@ export const ColorList = () => {
   const { register, handleSubmit } = useForm<SearchValues>({ defaultValues: { name: "" } });
 
   const columns: GridColDef[] = [
-    { field: "name", headerName: "Name", flex: 1, minWidth: 180 },
+    { field: "name", headerName: t("colors.fields.name"), flex: 1, minWidth: 180 },
     {
       field: "rgb",
-      headerName: "RGB",
+      headerName: t("colors.fields.rgb"),
       width: 180,
       renderCell: (params) => (
         <Box sx={{ display: "flex", alignItems: "center", gap: 1, height: "100%" }}>
@@ -64,13 +66,13 @@ export const ColorList = () => {
       headerButtons={({ createButtonProps }) => (
         <Box component="form" onSubmit={handleSubmit((values) => search(values))} sx={{ display: "flex", gap: 1 }}>
           <TextField
-            label="Search by name"
+            label={t("common.searchByName")}
             size="small"
             {...register("name")}
             sx={{ width: 240 }}
           />
           <Button type="submit" variant="outlined" startIcon={<SearchOutlined />}>
-            Search
+            {t("common.search")}
           </Button>
           <TrashButton resource="colors" permission="colors" />
           <CreateButton {...createButtonProps} />

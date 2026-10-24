@@ -14,6 +14,7 @@ import { DashboardOutlined, PaletteOutlined, DirectionsCarOutlined, StoreOutline
 
 import { authProvider } from "./authProvider";
 import { dataProvider } from "./dataProvider";
+import { i18n, i18nProvider } from "./i18n";
 import { theme } from "./theme";
 
 import { CompanyTitle } from "./components/CompanyTitle";
@@ -41,7 +42,7 @@ export const resources = [
   {
     name: "dashboard",
     list: "/",
-    meta: { label: "Dashboard", icon: <DashboardOutlined /> },
+    meta: { label: i18n.t("dashboard.title"), icon: <DashboardOutlined /> },
   },
   {
     name: "colors",
@@ -49,7 +50,7 @@ export const resources = [
     create: "/colors/create",
     edit: "/colors/edit/:id",
     show: "/colors/show/:id",
-    meta: { label: "Colors", icon: <PaletteOutlined /> },
+    meta: { label: i18n.t("colors.colors"), icon: <PaletteOutlined /> },
   },
   {
     name: "brands",
@@ -57,7 +58,7 @@ export const resources = [
     create: "/brands/create",
     edit: "/brands/edit/:id",
     show: "/brands/show/:id",
-    meta: { label: "Brands", icon: <DirectionsCarOutlined /> },
+    meta: { label: i18n.t("brands.brands"), icon: <DirectionsCarOutlined /> },
   },
   {
     name: "stores",
@@ -65,7 +66,7 @@ export const resources = [
     create: "/stores/create",
     edit: "/stores/edit/:id",
     show: "/stores/show/:id",
-    meta: { label: "Stores", icon: <StoreOutlined /> },
+    meta: { label: i18n.t("stores.stores"), icon: <StoreOutlined /> },
   },
 ];
 
@@ -78,6 +79,7 @@ export const App = () => (
           routerProvider={routerProvider}
           dataProvider={dataProvider}
           authProvider={authProvider}
+          i18nProvider={i18nProvider}
           notificationProvider={useNotificationProvider}
           resources={resources}
           options={{

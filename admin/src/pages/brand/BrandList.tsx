@@ -1,4 +1,5 @@
 import type { HttpError } from "@refinedev/core";
+import { useTranslation } from "react-i18next";
 import { useForm } from "react-hook-form";
 
 import { Box, Button, Chip, Stack, TextField, Typography } from "@mui/material";
@@ -12,6 +13,7 @@ import type { Brand } from "../../models";
 type SearchValues = { name: string };
 
 export const BrandList = () => {
+  const { t } = useTranslation();
   const { dataGridProps, search } = useDataGrid<Brand, HttpError, SearchValues>({
     onSearch: (values) =>
       values.name ? [{ field: "name", operator: "contains", value: values.name }] : [],
@@ -20,10 +22,10 @@ export const BrandList = () => {
   const { register, handleSubmit } = useForm<SearchValues>({ defaultValues: { name: "" } });
 
   const columns: GridColDef[] = [
-    { field: "name", headerName: "Name", flex: 1, minWidth: 180 },
+    { field: "name", headerName: t("brands.fields.name"), flex: 1, minWidth: 180 },
     {
       field: "models",
-      headerName: "Models",
+      headerName: t("brands.fields.models"),
       flex: 2,
       minWidth: 260,
       sortable: false,
@@ -33,7 +35,7 @@ export const BrandList = () => {
         if (models.length === 0) {
           return (
             <Typography variant="body2" color="text.secondary" sx={{ alignSelf: "center" }}>
-              No models
+              {t("brands.noModels")}
             </Typography>
           );
         }
@@ -71,9 +73,9 @@ export const BrandList = () => {
     <List
       headerButtons={({ createButtonProps }) => (
         <Box component="form" onSubmit={handleSubmit((values) => search(values))} sx={{ display: "flex", gap: 1 }}>
-          <TextField label="Search by name" size="small" {...register("name")} sx={{ width: 240 }} />
+          <TextField label={t("common.searchByName")} size="small" {...register("name")} sx={{ width: 240 }} />
           <Button type="submit" variant="outlined" startIcon={<SearchOutlined />}>
-            Search
+            {t("common.search")}
           </Button>
           <TrashButton resource="brands" permission="brands" />
           <CreateButton {...createButtonProps} />

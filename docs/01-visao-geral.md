@@ -108,7 +108,7 @@ Usar a **versão estável mais recente** de cada item na data de geração, resp
 | Rate limit | Regras de rate limiting da CDN, fora da API (02 §8.3) | — |
 | Relatórios PDF | JasperReports (`quarkus-jasperreports`, Quarkiverse) | estável mais recente com suporte a nativo |
 | Build | Maven (wrapper `./mvnw`) | 3.9 |
-| Frontend admin | React, refine (`@refinedev/core`, `@refinedev/mui`, `@refinedev/react-router`), MUI | React 19, refine 5, MUI 7 |
+| Frontend admin | React, refine (`@refinedev/core`, `@refinedev/mui`, `@refinedev/react-router-v6`), MUI, i18next, react-imask | Hoje React 18, refine 4, MUI 6 (05 §3); previsto React 19, refine 5, MUI 7 |
 | Frontend web | Template Metronic 9.5 (`templates/frontend/`): React 19, Vite, TypeScript, Tailwind 4, ReUI/Radix, React Router 7, layout demo 6 | versões da template |
 | Mobile | Template Soft UI Pro React Native (`templates/mobile/`): Expo, React Native, React Navigation 7 (drawer + stack) | SDK 53 do template; atualizar para o estável mais recente se não quebrar o template |
 | Estado servidor (web/mobile) | TanStack Query | 5 |

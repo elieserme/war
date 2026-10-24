@@ -1,42 +1,22 @@
+import type { HttpError } from "@refinedev/core";
 import { useForm } from "@refinedev/react-hook-form";
 
-import { Box, TextField } from "@mui/material";
 import { Edit } from "@refinedev/mui";
 
 import type { Store } from "../../models";
-import { fieldErrorMessage } from "../../utils/form";
+import { StoreForm } from "./StoreForm";
 
 export const StoreEdit = () => {
   const {
     saveButtonProps,
     register,
+    control,
     formState: { errors },
-  } = useForm<Store>();
+  } = useForm<Store, HttpError, Store>({ defaultValues: { name: "", cnpj: null } });
 
   return (
     <Edit saveButtonProps={saveButtonProps}>
-      <Box sx={{ display: "flex", flexDirection: "column", gap: 2, maxWidth: 480 }}>
-        <TextField
-          label="Name"
-          {...register("name", { required: "Name is required" })}
-          error={!!errors.name}
-          helperText={fieldErrorMessage(errors.name)}
-        />
-        <TextField
-          label="CNPJ"
-          error={!!errors.cnpj}
-          helperText={fieldErrorMessage(errors.cnpj) ?? "14 digits"}
-          {...register("cnpj", {
-            required: "CNPJ is required",
-            setValueAs: (value) => String(value ?? "").replace(/\D/g, ""),
-            validate: (value) =>
-              /^\d{14}$/.test(String(value ?? "")) || "CNPJ must have exactly 14 digits",
-          })}
-          InputProps={{
-            inputProps: { maxLength: 14, inputMode: "numeric" },
-          }}
-        />
-      </Box>
+      <StoreForm register={register} control={control} errors={errors} />
     </Edit>
   );
 };

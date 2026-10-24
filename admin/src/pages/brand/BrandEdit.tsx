@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { useFieldArray } from "react-hook-form";
 import { useForm } from "@refinedev/react-hook-form";
 
@@ -10,6 +11,7 @@ import type { Brand } from "../../models";
 import { arrayFieldErrorMessage, fieldErrorMessage } from "../../utils/form";
 
 export const BrandEdit = () => {
+  const { t } = useTranslation();
   const {
     saveButtonProps,
     register,
@@ -37,17 +39,17 @@ export const BrandEdit = () => {
     <Edit saveButtonProps={saveButtonProps}>
       <Box sx={{ display: "flex", flexDirection: "column", gap: 2, maxWidth: 560 }}>
         <TextField
-          label="Name"
-          {...register("name", { required: "Name is required" })}
+          label={t("brands.fields.name")}
+          {...register("name", { required: t("common.requiredName") })}
           error={!!errors.name}
           helperText={fieldErrorMessage(errors.name)}
         />
 
         <Box>
           <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1 }}>
-            <Typography variant="subtitle2">Models</Typography>
+            <Typography variant="subtitle2">{t("brands.fields.models")}</Typography>
             <Button size="small" startIcon={<Add />} onClick={() => append({ name: "" })}>
-              Add model
+              {t("brands.addModel")}
             </Button>
           </Stack>
 
@@ -57,16 +59,16 @@ export const BrandEdit = () => {
               return (
                 <Stack key={field.id} direction="row" spacing={1} alignItems="flex-start">
                   <TextField
-                    label={`Model ${index + 1}`}
+                    label={t("brands.model", { number: index + 1 })}
                     fullWidth
                     {...register(`models.${index}.name` as const, {
-                      required: "Model name is required",
+                      required: t("brands.errors.requiredModel"),
                     })}
                     error={!!modelNameError}
                     helperText={modelNameError}
                   />
                   <IconButton
-                    aria-label="Remove model"
+                    aria-label={t("brands.removeModel")}
                     onClick={() => remove(index)}
                     sx={{ mt: 0.5 }}
                   >
@@ -77,7 +79,7 @@ export const BrandEdit = () => {
             })}
             {fields.length === 0 && (
               <Typography variant="body2" color="text.secondary">
-                No models yet.
+                {t("brands.noModelsYet")}
               </Typography>
             )}
           </Stack>

@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useGetIdentity, useInvalidateAuthStore, useNotification } from "@refinedev/core";
 
 import { Avatar, Box, Button, Card, CardContent, Skeleton, Stack, Typography } from "@mui/material";
@@ -14,6 +15,9 @@ const MAX_BYTES = 10 * 1024 * 1024;
 type ImageCardProps = {
   title: string;
   description: string;
+  /** Messages after an upload and a removal. */
+  updated: string;
+  removed: string;
   imageUrl: string | null | undefined;
   fallback: string;
   variant: "circular" | "rounded";
@@ -22,7 +26,8 @@ type ImageCardProps = {
   disabledReason?: string;
 };
 
-const ImageCard = ({ title, description, imageUrl, fallback, variant, path, disabled, disabledReason }: ImageCardProps) => {
+const ImageCard = ({ title, description, updated, removed, imageUrl, fallback, variant, path, disabled, disabledReason }: ImageCardProps) => {
+  const { t } = useTranslation();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const invalidateAuth = useInvalidateAuthStore();
@@ -50,10 +55,10 @@ const ImageCard = ({ title, description, imageUrl, fallback, variant, path, disa
       return;
     }
     if (file.size > MAX_BYTES) {
-      open?.({ type: "error", message: "The image can be at most 10 MB." });
+      open?.({ type: "error", message: t("profile.imageTooLarge") });
       return;
     }
-    void run(() => uploadImage(path, file), `${title} updated`);
+    void run(() => uploadImage(path, file), updated);
   };
 
   return (
@@ -86,21 +91,21 @@ const ImageCard = ({ title, description, imageUrl, fallback, variant, path, disa
                 disabled={disabled || busy}
                 onClick={() => input.current?.click()}
               >
-                {imageUrl ? "Replace" : "Upload"}
+                {imageUrl ? t("profile.replace") : t("profile.upload")}
               </Button>
               {imageUrl && (
                 <Button
                   color="error"
                   startIcon={<DeleteOutline />}
                   disabled={disabled || busy}
-                  onClick={() => void run(() => request(path, { method: "DELETE" }), `${title} removed`)}
+                  onClick={() => void run(() => request(path, { method: "DELETE" }), removed)}
                 >
-                  Remove
+                  {t("profile.remove")}
                 </Button>
               )}
             </Stack>
             <Typography variant="caption" color="text.secondary">
-              {disabled ? disabledReason : "JPEG, PNG or WebP, up to 10 MB and 8000×8000 pixels."}
+              {disabled ? disabledReason : t("profile.imageHelp")}
             </Typography>
           </Stack>
         </Stack>
@@ -110,6 +115,7 @@ const ImageCard = ({ title, description, imageUrl, fallback, variant, path, disa
 };
 
 export const ProfilePage = () => {
+  const { t } = useTranslation();
   const { data: identity, isLoading } = useGetIdentity<Identity>();
 
   if (isLoading || !identity) {
@@ -121,7 +127,7 @@ export const ProfilePage = () => {
   return (
     <Box>
       <Typography variant="h5" sx={{ mb: 1 }}>
-        Profile
+        {t("profile.title")}
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
         {identity.name} · {identity.email}
@@ -129,8 +135,10 @@ export const ProfilePage = () => {
 
       <Stack spacing={2} sx={{ maxWidth: 720 }}>
         <ImageCard
-          title="Photo"
-          description="Shown next to your name in every company you belong to."
+          title={t("profile.photo")}
+          description={t("profile.photoDescription")}
+          updated={t("profile.photoUpdated")}
+          removed={t("profile.photoRemoved")}
           imageUrl={identity.avatarUrl}
           fallback={identity.name.charAt(0).toUpperCase()}
           variant="circular"
@@ -138,14 +146,16 @@ export const ProfilePage = () => {
         />
         {company && (
           <ImageCard
-            title="Company logo"
-            description={`Shown in the menu for everyone in ${company.tradeName}.`}
+            title={t("profile.logo")}
+            description={t("profile.logoDescription", { company: company.tradeName })}
+            updated={t("profile.logoUpdated")}
+            removed={t("profile.logoRemoved")}
             imageUrl={company.logoUrl}
             fallback={company.tradeName.charAt(0).toUpperCase()}
             variant="rounded"
             path="/companies/current/logo"
             disabled={!can(identity, "company.update")}
-            disabledReason="Only users allowed to edit the company can change its logo."
+            disabledReason={t("profile.logoDisabled")}
           />
         )}
       </Stack>

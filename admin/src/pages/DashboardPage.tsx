@@ -1,4 +1,5 @@
 import { useList } from "@refinedev/core";
+import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import type { ReactNode } from "react";
 
@@ -65,6 +66,7 @@ const SummaryCard = ({ label, description, icon, route, count, loading }: Summar
 };
 
 export const DashboardPage = () => {
+  const { t } = useTranslation();
   // Only the totals are shown, so a single row per resource is enough
   const colors = useList<Color>({ resource: "colors", pagination: { pageSize: 1 } });
   const brands = useList<Brand>({ resource: "brands", pagination: { pageSize: 1 } });
@@ -73,10 +75,10 @@ export const DashboardPage = () => {
   return (
     <Box>
       <Typography variant="h5" sx={{ mb: 1 }}>
-        Dashboard
+        {t("dashboard.title")}
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-        Overview of the records managed by the API.
+        {t("dashboard.subtitle")}
       </Typography>
 
       <Box
@@ -87,24 +89,24 @@ export const DashboardPage = () => {
         }}
       >
         <SummaryCard
-          label="Colors"
-          description="Color palette records"
+          label={t("colors.colors")}
+          description={t("colors.description")}
           icon={<PaletteOutlined />}
           route="/colors"
           count={colors.data?.total}
           loading={colors.isLoading}
         />
         <SummaryCard
-          label="Brands"
-          description="Vehicle brands and models"
+          label={t("brands.brands")}
+          description={t("brands.description")}
           icon={<DirectionsCarOutlined />}
           route="/brands"
           count={brands.data?.total}
           loading={brands.isLoading}
         />
         <SummaryCard
-          label="Stores"
-          description="Company stores"
+          label={t("stores.stores")}
+          description={t("stores.description")}
           icon={<StoreOutlined />}
           route="/stores"
           count={stores.data?.total}

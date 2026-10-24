@@ -1,4 +1,5 @@
 import { useGetIdentity } from "@refinedev/core";
+import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 
 import { AppBar, Avatar, Box, IconButton, Toolbar, Tooltip, Typography } from "@mui/material";
@@ -8,6 +9,7 @@ import type { Identity } from "../authProvider";
 
 /** ThemedHeaderV2 with the avatar linking to the profile page. */
 export const Header = () => {
+  const { t } = useTranslation();
   const { data: identity } = useGetIdentity<Identity>();
 
   return (
@@ -23,7 +25,7 @@ export const Header = () => {
                 {identity.company?.tradeName}
               </Typography>
             </Box>
-            <Tooltip title="Profile">
+            <Tooltip title={t("header.profile")}>
               <IconButton component={Link} to="/profile" sx={{ p: 0 }}>
                 <Avatar src={identity.avatar} alt={identity.name}>
                   {identity.name.charAt(0).toUpperCase()}

@@ -18,5 +18,6 @@ export interface Brand {
 export interface Store {
   id?: string;
   name: string;
-  cnpj: string;
+  // Optional, kept without punctuation (numeric or alphanumeric)
+  cnpj: string | null;
 }

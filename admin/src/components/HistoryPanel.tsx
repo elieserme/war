@@ -1,4 +1,5 @@
 import { useCustom } from "@refinedev/core";
+import { useTranslation } from "react-i18next";
 
 import { Alert, Box, Card, CardContent, Chip, Divider, Skeleton, Stack, Typography } from "@mui/material";
 
@@ -8,30 +9,39 @@ type HistoryPanelProps = {
   resource: string;
   permission: string;
   id: string | undefined;
-  /** Labels of the fields, in the order they are shown; other fields are left out. */
+  /** Translation keys of the labels of the fields, in the order they are shown; other fields are left out. */
   fields: Record<string, string>;
+  /** How a field is shown, when not as plain text (e.g. the CNPJ with its mask). */
+  formats?: Record<string, (value: unknown) => string>;
 };
 
-const TYPE_LABEL = { create: "Created", update: "Updated", delete: "Deleted", restore: "Restored" } as const;
+const TYPE_LABEL = {
+  create: "history.created",
+  update: "history.updated",
+  delete: "history.deleted",
+  restore: "history.restored",
+} as const;
 const TYPE_COLOR = { create: "success", update: "info", delete: "error", restore: "warning" } as const;
 
 type Change = { field: string; before?: string; after: string };
 
 // The fields that differ from the previous revision; on a create, every field set
 function changes(revision: Revision<Record<string, unknown>>, previous: Revision<Record<string, unknown>> | undefined,
-  fields: Record<string, string>): Change[] {
+  fields: Record<string, string>, formats: Record<string, (value: unknown) => string>): Change[] {
   return Object.entries(fields).flatMap(([field, label]) => {
-    const after = formatValue(revision.data?.[field]);
+    const format = (value: unknown) => (value === null || value === undefined || value === "" ? "—" : (formats[field] ?? formatValue)(value));
+    const after = format(revision.data?.[field]);
     if (!previous) {
       return after === "—" ? [] : [{ field: label, after }];
     }
-    const before = formatValue(previous.data?.[field]);
+    const before = format(previous.data?.[field]);
     return before === after ? [] : [{ field: label, before, after }];
   });
 }
 
 /** The change log of one record, newest first, for users with {permission}.audit. */
-export const HistoryPanel = ({ resource, permission, id, fields }: HistoryPanelProps) => {
+export const HistoryPanel = ({ resource, permission, id, fields, formats = {} }: HistoryPanelProps) => {
+  const { t } = useTranslation();
   const canAudit = useCan(`${permission}.audit`);
   const userName = useUserName();
 
@@ -52,7 +62,7 @@ export const HistoryPanel = ({ resource, permission, id, fields }: HistoryPanelP
     <Card sx={{ mt: 2 }}>
       <CardContent sx={{ p: 3 }}>
         <Typography variant="h6" sx={{ mb: 2 }}>
-          History
+          {t("history.title")}
         </Typography>
         {isLoading && <Skeleton variant="rounded" height={80} />}
         {error && <Alert severity="error">{error.message}</Alert>}
@@ -62,13 +72,13 @@ export const HistoryPanel = ({ resource, permission, id, fields }: HistoryPanelP
               revision,
               // The API records a restore as a create after the delete
               kind: revision.type === "create" && index > 0 ? ("restore" as const) : revision.type,
-              changes: changes(revision, revisions[index - 1], fields),
+              changes: changes(revision, revisions[index - 1], fields, formats),
             }))
             .reverse()
             .map(({ revision, kind, changes }) => (
               <Box key={revision.revision}>
                 <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
-                  <Chip size="small" color={TYPE_COLOR[kind]} label={TYPE_LABEL[kind]} />
+                  <Chip size="small" color={TYPE_COLOR[kind]} label={t(TYPE_LABEL[kind])} />
                   <Typography variant="subtitle2">{userName(revision.userId)}</Typography>
                   <Typography variant="caption" color="text.secondary">
                     {formatTimestamp(revision.timestamp)}
@@ -78,7 +88,7 @@ export const HistoryPanel = ({ resource, permission, id, fields }: HistoryPanelP
                   <Box component="ul" sx={{ m: 0, mt: 1, pl: 2.5 }}>
                     {changes.map((change) => (
                       <Typography component="li" variant="body2" key={change.field}>
-                        <strong>{change.field}</strong>:{" "}
+                        <strong>{t(change.field)}</strong>:{" "}
                         {change.before !== undefined && (
                           <Box component="span" sx={{ color: "text.secondary", textDecoration: "line-through" }}>
                             {change.before}
@@ -92,7 +102,7 @@ export const HistoryPanel = ({ resource, permission, id, fields }: HistoryPanelP
                 )}
                 {revision.type === "update" && changes.length === 0 && (
                   <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                    No visible field changed.
+                    {t("history.noVisibleChange")}
                   </Typography>
                 )}
               </Box>

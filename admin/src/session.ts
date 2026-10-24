@@ -44,6 +44,23 @@ export interface Problem {
   errors?: Record<string, string[]>;
 }
 
+/** Roles that may use the admin panel (05 §2): owner has every permission. */
+const ADMIN_ROLES = ["admin", "owner"];
+
+export const hasAdminRole = (roles: string[] | undefined): boolean =>
+  roles?.some((role) => ADMIN_ROLES.includes(role)) ?? false;
+
+/** The roles of the access token (the groups claim); empty when it cannot be read. */
+export function tokenRoles(token: string): string[] {
+  try {
+    const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const claims = JSON.parse(atob(payload)) as { groups?: unknown };
+    return Array.isArray(claims.groups) ? claims.groups.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+
 export const getAccessToken = (): string | null => localStorage.getItem(ACCESS_KEY);
 
 export const getRefreshToken = (): string | null => localStorage.getItem(REFRESH_KEY);
@@ -80,7 +97,13 @@ export function refreshSession(apiUrl: string): Promise<boolean> {
         clearSession();
         return false;
       }
-      saveSession((await response.json()) as AuthResponse);
+      const auth = (await response.json()) as AuthResponse;
+      // The roles may have changed since the login: a member who is no longer an admin leaves
+      if (!hasAdminRole(auth.roles)) {
+        clearSession();
+        return false;
+      }
+      saveSession(auth);
       return true;
     } catch {
       // Network failure: keep the tokens, the next request tries again

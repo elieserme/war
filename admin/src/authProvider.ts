@@ -1,5 +1,6 @@
 import type { AuthProvider } from "@refinedev/core";
 import { API_URL, request } from "./dataProvider";
+import { i18n } from "./i18n";
 import {
   type AuthResponse,
   type CompanyView,
@@ -7,8 +8,10 @@ import {
   clearSession,
   getAccessToken,
   getRefreshToken,
+  hasAdminRole,
   problemMessage,
   saveSession,
+  tokenRoles,
 } from "./session";
 
 interface MeResponse {
@@ -47,14 +50,20 @@ export const authProvider: AuthProvider = {
       if (!response.ok) {
         return {
           success: false,
-          error: new Error(problemMessage(body) ?? "Invalid e-mail or password"),
+          error: new Error(problemMessage(body) ?? i18n.t("auth.invalidCredentials")),
         };
       }
 
-      saveSession(body as AuthResponse);
+      const auth = await adminSession(body as AuthResponse);
+      if (!auth) {
+        return { success: false, error: new Error(i18n.t("auth.adminOnly")) };
+      }
+      saveSession(auth);
       return { success: true, redirectTo: "/" };
-    } catch {
-      return { success: false, error: new Error("Could not reach the API") };
+    } catch (error) {
+      // fetch fails with a TypeError when the API cannot be reached
+      const reachable = error instanceof Error && !(error instanceof TypeError);
+      return { success: false, error: reachable ? error : new Error(i18n.t("auth.unreachable")) };
     }
   },
 
@@ -63,23 +72,23 @@ export const authProvider: AuthProvider = {
     const refreshToken = getRefreshToken();
     clearSession();
     if (accessToken) {
-      // Revokes the refresh token; the access token expires on its own
-      await fetch(`${API_URL}/auth/signout`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({ refreshToken }),
-      }).catch(() => undefined);
+      await signout(accessToken, refreshToken);
     }
     return { success: true, redirectTo: "/login" };
   },
 
-  check: async () =>
-    getAccessToken() || getRefreshToken()
+  // Only admins and owners use the panel (05 §2); the roles come from the access token.
+  // Without an access token yet, the refresh decides (refreshSession checks the roles too).
+  check: async () => {
+    const accessToken = getAccessToken();
+    if (accessToken && !hasAdminRole(tokenRoles(accessToken))) {
+      clearSession();
+      return { authenticated: false, redirectTo: "/login", error: new Error(i18n.t("auth.adminOnly")) };
+    }
+    return accessToken || getRefreshToken()
       ? { authenticated: true }
-      : { authenticated: false, redirectTo: "/login" },
+      : { authenticated: false, redirectTo: "/login" };
+  },
 
   // The data provider already refreshed the tokens on a 401; a 401 here means
   // the session is over. A 403 is a missing permission and keeps the session.
@@ -114,6 +123,47 @@ export const authProvider: AuthProvider = {
       : null;
   },
 };
+
+/**
+ * The session to keep after a signin: the one given when the user is an admin of that
+ * company, else one in another company of the user where they are (switch-tenant, which
+ * ends the first session), else none, and the first session is ended.
+ */
+async function adminSession(auth: AuthResponse): Promise<AuthResponse | null> {
+  if (hasAdminRole(auth.roles)) {
+    return auth;
+  }
+  const other = auth.companies.find((company) => hasAdminRole(company.roles));
+  if (!other) {
+    await signout(auth.accessToken, auth.refreshToken);
+    return null;
+  }
+  const response = await fetch(`${API_URL}/auth/switch-tenant`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      Authorization: `Bearer ${auth.accessToken}`,
+    },
+    body: JSON.stringify({ tenantId: other.tenantId }),
+  });
+  const body: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    await signout(auth.accessToken, auth.refreshToken);
+    throw new Error(problemMessage(body) ?? i18n.t("auth.adminOnly"));
+  }
+  const switched = body as AuthResponse;
+  return hasAdminRole(switched.roles) ? switched : null;
+}
+
+// Revokes the refresh token; the access token expires on its own
+async function signout(accessToken: string, refreshToken: string | null): Promise<void> {
+  await fetch(`${API_URL}/auth/signout`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify({ refreshToken }),
+  }).catch(() => undefined);
+}
 
 async function me(): Promise<MeResponse | null> {
   if (!getAccessToken() && !getRefreshToken()) {

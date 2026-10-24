@@ -1,4 +1,5 @@
 import { useForm } from "@refinedev/react-hook-form";
+import { useTranslation } from "react-i18next";
 
 import { Box, InputAdornment, TextField } from "@mui/material";
 import { Edit } from "@refinedev/mui";
@@ -7,6 +8,7 @@ import type { Color } from "../../models";
 import { fieldErrorMessage } from "../../utils/form";
 
 export const ColorEdit = () => {
+  const { t } = useTranslation();
   const {
     saveButtonProps,
     register,
@@ -22,19 +24,19 @@ export const ColorEdit = () => {
     <Edit saveButtonProps={saveButtonProps}>
       <Box sx={{ display: "flex", flexDirection: "column", gap: 2, maxWidth: 480 }}>
         <TextField
-          label="Name"
-          {...register("name", { required: "Name is required" })}
+          label={t("colors.fields.name")}
+          {...register("name", { required: t("common.requiredName") })}
           error={!!errors.name}
           helperText={fieldErrorMessage(errors.name)}
         />
         <TextField
-          label="RGB"
+          label={t("colors.fields.rgb")}
           placeholder="#RRGGBB"
           {...register("rgb", {
-            required: "RGB color is required",
+            required: t("colors.errors.requiredRgb"),
             pattern: {
               value: /^#[0-9a-fA-F]{6}$/,
-              message: "Use the #RRGGBB format",
+              message: t("colors.errors.formatRgb"),
             },
           })}
           error={!!errors.rgb}
@@ -58,7 +60,7 @@ export const ColorEdit = () => {
               <InputAdornment position="end">
                 <input
                   type="color"
-                  aria-label="Pick a color"
+                  aria-label={t("colors.pickColor")}
                   value={preview}
                   onChange={(event) => setValue("rgb", event.target.value.toUpperCase())}
                   style={{ width: 40, height: 28, padding: 0, border: "none", background: "none", cursor: "pointer" }}

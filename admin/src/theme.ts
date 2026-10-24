@@ -1,9 +1,12 @@
+import { ptBR as corePtBR } from "@mui/material/locale";
 import { createTheme } from "@mui/material/styles";
+import { ptBR as gridPtBR } from "@mui/x-data-grid/locales";
 
 /**
- * Material UI theme for the admin app.
+ * Material UI theme for the admin app, with the pt-BR texts of MUI and of the Data Grid.
  */
-export const theme = createTheme({
+export const theme = createTheme(
+  {
   palette: {
     mode: "light",
     primary: {
@@ -88,4 +91,7 @@ export const theme = createTheme({
       },
     },
   },
-});
+},
+  corePtBR,
+  gridPtBR,
+);

@@ -1,4 +1,5 @@
 import { useShow } from "@refinedev/core";
+import { useTranslation } from "react-i18next";
 
 import { Box, Divider, Stack, Typography } from "@mui/material";
 import { Show } from "@refinedev/mui";
@@ -8,6 +9,7 @@ import type { Color } from "../../models";
 import { COLOR_FIELDS } from "./fields";
 
 export const ColorShow = () => {
+  const { t } = useTranslation();
   const { query, showId } = useShow<Color>();
   const record = query.data?.data;
 
@@ -17,14 +19,14 @@ export const ColorShow = () => {
         <Stack spacing={2}>
           <Box>
             <Typography variant="caption" color="text.secondary">
-              Name
+              {t("colors.fields.name")}
             </Typography>
             <Typography variant="h6">{record?.name}</Typography>
           </Box>
           <Divider />
           <Box>
             <Typography variant="caption" color="text.secondary">
-              RGB
+              {t("colors.fields.rgb")}
             </Typography>
             <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mt: 0.5 }}>
               <Box

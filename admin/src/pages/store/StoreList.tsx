@@ -1,4 +1,5 @@
 import type { HttpError } from "@refinedev/core";
+import { useTranslation } from "react-i18next";
 import { useForm } from "react-hook-form";
 
 import { Box, Button, TextField } from "@mui/material";
@@ -8,10 +9,12 @@ import { SearchOutlined } from "@mui/icons-material";
 
 import { TrashButton } from "../../components/TrashButton";
 import type { Store } from "../../models";
+import { formatCnpj } from "../../shared/documents";
 
 type SearchValues = { name: string };
 
 export const StoreList = () => {
+  const { t } = useTranslation();
   const { dataGridProps, search } = useDataGrid<Store, HttpError, SearchValues>({
     onSearch: (values) =>
       values.name ? [{ field: "name", operator: "contains", value: values.name }] : [],
@@ -20,8 +23,13 @@ export const StoreList = () => {
   const { register, handleSubmit } = useForm<SearchValues>({ defaultValues: { name: "" } });
 
   const columns: GridColDef[] = [
-    { field: "name", headerName: "Name", flex: 1, minWidth: 180 },
-    { field: "cnpj", headerName: "CNPJ", width: 180 },
+    { field: "name", headerName: t("stores.fields.name"), flex: 1, minWidth: 180 },
+    {
+      field: "cnpj",
+      headerName: t("stores.fields.cnpj"),
+      width: 200,
+      valueFormatter: (value: string | null) => formatCnpj(value),
+    },
     {
       field: "actions",
       headerName: "",
@@ -44,9 +52,9 @@ export const StoreList = () => {
     <List
       headerButtons={({ createButtonProps }) => (
         <Box component="form" onSubmit={handleSubmit((values) => search(values))} sx={{ display: "flex", gap: 1 }}>
-          <TextField label="Search by name" size="small" {...register("name")} sx={{ width: 240 }} />
+          <TextField label={t("common.searchByName")} size="small" {...register("name")} sx={{ width: 240 }} />
           <Button type="submit" variant="outlined" startIcon={<SearchOutlined />}>
-            Search
+            {t("common.search")}
           </Button>
           <TrashButton resource="stores" permission="stores" />
           <CreateButton {...createButtonProps} />

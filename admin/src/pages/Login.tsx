@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useLogin } from "@refinedev/core";
 
 import {
@@ -21,6 +22,7 @@ type LoginFormValues = {
 };
 
 export const Login = () => {
+  const { t } = useTranslation();
   const { mutate: login, isLoading } = useLogin<LoginFormValues>();
   const [showPassword, setShowPassword] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -37,7 +39,7 @@ export const Login = () => {
     setServerError(null);
     login(values, {
       onError: (error) => {
-        setServerError(error?.message ?? "Login failed");
+        setServerError(error?.message ?? t("auth.invalidCredentials"));
       },
     });
   });
@@ -71,9 +73,9 @@ export const Login = () => {
             >
               <LoginIcon />
             </Box>
-            <Typography variant="h5">Admin</Typography>
+            <Typography variant="h5">{t("pages.login.signin")}</Typography>
             <Typography variant="body2" color="text.secondary">
-              Sign in to admin dashboard
+              {t("pages.login.title")}
             </Typography>
           </Box>
 
@@ -85,7 +87,7 @@ export const Login = () => {
 
           <Box component="form" onSubmit={onSubmit} noValidate>
             <TextField
-              label="E-mail"
+              label={t("pages.login.fields.email")}
               type="email"
               fullWidth
               autoComplete="email"
@@ -94,15 +96,15 @@ export const Login = () => {
               helperText={errors.email?.message}
               InputProps={{ startAdornment: <InputAdornment position="start"><EmailOutlined /></InputAdornment> }}
               {...register("email", {
-                required: "E-mail is required",
+                required: t("pages.login.errors.requiredEmail"),
                 pattern: {
                   value: /^\S+@\S+\.\S+$/,
-                  message: "Enter a valid e-mail address",
+                  message: t("pages.login.errors.validEmail"),
                 },
               })}
             />
             <TextField
-              label="Password"
+              label={t("pages.login.fields.password")}
               type={showPassword ? "text" : "password"}
               fullWidth
               autoComplete="current-password"
@@ -113,13 +115,18 @@ export const Login = () => {
                 startAdornment: <InputAdornment position="start"><LockOutlined /></InputAdornment>,
                 endAdornment: (
                   <InputAdornment position="end">
-                    <IconButton size="small" onClick={() => setShowPassword((value) => !value)} edge="end">
+                    <IconButton
+                      size="small"
+                      aria-label={showPassword ? t("pages.login.hidePassword") : t("pages.login.showPassword")}
+                      onClick={() => setShowPassword((value) => !value)}
+                      edge="end"
+                    >
                       {showPassword ? <VisibilityOff fontSize="small" /> : <Visibility fontSize="small" />}
                     </IconButton>
                   </InputAdornment>
                 ),
               }}
-              {...register("password", { required: "Password is required" })}
+              {...register("password", { required: t("pages.login.errors.requiredPassword") })}
             />
             <Button
               type="submit"
@@ -130,7 +137,7 @@ export const Login = () => {
               sx={{ mt: 2.5 }}
               startIcon={<LoginIcon />}
             >
-              {isLoading ? "Signing in..." : "Sign in"}
+              {isLoading ? t("pages.login.signingIn") : t("pages.login.signin")}
             </Button>
           </Box>
 

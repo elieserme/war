@@ -15,24 +15,53 @@ O admin é a área de **configuração e governança** do tenant. A operação d
 
 ## 2. Acesso
 
-- Login com e-mail e senha em `POST /auth/signin`. Após autenticar, o `authProvider` chama `GET /auth/me`; **só permite entrar se `roles` contém `admin` ou `owner`**. Caso contrário: limpa os tokens e exibe "Seu usuário não tem acesso ao painel administrativo."
-- Se o usuário tiver mais de uma empresa, exibir seletor de empresa após o login (somente as empresas onde é `admin`/`owner`) → `POST /auth/switch-tenant`.
+- Login com e-mail e senha em `POST /auth/signin`. **Só entra quem tem `admin` ou `owner` na empresa da sessão**, lido de `roles` na resposta do signin (não há chamada extra a `GET /auth/me`).
+  - Sem esse papel na empresa atual, mas com ele em outra de `companies`, o `authProvider` troca para a primeira dessas (`POST /auth/switch-tenant`, que revoga a sessão anterior).
+  - Sem esse papel em nenhuma empresa: encerra a sessão (`POST /auth/signout`), limpa os tokens e exibe "Seu usuário não tem acesso ao painel administrativo."
+  - A cada navegação, `check` lê os papéis do claim `groups` do access token; a cada refresh, confere `roles` da resposta. Quem perde o papel sai do painel.
+- **Previsto:** seletor de empresa após o login quando houver mais de uma empresa com `admin`/`owner` (hoje entra na primeira).
 - Telas adicionais: esqueci a senha, redefinir senha (link do e-mail aponta para o web; o admin também implementa `/reset-password` para uso direto).
 - Não há signup no admin (signup é feito no web).
 
 ## 3. Stack
 
+Versões do `admin/package.json` hoje:
+
 | Item | Escolha |
 |------|---------|
-| Build | Vite + React 19 + TypeScript |
-| Framework | `@refinedev/core`, `@refinedev/mui`, `@refinedev/react-router`, `@refinedev/react-hook-form`, `@refinedev/kbar` |
-| UI | `@mui/material`, `@mui/icons-material`, `@mui/x-data-grid`, `@mui/x-date-pickers` (adapter `dayjs`, locale `pt-br`) |
-| i18n | `i18next` + `react-i18next`, `i18nProvider` do refine, idioma `pt-BR` |
-| Validação | zod (schemas de `src/shared`) + `@hookform/resolvers` |
-| Cliente HTTP | `src/api` (openapi-fetch) com interceptador de refresh |
-| Máscaras | `react-imask` (CPF, CNPJ, CEP, telefone, moeda) |
+| Build | Vite 7 + `@vitejs/plugin-react` 5, React 18.3, TypeScript 5.9; npm |
+| Framework | refine 4: `@refinedev/core` 4.58, `@refinedev/mui` 6.3, `@refinedev/react-router-v6` 4.6 (com `react-router-dom` 6), `@refinedev/react-hook-form` 4.10 |
+| UI | MUI 6 (`@mui/material`, `@mui/icons-material`, Emotion), `@mui/x-data-grid` 7; tema com os textos pt-BR do MUI e do DataGrid (`src/theme.ts`) |
+| i18n | `i18next` 26 + `react-i18next` 17, `i18nProvider` do refine (`src/i18n.ts`), idioma único `pt-BR` (`src/locales/pt-BR.ts`) |
+| Formulários | `react-hook-form` 7 (via `@refinedev/react-hook-form`), regras inline (`required`, `pattern`, `validate`) |
+| Máscaras | `react-imask` 7 no `MaskedTextField`: CNPJ (numérico ou alfanumérico), CPF e telefone; o valor vai à API sem pontuação |
+| Documentos | `src/shared/documents.ts`: normalização, validação (mesma regra de `Cnpj.java`) e formatação do CNPJ |
+| Cliente HTTP | `fetch` em `src/dataProvider.ts` (`request`), com refresh do token em `src/session.ts` |
+| Datas | `dayjs` declarado; o histórico formata com `toLocaleString("pt-BR")` |
+
+**Previstos** (ainda não instalados): migração para refine 5 / React 19 / MUI 7 e `@refinedev/react-router`; `@refinedev/kbar`; `@mui/x-date-pickers` (adapter `dayjs`, locale `pt-br`); zod + `@hookform/resolvers`; cliente gerado do OpenAPI (`openapi-fetch`, `src/api`); máscaras de CEP e moeda.
 
 ## 4. Estrutura
+
+Hoje:
+
+```
+admin/src/
+├── App.tsx                    # <Refine> com providers e resources (dashboard, colors, brands, stores)
+├── authProvider.ts            # login só para admin/owner, check, identity (GET /auth/me)
+├── dataProvider.ts            # adaptador para o padrão da API (arquivo 02 §8) e request()
+├── session.ts                 # tokens no localStorage, refresh, papéis do token
+├── history.ts                 # useCan, nomes dos membros, formatação de datas e valores
+├── i18n.ts                    # i18next + i18nProvider
+├── locales/pt-BR.ts
+├── shared/documents.ts        # CNPJ: normalizar, validar, formatar
+├── components/ (Header, CompanyTitle, HistoryPanel, TrashList, TrashButton, MaskedTextField)
+├── pages/ (Login, DashboardPage, color/, brand/, store/ com StoreForm, profile/)
+├── utils/form.ts              # mensagens de erro dos campos
+└── theme.ts                   # tema MUI claro, locales pt-BR
+```
+
+Prevista:
 
 ```
 admin/src/
@@ -142,11 +171,13 @@ Para cada resource abaixo: **List** (DataGrid server-side com filtros, ordenaç�
 
 ```dotenv
 VITE_API_URL=http://localhost:8080/v1
-VITE_WEB_URL=http://localhost:5174
-VITE_APP_NAME="ERP Admin"
 ```
 
+Hoje só `VITE_API_URL` é lida. **Previstas:** `VITE_WEB_URL=http://localhost:5174`, `VITE_APP_NAME="ERP Admin"`.
+
 ## 11. Testes
+
+**Previsto:** o admin ainda não tem testes nem script `test`.
 
 - Vitest + Testing Library: `dataProvider` (mapeamento de filtros/ordenação/erros), `authProvider` (bloqueio sem role admin), `PermissionMatrix`, `MoneyInput`.
 - Playwright (e2e contra API real em docker): login admin, bloqueio de usuário sem role, convidar usuário, criar produto com imagem, excluir e restaurar, ver histórico.

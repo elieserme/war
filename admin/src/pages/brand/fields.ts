@@ -1,2 +1,2 @@
-/** Labels of the fields shown in the history and the trash. */
-export const BRAND_FIELDS = { name: "Name", models: "Models" };
+/** Translation keys of the fields shown in the history and the trash. */
+export const BRAND_FIELDS = { name: "brands.fields.name", models: "brands.fields.models" };

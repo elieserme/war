@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { type HttpError, useInvalidate, useNotification } from "@refinedev/core";
+import { useTranslation } from "react-i18next";
 
 import { Box, Button } from "@mui/material";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
@@ -13,15 +14,19 @@ import { type Revision, formatTimestamp, formatValue, useCan, useUserName } from
 type TrashListProps = {
   resource: string;
   permission: string;
+  /** Translation key of the page title. */
   title: string;
-  /** Labels of the fields of the deleted record shown as columns. */
+  /** Translation keys of the labels of the fields of the deleted record shown as columns. */
   fields: Record<string, string>;
+  /** How a field is shown, when not as plain text (e.g. the CNPJ with its mask). */
+  formats?: Record<string, (value: unknown) => string>;
 };
 
 type Deleted = Revision<Record<string, unknown> & { id: string }>;
 
 /** Records deleted and not restored since, newest first (GET /{resource}/trash). */
-export const TrashList = ({ resource, permission, title, fields }: TrashListProps) => {
+export const TrashList = ({ resource, permission, title, fields, formats = {} }: TrashListProps) => {
+  const { t } = useTranslation();
   const canRestore = useCan(`${permission}.trash`);
   const userName = useUserName();
   const invalidate = useInvalidate();
@@ -41,7 +46,7 @@ export const TrashList = ({ resource, permission, title, fields }: TrashListProp
     setRestoring(row.data.id);
     try {
       await request(`/${resource}/${encodeURIComponent(row.data.id)}/restore`, { method: "POST" });
-      open?.({ type: "success", message: "Record restored" });
+      open?.({ type: "success", message: t("trash.restored") });
       await invalidate({ resource, invalidates: ["list", "many", "detail"] });
       await tableQuery.refetch();
     } catch (error) {
@@ -55,17 +60,17 @@ export const TrashList = ({ resource, permission, title, fields }: TrashListProp
     ...Object.entries(fields).map(
       ([field, label]): GridColDef<Deleted> => ({
         field,
-        headerName: label,
+        headerName: t(label),
         flex: 1,
         minWidth: 160,
         sortable: false,
         filterable: false,
-        valueGetter: (_value, row) => formatValue(row.data[field]),
+        valueGetter: (_value, row) => (formats[field] ?? formatValue)(row.data[field]),
       }),
     ),
     {
       field: "timestamp",
-      headerName: "Deleted at",
+      headerName: t("trash.deletedAt"),
       width: 190,
       sortable: false,
       filterable: false,
@@ -73,7 +78,7 @@ export const TrashList = ({ resource, permission, title, fields }: TrashListProp
     },
     {
       field: "userId",
-      headerName: "Deleted by",
+      headerName: t("trash.deletedBy"),
       width: 180,
       sortable: false,
       filterable: false,
@@ -94,7 +99,7 @@ export const TrashList = ({ resource, permission, title, fields }: TrashListProp
             disabled={restoring !== null}
             onClick={() => void restore(params.row)}
           >
-            Restore
+            {t("trash.restore")}
           </Button>
         </Box>
       ),
@@ -102,7 +107,7 @@ export const TrashList = ({ resource, permission, title, fields }: TrashListProp
   ];
 
   return (
-    <List resource={resource} title={`${title} trash`} canCreate={false}>
+    <List resource={resource} title={t(title)} canCreate={false}>
       <DataGrid
         {...dataGridProps}
         getRowId={(row) => row.data.id}
@@ -110,7 +115,7 @@ export const TrashList = ({ resource, permission, title, fields }: TrashListProp
         autoHeight
         disableRowSelectionOnClick
         disableColumnMenu
-        localeText={{ noRowsLabel: canRestore ? "The trash is empty" : "You cannot see this trash" }}
+        localeText={{ noRowsLabel: canRestore ? t("trash.empty") : t("trash.forbidden") }}
         sx={{ border: 0 }}
       />
     </List>
