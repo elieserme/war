@@ -20,6 +20,9 @@ public class CustomTenantResolver implements TenantResolver {
     JsonWebToken jwt;
 
     @Inject
+    CustomTenantContext context;
+
+    @Inject
     CurrentVertxRequest request;
 
     @Override
@@ -29,13 +32,19 @@ public class CustomTenantResolver implements TenantResolver {
 
     @Override
     public String resolveTenantId() {
-        RoutingContext context = request.getCurrent();
-        if (context != null && context.normalizedPath().startsWith(AUTH_PATH)) {
+        if (context.schema() != null) {
+            return context.schema();
+        }
+
+        RoutingContext routingContext = request.getCurrent();
+        if (routingContext != null && routingContext.normalizedPath().startsWith(AUTH_PATH)) {
             return getDefaultTenantId();
         }
 
-        if (jwt.getClaimNames() != null) {
-            return CustomTenantSchemas.schemaOf(jwt.getClaim("TenantId").toString());
+        // tid is the company id (02 §5.1)
+        String companyId = jwt.getClaimNames() != null ? jwt.getClaim("tid") : null;
+        if (companyId != null) {
+            return CustomTenantSchemas.schemaOf(companyId);
         } else {
             return getDefaultTenantId();
         }

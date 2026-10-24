@@ -10,7 +10,7 @@ import net.decisao.custom.CustomBaseResource;
 public class StoreResourceV1 extends CustomBaseResource<Store> {
 
     public StoreResourceV1() {
-        super(Store.class);
+        super(Store.class, "stores");
     }
 
 }

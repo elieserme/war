@@ -34,7 +34,7 @@ public class CustomAuditListener {
     private UUID getCurrentUserUUID() {
         if (identity != null && identity.getPrincipal() instanceof JsonWebToken) {
             JsonWebToken jwt = (JsonWebToken) identity.getPrincipal();
-            return UUID.fromString(jwt.getName());
+            return UUID.fromString(jwt.getSubject());
         }
         return UUID.fromString("00000000-0000-0000-0000-000000000000");
     }

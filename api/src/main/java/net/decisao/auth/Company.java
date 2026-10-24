@@ -22,14 +22,12 @@ import org.hibernate.envers.Audited;
 @Audited
 @EntityListeners({ CustomAuditListener.class, CustomPublicSchemaGuard.class })
 @AuditTable(value = "company_rev", schema = CustomTenantSchemas.PUBLIC_SCHEMA)
-@Table(schema = CustomTenantSchemas.PUBLIC_SCHEMA, uniqueConstraints = {
-        @UniqueConstraint(columnNames = { "name" }, name = "company_uni_name") },
-    indexes = {
-        @Index(name = "idx_company_name", columnList = "name")
-    })
+@Table(schema = CustomTenantSchemas.PUBLIC_SCHEMA)
 @Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
 @BatchSize(size = 20)
 public class Company extends PanacheEntityBase implements CustomAuditable {
+
+    public static final String ACTIVE = "active";
 
     @Id
     @Column(length = 14, updatable = false, nullable = false)
@@ -50,15 +48,40 @@ public class Company extends PanacheEntityBase implements CustomAuditable {
     @JsonIgnore
     public UUID updatedBy;
 
-    public String name;
+    // Razão social and nome fantasia
+    public String legalName;
 
-    public String getName() {
-        return name.toUpperCase();
-    }
+    public String tradeName;
 
-    public void setName(String name) {
-        this.name = name.toUpperCase();
-    }
+    // mei, simples_nacional, simples_excesso, lucro_presumido or lucro_real
+    public String taxRegime;
+
+    public String stateRegistration;
+
+    public String email;
+
+    public String phone;
+
+    public String zipCode;
+
+    public String street;
+
+    public String number;
+
+    public String complement;
+
+    public String district;
+
+    public String city;
+
+    public String cityIbgeCode;
+
+    public String state;
+
+    // active, suspended or cancelled: only active companies can be signed in to
+    public String status = ACTIVE;
+
+    public String termsVersion;
 
     public void setCreatedBy(UUID createdBy) {
         this.createdBy = createdBy;

@@ -138,8 +138,8 @@ services:
       - "autoheal=true"
     environment:
       - PGADMIN_LISTEN_PORT=8090
-      - PGADMIN_DEFAULT_EMAIL=${PGADMIN_DEFAULT_EMAIL}
-      - PGADMIN_DEFAULT_PASSWORD=${PGADMIN_DEFAULT_PASSWORD}
+      - PGADMIN_DEFAULT_EMAIL=${CUSTOM_DB_NAME:-api}@decisao.net
+      - PGADMIN_DEFAULT_PASSWORD=${QUARKUS_DATASOURCE_PASSWORD}
       - TZ=${TZ:-America/Sao_Paulo}
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8090/misc/ping"]

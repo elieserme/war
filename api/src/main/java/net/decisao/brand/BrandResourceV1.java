@@ -10,7 +10,7 @@ import net.decisao.custom.CustomBaseResource;
 public class BrandResourceV1 extends CustomBaseResource<Brand> {
 
     public BrandResourceV1() {
-        super(Brand.class);
+        super(Brand.class, "brands");
     }
 
 }

@@ -1,18 +1,19 @@
 import type { AuthProvider } from "@refinedev/core";
-import { API_URL } from "./dataProvider";
+import { API_URL, request } from "./dataProvider";
+import {
+  type AuthResponse,
+  clearSession,
+  getAccessToken,
+  getRefreshToken,
+  problemMessage,
+  saveSession,
+} from "./session";
 
-const TOKEN_KEY = "token";
-const EMAIL_KEY = "email";
-
-const clearSession = () => {
-  localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(EMAIL_KEY);
-};
-
-interface SignInResponse {
-  token?: string;
-  expiresIn?: string;
-  message?: string;
+interface MeResponse {
+  user: { id: string; name: string; email: string; avatarUrl?: string | null };
+  company: { id: string; tradeName: string } | null;
+  roles: string[];
+  permissions: string[];
 }
 
 export const authProvider: AuthProvider = {
@@ -24,18 +25,16 @@ export const authProvider: AuthProvider = {
         body: JSON.stringify({ email, password }),
       });
 
-      const body: SignInResponse = await response.json().catch(() => ({}));
+      const body: unknown = await response.json().catch(() => null);
 
-      if (!response.ok || !body.token) {
+      if (!response.ok) {
         return {
           success: false,
-          error: new Error(body.message ?? "Invalid e-mail or password"),
+          error: new Error(problemMessage(body) ?? "Invalid e-mail or password"),
         };
       }
 
-      localStorage.setItem(TOKEN_KEY, body.token);
-      localStorage.setItem(EMAIL_KEY, email);
-
+      saveSession(body as AuthResponse);
       return { success: true, redirectTo: "/" };
     } catch {
       return { success: false, error: new Error("Could not reach the API") };
@@ -43,21 +42,36 @@ export const authProvider: AuthProvider = {
   },
 
   logout: async () => {
+    const accessToken = getAccessToken();
+    const refreshToken = getRefreshToken();
     clearSession();
+    if (accessToken) {
+      // Revokes the refresh token; the access token expires on its own
+      await fetch(`${API_URL}/auth/signout`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ refreshToken }),
+      }).catch(() => undefined);
+    }
     return { success: true, redirectTo: "/login" };
   },
 
   check: async () =>
-    localStorage.getItem(TOKEN_KEY)
+    getAccessToken() || getRefreshToken()
       ? { authenticated: true }
       : { authenticated: false, redirectTo: "/login" },
 
+  // The data provider already refreshed the tokens on a 401; a 401 here means
+  // the session is over. A 403 is a missing permission and keeps the session.
   onError: async (error) => {
     const statusCode =
       (error as { statusCode?: number; status?: number })?.statusCode ??
       (error as { status?: number })?.status;
 
-    if (statusCode === 401 || statusCode === 403) {
+    if (statusCode === 401) {
       clearSession();
       return { redirectTo: "/login", logout: true, error };
     }
@@ -65,10 +79,30 @@ export const authProvider: AuthProvider = {
     return {};
   },
 
-  getPermissions: async () => null,
+  getPermissions: async () => (await me())?.permissions ?? null,
 
   getIdentity: async () => {
-    const email = localStorage.getItem(EMAIL_KEY);
-    return email ? { id: email, name: email } : null;
+    const current = await me();
+    return current
+      ? {
+          id: current.user.id,
+          name: current.user.name,
+          email: current.user.email,
+          avatar: current.user.avatarUrl ?? undefined,
+          company: current.company?.tradeName,
+        }
+      : null;
   },
 };
+
+async function me(): Promise<MeResponse | null> {
+  if (!getAccessToken() && !getRefreshToken()) {
+    return null;
+  }
+  try {
+    // Through the data provider's helper, so an expired token is refreshed
+    return await request<MeResponse>("/auth/me");
+  } catch {
+    return null;
+  }
+}

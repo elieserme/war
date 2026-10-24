@@ -20,7 +20,7 @@ public class CustomRevisionEntityListener implements RevisionListener {
     private UUID getCurrentUserUUID() {
         try (InstanceHandle<SecurityIdentity> handle = Arc.container().instance(SecurityIdentity.class)) {
             if (handle.isAvailable() && handle.get().getPrincipal() instanceof JsonWebToken jwt) {
-                return UUID.fromString(jwt.getName());
+                return UUID.fromString(jwt.getSubject());
             }
         } catch (ContextNotActiveException e) {
             // No request context (e.g. scheduled job or test transaction)

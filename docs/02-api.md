@@ -8,13 +8,12 @@ Projeto Maven (`./mvnw`), Java 25, Quarkus na versão estável mais recente com 
 |-----------------------|-----|
 | `quarkus-rest`, `quarkus-rest-jackson` | Endpoints JAX-RS e JSON |
 | `quarkus-hibernate-orm-panache` | Entidades **Panache active record** |
-| `quarkus-hibernate-orm-rest-data-panache` | Endpoints CRUD gerados (`PanacheEntityResource`, §8.1) |
 | `quarkus-hibernate-envers` | Revisões (auditoria com usuário) e registros excluídos (lixeira/restauração, §7) |
 | `quarkus-hibernate-validator` | Validação das entidades e DTOs (Bean Validation) |
 | `quarkus-jdbc-postgresql` | Driver PostgreSQL 18 |
 | `quarkus-liquibase` | Migrações (`src/main/resources/db/changelog/`) |
 | `quarkus-smallrye-jwt`, `quarkus-smallrye-jwt-build` | Validação e emissão do access token JWT |
-| `quarkus-smallrye-openapi` | Contrato OpenAPI e Swagger UI (§15) |
+| `quarkus-smallrye-openapi` | Contrato OpenAPI e Scalar UI (§15) |
 | `quarkus-amazon-s3` (Quarkiverse) + `url-connection-client` | Storage S3 compatível (§9) |
 | `quarkus-mailer`, `quarkus-qute` | E-mail e templates pt-BR |
 | `quarkus-rest-client-jackson` | Proxy de CEP/CNPJ/IBGE |
@@ -24,7 +23,6 @@ Projeto Maven (`./mvnw`), Java 25, Quarkus na versão estável mais recente com 
 | `quarkus-logging-json` | Logs estruturados |
 | `quarkus-awt` | Processamento de imagem (ImageIO) no binário nativo |
 | `quarkus-jasperreports` (Quarkiverse) | Relatórios em PDF com JasperReports, compilação dos `.jrxml` no build e suporte ao modo nativo (§17) |
-| `com.bucket4j:bucket4j_jdk17-core` | Rate limit por IP e por usuário (§8.3) |
 | `org.bouncycastle:bcprov-jdk18on` | Argon2id para senhas |
 | `com.twelvemonkeys.imageio:imageio-webp`, `com.drewnoakes:metadata-extractor` | Leitura de WebP e orientação EXIF |
 | Teste: `quarkus-junit5`, `quarkus-junit5-virtual-threads`, `rest-assured`, `quarkus-test-security-jwt`, `swagger-request-validator-restassured`, `assertj` | Testes (§14 e arquivo 09) |

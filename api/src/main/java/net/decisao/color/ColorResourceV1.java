@@ -10,7 +10,7 @@ import net.decisao.custom.CustomBaseResource;
 public class ColorResourceV1 extends CustomBaseResource<Color> {
 
     public ColorResourceV1() {
-        super(Color.class);
+        super(Color.class, "colors");
     }
 
 }

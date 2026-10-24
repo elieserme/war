@@ -1,21 +1,15 @@
 package net.decisao.custom;
 
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
-import org.hibernate.envers.AuditReader;
-import org.hibernate.envers.AuditReaderFactory;
-import org.hibernate.envers.RevisionType;
-import org.hibernate.envers.query.AuditEntity;
-import org.hibernate.envers.query.AuditQuery;
-
-import io.quarkus.runtime.annotations.RegisterForReflection;
+import io.quarkus.narayana.jta.QuarkusTransaction;
+import io.quarkus.security.Authenticated;
+import io.quarkus.security.identity.SecurityIdentity;
 import io.smallrye.common.annotation.RunOnVirtualThread;
-import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.criteria.CriteriaBuilder;
@@ -25,7 +19,6 @@ import jakarta.persistence.criteria.Order;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.metamodel.Attribute;
-import jakarta.transaction.Transactional;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.ClientErrorException;
 import jakarta.ws.rs.Consumes;
@@ -40,7 +33,6 @@ import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.Context;
-import jakarta.ws.rs.core.Link;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.Response;
@@ -53,7 +45,7 @@ import jakarta.ws.rs.core.UriInfo;
  * The generated PanacheEntityResource does not copy @RunOnVirtualThread to the
  * JAX-RS class it generates, so it ran on worker threads instead.
  *
- * @RunOnVirtualThread and @RolesAllowed must stay on this class: Quarkus REST looks
+ * @RunOnVirtualThread and @Authenticated must stay on this class: Quarkus REST looks
  * for them on the class that declares each endpoint method, so on a subclass they
  * would be ignored for these inherited methods.
  *
@@ -63,8 +55,7 @@ import jakarta.ws.rs.core.UriInfo;
  *   ncontains, startswith, endswith, in (repeat the parameter per value), null and
  *   nnull (both ignore the value and treat "" as null). Only text fields can be
  *   filtered and the comparison ignores case.
- * - X-Total-Count with the number of matching rows, and Link with the first, last,
- *   previous and next pages (same rels as PanacheEntityResource).
+ * - X-Total-Count and Link headers (CustomPages).
  *
  * History comes from Envers, kept in the company schema:
  * - GET /{id}/revisions lists every change to one record, oldest first, with who
@@ -74,10 +65,15 @@ import jakarta.ws.rs.core.UriInfo;
  * - POST /{id}/restore recreates a deleted record with the same id, from its delete
  *   revision. Fields that are not audited (createdAt, createdBy) start over.
  *
- * Writes flush inside the method so a unique constraint violation reaches
- * CustomConstraintViolationMapper (409) instead of failing at commit (500).
+ * Every endpoint checks a permission of the resource (04 §1): {p}.read for the reads,
+ * {p}.create, {p}.update and {p}.delete for the writes (a PUT that creates needs .create),
+ * {p}.trash for the trash and the restore, and {p}.audit for the revisions.
+ *
+ * Writes run in their own transaction and flush inside it, so a unique constraint
+ * violation reaches CustomConstraintViolationMapper (409) instead of failing at commit
+ * (500), and afterWrite() runs once the change is committed.
  */
-@RolesAllowed({ "ADMIN", "USER" })
+@Authenticated
 @RunOnVirtualThread
 @Consumes(MediaType.APPLICATION_JSON)
 @Produces(MediaType.APPLICATION_JSON)
@@ -88,29 +84,46 @@ public abstract class CustomBaseResource<E extends CustomBaseModel> {
     // Not '\\': some databases read a backslash inside a string literal as an escape
     private static final char LIKE_ESCAPE = '!';
 
-    @RegisterForReflection
-    public record Revision<T>(long revision, Instant timestamp, UUID userId, String type, T data) {
-    }
-
     private final Class<E> entityClass;
+    private final String permission;
 
     @Inject
     EntityManager em;
 
+    @Inject
+    SecurityIdentity identity;
+
     @Context
     UriInfo uriInfo;
 
-    protected CustomBaseResource(Class<E> entityClass) {
+    // permission is the base of the resource's permissions: brands -> brands.read, ...
+    protected CustomBaseResource(Class<E> entityClass, String permission) {
         this.entityClass = entityClass;
+        this.permission = permission;
+    }
+
+    // Called before a create (existing is null) or an update; throw CustomProblem to refuse it
+    protected void validate(E entity, E existing) {
+    }
+
+    protected void beforeDelete(E existing) {
+    }
+
+    // After any committed write (create, update, delete, restore)
+    protected void afterWrite() {
+    }
+
+    // The permission of the trash and the restore, for catalogs without a .trash one
+    protected String trashPermission() {
+        return permission + ".trash";
     }
 
     @GET
     public Response list(@QueryParam("sort") List<String> sort,
             @QueryParam("page") @DefaultValue("0") int page,
             @QueryParam("size") @DefaultValue("20") int size) {
-        if (page < 0 || size < 1) {
-            throw new BadRequestException("Invalid page or size");
-        }
+        require(".read");
+        CustomPages.check(page, size);
         MultivaluedMap<String, String> params = uriInfo.getQueryParameters();
         CriteriaBuilder cb = em.getCriteriaBuilder();
 
@@ -127,12 +140,13 @@ public abstract class CustomBaseResource<E extends CustomBaseModel> {
         countQuery.select(cb.count(countRoot)).where(toPredicates(cb, countRoot, params));
         long total = em.createQuery(countQuery).getSingleResult();
 
-        return paged(entities, page, size, total);
+        return CustomPages.response(uriInfo, entities, page, size, total);
     }
 
     @GET
     @Path("/count")
     public long count() {
+        require(".read");
         CriteriaBuilder cb = em.getCriteriaBuilder();
         CriteriaQuery<Long> query = cb.createQuery(Long.class);
         query.select(cb.count(query.from(entityClass)));
@@ -142,6 +156,7 @@ public abstract class CustomBaseResource<E extends CustomBaseModel> {
     @GET
     @Path("/{id}")
     public E get(@PathParam("id") UUID id) {
+        require(".read");
         E entity = em.find(entityClass, id);
         if (entity == null) {
             throw new NotFoundException();
@@ -150,10 +165,14 @@ public abstract class CustomBaseResource<E extends CustomBaseModel> {
     }
 
     @POST
-    @Transactional
     public Response add(E entity) {
-        em.persist(entity);
-        em.flush();
+        require(".create");
+        QuarkusTransaction.requiringNew().run(() -> {
+            validate(entity, null);
+            em.persist(entity);
+            em.flush();
+        });
+        afterWrite();
         return Response.created(uriInfo.getAbsolutePathBuilder().path(entity.id.toString()).build())
                 .entity(entity)
                 .build();
@@ -161,125 +180,97 @@ public abstract class CustomBaseResource<E extends CustomBaseModel> {
 
     @PUT
     @Path("/{id}")
-    @Transactional
     public Response update(@PathParam("id") UUID id, E entity) {
         try {
             entity.setId(id);
         } catch (IllegalArgumentException e) {
             throw new BadRequestException(e.getMessage());
         }
-        E existing = em.find(entityClass, id);
-        if (existing != null) {
-            // createdBy is @JsonIgnore'd, so the request body always carries null
-            entity.createdBy = existing.createdBy;
-            em.merge(entity);
+        boolean created = QuarkusTransaction.requiringNew().call(() -> {
+            E existing = em.find(entityClass, id);
+            if (existing != null) {
+                require(".update");
+                validate(entity, existing);
+                // createdBy is @JsonIgnore'd, so the request body always carries null
+                entity.createdBy = existing.createdBy;
+                em.merge(entity);
+                em.flush();
+                return false;
+            }
+            require(".create");
+            validate(entity, null);
+            em.persist(entity);
             em.flush();
-            return Response.noContent().build();
-        }
-        em.persist(entity);
-        em.flush();
-        return Response.created(uriInfo.getAbsolutePath()).entity(entity).build();
+            return true;
+        });
+        afterWrite();
+        return created
+                ? Response.created(uriInfo.getAbsolutePath()).entity(entity).build()
+                : Response.noContent().build();
     }
 
     @DELETE
     @Path("/{id}")
-    @Transactional
     public Response delete(@PathParam("id") UUID id) {
-        E entity = em.find(entityClass, id);
-        if (entity == null) {
-            throw new NotFoundException();
-        }
-        em.remove(entity);
+        require(".delete");
+        QuarkusTransaction.requiringNew().run(() -> {
+            E entity = em.find(entityClass, id);
+            if (entity == null) {
+                throw new NotFoundException();
+            }
+            beforeDelete(entity);
+            em.remove(entity);
+            em.flush();
+        });
+        afterWrite();
         return Response.noContent().build();
     }
 
     @GET
     @Path("/{id}/revisions")
-    public List<Revision<E>> revisions(@PathParam("id") UUID id) {
-        List<?> rows = auditReader().createQuery()
-                .forRevisionsOfEntity(entityClass, false, true)
-                .add(AuditEntity.id().eq(id))
-                .addOrder(AuditEntity.revisionNumber().asc())
-                .getResultList();
-        if (rows.isEmpty()) {
+    public List<CustomHistory.Revision<E>> revisions(@PathParam("id") UUID id) {
+        require(".audit");
+        List<CustomHistory.Revision<E>> revisions = history().revisions(id);
+        if (revisions.isEmpty()) {
             throw new NotFoundException();
         }
-        return rows.stream().map(this::toRevision).toList();
+        return revisions;
     }
 
     @GET
     @Path("/trash")
     public Response trash(@QueryParam("page") @DefaultValue("0") int page,
             @QueryParam("size") @DefaultValue("20") int size) {
-        if (page < 0 || size < 1) {
-            throw new BadRequestException("Invalid page or size");
-        }
-        List<Revision<E>> deleted = deleted()
-                .addOrder(AuditEntity.revisionNumber().desc())
-                .setFirstResult(page * size)
-                .setMaxResults(size)
-                .getResultList().stream().map(this::toRevision).toList();
-        long total = (Long) deleted().addProjection(AuditEntity.id().count()).getSingleResult();
-        return paged(deleted, page, size, total);
+        CustomPermissions.require(identity, trashPermission());
+        CustomPages.check(page, size);
+        CustomHistory.Page<CustomHistory.Revision<E>> trash = history().trash(page, size);
+        return CustomPages.response(uriInfo, trash.items(), page, size, trash.total());
     }
 
     @POST
     @Path("/{id}/restore")
-    @Transactional
     public E restore(@PathParam("id") UUID id) {
-        if (em.find(entityClass, id) != null) {
-            throw new ClientErrorException(Response.Status.CONFLICT);
-        }
-        List<?> rows = deleted().add(AuditEntity.id().eq(id)).getResultList();
-        if (rows.isEmpty()) {
-            throw new NotFoundException();
-        }
-        E entity = entityClass.cast(((Object[]) rows.getFirst())[0]);
-        em.persist(entity);
-        em.flush();
-        return entity;
+        CustomPermissions.require(identity, trashPermission());
+        E restored = QuarkusTransaction.requiringNew().call(() -> {
+            if (em.find(entityClass, id) != null) {
+                throw new ClientErrorException(Response.Status.CONFLICT);
+            }
+            E entity = history().deletedSnapshot(id).orElseThrow(NotFoundException::new);
+            validate(entity, null);
+            em.persist(entity);
+            em.flush();
+            return entity;
+        });
+        afterWrite();
+        return restored;
     }
 
-    private AuditReader auditReader() {
-        return AuditReaderFactory.get(em);
+    private void require(String action) {
+        CustomPermissions.require(identity, permission + action);
     }
 
-    // Records whose last revision is a delete: deleted and not restored since
-    private AuditQuery deleted() {
-        return auditReader().createQuery()
-                .forRevisionsOfEntity(entityClass, false, true)
-                .add(AuditEntity.revisionNumber().maximize().computeAggregationInInstanceContext())
-                .add(AuditEntity.revisionType().eq(RevisionType.DEL));
-    }
-
-    private Revision<E> toRevision(Object row) {
-        Object[] columns = (Object[]) row;
-        CustomRevisionEntity revision = (CustomRevisionEntity) columns[1];
-        String type = switch ((RevisionType) columns[2]) {
-            case ADD -> "create";
-            case MOD -> "update";
-            case DEL -> "delete";
-        };
-        return new Revision<>(revision.id, Instant.ofEpochMilli(revision.timestamp), revision.userId, type,
-                entityClass.cast(columns[0]));
-    }
-
-    private Response paged(List<?> entities, int page, int size, long total) {
-        int lastPage = (int) Math.max(0, (total - 1) / size);
-        List<Link> links = new ArrayList<>();
-        links.add(pageLink(0, size, "first"));
-        links.add(pageLink(lastPage, size, "last"));
-        if (page > 0) {
-            links.add(pageLink(Math.min(page - 1, lastPage), size, "previous"));
-        }
-        if (page < lastPage) {
-            links.add(pageLink(page + 1, size, "next"));
-        }
-
-        return Response.ok(entities)
-                .links(links.toArray(Link[]::new))
-                .header("X-Total-Count", total)
-                .build();
+    private CustomHistory<E> history() {
+        return new CustomHistory<>(em, entityClass);
     }
 
     // Same syntax as PanacheEntityResource: ?sort=name,-rgb or ?sort=name&sort=-rgb
@@ -360,12 +351,4 @@ public abstract class CustomBaseResource<E extends CustomBaseModel> {
         return value.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 
-    private Link pageLink(int page, int size, String rel) {
-        return Link.fromUri(uriInfo.getRequestUriBuilder()
-                .replaceQueryParam("page", page)
-                .replaceQueryParam("size", size)
-                .build())
-                .rel(rel)
-                .build();
-    }
 }

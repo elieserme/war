@@ -1,0 +1,85 @@
+/**
+ * Tokens of /v1/auth: a short-lived access token (JWT, sent as Bearer) and an
+ * opaque refresh token that rotates on every /auth/refresh. Using a rotated
+ * refresh token again ends the whole session, so concurrent 401s share one
+ * refresh call.
+ */
+const ACCESS_KEY = "accessToken";
+const REFRESH_KEY = "refreshToken";
+
+export interface AuthResponse {
+  accessToken: string;
+  accessTokenExpiresAt: string;
+  refreshToken: string;
+  refreshTokenExpiresAt: string;
+  user: { id: string; name: string; email: string; avatarUrl?: string | null };
+  company: { id: string; cnpj: string; tradeName: string; logoUrl?: string | null };
+  roles: string[];
+  permissions: string[];
+  companies: { tenantId: string; cnpj: string; tradeName: string; roles: string[] }[];
+}
+
+/** Body of the API's errors (application/problem+json). */
+export interface Problem {
+  code?: string;
+  title?: string;
+  detail?: string;
+  errors?: Record<string, string[]>;
+}
+
+export const getAccessToken = (): string | null => localStorage.getItem(ACCESS_KEY);
+
+export const getRefreshToken = (): string | null => localStorage.getItem(REFRESH_KEY);
+
+export function saveSession(auth: AuthResponse): void {
+  localStorage.setItem(ACCESS_KEY, auth.accessToken);
+  localStorage.setItem(REFRESH_KEY, auth.refreshToken);
+}
+
+export function clearSession(): void {
+  localStorage.removeItem(ACCESS_KEY);
+  localStorage.removeItem(REFRESH_KEY);
+  // Keys of the previous login
+  localStorage.removeItem("token");
+  localStorage.removeItem("email");
+}
+
+let refreshing: Promise<boolean> | null = null;
+
+/** New tokens from the refresh token; false when the session is over. */
+export function refreshSession(apiUrl: string): Promise<boolean> {
+  refreshing ??= (async () => {
+    const refreshToken = getRefreshToken();
+    if (!refreshToken) {
+      return false;
+    }
+    try {
+      const response = await fetch(`${apiUrl}/auth/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ refreshToken }),
+      });
+      if (!response.ok) {
+        clearSession();
+        return false;
+      }
+      saveSession((await response.json()) as AuthResponse);
+      return true;
+    } catch {
+      // Network failure: keep the tokens, the next request tries again
+      return false;
+    }
+  })().finally(() => {
+    refreshing = null;
+  });
+  return refreshing;
+}
+
+export function problemMessage(body: unknown): string | null {
+  if (!body || typeof body !== "object") {
+    return null;
+  }
+  const problem = body as Problem & { message?: string };
+  const fieldErrors = problem.errors ? Object.values(problem.errors).flat() : [];
+  return fieldErrors[0] ?? problem.detail ?? problem.title ?? problem.message ?? null;
+}

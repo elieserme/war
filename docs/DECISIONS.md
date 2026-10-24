@@ -15,13 +15,13 @@ Decisões tomadas durante a implementação que não estavam na especificação 
 
 ## Implementação atual da API (`api/`)
 
-O que existe hoje: signup e signin (`/v1/auth`) e os cadastros de exemplo `color`, `brand` (com `models`) e `store`. O restante da especificação está em [Pendente](#pendente).
+O que existe hoje: autenticação e conta (`/v1/auth`), membros, convites, perfis e permissões (`/v1/users`, `/v1/users/invitations`, `/v1/roles`, `/v1/permissions`) e os cadastros de exemplo `color`, `brand` (com `models`) e `store`. O restante da especificação está em [Pendente](#pendente).
 
 ### Multi-tenant por schema (02 §6)
 
 - **Um schema PostgreSQL por empresa**, em vez do discriminador `@TenantId` (02 §6.1): `quarkus.hibernate-orm.multitenant=SCHEMA`. As tabelas de negócio não têm `tenant_id`, e a unicidade de negócio não inclui o tenant (`UNIQUE (name)`). O isolamento vem do `search_path` da conexão: o Quarkus troca o schema (`Connection.setSchema`) ao abrir a sessão do Hibernate, então vale também para SQL nativo e para o `AuditReader`.
-- **Tenant = CNPJ ou CPF** (`company.id`, até 14 caracteres alfanuméricos, já preparado para o CNPJ alfanumérico), em vez de um UUID (02 §6, 03 §0). O claim `TenantId` do JWT leva esse id, e o schema é `tenant_` + o id em minúsculas. `CustomTenantSchemas.schemaOf` valida o id antes de usá-lo como identificador SQL.
-- **`public` guarda o que é global**: `company`, `custom_user`, as revisões delas (`company_rev`, `custom_user_rev`) e o próprio `rev`. Cada schema de empresa tem as tabelas de negócio, as `_rev` delas e um `rev` próprio.
+- **Tenant = CNPJ ou CPF** (`company.id`, até 14 caracteres alfanuméricos, já preparado para o CNPJ alfanumérico), em vez de um UUID (02 §6, 03 §0). O claim `tid` do JWT leva esse id, e o schema é `tenant_` + o id em minúsculas. `CustomTenantSchemas.schemaOf` valida o id antes de usá-lo como identificador SQL.
+- **`public` guarda o que é global**: `company`, `custom_user`, as revisões delas (`company_rev`, `custom_user_rev`), o próprio `rev` e as tabelas de autenticação sem auditoria (`user_company`, `refresh_token`, `password_reset_token`, `invitation`, `email_outbox`, `permission`). Cada schema de empresa tem as tabelas de negócio, as `_rev` delas e um `rev` próprio.
 - **`Company` e `User` fixados em `public`** (`@Table(schema)` e `@AuditTable(schema)`), então são lidos do mesmo jeito a partir de qualquer schema.
 - **Escrita de `Company` e `User` só a partir de `public`.** O Envers grava a revisão no `rev` do schema da sessão, e `company_rev`/`custom_user_rev` apontam para `public.rev`. Por isso o `CustomTenantResolver` resolve `public` em `/v1/auth/*` mesmo quando a requisição traz um token, e o `CustomPublicSchemaGuard` recusa (`IllegalStateException`) gravar essas entidades a partir de outro schema. Requisições sem token também usam `public`.
 - **Flyway em vez de Liquibase** (03): `db/migration` para `public` e `db/tenant` para cada empresa. O `migrate-at-start` do Quarkus fica desligado, porque rodaria as duas pastas em `public`. Na inicialização, `CustomTenantSchemas` migra `public` e depois cada empresa de `public.company`. A falha de uma empresa vai para o log e não impede a API de subir para as outras. As duas pastas ficam em `quarkus.flyway.locations` só para o build nativo coletar os arquivos.
@@ -30,16 +30,26 @@ O que existe hoje: signup e signin (`/v1/auth`) e os cadastros de exemplo `color
 
 ### Endpoints e contrato HTTP (02 §8)
 
-- **Resources escritos à mão (`CustomBaseResource`)** em vez do REST Data Panache (02 §8.1). O REST Data Panache não copia `@RunOnVirtualThread` para a classe que gera, então os endpoints rodavam no worker pool. Agora todos rodam em virtual threads. `@RunOnVirtualThread` e `@RolesAllowed` ficam na classe base, porque o Quarkus REST procura as anotações na classe que declara cada método. Os resources de cada entidade só definem o `@Path`.
+- **Resources escritos à mão (`CustomBaseResource`)** em vez do REST Data Panache (02 §8.1). O REST Data Panache não copia `@RunOnVirtualThread` para a classe que gera, então os endpoints rodavam no worker pool. Agora todos rodam em virtual threads. `@RunOnVirtualThread` e `@Authenticated` ficam na classe base, porque o Quarkus REST procura as anotações na classe que declara cada método. Os resources de cada entidade definem o `@Path` e o prefixo das permissões (`colors`, `brands`, `stores`, `roles`).
 - **Endpoints de cada cadastro:** `GET /`, `GET /count`, `GET /{id}`, `POST /`, `PUT /{id}` (atualiza ou cria com o id do path, mantendo o `createdBy` de quem criou), `DELETE /{id}`, `GET /{id}/revisions`, `GET /trash` e `POST /{id}/restore` (`409` se o registro já existe).
 - **Listas:** `page` a partir de 0, `size` (padrão 20), `sort=name,-rgb` e filtros `campo=valor` ou `campo:operador=valor` (`eq`, `ne`, `contains`, `ncontains`, `startswith`, `endswith`, `in`, `null`, `nnull`), só em campos de texto e sem diferenciar maiúsculas. O total vem em `X-Total-Count` e as páginas em `Link` (`first`, `last`, `previous`, `next`), expostos por CORS. Não há `/search`, e `/count` ignora filtros. Campo ou operador inválido responde `400`.
-- **Violação de unicidade responde `409`** (`CustomConstraintViolationMapper`): as escritas fazem `flush` dentro do método, para o erro não surgir só no commit (`500`). Os erros ainda não seguem o problem+json (02 §8.2).
+- **Violação de unicidade responde `409`** (`CustomConstraintViolationMapper`): as escritas fazem `flush` dentro do método, para o erro não surgir só no commit (`500`). Esse `409` ainda sai sem corpo.
+- **problem+json** (02 §8.2) nos erros de auth, permissão e validação (`CustomProblem`, `CustomProblemMapper`): `type`, `title`, `status`, `code`, `detail` e `errors` por campo. Validação responde `422 validation_error`.
 
 ### Autenticação (02 §5)
 
-- **Só access token** (JWT de 1 h com `upn`, `groups` e `TenantId`), sem refresh token (02 §5.1).
-- **Senhas com bcrypt** (`BcryptUtil` do Quarkus), em vez de Argon2id (02 §5.2).
-- **Um usuário por signup**, que cria sempre uma empresa nova. Entrar numa empresa existente depende do convite, ainda não implementado.
+- **Access token JWT de 15 min** com `sub` (usuário), `upn` (e-mail), `tid` (empresa), `mid` (vínculo), `sid` (sessão), `groups` (códigos dos perfis), `jti` e `aud`. **Refresh token opaco** de 30 dias (32 bytes, guardado como SHA-256) que gira a cada `/auth/refresh`. Reusar um refresh já girado revoga a família inteira (a sessão). `quarkus.http.auth.proactive=false`, para os `401` passarem pelos mappers.
+- **Senhas com Argon2id** (BouncyCastle, m=19456, t=2, p=1, formato PHC). Hashes bcrypt antigos ainda são aceitos e trocados por Argon2id no próximo signin. Política: 8 a 128 caracteres, com letra e número, diferente do e-mail. E-mail desconhecido também calcula um hash, para o tempo de resposta não revelar contas.
+- **Bloqueio** depois de 5 senhas erradas, por 15 min (`401 account_locked`).
+- **Vínculos no schema da empresa**: `membership` (com `membership_role` e `membership_store`) e `role`/`role_permission` são auditados pelo Envers como os demais cadastros. `public.user_company` é um índice global dos vínculos, para o signin listar as empresas do usuário sem abrir cada schema. Os dois são gravados juntos pelo `MembershipService`.
+- **Escrita no schema da empresa a partir de `/v1/auth`** (signup, aceite de convite) via `CustomTenantContext.inCompany`, que abre uma transação nova com o schema da empresa. Como as duas transações são separadas, uma falha na parte de `public` apaga o vínculo criado (compensação).
+- **Convites globais** em `public.invitation` (não no schema da empresa), porque o link é aberto sem token e sem empresa. Só um proprietário convida ou promove outro proprietário, e a empresa nunca fica sem proprietário ativo (`409 last_owner`).
+- **Catálogo de permissões semeado por SQL** (`public.permission`) e perfis de sistema (`owner`, `admin`, `manager`, `seller`, `technician`, `stock_keeper`, `finance`) semeados na migration de cada empresa. `owner` recebe todas as permissões em tempo de execução e não pode ser editado; perfis de sistema não podem ser excluídos nem ter o código trocado.
+- **Permissões checadas no servidor** (`CustomPermissions.require`). `CustomPermissionAugmentor` carrega perfis, permissões e lojas do vínculo (`CustomAccess`, cache de 60 s por réplica, invalidado em cada escrita de perfil ou vínculo). Por isso uma mudança vale na hora na mesma réplica e em até 60 s nas outras. Vínculo suspenso responde `403 membership_inactive` e tem as sessões daquela empresa revogadas.
+- **Lixeira e restauração de perfis** pedem `roles.delete`, e as de membros `users.delete`, porque o catálogo não tem `*.trash` para esses módulos.
+- **E-mails pela `email_outbox`**: o `MailWorker` envia a cada 10 s (`FOR UPDATE SKIP LOCKED`, até 5 tentativas com espera crescente) e limpa tokens vencidos de hora em hora. Modelos `welcome`, `invite` e `reset_password` em português. Em dev e teste o mailer é mock e só escreve no log.
+- **IP das sessões como texto** (`varchar`), não `inet`.
+- **Um usuário por signup**, que cria sempre uma empresa nova. Entrar numa empresa existente é só por convite.
 
 ## Regras herdadas da primeira implementação
 
@@ -68,5 +78,7 @@ O que existe hoje: signup e signin (`/v1/auth`) e os cadastros de exemplo `color
 
 ## Pendente
 
-- Reimplementação da API em Quarkus a partir de 02, 03 e 04: hoje há só auth (signup e signin) e os cadastros `color`, `brand` e `store`. Faltam refresh token, convites, perfis e permissões, rate limit, problem+json, storage S3, relatórios e os módulos de negócio.
+- Reimplementação da API em Quarkus a partir de 02, 03 e 04: faltam rate limit, storage S3 (avatar e logo: `avatarUrl` e `logoUrl` saem `null`), relatórios e os módulos de negócio.
+- Seed do restante do tenant no signup (loja Matriz, configurações): hoje o signup cria só os perfis de sistema e o vínculo do proprietário.
+- Filtro por loja (`membership_store`) nos dados: as lojas do vínculo já vêm em `/auth/me`, mas nenhum endpoint as usa ainda.
 - Migração de dados do modelo discriminador para schemas: não há, porque as migrations foram recriadas (`V26.10.22.01`).

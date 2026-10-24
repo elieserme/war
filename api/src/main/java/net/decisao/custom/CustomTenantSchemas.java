@@ -56,6 +56,8 @@ public class CustomTenantSchemas {
         return "tenant_" + companyId.toLowerCase(Locale.ROOT);
     }
 
+    private volatile boolean migrated;
+
     void onStart(@Observes StartupEvent event) throws SQLException {
         flyway(PUBLIC_SCHEMA, PUBLIC_LOCATION).migrate();
         // One broken company schema must not keep the API down for every other company
@@ -66,6 +68,12 @@ public class CustomTenantSchemas {
                 Log.errorf(e, "Failed to migrate the schema of company %s", companyId);
             }
         }
+        migrated = true;
+    }
+
+    // The scheduler starts before this observer, so jobs wait for it (CustomMigrationPending)
+    public boolean migrated() {
+        return migrated;
     }
 
     // Creates the company schema when missing; safe to call again
@@ -93,10 +101,10 @@ public class CustomTenantSchemas {
                 .defaultSchema(schema)
                 .schemas(schema)
                 .locations(location);
+        List<Location> locations = List.of(Location.fromPath("classpath:", location));
         return configuration
                 .resourceProvider(new QuarkusFlywayResourceProvider(
-                        new QuarkusPathLocationScanner(configuration, List.of(new Location(location)))
-                                .scanForResources()))
+                        new QuarkusPathLocationScanner(configuration, locations).scanForResources()))
                 .javaMigrationClassProvider(new QuarkusFlywayClassProvider<>(Collections.emptyList()))
                 .load();
     }

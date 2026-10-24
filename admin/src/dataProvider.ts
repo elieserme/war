@@ -16,6 +16,7 @@ import type {
   UpdateManyParams,
   UpdateParams,
 } from "@refinedev/core";
+import { clearSession, getAccessToken, problemMessage, refreshSession } from "./session";
 
 /**
  * Base URL of the Quarkus API.
@@ -26,10 +27,6 @@ import type {
  * directly, e.g. `https://localhost:8443/v1`.
  */
 export const API_URL = import.meta.env.VITE_API_URL ?? "/api/v1";
-
-const TOKEN_KEY = "token";
-
-export const getToken = (): string | null => localStorage.getItem(TOKEN_KEY);
 
 export class ApiHttpError extends Error {
   readonly statusCode?: number;
@@ -46,19 +43,29 @@ export class ApiHttpError extends Error {
   }
 }
 
-async function send(path: string, init: RequestInit = {}): Promise<{ body: unknown; headers: Headers }> {
+async function send(
+  path: string,
+  init: RequestInit = {},
+  retried = false,
+): Promise<{ body: unknown; headers: Headers }> {
   const headers = new Headers(init.headers);
   headers.set("Accept", "application/json");
   if (init.body) {
     headers.set("Content-Type", "application/json");
   }
 
-  const token = getToken();
+  const token = getAccessToken();
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
   }
 
   const response = await fetch(`${API_URL}${path}`, { ...init, headers });
+
+  // Expired access token: rotate the tokens once and repeat the request
+  if (response.status === 401 && !retried && (await refreshSession(API_URL))) {
+    return send(path, init, true);
+  }
+
   const text = await response.text();
 
   let body: unknown = null;
@@ -71,30 +78,33 @@ async function send(path: string, init: RequestInit = {}): Promise<{ body: unkno
   }
 
   if (!response.ok) {
-    // Expired or revoked tokens: drop the session and return to the login
-    // page. (Login itself posts directly to `/auth/signin` and never passes
-    // through this helper, so this cannot create a redirect loop.)
-    if (response.status === 401 || response.status === 403) {
-      localStorage.removeItem("token");
+    // The session is over (the refresh failed too): back to the login page.
+    // (Login itself posts directly to `/auth/signin` and never passes through
+    // this helper, so this cannot create a redirect loop.) A 403 is a missing
+    // permission and keeps the session.
+    if (response.status === 401) {
+      clearSession();
       if (window.location.pathname !== "/login") {
         window.location.assign("/login");
       }
     }
 
     const message =
-      (body && typeof body === "object" && "message" in body
-        ? String((body as { message: unknown }).message)
-        : null) ??
+      problemMessage(body) ??
       (typeof body === "string" ? body.split("\n")[0] : null) ??
       `${response.status} ${response.statusText}`;
+    const fieldErrors =
+      body && typeof body === "object" && "errors" in body
+        ? Object.values((body as { errors?: Record<string, string[]> }).errors ?? {}).flat()
+        : [];
 
-    throw new ApiHttpError(message, response.status);
+    throw new ApiHttpError(message, response.status, fieldErrors);
   }
 
   return { body, headers: response.headers };
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (await send(path, init)).body as T;
 }
 
