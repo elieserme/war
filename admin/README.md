@@ -21,11 +21,8 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173 and sign in with the test credentials:
-
-| E-mail                    | Password  |
-| ------------------------- | --------- |
-| eliesermorais@gmail.com   | 12345678  |
+Open http://localhost:5173 and sign in with a user that has the `admin` or `owner`
+role in the company (create one with signup on the API).
 
 The Vite dev server proxies every `/api/*` request to
 `http://localhost:8080` (see `vite.config.ts`), so no browser CORS setup is needed.
