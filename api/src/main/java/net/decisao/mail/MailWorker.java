@@ -18,6 +18,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.quarkus.logging.Log;
 import io.quarkus.mailer.Mailer;
 import io.quarkus.scheduler.Scheduled;
+import io.smallrye.common.annotation.RunOnVirtualThread;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import net.decisao.custom.CustomMigrationPending;
@@ -26,11 +27,19 @@ import net.decisao.custom.CustomMigrationPending;
  * Sends email_outbox (02 §12) and cleans the expired tokens. Plain JDBC: jobs have no
  * request, so no tenant for Hibernate, and everything here is in public.
  *
- * Rows are claimed with FOR UPDATE SKIP LOCKED, so replicas never send the same e-mail. A
- * failure is retried with a growing delay, up to MAX_ATTEMPTS.
+ * Each run takes a transaction-scoped advisory lock of its job and skips the run when
+ * another replica holds it, so with several replicas a job runs on one at a time. Rows
+ * are also claimed with FOR UPDATE SKIP LOCKED. A failure is retried with a growing
+ * delay (1 min, 2 min, ...), up to MAX_ATTEMPTS.
+ *
+ * The jobs run on virtual threads (02 §3.2): JDBC and SMTP block them, not a worker thread.
  */
 @ApplicationScoped
 public class MailWorker {
+
+    // Advisory lock keys of the jobs (pg_try_advisory_xact_lock)
+    static final long SEND_LOCK = 1_001;
+    static final long CLEANUP_LOCK = 1_002;
 
     private static final int MAX_ATTEMPTS = 5;
     private static final int BATCH = 20;
@@ -48,9 +57,14 @@ public class MailWorker {
 
     @Scheduled(every = "10s", concurrentExecution = Scheduled.ConcurrentExecution.SKIP,
             skipExecutionIf = CustomMigrationPending.class)
+    @RunOnVirtualThread
     void send() throws SQLException {
         try (Connection connection = dataSource.getConnection()) {
             connection.setAutoCommit(false);
+            if (!lock(connection, SEND_LOCK)) {
+                connection.rollback();
+                return;
+            }
             try (PreparedStatement select = connection.prepareStatement("""
                     select id, to_email, template, payload::text, attempts from public.email_outbox
                     where status = 'pending' and send_after <= now()
@@ -70,9 +84,19 @@ public class MailWorker {
     // Tokens and invitations expired for more than 7 days
     @Scheduled(every = "1h", concurrentExecution = Scheduled.ConcurrentExecution.SKIP,
             skipExecutionIf = CustomMigrationPending.class)
+    @RunOnVirtualThread
     void cleanup() throws SQLException {
-        try (Connection connection = dataSource.getConnection();
-                PreparedStatement refresh = connection.prepareStatement(
+        try (Connection connection = dataSource.getConnection()) {
+            connection.setAutoCommit(false);
+            if (lock(connection, CLEANUP_LOCK)) {
+                clean(connection);
+            }
+            connection.commit();
+        }
+    }
+
+    private static void clean(Connection connection) throws SQLException {
+        try (PreparedStatement refresh = connection.prepareStatement(
                         "delete from public.refresh_token where expires_at < now() - interval '7 days'");
                 PreparedStatement reset = connection.prepareStatement(
                         "delete from public.password_reset_token where expires_at < now() - interval '7 days'");
@@ -85,6 +109,16 @@ public class MailWorker {
             reset.executeUpdate();
             expire.executeUpdate();
             invitations.executeUpdate();
+        }
+    }
+
+    // False when another replica runs the job; released at the end of the transaction
+    private static boolean lock(Connection connection, long key) throws SQLException {
+        try (PreparedStatement lock = connection.prepareStatement("select pg_try_advisory_xact_lock(?)")) {
+            lock.setLong(1, key);
+            try (ResultSet row = lock.executeQuery()) {
+                return row.next() && row.getBoolean(1);
+            }
         }
     }
 

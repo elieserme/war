@@ -64,6 +64,9 @@ services:
       <<: *common-variables
       QUARKUS_HTTP_PORT: 8401
       QUARKUS_HTTP_SSL_PORT: 8451
+    secrets:
+      - jwt-private.pem
+      - jwt-public.pem
     labels:
       - "autoheal=true"
     depends_on:
@@ -88,6 +91,9 @@ services:
       <<: *common-variables
       QUARKUS_HTTP_PORT: 8402
       QUARKUS_HTTP_SSL_PORT: 8452
+    secrets:
+      - jwt-private.pem
+      - jwt-public.pem
     labels:
       - "autoheal=true"
     depends_on:
@@ -155,3 +161,13 @@ volumes:
 
 networks:
   live:
+
+# JWT key pair (02 §4), created on the server and never committed:
+#   mkdir -p secrets && openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out secrets/jwt-private.pem
+#   openssl pkey -in secrets/jwt-private.pem -pubout -out secrets/jwt-public.pem
+#   chmod 644 secrets/*.pem   # the API runs as uid 1001 and reads them from /run/secrets
+secrets:
+  jwt-private.pem:
+    file: ./secrets/jwt-private.pem
+  jwt-public.pem:
+    file: ./secrets/jwt-public.pem

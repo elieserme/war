@@ -1,6 +1,10 @@
 package net.decisao.brand;
 
+import java.util.Locale;
+
 import jakarta.persistence.*;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import net.decisao.custom.CustomBaseModel;
 import org.hibernate.envers.Audited;
 
@@ -14,14 +18,17 @@ import org.hibernate.envers.Audited;
     })
 public class Model extends CustomBaseModel {
 
+    @NotBlank
+    @Size(max = 255)
     public String name;
 
+    // Names are kept and answered in upper case (02 §7.1)
     public String getName() {
-        return name.toUpperCase();
+        return name == null ? null : name.toUpperCase(Locale.ROOT);
     }
 
     public void setName(String name) {
-        this.name = name.toUpperCase();
+        this.name = name == null ? null : name.toUpperCase(Locale.ROOT);
     }
 
 }

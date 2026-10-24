@@ -9,6 +9,8 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
 
 import java.util.List;
 import java.util.Map;
@@ -26,6 +28,13 @@ import net.decisao.support.Api.Session;
 class CatalogTest {
 
     // Names are stored in upper case
+    private static void invalid(io.restassured.response.Response response, String field) {
+        response.then().statusCode(422)
+                .contentType("application/problem+json")
+                .body("code", equalTo("validation_error"))
+                .body("errors.'" + field + "'", notNullValue());
+    }
+
     @Test
     void crudOfAColor() {
         Session owner = Api.signup("Loja A");
@@ -145,10 +154,47 @@ class CatalogTest {
     }
 
     @Test
+    void bodiesAreValidated() {
+        Session owner = Api.signup("Loja A");
+        invalid(as(owner).body(Map.of("rgb", "#fff")).when().post("/v1/colors"), "name");
+        invalid(as(owner).body("{\"name\": null}").when().post("/v1/colors"), "name");
+        invalid(as(owner).body(Map.of("name", " ")).when().post("/v1/colors"), "name");
+        invalid(as(owner).body(Map.of("name", "x".repeat(256))).when().post("/v1/colors"), "name");
+        invalid(as(owner).body(Map.of("name", "red", "rgb", "vermelho")).when().post("/v1/colors"), "rgb");
+        invalid(as(owner).body(Map.of("name", "red", "rgb", "#ff")).when().put("/v1/colors/" + Api.uuidV7()), "rgb");
+        invalid(as(owner).body(Map.of("name", "Fiat", "models", List.of(Map.of("name", ""))))
+                .when().post("/v1/brands"), "models[0].name");
+        invalid(as(owner).body(Map.of("name", "Matriz", "cnpj", "11111111111111")).when().post("/v1/stores"), "cnpj");
+
+        // rgb is optional, and #rgb, #rrggbb and #rrggbbaa are taken
+        for (String rgb : List.of("#fff", "#00ff00", "#00ff0080")) {
+            as(owner).body(Map.of("name", "cor " + rgb, "rgb", rgb)).when().post("/v1/colors").then().statusCode(201);
+        }
+        as(owner).body(Map.of("name", "sem rgb")).when().post("/v1/colors").then().statusCode(201);
+    }
+
+    @Test
+    void theStoreCnpjIsKeptWithoutPunctuation() {
+        Session owner = Api.signup("Loja A");
+        String cnpj = Api.numericCnpj();
+        String formatted = cnpj.substring(0, 2) + "." + cnpj.substring(2, 5) + "." + cnpj.substring(5, 8) + "/"
+                + cnpj.substring(8, 12) + "-" + cnpj.substring(12);
+        as(owner).body(Map.of("name", "Filial", "cnpj", formatted))
+                .when().post("/v1/stores")
+                .then().statusCode(201)
+                .body("cnpj", equalTo(cnpj));
+        as(owner).body(Map.of("name", "Sem CNPJ", "cnpj", ""))
+                .when().post("/v1/stores")
+                .then().statusCode(201)
+                .body("cnpj", nullValue());
+    }
+
+    @Test
     void jsonResponsesAreCompressed() {
         Session owner = Api.signup("Loja A");
         for (int i = 0; i < 40; i++) {
-            as(owner).body(Map.of("name", "color " + i, "rgb", "#" + i)).when().post("/v1/colors");
+            as(owner).body(Map.of("name", "color " + i, "rgb", String.format("#%06x", i))).when().post("/v1/colors")
+                    .then().statusCode(201);
         }
         as(owner).config(RestAssuredConfig.config().decoderConfig(DecoderConfig.decoderConfig().noContentDecoders()))
                 .header("Accept-Encoding", "gzip")

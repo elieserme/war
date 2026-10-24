@@ -25,7 +25,7 @@ Projeto Maven (`./mvnw`), Java 25, Quarkus na versão estável mais recente com 
 | `quarkus-jasperreports` (Quarkiverse) | Relatórios em PDF com JasperReports, compilação dos `.jrxml` no build e suporte ao modo nativo (§17) |
 | `org.bouncycastle:bcprov-jdk18on` | Argon2id para senhas |
 | `com.twelvemonkeys.imageio:imageio-webp`, `com.drewnoakes:metadata-extractor` | Leitura de WebP e orientação EXIF |
-| Teste: `quarkus-junit5`, `quarkus-junit5-virtual-threads`, `rest-assured`, `quarkus-test-security-jwt`, `swagger-request-validator-restassured`, `assertj` | Testes (§14 e arquivo 09) |
+| Teste: `quarkus-junit`, `rest-assured`, `quarkus-jacoco`, `archunit-junit5` | Testes (§14 e arquivo 09). Previstos: `quarkus-junit5-virtual-threads`, `quarkus-test-security-jwt`, `swagger-request-validator-restassured`, `assertj` |
 
 ## 2. Estrutura do projeto
 
@@ -36,6 +36,7 @@ api/
 ├── pom.xml
 ├── mvnw, mvnw.cmd, .mvn/
 ├── mise.toml                      # versões de Java e Maven
+├── dev/jwt/                       # par de chaves RS256 só de dev e teste (fora do classpath; produção usa secrets, §4)
 ├── docker-compose.yml             # produção: HAProxy (lb), api01 e api02, PostgreSQL 18, dba e autoheal (arquivo 01 §6)
 └── src/
     ├── main/
@@ -45,7 +46,6 @@ api/
     │   │   ├── application.properties
     │   │   ├── db/migration/      # migrations Flyway do schema public (arquivo 03)
     │   │   ├── db/tenant/         # migrations Flyway de cada schema de empresa (arquivo 03)
-    │   │   ├── jwt/               # par de chaves RS256 do access token (§5)
     │   │   ├── ssl/               # certificado do HTTPS
     │   │   └── META-INF/resources/docs/index.html   # referência da API com Scalar (§15)
     │   └── java/net/decisao/
@@ -67,11 +67,14 @@ api/
     │       ├── brand/             # Brand, Model, BrandResourceV1
     │       └── store/             # Store, StoreResourceV1
     └── test/java/net/decisao/
-        ├── support/Api.java       # signup, signin, convites, CNPJ e UUID v7 de teste, tokens lidos do email_outbox
-        ├── auth/AuthTest.java
-        ├── user/MembershipTest.java
-        ├── catalog/CatalogTest.java
-        └── mail/MailWorkerTest.java
+        ├── support/Api.java       # signup, signin, convites, CNPJ (numérico e alfanumérico) e UUID v7 de teste,
+        │                          # tokens lidos do email_outbox (DataSource na JVM, JDBC do Dev Services nos *IT)
+        ├── ArchitectureTest.java  # ArchUnit (§3.2)
+        ├── auth/AuthTest.java, auth/AuthIT.java
+        ├── user/MembershipTest.java, user/MembershipIT.java
+        ├── catalog/CatalogTest.java, catalog/CatalogIT.java
+        ├── custom/ProblemTest.java, custom/ProblemIT.java   # problem+json e request id
+        └── mail/MailWorkerTest.java                        # só na JVM: chama os jobs direto
 ```
 
 Não há pastas para os módulos de negócio (parceiros, estoque, compras, vendas, OS, financeiro, anexos, relatórios, utilitários). Cada módulo novo entra como `net/decisao/<assunto>/`. Os templates do JasperReports e as fontes dos PDFs (§17) também ainda não existem.
@@ -110,9 +113,9 @@ Trecho de `application.properties`:
 # Sem quarkus.rest.path: cada resource declara o prefixo da versão no @Path (/v1/auth, /v1/users, ...).
 # Rotas do Quarkus (health, OpenAPI, Swagger UI) ficam em /q/*.
 
-# CORS: só as propriedades abaixo; o filtro de CORS do Quarkus não é ligado (quarkus.http.cors.enabled)
-quarkus.http.cors.exposed-headers=Link,X-Total-Count
-%dev.quarkus.http.cors.origins=http://localhost:5173
+# CORS: desligado até QUARKUS_HTTP_CORS_ENABLED=true; as origens são o admin e o front web
+quarkus.http.cors.origins=${ADMIN_URL:http://localhost:5173},${WEB_URL:http://localhost:5174}
+quarkus.http.cors.exposed-headers=Link,X-Total-Count,X-Request-Id
 
 # Compressão das respostas JSON (gzip/deflate conforme Accept-Encoding) e descompressão de requisições
 quarkus.http.enable-compression=true
@@ -123,12 +126,12 @@ quarkus.http.compress-media-types=application/json,application/problem+json,text
 quarkus.http.limits.max-body-size=11M
 ```
 
-- **CORS:** o filtro de CORS do Quarkus **não está ligado** (`quarkus.http.cors.enabled` não é definido), então a API não responde headers `Access-Control-*` e as propriedades `origins` e `exposed-headers` acima não têm efeito. Por isso um cliente de navegador só chama a API pela mesma origem: o admin em dev usa o proxy do Vite (`/api/*` → `http://localhost:8080`, `admin/vite.config.ts`). Um front publicado em outro domínio não consegue chamar a API até o CORS ser ligado, com as origens de produção. Quando for ligado, valem as origens do perfil (`%dev`: `http://localhost:5173`; em produção, nenhuma configurada ainda) e os headers expostos `Link` e `X-Total-Count`. O mobile não depende de CORS.
+- **CORS:** o filtro de CORS do Quarkus **não está ligado** (`quarkus.http.cors.enabled` não é definido), então a API não responde headers `Access-Control-*` e as propriedades `origins` e `exposed-headers` acima não têm efeito. Por isso um cliente de navegador só chama a API pela mesma origem: o admin em dev usa o proxy do Vite (`/api/*` → `http://localhost:8080`, `admin/vite.config.ts`). Um front publicado em outro domínio não consegue chamar a API até o CORS ser ligado, com as origens de produção. Quando for ligado (`QUARKUS_HTTP_CORS_ENABLED=true`), valem as origens `ADMIN_URL` e `WEB_URL` e os headers expostos `Link`, `X-Total-Count` e `X-Request-Id`. O mobile não depende de CORS.
 - **Compressão:** a resposta JSON é comprimida quando o cliente envia `Accept-Encoding: gzip` (ou `deflate`). Imagens e PDFs não estão em `compress-media-types` e não são recomprimidos. Os clientes enviam `Accept-Encoding: gzip`.
 - **Limite do corpo:** o único limite é o `max-body-size` de 11 MB, igual para JSON e upload. Não há limite próprio de 2 MB para JSON. O upload acima de `MAX_UPLOAD_BYTES` responde `413 payload_too_large` em problem+json (§9); um corpo acima de 11 MB é recusado pelo Quarkus, sem corpo problem+json.
-- **Filtros:** não há filtros HTTP próprios. A requisição passa pela autenticação JWT (não proativa: `quarkus.http.auth.proactive=false`, o token é validado quando o resource exige), pelo `CustomPermissionAugmentor` (§5) e pelo `CustomTenantResolver` (§6) antes do resource.
+- **Filtros:** o único filtro próprio é o do request id (abaixo), na camada HTTP. A requisição passa pela autenticação JWT (não proativa: `quarkus.http.auth.proactive=false`, o token é validado quando o resource exige), pelo `CustomPermissionAugmentor` (§5) e pelo `CustomTenantResolver` (§6) antes do resource.
 - **Proxy reverso:** o encaminhamento de proxy do Quarkus (`quarkus.http.proxy.*`) **não está ligado**. A API ignora `X-Forwarded-For` e `Forwarded` e vê o IP do HAProxy. `TRUSTED_PROXIES` ainda não é lido; entra com o rate limit (§8.3).
-- **Request id:** a API não lê nem gera `X-Request-Id`, e não o coloca no MDC nem na resposta.
+- **Request id** (`CustomRequestId`, uma rota do Vert.x antes do Quarkus REST): usa o `X-Request-Id` do cliente quando é um token seguro (`[A-Za-z0-9._-]{1,64}`); senão gera um UUID. Toda resposta leva o `X-Request-Id`, inclusive as de rota inexistente e de falha de autenticação, e todo problem+json leva o mesmo valor em `requestId` (§8.2). O id ainda não vai para o MDC dos logs (§13).
 - **Versão:** a resposta não leva `X-API-Version`; a versão está só no caminho (`/v1`).
 - **Timeouts:** valem os padrões do Quarkus (`quarkus.http.idle-timeout` de 30 min, transação de 60 s). Não há timeout de 30 s por requisição.
 
@@ -155,7 +158,7 @@ A API usa o modelo **imperativo (bloqueante) sobre virtual threads** do Java 25.
   - o `PermissionAugmentor` (que consulta membership e permissões) faz o trabalho em `AuthenticationRequestContext.runBlocking(...)`;
   - jobs agendados usam `@Scheduled` + `@RunOnVirtualThread`;
   - o worker do outbox de e-mail e o processamento após commit também rodam em virtual threads.
-- **Concorrência limitada pelos recursos, não pelas threads:** virtual threads são baratas, então o limite real é o pool de conexões (`DATABASE_MAX_CONNECTIONS`). Requisições a mais esperam uma conexão (timeout de aquisição de 5 s → `503`). Trabalho pesado de CPU (redimensionar imagem, gerar PDF) passa por semáforos (`IMAGE_MAX_CONCURRENT`, `REPORT_MAX_CONCURRENT`), para não ocupar todos os carriers.
+- **Concorrência limitada pelos recursos, não pelas threads:** virtual threads são baratas, então o limite real é o pool de conexões (`DATABASE_MAX_CONNECTIONS`, padrão 20). Requisições a mais esperam uma conexão; passado `DATABASE_ACQUISITION_TIMEOUT` (padrão 5 s), a resposta é `503 service_unavailable` com `Retry-After: 1`. Trabalho pesado de CPU (redimensionar imagem, gerar PDF) passa por semáforos (`IMAGE_MAX_CONCURRENT`, `REPORT_MAX_CONCURRENT`), para não ocupar todos os carriers.
 - **Pinning:** no Java 25, `synchronized` não prende mais a virtual thread ao carrier (JEP 491). Ainda assim, evitar operações longas dentro de `synchronized` e código nativo (JNI), que continuam prendendo. Usar `ReentrantLock` em código novo que precise de exclusão mútua.
 - **ThreadLocal:** o contexto da requisição vem do token, da `SecurityIdentity` e do CDI `@RequestScoped` (`CustomTenantContext`), que o Quarkus propaga para a virtual thread da requisição. Não criar `ThreadLocal` com cache por thread (cada requisição tem thread nova; o cache não seria reaproveitado). Se for preciso, usar `ScopedValue`.
 - **Build nativo:** virtual threads funcionam no binário nativo (GraalVM/Mandrel 25); os testes da camada B (arquivo 09) cobrem isso.
@@ -165,9 +168,9 @@ A API usa o modelo **imperativo (bloqueante) sobre virtual threads** do Java 25.
 O Quarkus lê o `.env` em dev e as variáveis de ambiente em produção. O `application.properties` referencia estas variáveis (`${VAR}`); perfis `%dev`, `%test` e `%prod` ajustam o resto.
 
 ```dotenv
-APP_PUBLIC_URL=http://localhost:8080
+APP_PUBLIC_URL=http://localhost:8080        # servidor do contrato OpenAPI e do "try it" do Swagger UI/Scalar
 WEB_URL=http://localhost:5174               # links de e-mail (convite, reset)
-ADMIN_URL=http://localhost:5173
+ADMIN_URL=http://localhost:5173             # origem do CORS, com WEB_URL (§3)
 MAX_JSON_BODY_BYTES=2097152               # previsto: hoje não há limite próprio para JSON (§3)
 MAX_UPLOAD_BYTES=10485760
 
@@ -177,8 +180,8 @@ QUARKUS_DATASOURCE_PASSWORD=api
 DATABASE_MAX_CONNECTIONS=20
 
 JWT_AUDIENCE=decisao-clients              # o issuer é fixo: https://decisao.net/issuer (mp.jwt.verify.issuer)
-JWT_PRIVATE_KEY_LOCATION=file:/run/secrets/jwt-private.pem   # RS256; em dev: classpath:dev/jwt-private.pem
-JWT_PUBLIC_KEY_LOCATION=file:/run/secrets/jwt-public.pem
+JWT_PRIVATE_KEY_LOCATION=file:/run/secrets/jwt-private.pem   # RS256; padrão. Em dev e teste: file:dev/jwt/privateKey.pem
+JWT_PUBLIC_KEY_LOCATION=file:/run/secrets/jwt-public.pem     # as chaves nunca entram no jar nem no binário nativo
 JWT_ACCESS_TTL_SECONDS=900                  # 15 min
 REFRESH_TOKEN_TTL_DAYS=30
 INVITE_TTL_HOURS=72
@@ -276,7 +279,7 @@ Não há um objeto de contexto com usuário, tenant, papéis e IP. Cada parte ve
 - **Usuário, membership e empresa:** das claims do `JsonWebToken` injetado (`sub`, `mid`, `tid`).
 - **Permissões:** o `CustomPermissionAugmentor` carrega o `Access` da membership pelo `CustomAccess` (perfis, permissões e lojas, em cache de 60 s) e coloca as permissões como papéis da `SecurityIdentity`. O resource testa com `CustomPermissions.require(identity, "colors.create")` (`403 forbidden` se faltar); o dono passa em todas.
 - **Schema:** o `CustomTenantResolver` escolhe o schema da sessão pelo `tid` (§6). O `CustomTenantContext` (`@RequestScoped`) só guarda o schema forçado por `inCompany(companyId, work)`, usado nos fluxos sem token da empresa (§6.2).
-- **Request id, IP e user agent:** não ficam em contexto (§3). O IP e o user agent são lidos da requisição pelo `AuthService` e gravados só no `refresh_token` (o IP também no `password_reset_token`).
+- **Request id, IP e user agent:** não ficam em contexto. O request id está no header `X-Request-Id` da resposta (§3). O IP e o user agent são lidos da requisição pelo `AuthService` e gravados só no `refresh_token` (o IP também no `password_reset_token`).
 
 - O tenant **nunca** é aceito de header, query ou body — vem somente do token (ou, nos fluxos públicos de auth, do service que acabou de resolver a membership; §6.2).
 - Rotas sem token recebem `401` (`unauthorized`, `token_expired`, `token_invalid`) pelo `ExceptionMapper` de `AuthenticationFailedException`; sem permissão, `403 forbidden` com a permissão no `detail`.
@@ -342,6 +345,8 @@ Signup, signin, aceite de convite, switch-tenant e reset de senha rodam em `publ
 
 - **Sem coluna `version`:** não há concorrência otimista (§7.4).
 - **Campos de auditoria fora do JSON:** `createdAt`, `createdBy`, `updatedAt` e `updatedBy` são `@JsonIgnore`. Eles não aparecem nas respostas e são ignorados no corpo das requisições; quem alterou o quê e quando é lido nas revisões (§7.2). O `PUT` preserva o `createdBy` de quem criou.
+- **Validação:** o corpo do `POST` e do `PUT` passa por Bean Validation (`@Valid` no `CustomBaseResource`); falha → `422 validation_error` com o campo em `errors` (`name`, `models[0].name`). Hoje: `name` obrigatório e até 255 caracteres em `Color`, `Brand`, `Model` e `Store`; `rgb` opcional no formato `#rgb`, `#rrggbb` ou `#rrggbbaa`; `cnpj` da loja opcional, guardado sem pontuação e checado pelo `StoreResourceV1` (`CNPJ inválido.`).
+- **Decimais como string** (`CustomJson`): todo `BigDecimal` sai como string decimal com a escala da coluna (`"12.5000"`, arquivo 01 §5); na entrada, string ou número.
 - **Nomes em maiúsculas:** `Color`, `Brand`, `Model` (modelos da marca) e `Store` convertem `name` para maiúsculas no setter e no getter (`name.toUpperCase()`). O nome é gravado e devolvido em maiúsculas (`"red"` → `"RED"`). Por isso:
   - a chave única do nome (`color_uni_name`) não aceita a mesma palavra com outra caixa (`"Red"` e `"red"` dão `409`);
   - a ordenação por `name` é a da forma em maiúsculas;
@@ -495,7 +500,7 @@ Os `ExceptionMapper`s de `custom/` (`CustomProblemMapper` para `CustomProblem`, 
 
 ```json
 {
-  "type": "https://api.dominio.com.br/errors/validation_error",
+  "type": "https://decisao.net/errors/validation_error",
   "title": "Dados inválidos",
   "status": 422,
   "code": "validation_error",
@@ -507,23 +512,30 @@ Os `ExceptionMapper`s de `custom/` (`CustomProblemMapper` para `CustomProblem`, 
 
 | HTTP | `code` | Quando |
 |------|--------|--------|
-| 400 | `bad_request` | JSON malformado, parâmetro inválido |
+| 400 | `bad_request` | JSON malformado ou com tipo errado, id que não é UUID v7, parâmetro inválido no caminho (`/colors/abc`), filtro, ordenação ou paginação inválidos (`detail` diz qual) |
 | 401 | `unauthorized`, `token_expired`, `token_invalid`, `invalid_credentials`, `account_locked` | Auth |
 | 403 | `forbidden`, `membership_inactive` | Sem permissão (`detail` informa a permissão) |
-| 404 | `not_found` | Inexistente no tenant (nunca revelar que existe em outro tenant) |
+| 404 | `not_found` | Inexistente no tenant (nunca revelar que existe em outro tenant) ou rota inexistente |
+| 405 | `method_not_allowed` | Método não aceito na rota |
+| 406 | `not_acceptable` | `Accept` que a rota não produz |
 | 409 | `conflict`, `duplicate`, `cannot_delete`, `restore_conflict`, `last_owner`, `company_already_registered`, `email_already_registered` (e, nos módulos de negócio, `invalid_status_transition`, `insufficient_stock`, `cash_session_closed`) | Regras verificadas no código. **Violação de constraint do banco e restauração de registro que já existe respondem `409` sem corpo** (abaixo) |
 | 413 | `payload_too_large` | Upload |
-| 415 | `unsupported_media_type` | Tipo de arquivo |
+| 415 | `unsupported_media_type` | Tipo de arquivo, ou `Content-Type` que a rota não aceita |
 | 422 | `validation_error`, `invalid_reference`, `report_too_large` | Validação |
 | 429 | `rate_limited` | Rate limit (`Retry-After`) |
-| 500 | `internal_error` | Sem detalhes internos; logar com request id |
+| 500 | `internal_error` | Sem detalhes internos; logado com o request id |
+| 503 | `service_unavailable` | Pool de conexões esgotado por mais de `DATABASE_ACQUISITION_TIMEOUT` (`Retry-After: 1`) |
 
 Mapeamentos (`CustomProblemMapper`, `CustomConstraintViolationMapper`):
+- Todo problem+json leva `requestId`, o mesmo valor do header `X-Request-Id` (§3).
 - `CustomProblem(status, code, title, detail, errors)` → problem+json como declarado.
 - Bean Validation (`jakarta.validation.ConstraintViolationException`) → `422 validation_error` (caminho da propriedade em `errors`).
 - Falha de autenticação → `401` (`unauthorized`, `token_expired`, `token_invalid`); falta de permissão → `403 forbidden`.
 - `org.hibernate.exception.ConstraintViolationException` (qualquer constraint do banco: unicidade `23505`, FK `23503`, check `23514`) → **`409` sem corpo**. O cliente não recebe o campo em conflito.
 - `POST /{r}/{id}/restore` de um registro que já existe → **`409` sem corpo** (`ClientErrorException`).
+- Erros do Jackson (JSON malformado, tipo errado) → `400 bad_request`, com a mensagem do Jackson no `detail`.
+- `WebApplicationException` sem corpo (404, 400, 405, 406, 413, 415 do JAX-RS) → problem+json com o código da tabela. Um 404 de conversão de parâmetro do caminho vira `400 bad_request`.
+- Qualquer outra exceção → `500 internal_error`, logada com o request id; antes, a cadeia de causas é examinada, para que uma das falhas acima embrulhada (por exemplo, pela transação) receba o tratamento dela.
 
 ### 8.3 Rate limit por IP (e por usuário)
 
@@ -671,7 +683,7 @@ Job diário compara objetos do bucket com caminhos referenciados no banco (por p
 
 ## 12. Tarefas em segundo plano
 
-`quarkus-scheduler` com `@Scheduled(..., concurrentExecution = SKIP)`. Com várias réplicas, cada execução pega `pg_try_advisory_xact_lock(<id do job>)` e sai se não conseguir. Jobs por tenant entram em cada empresa com `CustomTenantContext.inCompany`. `JOBS_ENABLED=false` desliga todos (testes).
+`quarkus-scheduler` com `@Scheduled(..., concurrentExecution = SKIP)` + `@RunOnVirtualThread`. Com várias réplicas, cada execução pega `pg_try_advisory_xact_lock(<id do job>)` e sai se não conseguir (hoje: `send_mail` = 1001, `expire_tokens` = 1002, em `MailWorker`). Jobs por tenant entram em cada empresa com `CustomTenantContext.inCompany`. `JOBS_ENABLED=false` desliga todos (testes).
 
 | Job | Frequência | Ação |
 |-----|-----------|------|
@@ -679,7 +691,7 @@ Job diário compara objetos do bucket com caminhos referenciados no banco (por p
 | `mark_overdue_installments` | diário 03:00 BRT | marca parcelas vencidas (`status = overdue`) |
 | `expire_quotes` | diário | orçamentos vencidos → `expired` |
 | `orphan_files` | diário | §9.5 |
-| `send_mail_retry` | 1 min | reenvia e-mails com falha (tabela `email_outbox`) |
+| `send_mail` | 10 s | envia o `email_outbox` pendente; uma falha é tentada de novo depois de 1, 2, 3 e 4 min, e na 5ª vira `failed` |
 
 E-mails são gravados em `email_outbox` na transação de negócio e enviados pelo worker (job em virtual thread) com o `Mailer` bloqueante do `quarkus-mailer` (garante envio mesmo se o SMTP falhar no momento).
 
@@ -688,15 +700,21 @@ E-mails são gravados em `email_outbox` na transação de negócio e enviados pe
 - **Health** (SmallRye Health), nos caminhos padrão do Quarkus: `GET /q/health`, `GET /q/health/live` e `GET /q/health/ready`. Não há `/health/*` sem o `/q`.
   - O ready traz só o check automático do datasource (banco). **Não** há check do storage.
   - O healthcheck do docker-compose (`/q/health` nas portas 8401 e 8402) e o check do HAProxy (`GET /q/health`, `haproxy.cfg`) usam esses caminhos.
-- **Logs:** saem no formato texto padrão do Quarkus. Não há log JSON (`quarkus-logging-json` não está no `pom.xml`) nem MDC com `requestId`, `tenantId` e `userId`. Previsto.
+- **Logs:** saem no formato texto padrão do Quarkus. Não há log JSON (`quarkus-logging-json` não está no `pom.xml`) nem MDC com `requestId`, `tenantId` e `userId` (previsto). Os erros 500 são logados com o request id.
 - **Métricas:** não há `/metrics` nem `/q/metrics` (Micrometer não está no `pom.xml`). Previsto, exposto só na rede interna.
 
 ## 14. Testes da API
 
-- **Unitários** (JUnit 5): validadores (CPF/CNPJ alfanumérico/CEP), cálculo de custo médio, totais de documentos, máquinas de estado, política de senha.
-- **Integração** (`@QuarkusTest` + RestAssured, Dev Services com PostgreSQL 18, `MemoryStorage`, mailer mock): cada recurso testa CRUD, paginação, busca, exclusão, lixeira, restauração (inclusive conflito), revisões, isolamento entre tenants (criar dados no tenant A e garantir 404 no tenant B, também em `trash` e `revisions`) e permissões (403).
-- **Ponta a ponta:** jornada completa (signup → signin → produtos → compra → venda → conferência do estoque), concorrência, isolamento, convite e recuperação de senha, especificados com valores esperados em [09-testes-automatizados-api.md](09-testes-automatizados-api.md). As mesmas classes rodam contra o **binário nativo** com `@QuarkusIntegrationTest`. Também: OS aberta → itens → concluída → faturada.
-- **Virtual threads** (`quarkus-junit5-virtual-threads`): `VirtualThreadsTest` confere que os resources rodam em virtual thread (`Thread.currentThread().isVirtual()` num endpoint de diagnóstico do perfil de teste) e usa `@ShouldNotPin` nos fluxos principais (signin, criação de produto, venda PDV, geração de PDF) para falhar se houver pinning. Um teste ArchUnit barra `Uni`, `Multi`, `@NonBlocking` e as extensões reativas.
+Implementado (`./mvnw test`, e `./mvnw verify -DskipITs=false` para os `*IT` contra o jar):
+- **Integração** (`@QuarkusTest` + RestAssured, Dev Services com PostgreSQL 18, `MemoryStorage`, mailer mock): auth, membros, convites e perfis, CRUD dos cadastros (filtros, ordenação, paginação, lixeira, restauração, revisões, isolamento entre empresas, validação, compressão), problem+json e request id, decimais como string, e os jobs (`MailWorkerTest`, inclusive o advisory lock). Signup com CNPJ numérico e alfanumérico.
+- **Contra o pacote** (`*IT`, `@QuarkusIntegrationTest`): as mesmas classes, menos `MailWorkerTest`, contra o jar ou, com `-Dnative`, contra o **binário nativo**, no perfil `test` (`quarkus.test.integration-test-profile=test`).
+- **Arquitetura** (`ArchitectureTest`, ArchUnit): sem Mutiny, Hibernate Reactive, cliente PG reativo, `ReactiveMailer` nem `S3AsyncClient` (exceto o `CustomPermissionAugmentor`, cuja API devolve `Uni`); sem `CompletionStage`/`CompletableFuture` como retorno; sem `@NonBlocking`; todo resource com `@Path` em virtual thread (direto ou pelo `CustomBaseResource`); todo `@Scheduled` com `@RunOnVirtualThread`.
+- **Cobertura:** relatório do JaCoCo (`quarkus-jacoco`) em `target/jacoco-report`, sem mínimo exigido.
+
+Previsto:
+- **Unitários** (JUnit 5): validadores (CPF/CEP), cálculo de custo médio, totais de documentos, máquinas de estado, política de senha.
+- **Ponta a ponta:** jornada completa (signup → signin → produtos → compra → venda → conferência do estoque), concorrência e OS, com valores esperados em [09-testes-automatizados-api.md](09-testes-automatizados-api.md).
+- **Virtual threads** (`quarkus-junit5-virtual-threads`): `VirtualThreadsTest` com `@ShouldNotPin` nos fluxos principais.
 - Cobertura mínima (JaCoCo): 80% nos services e em `custom/`.
 
 ## 15. OpenAPI e Swagger UI
@@ -746,7 +764,7 @@ A API **precisa compilar e rodar como executável nativo** (GraalVM/Mandrel para
   - JasperReports: só fontes embutidas (nunca fontes do sistema, que não existem na imagem micro), `net.sf.jasperreports.awt.ignore.missing.font=false` e expressões em Java simples nos templates (sem Groovy/scripts).
   - BouncyCastle registrado como provider (`quarkus.security.security-providers=BC`); ImageIO via `quarkus-awt`.
   - Sem geração de classes ou proxies em runtime; inicialização estática pesada com `@Startup` em vez de blocos `static`.
-- CI: o job `api-native` gera o binário e roda `./mvnw verify -Dnative` (as jornadas `@QuarkusIntegrationTest` contra o executável; arquivo 09 §8). O PR falha se o build nativo ou esses testes falharem.
+- CI (`.github/workflows/api.yml`, um job só, em push na `main`): `./mvnw verify -Dnative` roda os `@QuarkusTest` e o ArchUnit na JVM, gera o binário e roda as classes `*IT` (`@QuarkusIntegrationTest`) contra ele, com Dev Services. Qualquer falha impede o deploy.
 - Metas: inicialização < 0,2 s e memória RSS em repouso < 100 MB.
 
 ## 17. Relatórios em PDF (JasperReports)

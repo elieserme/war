@@ -3,6 +3,7 @@ package net.decisao.support;
 import static io.restassured.RestAssured.given;
 
 import java.sql.Connection;
+import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -12,6 +13,8 @@ import java.util.UUID;
 
 import javax.sql.DataSource;
 
+import io.quarkus.arc.Arc;
+import io.quarkus.test.common.DevServicesContext;
 import io.restassured.http.ContentType;
 import io.restassured.path.json.JsonPath;
 import io.restassured.specification.RequestSpecification;
@@ -19,12 +22,31 @@ import io.restassured.specification.RequestSpecification;
 /**
  * What the API tests share: unique companies and e-mails per test, signup and signin, and
  * the links the API e-mails (read from email_outbox, since the scheduler is off in tests).
+ *
+ * The database is the API's DataSource in @QuarkusTest, and the Dev Services database over
+ * JDBC in @QuarkusIntegrationTest (the *IT classes, against the jar or the native binary).
  */
 public final class Api {
 
     public static final String PASSWORD = "Senha@E2e2026";
 
+    private static volatile Map<String, String> devServices;
+
     private Api() {
+    }
+
+    /** Called by the *IT classes (DevServicesContext.ContextAware) with the Dev Services settings. */
+    public static void useDevServices(DevServicesContext context) {
+        devServices = context.devServicesProperties();
+    }
+
+    public static Connection connection() throws SQLException {
+        Map<String, String> settings = devServices;
+        if (settings != null) {
+            return DriverManager.getConnection(settings.get("quarkus.datasource.jdbc.url"),
+                    settings.get("quarkus.datasource.username"), settings.get("quarkus.datasource.password"));
+        }
+        return Arc.container().instance(DataSource.class).get().getConnection();
     }
 
     /** A session of the signup or signin answer (AuthResponse). */
@@ -67,6 +89,12 @@ public final class Api {
     /** A valid alphanumeric CNPJ that no other test uses. */
     public static String cnpj() {
         return cnpj("1" + unique().substring(0, 6).toUpperCase() + "00001");
+    }
+
+    /** A valid CNPJ of digits only, the format before July 2026. */
+    public static String numericCnpj() {
+        return cnpj(String.format("%08d", Math.floorMod(UUID.randomUUID().getLeastSignificantBits(), 100_000_000L))
+                + "0001");
     }
 
     // Check digits of the alphanumeric CNPJ: each character is worth its ASCII code - 48
@@ -120,17 +148,17 @@ public final class Api {
     }
 
     /** Invites the e-mail with the role and answers the token of the link in the e-mail. */
-    public static String invite(DataSource dataSource, Session owner, String email, String roleCode) {
+    public static String invite(Session owner, String email, String roleCode) {
         as(owner).body(Map.of("email", email, "roleIds", List.of(roleId(owner, roleCode))))
                 .when().post("/v1/users/invitations")
                 .then().statusCode(201);
-        return mailedToken(dataSource, email, "invite");
+        return mailedToken(email, "invite");
     }
 
     /** A new member of the owner's company with the role, signed in. */
-    public static Session member(DataSource dataSource, Session owner, String roleCode) {
+    public static Session member(Session owner, String roleCode) {
         String email = email(roleCode);
-        String token = invite(dataSource, owner, email, roleCode);
+        String token = invite(owner, email, roleCode);
         JsonPath auth = anonymous().body(Map.of("name", "Membro " + roleCode, "password", PASSWORD))
                 .when().post("/v1/auth/invitations/" + token + "/accept")
                 .then().statusCode(200)
@@ -139,8 +167,8 @@ public final class Api {
     }
 
     /** The token in the link of the newest e-mail of this template sent to the address. */
-    public static String mailedToken(DataSource dataSource, String email, String template) {
-        try (Connection connection = dataSource.getConnection();
+    public static String mailedToken(String email, String template) {
+        try (Connection connection = connection();
                 PreparedStatement query = connection.prepareStatement("""
                         select payload ->> 'link' from public.email_outbox
                         where to_email = ? and template = ? order by created_at desc limit 1

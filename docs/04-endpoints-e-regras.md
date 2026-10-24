@@ -148,7 +148,7 @@ Exemplo `POST /auth/signup`:
 | `DELETE /users/invitations/{id}` | `users.invite` | revoga |
 | `GET /permissions` | `roles.read` | catálogo agrupado por módulo |
 | `/roles` | CRUD padrão (`roles`) | corpo `{ code, name, description, permissionCodes[] }`; roles `is_system` não podem ser excluídas; permissões de `owner` não são editáveis |
-| `/stores` | CRUD padrão (`stores`) + imagem | ao criar loja, cria depósito padrão; `name` é gravado e devolvido em maiúsculas (02 §7.1) |
+| `/stores` | CRUD padrão (`stores`) + imagem | ao criar loja, cria depósito padrão; `name` (obrigatório) é gravado e devolvido em maiúsculas; `cnpj` opcional, validado e guardado sem pontuação (02 §7.1) |
 
 ## 5. Cadastros
 

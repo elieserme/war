@@ -35,7 +35,7 @@ class MailWorkerTest {
         String old = Api.email("antigo");
         String accepted = Api.email("aceito");
         for (String email : List.of(fresh, expiring, old, accepted)) {
-            Api.invite(dataSource, owner, email, "seller");
+            Api.invite(owner, email, "seller");
         }
         execute("update public.invitation set expires_at = now() - interval '1 hour' where email = ?", expiring);
         execute("update public.invitation set expires_at = now() - interval '8 days' where email = ?", old);
@@ -72,6 +72,28 @@ class MailWorkerTest {
                 assertEquals(1, rows.getInt(1));
             }
         }
+    }
+
+    // With several replicas, a run is skipped while another one holds the job's lock
+    @Test
+    void cleanupSkipsWhileAnotherReplicaRunsIt() throws SQLException {
+        Session owner = Api.signup("Loja A");
+        String expiring = Api.email("vencendo");
+        Api.invite(owner, expiring, "seller");
+        execute("update public.invitation set expires_at = now() - interval '1 hour' where email = ?", expiring);
+
+        try (Connection other = dataSource.getConnection()) {
+            other.setAutoCommit(false);
+            try (PreparedStatement lock = other.prepareStatement("select pg_advisory_xact_lock(?)")) {
+                lock.setLong(1, MailWorker.CLEANUP_LOCK);
+                lock.execute();
+            }
+            worker.cleanup();
+            assertEquals("pending", status(expiring));
+            other.rollback();
+        }
+        worker.cleanup();
+        assertEquals("expired", status(expiring));
     }
 
     private void execute(String sql, String... values) throws SQLException {

@@ -19,7 +19,7 @@ public final class CustomPages {
 
     public static void check(int page, int size) {
         if (page < 0 || size < 1) {
-            throw new BadRequestException("Invalid page or size");
+            throw new BadRequestException("page ou size inválido.");
         }
     }
 

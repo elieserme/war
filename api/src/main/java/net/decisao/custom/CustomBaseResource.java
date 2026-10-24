@@ -19,6 +19,7 @@ import jakarta.persistence.criteria.Order;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.metamodel.Attribute;
+import jakarta.validation.Valid;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.ClientErrorException;
 import jakarta.ws.rs.Consumes;
@@ -68,6 +69,9 @@ import jakarta.ws.rs.core.UriInfo;
  * Every endpoint checks a permission of the resource (04 §1): {p}.read for the reads,
  * {p}.create, {p}.update and {p}.delete for the writes (a PUT that creates needs .create),
  * {p}.trash for the trash and the restore, and {p}.audit for the revisions.
+ *
+ * Request bodies are checked with Bean Validation (@Valid): a failure answers 422
+ * validation_error with the field (CustomProblemMapper).
  *
  * Writes run in their own transaction and flush inside it, so a unique constraint
  * violation reaches CustomConstraintViolationMapper (409) instead of failing at commit
@@ -165,7 +169,7 @@ public abstract class CustomBaseResource<E extends CustomBaseModel> {
     }
 
     @POST
-    public Response add(E entity) {
+    public Response add(@Valid E entity) {
         require(".create");
         QuarkusTransaction.requiringNew().run(() -> {
             validate(entity, null);
@@ -180,7 +184,7 @@ public abstract class CustomBaseResource<E extends CustomBaseModel> {
 
     @PUT
     @Path("/{id}")
-    public Response update(@PathParam("id") UUID id, E entity) {
+    public Response update(@PathParam("id") UUID id, @Valid E entity) {
         try {
             entity.setId(id);
         } catch (IllegalArgumentException e) {
@@ -291,7 +295,7 @@ public abstract class CustomBaseResource<E extends CustomBaseModel> {
                 }
                 Attribute<? super E, ?> attribute = attribute(root, field);
                 if (attribute == null || attribute.isCollection()) {
-                    throw new BadRequestException("Invalid sort parameter '" + param + "'");
+                    throw new BadRequestException("Ordenação inválida: '" + param + "'.");
                 }
                 orders.add(descending ? cb.desc(root.get(field)) : cb.asc(root.get(field)));
             }
@@ -309,7 +313,7 @@ public abstract class CustomBaseResource<E extends CustomBaseModel> {
             String operator = key.length == 2 ? key[1] : "eq";
             Attribute<? super E, ?> attribute = attribute(root, key[0]);
             if (attribute == null || attribute.isCollection() || attribute.getJavaType() != String.class) {
-                throw new BadRequestException("Invalid filter parameter '" + param.getKey() + "'");
+                throw new BadRequestException("Filtro inválido: '" + param.getKey() + "'.");
             }
             jakarta.persistence.criteria.Path<String> path = root.get(key[0]);
             Expression<String> field = cb.lower(path);
@@ -330,7 +334,7 @@ public abstract class CustomBaseResource<E extends CustomBaseModel> {
                             case "startswith" -> cb.like(field, escapeLike(value) + "%", LIKE_ESCAPE);
                             case "endswith" -> cb.like(field, "%" + escapeLike(value), LIKE_ESCAPE);
                             default -> throw new BadRequestException(
-                                    "Invalid filter parameter '" + param.getKey() + "'");
+                                    "Filtro inválido: '" + param.getKey() + "'.");
                         });
                     }
                 }

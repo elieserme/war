@@ -13,12 +13,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.util.List;
 import java.util.Map;
 
-import javax.sql.DataSource;
-
 import org.junit.jupiter.api.Test;
 
 import io.quarkus.test.junit.QuarkusTest;
-import jakarta.inject.Inject;
 import net.decisao.support.Api;
 import net.decisao.support.Api.Session;
 
@@ -26,14 +23,11 @@ import net.decisao.support.Api.Session;
 @QuarkusTest
 class MembershipTest {
 
-    @Inject
-    DataSource dataSource;
-
     @Test
     void anInvitedUserJoinsWithTheRole() {
         Session owner = Api.signup("Loja A");
         String email = Api.email("vendedor");
-        String token = Api.invite(dataSource, owner, email, "seller");
+        String token = Api.invite(owner, email, "seller");
 
         // A second pending invitation to the same e-mail is refused
         as(owner).body(Map.of("email", email, "roleIds", List.of(Api.roleId(owner, "seller"))))
@@ -60,7 +54,7 @@ class MembershipTest {
     @Test
     void permissionsComeFromTheRoles() {
         Session owner = Api.signup("Loja A");
-        Session seller = Api.member(dataSource, owner, "seller");
+        Session seller = Api.member(owner, "seller");
 
         as(seller).get("/v1/colors").then().statusCode(200);
         as(seller).body(Map.of("name", "blue", "rgb", "#00f"))
@@ -123,7 +117,7 @@ class MembershipTest {
     @Test
     void aSuspendedMemberLosesAccess() {
         Session owner = Api.signup("Loja A");
-        Session seller = Api.member(dataSource, owner, "seller");
+        Session seller = Api.member(owner, "seller");
         as(owner).body(Map.of("roleIds", List.of(Api.roleId(owner, "seller")), "status", "suspended"))
                 .when().put("/v1/users/" + memberId(owner, seller.email()))
                 .then().statusCode(200);
@@ -140,7 +134,7 @@ class MembershipTest {
     @Test
     void aRemovedMemberGoesToTheTrashAndComesBack() {
         Session owner = Api.signup("Loja A");
-        Session seller = Api.member(dataSource, owner, "seller");
+        Session seller = Api.member(owner, "seller");
         String member = memberId(owner, seller.email());
 
         as(owner).delete("/v1/users/" + member).then().statusCode(204);
@@ -155,7 +149,7 @@ class MembershipTest {
     void oneUserWorksForTwoCompanies() {
         Session ownerA = Api.signup("Loja A");
         Session ownerB = Api.signup("Loja B");
-        String token = Api.invite(dataSource, ownerB, ownerA.email(), "admin");
+        String token = Api.invite(ownerB, ownerA.email(), "admin");
 
         anonymous().get("/v1/auth/invitations/" + token).then().statusCode(200).body("hasAccount", equalTo(true));
         // An existing account accepts signed in as that user (or with its password)
@@ -179,6 +173,25 @@ class MembershipTest {
         anonymous().body(Map.of("email", ownerA.email(), "password", PASSWORD, "tenantId", ownerB.companyId()))
                 .when().post("/v1/auth/signin")
                 .then().statusCode(200).body("company.id", equalTo(ownerB.companyId()));
+    }
+
+    // Decimals travel as strings with the scale of their column (01 §5)
+    @Test
+    void decimalsAreStrings() {
+        Session owner = Api.signup("Loja A");
+        Session seller = Api.member(owner, "seller");
+        String member = memberId(owner, seller.email());
+        as(owner).body(Map.of("roleIds", List.of(Api.roleId(owner, "seller")), "status", "active",
+                "commissionPercent", "12.5"))
+                .when().put("/v1/users/" + member)
+                .then().statusCode(200);
+        as(owner).get("/v1/users/" + member).then().statusCode(200).body("commissionPercent", equalTo("12.5000"));
+        // A number is taken too
+        as(owner).body(Map.of("roleIds", List.of(Api.roleId(owner, "seller")), "status", "active",
+                "commissionPercent", 7))
+                .when().put("/v1/users/" + member)
+                .then().statusCode(200);
+        as(owner).get("/v1/users/" + member).then().statusCode(200).body("commissionPercent", equalTo("7.0000"));
     }
 
     private static String memberId(Session owner, String email) {

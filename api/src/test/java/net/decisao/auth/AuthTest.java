@@ -15,21 +15,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import javax.sql.DataSource;
-
 import org.junit.jupiter.api.Test;
 
 import io.quarkus.test.junit.QuarkusTest;
-import jakarta.inject.Inject;
 import net.decisao.support.Api;
 import net.decisao.support.Api.Session;
 
 // Signup, signin, tokens, sessions and passwords (02 §5, 04 §3)
 @QuarkusTest
 class AuthTest {
-
-    @Inject
-    DataSource dataSource;
 
     @Test
     void signupCreatesTheCompanyWithItsOwner() {
@@ -48,7 +42,17 @@ class AuthTest {
                 .body("user.email", equalTo(email))
                 .body("user.avatarUrl", nullValue())
                 .body("companies[0].tenantId", equalTo(cnpj));
-        Api.mailedToken(dataSource, email, "welcome");
+        Api.mailedToken(email, "welcome");
+    }
+
+    // CNPJs of digits only keep working next to the alphanumeric ones
+    @Test
+    void signupTakesANumericCnpj() {
+        String cnpj = Api.numericCnpj();
+        anonymous().body(Api.signupBody(Api.email("dona"), cnpj, "Loja Numérica"))
+                .when().post("/v1/auth/signup")
+                .then().statusCode(201)
+                .body("company.id", equalTo(cnpj));
     }
 
     @Test
@@ -178,7 +182,7 @@ class AuthTest {
         anonymous().body(Map.of("email", owner.email()))
                 .when().post("/v1/auth/recover-password")
                 .then().statusCode(202);
-        String token = Api.mailedToken(dataSource, owner.email(), "reset_password");
+        String token = Api.mailedToken(owner.email(), "reset_password");
 
         anonymous().body(Map.of("token", token, "newPassword", "123"))
                 .when().post("/v1/auth/reset-password")

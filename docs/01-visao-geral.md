@@ -177,6 +177,7 @@ services:
     environment: { QUARKUS_HTTP_PORT: 8401, QUARKUS_HTTP_SSL_PORT: 8451 }
     depends_on: { database: { condition: service_healthy } }
     healthcheck: { test: ["CMD", "curl", "--fail", "http://localhost:8401/q/health"] }
+    secrets: [jwt-private.pem, jwt-public.pem]   # montados em /run/secrets (02 §4)
 
   database:
     image: postgres:18.6-trixie
@@ -191,6 +192,10 @@ services:
     ports: ["8090:8090"]
 
 volumes: { data: {} }
+
+secrets:                         # par de chaves do JWT, gerado no servidor e nunca commitado (api/secrets/)
+  jwt-private.pem: { file: ./secrets/jwt-private.pem }
+  jwt-public.pem: { file: ./secrets/jwt-public.pem }
 ```
 
 - O storage em produção é um S3 externo (variáveis `S3_*`, 02 §4); o compose não sobe RustFS nem Mailpit.
