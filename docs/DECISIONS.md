@@ -32,6 +32,8 @@ O que existe hoje: autenticação e conta (`/v1/auth`), membros, convites, perfi
 
 - **Rate limit na CDN, não na API** (02 §8.3): as regras de rate limiting ficam na CDN na frente do HAProxy, que já conhece o IP real do cliente e conta as requisições de todas as réplicas juntas. A API não tem Bucket4j, variáveis `RATE_LIMIT_*`/`TRUSTED_PROXIES` nem headers `RateLimit-*`; o bloqueio progressivo de conta (02 §5.2) continua na API.
 - **Scalar UI em dev e produção, Swagger UI só em dev** (02 §15.2): a Scalar UI é a página estática `/docs/`, que lê `/q/openapi`; o Swagger UI do Quarkus não entra no build de produção. O contrato não declara `servers`, então as duas interfaces chamam a API na mesma origem.
+- **Cache de segundo nível** em `Company`, `Color`, `Brand` e `Store` (`@Cache(READ_WRITE)`, 02 §7.5), local de cada instância: com duas réplicas, um `GET /{r}/{id}` pode devolver o valor antigo na instância que não fez a alteração.
+- **`switch-tenant` abre uma sessão nova e revoga a atual** (02 §5.4), para o refresh token da empresa anterior não continuar valendo.
 - **Versão dos termos:** o signup grava `company.terms_version = '1'` até existir versionamento dos termos de uso.
 
 ### Endpoints e contrato HTTP (02 §8)

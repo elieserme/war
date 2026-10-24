@@ -152,10 +152,14 @@ Usar a **versão estável mais recente** de cada item na data de geração, resp
 
 ### 5.4 Qualidade
 
-- Java: formatação com Spotless (palantir-java-format), compilação com `-Werror`, testes JUnit 5 + RestAssured, cobertura com JaCoCo, build nativo no CI.
+- Java: testes JUnit 5 + RestAssured e ArchUnit, cobertura com JaCoCo (relatório, sem mínimo) e build nativo no CI. **Previstos:** formatação com Spotless (palantir-java-format) e compilação com `-Werror`; hoje nenhum dos dois está no `pom.xml`.
 - TS: ESLint + Prettier, `tsc --noEmit`, testes com Vitest (web/admin) e Jest (mobile).
 - Commits no padrão Conventional Commits.
-- CI (GitHub Actions): lint, typecheck, testes, build e verificação de que o OpenAPI gerado está atualizado.
+- CI (GitHub Actions, `.github/workflows/`, um workflow por projeto, em push na `main` filtrado pela pasta, e manual):
+  - `api.yml`: `./mvnw verify -Dnative` (os `@QuarkusTest` e o ArchUnit na JVM, o binário nativo e os `*IT` contra ele) e, se tudo passar, build e push da imagem `Dockerfile.native` no Docker Hub. Não há lint, formatação nem conferência do contrato OpenAPI (02 §15.3).
+  - `admin.yml` e `frontend.yml`: `npm install` e `npm run build` com `VITE_API_URL` dos secrets, e deploy no Cloudflare Pages. Não rodam lint, typecheck nem testes.
+  - `website.yml`: build do Hugo e deploy no Cloudflare Pages.
+  - **Previstos:** lint, typecheck e testes nos clientes, e a verificação do contrato OpenAPI.
 
 ## 6. Infraestrutura local
 
@@ -213,8 +217,8 @@ secrets:                         # par de chaves do JWT, gerado no servidor e nu
 | Admin | http://localhost:5173 |
 | Web | http://localhost:5174 |
 | Mobile (Expo) | Expo Go / dev client, `EXPO_PUBLIC_API_URL=http://<ip-da-máquina>:8080/v1` |
-| Mailpit | http://localhost:8025 |
-| Console RustFS | http://localhost:9001 |
+
+Não há Mailpit nem RustFS locais: em dev o e-mail usa o mailer mock (o conteúdo aparece no log da API) e o S3 é o Floci, criado pelos Dev Services numa porta aleatória (a URL aparece no log e na Dev UI, `http://localhost:8080/q/dev-ui`). O PostgreSQL de dev também é dos Dev Services, em porta aleatória.
 
 ## 7. Segurança e LGPD
 

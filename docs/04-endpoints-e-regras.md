@@ -39,7 +39,7 @@ Formato `modulo.recurso.acao` simplificado para `recurso.acao`. Ações: `read`,
 | Usuários | `users.read`, `users.invite`, `users.update`, `users.delete`, `users.audit`, `roles.read`, `roles.create`, `roles.update`, `roles.delete`, `roles.audit` |
 | Lojas | `stores.*` |
 | Parceiros | `partners.*` |
-| Catálogo | `units.*`, `brands.*`, `categories.*`, `products.*`, `products.view_cost` |
+| Catálogo | `units.*`, `brands.*`, `categories.*`, `products.*`, `products.view_cost`, `colors.*` (cadastro de exemplo) |
 | Estoque | `warehouses.*`, `stock.read`, `stock.adjust`, `stock.transfer`, `stock.inventory` |
 | Compras | `purchase_orders.*`, `purchase_orders.approve`, `purchase_receipts.*`, `purchase_receipts.confirm` |
 | Vendas | `sales.*`, `sales.complete`, `sales.cancel`, `sales.discount_override`, `sales.view_all` (sem ela, vendedor só vê as próprias), `payment_methods.*`, `payment_terms.*`, `cash_sessions.open`, `cash_sessions.close`, `cash_sessions.read_all` |
@@ -86,7 +86,7 @@ Formato `modulo.recurso.acao` simplificado para `recurso.acao`. Ações: `read`,
 | `GET /auth/me` | autenticado | usuário, empresa atual, roles, permissões, lojas, empresas disponíveis |
 | `PUT /auth/me` | autenticado | `{ name, phone, locale }` |
 | `PUT /auth/me/avatar` / `DELETE` | autenticado | multipart |
-| `POST /auth/switch-tenant` | autenticado | `{ tenantId }` → `AuthResponse` |
+| `POST /auth/switch-tenant` | autenticado | `{ tenantId }` → `AuthResponse` em uma sessão nova; a sessão atual é revogada (02 §5.4) |
 | `GET /auth/sessions` | autenticado | sessões ativas (famílias de refresh) |
 | `DELETE /auth/sessions/{familyId}` | autenticado | revoga sessão |
 | `GET /auth/invitations/{token}` | público | `{ companyName, email, hasAccount, expiresAt }` |
@@ -119,13 +119,20 @@ Exemplo `POST /auth/signup`:
   "accessTokenExpiresAt": "2026-10-20T13:15:00Z",
   "refreshToken": "q3Jk...",
   "refreshTokenExpiresAt": "2026-11-19T13:00:00Z",
-  "user": { "id": "...", "name": "Maria Souza", "email": "maria@lojadamaria.com.br", "avatarUrl": null },
-  "company": { "id": "...", "cnpj": "12ABC34501DE35", "tradeName": "Loja da Maria", "logoUrl": null },
+  "user": { "id": "0192f5e0-...", "name": "Maria Souza", "email": "maria@lojadamaria.com.br", "phone": "11999998888",
+            "locale": "pt-BR", "avatarUrl": null, "avatarThumbUrl": null },
+  "company": { "id": "12ABC34501DE35", "cnpj": "12ABC34501DE35", "legalName": "Loja da Maria Comércio LTDA",
+               "tradeName": "Loja da Maria", "logoUrl": null, "logoThumbUrl": null },
   "roles": ["owner"],
   "permissions": ["*"],
-  "companies": [ { "tenantId": "0192f5e0-7c1a-7b3e-9a10-3c4d5e6f7a8b", "cnpj": "12ABC34501DE35", "tradeName": "Loja da Maria", "roles": ["owner"] } ]
+  "companies": [ { "tenantId": "12ABC34501DE35", "cnpj": "12ABC34501DE35", "tradeName": "Loja da Maria", "roles": ["owner"] } ]
 }
 ```
+
+- `company.id`, `company.cnpj` e `companies[].tenantId` são o mesmo valor: o id da empresa (CNPJ ou CPF sem máscara), que é o tenant.
+- `avatarUrl`/`logoUrl` são a imagem de até 1600 px e `avatarThumbUrl`/`logoThumbUrl` a miniatura de 320 px (02 §9.3); `null` sem imagem.
+- `permissions` é `["*"]` para o `owner` e a lista de códigos para os demais.
+- `GET /auth/me` responde `{ user, company, roles, permissions, stores, companies }`, com os mesmos formatos, sem os tokens; `stores` são os ids das lojas do vínculo (vazio = todas).
 
 ## 4. Empresa, usuários, roles e lojas
 
@@ -137,17 +144,18 @@ Exemplo `POST /auth/signup`:
 | `GET/PUT /companies/current/settings` | `settings.update` | **Prevista:** `settings` JSON validado por schema |
 | `GET/PUT /companies/current/sequences` | `settings.update` | **Prevista:** numeração de documentos |
 | `GET /companies/current/revisions` | `company.read` | **Prevista:** histórico |
-| `GET /users` | `users.read` | memberships do tenant (`user`, `roles`, `stores`, `status`) |
+| `GET /users` | `users.read` | memberships do tenant (`id`, `user { id, name, email }`, `roles [{ id, code, name }]`, `storeIds`, `status`, `isOwner`, `jobTitle`, `commissionPercent`, `defaultStoreId`, `joinedAt`). Paginado (`page`, `size`, `X-Total-Count`, `Link`), sempre ordenado por `joinedAt`; **não** aceita filtros nem `sort` |
 | `GET /users/{membershipId}` | `users.read` | |
-| `PUT /users/{membershipId}` | `users.update` | `{ roleIds, storeIds, status, jobTitle, commissionPercent, defaultStoreId }` |
+| `PUT /users/{membershipId}` | `users.update` | `{ roleIds, storeIds, status, jobTitle, commissionPercent, defaultStoreId }` → **`200`** com o membro atualizado (não `204` como no CRUD padrão). Só um `owner` dá ou tira o perfil `owner`; o último `owner` ativo não pode ser rebaixado nem suspenso (`409 last_owner`) |
 | `DELETE /users/{membershipId}` | `users.delete` | remove o vínculo (fica na lixeira); não apaga o usuário global; revoga sessões desse tenant |
-| `GET /users/trash`, `POST /users/{id}/restore`, `GET /users/{id}/revisions` | `users.*` | |
-| `GET /users/invitations` | `users.read` | |
+| `GET /users/trash`, `POST /users/{id}/restore` | `users.delete` | o catálogo não tem `users.trash`; restaurar um vínculo que existe → `409 conflict`, e o usuário que já voltou por outro vínculo → `409 restore_conflict` |
+| `GET /users/{id}/revisions` | `users.audit` | |
+| `GET /users/invitations` | `users.read` | todos os convites da empresa, mais recentes primeiro, **sem paginação** (array completo, sem `X-Total-Count`) e sem `sort` |
 | `POST /users/invitations` | `users.invite` | `{ email, name?, roleIds[], storeIds[] }` |
 | `POST /users/invitations/{id}/resend` | `users.invite` | gera novo token |
 | `DELETE /users/invitations/{id}` | `users.invite` | revoga |
 | `GET /permissions` | `roles.read` | catálogo agrupado por módulo |
-| `/roles` | CRUD padrão (`roles`) | corpo `{ code, name, description, permissionCodes[] }`; roles `is_system` não podem ser excluídas; permissões de `owner` não são editáveis |
+| `/roles` | CRUD padrão (`roles`); lixeira e restauração com `roles.delete` (o catálogo não tem `roles.trash`) | corpo `{ code, name, description, permissionCodes[] }`; roles `is_system` não podem ser excluídas; permissões de `owner` não são editáveis |
 | `/stores` | CRUD padrão (`stores`) + imagem | ao criar loja, cria depósito padrão; `name` (obrigatório) é gravado e devolvido em maiúsculas; `cnpj` opcional, validado e guardado sem pontuação (02 §7.1) |
 
 ## 5. Cadastros
@@ -158,6 +166,7 @@ Exemplo `POST /auth/signup`:
 | `GET /partners/{id}/summary` | `partners.read` | — | total comprado/vendido, títulos em aberto, última venda, OS abertas |
 | `GET /partners/lookup?document=` | `partners.read` | — | busca exata por CPF/CNPJ |
 | `/units` | `units` | `q` | |
+| `/colors` | `colors` | filtros de texto (`name`, `rgb`) | cadastro de exemplo; corpo `{ name, rgb? }`; `name` gravado e devolvido em maiúsculas e único; `rgb` no formato `#rgb`, `#rrggbb` ou `#rrggbbaa` (02 §7.1) |
 | `/brands` | `brands` | `q` | corpo com `models[]` (`{ name }`); `name` da marca e dos modelos é gravado e devolvido em maiúsculas (02 §7.1) |
 | `/product-categories` | `categories` + imagem | `q`, `parentId`, `active` | `GET /product-categories/tree` retorna árvore |
 | `/products` | `products` + imagem + galeria + anexos | `q` (nome, SKU, código de barras), `kind`, `categoryId` (inclui subcategorias), `brandId`, `active`, `lowStock=true`, `salePrice.gte`/`salePrice.lte`, `storeId` (para saldo) | `costPrice`/`averageCost` só retornam com `products.view_cost` |
@@ -374,7 +383,7 @@ Confirmar recebimento:
 ### 11.7 Validações gerais
 
 - CPF/CNPJ válidos quando informados; e-mail válido; UF dentre as 27; CEP 8 dígitos; GTIN com dígito verificador.
-- Nomes: 2–200 caracteres; textos longos até 5.000.
+- Nomes: hoje os cadastros implementados (`Color`, `Brand`, `Model`, `Store`, perfis, empresa e usuário) exigem o nome preenchido (não vazio) com até 255 caracteres (`@NotBlank @Size(max = 255)`); textos longos até 5.000 (previsto).
 - Datas futuras proibidas onde não fazem sentido (`paidAt` > hoje + 0 dias, exceto agendamento).
 - Referências sempre no mesmo tenant, ativas e não excluídas.
 

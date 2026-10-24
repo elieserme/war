@@ -16,13 +16,15 @@ Projeto Maven (`./mvnw`), Java 25, Quarkus na versão estável mais recente com 
 | `quarkus-smallrye-openapi` | Contrato OpenAPI e Scalar UI (§15) |
 | `quarkus-amazon-s3` (Quarkiverse) + `url-connection-client` | Storage S3 compatível (§9) |
 | `quarkus-mailer` | E-mail; os textos pt-BR ficam em `MailTemplates` (Java), sem Qute |
-| `quarkus-rest-client-jackson` | Proxy de CEP/CNPJ/IBGE |
-| `quarkus-cache` | Cache em memória (Caffeine): CEP/CNPJ, permissões da role |
+| `quarkus-rest-client-jackson` | **Prevista**, ainda não está no `pom.xml`: proxy de CEP/CNPJ/IBGE (`/utils/*`, arquivo 04 §13) |
+| `quarkus-cache` | Cache em memória (Caffeine): permissões da membership (`CustomAccess`, 60 s); CEP/CNPJ quando existirem |
+| `org.hibernate.orm:hibernate-jcache` | Declarada no `pom.xml`; o cache de segundo nível das entidades com `@Cache` é o do Quarkus (§7.5) |
+| `com.github.f4b6a3:uuid-creator` | UUID v7 dos ids (`UuidCreator.getTimeOrderedEpoch()`), compatível com o build nativo (§7.1) |
 | `quarkus-scheduler` | Tarefas periódicas (§12) |
 | `quarkus-smallrye-health` | Health checks em `/q/health/*` (§13) |
 | `quarkus-micrometer-registry-prometheus`, `quarkus-logging-json` | **Previstas**, ainda não estão no `pom.xml`: métricas e logs estruturados (§13) |
 | `quarkus-awt` | Processamento de imagem (ImageIO) no binário nativo |
-| `quarkus-jasperreports` (Quarkiverse) | Relatórios em PDF com JasperReports, compilação dos `.jrxml` no build e suporte ao modo nativo (§17) |
+| `quarkus-jasperreports` (Quarkiverse) | **Prevista**, ainda não está no `pom.xml`: relatórios em PDF com JasperReports, compilação dos `.jrxml` no build e suporte ao modo nativo (§17) |
 | `org.bouncycastle:bcprov-jdk18on` | Argon2id para senhas |
 | `com.twelvemonkeys.imageio:imageio-webp`, `com.drewnoakes:metadata-extractor` | Leitura de WebP e orientação EXIF |
 | Teste: `quarkus-junit`, `rest-assured`, `quarkus-jacoco`, `archunit-junit5` | Testes (§14 e arquivo 09). Previstos: `quarkus-junit5-virtual-threads`, `quarkus-test-security-jwt`, `swagger-request-validator-restassured`, `assertj` |
@@ -35,7 +37,7 @@ O código fica no pacote `net.decisao`, com uma pasta por assunto (não há `com
 api/
 ├── pom.xml
 ├── mvnw, mvnw.cmd, .mvn/
-├── mise.toml                      # versões de Java e Maven
+├── mise.toml                      # versões de GraalVM, Java e Quarkus CLI (o Maven vem do wrapper)
 ├── dev/jwt/                       # par de chaves RS256 só de dev e teste (fora do classpath; produção usa secrets, §4)
 ├── docker-compose.yml             # produção: HAProxy (lb), api01 e api02, PostgreSQL 18, dba e autoheal (arquivo 01 §6)
 └── src/
@@ -127,6 +129,7 @@ quarkus.http.limits.max-body-size=11M
 ```
 
 - **CORS:** o filtro de CORS do Quarkus **não está ligado** (`quarkus.http.cors.enabled` não é definido), então a API não responde headers `Access-Control-*` e as propriedades `origins` e `exposed-headers` acima não têm efeito. Por isso um cliente de navegador só chama a API pela mesma origem: o admin em dev usa o proxy do Vite (`/api/*` → `http://localhost:8080`, `admin/vite.config.ts`). Um front publicado em outro domínio não consegue chamar a API até o CORS ser ligado, com as origens de produção. Quando for ligado (`QUARKUS_HTTP_CORS_ENABLED=true`), valem as origens `ADMIN_URL` e `WEB_URL` e os headers expostos `Link`, `X-Total-Count` e `X-Request-Id`. O mobile não depende de CORS.
+- **CORS em produção:** o `docker-compose.yml` repassa `QUARKUS_HTTP_CORS_ENABLED` e `QUARKUS_HTTP_CORS_ORIGINS` às duas instâncias (vazias no arquivo; valem as do ambiente do servidor). O admin publicado no Cloudflare Pages chama a API direto (`VITE_API_URL`), então em produção essas variáveis precisam ligar o CORS e listar a origem do admin (e a do front web); `QUARKUS_HTTP_CORS_ORIGINS` substitui `ADMIN_URL`/`WEB_URL`.
 - **Compressão:** a resposta JSON é comprimida quando o cliente envia `Accept-Encoding: gzip` (ou `deflate`). Imagens e PDFs não estão em `compress-media-types` e não são recomprimidos. Os clientes enviam `Accept-Encoding: gzip`.
 - **Limite do corpo:** o único limite é o `max-body-size` de 11 MB, igual para JSON e upload. Não há limite próprio de 2 MB para JSON. O upload acima de `MAX_UPLOAD_BYTES` responde `413 payload_too_large` em problem+json (§9); um corpo acima de 11 MB é recusado pelo Quarkus, sem corpo problem+json.
 - **Filtros:** o único filtro próprio é o do request id (abaixo), na camada HTTP. A requisição passa pela autenticação JWT (não proativa: `quarkus.http.auth.proactive=false`, o token é validado quando o resource exige), pelo `CustomPermissionAugmentor` (§5) e pelo `CustomTenantResolver` (§6) antes do resource.
@@ -281,7 +284,7 @@ Não há um objeto de contexto com usuário, tenant, papéis e IP. Cada parte ve
 **Signin** (`POST /auth/signin`): `{ email, password, tenantId? }` (`tenantId` = id da empresa).
 - Se o usuário tem uma única empresa ativa → emite tokens para ela.
 - Se tem várias e `tenantId` não foi enviado → usa `custom_user.last_tenant_id` se ainda válido; senão a primeira em ordem alfabética. A resposta inclui `companies[]` para o cliente oferecer troca.
-- `POST /auth/switch-tenant { tenantId }` emite novos tokens para outra empresa do mesmo usuário.
+- `POST /auth/switch-tenant { tenantId }` emite novos tokens para outra empresa do mesmo usuário, numa sessão (família de refresh) nova, e **revoga a sessão atual**: o refresh token anterior deixa de valer, e o cliente passa a usar só os tokens da resposta. Empresa em que o usuário não tem vínculo ativo → `403 membership_inactive`.
 
 **Convite** (`POST /users/invitations`, permissão `users.invite`): `{ email, name?, roleIds[], storeIds? }` → cria convite e envia e-mail com link `${WEB_URL}/auth/accept-invite?token=...`.
 - `GET /auth/invitations/{token}` (público): retorna empresa, e-mail, se o e-mail já tem conta.
@@ -433,6 +436,13 @@ public class CustomRevisionEntity {
 - **Não há concorrência otimista:** as entidades não têm `@Version`, as respostas não trazem `version` e o `PUT` não a recebe. Duas edições simultâneas do mesmo registro valem na ordem em que chegam: a última sobrescreve a anterior.
 - O que mudou e quem mudou fica no histórico (§7.2).
 
+### 7.5 Cache de segundo nível
+
+- `Company`, `Color`, `Brand` e `Store` têm `@Cache(usage = READ_WRITE)`: o Hibernate guarda essas entidades, lidas por id, no cache de segundo nível do Hibernate ORM do Quarkus (Caffeine), em memória **de cada instância**. Nenhuma região é configurada no `application.properties`; valem os padrões do Quarkus.
+- A chave do cache inclui o tenant (o schema da sessão), então uma empresa não lê o registro de outra pelo cache.
+- **Várias réplicas:** o cache não é distribuído. Uma alteração feita em `api01` não invalida o cache de `api02`, que pode responder o valor antigo de um `GET /{r}/{id}` até a entrada sair do cache. Listas, filtros e contagens (consultas) não usam esse cache.
+- As demais entidades (`User`, `Role`, `Membership`, `Model`...) não são cacheadas.
+
 ## 8. Convenções de requisição e resposta
 
 ### 8.1 Endpoints CRUD (`CustomBaseResource`) e listagem
@@ -449,7 +459,7 @@ public class ColorResourceV1 extends CustomBaseResource<Color> {
 }
 ```
 
-Ganchos opcionais: `validate(entity, existing)` (regras antes de gravar), `beforeDelete(entity)` (bloqueios, §7.3), `afterWrite()` (depois do commit) e `trashPermission()` (para módulos sem `.trash` no catálogo).
+Ganchos opcionais: `validate(entity, existing)` (regras antes de gravar), `beforeDelete(entity)` (bloqueios, §7.3), `afterWrite()` (depois do commit) e `trashPermission()` (para módulos sem `.trash` no catálogo: os perfis usam `roles.delete` na lixeira e na restauração, e os membros, que não usam o `CustomBaseResource`, usam `users.delete`).
 
 | Rota | Permissão | Comportamento |
 |------|-----------|---------------|
@@ -678,7 +688,7 @@ quarkus.swagger-ui.title=API Reference
 | `GET /q/swagger-ui` | **Swagger UI** | só dev e test (`quarkus.swagger-ui.always-include` não é ligado, então o Swagger UI não entra no build de produção nem no nativo) |
 
 - As rotas são públicas (sem token).
-- A Scalar UI carrega o script `@scalar/api-reference` do jsDelivr no navegador; a API não empacota a biblioteca.
+- A Scalar UI carrega o script `@scalar/api-reference` do jsDelivr no navegador, **sem versão fixa** (`https://cdn.jsdelivr.net/npm/@scalar/api-reference`, sempre a última publicada); a API não empacota a biblioteca. Uma versão nova da Scalar pode mudar a página sem nenhum deploy da API.
 - **Testar (Scalar em dev ou produção, Swagger UI em dev):** chamar `POST /v1/auth/signin` (ou `/v1/auth/signup`), copiar o `accessToken` e informá-lo como token Bearer (**Authentication** na Scalar, **Authorize** no Swagger UI).
 
 ### 15.3 Contrato fora da API
