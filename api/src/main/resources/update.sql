@@ -218,6 +218,100 @@
         primary key (id, rev_id)
     );
 
+    create table cost_center_rev (
+        id uuid not null,
+        rev_id bigint not null,
+        rev_type smallint,
+        active boolean,
+        code varchar(255),
+        name varchar(255),
+        primary key (id, rev_id)
+    );
+
+    create table cost_center (
+        id uuid not null,
+        created_at timestamp(6) with time zone,
+        created_by uuid,
+        updated_at timestamp(6) with time zone,
+        updated_by uuid,
+        active boolean not null,
+        code varchar(50),
+        name varchar(255) not null,
+        primary key (id)
+    );
+
+    create table financial_account_rev (
+        id uuid not null,
+        rev_id bigint not null,
+        rev_type smallint,
+        account_number varchar(255),
+        active boolean,
+        agency varchar(255),
+        bank_code varchar(255),
+        bank_name varchar(255),
+        color varchar(255),
+        current_balance numeric(38,2),
+        kind varchar(255),
+        name varchar(255),
+        opening_balance numeric(38,2),
+        opening_date date,
+        pix_key varchar(255),
+        store_id uuid,
+        primary key (id, rev_id)
+    );
+
+    create table financial_category_rev (
+        id uuid not null,
+        rev_id bigint not null,
+        rev_type smallint,
+        active boolean,
+        code varchar(255),
+        dre_group varchar(255),
+        is_system boolean,
+        kind varchar(255),
+        name varchar(255),
+        parent_id uuid,
+        primary key (id, rev_id)
+    );
+
+    create table financial_account (
+        id uuid not null,
+        created_at timestamp(6) with time zone,
+        created_by uuid,
+        updated_at timestamp(6) with time zone,
+        updated_by uuid,
+        account_number varchar(30),
+        active boolean not null,
+        agency varchar(20),
+        bank_code varchar(255),
+        bank_name varchar(255),
+        color varchar(255),
+        current_balance numeric(38,2),
+        kind varchar(255) not null,
+        name varchar(255) not null,
+        opening_balance numeric(15,2) not null,
+        opening_date date not null,
+        pix_key varchar(255),
+        store_id uuid,
+        primary key (id)
+    );
+
+    create table financial_category (
+        id uuid not null,
+        created_at timestamp(6) with time zone,
+        created_by uuid,
+        updated_at timestamp(6) with time zone,
+        updated_by uuid,
+        active boolean not null,
+        code varchar(50),
+        dre_group varchar(255),
+        is_system boolean,
+        kind varchar(255) not null,
+        name varchar(255) not null,
+        parent_id uuid,
+        primary key (id)
+    );
+
     create table membership (
         id uuid not null,
         created_at timestamp(6) with time zone,
@@ -295,6 +389,342 @@
         primary key (id, rev_id)
     );
 
+    create table partner (
+        id uuid not null,
+        created_at timestamp(6) with time zone,
+        created_by uuid,
+        updated_at timestamp(6) with time zone,
+        updated_by uuid,
+        active boolean not null,
+        birth_date date,
+        code varchar(50),
+        credit_limit numeric(15,2) not null,
+        default_payment_term_id uuid,
+        document varchar(255),
+        email varchar(255),
+        ie_indicator varchar(255) not null,
+        is_customer boolean not null,
+        is_supplier boolean not null,
+        mobile varchar(20),
+        municipal_registration varchar(30),
+        name varchar(255) not null,
+        notes varchar(5000),
+        person_type varchar(255) not null,
+        phone varchar(20),
+        state_registration varchar(30),
+        tags varchar(255) array not null,
+        trade_name varchar(255),
+        whatsapp varchar(20),
+        primary key (id)
+    );
+
+    create table partner_address_link_rev (
+        rev_id bigint not null,
+        partner_id uuid not null,
+        id uuid not null,
+        rev_type smallint,
+        primary key (partner_id, id, rev_id)
+    );
+
+    create table partner_address_rev (
+        id uuid not null,
+        rev_id bigint not null,
+        rev_type smallint,
+        city varchar(255),
+        city_ibge_code varchar(255),
+        complement varchar(255),
+        country varchar(255),
+        district varchar(255),
+        is_default boolean,
+        kind varchar(255),
+        number varchar(255),
+        state varchar(255),
+        street varchar(255),
+        zip_code varchar(255),
+        primary key (id, rev_id)
+    );
+
+    create table partner_contact_link_rev (
+        rev_id bigint not null,
+        partner_id uuid not null,
+        id uuid not null,
+        rev_type smallint,
+        primary key (partner_id, id, rev_id)
+    );
+
+    create table partner_contact_rev (
+        id uuid not null,
+        rev_id bigint not null,
+        rev_type smallint,
+        email varchar(255),
+        name varchar(255),
+        notes varchar(255),
+        phone varchar(255),
+        role varchar(255),
+        primary key (id, rev_id)
+    );
+
+    create table partner_rev (
+        id uuid not null,
+        rev_id bigint not null,
+        rev_type smallint,
+        active boolean,
+        birth_date date,
+        code varchar(255),
+        credit_limit numeric(38,2),
+        default_payment_term_id uuid,
+        document varchar(255),
+        email varchar(255),
+        ie_indicator varchar(255),
+        is_customer boolean,
+        is_supplier boolean,
+        mobile varchar(255),
+        municipal_registration varchar(255),
+        name varchar(255),
+        notes varchar(255),
+        person_type varchar(255),
+        phone varchar(255),
+        state_registration varchar(255),
+        tags varchar(255) array,
+        trade_name varchar(255),
+        whatsapp varchar(255),
+        primary key (id, rev_id)
+    );
+
+    create table partner_address (
+        id uuid not null,
+        created_at timestamp(6) with time zone,
+        created_by uuid,
+        updated_at timestamp(6) with time zone,
+        updated_by uuid,
+        city varchar(255) not null,
+        city_ibge_code varchar(255),
+        complement varchar(255),
+        country varchar(255) not null,
+        district varchar(255),
+        is_default boolean not null,
+        kind varchar(255) not null,
+        number varchar(20),
+        state varchar(255) not null,
+        street varchar(255) not null,
+        zip_code varchar(255),
+        partner_id uuid,
+        primary key (id)
+    );
+
+    create table partner_contact (
+        id uuid not null,
+        created_at timestamp(6) with time zone,
+        created_by uuid,
+        updated_at timestamp(6) with time zone,
+        updated_by uuid,
+        email varchar(255),
+        name varchar(255) not null,
+        notes varchar(5000),
+        phone varchar(20),
+        role varchar(255),
+        partner_id uuid,
+        primary key (id)
+    );
+
+    create table payment_method_rev (
+        id uuid not null,
+        rev_id bigint not null,
+        rev_type smallint,
+        active boolean,
+        allows_change boolean,
+        available_in_pos boolean,
+        days_to_settle integer,
+        fee_percent numeric(38,2),
+        financial_account_id uuid,
+        generates_receivable boolean,
+        kind varchar(255),
+        max_installments smallint,
+        name varchar(255),
+        sort_order integer,
+        primary key (id, rev_id)
+    );
+
+    create table payment_term_rev (
+        id uuid not null,
+        rev_id bigint not null,
+        rev_type smallint,
+        active boolean,
+        installments jsonb,
+        name varchar(255),
+        primary key (id, rev_id)
+    );
+
+    create table payment_method (
+        id uuid not null,
+        created_at timestamp(6) with time zone,
+        created_by uuid,
+        updated_at timestamp(6) with time zone,
+        updated_by uuid,
+        active boolean not null,
+        allows_change boolean not null,
+        available_in_pos boolean not null,
+        days_to_settle integer not null check ((days_to_settle<=365) and (days_to_settle>=0)),
+        fee_percent numeric(7,4) not null,
+        financial_account_id uuid,
+        generates_receivable boolean not null,
+        kind varchar(255) not null,
+        max_installments smallint not null check ((max_installments>=1) and (max_installments<=48)),
+        name varchar(255) not null,
+        sort_order integer not null,
+        primary key (id)
+    );
+
+    create table payment_term (
+        id uuid not null,
+        created_at timestamp(6) with time zone,
+        created_by uuid,
+        updated_at timestamp(6) with time zone,
+        updated_by uuid,
+        active boolean not null,
+        installments jsonb not null,
+        name varchar(255) not null,
+        primary key (id)
+    );
+
+    create table product (
+        id uuid not null,
+        created_at timestamp(6) with time zone,
+        created_by uuid,
+        updated_at timestamp(6) with time zone,
+        updated_by uuid,
+        active boolean not null,
+        allow_fraction boolean not null,
+        average_cost numeric(38,2),
+        barcode varchar(255),
+        brand_id uuid,
+        category_id uuid,
+        cest varchar(255),
+        cfop_default varchar(255),
+        controls_stock boolean not null,
+        cost_price numeric(15,4),
+        cst_csosn varchar(4),
+        depth_cm numeric(10,2),
+        description varchar(5000),
+        height_cm numeric(10,2),
+        image_path varchar(255),
+        kind varchar(255) not null,
+        location varchar(100),
+        markup_percent numeric(7,4),
+        max_stock numeric(15,4),
+        min_stock numeric(15,4) not null,
+        name varchar(255) not null,
+        ncm varchar(255),
+        origin smallint not null check ((origin<=8) and (origin>=0)),
+        promo_ends_at timestamp(6) with time zone,
+        promo_price numeric(15,2),
+        promo_starts_at timestamp(6) with time zone,
+        sale_price numeric(15,2) not null,
+        service_code varchar(10),
+        sku varchar(60) not null,
+        tags varchar(255) array not null,
+        unit_id uuid not null,
+        warranty_days integer check ((warranty_days>=0)),
+        weight_kg numeric(15,4),
+        width_cm numeric(10,2),
+        primary key (id)
+    );
+
+    create table product_category_rev (
+        id uuid not null,
+        rev_id bigint not null,
+        rev_type smallint,
+        active boolean,
+        description varchar(255),
+        image_path varchar(255),
+        name varchar(255),
+        parent_id uuid,
+        slug varchar(255),
+        sort_order integer,
+        primary key (id, rev_id)
+    );
+
+    create table product_image_rev (
+        id uuid not null,
+        rev_id bigint not null,
+        rev_type smallint,
+        alt_text varchar(255),
+        path varchar(255),
+        product_id uuid,
+        sort_order integer,
+        primary key (id, rev_id)
+    );
+
+    create table product_rev (
+        id uuid not null,
+        rev_id bigint not null,
+        rev_type smallint,
+        active boolean,
+        allow_fraction boolean,
+        average_cost numeric(38,2),
+        barcode varchar(255),
+        brand_id uuid,
+        category_id uuid,
+        cest varchar(255),
+        cfop_default varchar(255),
+        controls_stock boolean,
+        cost_price numeric(38,2),
+        cst_csosn varchar(255),
+        depth_cm numeric(38,2),
+        description varchar(255),
+        height_cm numeric(38,2),
+        image_path varchar(255),
+        kind varchar(255),
+        location varchar(255),
+        markup_percent numeric(38,2),
+        max_stock numeric(38,2),
+        min_stock numeric(38,2),
+        name varchar(255),
+        ncm varchar(255),
+        origin smallint,
+        promo_ends_at timestamp(6) with time zone,
+        promo_price numeric(38,2),
+        promo_starts_at timestamp(6) with time zone,
+        sale_price numeric(38,2),
+        service_code varchar(255),
+        sku varchar(255),
+        tags varchar(255) array,
+        unit_id uuid,
+        warranty_days integer,
+        weight_kg numeric(38,2),
+        width_cm numeric(38,2),
+        primary key (id, rev_id)
+    );
+
+    create table product_category (
+        id uuid not null,
+        created_at timestamp(6) with time zone,
+        created_by uuid,
+        updated_at timestamp(6) with time zone,
+        updated_by uuid,
+        active boolean not null,
+        description varchar(5000),
+        image_path varchar(255),
+        name varchar(255) not null,
+        parent_id uuid,
+        slug varchar(255),
+        sort_order integer not null,
+        primary key (id)
+    );
+
+    create table product_image (
+        id uuid not null,
+        created_at timestamp(6) with time zone,
+        created_by uuid,
+        updated_at timestamp(6) with time zone,
+        updated_by uuid,
+        alt_text varchar(255),
+        path varchar(255),
+        product_id uuid,
+        sort_order integer,
+        primary key (id)
+    );
+
     create table rev (
         id bigint generated by default as identity,
         timestamp bigint not null,
@@ -359,6 +789,28 @@
         primary key (id, rev_id)
     );
 
+    create table unit (
+        id uuid not null,
+        created_at timestamp(6) with time zone,
+        created_by uuid,
+        updated_at timestamp(6) with time zone,
+        updated_by uuid,
+        code varchar(10) not null,
+        decimals smallint not null check ((decimals<=4) and (decimals>=0)),
+        description varchar(255) not null,
+        primary key (id)
+    );
+
+    create table unit_rev (
+        id uuid not null,
+        rev_id bigint not null,
+        rev_type smallint,
+        code varchar(255),
+        decimals smallint,
+        description varchar(255),
+        primary key (id, rev_id)
+    );
+
     alter table if exists brand 
        drop constraint if exists brand_uni_name;
 
@@ -370,6 +822,9 @@
 
     alter table if exists color 
        add constraint color_uni_name unique (name);
+
+    create index idx_financial_category_parent 
+       on financial_category (parent_id);
 
     alter table if exists membership 
        drop constraint if exists membership_uni_user;
@@ -389,6 +844,51 @@
     alter table if exists model 
        add constraint model_uni_name_brand unique (name, brand_id);
 
+    create index idx_partner_name 
+       on partner (name);
+
+    alter table if exists partner 
+       drop constraint if exists partner_uni_document;
+
+    alter table if exists partner 
+       add constraint partner_uni_document unique (document);
+
+    create index idx_partner_address_partner 
+       on partner_address (partner_id);
+
+    create index idx_partner_contact_partner 
+       on partner_contact (partner_id);
+
+    create index idx_product_name 
+       on product (name);
+
+    create index idx_product_category 
+       on product (category_id);
+
+    alter table if exists product 
+       drop constraint if exists product_uni_sku;
+
+    alter table if exists product 
+       add constraint product_uni_sku unique (sku);
+
+    alter table if exists product 
+       drop constraint if exists product_uni_barcode;
+
+    alter table if exists product 
+       add constraint product_uni_barcode unique (barcode);
+
+    create index idx_product_category_parent 
+       on product_category (parent_id);
+
+    alter table if exists product_category 
+       drop constraint if exists product_category_uni_slug;
+
+    alter table if exists product_category 
+       add constraint product_category_uni_slug unique (slug);
+
+    create index idx_product_image_product 
+       on product_image (product_id);
+
     create index idx_user_id 
        on rev (user_id);
 
@@ -403,6 +903,12 @@
 
     alter table if exists store 
        add constraint store_uni_name unique (name);
+
+    alter table if exists unit 
+       drop constraint if exists unit_uni_code;
+
+    alter table if exists unit 
+       add constraint unit_uni_code unique (code);
 
     alter table if exists public.company_rev 
        add constraint FKkol07ecuejigedtmpooduenwd 
@@ -426,6 +932,21 @@
 
     alter table if exists color_rev 
        add constraint FKes6w2r16h9bt6yhmge6ynnvmw 
+       foreign key (rev_id) 
+       references rev;
+
+    alter table if exists cost_center_rev 
+       add constraint FKbrk91qnb8rno4i78eesi0i8x5 
+       foreign key (rev_id) 
+       references rev;
+
+    alter table if exists financial_account_rev 
+       add constraint FKjm0dovyyt3o0hicuh0xjxxfs9 
+       foreign key (rev_id) 
+       references rev;
+
+    alter table if exists financial_category_rev 
+       add constraint FKk2mcgsjtihd5fh5uf9efymhip 
        foreign key (rev_id) 
        references rev;
 
@@ -474,6 +995,66 @@
        foreign key (rev_id) 
        references rev;
 
+    alter table if exists partner_address_link_rev 
+       add constraint FK5g02mrjuhpra1q4p3hyiy5uix 
+       foreign key (rev_id) 
+       references rev;
+
+    alter table if exists partner_address_rev 
+       add constraint FKi2au58txdn0muqm8wnmb2meh1 
+       foreign key (rev_id) 
+       references rev;
+
+    alter table if exists partner_contact_link_rev 
+       add constraint FKn5egb7ilt4g8x9v98dagu09go 
+       foreign key (rev_id) 
+       references rev;
+
+    alter table if exists partner_contact_rev 
+       add constraint FKq9e29qrp9bhl0beeyy5fecgs5 
+       foreign key (rev_id) 
+       references rev;
+
+    alter table if exists partner_rev 
+       add constraint FKo06t1fi59ghpkoq0ql0j8rupy 
+       foreign key (rev_id) 
+       references rev;
+
+    alter table if exists partner_address 
+       add constraint partner_fk_address 
+       foreign key (partner_id) 
+       references partner;
+
+    alter table if exists partner_contact 
+       add constraint partner_fk_contact 
+       foreign key (partner_id) 
+       references partner;
+
+    alter table if exists payment_method_rev 
+       add constraint FK27ey0glqsagvmsg9mirg78jrd 
+       foreign key (rev_id) 
+       references rev;
+
+    alter table if exists payment_term_rev 
+       add constraint FKlofahbdebti2slt604e24o1sm 
+       foreign key (rev_id) 
+       references rev;
+
+    alter table if exists product_category_rev 
+       add constraint FKkeeixbjgvkrmavtu2tu6mi925 
+       foreign key (rev_id) 
+       references rev;
+
+    alter table if exists product_image_rev 
+       add constraint FKepk6qi5ckmoql8kb8ahcx22h3 
+       foreign key (rev_id) 
+       references rev;
+
+    alter table if exists product_rev 
+       add constraint FK9q3fisa9b9b5he211svdt0mw4 
+       foreign key (rev_id) 
+       references rev;
+
     alter table if exists role_permission 
        add constraint FKa6jx8n8xkesmjmv6jqug6bg68 
        foreign key (role_id) 
@@ -491,5 +1072,10 @@
 
     alter table if exists store_rev 
        add constraint FK8js2l2ti88prh549r2r2nnjk0 
+       foreign key (rev_id) 
+       references rev;
+
+    alter table if exists unit_rev 
+       add constraint FKewws99pa31qfpnmv0k9avsawl 
        foreign key (rev_id) 
        references rev;

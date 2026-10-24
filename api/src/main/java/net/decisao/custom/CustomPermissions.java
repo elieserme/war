@@ -1,5 +1,9 @@
 package net.decisao.custom;
 
+import java.util.UUID;
+
+import org.eclipse.microprofile.jwt.JsonWebToken;
+
 import io.quarkus.security.identity.SecurityIdentity;
 
 /**
@@ -24,5 +28,10 @@ public final class CustomPermissions {
         if (!identity.hasRole(permission)) {
             throw CustomProblem.forbidden("forbidden", "Permissão necessária: " + permission);
         }
+    }
+
+    // The user of the token (its subject), null without one
+    public static UUID userId(SecurityIdentity identity) {
+        return identity.getPrincipal() instanceof JsonWebToken jwt ? UUID.fromString(jwt.getSubject()) : null;
     }
 }

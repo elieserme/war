@@ -17,4 +17,7 @@ public interface Storage {
 
     // Present when S3_PUBLIC_BASE_URL is set
     Optional<String> publicUrl(String key);
+
+    // The object's bytes, empty when it does not exist (the logo of the reports, 02 §17.2)
+    Optional<byte[]> read(String key);
 }

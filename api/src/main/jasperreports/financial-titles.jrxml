@@ -1,0 +1,201 @@
+<jasperReport name="financial-titles" language="java" pageWidth="842" pageHeight="595" orientation="Landscape" whenNoDataType="AllSectionsNoDetail" columnWidth="758" leftMargin="42" rightMargin="42" topMargin="42" bottomMargin="42" uuid="d362e304-1373-56ba-bcc1-48dc0f39de37">
+	<property name="net.sf.jasperreports.awt.ignore.missing.font" value="false"/>
+	<template><![CDATA["_styles.jrtx"]]></template>
+	<style name="Row" style="Cell">
+		<conditionalStyle mode="Opaque" backcolor="#F3F4F6">
+			<conditionExpression><![CDATA[$V{REPORT_COUNT} % 2 == 0]]></conditionExpression>
+		</conditionalStyle>
+	</style>
+	<parameter name="COMPANY_NAME" class="java.lang.String"/>
+	<parameter name="COMPANY_CNPJ" class="java.lang.String"/>
+	<parameter name="COMPANY_LOGO" class="java.lang.Object"/>
+	<parameter name="REPORT_TITLE" class="java.lang.String"/>
+	<parameter name="FILTERS_TEXT" class="java.lang.String"/>
+	<parameter name="GENERATED_AT" class="java.time.LocalDateTime"/>
+	<parameter name="GENERATED_BY" class="java.lang.String"/>
+	<parameter name="NOTES_TEXT" class="java.lang.String"/>
+	<parameter name="HIDDEN" class="java.util.Set"/>
+	<field name="group" class="java.lang.String"/>
+	<field name="dueDate" class="java.time.LocalDate"/>
+	<field name="partner" class="java.lang.String"/>
+	<field name="code" class="java.lang.String"/>
+	<field name="document" class="java.lang.String"/>
+	<field name="description" class="java.lang.String"/>
+	<field name="amount" class="java.math.BigDecimal"/>
+	<field name="paid" class="java.math.BigDecimal"/>
+	<field name="remaining" class="java.math.BigDecimal"/>
+	<variable name="TOTAL_amount" calculation="Sum" class="java.math.BigDecimal">
+		<expression><![CDATA[$F{amount}]]></expression>
+	</variable>
+	<variable name="GROUP_amount" resetType="Group" resetGroup="byGroup" calculation="Sum" class="java.math.BigDecimal">
+		<expression><![CDATA[$F{amount}]]></expression>
+	</variable>
+	<variable name="TOTAL_paid" calculation="Sum" class="java.math.BigDecimal">
+		<expression><![CDATA[$F{paid}]]></expression>
+	</variable>
+	<variable name="GROUP_paid" resetType="Group" resetGroup="byGroup" calculation="Sum" class="java.math.BigDecimal">
+		<expression><![CDATA[$F{paid}]]></expression>
+	</variable>
+	<variable name="TOTAL_remaining" calculation="Sum" class="java.math.BigDecimal">
+		<expression><![CDATA[$F{remaining}]]></expression>
+	</variable>
+	<variable name="GROUP_remaining" resetType="Group" resetGroup="byGroup" calculation="Sum" class="java.math.BigDecimal">
+		<expression><![CDATA[$F{remaining}]]></expression>
+	</variable>
+	<group name="byGroup" minHeightToStartNewPage="40">
+		<expression><![CDATA[$F{group}]]></expression>
+		<groupHeader>
+			<band height="18">
+				<element kind="textField" uuid="07a0d723-9366-5958-a889-381840cd9afb" x="0" y="2" width="758" height="16" style="Group">
+					<expression><![CDATA[$F{group}]]></expression>
+				</element>
+			</band>
+		</groupHeader>
+		<groupFooter>
+			<band height="18">
+				<element kind="textField" uuid="7ed47463-3ae2-5f3e-befd-8c465551f4a1" x="0" y="0" width="535" height="16" style="Subtotal">
+					<expression><![CDATA["Subtotal " + $F{group}]]></expression>
+				</element>
+				<element kind="textField" uuid="6a7b6a0e-2f23-5c85-84d3-622b2dc1073f" x="535" y="0" width="74" height="16" blankWhenNull="true" pattern="R$ #,##0.00" hTextAlign="Right" textAdjust="ScaleFont" style="Subtotal">
+					<expression><![CDATA[$V{GROUP_amount}]]></expression>
+					<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("amount")]]></printWhenExpression>
+				</element>
+				<element kind="textField" uuid="f5a0d01f-ac6f-5785-a4d2-2b77bd3860cb" x="609" y="0" width="74" height="16" blankWhenNull="true" pattern="R$ #,##0.00" hTextAlign="Right" textAdjust="ScaleFont" style="Subtotal">
+					<expression><![CDATA[$V{GROUP_paid}]]></expression>
+					<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("paid")]]></printWhenExpression>
+				</element>
+				<element kind="textField" uuid="3a24b1bc-448f-5093-90a8-b8d0c7bb0240" x="683" y="0" width="75" height="16" blankWhenNull="true" pattern="R$ #,##0.00" hTextAlign="Right" textAdjust="ScaleFont" style="Subtotal">
+					<expression><![CDATA[$V{GROUP_remaining}]]></expression>
+					<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("remaining")]]></printWhenExpression>
+				</element>
+			</band>
+		</groupFooter>
+	</group>
+	<pageHeader height="64">
+		<element kind="subreport" uuid="005db8c8-ed02-5537-ba6a-41a3d15aaadd" x="0" y="0" width="758" height="58">
+			<dataSourceExpression><![CDATA[new net.sf.jasperreports.engine.JREmptyDataSource()]]></dataSourceExpression>
+			<expression><![CDATA["_header_landscape.jasper"]]></expression>
+			<parameter name="COMPANY_NAME">
+				<expression><![CDATA[$P{COMPANY_NAME}]]></expression>
+			</parameter>
+			<parameter name="COMPANY_CNPJ">
+				<expression><![CDATA[$P{COMPANY_CNPJ}]]></expression>
+			</parameter>
+			<parameter name="COMPANY_LOGO">
+				<expression><![CDATA[$P{COMPANY_LOGO}]]></expression>
+			</parameter>
+			<parameter name="REPORT_TITLE">
+				<expression><![CDATA[$P{REPORT_TITLE}]]></expression>
+			</parameter>
+			<parameter name="FILTERS_TEXT">
+				<expression><![CDATA[$P{FILTERS_TEXT}]]></expression>
+			</parameter>
+		</element>
+	</pageHeader>
+	<columnHeader height="22">
+		<element kind="staticText" uuid="4798dcbd-e654-56d5-8609-ab8a9901d5dc" x="0" y="0" width="61" height="22" style="Head">
+			<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("dueDate")]]></printWhenExpression>
+			<text><![CDATA[Vencimento]]></text>
+		</element>
+		<element kind="staticText" uuid="09573a76-3081-5034-b063-98a17d4cefcf" x="61" y="0" width="158" height="22" style="Head">
+			<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("partner")]]></printWhenExpression>
+			<text><![CDATA[Parceiro]]></text>
+		</element>
+		<element kind="staticText" uuid="4240c0ed-902e-558b-a306-dc77d57233be" x="219" y="0" width="84" height="22" style="Head">
+			<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("code")]]></printWhenExpression>
+			<text><![CDATA[Título]]></text>
+		</element>
+		<element kind="staticText" uuid="e213e3ae-b13d-5901-ae84-d1b2d0907d3e" x="303" y="0" width="74" height="22" style="Head">
+			<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("document")]]></printWhenExpression>
+			<text><![CDATA[Documento]]></text>
+		</element>
+		<element kind="staticText" uuid="266f3c74-37c8-561a-91a8-e91937f80e1f" x="377" y="0" width="158" height="22" style="Head">
+			<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("description")]]></printWhenExpression>
+			<text><![CDATA[Descrição]]></text>
+		</element>
+		<element kind="staticText" uuid="8533f9af-a964-585e-9aa3-9bb55fab429b" x="535" y="0" width="74" height="22" hTextAlign="Right" style="Head">
+			<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("amount")]]></printWhenExpression>
+			<text><![CDATA[Valor]]></text>
+		</element>
+		<element kind="staticText" uuid="8cb3bd56-9538-5dac-8a59-56a8c24eb8f5" x="609" y="0" width="74" height="22" hTextAlign="Right" style="Head">
+			<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("paid")]]></printWhenExpression>
+			<text><![CDATA[Pago]]></text>
+		</element>
+		<element kind="staticText" uuid="5cbf5331-49a3-5e38-abb5-4fcda9b9ee39" x="683" y="0" width="75" height="22" hTextAlign="Right" style="Head">
+			<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("remaining")]]></printWhenExpression>
+			<text><![CDATA[Saldo]]></text>
+		</element>
+	</columnHeader>
+	<detail>
+		<band height="14">
+			<element kind="textField" uuid="790ac3e5-b4ab-55aa-b7ab-dbd9ee8fa137" x="0" y="0" width="61" height="14" blankWhenNull="true" textAdjust="ScaleFont" style="Row" stretchType="ContainerHeight">
+					<expression><![CDATA[$F{dueDate} == null ? null : $F{dueDate}.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))]]></expression>
+					<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("dueDate")]]></printWhenExpression>
+				</element>
+			<element kind="textField" uuid="7ac3c9d6-22bc-5972-be74-e4a27d440217" x="61" y="0" width="158" height="14" blankWhenNull="true" textAdjust="StretchHeight" style="Row" stretchType="ContainerHeight">
+					<expression><![CDATA[$F{partner}]]></expression>
+					<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("partner")]]></printWhenExpression>
+				</element>
+			<element kind="textField" uuid="796578a0-9468-54d0-a900-474659888805" x="219" y="0" width="84" height="14" blankWhenNull="true" textAdjust="StretchHeight" style="Row" stretchType="ContainerHeight">
+					<expression><![CDATA[$F{code}]]></expression>
+					<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("code")]]></printWhenExpression>
+				</element>
+			<element kind="textField" uuid="9acc7e24-5e4c-5747-82a0-bd6160069ae3" x="303" y="0" width="74" height="14" blankWhenNull="true" textAdjust="StretchHeight" style="Row" stretchType="ContainerHeight">
+					<expression><![CDATA[$F{document}]]></expression>
+					<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("document")]]></printWhenExpression>
+				</element>
+			<element kind="textField" uuid="cd121c05-b810-5cad-ada8-5e79ca699d1b" x="377" y="0" width="158" height="14" blankWhenNull="true" textAdjust="StretchHeight" style="Row" stretchType="ContainerHeight">
+					<expression><![CDATA[$F{description}]]></expression>
+					<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("description")]]></printWhenExpression>
+				</element>
+			<element kind="textField" uuid="37eeff98-d2c3-5ed1-9510-71c30d95cb96" x="535" y="0" width="74" height="14" blankWhenNull="true" pattern="R$ #,##0.00" hTextAlign="Right" textAdjust="ScaleFont" style="Row" stretchType="ContainerHeight">
+					<expression><![CDATA[$F{amount}]]></expression>
+					<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("amount")]]></printWhenExpression>
+				</element>
+			<element kind="textField" uuid="7da432d5-cef9-513b-adf0-a4d1b617aaab" x="609" y="0" width="74" height="14" blankWhenNull="true" pattern="R$ #,##0.00" hTextAlign="Right" textAdjust="ScaleFont" style="Row" stretchType="ContainerHeight">
+					<expression><![CDATA[$F{paid}]]></expression>
+					<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("paid")]]></printWhenExpression>
+				</element>
+			<element kind="textField" uuid="5f9bdbba-fdbe-5ed7-ba01-2fdffaad5266" x="683" y="0" width="75" height="14" blankWhenNull="true" pattern="R$ #,##0.00" hTextAlign="Right" textAdjust="ScaleFont" style="Row" stretchType="ContainerHeight">
+					<expression><![CDATA[$F{remaining}]]></expression>
+					<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("remaining")]]></printWhenExpression>
+				</element>
+		</band>
+	</detail>
+	<pageFooter height="18">
+		<element kind="textField" uuid="51279214-753c-5871-9a95-6f6a8e2da6e1" x="0" y="4" width="638" height="14" style="Footer">
+			<expression><![CDATA["Emitido em " + $P{GENERATED_AT}.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")) + ($P{GENERATED_BY} == null ? "" : " por " + $P{GENERATED_BY})]]></expression>
+		</element>
+		<element kind="textField" uuid="c4bbe7bc-a58f-5cd4-9a77-601373c5352a" x="638" y="4" width="90" height="14" hTextAlign="Right" style="Footer">
+			<expression><![CDATA["Página " + $V{PAGE_NUMBER} + " de"]]></expression>
+		</element>
+		<element kind="textField" uuid="2410847d-d226-552b-bf2e-033483ff6d37" x="728" y="4" width="30" height="14" evaluationTime="Report" style="Footer">
+			<expression><![CDATA[" " + $V{PAGE_NUMBER}]]></expression>
+		</element>
+	</pageFooter>
+	<summary height="58">
+		<element kind="textField" uuid="fb67ad43-d4ca-5c15-b2b8-e100ef88870f" x="0" y="0" width="535" height="16" style="Total">
+			<expression><![CDATA["Total (" + $V{REPORT_COUNT} + ")"]]></expression>
+		</element>
+		<element kind="textField" uuid="c54b1383-037c-54bc-ab37-d80b67eef8a9" x="535" y="0" width="74" height="16" blankWhenNull="true" pattern="R$ #,##0.00" hTextAlign="Right" textAdjust="ScaleFont" style="Total">
+			<expression><![CDATA[$V{TOTAL_amount}]]></expression>
+			<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("amount")]]></printWhenExpression>
+		</element>
+		<element kind="textField" uuid="ce9a057c-4c23-5bb0-bdc6-b05ebea403b2" x="609" y="0" width="74" height="16" blankWhenNull="true" pattern="R$ #,##0.00" hTextAlign="Right" textAdjust="ScaleFont" style="Total">
+			<expression><![CDATA[$V{TOTAL_paid}]]></expression>
+			<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("paid")]]></printWhenExpression>
+		</element>
+		<element kind="textField" uuid="88a4a1be-da6c-588e-a750-53b8951c6c85" x="683" y="0" width="75" height="16" blankWhenNull="true" pattern="R$ #,##0.00" hTextAlign="Right" textAdjust="ScaleFont" style="Total">
+			<expression><![CDATA[$V{TOTAL_remaining}]]></expression>
+			<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("remaining")]]></printWhenExpression>
+		</element>
+		<element kind="staticText" uuid="0d89f1d2-dbcf-521e-b5dc-1af4a0191a0f" x="0" y="20" width="758" height="16" style="Empty">
+			<printWhenExpression><![CDATA[$V{REPORT_COUNT} == 0]]></printWhenExpression>
+			<text><![CDATA[Nenhum registro encontrado para os filtros informados.]]></text>
+		</element>
+		<element kind="textField" uuid="cdc8c8e7-d856-50b8-a898-153a0c57dc76" positionType="Float" x="0" y="40" width="758" height="16" textAdjust="StretchHeight" blankWhenNull="true" style="Notes">
+			<printWhenExpression><![CDATA[$P{NOTES_TEXT} != null]]></printWhenExpression>
+			<expression><![CDATA[$P{NOTES_TEXT}]]></expression>
+		</element>
+	</summary>
+</jasperReport>

@@ -1,0 +1,31 @@
+<jasperTemplate>
+	<!-- The styles of every report (02 §17.2): DejaVu Sans embedded in the PDF, from jasperreports-fonts -->
+	<style name="Base" default="true" fontName="DejaVu Sans" fontSize="8.0" pdfEmbedded="true" vTextAlign="Middle"/>
+	<style name="Cell" style="Base">
+		<box leftPadding="3" rightPadding="3"/>
+	</style>
+	<style name="Head" style="Cell" mode="Opaque" forecolor="#FFFFFF" backcolor="#374151" bold="true">
+		<box leftPadding="3" rightPadding="3"/>
+	</style>
+	<style name="Group" style="Cell" bold="true" fontSize="9.0">
+		<box>
+			<bottomPen lineWidth="0.5" lineColor="#9CA3AF"/>
+		</box>
+	</style>
+	<style name="Subtotal" style="Cell" bold="true">
+		<box>
+			<topPen lineWidth="0.5" lineColor="#9CA3AF"/>
+		</box>
+	</style>
+	<style name="Total" style="Cell" mode="Opaque" backcolor="#E5E7EB" bold="true" fontSize="9.0">
+		<box>
+			<topPen lineWidth="1.0" lineColor="#374151"/>
+		</box>
+	</style>
+	<style name="Footer" style="Base" forecolor="#6B7280" fontSize="7.0"/>
+	<style name="Empty" style="Base" italic="true" forecolor="#6B7280" fontSize="9.0"/>
+	<style name="Notes" style="Base" fontSize="8.0" vTextAlign="Top"/>
+	<style name="Company" style="Base" bold="true" fontSize="11.0"/>
+	<style name="Title" style="Base" bold="true" fontSize="13.0" hTextAlign="Right"/>
+	<style name="Filters" style="Base" forecolor="#374151" fontSize="7.5" hTextAlign="Right" vTextAlign="Top"/>
+</jasperTemplate>

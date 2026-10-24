@@ -1,6 +1,10 @@
 package net.decisao.custom;
 
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -54,8 +58,10 @@ import jakarta.ws.rs.core.UriInfo;
  * as the admin needs:
  * - ?name=RED (equals) or ?name:op=value, where op is one of eq, ne, contains,
  *   ncontains, startswith, endswith, in (repeat the parameter per value), null and
- *   nnull (both ignore the value and treat "" as null). Only text fields can be
- *   filtered and the comparison ignores case.
+ *   nnull (both ignore the value and treat "" as null). Text comparisons ignore case.
+ * - Boolean, UUID, number and date fields take eq, ne, in, null and nnull, and numbers
+ *   and dates also gt, gte, lt and lte (?salePrice:gte=10).
+ * - ?q=text searches the fields of searchFields(), ignoring case.
  * - X-Total-Count and Link headers (CustomPages).
  *
  * History comes from Envers, kept in the company schema:
@@ -83,7 +89,7 @@ import jakarta.ws.rs.core.UriInfo;
 @Produces(MediaType.APPLICATION_JSON)
 public abstract class CustomBaseResource<E extends CustomBaseModel> {
 
-    private static final Set<String> RESERVED_PARAMS = Set.of("page", "size", "sort");
+    private static final Set<String> RESERVED_PARAMS = Set.of("page", "size", "sort", "q");
 
     // Not '\\': some databases read a backslash inside a string literal as an escape
     private static final char LIKE_ESCAPE = '!';
@@ -117,9 +123,61 @@ public abstract class CustomBaseResource<E extends CustomBaseModel> {
     protected void afterWrite() {
     }
 
+    // Inside the transaction, right after a record is created or restored (e.g. its children)
+    protected void afterCreate(E entity) {
+    }
+
+    /**
+     * The permission of an action (".read", ".create", ".update", ".delete", ".trash",
+     * ".audit"): {permission}{action} by default; documents guarded by one permission
+     * (stock.transfer) answer it for every action.
+     */
+    protected String permissionFor(String action) {
+        return permission + action;
+    }
+
+    // The text fields ?q= searches (any of them containing the text); none by default
+    protected List<String> searchFields() {
+        return List.of();
+    }
+
+    // Extra conditions of the list, from parameters the generic filters do not know
+    protected List<Predicate> extraPredicates(CriteriaBuilder cb, CriteriaQuery<?> query, Root<E> root,
+            MultivaluedMap<String, String> params) {
+        return List.of();
+    }
+
+    // Parameters handled by extraPredicates, skipped by the generic filters
+    protected Set<String> extraParams() {
+        return Set.of();
+    }
+
+    /**
+     * Called on every record the resource answers, detached from the persistence context,
+     * to hide what the user may not see (e.g. the cost of a product).
+     */
+    protected void present(E entity) {
+    }
+
+    protected boolean can(String permission) {
+        return identity.hasRole(permission);
+    }
+
+    protected EntityManager em() {
+        return em;
+    }
+
+    protected SecurityIdentity identity() {
+        return identity;
+    }
+
+    protected UriInfo uriInfo() {
+        return uriInfo;
+    }
+
     // The permission of the trash and the restore, for catalogs without a .trash one
     protected String trashPermission() {
-        return permission + ".trash";
+        return permissionFor(".trash");
     }
 
     @GET
@@ -133,7 +191,7 @@ public abstract class CustomBaseResource<E extends CustomBaseModel> {
 
         CriteriaQuery<E> query = cb.createQuery(entityClass);
         Root<E> root = query.from(entityClass);
-        query.select(root).where(toPredicates(cb, root, params)).orderBy(toOrders(cb, root, sort));
+        query.select(root).where(toPredicates(cb, query, root, params)).orderBy(toOrders(cb, root, sort));
         List<E> entities = em.createQuery(query)
                 .setFirstResult(page * size)
                 .setMaxResults(size)
@@ -141,10 +199,10 @@ public abstract class CustomBaseResource<E extends CustomBaseModel> {
 
         CriteriaQuery<Long> countQuery = cb.createQuery(Long.class);
         Root<E> countRoot = countQuery.from(entityClass);
-        countQuery.select(cb.count(countRoot)).where(toPredicates(cb, countRoot, params));
+        countQuery.select(cb.count(countRoot)).where(toPredicates(cb, countQuery, countRoot, params));
         long total = em.createQuery(countQuery).getSingleResult();
 
-        return CustomPages.response(uriInfo, entities, page, size, total);
+        return CustomPages.response(uriInfo, presented(entities), page, size, total);
     }
 
     @GET
@@ -165,7 +223,7 @@ public abstract class CustomBaseResource<E extends CustomBaseModel> {
         if (entity == null) {
             throw new NotFoundException();
         }
-        return entity;
+        return presented(entity);
     }
 
     @POST
@@ -174,11 +232,12 @@ public abstract class CustomBaseResource<E extends CustomBaseModel> {
         QuarkusTransaction.requiringNew().run(() -> {
             validate(entity, null);
             em.persist(entity);
+            afterCreate(entity);
             em.flush();
         });
         afterWrite();
         return Response.created(uriInfo.getAbsolutePathBuilder().path(entity.id.toString()).build())
-                .entity(entity)
+                .entity(presented(entity))
                 .build();
     }
 
@@ -204,12 +263,13 @@ public abstract class CustomBaseResource<E extends CustomBaseModel> {
             require(".create");
             validate(entity, null);
             em.persist(entity);
+            afterCreate(entity);
             em.flush();
             return true;
         });
         afterWrite();
         return created
-                ? Response.created(uriInfo.getAbsolutePath()).entity(entity).build()
+                ? Response.created(uriInfo.getAbsolutePath()).entity(presented(entity)).build()
                 : Response.noContent().build();
     }
 
@@ -262,15 +322,44 @@ public abstract class CustomBaseResource<E extends CustomBaseModel> {
             E entity = history().deletedSnapshot(id).orElseThrow(NotFoundException::new);
             validate(entity, null);
             em.persist(entity);
+            afterCreate(entity);
             em.flush();
             return entity;
         });
         afterWrite();
-        return restored;
+        return presented(restored);
     }
 
-    private void require(String action) {
-        CustomPermissions.require(identity, permission + action);
+    protected void require(String action) {
+        CustomPermissions.require(identity, permissionFor(action));
+    }
+
+    // The user of the token (the subject)
+    protected UUID userId() {
+        return CustomPermissions.userId(identity);
+    }
+
+    // Detached so present() never changes the database; collections are loaded first
+    protected E presented(E entity) {
+        if (em.contains(entity)) {
+            for (var attribute : em.getMetamodel().entity(entityClass).getPluralAttributes()) {
+                if (attribute.getJavaMember() instanceof java.lang.reflect.Field field) {
+                    try {
+                        org.hibernate.Hibernate.initialize(field.get(entity));
+                    } catch (IllegalAccessException e) {
+                        throw new IllegalStateException(e);
+                    }
+                }
+            }
+            em.detach(entity);
+        }
+        present(entity);
+        return entity;
+    }
+
+    protected List<E> presented(List<E> entities) {
+        entities.forEach(this::presented);
+        return entities;
     }
 
     private CustomHistory<E> history() {
@@ -303,44 +392,135 @@ public abstract class CustomBaseResource<E extends CustomBaseModel> {
         return orders;
     }
 
-    private Predicate[] toPredicates(CriteriaBuilder cb, Root<E> root, MultivaluedMap<String, String> params) {
+    private Predicate[] toPredicates(CriteriaBuilder cb, CriteriaQuery<?> query, Root<E> root,
+            MultivaluedMap<String, String> params) {
         List<Predicate> predicates = new ArrayList<>();
+        Set<String> extra = extraParams();
         for (var param : params.entrySet()) {
-            if (RESERVED_PARAMS.contains(param.getKey())) {
+            if (RESERVED_PARAMS.contains(param.getKey()) || extra.contains(param.getKey())) {
                 continue;
             }
             String[] key = param.getKey().split(":", 2);
             String operator = key.length == 2 ? key[1] : "eq";
             Attribute<? super E, ?> attribute = attribute(root, key[0]);
-            if (attribute == null || attribute.isCollection() || attribute.getJavaType() != String.class) {
-                throw new BadRequestException("Filtro inválido: '" + param.getKey() + "'.");
+            if (attribute == null || attribute.isCollection()
+                    || Collection.class.isAssignableFrom(attribute.getJavaType())) {
+                throw invalidFilter(param.getKey());
             }
-            jakarta.persistence.criteria.Path<String> path = root.get(key[0]);
-            Expression<String> field = cb.lower(path);
-            List<String> values = param.getValue().stream().map(v -> v.toLowerCase(Locale.ROOT)).toList();
+            if (attribute.getJavaType() == String.class) {
+                predicates.addAll(textPredicates(cb, root.get(key[0]), operator, param.getValue(), param.getKey()));
+            } else {
+                predicates.addAll(valuePredicates(cb, root.get(key[0]), attribute.getJavaType(), operator,
+                        param.getValue(), param.getKey()));
+            }
+        }
+        String q = params.getFirst("q");
+        if (q != null && !q.isBlank() && !searchFields().isEmpty()) {
+            String pattern = "%" + escapeLike(q.trim().toLowerCase(Locale.ROOT)) + "%";
+            predicates.add(cb.or(searchFields().stream()
+                    .map(field -> cb.like(cb.lower(root.get(field)), pattern, LIKE_ESCAPE))
+                    .toArray(Predicate[]::new)));
+        }
+        predicates.addAll(extraPredicates(cb, query, root, params));
+        return predicates.toArray(Predicate[]::new);
+    }
 
-            switch (operator) {
-                case "null" -> predicates.add(cb.or(cb.isNull(path), cb.equal(path, "")));
-                case "nnull" -> predicates.add(cb.and(cb.isNotNull(path), cb.notEqual(path, "")));
-                case "in" -> predicates.add(field.in(values));
-                default -> {
-                    for (String value : values) {
-                        predicates.add(switch (operator) {
-                            case "eq" -> cb.equal(field, value);
-                            case "ne" -> cb.or(cb.isNull(path), cb.notEqual(field, value));
-                            case "contains" -> cb.like(field, "%" + escapeLike(value) + "%", LIKE_ESCAPE);
-                            case "ncontains" -> cb.or(cb.isNull(path),
-                                    cb.notLike(field, "%" + escapeLike(value) + "%", LIKE_ESCAPE));
-                            case "startswith" -> cb.like(field, escapeLike(value) + "%", LIKE_ESCAPE);
-                            case "endswith" -> cb.like(field, "%" + escapeLike(value), LIKE_ESCAPE);
-                            default -> throw new BadRequestException(
-                                    "Filtro inválido: '" + param.getKey() + "'.");
-                        });
+    private List<Predicate> textPredicates(CriteriaBuilder cb, jakarta.persistence.criteria.Path<String> path,
+            String operator, List<String> rawValues, String param) {
+        Expression<String> field = cb.lower(path);
+        List<String> values = rawValues.stream().map(v -> v.toLowerCase(Locale.ROOT)).toList();
+        List<Predicate> predicates = new ArrayList<>();
+        switch (operator) {
+            case "null" -> predicates.add(cb.or(cb.isNull(path), cb.equal(path, "")));
+            case "nnull" -> predicates.add(cb.and(cb.isNotNull(path), cb.notEqual(path, "")));
+            case "in" -> predicates.add(field.in(values));
+            default -> {
+                for (String value : values) {
+                    predicates.add(switch (operator) {
+                        case "eq" -> cb.equal(field, value);
+                        case "ne" -> cb.or(cb.isNull(path), cb.notEqual(field, value));
+                        case "contains" -> cb.like(field, "%" + escapeLike(value) + "%", LIKE_ESCAPE);
+                        case "ncontains" -> cb.or(cb.isNull(path),
+                                cb.notLike(field, "%" + escapeLike(value) + "%", LIKE_ESCAPE));
+                        case "startswith" -> cb.like(field, escapeLike(value) + "%", LIKE_ESCAPE);
+                        case "endswith" -> cb.like(field, "%" + escapeLike(value), LIKE_ESCAPE);
+                        default -> throw invalidFilter(param);
+                    });
+                }
+            }
+        }
+        return predicates;
+    }
+
+    // Booleans, UUIDs, numbers and dates: compared by value
+    @SuppressWarnings({ "unchecked", "rawtypes" })
+    private List<Predicate> valuePredicates(CriteriaBuilder cb, jakarta.persistence.criteria.Path path,
+            Class<?> type, String operator, List<String> rawValues, String param) {
+        boolean ordered = Comparable.class.isAssignableFrom(type) && type != Boolean.class && type != boolean.class
+                && type != UUID.class;
+        List<Predicate> predicates = new ArrayList<>();
+        switch (operator) {
+            case "null" -> predicates.add(cb.isNull(path));
+            case "nnull" -> predicates.add(cb.isNotNull(path));
+            case "in" -> predicates.add(path.in(rawValues.stream().map(v -> parse(type, v, param)).toList()));
+            default -> {
+                for (String raw : rawValues) {
+                    Comparable value = (Comparable) parse(type, raw, param);
+                    predicates.add(switch (operator) {
+                        case "eq" -> cb.equal(path, value);
+                        case "ne" -> cb.or(cb.isNull(path), cb.notEqual(path, value));
+                        case "gt" -> ordered ? cb.greaterThan(path, value) : null;
+                        case "gte" -> ordered ? cb.greaterThanOrEqualTo(path, value) : null;
+                        case "lt" -> ordered ? cb.lessThan(path, value) : null;
+                        case "lte" -> ordered ? cb.lessThanOrEqualTo(path, value) : null;
+                        default -> null;
+                    });
+                    if (predicates.getLast() == null) {
+                        throw invalidFilter(param);
                     }
                 }
             }
         }
-        return predicates.toArray(Predicate[]::new);
+        return predicates;
+    }
+
+    private static Object parse(Class<?> type, String value, String param) {
+        try {
+            if (type == Boolean.class || type == boolean.class) {
+                if (!value.equalsIgnoreCase("true") && !value.equalsIgnoreCase("false")) {
+                    throw new IllegalArgumentException(value);
+                }
+                return Boolean.valueOf(value);
+            }
+            if (type == UUID.class) {
+                return UUID.fromString(value);
+            }
+            if (type == Integer.class || type == int.class) {
+                return Integer.valueOf(value);
+            }
+            if (type == Short.class || type == short.class) {
+                return Short.valueOf(value);
+            }
+            if (type == Long.class || type == long.class) {
+                return Long.valueOf(value);
+            }
+            if (type == BigDecimal.class) {
+                return new BigDecimal(value);
+            }
+            if (type == LocalDate.class) {
+                return LocalDate.parse(value);
+            }
+            if (type == Instant.class) {
+                return Instant.parse(value);
+            }
+        } catch (RuntimeException e) {
+            throw new BadRequestException("Valor inválido no filtro '" + param + "': '" + value + "'.");
+        }
+        throw invalidFilter(param);
+    }
+
+    private static BadRequestException invalidFilter(String param) {
+        return new BadRequestException("Filtro inválido: '" + param + "'.");
     }
 
     private Attribute<? super E, ?> attribute(Root<E> root, String name) {

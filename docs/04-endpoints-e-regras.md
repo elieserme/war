@@ -162,19 +162,19 @@ Exemplo `POST /auth/signup`:
 
 | Rota | Permissão | Filtros / busca (`q`) | Observações |
 |------|-----------|------------------------|-------------|
-| `/partners` | `partners` | `q` (nome, fantasia, documento, e-mail, telefone), `isCustomer`, `isSupplier`, `personType`, `active`, `city`, `state`, `tags` | corpo inclui `addresses[]` e `contacts[]` (upsert aninhado: itens sem `id` são criados, ausentes são excluídos, com `orphanRemoval`) |
-| `GET /partners/{id}/summary` | `partners.read` | — | total comprado/vendido, títulos em aberto, última venda, OS abertas |
-| `GET /partners/lookup?document=` | `partners.read` | — | busca exata por CPF/CNPJ |
-| `/units` | `units` | `q` | |
+| `/partners` | `partners` | `q` (nome, fantasia, documento, e-mail, telefone, celular), `isCustomer`, `isSupplier`, `personType`, `active` e os demais campos simples; **previstos:** `city`, `state` (do endereço) e `tags` | corpo inclui `addresses[]` e `contacts[]` (upsert aninhado: itens sem `id` são criados, ausentes são excluídos, com `orphanRemoval`). `document` opcional, único, validado como CPF (`individual`) ou CNPJ (`company`) e gravado sem pontuação; pelo menos um de `isCustomer`/`isSupplier`; no máximo um endereço `isDefault`; UF entre as 27 e CEP com 8 dígitos; `defaultPaymentTermId` deve existir |
+| `GET /partners/{id}/summary` | `partners.read` | — | `totalSold`/`salesCount`/`lastSaleAt` (vendas concluídas), `totalPurchased`/`receiptsCount` (recebimentos confirmados), `openReceivable`, `overdueReceivable`, `openPayable` (parcelas em aberto) e `openServiceOrders` (não entregues nem canceladas) |
+| `GET /partners/lookup?document=` | `partners.read` | — | busca exata por CPF/CNPJ (com ou sem pontuação); `404` se não houver |
+| `/units` | `units` | `q` (código, descrição) | `code` gravado em maiúsculas e único; `decimals` de 0 a 4 |
 | `/colors` | `colors` | filtros de texto (`name`, `rgb`) | cadastro de exemplo; corpo `{ name, rgb? }`; `name` gravado e devolvido em maiúsculas e único; `rgb` no formato `#rgb`, `#rrggbb` ou `#rrggbbaa` (02 §7.1) |
 | `/brands` | `brands` | `q` | corpo com `models[]` (`{ name }`); `name` da marca e dos modelos é gravado e devolvido em maiúsculas (02 §7.1) |
-| `/product-categories` | `categories` + imagem | `q`, `parentId`, `active` | `GET /product-categories/tree` retorna árvore |
-| `/products` | `products` + imagem + galeria + anexos | `q` (nome, SKU, código de barras), `kind`, `categoryId` (inclui subcategorias), `brandId`, `active`, `lowStock=true`, `salePrice.gte`/`salePrice.lte`, `storeId` (para saldo) | `costPrice`/`averageCost` só retornam com `products.view_cost` |
-| `GET /products/lookup?code=` | `products.read` | — | busca exata por código de barras **ou** SKU (usado no PDV e no scanner do mobile) |
-| `GET /products/{id}/stock` | `stock.read` | — | saldo por depósito (`quantity`, `reserved`, `available`, `averageCost`*) |
-| `GET /products/{id}/movements` | `stock.read` | `warehouseId`, `dateFrom`, `dateTo`, `reason` | kardex |
-| `POST /products/{id}/images` / `DELETE /products/{id}/images/{imageId}` / `PUT /products/{id}/images/order` | `products.update` | — | galeria |
-| `POST /products/bulk-price` | `products.update` | — | reajuste em lote `{ productIds | filter, mode: percent|fixed, value }` |
+| `/product-categories` | `categories` + imagem (`PUT/DELETE /{id}/image`, `categories.update`) | `q` (nome, slug), `parentId`, `active` | `GET /product-categories/tree` retorna a árvore (`[{ data, children }]`, por `sortOrder` e nome). `slug` gerado do nome quando vazio (sem acentos, minúsculas e hífens) e único; até 3 níveis, sem ciclos (inclusive ao mover uma categoria com filhas); com filhas ou produtos não pode ser excluída (`409`) |
+| `/products` | `products` + imagem (`PUT/DELETE /{id}/image`) + galeria; anexos **previstos** | `q` (nome, SKU, código de barras), `kind`, `categoryId` (inclui subcategorias), `brandId`, `active`, `salePrice:gte`/`salePrice:lte` (sintaxe de operadores do 02 §8.1) e os demais campos simples; **previstos (F5):** `lowStock=true`, `storeId` (para saldo) | `costPrice`/`averageCost` só retornam com `products.view_cost` (sem ela vêm `null`, e o `PUT` mantém o custo gravado); `averageCost` é somente leitura (mantido pelo estoque). `sku` em maiúsculas e único; `barcode` GTIN-8/12/13/14 com dígito verificador e único; `unitId` obrigatório e, com `categoryId`/`brandId`, deve existir; `kind = service` grava `controlsStock = false`; `promoEndsAt` depois de `promoStartsAt`; `maxStock` ≥ `minStock`. Excluir o produto exclui a galeria (os arquivos ficam para a restauração, 02 §9.5) |
+| `GET /products/lookup?code=` | `products.read` | — | busca exata por código de barras **ou** SKU (usado no PDV e no scanner do mobile); `404` se não houver |
+| `GET /products/{id}/stock` | `stock.read` | — | **Prevista (F5):** saldo por depósito (`quantity`, `reserved`, `available`, `averageCost`*) |
+| `GET /products/{id}/movements` | `stock.read` | `warehouseId`, `dateFrom`, `dateTo`, `reason` | **Prevista (F5):** kardex |
+| `GET /products/{id}/images` (`products.read`), `POST /products/{id}/images` (multipart `file`, `altText?` → `201`, vai para o fim), `DELETE /products/{id}/images/{imageId}`, `PUT /products/{id}/images/order` (`{ imageIds }` com todas as imagens) | `products.update` | — | galeria; cada item `{ id, productId, url, thumbUrl, altText, sortOrder }` |
+| `POST /products/bulk-price` | `products.update` | — | reajuste em lote `{ productIds[] \| categoryId (com subcategorias), mode: percent\|fixed, value }` → `{ updated }`. `percent`: preço × (1 + value/100); `fixed`: preço + value (pode ser negativo). Arredonda em 2 casas (HALF_UP); um preço que ficaria negativo → `422` e nada muda |
 | `POST /products/import` | `products.create` | — | CSV com template disponível em `GET /products/import/template` (v1.1) |
 
 ## 6. Estoque
@@ -188,6 +188,9 @@ Exemplo `POST /auth/signup`:
 | `POST /stock/movements/{id}/reverse` | `stock.adjust` | estorno de movimento manual |
 | `/stock/transfers` | `stock.transfer` | CRUD padrão (status `draft`) + `POST /{id}/complete`, `POST /{id}/cancel` |
 | `/inventory-counts` | `stock.inventory` | CRUD padrão + `POST /{id}/start` (snapshot dos saldos), `PUT /{id}/items` (contagem em lote `{ items: [{ productId, countedQuantity }] }`), `POST /{id}/close` (gera ajustes `inventory`), `POST /{id}/cancel` |
+| `GET /products/{id}/stock`, `GET /products/{id}/movements` | `stock.read` | saldo por depósito e kardex do produto; `/products?lowStock=true[&storeId=]` lista os abaixo do mínimo |
+
+Implementado na F5. Os custos (`averageCost`, `unitCost`, `totalCost`) voltam `null` sem `products.view_cost`. O ajuste responde `201 { id, movements }`; `loss`/`internal_use` só saem, `initial` só entra. O escopo do inventário é `full`, `category` (com subcategorias) ou `selected` (itens informados no create); `PUT /items` aceita um produto fora do snapshot. Transferência e inventário só mudam e são excluídos em `draft`/`open` (`409 invalid_status`).
 
 ## 7. Compras
 
@@ -202,12 +205,14 @@ Exemplo `POST /auth/signup`:
 | `POST /purchase-receipts/{id}/cancel` | `purchase_receipts.confirm` | estorna estoque e cancela título (se não houver parcela paga) |
 | `POST /purchase-receipts/parse-nfe-xml` | `purchase_receipts.create` | (v1.1) recebe XML, retorna rascunho com fornecedor e itens casados por código de barras/SKU do fornecedor |
 
+Implementado na F5, exceto `parse-nfe-xml` (v1.1), os anexos e o título a pagar (F6). Totais, `number`/`code` e `status` são calculados pelo servidor; o desconto do documento é a soma dos descontos dos itens; `/receive` responde `201` com o recebimento e o `Location`, e leva o frete e os outros custos do pedido só no primeiro recebimento. Receber mais que o saldo do item do pedido → `422`.
+
 ## 8. Vendas
 
 | Rota | Permissão | Observações |
 |------|-----------|-------------|
-| `/payment-methods` | `payment_methods` | CRUD padrão |
-| `/payment-terms` | `payment_terms` | CRUD padrão; validar soma dos percentuais = 100 |
+| `/payment-methods` | `payment_methods` | CRUD padrão; `q` (nome); `kind` entre os tipos do 03 §8; `financialAccountId` deve existir |
+| `/payment-terms` | `payment_terms` | CRUD padrão; `q` (nome); `installments` de 1 a 48 `{ days, percent }`, percentuais somando exatamente 100 e prazos crescentes |
 | `/sales-orders` | `sales` + anexos | filtros `status`, `customerId`, `sellerId`, `storeId`, `channel`, `dateFrom`, `dateTo`, `q` (código, cliente). Sem `sales.view_all`, filtra `seller_id = usuário` |
 | `POST /sales-orders` | `sales.create` | cria `draft` ou `quote` (`"status": "quote"`). Com `"complete": true` + `payments[]` cria e conclui na mesma transação (PDV/mobile) |
 | `POST /sales-orders/{id}/quote` | `sales.update` | `draft → quote` (define `validUntil`) |
@@ -224,6 +229,12 @@ Exemplo `POST /auth/signup`:
 | `POST /cash-sessions/{id}/supply` | `cash_sessions.open` | suprimento `{ amount, description }` |
 | `GET /cash-sessions/{id}/summary` | `cash_sessions.open` | totais por forma de pagamento, esperado em dinheiro |
 | `POST /cash-sessions/{id}/close` | `cash_sessions.close` | `{ closingAmountDeclared, notes }` |
+
+Implementado na F6:
+- Criação com `status: "quote"` ou rascunho; `complete: true` exige também `sales.complete`. `generalDiscountAmount` (ou `discountPercent`) é o desconto geral; `discountAmount` volta como o total dos descontos. `unitPrice` ausente = preço atual (promoção vigente). `sellerId` é o usuário, salvo para quem tem `sales.view_all`.
+- Desconto total acima de 10% do subtotal sem `sales.discount_override` → `403 discount_requires_approval`; quem aprova fica em `approvedDiscountBy`. O token de aprovação do gerente (`/auth/verify-approval`) segue previsto.
+- Sem `sales.view_all`, a venda de outro vendedor responde `404`; `totalCost` e `unitCost` voltam `null` sem `products.view_cost`.
+- `GET /cash-sessions` mostra só as do operador sem `cash_sessions.read_all`. `POST /cash-sessions/open` aceita `fromAccountId`, que transfere a abertura de outra conta (`cash_opening`). A venda entra na sessão aberta do operador na loja; o dinheiro cai na conta da sessão.
 
 Exemplo de venda rápida (PDV/mobile):
 
@@ -266,14 +277,21 @@ POST /v1/sales-orders
 | `GET /service-orders/{id}/print` | `service_orders.read` | dados para impressão (entrada e entrega) |
 | `GET /service-orders/board` | `service_orders.read` | agrupado por status (kanban), com contagens |
 
+Implementado na F7:
+- Sem `service_orders.view_all`, a OS é visível só para o técnico atribuído e para quem a abriu (`attendantId`); a outra responde `404`. `passwordHint` só vai para o técnico (e `view_all`); `unitCost` só com `products.view_cost`. Atribuir na criação também exige `service_orders.assign`.
+- `PUT` (inteiro), `/items` e `/equipments` valem até `awaiting_parts`; com as peças reservadas, a reserva acompanha. Só a OS `open` é excluída; as demais são canceladas.
+- `/status` aceita `diagnosing`, `awaiting_approval`, `in_progress`, `awaiting_parts` e `cancelled` (este com `notes` como motivo); `approved` vem de `/approval`, `completed` de `/complete` e `delivered` de `/deliver`; transição fora da §11.4 → `409 invalid_transition`. A recusa em `/approval` mantém `awaiting_approval` com `approvalStatus = rejected`, de onde `/complete` conclui.
+- `/deliver` sem pagamentos usa `paymentTermId` (o informado ou o da OS) e gera um título a receber; total zero entrega sem cobrança. A assinatura em base64 (PNG, com ou sem o prefixo `data:`) é gravada na mesma transação da entrega.
+- `q` procura no código, contato, defeito, nome do cliente e nos equipamentos (tipo, modelo, série, IMEI); `/board` traz as colunas de `open` a `completed`, com a contagem e até 50 OS cada.
+
 ## 10. Financeiro
 
 | Rota | Permissão | Observações |
 |------|-----------|-------------|
-| `/financial-accounts` | `financial_accounts` | CRUD padrão |
-| `GET /financial-accounts/{id}/statement` | `financial_transactions.read` | extrato `dateFrom`, `dateTo` com saldo inicial, lançamentos e saldo final |
-| `/financial-categories` | `financial_categories` | `GET /financial-categories/tree` |
-| `/cost-centers` | `cost_centers` | |
+| `/financial-accounts` | `financial_accounts` | CRUD padrão; `q` (nome, banco); `storeId` deve existir; `bankCode` com 3 dígitos. `currentBalance` é somente leitura: começa no saldo inicial e anda com os lançamentos; o saldo inicial só muda enquanto a conta não tem lançamentos (`422`) |
+| `GET /financial-accounts/{id}/statement` | `financial_transactions.read` | extrato `dateFrom`, `dateTo` (padrão: os últimos 30 dias) com saldo inicial, créditos, débitos, lançamentos e saldo final |
+| `/financial-categories` | `financial_categories` | `GET /financial-categories/tree` (por código e nome); `q` (código, nome). A categoria pai deve existir e ter o mesmo `kind`, sem ciclos; `isSystem` é somente leitura, e as do seed (02 §11) não podem ser excluídas (`409 system_record`) |
+| `/cost-centers` | `cost_centers` | CRUD padrão; `q` (código, nome) |
 | `/financial-titles` | `financial_titles` + anexos | filtros `kind` (obrigatório na UI), `status`, `partnerId`, `categoryId`, `dueFrom`, `dueTo`, `overdue`, `sourceType`, `q`. Criação manual: `{ kind, partnerId, description, categoryId, totalAmount, installments: [{ dueDate, amount }] | paymentTermId + firstDueDate }` |
 | `GET /financial-installments` | `financial_titles.read` | visão por parcela (agenda de contas a pagar/receber) com os mesmos filtros |
 | `POST /financial-installments/{id}/settle` | `financial_titles.settle` | baixa `{ accountId, paymentMethodId, paidAt, amount, interest, fine, discount }`; baixa parcial permitida |
@@ -283,6 +301,8 @@ POST /v1/sales-orders
 | `POST /financial-transactions` | `financial_transactions.create` | lançamento avulso (receita/despesa à vista) |
 | `POST /financial-transactions/{id}/reverse` | `financial_transactions.reverse` | estorno (reabre a parcela, se houver) |
 | `/financial-transfers` | `financial_transfers` | criar gera 2 transações; excluir estorna ambas |
+
+Implementado na F6. O título manual pode trazer `installments` (soma = total) ou `paymentTermId` + `firstDueDate`; sem nenhum, é uma parcela no `firstDueDate` (ou na emissão). Títulos de vendas e recebimentos (`sourceType` ≠ `manual`) só mudam pelo documento (`409 source_document`). Na baixa, `amount` é o principal (padrão: o restante) e o lançamento é `amount + interest + fine − discount`; `GET /financial-installments` também aceita `q` e responde a parcela com o código, o parceiro e `overdue`. O estorno de transferência é a exclusão dela, e os lançamentos do caixa saem pelas ações do caixa (`409 not_reversible`).
 
 ## 11. Regras de negócio
 
@@ -396,6 +416,11 @@ Confirmar recebimento:
 | `GET /dashboard/summary` | `dashboard.read` | `storeId?`, `period=today|7d|30d|month|custom` | vendas (qtd, total, ticket médio, comparação com período anterior), OS por status, contas a receber/pagar do dia e vencidas, saldo das contas, produtos abaixo do mínimo, top 5 produtos |
 | `GET /dashboard/sales-chart` | `dashboard.read` | `period`, `groupBy=day|week|month` | série temporal de vendas |
 
+Implementado na F10:
+- `period=custom` pede `dateFrom` e `dateTo` (até 366 dias); o período anterior da comparação tem o mesmo número de dias, logo antes. O gráfico tem `30d` como padrão e traz todos os pontos do período, também os sem venda (semana a partir de segunda).
+- `summary` → `{ dateFrom, dateTo, sales { current, previous: { count, total, averageTicket }, totalChangePercent }, serviceOrders [{ status, count }] (de open a completed), receivable/payable { today, overdue } (saldo das parcelas), accounts [{ id, name, kind, balance }], lowStock (nº de produtos), topProducts [{ productId, sku, name, quantity, total }] }`.
+- Visibilidade das telas: sem `sales.view_all`, só as vendas do usuário; sem `service_orders.view_all`, só as OS dele (técnico ou atendente); `receivable`/`payable` só com `financial_titles.read` e `accounts` só com `financial_accounts.read` (sem a permissão, `null`).
+
 ### 12.2 Relatórios
 
 Todo relatório é `GET /reports/{relatório}` com o parâmetro **`format=json|csv|pdf`** (padrão `json`; `Accept: application/pdf` equivale a `format=pdf`):
@@ -430,6 +455,27 @@ Todo relatório é `GET /reports/{relatório}` com o parâmetro **`format=json|c
 - As mesmas regras de visibilidade das telas valem nos relatórios: sem `sales.view_all`, `sales`, `sales-orders` e `commissions` trazem só as vendas do próprio vendedor; sem `service_orders.view_all`, `service-orders` traz só as OS do técnico; colunas de custo e margem exigem `products.view_cost`.
 - Novos relatórios entram no catálogo com template `.jrxml` próprio (arquivo 02 §17) e teste de geração.
 
+Implementado na F10:
+- **Catálogo:** `[{ id, title, description, permission, orientation, params [{ name, label, type (date|month|uuid|enum|boolean|decimal), required, defaultValue, values }], columns [{ key, label, type, sum }], formats }]`.
+- **JSON:** `{ report, title, filters [texto], columns (as visíveis), rows, totals { count, <coluna somada> }, notes [texto], generatedAt }`. Linhas de relatório agrupado trazem `group`.
+- **CSV:** `;`, UTF-8 com BOM, CRLF, números com vírgula decimal sem separador de milhar, datas `dd/MM/yyyy`; a primeira coluna é o grupo, quando houver. Nome do arquivo como o do PDF.
+- Parâmetro com tipo ou valor inválido → `422` no campo; parâmetro desconhecido é ignorado.
+- `price-list`: preço promocional só quando vigente; custo (médio) e margem só com `withCost=true` e `products.view_cost`; `orderBy` ordena dentro de cada categoria.
+- `stock-valuation` exige também `products.view_cost` (é todo custo); custo médio ponderado pelos depósitos.
+- `stock-movements`: agrupado por produto e depósito, com as linhas "Saldo inicial" (saldo após o último movimento antes do período) e "Saldo final"; o documento é o código do pedido, recebimento, OS, transferência ou inventário.
+- `low-stock`: produtos com estoque controlado e mínimo > 0 cujo disponível está abaixo do mínimo; compra sugerida até o máximo (ou o mínimo, sem máximo).
+- `inventory-count-sheet`: não imprime a quantidade esperada (contagem cega); permissão `stock.inventory`.
+- `abc-curve`: `criterion=margin` sem `products.view_cost` → `403`; `0 < thresholdA ≤ thresholdB ≤ 100`; as notas trazem o resumo por classe. Com `includeZero`, quem absorve o arredondamento é o último produto com valor.
+- `sales`: vendas concluídas no período (`completedAt`); `count` é o nº de vendas; por forma de pagamento, total dos pagamentos e sem custo.
+- `sales-orders`: pela data de emissão, em qualquer situação (`status` filtra).
+- `commissions` (`userId`): vendedores sobre o líquido dos itens das vendas concluídas, com o percentual do item ou, sem ele, o do membro; técnicos sobre os serviços das OS entregues, com o percentual do membro.
+- `service-orders`: pelas OS abertas no período; notas com o tempo médio (abertura → conclusão) e o faturamento das entregues.
+- `financial-titles`: `kind` obrigatório; agrupado por situação da parcela; as canceladas só com `status=cancelled`.
+- `cash-flow`: saldo inicial = saldos de abertura das contas + transações antes do período; sem `accountId`, as transferências entre contas ficam de fora. `projected` soma, de hoje em diante, os saldos das parcelas em aberto pelo vencimento (de todas as contas).
+- `dre`: `month` (AAAA-MM) ou `dateFrom`/`dateTo`. Títulos não cancelados pela competência (ou emissão) e transações com categoria que não são baixa de título (manuais, taxas de cartão), pelo `dre_group` da categoria; categoria sem grupo vai para "Outras". Despesas negativas; % sobre a receita bruta.
+- `aging`: posição de hoje, por parceiro.
+- `cash-session`: a permissão é `cash_sessions.open` (só a própria sessão) ou `cash_sessions.read_all`; outra sessão → `404`.
+
 ### 12.3 Curva ABC — regra
 
 1. Somar o critério por produto no período, só vendas `completed` (devoluções e cancelamentos abatidos): `revenue` = total líquido dos itens, `quantity` = quantidade, `margin` = total − custo.
@@ -442,8 +488,11 @@ Todo relatório é `GET /reports/{relatório}` com o parâmetro **`format=json|c
 
 | Rota | Acesso | Observações |
 |------|--------|-------------|
-| `GET /utils/cep/{cep}` | autenticado ou público (usado no signup; rate limit na CDN, 02 §8.3) | cache 30 dias |
-| `GET /utils/cnpj/{cnpj}` | idem | razão social, fantasia, endereço, CNAE, situação; cache 7 dias |
-| `GET /utils/ibge/cities?state=SP` | autenticado | lista de municípios com código IBGE (cache) |
-| `GET /utils/banks` | autenticado | lista de bancos (código COMPE) |
-| `GET /enums` | autenticado | todos os enums com rótulos pt-BR (status, tipos) — evita duplicar rótulos nos clientes |
+| `GET /utils/cep/{cep}` | público (usado no signup; rate limit na CDN, 02 §8.3) | `{ zipCode, street, district, city, cityIbgeCode, state }`; BrasilAPI e, se ela falhar (que não seja CEP inexistente), ViaCEP; CEP com ou sem hífen, 8 dígitos (`422`); inexistente → `404`; cache 30 dias |
+| `GET /utils/cnpj/{cnpj}` | idem | `{ cnpj, legalName, tradeName, status, openedAt, cnae { code, description }, email, phone, address { zipCode, street, number, complement, district, city, cityIbgeCode, state } }` da BrasilAPI; CNPJ sem pontuação (a `/` não cabe no caminho) e válido (`422`); inexistente → `404`; cache 7 dias. O CNPJ alfanumérico só é encontrado quando a BrasilAPI passar a tê-lo |
+| `GET /utils/ibge/cities?state=SP` | autenticado | `[{ ibgeCode, name }]` por nome, da API do IBGE; UF inválida → `422`; cache 30 dias |
+| `GET /utils/banks` | autenticado | `[{ code, name, fullName, ispb }]` com código COMPE de 3 dígitos, por código (da BrasilAPI; bancos sem código ficam de fora); cache 30 dias |
+| `GET /enums` | autenticado | `{ nome: [{ value, label }] }` com os enums dos cadastros e as UFs, rótulos pt-BR (`CustomEnums`; o teste `UtilTest` confere que batem com os `@Pattern` das entidades). Cresce a cada fase |
+
+- Os caches ficam em memória em cada instância (como o cache de segundo nível, 02 §7.5) e não guardam falhas.
+- Serviço externo fora do ar ou lento (conexão 3 s, leitura 5 s) → `503 lookup_unavailable`; com `EXTERNAL_LOOKUPS_ENABLED=false` → `503 lookups_disabled`. Os clientes deixam preencher à mão nesses casos.

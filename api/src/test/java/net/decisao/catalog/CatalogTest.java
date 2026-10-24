@@ -107,21 +107,22 @@ class CatalogTest {
 
     @Test
     void deletedRecordsGoToTheTrashAndComeBack() {
+        // The signup already made the head office (MATRIZ, with the CNPJ of the company)
         Session owner = Api.signup("Loja A");
-        String location = as(owner).body(Map.of("name", "Matriz", "cnpj", owner.companyId()))
+        String location = as(owner).body(Map.of("name", "Filial"))
                 .when().post("/v1/stores")
                 .then().statusCode(201)
                 .extract().header("Location");
         String id = location.substring(location.lastIndexOf('/') + 1);
-        as(owner).body(Map.of("name", "Matriz Centro", "cnpj", owner.companyId()))
+        as(owner).body(Map.of("name", "Filial Centro"))
                 .when().put("/v1/stores/" + id)
                 .then().statusCode(204);
         as(owner).delete("/v1/stores/" + id).then().statusCode(204);
 
         as(owner).get("/v1/stores/trash").then().statusCode(200)
                 .body("data.id", hasItem(id))
-                .body("data.name", hasItem("MATRIZ CENTRO"));
-        as(owner).post("/v1/stores/" + id + "/restore").then().statusCode(200).body("name", equalTo("MATRIZ CENTRO"));
+                .body("data.name", hasItem("FILIAL CENTRO"));
+        as(owner).post("/v1/stores/" + id + "/restore").then().statusCode(200).body("name", equalTo("FILIAL CENTRO"));
         as(owner).get("/v1/stores/" + id).then().statusCode(200);
         as(owner).get("/v1/stores/trash").then().statusCode(200).body("data.id", not(hasItem(id)));
         // Restoring a record that exists is a conflict without body

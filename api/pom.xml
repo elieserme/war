@@ -34,6 +34,14 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
+            <!-- Zstandard of POI's zip reading (from quarkus-jasperreports). From 1.5.7-18 on, Java 22+
+                 binds it through FFM (META-INF/versions/22), which the native image cannot parse;
+                 1.5.7-17 is the last one with JNI only -->
+            <dependency>
+                <groupId>com.github.luben</groupId>
+                <artifactId>zstd-jni</artifactId>
+                <version>1.5.7-17</version>
+            </dependency>
         </dependencies>
     </dependencyManagement>
 
@@ -92,6 +100,10 @@
         </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-rest-client-jackson</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.quarkus</groupId>
             <artifactId>quarkus-cache</artifactId>
         </dependency>
         <dependency>
@@ -147,6 +159,12 @@
             <artifactId>uuid-creator</artifactId>
             <version>6.1.1</version>
         </dependency>
+        <!-- Reports in PDF (02 §17): .jrxml compiled into .jasper at build time -->
+        <dependency>
+            <groupId>io.quarkiverse.jasperreports</groupId>
+            <artifactId>quarkus-jasperreports</artifactId>
+            <version>1.4.3</version>
+        </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-junit</artifactId>
@@ -155,6 +173,13 @@
         <dependency>
             <groupId>io.rest-assured</groupId>
             <artifactId>rest-assured</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Text of the generated PDFs (ReportTest, 02 §17.4) -->
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>3.0.5</version>
             <scope>test</scope>
         </dependency>
         <!-- Coverage of the @QuarkusTest run, in target/jacoco-report -->

@@ -266,7 +266,7 @@ public class AuthResourceV1 {
                 request == null ? null : request.password(), signedIn);
     }
 
-    static FileUpload requireFile(FileUpload file) {
+    public static FileUpload requireFile(FileUpload file) {
         if (file == null) {
             throw CustomProblem.validation("file", "Envie a imagem no campo file.");
         }

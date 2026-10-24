@@ -1,0 +1,135 @@
+<jasperReport name="cash-flow" language="java" pageWidth="595" pageHeight="842" orientation="Portrait" whenNoDataType="AllSectionsNoDetail" columnWidth="511" leftMargin="42" rightMargin="42" topMargin="42" bottomMargin="42" uuid="dad070bb-76ae-5ca2-8b4f-87a2f53c122a">
+	<property name="net.sf.jasperreports.awt.ignore.missing.font" value="false"/>
+	<template><![CDATA["_styles.jrtx"]]></template>
+	<style name="Row" style="Cell">
+		<conditionalStyle mode="Opaque" backcolor="#F3F4F6">
+			<conditionExpression><![CDATA[$V{REPORT_COUNT} % 2 == 0]]></conditionExpression>
+		</conditionalStyle>
+	</style>
+	<parameter name="COMPANY_NAME" class="java.lang.String"/>
+	<parameter name="COMPANY_CNPJ" class="java.lang.String"/>
+	<parameter name="COMPANY_LOGO" class="java.lang.Object"/>
+	<parameter name="REPORT_TITLE" class="java.lang.String"/>
+	<parameter name="FILTERS_TEXT" class="java.lang.String"/>
+	<parameter name="GENERATED_AT" class="java.time.LocalDateTime"/>
+	<parameter name="GENERATED_BY" class="java.lang.String"/>
+	<parameter name="NOTES_TEXT" class="java.lang.String"/>
+	<parameter name="HIDDEN" class="java.util.Set"/>
+	<field name="date" class="java.time.LocalDate"/>
+	<field name="inflow" class="java.math.BigDecimal"/>
+	<field name="outflow" class="java.math.BigDecimal"/>
+	<field name="net" class="java.math.BigDecimal"/>
+	<field name="balance" class="java.math.BigDecimal"/>
+	<variable name="TOTAL_inflow" calculation="Sum" class="java.math.BigDecimal">
+		<expression><![CDATA[$F{inflow}]]></expression>
+	</variable>
+	<variable name="TOTAL_outflow" calculation="Sum" class="java.math.BigDecimal">
+		<expression><![CDATA[$F{outflow}]]></expression>
+	</variable>
+	<variable name="TOTAL_net" calculation="Sum" class="java.math.BigDecimal">
+		<expression><![CDATA[$F{net}]]></expression>
+	</variable>
+	<pageHeader height="64">
+		<element kind="subreport" uuid="28e53c9e-2cba-5e97-a543-98876a04ce5d" x="0" y="0" width="511" height="58">
+			<dataSourceExpression><![CDATA[new net.sf.jasperreports.engine.JREmptyDataSource()]]></dataSourceExpression>
+			<expression><![CDATA["_header.jasper"]]></expression>
+			<parameter name="COMPANY_NAME">
+				<expression><![CDATA[$P{COMPANY_NAME}]]></expression>
+			</parameter>
+			<parameter name="COMPANY_CNPJ">
+				<expression><![CDATA[$P{COMPANY_CNPJ}]]></expression>
+			</parameter>
+			<parameter name="COMPANY_LOGO">
+				<expression><![CDATA[$P{COMPANY_LOGO}]]></expression>
+			</parameter>
+			<parameter name="REPORT_TITLE">
+				<expression><![CDATA[$P{REPORT_TITLE}]]></expression>
+			</parameter>
+			<parameter name="FILTERS_TEXT">
+				<expression><![CDATA[$P{FILTERS_TEXT}]]></expression>
+			</parameter>
+		</element>
+	</pageHeader>
+	<columnHeader height="22">
+		<element kind="staticText" uuid="b3eb0824-276a-5a09-83ec-f705f5a40b22" x="0" y="0" width="83" height="22" style="Head">
+			<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("date")]]></printWhenExpression>
+			<text><![CDATA[Data]]></text>
+		</element>
+		<element kind="staticText" uuid="8453a96a-5492-5d0b-a8a8-7084eb34caeb" x="83" y="0" width="107" height="22" hTextAlign="Right" style="Head">
+			<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("inflow")]]></printWhenExpression>
+			<text><![CDATA[Entradas]]></text>
+		</element>
+		<element kind="staticText" uuid="f96a8628-a117-5567-b26e-ca3e4653be0b" x="190" y="0" width="107" height="22" hTextAlign="Right" style="Head">
+			<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("outflow")]]></printWhenExpression>
+			<text><![CDATA[Saídas]]></text>
+		</element>
+		<element kind="staticText" uuid="ff5c5305-7dea-5664-8d2c-26efe3fdc76d" x="297" y="0" width="107" height="22" hTextAlign="Right" style="Head">
+			<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("net")]]></printWhenExpression>
+			<text><![CDATA[Resultado]]></text>
+		</element>
+		<element kind="staticText" uuid="98615a9e-93af-5a15-9bd7-eb1282bc96be" x="404" y="0" width="107" height="22" hTextAlign="Right" style="Head">
+			<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("balance")]]></printWhenExpression>
+			<text><![CDATA[Saldo]]></text>
+		</element>
+	</columnHeader>
+	<detail>
+		<band height="14">
+			<element kind="textField" uuid="805b2d32-b5da-536c-a364-cb2d5fe4112e" x="0" y="0" width="83" height="14" blankWhenNull="true" textAdjust="ScaleFont" style="Row" stretchType="ContainerHeight">
+					<expression><![CDATA[$F{date} == null ? null : $F{date}.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))]]></expression>
+					<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("date")]]></printWhenExpression>
+				</element>
+			<element kind="textField" uuid="9cf59ed9-0f03-52fd-9062-b4bc508f65a4" x="83" y="0" width="107" height="14" blankWhenNull="true" pattern="R$ #,##0.00" hTextAlign="Right" textAdjust="ScaleFont" style="Row" stretchType="ContainerHeight">
+					<expression><![CDATA[$F{inflow}]]></expression>
+					<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("inflow")]]></printWhenExpression>
+				</element>
+			<element kind="textField" uuid="5f653692-306f-5bdd-9096-d6a96dcb6e26" x="190" y="0" width="107" height="14" blankWhenNull="true" pattern="R$ #,##0.00" hTextAlign="Right" textAdjust="ScaleFont" style="Row" stretchType="ContainerHeight">
+					<expression><![CDATA[$F{outflow}]]></expression>
+					<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("outflow")]]></printWhenExpression>
+				</element>
+			<element kind="textField" uuid="307e2c29-cd0a-5be4-b577-012d2ff73637" x="297" y="0" width="107" height="14" blankWhenNull="true" pattern="R$ #,##0.00" hTextAlign="Right" textAdjust="ScaleFont" style="Row" stretchType="ContainerHeight">
+					<expression><![CDATA[$F{net}]]></expression>
+					<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("net")]]></printWhenExpression>
+				</element>
+			<element kind="textField" uuid="fab5a833-d1d3-5fb1-aa2b-a0462a49a6c7" x="404" y="0" width="107" height="14" blankWhenNull="true" pattern="R$ #,##0.00" hTextAlign="Right" textAdjust="ScaleFont" style="Row" stretchType="ContainerHeight">
+					<expression><![CDATA[$F{balance}]]></expression>
+					<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("balance")]]></printWhenExpression>
+				</element>
+		</band>
+	</detail>
+	<pageFooter height="18">
+		<element kind="textField" uuid="7b59a036-82f8-5ff4-a74a-3514b1d8527e" x="0" y="4" width="391" height="14" style="Footer">
+			<expression><![CDATA["Emitido em " + $P{GENERATED_AT}.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")) + ($P{GENERATED_BY} == null ? "" : " por " + $P{GENERATED_BY})]]></expression>
+		</element>
+		<element kind="textField" uuid="08e2307f-99e9-5527-8aae-41379417674a" x="391" y="4" width="90" height="14" hTextAlign="Right" style="Footer">
+			<expression><![CDATA["Página " + $V{PAGE_NUMBER} + " de"]]></expression>
+		</element>
+		<element kind="textField" uuid="b55b736e-ce66-576f-8419-8a64c304976e" x="481" y="4" width="30" height="14" evaluationTime="Report" style="Footer">
+			<expression><![CDATA[" " + $V{PAGE_NUMBER}]]></expression>
+		</element>
+	</pageFooter>
+	<summary height="58">
+		<element kind="textField" uuid="d2def770-3cbf-54e9-826b-d55d9cb34383" x="0" y="0" width="83" height="16" style="Total">
+			<expression><![CDATA["Total (" + $V{REPORT_COUNT} + ")"]]></expression>
+		</element>
+		<element kind="textField" uuid="2b2fa363-835b-530f-ad86-60940edb1fb2" x="83" y="0" width="107" height="16" blankWhenNull="true" pattern="R$ #,##0.00" hTextAlign="Right" textAdjust="ScaleFont" style="Total">
+			<expression><![CDATA[$V{TOTAL_inflow}]]></expression>
+			<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("inflow")]]></printWhenExpression>
+		</element>
+		<element kind="textField" uuid="c8cca8c0-8d36-5863-b6e0-f017118d229e" x="190" y="0" width="107" height="16" blankWhenNull="true" pattern="R$ #,##0.00" hTextAlign="Right" textAdjust="ScaleFont" style="Total">
+			<expression><![CDATA[$V{TOTAL_outflow}]]></expression>
+			<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("outflow")]]></printWhenExpression>
+		</element>
+		<element kind="textField" uuid="d1862506-7974-5b8a-95c5-1f3eb016767d" x="297" y="0" width="107" height="16" blankWhenNull="true" pattern="R$ #,##0.00" hTextAlign="Right" textAdjust="ScaleFont" style="Total">
+			<expression><![CDATA[$V{TOTAL_net}]]></expression>
+			<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("net")]]></printWhenExpression>
+		</element>
+		<element kind="staticText" uuid="14628463-a6b7-5616-a010-cb171519c548" x="0" y="20" width="511" height="16" style="Empty">
+			<printWhenExpression><![CDATA[$V{REPORT_COUNT} == 0]]></printWhenExpression>
+			<text><![CDATA[Nenhum registro encontrado para os filtros informados.]]></text>
+		</element>
+		<element kind="textField" uuid="76286695-f9fc-5d93-ba35-b11a463d5687" positionType="Float" x="0" y="40" width="511" height="16" textAdjust="StretchHeight" blankWhenNull="true" style="Notes">
+			<printWhenExpression><![CDATA[$P{NOTES_TEXT} != null]]></printWhenExpression>
+			<expression><![CDATA[$P{NOTES_TEXT}]]></expression>
+		</element>
+	</summary>
+</jasperReport>

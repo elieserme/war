@@ -92,9 +92,72 @@ O que existe hoje: autenticação e conta (`/v1/auth`), membros, convites, perfi
 - **Saldo inicial da conta financeira** fica editável enquanto a conta não tem lançamentos (consulta `GET /financial-transactions?accountId=`).
 - **Páginas carregadas sob demanda** (`React.lazy` por módulo). O chunk inicial (refine, MUI e layout) tem cerca de 400 kB gzip, e o DataGrid e os formulários são baixados na primeira visita.
 
+## Cadastros da F4 (03 §4, §5, §8, §10; 04 §5, §8, §10)
+
+- **Um pacote por cadastro** (`partner`, `unit`, `category`, `product`, `payment`, `finance`), como `brand`, `color` e `store`, todos sobre o `CustomBaseResource`. As tabelas ficam no singular (03 §0) e as referências são colunas de id (`unitId`, `categoryId`), não relações JPA: o JSON continua com ids, e a existência é checada no `validate` (`422` com o campo) e garantida pela FK (`409` na exclusão de um registro em uso).
+- **Filtros por tipo no `CustomBaseResource`:** além dos de texto, booleanos, UUID, números e datas, com `gt/gte/lt/lte`, e a busca `q` em `searchFields()`. A sintaxe é a dos demais operadores (`salePrice:gte=10`), e não `salePrice.gte` como estava no 04.
+- **Campos escondidos por permissão** com o gancho `present(entity)`, chamado com o registro desligado da sessão (as coleções são carregadas antes), no lugar de um `@RequiresPermission` no serializador: `costPrice`/`averageCost` voltam `null` sem `products.view_cost`, e o `PUT` de quem não tem a permissão mantém o custo gravado.
+- **Somente leitura na API:** `averageCost` (estoque, F5), `currentBalance` (transações, F6; até lá acompanha o `openingBalance`), `isSystem` do plano de contas e os caminhos de imagem (só pelos endpoints de imagem).
+- **Galeria do produto** em `product_image`, fora do JSON do produto: `GET/POST /products/{id}/images`, `DELETE /{imageId}`, `PUT /images/order`. Excluir o produto exclui a galeria, mas os arquivos ficam no storage para a restauração devolver a imagem principal; a limpeza de órfãos (02 §9.5) segue pendente.
+- **Reajuste em lote:** `fixed` soma o valor ao preço (pode ser negativo), `percent` multiplica; 2 casas HALF_UP; um preço negativo recusa o lote inteiro.
+- **Seed do tenant na migration** de `db/tenant`, como os perfis: unidades, conta `Caixa da loja`, 7 formas de pagamento (taxas zeradas), 4 condições e o plano de contas com raízes `1 Receitas` e `2 Despesas` (`is_system`, que não podem ser excluídas). Empresas já existentes recebem o seed ao migrar.
+- **Sem `citext`, `pg_trgm` e `unaccent` por enquanto:** e-mails em minúsculas pela entidade e busca `q` com `lower(...) LIKE`, que ainda diferencia acentos.
+- **Consultas externas (`/utils`):** BrasilAPI para CEP, CNPJ e bancos; ViaCEP só como reserva do CEP; municípios direto da API de localidades do IBGE (a de municípios da BrasilAPI respondeu vazio no teste). As respostas são normalizadas para os nomes de campo da API (`zipCode`, `cityIbgeCode`, …). CEP e CNPJ são públicos, por causa do signup. Nos testes, `UtilStubs` (fonte de teste) faz o papel dos serviços, apontado pelos URLs do perfil `%test`.
+- **Relatórios (F10) com `quarkus-jasperreports`**, a extensão do Quarkiverse que compila os `.jrxml` no build e suporta o binário nativo (decisão do dono do projeto).
+
+## Estoque e compras da F5 (03 §6, §7; 04 §6, §7, §11.2, §11.5)
+
+- **Um só caminho para o saldo:** `StockService.move` grava todo `stock_movement` e atualiza `stock_balance` na transação do documento. A linha do saldo é criada com `insert … on conflict do nothing` e travada com `PESSIMISTIC_WRITE`; as linhas vão em ordem de `productId`, para dois documentos não se travarem em ordem trocada. Coberto por um teste de 20 saídas concorrentes sobre um saldo de 10.
+- **Estoque negativo bloqueado** (`409 insufficient_stock` com `errors.items[i]`): `settings.allowNegativeStock` ainda não existe (a empresa não tem configurações); só o fechamento do inventário pode deixar o saldo negativo, porque a contagem é a verdade.
+- **Documentos numerados** sobre o `CustomDocumentResource`: `number`/`code` vêm de `document_sequence` (lock de linha) no create; `status`, totais e datas são somente leitura; só o rascunho (`open` no inventário) é alterado ou excluído (`409 invalid_status`); as ações (`send`, `complete`, `confirm`, …) travam o documento até o commit.
+- **Permissões de transferência e inventário:** uma só por recurso (`stock.transfer`, `stock.inventory`), para o CRUD e as ações, como no catálogo do 04 §2.1.
+- **Ajuste manual:** os movimentos de um ajuste compartilham um id (`sourceType = manual`, `sourceId`), que volta na resposta; `loss`/`internal_use` só saem e `initial` só entra; uma entrada sem `unitCost` usa o custo médio do depósito, ou o `costPrice`. Só movimentos manuais são estornados por `/movements/{id}/reverse`, uma vez; os de documentos saem com o cancelamento do documento.
+- **Compras sem desconto geral:** o desconto do pedido e do recebimento é a soma dos descontos dos itens. O frete e os outros custos do pedido vão no primeiro recebimento gerado por `/receive`; o rateio é pelo valor do item, e o último item fica com os centavos do arredondamento. Custo da entrada = `(total do item + rateio) / quantidade`, em 4 casas.
+- **Cancelar um recebimento confirmado** tira as mercadorias ao custo médio vigente (`409` se já foram usadas) e devolve as quantidades e o status do pedido. Um pedido com recebimento confirmado não é mais cancelado.
+- **A chave da NF-e** (44 dígitos) é única entre os recebimentos não cancelados (índice parcial).
+- **`generatePayable`** é gravado, mas o título a pagar só nasce com o financeiro (F6).
+- **Seed na migration:** loja `MATRIZ` com o CNPJ da empresa (tirado do nome do schema) quando a empresa não tem loja, e depósito padrão `Principal` (`D01`, `D02`, …) para toda loja sem depósito; uma loja nova ganha o seu no `afterCreate`. Excluir a loja exclui os seus depósitos (a FK recusa se houver saldo ou documento).
+
+## Vendas, caixa e financeiro da F6 (03 §8, §10; 04 §8, §10, §11.1, §11.3, §11.6)
+
+- **Um só caminho para o dinheiro:** `Finance.post` grava todo `financial_transaction`, travando a conta (`PESSIMISTIC_WRITE`) e guardando `balance_after`; a correção é sempre um estorno (`reversal_of`), uma vez só.
+- **Vencidas calculadas na leitura**, sem o job `mark_overdue_installments`: `overdue` vem no JSON da parcela e é filtro de títulos e parcelas.
+- **Parcelas:** o percentual de cada uma é arredondado para baixo e os centavos que sobram vão para a primeira (assim a sobra nunca é negativa).
+- **Baixa:** `amount` é o principal (o desconto também abate o principal); juros, multa e desconto ficam na parcela e no lançamento, que o estorno usa para reabrir a parcela.
+- **Venda concluída:** cada pagamento vira um título a receber da venda. Crediário e boleto (`generatesReceivable`) ficam em aberto, parcelados por `installments` (mensais a partir de `firstDueDate`, padrão +30 dias) ou pela condição da venda. As demais formas viram um título já baixado na conta da forma (dinheiro na conta da sessão), com vencimento em D+`daysToSettle`. A taxa da operadora é um lançamento `fee` (débito, "Taxas de cartão") na mesma conta, e fica em `feeAmount`.
+- **Forma de pagamento sem conta** → `422`. O seed passou a criar `Conta bancária` (PIX, transferência) e `Cartões a receber` (cartões), e liga as formas que estavam sem conta.
+- **Desconto geral** em campo próprio (`generalDiscountAmount`), para o `PUT` de uma venda lida não somar o desconto dos itens de novo; o rateio fica em `apportionedDiscount`.
+- **Configurações da empresa ainda inexistentes:** valem as constantes `REQUIRE_CASH_SESSION = true`, desconto sem aprovação até 10%, orçamento por 15 dias e cancelamento até 7 dias depois da conclusão (`Sales`), e `ALLOW_NEGATIVE_STOCK = false` (`StockService`).
+- **Cancelar venda concluída:** devolve o estoque (`sale_return`, ao custo da saída), estorna as baixas e as taxas imediatas e cancela os títulos; um crediário/boleto já baixado → `409 title_has_settlements`. Da mesma forma, o recebimento de compra cancela o seu título a pagar.
+- **Caixa:** esperado = abertura + vendas em dinheiro (líquidas do troco, menos estornos) + suprimentos − sangrias; a diferença no fechamento vira `cash_closing_adjustment`. A venda trava a sessão em modo compartilhado, para o fechamento não correr junto com ela.
+- **Orçamentos vencidos** viram `expired` pelo job `QuoteExpiry` (1 h, `UPDATE` direto, sem revisão); antes disso, confirmar ou concluir um orçamento vencido dá `409 quote_expired`.
+- **Impressão** (`/sales-orders/{id}/print`): JSON com empresa, loja, cliente, venda, pagamentos e o total por extenso; o PDF é da F10.
+
+## Ordens de serviço da F7 (03 §9; 04 §9, §11.4)
+
+- **Reserva das peças** marcada em `stockReserved`: entra ao ir para `in_progress`, fica em `awaiting_parts`, sai ao concluir (as peças saem do estoque, `service_order`) ou cancelar. Reabrir uma OS concluída devolve as peças (`service_order_return`, ao custo da saída) e reserva de novo; cancelar uma concluída também as devolve.
+- **Recusa do orçamento** não muda o status: fica `awaiting_approval` com `approvalStatus = rejected`, e `/complete` conclui com o diagnóstico (a taxa, se houver, é item da OS).
+- **O dinheiro da entrega** usa as mesmas regras da venda (`Charges`, extraído de `Sales`); a categoria é "Prestação de serviços" quando os serviços valem ao menos as peças, senão "Vendas de mercadorias" (um título por pagamento, como na venda). Os pagamentos da entrega não são guardados na OS (não há `service_order_payments`): ficam nos títulos.
+- **Visibilidade sem `view_all`:** o técnico atribuído e quem abriu a OS. A senha do equipamento só aparece para o técnico atribuído e para `view_all`.
+- **Assinaturas** como imagens do storage (`customerSignaturePath`/`technicianSignaturePath`, com a URL no JSON); a assinatura obrigatória na entrega fica para as configurações da empresa.
+- **Resumo do parceiro** (`/partners/{id}/summary`), que esperava as vendas e as OS, entrou nesta fase.
+
+## Relatórios e dashboard da F10 (02 §17; 04 §12)
+
+- **`quarkus-jasperreports` 1.4.3** (JasperReports 7.1) no Quarkus 3.36.2, testada no binário nativo. Dois ajustes para o nativo: o `zstd-jni` (dependência do POI que a extensão traz) fixado em `1.5.7-17`, porque as versões seguintes usam FFM no Java 22+ e o `native-image` falha na análise; e `quarkus.locales=pt-BR,en-US`, sem o qual o nativo formata os valores em inglês.
+- **Templates gerados de um esqueleto comum** (colunas, grupo, totais, notas, rodapé) e versionados como `.jrxml` editáveis; o `ReportTemplatesTest` garante que cada template bate com as colunas do Java. O cabeçalho é um subrelatório em duas larguras (`_header`, `_header_landscape`), porque um subrelatório não acompanha a largura do elemento; o rodapé fica em cada template, porque "Página X de Y" precisa do relatório principal.
+- **Fonte DejaVu Sans do `jasperreports-fonts`**, em vez de arquivos em `src/main/resources/fonts/`.
+- **Colunas de custo** ficam fora do JSON e do CSV sem `products.view_cost`; no PDF, o template as esconde e deixa o espaço em branco.
+- **Valorização do estoque exige `products.view_cost`**, além de `reports.stock`.
+- **Folha de contagem cega:** não imprime a quantidade esperada.
+- **Comissão:** o percentual do item da venda; sem ele, o do membro. Técnicos ganham sobre os serviços das OS entregues, com o percentual do membro.
+- **DRE por competência pelos títulos**, mais as transações com categoria que não são baixa (manuais e taxas de cartão). Compras de mercadorias (2.01) entram como custo, sem custo das mercadorias vendidas pelo estoque.
+- **Fuso** `America/Sao_Paulo` fixo (`Finance.ZONE`), até existir `companies.timezone`.
+- **Dashboard:** saldos e títulos só para quem tem as permissões de leitura do financeiro; o resto segue a visibilidade das vendas e das OS.
+
 ## Pendente
 
-- Reimplementação da API em Quarkus a partir de 02, 03 e 04: faltam `GET/PUT /companies/current` e o restante da empresa, imagens dos demais cadastros, anexos (02 §9.4), a limpeza de órfãos do storage (02 §9.5), o health check do storage, relatórios e os módulos de negócio.
-- Seed do restante do tenant no signup (loja Matriz, configurações): hoje o signup cria só os perfis de sistema e o vínculo do proprietário.
+- Reimplementação da API em Quarkus a partir de 02, 03 e 04: faltam `GET/PUT /companies/current` e o restante da empresa, a imagem e os demais campos da loja, anexos (02 §9.4), a limpeza de órfãos do storage (02 §9.5), o health check do storage, as configurações da empresa (`settings`: estoque negativo, caixa obrigatório, limite de desconto), o token de aprovação de desconto, `parse-nfe-xml` (v1.1), recorrência de títulos, conciliação, o faturamento da OS como venda (`salesOrderId`) e, da F10, as métricas dos relatórios, os jobs, a observabilidade e o seed de demonstração.
+- Seed do restante do tenant (configurações): loja Matriz, depósito e sequências já vêm da migration de `db/tenant`.
 - Filtro por loja (`membership_store`) nos dados: as lojas do vínculo já vêm em `/auth/me`, mas nenhum endpoint as usa ainda.
 - Migração de dados do modelo discriminador para schemas: não há, porque as migrations foram recriadas (`V26.10.22.01`).

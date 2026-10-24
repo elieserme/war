@@ -1,0 +1,158 @@
+<jasperReport name="price-list" language="java" pageWidth="595" pageHeight="842" orientation="Portrait" whenNoDataType="AllSectionsNoDetail" columnWidth="511" leftMargin="42" rightMargin="42" topMargin="42" bottomMargin="42" uuid="22797898-b37a-51d6-abd8-58495fb6fa6a">
+	<property name="net.sf.jasperreports.awt.ignore.missing.font" value="false"/>
+	<template><![CDATA["_styles.jrtx"]]></template>
+	<style name="Row" style="Cell">
+		<conditionalStyle mode="Opaque" backcolor="#F3F4F6">
+			<conditionExpression><![CDATA[$V{REPORT_COUNT} % 2 == 0]]></conditionExpression>
+		</conditionalStyle>
+	</style>
+	<parameter name="COMPANY_NAME" class="java.lang.String"/>
+	<parameter name="COMPANY_CNPJ" class="java.lang.String"/>
+	<parameter name="COMPANY_LOGO" class="java.lang.Object"/>
+	<parameter name="REPORT_TITLE" class="java.lang.String"/>
+	<parameter name="FILTERS_TEXT" class="java.lang.String"/>
+	<parameter name="GENERATED_AT" class="java.time.LocalDateTime"/>
+	<parameter name="GENERATED_BY" class="java.lang.String"/>
+	<parameter name="NOTES_TEXT" class="java.lang.String"/>
+	<parameter name="HIDDEN" class="java.util.Set"/>
+	<field name="group" class="java.lang.String"/>
+	<field name="sku" class="java.lang.String"/>
+	<field name="barcode" class="java.lang.String"/>
+	<field name="name" class="java.lang.String"/>
+	<field name="unit" class="java.lang.String"/>
+	<field name="salePrice" class="java.math.BigDecimal"/>
+	<field name="promoPrice" class="java.math.BigDecimal"/>
+	<field name="available" class="java.math.BigDecimal"/>
+	<field name="cost" class="java.math.BigDecimal"/>
+	<field name="margin" class="java.math.BigDecimal"/>
+	<group name="byGroup" minHeightToStartNewPage="40">
+		<expression><![CDATA[$F{group}]]></expression>
+		<groupHeader>
+			<band height="18">
+				<element kind="textField" uuid="0809e6af-b45e-589f-ac34-d31dc99b24ad" x="0" y="2" width="511" height="16" style="Group">
+					<expression><![CDATA[$F{group}]]></expression>
+				</element>
+			</band>
+		</groupHeader>
+	</group>
+	<pageHeader height="64">
+		<element kind="subreport" uuid="ecccafa3-6bf7-57a4-91e2-7da5ac33a9fa" x="0" y="0" width="511" height="58">
+			<dataSourceExpression><![CDATA[new net.sf.jasperreports.engine.JREmptyDataSource()]]></dataSourceExpression>
+			<expression><![CDATA["_header.jasper"]]></expression>
+			<parameter name="COMPANY_NAME">
+				<expression><![CDATA[$P{COMPANY_NAME}]]></expression>
+			</parameter>
+			<parameter name="COMPANY_CNPJ">
+				<expression><![CDATA[$P{COMPANY_CNPJ}]]></expression>
+			</parameter>
+			<parameter name="COMPANY_LOGO">
+				<expression><![CDATA[$P{COMPANY_LOGO}]]></expression>
+			</parameter>
+			<parameter name="REPORT_TITLE">
+				<expression><![CDATA[$P{REPORT_TITLE}]]></expression>
+			</parameter>
+			<parameter name="FILTERS_TEXT">
+				<expression><![CDATA[$P{FILTERS_TEXT}]]></expression>
+			</parameter>
+		</element>
+	</pageHeader>
+	<columnHeader height="22">
+		<element kind="staticText" uuid="11bd4cb6-a125-5a76-8ae3-7c5e82e149c0" x="0" y="0" width="47" height="22" style="Head">
+			<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("sku")]]></printWhenExpression>
+			<text><![CDATA[SKU]]></text>
+		</element>
+		<element kind="staticText" uuid="822d88db-9c1c-5d75-9c61-80af3ba356ac" x="47" y="0" width="61" height="22" style="Head">
+			<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("barcode")]]></printWhenExpression>
+			<text><![CDATA[Código de barras]]></text>
+		</element>
+		<element kind="staticText" uuid="62924532-c010-5abf-a918-d9eddfb5a0f1" x="108" y="0" width="126" height="22" style="Head">
+			<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("name")]]></printWhenExpression>
+			<text><![CDATA[Produto]]></text>
+		</element>
+		<element kind="staticText" uuid="014170e7-38c4-57fe-8123-89a7f95de71b" x="234" y="0" width="23" height="22" style="Head">
+			<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("unit")]]></printWhenExpression>
+			<text><![CDATA[Un.]]></text>
+		</element>
+		<element kind="staticText" uuid="b7c94abc-405b-5701-8b51-9488fd225e1f" x="257" y="0" width="60" height="22" hTextAlign="Right" style="Head">
+			<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("salePrice")]]></printWhenExpression>
+			<text><![CDATA[Preço]]></text>
+		</element>
+		<element kind="staticText" uuid="d2476c4a-6ee9-531b-a7d5-f5ddfcea738f" x="317" y="0" width="60" height="22" hTextAlign="Right" style="Head">
+			<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("promoPrice")]]></printWhenExpression>
+			<text><![CDATA[Promoção]]></text>
+		</element>
+		<element kind="staticText" uuid="70b947ee-e13a-5322-8dc6-22e58dc43be7" x="377" y="0" width="42" height="22" hTextAlign="Right" style="Head">
+			<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("available")]]></printWhenExpression>
+			<text><![CDATA[Disponível]]></text>
+		</element>
+		<element kind="staticText" uuid="66746486-a3e5-5e00-81fd-8afc963a684c" x="419" y="0" width="56" height="22" hTextAlign="Right" style="Head">
+			<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("cost")]]></printWhenExpression>
+			<text><![CDATA[Custo médio]]></text>
+		</element>
+		<element kind="staticText" uuid="a8b786c8-bac0-5d26-b3c9-3c7740e82de6" x="475" y="0" width="36" height="22" hTextAlign="Right" style="Head">
+			<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("margin")]]></printWhenExpression>
+			<text><![CDATA[Margem %]]></text>
+		</element>
+	</columnHeader>
+	<detail>
+		<band height="14">
+			<element kind="textField" uuid="599aa446-3341-5230-9685-8dfd7301151a" x="0" y="0" width="47" height="14" blankWhenNull="true" textAdjust="StretchHeight" style="Row" stretchType="ContainerHeight">
+					<expression><![CDATA[$F{sku}]]></expression>
+					<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("sku")]]></printWhenExpression>
+				</element>
+			<element kind="textField" uuid="61846541-9276-507d-b6d4-1562548a396b" x="47" y="0" width="61" height="14" blankWhenNull="true" textAdjust="StretchHeight" style="Row" stretchType="ContainerHeight">
+					<expression><![CDATA[$F{barcode}]]></expression>
+					<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("barcode")]]></printWhenExpression>
+				</element>
+			<element kind="textField" uuid="ab334222-da5c-5780-8a70-a5f19917ebe9" x="108" y="0" width="126" height="14" blankWhenNull="true" textAdjust="StretchHeight" style="Row" stretchType="ContainerHeight">
+					<expression><![CDATA[$F{name}]]></expression>
+					<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("name")]]></printWhenExpression>
+				</element>
+			<element kind="textField" uuid="320820c3-8925-57ea-8bd2-554073b0c957" x="234" y="0" width="23" height="14" blankWhenNull="true" textAdjust="StretchHeight" style="Row" stretchType="ContainerHeight">
+					<expression><![CDATA[$F{unit}]]></expression>
+					<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("unit")]]></printWhenExpression>
+				</element>
+			<element kind="textField" uuid="7ac931f5-2d59-52b0-88a1-a550e703788d" x="257" y="0" width="60" height="14" blankWhenNull="true" pattern="R$ #,##0.00" hTextAlign="Right" textAdjust="ScaleFont" style="Row" stretchType="ContainerHeight">
+					<expression><![CDATA[$F{salePrice}]]></expression>
+					<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("salePrice")]]></printWhenExpression>
+				</element>
+			<element kind="textField" uuid="a6a78d21-d808-50e8-ba8a-f948d90cdf5c" x="317" y="0" width="60" height="14" blankWhenNull="true" pattern="R$ #,##0.00" hTextAlign="Right" textAdjust="ScaleFont" style="Row" stretchType="ContainerHeight">
+					<expression><![CDATA[$F{promoPrice}]]></expression>
+					<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("promoPrice")]]></printWhenExpression>
+				</element>
+			<element kind="textField" uuid="ff72bd14-9411-5c08-b6ca-721d315e1f25" x="377" y="0" width="42" height="14" blankWhenNull="true" pattern="#,##0.###" hTextAlign="Right" textAdjust="ScaleFont" style="Row" stretchType="ContainerHeight">
+					<expression><![CDATA[$F{available}]]></expression>
+					<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("available")]]></printWhenExpression>
+				</element>
+			<element kind="textField" uuid="f6bb1d8d-5331-5640-8c4f-9dde15346c8b" x="419" y="0" width="56" height="14" blankWhenNull="true" pattern="R$ #,##0.00" hTextAlign="Right" textAdjust="ScaleFont" style="Row" stretchType="ContainerHeight">
+					<expression><![CDATA[$F{cost}]]></expression>
+					<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("cost")]]></printWhenExpression>
+				</element>
+			<element kind="textField" uuid="c40d484a-b939-5b75-9cc5-6a509a5fa9e8" x="475" y="0" width="36" height="14" blankWhenNull="true" pattern="#,##0.00'%'" hTextAlign="Right" textAdjust="ScaleFont" style="Row" stretchType="ContainerHeight">
+					<expression><![CDATA[$F{margin}]]></expression>
+					<printWhenExpression><![CDATA[!$P{HIDDEN}.contains("margin")]]></printWhenExpression>
+				</element>
+		</band>
+	</detail>
+	<pageFooter height="18">
+		<element kind="textField" uuid="29f386f2-e08d-50f1-87ae-ca39d00554ee" x="0" y="4" width="391" height="14" style="Footer">
+			<expression><![CDATA["Emitido em " + $P{GENERATED_AT}.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")) + ($P{GENERATED_BY} == null ? "" : " por " + $P{GENERATED_BY})]]></expression>
+		</element>
+		<element kind="textField" uuid="e08456d8-5a41-5cb8-8b07-131e683bc3cb" x="391" y="4" width="90" height="14" hTextAlign="Right" style="Footer">
+			<expression><![CDATA["Página " + $V{PAGE_NUMBER} + " de"]]></expression>
+		</element>
+		<element kind="textField" uuid="3204dcc3-434e-5e8c-961f-acf1d6b8e30d" x="481" y="4" width="30" height="14" evaluationTime="Report" style="Footer">
+			<expression><![CDATA[" " + $V{PAGE_NUMBER}]]></expression>
+		</element>
+	</pageFooter>
+	<summary height="58">
+		<element kind="staticText" uuid="32874742-3586-59d8-a80f-da88bc3d381f" x="0" y="20" width="511" height="16" style="Empty">
+			<printWhenExpression><![CDATA[$V{REPORT_COUNT} == 0]]></printWhenExpression>
+			<text><![CDATA[Nenhum registro encontrado para os filtros informados.]]></text>
+		</element>
+		<element kind="textField" uuid="e1d92721-8375-51db-b871-a4366ca45c7c" positionType="Float" x="0" y="40" width="511" height="16" textAdjust="StretchHeight" blankWhenNull="true" style="Notes">
+			<printWhenExpression><![CDATA[$P{NOTES_TEXT} != null]]></printWhenExpression>
+			<expression><![CDATA[$P{NOTES_TEXT}]]></expression>
+		</element>
+	</summary>
+</jasperReport>

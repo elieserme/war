@@ -33,6 +33,11 @@ public class MemoryStorage implements Storage {
         return Optional.empty();
     }
 
+    @Override
+    public Optional<byte[]> read(String key) {
+        return get(key).map(StoredObject::bytes);
+    }
+
     public Optional<StoredObject> get(String key) {
         return Optional.ofNullable(objects.get(key));
     }

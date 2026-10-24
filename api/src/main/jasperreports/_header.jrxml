@@ -1,0 +1,38 @@
+<jasperReport name="_header" language="java" pageWidth="511" pageHeight="58" whenNoDataType="AllSectionsNoDetail" columnWidth="511" leftMargin="0" rightMargin="0" topMargin="0" bottomMargin="0" uuid="f416cbff-e8f5-5dd1-aba8-5145d9d20b5f">
+	<!-- The header of every page (02 §17.2): logo, company and CNPJ on the left; title and filters on the right -->
+	<template><![CDATA["_styles.jrtx"]]></template>
+	<parameter name="COMPANY_NAME" class="java.lang.String"/>
+	<parameter name="COMPANY_CNPJ" class="java.lang.String"/>
+	<parameter name="COMPANY_LOGO" class="java.lang.Object"/>
+	<parameter name="REPORT_TITLE" class="java.lang.String"/>
+	<parameter name="FILTERS_TEXT" class="java.lang.String"/>
+	<title height="58">
+		<element kind="image" uuid="9c465642-f0e2-5307-8f32-b07098d304c3" x="0" y="0" width="48" height="40" scaleImage="RetainShape" hImageAlign="Left" vImageAlign="Middle" onErrorType="Blank">
+			<printWhenExpression><![CDATA[$P{COMPANY_LOGO} != null]]></printWhenExpression>
+			<expression><![CDATA[new java.io.ByteArrayInputStream((byte[]) $P{COMPANY_LOGO})]]></expression>
+		</element>
+		<element kind="textField" uuid="de0e78c7-f6ee-5871-b75b-ce6addd94083" x="54" y="0" width="195" height="22" blankWhenNull="true" textAdjust="ScaleFont" style="Company">
+			<printWhenExpression><![CDATA[$P{COMPANY_LOGO} != null]]></printWhenExpression>
+			<expression><![CDATA[$P{COMPANY_NAME}]]></expression>
+		</element>
+		<element kind="textField" uuid="7b34b8f0-d579-5047-a2d9-1676cae3c81c" x="54" y="22" width="195" height="16" blankWhenNull="true" style="Base">
+			<printWhenExpression><![CDATA[$P{COMPANY_LOGO} != null]]></printWhenExpression>
+			<expression><![CDATA[$P{COMPANY_CNPJ} == null ? null : "CNPJ " + $P{COMPANY_CNPJ}]]></expression>
+		</element>
+		<element kind="textField" uuid="5ce8df8b-3ee2-5bfc-b452-2ed6f99ab2ef" x="0" y="0" width="249" height="22" blankWhenNull="true" textAdjust="ScaleFont" style="Company">
+			<printWhenExpression><![CDATA[$P{COMPANY_LOGO} == null]]></printWhenExpression>
+			<expression><![CDATA[$P{COMPANY_NAME}]]></expression>
+		</element>
+		<element kind="textField" uuid="063e7a25-4839-59da-8ed1-652c1bc183d2" x="0" y="22" width="249" height="16" blankWhenNull="true" style="Base">
+			<printWhenExpression><![CDATA[$P{COMPANY_LOGO} == null]]></printWhenExpression>
+			<expression><![CDATA[$P{COMPANY_CNPJ} == null ? null : "CNPJ " + $P{COMPANY_CNPJ}]]></expression>
+		</element>
+		<element kind="textField" uuid="198c66e7-3975-5990-b4dd-6e429a58dd69" x="249" y="0" width="262" height="22" blankWhenNull="true" textAdjust="ScaleFont" style="Title">
+			<expression><![CDATA[$P{REPORT_TITLE}]]></expression>
+		</element>
+		<element kind="textField" uuid="5971b242-bd73-53fe-bb6a-ff00c659c356" x="249" y="22" width="262" height="30" blankWhenNull="true" textAdjust="ScaleFont" style="Filters">
+			<expression><![CDATA[$P{FILTERS_TEXT}]]></expression>
+		</element>
+		<element kind="line" uuid="b98b9a56-1b41-52fa-8e0a-968ac8b661fe" x="0" y="55" width="511" height="1" forecolor="#374151"/>
+	</title>
+</jasperReport>

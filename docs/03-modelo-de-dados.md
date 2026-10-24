@@ -8,7 +8,29 @@
 - Nome dos arquivos: `V<aa>.<mm>.<dd>.<nn>__<assunto>.sql` (ex.: `V26.10.24.01__auth.sql`). Migration já aplicada nunca é editada: mudança = nova migration. Quem roda as migrations é o `CustomTenantSchemas`, na inicialização e no signup (arquivo 02 §6.1).
 - O Hibernate **não** cria nem altera o schema: entidade e migration mudam juntas no mesmo PR. Em dev, o DDL que o Hibernate geraria vai para `src/main/resources/update.sql` (`scripts.generation=update`), como referência para escrever a migration.
 - **Tenant = schema:** cada empresa tem o schema `tenant_<id da empresa em minúsculas>`. As tabelas de negócio **não têm `tenant_id`**, e as chaves únicas de negócio são simples (`UNIQUE (sku)`): o isolamento vem do schema (arquivo 02 §6). Não há RLS no banco.
-- **Nomes:** as tabelas já implementadas usam o nome no singular (`company`, `custom_user`, `role`, `membership`, `store`, `brand`, `color`). As tabelas ainda não implementadas aparecem abaixo com o nome planejado, no plural, e passam ao singular quando forem criadas.
+- **Nomes:** as tabelas já implementadas usam o nome no singular (`company`, `custom_user`, `role`, `membership`, `store`, `brand`, `color` e, desde a F4, `partner`, `partner_address`, `partner_contact`, `unit`, `product_category`, `product`, `product_image`, `payment_term`, `payment_method`, `financial_account`, `financial_category`, `cost_center` e, desde a F5, `document_sequence`, `warehouse`, `stock_balance`, `stock_movement`, `stock_transfer(_item)`, `inventory_count(_item)`, `purchase_order(_item)`, `purchase_receipt(_item)` e, desde a F6, `cash_session`, `sales_order(_item, _payment)`, `financial_title`, `financial_installment`, `financial_transfer`, `financial_transaction` e, desde a F7, `service_order`, `service_order_equipment`, `service_order_item`, `service_order_status_history`). As tabelas ainda não implementadas aparecem abaixo com o nome planejado, no plural, e passam ao singular quando forem criadas.
+- **Cadastros da F4** (`db/tenant/V26.10.24.02__registers.sql`): seguem as colunas das §4, §5, §8 e §10, com estas diferenças da implementação:
+  - `TEXT` vira `VARCHAR` com o tamanho validado pela API (nomes 255, códigos 10–60, observações 5.000);
+  - sem `citext`, `pg_trgm` e `unaccent` (§1, **previstos**): o e-mail é gravado em minúsculas pela entidade, e as buscas por nome usam índice B-tree comum (`idx_partner_name`, `idx_product_name`) no lugar do GIN trigram;
+  - `unit.code` e `product.sku` são gravados em maiúsculas pela entidade; a unicidade é `UNIQUE (code)`, `UNIQUE (sku)`, `UNIQUE (barcode)`, `UNIQUE (slug)` e `UNIQUE (document)` (os `NULL` não conflitam);
+  - `tags` é `VARCHAR(50)[]`; `payment_term.installments` é `JSONB` (`[{"days": 30, "percent": 50}]`);
+  - os endereços e contatos do parceiro são coleções da entidade dona (`orphanRemoval`), auditadas também em `partner_address_link_rev` e `partner_contact_link_rev`;
+  - a FK de `brands` aponta para a tabela `brand` já existente; a `partner_address`/`partner_contact` tem `partner_id` anulável, como `model.brand_id` (o Hibernate grava o filho e depois o vínculo);
+  - excluir um registro referenciado por outro (unidade de um produto, conta de uma forma de pagamento, categoria com filhas) falha pela FK → `409` sem corpo.
+- **Estoque e compras da F5** (`db/tenant/V26.10.24.03__stock.sql`): seguem as §6 e §7, com estas diferenças:
+  - `stock_balance` e `stock_movement` não são auditados (`stock_movement` é imutável; o estorno é outro movimento com `reversal_of`); a diferença do item de inventário é calculada pela API, não gravada;
+  - um só depósito padrão por loja (índice único parcial `warehouse_uni_default`); `warehouse.code` é único na empresa e gravado em maiúsculas;
+  - a chave da NF-e é única entre os recebimentos não cancelados (`purchase_receipt_uni_invoice_key`);
+  - os itens de transferência, inventário, pedido e recebimento são coleções do documento, auditadas também em `<item>_link_rev`.
+- **Vendas e financeiro da F6** (`db/tenant/V26.10.24.04__sales_finance.sql`): seguem as §8 e §10, com estas diferenças:
+  - `sales_order.general_discount_amount` guarda o desconto geral informado; `discount_amount` é o total (itens + geral), calculado; `sales_order_item.apportioned_discount` guarda o rateio do geral; as colunas fiscais (`fiscal_*`) ainda não existem;
+  - `financial_installment.status` não tem `overdue`: o vencimento é calculado na leitura;
+  - `financial_transaction` ganha `principal_amount`, `interest_amount`, `fine_amount` e `discount_amount` da baixa, para o estorno devolver à parcela o que ela recebeu; `transfer_id` não tem FK, porque excluir a transferência é o que estorna os seus lançamentos;
+  - `financial_account.current_balance` não é auditado (o extrato é a sua história);
+  - um só caixa aberto por operador e loja (`cash_session_uni_open`); `sales_order.service_order_id` fica sem FK até a F7.
+- **Ordens de serviço da F7** (`db/tenant/V26.10.24.05__service_orders.sql`): seguem a §9, com estas diferenças:
+  - `service_order.stock_reserved` marca que as peças estão reservadas (em `in_progress` e `awaiting_parts`); `discount_amount` é o desconto geral, e os subtotais já descontam os descontos dos itens;
+  - `service_order_status_history` não é auditada (é o histórico); a FK `sales_order.service_order_id` nasce aqui.
 - **Nomes em maiúsculas:** a coluna `name` de `color`, `brand`, `model` e `store` guarda o texto em maiúsculas; quem converte é a entidade (arquivo 02 §7.1), não o banco. Por isso essas chaves únicas de nome não precisam de `lower(name)`.
 - O marcador `-- @std` dentro de um `CREATE TABLE` significa **inserir as colunas padrão** abaixo no início da tabela (mapeadas por `CustomBaseModel`, arquivo 02 §7.1):
 

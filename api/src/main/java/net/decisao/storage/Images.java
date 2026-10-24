@@ -11,6 +11,7 @@ import org.jboss.resteasy.reactive.multipart.FileUpload;
 
 import com.github.f4b6a3.uuid.UuidCreator;
 
+import io.quarkus.arc.Arc;
 import io.quarkus.logging.Log;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -44,7 +45,12 @@ public class Images {
      * deleted only after the commit; if the transaction fails, the new ones are deleted.
      */
     public void replace(String prefix, FileUpload file, UnaryOperator<String> swap) {
-        String key = file == null ? null : upload(prefix, file);
+        replaceBytes(prefix, file == null ? null : read(file), swap);
+    }
+
+    // The same with the bytes of the image (e.g. a signature sent in base64)
+    public void replaceBytes(String prefix, byte[] bytes, UnaryOperator<String> swap) {
+        String key = bytes == null ? null : upload(prefix, bytes);
         String previous;
         try {
             previous = QuarkusTransaction.requiringNew().call(() -> swap.apply(key));
@@ -65,8 +71,21 @@ public class Images {
                         () -> storage.presignedGet(key, Duration.ofSeconds(presignTtlSeconds), null));
     }
 
+    public java.util.Optional<byte[]> read(String key) {
+        return key == null ? java.util.Optional.empty() : storage.read(key);
+    }
+
     public String thumbnailUrl(String key) {
         return key == null ? null : url(thumbnailKey(key));
+    }
+
+    // For entities answered as JSON, which cannot inject the bean
+    public static String urlOf(String key) {
+        return key == null ? null : Arc.container().instance(Images.class).get().url(key);
+    }
+
+    public static String thumbnailUrlOf(String key) {
+        return key == null ? null : Arc.container().instance(Images.class).get().thumbnailUrl(key);
     }
 
     // a/b/0192f7cc.png -> a/b/0192f7cc_thumb.png
@@ -86,17 +105,24 @@ public class Images {
         }
     }
 
-    private String upload(String prefix, FileUpload file) {
-        if (file.size() > maxUploadBytes) {
-            throw new CustomProblem(413, "payload_too_large", "Arquivo muito grande",
-                    "O arquivo pode ter no máximo " + maxUploadBytes / (1024 * 1024) + " MB.");
-        }
-        byte[] bytes;
+    private byte[] read(FileUpload file) {
+        tooLarge(file.size());
         try {
-            bytes = Files.readAllBytes(file.uploadedFile());
+            return Files.readAllBytes(file.uploadedFile());
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    private void tooLarge(long size) {
+        if (size > maxUploadBytes) {
+            throw new CustomProblem(413, "payload_too_large", "Arquivo muito grande",
+                    "O arquivo pode ter no máximo " + maxUploadBytes / (1024 * 1024) + " MB.");
+        }
+    }
+
+    private String upload(String prefix, byte[] bytes) {
+        tooLarge(bytes.length);
         ImageProcessor.ProcessedImage image = processor.process(bytes);
         String key = prefix + "/" + UuidCreator.getTimeOrderedEpoch() + "." + image.extension();
         storage.put(key, image.image(), image.contentType(), CACHE_CONTROL);

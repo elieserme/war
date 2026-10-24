@@ -16,7 +16,7 @@ Projeto Maven (`./mvnw`), Java 25, Quarkus na versão estável mais recente com 
 | `quarkus-smallrye-openapi` | Contrato OpenAPI e Scalar UI (§15) |
 | `quarkus-amazon-s3` (Quarkiverse) + `url-connection-client` | Storage S3 compatível (§9) |
 | `quarkus-mailer` | E-mail; os textos pt-BR ficam em `MailTemplates` (Java), sem Qute |
-| `quarkus-rest-client-jackson` | **Prevista**, ainda não está no `pom.xml`: proxy de CEP/CNPJ/IBGE (`/utils/*`, arquivo 04 §13) |
+| `quarkus-rest-client-jackson` | Clientes síncronos da BrasilAPI (CEP, CNPJ, bancos), do ViaCEP (CEP, quando a BrasilAPI falha) e da API de localidades do IBGE (municípios), para `/utils/*` (arquivo 04 §13), com cache do `quarkus-cache` |
 | `quarkus-cache` | Cache em memória (Caffeine): permissões da membership (`CustomAccess`, 60 s); CEP/CNPJ quando existirem |
 | `org.hibernate.orm:hibernate-jcache` | Declarada no `pom.xml`; o cache de segundo nível das entidades com `@Cache` é o do Quarkus (§7.5) |
 | `com.github.f4b6a3:uuid-creator` | UUID v7 dos ids (`UuidCreator.getTimeOrderedEpoch()`), compatível com o build nativo (§7.1) |
@@ -24,7 +24,8 @@ Projeto Maven (`./mvnw`), Java 25, Quarkus na versão estável mais recente com 
 | `quarkus-smallrye-health` | Health checks em `/q/health/*` (§13) |
 | `quarkus-micrometer-registry-prometheus`, `quarkus-logging-json` | **Previstas**, ainda não estão no `pom.xml`: métricas e logs estruturados (§13) |
 | `quarkus-awt` | Processamento de imagem (ImageIO) no binário nativo |
-| `quarkus-jasperreports` (Quarkiverse) | **Prevista**, ainda não está no `pom.xml`: relatórios em PDF com JasperReports, compilação dos `.jrxml` no build e suporte ao modo nativo (§17) |
+| `quarkus-jasperreports` (Quarkiverse, 1.4.3, JasperReports 7.1) | Relatórios em PDF: compila os `.jrxml` de `src/main/jasperreports` em `.jasper` no build e registra o JasperReports para o binário nativo (§17). O `zstd-jni` que ela traz (pelo POI) é fixado em `1.5.7-17` no `dependencyManagement`: a partir da 1.5.7-18 ele usa FFM no Java 22+, que o `native-image` não aceita |
+| `org.apache.pdfbox:pdfbox` (teste) | Texto dos PDFs gerados, nos testes de relatório (§17.4) |
 | `org.bouncycastle:bcprov-jdk18on` | Argon2id para senhas |
 | `com.twelvemonkeys.imageio:imageio-webp`, `com.drewnoakes:metadata-extractor` | Leitura de WebP e orientação EXIF |
 | Teste: `quarkus-junit`, `rest-assured`, `quarkus-jacoco`, `archunit-junit5` | Testes (§14 e arquivo 09). Previstos: `quarkus-junit5-virtual-threads`, `quarkus-test-security-jwt`, `swagger-request-validator-restassured`, `assertj` |
@@ -44,6 +45,7 @@ api/
     ├── main/
     │   ├── docker/                # Dockerfile.native (produção, usado pelo CI), Dockerfile.native-micro,
     │   │                          # Dockerfile.jvm, Dockerfile.legacy-jar, haproxy.cfg, certs.d/
+    │   ├── jasperreports/         # templates dos relatórios (.jrxml, .jrtx), compilados no build (§17.2)
     │   ├── resources/
     │   │   ├── application.properties
     │   │   ├── db/migration/      # migrations Flyway do schema public (arquivo 03)
@@ -67,7 +69,15 @@ api/
     │       ├── mail/              # EmailOutbox, MailTemplates (textos pt-BR em Java), MailWorker (envio e limpeza, §12)
     │       ├── color/             # Color, ColorResourceV1 (cadastro de exemplo)
     │       ├── brand/             # Brand, Model, BrandResourceV1
-    │       └── store/             # Store, StoreResourceV1
+    │       ├── store/             # Store, StoreResourceV1
+    │       ├── util/              # /v1/utils (CEP, CNPJ) e /v1/enums (CustomEnums)
+    │       ├── partner/, unit/, category/, product/, payment/   # cadastros da F4
+    │       ├── stock/, purchase/  # estoque, transferências, inventário e compras (F5)
+    │       ├── sales/, finance/   # vendas, caixa (Charges, Sales) e financeiro (Finance) da F6
+    │       ├── service/           # ordens de serviço (F7)
+    │       ├── report/            # Report e um *Report por relatório, Reports (catálogo), ReportResourceV1,
+    │       │                      # ReportRenderer (PDF), ReportCsv (§17)
+    │       └── dashboard/         # DashboardResourceV1 (04 §12.1)
     └── test/java/net/decisao/
         ├── support/Api.java       # signup, signin, convites, CNPJ (numérico e alfanumérico) e UUID v7 de teste,
         │                          # tokens lidos do email_outbox (DataSource na JVM, JDBC do Dev Services nos *IT)
@@ -75,11 +85,14 @@ api/
         ├── auth/AuthTest.java, auth/AuthIT.java
         ├── user/MembershipTest.java, user/MembershipIT.java
         ├── catalog/CatalogTest.java, catalog/CatalogIT.java
+        ├── catalog/RegistersTest.java, stock/, purchase/, finance/, sales/, service/   # um *Test e um *IT por módulo
+        ├── report/ReportTest.java, report/ReportIT.java     # relatórios e dashboard, PDF lido com PDFBox
+        ├── report/ReportTemplatesTest.java                  # só na JVM: todo template renderiza (§17.4)
         ├── custom/ProblemTest.java, custom/ProblemIT.java   # problem+json e request id
         └── mail/MailWorkerTest.java                        # só na JVM: chama os jobs direto
 ```
 
-Não há pastas para os módulos de negócio (parceiros, estoque, compras, vendas, OS, financeiro, anexos, relatórios, utilitários). Cada módulo novo entra como `net/decisao/<assunto>/`. Os templates do JasperReports e as fontes dos PDFs (§17) também ainda não existem.
+Ainda não há pasta para os anexos (§9.4). Cada módulo novo entra como `net/decisao/<assunto>/`.
 
 Cada módulo segue um de dois padrões:
 
@@ -214,7 +227,10 @@ IMAGE_MAX_CONCURRENT=4                      # processamentos de imagem simultân
 DATABASE_ACQUISITION_TIMEOUT=5S             # espera por conexão do pool antes de 503
 
 JOBS_ENABLED=true
-EXTERNAL_LOOKUPS_ENABLED=true
+EXTERNAL_LOOKUPS_ENABLED=true              # false: /utils/* responde 503 lookups_disabled sem chamar ninguém
+BRASILAPI_URL=https://brasilapi.com.br/api
+VIACEP_URL=https://viacep.com.br
+IBGE_URL=https://servicodados.ibge.gov.br
 QUARKUS_LOG_LEVEL=INFO
 QUARKUS_LOG_CONSOLE_JSON=false              # sem efeito até entrar o quarkus-logging-json (§13)
 ```
@@ -278,7 +294,7 @@ Não há um objeto de contexto com usuário, tenant, papéis e IP. Cada parte ve
 **Signup** (`POST /auth/signup`, público; rate limit na CDN, §8.3):
 1. Valida usuário (nome, e-mail, senha, aceite dos termos) e empresa (CNPJ válido, razão social, nome fantasia, regime tributário, telefone, endereço opcional).
 2. Se o CNPJ já existe → `409 company_already_registered`. Se o e-mail já existe → `409 email_already_registered` (o usuário deve fazer login e pedir convite ou criar a empresa por `POST /companies` autenticado — v1.1).
-3. Cria e migra o schema `tenant_<cnpj>` (`CustomTenantSchemas.migrate`); os perfis de sistema e suas permissões vêm da migration de `db/tenant`. Em `public`, grava `company` (o `id` é o CNPJ e passa a ser o tenant; `terms_version = '1'`, a versão atual dos termos), `custom_user` (com `terms_accepted_at`) e `user_company`. A membership do dono, com o perfil `owner`, é criada por `CustomTenantContext.inCompany`, em outra transação; se a parte de `public` falhar, ela é desfeita (§6.2). O **seed do tenant** (§11) ainda não existe.
+3. Cria e migra o schema `tenant_<cnpj>` (`CustomTenantSchemas.migrate`); os perfis de sistema e suas permissões vêm da migration de `db/tenant`. Em `public`, grava `company` (o `id` é o CNPJ e passa a ser o tenant; `terms_version = '1'`, a versão atual dos termos), `custom_user` (com `terms_accepted_at`) e `user_company`. A membership do dono, com o perfil `owner`, é criada por `CustomTenantContext.inCompany`, em outra transação; se a parte de `public` falhar, ela é desfeita (§6.2). O **seed do tenant** (§11) vem das migrations de `db/tenant`; a loja Matriz, o depósito, as sequências e as configurações ainda são previstos.
 4. Envia e-mail de boas-vindas (outbox) e retorna os tokens (mesma resposta do signin).
 
 **Signin** (`POST /auth/signin`): `{ email, password, tenantId? }` (`tenantId` = id da empresa).
@@ -459,7 +475,7 @@ public class ColorResourceV1 extends CustomBaseResource<Color> {
 }
 ```
 
-Ganchos opcionais: `validate(entity, existing)` (regras antes de gravar), `beforeDelete(entity)` (bloqueios, §7.3), `afterWrite()` (depois do commit) e `trashPermission()` (para módulos sem `.trash` no catálogo: os perfis usam `roles.delete` na lixeira e na restauração, e os membros, que não usam o `CustomBaseResource`, usam `users.delete`).
+Ganchos opcionais: `validate(entity, existing)` (regras antes de gravar), `beforeDelete(entity)` (bloqueios, §7.3), `afterWrite()` (depois do commit), `trashPermission()` (para módulos sem `.trash` no catálogo: os perfis usam `roles.delete` na lixeira e na restauração, e os membros, que não usam o `CustomBaseResource`, usam `users.delete`), `searchFields()` (campos de texto do `q`), `extraParams()`/`extraPredicates(...)` (filtros próprios, como o `categoryId` com subcategorias de `/products`) e `present(entity)` (esconde campos na resposta, como o custo do produto; recebe o registro já desligado da sessão, com as coleções carregadas).
 
 | Rota | Permissão | Comportamento |
 |------|-----------|---------------|
@@ -471,7 +487,7 @@ Ganchos opcionais: `validate(entity, existing)` (regras antes de gravar), `befor
 | `DELETE /{r}/{id}` | `{p}.delete` | `204`; `404` se não existir; bloqueios (§7.3) |
 | `GET /{r}/trash`, `POST /{r}/{id}/restore`, `GET /{r}/{id}/revisions` | `{p}.trash`, `{p}.trash`, `{p}.audit` | §7.2 e §7.3 |
 
-**Filtros** (só em campos de texto, sem diferenciar maiúsculas):
+**Filtros** (em campos de texto, sem diferenciar maiúsculas):
 
 | Operador | Exemplo | Significado |
 |----------|---------|-------------|
@@ -482,10 +498,14 @@ Ganchos opcionais: `validate(entity, existing)` (regras antes de gravar), `befor
 | `in` | `name:in=red&name:in=blue` | um dos valores (o parâmetro se repete por valor) |
 | `null`, `nnull` | `name:null=` | vazio ou nulo / preenchido (o valor é ignorado) |
 
-- **Não há `/search`, `q`, `ids` nem `/export`:** as telas de listagem usam o próprio `GET /{r}` com filtros e `X-Total-Count`.
+Campos booleanos, UUID, numéricos e de data (`LocalDate`, `Instant`) aceitam `eq`, `ne`, `in`, `null` e `nnull`; numéricos e datas também `gt`, `gte`, `lt` e `lte` (`salePrice:gte=10`, `isSupplier=true`, `parentId=0192...`). Um valor que não converte para o tipo do campo → `400`.
+
+**Busca `q`:** nos resources que definem `searchFields()`, `?q=texto` procura o texto (contém, sem diferenciar maiúsculas) em qualquer desses campos, combinado com os demais filtros. Ainda sem `unaccent` nem índice trigram (03 §1, **previsto**): hoje a busca diferencia acentos.
+
+- **Não há `/search`, `ids` nem `/export`:** as telas de listagem usam o próprio `GET /{r}` com filtros, `q` e `X-Total-Count`.
 - **Não há `PATCH`** e não há envelope: item é o objeto, lista é o array.
-- Campo de `sort` ou de filtro inexistente (ou, no filtro, que não seja texto) e operador inválido → `400`.
-- O JSON da entidade é o contrato: campos de auditoria são `@JsonIgnore` (§7.1); referências são ids (`categoryId`); campos condicionados a permissão (`costPrice`, `averageCost`) têm `@RequiresPermission("products.view_cost")` e o serializador os omite (e o desserializador os ignora) para quem não tem a permissão.
+- Campo de `sort` ou de filtro inexistente (ou, no filtro, uma coleção/array) e operador inválido → `400`.
+- O JSON da entidade é o contrato: campos de auditoria são `@JsonIgnore` (§7.1); referências são ids (`categoryId`); campos mantidos pela API são somente leitura (`@JsonProperty(access = READ_ONLY)`: `averageCost`, `currentBalance`, `isSystem`), e caminhos de imagem são `@JsonIgnore`, expostos como `imageUrl`/`imageThumbUrl`. Campos condicionados a permissão (`costPrice`, `averageCost`) voltam `null` para quem não tem `products.view_cost` (gancho `present`), e no `PUT` dessa pessoa o custo gravado é mantido.
 - As escritas rodam numa transação própria e fazem `flush` dentro do método, para uma violação de constraint responder `409` (§8.2) e não `500` no commit.
 - Filhos editados junto com o pai (ex.: `addresses[]` do parceiro) são `@OneToMany(cascade = ALL, orphanRemoval = true)` e vêm no mesmo JSON.
 - **Documentos com fluxo** (vendas, compras, OS, títulos, transferências, inventários) usam resources JAX-RS próprios (classe `@Path`) com as **mesmas convenções**: `GET /{r}` (com filtros, `page`/`size`/`sort` e `X-Total-Count`), `GET /{r}/{id}`, `POST`, `PUT`, `DELETE`, `trash`, `restore`, `revisions` e as ações `POST /{r}/{id}/{acao}`.
@@ -605,34 +625,34 @@ Job diário compara objetos do bucket com caminhos referenciados no banco (por p
 
 ## 10. Numeração de documentos
 
-- Tabela `document_sequences (key, prefix, next_value, padding)`, no schema de cada empresa. Chaves: `sales_order`, `sales_quote`, `purchase_order`, `purchase_receipt`, `service_order`, `financial_title`, `stock_transfer`, `inventory_count`.
+- Tabela `document_sequence (key, prefix, next_value, padding)`, no schema de cada empresa (`V26.10.24.03__stock.sql`; `CustomSequences.next(key)`). Chaves: `sales_order`, `sales_quote`, `purchase_order`, `purchase_receipt`, `service_order`, `financial_title`, `stock_transfer`, `inventory_count`.
 - Obtém o número dentro da mesma transação com lock pessimista: `DocumentSequence.find("key", key).withLock(LockModeType.PESSIMISTIC_WRITE).firstResult()`, incrementa e grava (o lock de linha evita duplicidade).
 - Formato exibido: `prefix + zero-padding` (ex.: `OS-000123`). Coluna `number` guarda o inteiro; `code` guarda o formatado.
 - Configurável por tenant em Configurações (prefixo e próximo número, nunca menor que o último usado).
 
 ## 11. Seed do tenant (no signup)
 
-**Previsto** (hoje o signup cria só os perfis de sistema, pela migration de `db/tenant`, e a membership do dono). Será criado no signup, no schema da empresa nova (`CustomTenantContext.inCompany`):
+Parte já existe: a migration de `db/tenant` (`V26.10.24.02__registers.sql`) cria, em todo schema de empresa, as unidades, a conta `Caixa da loja`, as formas e condições de pagamento e o plano de contas abaixo (com `is_system = true`, que não podem ser excluídas), além dos perfis de sistema. Os itens marcados **(previsto)** dependem de tabelas ainda não criadas:
 
 - Roles de sistema: `owner`, `admin`, `manager`, `seller`, `technician`, `stock_keeper`, `finance` com as permissões padrão (arquivo 04).
-- Loja `Matriz` (`is_headquarters = true`) com os dados da empresa e depósito `Principal` (`is_default = true`).
+- Loja `MATRIZ` com o CNPJ da empresa, criada só se a empresa não tiver loja, e depósito `Principal` (`D01`, `is_default = true`) em toda loja sem depósito (`V26.10.24.03__stock.sql`). `is_headquarters` e os demais dados da loja seguem previstos.
 - Unidades: `UN` (Unidade), `KG` (Quilograma, 3 casas), `G`, `L` (Litro, 3 casas), `ML`, `M` (Metro, 2 casas), `M2`, `CX` (Caixa), `PC` (Peça), `PAR`, `HR` (Hora — serviços).
-- Conta financeira `Caixa da loja` (tipo `cash`).
-- Formas de pagamento: Dinheiro, PIX, Cartão de débito, Cartão de crédito, Boleto, Transferência, Crediário (prazo).
+- Contas financeiras `Caixa da loja` (tipo `cash`) e, na F6 (`V26.10.24.04__sales_finance.sql`), `Conta bancária` (`checking`) e `Cartões a receber` (`card_receivables`), onde caem PIX e transferência, e os cartões de débito e crédito.
+- Formas de pagamento: Dinheiro (com troco, na conta `Caixa da loja`), PIX, Cartão de débito (D+1), Cartão de crédito (D+30, até 12x), Boleto, Transferência, Crediário (prazo, até 12x); boleto e crediário geram conta a receber. Taxas zeradas: a empresa ajusta.
 - Condições de pagamento: À vista; 30 dias; 30/60; 30/60/90.
-- Plano de contas padrão (receitas: Vendas de mercadorias, Prestação de serviços, Outras receitas; despesas: Compras de mercadorias, Fornecedores, Salários, Pró-labore, Aluguel, Energia, Água, Internet/Telefone, Impostos (DAS), Tarifas bancárias, Taxas de cartão, Marketing, Manutenção, Outras despesas).
+- Plano de contas padrão, com as raízes `1 Receitas` e `2 Despesas` (receitas: 1.01 Vendas de mercadorias, 1.02 Prestação de serviços, 1.03 Outras receitas; despesas: 2.01 Compras de mercadorias, 2.02 Fornecedores, Salários, Pró-labore, Aluguel, Energia, Água, Internet/Telefone, Impostos (DAS), Tarifas bancárias, Taxas de cartão, Marketing, Manutenção, 2.14 Outras despesas), com o grupo da DRE de cada uma.
 - Sequências de documentos com `next_value = 1` e prefixos: `PV-` (pedido de venda), `ORC-`, `PC-`, `REC-`, `OS-`, `TIT-`, `TRF-`, `INV-`.
-- Configurações (`companies.settings`): `{ "allowNegativeStock": false, "requireCashSession": true, "maxDiscountPercentWithoutApproval": "10", "defaultWarrantyDays": 90, "quoteValidityDays": 15 }`.
+- **(previsto)** Configurações (`companies.settings`): `{ "allowNegativeStock": false, "requireCashSession": true, "maxDiscountPercentWithoutApproval": "10", "defaultWarrantyDays": 90, "quoteValidityDays": 15 }`.
 
 ## 12. Tarefas em segundo plano
 
-`quarkus-scheduler` com `@Scheduled(..., concurrentExecution = SKIP)` + `@RunOnVirtualThread`. Com várias réplicas, cada execução pega `pg_try_advisory_xact_lock(<id do job>)` e sai se não conseguir (hoje: `send_mail` = 1001, `expire_tokens` = 1002, em `MailWorker`). Jobs por tenant entram em cada empresa com `CustomTenantContext.inCompany`. `JOBS_ENABLED=false` desliga todos (testes).
+`quarkus-scheduler` com `@Scheduled(..., concurrentExecution = SKIP)` + `@RunOnVirtualThread`. Com várias réplicas, cada execução pega `pg_try_advisory_xact_lock(<id do job>)` e sai se não conseguir (hoje: `send_mail` = 1001, `expire_tokens` = 1002, em `MailWorker`; `expire_quotes` = 1101, em `QuoteExpiry`). Jobs por tenant entram em cada empresa com `CustomTenantContext.inCompany`. `JOBS_ENABLED=false` desliga todos (testes).
 
 | Job | Frequência | Ação |
 |-----|-----------|------|
 | `expire_tokens` | 1 h | apaga refresh/reset/convites expirados há mais de 7 dias |
-| `mark_overdue_installments` | diário 03:00 BRT | marca parcelas vencidas (`status = overdue`) |
-| `expire_quotes` | diário | orçamentos vencidos → `expired` |
+| `mark_overdue_installments` | — | **não existe:** a parcela vencida não muda de status; `overdue` é calculado na leitura (`overdue: true`, filtro `overdue=true`) |
+| `expire_quotes` | 1 h | orçamentos com `valid_until` antes de hoje → `expired`, em todas as empresas, por `UPDATE` direto (sem revisão) |
 | `orphan_files` | diário | §9.5 |
 | `send_mail` | 10 s | envia o `email_outbox` pendente; uma falha é tentada de novo depois de 1, 2, 3 e 4 min, e na 5ª vira `failed` |
 
@@ -725,7 +745,8 @@ GET /reports/abc-curve?dateFrom=2026-07-01&dateTo=2026-09-30&criterion=revenue&f
   → format=json → JSON | format=csv → CSV | format=pdf → ReportRenderer.pdf("abc-curve", rows, params)
 ```
 
-- Cada relatório é uma classe `Report` em `report/` com: `id`, título, permissão, parâmetros (que alimentam o catálogo `GET /reports` e o OpenAPI), `query(params)` e o template.
+- Cada relatório é uma subclasse de `Report` em `report/` (`PriceListReport`, `AbcCurveReport`...) com: `id`, título, descrição, nome do arquivo, permissão, orientação, parâmetros e colunas (que alimentam o catálogo `GET /reports`) e `query(context)`. O catálogo é a lista `Reports.ALL`, na ordem do arquivo 04 §12.2.
+- **Colunas:** cada uma tem chave (campo do template), rótulo (CSV e telas), tipo (`text`, `money`, `quantity`, `percent`, `integer`, `date`, `datetime`) e se é somada (subtotal por grupo e total). A consulta devolve as colunas visíveis: sem `products.view_cost`, as de custo e margem saem do JSON e do CSV e o template as esconde (parâmetro `HIDDEN`). Relatórios agrupados trazem a chave `group` em cada linha.
 - **A consulta é a mesma para os três formatos**: o PDF mostra exatamente as linhas e os totais do JSON.
 - **O JasperReports nunca recebe conexão JDBC.** Os dados entram como `JRMapCollectionDataSource` (lista de mapas, sem reflexão), produzidos por consultas Panache/HQL ou SQL nativo na sessão do schema da empresa (§6). Assim, nenhum template consegue ler dados de outra empresa.
 - Valores calculados (totais, % da curva ABC, classes) são calculados no Java e passados prontos; o template só formata e soma por grupo.
@@ -734,20 +755,23 @@ GET /reports/abc-curve?dateFrom=2026-07-01&dateTo=2026-09-30&criterion=revenue&f
 
 ```
 src/main/jasperreports/
-├── _styles.jrtx              # estilos comuns: fonte, tamanhos, cores, zebra das linhas
-├── _header.jrxml             # subrelatório: logo, nome fantasia, CNPJ formatado, título, filtros aplicados
-├── _footer.jrxml             # subrelatório: "Emitido em 20/10/2026 14:32 por Maria Souza" · "Página 1 de 3"
+├── _styles.jrtx              # estilos comuns: fonte, tamanhos, cores, cabeçalho das colunas, totais
+├── _header.jrxml             # subrelatório (retrato): logo, nome fantasia, CNPJ formatado, título, filtros aplicados
+├── _header_landscape.jrxml   # o mesmo, na largura da paisagem
 ├── price-list.jrxml
 ├── stock-position.jrxml
 ├── abc-curve.jrxml
 └── ...                       # um .jrxml por relatório, com o mesmo nome do id
 ```
 
-- Editados no Jaspersoft Studio e versionados como `.jrxml`; compilados no build (`.jasper`). Um template que não compila quebra o build.
-- **Parâmetros comuns** passados a todo relatório: `COMPANY_NAME`, `COMPANY_CNPJ` (formatado), `COMPANY_LOGO` (bytes do logo, lidos do storage; ausente → só o nome), `REPORT_TITLE`, `FILTERS_TEXT` (filtros em texto, ex.: "Período: 01/07/2026 a 30/09/2026 · Critério: faturamento"), `GENERATED_AT` (no fuso da empresa), `GENERATED_BY`, `REPORT_LOCALE = pt_BR`, `REPORT_TIME_ZONE` = `companies.timezone`.
+- Editados no Jaspersoft Studio (formato do JasperReports 7) e versionados como `.jrxml`; compilados no build (`.jasper`). Um template que não compila quebra o build.
+- Todos seguem o mesmo esqueleto: cabeçalho da página (subrelatório), cabeçalho das colunas repetido, linhas zebradas, grupo com subtotal (quando agrupado), total geral, mensagem de vazio, notas (`NOTES_TEXT`, linhas que o relatório calcula, como o resumo por classe da curva ABC) e rodapé ("Emitido em … por …" e "Página X de Y") em cada template, sem subrelatório (o total de páginas precisa do relatório principal).
+- **Parâmetros comuns** passados a todo relatório: `COMPANY_NAME`, `COMPANY_CNPJ` (formatado), `COMPANY_LOGO` (bytes do logo, lidos do storage; ausente → só o nome), `REPORT_TITLE`, `FILTERS_TEXT` (filtros em texto, ex.: "Período: 01/07/2026 a 30/09/2026 · Critério: faturamento"), `GENERATED_AT` (no fuso da empresa), `GENERATED_BY`, `NOTES_TEXT`, `HIDDEN`, `REPORT_LOCALE = pt_BR`, `REPORT_TIME_ZONE` = `America/Sao_Paulo` (`Finance.ZONE`; `companies.timezone` não existe ainda).
+- **Datas e instantes:** o renderizador converte `Instant` para a hora local do fuso; o template formata `LocalDate`/`LocalDateTime` com `DateTimeFormatter` (Java simples). Booleanos saem como "Sim"/"Não".
 - **Formatação pt-BR:** moeda `R$ #.##0,00`, quantidade com as casas da unidade, datas `dd/MM/yyyy`, documentos com máscara. Números alinhados à direita.
 - Orientação por relatório (retrato ou paisagem, coluna "PDF" da tabela do arquivo 04 §12.2), papel A4, margens de 1,5 cm, cabeçalho de colunas repetido em cada página, totais de grupo e total geral no fim.
-- **Fontes embutidas** (`src/main/resources/fonts/`, família DejaVu Sans ou Inter, regular e negrito) registradas pela extensão de fontes do JasperReports e marcadas como `pdfEmbedded`, para acentuação correta em qualquer leitor e no binário nativo.
+- **Fontes embutidas:** DejaVu Sans (regular, negrito, itálico) do `jasperreports-fonts`, que já vem com a extensão e a registra como `pdfEmbedded`; não há arquivos de fonte no projeto. Acentuação correta em qualquer leitor e no binário nativo.
+- **Locale no nativo:** `quarkus.locales=pt-BR,en-US`. Sem o pt-BR na lista, o binário nativo não tem os dados do locale e formata `R$ 1,234.50` (a JVM formata certo); o teste de PDF no nativo pega isso.
 - Metadados do PDF: título, autor (nome fantasia), criador `ERP`; PDF/A não é exigido na v1.
 
 ### 17.3 Resposta
@@ -763,10 +787,11 @@ src/main/jasperreports/
 - Sem linhas → PDF com cabeçalho, filtros e a mensagem "Nenhum registro encontrado para os filtros informados." (não é erro).
 - Acima de `REPORT_MAX_ROWS` linhas → `422 report_too_large` antes de renderizar.
 - Geração na virtual thread da requisição (§3.2), com no máximo `REPORT_MAX_CONCURRENT` renderizações simultâneas por instância (semáforo; excedente espera até `REPORT_TIMEOUT_SECONDS` e então responde `503` com `Retry-After`). As rotas `/reports/*` entram na regra `heavy` do rate limit da CDN (§8.3).
-- Métricas: `report_generation_seconds{report,format}` e `report_rows{report}`; log `INFO` com relatório, formato, linhas, tempo, tenant e usuário.
+- Log `INFO` com relatório, formato, linhas, tempo, tenant e usuário. **Previstas** com a observabilidade (§13): as métricas `report_generation_seconds{report,format}` e `report_rows{report}`.
+- A espera pelo semáforo que passa de `REPORT_TIMEOUT_SECONDS` responde `503 service_unavailable` com `Retry-After: 1` (todo problem 503 leva o cabeçalho).
 
 ### 17.4 Testes
 
-- `ReportTemplatesTest`: todo relatório do catálogo gera PDF com dados de exemplo e com lista vazia (sem exceção, `%PDF` no início).
-- Na jornada (arquivo 09 §4, passo 8), o PDF de `stock-valuation` e de `abc-curve` é baixado e o texto, extraído com PDFBox, contém os valores esperados — **também no binário nativo**, que é onde fontes e reflexão costumam falhar.
+- `ReportTemplatesTest` (JVM): todo relatório do catálogo tem no template um campo por coluna e um total por coluna somada, e gera PDF com 60 linhas de exemplo e com lista vazia (`%PDF` no início).
+- `ReportTest` (e `ReportIT`, no binário nativo): todos os relatórios do catálogo em JSON, CSV e PDF com dados reais; o texto do PDF de `price-list`, `stock-valuation` e `abc-curve`, extraído com PDFBox, contém os valores esperados formatados em pt-BR; visibilidade do vendedor; limite do período; dashboard.
 - Teste de isolamento: relatório emitido pelo tenant B não contém dados do tenant A.

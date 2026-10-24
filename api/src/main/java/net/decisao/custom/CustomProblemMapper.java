@@ -140,10 +140,8 @@ public class CustomProblemMapper {
             }
             // Every pooled connection busy for longer than DATABASE_ACQUISITION_TIMEOUT (02 §3.2)
             if (cause instanceof SQLException sql && String.valueOf(sql.getMessage()).contains("Acquisition timeout")) {
-                return Response.fromResponse(response(new CustomProblem(503, "service_unavailable",
-                        "Serviço indisponível", "A API está ocupada; tente de novo em instantes."), request))
-                        .header("Retry-After", "1")
-                        .build();
+                return response(new CustomProblem(503, "service_unavailable",
+                        "Serviço indisponível", "A API está ocupada; tente de novo em instantes."), request);
             }
         }
         Log.errorf(exception, "Unexpected failure of request %s", CustomRequestId.of(request));
@@ -151,8 +149,10 @@ public class CustomProblemMapper {
                 "Erro inesperado. Informe o requestId ao suporte."), request);
     }
 
+    // A 503 says when to try again (02 §3.2, §17.3)
     private static Response response(CustomProblem problem, HttpServerRequest request) {
         return Response.status(problem.status())
+                .header("Retry-After", problem.status() == 503 ? "1" : null)
                 .type("application/problem+json")
                 .entity(new Problem(TYPE + problem.code(), problem.title(), problem.status(),
                         problem.code(), problem.getMessage(), problem.errors(), CustomRequestId.of(request)))
