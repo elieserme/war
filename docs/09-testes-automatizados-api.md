@@ -22,8 +22,8 @@ As duas execuções rodam **a mesma jornada** (§4) com os mesmos valores espera
 ## 3. Estrutura e infraestrutura de teste
 
 ```
-backend/src/test/
-├── java/br/com/erp/
+api/src/test/
+├── java/net/decisao/
 │   ├── support/
 │   │   ├── ApiClient.java          # RestAssured com token, refresh, gzip e OpenApiValidationFilter (get/post/put/delete/upload)
 │   │   ├── TestData.java           # gerador de CNPJ/CPF/EAN-13 válidos, e-mails únicos
@@ -81,11 +81,11 @@ Valores monetários e quantidades são comparados como **string decimal exata** 
 
 | Requisição | Esperado |
 |------------|----------|
-| `GET /health/live` | `200` |
-| `GET /health/ready` | `200` (banco e storage) |
+| `GET /q/health/live` | `200` |
+| `GET /q/health/ready` | `200` (só o banco; não há check do storage, 02 §13) |
 | `GET /q/openapi?format=json` | `200`, `openapi = "3.1.0"`, com um esquema de segurança `http`/`bearer` (JWT) |
 | `GET /q/swagger-ui` (camada A, perfil de teste) | `200`, `Content-Type: text/html`; no binário nativo (camada B) → `404`, porque o Swagger UI não entra no build de produção |
-| `GET /v1/enums` com `Accept-Encoding: gzip` | `200`, `Content-Encoding: gzip`, `X-API-Version: 1` |
+| `GET /v1/enums` com `Accept-Encoding: gzip` | `200`, `Content-Encoding: gzip` |
 | `OPTIONS /v1/products` com `Origin: <WEB_URL>` | sem headers `Access-Control-*`: o CORS não está ligado (`02-api.md` §3) |
 
 ### Passo 1 — Signup
@@ -321,7 +321,7 @@ API com os limites padrão de [02-api.md §8.3](02-api.md#83-rate-limit-por-ip-e
 | `X-Forwarded-For: 1.2.3.4` enviado **sem** passar por proxy confiável (API com `TRUSTED_PROXIES` vazio) | header ignorado; o contador usado é o do IP da conexão |
 | 601 `GET /products` do mesmo usuário com IPs diferentes | a 601ª (depois do burst) retorna `429`, `scope = "user_global"` |
 | 2 usuários diferentes, mesmo IP, 500 `GET` cada | todos `200` (o `ip_global` comporta CGNAT) |
-| `GET /health` 2.000 vezes do mesmo IP | todos `200` (isento) |
+| `GET /q/health` 2.000 vezes do mesmo IP | todos `200` (isento) |
 | IP em `RATE_LIMIT_ALLOWLIST` excede `auth_strict` | não recebe `429` |
 | após um `429`, a resposta | não altera dados (nenhuma linha nova em `rev` nem em `refresh_tokens`) |
 
@@ -386,8 +386,8 @@ class JourneyIT extends JourneyTest { }   // a mesma jornada contra o executáve
 
 | Job | Gatilho | Passos |
 |-----|---------|--------|
-| `api-test` | push e PR que alteram `backend/**` | Spotless check, compilação com `-Werror`, `./mvnw verify` (unitários + integração + camada A + `OpenApiContractTest`), JaCoCo, checagem do contrato exportado (`git diff --exit-code backend/openapi/`), com matriz `cnpj: [numeric, alphanumeric]` |
-| `api-native` | push e PR que alteram `backend/**`, depois de `api-test` | build nativo em container (Mandrel para Java 25) e camada B; publica os relatórios do Surefire/Failsafe como artefatos; em caso de falha, anexa o log do executável |
+| `api-test` | push e PR que alteram `api/**` | Spotless check, compilação com `-Werror`, `./mvnw verify` (unitários + integração + camada A + `OpenApiContractTest`), JaCoCo, checagem do contrato exportado (`git diff --exit-code api/openapi/`), com matriz `cnpj: [numeric, alphanumeric]` |
+| `api-native` | push e PR que alteram `api/**`, depois de `api-test` | build nativo em container (Mandrel para Java 25) e camada B; publica os relatórios do Surefire/Failsafe como artefatos; em caso de falha, anexa o log do executável |
 
 - O merge em `main` exige os dois jobs verdes.
 - Tempo alvo: `api-test` < 5 min, `api-native` < 15 min (com cache do Maven).

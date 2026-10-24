@@ -9,6 +9,7 @@
 - O Hibernate **não** cria nem altera o schema: entidade e migration mudam juntas no mesmo PR. Em dev, o DDL que o Hibernate geraria vai para `src/main/resources/update.sql` (`scripts.generation=update`), como referência para escrever a migration.
 - **Tenant = schema:** cada empresa tem o schema `tenant_<id da empresa em minúsculas>`. As tabelas de negócio **não têm `tenant_id`**, e as chaves únicas de negócio são simples (`UNIQUE (sku)`): o isolamento vem do schema (arquivo 02 §6). Não há RLS no banco.
 - **Nomes:** as tabelas já implementadas usam o nome no singular (`company`, `custom_user`, `role`, `membership`, `store`, `brand`, `color`). As tabelas ainda não implementadas aparecem abaixo com o nome planejado, no plural, e passam ao singular quando forem criadas.
+- **Nomes em maiúsculas:** a coluna `name` de `color`, `brand`, `model` e `store` guarda o texto em maiúsculas; quem converte é a entidade (arquivo 02 §7.1), não o banco. Por isso essas chaves únicas de nome não precisam de `lower(name)`.
 - O marcador `-- @std` dentro de um `CREATE TABLE` significa **inserir as colunas padrão** abaixo no início da tabela (mapeadas por `CustomBaseModel`, arquivo 02 §7.1):
 
 ```sql

@@ -69,10 +69,9 @@ O repositório **não é um monorepo com workspaces**: cada pasta na raiz é um 
 
 ```
 erp/
-├── backend/                 # API em Quarkus (Java 25, Maven, build nativo)
-│   ├── openapi/             # contrato OpenAPI commitado (openapi.json/.yaml, exportado no build)
-│   ├── docker-compose.yml   # postgres, rustfs, mailpit e api (§6)
-│   └── docker/              # init do postgres (usuário erp_app) e do bucket rustfs
+├── api/                     # API em Quarkus (Java 25, Maven, build nativo); estrutura em 02 §2
+│   ├── docker-compose.yml   # produção: HAProxy, api01 e api02, PostgreSQL 18, pgAdmin e autoheal (§6)
+│   └── src/main/docker/     # Dockerfiles (o CI usa o Dockerfile.native) e haproxy.cfg
 ├── admin/                   # refine.dev + React + MUI (Vite), npm
 ├── frontend/                # web, criado a partir de templates/frontend/ (Metronic React, layout demo 6), npm
 ├── app/                     # mobile Expo, criado a partir de templates/mobile/ (React Navigation), npm
@@ -80,7 +79,7 @@ erp/
 │   ├── frontend/            # Metronic 9.5 React/Vite (base do frontend/)
 │   └── mobile/              # Soft UI Pro React Native (base do app/)
 ├── docs/                    # esta especificação + DECISIONS.md
-└── .github/workflows/       # um workflow por projeto, filtrado pela pasta (backend/**, admin/**, ...)
+└── .github/workflows/       # um workflow por projeto, filtrado pela pasta (api/**, admin/**, ...)
 ```
 
 - Gerenciador JS: **npm** em cada projeto (`package-lock.json` próprio). Por enquanto não há `packages/`, pnpm workspaces nem Turborepo; se o código compartilhado crescer, a unificação pode ser reavaliada e registrada em `DECISIONS.md`.
@@ -88,7 +87,7 @@ erp/
   - `src/api/`: tipos gerados do OpenAPI (`schema.d.ts`), cliente HTTP com `openapi-fetch` e refresh de token;
   - `src/shared/`: validadores (CPF, CNPJ alfanumérico, CEP, GTIN), formatadores (BRL, datas), schemas zod e labels pt-BR.
 - O código de `src/shared/` é duplicado entre os clientes e deve manter os **mesmos casos de teste** (§5.3). Ao alterar um validador, alterar nos três.
-- Script `npm run gen:api` em cada cliente: lê o contrato commitado `backend/openapi/openapi.json` (exportado pelo build da API, ver [02-api.md §15](02-api.md#15-openapi-e-swagger-ui)) e gera `src/api/schema.d.ts` com `openapi-typescript`. O CI de cada cliente roda quando `backend/openapi/openapi.json` muda e falha se o arquivo gerado estiver desatualizado.
+- Script `npm run gen:api` em cada cliente: lê o contrato commitado `api/openapi/openapi.json` (exportado pelo build da API, ver [02-api.md §15](02-api.md#15-openapi-e-swagger-ui)) e gera `src/api/schema.d.ts` com `openapi-typescript`. O CI de cada cliente roda quando `api/openapi/openapi.json` muda e falha se o arquivo gerado estiver desatualizado.
 
 ## 4. Stack e versões
 
@@ -149,7 +148,7 @@ Usar a **versão estável mais recente** de cada item na data de geração, resp
 - **CEP:** 8 dígitos. Consulta de endereço via `GET /v1/utils/cep/{cep}` (a API faz proxy para BrasilAPI/ViaCEP com cache).
 - **Consulta de CNPJ** no signup e no cadastro de parceiros: `GET /v1/utils/cnpj/{cnpj}` (proxy BrasilAPI) para pré-preencher razão social, nome fantasia e endereço.
 - **UF:** `CHAR(2)`; **código IBGE do município:** `CHAR(7)`.
-- Os validadores existem em Java (`backend/src/main/java/br/com/erp/common/br/`) e em TypeScript (`src/shared/` de cada cliente) com os **mesmos casos de teste**.
+- Os validadores existem em Java (hoje só o CNPJ, em `api/src/main/java/net/decisao/auth/Cnpj.java`) e em TypeScript (`src/shared/` de cada cliente) com os **mesmos casos de teste**.
 
 ### 5.4 Qualidade
 
@@ -160,41 +159,41 @@ Usar a **versão estável mais recente** de cada item na data de geração, resp
 
 ## 6. Infraestrutura local
 
-`backend/docker-compose.yml` (versão simplificada; o arquivo real também tem o healthcheck do postgres, o serviço `rustfs-init` e o profile `api`):
+**Em dev** não há docker-compose: `./mvnw quarkus:dev` sobe sozinho, pelos Dev Services, o PostgreSQL 18 e o S3 de teste (Floci); os e-mails usam o mailer mock e aparecem no log.
+
+**Em produção**, `api/docker-compose.yml` (versão simplificada; o arquivo real também tem healthchecks, a rede `live` e as variáveis comuns em `x-common-variables`):
 
 ```yaml
 services:
-  postgres:
-    image: postgres:18
+  autoheal:                      # reinicia os containers marcados com autoheal=true que ficam unhealthy
+    image: willfarrell/autoheal:latest
+
+  lb:                            # HAProxy na frente das duas instâncias (src/main/docker/haproxy.cfg)
+    image: haproxy:3.4.2-trixie
+    ports: ["80:8080", "443:8443"]
+
+  api01:                         # e api02, igual, nas portas 8402/8452
+    build: { context: ., dockerfile: ./src/main/docker/Dockerfile.native }
+    environment: { QUARKUS_HTTP_PORT: 8401, QUARKUS_HTTP_SSL_PORT: 8451 }
+    depends_on: { database: { condition: service_healthy } }
+    healthcheck: { test: ["CMD", "curl", "--fail", "http://localhost:8401/q/health"] }
+
+  database:
+    image: postgres:18.6-trixie
     environment:
-      POSTGRES_USER: erp_owner
-      POSTGRES_PASSWORD: erp_owner
-      POSTGRES_DB: erp
-    ports: ["5432:5432"]
-    volumes: [pgdata:/var/lib/postgresql]
+      POSTGRES_DB: ${CUSTOM_DB_NAME:-api}
+      POSTGRES_USER: ${QUARKUS_DATASOURCE_USERNAME}
+      POSTGRES_PASSWORD: ${QUARKUS_DATASOURCE_PASSWORD}
+    volumes: [data:/var/lib/postgresql]
 
-  rustfs:
-    image: rustfs/rustfs:latest   # S3 compatível; trocar por minio/minio se preferir
-    environment:
-      RUSTFS_ACCESS_KEY: rustfsadmin
-      RUSTFS_SECRET_KEY: rustfsadmin
-    ports: ["9000:9000", "9001:9001"]
-    volumes: [s3data:/data]
+  dba:                           # pgAdmin
+    image: dpage/pgadmin4:9.17.0
+    ports: ["8090:8090"]
 
-  mailpit:
-    image: axllent/mailpit
-    ports: ["1025:1025", "8025:8025"]
-
-  api:
-    build: .
-    env_file: .env
-    depends_on: [postgres, rustfs, mailpit]
-    ports: ["8080:8080"]
-
-volumes: { pgdata: {}, s3data: {} }
+volumes: { data: {} }
 ```
 
-- Script `backend/docker/rustfs/init.sh` (serviço `rustfs-init`) cria o bucket `erp-files` (com `aws s3 mb --endpoint-url`).
+- O storage em produção é um S3 externo (variáveis `S3_*`, 02 §4); o compose não sobe RustFS nem Mailpit.
 - As migrations Flyway rodam no start da API: `CustomTenantSchemas` migra `public` (`db/migration`) e depois o schema de cada empresa (`db/tenant`); o signup cria e migra o schema da empresa nova.
 - O banco usa **um usuário**, o dono do database, que roda as migrations e as requisições e pode criar schemas (arquivo 03 §13).
 

@@ -47,7 +47,7 @@ Cada fase termina com testes passando, OpenAPI atualizado (`npm run gen:api` nos
 | JWT + usuário/empresa/roles | signup, signin, refresh, signout, recover-password, reset-password, change-password funcionam conforme arquivo 02 §5 |
 | Signup com dados do usuário e da empresa | Um único `POST /auth/signup` cria empresa, owner e seed |
 | Demais usuários por convite | Não existe criação direta de usuário em tenant existente fora do fluxo de convite |
-| API versionada v1 | Todas as rotas sob `/v1`; header `X-API-Version: 1` |
+| API versionada v1 | Todas as rotas sob `/v1` (a versão fica só no caminho, sem header `X-API-Version`) |
 | Multi-tenant por schema | Um schema `tenant_<id>` por empresa, escolhido pelo `tid` do token; teste automatizado garante que nenhum endpoint (inclusive lixeira e revisões) vaza dados entre empresas |
 | Revisões e lixeira com Envers | Para cada recurso: `DELETE` → some da lista e aparece em `/trash`; `/restore` volta com o mesmo id; `/revisions` mostra create/update/delete/restore com campos alterados e usuário |
 | Relatórios em PDF | Todo relatório do catálogo (`04` §12.2) baixa em PDF direto da API (`format=pdf`), gerado com JasperReports, com cabeçalho da empresa, filtros, paginação e fontes embutidas; os valores do PDF batem com o JSON; funciona no binário nativo (`09` §4, passo 8) |
@@ -58,7 +58,7 @@ Cada fase termina com testes passando, OpenAPI atualizado (`npm run gen:api` nos
 
 ## 4. Dados de demonstração
 
-Comando `./mvnw quarkus:run -Dquarkus.args="seed-demo --cnpj <CNPJ de teste>"` (comando `@QuarkusMain`/Picocli, fora do binário de produção) cria um tenant fictício "Loja Demo" com: 2 lojas, 3 depósitos, 1 usuário por role (senhas gravadas em `backend/seed/demo-users.md`, nunca em produção), 30 clientes, 8 fornecedores, 12 categorias com imagens de placeholder, 150 produtos (com códigos de barras válidos), 20 serviços, movimentações iniciais, 15 pedidos de compra, 200 vendas nos últimos 90 dias, 40 OS em vários status e títulos financeiros coerentes. Usar CNPJs de teste gerados com dígitos válidos (não de empresas reais).
+Comando `./mvnw quarkus:run -Dquarkus.args="seed-demo --cnpj <CNPJ de teste>"` (comando `@QuarkusMain`/Picocli, fora do binário de produção) cria um tenant fictício "Loja Demo" com: 2 lojas, 3 depósitos, 1 usuário por role (senhas gravadas em `api/seed/demo-users.md`, nunca em produção), 30 clientes, 8 fornecedores, 12 categorias com imagens de placeholder, 150 produtos (com códigos de barras válidos), 20 serviços, movimentações iniciais, 15 pedidos de compra, 200 vendas nos últimos 90 dias, 40 OS em vários status e títulos financeiros coerentes. Usar CNPJs de teste gerados com dígitos válidos (não de empresas reais).
 
 ## 5. Prompts sugeridos (um por fase)
 

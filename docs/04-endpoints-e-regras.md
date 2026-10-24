@@ -148,7 +148,7 @@ Exemplo `POST /auth/signup`:
 | `DELETE /users/invitations/{id}` | `users.invite` | revoga |
 | `GET /permissions` | `roles.read` | catálogo agrupado por módulo |
 | `/roles` | CRUD padrão (`roles`) | corpo `{ code, name, description, permissionCodes[] }`; roles `is_system` não podem ser excluídas; permissões de `owner` não são editáveis |
-| `/stores` | CRUD padrão (`stores`) + imagem | ao criar loja, cria depósito padrão |
+| `/stores` | CRUD padrão (`stores`) + imagem | ao criar loja, cria depósito padrão; `name` é gravado e devolvido em maiúsculas (02 §7.1) |
 
 ## 5. Cadastros
 
@@ -158,7 +158,7 @@ Exemplo `POST /auth/signup`:
 | `GET /partners/{id}/summary` | `partners.read` | — | total comprado/vendido, títulos em aberto, última venda, OS abertas |
 | `GET /partners/lookup?document=` | `partners.read` | — | busca exata por CPF/CNPJ |
 | `/units` | `units` | `q` | |
-| `/brands` | `brands` | `q` | |
+| `/brands` | `brands` | `q` | corpo com `models[]` (`{ name }`); `name` da marca e dos modelos é gravado e devolvido em maiúsculas (02 §7.1) |
 | `/product-categories` | `categories` + imagem | `q`, `parentId`, `active` | `GET /product-categories/tree` retorna árvore |
 | `/products` | `products` + imagem + galeria + anexos | `q` (nome, SKU, código de barras), `kind`, `categoryId` (inclui subcategorias), `brandId`, `active`, `lowStock=true`, `salePrice.gte`/`salePrice.lte`, `storeId` (para saldo) | `costPrice`/`averageCost` só retornam com `products.view_cost` |
 | `GET /products/lookup?code=` | `products.read` | — | busca exata por código de barras **ou** SKU (usado no PDV e no scanner do mobile) |

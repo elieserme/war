@@ -1,6 +1,6 @@
 # 02 — API (Quarkus + Java 25)
 
-## 1. Dependências (`backend/pom.xml`)
+## 1. Dependências (`api/pom.xml`)
 
 Projeto Maven (`./mvnw`), Java 25, Quarkus na versão estável mais recente com suporte a Java 25. Toda extensão abaixo precisa funcionar em **modo nativo** (§16). O código é **imperativo, executado em virtual threads** (§3.2): não usar as extensões e APIs reativas do Quarkus.
 
@@ -15,12 +15,12 @@ Projeto Maven (`./mvnw`), Java 25, Quarkus na versão estável mais recente com 
 | `quarkus-smallrye-jwt`, `quarkus-smallrye-jwt-build` | Validação e emissão do access token JWT |
 | `quarkus-smallrye-openapi` | Contrato OpenAPI e Scalar UI (§15) |
 | `quarkus-amazon-s3` (Quarkiverse) + `url-connection-client` | Storage S3 compatível (§9) |
-| `quarkus-mailer`, `quarkus-qute` | E-mail e templates pt-BR |
+| `quarkus-mailer` | E-mail; os textos pt-BR ficam em `MailTemplates` (Java), sem Qute |
 | `quarkus-rest-client-jackson` | Proxy de CEP/CNPJ/IBGE |
 | `quarkus-cache` | Cache em memória (Caffeine): CEP/CNPJ, permissões da role |
 | `quarkus-scheduler` | Tarefas periódicas (§12) |
-| `quarkus-smallrye-health`, `quarkus-micrometer-registry-prometheus` | Health checks e métricas |
-| `quarkus-logging-json` | Logs estruturados |
+| `quarkus-smallrye-health` | Health checks em `/q/health/*` (§13) |
+| `quarkus-micrometer-registry-prometheus`, `quarkus-logging-json` | **Previstas**, ainda não estão no `pom.xml`: métricas e logs estruturados (§13) |
 | `quarkus-awt` | Processamento de imagem (ImageIO) no binário nativo |
 | `quarkus-jasperreports` (Quarkiverse) | Relatórios em PDF com JasperReports, compilação dos `.jrxml` no build e suporte ao modo nativo (§17) |
 | `org.bouncycastle:bcprov-jdk18on` | Argon2id para senhas |
@@ -29,67 +29,59 @@ Projeto Maven (`./mvnw`), Java 25, Quarkus na versão estável mais recente com 
 
 ## 2. Estrutura do projeto
 
+O código fica no pacote `net.decisao`, com uma pasta por assunto (não há `common/`, `tenancy/` nem `modules/`). A infraestrutura compartilhada fica em `custom/`, com o prefixo `Custom` nas classes. Os resources se chamam `<Nome>ResourceV1`, e a versão também vai no `@Path` (`/v1/...`, §3.1).
+
 ```
-backend/
+api/
 ├── pom.xml
-├── mvnw, .mvn/
-├── .env.example                   # lido pelo Quarkus em dev (§4)
-├── docker-compose.yml             # postgres, rustfs, mailpit e api (arquivo 01 §6)
-├── docker/                        # init do postgres (usuário erp_app) e do bucket
+├── mvnw, mvnw.cmd, .mvn/
+├── mise.toml                      # versões de Java e Maven
+├── docker-compose.yml             # produção: HAProxy (lb), api01 e api02, PostgreSQL 18, dba e autoheal (arquivo 01 §6)
 └── src/
     ├── main/
-    │   ├── jasperreports/         # templates .jrxml dos relatórios + _header/_footer (subrelatórios) e _styles.jrtx (§17)
-    │   ├── docker/                # Dockerfile.native-micro (produção) e Dockerfile.jvm
+    │   ├── docker/                # Dockerfile.native (produção, usado pelo CI), Dockerfile.native-micro,
+    │   │                          # Dockerfile.jvm, Dockerfile.legacy-jar, haproxy.cfg, certs.d/
     │   ├── resources/
     │   │   ├── application.properties
     │   │   ├── db/migration/      # migrations Flyway do schema public (arquivo 03)
     │   │   ├── db/tenant/         # migrations Flyway de cada schema de empresa (arquivo 03)
-    │   │   ├── templates/email/   # Qute: invite.html, reset-password.html, welcome.html
-    │   │   ├── fonts/             # fontes embutidas nos PDFs (extensão de fontes do JasperReports, §17)
-    │   │   └── openapi/description.md
-    │   └── java/br/com/erp/
-    │       ├── common/
-    │       │   ├── entity/        # CustomBaseModel, CustomAuditListener
-    │       │   ├── br/            # Cnpj, Cpf, Cep, Uf: validadores e @ValidCnpj etc.
-    │       │   ├── json/          # ObjectMapperCustomizer: BigDecimal como string, enums snake_case, @RequiresPermission
-    │       │   ├── search/        # page/size/sort/filtros das listas, cabeçalhos de paginação
-    │       │   ├── error/         # DomainException + ExceptionMappers → application/problem+json
-    │       │   ├── sequence/      # próximo número de documento por tenant
-    │       │   └── money/         # arredondamento (HALF_UP, 2 casas)
-    │       ├── tenancy/           # TenantContext (@RequestScoped), JwtTenantResolver
-    │       ├── security/          # JwtIssuer, PasswordHasher, OpaqueTokens, PermissionAugmentor
-    │       ├── audit/             # RevisionInfo, RevisionInfoListener, HistoryService, TrashService
-    │       ├── http/              # HttpFilters (Vert.x), RequestIdFilter, UserRateLimitFilter, RateLimiter (§8.3), ClientIp
-    │       ├── storage/           # Storage, S3Storage, MemoryStorage, ImageProcessor
-    │       ├── mail/              # outbox + worker com retry
-    │       ├── jobs/              # tarefas agendadas
-    │       └── modules/
-    │           ├── auth/          # signup, signin, refresh, signout, recover, reset, change, me, switch-tenant
-    │           ├── companies/
-    │           ├── users/         # memberships, convites
-    │           ├── roles/
-    │           ├── stores/
-    │           ├── partners/
-    │           ├── catalog/       # units, brands, categories, products
-    │           ├── inventory/     # warehouses, balances, movements, transfers, counts
-    │           ├── purchasing/    # purchase orders, receipts
-    │           ├── sales/         # payment methods, payment terms, sales orders, cash sessions
-    │           ├── serviceorders/
-    │           ├── finance/       # accounts, categories, cost centers, titles, installments, transactions, transfers
-    │           ├── attachments/
-    │           ├── reports/       # dashboard, catálogo de relatórios, consultas e geração JSON/CSV/PDF (§17)
-    │           └── utils/         # cep, cnpj, ibge, enums
-    └── test/java/br/com/erp/
-        ├── ...                    # @QuarkusTest por módulo e jornadas (arquivo 09)
-        └── it/                    # @QuarkusIntegrationTest: as mesmas jornadas contra o binário nativo
+    │   │   ├── jwt/               # par de chaves RS256 do access token (§5)
+    │   │   ├── ssl/               # certificado do HTTPS
+    │   │   └── META-INF/resources/docs/index.html   # referência da API com Scalar (§15)
+    │   └── java/net/decisao/
+    │       ├── custom/            # base de todos os módulos:
+    │       │                      #   CustomBaseModel, CustomBaseResource (CRUD, lixeira, revisões, §8.1)
+    │       │                      #   CustomAuditListener, CustomAuditable, CustomRevisionEntity(+Listener), CustomHistory (§7)
+    │       │                      #   CustomTenantResolver, CustomTenantContext, CustomTenantSchemas, CustomPublicSchemaGuard,
+    │       │                      #   CustomMigrationPending (§6)
+    │       │                      #   CustomPermissionAugmentor, CustomPermissions, CustomAccess (§5)
+    │       │                      #   CustomProblem, CustomProblemMapper, CustomConstraintViolationMapper (§8.2), CustomPages
+    │       ├── auth/              # AuthResourceV1, AuthService, AuthViews, CompanyResourceV1 (/v1/companies/current),
+    │       │                      # entidades globais (User, Company, UserCompany, Permission, RefreshToken,
+    │       │                      # PasswordResetToken, Invitation), Cnpj, PasswordHasher, OpaqueTokens
+    │       ├── user/              # membros, convites, perfis e permissões: UserResourceV1, InvitationResourceV1,
+    │       │                      # RoleResourceV1, PermissionResourceV1, Membership, Role, MembershipService
+    │       ├── storage/           # Storage, S3Storage, MemoryStorage, StorageProducer, Images, ImageProcessor (§9)
+    │       ├── mail/              # EmailOutbox, MailTemplates (textos pt-BR em Java), MailWorker (envio e limpeza, §12)
+    │       ├── color/             # Color, ColorResourceV1 (cadastro de exemplo)
+    │       ├── brand/             # Brand, Model, BrandResourceV1
+    │       └── store/             # Store, StoreResourceV1
+    └── test/java/net/decisao/
+        ├── support/Api.java       # signup, signin, convites, CNPJ e UUID v7 de teste, tokens lidos do email_outbox
+        ├── auth/AuthTest.java
+        ├── user/MembershipTest.java
+        ├── catalog/CatalogTest.java
+        └── mail/MailWorkerTest.java
 ```
+
+Não há pastas para os módulos de negócio (parceiros, estoque, compras, vendas, OS, financeiro, anexos, relatórios, utilitários). Cada módulo novo entra como `net/decisao/<assunto>/`. Os templates do JasperReports e as fontes dos PDFs (§17) também ainda não existem.
 
 Cada módulo segue um de dois padrões:
 
-**Cadastro** (CRUD do `CustomBaseResource`, §8.1):
+**Cadastro** (CRUD do `CustomBaseResource`, §8.1), como em `color/`, `brand/` e `store/`:
 
 ```
-modules/catalog/products/
+product/
 ├── Product.java              # @Entity @Audited, extends CustomBaseModel (active record: Product.find(...), product.persist())
 ├── ProductResourceV1.java    # @Path("/v1/products"), extends CustomBaseResource<Product> (CRUD, trash, restore, revisions)
 └── ProductService.java       # regras que não cabem na entidade (bloqueio de exclusão, imagem)
@@ -98,9 +90,9 @@ modules/catalog/products/
 **Documento com fluxo** (vendas, compras, OS, títulos, transferências, inventários):
 
 ```
-modules/sales/orders/
+sale/
 ├── SalesOrder.java, SalesOrderItem.java, SalesOrderPayment.java   # entidades active record
-├── SalesOrderResource.java   # classe JAX-RS (@Path("/sales-orders")) com CRUD e ações (complete, cancel, ...)
+├── SalesOrderResourceV1.java # classe JAX-RS (@Path("/v1/sales-orders")) com CRUD e ações (complete, cancel, ...)
 ├── SalesOrderService.java    # regras, máquina de estados, estoque e financeiro na mesma transação
 └── dto/                      # records de entrada e saída das ações
 ```
@@ -127,24 +119,24 @@ quarkus.http.enable-compression=true
 quarkus.http.enable-decompression=true
 quarkus.http.compress-media-types=application/json,application/problem+json,text/csv,text/html,application/yaml   # PDF não: já é comprimido
 
-# Proxy reverso: IP real do cliente só de proxies confiáveis (§8.3.2)
-quarkus.http.proxy.proxy-address-forwarding=true
-quarkus.http.proxy.allow-x-forwarded=true
-quarkus.http.proxy.trusted-proxies=${TRUSTED_PROXIES:}
-
-quarkus.http.limits.max-body-size=10M              # uploads; JSON limitado a 2 MB pelo RequestSizeFilter
+# Corpo máximo: acima de MAX_UPLOAD_BYTES (10 MB) mais o overhead do multipart, para o Images responder o 413
+quarkus.http.limits.max-body-size=11M
 ```
 
 - **CORS:** o filtro de CORS do Quarkus **não está ligado** (`quarkus.http.cors.enabled` não é definido), então a API não responde headers `Access-Control-*` e as propriedades `origins` e `exposed-headers` acima não têm efeito. Por isso um cliente de navegador só chama a API pela mesma origem: o admin em dev usa o proxy do Vite (`/api/*` → `http://localhost:8080`, `admin/vite.config.ts`). Um front publicado em outro domínio não consegue chamar a API até o CORS ser ligado, com as origens de produção. Quando for ligado, valem as origens do perfil (`%dev`: `http://localhost:5173`; em produção, nenhuma configurada ainda) e os headers expostos `Link` e `X-Total-Count`. O mobile não depende de CORS.
 - **Compressão:** a resposta JSON é comprimida quando o cliente envia `Accept-Encoding: gzip` (ou `deflate`). Imagens e PDFs não estão em `compress-media-types` e não são recomprimidos. Os clientes enviam `Accept-Encoding: gzip`.
-- **Filtros** (`http/`), na ordem: `HttpFilters` na camada Vert.x (limite do corpo JSON → `413`, rate limit por IP, §8.3) → autenticação JWT (proativa) → `RequestIdFilter` (lê ou gera `X-Request-Id`, põe no `TenantContext`, no MDC e na resposta) → `UserRateLimitFilter` (rate limit por usuário) → resource. Toda resposta leva `X-API-Version: 1`.
-- Timeout de requisição: 30 s (`quarkus.http.idle-timeout` e timeout de transação `quarkus.transaction-manager.default-transaction-timeout=30s`).
+- **Limite do corpo:** o único limite é o `max-body-size` de 11 MB, igual para JSON e upload. Não há limite próprio de 2 MB para JSON. O upload acima de `MAX_UPLOAD_BYTES` responde `413 payload_too_large` em problem+json (§9); um corpo acima de 11 MB é recusado pelo Quarkus, sem corpo problem+json.
+- **Filtros:** não há filtros HTTP próprios. A requisição passa pela autenticação JWT (não proativa: `quarkus.http.auth.proactive=false`, o token é validado quando o resource exige), pelo `CustomPermissionAugmentor` (§5) e pelo `CustomTenantResolver` (§6) antes do resource.
+- **Proxy reverso:** o encaminhamento de proxy do Quarkus (`quarkus.http.proxy.*`) **não está ligado**. A API ignora `X-Forwarded-For` e `Forwarded` e vê o IP do HAProxy. `TRUSTED_PROXIES` ainda não é lido; entra com o rate limit (§8.3).
+- **Request id:** a API não lê nem gera `X-Request-Id`, e não o coloca no MDC nem na resposta.
+- **Versão:** a resposta não leva `X-API-Version`; a versão está só no caminho (`/v1`).
+- **Timeouts:** valem os padrões do Quarkus (`quarkus.http.idle-timeout` de 30 min, transação de 60 s). Não há timeout de 30 s por requisição.
 
 ### 3.1 Versionamento
 
 - Prefixo `/v1`, declarado no `@Path` de cada resource (`@Path("/v1/auth")`, `@Path("/v1/users")`, `@Path("/v1/colors")`...); não há `quarkus.rest.path`. Mudanças incompatíveis geram resources em `/v2`; a v1 é mantida por no mínimo 6 meses após o lançamento da v2.
 - Mudanças compatíveis (novo campo opcional, novo endpoint) entram na v1.
-- Header de resposta `X-API-Version: 1`.
+- Não há header `X-API-Version`: a versão é a do caminho.
 - O contrato OpenAPI fica em `/q/openapi` e o Swagger UI em `/q/swagger-ui` (caminhos padrão do Quarkus). Detalhes em §15.
 
 ### 3.2 Modelo de execução: virtual threads, sem programação reativa
@@ -159,13 +151,13 @@ A API usa o modelo **imperativo (bloqueante) sobre virtual threads** do Java 25.
   - tipos `Uni`, `Multi`, `CompletionStage`/`CompletableFuture` como retorno de resources ou services;
   - `@NonBlocking` em resources e código de negócio rodando no event loop do Vert.x.
 - **Clientes bloqueantes:** `Mailer` (não `ReactiveMailer`), interfaces síncronas do REST client (CEP/CNPJ/IBGE), `S3Client` síncrono (não `S3AsyncClient`), JDBC/Agroal com Hibernate ORM.
-- **O que continua no event loop:** só a camada HTTP do Quarkus (Vert.x), o CORS, a compressão e filtros sem I/O (`HttpFilters`, `RequestIdFilter` e `UserRateLimitFilter`, que trabalham em memória). Código que acessa banco ou rede fora de um resource roda em virtual thread:
+- **O que continua no event loop:** só a camada HTTP do Quarkus (Vert.x), o CORS, a compressão e filtros sem I/O (hoje nenhum filtro próprio; o rate limit previsto em §8.3 trabalhará em memória). Código que acessa banco ou rede fora de um resource roda em virtual thread:
   - o `PermissionAugmentor` (que consulta membership e permissões) faz o trabalho em `AuthenticationRequestContext.runBlocking(...)`;
   - jobs agendados usam `@Scheduled` + `@RunOnVirtualThread`;
   - o worker do outbox de e-mail e o processamento após commit também rodam em virtual threads.
 - **Concorrência limitada pelos recursos, não pelas threads:** virtual threads são baratas, então o limite real é o pool de conexões (`DATABASE_MAX_CONNECTIONS`). Requisições a mais esperam uma conexão (timeout de aquisição de 5 s → `503`). Trabalho pesado de CPU (redimensionar imagem, gerar PDF) passa por semáforos (`IMAGE_MAX_CONCURRENT`, `REPORT_MAX_CONCURRENT`), para não ocupar todos os carriers.
 - **Pinning:** no Java 25, `synchronized` não prende mais a virtual thread ao carrier (JEP 491). Ainda assim, evitar operações longas dentro de `synchronized` e código nativo (JNI), que continuam prendendo. Usar `ReentrantLock` em código novo que precise de exclusão mútua.
-- **ThreadLocal:** o contexto da requisição vem do CDI `@RequestScoped` (`TenantContext`) e do MDC, que o Quarkus propaga para a virtual thread da requisição. Não criar `ThreadLocal` com cache por thread (cada requisição tem thread nova; o cache não seria reaproveitado). Se for preciso, usar `ScopedValue`.
+- **ThreadLocal:** o contexto da requisição vem do token, da `SecurityIdentity` e do CDI `@RequestScoped` (`CustomTenantContext`), que o Quarkus propaga para a virtual thread da requisição. Não criar `ThreadLocal` com cache por thread (cada requisição tem thread nova; o cache não seria reaproveitado). Se for preciso, usar `ScopedValue`.
 - **Build nativo:** virtual threads funcionam no binário nativo (GraalVM/Mandrel 25); os testes da camada B (arquivo 09) cobrem isso.
 
 ## 4. Configuração (`.env.example`)
@@ -176,7 +168,7 @@ O Quarkus lê o `.env` em dev e as variáveis de ambiente em produção. O `appl
 APP_PUBLIC_URL=http://localhost:8080
 WEB_URL=http://localhost:5174               # links de e-mail (convite, reset)
 ADMIN_URL=http://localhost:5173
-MAX_JSON_BODY_BYTES=2097152
+MAX_JSON_BODY_BYTES=2097152               # previsto: hoje não há limite próprio para JSON (§3)
 MAX_UPLOAD_BYTES=10485760
 
 QUARKUS_DATASOURCE_JDBC_URL=jdbc:postgresql://localhost:5432/api
@@ -217,7 +209,7 @@ IMAGE_MAX_CONCURRENT=4                      # processamentos de imagem simultân
 DATABASE_ACQUISITION_TIMEOUT=5S             # espera por conexão do pool antes de 503
 
 RATE_LIMIT_ENABLED=true
-TRUSTED_PROXIES=                            # CIDRs separados por vírgula, ex.: 10.0.0.0/8,172.16.0.0/12
+TRUSTED_PROXIES=                            # previsto com o rate limit (§3, §8.3); CIDRs separados por vírgula
 RATE_LIMIT_ALLOWLIST=                       # IPs/CIDRs isentos
 RATE_LIMIT_MAX_KEYS=100000
 RATE_LIMIT_AUTH_STRICT=10/min,burst=5
@@ -232,7 +224,7 @@ RATE_LIMIT_USER_GLOBAL=600/min,burst=100
 JOBS_ENABLED=true
 EXTERNAL_LOOKUPS_ENABLED=true
 QUARKUS_LOG_LEVEL=INFO
-QUARKUS_LOG_CONSOLE_JSON=false              # true em produção
+QUARKUS_LOG_CONSOLE_JSON=false              # sem efeito até entrar o quarkus-logging-json (§13)
 ```
 
 ## 5. Autenticação e autorização
@@ -279,22 +271,13 @@ Emissão com `io.smallrye.jwt.build.Jwt` (`smallrye.jwt.sign.key.location`) e va
 
 ### 5.3 Contexto da requisição
 
-```java
-@RequestScoped
-public class TenantContext {
-    UUID userId;          // sub
-    UUID membershipId;    // mid
-    UUID tenantId;        // tid = companies.id
-    Set<String> roles;
-    String requestId;
-    String ip;            // IP resolvido (§8.3.2)
-    String userAgent;
+Não há um objeto de contexto com usuário, tenant, papéis e IP. Cada parte vem de um lugar:
 
-    public boolean can(String permission) { /* SecurityIdentity.hasRole(permission) */ }
-}
-```
+- **Usuário, membership e empresa:** das claims do `JsonWebToken` injetado (`sub`, `mid`, `tid`).
+- **Permissões:** o `CustomPermissionAugmentor` carrega o `Access` da membership pelo `CustomAccess` (perfis, permissões e lojas, em cache de 60 s) e coloca as permissões como papéis da `SecurityIdentity`. O resource testa com `CustomPermissions.require(identity, "colors.create")` (`403 forbidden` se faltar); o dono passa em todas.
+- **Schema:** o `CustomTenantResolver` escolhe o schema da sessão pelo `tid` (§6). O `CustomTenantContext` (`@RequestScoped`) só guarda o schema forçado por `inCompany(companyId, work)`, usado nos fluxos sem token da empresa (§6.2).
+- **Request id, IP e user agent:** não ficam em contexto (§3). O IP e o user agent são lidos da requisição pelo `AuthService` e gravados só no `refresh_token` (o IP também no `password_reset_token`).
 
-- Preenchido a partir do `JsonWebToken` injetado, depois da validação do token.
 - O tenant **nunca** é aceito de header, query ou body — vem somente do token (ou, nos fluxos públicos de auth, do service que acabou de resolver a membership; §6.2).
 - Rotas sem token recebem `401` (`unauthorized`, `token_expired`, `token_invalid`) pelo `ExceptionMapper` de `AuthenticationFailedException`; sem permissão, `403 forbidden` com a permissão no `detail`.
 
@@ -303,7 +286,7 @@ public class TenantContext {
 **Signup** (`POST /auth/signup`, público, rate limited):
 1. Valida usuário (nome, e-mail, senha, aceite dos termos) e empresa (CNPJ válido, razão social, nome fantasia, regime tributário, telefone, endereço opcional).
 2. Se o CNPJ já existe → `409 company_already_registered`. Se o e-mail já existe → `409 email_already_registered` (o usuário deve fazer login e pedir convite ou criar a empresa por `POST /companies` autenticado — v1.1).
-3. Em uma única transação: cria `companies` (o `id` gerado passa a ser o tenant), define o tenant no `TenantContext`, cria `users`, `company_users` (`is_owner = true`), roles de sistema do tenant, vínculo da role `owner` e o **seed do tenant** (§11).
+3. Cria e migra o schema `tenant_<cnpj>` (`CustomTenantSchemas.migrate`); os perfis de sistema e suas permissões vêm da migration de `db/tenant`. Em `public`, grava `company` (o `id` é o CNPJ e passa a ser o tenant), `custom_user` e `user_company`. A membership do dono, com o perfil `owner`, é criada por `CustomTenantContext.inCompany`, em outra transação; se a parte de `public` falhar, ela é desfeita (§6.2). O **seed do tenant** (§11) ainda não existe.
 4. Envia e-mail de boas-vindas (outbox) e retorna os tokens (mesma resposta do signin).
 
 **Signin** (`POST /auth/signin`): `{ email, password, tenantId? }` (`tenantId` = id da empresa).
@@ -359,6 +342,11 @@ Signup, signin, aceite de convite, switch-tenant e reset de senha rodam em `publ
 
 - **Sem coluna `version`:** não há concorrência otimista (§7.4).
 - **Campos de auditoria fora do JSON:** `createdAt`, `createdBy`, `updatedAt` e `updatedBy` são `@JsonIgnore`. Eles não aparecem nas respostas e são ignorados no corpo das requisições; quem alterou o quê e quando é lido nas revisões (§7.2). O `PUT` preserva o `createdBy` de quem criou.
+- **Nomes em maiúsculas:** `Color`, `Brand`, `Model` (modelos da marca) e `Store` convertem `name` para maiúsculas no setter e no getter (`name.toUpperCase()`). O nome é gravado e devolvido em maiúsculas (`"red"` → `"RED"`). Por isso:
+  - a chave única do nome (`color_uni_name`) não aceita a mesma palavra com outra caixa (`"Red"` e `"red"` dão `409`);
+  - a ordenação por `name` é a da forma em maiúsculas;
+  - os filtros já não diferenciam maiúsculas (§8.1), então `name=red` encontra `RED`;
+  - os clientes mostram o nome como vem da API. Outros campos de texto (`rgb`, `cnpj` da loja) e as demais entidades (perfis, empresa, usuário) gravam o texto como recebido.
 
 ```java
 @MappedSuperclass
@@ -503,7 +491,7 @@ Ganchos opcionais: `validate(entity, existing)` (regras antes de gravar), `befor
 
 ### 8.2 Erros (`application/problem+json`, RFC 9457)
 
-`ExceptionMapper`s em `common/error/` convertem toda falha, inclusive as dos recursos gerados, em:
+Os `ExceptionMapper`s de `custom/` (`CustomProblemMapper` para `CustomProblem`, `CustomConstraintViolationMapper` para constraints do banco) convertem as falhas previstas em:
 
 ```json
 {
@@ -553,7 +541,7 @@ Toda requisição à API passa por rate limit **por IP do cliente**. Rotas auten
 1. O IP é o da conexão, já corrigido pelo Quarkus a partir de `X-Forwarded-For`/`Forwarded` **somente** quando a conexão vem de `quarkus.http.proxy.trusted-proxies` (`TRUSTED_PROXIES`: load balancer, proxy reverso, rede da Cloudflare). Atrás da Cloudflare, `ClientIp` usa `CF-Connecting-IP` se a conexão vier de um proxy confiável.
 2. Headers de IP enviados por conexões que **não** vêm de um proxy confiável são ignorados, para impedir que o cliente escolha o próprio IP.
 3. **IPv6** é agrupado pelo prefixo `/64` (um mesmo dispositivo troca de endereço dentro do prefixo). IPv4 usa o endereço completo.
-4. O IP resolvido vai para o `TenantContext` (`ip`) e para o MDC dos logs. A revisão do Envers não guarda o IP (§7.2).
+4. O IP resolvido é usado como chave do rate limit e vai para o MDC dos logs, quando existirem (§13). A revisão do Envers não guarda o IP (§7.2).
 
 #### 8.3.3 Faixas de limite (padrões, configuráveis por variável de ambiente)
 
@@ -571,7 +559,7 @@ Toda requisição à API passa por rate limit **por IP do cliente**. Rotas auten
 - A requisição é verificada na faixa específica (se houver) **e** sempre em `ip_global` (e em `user_global` se estiver autenticada).
 - `auth_identity` conta só pelo e-mail, sem o IP: assim, 4 recuperações do mesmo e-mail a partir de 4 IPs resultam em `429` (arquivo 09 §5.5).
 - O limite global por IP é alto de propósito: no Brasil, muitos usuários móveis saem pelo mesmo IP (CGNAT das operadoras) e todos os caixas de uma loja costumam compartilhar um IP. Quem protege contra abuso de um usuário autenticado é o `user_global`; o `ip_global` barra inundações e clientes anônimos.
-- Excluídas do rate limit: `/health/*`, `/metrics`, `OPTIONS` e IPs em `RATE_LIMIT_ALLOWLIST`.
+- Excluídas do rate limit: `/q/health/*`, as métricas (quando existirem), `OPTIONS` e IPs em `RATE_LIMIT_ALLOWLIST`.
 - O rate limit **não substitui** o bloqueio progressivo de conta (§5.2), que fica no banco e vale entre réplicas.
 
 #### 8.3.4 Resposta
@@ -669,7 +657,7 @@ Job diário compara objetos do bucket com caminhos referenciados no banco (por p
 
 ## 11. Seed do tenant (no signup)
 
-Criado na mesma transação do signup, depois de definir o tenant no `TenantContext`:
+**Previsto** (hoje o signup cria só os perfis de sistema, pela migration de `db/tenant`, e a membership do dono). Será criado no signup, no schema da empresa nova (`CustomTenantContext.inCompany`):
 
 - Roles de sistema: `owner`, `admin`, `manager`, `seller`, `technician`, `stock_keeper`, `finance` com as permissões padrão (arquivo 04).
 - Loja `Matriz` (`is_headquarters = true`) com os dados da empresa e depósito `Principal` (`is_default = true`).
@@ -683,7 +671,7 @@ Criado na mesma transação do signup, depois de definir o tenant no `TenantCont
 
 ## 12. Tarefas em segundo plano
 
-`quarkus-scheduler` com `@Scheduled(..., concurrentExecution = SKIP)`. Com várias réplicas, cada execução pega `pg_try_advisory_xact_lock(<id do job>)` e sai se não conseguir. Jobs por tenant definem o tenant no `TenantContext` a cada empresa. `JOBS_ENABLED=false` desliga todos (testes).
+`quarkus-scheduler` com `@Scheduled(..., concurrentExecution = SKIP)`. Com várias réplicas, cada execução pega `pg_try_advisory_xact_lock(<id do job>)` e sai se não conseguir. Jobs por tenant entram em cada empresa com `CustomTenantContext.inCompany`. `JOBS_ENABLED=false` desliga todos (testes).
 
 | Job | Frequência | Ação |
 |-----|-----------|------|
@@ -697,9 +685,11 @@ E-mails são gravados em `email_outbox` na transação de negócio e enviados pe
 
 ## 13. Observabilidade
 
-- Logs estruturados (`quarkus-logging-json` em produção) com `requestId`, `tenantId`, `userId`, rota, status e latência (MDC preenchido pelos filtros).
-- `GET /health/live` e `GET /health/ready` (SmallRye Health; o ready checa banco e storage).
-- `/metrics` (Micrometer + Prometheus), exposto só na rede interna.
+- **Health** (SmallRye Health), nos caminhos padrão do Quarkus: `GET /q/health`, `GET /q/health/live` e `GET /q/health/ready`. Não há `/health/*` sem o `/q`.
+  - O ready traz só o check automático do datasource (banco). **Não** há check do storage.
+  - O healthcheck do docker-compose (`/q/health` nas portas 8401 e 8402) e o check do HAProxy (`GET /q/health`, `haproxy.cfg`) usam esses caminhos.
+- **Logs:** saem no formato texto padrão do Quarkus. Não há log JSON (`quarkus-logging-json` não está no `pom.xml`) nem MDC com `requestId`, `tenantId` e `userId`. Previsto.
+- **Métricas:** não há `/metrics` nem `/q/metrics` (Micrometer não está no `pom.xml`). Previsto, exposto só na rede interna.
 
 ## 14. Testes da API
 
@@ -707,7 +697,7 @@ E-mails são gravados em `email_outbox` na transação de negócio e enviados pe
 - **Integração** (`@QuarkusTest` + RestAssured, Dev Services com PostgreSQL 18, `MemoryStorage`, mailer mock): cada recurso testa CRUD, paginação, busca, exclusão, lixeira, restauração (inclusive conflito), revisões, isolamento entre tenants (criar dados no tenant A e garantir 404 no tenant B, também em `trash` e `revisions`) e permissões (403).
 - **Ponta a ponta:** jornada completa (signup → signin → produtos → compra → venda → conferência do estoque), concorrência, isolamento, convite e recuperação de senha, especificados com valores esperados em [09-testes-automatizados-api.md](09-testes-automatizados-api.md). As mesmas classes rodam contra o **binário nativo** com `@QuarkusIntegrationTest`. Também: OS aberta → itens → concluída → faturada.
 - **Virtual threads** (`quarkus-junit5-virtual-threads`): `VirtualThreadsTest` confere que os resources rodam em virtual thread (`Thread.currentThread().isVirtual()` num endpoint de diagnóstico do perfil de teste) e usa `@ShouldNotPin` nos fluxos principais (signin, criação de produto, venda PDV, geração de PDF) para falhar se houver pinning. Um teste ArchUnit barra `Uni`, `Multi`, `@NonBlocking` e as extensões reativas.
-- Cobertura mínima (JaCoCo): 80% nos services e em `common/`.
+- Cobertura mínima (JaCoCo): 80% nos services e em `custom/`.
 
 ## 15. OpenAPI e Swagger UI
 
@@ -748,7 +738,7 @@ quarkus.swagger-ui.title=API Reference
 
 A API **precisa compilar e rodar como executável nativo** (GraalVM/Mandrel para Java 25). A imagem de produção é a nativa.
 
-- Build: `./mvnw package -Dnative -Dquarkus.native.container-build=true` (builder Mandrel em container; não exige GraalVM local). Imagem: `src/main/docker/Dockerfile.native-micro` sobre `quay.io/quarkus/quarkus-micro-image`.
+- Build: `./mvnw package -Dnative -Dquarkus.native.container-build=true` (builder Mandrel em container; não exige GraalVM local). Imagem: `src/main/docker/Dockerfile.native` sobre `ubi-minimal`, com `freetype` e `fontconfig` que o AWT exige no processamento de imagem (DECISIONS). O `Dockerfile.native-micro` existe mas não é usado: a imagem micro não tem essas bibliotecas.
 - Regras para manter o build nativo:
   - Só extensões Quarkus/Quarkiverse ou bibliotecas puras Java sem JNI. Nada de bibliotecas com binário nativo (ex.: encoders WebP, Argon2 via JNA).
   - Classes serializadas pelo Jackson fora dos resources (payload do outbox, `settings`, projeções usadas só em código) têm `@RegisterForReflection`.
@@ -772,7 +762,7 @@ GET /reports/abc-curve?dateFrom=2026-07-01&dateTo=2026-09-30&criterion=revenue&f
   → format=json → JSON | format=csv → CSV | format=pdf → ReportRenderer.pdf("abc-curve", rows, params)
 ```
 
-- Cada relatório é uma classe `Report` em `modules/reports/` com: `id`, título, permissão, parâmetros (que alimentam o catálogo `GET /reports` e o OpenAPI), `query(params)` e o template.
+- Cada relatório é uma classe `Report` em `report/` com: `id`, título, permissão, parâmetros (que alimentam o catálogo `GET /reports` e o OpenAPI), `query(params)` e o template.
 - **A consulta é a mesma para os três formatos**: o PDF mostra exatamente as linhas e os totais do JSON.
 - **O JasperReports nunca recebe conexão JDBC.** Os dados entram como `JRMapCollectionDataSource` (lista de mapas, sem reflexão), produzidos por consultas Panache/HQL ou SQL nativo na sessão do schema da empresa (§6). Assim, nenhum template consegue ler dados de outra empresa.
 - Valores calculados (totais, % da curva ABC, classes) são calculados no Java e passados prontos; o template só formata e soma por grupo.

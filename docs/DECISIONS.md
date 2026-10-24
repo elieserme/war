@@ -4,7 +4,7 @@ Decisões tomadas durante a implementação que não estavam na especificação 
 
 ## Estrutura
 
-- **Pastas na raiz** (01 §3): `api/` (API, no lugar de `backend/`), `admin/` (painel), `frontend/` (web), `app/` (mobile) e `website/`, cada uma um projeto independente. `examples/` guarda exemplos e templates de referência. O docker-compose fica em `api/docker-compose.yml` (PostgreSQL 18, duas instâncias da API atrás do HAProxy). O CI da API está em `.github/workflows/api.yml`, filtrado por `api/**`: roda em push na `main` (build nativo e deploy) e manualmente, não em pull request.
+- **Pastas na raiz** (01 §3): `api/` (API), `admin/` (painel), `frontend/` (web), `app/` (mobile) e `website/`, cada uma um projeto independente. `examples/` guarda exemplos e templates de referência. O docker-compose fica em `api/docker-compose.yml` (PostgreSQL 18, duas instâncias da API atrás do HAProxy). O CI da API está em `.github/workflows/api.yml`, filtrado por `api/**`: roda em push na `main` (build nativo e deploy) e manualmente, não em pull request.
 
 ## Troca de stack da API (02)
 
@@ -76,7 +76,7 @@ O que existe hoje: autenticação e conta (`/v1/auth`), membros, convites, perfi
 ## Painel administrativo (05)
 
 - **MUI 6 em vez de MUI ≥ 7** (§2), por decisão do dono do projeto: o `@refinedev/mui` 8 ainda depende do MUI 6 e do MUI X 8. Por isso o layout usa `Grid2` com a prop `size`, e os campos usam `slotProps.input`/`slotProps.htmlInput`. A migração para o MUI 7 fica para quando o refine suportar.
-- **Projeto em `admin/`**, independente, com **npm** (`package-lock.json`), conforme 01 §3. O cliente da API (`src/api`) e as funções compartilhadas (`src/shared`: documentos BR, formatação, schemas zod) ficam dentro do painel. Os tipos de `src/api/schema.d.ts` são gerados do `backend/openapi/openapi.json` (`npm run gen:api`), e o CI confere se estão atualizados. O data provider (`src/dataProvider.ts`) segue o contrato de listas da API: paginação, ordenação e filtros no servidor, total lido de `X-Total-Count` (05 §5).
+- **Projeto em `admin/`**, independente, com **npm** (`package-lock.json`), conforme 01 §3. O cliente da API (`src/api`) e as funções compartilhadas (`src/shared`: documentos BR, formatação, schemas zod) ficam dentro do painel. Os tipos de `src/api/schema.d.ts` são gerados do `api/openapi/openapi.json` (`npm run gen:api`), e o CI confere se estão atualizados. O data provider (`src/dataProvider.ts`) segue o contrato de listas da API: paginação, ordenação e filtros no servidor, total lido de `X-Total-Count` (05 §5).
 - **Sessões do usuário** (listar e encerrar) ficam na página **Meu perfil**, na aba Sessões, junto com os dados pessoais e a troca de senha.
 - **Excluir** usa o `DeleteButton` do refine com confirmação simples. O motivo da exclusão não é pedido (a API não recebe motivo), e o bloqueio por vínculo aparece com o `detail` do erro `409` da API.
 - **Filtros de coluna do DataGrid ligados nas colunas de texto:** os operadores do DataGrid são os mesmos que a API aceita. Colunas que são listas (os modelos de uma marca) não filtram nem ordenam.
