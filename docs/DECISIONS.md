@@ -28,6 +28,12 @@ O que existe hoje: autenticação e conta (`/v1/auth`), membros, convites, perfi
 - **Signup cria a empresa e o schema dela** (02 §6.2, §11): responde `409` se a empresa ou o e-mail já existem e migra o schema **antes** de gravar empresa e usuário. Se o Flyway falhar, nada é gravado e o signup pode ser repetido. Se a gravação falhar depois (corrida entre dois signups), o schema vazio fica e é reaproveitado numa nova tentativa. A migração roda fora da transação, porque o Flyway usa conexões próprias.
 - **O usuário do banco precisa poder criar schemas** (`CREATE` no database). No docker-compose ele é o dono do database.
 
+### Rate limit e documentação (02 §8.3, §15)
+
+- **Rate limit na CDN, não na API** (02 §8.3): as regras de rate limiting ficam na CDN na frente do HAProxy, que já conhece o IP real do cliente e conta as requisições de todas as réplicas juntas. A API não tem Bucket4j, variáveis `RATE_LIMIT_*`/`TRUSTED_PROXIES` nem headers `RateLimit-*`; o bloqueio progressivo de conta (02 §5.2) continua na API.
+- **Scalar UI em dev e produção, Swagger UI só em dev** (02 §15.2): a Scalar UI é a página estática `/docs/`, que lê `/q/openapi`; o Swagger UI do Quarkus não entra no build de produção. O contrato não declara `servers`, então as duas interfaces chamam a API na mesma origem.
+- **Versão dos termos:** o signup grava `company.terms_version = '1'` até existir versionamento dos termos de uso.
+
 ### Endpoints e contrato HTTP (02 §8)
 
 - **Resources escritos à mão (`CustomBaseResource`)** em vez do REST Data Panache (02 §8.1). O REST Data Panache não copia `@RunOnVirtualThread` para a classe que gera, então os endpoints rodavam no worker pool. Agora todos rodam em virtual threads. `@RunOnVirtualThread` e `@Authenticated` ficam na classe base, porque o Quarkus REST procura as anotações na classe que declara cada método. Os resources de cada entidade definem o `@Path` e o prefixo das permissões (`colors`, `brands`, `stores`, `roles`).
@@ -69,9 +75,6 @@ O que existe hoje: autenticação e conta (`/v1/auth`), membros, convites, perfi
 - **Token de aprovação de desconto** com audiência JWT própria (`erp-approval`): ele não pode ser usado como access token.
 - **Link de redefinição de senha:** `${WEB_URL}/auth/change-password?token=…` (06).
 - **Valor por extenso:** "dois mil e quinhentos", "dois mil trezentos e cinquenta" (o "e" só entra antes do último grupo quando ele é menor que 100 ou é uma centena exata, sem vírgula entre os grupos).
-- **`auth_identity` é contado só pelo e-mail** (hash SHA-256), sem o IP, para o cenário da 09 §5.5 funcionar (já incorporado em 02 §8.3.3).
-- **Headers `RateLimit-*`** vêm da faixa com a menor capacidade restante em relação ao burst; `auth_identity` não entra nessa escolha (já incorporado em 02 §8.3.4).
-- **Cenários de rate limit da 09 §5.5 com os padrões:** "601 GET do mesmo usuário" significa "o 429 de `user_global` só vem depois do burst de 100". No cenário "2 usuários, mesmo IP, 500 GET cada", o teste avança o relógio 110 ms a cada par de requisições (ritmo de uso real); sem isso, os bursts de `ip_global` e `user_global` recusariam requisições, por definição.
 
 ## Painel administrativo (05)
 
@@ -89,7 +92,7 @@ O que existe hoje: autenticação e conta (`/v1/auth`), membros, convites, perfi
 
 ## Pendente
 
-- Reimplementação da API em Quarkus a partir de 02, 03 e 04: faltam rate limit, `GET/PUT /companies/current` e o restante da empresa, imagens dos demais cadastros, anexos (02 §9.4), a limpeza de órfãos do storage (02 §9.5), o health check do storage, relatórios e os módulos de negócio.
+- Reimplementação da API em Quarkus a partir de 02, 03 e 04: faltam `GET/PUT /companies/current` e o restante da empresa, imagens dos demais cadastros, anexos (02 §9.4), a limpeza de órfãos do storage (02 §9.5), o health check do storage, relatórios e os módulos de negócio.
 - Seed do restante do tenant no signup (loja Matriz, configurações): hoje o signup cria só os perfis de sistema e o vínculo do proprietário.
 - Filtro por loja (`membership_store`) nos dados: as lojas do vínculo já vêm em `/auth/me`, mas nenhum endpoint as usa ainda.
 - Migração de dados do modelo discriminador para schemas: não há, porque as migrations foram recriadas (`V26.10.22.01`).

@@ -43,7 +43,7 @@ Construir um ERP SaaS simples, rápido e acessível para micro e pequenas empres
                                            ▼                          ▼
                               ┌─────────────────────────────────────────────┐
                               │ API Quarkus    api.dominio.com.br/v1        │
-                              │ CORS, compressão, rate limit, JWT           │
+                              │ CORS, compressão, JWT (rate limit na CDN)   │
                               │ Panache + CustomBaseResource + Envers       │
                               └──────┬───────────────────┬──────────────┬───┘
                                      │ Hibernate (TLS)   │ S3 API       │ SMTP
@@ -87,7 +87,7 @@ erp/
   - `src/api/`: tipos gerados do OpenAPI (`schema.d.ts`), cliente HTTP com `openapi-fetch` e refresh de token;
   - `src/shared/`: validadores (CPF, CNPJ alfanumérico, CEP, GTIN), formatadores (BRL, datas), schemas zod e labels pt-BR.
 - O código de `src/shared/` é duplicado entre os clientes e deve manter os **mesmos casos de teste** (§5.3). Ao alterar um validador, alterar nos três.
-- Script `npm run gen:api` em cada cliente: lê o contrato commitado `api/openapi/openapi.json` (exportado pelo build da API, ver [02-api.md §15](02-api.md#15-openapi-e-swagger-ui)) e gera `src/api/schema.d.ts` com `openapi-typescript`. O CI de cada cliente roda quando `api/openapi/openapi.json` muda e falha se o arquivo gerado estiver desatualizado.
+- Script `npm run gen:api` em cada cliente: lê o contrato commitado `api/openapi/openapi.json` (exportado pelo build da API, ver [02-api.md §15](02-api.md#15-openapi-scalar-ui-e-swagger-ui)) e gera `src/api/schema.d.ts` com `openapi-typescript`. O CI de cada cliente roda quando `api/openapi/openapi.json` muda e falha se o arquivo gerado estiver desatualizado.
 
 ## 4. Stack e versões
 
@@ -102,10 +102,10 @@ Usar a **versão estável mais recente** de cada item na data de geração, resp
 | Auditoria e lixeira | Hibernate Envers | versão do Quarkus |
 | Migrações | Flyway (`quarkus-flyway`), rodado pelo `CustomTenantSchemas` em `public` e em cada schema de empresa | versão do Quarkus |
 | Autenticação | SmallRye JWT (RS256) | versão do Quarkus |
-| OpenAPI | SmallRye OpenAPI + Swagger UI | versão do Quarkus |
+| OpenAPI | SmallRye OpenAPI + Scalar UI (dev e produção) + Swagger UI (só dev) | versão do Quarkus |
 | Banco | PostgreSQL | 18 (tem `uuidv7()` nativo) |
 | Storage | `quarkus-amazon-s3` (Quarkiverse) | estável mais recente |
-| Rate limit | Bucket4j | 8 |
+| Rate limit | Regras de rate limiting da CDN, fora da API (02 §8.3) | — |
 | Relatórios PDF | JasperReports (`quarkus-jasperreports`, Quarkiverse) | estável mais recente com suporte a nativo |
 | Build | Maven (wrapper `./mvnw`) | 3.9 |
 | Frontend admin | React, refine (`@refinedev/core`, `@refinedev/mui`, `@refinedev/react-router`), MUI | React 19, refine 5, MUI 7 |
@@ -207,6 +207,7 @@ secrets:                         # par de chaves do JWT, gerado no servidor e nu
 | Serviço | URL |
 |---------|-----|
 | API | http://localhost:8080/v1 |
+| Documentação da API (Scalar UI, dev e produção) | http://localhost:8080/docs/ |
 | Documentação da API (Swagger UI, só em dev) | http://localhost:8080/q/swagger-ui |
 | Contrato OpenAPI 3.1 | http://localhost:8080/q/openapi (`?format=json`) |
 | Admin | http://localhost:5173 |
@@ -221,6 +222,6 @@ secrets:                         # par de chaves do JWT, gerado no servidor e nu
 - Senhas com **Argon2id**; tokens de convite, recuperação e refresh guardados **apenas como hash SHA-256**.
 - Dados pessoais (CPF, telefone, e-mail, endereço) só aparecem para usuários com permissão de leitura do recurso.
 - Logs da API **não** registram corpo de requisição de rotas de auth nem documentos/senhas.
-- Registro do aceite dos termos de uso e política de privacidade no signup (`users.terms_accepted_at`, `companies.terms_version`).
+- Registro do aceite dos termos de uso e política de privacidade no signup (`custom_user.terms_accepted_at`, `company.terms_version`; por enquanto a versão gravada é sempre `1`).
 - Endpoint de exportação dos dados do tenant (JSON) planejado para v1.1; exclusão definitiva de tenant via processo manual na v1.
 - Uploads: validação de tipo pelo conteúdo (magic bytes), limite de tamanho, nomes de arquivo gerados pela API (nunca usar o nome enviado como chave).

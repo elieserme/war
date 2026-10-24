@@ -53,6 +53,9 @@ public class AuthService {
 
     private static final int MAX_FAILED_LOGINS = 5;
     private static final Duration LOCK = Duration.ofMinutes(15);
+    // Version of the terms of use and privacy policy accepted at signup (01 §7)
+    static final String TERMS_VERSION = "1";
+
     private static final Set<String> TAX_REGIMES = Set.of("mei", "simples_nacional", "simples_excesso",
             "lucro_presumido", "lucro_real");
 
@@ -162,6 +165,7 @@ public class AuthService {
                 company.city = data.city();
                 company.cityIbgeCode = data.cityIbgeCode();
                 company.state = data.state();
+                company.termsVersion = TERMS_VERSION;
                 company.persist();
 
                 User user = new User();

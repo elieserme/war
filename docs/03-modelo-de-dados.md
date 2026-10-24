@@ -20,7 +20,7 @@ updated_at  TIMESTAMPTZ,
 updated_by  UUID,
 ```
 
-- Toda tabela marcada com `-- @std` é **auditada pelo Envers** (`@Audited`): ganha a tabela `<tabela>_rev` (§12). Não há coluna `version` (sem concorrência otimista, arquivo 02 §7.4), e as colunas `created_*`/`updated_*` não aparecem no JSON da API nem na `_rev` (arquivo 02 §7.1).
+- Toda tabela marcada com `-- @std` é **auditada pelo Envers** (`@Audited`): ganha a tabela `<tabela>_rev` (§12). Não há coluna `version` (sem concorrência otimista, arquivo 02 §7.4), e as colunas `created_*`/`updated_*` não aparecem no JSON da API nem na `_rev` (arquivo 02 §7.1; exceção: `company_rev` e `custom_user_rev`, §12).
 - `-- @min` = apenas `id`, `created_at`, `created_by` (tabelas imutáveis). As tabelas de vínculo (`role_permission`, `membership_role`, `membership_store`) têm só as duas chaves e são auditadas como coleções da entidade dona; as imutáveis (`stock_movements`, `service_order_status_history`, `financial_transactions`) não são auditadas, porque já são o histórico.
 - **Usuários nas tabelas de empresa:** colunas como `seller_id` ou `operator_id` guardam o id de `public.custom_user` **sem FK**, como `membership.user_id`.
 - **Não há soft delete:** a exclusão é física, e o registro excluído fica completo na tabela `_rev` (revisão `DEL`), de onde é restaurado (arquivo 02 §7.3). Por isso a unicidade de negócio é uma `UNIQUE` comum, sem `WHERE deleted_at IS NULL`.
@@ -66,7 +66,7 @@ CREATE TABLE company (
   city_ibge_code     VARCHAR(7),
   state              VARCHAR(2),
   status             VARCHAR(20) NOT NULL DEFAULT 'active',   -- active | suspended
-  terms_version      VARCHAR(255),
+  terms_version      VARCHAR(255),                      -- versão dos termos aceita no signup; por enquanto sempre '1'
   logo_path          VARCHAR(255),                      -- chave do logo no storage (arquivo 02 §9)
   created_at         TIMESTAMPTZ,
   created_by         UUID,
@@ -979,7 +979,7 @@ alter table if exists color_rev
 ```
 
 - As tabelas `_rev` **não** têm FKs para as tabelas de negócio (o registro original pode não existir mais) nem `UNIQUE` de negócio. A única FK é `rev_id` → `rev` do mesmo schema.
-- As colunas `created_at`, `created_by`, `updated_at` e `updated_by` não entram na `_rev`.
+- As colunas `created_at`, `created_by`, `updated_at` e `updated_by` não entram na `_rev` das tabelas de empresa (o `CustomBaseModel` não as audita). **Exceção:** `public.company_rev` e `public.custom_user_rev` têm essas quatro colunas, porque `Company` e `User` não estendem o `CustomBaseModel` e as auditam como os demais campos (a migration `V26.10.22.01__init.sql` já as criou assim). O histórico (02 §7.2) não as expõe, porque são `@JsonIgnore`.
 - Coleções auditadas (`role_permission`, `membership_role`, `membership_store`) e filhos `@OneToMany` têm a própria `_rev` (ex.: `brand_model_rev`).
 - Colunas `@NotAudited` (`password_hash`, `token_hash`, `mfa_secret`) não existem na `_rev`.
 - Para escrever as migrations sem erro de digitação, o modo dev gera o DDL de referência em `src/main/resources/update.sql` (`quarkus.hibernate-orm.scripts.generation=update`); copie as `_rev` para a migration.

@@ -30,19 +30,17 @@ api/src/test/
 │   │   ├── Asserts.java            # assertMoney("175.10", v), assertQty(...), assertProblem(resp, 409, "insufficient_stock")
 │   │   ├── Db.java                 # JDBC como erp_owner, só para asserções internas
 │   │   ├── Mailbox.java            # token do e-mail: email_outbox (JVM) ou API do Mailpit (nativo)
-│   │   ├── FixedClockProfile.java  # QuarkusTestProfile: relógio fixo, limites de rate limit altos
+│   │   ├── FixedClockProfile.java  # QuarkusTestProfile: relógio fixo
 │   │   └── MailpitResource.java    # QuarkusTestResourceLifecycleManager: Mailpit e RustFS em Testcontainers
 │   ├── JourneyTest.java            # jornada completa da §4 (@TestMethodOrder, passos numerados)
 │   ├── ConcurrencyTest.java        # §5.1
 │   ├── IsolationTest.java          # §5.2
 │   ├── InviteAndPermissionsTest.java  # §5.3
 │   ├── PasswordRecoveryTest.java   # §5.4
-│   ├── RateLimitTest.java          # §5.5
 │   └── it/
 │       ├── JourneyIT.java          # extends JourneyTest — roda contra o binário nativo
 │       ├── IsolationIT.java
-│       ├── InviteAndPermissionsIT.java
-│       └── RateLimitIT.java        # só o cenário auth_strict (§5.5)
+│       └── InviteAndPermissionsIT.java
 └── resources/
     ├── application.properties      # perfil %test
     └── fixtures/                   # imagens PNG/JPEG de teste
@@ -63,7 +61,7 @@ Regras:
 - **Relógio:** a API usa um `java.time.Clock` produzido por CDI; o `FixedClockProfile` fixa a data em `2026-10-20T12:00:00-03:00`, para que vencimentos sejam determinísticos. No binário nativo, o mesmo instante é passado por configuração (`erp.clock.fixed=2026-10-20T15:00:00Z`, só aceito fora do perfil `prod`).
 - O CI roda a camada A com o S3 de teste (RustFS em Testcontainers) para validar a integração S3; localmente, `MemoryStorage` é o padrão.
 - Nenhum `Thread.sleep`: o envio de e-mail é verificado lendo `email_outbox` (ou o Mailpit, na camada B, com espera ativa limitada via Awaitility).
-- Rate limit: a jornada (§4) faz várias chamadas de auth do mesmo IP em poucos segundos e estouraria a faixa `auth_strict`. Por isso, os testes da §4 e da §5.1–5.4 sobem a API com limites altos (`RATE_LIMIT_*=10000/min`) e o rate limit **ligado**. O comportamento do limite é testado na §5.5, com os valores padrão e o `TimeMeter` do Bucket4j controlado pelo teste, sem esperar o tempo real.
+- Rate limit: não há na API (fica na CDN, §5.5), então a jornada pode repetir chamadas de auth do mesmo IP sem limite.
 
 ### 3.2 Dados de teste
 
@@ -84,6 +82,7 @@ Valores monetários e quantidades são comparados como **string decimal exata** 
 | `GET /q/health/live` | `200` |
 | `GET /q/health/ready` | `200` (só o banco; não há check do storage, 02 §13) |
 | `GET /q/openapi?format=json` | `200`, `openapi = "3.1.0"`, com um esquema de segurança `http`/`bearer` (JWT) |
+| `GET /docs/` | `200`, `Content-Type: text/html` (Scalar UI), também no binário nativo |
 | `GET /q/swagger-ui` (camada A, perfil de teste) | `200`, `Content-Type: text/html`; no binário nativo (camada B) → `404`, porque o Swagger UI não entra no build de produção |
 | `GET /v1/enums` com `Accept-Encoding: gzip` | `200`, `Content-Encoding: gzip` |
 | `OPTIONS /v1/products` com `Origin: <WEB_URL>` | sem headers `Access-Control-*`: o CORS não está ligado (`02-api.md` §3) |
@@ -306,26 +305,9 @@ Teste gerado a partir da lista de rotas do OpenAPI: para **cada** rota `GET/PUT/
 
 `POST /auth/recover-password` → token lido do outbox/Mailpit → `POST /auth/reset-password` → signin com a senha nova `200`, com a antiga `401`, e refresh tokens anteriores revogados.
 
-### 5.5 Rate limit por IP (`RateLimitTest`)
+### 5.5 Rate limit
 
-API com os limites padrão de [02-api.md §8.3](02-api.md#83-rate-limit-por-ip-e-por-usuário) (perfil de teste próprio) e `TimeMeter` controlado. O IP de cada requisição é definido pelo teste: a API do teste tem `quarkus.http.proxy.trusted-proxies=127.0.0.1` e o cliente envia `X-Forwarded-For`.
-
-| Cenário | Esperado |
-|---------|----------|
-| 5 `POST /auth/signin` com senha errada do IP `203.0.113.10` | `401` nas 5; headers `RateLimit-Limit`, `RateLimit-Remaining` decrescendo |
-| 6ª tentativa do mesmo IP | `429 rate_limited`, `scope = "auth_strict"`, `Retry-After` > 0, headers de CORS presentes quando há `Origin` permitido |
-| mesma tentativa do IP `203.0.113.11` | `401` (outro IP, outro contador) |
-| avançar o relógio pelo `Retry-After` e tentar de novo do `203.0.113.10` | `401` (liberado) |
-| 4 `POST /auth/recover-password` para o mesmo e-mail, alternando 4 IPs | a 4ª retorna `429`, `scope = "auth_identity"` (limite por e-mail) |
-| IPv6 `2001:db8:1:1::1` e `2001:db8:1:1::2` (mesmo `/64`) | compartilham o contador; `2001:db8:1:2::1` não |
-| `X-Forwarded-For: 1.2.3.4` enviado **sem** passar por proxy confiável (API com `TRUSTED_PROXIES` vazio) | header ignorado; o contador usado é o do IP da conexão |
-| 601 `GET /products` do mesmo usuário com IPs diferentes | a 601ª (depois do burst) retorna `429`, `scope = "user_global"` |
-| 2 usuários diferentes, mesmo IP, 500 `GET` cada | todos `200` (o `ip_global` comporta CGNAT) |
-| `GET /q/health` 2.000 vezes do mesmo IP | todos `200` (isento) |
-| IP em `RATE_LIMIT_ALLOWLIST` excede `auth_strict` | não recebe `429` |
-| após um `429`, a resposta | não altera dados (nenhuma linha nova em `rev` nem em `refresh_tokens`) |
-
-Na camada B, `RateLimitIT` roda contra o binário nativo com os limites padrão (sem relógio controlado) e verifica só o cenário de `auth_strict` (6 signins errados → `429` com `Retry-After`), num CNPJ e e-mail próprios.
+Não é testado pela API: o rate limit fica na CDN ([02-api.md §8.3](02-api.md#83-rate-limit-na-cdn)), fora do processo testado. As regras são conferidas na configuração da CDN.
 
 ## 6. Exemplo — jornada (camada A, reaproveitada na B)
 
@@ -397,6 +379,6 @@ class JourneyIT extends JourneyTest { }   // a mesma jornada contra o executáve
 
 - [ ] A jornada da §4 roda do banco vazio até o passo 11 sem intervenção manual, na JVM (camada A) e no binário nativo (camada B).
 - [ ] Todos os valores esperados da §4 são verificados como string exata.
-- [ ] Os testes de concorrência (§5.1), isolamento (§5.2) e rate limit (§5.5) passam em 10 execuções seguidas.
+- [ ] Os testes de concorrência (§5.1) e isolamento (§5.2) passam em 10 execuções seguidas.
 - [ ] O CI bloqueia o merge quando qualquer passo falha e publica os relatórios.
 - [ ] Qualquer mudança em regra de estoque, custo, totais ou financeiro que altere um valor da §4 exige atualizar este documento no mesmo PR.

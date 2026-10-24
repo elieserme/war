@@ -131,12 +131,12 @@ Exemplo `POST /auth/signup`:
 
 | Rota | Permissão | Observações |
 |------|-----------|-------------|
-| `GET /companies/current` | `company.read` | dados da empresa do token |
-| `PUT /companies/current` | `company.update` | CNPJ **não** é editável via API (alteração cadastral exige suporte); o tenant é o `id` da empresa |
+| `GET /companies/current` | `company.read` | **Prevista:** dados da empresa do token (hoje vêm em `company` de `GET /auth/me`) |
+| `PUT /companies/current` | `company.update` | **Prevista:** CNPJ **não** é editável via API (alteração cadastral exige suporte); o tenant é o `id` da empresa |
 | `PUT/DELETE /companies/current/logo` | `company.update` | imagem |
-| `GET/PUT /companies/current/settings` | `settings.update` | `settings` JSON validado por schema |
-| `GET/PUT /companies/current/sequences` | `settings.update` | numeração de documentos |
-| `GET /companies/current/revisions` | `company.read` | histórico |
+| `GET/PUT /companies/current/settings` | `settings.update` | **Prevista:** `settings` JSON validado por schema |
+| `GET/PUT /companies/current/sequences` | `settings.update` | **Prevista:** numeração de documentos |
+| `GET /companies/current/revisions` | `company.read` | **Prevista:** histórico |
 | `GET /users` | `users.read` | memberships do tenant (`user`, `roles`, `stores`, `status`) |
 | `GET /users/{membershipId}` | `users.read` | |
 | `PUT /users/{membershipId}` | `users.update` | `{ roleIds, storeIds, status, jobTitle, commissionPercent, defaultStoreId }` |
@@ -433,7 +433,7 @@ Todo relatório é `GET /reports/{relatório}` com o parâmetro **`format=json|c
 
 | Rota | Acesso | Observações |
 |------|--------|-------------|
-| `GET /utils/cep/{cep}` | autenticado ou público com rate limit (usado no signup) | cache 30 dias |
+| `GET /utils/cep/{cep}` | autenticado ou público (usado no signup; rate limit na CDN, 02 §8.3) | cache 30 dias |
 | `GET /utils/cnpj/{cnpj}` | idem | razão social, fantasia, endereço, CNAE, situação; cache 7 dias |
 | `GET /utils/ibge/cities?state=SP` | autenticado | lista de municípios com código IBGE (cache) |
 | `GET /utils/banks` | autenticado | lista de bancos (código COMPE) |

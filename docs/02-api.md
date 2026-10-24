@@ -111,7 +111,7 @@ Trecho de `application.properties`:
 
 ```properties
 # Sem quarkus.rest.path: cada resource declara o prefixo da versão no @Path (/v1/auth, /v1/users, ...).
-# Rotas do Quarkus (health, OpenAPI, Swagger UI) ficam em /q/*.
+# Rotas do Quarkus (health, OpenAPI, Swagger UI) ficam em /q/*; a Scalar UI, em /docs/.
 
 # CORS: desligado até QUARKUS_HTTP_CORS_ENABLED=true; as origens são o admin e o front web
 quarkus.http.cors.origins=${ADMIN_URL:http://localhost:5173},${WEB_URL:http://localhost:5174}
@@ -130,7 +130,7 @@ quarkus.http.limits.max-body-size=11M
 - **Compressão:** a resposta JSON é comprimida quando o cliente envia `Accept-Encoding: gzip` (ou `deflate`). Imagens e PDFs não estão em `compress-media-types` e não são recomprimidos. Os clientes enviam `Accept-Encoding: gzip`.
 - **Limite do corpo:** o único limite é o `max-body-size` de 11 MB, igual para JSON e upload. Não há limite próprio de 2 MB para JSON. O upload acima de `MAX_UPLOAD_BYTES` responde `413 payload_too_large` em problem+json (§9); um corpo acima de 11 MB é recusado pelo Quarkus, sem corpo problem+json.
 - **Filtros:** o único filtro próprio é o do request id (abaixo), na camada HTTP. A requisição passa pela autenticação JWT (não proativa: `quarkus.http.auth.proactive=false`, o token é validado quando o resource exige), pelo `CustomPermissionAugmentor` (§5) e pelo `CustomTenantResolver` (§6) antes do resource.
-- **Proxy reverso:** o encaminhamento de proxy do Quarkus (`quarkus.http.proxy.*`) **não está ligado**. A API ignora `X-Forwarded-For` e `Forwarded` e vê o IP do HAProxy. `TRUSTED_PROXIES` ainda não é lido; entra com o rate limit (§8.3).
+- **Proxy reverso:** o encaminhamento de proxy do Quarkus (`quarkus.http.proxy.*`) **não está ligado**. A API ignora `X-Forwarded-For` e `Forwarded` e vê o IP do HAProxy. Não há `TRUSTED_PROXIES`: o rate limit, que precisaria do IP real do cliente, fica na CDN (§8.3).
 - **Request id** (`CustomRequestId`, uma rota do Vert.x antes do Quarkus REST): usa o `X-Request-Id` do cliente quando é um token seguro (`[A-Za-z0-9._-]{1,64}`); senão gera um UUID. Toda resposta leva o `X-Request-Id`, inclusive as de rota inexistente e de falha de autenticação, e todo problem+json leva o mesmo valor em `requestId` (§8.2). O id ainda não vai para o MDC dos logs (§13).
 - **Versão:** a resposta não leva `X-API-Version`; a versão está só no caminho (`/v1`).
 - **Timeouts:** valem os padrões do Quarkus (`quarkus.http.idle-timeout` de 30 min, transação de 60 s). Não há timeout de 30 s por requisição.
@@ -140,7 +140,7 @@ quarkus.http.limits.max-body-size=11M
 - Prefixo `/v1`, declarado no `@Path` de cada resource (`@Path("/v1/auth")`, `@Path("/v1/users")`, `@Path("/v1/colors")`...); não há `quarkus.rest.path`. Mudanças incompatíveis geram resources em `/v2`; a v1 é mantida por no mínimo 6 meses após o lançamento da v2.
 - Mudanças compatíveis (novo campo opcional, novo endpoint) entram na v1.
 - Não há header `X-API-Version`: a versão é a do caminho.
-- O contrato OpenAPI fica em `/q/openapi` e o Swagger UI em `/q/swagger-ui` (caminhos padrão do Quarkus). Detalhes em §15.
+- O contrato OpenAPI fica em `/q/openapi`, a Scalar UI em `/docs/` (dev e produção) e o Swagger UI em `/q/swagger-ui` (só dev; caminhos padrão do Quarkus). Detalhes em §15.
 
 ### 3.2 Modelo de execução: virtual threads, sem programação reativa
 
@@ -154,7 +154,7 @@ A API usa o modelo **imperativo (bloqueante) sobre virtual threads** do Java 25.
   - tipos `Uni`, `Multi`, `CompletionStage`/`CompletableFuture` como retorno de resources ou services;
   - `@NonBlocking` em resources e código de negócio rodando no event loop do Vert.x.
 - **Clientes bloqueantes:** `Mailer` (não `ReactiveMailer`), interfaces síncronas do REST client (CEP/CNPJ/IBGE), `S3Client` síncrono (não `S3AsyncClient`), JDBC/Agroal com Hibernate ORM.
-- **O que continua no event loop:** só a camada HTTP do Quarkus (Vert.x), o CORS, a compressão e filtros sem I/O (hoje nenhum filtro próprio; o rate limit previsto em §8.3 trabalhará em memória). Código que acessa banco ou rede fora de um resource roda em virtual thread:
+- **O que continua no event loop:** só a camada HTTP do Quarkus (Vert.x), o CORS, a compressão e filtros sem I/O (hoje só o do request id; o rate limit fica na CDN, §8.3). Código que acessa banco ou rede fora de um resource roda em virtual thread:
   - o `PermissionAugmentor` (que consulta membership e permissões) faz o trabalho em `AuthenticationRequestContext.runBlocking(...)`;
   - jobs agendados usam `@Scheduled` + `@RunOnVirtualThread`;
   - o worker do outbox de e-mail e o processamento após commit também rodam em virtual threads.
@@ -168,7 +168,6 @@ A API usa o modelo **imperativo (bloqueante) sobre virtual threads** do Java 25.
 O Quarkus lê o `.env` em dev e as variáveis de ambiente em produção. O `application.properties` referencia estas variáveis (`${VAR}`); perfis `%dev`, `%test` e `%prod` ajustam o resto.
 
 ```dotenv
-APP_PUBLIC_URL=http://localhost:8080        # servidor do contrato OpenAPI e do "try it" do Swagger UI/Scalar
 WEB_URL=http://localhost:5174               # links de e-mail (convite, reset)
 ADMIN_URL=http://localhost:5173             # origem do CORS, com WEB_URL (§3)
 MAX_JSON_BODY_BYTES=2097152               # previsto: hoje não há limite próprio para JSON (§3)
@@ -210,19 +209,6 @@ REPORT_TIMEOUT_SECONDS=60
 REPORT_MAX_CONCURRENT=4                     # gerações de PDF simultâneas por instância
 IMAGE_MAX_CONCURRENT=4                      # processamentos de imagem simultâneos por instância
 DATABASE_ACQUISITION_TIMEOUT=5S             # espera por conexão do pool antes de 503
-
-RATE_LIMIT_ENABLED=true
-TRUSTED_PROXIES=                            # previsto com o rate limit (§3, §8.3); CIDRs separados por vírgula
-RATE_LIMIT_ALLOWLIST=                       # IPs/CIDRs isentos
-RATE_LIMIT_MAX_KEYS=100000
-RATE_LIMIT_AUTH_STRICT=10/min,burst=5
-RATE_LIMIT_AUTH_IDENTITY=5/15min,burst=3
-RATE_LIMIT_AUTH_REFRESH=30/min,burst=10
-RATE_LIMIT_PUBLIC=30/min,burst=10
-RATE_LIMIT_UPLOAD=30/min,burst=10
-RATE_LIMIT_HEAVY=10/min,burst=3
-RATE_LIMIT_IP_GLOBAL=1200/min,burst=200
-RATE_LIMIT_USER_GLOBAL=600/min,burst=100
 
 JOBS_ENABLED=true
 EXTERNAL_LOOKUPS_ENABLED=true
@@ -286,10 +272,10 @@ Não há um objeto de contexto com usuário, tenant, papéis e IP. Cada parte ve
 
 ### 5.4 Fluxos
 
-**Signup** (`POST /auth/signup`, público, rate limited):
+**Signup** (`POST /auth/signup`, público; rate limit na CDN, §8.3):
 1. Valida usuário (nome, e-mail, senha, aceite dos termos) e empresa (CNPJ válido, razão social, nome fantasia, regime tributário, telefone, endereço opcional).
 2. Se o CNPJ já existe → `409 company_already_registered`. Se o e-mail já existe → `409 email_already_registered` (o usuário deve fazer login e pedir convite ou criar a empresa por `POST /companies` autenticado — v1.1).
-3. Cria e migra o schema `tenant_<cnpj>` (`CustomTenantSchemas.migrate`); os perfis de sistema e suas permissões vêm da migration de `db/tenant`. Em `public`, grava `company` (o `id` é o CNPJ e passa a ser o tenant), `custom_user` e `user_company`. A membership do dono, com o perfil `owner`, é criada por `CustomTenantContext.inCompany`, em outra transação; se a parte de `public` falhar, ela é desfeita (§6.2). O **seed do tenant** (§11) ainda não existe.
+3. Cria e migra o schema `tenant_<cnpj>` (`CustomTenantSchemas.migrate`); os perfis de sistema e suas permissões vêm da migration de `db/tenant`. Em `public`, grava `company` (o `id` é o CNPJ e passa a ser o tenant; `terms_version = '1'`, a versão atual dos termos), `custom_user` (com `terms_accepted_at`) e `user_company`. A membership do dono, com o perfil `owner`, é criada por `CustomTenantContext.inCompany`, em outra transação; se a parte de `public` falhar, ela é desfeita (§6.2). O **seed do tenant** (§11) ainda não existe.
 4. Envia e-mail de boas-vindas (outbox) e retorna os tokens (mesma resposta do signin).
 
 **Signin** (`POST /auth/signin`): `{ email, password, tenantId? }` (`tenantId` = id da empresa).
@@ -301,7 +287,7 @@ Não há um objeto de contexto com usuário, tenant, papéis e IP. Cada parte ve
 - `GET /auth/invitations/{token}` (público): retorna empresa, e-mail, se o e-mail já tem conta.
 - `POST /auth/invitations/{token}/accept`: se o e-mail não tem conta, exige `{ name, password }` e cria o usuário; se tem, exige estar autenticado com aquele e-mail **ou** informar a senha. Cria `company_users` + roles e retorna tokens para o novo tenant.
 
-**Recuperar senha:** `POST /auth/recover-password { email }` → e-mail com `${WEB_URL}/auth/reset-password?token=...`. `POST /auth/reset-password { token, newPassword }`.
+**Recuperar senha:** `POST /auth/recover-password { email }` → e-mail com `${WEB_URL}/auth/change-password?token=...` (rota da aplicação web). `POST /auth/reset-password { token, newPassword }`.
 
 **Trocar senha** (autenticado): `POST /auth/change-password { currentPassword, newPassword }`.
 
@@ -437,7 +423,7 @@ public class CustomRevisionEntity {
 - Uma exclusão barrada por FK do banco responde **`409` sem corpo** (`CustomConstraintViolationMapper`, §8.2).
 - Filhos (ex.: `sales_order_items`) são excluídos junto com o pai (`cascade = ALL`, `orphanRemoval = true`), na mesma transação e, portanto, na **mesma revisão**.
 - **Lixeira:** `GET /{r}/trash` (permissão `{p}.trash`) lista os registros cuja última revisão é `DEL` (a revisão máxima de cada id, com `rev_type = DEL`), do schema da empresa, da exclusão mais recente para a mais antiga. Cada item tem o mesmo formato do histórico (§7.2): `revision`, `timestamp` (momento da exclusão), `userId` (quem excluiu), `type: "delete"` e `data` (o registro como foi excluído). Paginação como nas listas (`page`, `size`, `X-Total-Count`, `Link`).
-- **Restaurar:** `POST /{r}/{id}/restore` (permissão `{p}.trash`) recria a entidade **com o mesmo id** a partir do snapshot da revisão `DEL`, junto com os filhos excluídos na mesma revisão. O Envers grava uma revisão `ADD`, que o histórico devolve como `create` (§7.2). Se o registro já existe (não foi excluído ou já foi restaurado) → **`409` sem corpo**. Se violar unicidade (ex.: outro produto com o mesmo SKU) ou uma referência obrigatória não existir mais → **`409` sem corpo** (violação de constraint, §8.2). Na restauração de um membro (`POST /users/{id}/restore`), o usuário que já voltou à empresa responde `409 restore_conflict` em problem+json.
+- **Restaurar:** `POST /{r}/{id}/restore` (permissão `{p}.trash`) recria a entidade **com o mesmo id** a partir do snapshot da revisão `DEL`, junto com os filhos excluídos na mesma revisão. O Envers grava uma revisão `ADD`, que o histórico devolve como `create` (§7.2). Se o registro já existe (não foi excluído ou já foi restaurado) → **`409` sem corpo**. Se violar unicidade (ex.: outro produto com o mesmo SKU) ou uma referência obrigatória não existir mais → **`409` sem corpo** (violação de constraint, §8.2). Na restauração de um membro (`POST /users/{id}/restore`), as respostas de conflito saem em problem+json: o vínculo que não foi excluído (ou já foi restaurado) responde `409 conflict` ("O registro já existe."), e o usuário que já voltou à empresa por outro vínculo responde `409 restore_conflict`.
 - O histórico e a lixeira são genéricos (`CustomHistory`, recebe a classe da entidade); o `CustomBaseResource` expõe `trash` e `restore` em todo cadastro.
 - Arquivos no S3 de registros excluídos **são mantidos** até a limpeza (§9.5), para a restauração recuperar as imagens.
 - **Exclusão definitiva das revisões** não é exposta na v1 (somente job de retenção configurável, desligado por padrão).
@@ -522,7 +508,6 @@ Os `ExceptionMapper`s de `custom/` (`CustomProblemMapper` para `CustomProblem`, 
 | 413 | `payload_too_large` | Upload |
 | 415 | `unsupported_media_type` | Tipo de arquivo, ou `Content-Type` que a rota não aceita |
 | 422 | `validation_error`, `invalid_reference`, `report_too_large` | Validação |
-| 429 | `rate_limited` | Rate limit (`Retry-After`) |
 | 500 | `internal_error` | Sem detalhes internos; logado com o request id |
 | 503 | `service_unavailable` | Pool de conexões esgotado por mais de `DATABASE_ACQUISITION_TIMEOUT` (`Retry-After: 1`) |
 
@@ -537,79 +522,27 @@ Mapeamentos (`CustomProblemMapper`, `CustomConstraintViolationMapper`):
 - `WebApplicationException` sem corpo (404, 400, 405, 406, 413, 415 do JAX-RS) → problem+json com o código da tabela. Um 404 de conversão de parâmetro do caminho vira `400 bad_request`.
 - Qualquer outra exceção → `500 internal_error`, logada com o request id; antes, a cadeia de causas é examinada, para que uma das falhas acima embrulhada (por exemplo, pela transação) receba o tratamento dela.
 
-### 8.3 Rate limit por IP (e por usuário)
+### 8.3 Rate limit (na CDN)
 
-Toda requisição à API passa por rate limit **por IP do cliente**. Rotas autenticadas têm, além disso, um limite **por usuário**. As duas verificações são independentes: a requisição é recusada se estourar qualquer uma.
+O rate limit **não é feito pela API**: fica nas regras de rate limiting da CDN que fica na frente do HAProxy. A API não tem Bucket4j, filtro de limite, variáveis `RATE_LIMIT_*` nem headers `RateLimit-*`, e não responde `429`.
 
-#### 8.3.1 Implementação
+- **Por quê:** a CDN barra o excesso antes de ele chegar às instâncias, conta as requisições de todas as réplicas juntas (a API guardaria os contadores em memória, por instância) e já conhece o IP real do cliente.
+- **O que a API mantém:** o bloqueio progressivo de conta (§5.2), que fica no banco, vale entre réplicas e não depende do IP.
+- **Regras recomendadas na CDN** (por IP do cliente; ajustar conforme o uso real):
 
-- `RateLimiter` com **Bucket4j**, chamado em duas camadas: faixas por IP no filtro Vert.x `HttpFilters` (antes da autenticação; cobre também `/openapi` e `/docs`) e faixas por usuário no `UserRateLimitFilter` (`@ServerRequestFilter` não bloqueante, depois da autenticação). `auth_identity` é verificado pelo resource de auth, que conhece o e-mail. Um bucket (token bucket com burst) por faixa e chave, guardados em cache Caffeine com expiração por inatividade e no máximo `RATE_LIMIT_MAX_KEYS` (padrão 100.000) chaves.
-- A faixa vem de uma tabela rota → faixa (`RateLimitBands`), não de anotações, para cobrir também os recursos gerados.
-- **Usuário:** a chave por usuário é `sub` + `tid` do JWT já validado. Sem token válido, só o limite por IP se aplica (e a autenticação responde `401`).
-- O relógio do Bucket4j (`TimeMeter`) é injetável, para os testes avançarem o tempo.
+| Regra | Rotas | Limite |
+|-------|-------|--------|
+| auth | `POST /v1/auth/signin`, `/signup`, `/recover-password`, `/reset-password`, `/invitations/*/accept`, `GET /v1/auth/invitations/*` | 10/min |
+| refresh | `POST /v1/auth/refresh` | 30/min |
+| upload | rotas multipart (`/image`, `/images`, `/attachments`, `/avatar`, `/logo`, `/signature`) | 30/min |
+| heavy | `/v1/reports/*`, `*/export`, `/v1/products/import` | 10/min |
+| global | `/v1/*` | 1.200/min |
 
-#### 8.3.2 Identificação do IP
+- O limite global é alto de propósito: no Brasil, muitos usuários móveis saem pelo mesmo IP (CGNAT das operadoras) e todos os caixas de uma loja costumam compartilhar um IP.
+- Ficam fora das regras: `/q/health/*` (usado pelo HAProxy e pelo docker-compose, que não passam pela CDN) e `OPTIONS`.
+- Um `429` é respondido pela CDN, com `Retry-After`, e não segue o formato problem+json da API (§8.2).
 
-1. O IP é o da conexão, já corrigido pelo Quarkus a partir de `X-Forwarded-For`/`Forwarded` **somente** quando a conexão vem de `quarkus.http.proxy.trusted-proxies` (`TRUSTED_PROXIES`: load balancer, proxy reverso, rede da Cloudflare). Atrás da Cloudflare, `ClientIp` usa `CF-Connecting-IP` se a conexão vier de um proxy confiável.
-2. Headers de IP enviados por conexões que **não** vêm de um proxy confiável são ignorados, para impedir que o cliente escolha o próprio IP.
-3. **IPv6** é agrupado pelo prefixo `/64` (um mesmo dispositivo troca de endereço dentro do prefixo). IPv4 usa o endereço completo.
-4. O IP resolvido é usado como chave do rate limit e vai para o MDC dos logs, quando existirem (§13). A revisão do Envers não guarda o IP (§7.2).
-
-#### 8.3.3 Faixas de limite (padrões, configuráveis por variável de ambiente)
-
-| Faixa | Rotas | Chave | Limite | Burst |
-|-------|-------|-------|--------|-------|
-| `auth_strict` | `POST /auth/signin`, `/auth/signup`, `/auth/recover-password`, `/auth/reset-password`, `/auth/invitations/{token}/accept`, `GET /auth/invitations/{token}` | IP | 10/min | 5 |
-| `auth_identity` | `POST /auth/signin` e `/auth/recover-password` | e-mail informado (normalizado, em hash SHA-256) | 5 por 15 min | 3 |
-| `auth_refresh` | `POST /auth/refresh` | IP | 30/min | 10 |
-| `public` | `GET /utils/cep/*`, `GET /utils/cnpj/*` sem token, `/openapi`, `/docs` e demais rotas públicas | IP | 30/min | 10 |
-| `upload` | rotas multipart (`/image`, `/images`, `/attachments`, `/avatar`, `/logo`, `/signature`) | IP | 30/min | 10 |
-| `heavy` | `/reports/*`, `*/export`, `/products/import` | usuário | 10/min | 3 |
-| `ip_global` | todas as rotas `/v1/*` | IP | 1.200/min | 200 |
-| `user_global` | todas as rotas autenticadas | usuário (`sub` + `tid`) | 600/min | 100 |
-
-- A requisição é verificada na faixa específica (se houver) **e** sempre em `ip_global` (e em `user_global` se estiver autenticada).
-- `auth_identity` conta só pelo e-mail, sem o IP: assim, 4 recuperações do mesmo e-mail a partir de 4 IPs resultam em `429` (arquivo 09 §5.5).
-- O limite global por IP é alto de propósito: no Brasil, muitos usuários móveis saem pelo mesmo IP (CGNAT das operadoras) e todos os caixas de uma loja costumam compartilhar um IP. Quem protege contra abuso de um usuário autenticado é o `user_global`; o `ip_global` barra inundações e clientes anônimos.
-- Excluídas do rate limit: `/q/health/*`, as métricas (quando existirem), `OPTIONS` e IPs em `RATE_LIMIT_ALLOWLIST`.
-- O rate limit **não substitui** o bloqueio progressivo de conta (§5.2), que fica no banco e vale entre réplicas.
-
-#### 8.3.4 Resposta
-
-Toda resposta das rotas com limite inclui os headers da faixa com a menor capacidade restante (proporcional ao burst), exceto `auth_identity`, no formato do draft IETF *RateLimit header fields*:
-
-```
-RateLimit-Limit: 10
-RateLimit-Remaining: 3
-RateLimit-Reset: 42          # segundos até liberar
-```
-
-Ao estourar o limite: `429 Too Many Requests` + `Retry-After: <segundos>` e corpo `application/problem+json`:
-
-```json
-{
-  "type": "https://api.dominio.com.br/errors/rate_limited",
-  "title": "Muitas requisições",
-  "status": 429,
-  "code": "rate_limited",
-  "detail": "Limite de requisições atingido. Tente novamente em 42 segundos.",
-  "scope": "auth_strict",
-  "retryAfterSeconds": 42,
-  "requestId": "6a1f..."
-}
-```
-
-- Quando o CORS for ligado (§3), os headers `RateLimit-*` e `Retry-After` precisam entrar em `quarkus.http.cors.exposed-headers`, e o `429` precisa sair com os headers de CORS, para o navegador conseguir lê-lo.
-- Cada `429` gera log `WARN` com IP, usuário (se houver), faixa e rota, e incrementa a métrica `rate_limited_total{scope}`.
-
-#### 8.3.5 Múltiplas réplicas
-
-- Na v1 os buckets ficam **em memória por instância**. Com N réplicas atrás do balanceador, o limite efetivo é até N × o configurado. Isso é aceitável porque o bloqueio de conta (§5.2) é global.
-- Para limite exato entre réplicas, trocar o armazenamento dos buckets por um `ProxyManager` distribuído do Bucket4j (PostgreSQL ou Redis), sem mudar o filtro.
-
-#### 8.3.6 Clientes
-
-O cliente da API de cada front (`src/api/`) trata o `429`: não refaz automaticamente `POST/PUT/DELETE`; em `GET`, refaz uma única vez depois de `Retry-After` se for menor que 5 s. Web, admin e mobile mostram a mensagem "Muitas tentativas. Aguarde N segundos." (nas telas de login, com contagem regressiva no botão).
+**Clientes:** o cliente da API de cada front trata o `429`: não refaz automaticamente `POST/PUT/DELETE`; em `GET`, refaz uma única vez depois de `Retry-After` se for menor que 5 s. Web, admin e mobile mostram a mensagem "Muitas tentativas. Aguarde N segundos." (nas telas de login, com contagem regressiva no botão).
 
 ## 9. Armazenamento de arquivos (S3 compatível)
 
@@ -717,15 +650,15 @@ Previsto:
 - **Virtual threads** (`quarkus-junit5-virtual-threads`): `VirtualThreadsTest` com `@ShouldNotPin` nos fluxos principais.
 - Cobertura mínima (JaCoCo): 80% nos services e em `custom/`.
 
-## 15. OpenAPI e Swagger UI
+## 15. OpenAPI, Scalar UI e Swagger UI
 
-A API publica um contrato **OpenAPI 3.1** gerado do código pelo `quarkus-smallrye-openapi` e, em dev, a interface **Swagger UI** para explorar e testar os endpoints. Os caminhos são os padrão do Quarkus; nenhum `quarkus.smallrye-openapi.path` ou `quarkus.swagger-ui.path` é configurado.
+A API publica um contrato **OpenAPI 3.1** gerado do código pelo `quarkus-smallrye-openapi` e duas interfaces para explorar e testar os endpoints: a **Scalar UI**, em dev e em produção, e o **Swagger UI**, só em dev. Os caminhos do contrato e do Swagger UI são os padrão do Quarkus; nenhum `quarkus.smallrye-openapi.path` ou `quarkus.swagger-ui.path` é configurado.
 
 ### 15.1 Geração
 
 - O contrato é **gerado a partir do código**, nunca escrito à mão. Os resources usam as anotações MicroProfile OpenAPI `@Tag` (uma por resource, ex.: `Auth (v1)`, `Color (v1)`) e `@Operation` (`summary` e `description`).
 - O esquema de segurança `bearer` (JWT) é gerado sozinho pela integração com o SmallRye JWT, e as operações autenticadas recebem o requisito.
-- Não há `OASFilter`, `x-permission`, respostas de erro reutilizáveis, `operationId` explícito, exemplos nem `servers`. As permissões exigidas aparecem só no arquivo 04.
+- Não há `OASFilter`, `x-permission`, respostas de erro reutilizáveis, `operationId` explícito, exemplos nem `servers` (`quarkus.smallrye-openapi.servers` não é configurado): sem `servers`, as interfaces chamam a API na mesma origem em que foram abertas. As permissões exigidas aparecem só no arquivo 04.
 
 ```properties
 quarkus.smallrye-openapi.info-version=1.1
@@ -741,10 +674,12 @@ quarkus.swagger-ui.title=API Reference
 | Rota | Conteúdo | Perfis |
 |------|----------|--------|
 | `GET /q/openapi` | contrato em YAML (`?format=json` para JSON) | dev, test e prod |
+| `GET /docs/` | **Scalar UI** (`META-INF/resources/docs/index.html`, um arquivo estático que lê `/q/openapi`) | dev, test e prod (inclusive no nativo) |
 | `GET /q/swagger-ui` | **Swagger UI** | só dev e test (`quarkus.swagger-ui.always-include` não é ligado, então o Swagger UI não entra no build de produção nem no nativo) |
 
 - As rotas são públicas (sem token).
-- **Testar pelo Swagger UI (dev):** chamar `POST /v1/auth/signin` (ou `/v1/auth/signup`), copiar o `accessToken` e colá-lo em **Authorize**.
+- A Scalar UI carrega o script `@scalar/api-reference` do jsDelivr no navegador; a API não empacota a biblioteca.
+- **Testar (Scalar em dev ou produção, Swagger UI em dev):** chamar `POST /v1/auth/signin` (ou `/v1/auth/signup`), copiar o `accessToken` e informá-lo como token Bearer (**Authentication** na Scalar, **Authorize** no Swagger UI).
 
 ### 15.3 Contrato fora da API
 
@@ -817,7 +752,7 @@ src/main/jasperreports/
 
 - Sem linhas → PDF com cabeçalho, filtros e a mensagem "Nenhum registro encontrado para os filtros informados." (não é erro).
 - Acima de `REPORT_MAX_ROWS` linhas → `422 report_too_large` antes de renderizar.
-- Geração na virtual thread da requisição (§3.2), com no máximo `REPORT_MAX_CONCURRENT` renderizações simultâneas por instância (semáforo; excedente espera até `REPORT_TIMEOUT_SECONDS` e então responde `503` com `Retry-After`). As rotas `/reports/*` estão na faixa `heavy` do rate limit (§8.3.3).
+- Geração na virtual thread da requisição (§3.2), com no máximo `REPORT_MAX_CONCURRENT` renderizações simultâneas por instância (semáforo; excedente espera até `REPORT_TIMEOUT_SECONDS` e então responde `503` com `Retry-After`). As rotas `/reports/*` entram na regra `heavy` do rate limit da CDN (§8.3).
 - Métricas: `report_generation_seconds{report,format}` e `report_rows{report}`; log `INFO` com relatório, formato, linhas, tempo, tenant e usuário.
 
 ### 17.4 Testes
