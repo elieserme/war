@@ -25,14 +25,17 @@ import { ColorCreate } from "./pages/color/ColorCreate";
 import { ColorEdit } from "./pages/color/ColorEdit";
 import { ColorList } from "./pages/color/ColorList";
 import { ColorShow } from "./pages/color/ColorShow";
+import { ColorTrash } from "./pages/color/ColorTrash";
 import { BrandCreate } from "./pages/brand/BrandCreate";
 import { BrandEdit } from "./pages/brand/BrandEdit";
 import { BrandList } from "./pages/brand/BrandList";
 import { BrandShow } from "./pages/brand/BrandShow";
+import { BrandTrash } from "./pages/brand/BrandTrash";
 import { StoreCreate } from "./pages/store/StoreCreate";
 import { StoreEdit } from "./pages/store/StoreEdit";
 import { StoreList } from "./pages/store/StoreList";
 import { StoreShow } from "./pages/store/StoreShow";
+import { StoreTrash } from "./pages/store/StoreTrash";
 
 export const resources = [
   {
@@ -99,14 +102,17 @@ export const App = () => (
               <Route path="/color/create" element={<ColorCreate />} />
               <Route path="/color/edit/:id" element={<ColorEdit />} />
               <Route path="/color/show/:id" element={<ColorShow />} />
+              <Route path="/color/trash" element={<ColorTrash />} />
               <Route path="/brand" element={<BrandList />} />
               <Route path="/brand/create" element={<BrandCreate />} />
               <Route path="/brand/edit/:id" element={<BrandEdit />} />
               <Route path="/brand/show/:id" element={<BrandShow />} />
+              <Route path="/brand/trash" element={<BrandTrash />} />
               <Route path="/store" element={<StoreList />} />
               <Route path="/store/create" element={<StoreCreate />} />
               <Route path="/store/edit/:id" element={<StoreEdit />} />
               <Route path="/store/show/:id" element={<StoreShow />} />
+              <Route path="/store/trash" element={<StoreTrash />} />
             </Route>
             <Route path="*" element={<ErrorComponent />} />
           </Routes>

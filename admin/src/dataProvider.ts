@@ -59,7 +59,9 @@ async function send(
     headers.set("Authorization", `Bearer ${token}`);
   }
 
-  const response = await fetch(`${API_URL}${path}`, { ...init, headers });
+  // A path of the API, or a full URL (dataProvider.custom accepts both)
+  const url = /^https?:\/\//.test(path) ? path : `${API_URL}${path}`;
+  const response = await fetch(url, { ...init, headers });
 
   // Expired access token: rotate the tokens once and repeat the request
   if (response.status === 401 && !retried && (await refreshSession(API_URL))) {
@@ -382,9 +384,8 @@ export const dataProvider: DataProvider = {
   ) {
     const { url, method, filters, sorters, payload, query, headers } = params;
 
-    const requestUrl = /^https?:\/\//.test(url)
-      ? url
-      : `${API_URL}${url.startsWith("/") ? url : `/${url}`}`;
+    // send() adds API_URL to a path
+    const requestUrl = /^https?:\/\//.test(url) ? url : url.startsWith("/") ? url : `/${url}`;
 
     const search = new URLSearchParams();
     const appendFilter = (filter: CrudFilter) => {

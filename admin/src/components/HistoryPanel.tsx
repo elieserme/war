@@ -1,0 +1,104 @@
+import { useCustom } from "@refinedev/core";
+
+import { Alert, Box, Card, CardContent, Chip, Divider, Skeleton, Stack, Typography } from "@mui/material";
+
+import { type Revision, formatTimestamp, formatValue, useCan, useUserName } from "../history";
+
+type HistoryPanelProps = {
+  resource: string;
+  permission: string;
+  id: string | undefined;
+  /** Labels of the fields, in the order they are shown; other fields are left out. */
+  fields: Record<string, string>;
+};
+
+const TYPE_LABEL = { create: "Created", update: "Updated", delete: "Deleted", restore: "Restored" } as const;
+const TYPE_COLOR = { create: "success", update: "info", delete: "error", restore: "warning" } as const;
+
+type Change = { field: string; before?: string; after: string };
+
+// The fields that differ from the previous revision; on a create, every field set
+function changes(revision: Revision<Record<string, unknown>>, previous: Revision<Record<string, unknown>> | undefined,
+  fields: Record<string, string>): Change[] {
+  return Object.entries(fields).flatMap(([field, label]) => {
+    const after = formatValue(revision.data?.[field]);
+    if (!previous) {
+      return after === "—" ? [] : [{ field: label, after }];
+    }
+    const before = formatValue(previous.data?.[field]);
+    return before === after ? [] : [{ field: label, before, after }];
+  });
+}
+
+/** The change log of one record, newest first, for users with {permission}.audit. */
+export const HistoryPanel = ({ resource, permission, id, fields }: HistoryPanelProps) => {
+  const canAudit = useCan(`${permission}.audit`);
+  const userName = useUserName();
+
+  const { data, isLoading, error } = useCustom<Revision<Record<string, unknown>>[]>({
+    url: `/${resource}/${encodeURIComponent(id ?? "")}/revisions`,
+    method: "get",
+    queryOptions: { enabled: canAudit && !!id },
+    errorNotification: false,
+  });
+
+  if (!canAudit) {
+    return null;
+  }
+
+  const revisions = data?.data ?? [];
+
+  return (
+    <Card sx={{ mt: 2 }}>
+      <CardContent sx={{ p: 3 }}>
+        <Typography variant="h6" sx={{ mb: 2 }}>
+          History
+        </Typography>
+        {isLoading && <Skeleton variant="rounded" height={80} />}
+        {error && <Alert severity="error">{error.message}</Alert>}
+        <Stack divider={<Divider flexItem />} spacing={2}>
+          {revisions
+            .map((revision, index) => ({
+              revision,
+              // The API records a restore as a create after the delete
+              kind: revision.type === "create" && index > 0 ? ("restore" as const) : revision.type,
+              changes: changes(revision, revisions[index - 1], fields),
+            }))
+            .reverse()
+            .map(({ revision, kind, changes }) => (
+              <Box key={revision.revision}>
+                <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+                  <Chip size="small" color={TYPE_COLOR[kind]} label={TYPE_LABEL[kind]} />
+                  <Typography variant="subtitle2">{userName(revision.userId)}</Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    {formatTimestamp(revision.timestamp)}
+                  </Typography>
+                </Box>
+                {revision.type !== "delete" && changes.length > 0 && (
+                  <Box component="ul" sx={{ m: 0, mt: 1, pl: 2.5 }}>
+                    {changes.map((change) => (
+                      <Typography component="li" variant="body2" key={change.field}>
+                        <strong>{change.field}</strong>:{" "}
+                        {change.before !== undefined && (
+                          <Box component="span" sx={{ color: "text.secondary", textDecoration: "line-through" }}>
+                            {change.before}
+                          </Box>
+                        )}
+                        {change.before !== undefined && " → "}
+                        {change.after}
+                      </Typography>
+                    ))}
+                  </Box>
+                )}
+                {revision.type === "update" && changes.length === 0 && (
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                    No visible field changed.
+                  </Typography>
+                )}
+              </Box>
+            ))}
+        </Stack>
+      </CardContent>
+    </Card>
+  );
+};

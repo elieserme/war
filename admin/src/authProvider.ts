@@ -29,6 +29,10 @@ export interface Identity {
   permissions: string[];
 }
 
+/** Whether the user has the permission; the API sends an owner's as ["*"] (04 §3). */
+export const can = (identity: Identity | undefined, permission: string): boolean =>
+  identity?.permissions.some((granted) => granted === "*" || granted === permission) ?? false;
+
 export const authProvider: AuthProvider = {
   login: async ({ email, password }) => {
     try {

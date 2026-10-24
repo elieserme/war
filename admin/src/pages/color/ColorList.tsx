@@ -6,6 +6,7 @@ import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import { CreateButton, DeleteButton, EditButton, List, ShowButton, useDataGrid } from "@refinedev/mui";
 import { SearchOutlined } from "@mui/icons-material";
 
+import { TrashButton } from "../../components/TrashButton";
 import type { Color } from "../../models";
 
 type SearchValues = { name: string };
@@ -71,6 +72,7 @@ export const ColorList = () => {
           <Button type="submit" variant="outlined" startIcon={<SearchOutlined />}>
             Search
           </Button>
+          <TrashButton resource="color" permission="colors" />
           <CreateButton {...createButtonProps} />
         </Box>
       )}

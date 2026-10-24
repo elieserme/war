@@ -4,7 +4,7 @@ import { useGetIdentity, useInvalidateAuthStore, useNotification } from "@refine
 import { Avatar, Box, Button, Card, CardContent, Skeleton, Stack, Typography } from "@mui/material";
 import { DeleteOutline, UploadOutlined } from "@mui/icons-material";
 
-import type { Identity } from "../../authProvider";
+import { type Identity, can } from "../../authProvider";
 import { request, uploadImage } from "../../dataProvider";
 
 // The same limits as the API (02 §9.3), checked here to fail before the upload
@@ -144,7 +144,7 @@ export const ProfilePage = () => {
             fallback={company.tradeName.charAt(0).toUpperCase()}
             variant="rounded"
             path="/companies/current/logo"
-            disabled={!identity.permissions.includes("company.update")}
+            disabled={!can(identity, "company.update")}
             disabledReason="Only users allowed to edit the company can change its logo."
           />
         )}
