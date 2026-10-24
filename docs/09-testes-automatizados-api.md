@@ -14,8 +14,8 @@ Complementa os testes unitários e de integração por recurso descritos em [02-
 
 | Execução | Ferramenta | Onde roda | O que garante |
 |----------|-----------|-----------|---------------|
-| **A — JVM** | `@QuarkusTest` + RestAssured, com Dev Services (PostgreSQL 18 em Testcontainers), `MemoryStorage` ou S3 de teste e mailer mock | `./mvnw verify` (local e CI) | Regras de negócio e valores exatos, com acesso ao banco e ao storage para asserções internas (chave do objeto no bucket, `revinfo`, tabelas `_aud`) e relógio controlado |
-| **B — Binário nativo** | `@QuarkusIntegrationTest` (subclasses das classes da camada A) contra o executável nativo, com Dev Services, RustFS/MinIO e Mailpit em Testcontainers | `./mvnw verify -Dnative` (local e job `api-native` no CI) | O executável nativo, os changesets Liquibase, a configuração por variáveis de ambiente, CORS, compressão, S3 e o envio de e-mail (via Mailpit) funcionam como em produção |
+| **A — JVM** | `@QuarkusTest` + RestAssured, com Dev Services (PostgreSQL 18 em Testcontainers), `MemoryStorage` ou S3 de teste e mailer mock | `./mvnw verify` (local e CI) | Regras de negócio e valores exatos, com acesso ao banco e ao storage para asserções internas (chave do objeto no bucket, `rev`, tabelas `_rev`) e relógio controlado |
+| **B — Binário nativo** | `@QuarkusIntegrationTest` (subclasses das classes da camada A) contra o executável nativo, com Dev Services, RustFS/MinIO e Mailpit em Testcontainers | `./mvnw verify -Dnative` (local e job `api-native` no CI) | O executável nativo, as migrations Flyway (em `public` e nos schemas de empresa), a configuração por variáveis de ambiente, CORS, compressão, S3 e o envio de e-mail (via Mailpit) funcionam como em produção |
 
 As duas execuções rodam **a mesma jornada** (§4) com os mesmos valores esperados, porque a classe nativa só estende a da JVM (`class JourneyIT extends JourneyTest {}`). Asserções que dependem de estar no mesmo processo da API (injeção de beans, relógio controlado, mailer mock) ficam em métodos marcados `@DisabledOnIntegrationTest`, com alternativa pela API ou pelo banco quando existir.
 
@@ -52,9 +52,6 @@ backend/src/test/
 
 ```properties
 %test.quarkus.datasource.devservices.image-name=postgres:18
-%test.quarkus.datasource.devservices.username=erp_owner     # Liquibase roda como dono
-%test.quarkus.datasource.devservices.init-script-path=db/test-init.sql   # cria erp_app
-%test.quarkus.liquibase.migrate-at-start=true
 %test.storage.backend=memory
 %test.quarkus.mailer.mock=true
 %test.jobs.enabled=false
@@ -62,10 +59,9 @@ backend/src/test/
 
 Regras:
 - **Isolamento entre testes:** cada classe cria os próprios tenants (signup com CNPJ e e-mail únicos), então os testes não dependem de ordem entre classes nem de banco limpo. Dentro de `JourneyTest`, os passos são ordenados e compartilham estado.
-- A API do teste conecta como `erp_app` (sem DDL), igual a produção; o Liquibase roda como `erp_owner`.
+- A API do teste conecta com o usuário do Dev Service, dono do database, igual a produção (arquivo 03 §13); o `CustomTenantSchemas` migra `public` e cria o schema de cada empresa no signup.
 - **Relógio:** a API usa um `java.time.Clock` produzido por CDI; o `FixedClockProfile` fixa a data em `2026-10-20T12:00:00-03:00`, para que vencimentos sejam determinísticos. No binário nativo, o mesmo instante é passado por configuração (`erp.clock.fixed=2026-10-20T15:00:00Z`, só aceito fora do perfil `prod`).
 - O CI roda a camada A com o S3 de teste (RustFS em Testcontainers) para validar a integração S3; localmente, `MemoryStorage` é o padrão.
-- Toda requisição e resposta do `ApiClient` passa pelo `OpenApiValidationFilter` contra o contrato servido pela própria API ([02-api.md §15.7](02-api.md#157-testes-do-contrato)); resposta fora do contrato falha o passo.
 - Nenhum `Thread.sleep`: o envio de e-mail é verificado lendo `email_outbox` (ou o Mailpit, na camada B, com espera ativa limitada via Awaitility).
 - Rate limit: a jornada (§4) faz várias chamadas de auth do mesmo IP em poucos segundos e estouraria a faixa `auth_strict`. Por isso, os testes da §4 e da §5.1–5.4 sobem a API com limites altos (`RATE_LIMIT_*=10000/min`) e o rate limit **ligado**. O comportamento do limite é testado na §5.5, com os valores padrão e o `TimeMeter` do Bucket4j controlado pelo teste, sem esperar o tempo real.
 
@@ -87,10 +83,10 @@ Valores monetários e quantidades são comparados como **string decimal exata** 
 |------------|----------|
 | `GET /health/live` | `200` |
 | `GET /health/ready` | `200` (banco e storage) |
-| `GET /api/v1/openapi?format=json` | `200`, `openapi = "3.1.0"`, contém `components.securitySchemes.bearerAuth` |
-| `GET /api/v1/docs` | `200`, `Content-Type: text/html` (Swagger UI, inclusive no binário nativo) |
-| `GET /api/v1/enums` com `Accept-Encoding: gzip` | `200`, `Content-Encoding: gzip`, `X-API-Version: 1` |
-| `OPTIONS /api/v1/products` com `Origin: <WEB_URL>` | `Access-Control-Allow-Origin: <WEB_URL>`; com `Origin: https://evil.test` → sem o header |
+| `GET /q/openapi?format=json` | `200`, `openapi = "3.1.0"`, com um esquema de segurança `http`/`bearer` (JWT) |
+| `GET /q/swagger-ui` (camada A, perfil de teste) | `200`, `Content-Type: text/html`; no binário nativo (camada B) → `404`, porque o Swagger UI não entra no build de produção |
+| `GET /v1/enums` com `Accept-Encoding: gzip` | `200`, `Content-Encoding: gzip`, `X-API-Version: 1` |
+| `OPTIONS /v1/products` com `Origin: <WEB_URL>` | sem headers `Access-Control-*`: o CORS não está ligado (`02-api.md` §3) |
 
 ### Passo 1 — Signup
 
@@ -134,10 +130,10 @@ Asserções do seed (com o token do signup):
 | `POST /products` A: `{ sku: "CABO-001", name: "Cabo USB-C", barcode: <EAN-13>, unitId, categoryId, salePrice: "29.90", controlsStock: true }` | `201` — `productA` |
 | `POST /products` B: `{ sku: "CARR-001", name: "Carregador 20W", unitId, categoryId, salePrice: "89.90" }` | `201` — `productB` |
 | `POST /products` C: `{ kind: "service", sku: "SERV-001", name: "Instalação", unitId, salePrice: "50.00", controlsStock: false }` | `201` — `serviceC` |
-| `POST /products` com SKU `CABO-001` repetido | `409 duplicate` (campo `sku`) |
+| `POST /products` com SKU `CABO-001` repetido | `409` sem corpo (violação de unicidade, `02-api.md` §8.2) |
 | `PUT /products/{productA}/image` | `200`; objeto existe no storage com a chave de `imagePath` |
 | `GET /products/lookup?code=<EAN-13>` | `200`, `id = productA` |
-| `GET /products/search?q=cabo` | array com 1 item; `X-Total-Count: 1` |
+| `GET /products?name:contains=cabo` | array com 1 item; `X-Total-Count: 1` |
 | `GET /products/{productA}/stock` | saldo `"0.0000"` no depósito principal |
 
 ### Passo 4 — Compra e entrada no estoque
@@ -249,36 +245,36 @@ POST /sales-orders
 | `GET /reports/price-list?format=pdf` | `200`, PDF com `CABO-001` e `R$ 29,90`, **sem** coluna de custo (owner sem `withCost=true`) |
 | `GET /reports/sales?dateFrom=2026-01-01&dateTo=2027-06-30` | `422 validation_error` (período acima de 366 dias) |
 | `GET /reports/low-stock` | vazio (estoque mínimo 0) |
-| `PUT /products/{productA}` (registro completo com `minStock: "20"` e a `version` atual) → `GET /reports/low-stock` | contém A |
+| `PUT /products/{productA}` (registro completo com `minStock: "20"`) → `GET /reports/low-stock` | contém A |
 | Banco: soma de `stock_movements` (entradas − saídas) por produto | igual a `stock_balances.quantity` (A 17, B 4) |
 | `GET /financial-titles?kind=payable&status=open` | soma `"430.00"` (`310.00 + 120.00`) |
 
-### Passo 9 — Revisões, versão, exclusão e restauração
+### Passo 9 — Revisões, exclusão e restauração
 
 | Requisição | Esperado |
 |------------|----------|
-| `PUT /products/{productA}` (registro completo com `salePrice: "31.90"` e `version: <atual>`) | `200`, `version` incrementada |
-| repetir o `PUT` com a versão antiga | `409 version_conflict` |
-| `GET /products/{productA}/revisions` | contém `create` e `update` com `changes.salePrice = { from: "29.90", to: "31.90" }` e `user.id` do owner |
+| `PUT /products/{productA}` (registro completo com `salePrice: "31.90"`) | `200` |
+| `GET /products/{productA}/revisions` | do mais antigo para o mais novo: `type = "create"` com `data.salePrice = "29.90"` e, por último, `type = "update"` com `data.salePrice = "31.90"`; `userId` do owner em ambos |
 | `DELETE /products/{productA}` | `409 cannot_delete` (tem saldo) |
-| `DELETE /products/{serviceC}` | `204`; some de `GET /products`; aparece em `GET /products/trash` com `deletedBy.id` do owner |
-| Banco: `products_aud` | linha com `revtype = 2` (DEL) para `serviceC`, com `sku = 'SERV-001'` preenchido (`store-data-at-delete`) e `revinfo.user_id` do owner |
+| `DELETE /products/{serviceC}` | `204`; some de `GET /products`; aparece em `GET /products/trash` com `type = "delete"`, `userId` do owner e `data.sku = "SERV-001"` |
+| Banco: `products_rev` | linha com `rev_type = 2` (DEL) para `serviceC`, com `sku = 'SERV-001'` preenchido (`store-data-at-delete`) e `rev.user_id` do owner |
 | `POST /products` com SKU `SERV-001` | `201` (o excluído saiu da tabela `products`) |
 | `POST /products/{serviceC}/restore` | `409 restore_conflict` (campo `sku`) |
-| `DELETE` do produto novo `SERV-001` → `POST /products/{serviceC}/restore` | `204` e `200`; o restaurado tem o **mesmo id** `serviceC`; `GET /products/{serviceC}/revisions` contém `create`, `delete` e `restore`; some de `GET /products/trash` |
+| `DELETE` do produto novo `SERV-001` → `POST /products/{serviceC}/restore` | `204` e `200`; o restaurado tem o **mesmo id** `serviceC`; `GET /products/{serviceC}/revisions` termina com `delete` seguido de `create` (a restauração); some de `GET /products/trash` |
 
 ### Passo 10 — Isolamento entre tenants
 
 | Requisição | Esperado |
 |------------|----------|
 | signup de uma **segunda empresa** (outro CNPJ e e-mail) → token B | `201` |
-| com token B: `GET /products/count` e `GET /products/search` | `0` e `X-Total-Count: 0` |
+| com token B: `GET /products/count` e `GET /products` | `0` e `X-Total-Count: 0` |
 | com token B: `GET /products/{productA}`, `GET /products/{productA}/stock`, `GET /sales-orders/{venda1}` | `404` |
-| com token B: `PUT /products/{productA}` e `DELETE /products/{productA}` | `404`; produto A inalterado no tenant A |
+| com token B: `DELETE /products/{productA}` | `404`; produto A inalterado no tenant A |
+| com token B: `PUT /products/{productA}` | `201`: o `PUT` cria o registro no schema de B com esse id (`02-api.md` §8.1); produto A inalterado no tenant A |
 | com token B: `POST /sales-orders` usando `productA` | `422 invalid_reference` |
 | com token B: `GET /products/lookup?code=<EAN-13 do A>` | `404` |
-| com token B: `GET /products/trash`, `GET /products/{serviceC}/revisions`, `POST /products/{serviceC}/restore`, `GET /audit-logs?recordId=<productA>` | lixeira vazia, `404`, `404`, lista vazia (revisões do Envers filtradas por tenant) |
-| Banco: `SELECT DISTINCT tenant_id FROM products WHERE id IN (<productA>, <productB>)` | só o tenant A (o `@TenantId` gravou o tenant do token) |
+| com token B: `GET /products/trash`, `GET /products/{serviceC}/revisions`, `POST /products/{serviceC}/restore` | lixeira vazia, `404`, `404` (o schema de B não tem as revisões de A) |
+| Banco: `SELECT count(*) FROM tenant_<a>.products WHERE id IN (<productA>, <productB>)` e o mesmo em `tenant_<b>` | `2` no schema de A e `0` no de B (antes do `PUT` acima) |
 
 ### Passo 11 — Signout
 
@@ -297,7 +293,7 @@ POST /sales-orders
 
 ### 5.2 Isolamento sistemático (`IsolationTest`)
 
-Teste gerado a partir da lista de rotas do OpenAPI: para **cada** rota `GET/PUT/DELETE /{recurso}/{id}` e `GET /{recurso}/{id}/revisions`, `POST /{recurso}/{id}/restore`, cria o recurso no tenant A e chama com o token do tenant B, esperando `404`; e `GET /{recurso}`, `/count`, `/search` e `/trash` com o token B não retornam registros do A. Uma rota nova sem cobertura faz o teste falhar (a lista de exceções é explícita).
+Teste gerado a partir da lista de rotas do OpenAPI: para **cada** rota `GET/PUT/DELETE /{recurso}/{id}` e `GET /{recurso}/{id}/revisions`, `POST /{recurso}/{id}/restore`, cria o recurso no tenant A e chama com o token do tenant B, esperando `404`; e `GET /{recurso}`, `/count` e `/trash` com o token B não retornam registros do A. Uma rota nova sem cobertura faz o teste falhar (a lista de exceções é explícita).
 
 ### 5.3 Convite e permissões (jornada curta)
 
@@ -327,7 +323,7 @@ API com os limites padrão de [02-api.md §8.3](02-api.md#83-rate-limit-por-ip-e
 | 2 usuários diferentes, mesmo IP, 500 `GET` cada | todos `200` (o `ip_global` comporta CGNAT) |
 | `GET /health` 2.000 vezes do mesmo IP | todos `200` (isento) |
 | IP em `RATE_LIMIT_ALLOWLIST` excede `auth_strict` | não recebe `429` |
-| após um `429`, a resposta | não altera dados (nenhuma linha nova em `revinfo` nem em `refresh_tokens`) |
+| após um `429`, a resposta | não altera dados (nenhuma linha nova em `rev` nem em `refresh_tokens`) |
 
 Na camada B, `RateLimitIT` roda contra o binário nativo com os limites padrão (sem relógio controlado) e verifica só o cenário de `auth_strict` (6 signins errados → `429` com `Retry-After`), num CNPJ e e-mail próprios.
 

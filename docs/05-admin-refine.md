@@ -74,17 +74,16 @@ Implementar um `dataProvider` próprio (não usar `simple-rest` diretamente) map
 
 | Método refine | Chamada |
 |---------------|---------|
-| `getList({ resource, pagination, sorters, filters, meta })` | `GET /{resource}/search?page=&size=&sort=&...` — `page` = página do refine − 1 (a API começa em 0); sorters → `sort=campo,-campo`; filtros `eq` → `campo=v`, `gte/lte/in` → `campo.gte=v`, `campo.lte=v`, `campo.in=a,b`; filtro `q` → `q`; `meta.trash = true` → `GET /{resource}/trash`. Lê o array do corpo e o total de `X-Total-Count`. Recursos sem `/search` (lookups pequenos) usam `GET /{resource}` + `GET /{resource}/count` |
+| `getList({ resource, pagination, sorters, filters, meta })` | `GET /{resource}?page=&size=&sort=&...` — `page` = página do refine − 1 (a API começa em 0); sorters → `sort=campo,-campo`; filtros `eq` → `campo=v`, os demais operadores (`ne`, `contains`, `ncontains`, `startswith`, `endswith`, `in`, `null`, `nnull`) → `campo:operador=v`; a lixeira é a lista do resource `{resource}/trash`. Lê o array do corpo e o total de `X-Total-Count` |
 | `getOne` | `GET /{resource}/{id}` (o corpo é o próprio registro, sem envelope) |
-| `getMany` | `GET /{resource}/search?ids=a,b,c` |
+| `getMany` | um `GET /{resource}/{id}` por id (não há busca por vários ids) |
 | `create` | `POST /{resource}` |
-| `update` | `PUT /{resource}/{id}` com o registro completo e a `version` carregada (não há `PATCH`) |
+| `update` | `PUT /{resource}/{id}` com o registro completo (não há `PATCH` nem `version`) |
 | `deleteOne` | `DELETE /{resource}/{id}` |
 | `custom` | ações (`/restore`, `/revisions`, `/image`, `/invitations`, etc.) |
 
 - Nome do resource refine = segmento da rota (`product-categories`).
 - Erros `422` → `HttpError` com `errors` mapeados para os campos do formulário (`react-hook-form setError`), incluindo caminhos aninhados (`addresses.0.zipCode`).
-- `409 version_conflict` → diálogo "Este registro foi alterado por outra pessoa. Recarregar?".
 - Valores monetários: o formulário trabalha com string decimal; `MoneyInput` exibe `R$ 1.234,50` e envia `"1234.50"`.
 
 ## 6. Access control
@@ -93,7 +92,7 @@ Implementar um `dataProvider` próprio (não usar `simple-rest` diretamente) map
 
 ## 7. Resources e telas
 
-Para cada resource abaixo: **List** (DataGrid server-side com busca `q`, filtros, ordenação, colunas configuráveis, exportar CSV), **Create/Edit** (formulário com validação zod), **Show** (abas: Dados · Histórico (AuditTimeline) · Anexos quando houver), ação **Excluir** com confirmação e aba/rota **Lixeira** (`/recurso/trash`) com **Restaurar**.
+Para cada resource abaixo: **List** (DataGrid server-side com filtros, ordenação, colunas configuráveis, exportar CSV), **Create/Edit** (formulário com validação zod), **Show** (abas: Dados · Histórico (AuditTimeline) · Anexos quando houver), ação **Excluir** com confirmação e aba/rota **Lixeira** (`/recurso/trash`) com **Restaurar**.
 
 | Resource | Menu | Campos principais da lista | Particularidades |
 |----------|------|-----------------------------|------------------|
@@ -142,7 +141,7 @@ Para cada resource abaixo: **List** (DataGrid server-side com busca `q`, filtros
 ## 10. Variáveis de ambiente
 
 ```dotenv
-VITE_API_URL=http://localhost:8080/api/v1
+VITE_API_URL=http://localhost:8080/v1
 VITE_WEB_URL=http://localhost:5174
 VITE_APP_NAME="ERP Admin"
 ```

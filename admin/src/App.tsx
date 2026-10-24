@@ -44,27 +44,27 @@ export const resources = [
     meta: { label: "Dashboard", icon: <DashboardOutlined /> },
   },
   {
-    name: "color",
-    list: "/color",
-    create: "/color/create",
-    edit: "/color/edit/:id",
-    show: "/color/show/:id",
+    name: "colors",
+    list: "/colors",
+    create: "/colors/create",
+    edit: "/colors/edit/:id",
+    show: "/colors/show/:id",
     meta: { label: "Colors", icon: <PaletteOutlined /> },
   },
   {
-    name: "brand",
-    list: "/brand",
-    create: "/brand/create",
-    edit: "/brand/edit/:id",
-    show: "/brand/show/:id",
+    name: "brands",
+    list: "/brands",
+    create: "/brands/create",
+    edit: "/brands/edit/:id",
+    show: "/brands/show/:id",
     meta: { label: "Brands", icon: <DirectionsCarOutlined /> },
   },
   {
-    name: "store",
-    list: "/store",
-    create: "/store/create",
-    edit: "/store/edit/:id",
-    show: "/store/show/:id",
+    name: "stores",
+    list: "/stores",
+    create: "/stores/create",
+    edit: "/stores/edit/:id",
+    show: "/stores/show/:id",
     meta: { label: "Stores", icon: <StoreOutlined /> },
   },
 ];
@@ -98,21 +98,21 @@ export const App = () => (
             >
               <Route index element={<DashboardPage />} />
               <Route path="/profile" element={<ProfilePage />} />
-              <Route path="/color" element={<ColorList />} />
-              <Route path="/color/create" element={<ColorCreate />} />
-              <Route path="/color/edit/:id" element={<ColorEdit />} />
-              <Route path="/color/show/:id" element={<ColorShow />} />
-              <Route path="/color/trash" element={<ColorTrash />} />
-              <Route path="/brand" element={<BrandList />} />
-              <Route path="/brand/create" element={<BrandCreate />} />
-              <Route path="/brand/edit/:id" element={<BrandEdit />} />
-              <Route path="/brand/show/:id" element={<BrandShow />} />
-              <Route path="/brand/trash" element={<BrandTrash />} />
-              <Route path="/store" element={<StoreList />} />
-              <Route path="/store/create" element={<StoreCreate />} />
-              <Route path="/store/edit/:id" element={<StoreEdit />} />
-              <Route path="/store/show/:id" element={<StoreShow />} />
-              <Route path="/store/trash" element={<StoreTrash />} />
+              <Route path="/colors" element={<ColorList />} />
+              <Route path="/colors/create" element={<ColorCreate />} />
+              <Route path="/colors/edit/:id" element={<ColorEdit />} />
+              <Route path="/colors/show/:id" element={<ColorShow />} />
+              <Route path="/colors/trash" element={<ColorTrash />} />
+              <Route path="/brands" element={<BrandList />} />
+              <Route path="/brands/create" element={<BrandCreate />} />
+              <Route path="/brands/edit/:id" element={<BrandEdit />} />
+              <Route path="/brands/show/:id" element={<BrandShow />} />
+              <Route path="/brands/trash" element={<BrandTrash />} />
+              <Route path="/stores" element={<StoreList />} />
+              <Route path="/stores/create" element={<StoreCreate />} />
+              <Route path="/stores/edit/:id" element={<StoreEdit />} />
+              <Route path="/stores/show/:id" element={<StoreShow />} />
+              <Route path="/stores/trash" element={<StoreTrash />} />
             </Route>
             <Route path="*" element={<ErrorComponent />} />
           </Routes>

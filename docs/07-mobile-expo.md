@@ -155,7 +155,7 @@ Sair
 
 ## 8. Jornada 1 — Consulta de estoque
 
-1. Tela **Estoque** (base `Home.tsx`): `Input search` (nome, SKU, código de barras) com debounce → `GET /products/search?q=&page=0&size=20&storeId=` (lista infinita com `FlatList`), abas Produtos/Serviços, cards `Product` com imagem (thumb), nome, SKU, preço e disponível na loja atual.
+1. Tela **Estoque** (base `Home.tsx`): `Input search` (nome, SKU, código de barras) com debounce → `GET /products?name:contains=&page=0&size=20` (lista infinita com `FlatList`), abas Produtos/Serviços, cards `Product` com imagem (thumb), nome, SKU, preço e disponível na loja atual.
 2. Botão **Escanear** → `Scan` → ao ler, vibra (háptico do template) e chama `GET /products/lookup?code=`. Encontrado → abre o detalhe; não encontrado → mensagem com opção de buscar por texto.
 3. **Detalhe do produto** (base `Rental.tsx`): carrossel de imagens, nome, SKU, código de barras, categoria, preço de venda (e promocional), custo (só com `products.view_cost`), **saldo por depósito/loja** (`GET /products/{id}/stock`: físico, reservado, disponível), estoque mínimo, localização (prateleira), últimas movimentações (com `stock.read`). Ações: **Adicionar à venda**, **Compartilhar** (texto com nome e preço).
 4. Cache: últimos produtos consultados ficam disponíveis offline (somente leitura, com aviso "dados de HH:MM").
@@ -219,7 +219,7 @@ Templates HTML em `src/lib/print-templates/` (venda, orçamento, OS entrada, OS 
 ## 13. Configuração
 
 ```dotenv
-EXPO_PUBLIC_API_URL=https://api.dominio.com.br/api/v1
+EXPO_PUBLIC_API_URL=https://api.dominio.com.br/v1
 EXPO_PUBLIC_WEB_URL=https://app.dominio.com.br
 ```
 

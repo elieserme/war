@@ -39,7 +39,7 @@ export const BrandShow = () => {
           </Box>
         </Stack>
       </Show>
-      <HistoryPanel resource="brand" permission="brands" id={showId?.toString()} fields={BRAND_FIELDS} />
+      <HistoryPanel resource="brands" permission="brands" id={showId?.toString()} fields={BRAND_FIELDS} />
     </>
   );
 };

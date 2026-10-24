@@ -66,9 +66,9 @@ const SummaryCard = ({ label, description, icon, route, count, loading }: Summar
 
 export const DashboardPage = () => {
   // Only the totals are shown, so a single row per resource is enough
-  const colors = useList<Color>({ resource: "color", pagination: { pageSize: 1 } });
-  const brands = useList<Brand>({ resource: "brand", pagination: { pageSize: 1 } });
-  const stores = useList<Store>({ resource: "store", pagination: { pageSize: 1 } });
+  const colors = useList<Color>({ resource: "colors", pagination: { pageSize: 1 } });
+  const brands = useList<Brand>({ resource: "brands", pagination: { pageSize: 1 } });
+  const stores = useList<Store>({ resource: "stores", pagination: { pageSize: 1 } });
 
   return (
     <Box>
@@ -90,7 +90,7 @@ export const DashboardPage = () => {
           label="Colors"
           description="Color palette records"
           icon={<PaletteOutlined />}
-          route="/color"
+          route="/colors"
           count={colors.data?.total}
           loading={colors.isLoading}
         />
@@ -98,7 +98,7 @@ export const DashboardPage = () => {
           label="Brands"
           description="Vehicle brands and models"
           icon={<DirectionsCarOutlined />}
-          route="/brand"
+          route="/brands"
           count={brands.data?.total}
           loading={brands.isLoading}
         />
@@ -106,7 +106,7 @@ export const DashboardPage = () => {
           label="Stores"
           description="Company stores"
           icon={<StoreOutlined />}
-          route="/store"
+          route="/stores"
           count={stores.data?.total}
           loading={stores.isLoading}
         />

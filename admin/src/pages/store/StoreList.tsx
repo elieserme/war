@@ -48,7 +48,7 @@ export const StoreList = () => {
           <Button type="submit" variant="outlined" startIcon={<SearchOutlined />}>
             Search
           </Button>
-          <TrashButton resource="store" permission="stores" />
+          <TrashButton resource="stores" permission="stores" />
           <CreateButton {...createButtonProps} />
         </Box>
       )}

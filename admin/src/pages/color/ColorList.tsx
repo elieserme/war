@@ -72,7 +72,7 @@ export const ColorList = () => {
           <Button type="submit" variant="outlined" startIcon={<SearchOutlined />}>
             Search
           </Button>
-          <TrashButton resource="color" permission="colors" />
+          <TrashButton resource="colors" permission="colors" />
           <CreateButton {...createButtonProps} />
         </Box>
       )}

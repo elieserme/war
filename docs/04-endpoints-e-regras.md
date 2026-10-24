@@ -1,6 +1,6 @@
-# 04 — Endpoints `/api/v1`, permissões e regras de negócio
+# 04 — Endpoints `/v1`, permissões e regras de negócio
 
-Todas as rotas abaixo são relativas a `/api/v1`. Salvo indicação **(público)**, exigem `Authorization: Bearer <access token>`.
+Todas as rotas abaixo são relativas a `/v1`. Salvo indicação **(público)**, exigem `Authorization: Bearer <access token>`.
 
 ## 1. Padrão de CRUD (aplicado a todo recurso marcado "CRUD padrão")
 
@@ -8,19 +8,20 @@ Para um recurso `{r}` com permissão base `{p}`:
 
 | Método e rota | Permissão | Descrição |
 |---------------|-----------|-----------|
-| `GET /{r}` | `{p}.read` | **Gerada** (REST Data Panache): array, `page` (base 0), `size`, `sort`, filtros de igualdade, cabeçalhos `Link` (arquivo 02 §8.1) |
-| `GET /{r}/count` | `{p}.read` | **Gerada**: total com os mesmos filtros |
-| `GET /{r}/search` | `{p}.read` | Telas de listagem: `q`, filtros da tabela da seção do recurso (igualdade, `.gte`, `.lte`, `.in`), `ids`, paginação; array de projeções + `X-Total-Count` |
+| `GET /{r}` | `{p}.read` | Array, `page` (base 0), `size`, `sort`, filtros `campo=valor` e `campo:operador=valor` nos campos de texto, `X-Total-Count` e `Link` (arquivo 02 §8.1) |
+| `GET /{r}/count` | `{p}.read` | Total de registros, sem filtros |
 | `GET /{r}/{id}` | `{p}.read` | Detalhe (inclui filhos quando houver) |
 | `POST /{r}` | `{p}.create` | Cria → `201` + `Location` |
-| `PUT /{r}/{id}` | `{p}.update` | Substitui campos editáveis (exige `version`); `404` se não existir |
+| `PUT /{r}/{id}` | `{p}.update` (`{p}.create` se o id não existir) | Substitui o registro inteiro → `204`; id inexistente → cria com esse id, `201` + `Location` |
 | `DELETE /{r}/{id}` | `{p}.delete` | Exclusão física; o registro fica na lixeira (revisão `DEL` do Envers) |
-| `GET /{r}/trash` | `{p}.trash` | Lixeira |
+| `GET /{r}/trash` | `{p}.trash` | Lixeira: revisões `delete` vigentes, mais recentes primeiro, paginadas (02 §7.3) |
 | `POST /{r}/{id}/restore` | `{p}.trash` | Restaurar (mesmo id) |
-| `GET /{r}/{id}/revisions` | `{p}.audit` | Histórico de revisões |
-| `GET /{r}/export?format=csv` | `{p}.read` | Exporta a busca filtrada (CSV `;`, UTF-8 com BOM) |
+| `GET /{r}/{id}/revisions` | `{p}.audit` | Histórico de revisões, mais antigo primeiro, sem paginação (02 §7.2) |
+| `GET /{r}/export?format=csv` | `{p}.read` | **Prevista:** exporta a lista filtrada (CSV `;`, UTF-8 com BOM) |
 
-Não há `PATCH`. Documentos com fluxo (vendas, compras, OS, títulos) usam resources próprios com as mesmas rotas; neles, `GET /{r}` já aceita `q` e filtros e retorna `X-Total-Count`.
+Não há `PATCH` nem `/search`. `GET /{r}` é a lista das telas: filtros `campo=valor` ou `campo:operador=valor` nos campos de texto, `sort`, `page`/`size` e total em `X-Total-Count` (arquivo 02 §8.1). Documentos com fluxo (vendas, compras, OS, títulos) usam resources próprios com as mesmas rotas.
+
+Nas tabelas das seções abaixo, a busca `q` e os filtros por faixa ou por campos que não são texto (`.gte`, `.lte`, `categoryId`, `active`...) são **previstos** para os módulos de negócio; a API de hoje só tem os filtros de texto do `CustomBaseResource`.
 
 Recursos com imagem acrescentam `PUT /{r}/{id}/image` e `DELETE /{r}/{id}/image` (`{p}.update`). Recursos com anexos acrescentam `GET|POST /{r}/{id}/attachments`.
 
@@ -218,7 +219,7 @@ Exemplo `POST /auth/signup`:
 Exemplo de venda rápida (PDV/mobile):
 
 ```json
-POST /api/v1/sales-orders
+POST /v1/sales-orders
 {
   "channel": "mobile",
   "storeId": "0192f5e0-...",
@@ -437,4 +438,3 @@ Todo relatório é `GET /reports/{relatório}` com o parâmetro **`format=json|c
 | `GET /utils/ibge/cities?state=SP` | autenticado | lista de municípios com código IBGE (cache) |
 | `GET /utils/banks` | autenticado | lista de bancos (código COMPE) |
 | `GET /enums` | autenticado | todos os enums com rótulos pt-BR (status, tipos) — evita duplicar rótulos nos clientes |
-| `GET /audit-logs` | `audit.read` | revisões de todo o tenant (`revinfo` + `revchanges`), filtros `entity`, `recordId`, `userId`, `action`, `dateFrom`, `dateTo` |

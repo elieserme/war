@@ -54,7 +54,7 @@ src/
 
 ### Data provider notes
 
-The Quarkus endpoints (`GET/POST/PUT/DELETE /v1/color|brand|store`) filter,
+The Quarkus endpoints (`GET/POST/PUT/DELETE /v1/colors|brands|stores`) filter,
 sort and paginate lists, so the Data Grids run in server mode:
 
 - `page`/`size` select the page, and `X-Total-Count` carries the total.

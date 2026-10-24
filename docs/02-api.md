@@ -11,7 +11,7 @@ Projeto Maven (`./mvnw`), Java 25, Quarkus na versão estável mais recente com 
 | `quarkus-hibernate-envers` | Revisões (auditoria com usuário) e registros excluídos (lixeira/restauração, §7) |
 | `quarkus-hibernate-validator` | Validação das entidades e DTOs (Bean Validation) |
 | `quarkus-jdbc-postgresql` | Driver PostgreSQL 18 |
-| `quarkus-liquibase` | Migrações (`src/main/resources/db/changelog/`) |
+| `quarkus-flyway`, `flyway-database-postgresql` | Migrações (`db/migration` para o `public`, `db/tenant` para cada empresa), rodadas pelo `CustomTenantSchemas` (§6) |
 | `quarkus-smallrye-jwt`, `quarkus-smallrye-jwt-build` | Validação e emissão do access token JWT |
 | `quarkus-smallrye-openapi` | Contrato OpenAPI e Scalar UI (§15) |
 | `quarkus-amazon-s3` (Quarkiverse) + `url-connection-client` | Storage S3 compatível (§9) |
@@ -36,23 +36,23 @@ backend/
 ├── .env.example                   # lido pelo Quarkus em dev (§4)
 ├── docker-compose.yml             # postgres, rustfs, mailpit e api (arquivo 01 §6)
 ├── docker/                        # init do postgres (usuário erp_app) e do bucket
-├── openapi/                       # openapi.json e openapi.yaml exportados no build (§15.6)
 └── src/
     ├── main/
     │   ├── jasperreports/         # templates .jrxml dos relatórios + _header/_footer (subrelatórios) e _styles.jrtx (§17)
     │   ├── docker/                # Dockerfile.native-micro (produção) e Dockerfile.jvm
     │   ├── resources/
     │   │   ├── application.properties
-    │   │   ├── db/changelog/      # db.changelog-master.yaml + changesets em SQL formatado (arquivo 03)
+    │   │   ├── db/migration/      # migrations Flyway do schema public (arquivo 03)
+    │   │   ├── db/tenant/         # migrations Flyway de cada schema de empresa (arquivo 03)
     │   │   ├── templates/email/   # Qute: invite.html, reset-password.html, welcome.html
     │   │   ├── fonts/             # fontes embutidas nos PDFs (extensão de fontes do JasperReports, §17)
     │   │   └── openapi/description.md
     │   └── java/br/com/erp/
     │       ├── common/
-    │       │   ├── entity/        # BaseEntity, TenantEntity, @Uuid7 (gerador), AuditFieldsListener
+    │       │   ├── entity/        # CustomBaseModel, CustomAuditListener
     │       │   ├── br/            # Cnpj, Cpf, Cep, Uf: validadores e @ValidCnpj etc.
     │       │   ├── json/          # ObjectMapperCustomizer: BigDecimal como string, enums snake_case, @RequiresPermission
-    │       │   ├── search/        # SearchQuery (page/size/sort/q/filtros), cabeçalhos de paginação
+    │       │   ├── search/        # page/size/sort/filtros das listas, cabeçalhos de paginação
     │       │   ├── error/         # DomainException + ExceptionMappers → application/problem+json
     │       │   ├── sequence/      # próximo número de documento por tenant
     │       │   └── money/         # arredondamento (HALF_UP, 2 casas)
@@ -63,7 +63,6 @@ backend/
     │       ├── storage/           # Storage, S3Storage, MemoryStorage, ImageProcessor
     │       ├── mail/              # outbox + worker com retry
     │       ├── jobs/              # tarefas agendadas
-    │       ├── openapi/           # OASFilter: x-permission, respostas reutilizáveis, tags
     │       └── modules/
     │           ├── auth/          # signup, signin, refresh, signout, recover, reset, change, me, switch-tenant
     │           ├── companies/
@@ -87,14 +86,13 @@ backend/
 
 Cada módulo segue um de dois padrões:
 
-**Cadastro** (CRUD gerado pelo REST Data Panache):
+**Cadastro** (CRUD do `CustomBaseResource`, §8.1):
 
 ```
 modules/catalog/products/
-├── Product.java              # @Entity @Audited, extends TenantEntity (active record: Product.find(...), product.persist())
-├── ProductResource.java      # interface PanacheEntityResource<Product, UUID> + métodos default (search, trash, restore, revisions, image)
-├── ProductService.java       # regras que não cabem na entidade (bloqueio de exclusão, imagem)
-└── ProductSummary.java       # record da projeção usada em /search
+├── Product.java              # @Entity @Audited, extends CustomBaseModel (active record: Product.find(...), product.persist())
+├── ProductResourceV1.java    # @Path("/v1/products"), extends CustomBaseResource<Product> (CRUD, trash, restore, revisions)
+└── ProductService.java       # regras que não cabem na entidade (bloqueio de exclusão, imagem)
 ```
 
 **Documento com fluxo** (vendas, compras, OS, títulos, transferências, inventários):
@@ -109,7 +107,7 @@ modules/sales/orders/
 
 Regras:
 - Lógica de consulta fica na entidade (métodos estáticos do active record: `Product.findBySku(sku)`). Regras que envolvem várias entidades ficam no service, com `@Transactional`.
-- **Nunca** usar SQL nativo nem `Session` sem tenant em código de negócio: o filtro de tenant do Hibernate (§6) não se aplica a SQL nativo. Exceções (relatórios agregados) ficam em `modules/reports/`, sempre com `WHERE tenant_id = :tenant` explícito, e são cobertas pelo teste de isolamento. Um teste ArchUnit falha se `createNativeQuery` aparecer fora desse pacote.
+- O isolamento entre empresas vem do schema da sessão (§6), não de filtros nas consultas: HQL, Criteria, Panache, SQL nativo e o `AuditReader` leem e gravam no schema da empresa do token. Nunca qualificar tabelas de negócio com o nome de um schema; só as tabelas globais são lidas com `public.` explícito quando preciso.
 - Resources não contêm regra de negócio; delegam para a entidade ou o service.
 
 ## 3. Configuração HTTP: CORS, compressão e filtros
@@ -117,18 +115,12 @@ Regras:
 Trecho de `application.properties`:
 
 ```properties
-quarkus.http.root-path=/
-quarkus.rest.path=/api/v1
-quarkus.http.non-application-root-path=/          # /health, /health/live, /health/ready, /metrics
+# Sem quarkus.rest.path: cada resource declara o prefixo da versão no @Path (/v1/auth, /v1/users, ...).
+# Rotas do Quarkus (health, OpenAPI, Swagger UI) ficam em /q/*.
 
-# CORS: admin e frontend chamam a API pelo navegador
-quarkus.http.cors.enabled=true
-quarkus.http.cors.origins=${CORS_ALLOWED_ORIGINS}
-quarkus.http.cors.methods=GET,POST,PUT,DELETE,OPTIONS
-quarkus.http.cors.headers=Authorization,Content-Type,Accept,Accept-Encoding,X-Request-Id
-quarkus.http.cors.exposed-headers=Link,X-Total-Count,Location,Content-Disposition,Retry-After,RateLimit-Limit,RateLimit-Remaining,RateLimit-Reset,X-Request-Id
-quarkus.http.cors.access-control-max-age=1H
-quarkus.http.cors.access-control-allow-credentials=false   # token Bearer, sem cookies
+# CORS: só as propriedades abaixo; o filtro de CORS do Quarkus não é ligado (quarkus.http.cors.enabled)
+quarkus.http.cors.exposed-headers=Link,X-Total-Count
+%dev.quarkus.http.cors.origins=http://localhost:5173
 
 # Compressão das respostas JSON (gzip/deflate conforme Accept-Encoding) e descompressão de requisições
 quarkus.http.enable-compression=true
@@ -143,24 +135,24 @@ quarkus.http.proxy.trusted-proxies=${TRUSTED_PROXIES:}
 quarkus.http.limits.max-body-size=10M              # uploads; JSON limitado a 2 MB pelo RequestSizeFilter
 ```
 
-- **CORS:** só as origens de `CORS_ALLOWED_ORIGINS` (admin e frontend), nunca `*`. O preflight é respondido pelo Quarkus antes dos filtros JAX-RS, então não passa por autenticação nem rate limit. O mobile não depende de CORS.
+- **CORS:** o filtro de CORS do Quarkus **não está ligado** (`quarkus.http.cors.enabled` não é definido), então a API não responde headers `Access-Control-*` e as propriedades `origins` e `exposed-headers` acima não têm efeito. Por isso um cliente de navegador só chama a API pela mesma origem: o admin em dev usa o proxy do Vite (`/api/*` → `http://localhost:8080`, `admin/vite.config.ts`). Um front publicado em outro domínio não consegue chamar a API até o CORS ser ligado, com as origens de produção. Quando for ligado, valem as origens do perfil (`%dev`: `http://localhost:5173`; em produção, nenhuma configurada ainda) e os headers expostos `Link` e `X-Total-Count`. O mobile não depende de CORS.
 - **Compressão:** a resposta JSON é comprimida quando o cliente envia `Accept-Encoding: gzip` (ou `deflate`). Imagens e PDFs não estão em `compress-media-types` e não são recomprimidos. Os clientes enviam `Accept-Encoding: gzip`.
 - **Filtros** (`http/`), na ordem: `HttpFilters` na camada Vert.x (limite do corpo JSON → `413`, rate limit por IP, §8.3) → autenticação JWT (proativa) → `RequestIdFilter` (lê ou gera `X-Request-Id`, põe no `TenantContext`, no MDC e na resposta) → `UserRateLimitFilter` (rate limit por usuário) → resource. Toda resposta leva `X-API-Version: 1`.
 - Timeout de requisição: 30 s (`quarkus.http.idle-timeout` e timeout de transação `quarkus.transaction-manager.default-transaction-timeout=30s`).
 
 ### 3.1 Versionamento
 
-- Prefixo `/api/v1` (`quarkus.rest.path`). Mudanças incompatíveis geram `/api/v2`; a v1 é mantida por no mínimo 6 meses após o lançamento da v2.
+- Prefixo `/v1`, declarado no `@Path` de cada resource (`@Path("/v1/auth")`, `@Path("/v1/users")`, `@Path("/v1/colors")`...); não há `quarkus.rest.path`. Mudanças incompatíveis geram resources em `/v2`; a v1 é mantida por no mínimo 6 meses após o lançamento da v2.
 - Mudanças compatíveis (novo campo opcional, novo endpoint) entram na v1.
 - Header de resposta `X-API-Version: 1`.
-- O contrato OpenAPI fica em `/api/v1/openapi` e o Swagger UI em `/api/v1/docs`. Detalhes em §15.
+- O contrato OpenAPI fica em `/q/openapi` e o Swagger UI em `/q/swagger-ui` (caminhos padrão do Quarkus). Detalhes em §15.
 
 ### 3.2 Modelo de execução: virtual threads, sem programação reativa
 
 A API usa o modelo **imperativo (bloqueante) sobre virtual threads** do Java 25. **Não** usa o modelo reativo do Quarkus.
 
 - **Endpoints:** todo resource JAX-RS é anotado com `@RunOnVirtualThread` (na classe). Cada requisição roda em uma virtual thread própria, com código sequencial: JDBC, Hibernate, S3, SMTP e REST client bloqueiam a virtual thread, não a thread do sistema.
-- **Recursos gerados pelo REST Data Panache:** cada método default da interface (`replace`, `remove`, `search`, `trash`, `restore`, `revisions`, imagens) leva `@RunOnVirtualThread`; na interface ela não tem efeito. Os métodos gerados (`list`, `count`, `get`, `add`) não aceitam a anotação (o build recusa) e rodam no worker pool, também bloqueante e nunca no event loop (DECISIONS.md). O `VirtualThreadsTest` (§14) verifica os dois casos.
+- **Cadastros:** o `CustomBaseResource` (§8.1) é escrito à mão, com `@RunOnVirtualThread` e `@Authenticated` na própria classe base, porque o Quarkus REST lê essas anotações na classe que declara cada método. Assim todos os endpoints, inclusive os herdados, rodam em virtual thread.
 - **Permitido:** `quarkus-rest` e `quarkus-rest-client` são as extensões padrão do Quarkus 3. Internamente usam o núcleo Vert.x, mas aqui são usadas só com assinaturas síncronas (retorno de objetos comuns), o que é o modelo imperativo.
 - **Proibido** (verificado por ArchUnit e pela revisão do `pom.xml`):
   - extensões `quarkus-hibernate-reactive*`, `quarkus-reactive-pg-client`, `quarkus-hibernate-reactive-panache*` e as APIs `ReactiveMailer` e `S3AsyncClient`;
@@ -184,20 +176,15 @@ O Quarkus lê o `.env` em dev e as variáveis de ambiente em produção. O `appl
 APP_PUBLIC_URL=http://localhost:8080
 WEB_URL=http://localhost:5174               # links de e-mail (convite, reset)
 ADMIN_URL=http://localhost:5173
-CORS_ALLOWED_ORIGINS=http://localhost:5173,http://localhost:5174
 MAX_JSON_BODY_BYTES=2097152
 MAX_UPLOAD_BYTES=10485760
 
-DATABASE_URL=jdbc:postgresql://localhost:5432/erp
-DATABASE_USER=erp_app
-DATABASE_PASSWORD=erp_app
-DATABASE_MIGRATIONS_USER=erp_owner          # Liquibase roda com o dono das tabelas
-DATABASE_MIGRATIONS_PASSWORD=erp_owner
-DATABASE_MIGRATE_AT_START=true
+QUARKUS_DATASOURCE_JDBC_URL=jdbc:postgresql://localhost:5432/api
+QUARKUS_DATASOURCE_USERNAME=api             # dono do database: migra e cria os schemas das empresas (§6)
+QUARKUS_DATASOURCE_PASSWORD=api
 DATABASE_MAX_CONNECTIONS=20
 
-JWT_ISSUER=erp-api
-JWT_AUDIENCE=erp-clients
+JWT_AUDIENCE=decisao-clients              # o issuer é fixo: https://decisao.net/issuer (mp.jwt.verify.issuer)
 JWT_PRIVATE_KEY_LOCATION=file:/run/secrets/jwt-private.pem   # RS256; em dev: classpath:dev/jwt-private.pem
 JWT_PUBLIC_KEY_LOCATION=file:/run/secrets/jwt-public.pem
 JWT_ACCESS_TTL_SECONDS=900                  # 15 min
@@ -222,7 +209,6 @@ SMTP_PASSWORD=
 SMTP_TLS=false
 MAIL_FROM="ERP <nao-responda@dominio.com.br>"
 
-API_DOCS_ENABLED=true                       # OpenAPI + Swagger UI, inclusive em produção (§15.5)
 
 REPORT_MAX_ROWS=20000                       # acima disso: 422 report_too_large (§17)
 REPORT_TIMEOUT_SECONDS=60
@@ -264,8 +250,8 @@ Emissão com `io.smallrye.jwt.build.Jwt` (`smallrye.jwt.sign.key.location`) e va
 
 ```json
 {
-  "iss": "erp-api",
-  "aud": "erp-clients",
+  "iss": "https://decisao.net/issuer",
+  "aud": "decisao-clients",
   "sub": "0192f5e0-7c1a-7b3e-9a10-3c4d5e6f7a8b",   // users.id
   "upn": "maria@lojadamaria.com.br",
   "tid": "0192f5e0-....",                           // tenant = companies.id
@@ -322,7 +308,7 @@ public class TenantContext {
 
 **Signin** (`POST /auth/signin`): `{ email, password, tenantId? }` (`tenantId` = id da empresa).
 - Se o usuário tem uma única empresa ativa → emite tokens para ela.
-- Se tem várias e `tenantId` não foi enviado → usa `users.last_tenant_id` se ainda válido; senão a primeira em ordem alfabética. A resposta inclui `companies[]` para o cliente oferecer troca.
+- Se tem várias e `tenantId` não foi enviado → usa `custom_user.last_tenant_id` se ainda válido; senão a primeira em ordem alfabética. A resposta inclui `companies[]` para o cliente oferecer troca.
 - `POST /auth/switch-tenant { tenantId }` emite novos tokens para outra empresa do mesmo usuário.
 
 **Convite** (`POST /users/invitations`, permissão `users.invite`): `{ email, name?, roleIds[], storeIds? }` → cria convite e envia e-mail com link `${WEB_URL}/auth/accept-invite?token=...`.
@@ -339,50 +325,25 @@ O painel admin chama `GET /auth/me` após o login e só permite acesso se `roles
 
 ## 6. Multi-tenant
 
-### 6.1 Regra: discriminador do Hibernate (`@TenantId`)
+### 6.1 Regra: um schema PostgreSQL por empresa
 
-- O tenant é o **`companies.id` (UUID v7)**. O CNPJ é um atributo da empresa (único), não a chave do tenant.
-- `quarkus.hibernate-orm.multitenant=DISCRIMINATOR`. Toda entidade de negócio estende `TenantEntity`, que tem:
-
-```java
-@MappedSuperclass
-public abstract class TenantEntity extends BaseEntity {
-    @TenantId
-    @JavaType(UuidStringJavaType.class)   // String no Java, UUID no banco
-    @JdbcTypeCode(SqlTypes.UUID)
-    @Column(name = "tenant_id", nullable = false, updatable = false)
-    @JsonIgnore
-    public String tenantId;
-}
-```
-
-- O atributo é `String` porque o `TenantResolver` do Quarkus devolve `String` e o Hibernate grava esse valor sem conversão; o `UuidStringJavaType` converte de/para a coluna `UUID` (DECISIONS.md).
-
-- O Hibernate preenche `tenant_id` no insert e acrescenta `tenant_id = :tenant` em **toda** consulta HQL/Criteria/Panache dessas entidades. O DTO/JSON de entrada nunca tem `tenantId`.
-- O tenant atual vem do `JwtTenantResolver`:
-
-```java
-@PersistenceUnitExtension
-@RequestScoped
-public class JwtTenantResolver implements TenantResolver {
-    @Inject TenantContext ctx;
-
-    @Override public String getDefaultTenantId() { return NO_TENANT; }   // UUID nulo: nenhuma linha de negócio é visível
-    @Override public String resolveTenantId() {
-        return ctx.tenantId() != null ? ctx.tenantId().toString() : NO_TENANT;
-    }
-}
-```
-
-- Sem tenant no contexto (rota pública, job sem tenant), as consultas a entidades de negócio não retornam nada e os inserts falham: **falha segura**.
-- Tabelas globais (`companies`, `users`, `permissions`, `refresh_tokens`, `password_reset_tokens`, `email_outbox`) não estendem `TenantEntity`.
-- Chaves únicas de negócio são compostas com o tenant: `UNIQUE (tenant_id, sku)`.
-- **Referências entre entidades** são serializadas como id (`"categoryId": "..."`). O desserializador resolve o id com uma consulta Panache, que já filtra pelo tenant: id de outro tenant ou inexistente → `422 invalid_reference`. O mesmo vale para ids recebidos em DTOs de ações.
-- Jobs que percorrem tenants (§12) definem o tenant no `TenantContext` antes de processar cada empresa.
+- `quarkus.hibernate-orm.multitenant=SCHEMA`. O tenant é o **id da empresa**: o CNPJ (ou CPF) sem máscara, até 14 caracteres alfanuméricos (`company.id`, já preparado para o CNPJ alfanumérico). O claim `tid` do token leva esse id.
+- Cada empresa tem o schema `tenant_` + o id em minúsculas (ex.: `tenant_12abc34501de35`). `CustomTenantSchemas.schemaOf` valida o id antes de usá-lo como identificador SQL.
+- As tabelas de negócio **não têm coluna `tenant_id`**: o isolamento vem do schema. O Quarkus troca o schema da conexão (`Connection.setSchema`) ao abrir a sessão do Hibernate, então vale para HQL, Criteria, Panache, SQL nativo e o `AuditReader`.
+- O schema vem do `CustomTenantResolver`: o `tid` do token nas rotas autenticadas, e `public` nas requisições sem token e em `/v1/auth/*` e `/v1/companies/*` (que gravam `Company` e `User`, §6.2).
+- **`public` guarda o que é global:** `company`, `custom_user` (e as `_rev` delas), o `rev` dessas revisões, `permission`, `user_company`, `refresh_token`, `password_reset_token`, `invitation` e `email_outbox`. Cada schema de empresa tem as tabelas de negócio, as `_rev` delas e um `rev` próprio (arquivo 03).
+- `Company` e `User` são fixados em `public` (`@Table(schema)` e `@AuditTable(schema)`), então são lidos do mesmo jeito a partir de qualquer schema. São **gravados só a partir de `public`**, porque o Envers grava a revisão no `rev` do schema da sessão; o `CustomPublicSchemaGuard` recusa gravá-los a partir de outro schema.
+- Chaves únicas de negócio são simples, sem tenant: `UNIQUE (sku)`.
+- **Referências entre entidades** são serializadas como id (`"categoryId": "..."`). Como cada empresa só enxerga o próprio schema, um id de outra empresa simplesmente não existe: `422 invalid_reference`. O mesmo vale para ids recebidos em DTOs de ações.
+- **Migrations:** o `migrate-at-start` do Quarkus fica desligado. Na inicialização, `CustomTenantSchemas` roda o Flyway em `public` (`db/migration`) e depois em cada empresa de `public.company` (`db/tenant`). A falha de uma empresa vai para o log e não impede a API de subir para as outras. Os jobs esperam as migrations terminarem (`CustomMigrationPending`).
+- O usuário do banco precisa poder criar schemas (`CREATE` no database).
+- Jobs que percorrem empresas (§12) abrem uma sessão no schema de cada uma.
 
 ### 6.2 Fluxos sem token
 
-Signup, signin, aceite de convite, switch-tenant e reset de senha leem tabelas globais (`users`, `companies`, `refresh_tokens`) sem tenant. Para ler ou gravar dados do tenant (`company_users`, `roles`, convites), o service **resolve o tenant primeiro** (pela empresa escolhida, pelo convite encontrado pelo hash do token ou pela empresa recém-criada) e o grava no `TenantContext` antes de qualquer consulta a entidades de negócio. As consultas que precisam cruzar tenants (listar as empresas de um usuário no signin) usam a projeção global `UserCompanies` sobre `company_users` com `WHERE user_id = :user`, no pacote `modules/auth/`, coberta pelo teste de isolamento.
+Signup, signin, aceite de convite, switch-tenant e reset de senha rodam em `public` e leem as tabelas globais. Para ler ou gravar dados de uma empresa (`membership`, `role`), o service usa `CustomTenantContext.inCompany`, que abre uma transação nova no schema da empresa (escolhida no signin, encontrada pelo convite ou recém-criada no signup). Como as duas transações são separadas, uma falha na parte de `public` desfaz o que foi criado no schema da empresa (compensação). As empresas de um usuário são listadas pelo índice global `public.user_company`, sem abrir cada schema.
+
+- **Signup:** responde `409` se a empresa ou o e-mail já existem e cria o schema da empresa (Flyway) **antes** de gravar empresa e usuário. Se o Flyway falhar, nada é gravado e o signup pode ser repetido.
 
 ## 7. Modelo base, revisões (Envers), exclusão e concorrência
 
@@ -390,24 +351,24 @@ Signup, signin, aceite de convite, switch-tenant e reset de senha leem tabelas g
 
 | Coluna | Tipo | Regra |
 |--------|------|-------|
-| `id` | `UUID PRIMARY KEY` | gerado pela API com o gerador `@Uuid7` (UUID v7, estratégia v7 do Hibernate); `DEFAULT uuidv7()` como fallback no banco. O gerador **aceita id já atribuído** (necessário para restaurar, §7.3) |
-| `tenant_id` | `UUID NOT NULL REFERENCES companies(id)` | `@TenantId` (§6) |
-| `created_at` | `TIMESTAMPTZ NOT NULL` | `@CreationTimestamp` |
-| `created_by` | `UUID NULL REFERENCES users(id)` | `AuditFieldsListener` (`@PrePersist`), do `TenantContext` |
-| `updated_at` | `TIMESTAMPTZ NOT NULL` | `@UpdateTimestamp` |
-| `updated_by` | `UUID NULL REFERENCES users(id)` | `AuditFieldsListener` (`@PreUpdate`) |
-| `version` | `BIGINT NOT NULL DEFAULT 0` | `@Version` (concorrência otimista, §7.4) |
+| `id` | `UUID PRIMARY KEY` | UUID v7 gerado no `@PrePersist` quando vem nulo; um id informado precisa ser v7 (`400` se não for). Aceitar id já atribuído é o que permite restaurar com o mesmo id (§7.3) |
+| `created_at` | `TIMESTAMPTZ` | `@CreationTimestamp` |
+| `created_by` | `UUID` | `CustomAuditListener` (`@PrePersist`), do usuário do token |
+| `updated_at` | `TIMESTAMPTZ` | `@UpdateTimestamp` |
+| `updated_by` | `UUID` | `CustomAuditListener` (`@PreUpdate`) |
+
+- **Sem coluna `version`:** não há concorrência otimista (§7.4).
+- **Campos de auditoria fora do JSON:** `createdAt`, `createdBy`, `updatedAt` e `updatedBy` são `@JsonIgnore`. Eles não aparecem nas respostas e são ignorados no corpo das requisições; quem alterou o quê e quando é lido nas revisões (§7.2). O `PUT` preserva o `createdBy` de quem criou.
 
 ```java
 @MappedSuperclass
-@EntityListeners(AuditFieldsListener.class)
-public abstract class BaseEntity extends PanacheEntityBase {
-    @Id @Uuid7 public UUID id;
-    @Version public Long version;          // Long: null = registro novo (restauração com o mesmo id, §7.3)
-    @CreationTimestamp @JsonProperty(access = READ_ONLY) public Instant createdAt;
-    @JsonProperty(access = READ_ONLY) public UUID createdBy;
-    @UpdateTimestamp @JsonProperty(access = READ_ONLY) public Instant updatedAt;
-    @JsonProperty(access = READ_ONLY) public UUID updatedBy;
+@EntityListeners(CustomAuditListener.class)
+public abstract class CustomBaseModel extends PanacheEntityBase implements CustomAuditable {
+    @Id public UUID id;                    // UUID v7 gerado no @PrePersist se vier nulo; id informado precisa ser v7
+    @JsonIgnore @CreationTimestamp public Instant createdAt;
+    @JsonIgnore public UUID createdBy;
+    @JsonIgnore @UpdateTimestamp public Instant updatedAt;
+    @JsonIgnore public UUID updatedBy;
 }
 ```
 
@@ -418,136 +379,127 @@ Não há colunas `deleted_at`/`deleted_by`: a exclusão é física e o Envers gu
 Toda entidade de negócio é `@Audited`. Exceções: tabelas imutáveis, que já são o próprio histórico (`stock_movements`, `financial_transactions`, `service_order_status_history`), e derivadas (`stock_balances`, `document_sequences`). Configuração:
 
 ```properties
-quarkus.hibernate-envers.store-data-at-delete=true              # o registro excluído fica completo na tabela _aud
-quarkus.hibernate-envers.audit-strategy=org.hibernate.envers.strategy.internal.ValidityAuditStrategy
-quarkus.hibernate-envers.global-with-modified-flag=true         # colunas <campo>_mod: campos alterados sem diff caro
-quarkus.hibernate-envers.track-entities-changed-in-revision=true
-quarkus.hibernate-envers.audit-table-suffix=_aud
-quarkus.hibernate-envers.revision-field-name=rev
-quarkus.hibernate-envers.revision-type-field-name=revtype
+quarkus.hibernate-envers.store-data-at-delete=true              # o registro excluído fica completo na tabela _rev
+quarkus.hibernate-envers.audit-table-suffix=_rev
+quarkus.hibernate-envers.revision-field-name=rev_id
+quarkus.hibernate-envers.revision-type-field-name=rev_type
 ```
 
-**Entidade de revisão** (tabela `revinfo`, DDL no arquivo 03): uma revisão por transação, com o usuário.
+- Estratégia de auditoria **padrão** do Envers (`DefaultAuditStrategy`): sem `ValidityAuditStrategy` (não há coluna `revend`), sem `global-with-modified-flag` (não há colunas `<campo>_mod`) e sem `track-entities-changed-in-revision` (não há tabela de entidades alteradas por revisão).
+
+**Entidade de revisão** (tabela `rev`, DDL no arquivo 03 §12): uma revisão por transação, só com o número, o momento e o usuário.
 
 ```java
-@Entity
-@Table(name = "revinfo")
-@RevisionEntity(RevisionInfoListener.class)
-public class RevisionInfo {
-    @Id @GeneratedValue(strategy = SEQUENCE, generator = "revinfo_seq") @RevisionNumber
-    public Long id;                       // exigência do Envers: número sequencial (única chave não UUID do modelo)
-    @RevisionTimestamp public Instant timestamp;
-    public UUID tenantId;
-    public UUID userId;
-    public String userName;
-    public String requestId;
-    public String ip;
-    @ElementCollection @JoinTable(name = "revchanges") @ModifiedEntityNames
-    public Set<String> modifiedEntityNames;
+@Entity(name = "CustomRevisionEntity")
+@Table(name = "rev", indexes = @Index(name = "idx_user_id", columnList = "userId"))
+@RevisionEntity(CustomRevisionEntityListener.class)
+public class CustomRevisionEntity {
+    @Id @GeneratedValue(strategy = GenerationType.IDENTITY) @RevisionNumber
+    public long id;                       // exigência do Envers: número sequencial (única chave não UUID do modelo)
+    @RevisionTimestamp public long timestamp;   // epoch em milissegundos
+    public UUID userId;                   // sub do token; null em escritas sem usuário
 }
 ```
 
-- `RevisionInfoListener` lê o `TenantContext` (usuário, tenant, request id, IP).
+- `CustomRevisionEntityListener` grava o usuário do token. A revisão não guarda tenant, nome do usuário, request id nem IP.
 - Campos sensíveis nunca entram nas revisões: `@NotAudited` em `password_hash`, `token_hash`, `mfa_secret`.
-- As tabelas `<tabela>_aud` (com `tenant_id`, `rev`, `revtype`, `revend` e as colunas `_mod`) são criadas pelo Liquibase, nunca pelo Hibernate (`quarkus.hibernate-orm.schema-management.strategy=validate` nos perfis `dev`, `test` e `prod`).
-- **Isolamento:** as consultas do `AuditReader` sempre acrescentam `AuditEntity.property("tenantId").eq(ctx.tenantId())`, e a lista global usa `revinfo.tenant_id`. O teste de isolamento cobre histórico e lixeira.
+- As tabelas `<tabela>_rev` (com `rev_id`, `rev_type` e as colunas auditadas) são criadas pelas migrations Flyway, nunca pelo Hibernate.
+- **Isolamento:** cada schema (o `public` e o de cada empresa) tem o próprio `rev` e as próprias `_rev`, e o `AuditReader` lê o schema da sessão. Não há filtro por tenant nas consultas de revisão; o isolamento vem do schema.
 
-**Histórico de um registro** — `GET /{r}/{id}/revisions` (permissão `{p}.audit`), mais recente primeiro:
+**Histórico de um registro** — `GET /{r}/{id}/revisions` (permissão `{p}.audit`), **mais antigo primeiro**, sem paginação; `404` se o id nunca existiu:
 
 ```json
 [
   {
-    "rev": 1842,
-    "action": "update",
-    "changedFields": ["salePrice", "name"],
-    "changes": { "salePrice": { "from": "10.00", "to": "12.50" }, "name": { "from": "Cabo USB", "to": "Cabo USB-C" } },
-    "user": { "id": "0192f5...", "name": "Maria Souza" },
-    "requestId": "6a1f...",
-    "ip": "200.10.20.30",
-    "at": "2026-10-20T13:02:11Z"
+    "revision": 2,
+    "timestamp": "2026-10-24T15:09:34.338Z",
+    "userId": "01a16e75-688f-7421-af17-4f4ce9dac433",
+    "type": "create",
+    "data": { "id": "01a16e75-c4f0-715f-bcf7-1097bf0c12ec", "name": "TEAL", "rgb": "#008080" }
+  },
+  {
+    "revision": 3,
+    "timestamp": "2026-10-24T15:09:34.410Z",
+    "userId": "01a16e75-688f-7421-af17-4f4ce9dac433",
+    "type": "update",
+    "data": { "id": "01a16e75-c4f0-715f-bcf7-1097bf0c12ec", "name": "TEAL", "rgb": "#007070" }
   }
 ]
 ```
 
-- `action` vem do `revtype` (`ADD` → `create`, `MOD` → `update`, `DEL` → `delete`); um `ADD` depois de um `DEL` do mesmo id é `restore`. `changedFields` vem das colunas `_mod`; `changes` compara com a revisão anterior.
-- Paginação como nas listas (§8.1), com `X-Total-Count`. `?includeChildren=true` inclui as revisões dos filhos (ex.: itens de uma venda), agrupando por `entity`.
-- `GET /audit-logs` (permissão `audit.read`) lista as revisões do tenant (`revinfo` + `revchanges`) com filtros `entity`, `recordId`, `userId`, `action`, `dateFrom`, `dateTo`.
+- `type` vem do `rev_type` (`ADD` → `create`, `MOD` → `update`, `DEL` → `delete`). Uma restauração aparece como `create` depois de um `delete`; quem exibe o histórico pode mostrá-la como "restaurado".
+- `data` é o registro inteiro naquela revisão (no `delete`, o registro como foi excluído). A API não calcula os campos alterados: o cliente compara cada revisão com a anterior.
+- `userId` é só o id; o nome vem de `GET /users` (membros da empresa), para quem tem `users.read`.
+- Não há `?includeChildren` nem `GET /audit-logs`.
 
 ### 7.3 Exclusão, lixeira e restauração
 
 - `DELETE /{r}/{id}` faz `entity.delete()` (DELETE físico). O Envers grava a revisão `DEL` com **todos os dados** (`store-data-at-delete`). Resposta `204`.
-- **Regras de bloqueio** (retornam `409 cannot_delete` com motivo), verificadas no service antes do delete:
+- **Regras de bloqueio** ficam no `beforeDelete` de cada resource e respondem `409` em problem+json (`code` `cannot_delete`, com o motivo no `detail`). Hoje só os perfis têm regra (perfis de sistema não podem ser excluídos). Regras previstas para os módulos de negócio:
   - produto com saldo de estoque diferente de zero ou em pedido aberto;
   - categoria com subcategorias ou produtos;
   - parceiro com títulos financeiros em aberto;
   - documentos já concluídos (venda concluída, recebimento confirmado, título pago) — esses devem ser **cancelados/estornados**, não excluídos;
   - loja com depósitos; depósito com saldo.
-  - Referências restantes são barradas pela FK do banco (`23503` → `409 cannot_delete`).
+- Uma exclusão barrada por FK do banco responde **`409` sem corpo** (`CustomConstraintViolationMapper`, §8.2).
 - Filhos (ex.: `sales_order_items`) são excluídos junto com o pai (`cascade = ALL`, `orphanRemoval = true`), na mesma transação e, portanto, na **mesma revisão**.
-- **Lixeira:** `GET /{r}/trash` (permissão `{p}.trash`) lista as entidades cuja última revisão é `DEL` (`revtype = DEL` e `revend IS NULL` na estratégia de validade), do tenant atual, ordenadas pela data da revisão (desc), com `deletedAt`, `deletedBy { id, name }` e os dados do registro. Paginação como nas listas.
-- **Restaurar:** `POST /{r}/{id}/restore` (permissão `{p}.trash`) recria a entidade **com o mesmo id** a partir do snapshot da revisão `DEL`, junto com os filhos excluídos na mesma revisão. O Envers grava uma revisão `ADD` (exibida como `restore`). Se violar unicidade (ex.: outro produto com o mesmo SKU) → `409 restore_conflict` com o campo em conflito. Se uma referência obrigatória não existir mais (ex.: categoria excluída) → `409 restore_dependency`.
-- O `TrashService` é genérico (recebe a classe da entidade); cada resource de cadastro expõe `trash` e `restore` como métodos default chamando-o.
+- **Lixeira:** `GET /{r}/trash` (permissão `{p}.trash`) lista os registros cuja última revisão é `DEL` (a revisão máxima de cada id, com `rev_type = DEL`), do schema da empresa, da exclusão mais recente para a mais antiga. Cada item tem o mesmo formato do histórico (§7.2): `revision`, `timestamp` (momento da exclusão), `userId` (quem excluiu), `type: "delete"` e `data` (o registro como foi excluído). Paginação como nas listas (`page`, `size`, `X-Total-Count`, `Link`).
+- **Restaurar:** `POST /{r}/{id}/restore` (permissão `{p}.trash`) recria a entidade **com o mesmo id** a partir do snapshot da revisão `DEL`, junto com os filhos excluídos na mesma revisão. O Envers grava uma revisão `ADD`, que o histórico devolve como `create` (§7.2). Se o registro já existe (não foi excluído ou já foi restaurado) → **`409` sem corpo**. Se violar unicidade (ex.: outro produto com o mesmo SKU) ou uma referência obrigatória não existir mais → **`409` sem corpo** (violação de constraint, §8.2). Na restauração de um membro (`POST /users/{id}/restore`), o usuário que já voltou à empresa responde `409 restore_conflict` em problem+json.
+- O histórico e a lixeira são genéricos (`CustomHistory`, recebe a classe da entidade); o `CustomBaseResource` expõe `trash` e `restore` em todo cadastro.
 - Arquivos no S3 de registros excluídos **são mantidos** até a limpeza (§9.5), para a restauração recuperar as imagens.
 - **Exclusão definitiva das revisões** não é exposta na v1 (somente job de retenção configurável, desligado por padrão).
 
-### 7.4 Concorrência otimista
+### 7.4 Concorrência
 
-- Respostas de item incluem `version`.
-- `PUT` exige `version` no corpo. Se divergir da versão atual, o Hibernate lança `OptimisticLockException` → `409 version_conflict` com a versão atual.
-- Clientes enviam sempre a `version` do registro carregado no formulário.
+- **Não há concorrência otimista:** as entidades não têm `@Version`, as respostas não trazem `version` e o `PUT` não a recebe. Duas edições simultâneas do mesmo registro valem na ordem em que chegam: a última sobrescreve a anterior.
+- O que mudou e quem mudou fica no histórico (§7.2).
 
 ## 8. Convenções de requisição e resposta
 
-### 8.1 Endpoints CRUD (REST Data Panache), listagem e busca
+### 8.1 Endpoints CRUD (`CustomBaseResource`) e listagem
 
-Cadastros usam recursos gerados:
+Cada cadastro é um resource que estende o `CustomBaseResource`, escrito à mão (no lugar do REST Data Panache, DECISIONS.md). O resource define só o `@Path` e o prefixo das permissões:
 
 ```java
-@ResourceProperties(path = "products", rolesAllowed = "products.read")
-public interface ProductResource extends PanacheEntityResource<Product, UUID> {
-
-    @MethodProperties(rolesAllowed = "products.create") Product add(Product product);
-    @MethodProperties(exposed = false) Product update(UUID id, Product product);   // substituído abaixo
-    @MethodProperties(exposed = false) boolean delete(UUID id);                    // substituído abaixo
-
-    @PUT @Path("/{id}") @RolesAllowed("products.update")
-    default Product replace(@PathParam("id") UUID id, @Valid Product product) {
-        return service().replace(id, product);       // 404 se não existir (o update gerado faria upsert)
+@Path("/v1/colors")
+@Tag(name = "Color (v1)", description = "Color endpoints")
+public class ColorResourceV1 extends CustomBaseResource<Color> {
+    public ColorResourceV1() {
+        super(Color.class, "colors");          // permissões colors.read, colors.create, ...
     }
-
-    @DELETE @Path("/{id}") @RolesAllowed("products.delete")
-    default void remove(@PathParam("id") UUID id) { service().delete(id); }   // regras de bloqueio (§7.3)
-
-    @GET @Path("/search") @RolesAllowed("products.read")
-    default Response search(@BeanParam SearchQuery query) { return Search.of(Product.class, ProductSummary.class, query); }
-
-    @GET @Path("/trash") @RolesAllowed("products.trash")
-    default Response trash(@BeanParam PageQuery page) { return trash().list(Product.class, page); }
-
-    @POST @Path("/{id}/restore") @RolesAllowed("products.trash")
-    default Product restore(@PathParam("id") UUID id) { return trash().restore(Product.class, id); }
-
-    @GET @Path("/{id}/revisions") @RolesAllowed("products.audit")
-    default Response revisions(@PathParam("id") UUID id, @BeanParam PageQuery page) { return history().of(Product.class, id, page); }
 }
 ```
 
-| Rota (gerada ou default) | Comportamento |
-|--------------------------|---------------|
-| `GET /{r}?page=0&size=20&sort=name,-createdAt&active=true` | **Gerada.** Array JSON. `page` começa em **0**; `size` padrão 20, máximo 100; `sort` com campos separados por vírgula (prefixo `-` = desc); parâmetros com nome de campo filtram por igualdade. Cabeçalhos `Link` (`first`, `prev`, `next`, `last`) |
-| `GET /{r}/count` | **Gerada.** Total de registros (com os mesmos filtros de igualdade) |
-| `GET /{r}/{id}` | **Gerada.** Objeto JSON; `404` se não existir no tenant |
-| `POST /{r}` | **Gerada.** `201` + `Location` + objeto criado |
-| `PUT /{r}/{id}` | **Default.** Substitui os campos editáveis; exige `version`; `200` + objeto; `404` se não existir |
-| `DELETE /{r}/{id}` | **Default.** `204`; regras de bloqueio (§7.3) |
-| `GET /{r}/search?q=cabo&page=0&size=20&sort=-createdAt&salePrice.gte=10&salePrice.lte=50&categoryId=...` | **Default.** Telas de listagem: busca textual `q` (campos definidos do recurso, `ILIKE` com `f_unaccent` + índice `pg_trgm`), filtros da whitelist do recurso (igualdade, `.gte`, `.lte`, `.in` separados por vírgula) e `ids=a,b,c`. Retorna array de projeções (`ProductSummary`, com nomes de referências já resolvidos) e o cabeçalho `X-Total-Count` |
-| `GET /{r}/trash`, `POST /{r}/{id}/restore`, `GET /{r}/{id}/revisions` | **Default.** §7.2 e §7.3 |
+Ganchos opcionais: `validate(entity, existing)` (regras antes de gravar), `beforeDelete(entity)` (bloqueios, §7.3), `afterWrite()` (depois do commit) e `trashPermission()` (para módulos sem `.trash` no catálogo).
 
-- **Não há `PATCH`** e não há envelope: item é o objeto, lista é o array. Totais em `GET /{r}/count` (lista gerada) ou `X-Total-Count` (`/search`, lixeira, revisões).
-- Campos `sort` e filtros fora da whitelist do recurso → `400 bad_request`.
-- O JSON da entidade é o contrato: `tenantId` é `@JsonIgnore`; campos de auditoria são `READ_ONLY`; referências são ids (`categoryId`); campos condicionados a permissão (`costPrice`, `averageCost`) têm `@RequiresPermission("products.view_cost")` e o serializador os omite (e o desserializador os ignora) para quem não tem a permissão.
+| Rota | Permissão | Comportamento |
+|------|-----------|---------------|
+| `GET /{r}?page=0&size=20&sort=name,-rgb&name:contains=azu` | `{p}.read` | Array JSON. `page` começa em **0**; `size` padrão 20, sem máximo; `sort` com campos separados por vírgula (prefixo `-` = desc). Filtros `campo=valor` ou `campo:operador=valor` (abaixo). Total em `X-Total-Count`; páginas em `Link` (`first`, `last`, `previous`, `next`) |
+| `GET /{r}/count` | `{p}.read` | Total de registros, **sem** filtros |
+| `GET /{r}/{id}` | `{p}.read` | Objeto JSON; `404` se não existir na empresa |
+| `POST /{r}` | `{p}.create` | `201` + `Location` + objeto criado |
+| `PUT /{r}/{id}` | `{p}.update` (ou `{p}.create` se o id não existir) | Substitui o registro inteiro com o id do path, mantendo o `createdBy` de quem criou. Registro existente → `204` sem corpo; id inexistente → cria com esse id, `201` + `Location` + objeto |
+| `DELETE /{r}/{id}` | `{p}.delete` | `204`; `404` se não existir; bloqueios (§7.3) |
+| `GET /{r}/trash`, `POST /{r}/{id}/restore`, `GET /{r}/{id}/revisions` | `{p}.trash`, `{p}.trash`, `{p}.audit` | §7.2 e §7.3 |
+
+**Filtros** (só em campos de texto, sem diferenciar maiúsculas):
+
+| Operador | Exemplo | Significado |
+|----------|---------|-------------|
+| `eq` (padrão) | `name=RED` ou `name:eq=red` | igual |
+| `ne` | `name:ne=red` | diferente (inclui nulos) |
+| `contains`, `ncontains` | `name:contains=re` | contém / não contém |
+| `startswith`, `endswith` | `name:startswith=r` | começa / termina com |
+| `in` | `name:in=red&name:in=blue` | um dos valores (o parâmetro se repete por valor) |
+| `null`, `nnull` | `name:null=` | vazio ou nulo / preenchido (o valor é ignorado) |
+
+- **Não há `/search`, `q`, `ids` nem `/export`:** as telas de listagem usam o próprio `GET /{r}` com filtros e `X-Total-Count`.
+- **Não há `PATCH`** e não há envelope: item é o objeto, lista é o array.
+- Campo de `sort` ou de filtro inexistente (ou, no filtro, que não seja texto) e operador inválido → `400`.
+- O JSON da entidade é o contrato: campos de auditoria são `@JsonIgnore` (§7.1); referências são ids (`categoryId`); campos condicionados a permissão (`costPrice`, `averageCost`) têm `@RequiresPermission("products.view_cost")` e o serializador os omite (e o desserializador os ignora) para quem não tem a permissão.
+- As escritas rodam numa transação própria e fazem `flush` dentro do método, para uma violação de constraint responder `409` (§8.2) e não `500` no commit.
 - Filhos editados junto com o pai (ex.: `addresses[]` do parceiro) são `@OneToMany(cascade = ALL, orphanRemoval = true)` e vêm no mesmo JSON.
-- **Documentos com fluxo** (vendas, compras, OS, títulos, transferências, inventários) usam resources JAX-RS próprios (classe `@Path`) com as **mesmas convenções**: `GET /{r}` (com `q`, filtros, `page`/`size`/`sort` e `X-Total-Count`), `GET /{r}/{id}`, `POST`, `PUT`, `DELETE`, `trash`, `restore`, `revisions` e as ações `POST /{r}/{id}/{acao}`.
+- **Documentos com fluxo** (vendas, compras, OS, títulos, transferências, inventários) usam resources JAX-RS próprios (classe `@Path`) com as **mesmas convenções**: `GET /{r}` (com filtros, `page`/`size`/`sort` e `X-Total-Count`), `GET /{r}/{id}`, `POST`, `PUT`, `DELETE`, `trash`, `restore`, `revisions` e as ações `POST /{r}/{id}/{acao}`.
 
 ### 8.2 Erros (`application/problem+json`, RFC 9457)
 
@@ -571,14 +523,19 @@ public interface ProductResource extends PanacheEntityResource<Product, UUID> {
 | 401 | `unauthorized`, `token_expired`, `token_invalid`, `invalid_credentials`, `account_locked` | Auth |
 | 403 | `forbidden`, `membership_inactive` | Sem permissão (`detail` informa a permissão) |
 | 404 | `not_found` | Inexistente no tenant (nunca revelar que existe em outro tenant) |
-| 409 | `conflict`, `version_conflict`, `duplicate`, `cannot_delete`, `restore_conflict`, `restore_dependency`, `invalid_status_transition`, `insufficient_stock`, `cash_session_closed` | Regras |
+| 409 | `conflict`, `duplicate`, `cannot_delete`, `restore_conflict`, `last_owner`, `company_already_registered`, `email_already_registered` (e, nos módulos de negócio, `invalid_status_transition`, `insufficient_stock`, `cash_session_closed`) | Regras verificadas no código. **Violação de constraint do banco e restauração de registro que já existe respondem `409` sem corpo** (abaixo) |
 | 413 | `payload_too_large` | Upload |
 | 415 | `unsupported_media_type` | Tipo de arquivo |
 | 422 | `validation_error`, `invalid_reference`, `report_too_large` | Validação |
 | 429 | `rate_limited` | Rate limit (`Retry-After`) |
 | 500 | `internal_error` | Sem detalhes internos; logar com request id |
 
-Mapeamentos: `ConstraintViolationException` → `422 validation_error` (caminho da propriedade em `errors`); `OptimisticLockException` → `409 version_conflict`; `ConstraintViolationException` do Hibernate/`PSQLException` com SQLState `23505` → `409 duplicate` (com o campo, pelo nome da constraint), `23503` → `422 invalid_reference` (insert/update) ou `409 cannot_delete` (delete), `23514` → `422 validation_error`; `DomainException(code, status, detail)` → como declarado.
+Mapeamentos (`CustomProblemMapper`, `CustomConstraintViolationMapper`):
+- `CustomProblem(status, code, title, detail, errors)` → problem+json como declarado.
+- Bean Validation (`jakarta.validation.ConstraintViolationException`) → `422 validation_error` (caminho da propriedade em `errors`).
+- Falha de autenticação → `401` (`unauthorized`, `token_expired`, `token_invalid`); falta de permissão → `403 forbidden`.
+- `org.hibernate.exception.ConstraintViolationException` (qualquer constraint do banco: unicidade `23505`, FK `23503`, check `23514`) → **`409` sem corpo**. O cliente não recebe o campo em conflito.
+- `POST /{r}/{id}/restore` de um registro que já existe → **`409` sem corpo** (`ClientErrorException`).
 
 ### 8.3 Rate limit por IP (e por usuário)
 
@@ -596,7 +553,7 @@ Toda requisição à API passa por rate limit **por IP do cliente**. Rotas auten
 1. O IP é o da conexão, já corrigido pelo Quarkus a partir de `X-Forwarded-For`/`Forwarded` **somente** quando a conexão vem de `quarkus.http.proxy.trusted-proxies` (`TRUSTED_PROXIES`: load balancer, proxy reverso, rede da Cloudflare). Atrás da Cloudflare, `ClientIp` usa `CF-Connecting-IP` se a conexão vier de um proxy confiável.
 2. Headers de IP enviados por conexões que **não** vêm de um proxy confiável são ignorados, para impedir que o cliente escolha o próprio IP.
 3. **IPv6** é agrupado pelo prefixo `/64` (um mesmo dispositivo troca de endereço dentro do prefixo). IPv4 usa o endereço completo.
-4. O IP resolvido vai para o `TenantContext` (`ip`), para a revisão do Envers (`revinfo.ip`) e para o MDC dos logs.
+4. O IP resolvido vai para o `TenantContext` (`ip`) e para o MDC dos logs. A revisão do Envers não guarda o IP (§7.2).
 
 #### 8.3.3 Faixas de limite (padrões, configuráveis por variável de ambiente)
 
@@ -608,7 +565,7 @@ Toda requisição à API passa por rate limit **por IP do cliente**. Rotas auten
 | `public` | `GET /utils/cep/*`, `GET /utils/cnpj/*` sem token, `/openapi`, `/docs` e demais rotas públicas | IP | 30/min | 10 |
 | `upload` | rotas multipart (`/image`, `/images`, `/attachments`, `/avatar`, `/logo`, `/signature`) | IP | 30/min | 10 |
 | `heavy` | `/reports/*`, `*/export`, `/products/import` | usuário | 10/min | 3 |
-| `ip_global` | todas as rotas `/api/v1/*` | IP | 1.200/min | 200 |
+| `ip_global` | todas as rotas `/v1/*` | IP | 1.200/min | 200 |
 | `user_global` | todas as rotas autenticadas | usuário (`sub` + `tid`) | 600/min | 100 |
 
 - A requisição é verificada na faixa específica (se houver) **e** sempre em `ip_global` (e em `user_global` se estiver autenticada).
@@ -642,7 +599,7 @@ Ao estourar o limite: `429 Too Many Requests` + `Retry-After: <segundos>` e corp
 }
 ```
 
-- Os headers `RateLimit-*` e `Retry-After` estão em `quarkus.http.cors.exposed-headers` (§3), e o `429` sai com os headers de CORS, então o navegador consegue lê-lo.
+- Quando o CORS for ligado (§3), os headers `RateLimit-*` e `Retry-After` precisam entrar em `quarkus.http.cors.exposed-headers`, e o `429` precisa sair com os headers de CORS, para o navegador conseguir lê-lo.
 - Cada `429` gera log `WARN` com IP, usuário (se houver), faixa e rota, e incrementa a métrica `rate_limited_total{scope}`.
 
 #### 8.3.5 Múltiplas réplicas
@@ -672,15 +629,15 @@ public interface Storage {
 
 ### 9.2 Chaves (caminhos)
 
-O banco guarda **somente a chave** (ex.: `image_path`), nunca a URL completa. `{tenant_id}` é o id da empresa.
+O banco guarda **somente a chave** (ex.: `image_path`), nunca a URL completa. `{company_id}` é o id da empresa (o CNPJ).
 
 ```
-{tenant_id}/{entidade}/{id_do_registro}/{uuid_v7}.{ext}
-{tenant_id}/{entidade}/{id_do_registro}/{uuid_v7}_thumb.jpg
+{company_id}/{entidade}/{id_do_registro}/{uuid_v7}.{ext}
+{company_id}/{entidade}/{id_do_registro}/{uuid_v7}_thumb.jpg
 
-ex.: 0192f5e0-7c1a-7b3e-9a10-3c4d5e6f7a8b/products/0192f5e0-.../0192f6aa-....jpg
-     0192f5e0-7c1a-7b3e-9a10-3c4d5e6f7a8b/service-orders/0192f7.../attachments/0192f7bb-....pdf
-     0192f5e0-7c1a-7b3e-9a10-3c4d5e6f7a8b/company/logo/0192f7cc-....png
+ex.: 12ABC34501DE35/products/0192f5e0-.../0192f6aa-....jpg
+     12ABC34501DE35/service-orders/0192f7.../attachments/0192f7bb-....pdf
+     12ABC34501DE35/company/logo/0192f7cc-....png
 ```
 
 ### 9.3 Imagens (produto, galeria, categoria, loja, logo da empresa, avatar)
@@ -705,7 +662,7 @@ Job diário compara objetos do bucket com caminhos referenciados no banco (por p
 
 ## 10. Numeração de documentos
 
-- Tabela `document_sequences (tenant_id, key, prefix, next_value, padding)`. Chaves: `sales_order`, `sales_quote`, `purchase_order`, `purchase_receipt`, `service_order`, `financial_title`, `stock_transfer`, `inventory_count`.
+- Tabela `document_sequences (key, prefix, next_value, padding)`, no schema de cada empresa. Chaves: `sales_order`, `sales_quote`, `purchase_order`, `purchase_receipt`, `service_order`, `financial_title`, `stock_transfer`, `inventory_count`.
 - Obtém o número dentro da mesma transação com lock pessimista: `DocumentSequence.find("key", key).withLock(LockModeType.PESSIMISTIC_WRITE).firstResult()`, incrementa e grava (o lock de linha evita duplicidade).
 - Formato exibido: `prefix + zero-padding` (ex.: `OS-000123`). Coluna `number` guarda o inteiro; `code` guarda o formatado.
 - Configurável por tenant em Configurações (prefixo e próximo número, nunca menor que o último usado).
@@ -747,132 +704,45 @@ E-mails são gravados em `email_outbox` na transação de negócio e enviados pe
 ## 14. Testes da API
 
 - **Unitários** (JUnit 5): validadores (CPF/CNPJ alfanumérico/CEP), cálculo de custo médio, totais de documentos, máquinas de estado, política de senha.
-- **Integração** (`@QuarkusTest` + RestAssured, Dev Services com PostgreSQL 18, `MemoryStorage`, mailer mock): cada recurso testa CRUD, paginação, busca, exclusão, lixeira, restauração (inclusive conflito), revisões, isolamento entre tenants (criar dados no tenant A e garantir 404 no tenant B, também em `trash` e `revisions`), permissões (403) e concorrência (409 de versão).
+- **Integração** (`@QuarkusTest` + RestAssured, Dev Services com PostgreSQL 18, `MemoryStorage`, mailer mock): cada recurso testa CRUD, paginação, busca, exclusão, lixeira, restauração (inclusive conflito), revisões, isolamento entre tenants (criar dados no tenant A e garantir 404 no tenant B, também em `trash` e `revisions`) e permissões (403).
 - **Ponta a ponta:** jornada completa (signup → signin → produtos → compra → venda → conferência do estoque), concorrência, isolamento, convite e recuperação de senha, especificados com valores esperados em [09-testes-automatizados-api.md](09-testes-automatizados-api.md). As mesmas classes rodam contra o **binário nativo** com `@QuarkusIntegrationTest`. Também: OS aberta → itens → concluída → faturada.
 - **Virtual threads** (`quarkus-junit5-virtual-threads`): `VirtualThreadsTest` confere que os resources rodam em virtual thread (`Thread.currentThread().isVirtual()` num endpoint de diagnóstico do perfil de teste) e usa `@ShouldNotPin` nos fluxos principais (signin, criação de produto, venda PDV, geração de PDF) para falhar se houver pinning. Um teste ArchUnit barra `Uni`, `Multi`, `@NonBlocking` e as extensões reativas.
 - Cobertura mínima (JaCoCo): 80% nos services e em `common/`.
 
 ## 15. OpenAPI e Swagger UI
 
-A API publica um contrato **OpenAPI 3.1** completo e a interface **Swagger UI** para explorar e testar os endpoints, **também em produção**. O contrato é a fonte dos tipos TypeScript de admin, web e mobile (`src/api/` de cada cliente).
+A API publica um contrato **OpenAPI 3.1** gerado do código pelo `quarkus-smallrye-openapi` e, em dev, a interface **Swagger UI** para explorar e testar os endpoints. Os caminhos são os padrão do Quarkus; nenhum `quarkus.smallrye-openapi.path` ou `quarkus.swagger-ui.path` é configurado.
 
-### 15.1 Abordagem: gerado do código pelo SmallRye OpenAPI
+### 15.1 Geração
 
-- O contrato é **gerado a partir do código** (`quarkus-smallrye-openapi`), inclusive para os recursos do REST Data Panache. Nunca escrever o JSON/YAML à mão.
-- Resources e DTOs usam as anotações MicroProfile OpenAPI (`@Tag`, `@Operation`, `@APIResponse`, `@Parameter`, `@Schema`, `@ExampleObject`). Nos recursos gerados, as anotações ficam nos métodos redeclarados na interface.
-- `openapi/ErpOasFilter` (`OASFilter`) acrescenta: `x-permission` em cada operação (a partir das roles exigidas), as respostas de erro reutilizáveis, os headers padrão e o `info.description` lido de `openapi/description.md`.
+- O contrato é **gerado a partir do código**, nunca escrito à mão. Os resources usam as anotações MicroProfile OpenAPI `@Tag` (uma por resource, ex.: `Auth (v1)`, `Color (v1)`) e `@Operation` (`summary` e `description`).
+- O esquema de segurança `bearer` (JWT) é gerado sozinho pela integração com o SmallRye JWT, e as operações autenticadas recebem o requisito.
+- Não há `OASFilter`, `x-permission`, respostas de erro reutilizáveis, `operationId` explícito, exemplos nem `servers`. As permissões exigidas aparecem só no arquivo 04.
 
 ```properties
-mp.openapi.extensions.smallrye.openapi=3.1.0
-quarkus.smallrye-openapi.path=/api/v1/openapi
-quarkus.smallrye-openapi.info-title=ERP API
-quarkus.smallrye-openapi.info-version=${quarkus.application.version}
-quarkus.smallrye-openapi.servers=${APP_PUBLIC_URL}        # os paths já começam com /api/v1
-quarkus.smallrye-openapi.security-scheme=jwt
-quarkus.smallrye-openapi.security-scheme-name=bearerAuth
-quarkus.smallrye-openapi.auto-add-security-requirement=true
-quarkus.smallrye-openapi.operation-id-strategy=CLASS_METHOD
-quarkus.smallrye-openapi.store-schema-directory=openapi        # exporta openapi.json/.yaml no build (§15.6)
-
-quarkus.swagger-ui.always-include=true                          # inclui no build de produção (e no nativo)
-quarkus.swagger-ui.path=/api/v1/docs
-quarkus.swagger-ui.title=ERP API — Documentação
-quarkus.swagger-ui.persist-authorization=true
-quarkus.swagger-ui.try-it-out-enabled=true
+quarkus.smallrye-openapi.info-version=1.1
+quarkus.smallrye-openapi.info-description=API Reference
+quarkus.smallrye-openapi.info-contact-name=decisao.net
+quarkus.smallrye-openapi.info-contact-url=https://decisao.net
+quarkus.swagger-ui.theme=outline
+quarkus.swagger-ui.title=API Reference
 ```
 
-### 15.2 Conteúdo obrigatório do contrato
+### 15.2 Endpoints de documentação
 
-**Documento:**
+| Rota | Conteúdo | Perfis |
+|------|----------|--------|
+| `GET /q/openapi` | contrato em YAML (`?format=json` para JSON) | dev, test e prod |
+| `GET /q/swagger-ui` | **Swagger UI** | só dev e test (`quarkus.swagger-ui.always-include` não é ligado, então o Swagger UI não entra no build de produção nem no nativo) |
 
-| Campo | Valor |
-|-------|-------|
-| `openapi` | `3.1.0` |
-| `info.title` | `ERP API` |
-| `info.version` | versão do `pom.xml` (ex.: `1.4.0`); a versão da rota (`v1`) fica no `servers.url` |
-| `info.description` | Markdown em pt-BR com: como autenticar (signup/signin → `accessToken` → botão **Authorize** do Swagger UI), multi-tenant (o tenant vem do token), listagem/busca/paginação (§8.1), formato de dinheiro e quantidade como string (§5.2 do arquivo 01), erros problem+json (§8.2), rate limit (§8.3), concorrência otimista com `version` (§7.4), exclusão/lixeira/revisões (§7) |
-| `info.contact`, `info.license` | dados do projeto |
-| `servers` | `${APP_PUBLIC_URL}/api/v1` do ambiente atual |
-| `tags` | uma por recurso, em pt-BR, com descrição (ex.: `Produtos`, `Vendas`, `Ordens de serviço`) |
+- As rotas são públicas (sem token).
+- **Testar pelo Swagger UI (dev):** chamar `POST /v1/auth/signin` (ou `/v1/auth/signup`), copiar o `accessToken` e colá-lo em **Authorize**.
 
-**Segurança:**
-- `components.securitySchemes.bearerAuth`: `type: http`, `scheme: bearer`, `bearerFormat: JWT`, com descrição de como obter o token.
-- Operações com `@RolesAllowed` recebem o requisito `bearerAuth`. Rotas públicas (signup, signin, refresh, recover/reset password, convite, utilitários públicos) usam `@PermitAll` e declaram `security: []`.
-- Cada operação autenticada tem a extensão `x-permission` com a permissão exigida (arquivo 04), e a descrição repete a permissão em texto.
+### 15.3 Contrato fora da API
 
-**Operações** — todas devem ter:
-- `operationId` único (`ProductResource_search`, `SalesOrderResource_complete`).
-- `summary` curto e `description` em pt-BR, incluindo regras de negócio relevantes e efeitos colaterais (ex.: "concluir a venda baixa o estoque e gera os títulos financeiros").
-- Parâmetros de path e query com tipo, formato e descrição. Listagens declaram `page`, `size`, `sort` (com os campos permitidos), `q` e os filtros da whitelist.
-- Corpo da requisição com `example` realista (dados brasileiros fictícios: CNPJ válido, CEP, valores em reais).
-- Respostas de sucesso com schema e exemplo, e as respostas de erro aplicáveis.
-- Headers de resposta documentados: `Link` e `X-Total-Count` (listas), `Location` (201), `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset` (todas), `Retry-After` (429).
-- Uploads com `multipart/form-data` (campo `file` como `string`/`binary` e campos extras).
-- Relatórios (§17) documentam as três representações da resposta `200`: `application/json` (schema do relatório), `text/csv` e `application/pdf` (`string`/`binary`), e o parâmetro `format`.
-- Rotas depreciadas com `deprecated: true` e a alternativa na descrição.
-
-**Respostas reutilizáveis** (`components.responses`), todas `application/problem+json` com schema `Problem` e exemplo:
-`BadRequest` (400), `Unauthorized` (401), `Forbidden` (403), `NotFound` (404), `Conflict` (409, com exemplos para `version_conflict`, `duplicate`, `cannot_delete`, `insufficient_stock`, `invalid_status_transition`), `UnprocessableEntity` (422, schema `ValidationProblem` com `errors`), `PayloadTooLarge` (413), `UnsupportedMediaType` (415), `TooManyRequests` (429, com headers `Retry-After` e `RateLimit-*`), `InternalError` (500).
-
-**Schemas:**
-
-| Tipo Java | Schema OpenAPI |
-|-----------|----------------|
-| `UUID` | `string`, `format: uuid` |
-| `BigDecimal` (dinheiro) | `string`, `format: decimal`, `pattern: ^-?\d+\.\d{2}$`, exemplo `"1234.50"` |
-| `BigDecimal` (quantidade/custo) | `string`, `format: decimal`, `pattern: ^-?\d+\.\d{4}$`, exemplo `"2.5000"` |
-| CNPJ / CPF / CEP (`String` com `@ValidCnpj` etc.) | `string` com `pattern` e exemplo |
-| `Instant` / `LocalDate` | `string`, `format: date-time` / `date` |
-| enums (`SalesOrderStatus` etc.) | `string` com `enum` em snake_case e `x-enum-descriptions` com os rótulos pt-BR |
-| `Problem`, `ValidationProblem` | RFC 9457 + `code`, `requestId`, `errors`, `scope`, `retryAfterSeconds` |
-
-- Campos opcionais e anuláveis corretamente marcados (`@Schema(required = true)` só nos obrigatórios; `nullable` quando a API retorna `null`).
-- Campos `READ_ONLY` (`id`, `createdAt`...) com `readOnly: true`; `tenantId` não aparece.
-- Campos condicionados a permissão (`costPrice`, `averageCost`) documentados como opcionais, com a permissão na descrição.
-
-### 15.3 Endpoints de documentação
-
-| Rota | Conteúdo |
-|------|----------|
-| `GET /api/v1/openapi` | contrato em YAML (`?format=json` ou `Accept: application/json` para JSON) |
-| `GET /api/v1/docs` | **Swagger UI** |
-
-- As rotas são públicas (sem token) e entram na faixa `public` do rate limit (§8.3).
-
-### 15.4 Swagger UI
-
-- Servido pelo próprio Quarkus (assets embutidos no binário; não depende de CDN).
-- **Testar pelo Swagger UI:** o desenvolvedor chama `POST /auth/signin` (ou `/auth/signup`) no próprio Swagger UI, copia o `accessToken` e cola em **Authorize** (`bearerAuth`). Com `persist-authorization`, o token sobrevive a recargas. Como a página é servida pela própria API (mesma origem), não depende de CORS.
-- A descrição (§15.2) explica esse passo a passo no topo da página.
-
-### 15.5 Ambientes
-
-| Ambiente | `API_DOCS_ENABLED` | Acesso |
-|----------|--------------------|--------|
-| development | `true` | livre |
-| staging | `true` | livre |
-| production | `true` | livre; a descrição avisa em destaque que o "Try it out" usa a API real (não testar com dados reais de clientes) |
-
-- Com `API_DOCS_ENABLED=false`, as duas rotas da §15.3 retornam `404` (`quarkus.smallrye-openapi.enable` e `quarkus.swagger-ui.enable` em runtime).
-- Se for preciso fechar as docs de produção depois, basta uma política HTTP (`quarkus.http.auth.permission.docs.paths=/api/v1/docs/*,/api/v1/openapi*`) com basic auth, sem mudança de código.
-
-### 15.6 Contrato versionado no repositório
-
-- O build (`./mvnw package`) grava `backend/openapi/openapi.json` e `openapi.yaml` (`store-schema-directory`), sem subir servidor nem banco.
-- Os arquivos são **commitados**. `npm run gen:api` em cada cliente gera `src/api/schema.d.ts` a partir de `backend/openapi/openapi.json`, com `openapi-typescript`; o cliente usa `openapi-fetch`.
-- CI (job `api-test`):
-  1. build e falha se `backend/openapi/` mudar (`git diff --exit-code`) — contrato desatualizado.
-  2. Lint do contrato com `@redocly/cli lint` (regras: `operationId` único, toda operação com tag, summary, resposta 4xx e exemplo; sem schemas sem uso).
-  3. `oasdiff breaking` contra o contrato da `main`: mudança incompatível dentro de `/api/v1` falha o PR (ver §3.1), salvo com o label `breaking-change-approved`.
-
-### 15.7 Testes do contrato
-
-- `OpenApiContractTest` (`@QuarkusTest`), sobre o contrato servido em `/api/v1/openapi?format=json`:
-  - toda operação tem `operationId`, `tag`, `summary`, e declara `security` ou `security: []`;
-  - toda operação autenticada tem `x-permission` existente no catálogo de permissões e documenta `401`, `403` e `429`;
-  - toda operação com corpo documenta `422`; toda operação de item documenta `404`.
-- Nos testes de ponta a ponta (arquivo 09), o RestAssured usa o `OpenApiValidationFilter` (`swagger-request-validator-restassured`) para **validar cada requisição e resposta** contra o contrato. Uma resposta fora do contrato faz o teste falhar.
-- `GET /api/v1/docs` retorna `200` com `text/html` e `GET /api/v1/openapi?format=json` retorna um documento válido (`openapi = "3.1.0"`); com `API_DOCS_ENABLED=false`, ambos `404`.
+- O contrato não é exportado no build nem versionado no repositório, e o CI não confere mudanças incompatíveis.
+- Não há testes de contrato nem validação das respostas contra o contrato.
+- Os clientes não geram tipos a partir do contrato: o admin declara os tipos à mão (`admin/src/session.ts`, `admin/src/models.ts`).
 
 ## 16. Build nativo
 
@@ -882,7 +752,7 @@ A API **precisa compilar e rodar como executável nativo** (GraalVM/Mandrel para
 - Regras para manter o build nativo:
   - Só extensões Quarkus/Quarkiverse ou bibliotecas puras Java sem JNI. Nada de bibliotecas com binário nativo (ex.: encoders WebP, Argon2 via JNA).
   - Classes serializadas pelo Jackson fora dos resources (payload do outbox, `settings`, projeções usadas só em código) têm `@RegisterForReflection`.
-  - Recursos lidos em runtime entram no binário: `quarkus.native.resources.includes=templates/**,db/changelog/**,openapi/**,fonts/**`. Os relatórios são compilados no build (`.jasper`) pela extensão `quarkus-jasperreports`; nada de compilar `.jrxml` em runtime.
+  - Recursos lidos em runtime entram no binário: `quarkus.native.resources.includes` (templates, fontes, chaves); as migrations entram pelo `quarkus.flyway.locations=db/migration,db/tenant`. Os relatórios são compilados no build (`.jasper`) pela extensão `quarkus-jasperreports`; nada de compilar `.jrxml` em runtime.
   - JasperReports: só fontes embutidas (nunca fontes do sistema, que não existem na imagem micro), `net.sf.jasperreports.awt.ignore.missing.font=false` e expressões em Java simples nos templates (sem Groovy/scripts).
   - BouncyCastle registrado como provider (`quarkus.security.security-providers=BC`); ImageIO via `quarkus-awt`.
   - Sem geração de classes ou proxies em runtime; inicialização estática pesada com `@Startup` em vez de blocos `static`.
@@ -904,7 +774,7 @@ GET /reports/abc-curve?dateFrom=2026-07-01&dateTo=2026-09-30&criterion=revenue&f
 
 - Cada relatório é uma classe `Report` em `modules/reports/` com: `id`, título, permissão, parâmetros (que alimentam o catálogo `GET /reports` e o OpenAPI), `query(params)` e o template.
 - **A consulta é a mesma para os três formatos**: o PDF mostra exatamente as linhas e os totais do JSON.
-- **O JasperReports nunca recebe conexão JDBC.** Os dados entram como `JRMapCollectionDataSource` (lista de mapas, sem reflexão), produzidos por consultas Panache/HQL (filtradas pelo `@TenantId`) ou por SQL nativo do pacote `modules/reports/` com `WHERE tenant_id = :tenant` explícito (§2). Assim, nenhum template consegue ler dados de outro tenant.
+- **O JasperReports nunca recebe conexão JDBC.** Os dados entram como `JRMapCollectionDataSource` (lista de mapas, sem reflexão), produzidos por consultas Panache/HQL ou SQL nativo na sessão do schema da empresa (§6). Assim, nenhum template consegue ler dados de outra empresa.
 - Valores calculados (totais, % da curva ABC, classes) são calculados no Java e passados prontos; o template só formata e soma por grupo.
 
 ### 17.2 Templates

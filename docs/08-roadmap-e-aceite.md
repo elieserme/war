@@ -6,8 +6,8 @@ Cada fase termina com testes passando, OpenAPI atualizado (`npm run gen:api` nos
 
 | Fase | Entregas | Depende de |
 |------|----------|------------|
-| **F0 — Fundação** | Estrutura do repositório (`01-visao-geral.md` §3), docker-compose (postgres 18, rustfs, mailpit), CI, esqueleto da API Quarkus (Java 25, Maven, config, logs, erros problem+json, compressão, CORS, request id, rate limit por IP e por usuário com Bucket4j, health, OpenAPI 3.1 + Swagger UI em `/api/v1/docs`, exportação do contrato no build e checagens no CI), **build nativo** no CI desde o primeiro commit, infraestrutura de testes da API (`@QuarkusTest` + Dev Services, `ApiClient`, jobs `api-test` e `api-native` no CI — `09-testes-automatizados-api.md` §3 e §8) | — |
-| **F1 — Núcleo da API** | Changesets Liquibase 0001–0003 + 0012–0013, `BaseEntity`/`TenantEntity` com `@Uuid7` e `@TenantId`, `JwtTenantResolver`, Envers (`RevisionInfo`, revisões, lixeira e restauração genéricas), REST Data Panache com `/search`, numeração, storage S3 + imagens, outbox de e-mail | F0 |
+| **F0 — Fundação** | Estrutura do repositório (`01-visao-geral.md` §3), docker-compose (postgres 18, rustfs, mailpit), CI, esqueleto da API Quarkus (Java 25, Maven, config, logs, erros problem+json, compressão, CORS, request id, rate limit por IP e por usuário com Bucket4j, health, OpenAPI 3.1 em `/q/openapi` + Swagger UI em `/q/swagger-ui` (dev)), **build nativo** no CI desde o primeiro commit, infraestrutura de testes da API (`@QuarkusTest` + Dev Services, `ApiClient`, jobs `api-test` e `api-native` no CI — `09-testes-automatizados-api.md` §3 e §8) | — |
+| **F1 — Núcleo da API** | Migrations Flyway de `public` e do schema de empresa, `CustomBaseModel`, multi-tenant por schema (`CustomTenantResolver`, `CustomTenantSchemas`), Envers (`CustomRevisionEntity`, revisões, lixeira e restauração genéricas), `CustomBaseResource` com filtros e paginação, numeração, storage S3 + imagens, outbox de e-mail | F0 |
 | **F2 — Identidade** | Signup com seed do tenant, signin, refresh rotativo, signout, recuperar/redefinir/trocar senha, me, switch-tenant, convites, usuários, roles/permissões, empresa, lojas | F1 |
 | **F3 — Admin** | refine com auth (só admin/owner), dataProvider, access control, empresa, lojas, usuários/convites, roles, lixeira global, auditoria | F2 |
 | **F4 — Cadastros** | API + admin: parceiros, unidades, marcas, categorias (imagem), produtos (imagem, galeria), formas e condições de pagamento, contas financeiras, plano de contas, centros de custo, utils CEP/CNPJ | F2, F3 |
@@ -20,11 +20,10 @@ Cada fase termina com testes passando, OpenAPI atualizado (`npm run gen:api` nos
 
 ## 2. Definition of Done (toda funcionalidade)
 
-- [ ] Endpoint documentado no OpenAPI conforme `02-api.md` §15.2 (`operationId`, tag, descrição pt-BR, `x-permission`, exemplos, respostas de erro) e visível no Swagger UI; `backend/openapi/` e `schema.d.ts` regenerados no mesmo PR.
-- [ ] Entidade com `@TenantId` (tenant do token); sem SQL nativo fora de `modules/reports/`; teste de isolamento entre dois tenants (inclusive lixeira e revisões).
+- [ ] Endpoint documentado no OpenAPI conforme `02-api.md` §15.1 (`@Tag` no resource, `@Operation` com `summary` e `description`) e visível no Swagger UI em dev.
+- [ ] Tabela da entidade na migration de `db/tenant` (schema da empresa); teste de isolamento entre duas empresas (inclusive lixeira e revisões).
 - [ ] Permissão verificada; teste de 403.
-- [ ] Entidade `@Audited`, com tabela `_aud` no changeset; exclusão, lixeira, restauração (com conflito) e histórico funcionando para o recurso.
-- [ ] `version` respeitado em updates; teste de 409.
+- [ ] Entidade `@Audited`, com tabela `_rev` na migration; exclusão, lixeira, restauração (com conflito) e histórico funcionando para o recurso.
 - [ ] Validações com mensagens pt-BR; teste de 422.
 - [ ] Valores monetários como string decimal; arredondamento conforme regra.
 - [ ] Tela(s) correspondentes no cliente com estados de carregamento, vazio e erro.
@@ -35,21 +34,21 @@ Cada fase termina com testes passando, OpenAPI atualizado (`npm run gen:api` nos
 
 | Requisito | Critério verificável |
 |-----------|----------------------|
-| API Quarkus (Java 25) com modelos de estoque, financeiro, compras, vendas e OS | Todas as tabelas do arquivo 03 existem via changeset Liquibase, são entidades Panache e têm endpoints do arquivo 04 (cadastros via REST Data Panache) |
+| API Quarkus (Java 25) com modelos de estoque, financeiro, compras, vendas e OS | Todas as tabelas do arquivo 03 existem via migration Flyway, são entidades Panache e têm endpoints do arquivo 04 (cadastros via `CustomBaseResource`) |
 | Virtual threads, sem reativo | Todos os resources rodam em virtual thread (teste `VirtualThreadsTest`), sem pinning nos fluxos principais (`@ShouldNotPin`); nenhuma extensão ou tipo reativo do Quarkus no código (ArchUnit) |
 | Build nativo | `./mvnw verify -Dnative` gera o executável e as jornadas `@QuarkusIntegrationTest` passam contra ele; a imagem de produção é a nativa |
-| `id` UUID v7 | `SELECT uuid_extract_version(id) = 7` verdadeiro para todas as linhas de todas as tabelas (exceto `revinfo`, cujo número de revisão é exigência do Envers) em um banco populado pelos testes |
+| `id` UUID v7 | `SELECT uuid_extract_version(id) = 7` verdadeiro para todas as linhas de todas as tabelas (exceto `rev`, cujo número de revisão é exigência do Envers) em um banco populado pelos testes |
 | Imagens (produto, categoria, loja) no S3, caminho no banco | Upload grava objeto no bucket com chave `{tenant}/{entidade}/{id}/{uuid}.jpg` (ou `.png` com transparência); coluna `image_path` contém só a chave; resposta traz `imageUrl` acessível; funciona com RustFS local e com R2 (trocando só variáveis) |
 | Compressão JSON | Resposta de lista com `Accept-Encoding: gzip` (e `deflate`) retorna `Content-Encoding` correspondente, também no binário nativo |
 | CORS admin e frontend | Preflight de `ADMIN_URL` e `WEB_URL` retorna `Access-Control-Allow-Origin` exato; origem não listada é recusada |
-| OpenAPI e Swagger UI (também em produção) | `GET /api/v1/openapi?format=json` retorna contrato OpenAPI 3.1 válido com todas as rotas (inclusive as geradas pelo REST Data Panache); `GET /api/v1/docs` abre o Swagger UI no build de produção, onde é possível autenticar com o token do signin e executar qualquer endpoint; testes de contrato e validação das respostas (`02-api.md` §15.7) e lint/`oasdiff` no CI passam |
-| Rate limit por IP | Toda rota `/api/v1` é limitada por IP do cliente (com proxies confiáveis e IPv6 por `/64`) e as rotas autenticadas também por usuário, nas faixas do `02-api.md` §8.3; estouro retorna `429` com `Retry-After` e headers `RateLimit-*`; cenários do `09-testes-automatizados-api.md` §5.5 passam |
-| PostgreSQL + Liquibase | Changesets rodam em PostgreSQL 18 limpo e o Hibernate sobe com `schema-management.strategy=validate` |
+| OpenAPI e Swagger UI | `GET /q/openapi?format=json` retorna contrato OpenAPI 3.1 válido com todas as rotas; em dev, `GET /q/swagger-ui` abre o Swagger UI, onde é possível autenticar com o token do signin e executar qualquer endpoint (`02-api.md` §15.2) |
+| Rate limit por IP | Toda rota `/v1` é limitada por IP do cliente (com proxies confiáveis e IPv6 por `/64`) e as rotas autenticadas também por usuário, nas faixas do `02-api.md` §8.3; estouro retorna `429` com `Retry-After` e headers `RateLimit-*`; cenários do `09-testes-automatizados-api.md` §5.5 passam |
+| PostgreSQL + Flyway | As migrations rodam em PostgreSQL 18 limpo, em `public` e no schema de cada empresa, e a API sobe sem erro |
 | JWT + usuário/empresa/roles | signup, signin, refresh, signout, recover-password, reset-password, change-password funcionam conforme arquivo 02 §5 |
 | Signup com dados do usuário e da empresa | Um único `POST /auth/signup` cria empresa, owner e seed |
 | Demais usuários por convite | Não existe criação direta de usuário em tenant existente fora do fluxo de convite |
-| API versionada v1 | Todas as rotas sob `/api/v1`; header `X-API-Version: 1` |
-| Multi-tenant com `@TenantId` | `tenant_id` = id da empresa em todas as tabelas de negócio, como discriminador do Hibernate; teste automatizado garante que nenhum endpoint (inclusive lixeira e revisões) vaza dados entre tenants; teste ArchUnit barra SQL nativo fora de `modules/reports/` |
+| API versionada v1 | Todas as rotas sob `/v1`; header `X-API-Version: 1` |
+| Multi-tenant por schema | Um schema `tenant_<id>` por empresa, escolhido pelo `tid` do token; teste automatizado garante que nenhum endpoint (inclusive lixeira e revisões) vaza dados entre empresas |
 | Revisões e lixeira com Envers | Para cada recurso: `DELETE` → some da lista e aparece em `/trash`; `/restore` volta com o mesmo id; `/revisions` mostra create/update/delete/restore com campos alterados e usuário |
 | Relatórios em PDF | Todo relatório do catálogo (`04` §12.2) baixa em PDF direto da API (`format=pdf`), gerado com JasperReports, com cabeçalho da empresa, filtros, paginação e fontes embutidas; os valores do PDF batem com o JSON; funciona no binário nativo (`09` §4, passo 8) |
 | Admin refine + MUI, só role admin | Usuário `seller` não entra no admin; `admin`/`owner` entram |
@@ -70,7 +69,7 @@ Use sempre o prefixo:
 | Fase | Prompt |
 |------|--------|
 | F0 | "Implemente a Fase F0 do `08-roadmap-e-aceite.md` conforme `01-visao-geral.md` e `02-api.md` §1–4, §8.2 e §16. Inclua testes dos validadores com CNPJ numérico e alfanumérico e o build nativo no CI." |
-| F1 | "Implemente a Fase F1: changesets 0001–0003, 0012 e 0013 do `03-modelo-de-dados.md`, entidades base com `@Uuid7` e `@TenantId`, Envers com lixeira/restauração/revisões genéricas (`02-api.md` §6–7), REST Data Panache com `/search` (§8.1), storage (§9) e numeração (§10). Crie um recurso de exemplo (`units`) com `PanacheEntityResource`, com testes de isolamento de tenant." |
+| F1 | "Implemente a Fase F1: migrations de `public` e do schema de empresa do `03-modelo-de-dados.md`, `CustomBaseModel` e multi-tenant por schema, Envers com lixeira/restauração/revisões genéricas (`02-api.md` §6–7), `CustomBaseResource` com filtros e paginação (§8.1), storage (§9) e numeração (§10). Crie um recurso de exemplo (`units`) estendendo `CustomBaseResource`, com testes de isolamento entre empresas." |
 | F2 | "Implemente a Fase F2 conforme `02-api.md` §5 e §11 e `04-endpoints-e-regras.md` §2–4." |
 | F3 | "Crie `admin` conforme `05-admin-refine.md`, cobrindo empresa, lojas, usuários, convites, roles, lixeira e auditoria." |
 | F4 | "Implemente os cadastros da Fase F4 na API (`04` §5 e §8–10 para formas/condições/contas/plano de contas) e as telas no admin." |

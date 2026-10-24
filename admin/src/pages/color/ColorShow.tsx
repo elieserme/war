@@ -42,7 +42,7 @@ export const ColorShow = () => {
           </Box>
         </Stack>
       </Show>
-      <HistoryPanel resource="color" permission="colors" id={showId?.toString()} fields={COLOR_FIELDS} />
+      <HistoryPanel resource="colors" permission="colors" id={showId?.toString()} fields={COLOR_FIELDS} />
     </>
   );
 };

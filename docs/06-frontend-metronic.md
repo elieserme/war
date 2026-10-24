@@ -219,7 +219,7 @@ O `AuthContext` da template (`src/auth/context/auth-context.ts`) é mantido como
 
 ### 8.3 Componentes padrão de CRUD
 
-- `data-table` sobre `data-grid*.tsx`: paginação no servidor (`GET /{r}/search` com `page` base 0, `size` e total em `X-Total-Count`; arquivo 02 §8.1), ordenação por coluna, busca `q` com debounce, filtros em `sheet.tsx`, visibilidade de colunas, exportar CSV, estado na URL (query string) para links compartilháveis.
+- `data-table` sobre `data-grid*.tsx`: paginação no servidor (`GET /{r}` com `page` base 0, `size` e total em `X-Total-Count`; arquivo 02 §8.1), ordenação por coluna, busca com debounce (filtro `campo:contains=`), filtros em `sheet.tsx`, visibilidade de colunas, exportar CSV, estado na URL (query string) para links compartilháveis.
 - Toda tela de detalhe tem as abas **Histórico** (`audit-timeline` sobre `timeline-item.tsx`, lendo `GET /{r}/{id}/revisions`) e, quando houver, **Anexos**.
 - Toda lista de cadastro tem o botão **Lixeira** (`trash-table` + restaurar) para quem tem permissão.
 
@@ -246,7 +246,6 @@ O `AuthContext` da template (`src/auth/context/auth-context.ts`) é mantido como
 - TanStack Query (já configurado na template) com chaves `[resource, params]`; `staleTime` de 30 s para listas, 5 min para cadastros auxiliares (unidades, formas de pagamento) e `Infinity` para enums.
 - Mutations invalidam as listas do recurso e o detalhe.
 - Formulários com react-hook-form + zod (schemas em `src/shared/`) usando `components/ui/form.tsx`; erros `422` da API mapeados para os campos.
-- Concorrência: enviar `version` em todo update; tratar `409 version_conflict`.
 
 ## 11. Variáveis de ambiente
 
@@ -255,7 +254,7 @@ Substituem o `.env.example` da template (remover `VITE_SUPABASE_*`):
 ```dotenv
 VITE_APP_NAME="ERP"
 VITE_APP_VERSION=1.0.0
-VITE_API_URL=http://localhost:8080/api/v1
+VITE_API_URL=http://localhost:8080/v1
 VITE_ADMIN_URL=http://localhost:5173
 ```
 

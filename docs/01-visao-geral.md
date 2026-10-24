@@ -42,25 +42,25 @@ Construir um ERP SaaS simples, rápido e acessível para micro e pequenas empres
                            └───────────────┬──────────┴───────────────┬──────────┘
                                            ▼                          ▼
                               ┌─────────────────────────────────────────────┐
-                              │ API Quarkus    api.dominio.com.br/api/v1    │
+                              │ API Quarkus    api.dominio.com.br/v1        │
                               │ CORS, compressão, rate limit, JWT           │
-                              │ Panache + REST Data Panache + Envers        │
+                              │ Panache + CustomBaseResource + Envers       │
                               └──────┬───────────────────┬──────────────┬───┘
                                      │ Hibernate (TLS)   │ S3 API       │ SMTP
                                      ▼                   ▼              ▼
                            ┌──────────────────┐ ┌────────────────┐ ┌───────────┐
                            │ PostgreSQL 18    │ │ RustFS / R2 /  │ │ Provedor  │
-                           │ Liquibase        │ │ MinIO / S3     │ │ de e-mail │
-                           │ tabelas _aud     │ │ imagens e docs │ └───────────┘
+                           │ Flyway           │ │ MinIO / S3     │ │ de e-mail │
+                           │ tabelas _rev     │ │ imagens e docs │ └───────────┘
                            └──────────────────┘ └────────────────┘
 ```
 
 Princípios:
 
 1. **API única** para os três clientes; nenhum cliente acessa banco ou storage diretamente (exceto download via URL pública/assinada gerada pela API).
-2. **Contrato OpenAPI gerado pela API** (`/api/v1/openapi`) é a fonte dos tipos TypeScript usados por admin, web e mobile (`src/api/` de cada cliente, §3).
+2. **Contrato OpenAPI gerado pela API** (`/q/openapi`) descreve as rotas; os clientes declaram os próprios tipos (arquivo 02 §15.3).
 3. **Stateless:** a API não guarda sessão em memória; pode escalar horizontalmente.
-4. **Isolamento de tenant:** discriminador `@TenantId` do Hibernate em toda entidade de negócio (o tenant é o id da empresa, vindo do token), proibição de SQL nativo fora de relatórios revisados e testes automatizados de isolamento.
+4. **Isolamento de tenant:** um schema PostgreSQL por empresa (`multitenant=SCHEMA`); o tenant é o id da empresa (o CNPJ), vindo do token, e a sessão do Hibernate abre no schema dela (arquivo 02 §6).
 5. **Código imperativo em virtual threads:** cada requisição roda em uma virtual thread, com código sequencial e bibliotecas bloqueantes; nada de programação reativa ([02-api.md §3.2](02-api.md#32-modelo-de-execução-virtual-threads-sem-programação-reativa)).
 
 ## 3. Estrutura do repositório
@@ -99,9 +99,9 @@ Usar a **versão estável mais recente** de cada item na data de geração, resp
 | Linguagem API | Java | 25 |
 | Framework | Quarkus (build nativo com GraalVM/Mandrel para Java 25) | estável mais recente com suporte a Java 25 |
 | Modelo de execução | Imperativo em **virtual threads** (`@RunOnVirtualThread`); sem Quarkus reativo (Mutiny, Hibernate Reactive, clientes reativos) | Java 25 |
-| Persistência | Hibernate ORM com Panache (active record) e REST Data Panache | versões do Quarkus |
+| Persistência | Hibernate ORM com Panache (active record); CRUD pelo `CustomBaseResource` (arquivo 02 §8.1) | versões do Quarkus |
 | Auditoria e lixeira | Hibernate Envers | versão do Quarkus |
-| Migrações | Liquibase (`quarkus-liquibase`) | versão do Quarkus |
+| Migrações | Flyway (`quarkus-flyway`), rodado pelo `CustomTenantSchemas` em `public` e em cada schema de empresa | versão do Quarkus |
 | Autenticação | SmallRye JWT (RS256) | versão do Quarkus |
 | OpenAPI | SmallRye OpenAPI + Swagger UI | versão do Quarkus |
 | Banco | PostgreSQL | 18 (tem `uuidv7()` nativo) |
@@ -122,15 +122,15 @@ Usar a **versão estável mais recente** de cada item na data de geração, resp
 
 - Código, tabelas, colunas, rotas e campos JSON em **inglês**. Textos de interface, mensagens de erro exibidas e e-mails em **pt-BR**.
 - Tabelas no plural `snake_case` (`sales_orders`); colunas `snake_case`; JSON **camelCase** (padrão do Jackson com os nomes dos campos Java).
-- Rotas REST no plural `kebab-case`: `/api/v1/sales-orders`, `/api/v1/product-categories`.
+- Rotas REST no plural `kebab-case`: `/v1/sales-orders`, `/v1/product-categories`.
 - Ações que não são CRUD: `POST /recurso/{id}/acao` (ex.: `POST /sales-orders/{id}/complete`).
 
 ### 5.2 Tipos
 
 | Conceito | Banco | Java | JSON |
 |----------|-------|------|------|
-| ID | `UUID` (v7) | `java.util.UUID` (gerador `@Uuid7`) | string |
-| Tenant | `UUID` (`companies.id`) | `UUID` com `@TenantId` | não exposto (vem do token) |
+| ID | `UUID` (v7) | `java.util.UUID` (gerado no `@PrePersist`) | string |
+| Tenant | schema `tenant_<id>`; `company.id` é `VARCHAR(14)` (CNPJ ou CPF) | `String` (claim `tid`) | não vai no corpo (vem do token) |
 | Dinheiro | `NUMERIC(15,2)` | `BigDecimal` (escala 2) | string `"1234.50"` |
 | Quantidade | `NUMERIC(15,4)` | `BigDecimal` (escala 4) | string `"2.5000"` |
 | Percentual | `NUMERIC(7,4)` | `BigDecimal` (escala 4) | string `"12.5000"` (= 12,5%) |
@@ -146,8 +146,8 @@ Usar a **versão estável mais recente** de cada item na data de geração, resp
 
 - **CPF:** 11 dígitos, validação dos dígitos verificadores.
 - **CNPJ:** 14 caracteres. A partir de julho de 2026 a Receita Federal emite **CNPJ alfanumérico** (12 primeiros caracteres `[0-9A-Z]`, 2 dígitos verificadores numéricos, cálculo módulo 11 usando o valor ASCII − 48 de cada caractere). O validador deve aceitar os dois formatos. Armazenar normalizado: sem pontuação, maiúsculo.
-- **CEP:** 8 dígitos. Consulta de endereço via `GET /api/v1/utils/cep/{cep}` (a API faz proxy para BrasilAPI/ViaCEP com cache).
-- **Consulta de CNPJ** no signup e no cadastro de parceiros: `GET /api/v1/utils/cnpj/{cnpj}` (proxy BrasilAPI) para pré-preencher razão social, nome fantasia e endereço.
+- **CEP:** 8 dígitos. Consulta de endereço via `GET /v1/utils/cep/{cep}` (a API faz proxy para BrasilAPI/ViaCEP com cache).
+- **Consulta de CNPJ** no signup e no cadastro de parceiros: `GET /v1/utils/cnpj/{cnpj}` (proxy BrasilAPI) para pré-preencher razão social, nome fantasia e endereço.
 - **UF:** `CHAR(2)`; **código IBGE do município:** `CHAR(7)`.
 - Os validadores existem em Java (`backend/src/main/java/br/com/erp/common/br/`) e em TypeScript (`src/shared/` de cada cliente) com os **mesmos casos de teste**.
 
@@ -195,19 +195,19 @@ volumes: { pgdata: {}, s3data: {} }
 ```
 
 - Script `backend/docker/rustfs/init.sh` (serviço `rustfs-init`) cria o bucket `erp-files` (com `aws s3 mb --endpoint-url`).
-- Migrações Liquibase rodam no start da API (`quarkus.liquibase.migrate-at-start`) quando `DATABASE_MIGRATE_AT_START=true`.
-- O banco usa **dois usuários**: `erp_owner` (dono das tabelas, roda migrações) e `erp_app` (usado pela API em runtime, sem permissão de DDL). O init do container cria `erp_app`, e o changeset `0013-grants.sql` concede as permissões (arquivo 03 §13).
+- As migrations Flyway rodam no start da API: `CustomTenantSchemas` migra `public` (`db/migration`) e depois o schema de cada empresa (`db/tenant`); o signup cria e migra o schema da empresa nova.
+- O banco usa **um usuário**, o dono do database, que roda as migrations e as requisições e pode criar schemas (arquivo 03 §13).
 
 ### Portas padrão de desenvolvimento
 
 | Serviço | URL |
 |---------|-----|
-| API | http://localhost:8080/api/v1 |
-| Documentação da API (Swagger UI) | http://localhost:8080/api/v1/docs |
-| Contrato OpenAPI 3.1 | http://localhost:8080/api/v1/openapi (`?format=json`) |
+| API | http://localhost:8080/v1 |
+| Documentação da API (Swagger UI, só em dev) | http://localhost:8080/q/swagger-ui |
+| Contrato OpenAPI 3.1 | http://localhost:8080/q/openapi (`?format=json`) |
 | Admin | http://localhost:5173 |
 | Web | http://localhost:5174 |
-| Mobile (Expo) | Expo Go / dev client, `EXPO_PUBLIC_API_URL=http://<ip-da-máquina>:8080/api/v1` |
+| Mobile (Expo) | Expo Go / dev client, `EXPO_PUBLIC_API_URL=http://<ip-da-máquina>:8080/v1` |
 | Mailpit | http://localhost:8025 |
 | Console RustFS | http://localhost:9001 |
 

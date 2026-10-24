@@ -30,7 +30,7 @@ export const StoreShow = () => {
           </Box>
         </Stack>
       </Show>
-      <HistoryPanel resource="store" permission="stores" id={showId?.toString()} fields={STORE_FIELDS} />
+      <HistoryPanel resource="stores" permission="stores" id={showId?.toString()} fields={STORE_FIELDS} />
     </>
   );
 };

@@ -76,10 +76,14 @@ public class MailWorker {
                         "delete from public.refresh_token where expires_at < now() - interval '7 days'");
                 PreparedStatement reset = connection.prepareStatement(
                         "delete from public.password_reset_token where expires_at < now() - interval '7 days'");
+                PreparedStatement expire = connection.prepareStatement(
+                        "update public.invitation set status = 'expired' where status = 'pending' and expires_at < now()");
+                // Accepted and revoked invitations stay, as the record of who joined or was turned away
                 PreparedStatement invitations = connection.prepareStatement(
-                        "update public.invitation set status = 'expired' where status = 'pending' and expires_at < now()")) {
+                        "delete from public.invitation where status = 'expired' and expires_at < now() - interval '7 days'")) {
             refresh.executeUpdate();
             reset.executeUpdate();
+            expire.executeUpdate();
             invitations.executeUpdate();
         }
     }
