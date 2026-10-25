@@ -49,9 +49,8 @@ public class PaymentTerm extends CustomBaseModel {
 
     @NotEmpty
     @Size(max = 48)
-    @Valid
     @JdbcTypeCode(SqlTypes.JSON)
-    public List<Installment> installments = new ArrayList<>();
+    public List<@Valid Installment> installments = new ArrayList<>();
 
     @NotNull
     public Boolean active = true;

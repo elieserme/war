@@ -26,8 +26,7 @@ public class Brand extends CustomBaseModel {
 
     @JoinColumn(name = "brandId", foreignKey=@ForeignKey(name="brand_fk_model"))
     @OneToMany(fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
-    @Valid
-    public List<Model> models = new ArrayList<>();
+    public List<@Valid Model> models = new ArrayList<>();
 
     // Names are kept and answered in upper case (02 §7.1)
     public String getName() {

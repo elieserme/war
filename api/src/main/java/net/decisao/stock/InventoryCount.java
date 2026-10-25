@@ -59,7 +59,6 @@ public class InventoryCount extends CustomBaseModel {
     @OneToMany(fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id")
     @AuditJoinTable(name = "inventory_count_item_link_rev")
-    @Valid
     @Size(max = 20000)
-    public List<InventoryCountItem> items = new ArrayList<>();
+    public List<@Valid InventoryCountItem> items = new ArrayList<>();
 }

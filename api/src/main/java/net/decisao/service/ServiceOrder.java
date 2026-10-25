@@ -190,17 +190,15 @@ public class ServiceOrder extends CustomBaseModel {
     @OneToMany(fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id")
     @AuditJoinTable(name = "service_order_equipment_link_rev")
-    @Valid
     @Size(max = 50)
-    public List<ServiceOrderEquipment> equipments = new ArrayList<>();
+    public List<@Valid ServiceOrderEquipment> equipments = new ArrayList<>();
 
     @JoinColumn(name = "serviceOrderId", foreignKey = @ForeignKey(name = "service_order_fk_item"))
     @OneToMany(fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("line")
     @AuditJoinTable(name = "service_order_item_link_rev")
-    @Valid
     @Size(max = 500)
-    public List<ServiceOrderItem> items = new ArrayList<>();
+    public List<@Valid ServiceOrderItem> items = new ArrayList<>();
 
     // The status history, filled when the order is answered
     @Transient
