@@ -1,13 +1,13 @@
 # Admin — refine.dev + Material UI
 
-Admin panel for the Quarkus API (`../api`) built with [refine.dev](https://refine.dev)
+Admin panel for the API (`../api`, ASP.NET Core) built with [refine.dev](https://refine.dev)
 and a **Material UI** theme. It manages the `color`, `brand` (with nested
 `models`) and `store` resources, all protected by JWT.
 
 ## Requirements
 
 - Node.js 18+ (npm)
-- The Quarkus API running on `http://localhost:8080`
+- The API running on `http://localhost:8080` (`dotnet run --project ../api/src/Decisao.Api`, or `docker compose up` in `../api`)
 
 ## Install
 
@@ -58,7 +58,7 @@ screens exist.
 
 ### Data provider notes
 
-The Quarkus endpoints filter, sort and paginate lists, so the Data Grids run in server mode:
+The API endpoints filter, sort and paginate lists, so the Data Grids run in server mode:
 
 - `page`/`size` select the page, and `X-Total-Count` carries the total.
 - `sort=name,-rgb` sorts (a `-` prefix means descending).

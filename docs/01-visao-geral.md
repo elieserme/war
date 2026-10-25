@@ -42,26 +42,26 @@ Construir um ERP SaaS simples, rápido e acessível para micro e pequenas empres
                            └───────────────┬──────────┴───────────────┬──────────┘
                                            ▼                          ▼
                               ┌─────────────────────────────────────────────┐
-                              │ API Quarkus    api.dominio.com.br/v1        │
+                              │ API ASP.NET Core  api.dominio.com.br/v1     │
                               │ CORS, compressão, JWT (rate limit na CDN)   │
-                              │ Panache + CustomBaseResource + Envers       │
+                              │ EF Core + Resource<T> + histórico           │
                               └──────┬───────────────────┬──────────────┬───┘
-                                     │ Hibernate (TLS)   │ S3 API       │ SMTP
+                                     │ Npgsql (TLS)      │ S3 API       │ SMTP
                                      ▼                   ▼              ▼
                            ┌──────────────────┐ ┌────────────────┐ ┌───────────┐
                            │ PostgreSQL 18    │ │ RustFS / R2 /  │ │ Provedor  │
-                           │ Flyway           │ │ MinIO / S3     │ │ de e-mail │
-                           │ tabelas _rev     │ │ imagens e docs │ └───────────┘
+                           │ migrations EF    │ │ MinIO / S3     │ │ de e-mail │
+                           │ tenant_id, audit │ │ imagens e docs │ └───────────┘
                            └──────────────────┘ └────────────────┘
 ```
 
 Princípios:
 
 1. **API única** para os três clientes; nenhum cliente acessa banco ou storage diretamente (exceto download via URL pública/assinada gerada pela API).
-2. **Contrato OpenAPI gerado pela API** (`/q/openapi`) descreve as rotas; os clientes declaram os próprios tipos (arquivo 02 §15.3).
+2. **Contrato OpenAPI gerado pela API** (`/openapi/v1.json`) descreve as rotas; os clientes declaram os próprios tipos (arquivo 02 §15.3).
 3. **Stateless:** a API não guarda sessão em memória; pode escalar horizontalmente.
-4. **Isolamento de tenant:** um schema PostgreSQL por empresa (`multitenant=SCHEMA`); o tenant é o id da empresa (o CNPJ), vindo do token, e a sessão do Hibernate abre no schema dela (arquivo 02 §6).
-5. **Código imperativo em virtual threads:** cada requisição roda em uma virtual thread, com código sequencial e bibliotecas bloqueantes; nada de programação reativa ([02-api.md §3.2](02-api.md#32-modelo-de-execução-virtual-threads-sem-programação-reativa)).
+4. **Isolamento de tenant:** um banco compartilhado, com `tenant_id` em toda tabela de empresa; o tenant é o id da empresa (o CNPJ), vindo do token, e a API filtra toda consulta por ele (arquivo 02 §6).
+5. **Código assíncrono com `async/await`:** o acesso ao banco, ao storage e aos serviços externos não bloqueia threads ([02-api.md §3.2](02-api.md#32-modelo-de-execução-asyncawait)).
 
 ## 3. Estrutura do repositório
 
@@ -69,9 +69,12 @@ O repositório **não é um monorepo com workspaces**: cada pasta na raiz é um 
 
 ```
 erp/
-├── api/                     # API em Quarkus (Java 25, Maven, build nativo); estrutura em 02 §2
-│   ├── docker-compose.yml   # produção: HAProxy, api01 e api02, PostgreSQL 18, pgAdmin e autoheal (§6)
-│   └── src/main/docker/     # Dockerfiles (o CI usa o Dockerfile.native) e haproxy.cfg
+├── api/                     # API em ASP.NET Core 10 (EF Core 10); estrutura em 02 §2
+│   ├── src/Decisao.Api/     # o projeto da API
+│   ├── tests/               # testes xUnit (09)
+│   ├── Dockerfile           # imagem aspnet:10.0
+│   ├── docker-compose.yml   # local: PostgreSQL 18 e a API (§6)
+│   └── docker-compose.prod.yml  # produção: PostgreSQL 18 e a API, S3 externo (§6)
 ├── admin/                   # refine.dev + React + MUI (Vite), npm
 ├── frontend/                # web, criado a partir de templates/frontend/ (Metronic React, layout demo 6), npm
 ├── app/                     # mobile Expo, criado a partir de templates/mobile/ (React Navigation), npm
@@ -87,7 +90,7 @@ erp/
   - `src/api/`: tipos gerados do OpenAPI (`schema.d.ts`), cliente HTTP com `openapi-fetch` e refresh de token;
   - `src/shared/`: validadores (CPF, CNPJ alfanumérico, CEP, GTIN), formatadores (BRL, datas), schemas zod e labels pt-BR.
 - O código de `src/shared/` é duplicado entre os clientes e deve manter os **mesmos casos de teste** (§5.3). Ao alterar um validador, alterar nos três.
-- Script `npm run gen:api` em cada cliente: lê o contrato commitado `api/openapi/openapi.json` (exportado pelo build da API, ver [02-api.md §15](02-api.md#15-openapi-scalar-ui-e-swagger-ui)) e gera `src/api/schema.d.ts` com `openapi-typescript`. O CI de cada cliente roda quando `api/openapi/openapi.json` muda e falha se o arquivo gerado estiver desatualizado.
+- **Previsto:** script `npm run gen:api` em cada cliente, que lê o contrato commitado `api/openapi/openapi.json` (a exportar no build da API, ver [02-api.md §15](02-api.md#15-openapi-e-scalar-ui)) e gera `src/api/schema.d.ts` com `openapi-typescript`. O CI de cada cliente roda quando `api/openapi/openapi.json` muda e falha se o arquivo gerado estiver desatualizado.
 
 ## 4. Stack e versões
 
@@ -95,19 +98,21 @@ Usar a **versão estável mais recente** de cada item na data de geração, resp
 
 | Camada | Tecnologia | Versão mínima |
 |--------|-----------|---------------|
-| Linguagem API | Java | 25 |
-| Framework | Quarkus (build nativo com GraalVM/Mandrel para Java 25) | estável mais recente com suporte a Java 25 |
-| Modelo de execução | Imperativo em **virtual threads** (`@RunOnVirtualThread`); sem Quarkus reativo (Mutiny, Hibernate Reactive, clientes reativos) | Java 25 |
-| Persistência | Hibernate ORM com Panache (active record); CRUD pelo `CustomBaseResource` (arquivo 02 §8.1) | versões do Quarkus |
-| Auditoria e lixeira | Hibernate Envers | versão do Quarkus |
-| Migrações | Flyway (`quarkus-flyway`), rodado pelo `CustomTenantSchemas` em `public` e em cada schema de empresa | versão do Quarkus |
-| Autenticação | SmallRye JWT (RS256) | versão do Quarkus |
-| OpenAPI | SmallRye OpenAPI + Scalar UI (dev e produção) + Swagger UI (só dev) | versão do Quarkus |
+| Linguagem API | C# | 14 |
+| Framework | ASP.NET Core (minimal APIs), publicado *framework-dependent* na imagem `mcr.microsoft.com/dotnet/aspnet` | .NET 10 |
+| Modelo de execução | `async/await` | .NET 10 |
+| Persistência | EF Core com Npgsql (`Npgsql.EntityFrameworkCore.PostgreSQL`); CRUD pelo `Resource<T>` (arquivo 02 §8.1) | 10 |
+| Auditoria e lixeira | Histórico da API (`audit_revision` + `audit_record`, gravado no `SaveChanges`) | — |
+| Migrações | EF Core code first (`dotnet ef migrations`), aplicadas no start | 10 |
+| Autenticação | JWT RS256 (`Microsoft.IdentityModel.JsonWebTokens`); senhas Argon2id (Konscious) | estável mais recente |
+| OpenAPI | `Microsoft.AspNetCore.OpenApi` + Scalar UI (`Scalar.AspNetCore`, dev e produção) | 10 |
 | Banco | PostgreSQL | 18 (tem `uuidv7()` nativo) |
-| Storage | `quarkus-amazon-s3` (Quarkiverse) | estável mais recente |
+| Storage | AWS SDK for .NET (`AWSSDK.S3`) | 4 |
+| Imagens | SkiaSharp | 4 |
+| E-mail | MailKit (SMTP) | 4 |
 | Rate limit | Regras de rate limiting da CDN, fora da API (02 §8.3) | — |
-| Relatórios PDF | JasperReports (`quarkus-jasperreports`, Quarkiverse) | estável mais recente com suporte a nativo |
-| Build | Maven (wrapper `./mvnw`) | 3.9 |
+| Relatórios PDF | QuestPDF (licença Community) | estável mais recente |
+| Build | .NET SDK (`dotnet build`, `dotnet test`, `dotnet publish`) | 10 |
 | Frontend admin | React, refine (`@refinedev/core`, `@refinedev/mui`, `@refinedev/react-router-v6`), MUI, i18next, react-imask | Hoje React 18, refine 4, MUI 6 (05 §3); previsto React 19, refine 5, MUI 7 |
 | Frontend web | Template Metronic 9.5 (`templates/frontend/`): React 19, Vite, TypeScript, Tailwind 4, ReUI/Radix, React Router 7, layout demo 6 | versões da template |
 | Mobile | Template Soft UI Pro React Native (`templates/mobile/`): Expo, React Native, React Navigation 7 (drawer + stack) | SDK 53 do template; atualizar para o estável mais recente se não quebrar o template |
@@ -120,23 +125,23 @@ Usar a **versão estável mais recente** de cada item na data de geração, resp
 ### 5.1 Idioma e nomes
 
 - Código, tabelas, colunas, rotas e campos JSON em **inglês**. Textos de interface, mensagens de erro exibidas e e-mails em **pt-BR**.
-- Tabelas no plural `snake_case` (`sales_orders`); colunas `snake_case`; JSON **camelCase** (padrão do Jackson com os nomes dos campos Java).
+- Tabelas no plural `snake_case` (`sales_orders`); colunas `snake_case`; JSON **camelCase** (`System.Text.Json` com `JsonNamingPolicy.CamelCase` sobre as propriedades C#).
 - Rotas REST no plural `kebab-case`: `/v1/sales-orders`, `/v1/product-categories`.
 - Ações que não são CRUD: `POST /recurso/{id}/acao` (ex.: `POST /sales-orders/{id}/complete`).
 
 ### 5.2 Tipos
 
-| Conceito | Banco | Java | JSON |
-|----------|-------|------|------|
-| ID | `UUID` (v7) | `java.util.UUID` (gerado no `@PrePersist`) | string |
-| Tenant | schema `tenant_<id>`; `company.id` é `VARCHAR(14)` (CNPJ ou CPF) | `String` (claim `tid`) | não vai no corpo (vem do token) |
-| Dinheiro | `NUMERIC(15,2)` | `BigDecimal` (escala 2) | string `"1234.50"` |
-| Quantidade | `NUMERIC(15,4)` | `BigDecimal` (escala 4) | string `"2.5000"` |
-| Percentual | `NUMERIC(7,4)` | `BigDecimal` (escala 4) | string `"12.5000"` (= 12,5%) |
-| Data e hora | `TIMESTAMPTZ` (UTC) | `Instant` | ISO 8601 `"2026-10-20T13:00:00Z"` |
-| Data | `DATE` | `LocalDate` | `"2026-10-20"` |
-| Enum | `TEXT` + `CHECK` | `enum` com `AttributeConverter` e `@JsonValue` (`snake_case`) | string `"in_progress"` |
-| Caminho de arquivo | `TEXT` (chave do objeto no bucket) | `String` | `imagePath` + campo derivado `imageUrl` |
+| Conceito | Banco | C# | JSON |
+|----------|-------|----|------|
+| ID | `UUID` (v7) | `Guid` (`Ids.New()`, gerado no `SaveChanges`) | string |
+| Tenant | coluna `tenant_id VARCHAR(14)`; `company.id` é `VARCHAR(14)` (CNPJ ou CPF) | `string` (claim `tid`, em `Tenant.CompanyId`) | não vai no corpo (vem do token) |
+| Dinheiro | `NUMERIC(15,2)` | `decimal` (escala 2) | string `"1234.50"` (`DecimalConverter`) |
+| Quantidade | `NUMERIC(15,4)` | `decimal` (escala 4) | string `"2.5000"` |
+| Percentual | `NUMERIC(7,4)` | `decimal` (escala 4) | string `"12.5000"` (= 12,5%) |
+| Data e hora | `TIMESTAMPTZ` (UTC) | `DateTimeOffset` (UTC, microssegundos) | ISO 8601 `"2026-10-20T13:00:00Z"` |
+| Data | `DATE` | `DateOnly` | `"2026-10-20"` |
+| Enum | `TEXT` + `CHECK` | `string` com os valores de `Util/Enums.cs` (`snake_case`) | string `"in_progress"` |
+| Caminho de arquivo | `TEXT` (chave do objeto no bucket) | `string` | `imagePath` + campo derivado `imageUrl` |
 
 - Fuso de exibição: `America/Sao_Paulo`. A API grava sempre em UTC; filtros por data (`dateFrom`, `dateTo`) são interpretados no fuso da empresa (`companies.timezone`).
 - Formatação na interface: moeda `R$ 1.234,50`, data `20/10/2026`, documentos com máscara (`000.000.000-00`, `00.000.000/0000-00`, `00000-000`).
@@ -148,77 +153,70 @@ Usar a **versão estável mais recente** de cada item na data de geração, resp
 - **CEP:** 8 dígitos. Consulta de endereço via `GET /v1/utils/cep/{cep}` (a API faz proxy para BrasilAPI/ViaCEP com cache).
 - **Consulta de CNPJ** no signup e no cadastro de parceiros: `GET /v1/utils/cnpj/{cnpj}` (proxy BrasilAPI) para pré-preencher razão social, nome fantasia e endereço.
 - **UF:** `CHAR(2)`; **código IBGE do município:** `CHAR(7)`.
-- Os validadores existem em Java (hoje só o CNPJ, em `api/src/main/java/net/decisao/auth/Cnpj.java`) e em TypeScript (`src/shared/` de cada cliente) com os **mesmos casos de teste**.
+- Os validadores existem em C# (`api/src/Decisao.Api/Core/Documents.cs`: CNPJ, CPF, GTIN, CEP e UF) e em TypeScript (`src/shared/` de cada cliente) com os **mesmos casos de teste**.
 
 ### 5.4 Qualidade
 
-- Java: testes JUnit 5 + RestAssured e ArchUnit, cobertura com JaCoCo (relatório, sem mínimo) e build nativo no CI. **Previstos:** formatação com Spotless (palantir-java-format) e compilação com `-Werror`; hoje nenhum dos dois está no `pom.xml`.
+- C#: testes xUnit com `WebApplicationFactory` sobre um PostgreSQL real, cobertura com coverlet (sem mínimo), `dotnet format --verify-no-changes` e build sem avisos (`-warnaserror`, nullable habilitado), conferidos no CI.
 - TS: ESLint + Prettier, `tsc --noEmit`, testes com Vitest (web/admin) e Jest (mobile).
 - Commits no padrão Conventional Commits.
 - CI (GitHub Actions, `.github/workflows/`, um workflow por projeto, em push na `main` filtrado pela pasta, e manual):
-  - `api.yml`: `./mvnw verify -Dnative` (os `@QuarkusTest` e o ArchUnit na JVM, o binário nativo e os `*IT` contra ele) e, se tudo passar, build e push da imagem `Dockerfile.native` no Docker Hub. Não há lint, formatação nem conferência do contrato OpenAPI (02 §15.3).
+  - `api.yml` (push na `main` e PRs que alteram `api/**`): `dotnet format --verify-no-changes`, `dotnet build -warnaserror`, `dotnet test` (com os binários do PostgreSQL embarcado baixados do Maven Central e em cache) e o build da imagem do `api/Dockerfile`. Em push na `main` (ou execução manual), a imagem vai para o Docker Hub como `<DOCKER_USER>/production:latest` e `:<sha>` (secrets `DOCKER_USER` e `DOCKER_TOKEN`), a tag que o servidor usa no `docker-compose.prod.yml` (`API_IMAGE`); um PR só faz o build.
   - `admin.yml` e `frontend.yml`: `npm install` e `npm run build` com `VITE_API_URL` dos secrets, e deploy no Cloudflare Pages. Não rodam lint, typecheck nem testes.
   - `website.yml`: build do Hugo e deploy no Cloudflare Pages.
   - **Previstos:** lint, typecheck e testes nos clientes, e a verificação do contrato OpenAPI.
 
 ## 6. Infraestrutura local
 
-**Em dev** não há docker-compose: `./mvnw quarkus:dev` sobe sozinho, pelos Dev Services, o PostgreSQL 18 e o S3 de teste (Floci); os e-mails usam o mailer mock e aparecem no log.
+**Em dev**, a API precisa de um PostgreSQL 16+ e de um par de chaves RSA para o JWT. `api/docker-compose.yml` sobe os dois serviços (PostgreSQL 18 com o papel `decisao` de `docker/init.sql`, e a API com storage em memória e e-mail no log):
 
-**Em produção**, `api/docker-compose.yml` (versão simplificada; o arquivo real também tem healthchecks, a rede `live` e as variáveis comuns em `x-common-variables`):
-
-```yaml
-services:
-  autoheal:                      # reinicia os containers marcados com autoheal=true que ficam unhealthy
-    image: willfarrell/autoheal:latest
-
-  lb:                            # HAProxy na frente das duas instâncias (src/main/docker/haproxy.cfg)
-    image: haproxy:3.4.2-trixie
-    ports: ["80:8080", "443:8443"]
-
-  api01:                         # e api02, igual, nas portas 8402/8452
-    build: { context: ., dockerfile: ./src/main/docker/Dockerfile.native }
-    environment: { QUARKUS_HTTP_PORT: 8401, QUARKUS_HTTP_SSL_PORT: 8451 }
-    depends_on: { database: { condition: service_healthy } }
-    healthcheck: { test: ["CMD", "curl", "--fail", "http://localhost:8401/q/health"] }
-    secrets: [jwt-private.pem, jwt-public.pem]   # montados em /run/secrets (02 §4)
-
-  database:
-    image: postgres:18.6-trixie
-    environment:
-      POSTGRES_DB: ${CUSTOM_DB_NAME:-api}
-      POSTGRES_USER: ${QUARKUS_DATASOURCE_USERNAME}
-      POSTGRES_PASSWORD: ${QUARKUS_DATASOURCE_PASSWORD}
-    volumes: [data:/var/lib/postgresql]
-
-  dba:                           # pgAdmin
-    image: dpage/pgadmin4:9.17.0
-    ports: ["8090:8090"]
-
-volumes: { data: {} }
-
-secrets:                         # par de chaves do JWT, gerado no servidor e nunca commitado (api/secrets/)
-  jwt-private.pem: { file: ./secrets/jwt-private.pem }
-  jwt-public.pem: { file: ./secrets/jwt-public.pem }
+```shell
+cd api
+mkdir -p dev/jwt
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out dev/jwt/jwt-private.pem
+openssl rsa -in dev/jwt/jwt-private.pem -pubout -out dev/jwt/jwt-public.pem
+docker compose up --build                 # API em http://localhost:8080
 ```
 
-- O storage em produção é um S3 externo (variáveis `S3_*`, 02 §4); o compose não sobe RustFS nem Mailpit.
-- As migrations Flyway rodam no start da API: `CustomTenantSchemas` migra `public` (`db/migration`) e depois o schema de cada empresa (`db/tenant`); o signup cria e migra o schema da empresa nova.
-- O banco usa **um usuário**, o dono do database, que roda as migrations e as requisições e pode criar schemas (arquivo 03 §13).
+Sem Docker para a API, com o banco do compose ou outro: `dotnet run --project src/Decisao.Api` com `DATABASE_URL`, `JWT_*_KEY_LOCATION`, `STORAGE_BACKEND=memory` e `MAIL_MOCK=true` (api/README.md). As migrations rodam no start.
+
+**Em produção**, `api/docker-compose.prod.yml` sobe só dois serviços: o PostgreSQL 18 e a API. Não há HAProxy, segunda instância, pgAdmin nem autoheal (a topologia da API Quarkus está no histórico do git, em `api/` antes de 2026-10-25). TLS e domínio ficam no proxy ou na CDN na frente do servidor, que encaminha para a porta `API_PORT` (padrão `8080`).
+
+```shell
+cd api
+cp .env.prod.example .env                 # senhas do banco, URLs, S3 e SMTP
+mkdir -p jwt
+openssl genrsa -out jwt/private.pem 2048 && openssl rsa -in jwt/private.pem -pubout -out jwt/public.pem
+sudo chown -R 1654 jwt                    # o usuário app da imagem lê as chaves
+docker compose -f docker-compose.prod.yml pull api     # a imagem do CI (API_IMAGE); ou up -d --build
+docker compose -f docker-compose.prod.yml up -d
+docker compose -f docker-compose.prod.yml run --rm api seed-demo   # opcional: empresa de demonstração (08 §4)
+```
+
+| Serviço | Imagem | Detalhes |
+|---------|--------|----------|
+| `database` | `postgres:18` | Volume `pgdata`; porta só em `127.0.0.1` (backup, `psql`); `docker/init-prod.sh` cria, no primeiro start, o papel `DB_USERNAME` (sem superusuário) dono do database `DB_NAME` |
+| `api` | `API_IMAGE` (`<DOCKER_USER>/production:latest`, publicada pelo `api.yml`; ou construída do `Dockerfile` com `--build`) | `mem_limit: 512m`, `restart: unless-stopped`, `STORAGE_BACKEND=s3`, `CORS_ENABLED=true`, chaves do JWT montadas de `JWT_DIR` em `/run/secrets/jwt`, logs `json-file` com rotação |
+
+- O `.env` (fora do git e da imagem) traz `POSTGRES_PASSWORD`, `DB_PASSWORD`, `WEB_URL`, `ADMIN_URL`, `S3_*` e `SMTP_*`; o compose recusa subir sem os obrigatórios. O modelo é `api/.env.prod.example`.
+- O storage em produção é um S3 externo (AWS, R2, B2, MinIO...; variáveis `S3_*`, 02 §4, com `S3_ENDPOINT` sempre informado); o compose não sobe RustFS nem Mailpit.
+- As migrations EF rodam no start da API (`MIGRATE_AT_START=true`), uma vez para o banco todo; o signup não cria nada no schema, só as linhas da empresa nova.
+- O banco usa **um usuário**, o dono do database, que roda as migrations e as requisições (arquivo 03 §13).
+- 512 MB por instância bastam: no benchmark, a API ficou em ~175 MB em repouso e em até 512 MB sob carga sem perder desempenho (DECISIONS).
 
 ### Portas padrão de desenvolvimento
 
 | Serviço | URL |
 |---------|-----|
 | API | http://localhost:8080/v1 |
-| Documentação da API (Scalar UI, dev e produção) | http://localhost:8080/docs/ |
-| Documentação da API (Swagger UI, só em dev) | http://localhost:8080/q/swagger-ui |
-| Contrato OpenAPI 3.1 | http://localhost:8080/q/openapi (`?format=json`) |
+| Documentação da API (Scalar UI, dev e produção) | http://localhost:8080/docs |
+| Contrato OpenAPI | http://localhost:8080/openapi/v1.json |
+| Health | http://localhost:8080/q/health (`/live`, `/ready`) |
 | Admin | http://localhost:5173 |
 | Web | http://localhost:5174 |
 | Mobile (Expo) | Expo Go / dev client, `EXPO_PUBLIC_API_URL=http://<ip-da-máquina>:8080/v1` |
 
-Não há Mailpit nem RustFS locais: em dev o e-mail usa o mailer mock (o conteúdo aparece no log da API) e o S3 é o Floci, criado pelos Dev Services numa porta aleatória (a URL aparece no log e na Dev UI, `http://localhost:8080/q/dev-ui`). O PostgreSQL de dev também é dos Dev Services, em porta aleatória.
+Não há Mailpit nem RustFS locais: em dev o e-mail usa o mailer mock (`MAIL_MOCK=true`, o conteúdo aparece no log da API) e o storage fica em memória (`STORAGE_BACKEND=memory`). Para testar com S3, aponte as variáveis `S3_*` para um RustFS ou MinIO.
 
 ## 7. Segurança e LGPD
 

@@ -2,50 +2,52 @@
 
 ## 0. Convenções deste arquivo
 
-- **Migrations Flyway** em `api/src/main/resources/`, em duas pastas:
-  - `db/migration`: o schema `public` (tabelas globais, §2);
-  - `db/tenant`: o schema de cada empresa (todas as demais tabelas). As mesmas migrations rodam em todo schema `tenant_<id>`.
-- Nome dos arquivos: `V<aa>.<mm>.<dd>.<nn>__<assunto>.sql` (ex.: `V26.10.24.01__auth.sql`). Migration já aplicada nunca é editada: mudança = nova migration. Quem roda as migrations é o `CustomTenantSchemas`, na inicialização e no signup (arquivo 02 §6.1).
-- O Hibernate **não** cria nem altera o schema: entidade e migration mudam juntas no mesmo PR. Em dev, o DDL que o Hibernate geraria vai para `src/main/resources/update.sql` (`scripts.generation=update`), como referência para escrever a migration.
-- **Tenant = schema:** cada empresa tem o schema `tenant_<id da empresa em minúsculas>`. As tabelas de negócio **não têm `tenant_id`**, e as chaves únicas de negócio são simples (`UNIQUE (sku)`): o isolamento vem do schema (arquivo 02 §6). Não há RLS no banco.
+- **Migrations EF Core code first** em `api/src/Decisao.Api/Migrations/`: o modelo C# (entidades e o `OnModelCreating` do `AppDb`) é a fonte, e a migration é gerada com `dotnet ef migrations add <Nome>`. Hoje: `Initial` (todas as tabelas), `TenantSecurity` (catálogo de permissões), `RemoveRowLevelSecurity`, `TenantForeignKeys` (FKs com `tenant_id`) e `EnumChecks`. Migration já aplicada nunca é editada: mudança = nova migration, no mesmo PR da entidade. A API aplica as pendentes na inicialização (`MIGRATE_AT_START`, arquivo 02 §6.1); a tabela de controle é `__ef_migrations_history`.
+- O DDL abaixo é a **especificação** das tabelas; o nome real das colunas, índices e constraints é o da migration (convenção snake_case do EF: `pk_<tabela>`, `fk_<tabela>_<coluna>`, `ix_<tabela>_<colunas>`). Para ver o DDL exato: `dotnet ef migrations script --project src/Decisao.Api`.
+- **Banco compartilhado com `tenant_id`:** todas as empresas ficam no schema `public`. **Toda tabela de empresa tem `tenant_id VARCHAR(14) NOT NULL REFERENCES company(id)`** (vem no `-- @std`, abaixo) e **toda chave única de negócio começa por `tenant_id`**: `UNIQUE (tenant_id, sku)`. O isolamento é feito pela API (query filters do `AppDb` e `tenant_id = @tenant` no SQL escrito à mão, arquivo 02 §6). Não há RLS no banco (a migration `RemoveRowLevelSecurity` desfez as políticas da primeira versão).
+- **Tabelas globais** (sem `tenant_id`): `company`, `custom_user`, `permission`, `user_company`, `refresh_token`, `password_reset_token`, `invitation` e `email_outbox` (§2 e §11).
+- **FKs com `tenant_id`:** nas tabelas de empresa, `REFERENCES product(id)` no DDL abaixo significa a FK composta `(tenant_id, product_id) REFERENCES product (tenant_id, id)`, sobre a chave única `ak_product_tenant_id_id`, para o banco recusar uma referência ao registro de outra empresa (migration `TenantForeignKeys`, arquivo 02 §6.1). As FKs para as tabelas globais (`company`, `custom_user`, `permission`) são simples.
+- **Enums e faixas:** a coluna é `VARCHAR` com o `CHECK` dos valores do DDL abaixo, declarado no modelo do EF (`Core/Checks.cs`, migration `EnumChecks`) com o nome `ck_<tabela>_<coluna>`; os valores são os de `Util/Enums.cs` (`ChecksTest`). Exceções do DDL: `fiscal_document_type` e `attachments.kind` são de tabelas ou colunas ainda não criadas, e `financial_installment.status` não tem `overdue` (é calculado na leitura).
+- **Histórico:** as tabelas `_rev`/`rev` do Envers não existem. Todo o histórico fica em `audit_revision` e `audit_record` (§12).
 - **Nomes:** as tabelas já implementadas usam o nome no singular (`company`, `custom_user`, `role`, `membership`, `store`, `brand`, `color` e, desde a F4, `partner`, `partner_address`, `partner_contact`, `unit`, `product_category`, `product`, `product_image`, `payment_term`, `payment_method`, `financial_account`, `financial_category`, `cost_center` e, desde a F5, `document_sequence`, `warehouse`, `stock_balance`, `stock_movement`, `stock_transfer(_item)`, `inventory_count(_item)`, `purchase_order(_item)`, `purchase_receipt(_item)` e, desde a F6, `cash_session`, `sales_order(_item, _payment)`, `financial_title`, `financial_installment`, `financial_transfer`, `financial_transaction` e, desde a F7, `service_order`, `service_order_equipment`, `service_order_item`, `service_order_status_history`). As tabelas ainda não implementadas aparecem abaixo com o nome planejado, no plural, e passam ao singular quando forem criadas.
-- **Cadastros da F4** (`db/tenant/V26.10.24.02__registers.sql`): seguem as colunas das §4, §5, §8 e §10, com estas diferenças da implementação:
+- **Cadastros da F4**: seguem as colunas das §4, §5, §8 e §10, com estas diferenças da implementação:
   - `TEXT` vira `VARCHAR` com o tamanho validado pela API (nomes 255, códigos 10–60, observações 5.000);
   - sem `citext`, `pg_trgm` e `unaccent` (§1, **previstos**): o e-mail é gravado em minúsculas pela entidade, e as buscas por nome usam índice B-tree comum (`idx_partner_name`, `idx_product_name`) no lugar do GIN trigram;
-  - `unit.code` e `product.sku` são gravados em maiúsculas pela entidade; a unicidade é `UNIQUE (code)`, `UNIQUE (sku)`, `UNIQUE (barcode)`, `UNIQUE (slug)` e `UNIQUE (document)` (os `NULL` não conflitam);
+  - `unit.code` e `product.sku` são gravados em maiúsculas pela entidade; a unicidade é `UNIQUE (tenant_id, code)`, `(tenant_id, sku)`, `(tenant_id, barcode)`, `(tenant_id, slug)` e `(tenant_id, document)` (os `NULL` não conflitam);
   - `tags` é `VARCHAR(50)[]`; `payment_term.installments` é `JSONB` (`[{"days": 30, "percent": 50}]`);
-  - os endereços e contatos do parceiro são coleções da entidade dona (`orphanRemoval`), auditadas também em `partner_address_link_rev` e `partner_contact_link_rev`;
-  - a FK de `brands` aponta para a tabela `brand` já existente; a `partner_address`/`partner_contact` tem `partner_id` anulável, como `model.brand_id` (o Hibernate grava o filho e depois o vínculo);
+  - os endereços e contatos do parceiro são coleções da entidade dona (`ChildModel`), cujo histórico vai no `audit_record` do parceiro;
+  - a FK de `brands` aponta para a tabela `brand` já existente;
   - excluir um registro referenciado por outro (unidade de um produto, conta de uma forma de pagamento, categoria com filhas) falha pela FK → `409` sem corpo.
-- **Estoque e compras da F5** (`db/tenant/V26.10.24.03__stock.sql`): seguem as §6 e §7, com estas diferenças:
+- **Estoque e compras da F5**: seguem as §6 e §7, com estas diferenças:
   - `stock_balance` e `stock_movement` não são auditados (`stock_movement` é imutável; o estorno é outro movimento com `reversal_of`); a diferença do item de inventário é calculada pela API, não gravada;
-  - um só depósito padrão por loja (índice único parcial `warehouse_uni_default`); `warehouse.code` é único na empresa e gravado em maiúsculas;
-  - a chave da NF-e é única entre os recebimentos não cancelados (`purchase_receipt_uni_invoice_key`);
-  - os itens de transferência, inventário, pedido e recebimento são coleções do documento, auditadas também em `<item>_link_rev`.
-- **Vendas e financeiro da F6** (`db/tenant/V26.10.24.04__sales_finance.sql`): seguem as §8 e §10, com estas diferenças:
+  - um só depósito padrão por loja (índice único parcial em `store_id`); `warehouse.code` é único na empresa (`tenant_id, code`) e gravado em maiúsculas;
+  - a chave da NF-e é única na empresa entre os recebimentos não cancelados (`tenant_id, invoice_key`);
+  - os itens de transferência, inventário, pedido e recebimento são coleções do documento (`ChildModel`), com o histórico no `audit_record` do documento.
+- **Vendas e financeiro da F6**: seguem as §8 e §10, com estas diferenças:
   - `sales_order.general_discount_amount` guarda o desconto geral informado; `discount_amount` é o total (itens + geral), calculado; `sales_order_item.apportioned_discount` guarda o rateio do geral; as colunas fiscais (`fiscal_*`) ainda não existem;
   - `financial_installment.status` não tem `overdue`: o vencimento é calculado na leitura;
   - `financial_transaction` ganha `principal_amount`, `interest_amount`, `fine_amount` e `discount_amount` da baixa, para o estorno devolver à parcela o que ela recebeu; `transfer_id` não tem FK, porque excluir a transferência é o que estorna os seus lançamentos;
   - `financial_account.current_balance` não é auditado (o extrato é a sua história);
-  - um só caixa aberto por operador e loja (`cash_session_uni_open`); `sales_order.service_order_id` fica sem FK até a F7.
-- **Ordens de serviço da F7** (`db/tenant/V26.10.24.05__service_orders.sql`): seguem a §9, com estas diferenças:
+  - um só caixa aberto por operador e loja (`tenant_id, operator_id, store_id`, parcial).
+- **Ordens de serviço da F7**: seguem a §9, com estas diferenças:
   - `service_order.stock_reserved` marca que as peças estão reservadas (em `in_progress` e `awaiting_parts`); `discount_amount` é o desconto geral, e os subtotais já descontam os descontos dos itens;
-  - `service_order_status_history` não é auditada (é o histórico); a FK `sales_order.service_order_id` nasce aqui.
-- **Nomes em maiúsculas:** a coluna `name` de `color`, `brand`, `model` e `store` guarda o texto em maiúsculas; quem converte é a entidade (arquivo 02 §7.1), não o banco. Por isso essas chaves únicas de nome não precisam de `lower(name)`.
-- O marcador `-- @std` dentro de um `CREATE TABLE` significa **inserir as colunas padrão** abaixo no início da tabela (mapeadas por `CustomBaseModel`, arquivo 02 §7.1):
+  - `service_order_status_history` não é auditada (é o histórico).
+- **Nomes em maiúsculas:** a coluna `name` de `color`, `brand`, `model` e `store` guarda o texto em maiúsculas; quem converte é a entidade (arquivo 02 §7.1), não o banco. Por isso essas chaves únicas de nome (`tenant_id, name`) não precisam de `lower(name)`.
+- O marcador `-- @std` dentro de um `CREATE TABLE` significa **inserir as colunas padrão** abaixo na tabela (mapeadas por `TenantModel`, arquivo 02 §7.1):
 
 ```sql
 id          UUID PRIMARY KEY,                -- UUID v7 gerado pela API
+tenant_id   VARCHAR(14) NOT NULL REFERENCES company(id),   -- empresa da linha
 created_at  TIMESTAMPTZ,
-created_by  UUID,                            -- id de public.custom_user (sem FK entre schemas)
+created_by  UUID,                            -- id de custom_user (sem FK)
 updated_at  TIMESTAMPTZ,
 updated_by  UUID,
 ```
 
-- Toda tabela marcada com `-- @std` é **auditada pelo Envers** (`@Audited`): ganha a tabela `<tabela>_rev` (§12). Não há coluna `version` (sem concorrência otimista, arquivo 02 §7.4), e as colunas `created_*`/`updated_*` não aparecem no JSON da API nem na `_rev` (arquivo 02 §7.1; exceção: `company_rev` e `custom_user_rev`, §12).
-- `-- @min` = apenas `id`, `created_at`, `created_by` (tabelas imutáveis). As tabelas de vínculo (`role_permission`, `membership_role`, `membership_store`) têm só as duas chaves e são auditadas como coleções da entidade dona; as imutáveis (`stock_movements`, `service_order_status_history`, `financial_transactions`) não são auditadas, porque já são o histórico.
-- **Usuários nas tabelas de empresa:** colunas como `seller_id` ou `operator_id` guardam o id de `public.custom_user` **sem FK**, como `membership.user_id`.
-- **Não há soft delete:** a exclusão é física, e o registro excluído fica completo na tabela `_rev` (revisão `DEL`), de onde é restaurado (arquivo 02 §7.3). Por isso a unicidade de negócio é uma `UNIQUE` comum, sem `WHERE deleted_at IS NULL`.
+- Toda tabela marcada com `-- @std` é **auditada** (`IAudited`): suas alterações vão para `audit_record` (§12). Não há coluna `version` (sem concorrência otimista, arquivo 02 §7.4), e as colunas `tenant_id`, `created_*` e `updated_*` não aparecem no JSON da API nem no `data` do histórico (arquivo 02 §7.1).
+- `-- @min` = apenas `id`, `tenant_id`, `created_at`, `created_by` (tabelas imutáveis). As tabelas de vínculo (`membership_role`, `membership_store`) têm as duas chaves e o `tenant_id` e entram no histórico da entidade dona; as permissões do perfil são a coluna `role.permission_codes TEXT[]`, sem tabela de vínculo; as imutáveis (`stock_movements`, `service_order_status_history`, `financial_transactions`) não são auditadas, porque já são o histórico.
+- **Usuários nas tabelas de empresa:** colunas como `seller_id` ou `operator_id` guardam o id de `custom_user` **sem FK**, como `membership.user_id`.
+- **Não há soft delete:** a exclusão é física, e o registro excluído fica completo no `audit_record` (`rev_type = 2`), de onde é restaurado (arquivo 02 §7.3). Por isso a unicidade de negócio é uma `UNIQUE` comum, sem `WHERE deleted_at IS NULL`.
 - Valores monetários `NUMERIC(15,2)`, quantidades `NUMERIC(15,4)`, percentuais `NUMERIC(7,4)`.
 
 ## 1. Extensões e funções utilitárias
@@ -60,17 +62,16 @@ CREATE OR REPLACE FUNCTION f_unaccent(text) RETURNS text
 LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT AS $$ SELECT public.unaccent('public.unaccent', $1) $$;
 ```
 
-A função `f_unaccent` é registrada no Hibernate (`FunctionContributor`) para ser usada em HQL.
+A função `f_unaccent` será mapeada no `AppDb` (`HasDbFunction`) para ser usada em LINQ.
 
 ## 2. Identidade e empresa
 
-Tabelas já implementadas. As de `public` vêm de `db/migration` (`V26.10.22.01__init.sql`, `V26.10.24.01__auth.sql`, `V26.10.24.02__images.sql`); as da empresa, de `db/tenant/V26.10.24.01__auth.sql`.
+Tabelas já implementadas (migration `Initial`).
 
-**Schema `public` (global):**
+**Globais (sem `tenant_id`):**
 
 ```sql
--- Empresa = tenant. O id é o CNPJ (ou CPF) sem máscara e dá nome ao schema tenant_<id>.
--- Auditada pelo Envers (company_rev, no public).
+-- Empresa = tenant. O id é o CNPJ (ou CPF) sem máscara e é o tenant_id das linhas da empresa.
 CREATE TABLE company (
   id                 VARCHAR(14) PRIMARY KEY,           -- CNPJ alfanumérico ou CPF, validado pela API
   legal_name         VARCHAR(255) NOT NULL,             -- razão social
@@ -97,7 +98,7 @@ CREATE TABLE company (
 );
 -- Previstos e ainda não implementados: municipal_registration, cnae, website, timezone, settings (JSONB).
 
--- Usuário global (pode pertencer a várias empresas). Auditado (custom_user_rev), sem password_hash
+-- Usuário global (pode pertencer a várias empresas). Sem histórico de password_hash
 -- nem os campos de login.
 CREATE TABLE custom_user (
   id                  UUID PRIMARY KEY,
@@ -127,10 +128,10 @@ CREATE TABLE permission (
   description VARCHAR(255) NOT NULL
 );
 
--- Índice global dos vínculos, para o signin listar as empresas do usuário sem abrir cada schema.
--- Gravado junto com a membership do schema da empresa (MembershipService).
+-- Índice global dos vínculos, para o signin listar as empresas do usuário.
+-- Gravado junto com a membership, na mesma transação.
 CREATE TABLE user_company (
-  membership_id UUID PRIMARY KEY,                       -- membership.id no schema da empresa
+  membership_id UUID PRIMARY KEY,                       -- membership.id
   user_id       UUID NOT NULL REFERENCES custom_user(id),
   company_id    VARCHAR(14) NOT NULL REFERENCES company(id),
   status        VARCHAR(20) NOT NULL,
@@ -186,7 +187,7 @@ CREATE TABLE invitation (
 CREATE UNIQUE INDEX invitation_uni_pending ON invitation (company_id, email) WHERE status = 'pending';
 ```
 
-**Schema de cada empresa (`tenant_<id>`):**
+**De cada empresa (com `tenant_id`):**
 
 ```sql
 CREATE TABLE role (
@@ -195,31 +196,27 @@ CREATE TABLE role (
   name        VARCHAR(255) NOT NULL,
   description VARCHAR(1000),
   is_system   BOOLEAN NOT NULL DEFAULT false,           -- perfis de sistema: não podem ser excluídos nem ter o code alterado
-  CONSTRAINT role_uni_code UNIQUE (code)
-);
-
-CREATE TABLE role_permission (
-  role_id         UUID NOT NULL REFERENCES role(id),
-  permission_code VARCHAR(100) NOT NULL REFERENCES public.permission(code),
-  PRIMARY KEY (role_id, permission_code)
+  permission_codes TEXT[] NOT NULL,                     -- códigos de permission, conferidos pela API (sem FK)
+  CONSTRAINT role_uni_code UNIQUE (tenant_id, code)
 );
 
 -- Vínculo usuário ↔ empresa
 CREATE TABLE membership (
   -- @std
-  user_id            UUID NOT NULL,                     -- public.custom_user(id), sem FK entre schemas
+  user_id            UUID NOT NULL,                     -- custom_user(id), sem FK
   status             VARCHAR(20) NOT NULL DEFAULT 'active',   -- active | suspended
   is_owner           BOOLEAN NOT NULL DEFAULT false,
   job_title          VARCHAR(255),
   commission_percent NUMERIC(7,4) NOT NULL DEFAULT 0,  -- comissão de vendedor/técnico
   default_store_id   UUID REFERENCES store(id),
   joined_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
-  CONSTRAINT membership_uni_user UNIQUE (user_id)
+  CONSTRAINT membership_uni_user UNIQUE (tenant_id, user_id)
 );
 
 CREATE TABLE membership_role (
   membership_id UUID NOT NULL REFERENCES membership(id),
   role_id       UUID NOT NULL REFERENCES role(id),
+  tenant_id     VARCHAR(14) NOT NULL,
   PRIMARY KEY (membership_id, role_id)
 );
 
@@ -227,15 +224,18 @@ CREATE TABLE membership_role (
 CREATE TABLE membership_store (
   membership_id UUID NOT NULL REFERENCES membership(id),
   store_id      UUID NOT NULL REFERENCES store(id),
+  tenant_id     VARCHAR(14) NOT NULL,
   PRIMARY KEY (membership_id, store_id)
 );
 
--- Prevista (numeração de documentos, arquivo 02 §10)
-CREATE TABLE document_sequences (
-  key         TEXT PRIMARY KEY,
+-- Numeração de documentos (arquivo 02 §10)
+CREATE TABLE document_sequence (
+  tenant_id   VARCHAR(14) NOT NULL REFERENCES company(id),
+  key         TEXT NOT NULL,
   prefix      TEXT NOT NULL DEFAULT '',
   padding     SMALLINT NOT NULL DEFAULT 6,
-  next_value  BIGINT NOT NULL DEFAULT 1
+  next_value  BIGINT NOT NULL DEFAULT 1,
+  PRIMARY KEY (tenant_id, key)
 );
 ```
 
@@ -262,8 +262,8 @@ CREATE TABLE stores (
   is_headquarters BOOLEAN NOT NULL DEFAULT false,
   active          BOOLEAN NOT NULL DEFAULT true
 );
-CREATE UNIQUE INDEX ux_stores_code ON stores (code);
-CREATE UNIQUE INDEX ux_stores_hq ON stores (is_headquarters) WHERE is_headquarters;   -- uma matriz por empresa
+CREATE UNIQUE INDEX ux_stores_code ON stores (tenant_id, code);
+CREATE UNIQUE INDEX ux_stores_hq ON stores (tenant_id, is_headquarters) WHERE is_headquarters;   -- uma matriz por empresa
 -- Hoje a tabela store tem só id, name, cnpj e as colunas padrão; as demais colunas são previstas.
 ```
 
@@ -295,7 +295,7 @@ CREATE TABLE partners (
   active             BOOLEAN NOT NULL DEFAULT true,
   CHECK (is_customer OR is_supplier)
 );
-CREATE UNIQUE INDEX ux_partners_document ON partners (document) WHERE document IS NOT NULL;
+CREATE UNIQUE INDEX ux_partners_document ON partners (tenant_id, document) WHERE document IS NOT NULL;
 CREATE INDEX ix_partners_name_trgm ON partners USING gin (f_unaccent(name) gin_trgm_ops);
 
 CREATE TABLE partner_addresses (
@@ -335,13 +335,13 @@ CREATE TABLE units (
   description TEXT NOT NULL,
   decimals    SMALLINT NOT NULL DEFAULT 0 CHECK (decimals BETWEEN 0 AND 4)
 );
-CREATE UNIQUE INDEX ux_units_code ON units (code);
+CREATE UNIQUE INDEX ux_units_code ON units (tenant_id, code);
 
 CREATE TABLE brands (
   -- @std
   name TEXT NOT NULL
 );
-CREATE UNIQUE INDEX ux_brands_name ON brands (lower(name));
+CREATE UNIQUE INDEX ux_brands_name ON brands (tenant_id, lower(name));
 
 CREATE TABLE product_categories (
   -- @std
@@ -353,7 +353,7 @@ CREATE TABLE product_categories (
   sort_order  INTEGER NOT NULL DEFAULT 0,
   active      BOOLEAN NOT NULL DEFAULT true
 );
-CREATE UNIQUE INDEX ux_categories_slug ON product_categories (slug);
+CREATE UNIQUE INDEX ux_categories_slug ON product_categories (tenant_id, slug);
 -- profundidade máxima: 3 níveis; impedir ciclos no service.
 
 CREATE TABLE products (
@@ -394,8 +394,8 @@ CREATE TABLE products (
   tags            TEXT[] NOT NULL DEFAULT '{}',
   active          BOOLEAN NOT NULL DEFAULT true
 );
-CREATE UNIQUE INDEX ux_products_sku ON products (sku);
-CREATE UNIQUE INDEX ux_products_barcode ON products (barcode) WHERE barcode IS NOT NULL;
+CREATE UNIQUE INDEX ux_products_sku ON products (tenant_id, sku);
+CREATE UNIQUE INDEX ux_products_barcode ON products (tenant_id, barcode) WHERE barcode IS NOT NULL;
 CREATE INDEX ix_products_name_trgm ON products USING gin (f_unaccent(name) gin_trgm_ops);
 CREATE INDEX ix_products_category ON products (category_id);
 
@@ -420,7 +420,7 @@ CREATE TABLE warehouses (
   allow_sale BOOLEAN NOT NULL DEFAULT true,
   active     BOOLEAN NOT NULL DEFAULT true
 );
-CREATE UNIQUE INDEX ux_warehouses_code ON warehouses (code);
+CREATE UNIQUE INDEX ux_warehouses_code ON warehouses (tenant_id, code);
 CREATE UNIQUE INDEX ux_warehouses_default ON warehouses (store_id) WHERE is_default;
 
 -- Saldo derivado (mantido pelo service na mesma transação da movimentação). Não auditado.
@@ -433,7 +433,7 @@ CREATE TABLE stock_balances (
   average_cost      NUMERIC(15,4) NOT NULL DEFAULT 0,
   last_movement_at  TIMESTAMPTZ,
   updated_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
-  UNIQUE (product_id, warehouse_id)
+  UNIQUE (tenant_id, product_id, warehouse_id)
 );
 -- disponível = quantity - reserved_quantity (calculado na consulta)
 
@@ -470,7 +470,7 @@ CREATE TABLE stock_transfers (
   notes             TEXT,
   CHECK (from_warehouse_id <> to_warehouse_id)
 );
-CREATE UNIQUE INDEX ux_stock_transfers_number ON stock_transfers (number);
+CREATE UNIQUE INDEX ux_stock_transfers_number ON stock_transfers (tenant_id, number);
 
 CREATE TABLE stock_transfer_items (
   -- @std
@@ -499,9 +499,9 @@ CREATE TABLE inventory_count_items (
   expected_quantity  NUMERIC(15,4) NOT NULL,           -- snapshot ao iniciar a contagem
   counted_quantity   NUMERIC(15,4),
   difference         NUMERIC(15,4) GENERATED ALWAYS AS (counted_quantity - expected_quantity) STORED,
-  counted_by         UUID,  -- public.custom_user (sem FK)
+  counted_by         UUID,  -- custom_user (sem FK)
   counted_at         TIMESTAMPTZ,
-  UNIQUE (inventory_count_id, product_id)
+  UNIQUE (tenant_id, inventory_count_id, product_id)
 );
 ```
 
@@ -531,7 +531,7 @@ CREATE TABLE purchase_orders (
   cancelled_at     TIMESTAMPTZ,
   cancel_reason    TEXT
 );
-CREATE UNIQUE INDEX ux_purchase_orders_number ON purchase_orders (number);
+CREATE UNIQUE INDEX ux_purchase_orders_number ON purchase_orders (tenant_id, number);
 
 CREATE TABLE purchase_order_items (
   -- @std
@@ -570,8 +570,8 @@ CREATE TABLE purchase_receipts (
   financial_category_id UUID,                           -- FK após financial_categories
   notes             TEXT
 );
-CREATE UNIQUE INDEX ux_purchase_receipts_number ON purchase_receipts (number);
-CREATE UNIQUE INDEX ux_purchase_receipts_key ON purchase_receipts (invoice_key)
+CREATE UNIQUE INDEX ux_purchase_receipts_number ON purchase_receipts (tenant_id, number);
+CREATE UNIQUE INDEX ux_purchase_receipts_key ON purchase_receipts (tenant_id, invoice_key)
   WHERE invoice_key IS NOT NULL AND status <> 'cancelled';
 
 CREATE TABLE purchase_receipt_items (
@@ -623,7 +623,7 @@ CREATE TABLE cash_sessions (                              -- abertura/fechamento
   -- @std
   store_id                UUID NOT NULL REFERENCES stores(id),
   financial_account_id    UUID NOT NULL,              -- conta tipo 'cash' (FK após financial_accounts)
-  operator_id             UUID NOT NULL,  -- public.custom_user (sem FK)
+  operator_id             UUID NOT NULL,  -- custom_user (sem FK)
   status                  TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','closed')),
   opened_at               TIMESTAMPTZ NOT NULL DEFAULT now(),
   opening_amount          NUMERIC(15,2) NOT NULL DEFAULT 0,
@@ -634,7 +634,7 @@ CREATE TABLE cash_sessions (                              -- abertura/fechamento
   closing_summary         JSONB,                       -- totais por forma de pagamento
   notes                   TEXT
 );
-CREATE UNIQUE INDEX ux_cash_session_open ON cash_sessions (operator_id, store_id)
+CREATE UNIQUE INDEX ux_cash_session_open ON cash_sessions (tenant_id, operator_id, store_id)
   WHERE status = 'open';
 
 CREATE TABLE sales_orders (
@@ -649,7 +649,7 @@ CREATE TABLE sales_orders (
   customer_document VARCHAR(14),
   store_id          UUID NOT NULL REFERENCES stores(id),
   warehouse_id      UUID NOT NULL REFERENCES warehouses(id),
-  seller_id         UUID,  -- public.custom_user (sem FK)
+  seller_id         UUID,  -- custom_user (sem FK)
   cash_session_id   UUID REFERENCES cash_sessions(id),
   service_order_id  UUID,                               -- quando originado de OS (FK após service_orders)
   issue_date        DATE NOT NULL DEFAULT CURRENT_DATE,
@@ -668,7 +668,7 @@ CREATE TABLE sales_orders (
   shipping_address  JSONB,
   notes             TEXT,                               -- impresso no documento
   internal_notes    TEXT,
-  approved_discount_by UUID,  -- public.custom_user (sem FK)
+  approved_discount_by UUID,  -- custom_user (sem FK)
   confirmed_at      TIMESTAMPTZ,
   completed_at      TIMESTAMPTZ,
   cancelled_at      TIMESTAMPTZ,
@@ -678,7 +678,7 @@ CREATE TABLE sales_orders (
   fiscal_document_key  CHAR(44),
   fiscal_status        TEXT
 );
-CREATE UNIQUE INDEX ux_sales_orders_number ON sales_orders (number);
+CREATE UNIQUE INDEX ux_sales_orders_number ON sales_orders (tenant_id, number);
 CREATE INDEX ix_sales_orders_customer ON sales_orders (customer_id);
 CREATE INDEX ix_sales_orders_date ON sales_orders (issue_date DESC);
 CREATE INDEX ix_sales_orders_status ON sales_orders (status);
@@ -731,8 +731,8 @@ CREATE TABLE service_orders (
   contact_phone      TEXT,
   store_id           UUID NOT NULL REFERENCES stores(id),
   warehouse_id       UUID NOT NULL REFERENCES warehouses(id),
-  technician_id      UUID,  -- public.custom_user (sem FK)
-  attendant_id       UUID,  -- public.custom_user (sem FK)
+  technician_id      UUID,  -- custom_user (sem FK)
+  attendant_id       UUID,  -- custom_user (sem FK)
   service_location   TEXT NOT NULL DEFAULT 'in_store' CHECK (service_location IN ('in_store','on_site','remote')),
   service_address    JSONB,
   opened_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -764,7 +764,7 @@ CREATE TABLE service_orders (
   sales_order_id     UUID REFERENCES sales_orders(id),  -- quando faturada como venda
   payment_term_id    UUID REFERENCES payment_terms(id)
 );
-CREATE UNIQUE INDEX ux_service_orders_number ON service_orders (number);
+CREATE UNIQUE INDEX ux_service_orders_number ON service_orders (tenant_id, number);
 CREATE INDEX ix_service_orders_status ON service_orders (status);
 CREATE INDEX ix_service_orders_tech ON service_orders (technician_id, status);
 ALTER TABLE sales_orders ADD CONSTRAINT fk_so_service_order FOREIGN KEY (service_order_id) REFERENCES service_orders(id);
@@ -795,7 +795,7 @@ CREATE TABLE service_order_items (
   discount_amount  NUMERIC(15,2) NOT NULL DEFAULT 0,
   total            NUMERIC(15,2) NOT NULL,
   unit_cost        NUMERIC(15,4) NOT NULL DEFAULT 0,
-  technician_id    UUID,  -- public.custom_user (sem FK)
+  technician_id    UUID,  -- custom_user (sem FK)
   stock_applied    BOOLEAN NOT NULL DEFAULT false        -- baixa de estoque já realizada
 );
 
@@ -876,7 +876,7 @@ CREATE TABLE financial_titles (
   cancelled_at    TIMESTAMPTZ,
   cancel_reason   TEXT
 );
-CREATE UNIQUE INDEX ux_fin_titles_number ON financial_titles (number);
+CREATE UNIQUE INDEX ux_fin_titles_number ON financial_titles (tenant_id, number);
 CREATE INDEX ix_fin_titles_source ON financial_titles (source_type, source_id);
 
 CREATE TABLE financial_installments (
@@ -896,7 +896,7 @@ CREATE TABLE financial_installments (
   paid_at            DATE,
   bar_code           TEXT,                              -- linha digitável de boleto
   pix_copy_paste     TEXT,
-  UNIQUE (title_id, installment_number)
+  UNIQUE (tenant_id, title_id, installment_number)
 );
 CREATE INDEX ix_fin_inst_due ON financial_installments (status, due_date);
 
@@ -970,60 +970,54 @@ CREATE TABLE email_outbox (
 CREATE INDEX idx_email_outbox_pending ON email_outbox (send_after) WHERE status = 'pending';
 ```
 
-## 12. Revisões (Envers)
+## 12. Histórico (`audit_revision` e `audit_record`)
 
-Migrations Flyway: `db/migration` cria o `rev` do `public` (revisões de `company` e `custom_user`), e `db/tenant` cria o `rev` e as `_rev` de cada schema de empresa. A entidade de revisão está no arquivo 02 §7.2. Estratégia padrão do Envers: sem `revend`, sem colunas `_mod` e sem tabela de entidades alteradas por revisão.
-
-```sql
-create table rev (                                       -- uma linha por transação que alterou entidades auditadas
-    id bigint generated by default as identity,          -- número da revisão (exigência do Envers; única chave não UUID)
-    timestamp bigint not null,                           -- epoch em milissegundos (@RevisionTimestamp long)
-    user_id uuid,                                        -- usuário do token; null em escritas sem usuário
-    primary key (id)
-);
-create index idx_user_id on rev (user_id);
-```
-
-**Tabela `_rev` de cada entidade auditada** (exemplo real de `color`; todas seguem o mesmo padrão):
+Duas tabelas guardam o histórico de todas as entidades auditadas, de todas as empresas (no lugar do `rev` e das `<tabela>_rev` do Envers da API Quarkus). Quem grava é o `SaveChanges` do `AppDb`, na mesma transação da alteração (arquivo 02 §7.2).
 
 ```sql
-create table color_rev (
-    rev_type smallint,                                   -- 0 = ADD, 1 = MOD, 2 = DEL
-    id uuid not null,
-    rev_id bigint not null,
-    -- as colunas auditadas da tabela, anuláveis e sem constraints (o DEL guarda o registro completo)
-    name varchar(255),
-    rgb varchar(255),
-    primary key (id, rev_id)
+CREATE TABLE audit_revision (                            -- uma linha por transação que alterou entidades auditadas
+  id         BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,   -- número da revisão (única chave não UUID)
+  tenant_id  VARCHAR(14),                                -- empresa; null nas revisões das tabelas globais
+  timestamp  BIGINT NOT NULL,                            -- epoch em milissegundos
+  user_id    UUID                                        -- usuário do token; null em escritas sem usuário
 );
-alter table if exists color_rev
-    add constraint color_rev_fk_rev foreign key (rev_id) references rev;
+
+CREATE TABLE audit_record (                              -- o registro depois de cada revisão
+  revision_id  BIGINT NOT NULL REFERENCES audit_revision(id),
+  tenant_id    VARCHAR(14),
+  entity_type  VARCHAR NOT NULL,                         -- nome da entidade (Color, Product, SalesOrder...)
+  entity_id    UUID NOT NULL,
+  rev_type     SMALLINT NOT NULL,                        -- 0 = create, 1 = update, 2 = delete
+  data         TEXT NOT NULL,                            -- JSON do registro inteiro, com as coleções filhas
+  PRIMARY KEY (revision_id, entity_type, entity_id)
+);
+CREATE INDEX ON audit_record (tenant_id, entity_type, entity_id, revision_id);   -- histórico de um registro
+CREATE INDEX ON audit_record (tenant_id, entity_type, rev_type);                 -- lixeira
 ```
 
-- As tabelas `_rev` **não** têm FKs para as tabelas de negócio (o registro original pode não existir mais) nem `UNIQUE` de negócio. A única FK é `rev_id` → `rev` do mesmo schema.
-- As colunas `created_at`, `created_by`, `updated_at` e `updated_by` não entram na `_rev` das tabelas de empresa (o `CustomBaseModel` não as audita). **Exceção:** `public.company_rev` e `public.custom_user_rev` têm essas quatro colunas, porque `Company` e `User` não estendem o `CustomBaseModel` e as auditam como os demais campos (a migration `V26.10.22.01__init.sql` já as criou assim). O histórico (02 §7.2) não as expõe, porque são `@JsonIgnore`.
-- Coleções auditadas (`role_permission`, `membership_role`, `membership_store`) e filhos `@OneToMany` têm a própria `_rev` (ex.: `brand_model_rev`).
-- Colunas `@NotAudited` (`password_hash`, `token_hash`, `mfa_secret`) não existem na `_rev`.
-- Para escrever as migrations sem erro de digitação, o modo dev gera o DDL de referência em `src/main/resources/update.sql` (`quarkus.hibernate-orm.scripts.generation=update`); copie as `_rev` para a migration.
+- `audit_record` **não** tem FK para as tabelas de negócio (o registro original pode não existir mais) nem `UNIQUE` de negócio. O `data` de um `delete` é o registro completo, de onde a restauração recria a linha com o mesmo id.
+- O `data` não traz `tenant_id`, `created_*` e `updated_*` (`[NotAudited]`) nem colunas sensíveis (`password_hash`, `token_hash`).
+- Filhos (`ChildModel`, como `brand_model`, `partner_address`, `sales_order_item`) e vínculos (`membership_role`, `membership_store`) não têm registro próprio: vão no `data` da entidade dona.
+- Uma entidade nova é auditada só por estender `TenantModel`; não há tabela a criar.
 
-**Entidades auditadas** (`@Audited`). Implementadas: `company` e `custom_user` (sem colunas sensíveis, em `public`); `role`, `role_permission`, `membership`, `membership_role`, `membership_store`, `store`, `brand`, `model` (modelos da marca) e `color` (no schema da empresa). Previstas: `stores`, `partners`, `partner_addresses`, `partner_contacts`, `units`, `brands`, `product_categories`, `products`, `product_images`, `warehouses`, `stock_transfers`, `stock_transfer_items`, `inventory_counts`, `inventory_count_items`, `purchase_orders`, `purchase_order_items`, `purchase_receipts`, `purchase_receipt_items`, `payment_terms`, `payment_methods`, `cash_sessions`, `sales_orders`, `sales_order_items`, `sales_order_payments`, `service_orders`, `service_order_equipments`, `service_order_items`, `financial_accounts`, `financial_categories`, `cost_centers`, `financial_titles`, `financial_installments`, `financial_transfers`, `attachments` + as coleções de vínculo.
+**Entidades auditadas:** todas as `-- @std` das §2 a §11 que já existem (perfis, membros, lojas, cores, marcas, cadastros da F4, depósitos, transferências, inventários, compras, recebimentos, caixas, vendas, OS, contas, títulos, transferências financeiras).
 
-**Não auditadas:** `stock_movements`, `service_order_status_history`, `financial_transactions` (imutáveis), `stock_balances`, `document_sequences` (derivadas), `permission` (seed fixo), `user_company`, `refresh_token`, `password_reset_token`, `invitation`, `email_outbox` (técnicas).
+**Não auditadas:** `stock_movement`, `service_order_status_history`, `financial_transaction` (imutáveis), `stock_balance`, `document_sequence` (derivadas), `permission` (seed fixo), `user_company`, `refresh_token`, `password_reset_token`, `invitation`, `email_outbox` (técnicas). O seed do signup é gravado sem histórico.
 
 ## 13. Usuários e permissões do banco
 
-A API usa **um único usuário do banco**, o dono do database (`QUARKUS_DATASOURCE_USERNAME`; no docker-compose, o `POSTGRES_USER`). Ele roda as migrations e as requisições, e precisa de `CREATE` no database para criar o schema de cada empresa no signup. Não há usuário separado para as migrations nem grants por tabela.
+A API usa **um único usuário do banco**, dono do database e **sem superusuário** (`api/docker/init.sql`; a connection string vem de `DATABASE_URL`). Ele roda as migrations e as requisições. Como não há schema por empresa, o signup não precisa de `CREATE` no database; uma empresa nova é só `INSERT`. Os testes criam uma role igual, sem superusuário (arquivo 09 §3).
 
-- Imutabilidade (`stock_movements`, `financial_transactions`, `service_order_status_history`, `rev` e `_rev` só recebem `INSERT`) é garantida pelo código, não por `REVOKE`.
-- Separar um usuário de runtime sem DDL exigiria criar os schemas de empresa fora da API (ou com um segundo datasource só para o Flyway).
+- Imutabilidade (`stock_movement`, `financial_transaction`, `service_order_status_history`, `audit_revision` e `audit_record` só recebem `INSERT`) é garantida pelo código, não por `REVOKE`.
+- Separar um usuário de runtime sem DDL é simples agora: rodar as migrations com outro usuário (`dotnet ef database update` ou um job de deploy) e subir a API com `MIGRATE_AT_START=false` e um usuário só com `SELECT/INSERT/UPDATE/DELETE`. Ainda não é feito.
 
 ## 14. Diagrama de relacionamentos (resumo)
 
 ```
-public:  company(id) 1─N user_company N─1 custom_user · company 1─N invitation / refresh_token
-         permission (catálogo) · rev 1─N company_rev / custom_user_rev
-schema tenant_<company.id>
-   ├─ membership (user_id → public.custom_user) 1─N membership_role N─1 role 1─N role_permission N─1 public.permission
+globais: company(id) 1─N user_company N─1 custom_user · company 1─N invitation / refresh_token
+         permission (catálogo)
+de empresa (tenant_id → company.id em todas)
+   ├─ membership (user_id → custom_user) 1─N membership_role N─1 role (permission_codes → permission.code)
    ├─ stores 1─N warehouses 1─N stock_balances N─1 products
    ├─ partners 1─N partner_addresses / partner_contacts
    ├─ product_categories (árvore) 1─N products N─1 brands / units
@@ -1036,5 +1030,5 @@ schema tenant_<company.id>
    ├─ cash_sessions 1─N financial_transactions
    └─ attachments (polimórfico)
 
-rev 1─N <tabela>_rev (uma por entidade auditada; um rev em cada schema)
+audit_revision 1─N audit_record (todas as entidades auditadas, de todas as empresas)
 ```

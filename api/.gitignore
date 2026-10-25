@@ -1,0 +1,11 @@
+bin/
+obj/
+*.user
+.vs/
+.idea/
+TestResults/
+dev/jwt/
+.env
+.env.*
+!.env.*.example
+jwt/

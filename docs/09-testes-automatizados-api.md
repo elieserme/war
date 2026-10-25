@@ -10,64 +10,57 @@ O teste roda sem intervenção manual, a partir de um banco vazio, e falha se qu
 
 Complementa os testes unitários e de integração por recurso descritos em [02-api.md §14](02-api.md#14-testes-da-api).
 
-## 2. Duas execuções das mesmas classes
+## 2. Uma execução: `dotnet test`
 
-| Execução | Ferramenta | Onde roda | O que garante |
-|----------|-----------|-----------|---------------|
-| **A — JVM** | `@QuarkusTest` + RestAssured, com Dev Services (PostgreSQL 18 em Testcontainers), `MemoryStorage` ou S3 de teste e mailer mock | `./mvnw verify` (local e CI) | Regras de negócio e valores exatos, com acesso ao banco e ao storage para asserções internas (chave do objeto no bucket, `rev`, tabelas `_rev`) e relógio controlado |
-| **B — Binário nativo** | `@QuarkusIntegrationTest` (subclasses das classes da camada A) contra o executável nativo, com Dev Services, RustFS/MinIO e Mailpit em Testcontainers | `./mvnw verify -Dnative` (local e job `api-native` no CI) | O executável nativo, as migrations Flyway (em `public` e nos schemas de empresa), a configuração por variáveis de ambiente, CORS, compressão, S3 e o envio de e-mail (via Mailpit) funcionam como em produção |
+| Ferramenta | Onde roda | O que garante |
+|-----------|-----------|---------------|
+| xUnit + `WebApplicationFactory<Program>` (`Microsoft.AspNetCore.Mvc.Testing`), com um PostgreSQL 18 próprio, `MemoryStorage` e mailer mock | `dotnet test` em `api/` (local e CI) | Regras de negócio e valores exatos, com acesso ao banco para asserções internas (`audit_record`, `email_outbox`, chaves do storage), pelas mesmas migrations EF e com um usuário do banco sem superusuário, como em produção |
 
-As duas execuções rodam **a mesma jornada** (§4) com os mesmos valores esperados, porque a classe nativa só estende a da JVM (`class JourneyIT extends JourneyTest {}`). Asserções que dependem de estar no mesmo processo da API (injeção de beans, relógio controlado, mailer mock) ficam em métodos marcados `@DisabledOnIntegrationTest`, com alternativa pela API ou pelo banco quando existir.
+A API Quarkus tinha uma segunda execução, contra o binário nativo (`@QuarkusIntegrationTest`). Nesta API não há build nativo (02 §16), e a `WebApplicationFactory` sobe o mesmo `Program` da imagem de produção, em memória; por isso há uma execução só. A imagem é validada pelo `HEALTHCHECK` e pelo benchmark. Um teste de fumaça contra a imagem (RustFS e Mailpit em containers) está **previsto** no CI (§8).
 
 ## 3. Estrutura e infraestrutura de teste
 
 ```
-api/src/test/
-├── java/net/decisao/
-│   ├── support/
-│   │   ├── ApiClient.java          # RestAssured com token, refresh, gzip e OpenApiValidationFilter (get/post/put/delete/upload)
-│   │   ├── TestData.java           # gerador de CNPJ/CPF/EAN-13 válidos, e-mails únicos
-│   │   ├── Asserts.java            # assertMoney("175.10", v), assertQty(...), assertProblem(resp, 409, "insufficient_stock")
-│   │   ├── Db.java                 # JDBC como erp_owner, só para asserções internas
-│   │   ├── Mailbox.java            # token do e-mail: email_outbox (JVM) ou API do Mailpit (nativo)
-│   │   ├── FixedClockProfile.java  # QuarkusTestProfile: relógio fixo
-│   │   └── MailpitResource.java    # QuarkusTestResourceLifecycleManager: Mailpit e RustFS em Testcontainers
-│   ├── JourneyTest.java            # jornada completa da §4 (@TestMethodOrder, passos numerados)
-│   ├── ConcurrencyTest.java        # §5.1
-│   ├── IsolationTest.java          # §5.2
-│   ├── InviteAndPermissionsTest.java  # §5.3
-│   ├── PasswordRecoveryTest.java   # §5.4
-│   └── it/
-│       ├── JourneyIT.java          # extends JourneyTest — roda contra o binário nativo
-│       ├── IsolationIT.java
-│       └── InviteAndPermissionsIT.java
-└── resources/
-    ├── application.properties      # perfil %test
-    └── fixtures/                   # imagens PNG/JPEG de teste
+api/tests/Decisao.Api.Tests/
+├── Support/
+│   ├── ApiFactory.cs        # WebApplicationFactory<Program>: PostgreSQL embarcado, role sem superusuário, variáveis de teste
+│   ├── Api.cs               # HttpClient com token (Get/Post/Put/Delete/Send), Signup, Signin, Member, Invite,
+│   │                        # MailedToken (lê o email_outbox), Cnpj()/NumericCnpj(), UuidV7(); ApiTest (base das classes)
+│   └── Database.cs          # Npgsql direto, só para asserções internas
+├── Auth/AuthTest.cs, Users/MembershipTest.cs
+├── Registers/RegistersTest.cs, Registers/CatalogTest.cs, Util/UtilTest.cs
+├── Stock/StockTest.cs, Purchases/PurchaseTest.cs        # custo médio e concorrência no saldo (§5.1)
+├── Sales/SalesTest.cs, Finance/FinanceTest.cs, Service/ServiceOrderTest.cs
+├── Reports/ReportTest.cs                                # JSON, CSV e PDF (texto lido com PdfPig) e dashboard
+├── Core/ProblemTest.cs, Mail/MailWorkerTest.cs
+└── Tenancy/TenantIsolationTest.cs                       # §5.2
 ```
 
-### 3.1 Infraestrutura (camada A)
+Os passos da jornada da §4 estão cobertos pelas classes por módulo. Uma classe `Journey/JourneyTest.cs` com a jornada inteira, em ordem e com estado compartilhado, está **prevista**.
 
-```properties
-%test.quarkus.datasource.devservices.image-name=postgres:18
-%test.storage.backend=memory
-%test.quarkus.mailer.mock=true
-%test.jobs.enabled=false
+### 3.1 Infraestrutura
+
+O `ApiFactory` é uma fixture de coleção do xUnit (`[Collection(ApiCollection.Name)]`): uma API e um banco para a execução inteira. Ele define as variáveis antes de construir o host:
+
+```text
+STORAGE_BACKEND=memory
+MAIL_MOCK=true
+JOBS_ENABLED=false
+ASPNETCORE_ENVIRONMENT=Testing
 ```
 
 Regras:
-- **Isolamento entre testes:** cada classe cria os próprios tenants (signup com CNPJ e e-mail únicos), então os testes não dependem de ordem entre classes nem de banco limpo. Dentro de `JourneyTest`, os passos são ordenados e compartilham estado.
-- A API do teste conecta com o usuário do Dev Service, dono do database, igual a produção (arquivo 03 §13); o `CustomTenantSchemas` migra `public` e cria o schema de cada empresa no signup.
-- **Relógio:** a API usa um `java.time.Clock` produzido por CDI; o `FixedClockProfile` fixa a data em `2026-10-20T12:00:00-03:00`, para que vencimentos sejam determinísticos. No binário nativo, o mesmo instante é passado por configuração (`erp.clock.fixed=2026-10-20T15:00:00Z`, só aceito fora do perfil `prod`).
-- O CI roda a camada A com o S3 de teste (RustFS em Testcontainers) para validar a integração S3; localmente, `MemoryStorage` é o padrão.
-- Nenhum `Thread.sleep`: o envio de e-mail é verificado lendo `email_outbox` (ou o Mailpit, na camada B, com espera ativa limitada via Awaitility).
-- Rate limit: não há na API (fica na CDN, §5.5), então a jornada pode repetir chamadas de auth do mesmo IP sem limite.
+- **Banco:** o `ApiFactory` sobe um PostgreSQL 18 dos binários do embedded-postgres (`~/.cache/embedded-postgres-go/…-18.6.0.txz`, ou `EMBEDDED_POSTGRES_TXZ`), ou usa o servidor de `TEST_DATABASE_ADMIN_URL`. Cria um database e uma role **sem superusuário** para a API, igual a produção (arquivo 03 §13), e as migrations rodam na subida da API. Não precisa de Docker.
+- **Isolamento entre testes:** cada teste cria as próprias empresas (signup com CNPJ e e-mail únicos, `Api.Signup`), então os testes não dependem de ordem nem de banco limpo. Como todas as empresas ficam nas mesmas tabelas, isso também exercita o isolamento por `tenant_id` em todo teste.
+- **Relógio:** não há relógio fixo; a API usa `Clock.Now()`/`Clock.Today()` no fuso `America/Sao_Paulo`, e os testes calculam as datas esperadas a partir de hoje. Um `TimeProvider` injetável, para fixar `2026-10-20T12:00:00-03:00`, está **previsto** com a `JourneyTest`.
+- Nenhum `Task.Delay` para esperar: o e-mail é verificado lendo `email_outbox` (`Api.MailedToken`), e os jobs são chamados direto (`MailWorkerTest`).
+- Rate limit: não há na API (fica na CDN, §5.5), então os testes podem repetir chamadas de auth do mesmo IP sem limite.
 
 ### 3.2 Dados de teste
 
-- CNPJ do tenant: gerado com dígitos verificadores válidos, **alfanumérico** em uma das execuções (ex.: `12ABC34501DE35`) e numérico em outra (matriz do CI), para cobrir os dois formatos.
+- CNPJ do tenant: gerado com dígitos verificadores válidos, **alfanumérico** por padrão (`Api.Cnpj()`, ex.: `12ABC34501DE35`) e numérico nos testes que cobrem o formato antigo (`Api.NumericCnpj()`).
 - E-mails: `owner+<uuid>@e2e.test`.
-- Código de barras: EAN-13 válido gerado pelo helper.
+- Código de barras: EAN-13 válido.
 - Senha: `Senha@E2e2026` (inclui caractere especial, que a API deve aceitar).
 - Nunca usar CNPJ/CPF de pessoas ou empresas reais.
 
@@ -81,11 +74,10 @@ Valores monetários e quantidades são comparados como **string decimal exata** 
 |------------|----------|
 | `GET /q/health/live` | `200` |
 | `GET /q/health/ready` | `200` (só o banco; não há check do storage, 02 §13) |
-| `GET /q/openapi?format=json` | `200`, `openapi = "3.1.0"`, com um esquema de segurança `http`/`bearer` (JWT) |
-| `GET /docs/` | `200`, `Content-Type: text/html` (Scalar UI), também no binário nativo |
-| `GET /q/swagger-ui` (camada A, perfil de teste) | `200`, `Content-Type: text/html`; no binário nativo (camada B) → `404`, porque o Swagger UI não entra no build de produção |
+| `GET /openapi/v1.json` | `200`, documento OpenAPI com as rotas `/v1/*` |
+| `GET /docs` | `200`, `Content-Type: text/html` (Scalar UI) |
 | `GET /v1/enums` com `Accept-Encoding: gzip` | `200`, `Content-Encoding: gzip` |
-| `OPTIONS /v1/products` com `Origin: <WEB_URL>` | sem headers `Access-Control-*`: o CORS não está ligado (`02-api.md` §3) |
+| `OPTIONS /v1/products` com `Origin: <WEB_URL>` | sem headers `Access-Control-*` com `CORS_ENABLED=false` (`02-api.md` §3) |
 
 ### Passo 1 — Signup
 
@@ -256,7 +248,7 @@ POST /sales-orders
 | `GET /products/{productA}/revisions` | do mais antigo para o mais novo: `type = "create"` com `data.salePrice = "29.90"` e, por último, `type = "update"` com `data.salePrice = "31.90"`; `userId` do owner em ambos |
 | `DELETE /products/{productA}` | `409 cannot_delete` (tem saldo) |
 | `DELETE /products/{serviceC}` | `204`; some de `GET /products`; aparece em `GET /products/trash` com `type = "delete"`, `userId` do owner e `data.sku = "SERV-001"` |
-| Banco: `products_rev` | linha com `rev_type = 2` (DEL) para `serviceC`, com `sku = 'SERV-001'` preenchido (`store-data-at-delete`) e `rev.user_id` do owner |
+| Banco: `audit_record` (`entity_type = 'Product'`, `entity_id = serviceC`) | a última linha tem `rev_type = 2` (delete), `data` com `"sku": "SERV-001"` e a `audit_revision` com o `user_id` do owner e o `tenant_id` de A |
 | `POST /products` com SKU `SERV-001` | `201` (o excluído saiu da tabela `products`) |
 | `POST /products/{serviceC}/restore` | `409 restore_conflict` (campo `sku`) |
 | `DELETE` do produto novo `SERV-001` → `POST /products/{serviceC}/restore` | `204` e `200`; o restaurado tem o **mesmo id** `serviceC`; `GET /products/{serviceC}/revisions` termina com `delete` seguido de `create` (a restauração); some de `GET /products/trash` |
@@ -269,11 +261,13 @@ POST /sales-orders
 | com token B: `GET /products/count` e `GET /products` | `0` e `X-Total-Count: 0` |
 | com token B: `GET /products/{productA}`, `GET /products/{productA}/stock`, `GET /sales-orders/{venda1}` | `404` |
 | com token B: `DELETE /products/{productA}` | `404`; produto A inalterado no tenant A |
-| com token B: `PUT /products/{productA}` | `201`: o `PUT` cria o registro no schema de B com esse id (`02-api.md` §8.1); produto A inalterado no tenant A |
+| com token B: `PUT /products/{productA}` | `409` sem corpo: o id já pertence a uma linha de A na tabela compartilhada (`02-api.md` §6.1); produto A inalterado |
 | com token B: `POST /sales-orders` usando `productA` | `422 invalid_reference` |
 | com token B: `GET /products/lookup?code=<EAN-13 do A>` | `404` |
-| com token B: `GET /products/trash`, `GET /products/{serviceC}/revisions`, `POST /products/{serviceC}/restore` | lixeira vazia, `404`, `404` (o schema de B não tem as revisões de A) |
-| Banco: `SELECT count(*) FROM tenant_<a>.products WHERE id IN (<productA>, <productB>)` e o mesmo em `tenant_<b>` | `2` no schema de A e `0` no de B (antes do `PUT` acima) |
+| com token B: `GET /products/trash`, `GET /products/{serviceC}/revisions`, `POST /products/{serviceC}/restore` | lixeira vazia, `404`, `404` (o `audit_record` de A tem o `tenant_id` de A) |
+| com token B: todos os relatórios do catálogo, no período das vendas de A | nenhuma linha de A; `cash-session` e `inventory-count-sheet` com ids de A → `404` |
+| com token B: primeira venda concluída | `code = "PV-000001"`: a numeração é por empresa |
+| Banco: `SELECT tenant_id, count(*) FROM product WHERE id IN (<productA>, <productB>) GROUP BY 1` | uma linha, com o `tenant_id` de A e `2` |
 
 ### Passo 11 — Signout
 
@@ -286,98 +280,92 @@ POST /sales-orders
 
 ### 5.1 Concorrência (`ConcurrencyTest`)
 
-- Produto com saldo 1. Disparar **2 vendas PDV simultâneas** de 1 unidade (`CompletableFuture` em um executor com 2 threads, liberadas juntas por um `CountDownLatch`). Esperado: exatamente uma `201` e uma `409 insufficient_stock`; saldo final `0.0000`; 1 movimento `sale`.
+- Produto com saldo 1. Disparar **2 vendas PDV simultâneas** de 1 unidade (`Task.WhenAll` sobre as duas requisições, com o `HttpClient` da factory). Esperado: exatamente uma `201` e uma `409 insufficient_stock`; saldo final `0.0000`; 1 movimento `sale`.
 - 2 recebimentos de compra confirmados em paralelo para o mesmo produto: saldo e custo médio finais iguais ao cálculo sequencial.
 - 20 vendas paralelas: números de documento únicos e sequenciais (`PV-000001` … `PV-000020`, sem buracos nem repetição).
 
-### 5.2 Isolamento sistemático (`IsolationTest`)
+### 5.2 Isolamento sistemático (`TenantIsolationTest`)
 
-Teste gerado a partir da lista de rotas do OpenAPI: para **cada** rota `GET/PUT/DELETE /{recurso}/{id}` e `GET /{recurso}/{id}/revisions`, `POST /{recurso}/{id}/restore`, cria o recurso no tenant A e chama com o token do tenant B, esperando `404`; e `GET /{recurso}`, `/count` e `/trash` com o token B não retornam registros do A. Uma rota nova sem cobertura faz o teste falhar (a lista de exceções é explícita).
+Implementado (`Tenancy/TenantIsolationTest.cs`): nenhuma tabela sob política de RLS; leitura, `PUT` e `DELETE` de B sobre um registro de A (`404`, `409`, `404`), listas de B sem os registros de A, seed próprio de cada empresa, numeração por empresa e todo relatório do catálogo (§4, passo 10). A verificação do teste foi conferida por mutação: trocar `tenant_id = @tenant` por `@tenant = @tenant` num relatório faz o teste falhar.
+
+**Previsto:** gerar os casos a partir da lista de rotas do OpenAPI: para **cada** rota `GET/PUT/DELETE /{recurso}/{id}` e `GET /{recurso}/{id}/revisions`, `POST /{recurso}/{id}/restore`, cria o recurso no tenant A e chama com o token do tenant B, esperando `404`; e `GET /{recurso}`, `/count` e `/trash` com o token B não retornam registros do A. Uma rota nova sem cobertura faz o teste falhar (a lista de exceções é explícita).
 
 ### 5.3 Convite e permissões (jornada curta)
 
 1. Owner chama `POST /users/invitations { email, roleIds: [seller] }`.
-2. O teste lê o token do convite em `email_outbox` (camada A) ou na API do Mailpit `GET /api/v1/messages` (camada B), via `Mailbox`.
+2. O teste lê o token do convite em `email_outbox` (`Api.MailedToken`).
 3. `POST /auth/invitations/{token}/accept { name, password }` → tokens do vendedor.
 4. Vendedor: `GET /products/{productA}` sem `costPrice`/`averageCost`; venda PDV `201`; `POST /stock/adjustments` → `403`; `GET /users` → `403`.
 
 ### 5.4 Recuperação de senha
 
-`POST /auth/recover-password` → token lido do outbox/Mailpit → `POST /auth/reset-password` → signin com a senha nova `200`, com a antiga `401`, e refresh tokens anteriores revogados.
+`POST /auth/recover-password` → token lido do outbox → `POST /auth/reset-password` → signin com a senha nova `200`, com a antiga `401`, e refresh tokens anteriores revogados.
 
 ### 5.5 Rate limit
 
 Não é testado pela API: o rate limit fica na CDN ([02-api.md §8.3](02-api.md#83-rate-limit-na-cdn)), fora do processo testado. As regras são conferidas na configuração da CDN.
 
-## 6. Exemplo — jornada (camada A, reaproveitada na B)
+## 6. Exemplo — teste de jornada
 
-```java
-@QuarkusTest
-@TestProfile(FixedClockProfile.class)
-@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
-class JourneyTest {
+Esboço de um passo da `JourneyTest` prevista (§3), com os helpers do `ApiTest`:
 
-    static ApiClient owner;
-    static String productA, productB, warehouseId;
+```csharp
+public sealed class PurchaseTest(ApiFactory factory) : ApiTest(factory)
+{
+    [Fact]
+    public async Task ReceivingWithFreightUpdatesTheAverageCost()
+    {
+        var owner = await Api.Signup("Loja Jornada");
+        var warehouse = await DefaultWarehouse(owner);
+        var productA = await Product(owner, "A");
+        var productB = await Product(owner, "B");
+        var supplier = await Create(owner, "/v1/partners", new { name = "Fornecedor", isSupplier = true });
 
-    @Test @Order(1)
-    void signup() {
-        var signup = ApiClient.anonymous().post("/auth/signup", Fixtures.signup())
-            .then().statusCode(201)
-            .body("roles", contains("owner"))
-            .extract().as(AuthResponse.class);
-        owner = ApiClient.withToken(signup.accessToken());
+        var order = await Create(owner, "/v1/purchase-orders", new
+        {
+            supplierId = supplier, warehouseId = warehouse, freightAmount = "10.00",
+            items = new[] { new { productId = productA, quantity = "10", unitCost = "10.00" },
+                            new { productId = productB, quantity = "5", unitCost = "40.00" } },
+        });
+        (await Api.Post($"/v1/purchase-orders/{order}/send", null, owner)).Expect(200);
+        var receipt = (await Api.Post($"/v1/purchase-orders/{order}/receive", null, owner)).Expect(201).S("id");
+        (await Api.Post($"/v1/purchase-receipts/{receipt}/confirm", new { invoiceNumber = "1234", invoiceDate = "2026-10-20" }, owner))
+            .Expect(200);
 
-        warehouseId = owner.get("/warehouses").then().statusCode(200)
-            .body("[0].isDefault", is(true))
-            .extract().path("[0].id");
+        var stock = (await Api.Get($"/v1/products/{productA}/stock", owner)).Expect(200);
+        Assert.Equal("10.0000", stock.S("[0].quantity"));
+        Assert.Equal("10.3330", stock.S("[0].averageCost"));
     }
-
-    @Test @Order(4)
-    void purchaseWithFreight() {
-        var po = owner.createPurchaseOrder(supplier, List.of(item(productA, "10", "10.00"), item(productB, "5", "40.00")), "10.00");
-        owner.post("/purchase-orders/" + po + "/send").then().statusCode(200);
-        var receipt = owner.post("/purchase-orders/" + po + "/receive").then().statusCode(201).extract().<String>path("id");
-        owner.post("/purchase-receipts/" + receipt + "/confirm", Map.of("invoiceNumber", "1234", "invoiceDate", "2026-10-20"))
-            .then().statusCode(200);
-
-        var stock = owner.stockOf(productA);
-        assertQty("10.0000", stock.quantity());
-        assertMoney("10.3330", stock.averageCost());
-    }
-
-    // ... passos 0 a 11 conforme a §4
 }
 ```
 
-```java
-@QuarkusIntegrationTest
-@QuarkusTestResource(MailpitResource.class)
-class JourneyIT extends JourneyTest { }   // a mesma jornada contra o executável nativo
-```
+`Expect(status)` confere o status e devolve o JSON; `Problem(status, code)` confere também o `application/problem+json`, o `code` e o `requestId` igual ao header `X-Request-Id`. Valores decimais são comparados como string (`S(caminho)`).
 
 ## 7. Execução
 
-| Comando | O que faz |
+| Comando (em `api/`) | O que faz |
 |---------|-----------|
-| `./mvnw verify` | unitários, integração e camada A (exige Docker para os Dev Services) |
-| `./mvnw verify -Dtest=JourneyTest` | só a jornada, na JVM |
-| `./mvnw verify -Dnative -Dquarkus.native.container-build=true` | gera o binário nativo e roda a camada B (`*IT`) contra ele |
+| `dotnet test` | todos os testes (sobe o PostgreSQL embarcado; não exige Docker) |
+| `dotnet test --filter "FullyQualifiedName~Tenancy"` | só uma classe ou pasta |
+| `TEST_DATABASE_ADMIN_URL="Host=...;Username=postgres;Password=..." dotnet test` | usa um PostgreSQL existente em vez do embarcado |
+| `dotnet test --collect "XPlat Code Coverage"` | com cobertura (`coverlet`) |
 
 ## 8. CI (GitHub Actions)
 
+`.github/workflows/api.yml` (o job `api-image` é **previsto**):
+
 | Job | Gatilho | Passos |
 |-----|---------|--------|
-| `api-test` | push e PR que alteram `api/**` | Spotless check, compilação com `-Werror`, `./mvnw verify` (unitários + integração + camada A + `OpenApiContractTest`), JaCoCo, checagem do contrato exportado (`git diff --exit-code api/openapi/`), com matriz `cnpj: [numeric, alphanumeric]` |
-| `api-native` | push e PR que alteram `api/**`, depois de `api-test` | build nativo em container (Mandrel para Java 25) e camada B; publica os relatórios do Surefire/Failsafe como artefatos; em caso de falha, anexa o log do executável |
+| `api` | push na `main` e PR que alteram `api/**` | `dotnet format --verify-no-changes`, `dotnet build -warnaserror`, `dotnet test` (cache do NuGet e dos binários do PostgreSQL, baixados do Maven Central), resultados `.trx` como artefato em caso de falha, e o build da imagem, com push no Docker Hub (`production:latest`) só a partir da `main`. **Previstos:** cobertura como artefato |
+| `api-image` | push e PR que alteram `api/**`, depois de `api-test` | `docker build` do `api/Dockerfile`, sobe a imagem com PostgreSQL, RustFS e Mailpit e roda um teste de fumaça (`/q/health/ready`, signup, upload de imagem, PDF de relatório, e-mail no Mailpit) |
 
 - O merge em `main` exige os dois jobs verdes.
-- Tempo alvo: `api-test` < 5 min, `api-native` < 15 min (com cache do Maven).
+- Tempo alvo: `api-test` < 5 min, `api-image` < 5 min.
 - Testes instáveis (flaky) não podem ser ignorados com retry automático: devem ser corrigidos ou marcados com issue aberta e prazo.
 
 ## 9. Critérios de aceite dos testes
 
-- [ ] A jornada da §4 roda do banco vazio até o passo 11 sem intervenção manual, na JVM (camada A) e no binário nativo (camada B).
+- [ ] A jornada da §4 roda do banco vazio até o passo 11 sem intervenção manual (`dotnet test`).
 - [ ] Todos os valores esperados da §4 são verificados como string exata.
 - [ ] Os testes de concorrência (§5.1) e isolamento (§5.2) passam em 10 execuções seguidas.
 - [ ] O CI bloqueia o merge quando qualquer passo falha e publica os relatórios.

@@ -1,63 +1,95 @@
 name: api
 
 on:
-  # Runs on pushes targeting the main branch
   push:
     branches:
       - main
     paths:
       - '.github/workflows/api.yml'
-      - 'api/**'      
+      - 'api/**'
+  pull_request:
+    paths:
+      - '.github/workflows/api.yml'
+      - 'api/**'
 
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
 
+env:
+  # The PostgreSQL 18 of the tests (Support/Database.cs), from the binaries of embedded-postgres
+  EMBEDDED_POSTGRES_VERSION: 18.6.0
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
 jobs:
-  deploy:
+  test:
     runs-on: self-hosted
     permissions:
       contents: read
-      deployments: write
     name: api
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
-      - uses: actions/setup-java@v5
+        uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
         with:
-          distribution: 'temurin'
-          java-version: '25'   
-      - name: Cache dependencies
+          dotnet-version: '10.0.x'
+      - name: Cache NuGet
         uses: actions/cache@v4
         with:
-          path: ~/.m2/repository
-          key: ${{ runner.os }}-api-${{ hashFiles('api/pom.xml') }}
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('api/**/*.csproj') }}
           restore-keys: |
-            ${{ runner.os }}-api-        
-      # The PDFs of JasperReports need fontconfig and at least one system font (AWT);
-      # without them every report test fails with "Fontconfig head is null"
+            ${{ runner.os }}-nuget-
+      - name: Cache PostgreSQL binaries
+        id: postgres
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/embedded-postgres-go
+          key: embedded-postgres-${{ env.EMBEDDED_POSTGRES_VERSION }}
+      - name: PostgreSQL binaries
+        if: steps.postgres.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.cache/embedded-postgres-go && cd ~/.cache/embedded-postgres-go
+          name=embedded-postgres-binaries-linux-amd64-$EMBEDDED_POSTGRES_VERSION
+          curl -fsSL -o $name.jar https://repo1.maven.org/maven2/io/zonky/test/postgres/embedded-postgres-binaries-linux-amd64/$EMBEDDED_POSTGRES_VERSION/$name.jar
+          unzip -p $name.jar '*.txz' > $name.txz && rm $name.jar
+      # The PDFs of QuestPDF need fontconfig
       - name: Fonts for the reports
         run: |
-          if ! fc-list 2>/dev/null | grep -q .; then
-            sudo apt-get update && sudo apt-get install -y --no-install-recommends fontconfig fonts-dejavu-core
+          if ! ldconfig -p | grep -q libfontconfig; then
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends libfontconfig1
           fi
-          fc-list | head -3
-      # verify: @QuarkusTest and ArchUnit on the JVM, then the native binary and the *IT
-      # classes against it (Dev Services: needs Docker on the runner); any failure stops the deploy
-      - name: Build and test
-        run: cd api && chmod +x ./mvnw && ./mvnw verify -Dnative
-      - name: Login to Docker Hub
-        uses: docker/login-action@v2
+      - name: Format
+        run: dotnet format api/Decisao.slnx --verify-no-changes
+      - name: Build
+        run: dotnet build api/Decisao.slnx -warnaserror
+      # Any failure stops the image
+      - name: Test
+        run: dotnet test api/Decisao.slnx --no-build --logger trx --results-directory api/TestResults
+      - name: Test results
+        if: failure()
+        uses: actions/upload-artifact@v4
         with:
-          username: ${{secrets.DOCKER_USER}}
-          password: ${{secrets.DOCKER_TOKEN}}
+          name: test-results
+          path: api/TestResults
+      # The image of the server (api/docker-compose.prod.yml, API_IMAGE): pushed only from main;
+      # a pull request, or a manual run on another branch, only builds it
+      - name: Login to Docker Hub
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USER }}
+          password: ${{ secrets.DOCKER_TOKEN }}
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v2
-      - name: Build and push
-        uses: docker/build-push-action@v4
+        uses: docker/setup-buildx-action@v3
+      - name: Build and push the image
+        uses: docker/build-push-action@v6
         with:
           context: api/.
-          file: api/src/main/docker/Dockerfile.native
-          push: true
-          tags: ${{secrets.DOCKER_USER}}/production:latest
-          cache-from: type=registry,ref=${{secrets.DOCKER_USER}}/production:buildcache
-          cache-to: type=registry,ref=${{secrets.DOCKER_USER}}/production:buildcache,mode=max        
+          file: api/Dockerfile
+          push: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+          tags: |
+            ${{ secrets.DOCKER_USER }}/production:latest
+            ${{ secrets.DOCKER_USER }}/production:${{ github.sha }}
+          cache-from: type=registry,ref=${{ secrets.DOCKER_USER }}/production:buildcache
+          cache-to: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && format('type=registry,ref={0}/production:buildcache,mode=max', secrets.DOCKER_USER) || '' }}

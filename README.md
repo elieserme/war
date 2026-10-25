@@ -7,24 +7,26 @@
 | # | Arquivo | Conteúdo |
 |---|---------|----------|
 | 1 | [01-visao-geral.md](docs/01-visao-geral.md) | Objetivo, módulos, arquitetura, estrutura do repositório, stack, convenções globais, infraestrutura local |
-| 2 | [02-api.md](docs/02-api.md) | API em Quarkus (Java 25, build nativo): Panache, REST Data Panache, multi-tenant com `@TenantId`, JWT, revisões e lixeira com Envers, storage S3, compressão, CORS, erros, rate limit, OpenAPI/Swagger |
-| 3 | [03-modelo-de-dados.md](docs/03-modelo-de-dados.md) | Modelo de dados completo (DDL PostgreSQL em changesets Liquibase), índices, tabelas de revisão do Envers, permissões do banco |
-| 4 | [04-endpoints-e-regras.md](docs/04-endpoints-e-regras.md) | Catálogo de endpoints `/api/v1`, permissões, máquinas de estado e regras de negócio |
+| 2 | [02-api.md](docs/02-api.md) | API em ASP.NET Core 10 (EF Core 10): `Resource<T>`, multi-tenant com `tenant_id`, JWT, revisões e lixeira, storage S3, compressão, CORS, erros, rate limit, OpenAPI/Scalar, jobs, relatórios em PDF |
+| 3 | [03-modelo-de-dados.md](docs/03-modelo-de-dados.md) | Modelo de dados completo (PostgreSQL 18, migrations EF Core code first), índices, tabelas do histórico, usuário do banco |
+| 4 | [04-endpoints-e-regras.md](docs/04-endpoints-e-regras.md) | Catálogo de endpoints `/v1`, permissões, máquinas de estado e regras de negócio |
 | 5 | [05-admin-refine.md](docs/05-admin-refine.md) | Painel administrativo com refine.dev + React + Material UI |
 | 6 | [06-frontend-metronic.md](docs/06-frontend-metronic.md) | Aplicação web dos usuários baseada no Metronic React (demo 6) |
 | 7 | [07-mobile-expo.md](docs/07-mobile-expo.md) | App mobile React Native + Expo (estoque, venda, ordens de serviço) |
 | 8 | [08-roadmap-e-aceite.md](docs/08-roadmap-e-aceite.md) | Fases de implementação, critérios de aceite, testes e prompts sugeridos |
 | 9 | [09-testes-automatizados-api.md](docs/09-testes-automatizados-api.md) | Testes automatizados da API: jornada completa (signup, signin, produtos, compra, venda, estoque), concorrência, isolamento e CI |
+| 10 | [10-entrega-api-f4-a-f10.md](docs/10-entrega-api-f4-a-f10.md) | Histórico: a entrega das fases F4 a F10 na API Quarkus |
+| — | [DECISIONS.md](docs/DECISIONS.md) | Decisões de implementação, inclusive a troca do Quarkus pela ASP.NET Core |
 
 ## Resumo em uma página
 
 - **Produto:** ERP SaaS multi-tenant para micro e pequenas empresas brasileiras (comércio e prestação de serviços / assistência técnica).
 - **Módulos:** Cadastros, Estoque, Compras, Vendas (orçamento, pedido, PDV), Ordens de Serviço, Financeiro (contas a pagar/receber, caixa, contas bancárias), Usuários e Permissões, Auditoria.
-- **Backend:** Quarkus com Java 25, compilado como **executável nativo**, com código imperativo em **virtual threads** (sem Quarkus reativo). Hibernate ORM com Panache (active record) e REST Data Panache nos endpoints, Liquibase nas migrações, PostgreSQL 18, JWT (access + refresh), armazenamento de arquivos em S3 compatível (RustFS, Cloudflare R2, MinIO, AWS S3). API versionada em `/api/v1`, JSON comprimido (gzip), CORS para admin e frontend, OpenAPI e Swagger UI também em produção, testes de ponta a ponta na JVM e no binário nativo.
-- **Tenant:** a **empresa** (`companies.id`, UUID v7). Todas as tabelas de negócio têm `tenant_id`, usado como discriminador pelo Hibernate (`@TenantId`), que o grava e filtra em toda consulta. O CNPJ (já preparado para o CNPJ alfanumérico) é um atributo único da empresa.
-- **IDs:** UUID v7 em todas as tabelas (gerador do Hibernate), exceto o número de revisão do Envers.
-- **Revisões e lixeira (Envers):** toda alteração de registro de negócio gera uma revisão com o usuário. O registro excluído fica guardado na revisão de exclusão, aparece na lixeira e pode ser restaurado com o mesmo id.
-- **Relatórios:** lista de preços, posição e valorização de estoque, kardex, curva ABC, vendas, comissões, OS e financeiro, gerados pela API em JSON, CSV ou **PDF (JasperReports)** para download direto.
+- **Backend:** ASP.NET Core 10 (`api/`), com `async/await` e minimal APIs. EF Core 10 com Npgsql, migrations code first, PostgreSQL 18, JWT RS256 (access + refresh), armazenamento de arquivos em S3 compatível (RustFS, Cloudflare R2, MinIO, AWS S3). API versionada em `/v1`, JSON comprimido (gzip/brotli), CORS para admin e frontend, OpenAPI e Scalar UI também em produção, testes de ponta a ponta com xUnit sobre um PostgreSQL real. Substitui a API em Quarkus (`api/`, Java 25 nativo) desde 2026-10-25 ([DECISIONS](docs/DECISIONS.md#troca-de-stack-da-api-02)).
+- **Tenant:** a **empresa** (`company.id`, o CNPJ ou CPF, já preparado para o CNPJ alfanumérico). Todas as empresas ficam no mesmo banco, e todas as tabelas de negócio têm `tenant_id`, que a API grava e filtra em toda consulta (query filters do EF Core e `tenant_id = @tenant` no SQL escrito à mão).
+- **IDs:** UUID v7 em todas as tabelas (gerados pela API, monotônicos no processo), exceto o número da revisão (`audit_revision.id`) e o id da empresa.
+- **Revisões e lixeira:** toda alteração de registro de negócio gera uma revisão com o usuário (`audit_revision`) e o registro inteiro em JSON (`audit_record`). O registro excluído fica guardado na revisão de exclusão, aparece na lixeira e pode ser restaurado com o mesmo id.
+- **Relatórios:** lista de preços, posição e valorização de estoque, kardex, curva ABC, vendas, comissões, OS e financeiro, gerados pela API em JSON, CSV ou **PDF (QuestPDF)** para download direto.
 - **Admin:** refine.dev + MUI, acesso restrito a usuários com role `admin` (ou `owner`) no tenant.
 - **Web:** a partir da template Metronic 9.5 React (`templates/frontend/`), com o layout demo 6 e as telas de auth, checkout, recibo de pedido, tabelas e dashboards adaptadas à API.
 - **Mobile:** Expo a partir do template Soft UI Pro React Native (`templates/mobile/`, React Navigation drawer + stack), com as jornadas de consulta de estoque, venda rápida e abertura/fechamento de OS.
@@ -35,14 +37,14 @@ Estas decisões foram tomadas para fechar lacunas do pedido original. Ajuste aqu
 
 | ID | Decisão | Alternativa descartada |
 |----|---------|-------------------------|
-| D01 | `tenant_id` é o `companies.id` (UUID v7), discriminador `@TenantId` do Hibernate. O CNPJ é atributo único da empresa. | Usar o CNPJ como tenant |
-| D02 | Um usuário (e-mail) é global e pode pertencer a **mais de uma empresa** via convite (tabela `company_users`). O token JWT é emitido para **um tenant por vez**; existe endpoint para trocar de tenant. | Usuário preso a uma única empresa |
+| D01 | `tenant_id` é o `company.id`, o CNPJ (ou CPF) da empresa, numa coluna de toda tabela de negócio do banco compartilhado, filtrada pela API. | Um schema por empresa (usado na API Quarkus); RLS no PostgreSQL (retirado por custo, ver DECISIONS) |
+| D02 | Um usuário (e-mail) é global e pode pertencer a **mais de uma empresa** via convite (tabelas `membership` e `user_company`). O token JWT é emitido para **um tenant por vez**; existe endpoint para trocar de tenant. | Usuário preso a uma única empresa |
 | D03 | A role `admin` do painel refine é a role **do tenant** (administrador da empresa). O dono da conta (`owner`) também acessa o admin. Não há, na v1, um "super admin" da plataforma. | Admin global de plataforma |
 | D04 | Emissão de documentos fiscais (NF-e, NFC-e, NFS-e) **fora do escopo da v1**, mas os campos fiscais (NCM, CEST, CFOP, origem, regime tributário, chave de acesso) já existem no modelo para integração futura. | Emitir NF-e na v1 |
-| D05 | **Relatórios** (lista de preços, estoque, curva ABC, vendas, financeiro etc.) são gerados em PDF **na API** com JasperReports. **Documentos do dia a dia** (orçamento, pedido, OS, recibo) continuam gerados **no cliente** (web: layout de invoice do Metronic + impressão; mobile: `expo-print`), para funcionar na hora e compartilhar pelo celular. | Relatórios montados no cliente; documentos também em Jasper |
+| D05 | **Relatórios** (lista de preços, estoque, curva ABC, vendas, financeiro etc.) são gerados em PDF **na API** com QuestPDF (eram JasperReports na API Quarkus). **Documentos do dia a dia** (orçamento, pedido, OS, recibo) continuam gerados **no cliente** (web: layout de invoice do Metronic + impressão; mobile: `expo-print`), para funcionar na hora e compartilhar pelo celular. | Relatórios montados no cliente; documentos também gerados na API |
 | D06 | Valores monetários e quantidades trafegam no JSON como **string decimal** (`"1234.50"`) para evitar erro de ponto flutuante. | `number` no JSON |
-| D07 | Enums no banco são `TEXT` + `CHECK` (não `CREATE TYPE`), para facilitar migrações e o mapeamento no Hibernate (`AttributeConverter`). | Enums nativos do PostgreSQL |
-| D08 | A auditoria e a lixeira usam o **Hibernate Envers** (tabelas `_aud` + `revinfo` com usuário, request id e IP). A exclusão é física; o registro excluído é restaurado a partir da revisão `DEL`. | Triggers no PostgreSQL e soft delete com `deleted_at` |
+| D07 | Enums no banco são `TEXT` + `CHECK` (não `CREATE TYPE`), para facilitar migrações e o mapeamento no EF Core (strings). Os `CHECK` ficam no modelo do EF (`api/src/Decisao.Api/Core/Checks.cs`). | Enums nativos do PostgreSQL |
+| D08 | A auditoria e a lixeira usam o histórico da API: `audit_revision` (transação, usuário, data) e `audit_record` (o registro em JSON a cada criação, alteração ou exclusão). A exclusão é física; o registro excluído é restaurado a partir da revisão de exclusão. | Triggers no PostgreSQL e soft delete com `deleted_at`; Hibernate Envers (usado na API Quarkus) |
 | D09 | Custo de estoque pelo **custo médio ponderado** por produto e depósito. | PEPS/FIFO |
 | D10 | Interface em **pt-BR**, código e identificadores em **inglês**. | Código em português |
 | D11 | O mobile mantém a navegação (React Navigation drawer + stack), os componentes e o tema do template `templates/mobile/`. | expo-router e outra biblioteca de UI |
@@ -59,7 +61,7 @@ Estas decisões foram tomadas para fechar lacunas do pedido original. Ajuste aqu
 
 | Termo | Significado |
 |-------|-------------|
-| Tenant | Empresa cliente do SaaS, identificada pelo `companies.id` (UUID) |
+| Tenant | Empresa cliente do SaaS, identificada pelo `company.id` (CNPJ ou CPF) e pelo `tenant_id` das suas linhas |
 | Loja / Filial (`store`) | Unidade física da empresa. Tem imagem, endereço e depósitos |
 | Depósito (`warehouse`) | Local de estoque, pertence a uma loja |
 | Parceiro (`partner`) | Cliente e/ou fornecedor (PF ou PJ) |
@@ -68,5 +70,5 @@ Estas decisões foram tomadas para fechar lacunas do pedido original. Ajuste aqu
 | OS | Ordem de serviço |
 | PDV | Ponto de venda (venda rápida, balcão) |
 | Sessão de caixa | Abertura e fechamento de caixa de um operador |
-| Revisão | Registro do Envers (`revinfo`) de uma transação que alterou dados, com usuário, data, request id e IP |
-| Lixeira | Registros excluídos cuja última revisão no Envers é `DEL`; podem ser restaurados com o mesmo id |
+| Revisão | Linha de `audit_revision` de uma transação que alterou dados, com usuário e data; os registros alterados ficam em `audit_record` |
+| Lixeira | Registros excluídos cuja última revisão é de exclusão (`rev_type = 2`); podem ser restaurados com o mesmo id |

@@ -4,20 +4,86 @@ Decisões tomadas durante a implementação que não estavam na especificação 
 
 ## Estrutura
 
-- **Pastas na raiz** (01 §3): `api/` (API), `admin/` (painel), `frontend/` (web), `app/` (mobile) e `website/`, cada uma um projeto independente. `examples/` guarda exemplos e templates de referência. O docker-compose fica em `api/docker-compose.yml` (PostgreSQL 18, duas instâncias da API atrás do HAProxy). O CI da API está em `.github/workflows/api.yml`, filtrado por `api/**`: roda em push na `main` (build nativo e deploy) e manualmente, não em pull request.
+- **Pastas na raiz** (01 §3): `api/` (API em ASP.NET Core; a API em Quarkus que ficava nesta pasta foi removida em 2026-10-25; o código está no histórico do git), `admin/` (painel), `frontend/` (web), `app/` (mobile) e `website/`, cada uma um projeto independente. `examples/` guarda exemplos e templates de referência. O docker-compose da API fica em `api/docker-compose.yml` (PostgreSQL 18 e a API). O CI `.github/workflows/api.yml` ainda é o da API Quarkus (filtrado por `api/**`, build nativo e deploy em push na `main`); o desta API está [pendente](#pendente).
 
 ## Troca de stack da API (02)
 
+- **Quarkus → ASP.NET Core 10, em 2026-10-25.** A API foi reimplementada em `msapi/` (renomeada para `api/` no mesmo dia, quando a API Quarkus foi removida) com ASP.NET Core 10 e EF Core 10, com os mesmos modelos, endpoints e contrato JSON (problem+json, cabeçalhos de paginação, permissões, revisões, lixeira, relatórios em JSON/CSV/PDF). Os 109 testes desta API portam os da API Java. A decisão veio do benchmark das duas APIs com a mesma carga, o mesmo PostgreSQL e 4 núcleos para cada uma:
+  - nas leituras, o throughput da ASP.NET Core foi 1,3 a 2 vezes o do Quarkus JVM e o do nativo, com cerca de metade do p99. Nas escritas houve empate, porque o banco é o limite;
+  - com o mesmo teto de 512 MB de memória, o Quarkus JVM foi morto pelo OOM killer no meio da carga, o nativo completou mais lento e a ASP.NET Core manteve o desempenho;
+  - sob uma rajada de 50 requisições com o pool ainda vazio, o Quarkus travou: o Agroal 3.2 fica em espera ativa (`handlerFromSharedCache`) nas virtual threads, ocupa todos os carriers e impede a I/O das conexões que abririam o pool.
+
+  O que muda está em [Implementação em ASP.NET Core](#implementação-em-aspnet-core-api). As regras de negócio das seções seguintes continuam valendo; as decisões próprias do Quarkus estão marcadas com **[Quarkus]**.
 - **Rust/Axum → Quarkus (Java 25), em 2026-10-22.** A primeira implementação da API (Rust + Axum + SQLx, com RLS, triggers de auditoria e soft delete) foi substituída por Quarkus. O código Rust não é migrado: a API é reimplementada a partir dos arquivos 02, 03 e 04.
-- **Exclusão física + Envers** em vez de soft delete (02 §7). A lixeira lê as revisões de exclusão (com `store-data-at-delete`), e a restauração recria o registro com o mesmo id. Por isso a unicidade de negócio é `UNIQUE` comum.
-- **Virtual threads em vez do modelo reativo do Quarkus** (02 §3.2): código imperativo e bibliotecas bloqueantes, com `@RunOnVirtualThread` nos resources; sem Mutiny, Hibernate Reactive nem clientes reativos.
-- **`rev.id` é BIGINT** (`identity`), a única chave não UUID do modelo: o Envers exige número de revisão sequencial (03 §12).
+- **Exclusão física + histórico** em vez de soft delete (02 §7), com o Envers no Quarkus e `audit_record` na ASP.NET Core. A lixeira lê as revisões de exclusão (com `store-data-at-delete`), e a restauração recria o registro com o mesmo id. Por isso a unicidade de negócio é `UNIQUE` comum.
+- **[Quarkus] Virtual threads em vez do modelo reativo do Quarkus** (02 §3.2): código imperativo e bibliotecas bloqueantes, com `@RunOnVirtualThread` nos resources; sem Mutiny, Hibernate Reactive nem clientes reativos.
+- **`rev.id` é BIGINT** (`identity`), a única chave não UUID do modelo: o Envers exige número de revisão sequencial (03 §12). Na ASP.NET Core, `audit_revision.id` mantém o mesmo tipo.
 
-## Implementação atual da API (`api/`)
+## Implementação em ASP.NET Core (`api/`)
 
-O que existe hoje: autenticação e conta (`/v1/auth`), membros, convites, perfis e permissões (`/v1/users`, `/v1/users/invitations`, `/v1/roles`, `/v1/permissions`) e os cadastros de exemplo `color`, `brand` (com `models`) e `store`. O restante da especificação está em [Pendente](#pendente).
+### Multi-tenant com `tenant_id` (02 §6)
 
-### Multi-tenant por schema (02 §6)
+- **Um banco e um schema para todas as empresas**, em vez de um schema por empresa. Toda tabela de empresa tem `tenant_id` (o id da empresa, CNPJ ou CPF), e toda chave única começa por ele (`UNIQUE (tenant_id, sku)`). As tabelas globais são as mesmas de antes (`company`, `custom_user`, `permission`, `user_company`, `refresh_token`, `password_reset_token`, `invitation`, `email_outbox`).
+- **O isolamento é da API:** o `AppDb` aplica um `HasQueryFilter` `tenant_id = <tid do token>` em toda entidade `ITenantEntity` (inclusive sobre o `FromSql`), e o `SaveChanges` grava a coluna. O SQL escrito à mão compara `tenant_id` sozinho: os relatórios (`Sql.Rows` recusa a consulta sem `@tenant`), `AppDb.Lock`, `AppDb.NextNumber`, o caixa aberto da venda e o job `QuoteExpiry`. `Tenancy.InCompany` troca a empresa do filtro no signup e no aceite de convite, na mesma transação, então não há mais compensação entre duas transações.
+- **Sem row level security.** A primeira versão tinha RLS no PostgreSQL como segunda barreira (`set_config('app.tenant_id')` em cada conexão e uma policy por tabela). A migration `RemoveRowLevelSecurity` a retirou: no benchmark, o RLS triplicava a CPU do banco, e a ASP.NET Core ficava 3 vezes mais lenta que o Quarkus no dashboard. O `TenantIsolationTest` cobre o que a policy cobria.
+- **`PUT /{r}/{id}` com o id de um registro de outra empresa responde `409`.** O id é a chave primária da tabela compartilhada; no Quarkus, cada schema tinha a sua tabela, e o `PUT` criava um segundo registro (`201`). O registro da outra empresa não é alterado em nenhum dos dois.
+- **O usuário do banco é um papel comum**, dono do database. Ele não precisa mais criar schemas.
+
+- **FKs compostas com `tenant_id`** (migration `TenantForeignKeys`, 2026-10-25): como os ids são globais, uma FK só pelo `id` deixava o banco aceitar uma referência ao registro de outra empresa, e o isolamento dependia de cada resource conferir as referências. Agora as 80 FKs entre tabelas de empresa são `(tenant_id, coluna) → (tenant_id, id)`, com o mesmo nome e a mesma ação de exclusão, sobre uma chave única `(tenant_id, id)` em 26 tabelas. O SQL lê o catálogo (`Core/TenantKeys.cs`), e o EF continua mapeando as relações pelo `id`, então o modelo e o snapshot não mudaram. Toda migration que criar tabela de empresa termina com `TenantKeys.Apply`, e um teste falha se alguma FK ficar sem `tenant_id`. Custo: um índice único a mais por tabela referenciada (não medido no benchmark).
+
+- **Mantido o `tenant_id` em vez de um schema por empresa** (2026-10-25). Avaliado: um schema por empresa exigiria `SET search_path` a cada requisição, que é uma ida a mais ao banco; os prepared statements do Npgsql seriam replanejados a cada troca de schema na conexão (o PostgreSQL refaz o plano quando o `search_path` muda), o que desfaz o ganho do auto-prepare; e o catálogo cresceria com o número de empresas (cerca de 54 tabelas e 150 índices por empresa), aumentando a memória de cada backend, o autovacuum, o tempo das migrations e os jobs que percorrem empresas. Estimativa, não medida: de −10 a −30% de vazão nas leituras curtas. O único ganho relevante seriam estatísticas do planner por empresa quando o volume entre elas é muito desigual. Se aparecer uma empresa muito maior que as outras, a saída prevista é **híbrida**: um banco próprio para ela, com a mesma estrutura de `tenant_id`, escolhido por uma connection string por empresa.
+
+- **`CHECK` dos enums e das faixas no modelo do EF** (migration `EnumChecks`, 2026-10-25): os 49 `CHECK`s que as migrations Flyway tinham e a `Initial` não trouxe (valores de cada enum, `quantity > 0`, `amount > 0`, `origin between 0 and 8`, `is_customer or is_supplier`, depósitos diferentes) ficam em `Core/Checks.cs`, aplicados com `HasCheckConstraint` no `OnModelCreating`. Assim estão no snapshot e o EF os mantém nas próximas migrations. Os nomes seguem `ck_<tabela>_<coluna>`. O `ChecksTest` confere que cada `CHECK` de enum aceita exatamente os valores de `Util/Enums.cs` (`/v1/enums`); um valor novo de enum muda os dois juntos. Uma violação responde `409` sem corpo, como as outras constraints (02 §8.2).
+- **Limite do corpo** (`MAX_BODY_BYTES`, padrão 11 MB, 2026-10-25): middleware `UseBodyLimit` (`Core/Http.cs`), que recusa o `Content-Length` grande antes de ler e ajusta o `MaxRequestBodySize` do Kestrel para corpos chunked. O padrão do Kestrel (cerca de 28,6 MB) valia antes.
+
+### Persistência, histórico e execução (02 §3.2, §7; 03)
+
+- **EF Core 10 code first** com Npgsql: o modelo C# é a fonte de verdade, e as migrations (`Migrations/`, histórico em `__ef_migrations_history`) rodam no start (`MIGRATE_AT_START=true`). `Initial` cria as 54 tabelas; `TenantSecurity` traz o catálogo de permissões.
+- **Histórico em duas tabelas**, no lugar das `<tabela>_rev` do Envers: `audit_revision` (uma linha por transação: usuário, data, empresa) e `audit_record` (o registro inteiro em JSON depois de cada criação, alteração ou exclusão, com os filhos). `/revisions`, `/trash` e `/restore` respondem como antes.
+- **`async/await`** no lugar das virtual threads, sem nenhuma configuração.
+- **Pool do Npgsql sem `DISCARD ALL` e com prepared statements automáticos** (`NoResetOnClose`, `MaxAutoPrepare=100`, `AutoPrepareMinUsages=5`): o EF devolve a conexão ao pool depois de cada consulta, e as conexões não guardam estado de requisição. O pgjdbc do Quarkus já preparava as consultas frequentes depois de 5 usos.
+- **Sem cache de segundo nível:** um `GET` sempre lê o banco. As permissões do vínculo continuam num cache de 60 s por réplica (`Accesses`).
+- **Jobs** num `BackgroundService` (`Jobs`): e-mails a cada 10 s, limpeza e expiração de orçamentos de hora em hora, cada execução sob um advisory lock, para uma réplica só rodar.
+
+### Produção e dados de demonstração (01 §6; 08 §4)
+
+- **Produção com dois serviços** (`api/docker-compose.prod.yml`, 2026-10-25): o PostgreSQL 18 e uma instância da API (512 MB), sem HAProxy, segunda réplica, pgAdmin nem autoheal. O benchmark mostrou que uma instância .NET dentro de 512 MB atende a carga com folga; `restart: unless-stopped` e o `HEALTHCHECK` da imagem cobrem o reinício. Arquivos num S3 externo; TLS e domínio no proxy/CDN na frente do servidor. Os jobs já usam advisory locks, então uma segunda réplica pode voltar sem mudança de código. A imagem .NET substituiu a Quarkus na mesma tag do Docker Hub (`production:latest`), publicada pelo `api.yml` só a partir da `main`.
+- **`seed-demo` pode rodar em produção:** o comando (`dotnet Decisao.Api.dll seed-demo`, ou `docker compose run --rm api seed-demo`) sobe a própria API só no loopback e cria a empresa pelos endpoints, então valem todas as regras (estoque, custo médio, numeração, caixa, títulos). Ele só cria uma empresa nova (recusa CNPJ ou e-mail existentes) e não toca nas outras; os jobs ficam desligados no processo e os e-mails dos usuários demo são apagados do outbox, nunca enviados. As senhas não ficam em arquivo: uma senha aleatória (ou `--password`) é impressa uma vez. As datas de cada operação são levadas ao seu momento dos últimos 90 dias por SQL restrito ao `tenant_id` da empresa demo.
+
+### HTTP, documentação, relatórios e testes (02 §8, §15–§17; 09)
+
+- **Endpoints mínimos (minimal APIs)** registrados no `Program.cs`. Os cadastros são `Resource<T>` (o `CustomBaseResource`), e os documentos numerados são `DocumentResource<T>`.
+- **OpenAPI em `/openapi/v1.json`** (`Microsoft.AspNetCore.OpenApi`) e **Scalar UI em `/docs`** (`Scalar.AspNetCore`). Não há Swagger UI. Health continua em `/q/health`, `/q/health/live` e `/q/health/ready`, para os healthchecks e os clientes não mudarem.
+- **PDF com QuestPDF** (licença Community) no lugar do JasperReports: as mesmas colunas, formatos (`R$ #,##0.00`, `#,##0.###`), cabeçalho, subtotais, totais, notas, mensagem de vazio e rodapé "Página X de Y". Os layouts ficam em código (`Reports/Report.cs`); não há mais `.jrxml` editáveis.
+- **Senhas:** Argon2id com os mesmos parâmetros (Konscious), e bcrypt aceito e trocado no signin (BCrypt.Net).
+- **Testes:** xUnit e `WebApplicationFactory`, sobre um PostgreSQL 18 próprio (binários do embedded-postgres) e com um papel sem superusuário. Não há build nativo nem `*IT`: a imagem é `mcr.microsoft.com/dotnet/aspnet:10.0` com `libfontconfig1`.
+
+### Correspondência de nomes
+
+As seções seguintes citam as classes da API Java. Nesta API:
+
+| Java (Quarkus, removida) | C# (`api/`) |
+|---|---|
+| `CustomBaseResource` | `Core/Resource.cs` (`Resource<T>`) |
+| `CustomDocumentResource` | `DocumentResource<T>` |
+| `CustomTenantContext.inCompany` | `Tenancy.InCompany` |
+| `CustomPermissions.require`, `CustomAccess`, `CustomPermissionAugmentor` | `Current.Can`, `Access`, `Accesses` |
+| `CustomProblem`, `CustomProblemMapper` | `Problem`, `ProblemMiddleware` |
+| `MembershipService`, `MailWorker`, `QuoteExpiry`, `ImageProcessor` | os mesmos nomes |
+| `StockService.move` | `StockService` (`Stock/Services.cs`) |
+| `Finance.post` | `FinanceService` (`Finance/Services.cs`) |
+| `Sales`, `Charges` | `SalesService`, `Charges` |
+| `UtilStubs` (testes) | `LookupStubs` (testes) |
+| `Cnpj.java` | `Core/Documents.cs` |
+
+
+## Implementação em Quarkus (removida em 2026-10-25; o código está no histórico do git)
+
+O que a API Java tinha antes da F4 (esta API tem tudo isso e as fases seguintes): autenticação e conta (`/v1/auth`), membros, convites, perfis e permissões (`/v1/users`, `/v1/users/invitations`, `/v1/roles`, `/v1/permissions`) e os cadastros de exemplo `color`, `brand` (com `models`) e `store`. O restante da especificação está em [Pendente](#pendente).
+
+### [Quarkus] Multi-tenant por schema (02 §6)
+
+Substituído pelo [`tenant_id` da ASP.NET Core](#multi-tenant-com-tenant_id-02-6).
 
 - **Um schema PostgreSQL por empresa**, em vez do discriminador `@TenantId` (02 §6.1): `quarkus.hibernate-orm.multitenant=SCHEMA`. As tabelas de negócio não têm `tenant_id`, e a unicidade de negócio não inclui o tenant (`UNIQUE (name)`). O isolamento vem do `search_path` da conexão: o Quarkus troca o schema (`Connection.setSchema`) ao abrir a sessão do Hibernate, então vale também para SQL nativo e para o `AuditReader`.
 - **Tenant = CNPJ ou CPF** (`company.id`, até 14 caracteres alfanuméricos, já preparado para o CNPJ alfanumérico), em vez de um UUID (02 §6, 03 §0). O claim `tid` do JWT leva esse id, e o schema é `tenant_` + o id em minúsculas. `CustomTenantSchemas.schemaOf` valida o id antes de usá-lo como identificador SQL.
@@ -30,15 +96,15 @@ O que existe hoje: autenticação e conta (`/v1/auth`), membros, convites, perfi
 
 ### Rate limit e documentação (02 §8.3, §15)
 
-- **Rate limit na CDN, não na API** (02 §8.3): as regras de rate limiting ficam na CDN na frente do HAProxy, que já conhece o IP real do cliente e conta as requisições de todas as réplicas juntas. A API não tem Bucket4j, variáveis `RATE_LIMIT_*`/`TRUSTED_PROXIES` nem headers `RateLimit-*`; o bloqueio progressivo de conta (02 §5.2) continua na API.
-- **Scalar UI em dev e produção, Swagger UI só em dev** (02 §15.2): a Scalar UI é a página estática `/docs/`, que lê `/q/openapi`; o Swagger UI do Quarkus não entra no build de produção. O contrato não declara `servers`, então as duas interfaces chamam a API na mesma origem.
-- **Cache de segundo nível** em `Company`, `Color`, `Brand` e `Store` (`@Cache(READ_WRITE)`, 02 §7.5), local de cada instância: com duas réplicas, um `GET /{r}/{id}` pode devolver o valor antigo na instância que não fez a alteração.
+- **Rate limit na CDN, não na API** (02 §8.3): as regras de rate limiting ficam na CDN na frente do servidor, que já conhece o IP real do cliente e conta as requisições de todas as réplicas juntas. A API não tem Bucket4j, variáveis `RATE_LIMIT_*`/`TRUSTED_PROXIES` nem headers `RateLimit-*`; o bloqueio progressivo de conta (02 §5.2) continua na API.
+- **[Quarkus] Scalar UI em dev e produção, Swagger UI só em dev** (02 §15.2): a Scalar UI é a página estática `/docs/`, que lê `/q/openapi`; o Swagger UI do Quarkus não entra no build de produção. O contrato não declara `servers`, então as duas interfaces chamam a API na mesma origem.
+- **[Quarkus] Cache de segundo nível** em `Company`, `Color`, `Brand` e `Store` (`@Cache(READ_WRITE)`, 02 §7.5), local de cada instância: com duas réplicas, um `GET /{r}/{id}` pode devolver o valor antigo na instância que não fez a alteração.
 - **`switch-tenant` abre uma sessão nova e revoga a atual** (02 §5.4), para o refresh token da empresa anterior não continuar valendo.
 - **Versão dos termos:** o signup grava `company.terms_version = '1'` até existir versionamento dos termos de uso.
 
 ### Endpoints e contrato HTTP (02 §8)
 
-- **Resources escritos à mão (`CustomBaseResource`)** em vez do REST Data Panache (02 §8.1). O REST Data Panache não copia `@RunOnVirtualThread` para a classe que gera, então os endpoints rodavam no worker pool. Agora todos rodam em virtual threads. `@RunOnVirtualThread` e `@Authenticated` ficam na classe base, porque o Quarkus REST procura as anotações na classe que declara cada método. Os resources de cada entidade definem o `@Path` e o prefixo das permissões (`colors`, `brands`, `stores`, `roles`).
+- **[Quarkus] Resources escritos à mão (`CustomBaseResource`)** em vez do REST Data Panache (02 §8.1). O REST Data Panache não copia `@RunOnVirtualThread` para a classe que gera, então os endpoints rodavam no worker pool. Agora todos rodam em virtual threads. `@RunOnVirtualThread` e `@Authenticated` ficam na classe base, porque o Quarkus REST procura as anotações na classe que declara cada método. Os resources de cada entidade definem o `@Path` e o prefixo das permissões (`colors`, `brands`, `stores`, `roles`).
 - **Endpoints de cada cadastro:** `GET /`, `GET /count`, `GET /{id}`, `POST /`, `PUT /{id}` (atualiza ou cria com o id do path, mantendo o `createdBy` de quem criou), `DELETE /{id}`, `GET /{id}/revisions`, `GET /trash` e `POST /{id}/restore` (`409` se o registro já existe).
 - **Listas:** `page` a partir de 0, `size` (padrão 20), `sort=name,-rgb` e filtros `campo=valor` ou `campo:operador=valor` (`eq`, `ne`, `contains`, `ncontains`, `startswith`, `endswith`, `in`, `null`, `nnull`), só em campos de texto e sem diferenciar maiúsculas. O total vem em `X-Total-Count` e as páginas em `Link` (`first`, `last`, `previous`, `next`), expostos por CORS. Não há `/search`, e `/count` ignora filtros. Campo ou operador inválido responde `400`.
 - **Violação de unicidade responde `409`** (`CustomConstraintViolationMapper`): as escritas fazem `flush` dentro do método, para o erro não surgir só no commit (`500`). Esse `409` ainda sai sem corpo.
@@ -46,12 +112,12 @@ O que existe hoje: autenticação e conta (`/v1/auth`), membros, convites, perfi
 
 ### Autenticação (02 §5)
 
-- **Access token JWT de 15 min** com `sub` (usuário), `upn` (e-mail), `tid` (empresa), `mid` (vínculo), `sid` (sessão), `groups` (códigos dos perfis), `jti` e `aud`. **Refresh token opaco** de 30 dias (32 bytes, guardado como SHA-256) que gira a cada `/auth/refresh`. Reusar um refresh já girado revoga a família inteira (a sessão). `quarkus.http.auth.proactive=false`, para os `401` passarem pelos mappers.
+- **Access token JWT de 15 min** com `sub` (usuário), `upn` (e-mail), `tid` (empresa), `mid` (vínculo), `sid` (sessão), `groups` (códigos dos perfis), `jti` e `aud`. **Refresh token opaco** de 30 dias (32 bytes, guardado como SHA-256) que gira a cada `/auth/refresh`. Reusar um refresh já girado revoga a família inteira (a sessão). No Quarkus, `quarkus.http.auth.proactive=false`, para os `401` passarem pelos mappers.
 - **Senhas com Argon2id** (BouncyCastle, m=19456, t=2, p=1, formato PHC). Hashes bcrypt antigos ainda são aceitos e trocados por Argon2id no próximo signin. Política: 8 a 128 caracteres, com letra e número, diferente do e-mail. E-mail desconhecido também calcula um hash, para o tempo de resposta não revelar contas.
 - **Bloqueio** depois de 5 senhas erradas, por 15 min (`401 account_locked`).
-- **Vínculos no schema da empresa**: `membership` (com `membership_role` e `membership_store`) e `role`/`role_permission` são auditados pelo Envers como os demais cadastros. `public.user_company` é um índice global dos vínculos, para o signin listar as empresas do usuário sem abrir cada schema. Os dois são gravados juntos pelo `MembershipService`.
-- **Escrita no schema da empresa a partir de `/v1/auth`** (signup, aceite de convite) via `CustomTenantContext.inCompany`, que abre uma transação nova com o schema da empresa. Como as duas transações são separadas, uma falha na parte de `public` apaga o vínculo criado (compensação).
-- **Convites globais** em `public.invitation` (não no schema da empresa), porque o link é aberto sem token e sem empresa. Só um proprietário convida ou promove outro proprietário, e a empresa nunca fica sem proprietário ativo (`409 last_owner`).
+- **Vínculos na empresa** (no schema dela, no Quarkus): `membership` (com `membership_role` e `membership_store`) e `role`/`role_permission` são auditados pelo Envers como os demais cadastros. `public.user_company` é um índice global dos vínculos, para o signin listar as empresas do usuário sem abrir cada schema. Os dois são gravados juntos pelo `MembershipService`.
+- **[Quarkus] Escrita no schema da empresa a partir de `/v1/auth`** (signup, aceite de convite) via `CustomTenantContext.inCompany`, que abre uma transação nova com o schema da empresa. Como as duas transações são separadas, uma falha na parte de `public` apaga o vínculo criado (compensação).
+- **Convites globais** em `invitation`, sem `tenant_id`, porque o link é aberto sem token e sem empresa. Só um proprietário convida ou promove outro proprietário, e a empresa nunca fica sem proprietário ativo (`409 last_owner`).
 - **Catálogo de permissões semeado por SQL** (`public.permission`) e perfis de sistema (`owner`, `admin`, `manager`, `seller`, `technician`, `stock_keeper`, `finance`) semeados na migration de cada empresa. `owner` recebe todas as permissões em tempo de execução e não pode ser editado; perfis de sistema não podem ser excluídos nem ter o código trocado.
 - **Permissões checadas no servidor** (`CustomPermissions.require`). `CustomPermissionAugmentor` carrega perfis, permissões e lojas do vínculo (`CustomAccess`, cache de 60 s por réplica, invalidado em cada escrita de perfil ou vínculo). Por isso uma mudança vale na hora na mesma réplica e em até 60 s nas outras. Vínculo suspenso responde `403 membership_inactive` e tem as sessões daquela empresa revogadas.
 - **Lixeira e restauração de perfis** pedem `roles.delete`, e as de membros `users.delete`, porque o catálogo não tem `*.trash` para esses módulos.
@@ -61,14 +127,14 @@ O que existe hoje: autenticação e conta (`/v1/auth`), membros, convites, perfi
 
 ### Arquivos e imagens (02 §9)
 
-- **`quarkus-amazon-s3`** pela BOM da plataforma (`quarkus-amazon-services-bom` 3.36.2, extensão 3.19.0), com `S3Client` síncrono e cliente HTTP `url-connection`. `Storage` tem duas implementações: `S3Storage` e `MemoryStorage` (`STORAGE_BACKEND=memory`).
-- **Dev Services com Floci** (`floci/floci`) em vez do LocalStack: desde a 2026.03 o LocalStack exige token de conta, e o Floci é um emulador S3 livre, padrão da extensão. Em dev e teste ele sobe sozinho e cria o bucket (`quarkus.s3.devservices.buckets`). Como um `endpoint-override` desliga o Dev Service, as variáveis `S3_*` só valem no perfil `prod`.
+- **[Quarkus] `quarkus-amazon-s3`** pela BOM da plataforma (`quarkus-amazon-services-bom` 3.36.2, extensão 3.19.0), com `S3Client` síncrono e cliente HTTP `url-connection`. `Storage` tem duas implementações: `S3Storage` e `MemoryStorage` (`STORAGE_BACKEND=memory`). Nesta API, o `S3Storage` usa o AWS SDK (`AWSSDK.S3`) e há o mesmo `MemoryStorage`.
+- **[Quarkus] Dev Services com Floci** (`floci/floci`) em vez do LocalStack: desde a 2026.03 o LocalStack exige token de conta, e o Floci é um emulador S3 livre, padrão da extensão. Em dev e teste ele sobe sozinho e cria o bucket (`quarkus.s3.devservices.buckets`). Como um `endpoint-override` desliga o Dev Service, as variáveis `S3_*` só valem no perfil `prod`.
 - **Avatar e logo** (`PUT/DELETE /auth/me/avatar`, `PUT/DELETE /companies/current/logo` com `company.update`), multipart com o campo `file`. O `ImageProcessor` segue 02 §9.3 (JPEG, PNG ou WebP pelo conteúdo, até 8000×8000, orientação EXIF, sem metadados, 1600 px e miniatura de 320 px, JPEG 0,82 ou PNG com transparência). As respostas trazem `avatarUrl`/`avatarThumbUrl` e `logoUrl`/`logoThumbUrl`.
 - **Chave do avatar sem empresa:** `users/{userId}/avatar/{uuid}.{ext}`, porque o usuário é global. O logo segue 02 §9.2: `{companyId}/company/logo/{uuid}.{ext}`. A miniatura é a mesma chave com `_thumb`.
 - **Troca de imagem:** envia os objetos novos, grava a chave numa transação e só então apaga os antigos; se a transação falhar, apaga os novos. Uma falha ao apagar fica para a limpeza (02 §9.5), sem falhar a requisição.
-- **`/v1/companies/*` resolve `public`** no `CustomTenantResolver`, como `/v1/auth/*`, porque grava `Company`.
-- **Limite do corpo em 11 MB** (`quarkus.http.limits.max-body-size`), acima de `MAX_UPLOAD_BYTES` (10 MB) mais o envelope multipart, para o `413` sair em problem+json.
-- **Imagem nativa:** `quarkus-awt` e, no `Dockerfile.native` (ubi-minimal), `freetype` e `fontconfig`, que o AWT exige em tempo de execução.
+- **[Quarkus] `/v1/companies/*` resolve `public`** no `CustomTenantResolver`, como `/v1/auth/*`, porque grava `Company`.
+- **Limite do corpo em 11 MB** (`quarkus.http.limits.max-body-size`; nesta API, `MAX_BODY_BYTES` com o `UseBodyLimit`, 02 §3), acima de `MAX_UPLOAD_BYTES` (10 MB) mais o envelope multipart, para o `413` sair em problem+json.
+- **[Quarkus] Imagem nativa:** `quarkus-awt` e, no `Dockerfile.native` (ubi-minimal), `freetype` e `fontconfig`, que o AWT exige em tempo de execução.
 
 ## Regras herdadas da primeira implementação
 
@@ -100,10 +166,10 @@ O que existe hoje: autenticação e conta (`/v1/auth`), membros, convites, perfi
 - **Somente leitura na API:** `averageCost` (estoque, F5), `currentBalance` (transações, F6; até lá acompanha o `openingBalance`), `isSystem` do plano de contas e os caminhos de imagem (só pelos endpoints de imagem).
 - **Galeria do produto** em `product_image`, fora do JSON do produto: `GET/POST /products/{id}/images`, `DELETE /{imageId}`, `PUT /images/order`. Excluir o produto exclui a galeria, mas os arquivos ficam no storage para a restauração devolver a imagem principal; a limpeza de órfãos (02 §9.5) segue pendente.
 - **Reajuste em lote:** `fixed` soma o valor ao preço (pode ser negativo), `percent` multiplica; 2 casas HALF_UP; um preço negativo recusa o lote inteiro.
-- **Seed do tenant na migration** de `db/tenant`, como os perfis: unidades, conta `Caixa da loja`, 7 formas de pagamento (taxas zeradas), 4 condições e o plano de contas com raízes `1 Receitas` e `2 Despesas` (`is_system`, que não podem ser excluídas). Empresas já existentes recebem o seed ao migrar.
+- **Seed do tenant** (na migration de `db/tenant` no Quarkus; no `Auth/Seeder.cs`, durante o signup, nesta API), como os perfis: unidades, conta `Caixa da loja`, 7 formas de pagamento (taxas zeradas), 4 condições e o plano de contas com raízes `1 Receitas` e `2 Despesas` (`is_system`, que não podem ser excluídas). Empresas já existentes recebem o seed ao migrar.
 - **Sem `citext`, `pg_trgm` e `unaccent` por enquanto:** e-mails em minúsculas pela entidade e busca `q` com `lower(...) LIKE`, que ainda diferencia acentos.
-- **Consultas externas (`/utils`):** BrasilAPI para CEP, CNPJ e bancos; ViaCEP só como reserva do CEP; municípios direto da API de localidades do IBGE (a de municípios da BrasilAPI respondeu vazio no teste). As respostas são normalizadas para os nomes de campo da API (`zipCode`, `cityIbgeCode`, …). CEP e CNPJ são públicos, por causa do signup. Nos testes, `UtilStubs` (fonte de teste) faz o papel dos serviços, apontado pelos URLs do perfil `%test`.
-- **Relatórios (F10) com `quarkus-jasperreports`**, a extensão do Quarkiverse que compila os `.jrxml` no build e suporta o binário nativo (decisão do dono do projeto).
+- **Consultas externas (`/utils`):** BrasilAPI para CEP, CNPJ e bancos; ViaCEP só como reserva do CEP; municípios direto da API de localidades do IBGE (a de municípios da BrasilAPI respondeu vazio no teste). As respostas são normalizadas para os nomes de campo da API (`zipCode`, `cityIbgeCode`, …). CEP e CNPJ são públicos, por causa do signup. Nos testes, `UtilStubs` (`LookupStubs` nesta API) faz o papel dos serviços, apontado pelos URLs do perfil `%test`.
+- **[Quarkus] Relatórios (F10) com `quarkus-jasperreports`**, a extensão do Quarkiverse que compila os `.jrxml` no build e suporta o binário nativo (decisão do dono do projeto).
 
 ## Estoque e compras da F5 (03 §6, §7; 04 §6, §7, §11.2, §11.5)
 
@@ -116,7 +182,7 @@ O que existe hoje: autenticação e conta (`/v1/auth`), membros, convites, perfi
 - **Cancelar um recebimento confirmado** tira as mercadorias ao custo médio vigente (`409` se já foram usadas) e devolve as quantidades e o status do pedido. Um pedido com recebimento confirmado não é mais cancelado.
 - **A chave da NF-e** (44 dígitos) é única entre os recebimentos não cancelados (índice parcial).
 - **`generatePayable`** é gravado, mas o título a pagar só nasce com o financeiro (F6).
-- **Seed na migration:** loja `MATRIZ` com o CNPJ da empresa (tirado do nome do schema) quando a empresa não tem loja, e depósito padrão `Principal` (`D01`, `D02`, …) para toda loja sem depósito; uma loja nova ganha o seu no `afterCreate`. Excluir a loja exclui os seus depósitos (a FK recusa se houver saldo ou documento).
+- **Seed da loja e do depósito:** loja `MATRIZ` com o CNPJ da empresa quando a empresa não tem loja, e depósito padrão `Principal` (`D01`, `D02`, …) para toda loja sem depósito; uma loja nova ganha o seu no `afterCreate`. Excluir a loja exclui os seus depósitos (a FK recusa se houver saldo ou documento).
 
 ## Vendas, caixa e financeiro da F6 (03 §8, §10; 04 §8, §10, §11.1, §11.3, §11.6)
 
@@ -144,10 +210,10 @@ O que existe hoje: autenticação e conta (`/v1/auth`), membros, convites, perfi
 
 ## Relatórios e dashboard da F10 (02 §17; 04 §12)
 
-- **`quarkus-jasperreports` 1.4.3** (JasperReports 7.1) no Quarkus 3.36.2, testada no binário nativo. Dois ajustes para o nativo: o `zstd-jni` (dependência do POI que a extensão traz) fixado em `1.5.7-17`, porque as versões seguintes usam FFM no Java 22+ e o `native-image` falha na análise; e `quarkus.locales=pt-BR,en-US`, sem o qual o nativo formata os valores em inglês.
-- **Templates gerados de um esqueleto comum** (colunas, grupo, totais, notas, rodapé) e versionados como `.jrxml` editáveis; o `ReportTemplatesTest` garante que cada template bate com as colunas do Java. O cabeçalho é um subrelatório em duas larguras (`_header`, `_header_landscape`), porque um subrelatório não acompanha a largura do elemento; o rodapé fica em cada template, porque "Página X de Y" precisa do relatório principal.
-- **Fonte DejaVu Sans do `jasperreports-fonts`**, em vez de arquivos em `src/main/resources/fonts/`.
-- **Colunas de custo** ficam fora do JSON e do CSV sem `products.view_cost`; no PDF, o template as esconde e deixa o espaço em branco.
+- **[Quarkus] `quarkus-jasperreports` 1.4.3** (JasperReports 7.1) no Quarkus 3.36.2, testada no binário nativo. Dois ajustes para o nativo: o `zstd-jni` (dependência do POI que a extensão traz) fixado em `1.5.7-17`, porque as versões seguintes usam FFM no Java 22+ e o `native-image` falha na análise; e `quarkus.locales=pt-BR,en-US`, sem o qual o nativo formata os valores em inglês.
+- **[Quarkus] Templates gerados de um esqueleto comum** (colunas, grupo, totais, notas, rodapé) e versionados como `.jrxml` editáveis; o `ReportTemplatesTest` garante que cada template bate com as colunas do Java. O cabeçalho é um subrelatório em duas larguras (`_header`, `_header_landscape`), porque um subrelatório não acompanha a largura do elemento; o rodapé fica em cada template, porque "Página X de Y" precisa do relatório principal.
+- **[Quarkus] Fonte DejaVu Sans do `jasperreports-fonts`**, em vez de arquivos em `src/main/resources/fonts/`.
+- **Colunas de custo** ficam fora do JSON e do CSV sem `products.view_cost`; no PDF do Jasper, o template as escondia e deixava o espaço em branco; o QuestPDF tira a coluna.
 - **Valorização do estoque exige `products.view_cost`**, além de `reports.stock`.
 - **Folha de contagem cega:** não imprime a quantidade esperada.
 - **Comissão:** o percentual do item da venda; sem ele, o do membro. Técnicos ganham sobre os serviços das OS entregues, com o percentual do membro.
@@ -157,7 +223,7 @@ O que existe hoje: autenticação e conta (`/v1/auth`), membros, convites, perfi
 
 ## Pendente
 
-- Reimplementação da API em Quarkus a partir de 02, 03 e 04: faltam `GET/PUT /companies/current` e o restante da empresa, a imagem e os demais campos da loja, anexos (02 §9.4), a limpeza de órfãos do storage (02 §9.5), o health check do storage, as configurações da empresa (`settings`: estoque negativo, caixa obrigatório, limite de desconto), o token de aprovação de desconto, `parse-nfe-xml` (v1.1), recorrência de títulos, conciliação, o faturamento da OS como venda (`salesOrderId`) e, da F10, as métricas dos relatórios, os jobs, a observabilidade e o seed de demonstração.
-- Seed do restante do tenant (configurações): loja Matriz, depósito e sequências já vêm da migration de `db/tenant`.
+- Funcionalidades da especificação ainda sem implementação (nas duas APIs): faltam `GET/PUT /companies/current` e o restante da empresa, a imagem e os demais campos da loja, anexos (02 §9.4), a limpeza de órfãos do storage (02 §9.5), o health check do storage, as configurações da empresa (`settings`: estoque negativo, caixa obrigatório, limite de desconto), o token de aprovação de desconto, `parse-nfe-xml` (v1.1), recorrência de títulos, conciliação, o faturamento da OS como venda (`salesOrderId`) e, da F10, as métricas dos relatórios, os jobs, e a observabilidade.
+- Seed do restante do tenant (configurações): loja Matriz, depósito e sequências já vêm do seed do signup.
 - Filtro por loja (`membership_store`) nos dados: as lojas do vínculo já vêm em `/auth/me`, mas nenhum endpoint as usa ainda.
-- Migração de dados do modelo discriminador para schemas: não há, porque as migrations foram recriadas (`V26.10.22.01`).
+- Migração de dados da API Quarkus (um schema por empresa) para esta API (`tenant_id`): não há. Um ambiente com dados precisa de um script que copie cada `tenant_<id>` para as tabelas compartilhadas, preenchendo `tenant_id`, e converta as `_rev` em `audit_record`.

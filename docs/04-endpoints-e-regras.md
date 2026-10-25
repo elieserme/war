@@ -12,8 +12,8 @@ Para um recurso `{r}` com permissão base `{p}`:
 | `GET /{r}/count` | `{p}.read` | Total de registros, sem filtros |
 | `GET /{r}/{id}` | `{p}.read` | Detalhe (inclui filhos quando houver) |
 | `POST /{r}` | `{p}.create` | Cria → `201` + `Location` |
-| `PUT /{r}/{id}` | `{p}.update` (`{p}.create` se o id não existir) | Substitui o registro inteiro → `204`; id inexistente → cria com esse id, `201` + `Location` |
-| `DELETE /{r}/{id}` | `{p}.delete` | Exclusão física; o registro fica na lixeira (revisão `DEL` do Envers) |
+| `PUT /{r}/{id}` | `{p}.update` (`{p}.create` se o id não existir) | Substitui o registro inteiro → `204`; id inexistente → cria com esse id, `201` + `Location`; id de um registro de outra empresa → `409` (o id é chave do banco compartilhado) |
+| `DELETE /{r}/{id}` | `{p}.delete` | Exclusão física; o registro fica na lixeira (revisão de exclusão do histórico, 02 §7.2) |
 | `GET /{r}/trash` | `{p}.trash` | Lixeira: revisões `delete` vigentes, mais recentes primeiro, paginadas (02 §7.3) |
 | `POST /{r}/{id}/restore` | `{p}.trash` | Restaurar (mesmo id) |
 | `GET /{r}/{id}/revisions` | `{p}.audit` | Histórico de revisões, mais antigo primeiro, sem paginação (02 §7.2) |
@@ -21,7 +21,7 @@ Para um recurso `{r}` com permissão base `{p}`:
 
 Não há `PATCH` nem `/search`. `GET /{r}` é a lista das telas: filtros `campo=valor` ou `campo:operador=valor` nos campos de texto, `sort`, `page`/`size` e total em `X-Total-Count` (arquivo 02 §8.1). Documentos com fluxo (vendas, compras, OS, títulos) usam resources próprios com as mesmas rotas.
 
-Nas tabelas das seções abaixo, a busca `q` e os filtros por faixa ou por campos que não são texto (`.gte`, `.lte`, `categoryId`, `active`...) são **previstos** para os módulos de negócio; a API de hoje só tem os filtros de texto do `CustomBaseResource`.
+Nas tabelas das seções abaixo, a busca `q` e os filtros (`campo=valor`, `campo:gte=...`, `categoryId`, `active`...) seguem as regras do `Resource<T>` (`02-api.md` §8.1): texto, booleanos, UUID, números e datas.
 
 Recursos com imagem acrescentam `PUT /{r}/{id}/image` e `DELETE /{r}/{id}/image` (`{p}.update`). Recursos com anexos acrescentam `GET|POST /{r}/{id}/attachments`.
 
@@ -427,7 +427,7 @@ Todo relatório é `GET /reports/{relatório}` com o parâmetro **`format=json|c
 
 - `json`: linhas e totais, para as telas de relatório da web.
 - `csv`: CSV `;`, UTF-8 com BOM.
-- `pdf`: documento gerado na API com **JasperReports** e baixado direto (`Content-Disposition: attachment`), com cabeçalho da empresa, filtros aplicados e paginação (arquivo 02 §17).
+- `pdf`: documento gerado na API com **QuestPDF** e baixado direto (`Content-Disposition: attachment`), com cabeçalho da empresa, filtros aplicados e paginação (arquivo 02 §17).
 
 `GET /reports` (autenticado) retorna o catálogo dos relatórios que o usuário pode emitir, com título, descrição, permissão, parâmetros (nome, tipo, obrigatório, valores permitidos) e formatos. As telas de relatório dos clientes são montadas a partir dele.
 
@@ -492,7 +492,7 @@ Implementado na F10:
 | `GET /utils/cnpj/{cnpj}` | idem | `{ cnpj, legalName, tradeName, status, openedAt, cnae { code, description }, email, phone, address { zipCode, street, number, complement, district, city, cityIbgeCode, state } }` da BrasilAPI; CNPJ sem pontuação (a `/` não cabe no caminho) e válido (`422`); inexistente → `404`; cache 7 dias. O CNPJ alfanumérico só é encontrado quando a BrasilAPI passar a tê-lo |
 | `GET /utils/ibge/cities?state=SP` | autenticado | `[{ ibgeCode, name }]` por nome, da API do IBGE; UF inválida → `422`; cache 30 dias |
 | `GET /utils/banks` | autenticado | `[{ code, name, fullName, ispb }]` com código COMPE de 3 dígitos, por código (da BrasilAPI; bancos sem código ficam de fora); cache 30 dias |
-| `GET /enums` | autenticado | `{ nome: [{ value, label }] }` com os enums dos cadastros e as UFs, rótulos pt-BR (`CustomEnums`; o teste `UtilTest` confere que batem com os `@Pattern` das entidades). Cresce a cada fase |
+| `GET /enums` | autenticado | `{ nome: [{ value, label }] }` com os enums dos cadastros e as UFs, rótulos pt-BR (`Util/Enums.cs`; o teste `UtilTest.EnumsHaveLabels` confere que exige token e que os enums têm rótulo). Cresce a cada fase |
 
 - Os caches ficam em memória em cada instância (como o cache de segundo nível, 02 §7.5) e não guardam falhas.
 - Serviço externo fora do ar ou lento (conexão 3 s, leitura 5 s) → `503 lookup_unavailable`; com `EXTERNAL_LOOKUPS_ENABLED=false` → `503 lookups_disabled`. Os clientes deixam preencher à mão nesses casos.
