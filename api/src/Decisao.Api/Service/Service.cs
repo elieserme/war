@@ -423,6 +423,9 @@ public sealed class ServiceOrderResource : DocumentResource<ServiceOrder>
 
     public sealed record Column(string Status, long Count, List<Card> Orders);
 
+    /// <summary>The multipart body of PUT /{id}/signature (OpenAPI): kind customer or technician, and the image</summary>
+    public sealed record SignatureUpload(string Kind, IFormFile File);
+
     protected override string Permission => "service_orders";
 
     // q is handled by Extra: it also looks in the customer and the equipments
@@ -436,17 +439,26 @@ public sealed class ServiceOrderResource : DocumentResource<ServiceOrder>
 
     protected override void Routes(RouteGroupBuilder group)
     {
-        group.On<ServiceOrderResource>("GET", "/board", r => r.BoardOf());
-        group.On<ServiceOrderResource>("PUT", "/{id}/items", r => r.ReplaceItems());
-        group.On<ServiceOrderResource>("PUT", "/{id}/equipments", r => r.ReplaceEquipments());
-        group.On<ServiceOrderResource>("POST", "/{id}/assign", r => r.Assign());
-        group.On<ServiceOrderResource>("POST", "/{id}/status", r => r.MoveStatus());
-        group.On<ServiceOrderResource>("POST", "/{id}/approval", r => r.Approval());
-        group.On<ServiceOrderResource>("POST", "/{id}/complete", r => r.Complete());
-        group.On<ServiceOrderResource>("POST", "/{id}/deliver", r => r.Deliver());
-        group.On<ServiceOrderResource>("POST", "/{id}/cancel", r => r.CancelOrder());
-        group.On<ServiceOrderResource>("PUT", "/{id}/signature", r => r.Signature());
-        group.On<ServiceOrderResource>("GET", "/{id}/print", r => r.Print());
+        group.On<ServiceOrderResource>("GET", "/board", r => r.BoardOf()).Produces<List<Column>>();
+        group.On<ServiceOrderResource>("PUT", "/{id}/items", r => r.ReplaceItems()).AcceptsJson<ItemsRequest>()
+            .ProducesTransition<ServiceOrder>();
+        group.On<ServiceOrderResource>("PUT", "/{id}/equipments", r => r.ReplaceEquipments()).AcceptsJson<EquipmentsRequest>()
+            .ProducesTransition<ServiceOrder>();
+        group.On<ServiceOrderResource>("POST", "/{id}/assign", r => r.Assign()).AcceptsJson<AssignRequest>()
+            .ProducesTransition<ServiceOrder>();
+        group.On<ServiceOrderResource>("POST", "/{id}/status", r => r.MoveStatus()).AcceptsJson<StatusRequest>()
+            .ProducesTransition<ServiceOrder>();
+        group.On<ServiceOrderResource>("POST", "/{id}/approval", r => r.Approval()).AcceptsJson<ApprovalRequest>()
+            .ProducesTransition<ServiceOrder>();
+        group.On<ServiceOrderResource>("POST", "/{id}/complete", r => r.Complete()).AcceptsJson<CompleteRequest>()
+            .ProducesTransition<ServiceOrder>();
+        group.On<ServiceOrderResource>("POST", "/{id}/deliver", r => r.Deliver()).AcceptsJson<DeliverRequest>()
+            .ProducesTransition<ServiceOrder>();
+        group.On<ServiceOrderResource>("POST", "/{id}/cancel", r => r.CancelOrder()).AcceptsJson<CancelRequest>()
+            .ProducesTransition<ServiceOrder>();
+        group.On<ServiceOrderResource>("PUT", "/{id}/signature", r => r.Signature())
+            .Accepts<SignatureUpload>("multipart/form-data").ProducesTransition<ServiceOrder>();
+        group.On<ServiceOrderResource>("GET", "/{id}/print", r => r.Print()).Produces<PrintDocument>().ProducesNotFound();
     }
 
     protected override async Task<IQueryable<ServiceOrder>> Extra(IQueryable<ServiceOrder> query)

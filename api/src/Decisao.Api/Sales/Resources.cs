@@ -55,14 +55,19 @@ public sealed class CashSessionEndpoints : ApiEndpoint
     public static void Map(IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/v1/cash-sessions").WithTags("CashSession");
-        group.On<CashSessionEndpoints>("GET", "/", e => e.List());
-        group.On<CashSessionEndpoints>("GET", "/current", e => e.Current_());
-        group.On<CashSessionEndpoints>("POST", "/open", e => e.Open());
-        group.On<CashSessionEndpoints>("GET", "/{id}", e => e.One());
-        group.On<CashSessionEndpoints>("POST", "/{id}/withdrawal", e => e.Move(FinancialTransaction.Debit, "cash_withdrawal", "Sangria"));
-        group.On<CashSessionEndpoints>("POST", "/{id}/supply", e => e.Move(FinancialTransaction.Credit, "cash_supply", "Suprimento"));
-        group.On<CashSessionEndpoints>("GET", "/{id}/summary", e => e.SummaryOf());
-        group.On<CashSessionEndpoints>("POST", "/{id}/close", e => e.Close());
+        group.On<CashSessionEndpoints>("GET", "/", e => e.List()).WithQuery("storeId", "status", "operatorId")
+            .ProducesPage<CashSession>();
+        group.On<CashSessionEndpoints>("GET", "/current", e => e.Current_()).Produces<CashSession>().ProducesNotFound();
+        group.On<CashSessionEndpoints>("POST", "/open", e => e.Open()).AcceptsJson<OpenRequest>()
+            .Produces<CashSession>(StatusCodes.Status201Created).ProducesConflict();
+        group.On<CashSessionEndpoints>("GET", "/{id}", e => e.One()).Produces<CashSession>().ProducesNotFound();
+        group.On<CashSessionEndpoints>("POST", "/{id}/withdrawal", e => e.Move(FinancialTransaction.Debit, "cash_withdrawal", "Sangria"))
+            .AcceptsJson<MoveRequest>().ProducesTransition<FinancialTransaction>();
+        group.On<CashSessionEndpoints>("POST", "/{id}/supply", e => e.Move(FinancialTransaction.Credit, "cash_supply", "Suprimento"))
+            .AcceptsJson<MoveRequest>().ProducesTransition<FinancialTransaction>();
+        group.On<CashSessionEndpoints>("GET", "/{id}/summary", e => e.SummaryOf()).Produces<Summary>().ProducesNotFound();
+        group.On<CashSessionEndpoints>("POST", "/{id}/close", e => e.Close()).AcceptsJson<CloseRequest>()
+            .ProducesTransition<CashSession>();
     }
 
     // Sessions, newest first
@@ -303,13 +308,16 @@ public sealed class SalesOrderResource : DocumentResource<SalesOrder>
 
     protected override void Routes(RouteGroupBuilder group)
     {
-        group.On<SalesOrderResource>("POST", "/calculate", r => r.Calculate());
-        group.On<SalesOrderResource>("POST", "/{id}/quote", r => r.Quote());
-        group.On<SalesOrderResource>("POST", "/{id}/confirm", r => r.Confirm());
-        group.On<SalesOrderResource>("POST", "/{id}/complete", r => r.CompleteOrder());
-        group.On<SalesOrderResource>("POST", "/{id}/cancel", r => r.Cancel());
-        group.On<SalesOrderResource>("POST", "/{id}/duplicate", r => r.Duplicate());
-        group.On<SalesOrderResource>("GET", "/{id}/print", r => r.Print());
+        group.On<SalesOrderResource>("POST", "/calculate", r => r.Calculate()).AcceptsJson<SalesOrder>().Produces<SalesOrder>();
+        group.On<SalesOrderResource>("POST", "/{id}/quote", r => r.Quote()).ProducesTransition<SalesOrder>();
+        group.On<SalesOrderResource>("POST", "/{id}/confirm", r => r.Confirm()).ProducesTransition<SalesOrder>();
+        group.On<SalesOrderResource>("POST", "/{id}/complete", r => r.CompleteOrder()).AcceptsJson<PaymentsRequest>()
+            .ProducesTransition<SalesOrder>();
+        group.On<SalesOrderResource>("POST", "/{id}/cancel", r => r.Cancel()).AcceptsJson<CancelRequest>()
+            .ProducesTransition<SalesOrder>();
+        group.On<SalesOrderResource>("POST", "/{id}/duplicate", r => r.Duplicate())
+            .Produces<SalesOrder>(StatusCodes.Status201Created).ProducesNotFound();
+        group.On<SalesOrderResource>("GET", "/{id}/print", r => r.Print()).Produces<SalesPrint.Document>().ProducesNotFound();
     }
 
     protected override async Task<IQueryable<SalesOrder>> Extra(IQueryable<SalesOrder> query)

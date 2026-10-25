@@ -57,10 +57,16 @@ public sealed class StockEndpoints : ApiEndpoint
     public static void Map(IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/v1/stock").WithTags("Stock");
-        group.On<StockEndpoints>("GET", "/balances", e => e.Balances());
-        group.On<StockEndpoints>("GET", "/movements", e => e.Movements());
-        group.On<StockEndpoints>("POST", "/adjustments", e => e.Adjust());
-        group.On<StockEndpoints>("POST", "/movements/{id}/reverse", e => e.Reverse());
+        group.On<StockEndpoints>("GET", "/balances", e => e.Balances())
+            .WithQuery("warehouseId", "storeId", "productId", "categoryId", "q", "belowMin", "nonZero")
+            .ProducesPage<StockQueries.BalanceView>();
+        group.On<StockEndpoints>("GET", "/movements", e => e.Movements())
+            .WithQuery("productId", "warehouseId", "reason", "direction", "sourceType", "sourceId", "dateFrom", "dateTo")
+            .ProducesPage<StockQueries.MovementView>();
+        group.On<StockEndpoints>("POST", "/adjustments", e => e.Adjust()).AcceptsJson<Adjustment>()
+            .Produces<AdjustmentResult>(StatusCodes.Status201Created).ProducesConflict();
+        group.On<StockEndpoints>("POST", "/movements/{id}/reverse", e => e.Reverse())
+            .ProducesTransition<StockQueries.MovementView>();
     }
 
     // Balance of each product in each warehouse, by product name
@@ -266,8 +272,8 @@ public sealed class StockTransferResource : DocumentResource<StockTransfer>
 
     protected override void Routes(RouteGroupBuilder group)
     {
-        group.On<StockTransferResource>("POST", "/{id}/complete", r => r.Complete());
-        group.On<StockTransferResource>("POST", "/{id}/cancel", r => r.Cancel());
+        group.On<StockTransferResource>("POST", "/{id}/complete", r => r.Complete()).ProducesTransition<StockTransfer>();
+        group.On<StockTransferResource>("POST", "/{id}/cancel", r => r.Cancel()).ProducesTransition<StockTransfer>();
     }
 
     protected override async Task KeepReadOnly(StockTransfer entity, StockTransfer? existing)
@@ -368,10 +374,11 @@ public sealed class InventoryCountResource : DocumentResource<InventoryCount>
 
     protected override void Routes(RouteGroupBuilder group)
     {
-        group.On<InventoryCountResource>("POST", "/{id}/start", r => r.Start());
-        group.On<InventoryCountResource>("PUT", "/{id}/items", r => r.CountItems());
-        group.On<InventoryCountResource>("POST", "/{id}/close", r => r.Close());
-        group.On<InventoryCountResource>("POST", "/{id}/cancel", r => r.Cancel());
+        group.On<InventoryCountResource>("POST", "/{id}/start", r => r.Start()).ProducesTransition<InventoryCount>();
+        group.On<InventoryCountResource>("PUT", "/{id}/items", r => r.CountItems()).AcceptsJson<Counts>()
+            .ProducesTransition<InventoryCount>();
+        group.On<InventoryCountResource>("POST", "/{id}/close", r => r.Close()).ProducesTransition<InventoryCount>();
+        group.On<InventoryCountResource>("POST", "/{id}/cancel", r => r.Cancel()).ProducesTransition<InventoryCount>();
     }
 
     protected override async Task KeepReadOnly(InventoryCount entity, InventoryCount? existing)

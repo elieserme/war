@@ -47,6 +47,15 @@ public static class Json
         return options;
     }
 
+    /// <summary>The options of ASP.NET's JSON, read by the OpenAPI generator: the same as Api</summary>
+    public static void ConfigureHttp(JsonSerializerOptions options)
+    {
+        // Without AllowReadingFromString, so the schemas show numbers as numbers (strings are taken too)
+        options.DefaultIgnoreCondition = JsonIgnoreCondition.Never;
+        options.TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { ApiRules } };
+        Configure(options);
+    }
+
     public static void Configure(JsonSerializerOptions options)
     {
         options.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;

@@ -196,11 +196,14 @@ public sealed class UtilEndpoints : ApiEndpoint
     public static void Map(IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/v1/utils").WithTags("Utils");
-        group.On<UtilEndpoints>("GET", "/cep/{cep}", e => e.Cep(), anonymous: true);
-        group.On<UtilEndpoints>("GET", "/cnpj/{cnpj}", e => e.Cnpj(), anonymous: true);
-        group.On<UtilEndpoints>("GET", "/ibge/cities", e => e.Cities());
-        group.On<UtilEndpoints>("GET", "/banks", e => e.Banks());
-        app.MapGroup("/v1/enums").WithTags("Enums").On<UtilEndpoints>("GET", "/", _ => Task.FromResult(Core.Http.Json(Enums.All)));
+        group.On<UtilEndpoints>("GET", "/cep/{cep}", e => e.Cep(), anonymous: true).Produces<Lookups.Address>()
+            .ProducesNotFound();
+        group.On<UtilEndpoints>("GET", "/cnpj/{cnpj}", e => e.Cnpj(), anonymous: true).Produces<Lookups.CompanyData>()
+            .ProducesNotFound();
+        group.On<UtilEndpoints>("GET", "/ibge/cities", e => e.Cities()).WithQuery("state").Produces<List<Lookups.City>>();
+        group.On<UtilEndpoints>("GET", "/banks", e => e.Banks()).Produces<List<Lookups.Bank>>();
+        app.MapGroup("/v1/enums").WithTags("Enums").On<UtilEndpoints>("GET", "/", _ => Task.FromResult(Core.Http.Json(Enums.All)))
+            .Produces<Dictionary<string, List<Enums.Option>>>();
     }
 
     private async Task<IResult> Cep()

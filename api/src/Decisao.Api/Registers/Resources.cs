@@ -110,9 +110,11 @@ public sealed class ProductCategoryResource : Resource<ProductCategory>
 
     protected override void Routes(RouteGroupBuilder group)
     {
-        group.On<ProductCategoryResource>("GET", "/tree", r => r.Tree());
-        group.On<ProductCategoryResource>("PUT", "/{id}/image", r => r.UpdateImage());
-        group.On<ProductCategoryResource>("DELETE", "/{id}/image", r => r.RemoveImage());
+        group.On<ProductCategoryResource>("GET", "/tree", r => r.Tree()).Produces<List<Node<ProductCategory>>>();
+        group.On<ProductCategoryResource>("PUT", "/{id}/image", r => r.UpdateImage()).AcceptsFile()
+            .Produces<ProductCategory>().ProducesNotFound();
+        group.On<ProductCategoryResource>("DELETE", "/{id}/image", r => r.RemoveImage())
+            .Produces(StatusCodes.Status204NoContent).ProducesNotFound();
     }
 
     // Every category, as a tree ordered by sortOrder and name
@@ -240,8 +242,9 @@ public sealed class PartnerResource : Resource<Partner>
 
     protected override void Routes(RouteGroupBuilder group)
     {
-        group.On<PartnerResource>("GET", "/lookup", r => r.Lookup());
-        group.On<PartnerResource>("GET", "/{id}/summary", r => r.Summary());
+        group.On<PartnerResource>("GET", "/lookup", r => r.Lookup()).WithQuery("document").Produces<Partner>()
+            .ProducesNotFound();
+        group.On<PartnerResource>("GET", "/{id}/summary", r => r.Summary()).Produces<SummaryView>().ProducesNotFound();
     }
 
     // The partner of a CPF or CNPJ, with or without punctuation
@@ -361,16 +364,25 @@ public sealed class ProductResource : Resource<Product>
 
     protected override void Routes(RouteGroupBuilder group)
     {
-        group.On<ProductResource>("GET", "/lookup", r => r.Lookup());
-        group.On<ProductResource>("POST", "/bulk-price", r => r.BulkPrice());
-        group.On<ProductResource>("GET", "/{id}/stock", r => r.Stock());
-        group.On<ProductResource>("GET", "/{id}/movements", r => r.Movements());
-        group.On<ProductResource>("PUT", "/{id}/image", r => r.UpdateImage());
-        group.On<ProductResource>("DELETE", "/{id}/image", r => r.RemoveMainImage());
-        group.On<ProductResource>("GET", "/{id}/images", r => r.Gallery());
-        group.On<ProductResource>("POST", "/{id}/images", r => r.AddImage());
-        group.On<ProductResource>("PUT", "/{id}/images/order", r => r.OrderImages());
-        group.On<ProductResource>("DELETE", "/{id}/images/{imageId}", r => r.RemoveImage());
+        group.On<ProductResource>("GET", "/lookup", r => r.Lookup()).WithQuery("code").Produces<Product>().ProducesNotFound();
+        group.On<ProductResource>("POST", "/bulk-price", r => r.BulkPrice()).AcceptsJson<BulkPriceRequest>()
+            .Produces<BulkPriceResult>();
+        group.On<ProductResource>("GET", "/{id}/stock", r => r.Stock()).Produces<List<StockQueries.BalanceView>>()
+            .ProducesNotFound();
+        group.On<ProductResource>("GET", "/{id}/movements", r => r.Movements())
+            .WithQuery("warehouseId", "reason", "dateFrom", "dateTo").ProducesPage<StockQueries.MovementView>()
+            .ProducesNotFound();
+        group.On<ProductResource>("PUT", "/{id}/image", r => r.UpdateImage()).AcceptsFile().Produces<Product>()
+            .ProducesNotFound();
+        group.On<ProductResource>("DELETE", "/{id}/image", r => r.RemoveMainImage())
+            .Produces(StatusCodes.Status204NoContent).ProducesNotFound();
+        group.On<ProductResource>("GET", "/{id}/images", r => r.Gallery()).Produces<List<ProductImage>>().ProducesNotFound();
+        group.On<ProductResource>("POST", "/{id}/images", r => r.AddImage()).AcceptsFile()
+            .Produces<ProductImage>(StatusCodes.Status201Created).ProducesNotFound();
+        group.On<ProductResource>("PUT", "/{id}/images/order", r => r.OrderImages()).AcceptsJson<ImageOrder>()
+            .Produces<List<ProductImage>>().ProducesNotFound();
+        group.On<ProductResource>("DELETE", "/{id}/images/{imageId}", r => r.RemoveImage())
+            .Produces(StatusCodes.Status204NoContent).ProducesNotFound();
     }
 
     protected override async Task Present(Product entity)

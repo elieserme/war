@@ -53,8 +53,10 @@ public sealed class DashboardEndpoints : ApiEndpoint
     public static void Map(IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/v1/dashboard").WithTags("Dashboard");
-        group.On<DashboardEndpoints>("GET", "/summary", e => e.SummaryOf());
-        group.On<DashboardEndpoints>("GET", "/sales-chart", e => e.SalesChart());
+        group.On<DashboardEndpoints>("GET", "/summary", e => e.SummaryOf()).WithQuery("storeId", "period", "dateFrom", "dateTo")
+            .Produces<Summary>();
+        group.On<DashboardEndpoints>("GET", "/sales-chart", e => e.SalesChart())
+            .WithQuery("storeId", "period", "dateFrom", "dateTo", "groupBy").Produces<List<Point>>();
     }
 
     private async Task<IResult> SummaryOf()

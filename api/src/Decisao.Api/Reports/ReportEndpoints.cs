@@ -25,8 +25,11 @@ public sealed class ReportEndpoints : ApiEndpoint
     public static void Map(IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/v1/reports").WithTags("Reports");
-        group.On<ReportEndpoints>("GET", "/", e => e.Catalog());
-        group.On<ReportEndpoints>("GET", "/{id}", e => e.Emit());
+        group.On<ReportEndpoints>("GET", "/", e => e.Catalog()).Produces<List<Entry>>();
+        // The other query parameters are the filters of the report (params of its entry in the catalog)
+        group.On<ReportEndpoints>("GET", "/{id}", e => e.Emit()).WithQuery("format").Produces<Result>()
+            .Produces(StatusCodes.Status200OK, contentType: Csv).Produces(StatusCodes.Status200OK, contentType: PdfType)
+            .ProducesNotFound();
     }
 
     private async Task<IResult> Catalog()

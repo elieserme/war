@@ -382,9 +382,11 @@ public sealed class PurchaseOrderResource : DocumentResource<PurchaseOrder>
 
     protected override void Routes(RouteGroupBuilder group)
     {
-        group.On<PurchaseOrderResource>("POST", "/{id}/send", r => r.Send());
-        group.On<PurchaseOrderResource>("POST", "/{id}/cancel", r => r.Cancel());
-        group.On<PurchaseOrderResource>("POST", "/{id}/receive", r => r.Receive());
+        group.On<PurchaseOrderResource>("POST", "/{id}/send", r => r.Send()).ProducesTransition<PurchaseOrder>();
+        group.On<PurchaseOrderResource>("POST", "/{id}/cancel", r => r.Cancel()).AcceptsJson<CancelRequest>()
+            .ProducesTransition<PurchaseOrder>();
+        group.On<PurchaseOrderResource>("POST", "/{id}/receive", r => r.Receive())
+            .Produces<PurchaseReceipt>(StatusCodes.Status201Created).ProducesNotFound().ProducesConflict();
     }
 
     protected override async Task KeepReadOnly(PurchaseOrder entity, PurchaseOrder? existing)
@@ -556,8 +558,8 @@ public sealed class PurchaseReceiptResource : DocumentResource<PurchaseReceipt>
 
     protected override void Routes(RouteGroupBuilder group)
     {
-        group.On<PurchaseReceiptResource>("POST", "/{id}/confirm", r => r.Confirm());
-        group.On<PurchaseReceiptResource>("POST", "/{id}/cancel", r => r.Cancel());
+        group.On<PurchaseReceiptResource>("POST", "/{id}/confirm", r => r.Confirm()).ProducesTransition<PurchaseReceipt>();
+        group.On<PurchaseReceiptResource>("POST", "/{id}/cancel", r => r.Cancel()).ProducesTransition<PurchaseReceipt>();
     }
 
     protected override async Task KeepReadOnly(PurchaseReceipt entity, PurchaseReceipt? existing)

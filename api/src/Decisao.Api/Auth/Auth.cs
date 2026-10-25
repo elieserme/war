@@ -747,26 +747,41 @@ public sealed class AuthEndpoints : ApiEndpoint
     public static void Map(IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/v1/auth").WithTags("Auth");
-        group.On<AuthEndpoints>("POST", "/signup", e => e.Signup(), anonymous: true);
-        group.On<AuthEndpoints>("POST", "/signin", e => e.Signin(), anonymous: true);
-        group.On<AuthEndpoints>("POST", "/refresh", e => e.Refresh(), anonymous: true);
-        group.On<AuthEndpoints>("POST", "/signout", e => e.Signout());
-        group.On<AuthEndpoints>("POST", "/recover-password", e => e.RecoverPassword(), anonymous: true);
-        group.On<AuthEndpoints>("POST", "/reset-password", e => e.ResetPassword(), anonymous: true);
-        group.On<AuthEndpoints>("POST", "/change-password", e => e.ChangePassword());
-        group.On<AuthEndpoints>("GET", "/me", e => e.Me());
-        group.On<AuthEndpoints>("PUT", "/me", e => e.UpdateMe());
-        group.On<AuthEndpoints>("PUT", "/me/avatar", e => e.UpdateAvatar());
-        group.On<AuthEndpoints>("DELETE", "/me/avatar", e => e.RemoveAvatar());
-        group.On<AuthEndpoints>("POST", "/switch-tenant", e => e.SwitchTenant());
-        group.On<AuthEndpoints>("GET", "/sessions", e => e.Sessions());
-        group.On<AuthEndpoints>("DELETE", "/sessions/{familyId}", e => e.EndSession());
-        group.On<AuthEndpoints>("GET", "/invitations/{token}", e => e.Invitation(), anonymous: true);
-        group.On<AuthEndpoints>("POST", "/invitations/{token}/accept", e => e.AcceptInvitation(), anonymous: true);
+        group.On<AuthEndpoints>("POST", "/signup", e => e.Signup(), anonymous: true)
+            .AcceptsJson<SignUpRequest>().Produces<AuthResponse>(StatusCodes.Status201Created).ProducesConflict();
+        group.On<AuthEndpoints>("POST", "/signin", e => e.Signin(), anonymous: true)
+            .AcceptsJson<SignInRequest>().Produces<AuthResponse>()
+            .Produces<ProblemMiddleware.ProblemBody>(StatusCodes.Status401Unauthorized, "application/problem+json")
+            .Produces<ProblemMiddleware.ProblemBody>(StatusCodes.Status403Forbidden, "application/problem+json");
+        group.On<AuthEndpoints>("POST", "/refresh", e => e.Refresh(), anonymous: true)
+            .AcceptsJson<RefreshRequest>().Produces<AuthResponse>()
+            .Produces<ProblemMiddleware.ProblemBody>(StatusCodes.Status401Unauthorized, "application/problem+json");
+        group.On<AuthEndpoints>("POST", "/signout", e => e.Signout())
+            .AcceptsJson<SignOutRequest>().Produces(StatusCodes.Status204NoContent);
+        group.On<AuthEndpoints>("POST", "/recover-password", e => e.RecoverPassword(), anonymous: true)
+            .AcceptsJson<RecoverPasswordRequest>().Produces(StatusCodes.Status202Accepted);
+        group.On<AuthEndpoints>("POST", "/reset-password", e => e.ResetPassword(), anonymous: true)
+            .AcceptsJson<ResetPasswordRequest>().Produces(StatusCodes.Status204NoContent);
+        group.On<AuthEndpoints>("POST", "/change-password", e => e.ChangePassword())
+            .AcceptsJson<ChangePasswordRequest>().Produces(StatusCodes.Status204NoContent);
+        group.On<AuthEndpoints>("GET", "/me", e => e.Me()).Produces<MeResponse>();
+        group.On<AuthEndpoints>("PUT", "/me", e => e.UpdateMe()).AcceptsJson<UpdateMeRequest>().Produces<MeResponse>();
+        group.On<AuthEndpoints>("PUT", "/me/avatar", e => e.UpdateAvatar()).AcceptsFile().Produces<MeResponse>();
+        group.On<AuthEndpoints>("DELETE", "/me/avatar", e => e.RemoveAvatar()).Produces(StatusCodes.Status204NoContent);
+        group.On<AuthEndpoints>("POST", "/switch-tenant", e => e.SwitchTenant())
+            .AcceptsJson<SwitchTenantRequest>().Produces<AuthResponse>();
+        group.On<AuthEndpoints>("GET", "/sessions", e => e.Sessions()).Produces<List<SessionView>>();
+        group.On<AuthEndpoints>("DELETE", "/sessions/{familyId}", e => e.EndSession())
+            .Produces(StatusCodes.Status204NoContent).ProducesNotFound();
+        group.On<AuthEndpoints>("GET", "/invitations/{token}", e => e.Invitation(), anonymous: true)
+            .Produces<InvitationPreview>().ProducesNotFound();
+        group.On<AuthEndpoints>("POST", "/invitations/{token}/accept", e => e.AcceptInvitation(), anonymous: true)
+            .AcceptsJson<AcceptInvitationRequest>().Produces<AuthResponse>().ProducesNotFound()
+            .Produces<ProblemMiddleware.ProblemBody>(StatusCodes.Status401Unauthorized, "application/problem+json");
 
         var company = app.MapGroup("/v1/companies/current").WithTags("Companies");
-        company.On<AuthEndpoints>("PUT", "/logo", e => e.UpdateLogo());
-        company.On<AuthEndpoints>("DELETE", "/logo", e => e.RemoveLogo());
+        company.On<AuthEndpoints>("PUT", "/logo", e => e.UpdateLogo()).AcceptsFile().Produces<CompanyView>();
+        company.On<AuthEndpoints>("DELETE", "/logo", e => e.RemoveLogo()).Produces(StatusCodes.Status204NoContent);
     }
 
     private AuthService Auth => new(Db, Settings, Service<Passwords>(), Service<Jwt>(), Service<Accesses>(), Service<Images>(), Http);

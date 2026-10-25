@@ -212,13 +212,17 @@ public sealed class UserEndpoints : ApiEndpoint
     public static void Map(IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/v1/users").WithTags("Users");
-        group.On<UserEndpoints>("GET", "/", e => e.List());
-        group.On<UserEndpoints>("GET", "/trash", e => e.Trash());
-        group.On<UserEndpoints>("GET", "/{id}", e => e.One());
-        group.On<UserEndpoints>("PUT", "/{id}", e => e.Update());
-        group.On<UserEndpoints>("DELETE", "/{id}", e => e.Delete());
-        group.On<UserEndpoints>("POST", "/{id}/restore", e => e.Restore());
-        group.On<UserEndpoints>("GET", "/{id}/revisions", e => e.Revisions());
+        group.On<UserEndpoints>("GET", "/", e => e.List()).ProducesPage<MemberView>();
+        group.On<UserEndpoints>("GET", "/trash", e => e.Trash()).ProducesPage<RevisionOf<Membership>>();
+        group.On<UserEndpoints>("GET", "/{id}", e => e.One()).Produces<MemberView>().ProducesNotFound();
+        group.On<UserEndpoints>("PUT", "/{id}", e => e.Update()).AcceptsJson<MemberUpdate>().Produces<MemberView>()
+            .ProducesNotFound().ProducesConflict();
+        group.On<UserEndpoints>("DELETE", "/{id}", e => e.Delete()).Produces(StatusCodes.Status204NoContent)
+            .ProducesNotFound().ProducesConflict();
+        group.On<UserEndpoints>("POST", "/{id}/restore", e => e.Restore()).Produces<MemberView>()
+            .ProducesNotFound().ProducesConflict();
+        group.On<UserEndpoints>("GET", "/{id}/revisions", e => e.Revisions()).Produces<List<RevisionOf<Membership>>>()
+            .ProducesNotFound();
     }
 
     private MembershipService Memberships => new(Db, Service<Accesses>());
@@ -314,7 +318,8 @@ public sealed class PermissionEndpoints : ApiEndpoint
     public sealed record ModuleView(string Module, List<PermissionView> Permissions);
 
     public static void Map(IEndpointRouteBuilder app) =>
-        app.MapGroup("/v1/permissions").WithTags("Permissions").On<PermissionEndpoints>("GET", "/", e => e.List());
+        app.MapGroup("/v1/permissions").WithTags("Permissions").On<PermissionEndpoints>("GET", "/", e => e.List())
+            .Produces<List<ModuleView>>();
 
     private async Task<IResult> List()
     {
@@ -412,10 +417,12 @@ public sealed class InvitationEndpoints : ApiEndpoint
     public static void Map(IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/v1/users/invitations").WithTags("Invitations");
-        group.On<InvitationEndpoints>("GET", "/", e => e.List());
-        group.On<InvitationEndpoints>("POST", "/", e => e.Invite());
-        group.On<InvitationEndpoints>("POST", "/{id}/resend", e => e.Resend());
-        group.On<InvitationEndpoints>("DELETE", "/{id}", e => e.Revoke());
+        group.On<InvitationEndpoints>("GET", "/", e => e.List()).Produces<List<InvitationView>>();
+        group.On<InvitationEndpoints>("POST", "/", e => e.Invite()).AcceptsJson<InvitationRequest>()
+            .Produces<InvitationView>(StatusCodes.Status201Created).ProducesConflict();
+        group.On<InvitationEndpoints>("POST", "/{id}/resend", e => e.Resend()).Produces<InvitationView>().ProducesNotFound();
+        group.On<InvitationEndpoints>("DELETE", "/{id}", e => e.Revoke()).Produces(StatusCodes.Status204NoContent)
+            .ProducesNotFound();
     }
 
     private async Task<IResult> List()

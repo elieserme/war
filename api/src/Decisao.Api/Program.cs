@@ -86,7 +86,9 @@ builder.Services.AddResponseCompression(options =>
     options.EnableForHttps = true;
     options.MimeTypes = ["application/json", "application/problem+json", "text/csv"];
 });
-builder.Services.AddOpenApi();
+// The OpenAPI schemas follow the JSON the API writes (Core.Http.Json with Json.Api)
+builder.Services.ConfigureHttpJsonOptions(options => Json.ConfigureHttp(options.SerializerOptions));
+builder.Services.AddOpenApi(ApiDocs.Configure);
 builder.Services.AddProblemDetails();
 
 var app = builder.Build();

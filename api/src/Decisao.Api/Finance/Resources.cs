@@ -19,7 +19,8 @@ public sealed class FinancialAccountResource : Resource<FinancialAccount>
     protected override IReadOnlyList<string> SearchFields => ["Name", "BankName"];
 
     protected override void Routes(RouteGroupBuilder group) =>
-        group.On<FinancialAccountResource>("GET", "/{id}/statement", r => r.Statement());
+        group.On<FinancialAccountResource>("GET", "/{id}/statement", r => r.Statement()).Produces<StatementView>()
+            .ProducesNotFound();
 
     /// <summary>
     /// The current balance starts at the opening balance and moves with the transactions;
@@ -85,7 +86,7 @@ public sealed class FinancialCategoryResource : Resource<FinancialCategory>
     protected override IReadOnlyList<string> SearchFields => ["Code", "Name"];
 
     protected override void Routes(RouteGroupBuilder group) =>
-        group.On<FinancialCategoryResource>("GET", "/tree", r => r.Tree());
+        group.On<FinancialCategoryResource>("GET", "/tree", r => r.Tree()).Produces<List<Node<FinancialCategory>>>();
 
     // Every category, as a tree ordered by code and name
     private async Task<IResult> Tree()
@@ -143,7 +144,8 @@ public sealed class FinancialTitleResource : DocumentResource<FinancialTitle>
     protected override ISet<string> EditableStatuses => new HashSet<string> { "open" };
 
     protected override void Routes(RouteGroupBuilder group) =>
-        group.On<FinancialTitleResource>("POST", "/{id}/cancel", r => r.Cancel());
+        group.On<FinancialTitleResource>("POST", "/{id}/cancel", r => r.Cancel()).AcceptsJson<CancelRequest>()
+            .ProducesTransition<FinancialTitle>();
 
     // Titles with an installment in the dates (or overdue)
     protected override Task<IQueryable<FinancialTitle>> Extra(IQueryable<FinancialTitle> query)
@@ -359,10 +361,12 @@ public sealed class InstallmentEndpoints : ApiEndpoint
     public static void Map(IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/v1/financial-installments").WithTags("FinancialInstallment");
-        group.On<InstallmentEndpoints>("GET", "/", e => e.List());
-        group.On<InstallmentEndpoints>("POST", "/settle-batch", e => e.SettleMany());
-        group.On<InstallmentEndpoints>("GET", "/{id}", e => e.One());
-        group.On<InstallmentEndpoints>("POST", "/{id}/settle", e => e.SettleOne());
+        group.On<InstallmentEndpoints>("GET", "/", e => e.List()).ProducesPage<InstallmentView>();
+        group.On<InstallmentEndpoints>("POST", "/settle-batch", e => e.SettleMany()).AcceptsJson<SettleBatch>()
+            .Produces<List<InstallmentView>>().ProducesNotFound().ProducesConflict();
+        group.On<InstallmentEndpoints>("GET", "/{id}", e => e.One()).Produces<InstallmentView>().ProducesNotFound();
+        group.On<InstallmentEndpoints>("POST", "/{id}/settle", e => e.SettleOne()).AcceptsJson<Settle>()
+            .ProducesTransition<InstallmentView>();
     }
 
     private sealed class Row
@@ -526,10 +530,12 @@ public sealed class TransactionEndpoints : ApiEndpoint
     public static void Map(IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/v1/financial-transactions").WithTags("FinancialTransaction");
-        group.On<TransactionEndpoints>("GET", "/", e => e.List());
-        group.On<TransactionEndpoints>("GET", "/{id}", e => e.One());
-        group.On<TransactionEndpoints>("POST", "/", e => e.Create());
-        group.On<TransactionEndpoints>("POST", "/{id}/reverse", e => e.Reverse());
+        group.On<TransactionEndpoints>("GET", "/", e => e.List()).ProducesPage<FinancialTransaction>();
+        group.On<TransactionEndpoints>("GET", "/{id}", e => e.One()).Produces<FinancialTransaction>().ProducesNotFound();
+        group.On<TransactionEndpoints>("POST", "/", e => e.Create()).AcceptsJson<Entry>()
+            .Produces<FinancialTransaction>(StatusCodes.Status201Created);
+        group.On<TransactionEndpoints>("POST", "/{id}/reverse", e => e.Reverse()).AcceptsJson<ReverseRequest>()
+            .ProducesTransition<FinancialTransaction>();
     }
 
     // Entries, newest first

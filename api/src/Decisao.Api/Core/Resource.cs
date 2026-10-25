@@ -112,15 +112,26 @@ public abstract class Resource<T> : ApiEndpoint where T : TenantModel
     public static void Map<TResource>(IEndpointRouteBuilder app, string path) where TResource : Resource<T>, new()
     {
         var group = app.MapGroup(path).WithTags(typeof(T).Name);
-        group.On<TResource>("GET", "/", r => r.List());
-        group.On<TResource>("GET", "/count", r => r.Count());
-        group.On<TResource>("GET", "/trash", r => r.Trash());
-        group.On<TResource>("GET", "/{id}", r => r.Get());
-        group.On<TResource>("POST", "/", r => r.Add());
-        group.On<TResource>("PUT", "/{id}", r => r.Update());
-        group.On<TResource>("DELETE", "/{id}", r => r.Delete());
-        group.On<TResource>("GET", "/{id}/revisions", r => r.Revisions());
-        group.On<TResource>("POST", "/{id}/restore", r => r.Restore());
+        // The bodies and answers are declared for the OpenAPI document (ApiDocs): the handlers read
+        // and write them through HttpContext, where the generator cannot see them
+        group.On<TResource>("GET", "/", r => r.List()).ProducesPage<T>();
+        group.On<TResource>("GET", "/count", r => r.Count()).Produces<long>();
+        group.On<TResource>("GET", "/trash", r => r.Trash()).ProducesPage<RevisionOf<T>>();
+        group.On<TResource>("GET", "/{id}", r => r.Get()).Produces<T>()
+            .Produces<ProblemMiddleware.ProblemBody>(StatusCodes.Status404NotFound, "application/problem+json");
+        group.On<TResource>("POST", "/", r => r.Add()).AcceptsJson<T>().Produces<T>(StatusCodes.Status201Created)
+            .Produces(StatusCodes.Status409Conflict);
+        group.On<TResource>("PUT", "/{id}", r => r.Update()).AcceptsJson<T>()
+            .Produces(StatusCodes.Status204NoContent).Produces<T>(StatusCodes.Status201Created)
+            .Produces(StatusCodes.Status409Conflict);
+        group.On<TResource>("DELETE", "/{id}", r => r.Delete()).Produces(StatusCodes.Status204NoContent)
+            .Produces<ProblemMiddleware.ProblemBody>(StatusCodes.Status404NotFound, "application/problem+json")
+            .Produces(StatusCodes.Status409Conflict);
+        group.On<TResource>("GET", "/{id}/revisions", r => r.Revisions()).Produces<List<RevisionOf<T>>>()
+            .Produces<ProblemMiddleware.ProblemBody>(StatusCodes.Status404NotFound, "application/problem+json");
+        group.On<TResource>("POST", "/{id}/restore", r => r.Restore()).Produces<T>()
+            .Produces<ProblemMiddleware.ProblemBody>(StatusCodes.Status404NotFound, "application/problem+json")
+            .Produces(StatusCodes.Status409Conflict);
         new TResource().Routes(group);
     }
 

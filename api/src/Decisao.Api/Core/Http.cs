@@ -104,7 +104,8 @@ public sealed partial class ProblemMiddleware(RequestDelegate next, ILogger<Prob
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    private sealed record ProblemBody(string Type, string Title, int Status, string Code, string Detail,
+    /// <summary>application/problem+json (02 §8.2); public for the OpenAPI document</summary>
+    public sealed record ProblemBody(string Type, string Title, int Status, string Code, string Detail,
         IReadOnlyDictionary<string, List<string>>? Errors, string? RequestId);
 
     private static ProblemBody Body(HttpContext context, Problem problem) => new(Type + problem.Code, problem.Title,
@@ -400,7 +401,7 @@ public static class Endpoints
     public static RouteHandlerBuilder On<TEndpoint>(this IEndpointRouteBuilder routes, string method, string pattern,
         Func<TEndpoint, Task<IResult>> action, bool anonymous = false) where TEndpoint : ApiEndpoint, new()
     {
-        return routes.MapMethods(pattern, [method], async (HttpContext context) =>
+        var route = routes.MapMethods(pattern, [method], async (HttpContext context) =>
         {
             var endpoint = new TEndpoint();
             endpoint.Bind(context);
@@ -410,6 +411,20 @@ public static class Endpoints
             }
             return await action(endpoint);
         });
+        // The answers every route may give (OpenAPI); the route adds its body and success (ApiDocs)
+        route.Produces<ProblemMiddleware.ProblemBody>(StatusCodes.Status400BadRequest, "application/problem+json")
+            .Produces<ProblemMiddleware.ProblemBody>(StatusCodes.Status422UnprocessableEntity, "application/problem+json")
+            .Produces<ProblemMiddleware.ProblemBody>(StatusCodes.Status500InternalServerError, "application/problem+json");
+        if (anonymous)
+        {
+            route.WithMetadata(new ApiDocs.Anonymous());
+        }
+        else
+        {
+            route.Produces<ProblemMiddleware.ProblemBody>(StatusCodes.Status401Unauthorized, "application/problem+json")
+                .Produces<ProblemMiddleware.ProblemBody>(StatusCodes.Status403Forbidden, "application/problem+json");
+        }
+        return route;
     }
 
     /// <summary>
