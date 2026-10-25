@@ -66,6 +66,10 @@ public sealed class S3Storage : IStorage
             ServiceURL = settings.S3Endpoint,
             ForcePathStyle = settings.S3ForcePathStyle,
             AuthenticationRegion = settings.S3Region,
+            // The SDK 4 sends a CRC checksum as a trailer of a chunked body (STREAMING-...-PAYLOAD-TRAILER)
+            // by default, which the S3 compatible services do not all take: only when the operation asks
+            RequestChecksumCalculation = RequestChecksumCalculation.WHEN_REQUIRED,
+            ResponseChecksumValidation = ResponseChecksumValidation.WHEN_REQUIRED,
         };
         s3 = settings.S3AccessKeyId is { } id
             ? new AmazonS3Client(new BasicAWSCredentials(id, settings.S3SecretAccessKey), config)
@@ -77,7 +81,15 @@ public sealed class S3Storage : IStorage
     public async Task Put(string key, byte[] bytes, string contentType, string cacheControl)
     {
         using var stream = new MemoryStream(bytes);
-        var request = new PutObjectRequest { BucketName = bucket, Key = key, InputStream = stream, ContentType = contentType };
+        // The bytes are in memory: one signed body, without the chunked encoding
+        var request = new PutObjectRequest
+        {
+            BucketName = bucket,
+            Key = key,
+            InputStream = stream,
+            ContentType = contentType,
+            UseChunkEncoding = false,
+        };
         request.Headers.CacheControl = cacheControl;
         await s3.PutObjectAsync(request);
     }
