@@ -681,6 +681,9 @@ public sealed class AuthEndpoints : ApiEndpoint
         [NotBlank]
         public string? Password { get; set; }
 
+        [System.ComponentModel.Description("Opcional. Id da empresa (CNPJ, só dígitos) em que entrar, para usuários com mais de uma. "
+            + "Sem ele, entra na última empresa usada, se ainda ativa, ou na primeira; a resposta lista as empresas em companies[]. "
+            + "Empresa sem vínculo ativo: 403 membership_inactive.")]
         public string? TenantId { get; set; }
     }
 

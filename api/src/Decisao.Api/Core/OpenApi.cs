@@ -53,6 +53,9 @@ public static class ApiDocs
         options.AddDocumentTransformer((document, _, _) =>
         {
             document.Info.Title = "Decisão API";
+            // The origin of the page (/docs): the generator takes the host and scheme of the request,
+            // which behind the TLS proxy are http and internal, and the browser refuses them
+            document.Servers = [new OpenApiServer { Url = "/" }];
             document.Components ??= new OpenApiComponents();
             document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
             document.Components.SecuritySchemes[Bearer] = new OpenApiSecurityScheme
