@@ -101,10 +101,9 @@ public class PurchaseReceipt extends CustomBaseModel {
     @OneToMany(fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id")
     @AuditJoinTable(name = "purchase_receipt_item_link_rev")
-    @Valid
     @NotEmpty
     @Size(max = 500)
-    public List<PurchaseReceiptItem> items = new ArrayList<>();
+    public List<@Valid PurchaseReceiptItem> items = new ArrayList<>();
 
     public void setInvoiceKey(String invoiceKey) {
         this.invoiceKey = invoiceKey == null || invoiceKey.isBlank() ? null : invoiceKey.replaceAll("[^0-9]", "");

@@ -167,16 +167,14 @@ public class SalesOrder extends CustomBaseModel {
     @OneToMany(fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("line")
     @AuditJoinTable(name = "sales_order_item_link_rev")
-    @Valid
     @NotEmpty
     @Size(max = 500)
-    public List<SalesOrderItem> items = new ArrayList<>();
+    public List<@Valid SalesOrderItem> items = new ArrayList<>();
 
     @JoinColumn(name = "salesOrderId", foreignKey = @ForeignKey(name = "sales_order_fk_payment"))
     @OneToMany(fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id")
     @AuditJoinTable(name = "sales_order_payment_link_rev")
-    @Valid
     @Size(max = 20)
-    public List<SalesOrderPayment> payments = new ArrayList<>();
+    public List<@Valid SalesOrderPayment> payments = new ArrayList<>();
 }

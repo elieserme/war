@@ -105,7 +105,6 @@ public class FinancialTitle extends CustomBaseModel {
     @OneToMany(fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("installmentNumber")
     @AuditJoinTable(name = "financial_installment_link_rev")
-    @Valid
     @Size(max = 48)
-    public List<FinancialInstallment> installments = new ArrayList<>();
+    public List<@Valid FinancialInstallment> installments = new ArrayList<>();
 }

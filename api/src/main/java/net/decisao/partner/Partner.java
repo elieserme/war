@@ -107,17 +107,15 @@ public class Partner extends CustomBaseModel {
     @OneToMany(fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("isDefault desc, id")
     @AuditJoinTable(name = "partner_address_link_rev")
-    @Valid
     @Size(max = 50)
-    public List<PartnerAddress> addresses = new ArrayList<>();
+    public List<@Valid PartnerAddress> addresses = new ArrayList<>();
 
     @JoinColumn(name = "partnerId", foreignKey = @ForeignKey(name = "partner_fk_contact"))
     @OneToMany(fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id")
     @AuditJoinTable(name = "partner_contact_link_rev")
-    @Valid
     @Size(max = 50)
-    public List<PartnerContact> contacts = new ArrayList<>();
+    public List<@Valid PartnerContact> contacts = new ArrayList<>();
 
     public void setDocument(String document) {
         this.document = CustomDocuments.digits(document);

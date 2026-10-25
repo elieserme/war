@@ -98,8 +98,7 @@ public class PurchaseOrder extends CustomBaseModel {
     @OneToMany(fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("line")
     @AuditJoinTable(name = "purchase_order_item_link_rev")
-    @Valid
     @NotEmpty
     @Size(max = 500)
-    public List<PurchaseOrderItem> items = new ArrayList<>();
+    public List<@Valid PurchaseOrderItem> items = new ArrayList<>();
 }

@@ -49,8 +49,7 @@ public class StockTransfer extends CustomBaseModel {
     @OneToMany(fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id")
     @AuditJoinTable(name = "stock_transfer_item_link_rev")
-    @Valid
     @NotEmpty
     @Size(max = 500)
-    public List<StockTransferItem> items = new ArrayList<>();
+    public List<@Valid StockTransferItem> items = new ArrayList<>();
 }
