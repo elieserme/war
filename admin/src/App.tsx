@@ -10,8 +10,9 @@ import {
   ThemedSiderV2,
   useNotificationProvider,
 } from "@refinedev/mui";
-import { DashboardOutlined, PaletteOutlined, DirectionsCarOutlined, StoreOutlined } from "@mui/icons-material";
+import { DashboardOutlined } from "@mui/icons-material";
 
+import { accessControlProvider } from "./accessControlProvider";
 import { authProvider } from "./authProvider";
 import { dataProvider } from "./dataProvider";
 import { i18n, i18nProvider } from "./i18n";
@@ -37,6 +38,7 @@ import { StoreEdit } from "./pages/store/StoreEdit";
 import { StoreList } from "./pages/store/StoreList";
 import { StoreShow } from "./pages/store/StoreShow";
 import { StoreTrash } from "./pages/store/StoreTrash";
+import { MENU, printRoutes, resourceRoutes } from "./resources";
 
 export const resources = [
   {
@@ -44,30 +46,7 @@ export const resources = [
     list: "/",
     meta: { label: i18n.t("dashboard.title"), icon: <DashboardOutlined /> },
   },
-  {
-    name: "colors",
-    list: "/colors",
-    create: "/colors/create",
-    edit: "/colors/edit/:id",
-    show: "/colors/show/:id",
-    meta: { label: i18n.t("colors.colors"), icon: <PaletteOutlined /> },
-  },
-  {
-    name: "brands",
-    list: "/brands",
-    create: "/brands/create",
-    edit: "/brands/edit/:id",
-    show: "/brands/show/:id",
-    meta: { label: i18n.t("brands.brands"), icon: <DirectionsCarOutlined /> },
-  },
-  {
-    name: "stores",
-    list: "/stores",
-    create: "/stores/create",
-    edit: "/stores/edit/:id",
-    show: "/stores/show/:id",
-    meta: { label: i18n.t("stores.stores"), icon: <StoreOutlined /> },
-  },
+  ...MENU,
 ];
 
 export const App = () => (
@@ -79,6 +58,7 @@ export const App = () => (
           routerProvider={routerProvider}
           dataProvider={dataProvider}
           authProvider={authProvider}
+          accessControlProvider={accessControlProvider}
           i18nProvider={i18nProvider}
           notificationProvider={useNotificationProvider}
           resources={resources}
@@ -89,6 +69,9 @@ export const App = () => (
         >
           <Routes>
             <Route path="/login" element={<Login />} />
+            <Route element={<Authenticated key="print" fallback={<Navigate to="/login" replace />}><Outlet /></Authenticated>}>
+              {printRoutes()}
+            </Route>
             <Route
               element={
                 <Authenticated key="authenticated" fallback={<Navigate to="/login" replace />}>
@@ -115,6 +98,7 @@ export const App = () => (
               <Route path="/stores/edit/:id" element={<StoreEdit />} />
               <Route path="/stores/show/:id" element={<StoreShow />} />
               <Route path="/stores/trash" element={<StoreTrash />} />
+              {resourceRoutes()}
             </Route>
             <Route path="*" element={<ErrorComponent />} />
           </Routes>

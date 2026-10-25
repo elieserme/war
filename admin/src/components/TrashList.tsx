@@ -9,7 +9,7 @@ import { RestoreFromTrashOutlined } from "@mui/icons-material";
 import { useDataGrid } from "@refinedev/mui";
 
 import { request } from "../dataProvider";
-import { type Revision, formatTimestamp, formatValue, useCan, useUserName } from "../history";
+import { type Revision, formatTimestamp, formatValue, useCan, useUserName, permissionCode } from "../history";
 
 type TrashListProps = {
   resource: string;
@@ -27,7 +27,7 @@ type Deleted = Revision<Record<string, unknown> & { id: string }>;
 /** Records deleted and not restored since, newest first (GET /{resource}/trash). */
 export const TrashList = ({ resource, permission, title, fields, formats = {} }: TrashListProps) => {
   const { t } = useTranslation();
-  const canRestore = useCan(`${permission}.trash`);
+  const canRestore = useCan(permissionCode(permission, "trash"));
   const userName = useUserName();
   const invalidate = useInvalidate();
   const { open } = useNotification();

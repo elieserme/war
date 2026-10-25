@@ -15,6 +15,13 @@ export interface Revision<T> {
   data: T;
 }
 
+/**
+ * The permission of an action on a resource: "{prefix}.{action}" (04 §2.1), or the
+ * permission itself when the resource has a single one for everything ("stock.transfer").
+ */
+export const permissionCode = (permission: string, action: string): string =>
+  permission.includes(".") ? permission : `${permission}.${action}`;
+
 /** Whether the signed-in user has the permission (04 §1), e.g. "colors.audit". */
 export function useCan(permission: string): boolean {
   const { data: identity } = useGetIdentity<Identity>();
@@ -29,7 +36,7 @@ const MEMBERS_PAGE = 100;
 let names: Promise<Map<string, string>> | null = null;
 
 // The members of the company, read once: revisions only carry the user id
-function loadNames(): Promise<Map<string, string>> {
+export function loadNames(): Promise<Map<string, string>> {
   names ??= (async () => {
     const map = new Map<string, string>();
     for (let page = 0; ; page++) {
@@ -67,6 +74,18 @@ export function useUserName(): (userId: string | null) => string {
     if (userId === identity?.id) return identity.name;
     return members.get(userId) ?? t("history.anotherUser");
   };
+}
+
+/** The members of the company (id → name), for the user pickers; empty without users.read. */
+export function useMembers(): Map<string, string> {
+  const canReadUsers = useCan("users.read");
+  const [members, setMembers] = useState<Map<string, string>>(new Map());
+  useEffect(() => {
+    if (canReadUsers) {
+      void loadNames().then(setMembers);
+    }
+  }, [canReadUsers]);
+  return members;
 }
 
 /** A field value as text: nested lists (brand.models) by their names. */

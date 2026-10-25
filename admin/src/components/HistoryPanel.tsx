@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { Alert, Box, Card, CardContent, Chip, Divider, Skeleton, Stack, Typography } from "@mui/material";
 
-import { type Revision, formatTimestamp, formatValue, useCan, useUserName } from "../history";
+import { type Revision, formatTimestamp, formatValue, useCan, useUserName, permissionCode } from "../history";
 
 type HistoryPanelProps = {
   resource: string;
@@ -42,7 +42,7 @@ function changes(revision: Revision<Record<string, unknown>>, previous: Revision
 /** The change log of one record, newest first, for users with {permission}.audit. */
 export const HistoryPanel = ({ resource, permission, id, fields, formats = {} }: HistoryPanelProps) => {
   const { t } = useTranslation();
-  const canAudit = useCan(`${permission}.audit`);
+  const canAudit = useCan(permissionCode(permission, "audit"));
   const userName = useUserName();
 
   const { data, isLoading, error } = useCustom<Revision<Record<string, unknown>>[]>({

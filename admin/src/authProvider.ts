@@ -32,6 +32,18 @@ export interface Identity {
   permissions: string[];
 }
 
+let permissions: Promise<string[]> | null = null;
+
+/** The permissions of the session, read once (the menu asks for each entry). */
+export function currentPermissions(): Promise<string[]> {
+  permissions ??= me().then((current) => {
+    // A failed read is not kept: the next call tries again
+    if (!current) permissions = null;
+    return current?.permissions ?? [];
+  });
+  return permissions;
+}
+
 /** Whether the user has the permission; the API sends an owner's as ["*"] (04 §3). */
 export const can = (identity: Identity | undefined, permission: string): boolean =>
   identity?.permissions.some((granted) => granted === "*" || granted === permission) ?? false;
@@ -59,6 +71,7 @@ export const authProvider: AuthProvider = {
         return { success: false, error: new Error(i18n.t("auth.adminOnly")) };
       }
       saveSession(auth);
+      permissions = null;
       return { success: true, redirectTo: "/" };
     } catch (error) {
       // fetch fails with a TypeError when the API cannot be reached
@@ -71,6 +84,7 @@ export const authProvider: AuthProvider = {
     const accessToken = getAccessToken();
     const refreshToken = getRefreshToken();
     clearSession();
+    permissions = null;
     if (accessToken) {
       await signout(accessToken, refreshToken);
     }

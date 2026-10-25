@@ -2,7 +2,7 @@
 
 ## 1. Papel do admin
 
-O admin é a área de **configuração e governança** do tenant. A operação do dia a dia (vender, abrir OS, baixar contas) fica na aplicação web (arquivo 06) e no mobile (arquivo 07).
+O admin é a área de **configuração e governança** do tenant e, desde a entrega das fases F4 a F10 (arquivo 10), também **opera** todos os módulos: vendas, OS, estoque, compras, financeiro, caixa e relatórios. A aplicação web (arquivo 06) e o mobile (arquivo 07) continuam previstos para a operação de balcão (PDV, kanban de OS, scanner); a tabela abaixo é a divisão prevista para quando eles existirem.
 
 | Admin (refine) | Web (Metronic) |
 |----------------|----------------|
@@ -34,12 +34,12 @@ Versões do `admin/package.json` hoje:
 | UI | MUI 6 (`@mui/material`, `@mui/icons-material`, Emotion), `@mui/x-data-grid` 7; tema com os textos pt-BR do MUI e do DataGrid (`src/theme.ts`) |
 | i18n | `i18next` 26 + `react-i18next` 17, `i18nProvider` do refine (`src/i18n.ts`), idioma único `pt-BR` (`src/locales/pt-BR.ts`) |
 | Formulários | `react-hook-form` 7 (via `@refinedev/react-hook-form`), regras inline (`required`, `pattern`, `validate`) |
-| Máscaras | `react-imask` 7 no `MaskedTextField`: CNPJ (numérico ou alfanumérico), CPF e telefone; o valor vai à API sem pontuação |
+| Máscaras | `react-imask` 7 no `MaskedTextField`: CNPJ (numérico ou alfanumérico), CPF, telefone e CEP; o valor vai à API sem pontuação. Valores (moeda, percentual, quantidade) digitados com vírgula no `DecimalInput` e enviados como string decimal (`"1234.50"`) |
 | Documentos | `src/shared/documents.ts`: normalização, validação (mesma regra de `Cnpj.java`) e formatação do CNPJ |
 | Cliente HTTP | `fetch` em `src/dataProvider.ts` (`request`), com refresh do token em `src/session.ts` |
 | Datas | `dayjs` declarado; o histórico formata com `toLocaleString("pt-BR")` |
 
-**Previstos** (ainda não instalados): migração para refine 5 / React 19 / MUI 7 e `@refinedev/react-router`; `@refinedev/kbar`; `@mui/x-date-pickers` (adapter `dayjs`, locale `pt-br`); zod + `@hookform/resolvers`; cliente gerado do OpenAPI (`openapi-fetch`, `src/api`); máscaras de CEP e moeda.
+**Previstos** (ainda não instalados): migração para refine 5 / React 19 / MUI 7 e `@refinedev/react-router`; `@refinedev/kbar`; `@mui/x-date-pickers` (adapter `dayjs`, locale `pt-br`); zod + `@hookform/resolvers`; cliente gerado do OpenAPI (`openapi-fetch`, `src/api`); code-splitting por rota (o bundle passa de 1,7 MB).
 
 ## 4. Estrutura
 
@@ -47,21 +47,43 @@ Hoje:
 
 ```
 admin/src/
-├── App.tsx                    # <Refine> com providers e resources (dashboard, colors, brands, stores)
+├── App.tsx                    # <Refine> com providers, MENU e rotas (resourceRoutes, printRoutes)
 ├── authProvider.ts            # login só para admin/owner, check, identity (GET /auth/me)
-├── dataProvider.ts            # adaptador para o padrão da API (arquivo 02 §8) e request()
+├── dataProvider.ts            # adaptador para o padrão da API (arquivo 02 §8), request() e download()
 ├── session.ts                 # tokens no localStorage, refresh, papéis do token
-├── history.ts                 # useCan, nomes dos membros, formatação de datas e valores
+├── history.ts                 # useCan, permissionCode, membros, formatação do histórico
+├── enums.ts                   # useEnums (GET /enums, cache infinito) + enums só do painel; useEnumLabel
+├── format.ts                  # moeda, quantidade, percentual, datas, CPF, CEP, parseDecimal
 ├── i18n.ts                    # i18next + i18nProvider
-├── locales/pt-BR.ts
+├── locales/pt-BR.ts           # fields.* (rótulos comuns), <recurso>.titles/…, menu.*, reports.*
 ├── shared/documents.ts        # CNPJ: normalizar, validar, formatar
-├── components/ (Header, CompanyTitle, HistoryPanel, TrashList, TrashButton, MaskedTextField)
-├── pages/ (Login, DashboardPage, color/, brand/, store/ com StoreForm, profile/)
+├── crud/                      # telas genéricas a partir de uma definição declarativa
+│   ├── types.ts               # ResourceDef, FieldDef, ColumnDef, ActionDef, FilterDef
+│   ├── CrudList.tsx           # DataGrid server-side com busca, filtros (também da URL) e seleção
+│   ├── CrudForm.tsx           # create/edit; 422 → campos (inclusive items.0.x)
+│   ├── CrudShow.tsx           # detalhe, itens, ActionBar, extras e histórico
+│   ├── CrudTrash.tsx          # lixeira do recurso
+│   ├── ActionBar.tsx          # ações de documento (POST /{r}/{id}/{acao}) com diálogo
+│   ├── FormFields.tsx         # um input por tipo de campo, listas editáveis (useFieldArray)
+│   └── display.tsx            # exibição: enums em chip, referências com link, usuários
+├── resources/                 # as definições, por módulo
+│   ├── index.tsx              # grupos do menu, rotas e ícones
+│   ├── registers.tsx          # unidades, parceiros, categorias, produtos, depósitos (+ registerExtras)
+│   ├── finance.tsx            # formas e condições, contas, plano, centros, títulos, transferências, lançamentos (+ financeExtras)
+│   ├── stock.tsx              # saldos, movimentos, transferências, inventários (+ stockExtras)
+│   ├── documents.tsx          # pedidos de compra, recebimentos, vendas, OS (+ salesExtras, serviceExtras)
+│   └── operations.tsx         # parcelas (baixa e baixa em lote), sessões de caixa
+├── components/ (Header, CompanyTitle, HistoryPanel, TrashList, TrashButton, MaskedTextField, ImageUpload)
+│   └── inputs/ (DecimalInput, RefSelect, Selects: EnumSelect/UserSelect/TagsInput, SignaturePad)
+├── pages/ (Login, DashboardPage, color/, brand/, store/, profile/)
+│   └── ops/ (MyCashPage, StockAdjustmentPage, ServiceOrderBoard, PrintPage, ReportsPage)
 ├── utils/form.ts              # mensagens de erro dos campos
 └── theme.ts                   # tema MUI claro, locales pt-BR
 ```
 
-Prevista:
+Um recurso novo é uma `ResourceDef` (campos, colunas, filtros, ações) registrada num grupo de `resources/index.tsx`, mais os textos em `locales/pt-BR.ts`: o rótulo do campo vem de `<recurso>.fields.<campo>` e, sem ele, de `fields.<campo>`. O que não cabe na definição entra como componente em `formTools` (botões do formulário), `editExtra`/`showExtra` (cartões) ou `listButtons`.
+
+Prevista (antes das telas declarativas; fica como referência para o que ainda falta, como `accessControlProvider`, `auditLogProvider`, usuários e perfis):
 
 ```
 admin/src/
@@ -119,6 +141,16 @@ Implementar um `dataProvider` próprio (não usar `simple-rest` diretamente) map
 
 `accessControlProvider.can({ resource, action })` usa as `permissions` de `GET /auth/me` (cache no contexto, atualizado a cada refresh de token). Mapeamento: `list/show → {p}.read`, `create → {p}.create`, `edit → {p}.update`, `delete → {p}.delete`, ações customizadas `trash`, `restore`, `audit`. Botões e menus ocultos quando não permitido (`hideIfUnauthorized`).
 
+**Hoje:** não há `accessControlProvider`. Os botões das telas declarativas checam a permissão com `useCan` (`history.ts`): `permissionCode(permissao, acao)` monta `{p}.{acao}`, ou usa a permissão como está quando ela já tem ponto (`stock.transfer`, `sales.complete`). O owner recebe `["*"]`.
+
+O menu usa o `accessControlProvider` (`src/accessControlProvider.ts`), que responde só à ação `list` que o Sider pergunta para cada item:
+
+- um recurso aparece com a permissão `{p}.read` (ou a própria permissão, quando tem ponto, como `stock.read`); a definição pode trocar isso por `menuPermissions` (as sessões de caixa aparecem com `cash_sessions.open` ou `cash_sessions.read_all`, porque a API lista as sessões do próprio usuário a qualquer um);
+- as páginas: Meu caixa com `cash_sessions.open`, Quadro de OS com `service_orders.read`, Ajuste de estoque com `stock.adjust`, Relatórios com qualquer `reports.*`, Painel com `dashboard.read`; marcas, cores e lojas com `{p}.read`;
+- um grupo aparece quando algum item dele aparece (`MENU_PERMISSIONS` em `src/resources/index.tsx`).
+
+As permissões vêm de `GET /auth/me`, lidas uma vez por sessão (`currentPermissions` no `authProvider`, descartadas no login e no logout). O acesso direto pela URL não é barrado no painel: a tela abre e a API responde `403`.
+
 ## 7. Resources e telas
 
 Para cada resource abaixo: **List** (DataGrid server-side com filtros, ordenação, colunas configuráveis, exportar CSV), **Create/Edit** (formulário com validação zod), **Show** (abas: Dados · Histórico (AuditTimeline) · Anexos quando houver), ação **Excluir** com confirmação e aba/rota **Lixeira** (`/recurso/trash`) com **Restaurar**.
@@ -144,6 +176,23 @@ Para cada resource abaixo: **List** (DataGrid server-side com filtros, ordenaç�
 | `trash` | Sistema › Lixeira | recurso, descrição, excluído por, excluído em | Lista global (abas por recurso) com Restaurar e Ver histórico |
 | `audit-logs` | Sistema › Auditoria | data, usuário, ação, recurso, registro, campos alterados | Filtros por usuário, recurso, ação e período; abre diff |
 
+**Implementado** (telas declarativas de `src/resources`, menu em grupos):
+
+| Grupo | Telas | Ações e particularidades |
+|-------|-------|--------------------------|
+| Vendas | Vendas (`sales-orders`), Meu caixa (`/cash`), Sessões de caixa | Venda: itens, "Calcular totais" (`POST /sales-orders/calculate`), virar orçamento, confirmar (reserva), concluir e receber (pagamentos), duplicar, cancelar, imprimir. Meu caixa: loja lembrada no navegador, abrir, suprimento, sangria, fechar com o valor contado e resumo por forma de pagamento |
+| Serviços | Quadro de OS (`/service-orders/board`), Ordens de serviço | OS: equipamentos e itens, mudar situação, atribuir técnico, aprovação, concluir (diagnóstico, solução, garantia), entregar (pagamentos ou condição, assinatura no quadro), assinaturas do cliente e do técnico, histórico de situações, imprimir |
+| Estoque | Saldos, Movimentos (estorno), Ajuste de estoque (`/stock/adjustments`), Transferências (concluir, cancelar), Inventários (iniciar, contagem cega, fechar e ajustar), Depósitos | |
+| Compras | Pedidos de compra (enviar, receber → abre o recebimento), Recebimentos (rateio de frete e custos, confirmar) | |
+| Financeiro | Parcelas (baixa e baixa em lote), Contas a pagar e receber, Lançamentos (estorno), Transferências entre contas, Contas (extrato), Plano de contas, Centros de custo, Formas e Condições de pagamento | |
+| Cadastros | Clientes e fornecedores (preencher pelo CNPJ, resumo), Produtos e serviços (imagem, galeria, estoque por depósito, reajuste de preço por categoria), Categorias (imagem), Marcas, Unidades, Cores | |
+| Relatórios | Catálogo (`/reports`) e um formulário por relatório, montado dos parâmetros de `GET /reports` | Ver na tela (DataGrid), baixar PDF e CSV; o período vem preenchido com o mês corrente |
+| Empresa | Lojas | |
+
+Cada tela com auditoria tem Histórico no detalhe e Lixeira (`/{rota}/trash`). O painel (`/`) mostra vendas do período com comparação, ticket médio, a receber e a pagar do dia, estoque baixo, gráfico de vendas por dia, OS por situação, mais vendidos e saldos das contas, com filtro de período e loja.
+
+Ainda **não** feitos: TreeView de categorias e do plano de contas (são listas com a coluna do pai), autocompletar do endereço pelo CEP, usuários/convites/perfis, empresa e configurações, lixeira global, auditoria global, exportar CSV das listas.
+
 ## 8. Componentes-chave
 
 ### AuditTimeline
@@ -162,7 +211,7 @@ Para cada resource abaixo: **List** (DataGrid server-side com filtros, ordenaç�
 
 ## 9. Layout e UX
 
-- `ThemedLayout` do `@refinedev/mui` com Sider agrupado (Empresa, Acesso, Cadastros, Estoque, Financeiro, Sistema), cabeçalho com seletor de empresa, alternância claro/escuro e menu do usuário (perfil, trocar senha, sair).
+- `ThemedLayout` do `@refinedev/mui` com Sider agrupado (hoje: Vendas, Serviços, Estoque, Compras, Financeiro, Cadastros, Relatórios, Empresa; previstos também Acesso e Sistema), cabeçalho com seletor de empresa, alternância claro/escuro e menu do usuário (perfil, trocar senha, sair).
 - `kbar` para navegação rápida (Ctrl+K).
 - Notificações com `notificationProvider` do MUI (snackbar) em pt-BR.
 - Responsivo (uso eventual em tablet).
@@ -177,7 +226,7 @@ Hoje só `VITE_API_URL` é lida. **Previstas:** `VITE_WEB_URL=http://localhost:5
 
 ## 11. Testes
 
-**Previsto:** o admin ainda não tem testes nem script `test`.
+**Previsto:** o admin ainda não tem testes nem script `test`. As telas das fases F4 a F10 foram conferidas à mão num roteiro Playwright fora do repositório, contra a API em modo dev: cadastros, ajuste de estoque, venda concluída e impressa, OS até a entrega com assinatura, pedido de compra até o recebimento confirmado, título baixado, caixa aberto e fechado, relatórios em tela, PDF e CSV, e painel.
 
 - Vitest + Testing Library: `dataProvider` (mapeamento de filtros/ordenação/erros), `authProvider` (bloqueio sem role admin), `PermissionMatrix`, `MoneyInput`.
 - Playwright (e2e contra API real em docker): login admin, bloqueio de usuário sem role, convidar usuário, criar produto com imagem, excluir e restaurar, ver histórico.

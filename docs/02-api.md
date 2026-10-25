@@ -130,7 +130,7 @@ Trecho de `application.properties`:
 
 # CORS: desligado até QUARKUS_HTTP_CORS_ENABLED=true; as origens são o admin e o front web
 quarkus.http.cors.origins=${ADMIN_URL:http://localhost:5173},${WEB_URL:http://localhost:5174}
-quarkus.http.cors.exposed-headers=Link,X-Total-Count,X-Request-Id
+quarkus.http.cors.exposed-headers=Link,X-Total-Count,X-Request-Id,Content-Disposition,Retry-After
 
 # Compressão das respostas JSON (gzip/deflate conforme Accept-Encoding) e descompressão de requisições
 quarkus.http.enable-compression=true
@@ -141,7 +141,7 @@ quarkus.http.compress-media-types=application/json,application/problem+json,text
 quarkus.http.limits.max-body-size=11M
 ```
 
-- **CORS:** o filtro de CORS do Quarkus **não está ligado** (`quarkus.http.cors.enabled` não é definido), então a API não responde headers `Access-Control-*` e as propriedades `origins` e `exposed-headers` acima não têm efeito. Por isso um cliente de navegador só chama a API pela mesma origem: o admin em dev usa o proxy do Vite (`/api/*` → `http://localhost:8080`, `admin/vite.config.ts`). Um front publicado em outro domínio não consegue chamar a API até o CORS ser ligado, com as origens de produção. Quando for ligado (`QUARKUS_HTTP_CORS_ENABLED=true`), valem as origens `ADMIN_URL` e `WEB_URL` e os headers expostos `Link`, `X-Total-Count` e `X-Request-Id`. O mobile não depende de CORS.
+- **CORS:** o filtro de CORS do Quarkus **não está ligado** (`quarkus.http.cors.enabled` não é definido), então a API não responde headers `Access-Control-*` e as propriedades `origins` e `exposed-headers` acima não têm efeito. Por isso um cliente de navegador só chama a API pela mesma origem: o admin em dev usa o proxy do Vite (`/api/*` → `http://localhost:8080`, `admin/vite.config.ts`). Um front publicado em outro domínio não consegue chamar a API até o CORS ser ligado, com as origens de produção. Quando for ligado (`QUARKUS_HTTP_CORS_ENABLED=true`), valem as origens `ADMIN_URL` e `WEB_URL` e os headers expostos `Link`, `X-Total-Count`, `X-Request-Id`, `Content-Disposition` (nome do arquivo dos relatórios) e `Retry-After`. O mobile não depende de CORS.
 - **CORS em produção:** o `docker-compose.yml` repassa `QUARKUS_HTTP_CORS_ENABLED` e `QUARKUS_HTTP_CORS_ORIGINS` às duas instâncias (vazias no arquivo; valem as do ambiente do servidor). O admin publicado no Cloudflare Pages chama a API direto (`VITE_API_URL`), então em produção essas variáveis precisam ligar o CORS e listar a origem do admin (e a do front web); `QUARKUS_HTTP_CORS_ORIGINS` substitui `ADMIN_URL`/`WEB_URL`.
 - **Compressão:** a resposta JSON é comprimida quando o cliente envia `Accept-Encoding: gzip` (ou `deflate`). Imagens e PDFs não estão em `compress-media-types` e não são recomprimidos. Os clientes enviam `Accept-Encoding: gzip`.
 - **Limite do corpo:** o único limite é o `max-body-size` de 11 MB, igual para JSON e upload. Não há limite próprio de 2 MB para JSON. O upload acima de `MAX_UPLOAD_BYTES` responde `413 payload_too_large` em problem+json (§9); um corpo acima de 11 MB é recusado pelo Quarkus, sem corpo problem+json.

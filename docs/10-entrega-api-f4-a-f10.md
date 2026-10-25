@@ -189,7 +189,7 @@ Regras principais:
 
 | Item | Origem |
 |------|--------|
-| Telas do admin (refine) para os módulos das fases F4 a F10 | 05, 08 |
+| Admin: TreeView de categorias e plano de contas, autocompletar do CEP, usuários/convites/perfis, empresa e configurações, lixeira e auditoria globais, exportar CSV das listas, testes (as telas dos módulos F4 a F10 já existem, 05 §7) | 05 |
 | F8 — Web (Metronic): cópia da template, auth, dashboard, PDV, vendas, OS, estoque, compras, financeiro, cadastros, impressão | 06, 08 |
 | F9 — Mobile (Expo): auth, estoque com scanner, venda, OS, comprovantes, offline de leitura e fila de fotos | 07, 08 |
 

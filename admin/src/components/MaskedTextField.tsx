@@ -4,7 +4,7 @@ import { IMaskInput } from "react-imask";
 import { TextField, type TextFieldProps } from "@mui/material";
 
 /**
- * Máscaras dos documentos e do telefone (01 §5.3). O campo guarda o valor sem
+ * Máscaras dos documentos, do telefone e do CEP (01 §5.3). O campo guarda o valor sem
  * pontuação (o CNPJ em maiúsculas), como a API grava, e mostra o valor formatado.
  */
 const MASKS = {
@@ -17,6 +17,7 @@ const MASKS = {
   cpf: { mask: "000.000.000-00" },
   // Fixo (10 dígitos) ou celular (11 dígitos), com DDD
   phone: { mask: [{ mask: "(00) 0000-0000" }, { mask: "(00) 00000-0000" }] },
+  cep: { mask: "00000-000" },
 } as const;
 
 export type MaskKind = keyof typeof MASKS;

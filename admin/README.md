@@ -38,21 +38,27 @@ npm run serve
 
 ```
 src/
-  App.tsx                  <Refine> app: auth, data provider, resources and routes
-  theme.ts                 Material UI theme
-  authProvider.ts          JWT login against POST /v1/auth/signin
-  dataProvider.ts          Data provider for the Panache REST endpoints
-  models.ts                TypeScript models (Color, Brand, Model, Store)
+  App.tsx                  <Refine> app: auth, data provider, menu and routes
+  theme.ts                 Material UI theme (pt-BR texts)
+  authProvider.ts          JWT login (admin/owner only)
+  dataProvider.ts          Data provider for the API (02 §8), request() and download()
+  enums.ts / format.ts     GET /enums labels; pt-BR money, quantity and date formats
+  locales/pt-BR.ts         All texts (fields.*, <resource>.*, menu.*, reports.*)
+  crud/                    Generic list · form · show · trash screens driven by a ResourceDef
+  resources/               The ResourceDefs per module (registers, finance, stock, documents, operations)
+  components/              Header, history, trash, image upload, inputs (decimal, ref, enum, signature)
   pages/
-    Login.tsx              Material UI login page
-    DashboardPage.tsx      Summary cards with record counts
-    color/ brand/ store/   list · create · edit · show pages per resource
+    Login.tsx, DashboardPage.tsx
+    ops/                   My cash, stock adjustment, service order board, print, reports
+    color/ brand/ store/   older hand-written pages
 ```
+
+See `docs/05-admin-refine.md` §4 and §7 for how a resource is declared and which
+screens exist.
 
 ### Data provider notes
 
-The Quarkus endpoints (`GET/POST/PUT/DELETE /v1/colors|brands|stores`) filter,
-sort and paginate lists, so the Data Grids run in server mode:
+The Quarkus endpoints filter, sort and paginate lists, so the Data Grids run in server mode:
 
 - `page`/`size` select the page, and `X-Total-Count` carries the total.
 - `sort=name,-rgb` sorts (a `-` prefix means descending).

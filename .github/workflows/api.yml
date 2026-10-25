@@ -33,6 +33,14 @@ jobs:
           key: ${{ runner.os }}-api-${{ hashFiles('api/pom.xml') }}
           restore-keys: |
             ${{ runner.os }}-api-        
+      # The PDFs of JasperReports need fontconfig and at least one system font (AWT);
+      # without them every report test fails with "Fontconfig head is null"
+      - name: Fonts for the reports
+        run: |
+          if ! fc-list 2>/dev/null | grep -q .; then
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends fontconfig fonts-dejavu-core
+          fi
+          fc-list | head -3
       # verify: @QuarkusTest and ArchUnit on the JVM, then the native binary and the *IT
       # classes against it (Dev Services: needs Docker on the runner); any failure stops the deploy
       - name: Build and test

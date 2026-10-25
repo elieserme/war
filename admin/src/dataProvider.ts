@@ -32,14 +32,18 @@ export class ApiHttpError extends Error {
   readonly statusCode?: number;
   /** Kept for compatibility with `error.status` checks. */
   readonly status?: number;
-  readonly errors?: string[];
+  /** Messages per field, as react-hook-form names them ("items.0.quantity"); refine's useForm shows them. */
+  readonly errors?: Record<string, string[]>;
+  /** Code of the problem (`409 quote_expired`, 02 §8). */
+  readonly code?: string;
 
-  constructor(message: string, statusCode?: number, errors: string[] = []) {
+  constructor(message: string, statusCode?: number, errors: Record<string, string[]> = {}, code?: string) {
     super(message);
     this.name = "HttpError";
     this.statusCode = statusCode;
     this.status = statusCode;
     this.errors = errors;
+    this.code = code;
   }
 }
 
@@ -92,16 +96,19 @@ async function send(
       }
     }
 
+    // A constraint of the database (a duplicate code, a record in use) answers 409 without a body (02 §8.2)
     const message =
       problemMessage(body) ??
+      (response.status === 409 && !text ? i18n.t("errors.conflict") : null) ??
       (typeof body === "string" ? body.split("\n")[0] : null) ??
       `${response.status} ${response.statusText}`;
-    const fieldErrors =
-      body && typeof body === "object" && "errors" in body
-        ? Object.values((body as { errors?: Record<string, string[]> }).errors ?? {}).flat()
-        : [];
+    const problem = body && typeof body === "object" ? (body as { errors?: Record<string, string[]>; code?: string }) : {};
+    // The API names nested fields as "items[0].quantity"
+    const fieldErrors = Object.fromEntries(
+      Object.entries(problem.errors ?? {}).map(([field, messages]) => [field.replace(/\[(\d+)\]/g, ".$1"), messages]),
+    );
 
-    throw new ApiHttpError(message, response.status, fieldErrors);
+    throw new ApiHttpError(message, response.status, fieldErrors, problem.code);
   }
 
   return { body, headers: response.headers };
@@ -109,6 +116,36 @@ async function send(
 
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (await send(path, init)).body as T;
+}
+
+/**
+ * Downloads a file of the API (a report in PDF or CSV) and saves it with the name the
+ * API gives in Content-Disposition.
+ */
+export async function download(path: string, accept: string, retried = false): Promise<void> {
+  const headers = new Headers({ Accept: accept });
+  const token = getAccessToken();
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+  const response = await fetch(`${API_URL}${path}`, { headers });
+  if (response.status === 401 && !retried && (await refreshSession(API_URL))) {
+    return download(path, accept, true);
+  }
+  if (!response.ok) {
+    const body: unknown = await response.json().catch(() => null);
+    throw new ApiHttpError(problemMessage(body) ?? `${response.status} ${response.statusText}`, response.status);
+  }
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  const name = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition)?.[1] ?? "download";
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = decodeURIComponent(name);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /** Sends an image as the multipart field `file` (avatar, logo). */
