@@ -56,7 +56,13 @@ jobs:
           mkdir -p ~/.cache/embedded-postgres-go && cd ~/.cache/embedded-postgres-go
           name=embedded-postgres-binaries-linux-amd64-$EMBEDDED_POSTGRES_VERSION
           curl -fsSL -o $name.jar https://repo1.maven.org/maven2/io/zonky/test/postgres/embedded-postgres-binaries-linux-amd64/$EMBEDDED_POSTGRES_VERSION/$name.jar
-          unzip -p $name.jar '*.txz' > $name.txz && rm $name.jar
+          # The jar is a zip with the .txz inside (the runner has no unzip)
+          python3 -c "import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); open(sys.argv[2], 'wb').write(z.read(next(n for n in z.namelist() if n.endswith('.txz'))))" $name.jar $name.txz
+          rm $name.jar
+      # The tests unpack the .txz with tar xJ
+      - name: Tools of the tests
+        run: |
+          command -v xz >/dev/null || { echo "::error::xz is missing on the runner (sudo apt-get install xz-utils)"; exit 1; }
       # The PDFs of QuestPDF need fontconfig
       - name: Fonts for the reports
         run: |
