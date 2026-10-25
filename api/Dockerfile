@@ -1,10 +1,14 @@
 # syntax=docker/dockerfile:1
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+# Built for the platform of the image (TARGETARCH: amd64 or arm64; the CI runner is ARM64), so the
+# native libraries (SkiaSharp, QuestPDF) are of the machine that runs it
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+ARG TARGETARCH
 WORKDIR /source
 COPY src/Decisao.Api/Decisao.Api.csproj src/Decisao.Api/
-RUN dotnet restore src/Decisao.Api/Decisao.Api.csproj -r linux-x64
+RUN echo linux-$([ "$TARGETARCH" = arm64 ] && echo arm64 || echo x64) > /rid \
+    && dotnet restore src/Decisao.Api/Decisao.Api.csproj -r $(cat /rid)
 COPY src/ src/
-RUN dotnet publish src/Decisao.Api/Decisao.Api.csproj -c Release -r linux-x64 --self-contained false --no-restore -o /app
+RUN dotnet publish src/Decisao.Api/Decisao.Api.csproj -c Release -r $(cat /rid) --self-contained false --no-restore -o /app
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 # fontconfig for the PDFs of QuestPDF; tzdata and ICU (America/Sao_Paulo, pt-BR) come with the image

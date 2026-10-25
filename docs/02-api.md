@@ -664,7 +664,7 @@ A API publica um contrato **OpenAPI** gerado do código pelo `Microsoft.AspNetCo
 
 A API é publicada como aplicação **framework-dependent** sobre a imagem oficial do ASP.NET Core. Não há build nativo (Native AOT): o suporte do EF Core a AOT ainda é experimental, o QuestPDF e a serialização por reflexão também o dificultam, e a imagem JIT já atende às metas abaixo.
 
-- Build: `api/Dockerfile`, em dois estágios: `dotnet publish -c Release -r linux-x64` no `sdk:10.0` e execução no `aspnet:10.0`, com `libfontconfig1` (fontes do QuestPDF) e `curl` (healthcheck). O `tzdata` e o ICU vêm da imagem: `America/Sao_Paulo` e a formatação pt-BR funcionam sem configuração (`DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=false`).
+- Build: `api/Dockerfile`, em dois estágios: `dotnet publish -c Release -r linux-<x64|arm64>` no `sdk:10.0` (a arquitetura da plataforma da imagem, `TARGETARCH`; o CI publica `linux/arm64`, a arquitetura do servidor e do runner) e execução no `aspnet:10.0`, com `libfontconfig1` (fontes do QuestPDF) e `curl` (healthcheck). O `tzdata` e o ICU vêm da imagem: `America/Sao_Paulo` e a formatação pt-BR funcionam sem configuração (`DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=false`).
 - Execução como o usuário `app` (não root), porta `8080` (`ASPNETCORE_URLS=http://+:8080`), `HEALTHCHECK` em `/q/health/live`.
 - As chaves do JWT e as senhas entram por secrets e variáveis (§4), nunca na imagem.
 - **Produção** (`api/docker-compose.prod.yml`, arquivo 01 §6): uma instância da API com `mem_limit: 512m` e o PostgreSQL 18, sem balanceador; S3 externo. Com o limite, o GC do .NET usa o limite do cgroup como teto do heap; não é preciso ajustar `DOTNET_GCHeapHardLimit`.

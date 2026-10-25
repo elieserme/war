@@ -155,7 +155,7 @@ dotnet test
 ```
 
 The tests start their own PostgreSQL 18 from the embedded-postgres binaries
-(`~/.cache/embedded-postgres-go/embedded-postgres-binaries-linux-amd64-18.6.0.txz`, or
+(`~/.cache/embedded-postgres-go/embedded-postgres-binaries-linux-<amd64|arm64v8>-18.6.0.txz`, by the machine, or
 `EMBEDDED_POSTGRES_TXZ`), or use the server at `TEST_DATABASE_ADMIN_URL`. They create a
 non-superuser role for the API, as in production. The suite ports the Java tests
 (auth, problems, members, registers, stock, sales, purchases, finance, service orders, reports,

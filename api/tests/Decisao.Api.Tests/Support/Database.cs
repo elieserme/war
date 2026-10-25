@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using Npgsql;
 
 namespace Decisao.Api.Tests.Support;
@@ -15,6 +16,9 @@ public sealed class Database : IAsyncDisposable
 {
     public const string AppRole = "decisao_test";
     public const string AppPassword = "decisao_test";
+
+    // The PostgreSQL of the tests (EMBEDDED_POSTGRES_VERSION of .github/workflows/api.yml)
+    private const string Version = "18.6.0";
 
     private readonly string? dataDirectory;
     private readonly string? binaries;
@@ -64,14 +68,17 @@ public sealed class Database : IAsyncDisposable
     // initdb and pg_ctl start in a temporary directory, on a free port
     private static async Task<(string Url, string Data, string Bin)> Embedded()
     {
+        // The binaries of the machine: amd64 here, arm64v8 on the runner of the CI
+        var arch = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "arm64v8" : "amd64";
         var archive = Environment.GetEnvironmentVariable("EMBEDDED_POSTGRES_TXZ")
             ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cache", "embedded-postgres-go",
-                "embedded-postgres-binaries-linux-amd64-18.6.0.txz");
+                $"embedded-postgres-binaries-linux-{arch}-{Version}.txz");
         if (!File.Exists(archive))
         {
             throw new InvalidOperationException($"No PostgreSQL for the tests: set TEST_DATABASE_ADMIN_URL or put the binaries at {archive}");
         }
-        var root = Path.Combine(Path.GetTempPath(), "decisao-tests-pg");
+        // One directory per build of the binaries, so another one left there is never run
+        var root = Path.Combine(Path.GetTempPath(), $"decisao-tests-pg-{arch}-{Version}");
         var bin = Path.Combine(root, "bin");
         if (!File.Exists(Path.Combine(bin, "pg_ctl")))
         {

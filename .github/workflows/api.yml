@@ -44,18 +44,21 @@ jobs:
           key: ${{ runner.os }}-nuget-${{ hashFiles('api/**/*.csproj') }}
           restore-keys: |
             ${{ runner.os }}-nuget-
+      # The runner is ARM64: the binaries of its architecture (Support/Database.cs picks the same)
+      - name: Architecture of the PostgreSQL binaries
+        run: echo "POSTGRES_ARCH=$([ "$(uname -m)" = aarch64 ] && echo arm64v8 || echo amd64)" >> "$GITHUB_ENV"
       - name: Cache PostgreSQL binaries
         id: postgres
         uses: actions/cache@v4
         with:
           path: ~/.cache/embedded-postgres-go
-          key: embedded-postgres-${{ env.EMBEDDED_POSTGRES_VERSION }}
+          key: embedded-postgres-${{ env.POSTGRES_ARCH }}-${{ env.EMBEDDED_POSTGRES_VERSION }}
       - name: PostgreSQL binaries
         if: steps.postgres.outputs.cache-hit != 'true'
         run: |
           mkdir -p ~/.cache/embedded-postgres-go && cd ~/.cache/embedded-postgres-go
-          name=embedded-postgres-binaries-linux-amd64-$EMBEDDED_POSTGRES_VERSION
-          curl -fsSL -o $name.jar https://repo1.maven.org/maven2/io/zonky/test/postgres/embedded-postgres-binaries-linux-amd64/$EMBEDDED_POSTGRES_VERSION/$name.jar
+          name=embedded-postgres-binaries-linux-$POSTGRES_ARCH-$EMBEDDED_POSTGRES_VERSION
+          curl -fsSL -o $name.jar https://repo1.maven.org/maven2/io/zonky/test/postgres/embedded-postgres-binaries-linux-$POSTGRES_ARCH/$EMBEDDED_POSTGRES_VERSION/$name.jar
           # The jar is a zip with the .txz inside (the runner has no unzip)
           python3 -c "import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); open(sys.argv[2], 'wb').write(z.read(next(n for n in z.namelist() if n.endswith('.txz'))))" $name.jar $name.txz
           rm $name.jar
@@ -97,6 +100,8 @@ jobs:
         with:
           context: api/.
           file: api/Dockerfile
+          # The server is ARM64, like the runner
+          platforms: linux/arm64
           push: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
           tags: |
             ${{ secrets.DOCKER_USER }}/production:latest
