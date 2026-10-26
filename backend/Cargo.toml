@@ -1,0 +1,47 @@
+[package]
+name = "decisao"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+publish = false
+
+[dependencies]
+argon2 = "0.6.0"
+async-trait = "0.1.92"
+axum = { version = "0.8.9", features = ["multipart", "macros"] }
+base64 = "0.23.1"
+bcrypt = "0.19.3"
+bytes = "1.12.1"
+chrono = { version = "0.4.45", features = ["serde"] }
+flate2 = "1.1.10"
+hex = "0.4.3"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+jsonwebtoken = { version = "11.1.0", features = ["rust_crypto"] }
+lettre = { version = "0.11.23", default-features = false, features = ["tokio1", "smtp-transport", "builder", "tokio1-rustls-tls", "hostname"] }
+moka = { version = "0.12.16", features = ["future"] }
+percent-encoding = "2.3.2"
+rand = "0.10.3"
+regex = "1.13.1"
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "multipart", "rustls"] }
+rust_decimal = { version = "1.43.0", features = ["serde-with-str", "serde-with-float"] }
+rusty-s3 = "0.10.2"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.154", features = ["preserve_order", "arbitrary_precision"] }
+sha2 = "0.11.1"
+sqlx = { version = "0.9.0", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "uuid", "chrono", "rust_decimal", "json", "migrate", "macros"] }
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["full"] }
+tower = { version = "0.5.3", features = ["util"] }
+tower-http = { version = "0.7.1", features = ["compression-gzip", "compression-br", "cors", "catch-panic"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+url = "2.5.8"
+uuid = { version = "1.29.0", features = ["v7", "serde"] }
+
+[dev-dependencies]
+pdf-extract = "0.12.1"
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "multipart", "rustls"] }
+
+[profile.dev.package."*"]
+# The image codecs and the password hash are slow without optimizations
+opt-level = 2

@@ -1,0 +1,95 @@
+name: backend
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/backend.yml'
+      - 'backend/**'
+  pull_request:
+    paths:
+      - '.github/workflows/backend.yml'
+      - 'backend/**'
+
+  # Allows you to run this workflow manually from the Actions tab
+  workflow_dispatch:
+
+env:
+  # The PostgreSQL 18 of the tests (tests/support/mod.rs), from the binaries of embedded-postgres
+  EMBEDDED_POSTGRES_VERSION: 18.6.0
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    runs-on: self-hosted
+    permissions:
+      contents: read
+    name: backend
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      # The version of backend/mise.toml
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.98.1'
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+      # The runner is ARM64: the binaries of its architecture (tests/support/mod.rs picks the same)
+      - name: Architecture of the PostgreSQL binaries
+        run: echo "POSTGRES_ARCH=$([ "$(uname -m)" = aarch64 ] && echo arm64v8 || echo amd64)" >> "$GITHUB_ENV"
+      - name: Cache PostgreSQL binaries
+        id: postgres
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/embedded-postgres-go
+          key: embedded-postgres-${{ env.POSTGRES_ARCH }}-${{ env.EMBEDDED_POSTGRES_VERSION }}
+      - name: PostgreSQL binaries
+        if: steps.postgres.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.cache/embedded-postgres-go && cd ~/.cache/embedded-postgres-go
+          name=embedded-postgres-binaries-linux-$POSTGRES_ARCH-$EMBEDDED_POSTGRES_VERSION
+          curl -fsSL -o $name.jar https://repo1.maven.org/maven2/io/zonky/test/postgres/embedded-postgres-binaries-linux-$POSTGRES_ARCH/$EMBEDDED_POSTGRES_VERSION/$name.jar
+          # The jar is a zip with the .txz inside (the runner has no unzip)
+          python3 -c "import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); open(sys.argv[2], 'wb').write(z.read(next(n for n in z.namelist() if n.endswith('.txz'))))" $name.jar $name.txz
+          rm $name.jar
+      # The tests unpack the .txz with tar xJ and make their JWT keys with openssl
+      - name: Tools of the tests
+        run: |
+          command -v xz >/dev/null || { echo "::error::xz is missing on the runner (sudo apt-get install xz-utils)"; exit 1; }
+          command -v openssl >/dev/null || { echo "::error::openssl is missing on the runner (sudo apt-get install openssl)"; exit 1; }
+      - name: Format
+        run: cargo fmt --check
+      - name: Lint
+        run: cargo clippy --all-targets --locked -- -D warnings
+      # Any failure stops the image
+      - name: Test
+        run: cargo test --locked
+      # The image of the server (backend/docker-compose.prod.yml, API_IMAGE): pushed only from
+      # main; a pull request, or a manual run on another branch, only builds it
+      - name: Login to Docker Hub
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USER }}
+          password: ${{ secrets.DOCKER_TOKEN }}
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Build and push the image
+        uses: docker/build-push-action@v6
+        with:
+          context: backend/.
+          file: backend/Dockerfile
+          # The server is ARM64, like the runner
+          platforms: linux/arm64
+          push: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+          tags: |
+            ${{ secrets.DOCKER_USER }}/backend:latest
+            ${{ secrets.DOCKER_USER }}/backend:${{ github.sha }}
+          cache-from: type=registry,ref=${{ secrets.DOCKER_USER }}/backend:buildcache
+          cache-to: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && format('type=registry,ref={0}/backend:buildcache,mode=max', secrets.DOCKER_USER) || '' }}
