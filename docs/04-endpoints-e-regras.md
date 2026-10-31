@@ -21,7 +21,7 @@ Para um recurso `{r}` com permissão base `{p}`:
 
 Não há `PATCH` nem `/search`. `GET /{r}` é a lista das telas: filtros `campo=valor` ou `campo:operador=valor` nos campos de texto, `sort`, `page`/`size` e total em `X-Total-Count` (arquivo 02 §8.1). Documentos com fluxo (vendas, compras, OS, títulos) usam resources próprios com as mesmas rotas.
 
-Nas tabelas das seções abaixo, a busca `q` e os filtros (`campo=valor`, `campo:gte=...`, `categoryId`, `active`...) seguem as regras do `Resource<T>` (`02-api.md` §8.1): texto, booleanos, UUID, números e datas.
+Nas tabelas das seções abaixo, a busca `q` e os filtros (`campo=valor`, `campo:gte=...`, `categoryId`, `active`...) seguem as regras do CRUD genérico (`02-api.md` §8.1): texto, booleanos, UUID, números e datas.
 
 Recursos com imagem acrescentam `PUT /{r}/{id}/image` e `DELETE /{r}/{id}/image` (`{p}.update`). Recursos com anexos acrescentam `GET|POST /{r}/{id}/attachments`.
 
@@ -427,7 +427,7 @@ Todo relatório é `GET /reports/{relatório}` com o parâmetro **`format=json|c
 
 - `json`: linhas e totais, para as telas de relatório da web.
 - `csv`: CSV `;`, UTF-8 com BOM.
-- `pdf`: documento gerado na API com **QuestPDF** e baixado direto (`Content-Disposition: attachment`), com cabeçalho da empresa, filtros aplicados e paginação (arquivo 02 §17).
+- `pdf`: documento gerado pela própria API (`reports/pdf.rs`) e baixado direto (`Content-Disposition: attachment`), com cabeçalho da empresa, filtros aplicados e paginação (arquivo 02 §17).
 
 `GET /reports` (autenticado) retorna o catálogo dos relatórios que o usuário pode emitir, com título, descrição, permissão, parâmetros (nome, tipo, obrigatório, valores permitidos) e formatos. As telas de relatório dos clientes são montadas a partir dele.
 

@@ -3,7 +3,7 @@ use std::time::Duration;
 use sqlx::postgres::PgConnectOptions;
 
 /// The configuration of the API, from the environment (02 §4), with the same names and
-/// defaults as the .NET and Quarkus APIs.
+/// defaults as the former Quarkus and .NET APIs.
 #[derive(Clone, Debug)]
 pub struct Settings {
     pub database_url: String,
@@ -141,8 +141,8 @@ impl Settings {
     }
 
     /// DATABASE_URL as a postgres:// URL, or in the keyword form of Npgsql
-    /// (Host=db;Port=5432;Database=decisao;Username=decisao;Password=...), so the .env of the
-    /// .NET API works unchanged
+    /// (Host=db;Port=5432;Database=decisao;Username=decisao;Password=...), as the former .NET
+    /// API took it
     pub fn connect_options(&self) -> Result<PgConnectOptions, String> {
         let url = self.database_url.trim();
         if url.starts_with("postgres://") || url.starts_with("postgresql://") {

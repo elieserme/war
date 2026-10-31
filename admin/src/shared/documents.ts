@@ -1,7 +1,7 @@
 /**
  * CNPJ numérico ou alfanumérico (a partir de julho de 2026, 01 §5.3): 12 caracteres
  * [0-9A-Z] e 2 dígitos verificadores, cada caractere valendo o código ASCII − 48 no
- * cálculo módulo 11. Mesma regra de api/src/Decisao.Api/Core/Documents.cs (IsValidCnpj).
+ * cálculo módulo 11. Mesma regra de backend/src/core/documents.rs (is_valid_cnpj).
  */
 
 // 12.ABC.345/01DE-35 -> 12ABC34501DE35

@@ -156,18 +156,28 @@ export async function uploadImage<T>(path: string, file: File): Promise<T> {
 }
 
 /**
- * The API replaces the whole entity on `PUT` and cannot merge nested
- * collections that carry an `id` (it answers 500), so ids are stripped from
- * nested collections (e.g. `brand.models`) and from the payload itself —
- * the id of the record is always taken from the URL.
+ * The id of the record always comes from the URL, so it leaves the body.
+ *
+ * On `PUT` the API keeps the nested items (e.g. `brand.models`) by id: an
+ * item with an id is updated in place, one without an id is created, and a
+ * missing one is deleted. So an update keeps the ids of the nested items, and
+ * their history stays with the same rows. A create strips them, so a copied
+ * record never reuses the ids of the items of the original (the API would
+ * answer 409).
  */
-function sanitizePayload<TVariables>(variables: TVariables): unknown {
+function sanitizePayload<TVariables>(
+  variables: TVariables,
+  mode: "create" | "update" = "create",
+): unknown {
   if (!variables || typeof variables !== "object") {
     return variables;
   }
 
   const payload: Record<string, unknown> = { ...(variables as Record<string, unknown>) };
   delete payload.id;
+  if (mode === "update") {
+    return payload;
+  }
 
   for (const [key, value] of Object.entries(payload)) {
     if (Array.isArray(value)) {
@@ -273,7 +283,7 @@ async function replaceOne<T extends BaseRecord>(
 ): Promise<T> {
   await request<unknown>(`/${resource}/${encodeId(id)}`, {
     method: "PUT",
-    body: JSON.stringify(sanitizePayload(variables)),
+    body: JSON.stringify(sanitizePayload(variables, "update")),
   });
   // The API answers 204 with no body, so the record is read back for the cache.
   return fetchOne<T>(resource, id);

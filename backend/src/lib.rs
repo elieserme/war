@@ -1,5 +1,5 @@
-//! The Decisão API on axum and PostgreSQL: the same contract as the .NET reference API
-//! (../api), over its own schema.
+//! The Decisão API on axum and PostgreSQL: models, endpoints and JSON contract as ../docs
+//! describes them.
 
 pub mod auth;
 pub mod core;

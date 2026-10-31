@@ -7,8 +7,8 @@
 | # | Arquivo | Conteúdo |
 |---|---------|----------|
 | 1 | [01-visao-geral.md](docs/01-visao-geral.md) | Objetivo, módulos, arquitetura, estrutura do repositório, stack, convenções globais, infraestrutura local |
-| 2 | [02-api.md](docs/02-api.md) | API em ASP.NET Core 10 (EF Core 10): `Resource<T>`, multi-tenant com `tenant_id`, JWT, revisões e lixeira, storage S3, compressão, CORS, erros, rate limit, OpenAPI/Scalar, jobs, relatórios em PDF |
-| 3 | [03-modelo-de-dados.md](docs/03-modelo-de-dados.md) | Modelo de dados completo (PostgreSQL 18, migrations EF Core code first), índices, tabelas do histórico, usuário do banco |
+| 2 | [02-api.md](docs/02-api.md) | API em Rust (axum 0.8, sqlx 0.9): CRUD genérico (`resource.rs`), multi-tenant com `tenant_id`, JWT, revisões e lixeira, storage S3, compressão, CORS, erros, rate limit, OpenAPI/Scalar, jobs, relatórios em PDF |
+| 3 | [03-modelo-de-dados.md](docs/03-modelo-de-dados.md) | Modelo de dados completo (PostgreSQL 18, migrations SQL do sqlx), índices, tabelas do histórico, usuário do banco |
 | 4 | [04-endpoints-e-regras.md](docs/04-endpoints-e-regras.md) | Catálogo de endpoints `/v1`, permissões, máquinas de estado e regras de negócio |
 | 5 | [05-admin-refine.md](docs/05-admin-refine.md) | Painel administrativo com refine.dev + React + Material UI |
 | 6 | [06-frontend-metronic.md](docs/06-frontend-metronic.md) | Aplicação web dos usuários baseada no Metronic React (demo 6) |
@@ -16,17 +16,17 @@
 | 8 | [08-roadmap-e-aceite.md](docs/08-roadmap-e-aceite.md) | Fases de implementação, critérios de aceite, testes e prompts sugeridos |
 | 9 | [09-testes-automatizados-api.md](docs/09-testes-automatizados-api.md) | Testes automatizados da API: jornada completa (signup, signin, produtos, compra, venda, estoque), concorrência, isolamento e CI |
 | 10 | [10-entrega-api-f4-a-f10.md](docs/10-entrega-api-f4-a-f10.md) | Histórico: a entrega das fases F4 a F10 na API Quarkus |
-| — | [DECISIONS.md](docs/DECISIONS.md) | Decisões de implementação, inclusive a troca do Quarkus pela ASP.NET Core |
+| — | [DECISIONS.md](docs/DECISIONS.md) | Decisões de implementação, inclusive as trocas da API (Quarkus → ASP.NET Core → Rust) |
 
 ## Resumo em uma página
 
 - **Produto:** ERP SaaS multi-tenant para micro e pequenas empresas brasileiras (comércio e prestação de serviços / assistência técnica).
 - **Módulos:** Cadastros, Estoque, Compras, Vendas (orçamento, pedido, PDV), Ordens de Serviço, Financeiro (contas a pagar/receber, caixa, contas bancárias), Usuários e Permissões, Auditoria.
-- **Backend:** ASP.NET Core 10 (`api/`), com `async/await` e minimal APIs. EF Core 10 com Npgsql, migrations code first, PostgreSQL 18, JWT RS256 (access + refresh), armazenamento de arquivos em S3 compatível (RustFS, Cloudflare R2, MinIO, AWS S3). API versionada em `/v1`, JSON comprimido (gzip/brotli), CORS para admin e frontend, OpenAPI e Scalar UI também em produção, testes de ponta a ponta com xUnit sobre um PostgreSQL real. Substitui a API em Quarkus (`api/`, Java 25 nativo) desde 2026-10-25 ([DECISIONS](docs/DECISIONS.md#troca-de-stack-da-api-02)).
-- **Tenant:** a **empresa** (`company.id`, o CNPJ ou CPF, já preparado para o CNPJ alfanumérico). Todas as empresas ficam no mesmo banco, e todas as tabelas de negócio têm `tenant_id`, que a API grava e filtra em toda consulta (query filters do EF Core e `tenant_id = @tenant` no SQL escrito à mão).
+- **Backend:** Rust (`backend/`), com axum 0.8 sobre o tokio e sqlx 0.9 (SQL escrito à mão, migrations em `backend/migrations/`), PostgreSQL 18, JWT RS256 (access + refresh), armazenamento de arquivos em S3 compatível (RustFS, Cloudflare R2, MinIO, AWS S3). API versionada em `/v1`, JSON comprimido (gzip/brotli), CORS para admin e frontend, OpenAPI e Scalar UI também em produção, testes de ponta a ponta com `cargo test` sobre um PostgreSQL real. Substitui a API em ASP.NET Core (`api/`, removida em 2026-10-31), que tinha substituído a API em Quarkus em 2026-10-25 ([DECISIONS](docs/DECISIONS.md)).
+- **Tenant:** a **empresa** (`company.id`, o CNPJ ou CPF, já preparado para o CNPJ alfanumérico). Todas as empresas ficam no mesmo banco, e todas as tabelas de negócio têm `tenant_id`, que a API grava e filtra em toda consulta (`tenant_id = $1` em todo SQL; as chaves estrangeiras entre tabelas de empresa incluem `tenant_id`).
 - **IDs:** UUID v7 em todas as tabelas (gerados pela API, monotônicos no processo), exceto o número da revisão (`audit_revision.id`) e o id da empresa.
 - **Revisões e lixeira:** toda alteração de registro de negócio gera uma revisão com o usuário (`audit_revision`) e o registro inteiro em JSON (`audit_record`). O registro excluído fica guardado na revisão de exclusão, aparece na lixeira e pode ser restaurado com o mesmo id.
-- **Relatórios:** lista de preços, posição e valorização de estoque, kardex, curva ABC, vendas, comissões, OS e financeiro, gerados pela API em JSON, CSV ou **PDF (QuestPDF)** para download direto.
+- **Relatórios:** lista de preços, posição e valorização de estoque, kardex, curva ABC, vendas, comissões, OS e financeiro, gerados pela API em JSON, CSV ou **PDF** (gerado pela própria API, `backend/src/reports/pdf.rs`) para download direto.
 - **Admin:** refine.dev + MUI, acesso restrito a usuários com role `admin` (ou `owner`) no tenant.
 - **Web:** a partir da template Metronic 9.5 React (`templates/frontend/`), com o layout demo 6 e as telas de auth, checkout, recibo de pedido, tabelas e dashboards adaptadas à API.
 - **Mobile:** Expo a partir do template Soft UI Pro React Native (`templates/mobile/`, React Navigation drawer + stack), com as jornadas de consulta de estoque, venda rápida e abertura/fechamento de OS.
@@ -37,13 +37,13 @@ Estas decisões foram tomadas para fechar lacunas do pedido original. Ajuste aqu
 
 | ID | Decisão | Alternativa descartada |
 |----|---------|-------------------------|
-| D01 | `tenant_id` é o `company.id`, o CNPJ (ou CPF) da empresa, numa coluna de toda tabela de negócio do banco compartilhado, filtrada pela API. | Um schema por empresa (usado na API Quarkus); RLS no PostgreSQL (retirado por custo, ver DECISIONS) |
+| D01 | `tenant_id` é o `company.id`, o CNPJ (ou CPF) da empresa, numa coluna de toda tabela de negócio do banco compartilhado, filtrada pela API. | Um schema por empresa (usado na API Quarkus); RLS no PostgreSQL (retirado por custo na API ASP.NET Core, ver DECISIONS) |
 | D02 | Um usuário (e-mail) é global e pode pertencer a **mais de uma empresa** via convite (tabelas `membership` e `user_company`). O token JWT é emitido para **um tenant por vez**; existe endpoint para trocar de tenant. | Usuário preso a uma única empresa |
 | D03 | A role `admin` do painel refine é a role **do tenant** (administrador da empresa). O dono da conta (`owner`) também acessa o admin. Não há, na v1, um "super admin" da plataforma. | Admin global de plataforma |
 | D04 | Emissão de documentos fiscais (NF-e, NFC-e, NFS-e) **fora do escopo da v1**, mas os campos fiscais (NCM, CEST, CFOP, origem, regime tributário, chave de acesso) já existem no modelo para integração futura. | Emitir NF-e na v1 |
-| D05 | **Relatórios** (lista de preços, estoque, curva ABC, vendas, financeiro etc.) são gerados em PDF **na API** com QuestPDF (eram JasperReports na API Quarkus). **Documentos do dia a dia** (orçamento, pedido, OS, recibo) continuam gerados **no cliente** (web: layout de invoice do Metronic + impressão; mobile: `expo-print`), para funcionar na hora e compartilhar pelo celular. | Relatórios montados no cliente; documentos também gerados na API |
+| D05 | **Relatórios** (lista de preços, estoque, curva ABC, vendas, financeiro etc.) são gerados em PDF **na API** com um gerador próprio (`backend/src/reports/pdf.rs`; eram JasperReports na API Quarkus e QuestPDF na ASP.NET Core). **Documentos do dia a dia** (orçamento, pedido, OS, recibo) continuam gerados **no cliente** (web: layout de invoice do Metronic + impressão; mobile: `expo-print`), para funcionar na hora e compartilhar pelo celular. | Relatórios montados no cliente; documentos também gerados na API |
 | D06 | Valores monetários e quantidades trafegam no JSON como **string decimal** (`"1234.50"`) para evitar erro de ponto flutuante. | `number` no JSON |
-| D07 | Enums no banco são `TEXT` + `CHECK` (não `CREATE TYPE`), para facilitar migrações e o mapeamento no EF Core (strings). Os `CHECK` ficam no modelo do EF (`api/src/Decisao.Api/Core/Checks.cs`). | Enums nativos do PostgreSQL |
+| D07 | Enums no banco são `TEXT` + `CHECK` (não `CREATE TYPE`), para facilitar migrações e o mapeamento como texto. Os `CHECK` ficam nas migrations (`backend/migrations/`), e os valores e labels em `backend/src/util/enums.rs`. | Enums nativos do PostgreSQL |
 | D08 | A auditoria e a lixeira usam o histórico da API: `audit_revision` (transação, usuário, data) e `audit_record` (o registro em JSON a cada criação, alteração ou exclusão). A exclusão é física; o registro excluído é restaurado a partir da revisão de exclusão. | Triggers no PostgreSQL e soft delete com `deleted_at`; Hibernate Envers (usado na API Quarkus) |
 | D09 | Custo de estoque pelo **custo médio ponderado** por produto e depósito. | PEPS/FIFO |
 | D10 | Interface em **pt-BR**, código e identificadores em **inglês**. | Código em português |

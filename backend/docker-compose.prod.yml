@@ -1,7 +1,7 @@
-# Production of the Rust API: the API and its own PostgreSQL (not the database of the .NET
-# API). The files (images, logos) go to an external S3; TLS and the domain are of the proxy
-# in front of the server (port API_PORT). Its own project name, volume and ports, so it can
-# run on the same server as the .NET one.
+# Production: the API and its PostgreSQL. The files (images, logos) go to an external S3;
+# TLS and the domain are of the proxy in front of the server (port API_PORT). The project
+# name (and so the volume) and the ports are the ones of the first deploy: changing the name
+# starts on an empty volume.
 #
 #   cp .env.prod.example .env      # and fill it in
 #   mkdir -p jwt && openssl genrsa -out jwt/private.pem 2048 && openssl rsa -in jwt/private.pem -pubout -out jwt/public.pem

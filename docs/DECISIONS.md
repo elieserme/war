@@ -4,22 +4,74 @@ Decisões tomadas durante a implementação que não estavam na especificação 
 
 ## Estrutura
 
-- **Pastas na raiz** (01 §3): `api/` (API em ASP.NET Core; a API em Quarkus que ficava nesta pasta foi removida em 2026-10-25; o código está no histórico do git), `admin/` (painel), `frontend/` (web), `app/` (mobile) e `website/`, cada uma um projeto independente. `examples/` guarda exemplos e templates de referência. O docker-compose da API fica em `api/docker-compose.yml` (PostgreSQL 18 e a API). O CI `.github/workflows/api.yml` ainda é o da API Quarkus (filtrado por `api/**`, build nativo e deploy em push na `main`); o desta API está [pendente](#pendente).
+- **Pastas na raiz** (01 §3): `backend/` (API em Rust), `admin/` (painel), `frontend/` (web), `app/` (mobile) e `website/`, cada uma um projeto independente. `examples/` guarda exemplos e templates de referência. A pasta `api/` guardou a API em Quarkus (até 2026-10-25) e depois a API em ASP.NET Core (até 2026-10-31); as duas foram removidas e o código está no histórico do git. O docker-compose de dev da API fica em `backend/docker-compose.yml` (PostgreSQL 18 e a API), o de produção em `backend/docker-compose.prod.yml`, e o CI em `.github/workflows/backend.yml`.
 
 ## Troca de stack da API (02)
 
+- **ASP.NET Core → Rust (axum + sqlx), em 2026-10-31.** A API foi reimplementada em `backend/` com axum 0.8, sqlx 0.9 e tokio, com os mesmos modelos, endpoints e contrato JSON (problem+json, cabeçalhos de paginação, permissões, revisões, lixeira, relatórios em JSON/CSV/PDF), os mesmos nomes e padrões das variáveis de ambiente e testes que portam os da API ASP.NET Core. A API ASP.NET Core (`api/`) e o workflow `api.yml` foram removidos no mesmo dia. O que muda está em [Implementação em Rust](#implementação-em-rust-backend); as regras de negócio das seções seguintes continuam valendo, e as decisões de multi-tenant da [implementação em ASP.NET Core](#implementação-em-aspnet-core-removida-em-2026-10-31) também.
 - **Quarkus → ASP.NET Core 10, em 2026-10-25.** A API foi reimplementada em `msapi/` (renomeada para `api/` no mesmo dia, quando a API Quarkus foi removida) com ASP.NET Core 10 e EF Core 10, com os mesmos modelos, endpoints e contrato JSON (problem+json, cabeçalhos de paginação, permissões, revisões, lixeira, relatórios em JSON/CSV/PDF). Os 109 testes desta API portam os da API Java. A decisão veio do benchmark das duas APIs com a mesma carga, o mesmo PostgreSQL e 4 núcleos para cada uma:
   - nas leituras, o throughput da ASP.NET Core foi 1,3 a 2 vezes o do Quarkus JVM e o do nativo, com cerca de metade do p99. Nas escritas houve empate, porque o banco é o limite;
   - com o mesmo teto de 512 MB de memória, o Quarkus JVM foi morto pelo OOM killer no meio da carga, o nativo completou mais lento e a ASP.NET Core manteve o desempenho;
   - sob uma rajada de 50 requisições com o pool ainda vazio, o Quarkus travou: o Agroal 3.2 fica em espera ativa (`handlerFromSharedCache`) nas virtual threads, ocupa todos os carriers e impede a I/O das conexões que abririam o pool.
 
-  O que muda está em [Implementação em ASP.NET Core](#implementação-em-aspnet-core-api). As regras de negócio das seções seguintes continuam valendo; as decisões próprias do Quarkus estão marcadas com **[Quarkus]**.
-- **Rust/Axum → Quarkus (Java 25), em 2026-10-22.** A primeira implementação da API (Rust + Axum + SQLx, com RLS, triggers de auditoria e soft delete) foi substituída por Quarkus. O código Rust não é migrado: a API é reimplementada a partir dos arquivos 02, 03 e 04.
-- **Exclusão física + histórico** em vez de soft delete (02 §7), com o Envers no Quarkus e `audit_record` na ASP.NET Core. A lixeira lê as revisões de exclusão (com `store-data-at-delete`), e a restauração recria o registro com o mesmo id. Por isso a unicidade de negócio é `UNIQUE` comum.
+  O que mudou está em [Implementação em ASP.NET Core](#implementação-em-aspnet-core-removida-em-2026-10-31). As decisões próprias do Quarkus estão marcadas com **[Quarkus]**.
+- **Rust/Axum → Quarkus (Java 25), em 2026-10-22.** A primeira implementação da API (Rust + Axum + SQLx, com RLS, triggers de auditoria e soft delete) foi substituída por Quarkus. Aquele código não foi reaproveitado: a API Rust atual (`backend/`, 2026-10-31) é outra implementação, com `tenant_id` sem RLS, histórico em `audit_record` e exclusão física.
+- **Exclusão física + histórico** em vez de soft delete (02 §7), com o Envers no Quarkus e `audit_record` na ASP.NET Core e na Rust. A lixeira lê as revisões de exclusão (com `store-data-at-delete`), e a restauração recria o registro com o mesmo id. Por isso a unicidade de negócio é `UNIQUE` comum.
 - **[Quarkus] Virtual threads em vez do modelo reativo do Quarkus** (02 §3.2): código imperativo e bibliotecas bloqueantes, com `@RunOnVirtualThread` nos resources; sem Mutiny, Hibernate Reactive nem clientes reativos.
-- **`rev.id` é BIGINT** (`identity`), a única chave não UUID do modelo: o Envers exige número de revisão sequencial (03 §12). Na ASP.NET Core, `audit_revision.id` mantém o mesmo tipo.
+- **`rev.id` é BIGINT** (`identity`), a única chave não UUID do modelo: o Envers exige número de revisão sequencial (03 §12). Na ASP.NET Core e na Rust, `audit_revision.id` mantém o mesmo tipo.
 
-## Implementação em ASP.NET Core (`api/`)
+## Implementação em Rust (`backend/`)
+
+### Persistência e multi-tenant (02 §6, §7; 03)
+
+- **sqlx com SQL escrito à mão, sem ORM.** O CRUD dos cadastros e documentos é genérico, a partir da descrição dos campos de cada registro (`Spec`, `core/model.rs`, e `core/resource.rs`, o equivalente ao `Resource<T>`/`CustomBaseResource`); as regras ficam nos ganchos (`Hooks`) e nos services.
+- **O isolamento entre empresas é explícito no SQL:** sem um query filter de ORM, toda consulta a tabela de empresa leva `tenant_id = $n` com a empresa do token, e a execução dos relatórios recusa um SQL sem `tenant_id = $1`. As FKs compostas com `tenant_id` (decisão da ASP.NET Core, abaixo) são a segunda barreira no banco, e os testes de `tests/api/tenancy.rs` conferem as duas.
+- **Migrations SQL escritas à mão** (`backend/migrations/0001_core.sql` … `0007_service.sql`), embutidas no binário (`sqlx::migrate!`) e aplicadas no start; histórico em `_sqlx_migrations`. Elas já nascem com as FKs compostas, as chaves `ak_<tabela>_tenant_id_id` e os `CHECK` dos enums e faixas (`ck_<tabela>_<coluna>`), sem RLS. Depois das migrations, a API sincroniza a tabela `permission` com o catálogo do código (`auth/catalog.rs`), no lugar da migration `TenantSecurity`.
+- **Transação da requisição com o histórico** (`Tx`, `core/audit.rs`): a transação do sqlx, a empresa, o usuário e a revisão, criada na primeira gravação auditada. Os dados do seed do signup são gravados com o histórico desligado, como antes.
+- **Banco próprio em produção:** o compose de produção (`name: decisao-rust`, PostgreSQL em `127.0.0.1:5433`, API em `8081`) foi feito para rodar no mesmo servidor que a API ASP.NET Core, com volume e portas próprios. Os valores ficaram como padrão, para não trocar o volume do banco em uso.
+
+### HTTP e execução (02 §3)
+
+- **axum + tower-http:** compressão gzip e br (sem `deflate`, como na ASP.NET Core), CORS, `DefaultBodyLimit` (`MAX_BODY_BYTES`) e captura de panic, que responde `500 internal_error` em vez de derrubar a conexão.
+- **Cada requisição numa tarefa própria** (`http::detached`): uma requisição cancelada pelo cliente vai até o fim, em vez de ser derrubada no meio de uma consulta. Derrubada, ela fecharia a conexão do banco, e reabrir conexões sob carga atrasa as requisições que esperam o pool.
+- **Desligamento gracioso:** o `SIGTERM` espera as requisições em andamento (`stop_grace_period: 30s` no compose).
+- **`X-Forwarded-*`:** o `Location` e o `Link` usam `X-Forwarded-Proto`/`X-Forwarded-Host`, e o IP gravado nas sessões é o primeiro de `X-Forwarded-For` (na ASP.NET Core, o `ForwardedHeaders` estava desligado).
+- **`DATABASE_URL`** aceita uma URL `postgres://` ou a forma `Host=...;Port=...;Database=...;Username=...;Password=...` da ASP.NET Core, então o `.env` de antes vale sem mudança.
+- **Jobs** em duas tarefas do tokio (e-mails a cada 10 s; limpeza e expiração de orçamentos de hora em hora), com os mesmos advisory locks (1001, 1002 e o da expiração).
+- **Logs** com `tracing`, nível por `RUST_LOG`.
+
+### Bibliotecas, documentação, relatórios e testes (02 §1, §15–§17; 09)
+
+- **PDF sem biblioteca** (`reports/pdf.rs`): o mesmo layout do QuestPDF (colunas, formatos, cabeçalho, subtotais, totais, notas, mensagem de vazio, "Página X de Y"), em A4, escrito direto em PDF com a Helvetica padrão (WinAnsi) e as larguras dos glifos no código. Nada é embutido, a imagem não precisa de fontes e a acentuação do português sai correta; um caractere fora do WinAnsi vira um próximo ou `?`.
+- **OpenAPI montado pela API** (`core/openapi.rs`): o CRUD de cada `Spec` é descrito pelos campos, e as demais rotas à mão no mesmo arquivo; `tests/api/docs.rs` confere o documento. A **Scalar UI** em `/docs` é uma página que carrega `@scalar/api-reference` do jsDelivr com versão fixa (na ASP.NET Core, vinha no pacote NuGet).
+- **S3 com `rusty-s3` + `reqwest`**, por URLs pré-assinadas com `UNSIGNED-PAYLOAD` e corpo simples, que RustFS, MinIO, R2 e AWS aceitam; sem o AWS SDK.
+- **E-mail com `lettre`**, imagens com `image`, JWT com `jsonwebtoken`, Argon2id com `argon2` (mesmos parâmetros) e bcrypt aceito e trocado no signin, caches com `moka`.
+- **Imagem** de dois estágios: `rust:slim-trixie` para o build e `debian:trixie-slim` (com `ca-certificates` e `curl`) para a execução, usuário `app` (uid 1654, o mesmo da imagem .NET, então as permissões da pasta `jwt/` valem). Tag no Docker Hub: `<DOCKER_USER>/backend:latest` e `:<sha>`, publicada pelo `backend.yml` só a partir da `main`.
+- **Testes:** `cargo test`; cada teste sobe a API numa porta livre e a chama por HTTP, sobre um PostgreSQL 18 próprio da execução (binários do embedded-postgres, ou `TEST_DATABASE_ADMIN_URL`) e com um papel sem superusuário. No CI: `cargo fmt --check`, `cargo clippy -D warnings` e `cargo test --locked`.
+
+### Correspondência de nomes
+
+As seções seguintes citam as classes da API Java e da ASP.NET Core. Nesta API:
+
+| Java (Quarkus) | C# (ASP.NET Core) | Rust (`backend/src/`) |
+|---|---|---|
+| `CustomBaseResource` | `Resource<T>` | `Spec` + `core/resource.rs` (`resource::routes`, `Hooks`) |
+| `CustomDocumentResource` | `DocumentResource<T>` | `core/document.rs` |
+| `CustomTenantContext.inCompany` | `Tenancy.InCompany` | a empresa passada ao `Tx` e ao SQL |
+| `CustomPermissions.require`, `CustomAccess`, `CustomPermissionAugmentor` | `Current.Can`, `Access`, `Accesses` | `Caller::require`/`can`, `Access`, `Accesses` (`core/access.rs`) |
+| `CustomProblem`, `CustomProblemMapper` | `Problem`, `ProblemMiddleware` | `Problem`, `ApiError` (`core/problem.rs`), `http::requests` |
+| `MailWorker` | `MailWorker` | `core/mail.rs`, `core/jobs.rs` |
+| `QuoteExpiry` | `QuoteExpiry` | `sales::expire_quotes` |
+| `ImageProcessor` | `ImageProcessor` | `core/images.rs` |
+| `StockService.move` | `StockService` | `stock/service.rs` |
+| `Finance.post` | `FinanceService` | `finance/service.rs` |
+| `Sales`, `Charges` | `SalesService`, `Charges` | `sales/mod.rs`, `sales/charges.rs` |
+| `UtilStubs` (testes) | `LookupStubs` (testes) | `stubs` em `tests/support/mod.rs` |
+| `Cnpj.java` | `Core/Documents.cs` | `core/documents.rs` |
+
+## Implementação em ASP.NET Core (removida em 2026-10-31)
+
+A API ficou em `api/` de 2026-10-25 a 2026-10-31; o código está no histórico do git. As decisões de multi-tenant abaixo continuam valendo na API Rust; as de persistência, execução e bibliotecas eram só desta implementação.
 
 ### Multi-tenant com `tenant_id` (02 §6)
 
@@ -58,23 +110,7 @@ Decisões tomadas durante a implementação que não estavam na especificação 
 - **Senhas:** Argon2id com os mesmos parâmetros (Konscious), e bcrypt aceito e trocado no signin (BCrypt.Net).
 - **Testes:** xUnit e `WebApplicationFactory`, sobre um PostgreSQL 18 próprio (binários do embedded-postgres) e com um papel sem superusuário. Não há build nativo nem `*IT`: a imagem é `mcr.microsoft.com/dotnet/aspnet:10.0` com `libfontconfig1`.
 
-### Correspondência de nomes
-
-As seções seguintes citam as classes da API Java. Nesta API:
-
-| Java (Quarkus, removida) | C# (`api/`) |
-|---|---|
-| `CustomBaseResource` | `Core/Resource.cs` (`Resource<T>`) |
-| `CustomDocumentResource` | `DocumentResource<T>` |
-| `CustomTenantContext.inCompany` | `Tenancy.InCompany` |
-| `CustomPermissions.require`, `CustomAccess`, `CustomPermissionAugmentor` | `Current.Can`, `Access`, `Accesses` |
-| `CustomProblem`, `CustomProblemMapper` | `Problem`, `ProblemMiddleware` |
-| `MembershipService`, `MailWorker`, `QuoteExpiry`, `ImageProcessor` | os mesmos nomes |
-| `StockService.move` | `StockService` (`Stock/Services.cs`) |
-| `Finance.post` | `FinanceService` (`Finance/Services.cs`) |
-| `Sales`, `Charges` | `SalesService`, `Charges` |
-| `UtilStubs` (testes) | `LookupStubs` (testes) |
-| `Cnpj.java` | `Core/Documents.cs` |
+A correspondência de nomes com a API Rust está em [Correspondência de nomes](#correspondência-de-nomes).
 
 
 ## Implementação em Quarkus (removida em 2026-10-25; o código está no histórico do git)
@@ -213,17 +249,18 @@ Substituído pelo [`tenant_id` da ASP.NET Core](#multi-tenant-com-tenant_id-02-6
 - **[Quarkus] `quarkus-jasperreports` 1.4.3** (JasperReports 7.1) no Quarkus 3.36.2, testada no binário nativo. Dois ajustes para o nativo: o `zstd-jni` (dependência do POI que a extensão traz) fixado em `1.5.7-17`, porque as versões seguintes usam FFM no Java 22+ e o `native-image` falha na análise; e `quarkus.locales=pt-BR,en-US`, sem o qual o nativo formata os valores em inglês.
 - **[Quarkus] Templates gerados de um esqueleto comum** (colunas, grupo, totais, notas, rodapé) e versionados como `.jrxml` editáveis; o `ReportTemplatesTest` garante que cada template bate com as colunas do Java. O cabeçalho é um subrelatório em duas larguras (`_header`, `_header_landscape`), porque um subrelatório não acompanha a largura do elemento; o rodapé fica em cada template, porque "Página X de Y" precisa do relatório principal.
 - **[Quarkus] Fonte DejaVu Sans do `jasperreports-fonts`**, em vez de arquivos em `src/main/resources/fonts/`.
-- **Colunas de custo** ficam fora do JSON e do CSV sem `products.view_cost`; no PDF do Jasper, o template as escondia e deixava o espaço em branco; o QuestPDF tira a coluna.
+- **Colunas de custo** ficam fora do JSON e do CSV sem `products.view_cost`; no PDF do Jasper, o template as escondia e deixava o espaço em branco; o QuestPDF e o PDF da API Rust tiram a coluna.
 - **Valorização do estoque exige `products.view_cost`**, além de `reports.stock`.
 - **Folha de contagem cega:** não imprime a quantidade esperada.
 - **Comissão:** o percentual do item da venda; sem ele, o do membro. Técnicos ganham sobre os serviços das OS entregues, com o percentual do membro.
 - **DRE por competência pelos títulos**, mais as transações com categoria que não são baixa (manuais e taxas de cartão). Compras de mercadorias (2.01) entram como custo, sem custo das mercadorias vendidas pelo estoque.
-- **Fuso** `America/Sao_Paulo` fixo (`Finance.ZONE`), até existir `companies.timezone`.
+- **Fuso** `America/Sao_Paulo` fixo (UTC−3, sem horário de verão desde 2019; `ids::today`, `ids::start_of_day` e `ids::local` na API Rust), até existir `companies.timezone`.
 - **Dashboard:** saldos e títulos só para quem tem as permissões de leitura do financeiro; o resto segue a visibilidade das vendas e das OS.
 
 ## Pendente
 
-- Funcionalidades da especificação ainda sem implementação (nas duas APIs): faltam `GET/PUT /companies/current` e o restante da empresa, a imagem e os demais campos da loja, anexos (02 §9.4), a limpeza de órfãos do storage (02 §9.5), o health check do storage, as configurações da empresa (`settings`: estoque negativo, caixa obrigatório, limite de desconto), o token de aprovação de desconto, `parse-nfe-xml` (v1.1), recorrência de títulos, conciliação, o faturamento da OS como venda (`salesOrderId`) e, da F10, as métricas dos relatórios, os jobs, e a observabilidade.
+- Funcionalidades da especificação ainda sem implementação: faltam `GET/PUT /companies/current` e o restante da empresa, a imagem e os demais campos da loja, anexos (02 §9.4), a limpeza de órfãos do storage (02 §9.5), o health check do storage, as configurações da empresa (`settings`: estoque negativo, caixa obrigatório, limite de desconto), o token de aprovação de desconto, `parse-nfe-xml` (v1.1), recorrência de títulos, conciliação, o faturamento da OS como venda (`salesOrderId`) e, da F10, as métricas dos relatórios, os jobs, e a observabilidade.
 - Seed do restante do tenant (configurações): loja Matriz, depósito e sequências já vêm do seed do signup.
 - Filtro por loja (`membership_store`) nos dados: as lojas do vínculo já vêm em `/auth/me`, mas nenhum endpoint as usa ainda.
-- Migração de dados da API Quarkus (um schema por empresa) para esta API (`tenant_id`): não há. Um ambiente com dados precisa de um script que copie cada `tenant_<id>` para as tabelas compartilhadas, preenchendo `tenant_id`, e converta as `_rev` em `audit_record`.
+- Migração de dados para a API Rust: o compose de produção dela tem banco e volume próprios (`decisao-rust`), e não há script para copiar os dados do banco da API ASP.NET Core. Os dois esquemas usam `tenant_id` e `audit_record`, mas a cópia precisa ser conferida tabela a tabela antes de usar.
+- Migração de dados da API Quarkus (um schema por empresa) para o modelo com `tenant_id`: não há. Um ambiente com dados precisa de um script que copie cada `tenant_<id>` para as tabelas compartilhadas, preenchendo `tenant_id`, e converta as `_rev` em `audit_record`.

@@ -1,4 +1,4 @@
-//! What the API tests share (Support/Api.cs of the .NET tests): one PostgreSQL for the test
+//! What the API tests share: one PostgreSQL for the test
 //! binary, and per test the API on a free port, a client, unique companies and e-mails, and
 //! the links the API e-mails (read from email_outbox, as the jobs are off).
 //!
@@ -212,7 +212,7 @@ fn shared() -> &'static Shared {
     })
 }
 
-/// BrasilAPI, ViaCEP and IBGE as the tests see them (LookupStubs of the .NET tests)
+/// BrasilAPI, ViaCEP and IBGE as the tests see them
 async fn stubs(cnpj_calls: Arc<AtomicUsize>) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await

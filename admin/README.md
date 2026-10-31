@@ -1,13 +1,13 @@
 # Admin — refine.dev + Material UI
 
-Admin panel for the API (`../api`, ASP.NET Core) built with [refine.dev](https://refine.dev)
+Admin panel for the API (`../backend`, Rust + axum) built with [refine.dev](https://refine.dev)
 and a **Material UI** theme. It manages the `color`, `brand` (with nested
 `models`) and `store` resources, all protected by JWT.
 
 ## Requirements
 
 - Node.js 18+ (npm)
-- The API running on `http://localhost:8080` (`dotnet run --project ../api/src/Decisao.Api`, or `docker compose up` in `../api`)
+- The API running on `http://localhost:8080` (`docker compose up --build` in `../backend`, or `cargo run` there; see `../backend/README.md`)
 
 ## Install
 
@@ -72,9 +72,11 @@ The API also sends `Link` headers (`first`, `last`, `previous`, `next`), but
 the provider does not use them: their URLs point at the API host, which is
 not what the browser sees behind the Vite proxy.
 
-`PUT` performs a full replace and cannot merge nested collections that carry an
-`id` (it answers `500`), so the provider strips ids from nested collections
-(e.g. `brand.models`) before sending updates.
+`PUT` performs a full replace, and the API keeps nested collections (e.g.
+`brand.models`) by id: an item with an `id` is updated in place, one without
+is created and a missing one is deleted. So updates keep the ids of nested
+items, and creates strip them (a copied record must not reuse the ids of the
+original's items).
 
 ### Talking to the API directly
 
@@ -86,4 +88,4 @@ VITE_API_URL=http://localhost:8080/v1
 ```
 
 In that case the API must allow
-CORS for the app origin (the dev profile allows `http://localhost:5173`).
+CORS for the app origin: `CORS_ENABLED=true` (set by `../backend/docker-compose.yml`) with `ADMIN_URL` at its default, `http://localhost:5173`.

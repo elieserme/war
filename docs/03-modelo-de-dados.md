@@ -2,12 +2,12 @@
 
 ## 0. Convenções deste arquivo
 
-- **Migrations EF Core code first** em `api/src/Decisao.Api/Migrations/`: o modelo C# (entidades e o `OnModelCreating` do `AppDb`) é a fonte, e a migration é gerada com `dotnet ef migrations add <Nome>`. Hoje: `Initial` (todas as tabelas), `TenantSecurity` (catálogo de permissões), `RemoveRowLevelSecurity`, `TenantForeignKeys` (FKs com `tenant_id`) e `EnumChecks`. Migration já aplicada nunca é editada: mudança = nova migration, no mesmo PR da entidade. A API aplica as pendentes na inicialização (`MIGRATE_AT_START`, arquivo 02 §6.1); a tabela de controle é `__ef_migrations_history`.
-- O DDL abaixo é a **especificação** das tabelas; o nome real das colunas, índices e constraints é o da migration (convenção snake_case do EF: `pk_<tabela>`, `fk_<tabela>_<coluna>`, `ix_<tabela>_<colunas>`). Para ver o DDL exato: `dotnet ef migrations script --project src/Decisao.Api`.
-- **Banco compartilhado com `tenant_id`:** todas as empresas ficam no schema `public`. **Toda tabela de empresa tem `tenant_id VARCHAR(14) NOT NULL REFERENCES company(id)`** (vem no `-- @std`, abaixo) e **toda chave única de negócio começa por `tenant_id`**: `UNIQUE (tenant_id, sku)`. O isolamento é feito pela API (query filters do `AppDb` e `tenant_id = @tenant` no SQL escrito à mão, arquivo 02 §6). Não há RLS no banco (a migration `RemoveRowLevelSecurity` desfez as políticas da primeira versão).
+- **Migrations SQL** em `backend/migrations/`, escritas à mão e aplicadas pelo sqlx (embutidas no binário): `0001_core` (tabelas globais, histórico, perfis, membros, lojas e os cadastros do seed), `0002_catalog`, `0003_stock`, `0004_finance`, `0005_purchases`, `0006_sales` e `0007_service`. Migration já aplicada nunca é editada (o sqlx confere o checksum): mudança = nova migration `NNNN_<nome>.sql`, no mesmo PR do código. A API aplica as pendentes na inicialização (`MIGRATE_AT_START`, arquivo 02 §6.1); a tabela de controle é `_sqlx_migrations`.
+- O DDL abaixo é a **especificação** das tabelas; o DDL exato, com o nome real das colunas, índices e constraints, é o das migrations (convenção `pk_<tabela>`, `fk_<tabela>_<coluna>`, `ix_<tabela>_<colunas>`, `uq_<tabela>_<colunas>`, `ak_<tabela>_tenant_id_id`, `ck_<tabela>_<coluna>`).
+- **Banco compartilhado com `tenant_id`:** todas as empresas ficam no schema `public`. **Toda tabela de empresa tem `tenant_id VARCHAR(14) NOT NULL REFERENCES company(id)`** (vem no `-- @std`, abaixo) e **toda chave única de negócio começa por `tenant_id`**: `UNIQUE (tenant_id, sku)`. O isolamento é feito pela API (`tenant_id = $n` em todo SQL de tabela de empresa, arquivo 02 §6). Não há RLS no banco.
 - **Tabelas globais** (sem `tenant_id`): `company`, `custom_user`, `permission`, `user_company`, `refresh_token`, `password_reset_token`, `invitation` e `email_outbox` (§2 e §11).
-- **FKs com `tenant_id`:** nas tabelas de empresa, `REFERENCES product(id)` no DDL abaixo significa a FK composta `(tenant_id, product_id) REFERENCES product (tenant_id, id)`, sobre a chave única `ak_product_tenant_id_id`, para o banco recusar uma referência ao registro de outra empresa (migration `TenantForeignKeys`, arquivo 02 §6.1). As FKs para as tabelas globais (`company`, `custom_user`, `permission`) são simples.
-- **Enums e faixas:** a coluna é `VARCHAR` com o `CHECK` dos valores do DDL abaixo, declarado no modelo do EF (`Core/Checks.cs`, migration `EnumChecks`) com o nome `ck_<tabela>_<coluna>`; os valores são os de `Util/Enums.cs` (`ChecksTest`). Exceções do DDL: `fiscal_document_type` e `attachments.kind` são de tabelas ou colunas ainda não criadas, e `financial_installment.status` não tem `overdue` (é calculado na leitura).
+- **FKs com `tenant_id`:** nas tabelas de empresa, `REFERENCES product(id)` no DDL abaixo significa a FK composta `(tenant_id, product_id) REFERENCES product (tenant_id, id)`, sobre a chave única `ak_product_tenant_id_id`, para o banco recusar uma referência ao registro de outra empresa (escrita assim nas migrations e conferida pelo teste de `tests/api/tenancy.rs`, arquivo 02 §6.1). As FKs para as tabelas globais (`company`, `custom_user`, `permission`) são simples.
+- **Enums e faixas:** a coluna é `VARCHAR` com o `CHECK` dos valores do DDL abaixo, declarado nas migrations com o nome `ck_<tabela>_<coluna>`; os valores e labels de `GET /v1/enums` são os de `backend/src/util/enums.rs`, que precisam acompanhar os `CHECK`. Exceções do DDL: `fiscal_document_type` e `attachments.kind` são de tabelas ou colunas ainda não criadas, e `financial_installment.status` não tem `overdue` (é calculado na leitura).
 - **Histórico:** as tabelas `_rev`/`rev` do Envers não existem. Todo o histórico fica em `audit_revision` e `audit_record` (§12).
 - **Nomes:** as tabelas já implementadas usam o nome no singular (`company`, `custom_user`, `role`, `membership`, `store`, `brand`, `color` e, desde a F4, `partner`, `partner_address`, `partner_contact`, `unit`, `product_category`, `product`, `product_image`, `payment_term`, `payment_method`, `financial_account`, `financial_category`, `cost_center` e, desde a F5, `document_sequence`, `warehouse`, `stock_balance`, `stock_movement`, `stock_transfer(_item)`, `inventory_count(_item)`, `purchase_order(_item)`, `purchase_receipt(_item)` e, desde a F6, `cash_session`, `sales_order(_item, _payment)`, `financial_title`, `financial_installment`, `financial_transfer`, `financial_transaction` e, desde a F7, `service_order`, `service_order_equipment`, `service_order_item`, `service_order_status_history`). As tabelas ainda não implementadas aparecem abaixo com o nome planejado, no plural, e passam ao singular quando forem criadas.
 - **Cadastros da F4**: seguem as colunas das §4, §5, §8 e §10, com estas diferenças da implementação:
@@ -62,7 +62,7 @@ CREATE OR REPLACE FUNCTION f_unaccent(text) RETURNS text
 LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT AS $$ SELECT public.unaccent('public.unaccent', $1) $$;
 ```
 
-A função `f_unaccent` será mapeada no `AppDb` (`HasDbFunction`) para ser usada em LINQ.
+**Previsto:** as migrations ainda não criam essas extensões nem a função. Quando entrarem, o `q` dos filtros (`core/filters.rs`) passa a comparar `f_unaccent(campo) ILIKE f_unaccent($n)`.
 
 ## 2. Identidade e empresa
 
@@ -972,23 +972,23 @@ CREATE INDEX idx_email_outbox_pending ON email_outbox (send_after) WHERE status 
 
 ## 12. Histórico (`audit_revision` e `audit_record`)
 
-Duas tabelas guardam o histórico de todas as entidades auditadas, de todas as empresas (no lugar do `rev` e das `<tabela>_rev` do Envers da API Quarkus). Quem grava é o `SaveChanges` do `AppDb`, na mesma transação da alteração (arquivo 02 §7.2).
+Duas tabelas guardam o histórico de todas as entidades auditadas, de todas as empresas (no lugar do `rev` e das `<tabela>_rev` do Envers da API Quarkus). Quem grava é o `Tx` da requisição (`core/audit.rs`), na mesma transação da alteração (arquivo 02 §7.2).
 
 ```sql
 CREATE TABLE audit_revision (                            -- uma linha por transação que alterou entidades auditadas
-  id         BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,   -- número da revisão (única chave não UUID)
+  id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,       -- número da revisão (única chave não UUID)
   tenant_id  VARCHAR(14),                                -- empresa; null nas revisões das tabelas globais
   timestamp  BIGINT NOT NULL,                            -- epoch em milissegundos
   user_id    UUID                                        -- usuário do token; null em escritas sem usuário
 );
 
 CREATE TABLE audit_record (                              -- o registro depois de cada revisão
-  revision_id  BIGINT NOT NULL REFERENCES audit_revision(id),
+  revision_id  BIGINT NOT NULL REFERENCES audit_revision(id) ON DELETE CASCADE,
   tenant_id    VARCHAR(14),
-  entity_type  VARCHAR NOT NULL,                         -- nome da entidade (Color, Product, SalesOrder...)
+  entity_type  VARCHAR(100) NOT NULL,                    -- o entity do Spec (Color, Product, SalesOrder...)
   entity_id    UUID NOT NULL,
-  rev_type     SMALLINT NOT NULL,                        -- 0 = create, 1 = update, 2 = delete
-  data         TEXT NOT NULL,                            -- JSON do registro inteiro, com as coleções filhas
+  rev_type     SMALLINT NOT NULL CHECK (rev_type IN (0, 1, 2)),   -- 0 = create, 1 = update, 2 = delete
+  data         JSONB NOT NULL,                           -- JSON do registro inteiro, com as coleções filhas
   PRIMARY KEY (revision_id, entity_type, entity_id)
 );
 CREATE INDEX ON audit_record (tenant_id, entity_type, entity_id, revision_id);   -- histórico de um registro
@@ -996,9 +996,9 @@ CREATE INDEX ON audit_record (tenant_id, entity_type, rev_type);                
 ```
 
 - `audit_record` **não** tem FK para as tabelas de negócio (o registro original pode não existir mais) nem `UNIQUE` de negócio. O `data` de um `delete` é o registro completo, de onde a restauração recria a linha com o mesmo id.
-- O `data` não traz `tenant_id`, `created_*` e `updated_*` (`[NotAudited]`) nem colunas sensíveis (`password_hash`, `token_hash`).
-- Filhos (`ChildModel`, como `brand_model`, `partner_address`, `sales_order_item`) e vínculos (`membership_role`, `membership_store`) não têm registro próprio: vão no `data` da entidade dona.
-- Uma entidade nova é auditada só por estender `TenantModel`; não há tabela a criar.
+- O `data` não traz `tenant_id`, `created_*` e `updated_*` nem colunas sensíveis (`password_hash`, `token_hash`).
+- Filhos (`children` do `Spec`, como `brand_model`, `partner_address`, `sales_order_item`) e vínculos (`membership_role`, `membership_store`) não têm registro próprio: vão no `data` da entidade dona.
+- Uma entidade nova com `Spec` é auditada pelo CRUD genérico; não há tabela a criar.
 
 **Entidades auditadas:** todas as `-- @std` das §2 a §11 que já existem (perfis, membros, lojas, cores, marcas, cadastros da F4, depósitos, transferências, inventários, compras, recebimentos, caixas, vendas, OS, contas, títulos, transferências financeiras).
 
@@ -1006,10 +1006,10 @@ CREATE INDEX ON audit_record (tenant_id, entity_type, rev_type);                
 
 ## 13. Usuários e permissões do banco
 
-A API usa **um único usuário do banco**, dono do database e **sem superusuário** (`api/docker/init.sql`; a connection string vem de `DATABASE_URL`). Ele roda as migrations e as requisições. Como não há schema por empresa, o signup não precisa de `CREATE` no database; uma empresa nova é só `INSERT`. Os testes criam uma role igual, sem superusuário (arquivo 09 §3).
+A API usa **um único usuário do banco**, dono do database e **sem superusuário** (`backend/docker/init.sql` em dev, `backend/docker/init-prod.sh` em produção; a connection string vem de `DATABASE_URL`). Ele roda as migrations e as requisições. Como não há schema por empresa, o signup não precisa de `CREATE` no database; uma empresa nova é só `INSERT`. Os testes criam uma role igual, sem superusuário (arquivo 09 §3).
 
 - Imutabilidade (`stock_movement`, `financial_transaction`, `service_order_status_history`, `audit_revision` e `audit_record` só recebem `INSERT`) é garantida pelo código, não por `REVOKE`.
-- Separar um usuário de runtime sem DDL é simples agora: rodar as migrations com outro usuário (`dotnet ef database update` ou um job de deploy) e subir a API com `MIGRATE_AT_START=false` e um usuário só com `SELECT/INSERT/UPDATE/DELETE`. Ainda não é feito.
+- Separar um usuário de runtime sem DDL é simples agora: rodar as migrations com outro usuário (`sqlx migrate run` do `sqlx-cli`, ou um job de deploy) e subir a API com `MIGRATE_AT_START=false` e um usuário só com `SELECT/INSERT/UPDATE/DELETE`. Ainda não é feito.
 
 ## 14. Diagrama de relacionamentos (resumo)
 

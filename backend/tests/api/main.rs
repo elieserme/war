@@ -1,4 +1,4 @@
-//! The tests of the API over HTTP, ported from the .NET tests (../api/tests): one binary,
+//! The tests of the API over HTTP, ported from the tests of the former .NET API: one binary,
 //! so they share one PostgreSQL.
 
 #[path = "../support/mod.rs"]
