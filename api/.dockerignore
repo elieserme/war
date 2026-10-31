@@ -1,7 +1,0 @@
-**/bin/
-**/obj/
-**/TestResults/
-.git
-.env
-.env.*
-jwt/
