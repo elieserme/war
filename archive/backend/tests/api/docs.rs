@@ -74,10 +74,10 @@ async fn the_document_has_the_routes_and_their_schemas() {
 async fn health() {
     let api = Api::start().await;
     assert_eq!(
-        api.get("/q/health/live", None).await.expect(200),
+        api.get("/health/live", None).await.expect(200),
         json!({"status": "UP", "checks": []})
     );
-    let ready = api.get("/q/health/ready", None).await.expect(200);
+    let ready = api.get("/health/ready", None).await.expect(200);
     assert_eq!(ready["status"], json!("UP"));
     assert_eq!(
         ready["checks"][0]["name"],

@@ -22,5 +22,5 @@ ENV PORT=8080 \
     RUST_LOG=info
 EXPOSE 8080
 USER app
-HEALTHCHECK --interval=10s --timeout=3s --start-period=10s CMD curl -fs http://localhost:8080/q/health/live || exit 1
+HEALTHCHECK --interval=10s --timeout=3s --start-period=10s CMD curl -fs http://localhost:8080/health/live || exit 1
 ENTRYPOINT ["decisao"]

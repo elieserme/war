@@ -104,7 +104,7 @@ router
     .layer(from_fn(http::detached))           // cada requisição numa tarefa própria, até o fim
     .layer(CatchPanicLayer::custom(panicked)) // panic → 500 internal_error
     .layer(DefaultBodyLimit::max(settings.max_body_bytes))   // 413 acima de MAX_BODY_BYTES
-// rotas: /v1/*, /q/health*, /openapi/v1.json, /docs; fallback → 404 not_found
+// rotas: /v1/*, /health*, /openapi/v1.json, /docs; fallback → 404 not_found
 ```
 
 - **CORS:** desligado até `CORS_ENABLED=true`. Ligado, aceita as origens `ADMIN_URL` e `WEB_URL`, os métodos `GET`, `POST`, `PUT`, `PATCH`, `DELETE` e `OPTIONS`, qualquer header (espelhado), com credenciais, e expõe `Link`, `X-Total-Count`, `X-Request-Id`, `Content-Disposition` (nome do arquivo dos relatórios) e `Retry-After`. Desligado, um cliente de navegador só chama a API pela mesma origem: o admin em dev usa o proxy do Vite (`/api/*` → `http://localhost:8080`, `admin/vite.config.ts`). O admin publicado no Cloudflare Pages chama a API direto (`VITE_API_URL`), então em produção `CORS_ENABLED=true` e as origens precisam estar nas variáveis. O mobile não depende de CORS.
@@ -533,7 +533,7 @@ O rate limit **não é feito pela API**: fica nas regras de rate limiting da CDN
 | global | `/v1/*` | 1.200/min |
 
 - O limite global é alto de propósito: no Brasil, muitos usuários móveis saem pelo mesmo IP (CGNAT das operadoras) e todos os caixas de uma loja costumam compartilhar um IP.
-- Ficam fora das regras: `/q/health/*` (usado pelos healthchecks do Docker, que não passam pela CDN) e `OPTIONS`.
+- Ficam fora das regras: `/health/*` (usado pelos healthchecks do Docker, que não passam pela CDN) e `OPTIONS`.
 - Um `429` é respondido pela CDN, com `Retry-After`, e não segue o formato problem+json da API (§8.2).
 
 **Clientes:** o cliente da API de cada front trata o `429`: não refaz automaticamente `POST/PUT/DELETE`; em `GET`, refaz uma única vez depois de `Retry-After` se for menor que 5 s. Web, admin e mobile mostram a mensagem "Muitas tentativas. Aguarde N segundos." (nas telas de login, com contagem regressiva no botão).
@@ -626,9 +626,9 @@ E-mails são gravados em `email_outbox` na transação de negócio (`mail::enque
 
 ## 13. Observabilidade
 
-- **Health**, nos mesmos caminhos da API Quarkus (os healthchecks e monitores não mudam): `GET /q/health`, `GET /q/health/live` e `GET /q/health/ready`, com o mesmo JSON (`status`, `checks`).
-  - O live responde `UP` sem consultar nada; o ready e o `/q/health` fazem `select 1` no banco e respondem `503` com `DOWN` se falhar. **Não** há check do storage.
-  - O `HEALTHCHECK` da imagem usa `/q/health/live`.
+- **Health**: `GET /health`, `GET /health/live` e `GET /health/ready`, com o JSON `status` e `checks`. Até 2026-11-01 ficavam em `/q/health*`, os caminhos herdados da API Quarkus (SmallRye Health); o prefixo `/q` saiu, então healthchecks e monitores externos precisam usar os caminhos novos.
+  - O live responde `UP` sem consultar nada; o ready e o `/health` fazem `select 1` no banco e respondem `503` com `DOWN` se falhar. **Não** há check do storage.
+  - O `HEALTHCHECK` da imagem usa `/health/live`.
 - **Logs:** `tracing` com o `fmt` do `tracing-subscriber`, em texto no console (cores só num terminal), filtrados por `RUST_LOG` (padrão `info`). Os erros `5xx` levam `request_id`, método e caminho; cada relatório registra linhas, tempo, empresa e usuário. Não há log JSON nem span por requisição com `tenantId` e `userId` (previsto).
 - **Métricas:** não há `/metrics`. Previsto, exposto só na rede interna (OpenTelemetry ou `metrics` com exportador Prometheus).
 
@@ -678,7 +678,7 @@ A API publica um contrato **OpenAPI** montado pelo código (`core/openapi.rs`) e
 A API é um **binário estático** do Go (`CGO_ENABLED=0 go build`), com o GC limitado pelo container (§18.3).
 
 - Build: `api/Dockerfile`, em dois estágios: `go build` no `golang:<versão>-trixie` (os módulos numa camada própria, refeita só quando `go.mod` ou `go.sum` mudam; as migrations e o OpenAPI entram no binário) e execução no `debian:trixie-slim`, com `ca-certificates` (TLS do S3, SMTP e consultas externas) e `curl` (healthcheck). A imagem é construída para a arquitetura da plataforma; o CI constrói `linux/arm64`, a arquitetura do servidor e do runner.
-- Execução como o usuário `app` (uid `1654`, não root), porta `8080` (`PORT`), `TZ=America/Sao_Paulo`, `HEALTHCHECK` em `/q/health/live`.
+- Execução como o usuário `app` (uid `1654`, não root), porta `8080` (`PORT`), `TZ=America/Sao_Paulo`, `HEALTHCHECK` em `/health/live`.
 - As chaves do JWT e as senhas entram por secrets e variáveis (§4), nunca na imagem.
 - **Produção** (`api/docker-compose.prod.yml`, projeto `decisao-go`, arquivo 01 §6): uma instância da API com `mem_limit: 512m` e o PostgreSQL 18, sem balanceador; S3 externo.
 - **CI** (`.github/workflows/api.yml`): `gofmt -l`, `go vet ./...`, `go test ./...` e o build da imagem, publicada no Docker Hub (`<DOCKER_USER>/api:latest` e `:<sha>`) só a partir da `main` (arquivo 01 §5); qualquer falha impede a imagem.

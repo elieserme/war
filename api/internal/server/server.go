@@ -145,8 +145,7 @@ func requests(next echo.HandlerFunc) echo.HandlerFunc {
 	}
 }
 
-// health is the checks of the Quarkus API (SmallRye Health): live always answers UP; ready
-// (and the whole /q/health) also asks the database
+// health: live always answers UP; ready (and the whole /health) also asks the database
 func health(app *core.App, e *echo.Echo) {
 	live := func(c echo.Context) error {
 		return core.OK(c, core.Obj("status", "UP", "checks", []any{}))
@@ -162,9 +161,9 @@ func health(app *core.App, e *echo.Echo) {
 		return core.JSONStatus(c, code, core.Obj("status", status,
 			"checks", []any{core.Obj("name", "Database connections health check", "status", status)}))
 	}
-	e.GET("/q/health", ready)
-	e.GET("/q/health/live", live)
-	e.GET("/q/health/ready", ready)
+	e.GET("/health", ready)
+	e.GET("/health/live", live)
+	e.GET("/health/ready", ready)
 }
 
 // Jobs are the background jobs of every replica: the e-mail outbox every 10 s, the cleanup

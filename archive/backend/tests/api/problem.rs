@@ -38,14 +38,14 @@ async fn too_large_bodies() {
 #[tokio::test]
 async fn every_response_has_a_request_id() {
     let api = Api::start().await;
-    let reply = api.get("/q/health", None).await;
+    let reply = api.get("/health", None).await;
     assert_eq!(reply.status, 200);
     assert!(is_uuid(&reply.header("x-request-id").unwrap()));
     // The client's id is kept when it is a safe token, and replaced when it is not
     let reply = api
         .send(
             Method::GET,
-            "/q/health",
+            "/health",
             Body::None,
             None,
             &[("x-request-id", "pedido-42.a_b")],
@@ -58,7 +58,7 @@ async fn every_response_has_a_request_id() {
     let reply = api
         .send(
             Method::GET,
-            "/q/health",
+            "/health",
             Body::None,
             None,
             &[("x-request-id", "bad id")],

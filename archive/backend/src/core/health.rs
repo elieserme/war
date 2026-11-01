@@ -1,5 +1,5 @@
-//! The health checks of the Quarkus API (SmallRye Health): live always answers UP; ready
-//! (and the whole /q/health) also asks the database.
+//! The health checks: live always answers UP; ready
+//! (and the whole /health) also asks the database.
 
 use axum::Router;
 use axum::extract::State;
@@ -31,7 +31,7 @@ async fn ready(State(state): State<AppState>) -> Response {
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route("/q/health", get(ready))
-        .route("/q/health/live", get(live))
-        .route("/q/health/ready", get(ready))
+        .route("/health", get(ready))
+        .route("/health/live", get(live))
+        .route("/health/ready", get(ready))
 }

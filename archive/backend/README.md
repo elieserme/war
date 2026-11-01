@@ -84,8 +84,8 @@ cargo run
 ```
 
 The migrations run at startup (`MIGRATE_AT_START=true`). The OpenAPI document is at
-`/openapi/v1.json`, Scalar is at `/docs`, and health is at `/q/health`, `/q/health/live` and
-`/q/health/ready`.
+`/openapi/v1.json`, Scalar is at `/docs`, and health is at `/health`, `/health/live` and
+`/health/ready`.
 
 ## Production
 

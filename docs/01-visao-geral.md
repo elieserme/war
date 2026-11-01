@@ -214,7 +214,7 @@ docker compose -f docker-compose.prod.yml run --rm api seed-demo   # opcional: e
 | API | http://localhost:8080/v1 |
 | Documentação da API (Scalar UI, dev e produção) | http://localhost:8080/docs |
 | Contrato OpenAPI | http://localhost:8080/openapi/v1.json |
-| Health | http://localhost:8080/q/health (`/live`, `/ready`) |
+| Health | http://localhost:8080/health (`/live`, `/ready`) |
 | Admin | http://localhost:5173 |
 | Web | http://localhost:5174 |
 | Mobile (Expo) | Expo Go / dev client, `EXPO_PUBLIC_API_URL=http://<ip-da-máquina>:8080/v1` |

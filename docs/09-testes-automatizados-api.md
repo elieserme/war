@@ -76,8 +76,8 @@ Valores monetários e quantidades são comparados como **string decimal exata** 
 
 | Requisição | Esperado |
 |------------|----------|
-| `GET /q/health/live` | `200` |
-| `GET /q/health/ready` | `200` (só o banco; não há check do storage, 02 §13) |
+| `GET /health/live` | `200` |
+| `GET /health/ready` | `200` (só o banco; não há check do storage, 02 §13) |
 | `GET /openapi/v1.json` | `200`, documento OpenAPI com as rotas `/v1/*` |
 | `GET /docs` | `200`, `Content-Type: text/html` (Scalar UI) |
 | `GET /v1/enums` com `Accept-Encoding: gzip` | `200`, `Content-Encoding: gzip` |
@@ -379,7 +379,7 @@ Os binários do PostgreSQL embarcado são Linux (`linux-amd64` ou `linux-arm64v8
 | Job | Gatilho | Passos |
 |-----|---------|--------|
 | `api` | push na `main`, PR que altera `api/**` e execução manual | `gofmt -l`, `go vet ./...`, `go test ./...` (cache dos módulos pelo `setup-go` e dos binários do PostgreSQL embarcado) e o build da imagem `linux/arm64`, com push no Docker Hub (`<DOCKER_USER>/api:latest` e `:<sha>`) só a partir da `main` |
-| `api-image` (previsto) | push e PR que alteram `api/**`, depois de `api` | sobe a imagem com PostgreSQL, RustFS e Mailpit e roda um teste de fumaça (`/q/health/ready`, signup, upload de imagem, PDF de relatório, e-mail no Mailpit) |
+| `api-image` (previsto) | push e PR que alteram `api/**`, depois de `api` | sobe a imagem com PostgreSQL, RustFS e Mailpit e roda um teste de fumaça (`/health/ready`, signup, upload de imagem, PDF de relatório, e-mail no Mailpit) |
 
 - O merge em `main` exige os jobs verdes.
 - Tempo alvo: `api` < 5 min com o cache quente, teste de fumaça < 5 min.

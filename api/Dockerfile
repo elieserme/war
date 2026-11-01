@@ -20,5 +20,5 @@ ENV PORT=8080 \
     TZ=America/Sao_Paulo
 EXPOSE 8080
 USER app
-HEALTHCHECK --interval=10s --timeout=3s --start-period=10s CMD curl -fs http://localhost:8080/q/health/live || exit 1
+HEALTHCHECK --interval=10s --timeout=3s --start-period=10s CMD curl -fs http://localhost:8080/health/live || exit 1
 ENTRYPOINT ["decisao"]

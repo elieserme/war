@@ -852,7 +852,7 @@ fn utils(doc: &mut Doc) {
         false,
     );
     let health = json!({"responses": {"200": answer("UP", Some(json!({"type": "object"}))), "503": {"description": "DOWN"}}});
-    for path in ["/q/health", "/q/health/live", "/q/health/ready"] {
+    for path in ["/health", "/health/live", "/health/ready"] {
         doc.op("get", path, "Health", "Saúde", health.clone(), true);
     }
 }

@@ -598,7 +598,7 @@ impl Api {
                 let mut ready = false;
                 for _ in 0..300 {
                     if client
-                        .get(format!("{base}/q/health/ready"))
+                        .get(format!("{base}/health/ready"))
                         .send()
                         .await
                         .is_ok_and(|r| r.status().is_success())
