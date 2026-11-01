@@ -1,0 +1,14 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "decisao (dev)",
+      "Group": "Servers",
+      "Host": "database",
+      "Port": 5432,
+      "MaintenanceDB": "decisao",
+      "Username": "decisao",
+      "PassFile": "/pgpass",
+      "SSLMode": "prefer"
+    }
+  }
+}

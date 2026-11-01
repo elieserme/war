@@ -27,13 +27,14 @@ integração, que agora são os testes de contrato desta. Especificação: `../d
 
 ## Rodar
 
-Com Docker (PostgreSQL 18 e a API, storage em memória e e-mail no log):
+Com Docker (PostgreSQL 18, a API com storage em memória e e-mail no log, e o pgAdmin):
 
 ```sh
 mkdir -p dev/jwt
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out dev/jwt/jwt-private.pem
 openssl rsa -in dev/jwt/jwt-private.pem -pubout -out dev/jwt/jwt-public.pem
 docker compose up --build        # API em http://localhost:8080, docs em /docs
+                                 # pgAdmin em http://localhost:5050 (sem login, banco já registrado)
 ```
 
 Sem Docker para a API (com o banco do compose, `docker compose up -d database`, ou outro com o

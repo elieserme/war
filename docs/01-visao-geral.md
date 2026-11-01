@@ -171,14 +171,14 @@ Usar a **versão estável mais recente** de cada item na data de geração, resp
 
 ## 6. Infraestrutura local
 
-**Em dev**, a API precisa de um PostgreSQL 16+ e de um par de chaves RSA para o JWT. `api/docker-compose.yml` sobe os dois serviços (PostgreSQL 18 com o papel `decisao` de `docker/init.sql`, e a API com storage em memória e e-mail no log):
+**Em dev**, a API precisa de um PostgreSQL 16+ e de um par de chaves RSA para o JWT. `api/docker-compose.yml` sobe três serviços: o PostgreSQL 18 com o papel `decisao` de `docker/init.sql`, a API com storage em memória e e-mail no log, e o pgAdmin 4 em modo desktop (sem login, só no loopback), com o banco já registrado e a senha do `decisao` num pgpass (`docker/pgadmin/servers.json`). O pgAdmin é só de dev: o compose de produção não o tem.
 
 ```shell
 cd api
 mkdir -p dev/jwt
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out dev/jwt/jwt-private.pem
 openssl rsa -in dev/jwt/jwt-private.pem -pubout -out dev/jwt/jwt-public.pem
-docker compose up --build                 # API em http://localhost:8080
+docker compose up --build                 # API em http://localhost:8080, pgAdmin em http://localhost:5050
 ```
 
 Sem Docker para a API, com o banco do compose ou outro: `go run ./cmd/decisao` com `DATABASE_URL`, `JWT_*_KEY_LOCATION`, `STORAGE_BACKEND=memory` e `MAIL_MOCK=true` (api/README.md). As migrations rodam no start.
@@ -215,6 +215,7 @@ docker compose -f docker-compose.prod.yml run --rm api seed-demo   # opcional: e
 | Documentação da API (Scalar UI, dev e produção) | http://localhost:8080/docs |
 | Contrato OpenAPI | http://localhost:8080/openapi/v1.json |
 | Health | http://localhost:8080/health (`/live`, `/ready`) |
+| pgAdmin (só dev) | http://localhost:5050 |
 | Admin | http://localhost:5173 |
 | Web | http://localhost:5174 |
 | Mobile (Expo) | Expo Go / dev client, `EXPO_PUBLIC_API_URL=http://<ip-da-máquina>:8080/v1` |

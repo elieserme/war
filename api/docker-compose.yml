@@ -1,9 +1,10 @@
-# Local run: PostgreSQL 18 and the Go API (memory storage, mail to the log)
+# Local run: PostgreSQL 18, the Go API (memory storage, mail to the log) and pgAdmin
 #
 #   mkdir -p dev/jwt
 #   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out dev/jwt/jwt-private.pem
 #   openssl rsa -in dev/jwt/jwt-private.pem -pubout -out dev/jwt/jwt-public.pem
 #   docker compose up --build        # API on http://localhost:8080, docs on /docs
+#                                    # pgAdmin on http://localhost:5050 (no login, dev only)
 services:
   database:
     image: postgres:18
@@ -38,5 +39,35 @@ services:
     ports:
       - "8080:8080"
 
+  # pgAdmin in desktop mode: no login and the database already registered (docker/pgadmin);
+  # only on the loopback, never in production
+  pgadmin:
+    image: dpage/pgadmin4:9.18.0
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      PGADMIN_DEFAULT_EMAIL: dev@decisao.net    # pgAdmin rejects reserved domains (.local, .test)
+      PGADMIN_DEFAULT_PASSWORD: dev
+      PGADMIN_CONFIG_SERVER_MODE: "False"
+      PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: "False"
+      PGADMIN_SERVER_JSON_FILE: /pgadmin4/servers.json
+    configs:
+      - source: pgpass
+        target: /pgpass
+        uid: "5050"
+        gid: "0"
+        mode: 0600
+    volumes:
+      - ./docker/pgadmin/servers.json:/pgadmin4/servers.json:ro
+      - pgadmin:/var/lib/pgadmin
+    ports:
+      - "127.0.0.1:5050:80"
+
+configs:
+  pgpass:
+    content: "database:5432:*:decisao:decisao\n"
+
 volumes:
   pgdata:
+  pgadmin:
