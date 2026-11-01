@@ -1,5 +1,4 @@
-// The Decisão API in Go on echo: the contract of ../backend (the Rust API) with one
-// PostgreSQL schema per company.
+// The Decisão API in Go on echo, with one PostgreSQL schema per company
 package main
 
 import (
@@ -7,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -63,12 +63,18 @@ func run() error {
 		server.Jobs(ctx, app)
 	}
 	e := server.Echo(app)
-	httpServer := &http.Server{Addr: fmt.Sprintf(":%d", settings.Port), Handler: e,
-		ReadHeaderTimeout: 30 * time.Second}
+	httpServer, err := server.HTTPServer(settings, e)
+	if err != nil {
+		return err
+	}
+	listener, err := net.Listen("tcp", httpServer.Addr)
+	if err != nil {
+		return fmt.Errorf("listen: %w", err)
+	}
 	failed := make(chan error, 1)
 	go func() {
-		slog.Info("Listening", "port", settings.Port)
-		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		slog.Info("Listening", "port", settings.Port, "tls", httpServer.TLSConfig != nil)
+		if err := server.Serve(httpServer, listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			failed <- err
 		}
 	}()

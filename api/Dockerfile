@@ -20,5 +20,9 @@ ENV PORT=8080 \
     TZ=America/Sao_Paulo
 EXPOSE 8080
 USER app
-HEALTHCHECK --interval=10s --timeout=3s --start-period=10s CMD curl -fs http://localhost:8080/health/live || exit 1
+# Over HTTPS when the API serves TLS (TLS_CERT_FILE); -k because the certificate names the
+# domain, not localhost
+HEALTHCHECK --interval=10s --timeout=3s --start-period=10s CMD \
+    if [ -n "$TLS_CERT_FILE" ]; then curl -fsk "https://localhost:$PORT/health/live"; \
+    else curl -fs "http://localhost:$PORT/health/live"; fi || exit 1
 ENTRYPOINT ["decisao"]

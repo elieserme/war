@@ -183,7 +183,10 @@ docker compose up --build                 # API em http://localhost:8080, pgAdmi
 
 Sem Docker para a API, com o banco do compose ou outro: `go run ./cmd/decisao` com `DATABASE_URL`, `JWT_*_KEY_LOCATION`, `STORAGE_BACKEND=memory` e `MAIL_MOCK=true` (api/README.md). As migrations rodam no start.
 
-**Em produção**, `api/docker-compose.prod.yml` (projeto `decisao-go`; o `decisao-rust` era o da API Rust, cujo banco com `tenant_id` não serve à API Go) sobe só dois serviços: o PostgreSQL 18 e a API. Não há HAProxy, segunda instância, pgAdmin nem autoheal. TLS e domínio ficam no proxy ou na CDN na frente do servidor, que encaminha para a porta `API_PORT` (padrão `8081`).
+**Em produção**, `api/docker-compose.prod.yml` (projeto `decisao-go`; o `decisao-rust` era o da API Rust, cujo banco com `tenant_id` não serve à API Go) sobe só dois serviços: o PostgreSQL 18 e a API. Não há HAProxy, segunda instância, pgAdmin nem autoheal. O HTTPS, sempre com HTTP/2 (02 §18.4), fica de um destes dois jeitos:
+
+- **na própria API:** `TLS_CERT_FILE` e `TLS_KEY_FILE` no `.env`, apontando para os PEM em `TLS_DIR` (montado em `/run/secrets/tls`), e `API_PORT=443`. O certificado renovado vale sem reiniciar;
+- **num proxy ou CDN na frente**, que termina o TLS e encaminha para a porta `API_PORT` (padrão `8081`) em HTTP/1.1 ou h2c: as duas variáveis ficam vazias.
 
 ```shell
 cd api
@@ -202,6 +205,14 @@ docker compose -f docker-compose.prod.yml run --rm api seed-demo   # opcional: e
 | `api` | `API_IMAGE` (`<DOCKER_USER>/api:latest`, publicada pelo `api.yml`; ou construída do `Dockerfile` com `--build`) | `mem_limit: 512m`, `restart: unless-stopped`, `stop_grace_period: 30s` (o SIGTERM termina as requisições em andamento), `STORAGE_BACKEND=s3`, `CORS_ENABLED=true`, chaves do JWT montadas de `JWT_DIR` em `/run/secrets/jwt`, logs `json-file` com rotação |
 
 - O `.env` (fora do git e da imagem) traz `POSTGRES_PASSWORD`, `DB_PASSWORD`, `WEB_URL`, `ADMIN_URL`, `S3_*` e `SMTP_*`; o compose recusa subir sem os obrigatórios. O modelo é `api/.env.prod.example`.
+- **Certificado do Let's Encrypt na API:** o certbot grava em `/etc/letsencrypt/live/<domínio>/` links simbólicos para arquivos só do root, que o usuário `app` (uid 1654) não lê. Um deploy hook copia o par para `TLS_DIR` com o dono certo, a cada emissão e renovação:
+
+  ```shell
+  sudo certbot certonly --standalone -d api.decisao.net \
+    --deploy-hook 'install -o 1654 -m 0644 $RENEWED_LINEAGE/fullchain.pem /srv/decisao/api/tls/ && install -o 1654 -m 0600 $RENEWED_LINEAGE/privkey.pem /srv/decisao/api/tls/'
+  ```
+
+  (`--standalone` usa a porta 80 só durante a emissão; com a API na 443, a renovação do certbot funciona sem pará-la.) O `tls/`, como o `jwt/`, fica fora do git e da imagem.
 - O storage em produção é um S3 externo (AWS, R2, B2, MinIO...; variáveis `S3_*`, 02 §4, com `S3_ENDPOINT` sempre informado); o compose não sobe RustFS nem Mailpit.
 - As migrations rodam no start da API (`MIGRATE_AT_START=true`): as de `public` e depois as de cada schema de empresa atrasado; em seguida o catálogo de permissões é sincronizado com o código. O signup cria o schema da empresa nova com as migrations de tenant.
 - O banco usa **um usuário**, o dono do database, que roda as migrations e as requisições (arquivo 03 §13).

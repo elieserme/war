@@ -59,6 +59,10 @@ type Settings struct {
 	TenantInactiveDays    int
 	TenantRetentionEnable bool
 	Port                  int
+	// HTTPS with HTTP/2 when both are set (the PEM files of the certificate chain and its key);
+	// otherwise clear text, which also takes HTTP/2 without TLS (h2c) from a proxy in front
+	TLSCertFile string
+	TLSKeyFile  string
 }
 
 // SettingsFromEnv reads the environment
@@ -147,9 +151,14 @@ func SettingsFrom(get func(string) string) (*Settings, error) {
 		TenantInactiveDays:         atLeastOne("TENANT_INACTIVE_DAYS", 90),
 		TenantRetentionEnable:      flag("TENANT_RETENTION_ENABLED", true),
 		Port:                       int(number("PORT", 8080)),
+		TLSCertFile:                strings.TrimSpace(get("TLS_CERT_FILE")),
+		TLSKeyFile:                 strings.TrimSpace(get("TLS_KEY_FILE")),
 	}
 	if failure != nil {
 		return nil, failure
+	}
+	if (s.TLSCertFile == "") != (s.TLSKeyFile == "") {
+		return nil, fmt.Errorf("TLS_CERT_FILE and TLS_KEY_FILE go together: set both for HTTPS, or neither")
 	}
 	if s.TenantInactiveDays < 15 {
 		return nil, fmt.Errorf("TENANT_INACTIVE_DAYS must be at least 15 (the warnings go 14 and 7 days before)")

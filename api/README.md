@@ -54,6 +54,7 @@ As variáveis de ambiente são as de `../docs/02-api.md` §4, entre elas:
 | `TENANT_INACTIVE_DAYS` | `90` | dias sem uso até a exclusão (mínimo 15; avisos 14 e 7 dias antes) |
 | `TENANT_RETENTION_ENABLED` | `true` | liga o job de retenção (com `JOBS_ENABLED`) |
 | `LOG_LEVEL` | `info` | `debug` registra cada requisição |
+| `TLS_CERT_FILE`, `TLS_KEY_FILE` | vazias | os PEM da cadeia e da chave: HTTPS com HTTP/2 na própria API, relidos quando mudam; vazias, texto puro com HTTP/1.1 e h2c (`../docs/02-api.md` §18.4) |
 | `GOGC`, `GOMEMLIMIT` | `200`, 80% do container | o GC do Go (`cmd/decisao/gc.go`) |
 
 O admin (`../admin`, `npm run dev`) usa esta API em `http://localhost:8080` pelo proxy do Vite.

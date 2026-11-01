@@ -112,7 +112,7 @@ router
 - **Limite do corpo:** `MAX_BODY_BYTES` (padrão 11 MB), igual para JSON e upload, pelo `DefaultBodyLimit` do axum: o corpo que passa do limite responde `413 payload_too_large` em problem+json. O limite fica acima de `MAX_UPLOAD_BYTES` (10 MB) mais o envelope multipart, para que uma imagem de 10 a 11 MB receba o `413` do upload (§9), que informa o tamanho máximo do arquivo. Não há limite próprio, menor, para JSON.
 - **Middlewares:** o `http::requests` (request id e problem+json) e o `http::detached`. Não há middleware de autenticação: o token é lido pelo extrator `Caller` (`core/access.rs`) nos handlers que o pedem, e a permissão é verificada no handler, pelo `caller.require(&state, "colors.create")` (§5).
 - **Requisição até o fim** (`http::detached`): cada requisição roda numa tarefa própria do tokio, que termina mesmo se o cliente desistir no meio (aba fechada, `fetch` cancelado). Interrompida no meio de uma consulta, ela fecharia a conexão do banco, e abrir outra sob carga atrasa as requisições que esperam pelo pool.
-- **Proxy reverso:** o `Location` e o `Link` das listas usam `X-Forwarded-Proto` e `X-Forwarded-Host` (senão `http` e o `Host`). O IP gravado no `refresh_token` e no `password_reset_token` é o primeiro de `X-Forwarded-For`, ou o da conexão. O rate limit, que precisaria de um IP confiável, fica na CDN (§8.3).
+- **Proxy reverso:** o `Location` e o `Link` das listas usam `X-Forwarded-Proto` e `X-Forwarded-Host` (senão o esquema da conexão, `https` com TLS na API, §18.4, ou `http`, e o `Host`). O IP gravado no `refresh_token` e no `password_reset_token` é o primeiro de `X-Forwarded-For`, ou o da conexão. O rate limit, que precisaria de um IP confiável, fica na CDN (§8.3).
 - **Request id** (`http::requests`): usa o `X-Request-Id` do cliente quando é um token seguro (`[A-Za-z0-9._-]{1,64}`); senão gera um UUID. Toda resposta leva o `X-Request-Id`, inclusive as de rota inexistente e de falha de autenticação, e todo problem+json leva o mesmo valor em `requestId` (§8.2). Os erros `5xx` vão para o log com o request id, o método e o caminho (§13).
 - **Versão:** a resposta não leva `X-API-Version`; a versão está só no caminho (`/v1`).
 - **Timeouts:** não há timeout por requisição; só a espera por conexão do pool (`DATABASE_ACQUISITION_TIMEOUT`, §3.2) e a fila dos PDFs (`REPORT_TIMEOUT_SECONDS`, §17.3).
@@ -195,6 +195,8 @@ VIACEP_URL=https://viacep.com.br
 IBGE_URL=https://servicodados.ibge.gov.br
 
 PORT=8080                                   # escuta em 0.0.0.0:PORT
+TLS_CERT_FILE=                              # PEM da cadeia do certificado: com TLS_KEY_FILE, HTTPS com HTTP/2 na própria API (§18.4)
+TLS_KEY_FILE=                               # PEM da chave; os dois vazios: texto puro (HTTP/1.1 e h2c) para um proxy na frente
 LOG_LEVEL=info                              # info, ou debug para registrar cada requisição
 TENANT_INACTIVE_DAYS=90                     # dias sem uso até excluir a empresa (mínimo 15; avisos 14 e 7 dias antes, §18.2)
 TENANT_RETENTION_ENABLED=true               # o job de retenção (com JOBS_ENABLED)
@@ -678,9 +680,9 @@ A API publica um contrato **OpenAPI** montado pelo código (`core/openapi.rs`) e
 A API é um **binário estático** do Go (`CGO_ENABLED=0 go build`), com o GC limitado pelo container (§18.3).
 
 - Build: `api/Dockerfile`, em dois estágios: `go build` no `golang:<versão>-trixie` (os módulos numa camada própria, refeita só quando `go.mod` ou `go.sum` mudam; as migrations e o OpenAPI entram no binário) e execução no `debian:trixie-slim`, com `ca-certificates` (TLS do S3, SMTP e consultas externas) e `curl` (healthcheck). A imagem é construída para a arquitetura da plataforma; o CI constrói `linux/arm64`, a arquitetura do servidor e do runner.
-- Execução como o usuário `app` (uid `1654`, não root), porta `8080` (`PORT`), `TZ=America/Sao_Paulo`, `HEALTHCHECK` em `/health/live`.
+- Execução como o usuário `app` (uid `1654`, não root), porta `8080` (`PORT`), `TZ=America/Sao_Paulo`, `HEALTHCHECK` em `/health/live` (por HTTPS quando a API serve TLS, §18.4).
 - As chaves do JWT e as senhas entram por secrets e variáveis (§4), nunca na imagem.
-- **Produção** (`api/docker-compose.prod.yml`, projeto `decisao-go`, arquivo 01 §6): uma instância da API com `mem_limit: 512m` e o PostgreSQL 18, sem balanceador; S3 externo.
+- **Produção** (`api/docker-compose.prod.yml`, projeto `decisao-go`, arquivo 01 §6): uma instância da API com `mem_limit: 512m` e o PostgreSQL 18, sem balanceador; S3 externo. HTTPS com HTTP/2 na própria API (`TLS_CERT_FILE`, `TLS_KEY_FILE`, §18.4) ou num proxy na frente.
 - **CI** (`.github/workflows/api.yml`): `gofmt -l`, `go vet ./...`, `go test ./...` e o build da imagem, publicada no Docker Hub (`<DOCKER_USER>/api:latest` e `:<sha>`) só a partir da `main` (arquivo 01 §5); qualquer falha impede a imagem.
 - Metas: inicialização < 5 s; RSS em repouso < 256 MB; jornada completa e carga do benchmark dentro de 512 MB.
 
@@ -768,3 +770,20 @@ Uma empresa que ninguém usa por `TENANT_INACTIVE_DAYS` (90, mínimo 15) dias é
   - a assinatura RS256 de um token é conferida uma vez e guardada até a expiração dele (até 20 000 tokens);
   - o GC roda com `GOGC=200` e um limite de memória de 80% do container (`cmd/decisao/gc.go`; `GOGC` e `GOMEMLIMIT` prevalecem).
 - `go build -tags pprof` (ou `docker build --build-arg TAGS=pprof`) adiciona os perfis do `net/http/pprof` na porta 6060, só para benchmarks.
+
+### 18.4 HTTPS e HTTP/2
+
+O servidor (`internal/server/listen.go`, só `net/http`, sem dependência a mais) atende HTTP/1.1 e HTTP/2 nos dois modos:
+
+| Modo | Quando | Protocolos |
+|------|--------|-----------|
+| **HTTPS na própria API** | `TLS_CERT_FILE` e `TLS_KEY_FILE` (os dois, ou a API não sobe) | TLS 1.2 ou 1.3; HTTP/2 negociado por ALPN (`h2`), HTTP/1.1 para quem não o oferece; texto puro na porta TLS responde `400` |
+| **Texto puro** (padrão) | sem os dois | HTTP/1.1 e HTTP/2 sem TLS com conhecimento prévio (h2c), para um proxy na frente que termina o TLS e fala HTTP/2 com a API |
+
+- **Certificado:** os PEM da cadeia (`fullchain.pem`) e da chave, lidos no start (um arquivo inválido impede o start). Um handshake confere, no máximo uma vez por minuto, se os arquivos mudaram e relê o par: a renovação (certbot, acme.sh, a cópia de um certificado de origem da CDN) vale sem reiniciar. Uma renovação pela metade (a cadeia nova com a chave antiga) falha ao carregar: o certificado atual continua e a leitura é tentada de novo no minuto seguinte.
+- **HSTS:** com TLS na API, toda resposta leva `Strict-Transport-Security: max-age=31536000`; atrás de um proxy, quem o envia é o proxy.
+- **Links:** o `Location` e o `Link` (§6.1, proxy reverso) usam `https` quando a requisição chegou por TLS e não há `X-Forwarded-Proto`.
+- **Log:** os erros do `net/http` vão para o slog; um handshake TLS que falha (scanners, clientes sem TLS 1.2) é `debug`, o resto `warn`.
+- **Healthcheck da imagem:** `curl -k https://localhost:$PORT/health/live` quando `TLS_CERT_FILE` está definido (o certificado é do domínio, não de `localhost`), senão `http://`.
+- Não há redirecionamento da porta 80 para a 443: os clientes (admin, web, app) já usam a URL `https://` da API.
+- Testes: `internal/server/listen_test.go` (HTTP/2 e HTTP/1.1 sobre TLS, TLS 1.1 recusado, HSTS, h2c, a releitura do certificado, o esquema dos links e a validação das variáveis).

@@ -2,4 +2,5 @@
 .env
 .env.*
 jwt/
+tls/
 dev/

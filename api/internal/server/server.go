@@ -83,6 +83,9 @@ func Echo(app *core.App) *echo.Echo {
 	e.HideBanner, e.HidePort = true, true
 	e.HTTPErrorHandler = core.ErrorHandler
 	e.Use(requests, core.RequestID, recovered)
+	if s.TLSCertFile != "" {
+		e.Use(hsts)
+	}
 	if s.CORSEnabled {
 		var origins []string
 		for _, url := range []string{s.AdminURL, s.WebURL} {

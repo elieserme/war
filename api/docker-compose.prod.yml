@@ -1,5 +1,9 @@
-# Production: the API and its PostgreSQL. The files (images, logos) go to an external S3;
-# TLS and the domain are of the proxy in front of the server (port API_PORT). The project
+# Production: the API and its PostgreSQL. The files (images, logos) go to an external S3.
+# HTTPS with HTTP/2 two ways (port API_PORT):
+#   - the API serves TLS itself: TLS_CERT_FILE and TLS_KEY_FILE in .env, the files in
+#     TLS_DIR (e.g. copied there by a certbot deploy hook, docs/01 §6); API_PORT=443;
+#   - a proxy in front terminates TLS: leave them empty; the API speaks HTTP/1.1 and h2c.
+# The project
 # name (and so the volume) and the ports are the ones of the first deploy: changing the name
 # starts on an empty volume.
 #
@@ -75,8 +79,11 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       TENANT_INACTIVE_DAYS: ${TENANT_INACTIVE_DAYS:-90}
       TENANT_RETENTION_ENABLED: ${TENANT_RETENTION_ENABLED:-true}
+      TLS_CERT_FILE: ${TLS_CERT_FILE:-}
+      TLS_KEY_FILE: ${TLS_KEY_FILE:-}
     volumes:
       - ${JWT_DIR:-./jwt}:/run/secrets/jwt:ro
+      - ${TLS_DIR:-./tls}:/run/secrets/tls:ro
     ports:
       - "${API_PORT:-8081}:8080"
     logging:

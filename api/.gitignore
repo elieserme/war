@@ -2,6 +2,7 @@
 .env.*
 !.env.*.example
 jwt/
+tls/
 dev/
 /decisao
 /decisao-go

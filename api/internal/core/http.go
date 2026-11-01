@@ -217,7 +217,11 @@ func OriginOf(c echo.Context) Origin {
 	}
 	o := Origin{Scheme: header("X-Forwarded-Proto"), Host: header("X-Forwarded-Host"), Path: r.URL.Path}
 	if o.Scheme == "" {
+		// Without a proxy in front, the scheme of the connection (the API serving TLS itself)
 		o.Scheme = "http"
+		if r.TLS != nil {
+			o.Scheme = "https"
+		}
 	}
 	if o.Host == "" {
 		o.Host = r.Host
