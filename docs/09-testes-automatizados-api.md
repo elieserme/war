@@ -10,6 +10,8 @@ O teste roda sem intervenção manual, a partir de um banco vazio, e falha se qu
 
 Complementa os testes unitários e de integração por recurso descritos em [02-api.md §14](02-api.md#14-testes-da-api).
 
+> **API Go.** Os testes descritos aqui são os da API Rust, arquivada em `archive/backend/`. Eles continuam sendo a especificação executável do contrato: com `API_BIN` apontando para o binário da API Go, cada teste sobe esse binário numa porta livre em vez da API Rust, e os que dependem do código Rust (seus jobs, seu pool, `tenant_id`) se pulam (`external()` em `tests/support/mod.rs`). A API Go tem também os seus testes, `go test ./...` em `api/` (§7).
+
 ## 2. Uma execução: `cargo test`
 
 | Ferramenta | Onde roda | O que garante |
@@ -21,7 +23,7 @@ Os testes exercitam o mesmo código do binário de produção, por HTTP de verda
 ## 3. Estrutura e infraestrutura de teste
 
 ```
-backend/tests/
+archive/backend/tests/
 ├── support/mod.rs           # PostgreSQL da execução (embarcado ou TEST_DATABASE_ADMIN_URL), chaves do JWT,
 │                            # Api (a API numa porta livre: get/post/put/delete/send/download, signup, signin,
 │                            # member, invite, mailed_token, execute), Session, Reply (expect, problem, invalid),
@@ -353,7 +355,14 @@ async fn receiving_with_freight_updates_the_average_cost() {
 
 ## 7. Execução
 
-| Comando (em `backend/`) | O que faz |
+| Comando | O que faz |
+|---------|-----------|
+| `go test ./...` (em `api/`) | os testes da API Go: schemas, retenção, contrato OpenAPI, expiração de orçamentos, relatórios, empresa de demonstração (PostgreSQL embarcado; não exige Docker) |
+| `go build -o ~/bin/decisao-go ./cmd/decisao` (em `api/`) e `API_BIN=$HOME/bin/decisao-go cargo test --test api` (em `archive/backend/`) | os testes de integração desta seção contra a API Go |
+
+Na API Rust arquivada (em `archive/backend/`):
+
+| Comando | O que faz |
 |---------|-----------|
 | `cargo test` | todos os testes, unitários e de integração (sobe o PostgreSQL embarcado; não exige Docker) |
 | `cargo test --test api tenancy` | só os testes de integração cujo nome contém `tenancy` (o módulo ou o teste) |
@@ -365,15 +374,15 @@ Os binários do PostgreSQL embarcado são Linux (`linux-amd64` ou `linux-arm64v8
 
 ## 8. CI (GitHub Actions)
 
-`.github/workflows/backend.yml` (o job de imagem com teste de fumaça é **previsto**):
+`.github/workflows/api.yml` (o job de imagem com teste de fumaça e os testes de contrato da API Rust no CI são **previstos**):
 
 | Job | Gatilho | Passos |
 |-----|---------|--------|
-| `backend` | push na `main`, PR que altera `backend/**` e execução manual | `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`, `cargo test --locked` (cache do Cargo pelo `rust-cache` e dos binários do PostgreSQL, baixados do Maven Central) e o build da imagem `linux/arm64`, com push no Docker Hub (`<DOCKER_USER>/backend:latest` e `:<sha>`) só a partir da `main` |
-| `backend-image` (previsto) | push e PR que alteram `backend/**`, depois de `backend` | sobe a imagem com PostgreSQL, RustFS e Mailpit e roda um teste de fumaça (`/q/health/ready`, signup, upload de imagem, PDF de relatório, e-mail no Mailpit) |
+| `api` | push na `main`, PR que altera `api/**` e execução manual | `gofmt -l`, `go vet ./...`, `go test ./...` (cache dos módulos pelo `setup-go` e dos binários do PostgreSQL embarcado) e o build da imagem `linux/arm64`, com push no Docker Hub (`<DOCKER_USER>/api:latest` e `:<sha>`) só a partir da `main` |
+| `api-image` (previsto) | push e PR que alteram `api/**`, depois de `api` | sobe a imagem com PostgreSQL, RustFS e Mailpit e roda um teste de fumaça (`/q/health/ready`, signup, upload de imagem, PDF de relatório, e-mail no Mailpit) |
 
 - O merge em `main` exige os jobs verdes.
-- Tempo alvo: `backend` < 5 min com o cache quente, teste de fumaça < 5 min.
+- Tempo alvo: `api` < 5 min com o cache quente, teste de fumaça < 5 min.
 - Testes instáveis (flaky) não podem ser ignorados com retry automático: devem ser corrigidos ou marcados com issue aberta e prazo.
 
 ## 9. Critérios de aceite dos testes

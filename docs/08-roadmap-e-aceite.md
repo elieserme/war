@@ -2,7 +2,7 @@
 
 ## 1. Ordem de implementação
 
-A API foi feita primeiro em Quarkus (removida em 2026-10-25), reimplementada em ASP.NET Core em 2026-10-25 (removida em 2026-10-31) e depois em Rust (`backend/`), com as fases F0 a F7 e F10 da API (DECISIONS); o código das anteriores está no histórico do git. As entregas abaixo descrevem a API atual; os testes citados são os arquivos de `backend/tests/api/` (09).
+A API foi feita primeiro em Quarkus (removida em 2026-10-25), reimplementada em ASP.NET Core em 2026-10-25 (removida em 2026-10-31), depois em Rust (arquivada em `archive/backend/` em 2026-11-01) e em Go (`api/`, a atual), com as fases F0 a F7 e F10 da API (DECISIONS); o código das duas primeiras está no histórico do git. As entregas abaixo descrevem a API atual; os testes citados são os arquivos de `archive/backend/tests/api/`, que rodam contra a API Go (09).
 
 Cada fase termina com testes passando, OpenAPI atualizado (`npm run gen:api` nos clientes) e `docs/DECISIONS.md` atualizado.
 
@@ -36,8 +36,8 @@ Cada fase termina com testes passando, OpenAPI atualizado (`npm run gen:api` nos
 
 | Requisito | Critério verificável |
 |-----------|----------------------|
-| API (Rust, axum) com modelos de estoque, financeiro, compras, vendas e OS | Todas as tabelas do arquivo 03 existem via migration e têm endpoints do arquivo 04 (cadastros via `Spec` e o CRUD genérico) |
-| Assíncrona e enxuta | Nenhuma chamada bloqueante ao banco, ao storage ou ao SMTP; a imagem (`backend/Dockerfile`) sobe em poucos segundos e completa a jornada e o benchmark com limite de 512 MB de memória |
+| API (Go, echo) com modelos de estoque, financeiro, compras, vendas e OS | Todas as tabelas do arquivo 03 existem via migration e têm endpoints do arquivo 04 (cadastros via `Spec` e o CRUD genérico) |
+| Enxuta | Toda chamada ao banco, ao storage e ao SMTP recebe o contexto da requisição; a imagem (`api/Dockerfile`) sobe em poucos segundos e completa a jornada e o benchmark com limite de 512 MB de memória |
 | `id` UUID v7 | `SELECT uuid_extract_version(id) = 7` verdadeiro para todas as linhas de todas as tabelas (exceto `audit_revision`, cujo número de revisão é sequencial, e `company`, cujo id é o CNPJ) em um banco populado pelos testes |
 | Imagens (produto, categoria, loja) no S3, caminho no banco | Upload grava objeto no bucket com chave `{tenant}/{entidade}/{id}/{uuid}.jpg` (ou `.png` com transparência); coluna `image_path` contém só a chave; resposta traz `imageUrl` acessível; funciona com RustFS local e com R2 (trocando só variáveis) |
 | Compressão JSON | Resposta de lista com `Accept-Encoding: gzip` (ou `br`) retorna `Content-Encoding` correspondente; `deflate` não é oferecido |
@@ -59,14 +59,14 @@ Cada fase termina com testes passando, OpenAPI atualizado (`npm run gen:api` nos
 
 ## 4. Dados de demonstração
 
-Comando `seed-demo` da própria API (`backend/src/demo.rs`), **pode rodar em produção**:
+Comando `seed-demo` da própria API (`api/internal/demo/demo.go`), **pode rodar em produção**:
 
 ```shell
 docker compose -f docker-compose.prod.yml run --rm api seed-demo            # no servidor
-cargo run -- seed-demo --password Demo-2026                                 # em dev, em backend/
+go run ./cmd/decisao seed-demo --password Demo-2026                       # em dev, em api/
 ```
 
-O argumento é tratado no `main.rs`: a API sobe só no loopback (porta efêmera), sem os jobs, e o seed cria a empresa **pelos endpoints**, com todas as regras de negócio. Ele nunca altera outra empresa e recusa um CNPJ ou e-mail já cadastrado (`409` → código de saída 1). Os e-mails de boas-vindas e convite dos usuários demo são apagados do outbox, nunca enviados.
+O argumento é tratado no `cmd/decisao/main.go`: a API sobe só no loopback (porta efêmera), sem os jobs, e o seed cria a empresa **pelos endpoints**, com todas as regras de negócio. Ele nunca altera outra empresa e recusa um CNPJ ou e-mail já cadastrado (`409` → código de saída 1). Os e-mails de boas-vindas e convite dos usuários demo são apagados do outbox, nunca enviados.
 
 | Opção | Padrão |
 |-------|--------|

@@ -1,0 +1,392 @@
+package tenancy_test
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
+	"fmt"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	embeddedpostgres "github.com/fergusstrange/embedded-postgres"
+	"github.com/google/uuid"
+
+	"decisao/internal/core"
+	"decisao/internal/sales"
+	"decisao/internal/server"
+	"decisao/internal/tenancy"
+)
+
+// The schema of each company and the retention of the inactive ones, on an embedded
+// PostgreSQL (the binaries cached in ~/.cache/embedded-postgres-go)
+
+var (
+	app *core.App
+	api http.Handler
+)
+
+func freePort() uint32 {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		panic(err)
+	}
+	defer l.Close()
+	return uint32(l.Addr().(*net.TCPAddr).Port)
+}
+
+func keys(dir string) (string, string) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		panic(err)
+	}
+	private, _ := x509.MarshalPKCS8PrivateKey(key)
+	public, _ := x509.MarshalPKIXPublicKey(&key.PublicKey)
+	privatePath, publicPath := filepath.Join(dir, "private.pem"), filepath.Join(dir, "public.pem")
+	os.WriteFile(privatePath, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: private}), 0o600)
+	os.WriteFile(publicPath, pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: public}), 0o600)
+	return privatePath, publicPath
+}
+
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "decisao-tenancy-")
+	if err != nil {
+		panic(err)
+	}
+	home, _ := os.UserHomeDir()
+	port := freePort()
+	pg := embeddedpostgres.NewDatabase(embeddedpostgres.DefaultConfig().
+		Version(embeddedpostgres.PostgresVersion("18.6.0")).
+		Port(port).
+		CachePath(filepath.Join(home, ".cache", "embedded-postgres-go") + "/").
+		RuntimePath(filepath.Join(dir, "runtime")).
+		DataPath(filepath.Join(dir, "data")).
+		BinariesPath(filepath.Join(dir, "bin")).
+		Logger(nil))
+	if err := pg.Start(); err != nil {
+		panic(err)
+	}
+	private, public := keys(dir)
+	env := map[string]string{
+		"DATABASE_URL":             fmt.Sprintf("postgres://postgres:postgres@localhost:%d/postgres", port),
+		"JWT_PRIVATE_KEY_LOCATION": private,
+		"JWT_PUBLIC_KEY_LOCATION":  public,
+		"STORAGE_BACKEND":          "memory",
+		"MAIL_MOCK":                "true",
+		"JOBS_ENABLED":             "false",
+	}
+	settings, err := core.SettingsFrom(func(k string) string { return env[k] })
+	if err != nil {
+		panic(err)
+	}
+	ctx := context.Background()
+	db, err := core.Connect(ctx, settings)
+	if err != nil {
+		panic(err)
+	}
+	if app, err = server.Build(settings, db); err != nil {
+		panic(err)
+	}
+	if err := server.Migrate(ctx, app); err != nil {
+		panic(err)
+	}
+	api = server.Echo(app)
+	code := m.Run()
+	db.Pool.Close()
+	pg.Stop()
+	os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+func call(t *testing.T, method, path string, body any, token string) (int, map[string]any) {
+	t.Helper()
+	var reader *bytes.Reader
+	if body != nil {
+		data, _ := json.Marshal(body)
+		reader = bytes.NewReader(data)
+	} else {
+		reader = bytes.NewReader(nil)
+	}
+	request := httptest.NewRequest(method, path, reader)
+	request.Header.Set("Content-Type", "application/json")
+	if token != "" {
+		request.Header.Set("Authorization", "Bearer "+token)
+	}
+	recorder := httptest.NewRecorder()
+	api.ServeHTTP(recorder, request)
+	var out map[string]any
+	json.Unmarshal(recorder.Body.Bytes(), &out)
+	return recorder.Code, out
+}
+
+// cnpj is a valid alphanumeric CNPJ no other test uses
+func cnpj() string {
+	value := "1" + strings.ToUpper(uuid.NewString()[:6]) + "00001"
+	for range 2 {
+		weight, total := len(value)-7, 0
+		for _, c := range value {
+			total += (int(c) - 48) * weight
+			if weight == 2 {
+				weight = 9
+			} else {
+				weight--
+			}
+		}
+		rest := total % 11
+		if rest < 2 {
+			value += "0"
+		} else {
+			value += fmt.Sprint(11 - rest)
+		}
+	}
+	return value
+}
+
+type company struct{ id, email, token string }
+
+func signup(t *testing.T, name string) company {
+	t.Helper()
+	email := fmt.Sprintf("dona+%s@e2e.test", uuid.NewString()[:8])
+	status, body := call(t, "POST", "/v1/auth/signup", map[string]any{
+		"user":    map[string]any{"name": "Dona " + name, "email": email, "password": "Senha@E2e2026", "acceptTerms": true},
+		"company": map[string]any{"cnpj": cnpj(), "legalName": name + " LTDA", "tradeName": name},
+	}, "")
+	if status != 201 {
+		t.Fatalf("signup: %d %v", status, body)
+	}
+	return company{id: body["company"].(map[string]any)["id"].(string), email: email, token: body["accessToken"].(string)}
+}
+
+func scalar[T any](t *testing.T, sql string, args ...any) T {
+	t.Helper()
+	var v T
+	if err := app.DB.Pool.QueryRow(context.Background(), sql, args...).Scan(&v); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+	return v
+}
+
+func exec(t *testing.T, sql string, args ...any) {
+	t.Helper()
+	if _, err := app.DB.Pool.Exec(context.Background(), sql, args...); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+}
+
+func schemaExists(t *testing.T, c company) bool {
+	return scalar[bool](t, "select exists (select 1 from pg_namespace where nspname = $1)", "t_"+strings.ToLower(c.id))
+}
+
+func TestTheSignupMakesTheSchemaOfTheCompany(t *testing.T) {
+	c := signup(t, "Loja Esquema")
+	if !schemaExists(t, c) {
+		t.Fatal("no schema")
+	}
+	schema := "t_" + strings.ToLower(c.id)
+	if v := scalar[int32](t, "select schema_version from public.company where id = $1", c.id); int(v) != tenancy.Version() {
+		t.Fatalf("schema_version %d, want %d", v, tenancy.Version())
+	}
+	if n := scalar[int64](t, "select count(*) from "+schema+".role where is_system"); n != 7 {
+		t.Fatalf("%d system roles", n)
+	}
+	// No company table in public: every company row is in its schema
+	if scalar[bool](t, "select exists (select 1 from pg_tables where schemaname = 'public' and tablename = 'product')") {
+		t.Fatal("a company table in public")
+	}
+	if scalar[*time.Time](t, "select last_access_at from public.company where id = $1", c.id) == nil {
+		t.Fatal("no last access")
+	}
+}
+
+func TestMigratingAgainChangesNothing(t *testing.T) {
+	c := signup(t, "Loja Migrada")
+	if err := server.Migrate(context.Background(), app); err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := call(t, "GET", "/v1/units", nil, c.token); status != 200 {
+		t.Fatalf("units: %d", status)
+	}
+}
+
+// idle sets the last access of the company days ago
+func idle(t *testing.T, c company, days int) {
+	exec(t, "update public.company set last_access_at = now() - make_interval(days => $1) where id = $2", days, c.id)
+}
+
+func warnings(t *testing.T, c company) int16 {
+	return scalar[int16](t, "select inactivity_warnings from public.company where id = $1", c.id)
+}
+
+func warned(t *testing.T, c company) int64 {
+	return scalar[int64](t, "select count(*) from public.email_outbox where to_email = $1 and template = 'company_inactive'", c.email)
+}
+
+func TestAnInactiveCompanyIsWarnedTwiceThenDeleted(t *testing.T) {
+	ctx := context.Background()
+	c := signup(t, "Loja Parada")
+	app.Images.Storage.Put(ctx, c.id+"/products/x.png", []byte("x"), "image/png", "")
+	user := scalar[uuid.UUID](t, "select id from public.custom_user where email = $1", c.email)
+	idle(t, c, 77)
+	now := core.Now()
+	// Day 77: the first warning, to the owner
+	if _, _, err := tenancy.Retain(ctx, app, now); err != nil {
+		t.Fatal(err)
+	}
+	if warnings(t, c) != 1 || warned(t, c) != 1 {
+		t.Fatalf("warnings %d, e-mails %d", warnings(t, c), warned(t, c))
+	}
+	payload := scalar[string](t, "select payload::text from public.email_outbox where to_email = $1 and template = 'company_inactive'", c.email)
+	if !strings.Contains(payload, `"days": "14"`) && !strings.Contains(payload, `"days":"14"`) {
+		t.Fatalf("payload %s", payload)
+	}
+	if _, err := core.Render("company_inactive", c.email, map[string]string{"company": "X", "days": "14"}); err != nil {
+		t.Fatal(err)
+	}
+	// The same day again: nothing new
+	tenancy.Retain(ctx, app, now)
+	if warnings(t, c) != 1 || warned(t, c) != 1 {
+		t.Fatal("warned twice in a day")
+	}
+	// A week later: the second warning; never deleted before it
+	later := now.Add(7 * 24 * time.Hour)
+	tenancy.Retain(ctx, app, later)
+	if warnings(t, c) != 2 || warned(t, c) != 2 || !schemaExists(t, c) {
+		t.Fatalf("warnings %d, e-mails %d", warnings(t, c), warned(t, c))
+	}
+	// Day 91: deleted, schema, memberships, sessions, files and all; the user stays
+	_, deleted, err := tenancy.Retain(ctx, app, later.Add(7*24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if deleted < 1 || schemaExists(t, c) {
+		t.Fatalf("deleted %d, schema %v", deleted, schemaExists(t, c))
+	}
+	if scalar[bool](t, "select exists (select 1 from public.company where id = $1)", c.id) {
+		t.Fatal("the company stayed")
+	}
+	for _, table := range []string{"user_company", "refresh_token", "invitation"} {
+		if n := scalar[int64](t, "select count(*) from public."+table+" where company_id = $1", c.id); n != 0 {
+			t.Fatalf("%d rows in %s", n, table)
+		}
+	}
+	if !scalar[bool](t, "select exists (select 1 from public.custom_user where id = $1)", user) {
+		t.Fatal("the user was deleted")
+	}
+	if files := scalar[int32](t, "select files_deleted from public.company_deletion where company_id = $1", c.id); files != 1 {
+		t.Fatalf("%d files deleted", files)
+	}
+	if _, found, _ := app.Images.Storage.Read(ctx, c.id+"/products/x.png"); found {
+		t.Fatal("the file stayed")
+	}
+	// Its token no longer opens anything, and its owner may sign up a company again
+	if status, _ := call(t, "GET", "/v1/units", nil, c.token); status != 403 {
+		t.Fatalf("units after the deletion: %d", status)
+	}
+	status, body := call(t, "POST", "/v1/auth/signin", map[string]any{"email": c.email, "password": "Senha@E2e2026"}, "")
+	if status != 403 || body["code"] != "membership_inactive" {
+		t.Fatalf("signin: %d %v", status, body)
+	}
+}
+
+func TestASigninCancelsTheCountdown(t *testing.T) {
+	ctx := context.Background()
+	c := signup(t, "Loja Voltou")
+	idle(t, c, 84)
+	now := core.Now()
+	tenancy.Retain(ctx, app, now)
+	if warnings(t, c) != 1 {
+		t.Fatalf("warnings %d", warnings(t, c))
+	}
+	status, _ := call(t, "POST", "/v1/auth/signin", map[string]any{"email": c.email, "password": "Senha@E2e2026"}, "")
+	if status != 200 {
+		t.Fatalf("signin: %d", status)
+	}
+	if warnings(t, c) != 0 {
+		t.Fatal("the warnings stayed")
+	}
+	// Even two weeks later (still well within 90 days of the signin) nothing happens
+	tenancy.Retain(ctx, app, now.Add(14*24*time.Hour))
+	if warnings(t, c) != 0 || !schemaExists(t, c) {
+		t.Fatal("warned after the signin")
+	}
+}
+
+func TestARefreshCountsAsAnAccess(t *testing.T) {
+	c := signup(t, "Loja Renovada")
+	status, body := call(t, "POST", "/v1/auth/signin", map[string]any{"email": c.email, "password": "Senha@E2e2026"}, "")
+	if status != 200 {
+		t.Fatalf("signin: %d", status)
+	}
+	idle(t, c, 80)
+	status, _ = call(t, "POST", "/v1/auth/refresh", map[string]any{"refreshToken": body["refreshToken"]}, "")
+	if status != 200 {
+		t.Fatalf("refresh: %d", status)
+	}
+	last := scalar[time.Time](t, "select last_access_at from public.company where id = $1", c.id)
+	if time.Since(last) > time.Minute {
+		t.Fatalf("last access %v", last)
+	}
+}
+
+func TestAWarnedCompanyWithoutTheSecondWarningIsKept(t *testing.T) {
+	ctx := context.Background()
+	c := signup(t, "Loja Atrasada")
+	// The job was down: the company is past 90 days with one warning only
+	idle(t, c, 120)
+	now := core.Now()
+	tenancy.Retain(ctx, app, now)
+	tenancy.Retain(ctx, app, now.Add(time.Hour))
+	if warnings(t, c) != 1 || !schemaExists(t, c) {
+		t.Fatalf("warnings %d", warnings(t, c))
+	}
+	// The second warning a week after the first, the deletion a week after that
+	tenancy.Retain(ctx, app, now.Add(7*24*time.Hour))
+	if warnings(t, c) != 2 || !schemaExists(t, c) {
+		t.Fatalf("warnings %d", warnings(t, c))
+	}
+	tenancy.Retain(ctx, app, now.Add(14*24*time.Hour))
+	if schemaExists(t, c) {
+		t.Fatal("kept after both warnings")
+	}
+}
+
+// The quotes past their validity expire in the schema of every company (sales.ExpireQuotes)
+func TestQuotesPastTheirValidityExpire(t *testing.T) {
+	ctx := context.Background()
+	schemas := []string{}
+	for _, name := range []string{"Loja Orçamento A", "Loja Orçamento B"} {
+		schema := "t_" + strings.ToLower(signup(t, name).id)
+		store := scalar[uuid.UUID](t, "select id from "+schema+".store order by id limit 1")
+		warehouse := scalar[uuid.UUID](t, "select id from "+schema+".warehouse where store_id = $1 limit 1", store)
+		for n, valid := range []string{"2026-01-16", "2999-01-01"} {
+			exec(t, "insert into "+schema+`.sales_order (id, number, code, status, store_id, warehouse_id, issue_date, valid_until)
+				values ($1, $2, $3, 'quote', $4, $5, '2026-01-01', $6)`,
+				uuid.New(), n+1, fmt.Sprintf("PV-%06d", n+1), store, warehouse, valid)
+		}
+		schemas = append(schemas, schema)
+	}
+	expired, err := sales.ExpireQuotes(ctx, app.DB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if expired < 2 {
+		t.Fatalf("%d expired", expired)
+	}
+	for _, schema := range schemas {
+		if n := scalar[int64](t, "select count(*) from "+schema+".sales_order where status = 'expired'"); n != 1 {
+			t.Fatalf("%d expired in %s", n, schema)
+		}
+		if n := scalar[int64](t, "select count(*) from "+schema+".sales_order where status = 'quote'"); n != 1 {
+			t.Fatalf("%d quotes left in %s", n, schema)
+		}
+	}
+}

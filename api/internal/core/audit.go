@@ -1,0 +1,280 @@
+package core
+
+import (
+	"context"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// RevType is the kind of a revision of a record: 0 create, 1 update, 2 delete
+type RevType int16
+
+const (
+	RevCreate RevType = 0
+	RevUpdate RevType = 1
+	RevDelete RevType = 2
+)
+
+// WriteSlots holds at most limit write transactions of a company at once: a burst of one
+// company (40 sellers closing sales) waits here, without a connection, instead of taking the
+// whole pool while it waits for its own locks. Waits at most wait, then 503.
+type WriteSlots struct {
+	limit     int
+	wait      time.Duration
+	mu        sync.Mutex
+	companies map[string]*slot
+}
+
+type slot struct {
+	permits chan struct{}
+	users   int
+}
+
+func NewWriteSlots(limit int, wait time.Duration) *WriteSlots {
+	return &WriteSlots{limit: max(limit, 1), wait: wait, companies: map[string]*slot{}}
+}
+
+// Take waits for a slot of the company; the function returned gives it back
+func (w *WriteSlots) Take(ctx context.Context, company string) (func(), error) {
+	w.mu.Lock()
+	s, ok := w.companies[company]
+	if !ok {
+		s = &slot{permits: make(chan struct{}, w.limit)}
+		w.companies[company] = s
+	}
+	s.users++
+	w.mu.Unlock()
+	leave := func() {
+		w.mu.Lock()
+		s.users--
+		if s.users == 0 {
+			delete(w.companies, company)
+		}
+		w.mu.Unlock()
+	}
+	timer := time.NewTimer(w.wait)
+	defer timer.Stop()
+	select {
+	case s.permits <- struct{}{}:
+		var once sync.Once
+		return func() {
+			once.Do(func() {
+				<-s.permits
+				leave()
+			})
+		}, nil
+	case <-timer.C:
+		leave()
+		return nil, Unavailable()
+	case <-ctx.Done():
+		leave()
+		return nil, Unavailable()
+	}
+}
+
+// Tx is a write transaction of a company (Tenant, its schema in the search_path) or of the
+// global tables (Tenant ""), with the history of what it changes: one revision per
+// transaction, as Envers did
+type Tx struct {
+	pgx.Tx
+	ctx     context.Context
+	conn    *pgxpool.Conn
+	release func()
+	App     *App
+	Tenant  string
+	Actor   uuid.UUID
+	// Off for the rows of the system (the seed of a company)
+	Auditing bool
+	Now      time.Time
+	revision *int64
+	done     bool
+}
+
+// Begin takes the write slot of the company, then a connection, then opens the transaction
+func Begin(ctx context.Context, app *App, tenant string, actor uuid.UUID) (*Tx, error) {
+	options, err := beginOptions(tenant)
+	if err != nil {
+		return nil, err
+	}
+	release := func() {}
+	if tenant != "" {
+		if release, err = app.WriteSlots.Take(ctx, tenant); err != nil {
+			return nil, err
+		}
+	}
+	conn, err := app.DB.Acquire(ctx)
+	if err != nil {
+		release()
+		return nil, err
+	}
+	tx, err := conn.BeginTx(ctx, options)
+	if err != nil {
+		if tx != nil {
+			tx.Rollback(ctx)
+		}
+		conn.Release()
+		release()
+		return nil, DBErr(err)
+	}
+	return &Tx{Tx: tx, ctx: ctx, conn: conn, release: release, App: app, Tenant: tenant, Actor: actor,
+		Auditing: true, Now: Now()}, nil
+}
+
+func (t *Tx) Ctx() context.Context { return t.ctx }
+
+// Commit ends the transaction, giving back its connection and slot
+func (t *Tx) Commit() error {
+	err := t.Tx.Commit(t.ctx)
+	t.finish()
+	return DBErr(err)
+}
+
+// Close rolls back a transaction not committed (deferred by every Begin)
+func (t *Tx) Close() {
+	if t.done {
+		return
+	}
+	t.Tx.Rollback(context.WithoutCancel(t.ctx))
+	t.finish()
+}
+
+func (t *Tx) finish() {
+	if !t.done {
+		t.done = true
+		t.conn.Release()
+		t.release()
+	}
+}
+
+// Exec, Query and QueryRow on the context of the transaction
+func (t *Tx) X(sql string, args ...any) error {
+	_, err := t.Tx.Exec(t.ctx, sql, args...)
+	return DBErr(err)
+}
+
+func (t *Tx) Row(sql string, args ...any) pgx.Row { return t.Tx.QueryRow(t.ctx, sql, args...) }
+
+// Audit records the record as it is after the change, in the revision of this transaction;
+// a record created and then changed in it stays a create
+func (t *Tx) Audit(entity string, id uuid.UUID, rev RevType, data any) error {
+	if !t.Auditing {
+		return nil
+	}
+	if t.revision == nil {
+		var revision int64
+		err := t.Row("insert into audit_revision (timestamp, user_id) values ($1, $2) returning id",
+			t.Now.UnixMilli(), t.Actor).Scan(&revision)
+		if err != nil {
+			return DBErr(err)
+		}
+		t.revision = &revision
+	}
+	return t.X(`insert into audit_record (revision_id, entity_type, entity_id, rev_type, data)
+		values ($1, $2, $3, $4, $5)
+		on conflict (revision_id, entity_type, entity_id) do update set data = excluded.data,
+		    rev_type = case when audit_record.rev_type = 0 and excluded.rev_type <> 2 then 0 else excluded.rev_type end`,
+		*t.revision, entity, id, int16(rev), string(Marshal(data)))
+}
+
+// Revision is a change of a record: the revision, who made it, when, and the record after it
+type Revision struct {
+	Revision  int64
+	Timestamp int64
+	UserID    *uuid.UUID
+	RevType   int16
+	Data      any
+}
+
+func revTypeName(t int16) string {
+	switch t {
+	case 0:
+		return "create"
+	case 1:
+		return "update"
+	}
+	return "delete"
+}
+
+// JSON is the revision as the API answers it, with the record as the resource answers it
+func (r *Revision) JSON(data any) *Object {
+	var user any
+	if r.UserID != nil {
+		user = r.UserID.String()
+	}
+	return Obj("revision", r.Revision, "timestamp", Instant(time.UnixMilli(r.Timestamp)),
+		"userId", user, "type", revTypeName(r.RevType), "data", data)
+}
+
+func readRevisions(rows pgx.Rows) ([]Revision, error) {
+	defer rows.Close()
+	var list []Revision
+	for rows.Next() {
+		var r Revision
+		var data []byte
+		if err := rows.Scan(&r.Revision, &r.Timestamp, &r.UserID, &r.RevType, &data); err != nil {
+			return nil, DBErr(err)
+		}
+		v, err := Decode(data)
+		if err != nil {
+			return nil, Internalf("revision data: %v", err)
+		}
+		r.Data = v
+		list = append(list, r)
+	}
+	return list, DBErr(rows.Err())
+}
+
+// Revisions of a record, oldest first; empty when the record never existed
+func Revisions(ctx context.Context, q Querier, entity string, id uuid.UUID) ([]Revision, error) {
+	rows, err := q.Query(ctx, `select r.revision_id, v.timestamp, v.user_id, r.rev_type, r.data from audit_record r
+		join audit_revision v on v.id = r.revision_id
+		where r.entity_type = $1 and r.entity_id = $2 order by r.revision_id`, entity, id)
+	if err != nil {
+		return nil, DBErr(err)
+	}
+	return readRevisions(rows)
+}
+
+// Records whose last revision is a delete: deleted and not restored since
+const deleted = ` audit_record r join audit_revision v on v.id = r.revision_id where r.entity_type = $1 and r.rev_type = 2
+    and r.revision_id = (select max(x.revision_id) from audit_record x
+                         where x.entity_type = r.entity_type and x.entity_id = r.entity_id)`
+
+// Trash is the page of the deleted records, newest first, and how many there are
+func Trash(ctx context.Context, q Querier, entity string, page, size int64) ([]Revision, int64, error) {
+	rows, err := q.Query(ctx, `select r.revision_id, v.timestamp, v.user_id, r.rev_type, r.data from`+
+		deleted+` order by r.revision_id desc offset $2 limit $3`, entity, page*size, size)
+	if err != nil {
+		return nil, 0, DBErr(err)
+	}
+	list, err := readRevisions(rows)
+	if err != nil {
+		return nil, 0, err
+	}
+	var total int64
+	if err := q.QueryRow(ctx, "select count(*) from"+deleted, entity).Scan(&total); err != nil {
+		return nil, 0, DBErr(err)
+	}
+	return list, total, nil
+}
+
+// DeletedSnapshot is the record as it was deleted, to be added again with the same id
+func DeletedSnapshot(ctx context.Context, q Querier, entity string, id uuid.UUID) (any, bool, error) {
+	var data []byte
+	err := q.QueryRow(ctx, "select r.data from"+deleted+" and r.entity_id = $2", entity, id).Scan(&data)
+	if IsNoRows(err) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, DBErr(err)
+	}
+	v, err := Decode(data)
+	if err != nil {
+		return nil, false, Internalf("snapshot: %v", err)
+	}
+	return v, true, nil
+}

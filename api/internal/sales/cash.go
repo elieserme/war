@@ -1,0 +1,602 @@
+package sales
+
+import (
+	"context"
+	"strings"
+
+	"github.com/google/uuid"
+	"github.com/labstack/echo/v4"
+	"github.com/shopspring/decimal"
+
+	"decisao/internal/core"
+	"decisao/internal/finance"
+	"decisao/internal/registers"
+)
+
+// Cash sessions (04 §8, §11.6): an operator opens one per store in a cash account; the cash
+// sales, withdrawals and supplies move it; closing compares the amount counted with the
+// expected one and posts the difference. Without cash_sessions.read_all an operator only sees
+// their own sessions.
+
+const ReadAll = "cash_sessions.read_all"
+
+// CashSession is kept by the endpoints below, never by a body
+var CashSession = core.Spec{
+	Entity:     "CashSession",
+	Table:      "cash_session",
+	Permission: "cash_sessions",
+	Fields: []core.Field{
+		core.F("storeId", "store_id", core.UUID),
+		// The cash account the money is in
+		core.F("financialAccountId", "financial_account_id", core.UUID),
+		core.F("operatorId", "operator_id", core.UUID),
+		// open or closed
+		core.F("status", "status", core.Text).Value("open"),
+		core.F("openedAt", "opened_at", core.InstantKind),
+		core.Dec("openingAmount", "opening_amount", 2).Value("0.00"),
+		core.F("closedAt", "closed_at", core.InstantKind),
+		core.Dec("closingAmountDeclared", "closing_amount_declared", 2),
+		core.Dec("closingAmountExpected", "closing_amount_expected", 2),
+		// declared - expected
+		core.Dec("difference", "difference", 2),
+		// Totals of the sales by payment method
+		core.F("closingSummary", "closing_summary", core.JSONKind),
+		core.F("notes", "notes", core.Text),
+	},
+	Hooks: core.NoHooks{},
+}
+
+type cash struct{ app *core.App }
+
+func conditions(q *core.Query, store *uuid.UUID, status string, operator *uuid.UUID) {
+	if store != nil {
+		q.Push(" and store_id = ").Bind(*store)
+	}
+	if status != "" {
+		q.Push(" and status = ").Bind(status)
+	}
+	if operator != nil {
+		q.Push(" and operator_id = ").Bind(*operator)
+	}
+}
+
+func (h cash) presentAll(caller *core.Caller, records []*core.Record) ([]any, error) {
+	items := []any{}
+	for _, r := range records {
+		view, err := core.Present(h.app, caller, r)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, view)
+	}
+	return items, nil
+}
+
+// list is the sessions, newest first
+func (h cash) list(c echo.Context) error {
+	ctx := c.Request().Context()
+	caller, err := h.app.Authenticate(c)
+	if err != nil {
+		return err
+	}
+	tenant, err := caller.Company()
+	if err != nil {
+		return err
+	}
+	o := core.OriginOf(c)
+	page, size, err := core.Paging(o)
+	if err != nil {
+		return err
+	}
+	store, err := o.UUIDParam("storeId")
+	if err != nil {
+		return err
+	}
+	status, _ := o.Param("status")
+	operator := &caller.UserID
+	if caller.Can(ReadAll) {
+		if operator, err = o.UUIDParam("operatorId"); err != nil {
+			return err
+		}
+	}
+	count := core.NewQuery("select count(*) from cash_session where true")
+	conditions(count, store, status, operator)
+	var total int64
+	var records []*core.Record
+	if err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
+		if err := q.QueryRow(ctx, count.SQL(), count.Args...).Scan(&total); err != nil {
+			return core.DBErr(err)
+		}
+		var err error
+		records, err = core.Records(ctx, q, &CashSession, func(q *core.Query) {
+			conditions(q, store, status, operator)
+			q.Push(" order by opened_at desc, id desc limit ").Bind(size).Push(" offset ").Bind(page * size)
+		})
+		return err
+	}); err != nil {
+		return err
+	}
+	items, err := h.presentAll(caller, records)
+	if err != nil {
+		return err
+	}
+	return core.Page(c, o, items, page, size, total)
+}
+
+// current is the open session of the user in the store
+func (h cash) current(c echo.Context) error {
+	ctx := c.Request().Context()
+	caller, err := h.app.Authenticate(c)
+	if err != nil {
+		return err
+	}
+	tenant, err := caller.Company()
+	if err != nil {
+		return err
+	}
+	store, err := core.OriginOf(c).UUIDParam("storeId")
+	if err != nil {
+		return err
+	}
+	if store == nil {
+		return core.Invalid("storeId", "Informe a loja.")
+	}
+	var found []*core.Record
+	if err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
+		var err error
+		found, err = core.Records(ctx, q, &CashSession, func(q *core.Query) { conditions(q, store, "open", &caller.UserID) })
+		return err
+	}); err != nil {
+		return err
+	}
+	if len(found) == 0 {
+		return core.NotFound()
+	}
+	view, err := core.Present(h.app, caller, found[0])
+	if err != nil {
+		return err
+	}
+	return core.OK(c, view)
+}
+
+// session is the session, 404 when it is another operator's and the caller cannot see them
+// all
+func (h cash) session(ctx context.Context, caller *core.Caller, id uuid.UUID) (*core.Record, error) {
+	tenant, err := caller.Company()
+	if err != nil {
+		return nil, err
+	}
+	var found *core.Record
+	if err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
+		var err error
+		found, err = core.Find(ctx, q, &CashSession, id, false)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	if found == nil {
+		return nil, core.NotFound()
+	}
+	if operator, _ := found.UUIDOf("operatorId"); operator != caller.UserID && !caller.Can(ReadAll) {
+		return nil, core.NotFound()
+	}
+	return found, nil
+}
+
+func (h cash) answer(c echo.Context, caller *core.Caller, id uuid.UUID, created bool) error {
+	session, err := h.session(c.Request().Context(), caller, id)
+	if err != nil {
+		return err
+	}
+	view, err := core.Present(h.app, caller, session)
+	if err != nil {
+		return err
+	}
+	if created {
+		return core.Created(c, view, core.OriginOf(c).Base()+"/v1/cash-sessions/"+id.String())
+	}
+	return core.OK(c, view)
+}
+
+func (h cash) one(c echo.Context) error {
+	caller, err := h.app.Authenticate(c)
+	if err != nil {
+		return err
+	}
+	id, err := core.PathID(c, "id")
+	if err != nil {
+		return err
+	}
+	return h.answer(c, caller, id, false)
+}
+
+type openRequest struct {
+	StoreID            *uuid.UUID       `json:"storeId"`
+	FinancialAccountID *uuid.UUID       `json:"financialAccountId"`
+	OpeningAmount      *decimal.Decimal `json:"openingAmount"`
+	// The opening amount comes from this account (a transfer into the cash)
+	FromAccountID *uuid.UUID `json:"fromAccountId"`
+}
+
+func decimalOrNil(d *decimal.Decimal) any {
+	if d == nil {
+		return nil
+	}
+	return *d
+}
+
+func (h cash) open(c echo.Context) error {
+	ctx := c.Request().Context()
+	caller, err := h.app.Authenticate(c)
+	if err != nil {
+		return err
+	}
+	body, err := core.ReadBody(c)
+	if err != nil {
+		return err
+	}
+	var r openRequest
+	if err := body.Parse("open", &r); err != nil {
+		return err
+	}
+	var errs core.Errors
+	if r.StoreID == nil {
+		errs.Add("storeId", "não deve ser nulo")
+	}
+	if r.FinancialAccountID == nil {
+		errs.Add("financialAccountId", "não deve ser nulo")
+	}
+	core.Check(&errs, "openingAmount", decimalOrNil(r.OpeningAmount), []core.Rule{core.DecimalMin("0", true), core.DigitsRule(13, 2)})
+	if err := errs.Check(); err != nil {
+		return err
+	}
+	if err := caller.Require("cash_sessions.open"); err != nil {
+		return err
+	}
+	tenant, err := caller.Company()
+	if err != nil {
+		return err
+	}
+	tx, err := core.Begin(ctx, h.app, tenant, caller.UserID)
+	if err != nil {
+		return err
+	}
+	defer tx.Close()
+	store := *r.StoreID
+	found, err := core.Exists(ctx, tx, &registers.Store, store)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return core.Invalid("storeId", "Loja não encontrada.")
+	}
+	if err := finance.RequireAccount(tx, r.FinancialAccountID, "financialAccountId"); err != nil {
+		return err
+	}
+	account := *r.FinancialAccountID
+	var kind string
+	if err := tx.Row("select kind from financial_account where id = $1", account).Scan(&kind); err != nil {
+		return core.DBErr(err)
+	}
+	if kind != "cash" {
+		return core.Invalid("financialAccountId", "Informe uma conta do tipo caixa.")
+	}
+	var already bool
+	if err := tx.Row("select exists (select 1 from cash_session where operator_id = $1 and store_id = $2 and status = 'open')",
+		caller.UserID, store).Scan(&already); err != nil {
+		return core.DBErr(err)
+	}
+	if already {
+		return core.Conflict("cash_session_open", "Você já tem um caixa aberto nesta loja.")
+	}
+	opening := decimal.Zero
+	if r.OpeningAmount != nil {
+		opening = *r.OpeningAmount
+	}
+	opening = opening.Round(2)
+	session := core.EmptyRecord(&CashSession)
+	session.Set("storeId", store)
+	session.Set("financialAccountId", account)
+	session.Set("operatorId", caller.UserID)
+	session.Set("openedAt", tx.Now)
+	session.Set("openingAmount", opening)
+	if err := core.Insert(tx, session); err != nil {
+		return err
+	}
+	if r.FromAccountID != nil && opening.IsPositive() {
+		from := *r.FromAccountID
+		if err := finance.RequireAccount(tx, &from, "fromAccountId"); err != nil {
+			return err
+		}
+		if from == account {
+			return core.Invalid("fromAccountId", "A origem deve ser outra conta.")
+		}
+		for _, side := range []struct {
+			account   uuid.UUID
+			direction string
+		}{{from, finance.Debit}, {account, finance.Credit}} {
+			t := finance.NewTransaction(side.account, side.direction, opening, "cash_opening", "Abertura de caixa")
+			t.CashSessionID = session.ID
+			if _, err := finance.Post(tx, t); err != nil {
+				return err
+			}
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return h.answer(c, caller, session.Id(), true)
+}
+
+// lockOwnOpen is the user's own open session, locked (the operator closes their cash;
+// read_all may close any)
+func (h cash) lockOwnOpen(caller *core.Caller, tx *core.Tx, id uuid.UUID) (*core.Record, error) {
+	session, err := core.Find(tx.Ctx(), tx, &CashSession, id, true)
+	if err != nil {
+		return nil, err
+	}
+	if session == nil {
+		return nil, core.NotFound()
+	}
+	if operator, _ := session.UUIDOf("operatorId"); operator != caller.UserID && !caller.Can(ReadAll) {
+		return nil, core.NotFound()
+	}
+	if s, _ := session.Text("status"); s != "open" {
+		return nil, core.Conflict("invalid_status", "O caixa já está fechado.")
+	}
+	return session, nil
+}
+
+type moveRequest struct {
+	Amount      *decimal.Decimal `json:"amount"`
+	Description *string          `json:"description"`
+}
+
+func (h cash) move(direction, kind, label string) echo.HandlerFunc {
+	return func(c echo.Context) error {
+		ctx := c.Request().Context()
+		caller, err := h.app.Authenticate(c)
+		if err != nil {
+			return err
+		}
+		id, err := core.PathID(c, "id")
+		if err != nil {
+			return err
+		}
+		body, err := core.ReadBody(c)
+		if err != nil {
+			return err
+		}
+		var r moveRequest
+		if err := body.Parse("move", &r); err != nil {
+			return err
+		}
+		var errs core.Errors
+		core.Check(&errs, "amount", decimalOrNil(r.Amount), []core.Rule{core.NotNull, core.DecimalMin("0", false), core.DigitsRule(13, 2)})
+		core.Check(&errs, "description", orNil(r.Description), []core.Rule{core.Max(255)})
+		if err := errs.Check(); err != nil {
+			return err
+		}
+		if err := caller.Require("cash_sessions.open"); err != nil {
+			return err
+		}
+		tenant, err := caller.Company()
+		if err != nil {
+			return err
+		}
+		tx, err := core.Begin(ctx, h.app, tenant, caller.UserID)
+		if err != nil {
+			return err
+		}
+		defer tx.Close()
+		session, err := h.lockOwnOpen(caller, tx, id)
+		if err != nil {
+			return err
+		}
+		description := label
+		if r.Description != nil {
+			if text := strings.TrimSpace(*r.Description); text != "" {
+				description = label + ": " + text
+			}
+		}
+		account, _ := session.UUIDOf("financialAccountId")
+		t := finance.NewTransaction(account, direction, *r.Amount, kind, description)
+		t.CashSessionID = session.ID
+		posted, err := finance.Post(tx, t)
+		if err != nil {
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+		return core.OK(c, posted.JSON())
+	}
+}
+
+// SummaryOf: expected = opening + cash sales + supplies − withdrawals (04 §11.6): the cash
+// sales are posted net of the change, and their reversals count against them
+func SummaryOf(ctx context.Context, q core.Querier, session *core.Record) (*core.Object, decimal.Decimal, []any, error) {
+	rows, err := q.Query(ctx, `select kind, direction, amount from financial_transaction where cash_session_id = $1
+		and account_id = $2 and kind <> 'cash_opening'`, session.Id(), session.Get("financialAccountId"))
+	if err != nil {
+		return nil, decimal.Zero, nil, core.DBErr(err)
+	}
+	sales, supplies, withdrawals := decimal.Zero, decimal.Zero, decimal.Zero
+	for rows.Next() {
+		var kind, direction string
+		var amount decimal.Decimal
+		if err := rows.Scan(&kind, &direction, &amount); err != nil {
+			rows.Close()
+			return nil, decimal.Zero, nil, core.DBErr(err)
+		}
+		switch kind {
+		case "cash_supply":
+			supplies = supplies.Add(amount)
+		case "cash_withdrawal":
+			withdrawals = withdrawals.Add(amount)
+		case "settlement", "reversal":
+			if direction == finance.Credit {
+				sales = sales.Add(amount)
+			} else {
+				sales = sales.Sub(amount)
+			}
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, decimal.Zero, nil, core.DBErr(err)
+	}
+	methodRows, err := q.Query(ctx, `select m.id, m.name, m.kind, sum(p.amount) from sales_order o
+		join sales_order_payment p on p.sales_order_id = o.id
+		join payment_method m on m.id = p.payment_method_id
+		where o.cash_session_id = $1 and o.status = 'completed'
+		group by m.id, m.name, m.kind, m.sort_order order by m.sort_order, m.name`, session.Id())
+	if err != nil {
+		return nil, decimal.Zero, nil, core.DBErr(err)
+	}
+	methods := []any{}
+	for methodRows.Next() {
+		var id uuid.UUID
+		var name, kind string
+		var amount decimal.Decimal
+		if err := methodRows.Scan(&id, &name, &kind, &amount); err != nil {
+			methodRows.Close()
+			return nil, decimal.Zero, nil, core.DBErr(err)
+		}
+		methods = append(methods, core.Obj("paymentMethodId", id, "name", name, "kind", kind,
+			"amount", core.Scaled(amount.Round(2), 2)))
+	}
+	methodRows.Close()
+	if err := methodRows.Err(); err != nil {
+		return nil, decimal.Zero, nil, core.DBErr(err)
+	}
+	opening, _ := session.DecimalOf("openingAmount")
+	expected := opening.Add(sales).Add(supplies).Sub(withdrawals).Round(2)
+	status, _ := session.Text("status")
+	return core.Obj("id", session.Id(), "status", status, "openingAmount", core.Scaled(opening, 2),
+		"cashSales", core.Scaled(sales.Round(2), 2), "supplies", core.Scaled(supplies.Round(2), 2),
+		"withdrawals", core.Scaled(withdrawals.Round(2), 2), "expected", core.Scaled(expected, 2),
+		"methods", methods), expected, methods, nil
+}
+
+// summary is the totals by payment method and the cash expected
+func (h cash) summary(c echo.Context) error {
+	ctx := c.Request().Context()
+	caller, err := h.app.Authenticate(c)
+	if err != nil {
+		return err
+	}
+	id, err := core.PathID(c, "id")
+	if err != nil {
+		return err
+	}
+	if err := caller.Require("cash_sessions.open"); err != nil {
+		return err
+	}
+	session, err := h.session(ctx, caller, id)
+	if err != nil {
+		return err
+	}
+	var summary *core.Object
+	if err := h.app.DB.Read(ctx, caller.CompanyID, func(q core.Querier) error {
+		var err error
+		summary, _, _, err = SummaryOf(ctx, q, session)
+		return err
+	}); err != nil {
+		return err
+	}
+	return core.OK(c, summary)
+}
+
+type closeRequest struct {
+	ClosingAmountDeclared *decimal.Decimal `json:"closingAmountDeclared"`
+	Notes                 *string          `json:"notes"`
+}
+
+func (h cash) close(c echo.Context) error {
+	ctx := c.Request().Context()
+	caller, err := h.app.Authenticate(c)
+	if err != nil {
+		return err
+	}
+	id, err := core.PathID(c, "id")
+	if err != nil {
+		return err
+	}
+	body, err := core.ReadBody(c)
+	if err != nil {
+		return err
+	}
+	var r closeRequest
+	if err := body.Parse("close", &r); err != nil {
+		return err
+	}
+	var errs core.Errors
+	core.Check(&errs, "closingAmountDeclared", decimalOrNil(r.ClosingAmountDeclared),
+		[]core.Rule{core.NotNull, core.DecimalMin("0", true), core.DigitsRule(13, 2)})
+	core.Check(&errs, "notes", orNil(r.Notes), []core.Rule{core.Max(5000)})
+	if err := errs.Check(); err != nil {
+		return err
+	}
+	if err := caller.Require("cash_sessions.close"); err != nil {
+		return err
+	}
+	tenant, err := caller.Company()
+	if err != nil {
+		return err
+	}
+	tx, err := core.Begin(ctx, h.app, tenant, caller.UserID)
+	if err != nil {
+		return err
+	}
+	defer tx.Close()
+	stored, err := h.lockOwnOpen(caller, tx, id)
+	if err != nil {
+		return err
+	}
+	_, expected, methods, err := SummaryOf(ctx, tx, stored)
+	if err != nil {
+		return err
+	}
+	declared := r.ClosingAmountDeclared.Round(2)
+	difference := declared.Sub(expected).Round(2)
+	session := stored.Clone()
+	session.Set("closingAmountExpected", expected)
+	session.Set("closingAmountDeclared", declared)
+	session.Set("difference", difference)
+	session.Set("closingSummary", core.JSON{V: methods})
+	session.Set("notes", orNil(r.Notes))
+	if !difference.IsZero() {
+		account, _ := session.UUIDOf("financialAccountId")
+		direction, label := finance.Debit, "Falta de caixa"
+		if difference.IsPositive() {
+			direction, label = finance.Credit, "Sobra de caixa"
+		}
+		t := finance.NewTransaction(account, direction, difference.Abs(), "cash_closing_adjustment", label)
+		t.CashSessionID = session.ID
+		if _, err := finance.Post(tx, t); err != nil {
+			return err
+		}
+	}
+	session.Set("status", "closed")
+	session.Set("closedAt", tx.Now)
+	if err := core.Write(tx, stored, session); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return h.answer(c, caller, id, false)
+}
+
+func cashRoutes(app *core.App, g *echo.Group) {
+	h := cash{app: app}
+	g.GET("", h.list)
+	g.GET("/current", h.current)
+	g.POST("/open", h.open)
+	g.GET("/:id", h.one)
+	g.POST("/:id/withdrawal", h.move(finance.Debit, "cash_withdrawal", "Sangria"))
+	g.POST("/:id/supply", h.move(finance.Credit, "cash_supply", "Suprimento"))
+	g.GET("/:id/summary", h.summary)
+	g.POST("/:id/close", h.close)
+}

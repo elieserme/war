@@ -1,0 +1,166 @@
+package core
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/minio/minio-go/v7"
+	"github.com/minio/minio-go/v7/pkg/credentials"
+)
+
+// Storage keeps the files (images) by key
+type Storage interface {
+	Put(ctx context.Context, key string, data []byte, contentType, cacheControl string) error
+	Delete(ctx context.Context, key string) error
+	// DeletePrefix removes every object under the prefix; answers how many
+	DeletePrefix(ctx context.Context, prefix string) (int, error)
+	PresignedGet(key string, ttl time.Duration) string
+	// PublicURL is set when S3_PUBLIC_BASE_URL is
+	PublicURL(key string) (string, bool)
+	Read(ctx context.Context, key string) ([]byte, bool, error)
+}
+
+// MemoryStorage is for tests (STORAGE_BACKEND=memory); URLs point nowhere
+type MemoryStorage struct {
+	mu      sync.Mutex
+	Objects map[string][]byte
+}
+
+func NewMemoryStorage() *MemoryStorage { return &MemoryStorage{Objects: map[string][]byte{}} }
+
+func (m *MemoryStorage) Put(_ context.Context, key string, data []byte, _, _ string) error {
+	m.mu.Lock()
+	m.Objects[key] = data
+	m.mu.Unlock()
+	return nil
+}
+
+func (m *MemoryStorage) Delete(_ context.Context, key string) error {
+	m.mu.Lock()
+	delete(m.Objects, key)
+	m.mu.Unlock()
+	return nil
+}
+
+func (m *MemoryStorage) DeletePrefix(_ context.Context, prefix string) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := 0
+	for key := range m.Objects {
+		if strings.HasPrefix(key, prefix) {
+			delete(m.Objects, key)
+			n++
+		}
+	}
+	return n, nil
+}
+
+func (m *MemoryStorage) PresignedGet(key string, ttl time.Duration) string {
+	return fmt.Sprintf("memory://%s?ttl=%d", key, int64(ttl.Seconds()))
+}
+
+func (m *MemoryStorage) PublicURL(string) (string, bool) { return "", false }
+
+func (m *MemoryStorage) Read(_ context.Context, key string) ([]byte, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	data, ok := m.Objects[key]
+	return data, ok, nil
+}
+
+// S3Storage is any S3 compatible service (RustFS, MinIO, Cloudflare R2, AWS S3)
+type S3Storage struct {
+	client     *minio.Client
+	bucket     string
+	publicBase string
+}
+
+func NewS3Storage(s *Settings) (*S3Storage, error) {
+	endpoint, err := url.Parse(s.S3Endpoint)
+	if err != nil || endpoint.Host == "" {
+		return nil, fmt.Errorf("S3_ENDPOINT: %q is not a URL", s.S3Endpoint)
+	}
+	lookup := minio.BucketLookupDNS
+	if s.S3ForcePathStyle {
+		lookup = minio.BucketLookupPath
+	}
+	var creds *credentials.Credentials
+	if s.S3AccessKeyID != "" && s.S3SecretAccessKey != "" {
+		creds = credentials.NewStaticV4(s.S3AccessKeyID, s.S3SecretAccessKey, "")
+	} else {
+		creds = credentials.NewStatic("", "", "", credentials.SignatureAnonymous)
+	}
+	client, err := minio.New(endpoint.Host, &minio.Options{Creds: creds, Secure: endpoint.Scheme == "https",
+		Region: s.S3Region, BucketLookup: lookup})
+	if err != nil {
+		return nil, fmt.Errorf("S3: %w", err)
+	}
+	return &S3Storage{client: client, bucket: s.S3Bucket, publicBase: s.S3PublicBaseURL}, nil
+}
+
+func (s *S3Storage) Put(ctx context.Context, key string, data []byte, contentType, cacheControl string) error {
+	_, err := s.client.PutObject(ctx, s.bucket, key, bytes.NewReader(data), int64(len(data)),
+		minio.PutObjectOptions{ContentType: contentType, CacheControl: cacheControl})
+	if err != nil {
+		return fmt.Errorf("S3 put %s: %w", key, err)
+	}
+	return nil
+}
+
+func (s *S3Storage) Delete(ctx context.Context, key string) error {
+	if err := s.client.RemoveObject(ctx, s.bucket, key, minio.RemoveObjectOptions{}); err != nil {
+		return fmt.Errorf("S3 delete %s: %w", key, err)
+	}
+	return nil
+}
+
+func (s *S3Storage) DeletePrefix(ctx context.Context, prefix string) (int, error) {
+	n := 0
+	for object := range s.client.ListObjects(ctx, s.bucket, minio.ListObjectsOptions{Prefix: prefix, Recursive: true}) {
+		if object.Err != nil {
+			return n, fmt.Errorf("S3 list %s: %w", prefix, object.Err)
+		}
+		if err := s.Delete(ctx, object.Key); err != nil {
+			return n, err
+		}
+		n++
+	}
+	return n, nil
+}
+
+func (s *S3Storage) PresignedGet(key string, ttl time.Duration) string {
+	u, err := s.client.PresignedGetObject(context.Background(), s.bucket, key, ttl, nil)
+	if err != nil {
+		return ""
+	}
+	return u.String()
+}
+
+func (s *S3Storage) PublicURL(key string) (string, bool) {
+	if s.publicBase == "" {
+		return "", false
+	}
+	return s.publicBase + "/" + key, true
+}
+
+func (s *S3Storage) Read(ctx context.Context, key string) ([]byte, bool, error) {
+	object, err := s.client.GetObject(ctx, s.bucket, key, minio.GetObjectOptions{})
+	if err != nil {
+		return nil, false, err
+	}
+	defer object.Close()
+	data, err := io.ReadAll(object)
+	if err != nil {
+		if minio.ToErrorResponse(err).StatusCode == 404 {
+			return nil, false, nil
+		}
+		return nil, false, err
+	}
+	return data, true, nil
+}

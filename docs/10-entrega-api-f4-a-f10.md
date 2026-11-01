@@ -1,6 +1,6 @@
 # 10 — Entrega da API: F4 a F10
 
-> **Histórico.** Este arquivo descreve a entrega das fases F4 a F10 na API em Quarkus (removida em 2026-10-25; o código está no histórico do git), substituída pela API em ASP.NET Core em 2026-10-25 e depois pela API em Rust (`backend/`) em 2026-10-31. As regras de negócio continuam valendo; as referências a Quarkus, Hibernate, Envers, Flyway, JasperReports e ao binário nativo são da implementação em Quarkus. A implementação atual está em 02, 03 e 09, e a troca em [DECISIONS](DECISIONS.md#troca-de-stack-da-api-02).
+> **Histórico.** Este arquivo descreve a entrega das fases F4 a F10 na API em Quarkus (removida em 2026-10-25; o código está no histórico do git), substituída pela API em ASP.NET Core em 2026-10-25 depois pela API em Rust (arquivada em `archive/backend/`) em 2026-10-31 e pela API em Go (`api/`) em 2026-11-01. As regras de negócio continuam valendo; as referências a Quarkus, Hibernate, Envers, Flyway, JasperReports e ao binário nativo são da implementação em Quarkus. A implementação atual está em 02, 03 e 09, e a troca em [DECISIONS](DECISIONS.md#troca-de-stack-da-api-02).
 
 Este arquivo descreve o que entra neste commit: os modelos, endpoints e relatórios do ERP na API, nas fases F4, F5, F6, F7 e F10 do roadmap (08). Também lista tudo o que ainda falta. As regras detalhadas estão nos arquivos 02, 03 e 04, cada um com a seção "Implementado na F…"; as decisões tomadas durante a implementação estão no `DECISIONS.md`.
 

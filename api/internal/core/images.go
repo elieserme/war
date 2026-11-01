@@ -1,0 +1,286 @@
+package core
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"image/png"
+	"io"
+	"log/slog"
+	"math"
+	"mime/multipart"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/disintegration/imaging"
+	"github.com/labstack/echo/v4"
+	_ "golang.org/x/image/webp"
+)
+
+const (
+	cacheControl = "public, max-age=31536000, immutable"
+	maxInputSide = 8000
+	maxSide      = 1600
+	thumbSide    = 320
+	jpegQuality  = 82
+)
+
+type Processed struct {
+	Image, Thumbnail []byte
+	ContentType      string
+	Extension        string
+}
+
+func isJPEG(b []byte) bool { return len(b) >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF }
+func isPNG(b []byte) bool  { return bytes.HasPrefix(b, []byte{0x89, 'P', 'N', 'G', 13, 10, 0x1A, 10}) }
+func isWebP(b []byte) bool {
+	return len(b) >= 12 && string(b[0:4]) == "RIFF" && string(b[8:12]) == "WEBP"
+}
+
+func invalidImage() error { return Invalid("file", "Imagem inválida ou corrompida.") }
+
+// ProcessImage normalizes an uploaded image (02 §9.3): JPEG, PNG or WebP by content, at most
+// 8000×8000, turned by the EXIF orientation, without metadata, at most 1600 px on the
+// longest side plus a 320 px thumbnail. Written as JPEG (quality 82), or PNG when there is
+// transparency.
+func ProcessImage(data []byte) (*Processed, error) {
+	if !isJPEG(data) && !isPNG(data) && !isWebP(data) {
+		return nil, NewProblem(415, "unsupported_media_type", "Tipo de arquivo não suportado",
+			"Envie uma imagem JPEG, PNG ou WebP.")
+	}
+	config, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return nil, invalidImage()
+	}
+	if config.Width > maxInputSide || config.Height > maxInputSide {
+		return nil, Invalid("file", "A imagem pode ter no máximo 8000×8000 pixels.")
+	}
+	source, err := imaging.Decode(bytes.NewReader(data), imaging.AutoOrientation(true))
+	if err != nil {
+		return nil, invalidImage()
+	}
+	alpha := hasAlpha(config)
+	scaled := scale(source, maxSide)
+	thumb := scale(scaled, thumbSide)
+	encode := func(img image.Image) ([]byte, error) {
+		var out bytes.Buffer
+		var err error
+		if alpha {
+			err = png.Encode(&out, img)
+		} else {
+			err = jpeg.Encode(&out, flatten(img), &jpeg.Options{Quality: jpegQuality})
+		}
+		return out.Bytes(), err
+	}
+	p := &Processed{ContentType: "image/jpeg", Extension: "jpg"}
+	if alpha {
+		p.ContentType, p.Extension = "image/png", "png"
+	}
+	if p.Image, err = encode(scaled); err != nil {
+		return nil, invalidImage()
+	}
+	if p.Thumbnail, err = encode(thumb); err != nil {
+		return nil, invalidImage()
+	}
+	return p, nil
+}
+
+func hasAlpha(config image.Config) bool {
+	switch config.ColorModel {
+	case color.NRGBAModel, color.RGBAModel, color.NRGBA64Model, color.RGBA64Model:
+		return true
+	}
+	_, paletted := config.ColorModel.(color.Palette)
+	return paletted
+}
+
+func flatten(img image.Image) image.Image {
+	if _, ok := img.(*image.NRGBA); ok {
+		return imaging.Overlay(imaging.New(img.Bounds().Dx(), img.Bounds().Dy(), image.Black.C), img, image.Pt(0, 0), 1)
+	}
+	return img
+}
+
+func scale(img image.Image, side int) image.Image {
+	w, h := img.Bounds().Dx(), img.Bounds().Dy()
+	longest := max(w, h)
+	if longest <= side {
+		return img
+	}
+	ratio := float64(side) / float64(longest)
+	return imaging.Resize(img, max(int(math.Round(float64(w)*ratio)), 1), max(int(math.Round(float64(h)*ratio)), 1), imaging.Lanczos)
+}
+
+// Images stores the images: each upload is processed (at most IMAGE_MAX_CONCURRENT at once)
+// and kept with its thumbnail
+type Images struct {
+	Storage        Storage
+	permits        chan struct{}
+	maxUploadBytes int64
+	presignTTL     time.Duration
+}
+
+func NewImages(storage Storage, s *Settings) *Images {
+	return &Images{Storage: storage, permits: make(chan struct{}, s.ImageMaxConcurrent),
+		maxUploadBytes: s.MaxUploadBytes, presignTTL: time.Duration(s.S3PresignTTLSeconds) * time.Second}
+}
+
+// URL of a key (nil for none)
+func (i *Images) URL(key *string) any {
+	if key == nil {
+		return nil
+	}
+	if u, ok := i.Storage.PublicURL(*key); ok {
+		return u
+	}
+	return i.Storage.PresignedGet(*key, i.presignTTL)
+}
+
+func (i *Images) ThumbnailURL(key *string) any {
+	if key == nil {
+		return nil
+	}
+	thumb := ThumbnailKey(*key)
+	return i.URL(&thumb)
+}
+
+// URLOf and ThumbnailURLOf take the value of a text field
+func (i *Images) URLOf(v any) any {
+	if s, ok := v.(string); ok {
+		return i.URL(&s)
+	}
+	return nil
+}
+
+func (i *Images) ThumbnailURLOf(v any) any {
+	if s, ok := v.(string); ok {
+		return i.ThumbnailURL(&s)
+	}
+	return nil
+}
+
+// CheckSize is 413 above MAX_UPLOAD_BYTES, naming the limit
+func (i *Images) CheckSize(size int) error {
+	if int64(size) > i.maxUploadBytes {
+		return NewProblem(413, "payload_too_large", "Arquivo muito grande",
+			fmt.Sprintf("O arquivo pode ter no máximo %d MB.", i.maxUploadBytes/(1024*1024)))
+	}
+	return nil
+}
+
+func (i *Images) upload(ctx context.Context, prefix string, data []byte) (string, error) {
+	if err := i.CheckSize(len(data)); err != nil {
+		return "", err
+	}
+	i.permits <- struct{}{}
+	processed, err := ProcessImage(data)
+	<-i.permits
+	if err != nil {
+		return "", err
+	}
+	key := fmt.Sprintf("%s/%s.%s", prefix, NewID(), processed.Extension)
+	if err := i.Storage.Put(ctx, key, processed.Image, processed.ContentType, cacheControl); err != nil {
+		return "", &Internal{Cause: err}
+	}
+	if err := i.Storage.Put(ctx, ThumbnailKey(key), processed.Thumbnail, processed.ContentType, cacheControl); err != nil {
+		i.Delete(ctx, key)
+		return "", &Internal{Cause: err}
+	}
+	return key, nil
+}
+
+// Delete removes an image and its thumbnail; a failure leaves an orphan, never a failed
+// request
+func (i *Images) Delete(ctx context.Context, key string) {
+	for _, each := range []string{key, ThumbnailKey(key)} {
+		if err := i.Storage.Delete(ctx, each); err != nil {
+			slog.Warn("Could not delete from the storage", "key", each, "error", err)
+		}
+	}
+}
+
+// Replace uploads the bytes (nil removes the image), then runs swap with the new key, which
+// stores it (in its transaction) and returns the key it replaces. The old objects are
+// deleted only after the commit; if swap fails, the new ones are deleted.
+func (i *Images) Replace(ctx context.Context, prefix string, data []byte, swap func(key *string) (*string, error)) error {
+	var key *string
+	if data != nil {
+		k, err := i.upload(ctx, prefix, data)
+		if err != nil {
+			return err
+		}
+		key = &k
+	}
+	previous, err := swap(key)
+	if err != nil {
+		if key != nil {
+			i.Delete(ctx, *key)
+		}
+		return err
+	}
+	if previous != nil && (key == nil || *previous != *key) {
+		i.Delete(ctx, *previous)
+	}
+	return nil
+}
+
+// ThumbnailKey is a/b/0192f7cc.png -> a/b/0192f7cc_thumb.png
+func ThumbnailKey(key string) string {
+	if dot := strings.LastIndex(key, "."); dot >= 0 {
+		return key[:dot] + "_thumb" + key[dot:]
+	}
+	return key + "_thumb"
+}
+
+// Upload is the file of a multipart upload (field "file") and the other fields of the form
+// (an altText): 415 for another content type, 422 without the file
+func Upload(c echo.Context) ([]byte, map[string]string, error) {
+	kind := strings.ToLower(c.Request().Header.Get(echo.HeaderContentType))
+	if !strings.HasPrefix(kind, "multipart/form-data") {
+		return nil, nil, UnsupportedMediaType()
+	}
+	reader, err := c.Request().MultipartReader()
+	if err != nil {
+		return nil, nil, UnsupportedMediaType()
+	}
+	var file []byte
+	fields := map[string]string{}
+	for {
+		part, err := reader.NextPart()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return nil, nil, multipartError(err)
+		}
+		data, err := io.ReadAll(part)
+		if err != nil {
+			return nil, nil, multipartError(err)
+		}
+		name := part.FormName()
+		if name == "file" && file == nil {
+			file = data
+		} else if _, ok := fields[name]; !ok {
+			fields[name] = string(data)
+		}
+	}
+	if file == nil {
+		return nil, nil, Invalid("file", "Envie a imagem no campo file.")
+	}
+	return file, fields, nil
+}
+
+var _ = multipart.ErrMessageTooLarge
+
+func multipartError(err error) error {
+	var httpErr *echo.HTTPError
+	if errors.As(err, &httpErr) && httpErr.Code == http.StatusRequestEntityTooLarge {
+		return TooLarge()
+	}
+	return BadRequest(err.Error())
+}

@@ -1,0 +1,77 @@
+name: api
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/api.yml'
+      - 'api/**'
+  pull_request:
+    paths:
+      - '.github/workflows/api.yml'
+      - 'api/**'
+
+  # Allows you to run this workflow manually from the Actions tab
+  workflow_dispatch:
+
+env:
+  # The PostgreSQL 18 of the tests (internal/tenancy/tenancy_test.go), from embedded-postgres
+  EMBEDDED_POSTGRES_VERSION: 18.6.0
+
+jobs:
+  test:
+    runs-on: self-hosted
+    permissions:
+      contents: read
+    name: api
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      # The version of api/mise.toml
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.3'
+          cache-dependency-path: api/go.sum
+      # The runner is ARM64: the binaries of its architecture
+      - name: Architecture of the PostgreSQL binaries
+        run: echo "POSTGRES_ARCH=$([ "$(uname -m)" = aarch64 ] && echo arm64v8 || echo amd64)" >> "$GITHUB_ENV"
+      # The tests download the binaries into this cache when they are missing
+      - name: Cache PostgreSQL binaries
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/embedded-postgres-go
+          key: embedded-postgres-${{ env.POSTGRES_ARCH }}-${{ env.EMBEDDED_POSTGRES_VERSION }}
+      - name: Format
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - name: Vet
+        run: go vet ./...
+      # Any failure stops the image
+      - name: Test
+        run: go test -timeout 20m ./...
+      # The image of the server (api/docker-compose.prod.yml, API_IMAGE): pushed only from
+      # main; a pull request, or a manual run on another branch, only builds it
+      - name: Login to Docker Hub
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USER }}
+          password: ${{ secrets.DOCKER_TOKEN }}
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Build and push the image
+        uses: docker/build-push-action@v6
+        with:
+          context: api/.
+          file: api/Dockerfile
+          # The server is ARM64, like the runner
+          platforms: linux/arm64
+          push: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+          tags: |
+            ${{ secrets.DOCKER_USER }}/api:latest
+            ${{ secrets.DOCKER_USER }}/api:${{ github.sha }}
+          cache-from: type=registry,ref=${{ secrets.DOCKER_USER }}/api:buildcache
+          cache-to: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && format('type=registry,ref={0}/api:buildcache,mode=max', secrets.DOCKER_USER) || '' }}

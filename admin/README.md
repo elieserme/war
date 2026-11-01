@@ -1,13 +1,13 @@
 # Admin — refine.dev + Material UI
 
-Admin panel for the API (`../backend`, Rust + axum) built with [refine.dev](https://refine.dev)
+Admin panel for the API (`../api`, Go + echo) built with [refine.dev](https://refine.dev)
 and a **Material UI** theme. It manages the `color`, `brand` (with nested
 `models`) and `store` resources, all protected by JWT.
 
 ## Requirements
 
 - Node.js 18+ (npm)
-- The API running on `http://localhost:8080` (`docker compose up --build` in `../backend`, or `cargo run` there; see `../backend/README.md`)
+- The API running on `http://localhost:8080` (`docker compose up --build` in `../api`, or `go run ./cmd/decisao` there; see `../api/README.md`)
 
 ## Install
 
@@ -88,4 +88,4 @@ VITE_API_URL=http://localhost:8080/v1
 ```
 
 In that case the API must allow
-CORS for the app origin: `CORS_ENABLED=true` (set by `../backend/docker-compose.yml`) with `ADMIN_URL` at its default, `http://localhost:5173`.
+CORS for the app origin: `CORS_ENABLED=true` (set by `../api/docker-compose.yml`) with `ADMIN_URL` at its default, `http://localhost:5173`.

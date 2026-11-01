@@ -42,16 +42,16 @@ Construir um ERP SaaS simples, rápido e acessível para micro e pequenas empres
                            └───────────────┬──────────┴───────────────┬──────────┘
                                            ▼                          ▼
                               ┌─────────────────────────────────────────────┐
-                              │ API Rust (axum)  api.dominio.com.br/v1      │
+                              │ API Go (echo)    api.dominio.com.br/v1      │
                               │ CORS, compressão, JWT (rate limit na CDN)   │
-                              │ sqlx + CRUD genérico (Spec) + histórico     │
+                              │ pgx + CRUD genérico (Spec) + histórico      │
                               └──────┬───────────────────┬──────────────┬───┘
-                                     │ sqlx (TLS)        │ S3 API       │ SMTP
+                                     │ pgx (TLS)         │ S3 API       │ SMTP
                                      ▼                   ▼              ▼
                            ┌──────────────────┐ ┌────────────────┐ ┌───────────┐
                            │ PostgreSQL 18    │ │ RustFS / R2 /  │ │ Provedor  │
-                           │ migrations sqlx  │ │ MinIO / S3     │ │ de e-mail │
-                           │ tenant_id, audit │ │ imagens e docs │ └───────────┘
+                           │ migrations SQL   │ │ MinIO / S3     │ │ de e-mail │
+                           │ schema/empresa   │ │ imagens e docs │ └───────────┘
                            └──────────────────┘ └────────────────┘
 ```
 
@@ -69,13 +69,14 @@ O repositório **não é um monorepo com workspaces**: cada pasta na raiz é um 
 
 ```
 erp/
-├── backend/                 # API em Rust (axum, sqlx); estrutura em 02 §2
-│   ├── src/                 # o crate decisao (lib + binário)
-│   ├── migrations/          # migrations SQL do sqlx (03)
-│   ├── tests/               # testes de integração (cargo test, 09)
-│   ├── Dockerfile           # build no rust:slim, execução no debian:trixie-slim
+├── api/                     # API em Go (echo, pgx, sqlc), um schema PostgreSQL por empresa; 02 §18
+│   ├── cmd/decisao/         # o binário: servidor, jobs e seed-demo
+│   ├── internal/            # core (CRUD genérico, JSON, JWT...), tenancy e os módulos
+│   ├── db/                  # migrations (public e tenant) e consultas do sqlc (03)
+│   ├── Dockerfile           # build no golang:trixie, execução no debian:trixie-slim
 │   ├── docker-compose.yml   # local: PostgreSQL 18 e a API (§6)
 │   └── docker-compose.prod.yml  # produção: PostgreSQL 18 e a API, S3 externo (§6)
+├── archive/backend/         # API em Rust (axum, sqlx), arquivada em 2026-11-01; seus testes de integração são os testes de contrato da API Go (09)
 ├── admin/                   # refine.dev + React + MUI (Vite), npm
 ├── frontend/                # web, criado a partir de templates/frontend/ (Metronic React, layout demo 6), npm
 ├── app/                     # mobile Expo, criado a partir de templates/mobile/ (React Navigation), npm
@@ -83,7 +84,7 @@ erp/
 │   ├── frontend/            # Metronic 9.5 React/Vite (base do frontend/)
 │   └── mobile/              # Soft UI Pro React Native (base do app/)
 ├── docs/                    # esta especificação + DECISIONS.md
-└── .github/workflows/       # um workflow por projeto, filtrado pela pasta (backend/**, admin/**, ...)
+└── .github/workflows/       # um workflow por projeto, filtrado pela pasta (api/**, admin/**, ...)
 ```
 
 - Gerenciador JS: **npm** em cada projeto (`package-lock.json` próprio). Por enquanto não há `packages/`, pnpm workspaces nem Turborepo; se o código compartilhado crescer, a unificação pode ser reavaliada e registrada em `DECISIONS.md`.
@@ -91,7 +92,7 @@ erp/
   - `src/api/`: tipos gerados do OpenAPI (`schema.d.ts`), cliente HTTP com `openapi-fetch` e refresh de token;
   - `src/shared/`: validadores (CPF, CNPJ alfanumérico, CEP, GTIN), formatadores (BRL, datas), schemas zod e labels pt-BR.
 - O código de `src/shared/` é duplicado entre os clientes e deve manter os **mesmos casos de teste** (§5.3). Ao alterar um validador, alterar nos três.
-- **Previsto:** script `npm run gen:api` em cada cliente, que lê o contrato commitado `backend/openapi/openapi.json` (a exportar no build da API, ver [02-api.md §15](02-api.md#15-openapi-e-scalar-ui)) e gera `src/api/schema.d.ts` com `openapi-typescript`. O CI de cada cliente roda quando `backend/openapi/openapi.json` muda e falha se o arquivo gerado estiver desatualizado.
+- **Previsto:** script `npm run gen:api` em cada cliente, que lê o contrato commitado `api/internal/docs/openapi.json` (ver [02-api.md §15](02-api.md#15-openapi-e-scalar-ui)) e gera `src/api/schema.d.ts` com `openapi-typescript`. O CI de cada cliente roda quando `api/internal/docs/openapi.json` muda e falha se o arquivo gerado estiver desatualizado.
 
 ## 4. Stack e versões
 
@@ -99,14 +100,15 @@ Usar a **versão estável mais recente** de cada item na data de geração, resp
 
 | Camada | Tecnologia | Versão mínima |
 |--------|-----------|---------------|
-| Linguagem API | Rust (edition 2024; toolchain fixada em `backend/mise.toml`) | 1.94 (`rust-version`) |
-| Framework | axum (`tower-http` para CORS, compressão e captura de panics), binário nativo na imagem `debian:trixie-slim` | 0.8 |
-| Modelo de execução | `async`/`await` sobre o tokio (multi-thread) | 1 |
-| Persistência | sqlx com PostgreSQL (SQL escrito à mão, pool `PgPool`); CRUD genérico pelos `Spec` (`core/model.rs` + `core/resource.rs`, arquivo 02 §8.1) | 0.9 |
-| Auditoria e lixeira | Histórico da API (`audit_revision` + `audit_record`, gravado pela transação da requisição, `core/audit.rs`) | — |
-| Migrações | Arquivos SQL em `backend/migrations/` (`sqlx::migrate!`, embutidos no binário), aplicados no start | 0.9 |
-| Autenticação | JWT RS256 (`jsonwebtoken`); senhas Argon2id (`argon2`), bcrypt antigo aceito (`bcrypt`) | estável mais recente |
-| OpenAPI | Documento montado pela API (`core/openapi.rs`) + Scalar UI (dev e produção) | — |
+| Linguagem API | Go (versão fixada em `api/mise.toml` e no `go.mod`) | 1.27 |
+| Framework | echo (CORS, gzip, limite do corpo e captura de panics pelos middlewares), binário estático na imagem `debian:trixie-slim` | v4 |
+| Modelo de execução | goroutines do `net/http`; o contexto da requisição cancela as consultas | — |
+| Persistência | pgx/v5 (`pgxpool`) com PostgreSQL, SQL escrito à mão e consultas fixas do sqlc (`api/db/queries`); CRUD genérico pelos `Spec` (`internal/core/model.go` + `resource.go`); decimais `shopspring/decimal`; validação `go-playground/validator` | pgx 5 |
+| Multi-tenant | Um schema PostgreSQL por empresa (`t_<cnpj>`), escolhido pelo `search_path` (02 §18) | — |
+| Auditoria e lixeira | Histórico da API (`audit_revision` + `audit_record`, gravado pela transação da requisição, `internal/core/audit.go`) | — |
+| Migrações | Arquivos SQL em `api/db/migrations/` (`public` e `tenant`, embutidos no binário), aplicados no start | — |
+| Autenticação | JWT RS256 (`golang-jwt`); senhas Argon2id (`x/crypto/argon2`), bcrypt antigo aceito | estável mais recente |
+| OpenAPI | Documento embutido (`api/internal/docs/openapi.json`) + Scalar UI (dev e produção) | — |
 | Banco | PostgreSQL | 18 (tem `uuidv7()` nativo) |
 | Storage | `rusty-s3` (URLs pré-assinadas) com `reqwest` | 0.10 |
 | Imagens | `image` (JPEG, PNG, WebP) | 0.25 |
@@ -132,17 +134,17 @@ Usar a **versão estável mais recente** de cada item na data de geração, resp
 
 ### 5.2 Tipos
 
-| Conceito | Banco | Rust | JSON |
-|----------|-------|------|------|
-| ID | `UUID` (v7) | `uuid::Uuid` (`ids::new_id()`, monotônico no processo) | string |
-| Tenant | coluna `tenant_id VARCHAR(14)`; `company.id` é `VARCHAR(14)` (CNPJ ou CPF) | `String` (claim `tid` do token) | não vai no corpo (vem do token) |
-| Dinheiro | `NUMERIC(15,2)` | `rust_decimal::Decimal` (escala 2) | string `"1234.50"` (`json::decimal`) |
-| Quantidade | `NUMERIC(15,4)` | `Decimal` (escala 4) | string `"2.5000"` |
-| Percentual | `NUMERIC(7,4)` | `Decimal` (escala 4) | string `"12.5000"` (= 12,5%) |
-| Data e hora | `TIMESTAMPTZ` (UTC) | `chrono::DateTime<Utc>` (microssegundos) | ISO 8601 `"2026-10-20T13:00:00Z"` (`json::instant`) |
-| Data | `DATE` | `chrono::NaiveDate` | `"2026-10-20"` |
-| Enum | `TEXT` + `CHECK` | `String` com os valores de `util/enums.rs` (`snake_case`) | string `"in_progress"` |
-| Caminho de arquivo | `TEXT` (chave do objeto no bucket) | `String` | `imagePath` + campo derivado `imageUrl` |
+| Conceito | Banco | Go | JSON |
+|----------|-------|----|------|
+| ID | `UUID` (v7) | `uuid.UUID` (google/uuid; `core.NewID()`, v7) | string |
+| Tenant | o schema `t_<cnpj>` da empresa; `company.id` é `VARCHAR(14)` (CNPJ ou CPF) | `string` (claim `tid` do token) | não vai no corpo (vem do token) |
+| Dinheiro | `NUMERIC(15,2)` | `decimal.Decimal` (shopspring, escala 2) | string `"1234.50"` (`core.Scaled`) |
+| Quantidade | `NUMERIC(15,4)` | `decimal.Decimal` (escala 4) | string `"2.5000"` |
+| Percentual | `NUMERIC(7,4)` | `decimal.Decimal` (escala 4) | string `"12.5000"` (= 12,5%) |
+| Data e hora | `TIMESTAMPTZ` (UTC) | `time.Time` (microssegundos) | ISO 8601 `"2026-10-20T13:00:00Z"` (`core.Instant`) |
+| Data | `DATE` | `core.Date` | `"2026-10-20"` |
+| Enum | `TEXT` + `CHECK` | `string` com os valores de `internal/util/enums.go` (`snake_case`) | string `"in_progress"` |
+| Caminho de arquivo | `TEXT` (chave do objeto no bucket) | `string` | `imagePath` + campo derivado `imageUrl` |
 
 - Fuso de exibição: `America/Sao_Paulo`. A API grava sempre em UTC; filtros por data (`dateFrom`, `dateTo`) são interpretados no fuso da empresa (`companies.timezone`).
 - Formatação na interface: moeda `R$ 1.234,50`, data `20/10/2026`, documentos com máscara (`000.000.000-00`, `00.000.000/0000-00`, `00000-000`).
@@ -154,37 +156,37 @@ Usar a **versão estável mais recente** de cada item na data de geração, resp
 - **CEP:** 8 dígitos. Consulta de endereço via `GET /v1/utils/cep/{cep}` (a API faz proxy para BrasilAPI/ViaCEP com cache).
 - **Consulta de CNPJ** no signup e no cadastro de parceiros: `GET /v1/utils/cnpj/{cnpj}` (proxy BrasilAPI) para pré-preencher razão social, nome fantasia e endereço.
 - **UF:** `CHAR(2)`; **código IBGE do município:** `CHAR(7)`.
-- Os validadores existem em Rust (`backend/src/core/documents.rs`: CNPJ, CPF, GTIN, CEP e UF) e em TypeScript (`src/shared/` de cada cliente) com os **mesmos casos de teste**.
+- Os validadores existem em Go (`api/internal/core/documents.go`: CNPJ, CPF, GTIN, CEP e UF) e em TypeScript (`src/shared/` de cada cliente) com os **mesmos casos de teste**.
 
 ### 5.4 Qualidade
 
-- Rust: testes de integração (`cargo test`) que sobem a API numa porta livre sobre um PostgreSQL real, `cargo fmt --check` e `cargo clippy --all-targets -- -D warnings`, conferidos no CI.
+- Go: `go test ./...` (schemas, retenção, contrato OpenAPI, relatórios, empresa de demonstração) sobre um PostgreSQL embarcado, `gofmt` e `go vet`, conferidos no CI; e os testes de integração da API Rust arquivada (`archive/backend`, `API_BIN=<binário> cargo test --test api`) como testes de contrato (09).
 - TS: ESLint + Prettier, `tsc --noEmit`, testes com Vitest (web/admin) e Jest (mobile).
 - Commits no padrão Conventional Commits.
 - CI (GitHub Actions, `.github/workflows/`, um workflow por projeto, em push na `main` filtrado pela pasta, e manual):
-  - `backend.yml` (push na `main` e PRs que alteram `backend/**`): `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`, `cargo test --locked` (com os binários do PostgreSQL embarcado baixados do Maven Central e em cache) e o build da imagem do `backend/Dockerfile` (`linux/arm64`). Em push na `main`, a imagem vai para o Docker Hub como `<DOCKER_USER>/backend:latest` e `:<sha>` (secrets `DOCKER_USER` e `DOCKER_TOKEN`), a tag que o servidor usa no `docker-compose.prod.yml` (`API_IMAGE`); um PR só faz o build.
+  - `api.yml` (push na `main` e PRs que alteram `api/**`): `gofmt -l`, `go vet ./...`, `go test ./...` (com os binários do PostgreSQL embarcado em cache) e o build da imagem do `api/Dockerfile` (`linux/arm64`). Em push na `main`, a imagem vai para o Docker Hub como `<DOCKER_USER>/api:latest` e `:<sha>` (secrets `DOCKER_USER` e `DOCKER_TOKEN`), a tag que o servidor usa no `docker-compose.prod.yml` (`API_IMAGE`); um PR só faz o build.
   - `admin.yml` e `frontend.yml`: `npm install` e `npm run build` com `VITE_API_URL` dos secrets, e deploy no Cloudflare Pages. Não rodam lint, typecheck nem testes.
   - `website.yml`: build do Hugo e deploy no Cloudflare Pages.
   - **Previstos:** lint, typecheck e testes nos clientes, e a verificação do contrato OpenAPI.
 
 ## 6. Infraestrutura local
 
-**Em dev**, a API precisa de um PostgreSQL 16+ e de um par de chaves RSA para o JWT. `backend/docker-compose.yml` sobe os dois serviços (PostgreSQL 18 com o papel `decisao` de `docker/init.sql`, e a API com storage em memória e e-mail no log):
+**Em dev**, a API precisa de um PostgreSQL 16+ e de um par de chaves RSA para o JWT. `api/docker-compose.yml` sobe os dois serviços (PostgreSQL 18 com o papel `decisao` de `docker/init.sql`, e a API com storage em memória e e-mail no log):
 
 ```shell
-cd backend
+cd api
 mkdir -p dev/jwt
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out dev/jwt/jwt-private.pem
 openssl rsa -in dev/jwt/jwt-private.pem -pubout -out dev/jwt/jwt-public.pem
 docker compose up --build                 # API em http://localhost:8080
 ```
 
-Sem Docker para a API, com o banco do compose ou outro: `cargo run` com `DATABASE_URL`, `JWT_*_KEY_LOCATION`, `STORAGE_BACKEND=memory` e `MAIL_MOCK=true` (backend/README.md). As migrations rodam no start.
+Sem Docker para a API, com o banco do compose ou outro: `go run ./cmd/decisao` com `DATABASE_URL`, `JWT_*_KEY_LOCATION`, `STORAGE_BACKEND=memory` e `MAIL_MOCK=true` (api/README.md). As migrations rodam no start.
 
-**Em produção**, `backend/docker-compose.prod.yml` (projeto `decisao-rust`) sobe só dois serviços: o PostgreSQL 18 e a API. Não há HAProxy, segunda instância, pgAdmin nem autoheal. TLS e domínio ficam no proxy ou na CDN na frente do servidor, que encaminha para a porta `API_PORT` (padrão `8081`).
+**Em produção**, `api/docker-compose.prod.yml` (projeto `decisao-go`; o `decisao-rust` era o da API Rust, cujo banco com `tenant_id` não serve à API Go) sobe só dois serviços: o PostgreSQL 18 e a API. Não há HAProxy, segunda instância, pgAdmin nem autoheal. TLS e domínio ficam no proxy ou na CDN na frente do servidor, que encaminha para a porta `API_PORT` (padrão `8081`).
 
 ```shell
-cd backend
+cd api
 cp .env.prod.example .env                 # senhas do banco, URLs, S3 e SMTP
 mkdir -p jwt
 openssl genrsa -out jwt/private.pem 2048 && openssl rsa -in jwt/private.pem -pubout -out jwt/public.pem
@@ -197,13 +199,13 @@ docker compose -f docker-compose.prod.yml run --rm api seed-demo   # opcional: e
 | Serviço | Imagem | Detalhes |
 |---------|--------|----------|
 | `database` | `postgres:18` | Volume `pgdata`; porta só em `127.0.0.1` (`DB_PORT`, padrão `5433`; backup, `psql`); `docker/init-prod.sh` cria, no primeiro start, o papel `DB_USERNAME` (sem superusuário) dono do database `DB_NAME` |
-| `api` | `API_IMAGE` (`<DOCKER_USER>/backend:latest`, publicada pelo `backend.yml`; ou construída do `Dockerfile` com `--build`) | `mem_limit: 512m`, `restart: unless-stopped`, `stop_grace_period: 30s` (o SIGTERM termina as requisições em andamento), `STORAGE_BACKEND=s3`, `CORS_ENABLED=true`, chaves do JWT montadas de `JWT_DIR` em `/run/secrets/jwt`, logs `json-file` com rotação |
+| `api` | `API_IMAGE` (`<DOCKER_USER>/api:latest`, publicada pelo `api.yml`; ou construída do `Dockerfile` com `--build`) | `mem_limit: 512m`, `restart: unless-stopped`, `stop_grace_period: 30s` (o SIGTERM termina as requisições em andamento), `STORAGE_BACKEND=s3`, `CORS_ENABLED=true`, chaves do JWT montadas de `JWT_DIR` em `/run/secrets/jwt`, logs `json-file` com rotação |
 
-- O `.env` (fora do git e da imagem) traz `POSTGRES_PASSWORD`, `DB_PASSWORD`, `WEB_URL`, `ADMIN_URL`, `S3_*` e `SMTP_*`; o compose recusa subir sem os obrigatórios. O modelo é `backend/.env.prod.example`.
+- O `.env` (fora do git e da imagem) traz `POSTGRES_PASSWORD`, `DB_PASSWORD`, `WEB_URL`, `ADMIN_URL`, `S3_*` e `SMTP_*`; o compose recusa subir sem os obrigatórios. O modelo é `api/.env.prod.example`.
 - O storage em produção é um S3 externo (AWS, R2, B2, MinIO...; variáveis `S3_*`, 02 §4, com `S3_ENDPOINT` sempre informado); o compose não sobe RustFS nem Mailpit.
-- As migrations do sqlx rodam no start da API (`MIGRATE_AT_START=true`), uma vez para o banco todo, e em seguida o catálogo de permissões é sincronizado com o código; o signup não cria nada no schema, só as linhas da empresa nova.
+- As migrations rodam no start da API (`MIGRATE_AT_START=true`): as de `public` e depois as de cada schema de empresa atrasado; em seguida o catálogo de permissões é sincronizado com o código. O signup cria o schema da empresa nova com as migrations de tenant.
 - O banco usa **um usuário**, o dono do database, que roda as migrations e as requisições (arquivo 03 §13).
-- 512 MB por instância é o teto (`mem_limit`); um binário nativo sem GC fica bem abaixo disso.
+- 512 MB por instância é o teto (`mem_limit`); a API usa o limite do container para o GC (`GOMEMLIMIT` a 80%) e fica bem abaixo dele.
 
 ### Portas padrão de desenvolvimento
 

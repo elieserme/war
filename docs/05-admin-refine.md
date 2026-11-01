@@ -35,7 +35,7 @@ Versões do `admin/package.json` hoje:
 | i18n | `i18next` 26 + `react-i18next` 17, `i18nProvider` do refine (`src/i18n.ts`), idioma único `pt-BR` (`src/locales/pt-BR.ts`) |
 | Formulários | `react-hook-form` 7 (via `@refinedev/react-hook-form`), regras inline (`required`, `pattern`, `validate`) |
 | Máscaras | `react-imask` 7 no `MaskedTextField`: CNPJ (numérico ou alfanumérico), CPF, telefone e CEP; o valor vai à API sem pontuação. Valores (moeda, percentual, quantidade) digitados com vírgula no `DecimalInput` e enviados como string decimal (`"1234.50"`) |
-| Documentos | `src/shared/documents.ts`: normalização, validação (mesma regra de `documents::is_valid_cnpj`, em `backend/src/core/documents.rs`) e formatação do CNPJ |
+| Documentos | `src/shared/documents.ts`: normalização, validação (mesma regra de `IsValidCNPJ`, em `api/internal/core/documents.go`) e formatação do CNPJ |
 | Cliente HTTP | `fetch` em `src/dataProvider.ts` (`request`), com refresh do token em `src/session.ts` |
 | Datas | `dayjs` declarado; o histórico formata com `toLocaleString("pt-BR")` |
 

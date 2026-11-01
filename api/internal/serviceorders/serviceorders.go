@@ -1,0 +1,1331 @@
+// Package serviceorders is the service orders (04 §9, §11.4): open, diagnosed, approved by
+// the customer, worked on, completed (parts out of the stock) and delivered (money in), or
+// cancelled. The order changes (header, equipments, items) until it is completed; the status
+// moves by the actions, each one recorded in the history. Without service_orders.view_all a
+// user sees only the orders assigned to or opened by them.
+package serviceorders
+
+import (
+	"context"
+	"encoding/base64"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/labstack/echo/v4"
+	"github.com/shopspring/decimal"
+
+	"decisao/internal/core"
+	"decisao/internal/finance"
+	"decisao/internal/registers"
+	"decisao/internal/sales"
+	"decisao/internal/stock"
+)
+
+const (
+	ViewAll  = "service_orders.view_all"
+	ViewCost = "products.view_cost"
+)
+
+var (
+	done     = []string{"completed", "delivered", "cancelled"}
+	editable = []string{"open", "diagnosing", "awaiting_approval", "approved", "in_progress", "awaiting_parts"}
+	board    = []string{"open", "diagnosing", "awaiting_approval", "approved", "in_progress", "awaiting_parts", "completed"}
+	money    = []core.Rule{core.NotNull, core.DecimalMin("0", true), core.DigitsRule(13, 2)}
+	optional = []core.Rule{core.DecimalMin("0", true), core.DigitsRule(13, 2)}
+)
+
+// transitions is what POST /status may do; approved, completed and delivered have their own
+// actions
+func transitions(from string) []string {
+	switch from {
+	case "open":
+		return []string{"diagnosing", "in_progress", "cancelled"}
+	case "diagnosing":
+		return []string{"awaiting_approval", "in_progress", "cancelled"}
+	case "awaiting_approval":
+		return []string{"cancelled"}
+	case "approved":
+		return []string{"in_progress", "cancelled"}
+	case "in_progress":
+		return []string{"awaiting_parts", "cancelled"}
+	case "awaiting_parts":
+		return []string{"in_progress", "cancelled"}
+	case "completed":
+		return []string{"in_progress", "cancelled"}
+	}
+	return nil
+}
+
+var Order = core.Spec{
+	Entity:     "ServiceOrder",
+	Table:      "service_order",
+	Permission: "service_orders",
+	Fields: []core.Field{
+		core.F("number", "number", core.BigInt).In(core.ReadOnly),
+		// OS-000001
+		core.F("code", "code", core.Text).In(core.ReadOnly),
+		core.F("status", "status", core.Text).In(core.ReadOnly).Or("open"),
+		core.F("priority", "priority", core.Text).With(core.NotNull, core.Pattern("low|normal|high|urgent")).Or("normal"),
+		core.F("customerId", "customer_id", core.UUID).With(core.NotNull),
+		core.F("contactName", "contact_name", core.Text).With(core.Max(255)),
+		core.F("contactPhone", "contact_phone", core.Text).With(core.Max(20)),
+		core.F("storeId", "store_id", core.UUID).With(core.NotNull),
+		// The default warehouse of the store when not given
+		core.F("warehouseId", "warehouse_id", core.UUID),
+		// Assigned with POST /assign (or on create)
+		core.F("technicianId", "technician_id", core.UUID),
+		// Who opened it when not given
+		core.F("attendantId", "attendant_id", core.UUID),
+		core.F("serviceLocation", "service_location", core.Text).
+			With(core.NotNull, core.Pattern("in_store|on_site|remote")).Or("in_store"),
+		core.F("serviceAddress", "service_address", core.JSONKind),
+		core.F("openedAt", "opened_at", core.InstantKind).In(core.ReadOnly),
+		core.F("promisedAt", "promised_at", core.InstantKind),
+		core.F("startedAt", "started_at", core.InstantKind).In(core.ReadOnly),
+		core.F("completedAt", "completed_at", core.InstantKind).In(core.ReadOnly),
+		core.F("deliveredAt", "delivered_at", core.InstantKind).In(core.ReadOnly),
+		core.F("cancelledAt", "cancelled_at", core.InstantKind).In(core.ReadOnly),
+		core.F("cancelReason", "cancel_reason", core.Text).In(core.ReadOnly),
+		// What the customer reported
+		core.F("reportedIssue", "reported_issue", core.Text).With(core.NotBlank, core.Max(5000)),
+		core.F("diagnosis", "diagnosis", core.Text).With(core.Max(5000)),
+		core.F("solution", "solution", core.Text).With(core.Max(5000)),
+		core.F("internalNotes", "internal_notes", core.Text).With(core.Max(5000)),
+		// Printed
+		core.F("customerNotes", "customer_notes", core.Text).With(core.Max(5000)),
+		// pending (awaiting the customer), approved or rejected
+		core.F("approvalStatus", "approval_status", core.Text).In(core.ReadOnly),
+		core.F("approvedAt", "approved_at", core.InstantKind).In(core.ReadOnly),
+		core.F("approvedByName", "approved_by_name", core.Text).In(core.ReadOnly),
+		// presencial, whatsapp, telefone, email
+		core.F("approvalChannel", "approval_channel", core.Text).In(core.ReadOnly),
+		core.F("warrantyDays", "warranty_days", core.Int).With(core.NotNull, core.Min(0), core.MaxValue(3650)).Or(int64(90)),
+		core.F("warrantyUntil", "warranty_until", core.DateKind).In(core.ReadOnly),
+		// Σ totals of the parts and of the services
+		core.Dec("subtotalProducts", "subtotal_products", 2).In(core.ReadOnly).Value("0.00"),
+		core.Dec("subtotalServices", "subtotal_services", 2).In(core.ReadOnly).Value("0.00"),
+		// General discount
+		core.Dec("discountAmount", "discount_amount", 2).With(money...).Or("0.00"),
+		core.Dec("otherAmount", "other_amount", 2).With(money...).Or("0.00"),
+		// subtotalProducts + subtotalServices − discountAmount + otherAmount
+		core.Dec("total", "total", 2).In(core.ReadOnly).Value("0.00"),
+		core.Dec("paidAmount", "paid_amount", 2).In(core.ReadOnly).Value("0.00"),
+		// The parts are reserved while the work is on (in_progress, awaiting_parts)
+		core.F("stockReserved", "stock_reserved", core.Bool).In(core.ReadOnly).Value(false),
+		core.F("customerSignaturePath", "customer_signature_path", core.Text).In(core.ReadOnly),
+		core.F("technicianSignaturePath", "technician_signature_path", core.Text).In(core.ReadOnly),
+		// When invoiced as a sale (not made by the API yet)
+		core.F("salesOrderId", "sales_order_id", core.UUID).In(core.ReadOnly),
+		core.F("paymentTermId", "payment_term_id", core.UUID),
+	},
+	Children: []core.Child{
+		// An equipment left for the service
+		{
+			Name: "equipments", Table: "service_order_equipment", ParentColumn: "service_order_id", Order: "id",
+			Fields: []core.Field{
+				core.F("equipmentType", "equipment_type", core.Text).With(core.NotBlank, core.Max(100)),
+				core.F("brand", "brand", core.Text).With(core.Max(100)),
+				core.F("model", "model", core.Text).With(core.Max(100)),
+				core.F("serialNumber", "serial_number", core.Text).With(core.Max(100)),
+				core.F("imei", "imei", core.Text).With(core.Max(20)),
+				core.F("accessories", "accessories", core.Text).With(core.Max(1000)),
+				core.F("condition", "condition", core.Text).With(core.Max(1000)),
+				// Unlock password or pattern: shown only to the technician (and view_all)
+				core.F("passwordHint", "password_hint", core.Text).With(core.Max(255)),
+				core.F("notes", "notes", core.Text).With(core.Max(5000)),
+			},
+			Rules: []core.Rule{core.Max(50)},
+		},
+		// A part (product) or a service; services are products of kind service
+		{
+			Name: "items", Table: "service_order_item", ParentColumn: "service_order_id", Order: "line, id",
+			Fields: []core.Field{
+				core.F("line", "line", core.SmallInt).In(core.ReadOnly).Value(0),
+				core.F("kind", "kind", core.Text).In(core.ReadOnly).Value("product"),
+				core.F("productId", "product_id", core.UUID).With(core.NotNull),
+				core.F("description", "description", core.Text).With(core.Max(255)),
+				core.Dec("quantity", "quantity", 4).With(core.NotNull, core.DecimalMin("0", false), core.DigitsRule(11, 4)),
+				// The current price of the product when not given
+				core.Dec("unitPrice", "unit_price", 2).With(optional...),
+				core.Dec("discountAmount", "discount_amount", 2).With(optional...).Value("0.00"),
+				core.Dec("total", "total", 2).In(core.ReadOnly).Value("0.00"),
+				// Average cost when the part went out
+				core.Dec("unitCost", "unit_cost", 4).In(core.ReadOnly).Value("0.0000"),
+				core.F("technicianId", "technician_id", core.UUID),
+				// The part already left the stock (on completion)
+				core.F("stockApplied", "stock_applied", core.Bool).In(core.ReadOnly).Value(false),
+			},
+			Rules: []core.Rule{core.Max(500)},
+		},
+	},
+	// q is handled by the filter: it also looks in the customer and the equipments
+	Extra: []string{"q", "openedFrom", "openedTo", "promisedFrom", "promisedTo", "overdue"},
+	Hooks: orderHooks{},
+}
+
+func equipments() *core.Child { return &Order.Children[0] }
+func items() *core.Child      { return &Order.Children[1] }
+
+func status(order *core.Record) string { s, _ := order.Text("status"); return s }
+
+func amount(order *core.Record, name string) decimal.Decimal { d, _ := order.DecimalOf(name); return d }
+
+func warehouse(order *core.Record) uuid.UUID { id, _ := order.UUIDOf("warehouseId"); return id }
+
+func dec(v any) decimal.Decimal { d, _ := v.(decimal.Decimal); return d }
+
+func uuidOf(v any) *uuid.UUID {
+	if id, ok := v.(uuid.UUID); ok {
+		return &id
+	}
+	return nil
+}
+
+func unapplied(row core.ChildRecord) bool {
+	child := items()
+	applied, _ := row.Get(child, "stockApplied").(bool)
+	return row.Get(child, "kind") == "product" && !applied
+}
+
+// parts are the parts (products) not yet out of the stock
+func parts(order *core.Record) []stock.Line {
+	child := items()
+	var lines []stock.Line
+	for _, row := range order.Children[1] {
+		if unapplied(row) {
+			quantity := dec(row.Get(child, "quantity"))
+			lines = append(lines, stock.NewLine(*uuidOf(row.Get(child, "productId")), &quantity))
+		}
+	}
+	return lines
+}
+
+func requireMember(tx *core.Tx, user uuid.UUID, field string) error {
+	var active bool
+	if err := tx.Row("select exists (select 1 from membership where user_id = $1 and status = 'active')", user).
+		Scan(&active); err != nil {
+		return core.DBErr(err)
+	}
+	if !active {
+		return core.Invalid(field, "O usuário não é um membro ativo da empresa.")
+	}
+	return nil
+}
+
+// totals: item total = round2(quantity × price) − discount; subtotals by kind; total less
+// the general discount
+func totals(tx *core.Tx, order *core.Record) error {
+	child := items()
+	products, services := decimal.Zero, decimal.Zero
+	for i := range order.Children[1] {
+		field := fmt.Sprintf("items[%d]", i)
+		row := &order.Children[1][i]
+		var kind, name string
+		var price decimal.Decimal
+		active := false
+		if id := uuidOf(row.Get(child, "productId")); id != nil {
+			err := tx.Row("select kind, name, sale_price, active from product where id = $1", *id).Scan(&kind, &name, &price, &active)
+			if err != nil && !core.IsNoRows(err) {
+				return core.DBErr(err)
+			}
+		}
+		if !active {
+			return core.Invalid(field+".productId", "Produto não encontrado ou inativo.")
+		}
+		if technician := uuidOf(row.Get(child, "technicianId")); technician != nil {
+			if err := requireMember(tx, *technician, field+".technicianId"); err != nil {
+				return err
+			}
+		}
+		row.Set(child, "line", int64(i+1))
+		if kind != "service" {
+			kind = "product"
+		}
+		row.Set(child, "kind", kind)
+		if text, ok := row.Get(child, "description").(string); ok && strings.TrimSpace(text) != "" {
+			row.Set(child, "description", strings.TrimSpace(text))
+		} else {
+			row.Set(child, "description", name)
+		}
+		if given, ok := row.Get(child, "unitPrice").(decimal.Decimal); ok {
+			price = given
+		}
+		row.Set(child, "unitPrice", price.Round(2))
+		discount := dec(row.Get(child, "discountAmount")).Round(2)
+		row.Set(child, "discountAmount", discount)
+		gross := dec(row.Get(child, "quantity")).Mul(price).Round(2)
+		if discount.GreaterThan(gross) {
+			return core.Invalid(field+".discountAmount", "O desconto não pode ser maior que o valor do item.")
+		}
+		total := gross.Sub(discount)
+		row.Set(child, "total", total.Round(2))
+		if kind == "service" {
+			services = services.Add(total)
+		} else {
+			products = products.Add(total)
+		}
+	}
+	discount := amount(order, "discountAmount")
+	if discount.GreaterThan(products.Add(services)) {
+		return core.Invalid("discountAmount", "O desconto não pode ser maior que os itens.")
+	}
+	order.Set("subtotalProducts", products.Round(2))
+	order.Set("subtotalServices", services.Round(2))
+	order.Set("total", products.Add(services).Sub(discount).Add(amount(order, "otherAmount")).Round(2))
+	return nil
+}
+
+// history records a change of status
+func history(tx *core.Tx, order uuid.UUID, from *string, to string, notes *string) error {
+	var text any
+	if notes != nil && strings.TrimSpace(*notes) != "" {
+		text = strings.TrimSpace(*notes)
+	}
+	return tx.X(`insert into service_order_status_history (id, created_at, created_by, service_order_id, from_status,
+		to_status, notes, changed_at) values ($1, $2, $3, $4, $5, $6, $7, $2)`,
+		core.NewID(), tx.Now, tx.Actor, order, from, to, text)
+}
+
+// moveTo moves the status, recording it
+func moveTo(tx *core.Tx, order *core.Record, to string, notes *string) error {
+	from := status(order)
+	order.Set("status", to)
+	return history(tx, order.Id(), &from, to, notes)
+}
+
+func ptr(s string) *string { return &s }
+
+type orderHooks struct{ core.NoHooks }
+
+func (orderHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing *core.Record) error {
+	if existing != nil {
+		if err := core.RequireEditable(existing, editable...); err != nil {
+			return err
+		}
+		record.Set("attendantId", existing.Get("attendantId"))
+		// The technician changes by /assign
+		record.Set("technicianId", existing.Get("technicianId"))
+	} else {
+		numbered, err := core.Number(tx, record, "service_order")
+		if err != nil {
+			return err
+		}
+		if numbered {
+			record.Set("status", "open")
+			if record.Get("attendantId") == nil || !caller.Can(ViewAll) {
+				record.Set("attendantId", caller.UserID)
+			}
+			if record.Get("technicianId") != nil {
+				if err := caller.Require("service_orders.assign"); err != nil {
+					return err
+				}
+			}
+			record.Set("openedAt", tx.Now)
+			for _, name := range []string{"startedAt", "approvalStatus", "approvedAt", "approvedByName", "approvalChannel",
+				"customerSignaturePath", "technicianSignaturePath", "salesOrderId"} {
+				record.Set(name, nil)
+			}
+			record.Set("stockReserved", false)
+		}
+	}
+	for _, name := range []string{"completedAt", "deliveredAt", "cancelledAt", "cancelReason", "warrantyUntil"} {
+		record.Set(name, nil)
+	}
+	record.Set("paidAmount", decimal.New(0, -2))
+	for i := range record.Children[1] {
+		record.Children[1][i].Set(items(), "unitCost", decimal.New(0, -4))
+		record.Children[1][i].Set(items(), "stockApplied", false)
+	}
+	var name string
+	active := false
+	if customer := uuidOf(record.Get("customerId")); customer != nil {
+		err := tx.Row("select name, active from partner where id = $1", *customer).Scan(&name, &active)
+		if err != nil && !core.IsNoRows(err) {
+			return core.DBErr(err)
+		}
+	}
+	if !active {
+		return core.Invalid("customerId", "Cliente não encontrado.")
+	}
+	if text, ok := record.Get("contactName").(string); !ok || strings.TrimSpace(text) == "" {
+		record.Set("contactName", name)
+	}
+	store := *uuidOf(record.Get("storeId"))
+	found, err := core.Exists(tx.Ctx(), tx, &registers.Store, store)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return core.Invalid("storeId", "Loja não encontrada.")
+	}
+	if record.Get("warehouseId") == nil {
+		var id uuid.UUID
+		err := tx.Row("select id from warehouse where store_id = $1 and is_default order by id limit 1", store).Scan(&id)
+		if core.IsNoRows(err) {
+			return core.Invalid("warehouseId", "A loja não tem depósito padrão.")
+		}
+		if err != nil {
+			return core.DBErr(err)
+		}
+		record.Set("warehouseId", id)
+	}
+	if err := stock.RequireWarehouse(tx, uuidOf(record.Get("warehouseId")), "warehouseId"); err != nil {
+		return err
+	}
+	var ofStore uuid.UUID
+	if err := tx.Row("select store_id from warehouse where id = $1", record.Get("warehouseId")).Scan(&ofStore); err != nil {
+		return core.DBErr(err)
+	}
+	if ofStore != store {
+		return core.Invalid("warehouseId", "O depósito deve ser da loja da OS.")
+	}
+	if technician := uuidOf(record.Get("technicianId")); technician != nil {
+		if err := requireMember(tx, *technician, "technicianId"); err != nil {
+			return err
+		}
+	}
+	if term := uuidOf(record.Get("paymentTermId")); term != nil {
+		found, err := core.Exists(tx.Ctx(), tx, &registers.PaymentTerm, *term)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return core.Invalid("paymentTermId", "Condição de pagamento não encontrada.")
+		}
+	}
+	if err := totals(tx, record); err != nil {
+		return err
+	}
+	// While the work is on, the reservation follows the parts
+	if existing != nil && existing.Bool("stockReserved") {
+		if err := stock.Release(tx, warehouse(existing), parts(existing)); err != nil {
+			return err
+		}
+		return stock.Reserve(tx, warehouse(record), parts(record))
+	}
+	return nil
+}
+
+func (orderHooks) AfterCreate(tx *core.Tx, record *core.Record) error {
+	return history(tx, record.Id(), nil, "open", nil)
+}
+
+func (orderHooks) BeforeDelete(_ *core.Tx, record *core.Record) error {
+	if status(record) != "open" {
+		return core.Conflict("invalid_status", "Só uma OS aberta é excluída; cancele as demais.")
+	}
+	return nil
+}
+
+func overdue(promised *time.Time, status string) bool {
+	return promised != nil && promised.Before(core.Now()) && !slices.Contains(done, status)
+}
+
+// Present: passwords only for the technician; costs need view_cost; the history and the
+// signatures
+func (orderHooks) Present(app *core.App, caller *core.Caller, record *core.Record, view *core.Object) error {
+	technician := caller.Can(ViewAll)
+	if id, ok := record.UUIDOf("technicianId"); ok && id == caller.UserID {
+		technician = true
+	}
+	for _, hide := range []struct {
+		list, name string
+		hide       bool
+	}{{"equipments", "passwordHint", !technician}, {"items", "unitCost", !caller.Can(ViewCost)}} {
+		if !hide.hide {
+			continue
+		}
+		list, _ := view.Get(hide.list)
+		rows, _ := list.([]any)
+		for _, each := range rows {
+			if row, ok := each.(*core.Object); ok {
+				row.Set(hide.name, nil)
+			}
+		}
+	}
+	for _, signature := range [][2]string{{"customerSignaturePath", "customerSignatureUrl"},
+		{"technicianSignaturePath", "technicianSignatureUrl"}} {
+		view.Set(signature[1], app.Images.URLOf(record.Get(signature[0])))
+	}
+	var promised *time.Time
+	if at, ok := record.Get("promisedAt").(time.Time); ok {
+		promised = &at
+	}
+	view.Set("overdue", overdue(promised, status(record)))
+	entries := []any{}
+	ctx := context.Background()
+	err := app.DB.Read(ctx, caller.CompanyID, func(q core.Querier) error {
+		rows, err := q.Query(ctx, `select id, created_at, created_by, service_order_id, from_status, to_status, notes,
+			changed_at from service_order_status_history where service_order_id = $1 order by changed_at, id`, record.Id())
+		if err != nil {
+			return core.DBErr(err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id, order uuid.UUID
+			var created, changed time.Time
+			var by *uuid.UUID
+			var from, notes *string
+			var to string
+			if err := rows.Scan(&id, &created, &by, &order, &from, &to, &notes, &changed); err != nil {
+				return core.DBErr(err)
+			}
+			var createdBy any
+			if by != nil {
+				createdBy = *by
+			}
+			entries = append(entries, core.Obj("id", id, "createdAt", core.Instant(created), "createdBy", createdBy,
+				"serviceOrderId", order, "fromStatus", optionalText(from), "toStatus", to, "notes", optionalText(notes),
+				"changedAt", core.Instant(changed)))
+		}
+		return core.DBErr(rows.Err())
+	})
+	if err != nil {
+		return err
+	}
+	view.Set("history", entries)
+	return nil
+}
+
+func optionalText(s *string) any {
+	if s == nil {
+		return nil
+	}
+	return *s
+}
+
+func (orderHooks) Owner(_ *core.App, caller *core.Caller) []string {
+	if caller.Can(ViewAll) {
+		return nil
+	}
+	return []string{"technicianId", "attendantId"}
+}
+
+func (orderHooks) Filter(origin core.Origin, q *core.Query) error {
+	for _, f := range []struct {
+		name, column string
+		after        int
+	}{{"openedFrom", "opened_at >= ", 0}, {"openedTo", "opened_at < ", 1},
+		{"promisedFrom", "promised_at >= ", 0}, {"promisedTo", "promised_at < ", 1}} {
+		date, err := origin.DateParam(f.name)
+		if err != nil {
+			return err
+		}
+		if date != nil {
+			q.Push(" and " + f.column).Bind(core.StartOfDay(date.AddDate(0, 0, f.after)))
+		}
+	}
+	if origin.Flag("overdue") {
+		q.Push(" and promised_at < ").Bind(core.Now()).Push(" and status not in ('completed', 'delivered', 'cancelled')")
+	}
+	if text, _ := origin.Param("q"); strings.TrimSpace(text) != "" {
+		like := "%" + core.EscapeLike(strings.ToLower(strings.TrimSpace(text))) + "%"
+		q.Push(" and (")
+		for i, column := range []string{"code", "contact_name", "reported_issue"} {
+			if i > 0 {
+				q.Push(" or ")
+			}
+			q.Push("lower(" + column + ") like ").Bind(like).Push(" escape '!'")
+		}
+		q.Push(" or customer_id in (select id from partner where lower(name) like ").Bind(like).Push(" escape '!')").
+			Push(" or exists (select 1 from service_order_equipment e where e.service_order_id = service_order.id and (")
+		for i, column := range []string{"serial_number", "imei", "model", "equipment_type"} {
+			if i > 0 {
+				q.Push(" or ")
+			}
+			q.Push("lower(e." + column + ") like ").Bind(like).Push(" escape '!'")
+		}
+		q.Push(")))")
+	}
+	return nil
+}
+
+type handlers struct{ app *core.App }
+
+// begin is an action on an order the caller can see
+func (h handlers) begin(c echo.Context, permission string) (*core.Action, error) {
+	a, err := core.BeginAction(h.app, c, &Order, permission)
+	if err != nil {
+		return nil, err
+	}
+	if err := core.RequireVisible(h.app, a.Caller, a.Existing); err != nil {
+		a.Tx.Close()
+		return nil, err
+	}
+	return a, nil
+}
+
+// replace changes a part of the order with the checks of a PUT
+func (h handlers) replace(c echo.Context, child int) error {
+	if _, err := h.app.Authenticate(c); err != nil {
+		return err
+	}
+	name := Order.Children[child].Name
+	body, err := core.ReadBody(c)
+	if err != nil {
+		return err
+	}
+	value, err := body.Required(name)
+	if err != nil {
+		return err
+	}
+	given, _ := value.(map[string]any)
+	list, present := given[name]
+	rows, err := sales.ReplacingRows(&Order.Children[child], list, present)
+	if err != nil {
+		return err
+	}
+	a, err := h.begin(c, "service_orders.update")
+	if err != nil {
+		return err
+	}
+	defer a.Tx.Close()
+	if s := a.Status(); !slices.Contains(editable, s) {
+		return core.InvalidStatus(s, "alterar")
+	}
+	before := parts(a.Record)
+	a.Record.Children[child] = rows
+	if err := totals(a.Tx, a.Record); err != nil {
+		return err
+	}
+	if a.Record.Bool("stockReserved") {
+		if err := stock.Release(a.Tx, warehouse(a.Record), before); err != nil {
+			return err
+		}
+		if err := stock.Reserve(a.Tx, warehouse(a.Record), parts(a.Record)); err != nil {
+			return err
+		}
+	}
+	return a.Finish(h.app, c)
+}
+
+type assignRequest struct {
+	TechnicianID *uuid.UUID `json:"technicianId"`
+}
+
+func (h handlers) assign(c echo.Context) error {
+	if _, err := h.app.Authenticate(c); err != nil {
+		return err
+	}
+	body, err := core.ReadBody(c)
+	if err != nil {
+		return err
+	}
+	var r assignRequest
+	if err := body.Parse("assign", &r); err != nil {
+		return err
+	}
+	if r.TechnicianID == nil {
+		return core.Invalid("technicianId", "não deve ser nulo")
+	}
+	a, err := core.BeginAction(h.app, c, &Order, "service_orders.assign")
+	if err != nil {
+		return err
+	}
+	defer a.Tx.Close()
+	if s := a.Status(); s == "delivered" || s == "cancelled" {
+		return core.InvalidStatus(s, "atribuir")
+	}
+	if err := requireMember(a.Tx, *r.TechnicianID, "technicianId"); err != nil {
+		return err
+	}
+	a.Record.Set("technicianId", *r.TechnicianID)
+	return a.Finish(h.app, c)
+}
+
+// returnParts: the parts that left the stock come back at the cost they left with
+func returnParts(tx *core.Tx, order *core.Record) error {
+	child := items()
+	var applied []stock.Line
+	for _, row := range order.Children[1] {
+		if done, _ := row.Get(child, "stockApplied").(bool); done {
+			quantity := dec(row.Get(child, "quantity"))
+			line := stock.NewLine(*uuidOf(row.Get(child, "productId")), &quantity)
+			if cost, ok := row.Get(child, "unitCost").(decimal.Decimal); ok {
+				line.UnitCost = &cost
+			}
+			applied = append(applied, line)
+		}
+	}
+	source := stock.SourceOf("service_order_return", "service_order", order.Id())
+	if _, err := stock.MoveLines(tx, warehouse(order), stock.In, source, applied, false); err != nil {
+		return err
+	}
+	for i := range order.Children[1] {
+		order.Children[1][i].Set(child, "stockApplied", false)
+	}
+	return nil
+}
+
+type statusRequest struct {
+	Status *string `json:"status"`
+	Notes  *string `json:"notes"`
+}
+
+// moveStatus is the transitions of 04 §11.4 that need no data: into in_progress the parts
+// are reserved (and startedAt set the first time); reopening a completed order brings its
+// parts back to the stock and needs service_orders.complete; cancelled is /cancel
+func (h handlers) moveStatus(c echo.Context) error {
+	if _, err := h.app.Authenticate(c); err != nil {
+		return err
+	}
+	body, err := core.ReadBody(c)
+	if err != nil {
+		return err
+	}
+	var r statusRequest
+	if err := body.Parse("status", &r); err != nil {
+		return err
+	}
+	var errs core.Errors
+	core.Check(&errs, "status", optionalText(r.Status),
+		[]core.Rule{core.NotNull, core.Pattern("diagnosing|awaiting_approval|in_progress|awaiting_parts|cancelled")})
+	core.Check(&errs, "notes", optionalText(r.Notes), []core.Rule{core.Max(1000)})
+	if err := errs.Check(); err != nil {
+		return err
+	}
+	to := *r.Status
+	if to == "cancelled" {
+		reason := "Cancelada"
+		if r.Notes != nil && strings.TrimSpace(*r.Notes) != "" {
+			reason = *r.Notes
+		}
+		return h.cancel(c, reason)
+	}
+	a, err := h.begin(c, "service_orders.update")
+	if err != nil {
+		return err
+	}
+	defer a.Tx.Close()
+	from := a.Status()
+	if !slices.Contains(transitions(from), to) {
+		return core.Conflict("invalid_transition", fmt.Sprintf("A OS não vai de %s para %s.", from, to))
+	}
+	order := a.Record
+	if from == "completed" {
+		if err := a.Caller.Require("service_orders.complete"); err != nil {
+			return err
+		}
+		if err := returnParts(a.Tx, order); err != nil {
+			return err
+		}
+		order.Set("completedAt", nil)
+		order.Set("warrantyUntil", nil)
+	}
+	if to == "in_progress" {
+		if order.Get("startedAt") == nil {
+			order.Set("startedAt", a.Tx.Now)
+		}
+		if !order.Bool("stockReserved") {
+			if err := stock.Reserve(a.Tx, warehouse(order), parts(order)); err != nil {
+				return err
+			}
+			order.Set("stockReserved", true)
+		}
+	}
+	if to == "awaiting_approval" {
+		order.Set("approvalStatus", "pending")
+	}
+	if err := moveTo(a.Tx, order, to, r.Notes); err != nil {
+		return err
+	}
+	return a.Finish(h.app, c)
+}
+
+type approvalRequest struct {
+	Approved       *bool   `json:"approved"`
+	ApprovedByName *string `json:"approvedByName"`
+	Channel        *string `json:"channel"`
+}
+
+// approval is the customer's answer to the quote
+func (h handlers) approval(c echo.Context) error {
+	if _, err := h.app.Authenticate(c); err != nil {
+		return err
+	}
+	body, err := core.ReadBody(c)
+	if err != nil {
+		return err
+	}
+	var r approvalRequest
+	if err := body.Parse("approval", &r); err != nil {
+		return err
+	}
+	var errs core.Errors
+	if r.Approved == nil {
+		errs.Add("approved", "não deve ser nulo")
+	}
+	core.Check(&errs, "approvedByName", optionalText(r.ApprovedByName), []core.Rule{core.Max(255)})
+	core.Check(&errs, "channel", optionalText(r.Channel), []core.Rule{core.Pattern("presencial|whatsapp|telefone|email")})
+	if err := errs.Check(); err != nil {
+		return err
+	}
+	a, err := h.begin(c, "service_orders.update")
+	if err != nil {
+		return err
+	}
+	defer a.Tx.Close()
+	current := a.Status()
+	if current != "awaiting_approval" {
+		return core.InvalidStatus(current, "aprovar")
+	}
+	order := a.Record
+	approved := *r.Approved
+	if approved {
+		order.Set("approvalStatus", "approved")
+	} else {
+		order.Set("approvalStatus", "rejected")
+	}
+	order.Set("approvedAt", a.Tx.Now)
+	order.Set("approvedByName", optionalText(r.ApprovedByName))
+	order.Set("approvalChannel", optionalText(r.Channel))
+	// Rejected, it stays waiting: it is completed with what was done (the diagnosis fee)
+	if approved {
+		by := "cliente"
+		if r.ApprovedByName != nil {
+			by = *r.ApprovedByName
+		}
+		err = moveTo(a.Tx, order, "approved", ptr("Aprovada por "+by))
+	} else {
+		err = history(a.Tx, order.Id(), &current, current, ptr("Orçamento recusado"))
+	}
+	if err != nil {
+		return err
+	}
+	return a.Finish(h.app, c)
+}
+
+type completeRequest struct {
+	Diagnosis    *string `json:"diagnosis"`
+	Solution     *string `json:"solution"`
+	WarrantyDays *int64  `json:"warrantyDays"`
+}
+
+// complete takes the parts out of the stock: -> completed
+func (h handlers) complete(c echo.Context) error {
+	if _, err := h.app.Authenticate(c); err != nil {
+		return err
+	}
+	body, err := core.ReadBody(c)
+	if err != nil {
+		return err
+	}
+	var r completeRequest
+	if err := body.Parse("complete", &r); err != nil {
+		return err
+	}
+	var errs core.Errors
+	core.Check(&errs, "diagnosis", optionalText(r.Diagnosis), []core.Rule{core.Max(5000)})
+	core.Check(&errs, "solution", optionalText(r.Solution), []core.Rule{core.Max(5000)})
+	var days any
+	if r.WarrantyDays != nil {
+		days = *r.WarrantyDays
+	}
+	core.Check(&errs, "warrantyDays", days, []core.Rule{core.Min(0), core.MaxValue(3650)})
+	if err := errs.Check(); err != nil {
+		return err
+	}
+	a, err := h.begin(c, "service_orders.complete")
+	if err != nil {
+		return err
+	}
+	defer a.Tx.Close()
+	order := a.Record
+	current := a.Status()
+	approval, _ := order.Text("approvalStatus")
+	if current != "in_progress" && !(current == "awaiting_approval" && approval == "rejected") {
+		return core.InvalidStatus(current, "concluir")
+	}
+	if r.Diagnosis != nil {
+		order.Set("diagnosis", *r.Diagnosis)
+	}
+	if r.Solution != nil {
+		order.Set("solution", *r.Solution)
+	}
+	if r.WarrantyDays != nil {
+		order.Set("warrantyDays", *r.WarrantyDays)
+	}
+	blank := func(name string) bool { t, ok := order.Text(name); return !ok || strings.TrimSpace(t) == "" }
+	if blank("diagnosis") && blank("solution") {
+		return core.Invalid("solution", "Informe o diagnóstico ou a solução.")
+	}
+	if order.Bool("stockReserved") {
+		if err := stock.Release(a.Tx, warehouse(order), parts(order)); err != nil {
+			return err
+		}
+		order.Set("stockReserved", false)
+	}
+	child := items()
+	var pieces []int
+	for i, row := range order.Children[1] {
+		if unapplied(row) {
+			pieces = append(pieces, i)
+		}
+	}
+	source := stock.SourceOf("service_order", "service_order", order.Id())
+	moved, err := stock.MoveLines(a.Tx, warehouse(order), stock.Out, source, parts(order), false)
+	if err != nil {
+		return err
+	}
+	for n, i := range pieces {
+		row := &order.Children[1][i]
+		var unitCost decimal.Decimal
+		if n < len(moved) && moved[n] != nil {
+			unitCost = moved[n].UnitCost
+		} else {
+			err := a.Tx.Row("select average_cost from product where id = $1", row.Get(child, "productId")).Scan(&unitCost)
+			if err != nil && !core.IsNoRows(err) {
+				return core.DBErr(err)
+			}
+		}
+		row.Set(child, "unitCost", unitCost.Round(4))
+		row.Set(child, "stockApplied", true)
+	}
+	order.Set("completedAt", a.Tx.Now)
+	warranty, _ := order.Get("warrantyDays").(int64)
+	order.Set("warrantyUntil", core.Date{Time: core.Today().AddDate(0, 0, int(max(warranty, 0)))})
+	if err := moveTo(a.Tx, order, "completed", nil); err != nil {
+		return err
+	}
+	return a.Finish(h.app, c)
+}
+
+// deliverWork delivers a completed order: payments covering the total or a payment term
+// (one receivable), with the rules of the sale (04 §11.3), in the category of what weighs
+// more (services or parts)
+func deliverWork(tx *core.Tx, order *core.Record, term *uuid.UUID, payments []sales.Payment) error {
+	if s := status(order); s != "completed" {
+		return core.InvalidStatus(s, "entregar")
+	}
+	category := finance.SalesCategory
+	if !amount(order, "subtotalServices").LessThan(amount(order, "subtotalProducts")) {
+		category = finance.ServicesCategory
+	}
+	if term == nil {
+		term = uuidOf(order.Get("paymentTermId"))
+	}
+	code, _ := order.Text("code")
+	store, _ := order.UUIDOf("storeId")
+	total := amount(order, "total")
+	charge := &sales.Charge{SourceType: "service_order", SourceID: order.Id(), Label: "OS " + code,
+		Customer: uuidOf(order.Get("customerId")), Store: store, IssueDate: core.Date{Time: core.Today()},
+		PaymentTerm: term, Total: total, CategoryCode: category}
+	switch {
+	case len(payments) == 0 && total.IsPositive():
+		var installments any
+		found := false
+		if charge.PaymentTerm != nil {
+			var err error
+			if installments, found, err = finance.TermInstallments(tx, *charge.PaymentTerm); err != nil {
+				return err
+			}
+		}
+		if !found {
+			return core.Invalid("payments", "Informe os pagamentos ou a condição de pagamento.")
+		}
+		if err := sales.Receivable(tx, charge, installments); err != nil {
+			return err
+		}
+	case len(payments) > 0:
+		checked, err := sales.CheckPayments(tx, charge, payments)
+		if err != nil {
+			return err
+		}
+		if err := sales.Collect(tx, charge, payments, checked); err != nil {
+			return err
+		}
+	}
+	order.Set("paidAmount", total.Round(2))
+	order.Set("deliveredAt", tx.Now)
+	return moveTo(tx, order, "delivered", nil)
+}
+
+// lock is the order in the transaction, locked, for the signature swaps
+func (h handlers) lock(caller *core.Caller, tx *core.Tx, id uuid.UUID) (*core.Record, error) {
+	order, err := core.Find(tx.Ctx(), tx, &Order, id, true)
+	if err == nil && order == nil {
+		err = core.NotFound()
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := core.RequireVisible(h.app, caller, order); err != nil {
+		return nil, err
+	}
+	return order, nil
+}
+
+type deliverRequest struct {
+	PaymentTermID *uuid.UUID `json:"paymentTermId"`
+	// PNG of the customer's signature, in base64
+	Signature *string `json:"signature"`
+	Payments  any     `json:"payments"`
+}
+
+var dataURL = regexp.MustCompile("^data:image/[a-z]+;base64,")
+
+func (h handlers) deliver(c echo.Context) error {
+	ctx := c.Request().Context()
+	caller, err := h.app.Authenticate(c)
+	if err != nil {
+		return err
+	}
+	body, err := core.ReadBody(c)
+	if err != nil {
+		return err
+	}
+	var r deliverRequest
+	if err := body.Parse("deliver", &r); err != nil {
+		return err
+	}
+	child := sales.PaymentsChild()
+	rows, err := child.ReadRows(r.Payments)
+	if err != nil {
+		return err
+	}
+	var errs core.Errors
+	child.Check(rows, &errs)
+	if err := errs.Check(); err != nil {
+		return err
+	}
+	payments := sales.PaymentsOf(rows)
+	id, err := core.PathID(c, "id")
+	if err != nil {
+		return err
+	}
+	if err := caller.Require("service_orders.complete"); err != nil {
+		return err
+	}
+	tenant, err := caller.Company()
+	if err != nil {
+		return err
+	}
+	var signature []byte
+	if r.Signature != nil && strings.TrimSpace(*r.Signature) != "" {
+		data := dataURL.ReplaceAllString(strings.TrimSpace(*r.Signature), "")
+		if signature, err = base64.StdEncoding.DecodeString(data); err != nil {
+			return core.Invalid("signature", "A assinatura deve ser uma imagem PNG em base64.")
+		}
+	}
+	deliverIn := func(key *string) (*string, error) {
+		tx, err := core.Begin(ctx, h.app, tenant, caller.UserID)
+		if err != nil {
+			return nil, err
+		}
+		defer tx.Close()
+		existing, err := h.lock(caller, tx, id)
+		if err != nil {
+			return nil, err
+		}
+		order := existing.Clone()
+		if err := deliverWork(tx, order, r.PaymentTermID, payments); err != nil {
+			return nil, err
+		}
+		var previous *string
+		if signature != nil {
+			if p, ok := order.Text("customerSignaturePath"); ok {
+				previous = &p
+			}
+			if key != nil {
+				order.Set("customerSignaturePath", *key)
+			} else {
+				order.Set("customerSignaturePath", nil)
+			}
+		}
+		if err := core.Write(tx, existing, order); err != nil {
+			return nil, err
+		}
+		return previous, tx.Commit()
+	}
+	if signature == nil {
+		_, err = deliverIn(nil)
+	} else {
+		err = h.app.Images.Replace(ctx, fmt.Sprintf("%s/service-orders/%s/signature", tenant, id), signature, deliverIn)
+	}
+	if err != nil {
+		return err
+	}
+	view, err := core.Answer(ctx, h.app, caller, &Order, id)
+	if err != nil {
+		return err
+	}
+	return core.OK(c, view)
+}
+
+func (h handlers) cancelOrder(c echo.Context) error {
+	if _, err := h.app.Authenticate(c); err != nil {
+		return err
+	}
+	reason, err := sales.ReadReason(c)
+	if err != nil {
+		return err
+	}
+	return h.cancel(c, reason)
+}
+
+// cancel is any status before delivered -> cancelled
+func (h handlers) cancel(c echo.Context, reason string) error {
+	a, err := h.begin(c, "service_orders.cancel")
+	if err != nil {
+		return err
+	}
+	defer a.Tx.Close()
+	if s := a.Status(); s == "delivered" || s == "cancelled" {
+		return core.InvalidStatus(s, "cancelar")
+	}
+	order := a.Record
+	if order.Bool("stockReserved") {
+		if err := stock.Release(a.Tx, warehouse(order), parts(order)); err != nil {
+			return err
+		}
+		order.Set("stockReserved", false)
+	}
+	if err := returnParts(a.Tx, order); err != nil {
+		return err
+	}
+	reason = strings.TrimSpace(reason)
+	order.Set("cancelledAt", a.Tx.Now)
+	order.Set("cancelReason", reason)
+	if err := moveTo(a.Tx, order, "cancelled", &reason); err != nil {
+		return err
+	}
+	return a.Finish(h.app, c)
+}
+
+// signature is the PNG of the customer's or the technician's signature
+func (h handlers) signature(c echo.Context) error {
+	ctx := c.Request().Context()
+	caller, err := h.app.Authenticate(c)
+	if err != nil {
+		return err
+	}
+	data, fields, err := core.Upload(c)
+	if err != nil {
+		return err
+	}
+	id, err := core.PathID(c, "id")
+	if err != nil {
+		return err
+	}
+	if err := caller.Require("service_orders.update"); err != nil {
+		return err
+	}
+	var field string
+	switch fields["kind"] {
+	case "customer":
+		field = "customerSignaturePath"
+	case "technician":
+		field = "technicianSignaturePath"
+	default:
+		return core.Invalid("kind", "Informe customer ou technician.")
+	}
+	tenant, err := caller.Company()
+	if err != nil {
+		return err
+	}
+	err = h.app.Images.Replace(ctx, fmt.Sprintf("%s/service-orders/%s/signature", tenant, id), data, func(key *string) (*string, error) {
+		tx, err := core.Begin(ctx, h.app, tenant, caller.UserID)
+		if err != nil {
+			return nil, err
+		}
+		defer tx.Close()
+		existing, err := h.lock(caller, tx, id)
+		if err != nil {
+			return nil, err
+		}
+		if status(existing) == "cancelled" {
+			return nil, core.InvalidStatus("cancelled", "assinar")
+		}
+		var previous *string
+		if p, ok := existing.Text(field); ok {
+			previous = &p
+		}
+		order := existing.Clone()
+		if key != nil {
+			order.Set(field, *key)
+		} else {
+			order.Set(field, nil)
+		}
+		if err := core.Write(tx, existing, order); err != nil {
+			return nil, err
+		}
+		return previous, tx.Commit()
+	})
+	if err != nil {
+		return err
+	}
+	view, err := core.Answer(ctx, h.app, caller, &Order, id)
+	if err != nil {
+		return err
+	}
+	return core.OK(c, view)
+}
+
+// board is the open orders by status, with the counts
+func (h handlers) board(c echo.Context) error {
+	ctx := c.Request().Context()
+	caller, err := h.app.Authenticate(c)
+	if err != nil {
+		return err
+	}
+	if err := caller.Require(Order.Action("read")); err != nil {
+		return err
+	}
+	tenant, err := caller.Company()
+	if err != nil {
+		return err
+	}
+	all := caller.Can(ViewAll)
+	mine := func(q *core.Query) {
+		if !all {
+			q.Push(" and (o.technician_id = ").Bind(caller.UserID).Push(" or o.attendant_id = ").Bind(caller.UserID).Push(")")
+		}
+	}
+	counts := core.NewQuery("select o.status, count(*) from service_order o where true")
+	mine(counts)
+	counts.Push(" group by o.status")
+	cards := core.NewQuery(`select * from (select o.id, o.code, o.priority, o.customer_id, p.name as customer_name,
+		o.technician_id, o.promised_at, o.status, o.total, o.number, row_number() over (partition by o.status
+		order by o.promised_at is null, o.promised_at, o.number) as position
+		from service_order o left join partner p on p.id = o.customer_id where true`)
+	mine(cards)
+	cards.Push(") ranked where position <= 50 order by promised_at is null, promised_at, number")
+	byStatus := map[string]int64{}
+	orders := map[string][]any{}
+	err = h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
+		rows, err := q.Query(ctx, counts.SQL(), counts.Args...)
+		if err != nil {
+			return core.DBErr(err)
+		}
+		for rows.Next() {
+			var s string
+			var n int64
+			if err := rows.Scan(&s, &n); err != nil {
+				rows.Close()
+				return core.DBErr(err)
+			}
+			byStatus[s] = n
+		}
+		rows.Close()
+		if rows, err = q.Query(ctx, cards.SQL(), cards.Args...); err != nil {
+			return core.DBErr(err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id, customer uuid.UUID
+			var code, priority, s string
+			var name *string
+			var technician *uuid.UUID
+			var promised *time.Time
+			var total decimal.Decimal
+			var number, position int64
+			if err := rows.Scan(&id, &code, &priority, &customer, &name, &technician, &promised, &s, &total, &number, &position); err != nil {
+				return core.DBErr(err)
+			}
+			var tech any
+			if technician != nil {
+				tech = *technician
+			}
+			orders[s] = append(orders[s], core.Obj("id", id, "code", code, "priority", priority, "customerId", customer,
+				"customerName", optionalText(name), "technicianId", tech, "promisedAt", core.InstantPtr(promised),
+				"overdue", overdue(promised, s), "total", core.Scaled(total, 2)))
+		}
+		return core.DBErr(rows.Err())
+	})
+	if err != nil {
+		return err
+	}
+	columns := []any{}
+	for _, s := range board {
+		list := orders[s]
+		if list == nil {
+			list = []any{}
+		}
+		columns = append(columns, core.Obj("status", s, "count", byStatus[s], "orders", list))
+	}
+	return core.OK(c, columns)
+}
+
+// printOrder is the data of the printed order (entry and delivery)
+func (h handlers) printOrder(c echo.Context) error {
+	ctx := c.Request().Context()
+	caller, err := h.app.Authenticate(c)
+	if err != nil {
+		return err
+	}
+	id, err := core.PathID(c, "id")
+	if err != nil {
+		return err
+	}
+	if err := caller.Require(Order.Action("read")); err != nil {
+		return err
+	}
+	tenant, err := caller.Company()
+	if err != nil {
+		return err
+	}
+	var order *core.Record
+	var customer, company, store any
+	err = h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
+		var err error
+		if order, err = core.Find(ctx, q, &Order, id, false); err != nil {
+			return err
+		}
+		if order == nil {
+			return core.NotFound()
+		}
+		if err := core.RequireVisible(h.app, caller, order); err != nil {
+			return err
+		}
+		var name string
+		var document, email, phone *string
+		err = q.QueryRow(ctx, "select name, document, email, phone from partner where id = $1", order.Get("customerId")).
+			Scan(&name, &document, &email, &phone)
+		if err != nil && !core.IsNoRows(err) {
+			return core.DBErr(err)
+		}
+		if err == nil {
+			contact := optionalText(phone)
+			if p, ok := order.Text("contactPhone"); ok {
+				contact = p
+			}
+			customer = core.Obj("name", name, "document", optionalText(document), "email", optionalText(email),
+				"phone", contact, "address", nil)
+		}
+		if company, err = sales.CompanyParty(ctx, q, tenant); err != nil {
+			return err
+		}
+		store, err = sales.StoreParty(ctx, q, uuidOf(order.Get("storeId")))
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	view, err := core.Present(h.app, caller, order)
+	if err != nil {
+		return err
+	}
+	return core.OK(c, core.Obj("company", company, "store", store, "customer", customer, "order", view,
+		"totalInWords", sales.InWords(amount(order, "total"))))
+}
+
+func Routes(app *core.App, e *echo.Echo) {
+	h := handlers{app: app}
+	g := e.Group("/v1/service-orders")
+	g.GET("/board", h.board)
+	g.PUT("/:id/items", func(c echo.Context) error { return h.replace(c, 1) })
+	g.PUT("/:id/equipments", func(c echo.Context) error { return h.replace(c, 0) })
+	g.POST("/:id/assign", h.assign)
+	g.POST("/:id/status", h.moveStatus)
+	g.POST("/:id/approval", h.approval)
+	g.POST("/:id/complete", h.complete)
+	g.POST("/:id/deliver", h.deliver)
+	g.POST("/:id/cancel", h.cancelOrder)
+	g.PUT("/:id/signature", h.signature)
+	g.GET("/:id/print", h.printOrder)
+	core.Routes(app, g, &Order)
+}

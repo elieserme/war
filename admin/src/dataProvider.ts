@@ -20,7 +20,7 @@ import { i18n } from "./i18n";
 import { clearSession, getAccessToken, problemMessage, refreshSession } from "./session";
 
 /**
- * Base URL of the Quarkus API.
+ * Base URL of the API (../api, Go).
  *
  * By default Vite proxies `/api/*` to `http://localhost:8080` during
  * development (see vite.config.ts), which avoids CORS issues. Set
@@ -314,7 +314,7 @@ async function fetchPage(
 }
 
 /**
- * Data provider for the Quarkus endpoints of `CustomBaseResource`.
+ * Data provider for the generic CRUD endpoints of the API (02 §8.1).
  *
  * Filters, sorting and pagination all run in the API, which answers the
  * number of matching rows in `X-Total-Count`.

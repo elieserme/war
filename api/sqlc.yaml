@@ -1,0 +1,45 @@
+# The fixed queries of the API (db/queries), checked against the migrations and generated
+# into internal/dbq. The lists with filters, sorting and paging of the generic CRUD are built
+# at run time (internal/core/resource.go). The company tables are unqualified: a
+# transaction of a company has its schema in the search_path.
+#
+#   docker run --rm -v "$PWD:/src" -w /src sqlc/sqlc:1.30.0 generate
+version: "2"
+sql:
+  - engine: postgresql
+    schema:
+      - db/migrations/public
+      - db/migrations/tenant
+    queries: db/queries
+    gen:
+      go:
+        package: dbq
+        out: internal/dbq
+        sql_package: pgx/v5
+        emit_pointers_for_null_types: true
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: uuid
+            nullable: true
+            go_type:
+              import: github.com/google/uuid
+              type: UUID
+              pointer: true
+          - db_type: pg_catalog.numeric
+            go_type: github.com/shopspring/decimal.Decimal
+          - db_type: pg_catalog.numeric
+            nullable: true
+            go_type: github.com/shopspring/decimal.NullDecimal
+          - db_type: timestamptz
+            go_type: time.Time
+          - db_type: timestamptz
+            nullable: true
+            go_type:
+              type: time.Time
+              pointer: true
+          - db_type: date
+            go_type: time.Time
+          - db_type: jsonb
+            go_type:
+              type: "[]byte"
