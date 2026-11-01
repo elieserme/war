@@ -617,13 +617,16 @@ impl Hooks for OrderHooks {
     ) -> ApiResult<()> {
         let state = tx.state.clone();
         let view_all = caller.can(&state, VIEW_ALL).await?;
+        // The number is taken last, right before the stock and the money: its sequence stays
+        // locked until the commit, so the other sales of the company wait for this one
+        let numbering = existing.is_none() && record.get("number").is_null();
         if let Some(existing) = existing {
             document::require_editable(existing, &EDITABLE)?;
             record.set("status", existing.get("status").clone());
             if !view_all || record.uuid("sellerId").is_none() {
                 record.set("sellerId", existing.get("sellerId").clone());
             }
-        } else if document::number(tx, record, "sales_order").await? {
+        } else if numbering {
             if record.text("status") != Some("quote") {
                 record.set("status", Val::Text("draft".into()));
             }
@@ -731,6 +734,9 @@ impl Hooks for OrderHooks {
         {
             release(tx, existing).await?;
             reserve(tx, record).await?;
+        }
+        if numbering {
+            document::number(tx, record, "sales_order").await?;
         }
         // POST with "complete": true (POS, mobile)
         let completing = record

@@ -31,10 +31,11 @@ use tower_http::compression::predicate::{NotForContentType, Predicate, SizeAbove
 use tower_http::cors::{AllowHeaders, CorsLayer};
 
 use crate::core::access::Accesses;
+use crate::core::audit::WriteSlots;
 use crate::core::images::Images;
 use crate::core::mail::{Mailer, MockMailer, SmtpMailer};
 use crate::core::problem::ApiError;
-use crate::core::security::Jwt;
+use crate::core::security::{Jwt, Passwords};
 use crate::core::settings::Settings;
 use crate::core::storage::{MemoryStorage, S3Storage, Storage};
 use crate::core::{health, http, openapi};
@@ -85,6 +86,7 @@ pub async fn sync_permissions(db: &PgPool) -> Result<(), sqlx::Error> {
 }
 
 pub fn build_state(settings: Settings, db: PgPool) -> Result<AppState, String> {
+    Passwords::limit(&settings);
     let storage: Arc<dyn Storage> = if settings.storage_backend == "memory" {
         Arc::new(MemoryStorage::default())
     } else {
@@ -100,6 +102,10 @@ pub fn build_state(settings: Settings, db: PgPool) -> Result<AppState, String> {
         accesses: Accesses::default(),
         images: Images::new(storage, &settings),
         lookups: Lookups::new(&settings),
+        write_slots: WriteSlots::new(
+            settings.tenant_write_max_concurrent,
+            settings.database_acquisition_timeout,
+        ),
         mailer,
         db,
         settings,

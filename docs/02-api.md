@@ -118,8 +118,9 @@ A API roda sobre o **tokio** (runtime multi-thread): cada requisição é uma `F
 
 - **Handlers:** funções `async` do axum que devolvem `ApiResult<Response>`. Banco (`sqlx::query(...).fetch_all(&mut *tx.conn)`), storage (`reqwest` com URLs pré-assinadas), SMTP (`lettre` com `AsyncSmtpTransport`) e as consultas externas (`reqwest`) são chamados com `.await`.
 - **Proibido:** chamadas bloqueantes em código assíncrono (`std::fs`, `std::thread::sleep`, clientes síncronos, `block_on`): bloqueiam uma thread do runtime e, sob carga, todas as requisições dela.
-- **Trabalho de CPU** (redimensionar imagem, gerar PDF) roda limitado por um `tokio::sync::Semaphore` (`IMAGE_MAX_CONCURRENT`, `REPORT_MAX_CONCURRENT`), para não ocupar todas as threads do runtime.
+- **Trabalho de CPU** (redimensionar imagem, gerar PDF, hash de senha) roda limitado por um `tokio::sync::Semaphore` (`IMAGE_MAX_CONCURRENT`, `REPORT_MAX_CONCURRENT`, `PASSWORD_HASH_MAX_CONCURRENT`), para não ocupar todas as threads do runtime nem a memória (cada hash Argon2id usa 19 MiB, §5.2).
 - **Concorrência limitada pelo pool de conexões:** o limite real é o `PgPool` do sqlx (`DATABASE_MAX_CONNECTIONS`, padrão 20). Requisições a mais esperam uma conexão; passado `DATABASE_ACQUISITION_TIMEOUT` (padrão 5 s), a resposta é `503 service_unavailable` com `Retry-After: 1`.
+- **Escritas por empresa:** cada transação de uma empresa (`Tx::begin`) pega antes uma das `TENANT_WRITE_MAX_CONCURRENT` vagas da empresa (padrão 4), sem conexão. As escritas de uma empresa já se enfileiram nas linhas que travam até o commit (as sequências dos documentos, os saldos das contas); com as vagas, a fila fica na API e não no pool, e uma rajada de uma empresa não tira as conexões das outras nem das leituras. A espera vai até `DATABASE_ACQUISITION_TIMEOUT` e depois responde `503 service_unavailable`. As transações globais (sem empresa) não usam vagas.
 - **Prepared statements:** o sqlx prepara e guarda em cache, por conexão, cada consulta executada; a sessão não guarda outro estado (não há RLS nem `set_config`).
 - **Contexto da requisição:** passado por extratores (`State<AppState>`, `Caller`, `Origin`, `JsonBody`) e pelo `Tx` (§2). Não há estado global por requisição.
 - **Jobs:** duas tarefas do tokio com `tokio::time::interval` (`core/jobs.rs`, §12).
@@ -159,6 +160,8 @@ S3_FORCE_PATH_STYLE=true                    # RustFS/MinIO: true; R2: true funci
 S3_PUBLIC_BASE_URL=                         # se definido (CDN/domínio público), URLs são públicas; senão presigned
 S3_PRESIGN_TTL_SECONDS=3600
 IMAGE_MAX_CONCURRENT=4                      # processamentos de imagem simultâneos por instância
+PASSWORD_HASH_MAX_CONCURRENT=4              # hashes Argon2id simultâneos por instância (19 MiB cada; os demais esperam)
+TENANT_WRITE_MAX_CONCURRENT=4               # transações de escrita simultâneas de uma empresa (§3.2)
 
 MAIL_MOCK=false                             # true: não envia, só registra (dev e testes)
 SMTP_HOST=localhost
@@ -219,7 +222,7 @@ Emissão e validação pela struct `Jwt` (`core/security.rs`), com a chave priva
 
 ### 5.2 Senhas
 
-- Argon2id (crate `argon2`, `core/security.rs`), parâmetros: `m=19456 KiB, t=2, p=1` (recomendação OWASP), salt aleatório, PHC string em `users.password_hash`, no mesmo formato das APIs anteriores (as senhas já gravadas continuam valendo). Hashes BCrypt (`$2…`) também são aceitos na verificação e trocados por Argon2id no signin.
+- Argon2id (crate `argon2`, `core/security.rs`), parâmetros: `m=19456 KiB, t=2, p=1` (recomendação OWASP), salt aleatório, PHC string em `users.password_hash`, no mesmo formato das APIs anteriores (as senhas já gravadas continuam valendo). Hashes BCrypt (`$2…`) também são aceitos na verificação e trocados por Argon2id no signin. No máximo `PASSWORD_HASH_MAX_CONCURRENT` hashes rodam ao mesmo tempo (em `spawn_blocking`), cada um num buffer de 19 MiB reaproveitado: a memória dos hashes fica fixa em 19 MiB × o limite, e uma rajada de signins (que não exige credencial) espera a vez em vez de esgotar a memória do contêiner.
 - Política: mínimo 8 caracteres, ao menos uma letra e um número; rejeitar se igual ao e-mail. Máximo 128.
 - Bloqueio progressivo: após 5 falhas, `locked_until = now() + 15 min`. Resposta de login sempre genérica ("E-mail ou senha inválidos").
 - `recover-password` sempre responde `202` mesmo se o e-mail não existir (evita enumeração).
@@ -449,7 +452,7 @@ Campos booleanos, UUID, numéricos e de data (`Kind::Date`, `Kind::Instant`) ace
 - Campo de `sort` ou de filtro inexistente (ou, no filtro, uma coleção/array) e operador inválido → `400`.
 - O JSON da entidade é o contrato (camelCase, os nomes dos campos do `Spec`): campos de auditoria ficam fora (§7.1); referências são ids (`categoryId`); campos mantidos pela API são somente leitura (`Mode::ReadOnly`: `averageCost`, `isSystem`; `Mode::Derived`: `currentBalance`), e caminhos de imagem são `Mode::Hidden`, expostos como `imageUrl`/`imageThumbUrl`. Campos condicionados a permissão (`costPrice`, `averageCost`) voltam `null` para quem não tem `products.view_cost` (gancho `present`), e no `PUT` dessa pessoa o custo gravado é mantido.
 - As escritas rodam numa transação própria (`Tx`); uma violação de constraint responde `409` (§8.2).
-- Filhos editados junto com o pai (ex.: `addresses[]` do parceiro) são os `children` do `Spec` e vêm no mesmo JSON: o `PUT` altera os que têm id, cria os sem id e remove os que não vieram.
+- Filhos editados junto com o pai (ex.: `addresses[]` do parceiro) são os `children` do `Spec` e vêm no mesmo JSON: o `PUT` altera os que têm id, cria os sem id e remove os que não vieram. A ordem é exclusões, alterações e depois inclusões, para que um filho novo possa usar o valor único (o nome de um modelo) de um que saiu ou foi renomeado na mesma requisição.
 - **Documentos com fluxo** (vendas, compras, OS, títulos, transferências, inventários) usam o CRUD genérico com `core/document.rs` ou endpoints próprios com as **mesmas convenções**: `GET /{r}` (com filtros, `page`/`size`/`sort` e `X-Total-Count`), `GET /{r}/{id}`, `POST`, `PUT`, `DELETE`, `trash`, `restore`, `revisions` e as ações `POST /{r}/{id}/{acao}`.
 
 ### 8.2 Erros (`application/problem+json`, RFC 9457)
@@ -481,7 +484,7 @@ Os handlers devolvem `ApiError` (`core/problem.rs`): um `Problem`, o `409` sem c
 | 415 | `unsupported_media_type` | Tipo de arquivo, ou `Content-Type` que a rota não aceita |
 | 422 | `validation_error`, `invalid_reference`, `report_too_large` | Validação |
 | 500 | `internal_error` | Sem detalhes internos; logado com o request id |
-| 503 | `service_unavailable` | Pool de conexões esgotado por mais de `DATABASE_ACQUISITION_TIMEOUT` (`Retry-After: 1`) |
+| 503 | `service_unavailable` | Pool de conexões esgotado, ou vagas de escrita da empresa ocupadas (§3.2), por mais de `DATABASE_ACQUISITION_TIMEOUT` (`Retry-After: 1`) |
 
 Mapeamentos (`core/problem.rs` e `http::requests`):
 - Todo problem+json leva `requestId`, o mesmo valor do header `X-Request-Id` (§3).

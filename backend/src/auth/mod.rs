@@ -471,9 +471,9 @@ async fn signup(
     let name = user.name.unwrap_or_default();
     let trade_name = company.trade_name.unwrap_or_default();
     let password = user.password.unwrap_or_default();
-    let hash = tokio::task::spawn_blocking(move || Passwords::hash(&password))
+    let hash = Passwords::hash_limited(password)
         .await
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
+        .ok_or_else(|| ApiError::Internal("The password hash did not run".into()))?;
     let mut tx = Tx::begin(&state, &cnpj, Uuid::nil()).await?;
     let now = tx.now;
     sqlx::query(
@@ -555,9 +555,7 @@ async fn signin(
     let found = user_by_email(&mut *state.db.acquire().await?, &email).await?;
     let Some(found) = found else {
         let password = password.clone();
-        tokio::task::spawn_blocking(move || Passwords::match_dummy(&password))
-            .await
-            .ok();
+        Passwords::match_dummy_limited(password).await;
         return Err(invalid_credentials().into());
     };
     if found.locked_until.is_some_and(|until| until > now) {
@@ -568,9 +566,7 @@ async fn signin(
         .into());
     }
     let (check, hash) = (password.clone(), found.password_hash.clone());
-    let matches = tokio::task::spawn_blocking(move || Passwords::matches(&check, &hash))
-        .await
-        .unwrap_or(false);
+    let matches = Passwords::matches_limited(check, hash).await;
     let mut tx = global(&state, found.id).await?;
     let mut user = user_by_id(tx.db(), found.id, true).await?;
     if !matches {
@@ -593,9 +589,9 @@ async fn signin(
     }
     if Passwords::needs_rehash(&user.password_hash) {
         let password = password.clone();
-        user.password_hash = tokio::task::spawn_blocking(move || Passwords::hash(&password))
+        user.password_hash = Passwords::hash_limited(password)
             .await
-            .map_err(|e| ApiError::Internal(e.to_string()))?;
+            .ok_or_else(|| ApiError::Internal("The password hash did not run".into()))?;
     }
     sqlx::query(
         "update custom_user set password_hash = $1, failed_login_count = 0, locked_until = null, last_login_at = $2 where id = $3",
@@ -860,9 +856,9 @@ struct ChangePasswordRequest {
 }
 
 async fn hash_password(password: String) -> ApiResult<String> {
-    tokio::task::spawn_blocking(move || Passwords::hash(&password))
+    Passwords::hash_limited(password)
         .await
-        .map_err(|e| ApiError::Internal(e.to_string()))
+        .ok_or_else(|| ApiError::Internal("The password hash did not run".into()))
 }
 
 fn check_policy(field: &str, password: &str, email: &str) -> Result<(), Problem> {
@@ -904,10 +900,7 @@ async fn change_password(
     let mut tx = global(&state, caller.user_id).await?;
     let user = user_by_id(tx.db(), caller.user_id, true).await?;
     let hash = user.password_hash.clone();
-    if !tokio::task::spawn_blocking(move || Passwords::matches(&current, &hash))
-        .await
-        .unwrap_or(false)
-    {
+    if !Passwords::matches_limited(current, hash).await {
         return Err(Problem::field("currentPassword", "Senha atual incorreta.").into());
     }
     check_policy("newPassword", &new, &user.email)?;
@@ -1275,11 +1268,7 @@ async fn accept(
             if Some(user.id) != signed_in {
                 let (password, hash) = (request.password.clone(), user.password_hash.clone());
                 let matches = match password {
-                    Some(password) => {
-                        tokio::task::spawn_blocking(move || Passwords::matches(&password, &hash))
-                            .await
-                            .unwrap_or(false)
-                    }
+                    Some(password) => Passwords::matches_limited(password, hash).await,
                     None => false,
                 };
                 if !matches {

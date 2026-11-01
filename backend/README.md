@@ -142,6 +142,8 @@ All settings come from environment variables (`src/core/settings.rs`):
 | `JOBS_ENABLED` | `true` (mail every 10 s, hourly cleanup and quote expiry, each under an advisory lock) |
 | `REPORT_MAX_ROWS`, `REPORT_TIMEOUT_SECONDS`, `REPORT_MAX_CONCURRENT` | `20000`, `60`, `4` |
 | `MAX_BODY_BYTES`, `MAX_UPLOAD_BYTES`, `IMAGE_MAX_CONCURRENT` | `11534336` (11 MB, every request body), `10485760` (10 MB, each uploaded file), `4` |
+| `PASSWORD_HASH_MAX_CONCURRENT` | `4` (Argon2id hashes at once, 19 MiB each; the others wait) |
+| `TENANT_WRITE_MAX_CONCURRENT` | `4` (write transactions of one company at once; the others wait without a connection, up to `DATABASE_ACQUISITION_TIMEOUT`, then 503) |
 | `PORT`, `RUST_LOG` | `8080`, `info` |
 
 ## Tests

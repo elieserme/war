@@ -647,3 +647,51 @@ async fn a_quote_past_its_validity_expires() {
         .expect(200);
     assert_eq!(s(&cancelled, "status"), "cancelled");
 }
+
+#[tokio::test]
+async fn parallel_sales_get_gapless_numbers() {
+    let api = Api::start().await;
+    let owner = api.signup("Loja A").await;
+    let o = Some(&owner);
+    let products = [
+        stocked(&api, &owner, "A", "10").await,
+        stocked(&api, &owner, "B", "10").await,
+    ];
+    let pix = method(&api, &owner, "pix").await;
+    let store = api.store(&owner).await;
+    // 20 at once, above the write slots of the company (TENANT_WRITE_MAX_CONCURRENT): the
+    // others wait for a slot, and every one is sold
+    let mut tasks = tokio::task::JoinSet::new();
+    for n in 0..20 {
+        let body = json!({"storeId": store, "complete": true,
+            "items": [{"productId": products[n % 2], "quantity": "1"}],
+            "payments": [{"paymentMethodId": pix, "amount": "10.00"}]});
+        let (http, url, token) = (
+            api.http.clone(),
+            format!("{}/v1/sales-orders", api.base),
+            owner.access.clone(),
+        );
+        tasks.spawn(async move {
+            http.post(url)
+                .bearer_auth(token)
+                .json(&body)
+                .send()
+                .await
+                .expect("an answer")
+                .status()
+                .as_u16()
+        });
+    }
+    let statuses = tasks.join_all().await;
+    assert!(statuses.iter().all(|s| *s == 201), "{statuses:?}");
+    let sales = api
+        .get("/v1/sales-orders?size=50&sort=number", o)
+        .await
+        .expect(200);
+    let numbers: Vec<String> = all(&sales, "number");
+    let expected: Vec<String> = (1..=20).map(|n| n.to_string()).collect();
+    assert_eq!(numbers, expected);
+    for product in &products {
+        assert_eq!(available(&api, &owner, product).await, "0.0000");
+    }
+}

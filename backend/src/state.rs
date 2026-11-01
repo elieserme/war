@@ -4,6 +4,7 @@ use std::sync::Arc;
 use sqlx::PgPool;
 
 use crate::core::access::Accesses;
+use crate::core::audit::WriteSlots;
 use crate::core::images::Images;
 use crate::core::mail::Mailer;
 use crate::core::security::Jwt;
@@ -19,6 +20,7 @@ pub struct Services {
     pub images: Images,
     pub mailer: Arc<dyn Mailer>,
     pub lookups: Lookups,
+    pub write_slots: WriteSlots,
 }
 
 #[derive(Clone)]

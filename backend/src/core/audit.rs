@@ -2,14 +2,19 @@
 //! revisions of the Java API): one revision per transaction, each record with its snapshot
 //! (children included) after the change.
 
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, Weak};
+use std::time::Duration;
+
 use chrono::{DateTime, TimeZone, Utc};
 use serde_json::{Value, json};
 use sqlx::{PgConnection, Postgres, Row};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use uuid::Uuid;
 
 use super::ids;
 use super::json::instant;
-use super::problem::ApiResult;
+use super::problem::{ApiResult, Problem};
 use crate::state::AppState;
 
 /// Envers rev types
@@ -28,10 +33,53 @@ pub fn type_name(rev_type: i16) -> &'static str {
     }
 }
 
+/// The write slots of each company (TENANT_WRITE_MAX_CONCURRENT). The documents of a company
+/// share hot rows (its sequences, its account balances) locked until the commit, so its
+/// writes queue there anyway; taking a slot before the connection makes them queue here,
+/// without a connection, and a burst of one company cannot take the pool from the others.
+pub struct WriteSlots {
+    limit: usize,
+    wait: Duration,
+    companies: Mutex<HashMap<String, Weak<Semaphore>>>,
+}
+
+impl WriteSlots {
+    pub fn new(limit: usize, wait: Duration) -> Self {
+        WriteSlots {
+            limit: limit.max(1),
+            wait,
+            companies: Mutex::new(HashMap::new()),
+        }
+    }
+
+    /// A slot of the company, held until it is dropped; 503 after waiting `wait`
+    pub async fn take(&self, tenant: &str) -> ApiResult<OwnedSemaphorePermit> {
+        let slots = {
+            let mut companies = self.companies.lock().unwrap_or_else(|e| e.into_inner());
+            match companies.get(tenant).and_then(Weak::upgrade) {
+                Some(slots) => slots,
+                None => {
+                    // A company without writes in flight has no semaphore left
+                    companies.retain(|_, slots| slots.strong_count() > 0);
+                    let slots = Arc::new(Semaphore::new(self.limit));
+                    companies.insert(tenant.to_string(), Arc::downgrade(&slots));
+                    slots
+                }
+            }
+        };
+        match tokio::time::timeout(self.wait, slots.acquire_owned()).await {
+            Ok(Ok(permit)) => Ok(permit),
+            _ => Err(Problem::unavailable().into()),
+        }
+    }
+}
+
 /// A transaction as a company: who writes (actor, the system user of zeros without one),
 /// the revision of its changes, and the services
 pub struct Tx {
     pub conn: sqlx::Transaction<'static, Postgres>,
+    // The write slot of the company (none for the global rows), released with the transaction
+    _slot: Option<OwnedSemaphorePermit>,
     pub state: AppState,
     pub tenant: String,
     pub actor: Uuid,
@@ -43,8 +91,14 @@ pub struct Tx {
 
 impl Tx {
     pub async fn begin(state: &AppState, tenant: &str, actor: Uuid) -> ApiResult<Tx> {
+        let slot = if tenant.is_empty() {
+            None
+        } else {
+            Some(state.write_slots.take(tenant).await?)
+        };
         Ok(Tx {
             conn: state.db.begin().await?,
+            _slot: slot,
             state: state.clone(),
             tenant: tenant.to_string(),
             actor,
@@ -215,4 +269,27 @@ pub async fn deleted_snapshot(
         .fetch_optional(conn)
         .await?;
     Ok(data.map(|json| json.0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::problem::ApiError;
+
+    #[tokio::test]
+    async fn write_slots_are_per_company() {
+        let slots = WriteSlots::new(2, Duration::from_millis(50));
+        let first = slots.take("A").await.unwrap();
+        let _second = slots.take("A").await.unwrap();
+        // A third write of A waits, then answers 503
+        match slots.take("A").await {
+            Err(ApiError::Problem(problem)) => assert_eq!(problem.status, 503),
+            other => panic!("expected 503, got {:?}", other.map(|_| ())),
+        }
+        // Another company is not held back by A
+        let _other = slots.take("B").await.unwrap();
+        // A slot returns when its transaction ends
+        drop(first);
+        let _again = slots.take("A").await.unwrap();
+    }
 }

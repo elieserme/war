@@ -44,6 +44,11 @@ pub struct Settings {
     pub max_upload_bytes: usize,
     pub max_body_bytes: usize,
     pub image_max_concurrent: usize,
+    /// Argon2id hashes computed at once (each takes 19 MiB); the others wait their turn
+    pub password_hash_max_concurrent: usize,
+    /// Write transactions of one company at once; the others wait for a slot without holding
+    /// a connection, so a burst of one company leaves the pool to the others
+    pub tenant_write_max_concurrent: usize,
     pub jobs_enabled: bool,
     /// Above it, a report answers 422 report_too_large (02 §17)
     pub report_max_rows: usize,
@@ -132,6 +137,9 @@ impl Settings {
             max_upload_bytes: number("MAX_UPLOAD_BYTES", 10_485_760)? as usize,
             max_body_bytes: number("MAX_BODY_BYTES", 11_534_336)? as usize,
             image_max_concurrent: number("IMAGE_MAX_CONCURRENT", 4)?.max(1) as usize,
+            password_hash_max_concurrent: number("PASSWORD_HASH_MAX_CONCURRENT", 4)?.max(1)
+                as usize,
+            tenant_write_max_concurrent: number("TENANT_WRITE_MAX_CONCURRENT", 4)?.max(1) as usize,
             jobs_enabled: flag("JOBS_ENABLED", true)?,
             report_max_rows: number("REPORT_MAX_ROWS", 20_000)?.max(1) as usize,
             report_timeout_seconds: number("REPORT_TIMEOUT_SECONDS", 60)?.max(1) as u64,

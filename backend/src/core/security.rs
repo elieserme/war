@@ -1,4 +1,4 @@
-use argon2::{Algorithm, Argon2, Params, Version};
+use argon2::{Algorithm, Argon2, Block, Params, Version};
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD_NO_PAD, URL_SAFE_NO_PAD};
 use chrono::{DateTime, Utc};
@@ -6,7 +6,9 @@ use jsonwebtoken::errors::ErrorKind;
 use jsonwebtoken::{DecodingKey, EncodingKey, Header, Validation, decode, encode};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use tokio::sync::Semaphore;
 use uuid::Uuid;
 
 use super::ids;
@@ -149,6 +151,32 @@ const PREFIX: &str = "$argon2id$v=19$m=19456,t=2,p=1$";
 // Compared against when the e-mail does not exist, so both cases take the same time
 static DUMMY: OnceLock<String> = OnceLock::new();
 
+// Each hash takes MEMORY_KIB, so at most PASSWORD_HASH_MAX_CONCURRENT run at once: a burst
+// of signins (they need no credentials) waits its turn instead of exhausting the memory
+static PERMITS: OnceLock<Arc<Semaphore>> = OnceLock::new();
+
+fn permits() -> Arc<Semaphore> {
+    PERMITS.get_or_init(|| Arc::new(Semaphore::new(4))).clone()
+}
+
+/// Runs a hash on the blocking threads under a permit, held until the hash ends even if the
+/// request is dropped meanwhile
+async fn limited<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    let permit = permits().acquire_owned().await.ok()?;
+    tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        work()
+    })
+    .await
+    .ok()
+}
+
+// The memory of the hashes of the current parameters, reused: allocated and freed on each
+// hash, the allocator kept the 19 MiB of every thread that ever hashed (one arena per
+// thread). At most one per permit is kept, so the hashes take a fixed MEMORY_KIB × limit.
+static BUFFERS: Mutex<Vec<Vec<Block>>> = Mutex::new(Vec::new());
+static BUFFERS_KEPT: AtomicUsize = AtomicUsize::new(4);
+
 fn argon2(
     password: &str,
     salt: &[u8],
@@ -157,14 +185,54 @@ fn argon2(
     parallelism: u32,
 ) -> Option<Vec<u8>> {
     let params = Params::new(memory, iterations, parallelism, Some(32)).ok()?;
+    let count = params.block_count();
+    let standard = memory == MEMORY_KIB && parallelism == PARALLELISM;
+    let reused = if standard {
+        BUFFERS.lock().unwrap_or_else(|e| e.into_inner()).pop()
+    } else {
+        None
+    };
+    // Argon2 writes every block before it reads it, so a reused buffer needs no clearing
+    let mut blocks = reused.unwrap_or_else(|| vec![Block::default(); count]);
     let mut out = vec![0u8; 32];
-    Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
-        .hash_password_into(password.as_bytes(), salt, &mut out)
-        .ok()?;
-    Some(out)
+    let hashed = Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
+        .hash_password_into_with_memory(password.as_bytes(), salt, &mut out, blocks.as_mut_slice())
+        .is_ok();
+    if standard {
+        let mut buffers = BUFFERS.lock().unwrap_or_else(|e| e.into_inner());
+        if buffers.len() < BUFFERS_KEPT.load(Ordering::Relaxed) {
+            buffers.push(blocks);
+        }
+    }
+    hashed.then_some(out)
 }
 
 impl Passwords {
+    /// Sets the number of hashes at once (PASSWORD_HASH_MAX_CONCURRENT); the first call wins
+    pub fn limit(settings: &Settings) {
+        let limit = settings.password_hash_max_concurrent;
+        if PERMITS.set(Arc::new(Semaphore::new(limit))).is_ok() {
+            BUFFERS_KEPT.store(limit, Ordering::Relaxed);
+        }
+    }
+
+    /// hash, off the async threads and under the limit
+    pub async fn hash_limited(password: String) -> Option<String> {
+        limited(move || Passwords::hash(&password)).await
+    }
+
+    /// matches, off the async threads and under the limit; false when it could not run
+    pub async fn matches_limited(password: String, hash: String) -> bool {
+        limited(move || Passwords::matches(&password, &hash))
+            .await
+            .unwrap_or(false)
+    }
+
+    /// match_dummy, off the async threads and under the limit
+    pub async fn match_dummy_limited(password: String) {
+        limited(move || Passwords::match_dummy(&password)).await;
+    }
+
     pub fn hash(password: &str) -> String {
         let mut salt = [0u8; 16];
         rand::fill(&mut salt);
@@ -278,6 +346,34 @@ mod tests {
         let bcrypt = bcrypt::hash("Senha@2026", 4).unwrap();
         assert!(Passwords::matches("Senha@2026", &bcrypt));
         assert!(Passwords::needs_rehash(&bcrypt));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn hashes_run_at_most_the_limit_at_once() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let running = Arc::new(AtomicUsize::new(0));
+        let most = Arc::new(AtomicUsize::new(0));
+        let tasks: Vec<_> = (0..16)
+            .map(|_| {
+                let (running, most) = (running.clone(), most.clone());
+                tokio::spawn(limited(move || {
+                    let now = running.fetch_add(1, Ordering::SeqCst) + 1;
+                    most.fetch_max(now, Ordering::SeqCst);
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                    running.fetch_sub(1, Ordering::SeqCst);
+                }))
+            })
+            .collect();
+        for task in tasks {
+            assert!(task.await.unwrap().is_some());
+        }
+        let limit = permits().available_permits();
+        let most = most.load(Ordering::SeqCst);
+        assert!(
+            most <= limit,
+            "{most} hashes at once, above the limit of {limit}"
+        );
+        assert!(most > 1, "the hashes ran one at a time");
     }
 
     #[test]

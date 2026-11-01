@@ -233,6 +233,50 @@ async fn a_brand_keeps_its_models() {
 }
 
 #[tokio::test]
+async fn a_new_model_may_take_the_name_of_one_that_leaves() {
+    let api = Api::start().await;
+    let owner = api.signup("Loja A").await;
+    let o = Some(&owner);
+    let id = api
+        .create(
+            &owner,
+            "/v1/brands",
+            json!({"name": "Fiat", "models": [{"name": "Uno"}, {"name": "Palio"}]}),
+        )
+        .await;
+    let brand = api.get(&format!("/v1/brands/{id}"), o).await.expect(200);
+    let uno = brand["models"][0].clone();
+    // Every model sent without its id: the stored ones leave and new ones take their names
+    api.put(
+        &format!("/v1/brands/{id}"),
+        json!({"name": "Fiat", "models": [{"name": "Uno"}, {"name": "Palio"}]}),
+        o,
+    )
+    .await
+    .expect(204);
+    let brand = api.get(&format!("/v1/brands/{id}"), o).await.expect(200);
+    assert_eq!(all(&brand["models"], "name"), ["UNO", "PALIO"]);
+    assert_ne!(brand["models"][0]["id"], uno["id"]);
+    // A rename frees the old name for a new model of the same request
+    let (uno, palio) = (brand["models"][0].clone(), brand["models"][1].clone());
+    let mut renamed = palio.clone();
+    renamed["name"] = json!("Palio Weekend");
+    api.put(
+        &format!("/v1/brands/{id}"),
+        json!({"name": "Fiat", "models": [uno, renamed, {"name": "Palio"}]}),
+        o,
+    )
+    .await
+    .expect(204);
+    let brand = api.get(&format!("/v1/brands/{id}"), o).await.expect(200);
+    assert_eq!(
+        all(&brand["models"], "name"),
+        ["UNO", "PALIO WEEKEND", "PALIO"]
+    );
+    assert_eq!(brand["models"][1]["id"], palio["id"]);
+}
+
+#[tokio::test]
 async fn deleted_records_go_to_the_trash_and_come_back() {
     let api = Api::start().await;
     let owner = api.signup("Loja A").await;

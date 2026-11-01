@@ -448,22 +448,9 @@ pub async fn write(tx: &mut Tx, existing: &Record, record: &mut Record) -> ApiRe
         query.build().execute(tx.db()).await?;
     }
     for (c, child) in spec.children.iter().enumerate() {
+        // Deletes, then updates, then inserts: a row that leaves (or changes) frees its
+        // unique values (a model name) before a new row takes them in the same PUT
         let stored = &existing.children[c];
-        for row in record.children[c].iter_mut() {
-            match stored.iter().find(|s| s.id.is_some() && s.id == row.id) {
-                Some(found) if found.values == row.values => {}
-                Some(_) => {
-                    let mut query = update_sql(child.table, child.fields, &row.values, tx);
-                    query
-                        .push(" where tenant_id = ")
-                        .push_bind(tx.tenant.clone())
-                        .push(" and id = ")
-                        .push_bind(row.id);
-                    query.build().execute(tx.db()).await?;
-                }
-                None => insert_child(tx, child, id, row).await?,
-            }
-        }
         let kept: Vec<Uuid> = record.children[c].iter().filter_map(|r| r.id).collect();
         let removed: Vec<Uuid> = stored
             .iter()
@@ -480,6 +467,25 @@ pub async fn write(tx: &mut Tx, existing: &Record, record: &mut Record) -> ApiRe
                 .bind(&removed)
                 .execute(tx.db())
                 .await?;
+        }
+        let mut new_rows = Vec::new();
+        for (n, row) in record.children[c].iter().enumerate() {
+            match stored.iter().find(|s| s.id.is_some() && s.id == row.id) {
+                Some(found) if found.values == row.values => {}
+                Some(_) => {
+                    let mut query = update_sql(child.table, child.fields, &row.values, tx);
+                    query
+                        .push(" where tenant_id = ")
+                        .push_bind(tx.tenant.clone())
+                        .push(" and id = ")
+                        .push_bind(row.id);
+                    query.build().execute(tx.db()).await?;
+                }
+                None => new_rows.push(n),
+            }
+        }
+        for n in new_rows {
+            insert_child(tx, child, id, &mut record.children[c][n]).await?;
         }
     }
     let snapshot = record.snapshot();
