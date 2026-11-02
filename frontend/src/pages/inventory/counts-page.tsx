@@ -1,0 +1,364 @@
+/**
+ * Estoque > Inventários (04 §11.4): a count of a warehouse (every product, a category or the
+ * products chosen). Started, it takes the balances as expected; the counts are typed and saved
+ * (PUT /items) as the shelves are counted; closing it adjusts the differences.
+ */
+import { useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ColumnDef } from '@tanstack/react-table';
+import { Ban, ClipboardCheck, LoaderCircle, Play, Plus, Save, Search, Trash2 } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { toast } from 'sonner';
+import { api, errorMessage } from '@/api/client';
+import { flattenTree, useCategoryTree } from '@/api/registers';
+import { COUNT_SCOPE, COUNT_STATUS, type CountScope, type InventoryCount, type InventoryCountItem, useProductNames, useWarehouses, warehouseLabel } from '@/api/stock';
+import { useAuth } from '@/auth/auth-context';
+import { cn } from '@/lib/utils';
+import { decimalText, formatDate, formatDateTime, formatQuantity, parseDecimal, toNumber } from '@/shared/format';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { DataGridColumnHeader } from '@/components/ui/data-grid-column-header';
+import { Input, InputWrapper } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
+import { useConfirm } from '@/components/erp/confirm-dialog';
+import { DataTable } from '@/components/erp/data-table';
+import { FormAlert } from '@/components/erp/form-alert';
+import { ProductSearch } from '@/components/erp/pickers';
+import { StatusBadge } from '@/components/erp/status-badge';
+import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+
+export function CountsPage() {
+  const navigate = useNavigate();
+  const { can } = useAuth();
+  const warehouses = useWarehouses();
+  const columns = useMemo<ColumnDef<InventoryCount>[]>(
+    () => [
+      { id: 'number', accessorKey: 'code', header: ({ column }) => <DataGridColumnHeader column={column} title="Código" />, cell: ({ row }) => <span className="font-medium text-mono">{row.original.code}</span>, size: 120, enableSorting: true },
+      { id: 'createdAt', header: ({ column }) => <DataGridColumnHeader column={column} title="Aberto em" />, cell: ({ row }) => formatDate(row.original.createdAt), size: 110 },
+      { id: 'warehouseId', header: ({ column }) => <DataGridColumnHeader column={column} title="Depósito" />, cell: ({ row }) => warehouseLabel(warehouses.data, row.original.warehouseId), size: 200 },
+      { id: 'scope', header: ({ column }) => <DataGridColumnHeader column={column} title="Abrangência" />, cell: ({ row }) => COUNT_SCOPE[row.original.scope], size: 170 },
+      { id: 'closedAt', header: ({ column }) => <DataGridColumnHeader column={column} title="Fechado em" />, cell: ({ row }) => formatDateTime(row.original.closedAt), size: 150 },
+      { id: 'status', accessorKey: 'status', header: ({ column }) => <DataGridColumnHeader column={column} title="Situação" />, cell: ({ row }) => <StatusBadge status={row.original.status} label={COUNT_STATUS[row.original.status]} />, size: 130, enableSorting: true },
+    ],
+    [warehouses.data],
+  );
+  return (
+    <div className="container pb-5">
+      <PageToolbar
+        actions={
+          can('stock.inventory') && (
+            <Button asChild>
+              <Link to="/inventory/counts/new">
+                <Plus /> Novo inventário
+              </Link>
+            </Button>
+          )
+        }
+      />
+      <DataTable<InventoryCount> resource="/inventory-counts" columns={columns} defaultSort="-number" searchPlaceholder="Código ou observação" onRowClick={(row) => navigate(`/inventory/counts/${row.id}`)} />
+    </div>
+  );
+}
+
+export function CountFormPage() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const warehouses = useWarehouses();
+  const tree = useCategoryTree();
+  const categories = useMemo(() => flattenTree(tree.data ?? []), [tree.data]);
+  const [warehouseId, setWarehouseId] = useState('');
+  const [scope, setScope] = useState<CountScope>('full');
+  const [categoryId, setCategoryId] = useState('');
+  const [products, setProducts] = useState<{ id: string; name: string }[]>([]);
+  const [notes, setNotes] = useState('');
+  const save = useMutation({
+    mutationFn: () =>
+      api.post<InventoryCount>('/inventory-counts', {
+        warehouseId,
+        scope,
+        categoryId: scope === 'category' ? categoryId : null,
+        notes: notes.trim() || null,
+        items: scope === 'selected' ? products.map((product) => ({ productId: product.id })) : [],
+      }),
+    onSuccess: (saved) => {
+      queryClient.invalidateQueries({ queryKey: ['inventory-counts'] });
+      toast.success(`Inventário ${saved.code} aberto.`);
+      navigate(`/inventory/counts/${saved.id}`);
+    },
+  });
+  const ready = !!warehouseId && (scope !== 'category' || !!categoryId) && (scope !== 'selected' || products.length > 0) && !save.isPending;
+
+  return (
+    <div className="container pb-5">
+      <PageToolbar
+        title="Novo inventário"
+        actions={
+          <Button disabled={!ready} onClick={() => save.mutate()}>
+            {save.isPending ? <LoaderCircle className="animate-spin" /> : <Save />} Abrir inventário
+          </Button>
+        }
+      />
+      {save.error && (
+        <div className="mb-5">
+          <FormAlert message={errorMessage(save.error)} />
+        </div>
+      )}
+      <Card className="max-w-2xl">
+        <CardContent className="space-y-5 pt-5">
+          <div className="space-y-2">
+            <Label>Depósito</Label>
+            <Select value={warehouseId} onValueChange={setWarehouseId}>
+              <SelectTrigger aria-label="Depósito">
+                <SelectValue placeholder="Escolha o depósito" />
+              </SelectTrigger>
+              <SelectContent>
+                {(warehouses.data ?? []).map((warehouse) => (
+                  <SelectItem key={warehouse.id} value={warehouse.id}>
+                    {warehouse.name} ({warehouse.code})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-2">
+            <Label>O que contar</Label>
+            <RadioGroup value={scope} onValueChange={(value) => setScope(value as CountScope)} className="gap-2.5">
+              {(Object.entries(COUNT_SCOPE) as [CountScope, string][]).map(([value, label]) => (
+                <div key={value} className="flex items-center gap-2">
+                  <RadioGroupItem value={value} id={`scope-${value}`} />
+                  <Label htmlFor={`scope-${value}`} className="font-normal">
+                    {label}
+                  </Label>
+                </div>
+              ))}
+            </RadioGroup>
+          </div>
+          {scope === 'category' && (
+            <div className="space-y-2">
+              <Label>Categoria (e as de baixo)</Label>
+              <Select value={categoryId} onValueChange={setCategoryId}>
+                <SelectTrigger aria-label="Categoria">
+                  <SelectValue placeholder="Escolha a categoria" />
+                </SelectTrigger>
+                <SelectContent>
+                  {categories.map((category) => (
+                    <SelectItem key={category.id} value={category.id}>
+                      {category.path}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+          {scope === 'selected' && (
+            <div className="space-y-2">
+              <ProductSearch onPick={(product) => !products.some((each) => each.id === product.id) && setProducts([...products, { id: product.id, name: product.name }])} />
+              <ul className="divide-y divide-border rounded-md border border-border">
+                {products.map((product) => (
+                  <li key={product.id} className="flex items-center justify-between px-3 py-1.5 text-sm">
+                    {product.name}
+                    <Button variant="ghost" mode="icon" size="sm" aria-label={`Remover ${product.name}`} onClick={() => setProducts(products.filter((each) => each.id !== product.id))}>
+                      <Trash2 />
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <div className="space-y-2">
+            <Label htmlFor="count-notes">Observação</Label>
+            <Textarea id="count-notes" value={notes} onChange={(event) => setNotes(event.target.value)} />
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+/** The lines typed that differ from the saved counts (only those go to PUT /items). */
+export function changedCounts(items: Pick<InventoryCountItem, 'productId' | 'countedQuantity'>[], typed: Record<string, string>) {
+  return Object.entries(typed).flatMap(([productId, text]) => {
+    const value = parseDecimal(text);
+    if (value === null) return [];
+    const saved = items.find((item) => item.productId === productId)?.countedQuantity;
+    return saved !== null && saved !== undefined && Number(saved) === Number(value) ? [] : [{ productId, countedQuantity: value }];
+  });
+}
+
+export function CountPage() {
+  const { id } = useParams();
+  const { can, company } = useAuth();
+  const confirm = useConfirm();
+  const queryClient = useQueryClient();
+  const warehouses = useWarehouses();
+  const key = ['inventory-counts', company?.id, id];
+  const query = useQuery({ queryKey: key, queryFn: ({ signal }) => api.get<InventoryCount>(`/inventory-counts/${id}`, undefined, { signal }) });
+  const count = query.data;
+  const names = useProductNames(count?.items.map((item) => item.productId) ?? []);
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const [extra, setExtra] = useState<{ id: string; name: string }[]>([]);
+  const [filter, setFilter] = useState('');
+
+  const changed = (next: InventoryCount, message?: string) => {
+    queryClient.setQueryData(key, next);
+    queryClient.invalidateQueries({ queryKey: ['inventory-counts'] });
+    if (message) toast.success(message);
+  };
+  const action = useMutation({
+    mutationFn: (name: 'start' | 'close') => api.post<InventoryCount>(`/inventory-counts/${id}/${name}`),
+    onSuccess: (next, name) => {
+      changed(next, name === 'start' ? 'Contagem iniciada: os saldos foram registrados.' : 'Inventário fechado: diferenças ajustadas.');
+      if (name === 'close') queryClient.invalidateQueries({ predicate: (each) => String(each.queryKey[0]).startsWith('stock') });
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+  const pending = count ? changedCounts(count.items, typed) : [];
+  const saveCounts = useMutation({
+    mutationFn: () => api.put<InventoryCount>(`/inventory-counts/${id}/items`, { items: pending }),
+    onSuccess: (next) => {
+      changed(next, `${pending.length} contage${pending.length === 1 ? 'm salva' : 'ns salvas'}.`);
+      setTyped({});
+      setExtra([]);
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+
+  if (query.isLoading) return <Skeleton className="container mt-5 h-96" />;
+  if (!count) return <div className="container">{query.error && <FormAlert message={errorMessage(query.error)} />}</div>;
+
+  const manage = can('stock.inventory');
+  const counting = count.status === 'counting';
+  const rows = [
+    ...count.items.map((item) => ({ ...item, name: names.get(item.productId)?.name ?? '…', sku: names.get(item.productId)?.sku ?? '' })),
+    ...extra.filter((product) => !count.items.some((item) => item.productId === product.id)).map((product) => ({ productId: product.id, name: product.name, sku: '', expectedQuantity: null, countedQuantity: null, difference: null, countedBy: null, countedAt: null })),
+  ];
+  const shown = filter.trim() ? rows.filter((row) => `${row.name} ${row.sku}`.toLowerCase().includes(filter.trim().toLowerCase())) : rows;
+  const countedRows = count.items.filter((item) => item.countedQuantity !== null);
+  const differences = countedRows.filter((item) => toNumber(item.countedQuantity) !== toNumber(item.expectedQuantity));
+
+  const close = () =>
+    confirm({
+      title: `Fechar ${count.code}?`,
+      description: `${countedRows.length} de ${count.items.length} produtos contados, ${differences.length} com diferença. Os não contados ficam como estão; as diferenças viram movimentações de inventário.`,
+      confirmLabel: 'Fechar e ajustar',
+      action: () => action.mutateAsync('close').then(() => undefined),
+    });
+
+  return (
+    <div className="container pb-5">
+      <PageToolbar
+        title={
+          <span className="flex items-center gap-3">
+            {count.code} <StatusBadge status={count.status} label={COUNT_STATUS[count.status]} />
+          </span>
+        }
+        description={`${warehouseLabel(warehouses.data, count.warehouseId)} · ${COUNT_SCOPE[count.scope]}`}
+      />
+      {manage && (count.status === 'open' || counting) && (
+        <div className="mb-5 flex flex-wrap gap-2">
+          {count.status === 'open' && (
+            <Button disabled={action.isPending} onClick={() => action.mutate('start')}>
+              <Play /> Iniciar contagem
+            </Button>
+          )}
+          {counting && (
+            <>
+              <Button variant="outline" disabled={!pending.length || saveCounts.isPending} onClick={() => saveCounts.mutate()}>
+                {saveCounts.isPending ? <LoaderCircle className="animate-spin" /> : <Save />} Salvar contagens{pending.length ? ` (${pending.length})` : ''}
+              </Button>
+              <Button disabled={!!pending.length || !countedRows.length || action.isPending} onClick={close} title={pending.length ? 'Salve as contagens antes de fechar' : undefined}>
+                <ClipboardCheck /> Fechar inventário
+              </Button>
+            </>
+          )}
+          <Button
+            variant="ghost"
+            className="text-destructive"
+            onClick={() =>
+              confirm({
+                title: `Cancelar ${count.code}?`,
+                description: 'Nada é ajustado.',
+                confirmLabel: 'Cancelar inventário',
+                destructive: true,
+                action: () => api.post<InventoryCount>(`/inventory-counts/${id}/cancel`).then((next) => changed(next, 'Inventário cancelado.')),
+              })
+            }
+          >
+            <Ban /> Cancelar
+          </Button>
+        </div>
+      )}
+      {count.status === 'open' && (
+        <div className="mb-5">
+          <FormAlert variant="info" message="Ao iniciar, o saldo de cada produto é registrado como o esperado. Inicie quando for começar a contar." />
+        </div>
+      )}
+
+      <Card>
+        {counting && (
+          <CardHeader className="flex-wrap gap-3">
+            <InputWrapper className="w-full sm:w-72">
+              <Search />
+              <Input placeholder="Filtrar produtos" value={filter} onChange={(event) => setFilter(event.target.value)} />
+            </InputWrapper>
+            <div className="flex items-center gap-4 text-sm text-muted-foreground">
+              <span>
+                {countedRows.length}/{count.items.length} contados
+              </span>
+              <span className={cn(differences.length && 'text-amber-600')}>{differences.length} com diferença</span>
+            </div>
+            {manage && (
+              <ProductSearch className="w-full sm:w-80" placeholder="Achou outro produto? Busque aqui" onPick={(product) => !rows.some((row) => row.productId === product.id) && setExtra([...extra, { id: product.id, name: product.name }])} />
+            )}
+          </CardHeader>
+        )}
+        {rows.length === 0 ? (
+          <CardContent className="py-10 text-center text-sm text-muted-foreground">{count.status === 'open' ? 'Os produtos entram ao iniciar a contagem.' : 'Nenhum produto.'}</CardContent>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Produto</TableHead>
+                <TableHead className="w-28 text-end">Esperado</TableHead>
+                <TableHead className="w-36 text-end">Contado</TableHead>
+                <TableHead className="w-28 text-end">Diferença</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {shown.map((row) => {
+                const text = typed[row.productId] ?? (row.countedQuantity === null ? '' : decimalText(String(Number(row.countedQuantity))));
+                const value = parseDecimal(text);
+                const difference = value === null || row.expectedQuantity === null ? null : Number(value) - toNumber(row.expectedQuantity);
+                return (
+                  <TableRow key={row.productId} aria-label={row.name}>
+                    <TableCell>
+                      <div className="font-medium text-mono">{row.name}</div>
+                      <div className="text-xs text-muted-foreground">{row.sku}</div>
+                    </TableCell>
+                    <TableCell className="text-end text-muted-foreground">{row.expectedQuantity === null ? '—' : formatQuantity(row.expectedQuantity)}</TableCell>
+                    <TableCell className="text-end">
+                      {counting && manage ? (
+                        <Input className="h-8 text-end" inputMode="decimal" aria-label={`Contado de ${row.name}`} value={text} onChange={(event) => setTyped({ ...typed, [row.productId]: event.target.value })} />
+                      ) : (
+                        formatQuantity(row.countedQuantity)
+                      )}
+                    </TableCell>
+                    <TableCell className={cn('text-end font-medium', difference !== null && difference > 0 && 'text-green-600', difference !== null && difference < 0 && 'text-red-600')}>
+                      {difference === null ? '—' : `${difference > 0 ? '+' : ''}${formatQuantity(difference)}`}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
+      </Card>
+      {count.notes && <p className="mt-4 whitespace-pre-line text-sm text-secondary-foreground">{count.notes}</p>}
+    </div>
+  );
+}

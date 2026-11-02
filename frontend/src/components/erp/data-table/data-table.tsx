@@ -29,13 +29,15 @@ export interface DataTableProps<T extends object> {
   /** Fixed filters of the API, not in the URL. */
   baseFilters?: Record<string, string | string[]>;
   searchPlaceholder?: string;
+  /** false: the resource has no ?q= (the search box is hidden). */
+  search?: boolean;
   /** Filters and buttons beside the search. */
   toolbar?: ReactNode;
   onRowClick?: (row: T) => void;
   getRowId?: (row: T) => string;
 }
 
-export function DataTable<T extends object>({ resource, columns, defaultSort = '', baseFilters, searchPlaceholder, toolbar, onRowClick, getRowId }: DataTableProps<T>) {
+export function DataTable<T extends object>({ resource, columns, defaultSort = '', baseFilters, searchPlaceholder, search = true, toolbar, onRowClick, getRowId }: DataTableProps<T>) {
   const t = useT();
   const { company } = useAuth();
   const [params, setParams] = useSearchParams();
@@ -94,7 +96,7 @@ export function DataTable<T extends object>({ resource, columns, defaultSort = '
     >
       <Card>
         <CardHeader className="flex-wrap gap-2.5 py-4">
-          <InputWrapper className="w-full sm:w-72">
+          {search && <InputWrapper className="w-full sm:w-72">
             <Search />
             <Input value={text} onChange={(event) => setText(event.target.value)} placeholder={searchPlaceholder ?? t('table.search')} aria-label={t('table.search')} />
             {text && (
@@ -102,7 +104,7 @@ export function DataTable<T extends object>({ resource, columns, defaultSort = '
                 <X />
               </Button>
             )}
-          </InputWrapper>
+          </InputWrapper>}
           {toolbar && <CardToolbar className="flex-wrap">{toolbar}</CardToolbar>}
         </CardHeader>
         <CardTable>

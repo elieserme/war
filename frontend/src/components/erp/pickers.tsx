@@ -167,8 +167,9 @@ export interface CustomerChoice {
   personType?: 'individual' | 'company';
 }
 
-/** The customer of a sale: a combobox searching the customers; empty = the final consumer. */
+/** The customer of a sale (or the supplier of a purchase): a combobox searching the partners; empty = the final consumer. */
 export function CustomerPicker({
+  role = 'customer',
   value,
   onChange,
   disabled,
@@ -176,6 +177,7 @@ export function CustomerPicker({
   onOpenChange,
   className,
 }: {
+  role?: 'customer' | 'supplier';
   value: CustomerChoice | null;
   onChange: (value: CustomerChoice | null) => void;
   disabled?: boolean;
@@ -190,8 +192,8 @@ export function CustomerPicker({
   const [text, setText] = useState('');
   const q = useDebounced(text.trim());
   const query = useQuery({
-    queryKey: ['partners', company?.id, 'customers', q],
-    queryFn: ({ signal }) => api.get<PartnerRow[]>('/partners', { q: q.replace(/[.\-/]/g, '') || undefined, size: 10, isCustomer: 'true', active: 'true', sort: 'name' }, { signal }),
+    queryKey: ['partners', company?.id, role, q],
+    queryFn: ({ signal }) => api.get<PartnerRow[]>('/partners', { q: q.replace(/[.\-/]/g, '') || undefined, size: 10, [role === 'supplier' ? 'isSupplier' : 'isCustomer']: 'true', active: 'true', sort: 'name' }, { signal }),
     enabled: open,
   });
 
@@ -199,10 +201,10 @@ export function CustomerPicker({
     <div className={cn('flex items-center gap-1', className)}>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <Button type="button" variant="outline" role="combobox" aria-label="Cliente" aria-expanded={open} className="w-full min-w-0 justify-between" disabled={disabled}>
+          <Button type="button" variant="outline" role="combobox" aria-label={role === 'supplier' ? 'Fornecedor' : 'Cliente'} aria-expanded={open} className="w-full min-w-0 justify-between" disabled={disabled}>
             <span className="flex min-w-0 items-center gap-2">
               <UserRound className="size-4 shrink-0 text-muted-foreground" />
-              <span className={cn('truncate', !value && 'text-muted-foreground')}>{value ? value.name : 'Consumidor final'}</span>
+              <span className={cn('truncate', !value && 'text-muted-foreground')}>{value ? value.name : role === 'supplier' ? 'Escolha o fornecedor' : 'Consumidor final'}</span>
               {value?.document && <span className="hidden truncate text-xs text-muted-foreground sm:inline">{formatDocument({ document: value.document, personType: value.personType ?? (value.document.length === 11 ? 'individual' : 'company') })}</span>}
             </span>
             <ChevronsUpDown className="size-4 shrink-0 opacity-50" />
@@ -212,7 +214,7 @@ export function CustomerPicker({
           <Command shouldFilter={false}>
             <CommandInput placeholder="Nome, CPF ou CNPJ" value={text} onValueChange={setText} />
             <CommandList>
-              <CommandEmpty>{query.isFetching ? 'Buscando…' : 'Nenhum cliente encontrado.'}</CommandEmpty>
+              <CommandEmpty>{query.isFetching ? 'Buscando…' : role === 'supplier' ? 'Nenhum fornecedor encontrado.' : 'Nenhum cliente encontrado.'}</CommandEmpty>
               <CommandGroup>
                 {(query.data ?? []).map((partner) => (
                   <CommandItem
@@ -237,7 +239,7 @@ export function CustomerPicker({
         </PopoverContent>
       </Popover>
       {value && !disabled && (
-        <Button type="button" variant="ghost" mode="icon" onClick={() => onChange(null)} aria-label="Remover o cliente">
+        <Button type="button" variant="ghost" mode="icon" onClick={() => onChange(null)} aria-label={role === 'supplier' ? 'Remover o fornecedor' : 'Remover o cliente'}>
           <X />
         </Button>
       )}

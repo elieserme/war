@@ -27,11 +27,19 @@ import { ServiceOrderFormPage } from '@/pages/service-orders/service-order-form-
 import { ServiceOrderPage } from '@/pages/service-orders/service-order-page';
 import { ServiceOrderPrintPage } from '@/pages/service-orders/service-order-print-page';
 import { ServiceOrdersPage } from '@/pages/service-orders/service-orders-page';
+import { AdjustmentPage } from '@/pages/inventory/adjustment-page';
+import { BalancesPage } from '@/pages/inventory/balances-page';
+import { CountFormPage, CountPage, CountsPage } from '@/pages/inventory/counts-page';
+import { MovementsPage } from '@/pages/inventory/movements-page';
+import { TransferFormPage, TransferPage, TransfersPage } from '@/pages/inventory/transfers-page';
+import { PurchaseFormPage } from '@/pages/purchasing/purchase-form-page';
+import { PurchasePage } from '@/pages/purchasing/purchase-page';
+import { PurchasesPage } from '@/pages/purchasing/purchases-page';
 import { StoreProvider } from '@/providers/store-provider';
 import { ConfirmProvider } from '@/components/erp/confirm-dialog';
 
 /** The pages done; the other pages of the menu are placeholders of the later phases. */
-const DONE = new Set(['/', '/registry/partners', '/registry/products', '/registry/categories', '/pos', '/sales/new', '/sales/orders', '/sales/quotes', '/service-orders/board', '/service-orders', '/service-orders/new']);
+const DONE = new Set(['/', '/registry/partners', '/registry/products', '/registry/categories', '/pos', '/sales/new', '/sales/orders', '/sales/quotes', '/service-orders/board', '/service-orders', '/service-orders/new', '/inventory/balances', '/inventory/movements', '/inventory/adjustments', '/inventory/transfers', '/inventory/counts', '/purchasing/orders', '/purchasing/receipts']);
 
 /** The permission of a path in the menu (any of a list). */
 function permissionOf(path: string): string | string[] | undefined {
@@ -106,6 +114,24 @@ export function AppRoutingSetup() {
           {guarded('service-orders/new', 'service_orders.create', <ServiceOrderFormPage />)}
           {guarded('service-orders/:id', 'service_orders.read', <ServiceOrderPage />)}
           {guarded('service-orders/:id/edit', 'service_orders.update', <ServiceOrderFormPage />)}
+          {guarded('inventory/balances', 'stock.read', <BalancesPage />)}
+          {guarded('inventory/movements', 'stock.read', <MovementsPage />)}
+          {guarded('inventory/adjustments', 'stock.adjust', <AdjustmentPage />)}
+          {guarded('inventory/transfers', 'stock.transfer', <TransfersPage />)}
+          {guarded('inventory/transfers/new', 'stock.transfer', <TransferFormPage />)}
+          {guarded('inventory/transfers/:id', 'stock.transfer', <TransferPage />)}
+          {guarded('inventory/transfers/:id/edit', 'stock.transfer', <TransferFormPage />)}
+          {guarded('inventory/counts', 'stock.inventory', <CountsPage />)}
+          {guarded('inventory/counts/new', 'stock.inventory', <CountFormPage />)}
+          {guarded('inventory/counts/:id', 'stock.inventory', <CountPage />)}
+          {guarded('purchasing/orders', 'purchase_orders.read', <PurchasesPage kind="order" key="orders" />)}
+          {guarded('purchasing/orders/new', 'purchase_orders.create', <PurchaseFormPage kind="order" key="new-order" />)}
+          {guarded('purchasing/orders/:id', 'purchase_orders.read', <PurchasePage kind="order" key="order" />)}
+          {guarded('purchasing/orders/:id/edit', 'purchase_orders.update', <PurchaseFormPage kind="order" key="edit-order" />)}
+          {guarded('purchasing/receipts', 'purchase_receipts.read', <PurchasesPage kind="receipt" key="receipts" />)}
+          {guarded('purchasing/receipts/new', 'purchase_receipts.create', <PurchaseFormPage kind="receipt" key="new-receipt" />)}
+          {guarded('purchasing/receipts/:id', 'purchase_receipts.read', <PurchasePage kind="receipt" key="receipt" />)}
+          {guarded('purchasing/receipts/:id/edit', 'purchase_receipts.update', <PurchaseFormPage kind="receipt" key="edit-receipt" />)}
           {placeholders.map((path) => (
             <Route
               key={path}
