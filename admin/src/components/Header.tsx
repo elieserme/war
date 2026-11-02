@@ -6,6 +6,7 @@ import { AppBar, Avatar, Box, IconButton, Toolbar, Tooltip, Typography } from "@
 import { HamburgerMenu } from "@refinedev/mui";
 
 import type { Identity } from "../authProvider";
+import { ThemeModeButton } from "./ThemeModeButton";
 
 /** ThemedHeaderV2 with the avatar linking to the profile page. */
 export const Header = () => {
@@ -17,6 +18,7 @@ export const Header = () => {
       <Toolbar>
         <HamburgerMenu />
         <Box sx={{ flex: 1 }} />
+        <ThemeModeButton />
         {identity && (
           <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
             <Box sx={{ textAlign: "right", display: { xs: "none", sm: "block" } }}>

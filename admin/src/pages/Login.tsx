@@ -15,6 +15,7 @@ import {
 } from "@mui/material";
 import { EmailOutlined, LockOutlined, Login as LoginIcon, Visibility, VisibilityOff } from "@mui/icons-material";
 import { useForm } from "react-hook-form";
+import { ThemeModeButton } from "../components/ThemeModeButton";
 
 type LoginFormValues = {
   email: string;
@@ -55,6 +56,9 @@ export const Login = () => {
         p: 2,
       }}
     >
+      <Box sx={{ position: "fixed", top: 16, right: 16 }}>
+        <ThemeModeButton />
+      </Box>
       <Card sx={{ width: "100%", maxWidth: 420 }}>
         <CardContent sx={{ p: 4 }}>
           <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", mb: 3 }}>

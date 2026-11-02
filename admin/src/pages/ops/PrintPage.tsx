@@ -62,7 +62,8 @@ export const PrintPage = ({ resource }: { resource: "sales-orders" | "service-or
   const equipments = (order?.equipments as Values[]) ?? [];
 
   return (
-    <Box sx={{ bgcolor: "#fff", minHeight: "100vh", p: { xs: 2, md: 4 }, "@media print": { p: 0 } }}>
+    // Paper: always the light scheme, also when the admin is dark
+    <Box className="light" sx={{ bgcolor: "#fff", colorScheme: "light", minHeight: "100vh", p: { xs: 2, md: 4 }, "@media print": { p: 0 } }}>
       <Stack direction="row" spacing={1} sx={{ mb: 3, "@media print": { display: "none" } }}>
         <Button startIcon={<ArrowBack />} onClick={() => navigate(-1)}>
           {t("documents.back")}

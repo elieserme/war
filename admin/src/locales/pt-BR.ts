@@ -733,6 +733,12 @@ export const ptBR = {
   },
   header: {
     profile: "Perfil",
+    theme: {
+      title: "Tema",
+      light: "Claro",
+      dark: "Escuro",
+      system: "Do sistema",
+    },
   },
   auth: {
     adminOnly: "Seu usuário não tem acesso ao painel administrativo.",

@@ -16,7 +16,7 @@ import { accessControlProvider } from "./accessControlProvider";
 import { authProvider } from "./authProvider";
 import { dataProvider } from "./dataProvider";
 import { i18n, i18nProvider } from "./i18n";
-import { theme } from "./theme";
+import { MODE_STORAGE_KEY, theme } from "./theme";
 
 import { CompanyTitle } from "./components/CompanyTitle";
 import { Header } from "./components/Header";
@@ -50,7 +50,7 @@ export const resources = [
 ];
 
 export const App = () => (
-  <ThemeProvider theme={theme}>
+  <ThemeProvider theme={theme} defaultMode="system" modeStorageKey={MODE_STORAGE_KEY}>
     <CssBaseline />
     <RefineSnackbarProvider>
       <BrowserRouter>
