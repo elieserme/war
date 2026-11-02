@@ -35,6 +35,8 @@ export function EntryDialog({ open, onOpenChange, accountId }: { open: boolean; 
   const categories = useCategories(direction === 'credit' ? 'income' : 'expense');
   const [values, setValues] = useState({ accountId: accountId ?? '', amount: '', date: today(), description: '', categoryId: '' });
   const save = useMutation({
+    // The error is shown in the form, not in a toast
+    onError: () => undefined,
     mutationFn: () =>
       api.post('/financial-transactions', {
         accountId: values.accountId,

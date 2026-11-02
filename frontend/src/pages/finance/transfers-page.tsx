@@ -28,6 +28,8 @@ function TransferDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (
   const accounts = useAccounts();
   const [values, setValues] = useState({ from: '', to: '', amount: '', date: today(), description: '' });
   const save = useMutation({
+    // The error is shown in the form, not in a toast
+    onError: () => undefined,
     mutationFn: () =>
       api.post('/financial-transfers', { fromAccountId: values.from, toAccountId: values.to, amount: parseDecimal(values.amount), transferDate: values.date, description: values.description.trim() || null }),
     onSuccess: () => {

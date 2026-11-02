@@ -144,6 +144,8 @@ export function TitleFormPage() {
   }, [title, draft, partnerName]);
 
   const save = useMutation({
+    // The error is shown in the form, not in a toast
+    onError: () => undefined,
     mutationFn: () => {
       const body = titleBody(kind, draft!);
       return id ? api.put<FinancialTitle>(`/financial-titles/${id}`, body) : api.post<FinancialTitle>('/financial-titles', body);

@@ -30,6 +30,7 @@ import { DataTable } from '@/components/erp/data-table';
 import { FormAlert } from '@/components/erp/form-alert';
 import { StatusBadge } from '@/components/erp/status-badge';
 import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { ReportButton } from '@/pages/reports/report-button';
 import { OpenCashDialog, useCurrentCash } from '@/pages/sales/cash';
 
 const CASH_STATUS = { open: 'Aberto', closed: 'Fechado' } as const;
@@ -55,6 +56,8 @@ function MoveDialog({ kind, sessionId, onOpenChange }: { kind: 'withdrawal' | 's
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
   const save = useMutation({
+    // The error is shown in the form, not in a toast
+    onError: () => undefined,
     mutationFn: () => api.post(`/cash-sessions/${sessionId}/${kind}`, { amount: parseDecimal(amount), description: description.trim() || null }),
     onSuccess: () => {
       invalidateCash(queryClient);
@@ -101,6 +104,8 @@ function CloseDialog({ open, onOpenChange, session, expected }: { open: boolean;
   const [notes, setNotes] = useState('');
   const difference = closingDifference(declared, expected);
   const close = useMutation({
+    // The error is shown in the form, not in a toast
+    onError: () => undefined,
     mutationFn: () => api.post<CashSessionView>(`/cash-sessions/${session.id}/close`, { closingAmountDeclared: parseDecimal(declared), notes: notes.trim() || null }),
     onSuccess: (closed) => {
       invalidateCash(queryClient);
@@ -370,6 +375,7 @@ export function CashSessionPage() {
           </span>
         }
         description={`${users.get(session.operatorId) ?? ''}${session.closedAt ? ` · fechado em ${formatDateTime(session.closedAt)}` : ''}`}
+        actions={<ReportButton report="cash-session" values={{ sessionId: session.id }} label="Imprimir fechamento" />}
       />
       {session.notes && <p className="mb-5 whitespace-pre-line text-sm text-secondary-foreground">{session.notes}</p>}
       <div className="grid items-start gap-5 lg:grid-cols-[1fr_340px]">

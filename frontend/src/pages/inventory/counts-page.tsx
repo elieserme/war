@@ -31,6 +31,7 @@ import { FormAlert } from '@/components/erp/form-alert';
 import { ProductSearch } from '@/components/erp/pickers';
 import { StatusBadge } from '@/components/erp/status-badge';
 import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { ReportButton } from '@/pages/reports/report-button';
 
 export function CountsPage() {
   const navigate = useNavigate();
@@ -258,6 +259,7 @@ export function CountPage() {
           </span>
         }
         description={`${warehouseLabel(warehouses.data, count.warehouseId)} · ${COUNT_SCOPE[count.scope]}`}
+        actions={<ReportButton report="inventory-count-sheet" values={{ countId: count.id }} label="Folha de contagem" />}
       />
       {manage && (count.status === 'open' || counting) && (
         <div className="mb-5 flex flex-wrap gap-2">

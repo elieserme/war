@@ -76,10 +76,10 @@ test('order: quote with customer, confirm, complete with PIX, cancel', async ({ 
   await signIn(page, undefined, '/sales/new?type=quote');
   await expect(page.locator('h1', { hasText: 'Novo orçamento' })).toBeVisible();
   const store = page.getByRole('combobox', { name: 'Loja' });
-  if (await store.isVisible()) {
-    await store.click();
-    await page.getByRole('option', { name: 'MATRIZ' }).click();
-  }
+  // The demo company has two stores: the select is there once they load
+  await expect(store).toBeVisible();
+  await store.click();
+  await page.getByRole('option', { name: 'MATRIZ' }).click();
   await page.getByRole('combobox', { name: 'Cliente' }).click();
   await page.getByPlaceholder('Nome, CPF ou CNPJ').fill('a');
   await page.getByRole('option').first().click();

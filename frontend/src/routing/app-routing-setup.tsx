@@ -41,11 +41,15 @@ import { InstallmentsPage } from '@/pages/finance/installments-page';
 import { TitleFormPage } from '@/pages/finance/title-form-page';
 import { TitlePage } from '@/pages/finance/title-page';
 import { FinanceTransfersPage } from '@/pages/finance/transfers-page';
+import { ProfilePage, SecurityPage, SessionsPage } from '@/pages/account/account-pages';
+import { CostCentersPage, CostCenterTrashPage, FinancialAccountsPage, FinancialAccountTrashPage } from '@/pages/registry/finance-registers';
+import { ReportPage } from '@/pages/reports/report-page';
+import { ReportsPage } from '@/pages/reports/reports-page';
 import { StoreProvider } from '@/providers/store-provider';
 import { ConfirmProvider } from '@/components/erp/confirm-dialog';
 
 /** The pages done; the other pages of the menu are placeholders of the later phases. */
-const DONE = new Set(['/', '/registry/partners', '/registry/products', '/registry/categories', '/pos', '/sales/new', '/sales/orders', '/sales/quotes', '/service-orders/board', '/service-orders', '/service-orders/new', '/inventory/balances', '/inventory/movements', '/inventory/adjustments', '/inventory/transfers', '/inventory/counts', '/purchasing/orders', '/purchasing/receipts', '/finance/receivables', '/finance/payables', '/finance/accounts', '/finance/cash-sessions', '/finance/transfers']);
+const DONE = new Set(['/', '/registry/partners', '/registry/products', '/registry/categories', '/pos', '/sales/new', '/sales/orders', '/sales/quotes', '/service-orders/board', '/service-orders', '/service-orders/new', '/inventory/balances', '/inventory/movements', '/inventory/adjustments', '/inventory/transfers', '/inventory/counts', '/purchasing/orders', '/purchasing/receipts', '/finance/receivables', '/finance/payables', '/finance/accounts', '/finance/cash-sessions', '/finance/transfers', '/reports', '/registry/financial-accounts', '/registry/cost-centers']);
 
 /** The permission of a path in the menu (any of a list). */
 function permissionOf(path: string): string | string[] | undefined {
@@ -63,9 +67,6 @@ function permissionOf(path: string): string | string[] | undefined {
 const placeholders = menuPages(MENU_SIDEBAR)
   .map((page) => page.path)
   .filter((path) => !DONE.has(path));
-
-/** The account pages of the user menu, done in phase 7. */
-const ACCOUNT = ['/account/profile', '/account/security', '/account/sessions'];
 
 /** A route of a page that needs a permission. */
 function guarded(path: string, permission: string | string[], element: ReactNode) {
@@ -147,6 +148,12 @@ export function AppRoutingSetup() {
           {guarded('finance/cash-sessions', ['cash_sessions.open', 'cash_sessions.read_all'], <CashPage />)}
           {guarded('finance/cash-sessions/:id', ['cash_sessions.open', 'cash_sessions.read_all'], <CashSessionPage />)}
           {guarded('finance/transfers', 'financial_transfers.read', <FinanceTransfersPage />)}
+          {guarded('reports', ['reports.sales', 'reports.stock', 'reports.financial', 'products.read'], <ReportsPage />)}
+          {guarded('reports/:id', ['reports.sales', 'reports.stock', 'reports.financial', 'products.read'], <ReportPage />)}
+          {guarded('registry/financial-accounts', 'financial_accounts.read', <FinancialAccountsPage />)}
+          {guarded('registry/financial-accounts/trash', 'financial_accounts.trash', <FinancialAccountTrashPage />)}
+          {guarded('registry/cost-centers', 'cost_centers.read', <CostCentersPage />)}
+          {guarded('registry/cost-centers/trash', 'cost_centers.trash', <CostCenterTrashPage />)}
           {guarded('purchasing/receipts/:id/edit', 'purchase_receipts.update', <PurchaseFormPage kind="receipt" key="edit-receipt" />)}
           {placeholders.map((path) => (
             <Route
@@ -159,9 +166,9 @@ export function AppRoutingSetup() {
               }
             />
           ))}
-          {ACCOUNT.map((path) => (
-            <Route key={path} path={path.slice(1)} element={<ComingSoonPage />} />
-          ))}
+          <Route path="account/profile" element={<ProfilePage />} />
+          <Route path="account/security" element={<SecurityPage />} />
+          <Route path="account/sessions" element={<SessionsPage />} />
           <Route path="404" element={<NotFoundPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>

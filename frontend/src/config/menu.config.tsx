@@ -18,7 +18,8 @@ import {
 import { generalSettings } from './general.config';
 import { type MenuConfig, type MenuItem } from './types';
 
-const REPORTS = ['reports.sales', 'reports.stock', 'reports.financial'];
+// The price list asks products.read only: whoever sees the products can print it
+const REPORTS = ['reports.sales', 'reports.stock', 'reports.financial', 'products.read'];
 
 export const MENU_SIDEBAR: MenuConfig = [
   { title: 'Dashboard', icon: LayoutDashboard, path: '/', permission: 'dashboard.read' },

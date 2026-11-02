@@ -34,9 +34,9 @@ test('signin opens the dashboard, the menu and the partners list', async ({ page
   await expect(page.locator('h1', { hasText: 'Clientes e fornecedores' })).toBeVisible();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/partners.png`, fullPage: true });
 
-  // A page of a later phase
-  await page.goto('/reports');
-  await expect(page.getByText('Em construção')).toBeVisible();
+  // A page that does not exist
+  await page.goto('/nao-existe');
+  await expect(page.getByText('Página não encontrada')).toBeVisible();
 
   // Signout
   await page.getByRole('button', { name: 'Menu do usuário' }).click();

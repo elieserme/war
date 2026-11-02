@@ -58,6 +58,8 @@ export function SettleDialog({ target: current, onOpenChange }: { target: Settle
   }, [current, target, accounts.data]);
 
   const settle = useMutation({
+    // The error is shown in the form, not in a toast
+    onError: () => undefined,
     mutationFn: () =>
       api.post(`/financial-installments/${target!.id}/settle`, {
         accountId: values.accountId,
