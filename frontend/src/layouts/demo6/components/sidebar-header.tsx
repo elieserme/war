@@ -1,5 +1,5 @@
 import { ChevronDown, Search } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '@/auth/auth-context';
 import { generalSettings } from '@/config/general.config';
 import { useT } from '@/i18n/i18n';
@@ -14,7 +14,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Kbd } from '@/components/ui/kbd';
-import { useActiveTrail } from '../use-active-menu';
+import { matches } from '../use-active-menu';
 import { useErpMenu } from '../use-erp-menu';
 import { useSearch } from './search-dialog';
 
@@ -23,7 +23,11 @@ export function SidebarHeader() {
   const t = useT();
   const { company } = useAuth();
   const { root } = useErpMenu();
-  const current = useActiveTrail(root).at(-1);
+  const { pathname } = useLocation();
+  // The module of the page: the longest rootPath that contains it
+  const current = root
+    .filter((item) => matches(item.rootPath, pathname))
+    .sort((a, b) => (b.rootPath?.length ?? 0) - (a.rootPath?.length ?? 0))[0];
   const { open } = useSearch();
 
   return (

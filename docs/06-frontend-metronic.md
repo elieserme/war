@@ -52,6 +52,9 @@ O starter não tem as pastas `src/auth/`, `src/i18n/` nem `src/layouts/demo6/` d
 | Loja | `src/providers/store-provider.tsx` | a loja escolhida por empresa, guardada no navegador; `null` = todas as que o usuário vê |
 | i18n | `src/i18n/i18n.tsx`, `messages/pt-BR.json` | só pt-BR; `useT()` com chaves tipadas |
 | Listas | `src/components/erp/data-table/` | data-grid com paginação, ordenação e busca na API, e o estado na URL (`page`, `size`, `sort`, `q` e os filtros) |
+| CRUD | `src/components/erp/` | `fields.tsx` (campos do formulário), `confirm-dialog.tsx` (`useConfirm`), `audit-timeline.tsx` (aba Histórico, com os campos alterados), `trash-page.tsx` (lixeira e restaurar), `safe-image.tsx` (imagem que cai no ícone quando não carrega) |
+| Cadastros (fase 2) | `src/pages/registry/` | clientes e fornecedores (lista, perfil com resumo, formulário com endereços pelo CEP e contatos, lixeira), produtos (lista com imagem, formulário com markup, abas Imagens — principal em `PUT /products/{id}/image` e galeria —, Estoque e Histórico; o custo só com `products.view_cost`) e categorias (árvore, diálogo, lixeira). O modelo de cada tela (`*-model.ts`) converte a API para o formulário e volta |
+| 409 sem corpo | `src/api/client.ts` | um conflito do banco (02 §8.2) vira uma mensagem pt-BR; cada formulário o traduz para o campo (SKU, documento, nome) |
 | Porta | `5174` | a do `WEB_URL` da API (links dos e-mails); o admin usa `5173` |
 
 ## 4. Estrutura do app

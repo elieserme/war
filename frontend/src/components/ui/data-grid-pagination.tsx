@@ -133,7 +133,7 @@ function DataGridPagination(props: DataGridPaginationProps) {
           mergedProps?.sizesSkeleton
         ) : (
           <>
-            <div className="text-sm text-muted-foreground">Rows per page</div>
+            <div className="text-sm text-muted-foreground">{mergedProps?.sizesLabel}</div>
             <Select
               value={`${pageSize}`}
               indicatorPosition="right"

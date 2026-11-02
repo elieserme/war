@@ -8,6 +8,7 @@ import { generalSettings } from '@/config/general.config';
 import { useBodyClass } from '@/hooks/use-body-class';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { StoreProvider } from '@/providers/store-provider';
+import { ConfirmProvider } from '@/components/erp/confirm-dialog';
 import { Header } from './components/header';
 import { SearchProvider } from './components/search-dialog';
 import { Sidebar } from './components/sidebar';
@@ -40,6 +41,7 @@ export function Demo6Layout() {
   return (
     <StoreProvider>
       <SearchProvider>
+        <ConfirmProvider>
         <Helmet>
           <title>{generalSettings.appName}</title>
         </Helmet>
@@ -57,6 +59,7 @@ export function Demo6Layout() {
             </div>
           </div>
         </div>
+        </ConfirmProvider>
       </SearchProvider>
     </StoreProvider>
   );

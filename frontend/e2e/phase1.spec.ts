@@ -1,25 +1,7 @@
 import { expect, test } from '@playwright/test';
+import { EMAIL, PASSWORD, randomDocument, SHOTS } from './helpers';
 
-const EMAIL = process.env.E2E_EMAIL ?? 'dono@frontend.demo';
-const PASSWORD = process.env.E2E_PASSWORD ?? 'demo1234';
-const SHOTS = process.env.E2E_SHOTS;
-
-/** A valid numeric CNPJ that no company uses yet. */
-function randomCnpj(): string {
-  const base = Array.from({ length: 8 }, () => Math.floor(Math.random() * 10)).join('') + '0001';
-  const digit = (text: string) => {
-    let sum = 0;
-    let weight = text.length - 7;
-    for (const char of text) {
-      sum += Number(char) * weight;
-      weight = weight === 2 ? 9 : weight - 1;
-    }
-    const rest = sum % 11;
-    return rest < 2 ? 0 : 11 - rest;
-  };
-  const first = base + digit(base);
-  return first + digit(first);
-}
+const randomCnpj = () => randomDocument(14);
 
 async function signIn(page: import('@playwright/test').Page, email = EMAIL) {
   await page.goto('/');

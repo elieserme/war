@@ -28,3 +28,14 @@ export function maskPhone(text: string): string {
   const split = value.length === 11 ? 5 : 4;
   return `${area}${rest.slice(0, split)}-${rest.slice(split)}`;
 }
+
+/** 123.456.789-09 as it is typed. */
+export function maskCpf(text: string): string {
+  const value = text.replace(/\D/g, '').slice(0, 11);
+  const parts = [value.slice(0, 3), value.slice(3, 6), value.slice(6, 9), value.slice(9, 11)];
+  let out = parts[0];
+  if (parts[1]) out += `.${parts[1]}`;
+  if (parts[2]) out += `.${parts[2]}`;
+  if (parts[3]) out += `-${parts[3]}`;
+  return out;
+}

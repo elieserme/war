@@ -1,3 +1,4 @@
+import { ReactNode } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { authRoutes } from '@/auth/auth-routes';
 import { RequireAuth } from '@/auth/require-auth';
@@ -7,10 +8,18 @@ import { Demo6Layout } from '@/layouts/demo6';
 import { useErpMenu } from '@/layouts/demo6/use-erp-menu';
 import { DashboardPage } from '@/pages/dashboard/dashboard-page';
 import { ComingSoonPage, NotFoundPage } from '@/pages/errors/error-pages';
-import { PartnersPage } from '@/pages/registry/partners-page';
+import { CategoriesPage } from '@/pages/registry/categories/categories-page';
+import { CategoryTrashPage } from '@/pages/registry/categories/category-trash-page';
+import { PartnerFormPage } from '@/pages/registry/partners/partner-form-page';
+import { PartnerPage } from '@/pages/registry/partners/partner-page';
+import { PartnerTrashPage } from '@/pages/registry/partners/partner-trash-page';
+import { PartnersPage } from '@/pages/registry/partners/partners-page';
+import { ProductPage } from '@/pages/registry/products/product-page';
+import { ProductTrashPage } from '@/pages/registry/products/product-trash-page';
+import { ProductsPage } from '@/pages/registry/products/products-page';
 
 /** The pages done; the other pages of the menu are placeholders of the later phases. */
-const DONE = new Set(['/', '/registry/partners']);
+const DONE = new Set(['/', '/registry/partners', '/registry/products', '/registry/categories']);
 
 /** The permission of a path in the menu (any of a list). */
 function permissionOf(path: string): string | string[] | undefined {
@@ -32,6 +41,11 @@ const placeholders = menuPages(MENU_SIDEBAR)
 /** The account pages of the user menu, done in phase 7. */
 const ACCOUNT = ['/account/profile', '/account/security', '/account/sessions'];
 
+/** A route of a page that needs a permission. */
+function guarded(path: string, permission: string, element: ReactNode) {
+  return <Route key={path} path={path} element={<RequirePermission permission={permission}>{element}</RequirePermission>} />;
+}
+
 /** The dashboard; a user without it starts at the first page of the menu they can open. */
 function HomePage() {
   const { sidebar } = useErpMenu();
@@ -47,14 +61,17 @@ export function AppRoutingSetup() {
       <Route element={<RequireAuth />}>
         <Route element={<Demo6Layout />}>
           <Route index element={<HomePage />} />
-          <Route
-            path="registry/partners"
-            element={
-              <RequirePermission permission="partners.read">
-                <PartnersPage />
-              </RequirePermission>
-            }
-          />
+          {guarded('registry/partners', 'partners.read', <PartnersPage />)}
+          {guarded('registry/partners/new', 'partners.create', <PartnerFormPage />)}
+          {guarded('registry/partners/trash', 'partners.trash', <PartnerTrashPage />)}
+          {guarded('registry/partners/:id', 'partners.read', <PartnerPage />)}
+          {guarded('registry/partners/:id/edit', 'partners.update', <PartnerFormPage />)}
+          {guarded('registry/categories', 'categories.read', <CategoriesPage />)}
+          {guarded('registry/categories/trash', 'categories.trash', <CategoryTrashPage />)}
+          {guarded('registry/products', 'products.read', <ProductsPage />)}
+          {guarded('registry/products/new', 'products.create', <ProductPage />)}
+          {guarded('registry/products/trash', 'products.trash', <ProductTrashPage />)}
+          {guarded('registry/products/:id', 'products.read', <ProductPage />)}
           {placeholders.map((path) => (
             <Route
               key={path}

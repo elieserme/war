@@ -11,12 +11,21 @@ import type { Page, Problem } from './types';
  */
 export const API_URL: string = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? '/api/v1';
 
+/** Messages of the answers without a body (02 §8.2: a 409 of the database has none). */
+const STATUS_MESSAGES: Record<number, string> = {
+  403: 'Você não tem permissão para esta ação.',
+  404: 'Registro não encontrado.',
+  409: 'Já existe um registro com estes dados, ou ele está em uso por outro registro.',
+  413: 'O arquivo é grande demais.',
+  429: 'Muitas tentativas. Aguarde um pouco e tente de novo.',
+};
+
 export class ApiError extends Error {
   readonly status: number;
   readonly problem: Problem;
 
   constructor(status: number, problem: Problem) {
-    super(problemMessage(problem) ?? `HTTP ${status}`);
+    super(problemMessage(problem) ?? STATUS_MESSAGES[status] ?? (status >= 500 ? 'Erro no servidor. Tente novamente em instantes.' : `HTTP ${status}`));
     this.name = 'ApiError';
     this.status = status;
     this.problem = problem;

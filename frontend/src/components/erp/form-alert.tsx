@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { AlertCircle, CheckCircle2, Info } from 'lucide-react';
 import { Alert, AlertIcon, AlertTitle } from '@/components/ui/alert';
 
@@ -7,7 +8,7 @@ export function FormAlert({
   variant = 'destructive',
   onClose,
 }: {
-  message: string | null | undefined;
+  message: ReactNode;
   variant?: 'destructive' | 'success' | 'info';
   onClose?: () => void;
 }) {

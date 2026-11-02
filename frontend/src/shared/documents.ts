@@ -34,3 +34,15 @@ export function formatCnpj(cnpj: string | null | undefined): string {
     ? `${value.slice(0, 2)}.${value.slice(2, 5)}.${value.slice(5, 8)}/${value.slice(8, 12)}-${value.slice(12)}`
     : cnpj;
 }
+
+// Same rule as api/internal/core/documents.go (IsValidCPF): 11 digits, not all the same
+export function isValidCpf(cpf: string): boolean {
+  if (!/^\d{11}$/.test(cpf) || new Set(cpf).size === 1) return false;
+  const digit = (length: number) => {
+    let sum = 0;
+    for (let i = 0; i < length; i++) sum += Number(cpf[i]) * (length + 1 - i);
+    const rest = (sum * 10) % 11;
+    return rest === 10 ? 0 : rest;
+  };
+  return digit(9) === Number(cpf[9]) && digit(10) === Number(cpf[10]);
+}

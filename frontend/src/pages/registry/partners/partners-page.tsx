@@ -1,10 +1,10 @@
-/**
- * Cadastros > Clientes e fornecedores (06 §5), read-only in phase 1: the first list on the
- * data-table. The form comes in phase 2.
- */
+/** Cadastros > Clientes e fornecedores (06 §5): the list, with the new and trash buttons. */
 import { useMemo } from 'react';
 import { ColumnDef } from '@tanstack/react-table';
-import { useSearchParams } from 'react-router-dom';
+import { Plus, Trash } from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useAuth } from '@/auth/auth-context';
+import { Button } from '@/components/ui/button';
 import { useT } from '@/i18n/i18n';
 import { formatCnpj } from '@/shared/documents';
 import { formatCpf, formatPhone } from '@/shared/format';
@@ -42,6 +42,8 @@ const KIND_FILTER: Record<Kind, Record<string, string>> = {
 
 export function PartnersPage() {
   const t = useT();
+  const navigate = useNavigate();
+  const { can } = useAuth();
   const [params, setParams] = useSearchParams();
   const kind: Kind = params.get('isCustomer') === 'true' ? 'customers' : params.get('isSupplier') === 'true' ? 'suppliers' : 'all';
 
@@ -127,12 +129,32 @@ export function PartnersPage() {
 
   return (
     <div className="container pb-5">
-      <PageToolbar />
+      <PageToolbar
+        actions={
+          <>
+            {can('partners.trash') && (
+              <Button asChild variant="outline">
+                <Link to="/registry/partners/trash">
+                  <Trash /> Lixeira
+                </Link>
+              </Button>
+            )}
+            {can('partners.create') && (
+              <Button asChild>
+                <Link to="/registry/partners/new">
+                  <Plus /> Novo
+                </Link>
+              </Button>
+            )}
+          </>
+        }
+      />
       <DataTable<PartnerRow>
         resource="/partners"
         columns={columns}
         defaultSort="name"
         searchPlaceholder={t('partners.search')}
+        onRowClick={(row) => navigate(`/registry/partners/${row.id}`)}
         toolbar={
           <ToggleGroup type="single" variant="outline" size="sm" value={kind} onValueChange={(value) => value && setKind(value as Kind)}>
             <ToggleGroupItem value="all">{t('partners.all')}</ToggleGroupItem>

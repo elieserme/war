@@ -137,7 +137,7 @@
   "table.loading": "Carregando…",
   "table.empty": "Nenhum registro ainda.",
   "table.noMatch": "Nenhum registro com esses filtros.",
-  "table.show": "Mostrar",
+  "table.show": "Linhas por página",
   "table.perPage": "por página",
   "table.info": "'{from}' a '{to}' de '{count}'",
 
