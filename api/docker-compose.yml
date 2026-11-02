@@ -1,10 +1,16 @@
-# Local run: PostgreSQL 18, the Go API (memory storage, mail to the log) and pgAdmin
+# Local run: PostgreSQL 18, RustFS (the S3 of the images), the Go API (mail to the log) and pgAdmin
 #
 #   mkdir -p dev/jwt
 #   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out dev/jwt/jwt-private.pem
 #   openssl rsa -in dev/jwt/jwt-private.pem -pubout -out dev/jwt/jwt-public.pem
 #   docker compose up --build        # API on http://localhost:8080, docs on /docs
 #                                    # pgAdmin on http://localhost:5050 (no login, dev only)
+#                                    # RustFS: S3 on :9000, console on http://localhost:9001
+#
+# An API run outside of the compose (go run ./cmd/decisao) uses the same storage with:
+#   STORAGE_BACKEND=s3 S3_ENDPOINT=http://localhost:9000 S3_BUCKET=erp-files
+#   S3_ACCESS_KEY_ID=rustfsadmin S3_SECRET_ACCESS_KEY=rustfsadmin
+#   S3_PUBLIC_BASE_URL=http://localhost:9000/erp-files
 services:
   database:
     image: postgres:18
@@ -22,16 +28,55 @@ services:
       timeout: 3s
       retries: 30
 
+  # The S3 of the images, as in production (02 §9); default credentials, dev only
+  storage:
+    image: rustfs/rustfs:1.0.2
+    environment:
+      RUSTFS_ACCESS_KEY: rustfsadmin
+      RUSTFS_SECRET_KEY: rustfsadmin
+      RUSTFS_CONSOLE_ENABLE: "true"
+    volumes:
+      - storage:/data
+    ports:
+      - "9000:9000"
+      - "127.0.0.1:9001:9001"
+
+  # Creates the bucket once RustFS answers, readable without signature: the browser opens the
+  # images by S3_PUBLIC_BASE_URL (in production the bucket is private or behind a CDN)
+  storage-init:
+    image: amazon/aws-cli:2.37.9
+    depends_on:
+      - storage
+    environment:
+      AWS_ACCESS_KEY_ID: rustfsadmin
+      AWS_SECRET_ACCESS_KEY: rustfsadmin
+      AWS_DEFAULT_REGION: us-east-1
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        s3="aws --endpoint-url http://storage:9000 s3api"
+        for i in $$(seq 1 30); do $$s3 list-buckets >/dev/null 2>&1 && break; sleep 1; done
+        $$s3 head-bucket --bucket erp-files 2>/dev/null || $$s3 create-bucket --bucket erp-files
+        $$s3 put-bucket-policy --bucket erp-files --policy '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["*"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::erp-files/*"]}]}'
+
   api:
     build: .
     depends_on:
       database:
         condition: service_healthy
+      storage-init:
+        condition: service_completed_successfully
     environment:
       DATABASE_URL: postgres://decisao:decisao@database:5432/decisao
       JWT_PRIVATE_KEY_LOCATION: /run/secrets/jwt-private.pem
       JWT_PUBLIC_KEY_LOCATION: /run/secrets/jwt-public.pem
-      STORAGE_BACKEND: memory
+      STORAGE_BACKEND: s3
+      S3_ENDPOINT: http://storage:9000
+      S3_BUCKET: erp-files
+      S3_ACCESS_KEY_ID: rustfsadmin
+      S3_SECRET_ACCESS_KEY: rustfsadmin
+      S3_FORCE_PATH_STYLE: "true"
+      S3_PUBLIC_BASE_URL: http://localhost:9000/erp-files
       MAIL_MOCK: "true"
       CORS_ENABLED: "true"
     volumes:
@@ -71,3 +116,4 @@ configs:
 volumes:
   pgdata:
   pgadmin:
+  storage:

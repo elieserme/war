@@ -181,7 +181,7 @@ openssl rsa -in dev/jwt/jwt-private.pem -pubout -out dev/jwt/jwt-public.pem
 docker compose up --build                 # API em http://localhost:8080, pgAdmin em http://localhost:5050
 ```
 
-Sem Docker para a API, com o banco do compose ou outro: `go run ./cmd/decisao` com `DATABASE_URL`, `JWT_*_KEY_LOCATION`, `STORAGE_BACKEND=memory` e `MAIL_MOCK=true` (api/README.md). As migrations rodam no start.
+Sem Docker para a API, com o banco do compose ou outro: `go run ./cmd/decisao` com `DATABASE_URL`, `JWT_*_KEY_LOCATION`, as `S3_*` do RustFS do compose e `MAIL_MOCK=true` (api/README.md). As migrations rodam no start.
 
 **Em produção**, `api/docker-compose.prod.yml` (projeto `decisao-go`; o `decisao-rust` era o da API Rust, cujo banco com `tenant_id` não serve à API Go) sobe só dois serviços: o PostgreSQL 18 e a API. Não há HAProxy, segunda instância, pgAdmin nem autoheal. O HTTPS, sempre com HTTP/2 (02 §18.4), fica de um destes dois jeitos:
 
@@ -213,7 +213,7 @@ docker compose -f docker-compose.prod.yml run --rm api seed-demo   # opcional: e
   ```
 
   (`--standalone` usa a porta 80 só durante a emissão; com a API na 443, a renovação do certbot funciona sem pará-la.) O `tls/`, como o `jwt/`, fica fora do git e da imagem.
-- O storage em produção é um S3 externo (AWS, R2, B2, MinIO...; variáveis `S3_*`, 02 §4, com `S3_ENDPOINT` sempre informado); o compose não sobe RustFS nem Mailpit.
+- O storage em produção é um S3 externo (AWS, R2, B2, MinIO...; variáveis `S3_*`, 02 §4, com `S3_ENDPOINT` sempre informado); o compose de produção não sobe RustFS nem Mailpit.
 - As migrations rodam no start da API (`MIGRATE_AT_START=true`): as de `public` e depois as de cada schema de empresa atrasado; em seguida o catálogo de permissões é sincronizado com o código. O signup cria o schema da empresa nova com as migrations de tenant.
 - O banco usa **um usuário**, o dono do database, que roda as migrations e as requisições (arquivo 03 §13).
 - 512 MB por instância é o teto (`mem_limit`); a API usa o limite do container para o GC (`GOMEMLIMIT` a 80%) e fica bem abaixo dele.
@@ -231,7 +231,7 @@ docker compose -f docker-compose.prod.yml run --rm api seed-demo   # opcional: e
 | Web | http://localhost:5174 |
 | Mobile (Expo) | Expo Go / dev client, `EXPO_PUBLIC_API_URL=http://<ip-da-máquina>:8080/v1` |
 
-Não há Mailpit nem RustFS locais: em dev o e-mail usa o mailer mock (`MAIL_MOCK=true`, o conteúdo aparece no log da API) e o storage fica em memória (`STORAGE_BACKEND=memory`). Para testar com S3, aponte as variáveis `S3_*` para um RustFS ou MinIO.
+Em dev, as imagens (foto do usuário, produtos, logo) vão para o **RustFS** do `api/docker-compose.yml` (S3 em `:9000`, console em http://localhost:9001, usuário e senha `rustfsadmin`). O serviço `storage-init` cria o bucket `erp-files` com leitura sem assinatura, e a API devolve as URLs por `S3_PUBLIC_BASE_URL=http://localhost:9000/erp-files`, que o navegador abre direto. O `STORAGE_BACKEND=memory` fica só para os testes automatizados: as URLs dele (`memory://`) não abrem no navegador. Não há Mailpit: o e-mail usa o mailer mock (`MAIL_MOCK=true`, o conteúdo aparece no log da API).
 
 ## 7. Segurança e LGPD
 

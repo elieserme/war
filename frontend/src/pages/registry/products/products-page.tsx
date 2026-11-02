@@ -18,7 +18,7 @@ import { currentPrice, Product } from './product-model';
 const ALL = '__all__';
 
 export function ProductThumb({ product, className = 'size-10' }: { product: Pick<Product, 'imageThumbUrl' | 'name'>; className?: string }) {
-  return <SafeImage src={product.imageThumbUrl ?? undefined} className={`${className} shrink-0 rounded-md border border-border object-cover`} loading="lazy" />;
+  return <SafeImage src={product.imageThumbUrl ?? undefined} alt={product.name} className={`${className} shrink-0 rounded-md border border-border object-cover`} loading="lazy" />;
 }
 
 export function ProductsPage() {

@@ -37,13 +37,15 @@ docker compose up --build        # API em http://localhost:8080, docs em /docs
                                  # pgAdmin em http://localhost:5050 (sem login, banco já registrado)
 ```
 
-Sem Docker para a API (com o banco do compose, `docker compose up -d database`, ou outro com o
-papel e o database de `docker/init.sql`), com o Go de `mise.toml`:
+Sem Docker para a API (com o banco e o storage do compose, `docker compose up -d database storage
+storage-init`, ou outros com o papel e o database de `docker/init.sql`), com o Go de `mise.toml`:
 
 ```sh
 export DATABASE_URL=postgres://decisao:decisao@localhost:5432/decisao
 export JWT_PRIVATE_KEY_LOCATION=$PWD/dev/jwt/jwt-private.pem JWT_PUBLIC_KEY_LOCATION=$PWD/dev/jwt/jwt-public.pem
-export STORAGE_BACKEND=memory MAIL_MOCK=true CORS_ENABLED=true
+export STORAGE_BACKEND=s3 S3_ENDPOINT=http://localhost:9000 S3_BUCKET=erp-files
+export S3_ACCESS_KEY_ID=rustfsadmin S3_SECRET_ACCESS_KEY=rustfsadmin S3_PUBLIC_BASE_URL=http://localhost:9000/erp-files
+export MAIL_MOCK=true CORS_ENABLED=true
 go run ./cmd/decisao
 ```
 

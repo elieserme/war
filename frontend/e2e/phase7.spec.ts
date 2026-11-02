@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { SHOTS, signIn } from './helpers';
 
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+
 test('reports: sales by payment method, CSV and PDF; DRE of a month', async ({ page }) => {
   await signIn(page, undefined, '/reports');
   await expect(page).toHaveURL(/\/reports$/);
@@ -55,7 +57,15 @@ test('my account: profile, wrong password, sessions', async ({ page }) => {
   await phone.fill('11987650000');
   await page.getByRole('button', { name: 'Salvar' }).click();
   await expect(page.getByText('Perfil atualizado.')).toBeVisible();
+
+  // The photo is shown: the image of the storage loads (radix renders the img only then)
+  await page.getByLabel('Foto').setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: PNG });
+  await expect(page.getByText('Foto atualizada.')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('img[data-slot="avatar-image"]').first()).toBeVisible();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/profile.png`, fullPage: true });
+  await page.getByRole('button', { name: 'Remover', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Remover' }).click();
+  await expect(page.getByText('Foto removida.')).toBeVisible();
 
   await page.goto('/account/security');
   await page.getByLabel('Senha atual').fill('errada123');

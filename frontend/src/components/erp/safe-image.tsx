@@ -2,7 +2,7 @@ import { ImgHTMLAttributes, useState } from 'react';
 import { ImageOff } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-/** An image that shows a placeholder when it does not load (storage down, memory storage in dev). */
+/** An image that shows a placeholder when it does not load (the storage down, or the memory storage of the tests). */
 export function SafeImage({ src, className, alt = '', ...props }: ImgHTMLAttributes<HTMLImageElement>) {
   const [failed, setFailed] = useState(false);
   if (!src || failed) {
