@@ -4,10 +4,12 @@
  * header with the breadcrumb and the store, and the page.
  */
 import type { CSSProperties } from 'react';
+import { Suspense } from 'react';
 import { Outlet } from 'react-router-dom';
 import { StoreProvider } from '@/providers/store-provider';
-import { ConfirmProvider } from '@/components/erp/confirm-dialog';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
+import { ConfirmProvider } from '@/components/erp/confirm-dialog';
+import { PageFallback } from '@/components/erp/page-fallback';
 import { AppSidebar } from './components/app-sidebar';
 import { SearchProvider } from './components/search-dialog';
 import { SiteHeader } from './components/site-header';
@@ -17,13 +19,25 @@ export function AppLayout() {
     <StoreProvider>
       <SearchProvider>
         <ConfirmProvider>
-          <SidebarProvider style={{ '--sidebar-width': 'calc(var(--spacing) * 72)', '--header-height': 'calc(var(--spacing) * 12)' } as CSSProperties}>
+          <SidebarProvider
+            style={
+              {
+                '--sidebar-width': 'calc(var(--spacing) * 72)',
+                '--header-height': 'calc(var(--spacing) * 12)',
+              } as CSSProperties
+            }
+          >
             <AppSidebar variant="inset" />
             <SidebarInset className="min-w-0">
               <SiteHeader />
               <div className="@container/main flex flex-1 flex-col">
-                <main id="content" className="flex flex-1 flex-col gap-4 px-4 py-4 md:gap-6 md:py-6 lg:px-6">
-                  <Outlet />
+                <main
+                  id="content"
+                  className="flex flex-1 flex-col gap-4 px-4 py-4 md:gap-6 md:py-6 lg:px-6"
+                >
+                  <Suspense fallback={<PageFallback />}>
+                    <Outlet />
+                  </Suspense>
                 </main>
               </div>
             </SidebarInset>

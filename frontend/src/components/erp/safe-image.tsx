@@ -12,5 +12,5 @@ export function SafeImage({ src, className, alt = '', ...props }: ImgHTMLAttribu
       </span>
     );
   }
-  return <img src={src} alt={alt} className={className} onError={() => setFailed(true)} {...props} />;
+  return <img src={src} alt={alt} className={className} loading="lazy" decoding="async" onError={() => setFailed(true)} {...props} />;
 }

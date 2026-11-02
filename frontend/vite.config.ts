@@ -30,6 +30,15 @@ export default defineConfig(({ mode }) => ({
   preview: { host: true, port: PORT, strictPort: true, proxy },
   build: {
     sourcemap: mode === 'development',
-    chunkSizeWarningLimit: 3000,
+    chunkSizeWarningLimit: 1000,
+    rollupOptions: {
+      output: {
+        // The libraries of every page in a chunk of their own: a deploy of the app does not
+        // change it, so the browser keeps it in cache
+        manualChunks(id) {
+          if (/node_modules[\\/](react|react-dom|scheduler|react-router|@tanstack[\/]query-core|@tanstack[\/]react-query|react-intl|@formatjs)[\\/]/.test(id)) return 'vendor';
+        },
+      },
+    },
   },
 }));

@@ -1,55 +1,221 @@
-import { ReactNode } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { ReactNode, Suspense } from 'react';
 import { authRoutes } from '@/auth/auth-routes';
 import { RequireAuth } from '@/auth/require-auth';
 import { RequirePermission } from '@/auth/require-permission';
-import { menuPages, MENU_SIDEBAR } from '@/config/menu.config';
 import { AppLayout } from '@/layouts/app';
 import { useErpMenu } from '@/layouts/app/use-erp-menu';
-import { DashboardPage } from '@/pages/dashboard/dashboard-page';
 import { ComingSoonPage, NotFoundPage } from '@/pages/errors/error-pages';
-import { CategoriesPage } from '@/pages/registry/categories/categories-page';
-import { CategoryTrashPage } from '@/pages/registry/categories/category-trash-page';
-import { PartnerFormPage } from '@/pages/registry/partners/partner-form-page';
-import { PartnerPage } from '@/pages/registry/partners/partner-page';
-import { PartnerTrashPage } from '@/pages/registry/partners/partner-trash-page';
-import { PartnersPage } from '@/pages/registry/partners/partners-page';
-import { ProductPage } from '@/pages/registry/products/product-page';
-import { ProductTrashPage } from '@/pages/registry/products/product-trash-page';
-import { ProductsPage } from '@/pages/registry/products/products-page';
-import { PosPage } from '@/pages/pos/pos-page';
-import { SaleFormPage } from '@/pages/sales/sale-form-page';
-import { SalePage } from '@/pages/sales/sale-page';
-import { SalePrintPage } from '@/pages/sales/sale-print-page';
-import { SalesPage } from '@/pages/sales/sales-page';
-import { BoardPage } from '@/pages/service-orders/board-page';
-import { ServiceOrderFormPage } from '@/pages/service-orders/service-order-form-page';
-import { ServiceOrderPage } from '@/pages/service-orders/service-order-page';
-import { ServiceOrderPrintPage } from '@/pages/service-orders/service-order-print-page';
-import { ServiceOrdersPage } from '@/pages/service-orders/service-orders-page';
-import { AdjustmentPage } from '@/pages/inventory/adjustment-page';
-import { BalancesPage } from '@/pages/inventory/balances-page';
-import { CountFormPage, CountPage, CountsPage } from '@/pages/inventory/counts-page';
-import { MovementsPage } from '@/pages/inventory/movements-page';
-import { TransferFormPage, TransferPage, TransfersPage } from '@/pages/inventory/transfers-page';
-import { PurchaseFormPage } from '@/pages/purchasing/purchase-form-page';
-import { PurchasePage } from '@/pages/purchasing/purchase-page';
-import { PurchasesPage } from '@/pages/purchasing/purchases-page';
-import { AccountsPage, StatementPage } from '@/pages/finance/accounts-page';
-import { CashPage, CashSessionPage } from '@/pages/finance/cash-page';
-import { InstallmentsPage } from '@/pages/finance/installments-page';
-import { TitleFormPage } from '@/pages/finance/title-form-page';
-import { TitlePage } from '@/pages/finance/title-page';
-import { FinanceTransfersPage } from '@/pages/finance/transfers-page';
-import { ProfilePage, SecurityPage, SessionsPage } from '@/pages/account/account-pages';
-import { CostCentersPage, CostCenterTrashPage, FinancialAccountsPage, FinancialAccountTrashPage } from '@/pages/registry/finance-registers';
-import { ReportPage } from '@/pages/reports/report-page';
-import { ReportsPage } from '@/pages/reports/reports-page';
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { MENU_SIDEBAR, menuPages } from '@/config/menu.config';
+import { lazyPage } from '@/lib/lazy-page';
 import { StoreProvider } from '@/providers/store-provider';
 import { ConfirmProvider } from '@/components/erp/confirm-dialog';
+import { PageFallback } from '@/components/erp/page-fallback';
+
+// Each page is a chunk of its own, loaded when it is opened (the layout shows a skeleton meanwhile)
+const DashboardPage = lazyPage(() =>
+  import('@/pages/dashboard/dashboard-page').then((m) => m.DashboardPage),
+);
+const CategoriesPage = lazyPage(() =>
+  import('@/pages/registry/categories/categories-page').then(
+    (m) => m.CategoriesPage,
+  ),
+);
+const CategoryTrashPage = lazyPage(() =>
+  import('@/pages/registry/categories/category-trash-page').then(
+    (m) => m.CategoryTrashPage,
+  ),
+);
+const PartnerFormPage = lazyPage(() =>
+  import('@/pages/registry/partners/partner-form-page').then(
+    (m) => m.PartnerFormPage,
+  ),
+);
+const PartnerPage = lazyPage(() =>
+  import('@/pages/registry/partners/partner-page').then((m) => m.PartnerPage),
+);
+const PartnerTrashPage = lazyPage(() =>
+  import('@/pages/registry/partners/partner-trash-page').then(
+    (m) => m.PartnerTrashPage,
+  ),
+);
+const PartnersPage = lazyPage(() =>
+  import('@/pages/registry/partners/partners-page').then((m) => m.PartnersPage),
+);
+const ProductPage = lazyPage(() =>
+  import('@/pages/registry/products/product-page').then((m) => m.ProductPage),
+);
+const ProductTrashPage = lazyPage(() =>
+  import('@/pages/registry/products/product-trash-page').then(
+    (m) => m.ProductTrashPage,
+  ),
+);
+const ProductsPage = lazyPage(() =>
+  import('@/pages/registry/products/products-page').then((m) => m.ProductsPage),
+);
+const PosPage = lazyPage(() =>
+  import('@/pages/pos/pos-page').then((m) => m.PosPage),
+);
+const SaleFormPage = lazyPage(() =>
+  import('@/pages/sales/sale-form-page').then((m) => m.SaleFormPage),
+);
+const SalePage = lazyPage(() =>
+  import('@/pages/sales/sale-page').then((m) => m.SalePage),
+);
+const SalePrintPage = lazyPage(() =>
+  import('@/pages/sales/sale-print-page').then((m) => m.SalePrintPage),
+);
+const SalesPage = lazyPage(() =>
+  import('@/pages/sales/sales-page').then((m) => m.SalesPage),
+);
+const BoardPage = lazyPage(() =>
+  import('@/pages/service-orders/board-page').then((m) => m.BoardPage),
+);
+const ServiceOrderFormPage = lazyPage(() =>
+  import('@/pages/service-orders/service-order-form-page').then(
+    (m) => m.ServiceOrderFormPage,
+  ),
+);
+const ServiceOrderPage = lazyPage(() =>
+  import('@/pages/service-orders/service-order-page').then(
+    (m) => m.ServiceOrderPage,
+  ),
+);
+const ServiceOrderPrintPage = lazyPage(() =>
+  import('@/pages/service-orders/service-order-print-page').then(
+    (m) => m.ServiceOrderPrintPage,
+  ),
+);
+const ServiceOrdersPage = lazyPage(() =>
+  import('@/pages/service-orders/service-orders-page').then(
+    (m) => m.ServiceOrdersPage,
+  ),
+);
+const AdjustmentPage = lazyPage(() =>
+  import('@/pages/inventory/adjustment-page').then((m) => m.AdjustmentPage),
+);
+const BalancesPage = lazyPage(() =>
+  import('@/pages/inventory/balances-page').then((m) => m.BalancesPage),
+);
+const CountFormPage = lazyPage(() =>
+  import('@/pages/inventory/counts-page').then((m) => m.CountFormPage),
+);
+const CountPage = lazyPage(() =>
+  import('@/pages/inventory/counts-page').then((m) => m.CountPage),
+);
+const CountsPage = lazyPage(() =>
+  import('@/pages/inventory/counts-page').then((m) => m.CountsPage),
+);
+const MovementsPage = lazyPage(() =>
+  import('@/pages/inventory/movements-page').then((m) => m.MovementsPage),
+);
+const TransferFormPage = lazyPage(() =>
+  import('@/pages/inventory/transfers-page').then((m) => m.TransferFormPage),
+);
+const TransferPage = lazyPage(() =>
+  import('@/pages/inventory/transfers-page').then((m) => m.TransferPage),
+);
+const TransfersPage = lazyPage(() =>
+  import('@/pages/inventory/transfers-page').then((m) => m.TransfersPage),
+);
+const PurchaseFormPage = lazyPage(() =>
+  import('@/pages/purchasing/purchase-form-page').then(
+    (m) => m.PurchaseFormPage,
+  ),
+);
+const PurchasePage = lazyPage(() =>
+  import('@/pages/purchasing/purchase-page').then((m) => m.PurchasePage),
+);
+const PurchasesPage = lazyPage(() =>
+  import('@/pages/purchasing/purchases-page').then((m) => m.PurchasesPage),
+);
+const AccountsPage = lazyPage(() =>
+  import('@/pages/finance/accounts-page').then((m) => m.AccountsPage),
+);
+const StatementPage = lazyPage(() =>
+  import('@/pages/finance/accounts-page').then((m) => m.StatementPage),
+);
+const CashPage = lazyPage(() =>
+  import('@/pages/finance/cash-page').then((m) => m.CashPage),
+);
+const CashSessionPage = lazyPage(() =>
+  import('@/pages/finance/cash-page').then((m) => m.CashSessionPage),
+);
+const InstallmentsPage = lazyPage(() =>
+  import('@/pages/finance/installments-page').then((m) => m.InstallmentsPage),
+);
+const TitleFormPage = lazyPage(() =>
+  import('@/pages/finance/title-form-page').then((m) => m.TitleFormPage),
+);
+const TitlePage = lazyPage(() =>
+  import('@/pages/finance/title-page').then((m) => m.TitlePage),
+);
+const FinanceTransfersPage = lazyPage(() =>
+  import('@/pages/finance/transfers-page').then((m) => m.FinanceTransfersPage),
+);
+const ProfilePage = lazyPage(() =>
+  import('@/pages/account/account-pages').then((m) => m.ProfilePage),
+);
+const SecurityPage = lazyPage(() =>
+  import('@/pages/account/account-pages').then((m) => m.SecurityPage),
+);
+const SessionsPage = lazyPage(() =>
+  import('@/pages/account/account-pages').then((m) => m.SessionsPage),
+);
+const CostCentersPage = lazyPage(() =>
+  import('@/pages/registry/finance-registers').then((m) => m.CostCentersPage),
+);
+const CostCenterTrashPage = lazyPage(() =>
+  import('@/pages/registry/finance-registers').then(
+    (m) => m.CostCenterTrashPage,
+  ),
+);
+const FinancialAccountsPage = lazyPage(() =>
+  import('@/pages/registry/finance-registers').then(
+    (m) => m.FinancialAccountsPage,
+  ),
+);
+const FinancialAccountTrashPage = lazyPage(() =>
+  import('@/pages/registry/finance-registers').then(
+    (m) => m.FinancialAccountTrashPage,
+  ),
+);
+const ReportPage = lazyPage(() =>
+  import('@/pages/reports/report-page').then((m) => m.ReportPage),
+);
+const ReportsPage = lazyPage(() =>
+  import('@/pages/reports/reports-page').then((m) => m.ReportsPage),
+);
 
 /** The pages done; the other pages of the menu are placeholders of the later phases. */
-const DONE = new Set(['/', '/registry/partners', '/registry/products', '/registry/categories', '/pos', '/sales/new', '/sales/orders', '/sales/quotes', '/service-orders/board', '/service-orders', '/service-orders/new', '/inventory/balances', '/inventory/movements', '/inventory/adjustments', '/inventory/transfers', '/inventory/counts', '/purchasing/orders', '/purchasing/receipts', '/finance/receivables', '/finance/payables', '/finance/accounts', '/finance/cash-sessions', '/finance/transfers', '/reports', '/registry/financial-accounts', '/registry/cost-centers']);
+const DONE = new Set([
+  '/',
+  '/registry/partners',
+  '/registry/products',
+  '/registry/categories',
+  '/pos',
+  '/sales/new',
+  '/sales/orders',
+  '/sales/quotes',
+  '/service-orders/board',
+  '/service-orders',
+  '/service-orders/new',
+  '/inventory/balances',
+  '/inventory/movements',
+  '/inventory/adjustments',
+  '/inventory/transfers',
+  '/inventory/counts',
+  '/purchasing/orders',
+  '/purchasing/receipts',
+  '/finance/receivables',
+  '/finance/payables',
+  '/finance/accounts',
+  '/finance/cash-sessions',
+  '/finance/transfers',
+  '/reports',
+  '/registry/financial-accounts',
+  '/registry/cost-centers',
+]);
 
 /** The permission of a path in the menu (any of a list). */
 function permissionOf(path: string): string | string[] | undefined {
@@ -69,8 +235,20 @@ const placeholders = menuPages(MENU_SIDEBAR)
   .filter((path) => !DONE.has(path));
 
 /** A route of a page that needs a permission. */
-function guarded(path: string, permission: string | string[], element: ReactNode) {
-  return <Route key={path} path={path} element={<RequirePermission permission={permission}>{element}</RequirePermission>} />;
+function guarded(
+  path: string,
+  permission: string | string[],
+  element: ReactNode,
+) {
+  return (
+    <Route
+      key={path}
+      path={path}
+      element={
+        <RequirePermission permission={permission}>{element}</RequirePermission>
+      }
+    />
+  );
 }
 
 /** The pages outside the layout (the PDV, the prints): the providers of the layout only. */
@@ -92,88 +270,288 @@ function HomePage() {
 
 export function AppRoutingSetup() {
   return (
-    <Routes>
-      {authRoutes()}
-      <Route element={<RequireAuth />}>
-        {guarded('pos', 'sales.create', <Bare><PosPage /></Bare>)}
-        {guarded('print/sales/:id', 'sales.read', <SalePrintPage />)}
-        {guarded('print/service-orders/:id', 'service_orders.read', <ServiceOrderPrintPage />)}
-        <Route element={<AppLayout />}>
-          <Route index element={<HomePage />} />
-          {guarded('registry/partners', 'partners.read', <PartnersPage />)}
-          {guarded('registry/partners/new', 'partners.create', <PartnerFormPage />)}
-          {guarded('registry/partners/trash', 'partners.trash', <PartnerTrashPage />)}
-          {guarded('registry/partners/:id', 'partners.read', <PartnerPage />)}
-          {guarded('registry/partners/:id/edit', 'partners.update', <PartnerFormPage />)}
-          {guarded('registry/categories', 'categories.read', <CategoriesPage />)}
-          {guarded('registry/categories/trash', 'categories.trash', <CategoryTrashPage />)}
-          {guarded('registry/products', 'products.read', <ProductsPage />)}
-          {guarded('registry/products/new', 'products.create', <ProductPage />)}
-          {guarded('registry/products/trash', 'products.trash', <ProductTrashPage />)}
-          {guarded('registry/products/:id', 'products.read', <ProductPage />)}
-          {guarded('sales/new', 'sales.create', <SaleFormPage />)}
-          {guarded('sales/orders', 'sales.read', <SalesPage />)}
-          {guarded('sales/quotes', 'sales.read', <SalesPage quotes key="quotes" />)}
-          {guarded('sales/orders/:id', 'sales.read', <SalePage />)}
-          {guarded('sales/orders/:id/edit', 'sales.update', <SaleFormPage />)}
-          {guarded('service-orders/board', 'service_orders.read', <BoardPage />)}
-          {guarded('service-orders', 'service_orders.read', <ServiceOrdersPage />)}
-          {guarded('service-orders/new', 'service_orders.create', <ServiceOrderFormPage />)}
-          {guarded('service-orders/:id', 'service_orders.read', <ServiceOrderPage />)}
-          {guarded('service-orders/:id/edit', 'service_orders.update', <ServiceOrderFormPage />)}
-          {guarded('inventory/balances', 'stock.read', <BalancesPage />)}
-          {guarded('inventory/movements', 'stock.read', <MovementsPage />)}
-          {guarded('inventory/adjustments', 'stock.adjust', <AdjustmentPage />)}
-          {guarded('inventory/transfers', 'stock.transfer', <TransfersPage />)}
-          {guarded('inventory/transfers/new', 'stock.transfer', <TransferFormPage />)}
-          {guarded('inventory/transfers/:id', 'stock.transfer', <TransferPage />)}
-          {guarded('inventory/transfers/:id/edit', 'stock.transfer', <TransferFormPage />)}
-          {guarded('inventory/counts', 'stock.inventory', <CountsPage />)}
-          {guarded('inventory/counts/new', 'stock.inventory', <CountFormPage />)}
-          {guarded('inventory/counts/:id', 'stock.inventory', <CountPage />)}
-          {guarded('purchasing/orders', 'purchase_orders.read', <PurchasesPage kind="order" key="orders" />)}
-          {guarded('purchasing/orders/new', 'purchase_orders.create', <PurchaseFormPage kind="order" key="new-order" />)}
-          {guarded('purchasing/orders/:id', 'purchase_orders.read', <PurchasePage kind="order" key="order" />)}
-          {guarded('purchasing/orders/:id/edit', 'purchase_orders.update', <PurchaseFormPage kind="order" key="edit-order" />)}
-          {guarded('purchasing/receipts', 'purchase_receipts.read', <PurchasesPage kind="receipt" key="receipts" />)}
-          {guarded('purchasing/receipts/new', 'purchase_receipts.create', <PurchaseFormPage kind="receipt" key="new-receipt" />)}
-          {guarded('purchasing/receipts/:id', 'purchase_receipts.read', <PurchasePage kind="receipt" key="receipt" />)}
-          {guarded('finance/receivables', 'financial_titles.read', <InstallmentsPage kind="receivable" key="receivable" />)}
-          {guarded('finance/payables', 'financial_titles.read', <InstallmentsPage kind="payable" key="payable" />)}
-          {guarded('finance/titles/new', 'financial_titles.create', <TitleFormPage />)}
-          {guarded('finance/titles/:id', 'financial_titles.read', <TitlePage />)}
-          {guarded('finance/titles/:id/edit', 'financial_titles.update', <TitleFormPage />)}
-          {guarded('finance/accounts', 'financial_accounts.read', <AccountsPage />)}
-          {guarded('finance/accounts/:id', 'financial_transactions.read', <StatementPage />)}
-          {guarded('finance/cash-sessions', ['cash_sessions.open', 'cash_sessions.read_all'], <CashPage />)}
-          {guarded('finance/cash-sessions/:id', ['cash_sessions.open', 'cash_sessions.read_all'], <CashSessionPage />)}
-          {guarded('finance/transfers', 'financial_transfers.read', <FinanceTransfersPage />)}
-          {guarded('reports', ['reports.sales', 'reports.stock', 'reports.financial', 'products.read'], <ReportsPage />)}
-          {guarded('reports/:id', ['reports.sales', 'reports.stock', 'reports.financial', 'products.read'], <ReportPage />)}
-          {guarded('registry/financial-accounts', 'financial_accounts.read', <FinancialAccountsPage />)}
-          {guarded('registry/financial-accounts/trash', 'financial_accounts.trash', <FinancialAccountTrashPage />)}
-          {guarded('registry/cost-centers', 'cost_centers.read', <CostCentersPage />)}
-          {guarded('registry/cost-centers/trash', 'cost_centers.trash', <CostCenterTrashPage />)}
-          {guarded('purchasing/receipts/:id/edit', 'purchase_receipts.update', <PurchaseFormPage kind="receipt" key="edit-receipt" />)}
-          {placeholders.map((path) => (
-            <Route
-              key={path}
-              path={path.slice(1)}
-              element={
-                <RequirePermission permission={permissionOf(path)}>
-                  <ComingSoonPage />
-                </RequirePermission>
-              }
-            />
-          ))}
-          <Route path="account/profile" element={<ProfilePage />} />
-          <Route path="account/security" element={<SecurityPage />} />
-          <Route path="account/sessions" element={<SessionsPage />} />
-          <Route path="404" element={<NotFoundPage />} />
-          <Route path="*" element={<NotFoundPage />} />
+    <Suspense
+      fallback={
+        <div className="p-6">
+          <PageFallback />
+        </div>
+      }
+    >
+      <Routes>
+        {authRoutes()}
+        <Route element={<RequireAuth />}>
+          {guarded(
+            'pos',
+            'sales.create',
+            <Bare>
+              <PosPage />
+            </Bare>,
+          )}
+          {guarded('print/sales/:id', 'sales.read', <SalePrintPage />)}
+          {guarded(
+            'print/service-orders/:id',
+            'service_orders.read',
+            <ServiceOrderPrintPage />,
+          )}
+          <Route element={<AppLayout />}>
+            <Route index element={<HomePage />} />
+            {guarded('registry/partners', 'partners.read', <PartnersPage />)}
+            {guarded(
+              'registry/partners/new',
+              'partners.create',
+              <PartnerFormPage />,
+            )}
+            {guarded(
+              'registry/partners/trash',
+              'partners.trash',
+              <PartnerTrashPage />,
+            )}
+            {guarded('registry/partners/:id', 'partners.read', <PartnerPage />)}
+            {guarded(
+              'registry/partners/:id/edit',
+              'partners.update',
+              <PartnerFormPage />,
+            )}
+            {guarded(
+              'registry/categories',
+              'categories.read',
+              <CategoriesPage />,
+            )}
+            {guarded(
+              'registry/categories/trash',
+              'categories.trash',
+              <CategoryTrashPage />,
+            )}
+            {guarded('registry/products', 'products.read', <ProductsPage />)}
+            {guarded(
+              'registry/products/new',
+              'products.create',
+              <ProductPage />,
+            )}
+            {guarded(
+              'registry/products/trash',
+              'products.trash',
+              <ProductTrashPage />,
+            )}
+            {guarded('registry/products/:id', 'products.read', <ProductPage />)}
+            {guarded('sales/new', 'sales.create', <SaleFormPage />)}
+            {guarded('sales/orders', 'sales.read', <SalesPage />)}
+            {guarded(
+              'sales/quotes',
+              'sales.read',
+              <SalesPage quotes key="quotes" />,
+            )}
+            {guarded('sales/orders/:id', 'sales.read', <SalePage />)}
+            {guarded('sales/orders/:id/edit', 'sales.update', <SaleFormPage />)}
+            {guarded(
+              'service-orders/board',
+              'service_orders.read',
+              <BoardPage />,
+            )}
+            {guarded(
+              'service-orders',
+              'service_orders.read',
+              <ServiceOrdersPage />,
+            )}
+            {guarded(
+              'service-orders/new',
+              'service_orders.create',
+              <ServiceOrderFormPage />,
+            )}
+            {guarded(
+              'service-orders/:id',
+              'service_orders.read',
+              <ServiceOrderPage />,
+            )}
+            {guarded(
+              'service-orders/:id/edit',
+              'service_orders.update',
+              <ServiceOrderFormPage />,
+            )}
+            {guarded('inventory/balances', 'stock.read', <BalancesPage />)}
+            {guarded('inventory/movements', 'stock.read', <MovementsPage />)}
+            {guarded(
+              'inventory/adjustments',
+              'stock.adjust',
+              <AdjustmentPage />,
+            )}
+            {guarded(
+              'inventory/transfers',
+              'stock.transfer',
+              <TransfersPage />,
+            )}
+            {guarded(
+              'inventory/transfers/new',
+              'stock.transfer',
+              <TransferFormPage />,
+            )}
+            {guarded(
+              'inventory/transfers/:id',
+              'stock.transfer',
+              <TransferPage />,
+            )}
+            {guarded(
+              'inventory/transfers/:id/edit',
+              'stock.transfer',
+              <TransferFormPage />,
+            )}
+            {guarded('inventory/counts', 'stock.inventory', <CountsPage />)}
+            {guarded(
+              'inventory/counts/new',
+              'stock.inventory',
+              <CountFormPage />,
+            )}
+            {guarded('inventory/counts/:id', 'stock.inventory', <CountPage />)}
+            {guarded(
+              'purchasing/orders',
+              'purchase_orders.read',
+              <PurchasesPage kind="order" key="orders" />,
+            )}
+            {guarded(
+              'purchasing/orders/new',
+              'purchase_orders.create',
+              <PurchaseFormPage kind="order" key="new-order" />,
+            )}
+            {guarded(
+              'purchasing/orders/:id',
+              'purchase_orders.read',
+              <PurchasePage kind="order" key="order" />,
+            )}
+            {guarded(
+              'purchasing/orders/:id/edit',
+              'purchase_orders.update',
+              <PurchaseFormPage kind="order" key="edit-order" />,
+            )}
+            {guarded(
+              'purchasing/receipts',
+              'purchase_receipts.read',
+              <PurchasesPage kind="receipt" key="receipts" />,
+            )}
+            {guarded(
+              'purchasing/receipts/new',
+              'purchase_receipts.create',
+              <PurchaseFormPage kind="receipt" key="new-receipt" />,
+            )}
+            {guarded(
+              'purchasing/receipts/:id',
+              'purchase_receipts.read',
+              <PurchasePage kind="receipt" key="receipt" />,
+            )}
+            {guarded(
+              'finance/receivables',
+              'financial_titles.read',
+              <InstallmentsPage kind="receivable" key="receivable" />,
+            )}
+            {guarded(
+              'finance/payables',
+              'financial_titles.read',
+              <InstallmentsPage kind="payable" key="payable" />,
+            )}
+            {guarded(
+              'finance/titles/new',
+              'financial_titles.create',
+              <TitleFormPage />,
+            )}
+            {guarded(
+              'finance/titles/:id',
+              'financial_titles.read',
+              <TitlePage />,
+            )}
+            {guarded(
+              'finance/titles/:id/edit',
+              'financial_titles.update',
+              <TitleFormPage />,
+            )}
+            {guarded(
+              'finance/accounts',
+              'financial_accounts.read',
+              <AccountsPage />,
+            )}
+            {guarded(
+              'finance/accounts/:id',
+              'financial_transactions.read',
+              <StatementPage />,
+            )}
+            {guarded(
+              'finance/cash-sessions',
+              ['cash_sessions.open', 'cash_sessions.read_all'],
+              <CashPage />,
+            )}
+            {guarded(
+              'finance/cash-sessions/:id',
+              ['cash_sessions.open', 'cash_sessions.read_all'],
+              <CashSessionPage />,
+            )}
+            {guarded(
+              'finance/transfers',
+              'financial_transfers.read',
+              <FinanceTransfersPage />,
+            )}
+            {guarded(
+              'reports',
+              [
+                'reports.sales',
+                'reports.stock',
+                'reports.financial',
+                'products.read',
+              ],
+              <ReportsPage />,
+            )}
+            {guarded(
+              'reports/:id',
+              [
+                'reports.sales',
+                'reports.stock',
+                'reports.financial',
+                'products.read',
+              ],
+              <ReportPage />,
+            )}
+            {guarded(
+              'registry/financial-accounts',
+              'financial_accounts.read',
+              <FinancialAccountsPage />,
+            )}
+            {guarded(
+              'registry/financial-accounts/trash',
+              'financial_accounts.trash',
+              <FinancialAccountTrashPage />,
+            )}
+            {guarded(
+              'registry/cost-centers',
+              'cost_centers.read',
+              <CostCentersPage />,
+            )}
+            {guarded(
+              'registry/cost-centers/trash',
+              'cost_centers.trash',
+              <CostCenterTrashPage />,
+            )}
+            {guarded(
+              'purchasing/receipts/:id/edit',
+              'purchase_receipts.update',
+              <PurchaseFormPage kind="receipt" key="edit-receipt" />,
+            )}
+            {placeholders.map((path) => (
+              <Route
+                key={path}
+                path={path.slice(1)}
+                element={
+                  <RequirePermission permission={permissionOf(path)}>
+                    <ComingSoonPage />
+                  </RequirePermission>
+                }
+              />
+            ))}
+            <Route path="account/profile" element={<ProfilePage />} />
+            <Route path="account/security" element={<SecurityPage />} />
+            <Route path="account/sessions" element={<SessionsPage />} />
+            <Route path="404" element={<NotFoundPage />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Route>
         </Route>
-      </Route>
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </Suspense>
   );
 }
