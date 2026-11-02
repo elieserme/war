@@ -3,14 +3,14 @@ import { Construction, FileQuestion, ServerCrash } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useT } from '@/i18n/i18n';
 import { Button } from '@/components/ui/button';
-import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { PageToolbar } from '@/layouts/app/components/page-header';
 
 function Message({ icon, title, description, action }: { icon: ReactNode; title: string; description: string; action?: ReactNode }) {
   return (
     <div className="flex grow flex-col items-center justify-center gap-3 px-5 py-16 text-center">
       <div className="text-muted-foreground [&_svg]:size-14">{icon}</div>
-      <h1 className="text-xl font-semibold text-mono">{title}</h1>
-      <p className="max-w-md text-sm text-secondary-foreground">{description}</p>
+      <h1 className="text-xl font-semibold text-foreground">{title}</h1>
+      <p className="max-w-md text-sm text-muted-foreground">{description}</p>
       {action}
     </div>
   );
@@ -20,7 +20,7 @@ function Message({ icon, title, description, action }: { icon: ReactNode; title:
 export function ComingSoonPage() {
   const t = useT();
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar />
       <Message icon={<Construction />} title={t('errors.soon.title')} description={t('errors.soon.description')} />
     </div>

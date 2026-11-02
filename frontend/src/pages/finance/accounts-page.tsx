@@ -15,7 +15,7 @@ import { FINANCIAL_ACCOUNT_KIND } from '@/shared/labels';
 import { formatDate, formatMoney, parseDecimal, toNumber, today } from '@/shared/format';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
@@ -24,7 +24,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useConfirm } from '@/components/erp/confirm-dialog';
 import { FormAlert } from '@/components/erp/form-alert';
-import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { PageToolbar } from '@/layouts/app/components/page-header';
 import { invalidateFinance } from './settle-dialog';
 
 /** A manual entry (POST /financial-transactions): money in or out of an account, by category. */
@@ -59,7 +59,7 @@ export function EntryDialog({ open, onOpenChange, accountId }: { open: boolean; 
         <DialogHeader>
           <DialogTitle>Lançamento avulso</DialogTitle>
         </DialogHeader>
-        <DialogBody className="space-y-4">
+        <div className="space-y-4">
           <RadioGroup value={direction} onValueChange={(value) => setDirection(value as Direction)} className="flex gap-5">
             <div className="flex items-center gap-2">
               <RadioGroupItem value="debit" id="entry-debit" />
@@ -120,7 +120,7 @@ export function EntryDialog({ open, onOpenChange, accountId }: { open: boolean; 
             <Input id="entry-description" value={values.description} onChange={(event) => setValues({ ...values, description: event.target.value })} />
           </div>
           {save.error && <FormAlert message={errorMessage(save.error)} />}
-        </DialogBody>
+        </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Voltar
@@ -140,7 +140,7 @@ export function AccountsPage() {
   const [entry, setEntry] = useState(false);
   const total = (accounts.data ?? []).reduce((sum, account) => sum + toNumber(account.currentBalance), 0);
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar
         actions={
           can('financial_transactions.create') && (
@@ -163,20 +163,20 @@ export function AccountsPage() {
                       <Landmark className="size-5" />
                     </span>
                     <div className="min-w-0 grow">
-                      <div className="truncate font-medium text-mono">{account.name}</div>
+                      <div className="truncate font-medium text-foreground">{account.name}</div>
                       <div className="text-xs text-muted-foreground">
                         {FINANCIAL_ACCOUNT_KIND[account.kind] ?? account.kind}
                         {account.bankName && ` · ${account.bankName}`}
                       </div>
-                      <div className={cn('mt-3 text-xl font-semibold', toNumber(account.currentBalance) < 0 ? 'text-red-600' : 'text-mono')}>{formatMoney(account.currentBalance)}</div>
+                      <div className={cn('mt-3 text-xl font-semibold', toNumber(account.currentBalance) < 0 ? 'text-red-600' : 'text-foreground')}>{formatMoney(account.currentBalance)}</div>
                     </div>
                   </CardContent>
                 </Card>
               </Link>
             ))}
           </div>
-          <p className="mt-4 text-end text-sm text-secondary-foreground">
-            Saldo de todas as contas: <span className={cn('font-semibold', total < 0 ? 'text-red-600' : 'text-mono')}>{formatMoney(total)}</span>
+          <p className="mt-4 text-end text-sm text-muted-foreground">
+            Saldo de todas as contas: <span className={cn('font-semibold', total < 0 ? 'text-red-600' : 'text-foreground')}>{formatMoney(total)}</span>
           </p>
         </>
       )}
@@ -229,7 +229,7 @@ export function StatementPage() {
     });
 
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar
         title={statement?.name ?? 'Extrato'}
         actions={
@@ -264,7 +264,7 @@ export function StatementPage() {
             <Card key={label}>
               <CardContent className="pt-4">
                 <div className="text-xs text-muted-foreground">{label}</div>
-                <div className={cn('text-lg font-semibold text-mono', tone)} data-testid={`statement-${label}`}>
+                <div className={cn('text-lg font-semibold text-foreground', tone)} data-testid={`statement-${label}`}>
                   {formatMoney(value)}
                 </div>
               </CardContent>
@@ -293,7 +293,7 @@ export function StatementPage() {
                 <TableRow key={transaction.id} className={cn(transaction.reversedAt && 'opacity-60')}>
                   <TableCell>{formatDate(transaction.transactionDate)}</TableCell>
                   <TableCell>
-                    <div className="flex items-center gap-1.5 font-medium text-mono">
+                    <div className="flex items-center gap-1.5 font-medium text-foreground">
                       {transaction.direction === 'credit' ? <ArrowDownLeft className="size-4 shrink-0 text-green-600" /> : <ArrowUpRight className="size-4 shrink-0 text-red-600" />}
                       <span className="truncate">{transaction.description ?? TRANSACTION_KIND[transaction.kind]}</span>
                     </div>
@@ -308,7 +308,7 @@ export function StatementPage() {
                   <TableCell className="text-end">{formatMoney(transaction.running)}</TableCell>
                   <TableCell>
                     {can('financial_transactions.reverse') && reversibleTransaction(transaction) && (
-                      <Button variant="ghost" mode="icon" size="sm" aria-label="Estornar" title="Estornar" onClick={() => reverse(transaction)}>
+                      <Button variant="ghost" size="icon-sm" aria-label="Estornar" title="Estornar" onClick={() => reverse(transaction)}>
                         <Undo2 />
                       </Button>
                     )}

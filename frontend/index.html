@@ -1,5 +1,5 @@
 <!doctype html>
-<html class="h-full" lang="pt-BR" dir="ltr">
+<html lang="pt-BR" dir="ltr">
   <head>
     <meta charset="utf-8" />
     <link rel="icon" type="image/svg+xml" href="/media/app/decisao-mark.svg" />
@@ -7,10 +7,11 @@
     <meta name="description" content="Decisão ERP: vendas, PDV, ordens de serviço, estoque, compras e financeiro." />
     <meta name="robots" content="noindex" />
     <title>Decisão ERP</title>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,400,500,600,700" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" />
     <style>
       .dark body {
-        background-color: hsl(240 10% 4%);
+        background-color: oklch(0.145 0 0);
       }
     </style>
     <script>
@@ -24,8 +25,8 @@
       })();
     </script>
   </head>
-  <body class="text-foreground bg-background flex h-full text-base antialiased">
-    <div class="flex min-w-0 grow" id="root"></div>
+  <body class="min-h-svh font-sans antialiased">
+    <div id="root" class="flex min-h-svh"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

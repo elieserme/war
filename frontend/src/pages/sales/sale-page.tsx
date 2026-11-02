@@ -1,5 +1,5 @@
 /**
- * The detail of an order (/sales/orders/:id, 06 §5: order-receipt of the template): the header
+ * The detail of an order (/sales/orders/:id, 06 §5): the header
  * with the status and the actions of each status (02 §7.2: quote, confirm, complete, cancel,
  * duplicate, print), the items, the totals, the payments and the history.
  */
@@ -24,7 +24,7 @@ import { AuditTimeline, useUserNames } from '@/components/erp/audit-timeline';
 import { useConfirm } from '@/components/erp/confirm-dialog';
 import { FormAlert } from '@/components/erp/form-alert';
 import { StatusBadge } from '@/components/erp/status-badge';
-import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { PageToolbar } from '@/layouts/app/components/page-header';
 import { PaymentDialog } from './payment-dialog';
 import { openPrint, WhatsAppButton } from './sale-done';
 
@@ -50,8 +50,8 @@ const SALES_FIELDS: Record<string, string> = {
 function Line({ label, value, strong }: { label: string; value: ReactNode; strong?: boolean }) {
   return (
     <div className={`flex justify-between gap-4 py-1 text-sm ${strong ? 'border-t border-border pt-2 text-base font-semibold' : ''}`}>
-      <span className={strong ? 'text-mono' : 'text-secondary-foreground'}>{label}</span>
-      <span className="text-mono">{value}</span>
+      <span className={strong ? 'text-foreground' : 'text-muted-foreground'}>{label}</span>
+      <span className="text-foreground">{value}</span>
     </div>
   );
 }
@@ -59,8 +59,8 @@ function Line({ label, value, strong }: { label: string; value: ReactNode; stron
 function Info({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid grid-cols-[140px_1fr] gap-3 py-1.5 text-sm">
-      <dt className="text-secondary-foreground">{label}</dt>
-      <dd className="min-w-0 break-words text-mono">{children || '—'}</dd>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 break-words text-foreground">{children || '—'}</dd>
     </div>
   );
 }
@@ -133,8 +133,8 @@ export function SalePage() {
     onError: (error) => toast.error(errorMessage(error)),
   });
 
-  if (query.isLoading) return <Skeleton className="container mt-5 h-96" />;
-  if (!order) return <div className="container">{query.error && <FormAlert message={errorMessage(query.error)} />}</div>;
+  if (query.isLoading) return <Skeleton className="h-96" />;
+  if (!order) return <div>{query.error && <FormAlert message={errorMessage(query.error)} />}</div>;
 
   const editable = EDITABLE.includes(order.status);
   const methodName = (methodId: string) => methods.data?.find((method) => method.id === methodId)?.name ?? 'Forma de pagamento';
@@ -153,7 +153,7 @@ export function SalePage() {
   );
 
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar
         title={
           <span className="flex items-center gap-3">
@@ -275,7 +275,7 @@ export function SalePage() {
                     <TableRow key={item.id ?? item.line}>
                       <TableCell className="text-muted-foreground">{item.line}</TableCell>
                       <TableCell>
-                        <Link to={`/registry/products/${item.productId}`} className="font-medium text-mono hover:text-primary">
+                        <Link to={`/registry/products/${item.productId}`} className="font-medium text-foreground hover:text-primary">
                           {item.description}
                         </Link>
                         {item.notes && <div className="text-xs text-muted-foreground">{item.notes}</div>}
@@ -285,7 +285,7 @@ export function SalePage() {
                       </TableCell>
                       <TableCell className="text-end">{formatMoney(item.unitPrice)}</TableCell>
                       <TableCell className="text-end">{toNumber(item.discountAmount) > 0 ? formatMoney(item.discountAmount) : '—'}</TableCell>
-                      <TableCell className="text-end font-medium text-mono">{formatMoney(item.total)}</TableCell>
+                      <TableCell className="text-end font-medium text-foreground">{formatMoney(item.total)}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

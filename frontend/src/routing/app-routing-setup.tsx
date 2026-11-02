@@ -4,8 +4,8 @@ import { authRoutes } from '@/auth/auth-routes';
 import { RequireAuth } from '@/auth/require-auth';
 import { RequirePermission } from '@/auth/require-permission';
 import { menuPages, MENU_SIDEBAR } from '@/config/menu.config';
-import { Demo6Layout } from '@/layouts/demo6';
-import { useErpMenu } from '@/layouts/demo6/use-erp-menu';
+import { AppLayout } from '@/layouts/app';
+import { useErpMenu } from '@/layouts/app/use-erp-menu';
 import { DashboardPage } from '@/pages/dashboard/dashboard-page';
 import { ComingSoonPage, NotFoundPage } from '@/pages/errors/error-pages';
 import { CategoriesPage } from '@/pages/registry/categories/categories-page';
@@ -98,7 +98,7 @@ export function AppRoutingSetup() {
         {guarded('pos', 'sales.create', <Bare><PosPage /></Bare>)}
         {guarded('print/sales/:id', 'sales.read', <SalePrintPage />)}
         {guarded('print/service-orders/:id', 'service_orders.read', <ServiceOrderPrintPage />)}
-        <Route element={<Demo6Layout />}>
+        <Route element={<AppLayout />}>
           <Route index element={<HomePage />} />
           {guarded('registry/partners', 'partners.read', <PartnersPage />)}
           {guarded('registry/partners/new', 'partners.create', <PartnerFormPage />)}

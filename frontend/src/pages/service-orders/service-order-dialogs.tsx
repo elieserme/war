@@ -12,7 +12,7 @@ import { APPROVAL_CHANNELS, type DeliverBody, type ServiceOrder } from '@/api/se
 import { usePaymentTerms } from '@/api/sales';
 import { formatMoney, toNumber } from '@/shared/format';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
@@ -71,10 +71,10 @@ function ActionDialog({
             onConfirm();
           }}
         >
-          <DialogBody className="space-y-4">
+          <div className="space-y-4">
             {children}
             {error ? <FormAlert message={errorMessage(error)} /> : null}
-          </DialogBody>
+          </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>
               Voltar

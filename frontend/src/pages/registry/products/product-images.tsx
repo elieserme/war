@@ -54,7 +54,7 @@ function MainImage({ product, editable, onChange }: { product: Product; editable
         </span>
       )}
       <div className="space-y-2">
-        <div className="text-sm font-medium text-mono">Imagem principal</div>
+        <div className="text-sm font-medium text-foreground">Imagem principal</div>
         <p className="max-w-sm text-xs text-muted-foreground">Aparece nas listas, no PDV e nos documentos. JPEG, PNG ou WebP.</p>
         {editable && (
           <div className="flex gap-2">
@@ -141,7 +141,7 @@ export function ProductImages({ product }: { product: Product }) {
     <div className="space-y-6">
       <MainImage product={product} editable={editable} onChange={refreshProduct} />
       <div className="space-y-1 border-t border-border pt-5">
-        <div className="text-sm font-medium text-mono">Galeria</div>
+        <div className="text-sm font-medium text-foreground">Galeria</div>
         <p className="text-xs text-muted-foreground">Mais fotos do produto, na ordem em que aparecem.</p>
       </div>
       {editable && (
@@ -174,14 +174,14 @@ export function ProductImages({ product }: { product: Product }) {
               {editable && (
                 <div className="flex items-center justify-between gap-1 border-t border-border bg-background p-1">
                   <div className="flex">
-                    <Button type="button" variant="ghost" mode="icon" size="sm" disabled={index === 0 || order.isPending} onClick={() => move(index, -1)} aria-label="Mover para a esquerda">
+                    <Button type="button" variant="ghost" size="icon-sm" disabled={index === 0 || order.isPending} onClick={() => move(index, -1)} aria-label="Mover para a esquerda">
                       <ArrowLeft />
                     </Button>
-                    <Button type="button" variant="ghost" mode="icon" size="sm" disabled={index === images.length - 1 || order.isPending} onClick={() => move(index, 1)} aria-label="Mover para a direita">
+                    <Button type="button" variant="ghost" size="icon-sm" disabled={index === images.length - 1 || order.isPending} onClick={() => move(index, 1)} aria-label="Mover para a direita">
                       <ArrowRight />
                     </Button>
                   </div>
-                  <Button type="button" variant="ghost" mode="icon" size="sm" onClick={() => remove(image)} aria-label="Excluir a imagem">
+                  <Button type="button" variant="ghost" size="icon-sm" onClick={() => remove(image)} aria-label="Excluir a imagem">
                     <Trash2 />
                   </Button>
                 </div>

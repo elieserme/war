@@ -14,8 +14,7 @@ const FEATURES = [
 ] as const;
 
 /**
- * The layout of the auth pages (template: auth/layouts/branded.tsx): the form, and a panel of
- * the brand in place of the screenshots of the template.
+ * The layout of the auth pages: the form, and a panel of the brand.
  */
 export function BrandedLayout({ wide = false }: { wide?: boolean }) {
   const t = useT();

@@ -1,4 +1,14 @@
-# 06 — Aplicação web (Metronic React, demo 6)
+# 06 — Aplicação web (shadcn/ui, layout do exemplo dashboard)
+
+> **Mudança (fase 8):** o app não usa mais o Metronic. Os componentes de `src/components/ui/` são
+> os do registro oficial do [shadcn/ui](https://ui.shadcn.com) (estilo new-york, tema neutral,
+> `npx shadcn@latest add <nome>`), e o layout autenticado é o do exemplo
+> [dashboard](https://ui.shadcn.com/examples/dashboard) (bloco `dashboard-01`): `SidebarProvider`,
+> sidebar `inset` que recolhe (`offcanvas`), `SiteHeader` com o caminho da página e a loja, e a
+> página em `SidebarInset`. Não há classes `kt-*`, CSS do Metronic, ReUI nem imagens da template.
+> As seções 1, 2 e 5 abaixo descrevem a origem do app (a template do Metronic) e ficam como histórico;
+> onde citam componentes do ReUI (`data-grid`, `kanban`, `stepper`, `accordion-menu`), vale a
+> tabela de §3.1.
 
 ## 1. Princípios
 
@@ -59,6 +69,7 @@ O starter não tem as pastas `src/auth/`, `src/i18n/` nem `src/layouts/demo6/` d
 | Estoque e compras (fase 5) | `src/pages/inventory/`, `src/pages/purchasing/`, `src/api/stock.tsx`, `src/api/purchases.ts` | saldos (abaixo do mínimo em vermelho), movimentações com link para o documento e estorno das manuais, ajuste (saldo contado ou quantidade, por motivo), transferências (rascunho → concluir), inventários (abrir → iniciar: snapshot dos saldos → contar e salvar → fechar: ajusta as diferenças), pedidos de compra (rascunho → enviar → receber: gera o recebimento com o que falta) e recebimentos (nota, novo preço de venda, conta a pagar; confirmar dá entrada com o frete rateado). Pedido e recebimento compartilham formulário, lista e detalhe (`kind`) |
 | Financeiro e caixa (fase 6) | `src/pages/finance/`, `src/api/finance.ts` | contas a receber e a pagar por parcela (vencidas em vermelho, baixa com juros/multa/desconto), título avulso (uma parcela, pela condição ou parcelas digitadas que fecham o total), detalhe do título (link para o documento de origem, cancelar sem baixas), contas com saldo e extrato por período com saldo corrido e estorno, lançamento avulso, transferências entre contas, caixa da loja (abrir, suprimento, sangria, esperado = abertura + vendas em dinheiro + suprimentos − sangrias, fechamento com o contado e a diferença) e histórico dos caixas |
 | Relatórios, conta e cadastros financeiros (fase 7) | `src/pages/reports/`, `src/api/reports.ts`, `src/pages/account/`, `src/pages/registry/finance-registers.tsx` | catálogo de `GET /reports` por seção (só os permitidos; a lista de preços vale para quem vê produtos); cada relatório com os filtros gerados dos parâmetros do catálogo (datas, mês, opções, sim/não, e os ids escolhidos pelo nome: loja, depósito, categoria, marca, conta, produto, parceiro, usuário, inventário, caixa) guardados na URL, prévia em tabela com grupos e totais, **Baixar PDF** (aberto em nova aba) e **Exportar CSV**; impressão do fechamento de caixa e da folha de contagem pelos mesmos PDFs. Minha conta: perfil e foto, troca de senha (encerra as outras sessões), sessões abertas com encerrar uma ou todas as outras. Cadastros: contas financeiras (tipo, loja, banco, PIX, saldo inicial, cor) e centros de custo, com lixeira. Mutações que mostram o erro no formulário têm `onError` próprio (sem toast repetido) |
+| shadcn/ui (fase 8) | `src/components/ui/`, `src/layouts/app/`, `src/styles/globals.css` | componentes oficiais do shadcn (as únicas mudanças locais: variantes `primary`, `success`, `warning`, `info` e `danger` do `Badge`, `success` e `info` do `Alert`); layout do exemplo dashboard (`app-sidebar.tsx` com `nav-main` — ações rápidas Nova venda e PDV, menu com grupos que abrem —, `nav-secondary` — avisos e busca —, `nav-user`; `site-header.tsx` com o breadcrumb e o seletor de loja; `page-header.tsx` com o `PageToolbar` das páginas); listas com TanStack Table e `Table` do shadcn (`data-table.tsx`, `column-header.tsx`, paginação do exemplo); quadro de OS com `@dnd-kit/core`; passos do cadastro em lista simples; título da aba com `<title>` do React 19 (sem `react-helmet`); tema neutral claro/escuro, fonte Geist; menu ganhou Contas financeiras e Centros de custo |
 | 409 sem corpo | `src/api/client.ts` | um conflito do banco (02 §8.2) vira uma mensagem pt-BR; cada formulário o traduz para o campo (SKU, documento, nome) |
 | Porta | `5174` | a do `WEB_URL` da API (links dos e-mails); o admin usa `5173` |
 

@@ -18,14 +18,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AuditTimeline } from '@/components/erp/audit-timeline';
 import { useConfirm } from '@/components/erp/confirm-dialog';
 import { FormAlert } from '@/components/erp/form-alert';
-import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { PageToolbar } from '@/layouts/app/components/page-header';
 import { ADDRESS_KINDS, formatDocument, IE_INDICATORS, label, Partner, PARTNER_FIELDS, PartnerSummary } from './partner-model';
 
 function Figure({ label: title, value, hint, tone }: { label: string; value: ReactNode; hint?: ReactNode; tone?: string }) {
   return (
     <div className="rounded-lg border border-border p-4">
-      <div className="text-sm text-secondary-foreground">{title}</div>
-      <div className={`mt-1 text-xl font-semibold ${tone ?? 'text-mono'}`}>{value}</div>
+      <div className="text-sm text-muted-foreground">{title}</div>
+      <div className={`mt-1 text-xl font-semibold ${tone ?? 'text-foreground'}`}>{value}</div>
       {hint && <div className="mt-0.5 text-xs text-muted-foreground">{hint}</div>}
     </div>
   );
@@ -34,8 +34,8 @@ function Figure({ label: title, value, hint, tone }: { label: string; value: Rea
 function Row({ label: title, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid grid-cols-[160px_1fr] gap-3 py-2 text-sm">
-      <dt className="text-secondary-foreground">{title}</dt>
-      <dd className="min-w-0 break-words text-mono">{children || '—'}</dd>
+      <dt className="text-muted-foreground">{title}</dt>
+      <dd className="min-w-0 break-words text-foreground">{children || '—'}</dd>
     </div>
   );
 }
@@ -80,7 +80,7 @@ export function PartnerPage() {
 
   if (query.isLoading) {
     return (
-      <div className="container space-y-5 pb-5">
+      <div className="space-y-5">
         <Skeleton className="h-12 w-1/2" />
         <Skeleton className="h-28 w-full" />
         <Skeleton className="h-80 w-full" />
@@ -89,7 +89,7 @@ export function PartnerPage() {
   }
   if (!partner) {
     return (
-      <div className="container pb-5">
+      <div>
         <PageToolbar title="Cadastro" />
         <FormAlert message="Cadastro não encontrado. Ele pode ter sido excluído." />
       </div>
@@ -101,24 +101,24 @@ export function PartnerPage() {
   const whatsapp = partner.whatsapp || partner.mobile;
 
   return (
-    <div className="container space-y-5 pb-5">
+    <div className="space-y-5">
       <PageToolbar
         title={partner.tradeName || partner.name}
         description={
           <span className="flex flex-wrap items-center gap-2">
             {formatDocument(partner.personType, partner.document)}
             {partner.isCustomer && (
-              <Badge variant="primary" appearance="light" size="sm">
+              <Badge variant="primary">
                 Cliente
               </Badge>
             )}
             {partner.isSupplier && (
-              <Badge variant="info" appearance="light" size="sm">
+              <Badge variant="info">
                 Fornecedor
               </Badge>
             )}
             {!partner.active && (
-              <Badge variant="secondary" appearance="light" size="sm">
+              <Badge variant="secondary">
                 Inativo
               </Badge>
             )}
@@ -224,7 +224,7 @@ export function PartnerPage() {
                     {partner.tags.length > 0 && (
                       <span className="flex flex-wrap gap-1">
                         {partner.tags.map((tag) => (
-                          <Badge key={tag} variant="secondary" appearance="light" size="sm">
+                          <Badge key={tag} variant="secondary">
                             {tag}
                           </Badge>
                         ))}
@@ -248,10 +248,10 @@ export function PartnerPage() {
                   <CardContent className="flex gap-3 p-5">
                     <MapPin className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
                     <div className="text-sm">
-                      <div className="mb-1 flex items-center gap-2 font-medium text-mono">
+                      <div className="mb-1 flex items-center gap-2 font-medium text-foreground">
                         {label(ADDRESS_KINDS, address.kind)}
                         {address.isDefault && (
-                          <Badge variant="warning" appearance="light" size="sm">
+                          <Badge variant="warning">
                             <Star className="size-3" /> Padrão
                           </Badge>
                         )}
@@ -261,7 +261,7 @@ export function PartnerPage() {
                         {address.number && `, ${address.number}`}
                         {address.complement && ` — ${address.complement}`}
                       </div>
-                      <div className="text-secondary-foreground">
+                      <div className="text-muted-foreground">
                         {[address.district, `${address.city}/${address.state}`, address.zipCode && formatCep(address.zipCode)].filter(Boolean).join(' · ')}
                       </div>
                     </div>
@@ -282,8 +282,8 @@ export function PartnerPage() {
                   <CardContent className="flex gap-3 p-5">
                     {partner.personType === 'company' ? <Building2 className="size-5 text-muted-foreground" /> : <UserRound className="size-5 text-muted-foreground" />}
                     <div className="min-w-0 text-sm">
-                      <div className="font-medium text-mono">{contact.name}</div>
-                      {contact.role && <div className="text-secondary-foreground">{contact.role}</div>}
+                      <div className="font-medium text-foreground">{contact.name}</div>
+                      {contact.role && <div className="text-muted-foreground">{contact.role}</div>}
                       {contact.email && <div className="truncate">{contact.email}</div>}
                       {contact.phone && <div>{formatPhone(contact.phone)}</div>}
                     </div>

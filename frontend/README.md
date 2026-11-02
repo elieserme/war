@@ -1,8 +1,12 @@
 # Decisão ERP — frontend
 
-A aplicação web do ERP: React 19, Vite 7, Tailwind 4 e os componentes do Metronic 9.5 (layout 6).
-Especificação em [`../docs/06-frontend-metronic.md`](../docs/06-frontend-metronic.md); a template
-completa, só para consulta, em [`../examples/frontend/`](../examples/frontend/).
+A aplicação web do ERP: React 19, Vite 7, Tailwind 4 e [shadcn/ui](https://ui.shadcn.com) (estilo
+new-york, tema neutral). O layout é o do exemplo
+[dashboard](https://ui.shadcn.com/examples/dashboard): sidebar `inset`, cabeçalho com o caminho da
+página e a loja. Especificação em [`../docs/06-frontend-metronic.md`](../docs/06-frontend-metronic.md).
+
+Os componentes de `src/components/ui` são os do registro do shadcn (`npx shadcn@latest add <nome>`);
+as mudanças locais são as variantes de status do `Badge` e do `Alert`.
 
 ## Rodar
 
@@ -19,7 +23,7 @@ npm run dev          # http://localhost:5174; /api/* vai para a API pelo proxy d
 
 | Variável | Uso |
 |----------|-----|
-| `VITE_APP_NAME`, `VITE_APP_VERSION` | nome e versão no título e no rodapé |
+| `VITE_APP_NAME`, `VITE_APP_VERSION` | nome no título; versão do app |
 | `VITE_API_URL` | URL da API (padrão `/api/v1`) |
 | `VITE_ADMIN_URL` | o painel administrativo, no menu de admins e proprietários |
 

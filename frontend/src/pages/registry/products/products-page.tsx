@@ -8,12 +8,11 @@ import { useAuth } from '@/auth/auth-context';
 import { formatMoney } from '@/shared/format';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { DataGridColumnHeader } from '@/components/ui/data-grid-column-header';
+import { DataTableColumnHeader, DataTable } from '@/components/erp/data-table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { DataTable } from '@/components/erp/data-table';
 import { SafeImage } from '@/components/erp/safe-image';
-import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { PageToolbar } from '@/layouts/app/components/page-header';
 import { currentPrice, Product } from './product-model';
 
 const ALL = '__all__';
@@ -43,12 +42,12 @@ export function ProductsPage() {
       {
         id: 'name',
         accessorKey: 'name',
-        header: ({ column }) => <DataGridColumnHeader column={column} title="Produto" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Produto" />,
         cell: ({ row }) => (
           <div className="flex min-w-0 items-center gap-3">
             <ProductThumb product={row.original} />
             <div className="min-w-0">
-              <div className="truncate font-medium text-mono">{row.original.name}</div>
+              <div className="truncate font-medium text-foreground">{row.original.name}</div>
               <div className="truncate text-xs text-muted-foreground">
                 {row.original.sku}
                 {row.original.barcode && ` · ${row.original.barcode}`}
@@ -61,7 +60,7 @@ export function ProductsPage() {
       },
       {
         id: 'categoryId',
-        header: ({ column }) => <DataGridColumnHeader column={column} title="Categoria" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Categoria" />,
         cell: ({ row }) => <span className="text-sm">{(row.original.categoryId && categoryName.get(row.original.categoryId)) || '—'}</span>,
         size: 200,
         enableSorting: false,
@@ -69,9 +68,9 @@ export function ProductsPage() {
       {
         id: 'kind',
         accessorKey: 'kind',
-        header: ({ column }) => <DataGridColumnHeader column={column} title="Tipo" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Tipo" />,
         cell: ({ row }) => (
-          <Badge variant={row.original.kind === 'service' ? 'info' : 'secondary'} appearance="light" size="sm">
+          <Badge variant={row.original.kind === 'service' ? 'info' : 'secondary'}>
             {row.original.kind === 'service' ? 'Serviço' : 'Produto'}
           </Badge>
         ),
@@ -81,12 +80,12 @@ export function ProductsPage() {
       {
         id: 'salePrice',
         accessorKey: 'salePrice',
-        header: ({ column }) => <DataGridColumnHeader column={column} title="Preço" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Preço" />,
         cell: ({ row }) => {
           const { price, promo } = currentPrice(row.original);
           return (
             <div className="text-end">
-              <div className="font-medium text-mono">{formatMoney(price)}</div>
+              <div className="font-medium text-foreground">{formatMoney(price)}</div>
               {promo && <div className="text-xs text-muted-foreground line-through">{formatMoney(row.original.salePrice)}</div>}
             </div>
           );
@@ -98,9 +97,9 @@ export function ProductsPage() {
       {
         id: 'active',
         accessorKey: 'active',
-        header: ({ column }) => <DataGridColumnHeader column={column} title="Situação" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Situação" />,
         cell: ({ row }) => (
-          <Badge variant={row.original.active ? 'success' : 'secondary'} appearance="light" size="sm">
+          <Badge variant={row.original.active ? 'success' : 'secondary'}>
             {row.original.active ? 'Ativo' : 'Inativo'}
           </Badge>
         ),
@@ -114,7 +113,7 @@ export function ProductsPage() {
   const kind = params.get('kind') ?? 'all';
 
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar
         actions={
           <>

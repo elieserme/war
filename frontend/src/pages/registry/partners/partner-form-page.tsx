@@ -25,7 +25,7 @@ import { Form } from '@/components/ui/form';
 import { Skeleton } from '@/components/ui/skeleton';
 import { CheckboxField, DecimalField, FormSection, SelectField, SwitchField, TextareaField, TextField } from '@/components/erp/fields';
 import { FormAlert } from '@/components/erp/form-alert';
-import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { PageToolbar } from '@/layouts/app/components/page-header';
 import {
   ADDRESS_KINDS,
   emptyAddress,
@@ -80,12 +80,12 @@ function AddressFields({ form, index, onRemove, onDefault }: { form: UseFormRetu
   return (
     <div className="space-y-4 rounded-lg border border-border p-4 sm:col-span-2">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-medium text-mono">Endereço {index + 1}</span>
+        <span className="text-sm font-medium text-foreground">Endereço {index + 1}</span>
         <div className="flex gap-1">
           <Button type="button" variant={isDefault ? 'secondary' : 'ghost'} size="sm" onClick={onDefault} aria-pressed={isDefault}>
             <Star className={isDefault ? 'fill-amber-400 text-amber-400' : ''} /> {isDefault ? 'Padrão' : 'Tornar padrão'}
           </Button>
-          <Button type="button" variant="ghost" mode="icon" size="sm" onClick={onRemove} aria-label={`Remover o endereço ${index + 1}`}>
+          <Button type="button" variant="ghost" size="icon-sm" onClick={onRemove} aria-label={`Remover o endereço ${index + 1}`}>
             <Trash2 />
           </Button>
         </div>
@@ -314,8 +314,8 @@ function PartnerForm({ partner }: { partner: Partner | null }) {
               {contacts.fields.map((field, index) => (
                 <div key={field.id} className="grid gap-4 rounded-lg border border-border p-4 sm:col-span-2 sm:grid-cols-2">
                   <div className="flex items-center justify-between sm:col-span-2">
-                    <span className="text-sm font-medium text-mono">Contato {index + 1}</span>
-                    <Button type="button" variant="ghost" mode="icon" size="sm" onClick={() => contacts.remove(index)} aria-label={`Remover o contato ${index + 1}`}>
+                    <span className="text-sm font-medium text-foreground">Contato {index + 1}</span>
+                    <Button type="button" variant="ghost" size="icon-sm" onClick={() => contacts.remove(index)} aria-label={`Remover o contato ${index + 1}`}>
                       <Trash2 />
                     </Button>
                   </div>
@@ -347,7 +347,7 @@ export function PartnerFormPage() {
     staleTime: 0,
   });
   return (
-    <div className="container pb-5">
+    <div>
       {id && query.isLoading ? (
         <Skeleton className="h-96 w-full" />
       ) : id && query.isError ? (

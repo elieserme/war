@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils';
 import { formatMoney } from '@/shared/format';
 import { Button } from '@/components/ui/button';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
-import { Input, InputWrapper } from '@/components/ui/input';
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { currentPrice, type Product } from '@/pages/registry/products/product-model';
 import { formatDocument, type PartnerRow } from '@/pages/registry/partners/partners-page';
@@ -99,9 +99,11 @@ export const ProductSearch = forwardRef<
 
   return (
     <div className={cn('relative', className)}>
-      <InputWrapper>
-        <Search />
-        <Input
+      <InputGroup>
+        <InputGroupAddon>
+          <Search />
+        </InputGroupAddon>
+        <InputGroupInput
           ref={input}
           value={text}
           autoFocus={autoFocus}
@@ -119,11 +121,13 @@ export const ProductSearch = forwardRef<
           onKeyDown={onKeyDown}
         />
         {text && (
-          <Button type="button" variant="dim" mode="icon" size="sm" className="-me-1.5 size-6" onClick={() => setText('')} aria-label="Limpar">
-            <X />
-          </Button>
+          <InputGroupAddon align="inline-end">
+            <InputGroupButton size="icon-xs" onClick={() => setText('')} aria-label="Limpar">
+              <X />
+            </InputGroupButton>
+          </InputGroupAddon>
         )}
-      </InputWrapper>
+      </InputGroup>
       {open && text.trim().length >= 2 && (
         <ul role="listbox" className="absolute inset-x-0 top-full z-50 mt-1 max-h-80 overflow-auto rounded-md border border-border bg-popover p-1 shadow-md">
           {searching && results.length === 0 && <li className="px-3 py-2 text-sm text-muted-foreground">Buscando…</li>}
@@ -144,13 +148,13 @@ export const ProductSearch = forwardRef<
               >
                 <SafeImage src={product.imageThumbUrl ?? undefined} className="size-8 shrink-0 rounded border border-border object-cover" />
                 <div className="min-w-0 grow">
-                  <div className="truncate font-medium text-mono">{product.name}</div>
+                  <div className="truncate font-medium text-foreground">{product.name}</div>
                   <div className="truncate text-xs text-muted-foreground">
                     {product.sku}
                     {product.kind === 'service' && ' · Serviço'}
                   </div>
                 </div>
-                <span className="shrink-0 font-medium text-mono">{formatMoney(price)}</span>
+                <span className="shrink-0 font-medium text-foreground">{formatMoney(price)}</span>
               </li>
             );
           })}
@@ -239,7 +243,7 @@ export function CustomerPicker({
         </PopoverContent>
       </Popover>
       {value && !disabled && (
-        <Button type="button" variant="ghost" mode="icon" onClick={() => onChange(null)} aria-label={role === 'supplier' ? 'Remover o fornecedor' : 'Remover o cliente'}>
+        <Button size="icon" type="button" variant="ghost" onClick={() => onChange(null)} aria-label={role === 'supplier' ? 'Remover o fornecedor' : 'Remover o cliente'}>
           <X />
         </Button>
       )}

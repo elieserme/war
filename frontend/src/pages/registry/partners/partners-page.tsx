@@ -9,10 +9,9 @@ import { useT } from '@/i18n/i18n';
 import { formatCnpj } from '@/shared/documents';
 import { formatCpf, formatPhone } from '@/shared/format';
 import { Badge } from '@/components/ui/badge';
-import { DataGridColumnHeader } from '@/components/ui/data-grid-column-header';
+import { DataTableColumnHeader, DataTable } from '@/components/erp/data-table';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { DataTable } from '@/components/erp/data-table';
-import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { PageToolbar } from '@/layouts/app/components/page-header';
 
 export interface PartnerRow {
   id: string;
@@ -61,10 +60,10 @@ export function PartnersPage() {
       {
         id: 'name',
         accessorKey: 'name',
-        header: ({ column }) => <DataGridColumnHeader column={column} title={t('partners.name')} />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title={t('partners.name')} />,
         cell: ({ row }) => (
           <div className="min-w-0">
-            <div className="truncate font-medium text-mono">{row.original.tradeName || row.original.name}</div>
+            <div className="truncate font-medium text-foreground">{row.original.tradeName || row.original.name}</div>
             {row.original.tradeName && row.original.tradeName !== row.original.name && <div className="truncate text-xs text-muted-foreground">{row.original.name}</div>}
           </div>
         ),
@@ -74,14 +73,14 @@ export function PartnersPage() {
       {
         id: 'document',
         accessorKey: 'document',
-        header: ({ column }) => <DataGridColumnHeader column={column} title={t('partners.document')} />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title={t('partners.document')} />,
         cell: ({ row }) => <span className="whitespace-nowrap">{formatDocument(row.original)}</span>,
         size: 170,
         enableSorting: true,
       },
       {
         id: 'contact',
-        header: ({ column }) => <DataGridColumnHeader column={column} title={t('partners.contact')} />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title={t('partners.contact')} />,
         cell: ({ row }) => (
           <div className="min-w-0 text-sm">
             <div className="truncate">{row.original.email || '—'}</div>
@@ -93,16 +92,16 @@ export function PartnersPage() {
       },
       {
         id: 'kind',
-        header: ({ column }) => <DataGridColumnHeader column={column} title={t('partners.kind')} />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title={t('partners.kind')} />,
         cell: ({ row }) => (
           <div className="flex flex-wrap gap-1">
             {row.original.isCustomer && (
-              <Badge variant="primary" appearance="light" size="sm">
+              <Badge variant="primary">
                 {t('partners.customer')}
               </Badge>
             )}
             {row.original.isSupplier && (
-              <Badge variant="info" appearance="light" size="sm">
+              <Badge variant="info">
                 {t('partners.supplier')}
               </Badge>
             )}
@@ -114,9 +113,9 @@ export function PartnersPage() {
       {
         id: 'active',
         accessorKey: 'active',
-        header: ({ column }) => <DataGridColumnHeader column={column} title={t('partners.status')} />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title={t('partners.status')} />,
         cell: ({ row }) => (
-          <Badge variant={row.original.active ? 'success' : 'secondary'} appearance="light" size="sm">
+          <Badge variant={row.original.active ? 'success' : 'secondary'}>
             {row.original.active ? t('common.active') : t('common.inactive')}
           </Badge>
         ),
@@ -128,7 +127,7 @@ export function PartnersPage() {
   );
 
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar
         actions={
           <>

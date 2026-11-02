@@ -14,7 +14,7 @@ import { useAuth } from '@/auth/auth-context';
 import { decimalText, formatDate, formatDateTime, formatQuantity, parseDecimal } from '@/shared/format';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { DataGridColumnHeader } from '@/components/ui/data-grid-column-header';
+import { DataTableColumnHeader, DataTable } from '@/components/erp/data-table';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -22,11 +22,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { useConfirm } from '@/components/erp/confirm-dialog';
-import { DataTable } from '@/components/erp/data-table';
 import { FormAlert } from '@/components/erp/form-alert';
 import { ProductSearch } from '@/components/erp/pickers';
 import { StatusBadge } from '@/components/erp/status-badge';
-import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { PageToolbar } from '@/layouts/app/components/page-header';
 import { errorsOf } from '@/pages/purchasing/purchase-lines';
 
 const invalidateStock = (queryClient: ReturnType<typeof useQueryClient>) => queryClient.invalidateQueries({ predicate: (query) => String(query.queryKey[0]).startsWith('stock') });
@@ -37,11 +36,11 @@ export function TransfersPage() {
   const warehouses = useWarehouses();
   const columns = useMemo<ColumnDef<StockTransfer>[]>(
     () => [
-      { id: 'number', accessorKey: 'code', header: ({ column }) => <DataGridColumnHeader column={column} title="Código" />, cell: ({ row }) => <span className="font-medium text-mono">{row.original.code}</span>, size: 120, enableSorting: true },
-      { id: 'createdAt', header: ({ column }) => <DataGridColumnHeader column={column} title="Criada em" />, cell: ({ row }) => formatDate(row.original.createdAt), size: 110 },
+      { id: 'number', accessorKey: 'code', header: ({ column }) => <DataTableColumnHeader column={column} title="Código" />, cell: ({ row }) => <span className="font-medium text-foreground">{row.original.code}</span>, size: 120, enableSorting: true },
+      { id: 'createdAt', header: ({ column }) => <DataTableColumnHeader column={column} title="Criada em" />, cell: ({ row }) => formatDate(row.original.createdAt), size: 110 },
       {
         id: 'route',
-        header: ({ column }) => <DataGridColumnHeader column={column} title="De → para" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="De → para" />,
         cell: ({ row }) => (
           <span className="flex items-center gap-2">
             {warehouseLabel(warehouses.data, row.original.fromWarehouseId)} <ArrowRight className="size-3.5 text-muted-foreground" /> {warehouseLabel(warehouses.data, row.original.toWarehouseId)}
@@ -49,14 +48,14 @@ export function TransfersPage() {
         ),
         size: 320,
       },
-      { id: 'items', header: ({ column }) => <DataGridColumnHeader column={column} title="Itens" />, cell: ({ row }) => row.original.items.length, size: 70 },
-      { id: 'completedAt', header: ({ column }) => <DataGridColumnHeader column={column} title="Concluída em" />, cell: ({ row }) => formatDateTime(row.original.completedAt), size: 150 },
-      { id: 'status', accessorKey: 'status', header: ({ column }) => <DataGridColumnHeader column={column} title="Situação" />, cell: ({ row }) => <StatusBadge status={row.original.status} label={TRANSFER_STATUS[row.original.status]} />, size: 120, enableSorting: true },
+      { id: 'items', header: ({ column }) => <DataTableColumnHeader column={column} title="Itens" />, cell: ({ row }) => row.original.items.length, size: 70 },
+      { id: 'completedAt', header: ({ column }) => <DataTableColumnHeader column={column} title="Concluída em" />, cell: ({ row }) => formatDateTime(row.original.completedAt), size: 150 },
+      { id: 'status', accessorKey: 'status', header: ({ column }) => <DataTableColumnHeader column={column} title="Situação" />, cell: ({ row }) => <StatusBadge status={row.original.status} label={TRANSFER_STATUS[row.original.status]} />, size: 120, enableSorting: true },
     ],
     [warehouses.data],
   );
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar
         actions={
           can('stock.transfer') && (
@@ -140,12 +139,12 @@ export function TransferFormPage() {
   });
   const errors = errorsOf(save.error);
 
-  if (id && existing.data && existing.data.status !== 'draft') return <div className="container"><FormAlert message="Só rascunhos podem ser alterados." /></div>;
-  if (!lines) return <Skeleton className="container mt-5 h-96" />;
+  if (id && existing.data && existing.data.status !== 'draft') return <div><FormAlert message="Só rascunhos podem ser alterados." /></div>;
+  if (!lines) return <Skeleton className="h-96" />;
   const ready = !!from && !!to && lines.length > 0 && !save.isPending;
 
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar
         title={id ? `Editar ${existing.data?.code ?? ''}` : 'Nova transferência'}
         actions={
@@ -185,14 +184,14 @@ export function TransferFormPage() {
                   {lines.map((line, index) => (
                     <TableRow key={line.productId} aria-label={line.name}>
                       <TableCell>
-                        <div className="font-medium text-mono">{line.name}</div>
+                        <div className="font-medium text-foreground">{line.name}</div>
                         {errors.items[index] && <div className="text-xs text-destructive">{errors.items[index]}</div>}
                       </TableCell>
                       <TableCell>
                         <Input className="h-8 text-end" inputMode="decimal" aria-label="Quantidade" value={line.quantity} onChange={(event) => setLines(lines.map((each) => (each.productId === line.productId ? { ...each, quantity: event.target.value } : each)))} />
                       </TableCell>
                       <TableCell>
-                        <Button variant="ghost" mode="icon" size="sm" aria-label={`Remover ${line.name}`} onClick={() => setLines(lines.filter((each) => each.productId !== line.productId))}>
+                        <Button variant="ghost" size="icon-sm" aria-label={`Remover ${line.name}`} onClick={() => setLines(lines.filter((each) => each.productId !== line.productId))}>
                           <Trash2 />
                         </Button>
                       </TableCell>
@@ -243,13 +242,13 @@ export function TransferPage() {
     onError: (error) => toast.error(errorMessage(error)),
   });
 
-  if (query.isLoading) return <Skeleton className="container mt-5 h-96" />;
-  if (!transfer) return <div className="container">{query.error && <FormAlert message={errorMessage(query.error)} />}</div>;
+  if (query.isLoading) return <Skeleton className="h-96" />;
+  if (!transfer) return <div>{query.error && <FormAlert message={errorMessage(query.error)} />}</div>;
   const draft = transfer.status === 'draft';
   const manage = can('stock.transfer');
 
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar
         title={
           <span className="flex items-center gap-3">
@@ -316,7 +315,7 @@ export function TransferPage() {
               {transfer.items.map((item) => (
                 <TableRow key={item.id ?? item.productId}>
                   <TableCell>
-                    <div className="font-medium text-mono">{names.get(item.productId)?.name ?? '…'}</div>
+                    <div className="font-medium text-foreground">{names.get(item.productId)?.name ?? '…'}</div>
                     <div className="text-xs text-muted-foreground">{names.get(item.productId)?.sku}</div>
                   </TableCell>
                   <TableCell className="text-end">{formatQuantity(item.quantity)}</TableCell>
@@ -328,7 +327,7 @@ export function TransferPage() {
         <Card>
           <CardContent className="space-y-2 pt-5 text-sm">
             <div className="flex justify-between gap-3">
-              <span className="text-secondary-foreground">Concluída em</span>
+              <span className="text-muted-foreground">Concluída em</span>
               <span>{formatDateTime(transfer.completedAt)}</span>
             </div>
             {transfer.notes && <p className="whitespace-pre-line border-t border-border pt-2">{transfer.notes}</p>}

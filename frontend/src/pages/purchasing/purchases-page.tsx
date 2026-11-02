@@ -7,11 +7,10 @@ import { ORDER_STATUS, type PurchaseOrder, type PurchaseReceipt, RECEIPT_STATUS 
 import { useAuth } from '@/auth/auth-context';
 import { formatDate, formatMoney } from '@/shared/format';
 import { Button } from '@/components/ui/button';
-import { DataGridColumnHeader } from '@/components/ui/data-grid-column-header';
+import { DataTableColumnHeader, DataTable } from '@/components/erp/data-table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { DataTable } from '@/components/erp/data-table';
 import { StatusBadge } from '@/components/erp/status-badge';
-import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { PageToolbar } from '@/layouts/app/components/page-header';
 import { PartnerName } from '@/api/stock';
 import { PATH, type PurchaseKind, RESOURCE } from './purchase-form-page';
 
@@ -37,22 +36,22 @@ export function PurchasesPage({ kind }: { kind: PurchaseKind }) {
       {
         id: 'number',
         accessorKey: 'code',
-        header: ({ column }) => <DataGridColumnHeader column={column} title="Código" />,
-        cell: ({ row }) => <span className="font-medium text-mono">{row.original.code}</span>,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Código" />,
+        cell: ({ row }) => <span className="font-medium text-foreground">{row.original.code}</span>,
         size: 120,
         enableSorting: true,
       },
       {
         id: kind === 'order' ? 'issueDate' : 'receivedAt',
-        header: ({ column }) => <DataGridColumnHeader column={column} title={kind === 'order' ? 'Emissão' : 'Recebido em'} />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title={kind === 'order' ? 'Emissão' : 'Recebido em'} />,
         cell: ({ row }) => formatDate(kind === 'order' ? row.original.issueDate : row.original.receivedAt),
         size: 110,
         enableSorting: true,
       },
       {
         id: 'supplierId',
-        header: ({ column }) => <DataGridColumnHeader column={column} title="Fornecedor" />,
-        cell: ({ row }) => <span className="truncate font-medium text-mono"><PartnerName id={row.original.supplierId} /></span>,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Fornecedor" />,
+        cell: ({ row }) => <span className="truncate font-medium text-foreground"><PartnerName id={row.original.supplierId} /></span>,
         size: 260,
         enableSorting: false,
       },
@@ -60,7 +59,7 @@ export function PurchasesPage({ kind }: { kind: PurchaseKind }) {
         ? {
             id: 'expectedDate',
             accessorKey: 'expectedDate',
-            header: ({ column }) => <DataGridColumnHeader column={column} title="Previsão" />,
+            header: ({ column }) => <DataTableColumnHeader column={column} title="Previsão" />,
             cell: ({ row }) => formatDate(row.original.expectedDate),
             size: 110,
             enableSorting: true,
@@ -68,7 +67,7 @@ export function PurchasesPage({ kind }: { kind: PurchaseKind }) {
         : {
             id: 'invoiceNumber',
             accessorKey: 'invoiceNumber',
-            header: ({ column }) => <DataGridColumnHeader column={column} title="Nota" />,
+            header: ({ column }) => <DataTableColumnHeader column={column} title="Nota" />,
             cell: ({ row }) => row.original.invoiceNumber ?? '—',
             size: 110,
             enableSorting: false,
@@ -76,8 +75,8 @@ export function PurchasesPage({ kind }: { kind: PurchaseKind }) {
       {
         id: 'total',
         accessorKey: 'total',
-        header: ({ column }) => <DataGridColumnHeader column={column} title="Total" />,
-        cell: ({ row }) => <div className="text-end font-medium text-mono">{formatMoney(row.original.total)}</div>,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Total" />,
+        cell: ({ row }) => <div className="text-end font-medium text-foreground">{formatMoney(row.original.total)}</div>,
         size: 120,
         enableSorting: true,
         meta: { headerClassName: 'text-end' },
@@ -85,7 +84,7 @@ export function PurchasesPage({ kind }: { kind: PurchaseKind }) {
       {
         id: 'status',
         accessorKey: 'status',
-        header: ({ column }) => <DataGridColumnHeader column={column} title="Situação" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Situação" />,
         cell: ({ row }) => <StatusBadge status={row.original.status} label={statuses[row.original.status]} />,
         size: 150,
         enableSorting: true,
@@ -96,7 +95,7 @@ export function PurchasesPage({ kind }: { kind: PurchaseKind }) {
 
   const create = kind === 'order' ? can('purchase_orders.create') : can('purchase_receipts.create');
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar
         actions={
           create && (

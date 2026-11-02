@@ -24,7 +24,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { FormAlert } from '@/components/erp/form-alert';
 import { type CustomerChoice, CustomerPicker } from '@/components/erp/pickers';
-import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { PageToolbar } from '@/layouts/app/components/page-header';
 import { invalidateFinance } from './settle-dialog';
 
 type Mode = 'single' | 'term' | 'manual';
@@ -157,15 +157,15 @@ export function TitleFormPage() {
     },
   });
 
-  if (id && existing.isLoading) return <Skeleton className="container mt-5 h-96" />;
+  if (id && existing.isLoading) return <Skeleton className="h-96" />;
   if (title && (title.sourceType || title.status !== 'open')) {
     return (
-      <div className="container">
+      <div>
         <FormAlert message={title.sourceType ? 'Este título é de um documento: altere o documento.' : 'Só títulos em aberto, sem baixas, podem ser alterados.'} />
       </div>
     );
   }
-  if (!draft) return existing.error ? <div className="container"><FormAlert message={errorMessage(existing.error)} /></div> : <Skeleton className="container mt-5 h-96" />;
+  if (!draft) return existing.error ? <div><FormAlert message={errorMessage(existing.error)} /></div> : <Skeleton className="h-96" />;
 
   const set = <K extends keyof TitleDraft>(name: K, value: TitleDraft[K]) => setDraft((current) => (current ? { ...current, [name]: value } : current));
   const setRow = (rowKey: string, patch: Partial<Row>) => set('rows', draft.rows.map((row) => (row.key === rowKey ? { ...row, ...patch } : row)));
@@ -174,7 +174,7 @@ export function TitleFormPage() {
     !!draft.description.trim() && !!draft.categoryId && (Number(parseDecimal(draft.total)) || 0) > 0 && (draft.mode !== 'term' || !!draft.paymentTermId) && (draft.mode !== 'manual' || (draft.rows.length > 0 && gap === 0)) && !save.isPending;
 
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar
         title={id ? `Editar ${title?.code ?? ''}` : kind === 'receivable' ? 'Nova conta a receber' : 'Nova conta a pagar'}
         actions={
@@ -318,7 +318,7 @@ export function TitleFormPage() {
                     <span className="w-6 text-xs text-muted-foreground">{index + 1}.</span>
                     <Input type="date" className="h-8" aria-label={`Vencimento ${index + 1}`} value={row.dueDate} onChange={(event) => setRow(row.key, { dueDate: event.target.value })} />
                     <Input className="h-8 w-28 text-end" inputMode="decimal" aria-label={`Valor ${index + 1}`} value={row.amount} onChange={(event) => setRow(row.key, { amount: event.target.value })} />
-                    <Button variant="ghost" mode="icon" size="sm" aria-label={`Remover parcela ${index + 1}`} onClick={() => set('rows', draft.rows.filter((each) => each.key !== row.key))}>
+                    <Button variant="ghost" size="icon-sm" aria-label={`Remover parcela ${index + 1}`} onClick={() => set('rows', draft.rows.filter((each) => each.key !== row.key))}>
                       <Trash2 />
                     </Button>
                   </div>

@@ -1,5 +1,5 @@
 /**
- * The payment of a sale (06 §8.1, checkout/payment-method of the template): one or more methods,
+ * The payment of a sale (06 §8.1): one or more methods,
  * what is left to pay, the change of the cash and the installments of the credit card. Used by
  * the PDV and by "Concluir" of an order.
  */
@@ -9,7 +9,7 @@ import { cents, fromCents, paymentBalance, type PaymentKind, type PaymentMethod,
 import { decimalText, formatMoney, parseDecimal } from '@/shared/format';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -100,15 +100,15 @@ export function PaymentDialog({
           <DialogTitle>Pagamento</DialogTitle>
           <DialogDescription>Escolha as formas de pagamento até completar o total.</DialogDescription>
         </DialogHeader>
-        <DialogBody className="space-y-5">
+        <div className="space-y-5">
           <div className="grid grid-cols-3 gap-3 rounded-lg bg-muted/60 p-4 text-center">
             <div>
               <div className="text-xs text-muted-foreground">Total</div>
-              <div className="text-lg font-semibold text-mono">{formatMoney(fromCents(total))}</div>
+              <div className="text-lg font-semibold text-foreground">{formatMoney(fromCents(total))}</div>
             </div>
             <div>
               <div className="text-xs text-muted-foreground">Falta pagar</div>
-              <div className={cn('text-lg font-semibold', remaining > 0 ? 'text-destructive' : remaining < 0 ? 'text-amber-600' : 'text-mono')} data-testid="remaining">
+              <div className={cn('text-lg font-semibold', remaining > 0 ? 'text-destructive' : remaining < 0 ? 'text-amber-600' : 'text-foreground')} data-testid="remaining">
                 {formatMoney(fromCents(remaining))}
               </div>
             </div>
@@ -136,7 +136,7 @@ export function PaymentDialog({
             <ul className="divide-y divide-border rounded-lg border border-border">
               {rows.map((row) => (
                 <li key={row.key} className="flex flex-wrap items-end gap-3 p-3">
-                  <div className="min-w-32 grow pb-2 text-sm font-medium text-mono">{row.method.name}</div>
+                  <div className="min-w-32 grow pb-2 text-sm font-medium text-foreground">{row.method.name}</div>
                   <div className="w-32 space-y-1">
                     <Label htmlFor={`amount-${row.key}`} className="text-xs">
                       Valor
@@ -176,7 +176,7 @@ export function PaymentDialog({
                       </Select>
                     </div>
                   )}
-                  <Button type="button" variant="ghost" mode="icon" onClick={() => setRows((list) => list.filter((item) => item.key !== row.key))} aria-label={`Remover ${row.method.name}`}>
+                  <Button size="icon" type="button" variant="ghost" onClick={() => setRows((list) => list.filter((item) => item.key !== row.key))} aria-label={`Remover ${row.method.name}`}>
                     <Trash2 />
                   </Button>
                 </li>
@@ -186,7 +186,7 @@ export function PaymentDialog({
           {needsCustomer && <FormAlert message="Esta forma de pagamento gera conta a receber: informe o cliente da venda." />}
           {remaining < 0 && <FormAlert message="Os pagamentos passam do total. Para troco, use o campo Recebido do dinheiro." />}
           {error && <FormAlert message={error} />}
-        </DialogBody>
+        </div>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>
             Voltar

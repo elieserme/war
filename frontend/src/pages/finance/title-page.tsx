@@ -23,14 +23,14 @@ import { AuditTimeline } from '@/components/erp/audit-timeline';
 import { useConfirm } from '@/components/erp/confirm-dialog';
 import { FormAlert } from '@/components/erp/form-alert';
 import { StatusBadge } from '@/components/erp/status-badge';
-import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { PageToolbar } from '@/layouts/app/components/page-header';
 import { invalidateFinance, type Settleable, SettleDialog } from './settle-dialog';
 
 function Info({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid grid-cols-[130px_1fr] gap-3 py-1.5 text-sm">
-      <dt className="text-secondary-foreground">{label}</dt>
-      <dd className="min-w-0 whitespace-pre-line break-words text-mono">{children || '—'}</dd>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 whitespace-pre-line break-words text-foreground">{children || '—'}</dd>
     </div>
   );
 }
@@ -53,8 +53,8 @@ export function TitlePage() {
   const partner = usePartnerName(title?.partnerId);
   const categories = useCategories(title?.kind === 'payable' ? 'expense' : 'income');
 
-  if (query.isLoading) return <Skeleton className="container mt-5 h-96" />;
-  if (!title) return <div className="container">{query.error && <FormAlert message={errorMessage(query.error)} />}</div>;
+  if (query.isLoading) return <Skeleton className="h-96" />;
+  if (!title) return <div>{query.error && <FormAlert message={errorMessage(query.error)} />}</div>;
 
   const source = titleSource(title);
   const settled = toNumber(title.paidAmount) > 0;
@@ -93,7 +93,7 @@ export function TitlePage() {
     });
 
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar
         title={
           <span className="flex flex-wrap items-center gap-3">
@@ -236,16 +236,16 @@ export function TitlePage() {
             </dl>
             <div className="mt-3 space-y-1.5 border-t border-border pt-3 text-sm">
               <div className="flex justify-between">
-                <span className="text-secondary-foreground">Total</span>
-                <span className="font-semibold text-mono">{formatMoney(title.totalAmount)}</span>
+                <span className="text-muted-foreground">Total</span>
+                <span className="font-semibold text-foreground">{formatMoney(title.totalAmount)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-secondary-foreground">{title.kind === 'receivable' ? 'Recebido' : 'Pago'}</span>
+                <span className="text-muted-foreground">{title.kind === 'receivable' ? 'Recebido' : 'Pago'}</span>
                 <span className="text-green-600">{formatMoney(title.paidAmount)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-secondary-foreground">Em aberto</span>
-                <span className="font-medium text-mono">{title.status === 'cancelled' ? '—' : formatMoney(Math.max(0, toNumber(title.totalAmount) - toNumber(title.paidAmount)))}</span>
+                <span className="text-muted-foreground">Em aberto</span>
+                <span className="font-medium text-foreground">{title.status === 'cancelled' ? '—' : formatMoney(Math.max(0, toNumber(title.totalAmount) - toNumber(title.paidAmount)))}</span>
               </div>
             </div>
           </CardContent>

@@ -17,15 +17,6 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import {
-  Stepper,
-  StepperIndicator,
-  StepperItem,
-  StepperNav,
-  StepperSeparator,
-  StepperTitle,
-  StepperTrigger,
-} from '@/components/ui/stepper';
 import { FormAlert } from '@/components/erp/form-alert';
 import { PasswordInput, PasswordStrength } from '@/components/erp/password-input';
 import { useAuth } from '../auth-context';
@@ -149,7 +140,7 @@ export function toSignUpRequest(values: Values): SignUpRequest {
   };
 }
 
-/** Criar conta: Empresa → Endereço → Seus dados (06 §5, template: signup-page + stepper). */
+/** Criar conta: Empresa → Endereço → Seus dados (06 §5). */
 export function SignUpPage() {
   const t = useT();
   const navigate = useNavigate();
@@ -312,27 +303,34 @@ export function SignUpPage() {
           <p className="text-sm text-muted-foreground">{t('auth.signup.subtitle')}</p>
         </div>
 
-        <Stepper
-          value={step}
-          onValueChange={(value) => value < step && setStep(value)}
-          indicators={{ completed: <Check className="size-3.5" />, loading: <LoaderCircle className="size-3.5 animate-spin" /> }}
-        >
-          <StepperNav>
-            {STEPS.map((item, index) => (
-              <StepperItem key={item.title} step={index + 1} completed={step > index + 1} disabled={index + 1 > step} className="relative flex-1 items-start">
-                <StepperTrigger className="flex grow flex-col items-start gap-2" type="button">
-                  <StepperIndicator className="size-7 data-[state=active]:bg-primary data-[state=completed]:bg-green-500 data-[state=inactive]:bg-muted data-[state=inactive]:text-muted-foreground">
-                    <item.icon className="size-3.5" />
-                  </StepperIndicator>
-                  <StepperTitle className="text-start text-xs">{t(item.title)}</StepperTitle>
-                </StepperTrigger>
+        <ol className="flex items-start gap-2" aria-label={t('auth.signup.title')}>
+          {STEPS.map((item, index) => {
+            const number = index + 1;
+            const state = step > number ? 'completed' : step === number ? 'active' : 'inactive';
+            return (
+              <li key={item.title} className="relative flex flex-1 flex-col items-start gap-2">
+                <button
+                  type="button"
+                  className="flex flex-col items-start gap-2 text-start disabled:cursor-default"
+                  disabled={number >= step}
+                  onClick={() => setStep(number)}
+                  aria-current={state === 'active' ? 'step' : undefined}
+                >
+                  <span
+                    data-state={state}
+                    className="flex size-7 items-center justify-center rounded-full bg-muted text-muted-foreground data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=completed]:bg-emerald-500 data-[state=completed]:text-white"
+                  >
+                    {state === 'completed' ? <Check className="size-3.5" /> : <item.icon className="size-3.5" />}
+                  </span>
+                  <span className="text-xs font-medium">{t(item.title)}</span>
+                </button>
                 {index < STEPS.length - 1 && (
-                  <StepperSeparator className="absolute inset-x-0 start-9 top-3.5 m-0 group-data-[orientation=horizontal]/stepper-nav:w-[calc(100%-2.75rem)] group-data-[orientation=horizontal]/stepper-nav:flex-none group-data-[state=completed]/step:bg-green-500" />
+                  <span aria-hidden data-state={state} className="absolute start-9 end-0 top-3.5 h-px bg-border data-[state=completed]:bg-emerald-500" />
                 )}
-              </StepperItem>
-            ))}
-          </StepperNav>
-        </Stepper>
+              </li>
+            );
+          })}
+        </ol>
 
         <FormAlert message={error} onClose={() => setError(null)} />
 

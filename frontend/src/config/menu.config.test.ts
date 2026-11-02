@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeTrail } from '@/layouts/demo6/use-active-menu';
+import { activeTrail } from '@/layouts/app/use-active-menu';
 import { filterMenu, MENU_SIDEBAR, menuPages } from './menu.config';
 
 const access = (permissions: string[], isAdmin = false) => ({

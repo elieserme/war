@@ -21,7 +21,7 @@ import { useConfirm } from '@/components/erp/confirm-dialog';
 import { FormAlert } from '@/components/erp/form-alert';
 import { PasswordInput, PasswordStrength } from '@/components/erp/password-input';
 import { UserAvatar } from '@/components/erp/user-avatar';
-import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { PageToolbar } from '@/layouts/app/components/page-header';
 
 /** The field errors of a 422 (fieldErrors / errors by name). */
 function fieldErrors(error: unknown): Record<string, string> {
@@ -76,7 +76,7 @@ export function ProfilePage() {
   const errors = fieldErrors(save.error);
 
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar title="Meu perfil" />
       <div className="grid gap-5 lg:grid-cols-3">
         <Card>
@@ -90,12 +90,12 @@ export function ProfilePage() {
               )}
             </div>
             <div>
-              <div className="font-semibold text-mono">{user?.name}</div>
-              <div className="text-sm text-secondary-foreground">{user?.email}</div>
+              <div className="font-semibold text-foreground">{user?.name}</div>
+              <div className="text-sm text-muted-foreground">{user?.email}</div>
             </div>
             <div className="flex flex-wrap justify-center gap-1.5">
               {roles.map((role) => (
-                <Badge key={role} variant="primary" appearance="light">
+                <Badge key={role} variant="primary">
                   {roleLabel(role)}
                 </Badge>
               ))}
@@ -182,7 +182,7 @@ export function SecurityPage() {
   const mismatch = values.confirm !== '' && values.confirm !== values.next;
 
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar title="Segurança" />
       <Card className="max-w-2xl">
         <CardHeader>
@@ -216,7 +216,7 @@ export function SecurityPage() {
               <PasswordInput id="password-confirm" autoComplete="new-password" value={values.confirm} onChange={(event) => setValues({ ...values, confirm: event.target.value })} />
               <FieldError message={mismatch ? 'As senhas não conferem.' : undefined} />
             </div>
-            <p className="text-sm text-secondary-foreground">Ao trocar a senha, as sessões nos outros aparelhos são encerradas; esta continua aberta.</p>
+            <p className="text-sm text-muted-foreground">Ao trocar a senha, as sessões nos outros aparelhos são encerradas; esta continua aberta.</p>
             <div className="flex justify-end">
               <Button type="submit" disabled={!values.current || !values.next || values.confirm !== values.next || change.isPending}>
                 {change.isPending && <LoaderCircle className="animate-spin" />} Trocar senha
@@ -295,7 +295,7 @@ export function SessionsPage() {
     });
 
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar
         title="Sessões abertas"
         actions={
@@ -315,14 +315,14 @@ export function SessionsPage() {
             const Icon = device.mobile ? Smartphone : Monitor;
             return (
               <div key={session.familyId} className="flex items-center gap-4 px-5 py-4" data-testid="session">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-secondary-foreground">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
                   <Icon className="size-5" />
                 </span>
                 <div className="min-w-0 grow">
-                  <div className="flex flex-wrap items-center gap-2 font-medium text-mono">
+                  <div className="flex flex-wrap items-center gap-2 font-medium text-foreground">
                     {device.label}
                     {session.current && (
-                      <Badge variant="success" appearance="light" size="sm">
+                      <Badge variant="success">
                         Este aparelho
                       </Badge>
                     )}

@@ -1,6 +1,6 @@
 /**
  * Nova venda / orçamento and the edit of an order (/sales/new, /sales/new?type=quote,
- * /sales/orders/:id/edit; 06 §5: order-summary of the template): the customer, the items, the
+ * /sales/orders/:id/edit; 06 §5): the customer, the items, the
  * discounts, freight, conditions and notes, with the totals of the server beside them.
  * Saved as a draft or a quote, or completed at once with the payment.
  */
@@ -26,7 +26,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useUserNames } from '@/components/erp/audit-timeline';
 import { FormAlert } from '@/components/erp/form-alert';
 import { CustomerPicker, ProductSearch } from '@/components/erp/pickers';
-import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { PageToolbar } from '@/layouts/app/components/page-header';
 import { PaymentDialog } from './payment-dialog';
 import { addProduct, draftToBody, type DraftItem, emptyDraft, orderToDraft, type SaleDraft, useSaleTotals } from './sale-draft';
 
@@ -119,21 +119,21 @@ export function SaleFormPage() {
   // The payment of an existing order is done on its page
   const errors = errorsOf(save.error && !paying ? save.error : calcError);
 
-  if (id && existing.isLoading) return <Skeleton className="container mt-5 h-96" />;
+  if (id && existing.isLoading) return <Skeleton className="h-96" />;
   if (id && order && !EDITABLE.includes(order.status)) {
     return (
-      <div className="container">
+      <div>
         <FormAlert message="Esta venda não pode mais ser alterada." />
       </div>
     );
   }
-  if (!draft) return existing.error ? <div className="container"><FormAlert message={errorMessage(existing.error)} /></div> : null;
+  if (!draft) return existing.error ? <div><FormAlert message={errorMessage(existing.error)} /></div> : null;
 
   const title = id ? `Editar ${order?.code ?? ''}` : quote ? 'Novo orçamento' : 'Nova venda';
   const ready = !!storeId && draft.items.length > 0 && !overLimit && !save.isPending;
 
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar
         title={title}
         actions={
@@ -144,7 +144,7 @@ export function SaleFormPage() {
               </Button>
             )}
             {!id && (
-              <Button type="button" variant={quote ? 'primary' : 'outline'} disabled={!ready} onClick={() => save.mutate({ status: 'quote' })}>
+              <Button type="button" variant={quote ? 'default' : 'outline'} disabled={!ready} onClick={() => save.mutate({ status: 'quote' })}>
                 <Send /> Salvar orçamento
               </Button>
             )}
@@ -222,7 +222,7 @@ export function SaleFormPage() {
                     {draft.items.map((item, index) => (
                       <TableRow key={item.key} aria-label={item.name}>
                         <TableCell>
-                          <div className="font-medium text-mono">{item.name}</div>
+                          <div className="font-medium text-foreground">{item.name}</div>
                           {item.sku && <div className="text-xs text-muted-foreground">{item.sku}</div>}
                           {errors.items[index] && <div className="text-xs text-destructive">{errors.items[index]}</div>}
                         </TableCell>
@@ -235,9 +235,9 @@ export function SaleFormPage() {
                         <TableCell>
                           <Input className="h-8 text-end" inputMode="decimal" aria-label="Desconto do item (%)" placeholder="0" value={item.discountPercent} onChange={(event) => setItem(item.key, { discountPercent: event.target.value })} />
                         </TableCell>
-                        <TableCell className="text-end font-medium text-mono">{formatMoney(server?.items[index]?.total ?? fromCents(local.items[index]?.total ?? 0))}</TableCell>
+                        <TableCell className="text-end font-medium text-foreground">{formatMoney(server?.items[index]?.total ?? fromCents(local.items[index]?.total ?? 0))}</TableCell>
                         <TableCell>
-                          <Button type="button" variant="ghost" mode="icon" size="sm" onClick={() => set('items', draft.items.filter((row) => row.key !== item.key))} aria-label="Remover o item">
+                          <Button type="button" variant="ghost" size="icon-sm" onClick={() => set('items', draft.items.filter((row) => row.key !== item.key))} aria-label="Remover o item">
                             <Trash2 />
                           </Button>
                         </TableCell>
@@ -341,34 +341,34 @@ export function SaleFormPage() {
           </CardHeader>
           <CardContent className="space-y-2 text-sm">
             <div className="flex justify-between">
-              <span className="text-secondary-foreground">Itens</span>
-              <span className="text-mono">{draft.items.length}</span>
+              <span className="text-muted-foreground">Itens</span>
+              <span className="text-foreground">{draft.items.length}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-secondary-foreground">Subtotal</span>
-              <span className="text-mono">{formatMoney(totals.subtotal)}</span>
+              <span className="text-muted-foreground">Subtotal</span>
+              <span className="text-foreground">{formatMoney(totals.subtotal)}</span>
             </div>
             {Number(totals.discount) > 0 && (
               <div className="flex justify-between">
-                <span className="text-secondary-foreground">Descontos</span>
-                <span className="text-mono">− {formatMoney(totals.discount)}</span>
+                <span className="text-muted-foreground">Descontos</span>
+                <span className="text-foreground">− {formatMoney(totals.discount)}</span>
               </div>
             )}
             {Number(parseDecimal(String(totals.freight)) ?? 0) > 0 && (
               <div className="flex justify-between">
-                <span className="text-secondary-foreground">Frete</span>
-                <span className="text-mono">{formatMoney(parseDecimal(String(totals.freight)))}</span>
+                <span className="text-muted-foreground">Frete</span>
+                <span className="text-foreground">{formatMoney(parseDecimal(String(totals.freight)))}</span>
               </div>
             )}
             {Number(parseDecimal(String(totals.other)) ?? 0) > 0 && (
               <div className="flex justify-between">
-                <span className="text-secondary-foreground">Outros</span>
-                <span className="text-mono">{formatMoney(parseDecimal(String(totals.other)))}</span>
+                <span className="text-muted-foreground">Outros</span>
+                <span className="text-foreground">{formatMoney(parseDecimal(String(totals.other)))}</span>
               </div>
             )}
             <div className="flex items-center justify-between border-t border-border pt-3 text-lg font-semibold">
-              <span className="text-mono">Total</span>
-              <span className="flex items-center gap-2 text-mono" data-testid="sale-total">
+              <span className="text-foreground">Total</span>
+              <span className="flex items-center gap-2 text-foreground" data-testid="sale-total">
                 {calculating && <LoaderCircle className="size-4 animate-spin text-muted-foreground" />}
                 {formatMoney(totals.total)}
               </span>

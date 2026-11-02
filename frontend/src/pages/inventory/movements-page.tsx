@@ -13,13 +13,12 @@ import { MOVEMENT_REASON, type StockMovement } from '@/api/stock';
 import { useAuth } from '@/auth/auth-context';
 import { formatDateTime, formatMoney, formatQuantity } from '@/shared/format';
 import { Button } from '@/components/ui/button';
-import { DataGridColumnHeader } from '@/components/ui/data-grid-column-header';
+import { DataTableColumnHeader, DataTable } from '@/components/erp/data-table';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useUserNames } from '@/components/erp/audit-timeline';
 import { useConfirm } from '@/components/erp/confirm-dialog';
-import { DataTable } from '@/components/erp/data-table';
-import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { PageToolbar } from '@/layouts/app/components/page-header';
 import { useFilter, WarehouseFilter } from './balances-page';
 
 const ALL = '__all__';
@@ -66,13 +65,13 @@ export function MovementsPage() {
           }),
       });
     return [
-      { id: 'occurredAt', header: ({ column }) => <DataGridColumnHeader column={column} title="Data" />, cell: ({ row }) => formatDateTime(row.original.occurredAt), size: 125 },
+      { id: 'occurredAt', header: ({ column }) => <DataTableColumnHeader column={column} title="Data" />, cell: ({ row }) => formatDateTime(row.original.occurredAt), size: 125 },
       {
         id: 'name',
-        header: ({ column }) => <DataGridColumnHeader column={column} title="Produto" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Produto" />,
         cell: ({ row }) => (
           <div className="min-w-0">
-            <div className="truncate font-medium text-mono">{row.original.name}</div>
+            <div className="truncate font-medium text-foreground">{row.original.name}</div>
             <div className="text-xs text-muted-foreground">
               {row.original.sku} · {row.original.warehouseCode}
             </div>
@@ -82,7 +81,7 @@ export function MovementsPage() {
       },
       {
         id: 'reason',
-        header: ({ column }) => <DataGridColumnHeader column={column} title="Motivo" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Motivo" />,
         cell: ({ row }) => {
           const link = sourceLink(row.original);
           return (
@@ -105,7 +104,7 @@ export function MovementsPage() {
       },
       {
         id: 'quantity',
-        header: ({ column }) => <DataGridColumnHeader column={column} title="Quantidade" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Quantidade" />,
         cell: ({ row }) => (
           <div className={row.original.direction === 'in' ? 'text-end font-medium text-green-600' : 'text-end font-medium text-red-600'}>
             {row.original.direction === 'in' ? '+' : '−'}
@@ -115,15 +114,15 @@ export function MovementsPage() {
         size: 95,
         meta: { headerClassName: 'text-end' },
       },
-      { id: 'balanceAfter', header: ({ column }) => <DataGridColumnHeader column={column} title="Saldo" />, cell: ({ row }) => <div className="text-end">{formatQuantity(row.original.balanceAfter)}</div>, size: 80, meta: { headerClassName: 'text-end' } },
-      { id: 'unitCost', header: ({ column }) => <DataGridColumnHeader column={column} title="Custo" />, cell: ({ row }) => <div className="text-end">{row.original.unitCost === null ? '—' : formatMoney(row.original.unitCost)}</div>, size: 100, meta: { headerClassName: 'text-end' } },
-      { id: 'createdBy', header: ({ column }) => <DataGridColumnHeader column={column} title="Por" />, cell: ({ row }) => <span className="text-sm">{(row.original.createdBy && users.get(row.original.createdBy)) || '—'}</span>, size: 120 },
+      { id: 'balanceAfter', header: ({ column }) => <DataTableColumnHeader column={column} title="Saldo" />, cell: ({ row }) => <div className="text-end">{formatQuantity(row.original.balanceAfter)}</div>, size: 80, meta: { headerClassName: 'text-end' } },
+      { id: 'unitCost', header: ({ column }) => <DataTableColumnHeader column={column} title="Custo" />, cell: ({ row }) => <div className="text-end">{row.original.unitCost === null ? '—' : formatMoney(row.original.unitCost)}</div>, size: 100, meta: { headerClassName: 'text-end' } },
+      { id: 'createdBy', header: ({ column }) => <DataTableColumnHeader column={column} title="Por" />, cell: ({ row }) => <span className="text-sm">{(row.original.createdBy && users.get(row.original.createdBy)) || '—'}</span>, size: 120 },
       {
         id: 'actions',
         header: () => null,
         cell: ({ row }) =>
           can('stock.adjust') && reversible(row.original) ? (
-            <Button variant="ghost" size="sm" mode="icon" aria-label="Estornar" title="Estornar" onClick={() => reverse(row.original)}>
+            <Button variant="ghost" size="icon-sm" aria-label="Estornar" title="Estornar" onClick={() => reverse(row.original)}>
               <Undo2 />
             </Button>
           ) : null,
@@ -133,7 +132,7 @@ export function MovementsPage() {
   }, [can, confirm, queryClient, users]);
 
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar />
       <DataTable<StockMovement>
         resource="/stock/movements"

@@ -43,7 +43,7 @@ import { useUserNames } from '@/components/erp/audit-timeline';
 import { FormAlert } from '@/components/erp/form-alert';
 import { CustomerPicker, ProductSearch } from '@/components/erp/pickers';
 import { NotFoundPage } from '@/pages/errors/error-pages';
-import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { PageToolbar } from '@/layouts/app/components/page-header';
 
 const ALL = '__all__';
 
@@ -78,7 +78,7 @@ function ProductInput({ value, onChange }: { value: string; onChange: (value: st
     return (
       <div className="flex h-8.5 items-center justify-between gap-2 rounded-md border border-input px-3 text-sm">
         <span className="truncate">{name ? `${name.sku} · ${name.name}` : '…'}</span>
-        <Button variant="dim" size="sm" mode="link" onClick={() => onChange('')}>
+        <Button variant="link" size="sm" onClick={() => onChange('')}>
           Trocar
         </Button>
       </div>
@@ -197,7 +197,7 @@ function ResultTable({ result }: { result: ReportResult }) {
         {lines.map((line, index) =>
           line.kind === 'group' ? (
             <TableRow key={`g${index}`} className="bg-muted/40 hover:bg-muted/40">
-              <TableCell colSpan={result.columns.length} className="font-semibold text-mono">
+              <TableCell colSpan={result.columns.length} className="font-semibold text-foreground">
                 {line.title}
               </TableCell>
             </TableRow>
@@ -275,7 +275,7 @@ function Report({ report }: { report: ReportEntry }) {
   const blank = missingRequired(report.params, values);
 
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar
         title={report.title}
         description={report.description}
@@ -314,7 +314,7 @@ function Report({ report }: { report: ReportEntry }) {
                 </div>
               ))}
               <div className="flex items-end lg:col-start-4 lg:justify-end">
-                <Button type="submit" disabled={!!blank.length} variant={changed ? 'primary' : 'outline'}>
+                <Button type="submit" disabled={!!blank.length} variant={changed ? 'default' : 'outline'}>
                   <Play /> Gerar
                 </Button>
               </div>
@@ -331,7 +331,7 @@ function Report({ report }: { report: ReportEntry }) {
             <CardTitle>{result.data.title}</CardTitle>
             <div className="flex flex-wrap items-center gap-1.5">
               {result.data.filters.map((filter) => (
-                <Badge key={filter} variant="secondary" appearance="light">
+                <Badge key={filter} variant="secondary">
                   {filter}
                 </Badge>
               ))}
@@ -363,7 +363,7 @@ export function ReportPage() {
   const report = catalog.data?.find((each) => each.id === id);
   if (catalog.isLoading) {
     return (
-      <div className="container pb-5">
+      <div>
         <PageToolbar />
         <Skeleton className="h-72" />
       </div>
@@ -371,7 +371,7 @@ export function ReportPage() {
   }
   if (catalog.isError) {
     return (
-      <div className="container pb-5">
+      <div>
         <PageToolbar />
         <FormAlert message={errorMessage(catalog.error)} />
       </div>

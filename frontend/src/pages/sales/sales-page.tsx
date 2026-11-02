@@ -10,13 +10,12 @@ import { CHANNELS, SALES_STATUS, type SalesOrder, type SalesStatus } from '@/api
 import { useAuth } from '@/auth/auth-context';
 import { formatDate, formatMoney } from '@/shared/format';
 import { Button } from '@/components/ui/button';
-import { DataGridColumnHeader } from '@/components/ui/data-grid-column-header';
+import { DataTableColumnHeader, DataTable } from '@/components/erp/data-table';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useUserNames } from '@/components/erp/audit-timeline';
-import { DataTable } from '@/components/erp/data-table';
 import { StatusBadge } from '@/components/erp/status-badge';
-import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { PageToolbar } from '@/layouts/app/components/page-header';
 
 const ALL = '__all__';
 const ORDER_STATUSES: SalesStatus[] = ['draft', 'confirmed', 'completed', 'cancelled'];
@@ -41,15 +40,15 @@ export function SalesPage({ quotes = false }: { quotes?: boolean }) {
       {
         id: 'number',
         accessorKey: 'code',
-        header: ({ column }) => <DataGridColumnHeader column={column} title="Código" />,
-        cell: ({ row }) => <span className="font-medium text-mono">{row.original.code}</span>,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Código" />,
+        cell: ({ row }) => <span className="font-medium text-foreground">{row.original.code}</span>,
         size: 120,
         enableSorting: true,
       },
       {
         id: 'issueDate',
         accessorKey: 'issueDate',
-        header: ({ column }) => <DataGridColumnHeader column={column} title="Data" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Data" />,
         cell: ({ row }) => formatDate(row.original.issueDate),
         size: 100,
         enableSorting: true,
@@ -57,14 +56,14 @@ export function SalesPage({ quotes = false }: { quotes?: boolean }) {
       {
         id: 'customerName',
         accessorKey: 'customerName',
-        header: ({ column }) => <DataGridColumnHeader column={column} title="Cliente" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Cliente" />,
         cell: ({ row }) => <span className="truncate">{row.original.customerName ?? <span className="text-muted-foreground">Consumidor final</span>}</span>,
         size: 220,
         enableSorting: true,
       },
       {
         id: 'sellerId',
-        header: ({ column }) => <DataGridColumnHeader column={column} title="Vendedor" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Vendedor" />,
         cell: ({ row }) => <span className="text-sm">{(row.original.sellerId && users.get(row.original.sellerId)) || '—'}</span>,
         size: 140,
         enableSorting: false,
@@ -72,7 +71,7 @@ export function SalesPage({ quotes = false }: { quotes?: boolean }) {
       {
         id: 'channel',
         accessorKey: 'channel',
-        header: ({ column }) => <DataGridColumnHeader column={column} title="Canal" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Canal" />,
         cell: ({ row }) => CHANNELS[row.original.channel] ?? row.original.channel,
         size: 100,
         enableSorting: true,
@@ -80,8 +79,8 @@ export function SalesPage({ quotes = false }: { quotes?: boolean }) {
       {
         id: quotes ? 'validUntil' : 'total',
         accessorKey: quotes ? 'validUntil' : 'total',
-        header: ({ column }) => <DataGridColumnHeader column={column} title={quotes ? 'Validade' : 'Total'} />,
-        cell: ({ row }) => (quotes ? formatDate(row.original.validUntil) : <div className="text-end font-medium text-mono">{formatMoney(row.original.total)}</div>),
+        header: ({ column }) => <DataTableColumnHeader column={column} title={quotes ? 'Validade' : 'Total'} />,
+        cell: ({ row }) => (quotes ? formatDate(row.original.validUntil) : <div className="text-end font-medium text-foreground">{formatMoney(row.original.total)}</div>),
         size: 120,
         enableSorting: true,
         meta: quotes ? undefined : { headerClassName: 'text-end' },
@@ -91,8 +90,8 @@ export function SalesPage({ quotes = false }: { quotes?: boolean }) {
             {
               id: 'total',
               accessorKey: 'total',
-              header: ({ column }) => <DataGridColumnHeader column={column} title="Total" />,
-              cell: ({ row }) => <div className="text-end font-medium text-mono">{formatMoney(row.original.total)}</div>,
+              header: ({ column }) => <DataTableColumnHeader column={column} title="Total" />,
+              cell: ({ row }) => <div className="text-end font-medium text-foreground">{formatMoney(row.original.total)}</div>,
               size: 120,
               enableSorting: true,
               meta: { headerClassName: 'text-end' },
@@ -102,7 +101,7 @@ export function SalesPage({ quotes = false }: { quotes?: boolean }) {
       {
         id: 'status',
         accessorKey: 'status',
-        header: ({ column }) => <DataGridColumnHeader column={column} title="Situação" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Situação" />,
         cell: ({ row }) => <StatusBadge status={row.original.status} label={SALES_STATUS[row.original.status]} />,
         size: 120,
         enableSorting: true,
@@ -115,7 +114,7 @@ export function SalesPage({ quotes = false }: { quotes?: boolean }) {
   const base = useMemo(() => ({ 'status:in': statuses }), [statuses]);
 
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar
         actions={
           can('sales.create') && (

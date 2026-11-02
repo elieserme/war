@@ -25,7 +25,7 @@ import { AuditTimeline } from '@/components/erp/audit-timeline';
 import { useConfirm } from '@/components/erp/confirm-dialog';
 import { DecimalField, FormSection, SelectField, SwitchField, TextareaField, TextField } from '@/components/erp/fields';
 import { FormAlert } from '@/components/erp/form-alert';
-import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { PageToolbar } from '@/layouts/app/components/page-header';
 import { ProductImages } from './product-images';
 import { KINDS, ORIGINS, Product, PRODUCT_FIELDS, productSchema, productToValues, ProductValues, StockBalance, valuesToBody } from './product-model';
 
@@ -207,12 +207,12 @@ function StockTab({ productId }: { productId: string }) {
           {rows.map((row) => (
             <TableRow key={row.warehouseId}>
               <TableCell>
-                <span className="font-medium text-mono">{row.warehouseName}</span> <span className="text-xs text-muted-foreground">{row.warehouseCode}</span>
+                <span className="font-medium text-foreground">{row.warehouseName}</span> <span className="text-xs text-muted-foreground">{row.warehouseCode}</span>
               </TableCell>
               <TableCell className="text-end">
                 {formatQuantity(row.quantity)}
                 {row.minStock && toNumber(row.quantity) < toNumber(row.minStock) && (
-                  <Badge variant="destructive" appearance="light" size="sm" className="ms-2">
+                  <Badge variant="danger" className="ms-2">
                     abaixo do mínimo
                   </Badge>
                 )}
@@ -266,7 +266,7 @@ export function ProductPage() {
 
   if (id && query.isLoading) {
     return (
-      <div className="container space-y-5 pb-5">
+      <div className="space-y-5">
         <Skeleton className="h-12 w-1/2" />
         <Skeleton className="h-96 w-full" />
       </div>
@@ -274,7 +274,7 @@ export function ProductPage() {
   }
   if (id && !product) {
     return (
-      <div className="container pb-5">
+      <div>
         <PageToolbar title="Produto" />
         <FormAlert message="Produto não encontrado. Ele pode ter sido excluído." />
       </div>
@@ -305,7 +305,7 @@ export function ProductPage() {
 
   if (!product) {
     return (
-      <div className="container pb-5">
+      <div>
         {toolbar}
         <ProductForm product={null} readOnly={!editable} />
       </div>
@@ -313,7 +313,7 @@ export function ProductPage() {
   }
 
   return (
-    <div className="container pb-5">
+    <div>
       {toolbar}
       <Tabs value={tab} onValueChange={(value) => setParams(value === 'data' ? {} : { tab: value }, { replace: true })}>
         <TabsList variant="line" className="mb-5">

@@ -5,12 +5,11 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { type StockBalanceRow, useWarehouses } from '@/api/stock';
 import { cn } from '@/lib/utils';
 import { formatDateTime, formatMoney, formatQuantity, toNumber } from '@/shared/format';
-import { DataGridColumnHeader } from '@/components/ui/data-grid-column-header';
+import { DataTableColumnHeader, DataTable } from '@/components/erp/data-table';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import { DataTable } from '@/components/erp/data-table';
-import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { PageToolbar } from '@/layouts/app/components/page-header';
 
 const ALL = '__all__';
 
@@ -50,7 +49,7 @@ export function WarehouseFilter({ value, onChange }: { value: string | null; onC
 
 const header = (title: string) =>
   function Header({ column }: HeaderContext<StockBalanceRow, unknown>) {
-    return <DataGridColumnHeader column={column} title={title} />;
+    return <DataTableColumnHeader column={column} title={title} />;
   };
 
 export function BalancesPage() {
@@ -64,7 +63,7 @@ export function BalancesPage() {
         header: header('Produto'),
         cell: ({ row }) => (
           <div className="min-w-0">
-            <div className="truncate font-medium text-mono">{row.original.name}</div>
+            <div className="truncate font-medium text-foreground">{row.original.name}</div>
             <div className="text-xs text-muted-foreground">{row.original.sku}</div>
           </div>
         ),
@@ -85,7 +84,7 @@ export function BalancesPage() {
       {
         id: 'available',
         header: header('Disponível'),
-        cell: ({ row }) => <div className={cn('text-end font-medium text-mono', belowMinimum(row.original) && 'text-red-600')}>{formatQuantity(row.original.available)}</div>,
+        cell: ({ row }) => <div className={cn('text-end font-medium text-foreground', belowMinimum(row.original) && 'text-red-600')}>{formatQuantity(row.original.available)}</div>,
         size: 100,
         meta: { headerClassName: 'text-end' },
       },
@@ -97,7 +96,7 @@ export function BalancesPage() {
   );
 
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar />
       <DataTable<StockBalanceRow>
         resource="/stock/balances"

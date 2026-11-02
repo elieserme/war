@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { AlertCircle, CheckCircle2, Info } from 'lucide-react';
-import { Alert, AlertIcon, AlertTitle } from '@/components/ui/alert';
+import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
+import { Alert, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 
 /** The message above a form: an error of the API, a success, a notice. */
 export function FormAlert({
@@ -15,11 +16,14 @@ export function FormAlert({
   if (!message) return null;
   const Icon = variant === 'destructive' ? AlertCircle : variant === 'success' ? CheckCircle2 : Info;
   return (
-    <Alert variant={variant} appearance="light" close={!!onClose} onClose={onClose} role={variant === 'destructive' ? 'alert' : 'status'}>
-      <AlertIcon>
-        <Icon />
-      </AlertIcon>
-      <AlertTitle>{message}</AlertTitle>
+    <Alert variant={variant} role={variant === 'destructive' ? 'alert' : 'status'} className={onClose ? 'pe-10' : undefined}>
+      <Icon />
+      <AlertTitle className="line-clamp-none leading-normal font-normal">{message}</AlertTitle>
+      {onClose && (
+        <Button type="button" variant="ghost" size="icon-xs" className="absolute end-2 top-2.5" onClick={onClose} aria-label="Fechar">
+          <X />
+        </Button>
+      )}
     </Alert>
   );
 }

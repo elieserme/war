@@ -17,8 +17,9 @@ import { cn } from '@/lib/utils';
 import { decimalText, formatDate, formatDateTime, formatQuantity, parseDecimal, toNumber } from '@/shared/format';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import { DataGridColumnHeader } from '@/components/ui/data-grid-column-header';
-import { Input, InputWrapper } from '@/components/ui/input';
+import { DataTableColumnHeader, DataTable } from '@/components/erp/data-table';
+import { Input } from '@/components/ui/input';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -26,11 +27,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { useConfirm } from '@/components/erp/confirm-dialog';
-import { DataTable } from '@/components/erp/data-table';
 import { FormAlert } from '@/components/erp/form-alert';
 import { ProductSearch } from '@/components/erp/pickers';
 import { StatusBadge } from '@/components/erp/status-badge';
-import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { PageToolbar } from '@/layouts/app/components/page-header';
 import { ReportButton } from '@/pages/reports/report-button';
 
 export function CountsPage() {
@@ -39,17 +39,17 @@ export function CountsPage() {
   const warehouses = useWarehouses();
   const columns = useMemo<ColumnDef<InventoryCount>[]>(
     () => [
-      { id: 'number', accessorKey: 'code', header: ({ column }) => <DataGridColumnHeader column={column} title="Código" />, cell: ({ row }) => <span className="font-medium text-mono">{row.original.code}</span>, size: 120, enableSorting: true },
-      { id: 'createdAt', header: ({ column }) => <DataGridColumnHeader column={column} title="Aberto em" />, cell: ({ row }) => formatDate(row.original.createdAt), size: 110 },
-      { id: 'warehouseId', header: ({ column }) => <DataGridColumnHeader column={column} title="Depósito" />, cell: ({ row }) => warehouseLabel(warehouses.data, row.original.warehouseId), size: 200 },
-      { id: 'scope', header: ({ column }) => <DataGridColumnHeader column={column} title="Abrangência" />, cell: ({ row }) => COUNT_SCOPE[row.original.scope], size: 170 },
-      { id: 'closedAt', header: ({ column }) => <DataGridColumnHeader column={column} title="Fechado em" />, cell: ({ row }) => formatDateTime(row.original.closedAt), size: 150 },
-      { id: 'status', accessorKey: 'status', header: ({ column }) => <DataGridColumnHeader column={column} title="Situação" />, cell: ({ row }) => <StatusBadge status={row.original.status} label={COUNT_STATUS[row.original.status]} />, size: 130, enableSorting: true },
+      { id: 'number', accessorKey: 'code', header: ({ column }) => <DataTableColumnHeader column={column} title="Código" />, cell: ({ row }) => <span className="font-medium text-foreground">{row.original.code}</span>, size: 120, enableSorting: true },
+      { id: 'createdAt', header: ({ column }) => <DataTableColumnHeader column={column} title="Aberto em" />, cell: ({ row }) => formatDate(row.original.createdAt), size: 110 },
+      { id: 'warehouseId', header: ({ column }) => <DataTableColumnHeader column={column} title="Depósito" />, cell: ({ row }) => warehouseLabel(warehouses.data, row.original.warehouseId), size: 200 },
+      { id: 'scope', header: ({ column }) => <DataTableColumnHeader column={column} title="Abrangência" />, cell: ({ row }) => COUNT_SCOPE[row.original.scope], size: 170 },
+      { id: 'closedAt', header: ({ column }) => <DataTableColumnHeader column={column} title="Fechado em" />, cell: ({ row }) => formatDateTime(row.original.closedAt), size: 150 },
+      { id: 'status', accessorKey: 'status', header: ({ column }) => <DataTableColumnHeader column={column} title="Situação" />, cell: ({ row }) => <StatusBadge status={row.original.status} label={COUNT_STATUS[row.original.status]} />, size: 130, enableSorting: true },
     ],
     [warehouses.data],
   );
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar
         actions={
           can('stock.inventory') && (
@@ -95,7 +95,7 @@ export function CountFormPage() {
   const ready = !!warehouseId && (scope !== 'category' || !!categoryId) && (scope !== 'selected' || products.length > 0) && !save.isPending;
 
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar
         title="Novo inventário"
         actions={
@@ -163,7 +163,7 @@ export function CountFormPage() {
                 {products.map((product) => (
                   <li key={product.id} className="flex items-center justify-between px-3 py-1.5 text-sm">
                     {product.name}
-                    <Button variant="ghost" mode="icon" size="sm" aria-label={`Remover ${product.name}`} onClick={() => setProducts(products.filter((each) => each.id !== product.id))}>
+                    <Button variant="ghost" size="icon-sm" aria-label={`Remover ${product.name}`} onClick={() => setProducts(products.filter((each) => each.id !== product.id))}>
                       <Trash2 />
                     </Button>
                   </li>
@@ -229,8 +229,8 @@ export function CountPage() {
     onError: (error) => toast.error(errorMessage(error)),
   });
 
-  if (query.isLoading) return <Skeleton className="container mt-5 h-96" />;
-  if (!count) return <div className="container">{query.error && <FormAlert message={errorMessage(query.error)} />}</div>;
+  if (query.isLoading) return <Skeleton className="h-96" />;
+  if (!count) return <div>{query.error && <FormAlert message={errorMessage(query.error)} />}</div>;
 
   const manage = can('stock.inventory');
   const counting = count.status === 'counting';
@@ -251,7 +251,7 @@ export function CountPage() {
     });
 
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar
         title={
           <span className="flex items-center gap-3">
@@ -304,10 +304,12 @@ export function CountPage() {
       <Card>
         {counting && (
           <CardHeader className="flex-wrap gap-3">
-            <InputWrapper className="w-full sm:w-72">
-              <Search />
-              <Input placeholder="Filtrar produtos" value={filter} onChange={(event) => setFilter(event.target.value)} />
-            </InputWrapper>
+            <InputGroup className="w-full sm:w-72">
+              <InputGroupAddon>
+                <Search />
+              </InputGroupAddon>
+              <InputGroupInput placeholder="Filtrar produtos" value={filter} onChange={(event) => setFilter(event.target.value)} />
+            </InputGroup>
             <div className="flex items-center gap-4 text-sm text-muted-foreground">
               <span>
                 {countedRows.length}/{count.items.length} contados
@@ -339,7 +341,7 @@ export function CountPage() {
                 return (
                   <TableRow key={row.productId} aria-label={row.name}>
                     <TableCell>
-                      <div className="font-medium text-mono">{row.name}</div>
+                      <div className="font-medium text-foreground">{row.name}</div>
                       <div className="text-xs text-muted-foreground">{row.sku}</div>
                     </TableCell>
                     <TableCell className="text-end text-muted-foreground">{row.expectedQuantity === null ? '—' : formatQuantity(row.expectedQuantity)}</TableCell>
@@ -360,7 +362,7 @@ export function CountPage() {
           </Table>
         )}
       </Card>
-      {count.notes && <p className="mt-4 whitespace-pre-line text-sm text-secondary-foreground">{count.notes}</p>}
+      {count.notes && <p className="mt-4 whitespace-pre-line text-sm text-muted-foreground">{count.notes}</p>}
     </div>
   );
 }

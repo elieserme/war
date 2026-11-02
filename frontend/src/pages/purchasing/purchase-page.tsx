@@ -26,7 +26,7 @@ import { AuditTimeline } from '@/components/erp/audit-timeline';
 import { useConfirm } from '@/components/erp/confirm-dialog';
 import { FormAlert } from '@/components/erp/form-alert';
 import { StatusBadge } from '@/components/erp/status-badge';
-import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { PageToolbar } from '@/layouts/app/components/page-header';
 import { PATH, type PurchaseKind, RESOURCE } from './purchase-form-page';
 
 type Doc = Omit<PurchaseOrder, 'status' | 'items'> &
@@ -35,8 +35,8 @@ type Doc = Omit<PurchaseOrder, 'status' | 'items'> &
 function Info({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid grid-cols-[140px_1fr] gap-3 py-1.5 text-sm">
-      <dt className="text-secondary-foreground">{label}</dt>
-      <dd className="min-w-0 whitespace-pre-line break-words text-mono">{children || '—'}</dd>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 whitespace-pre-line break-words text-foreground">{children || '—'}</dd>
     </div>
   );
 }
@@ -44,8 +44,8 @@ function Info({ label, children }: { label: string; children: ReactNode }) {
 function Money({ label, value, strong }: { label: string; value: string | null | undefined; strong?: boolean }) {
   return (
     <div className={strong ? 'flex justify-between border-t border-border pt-2 text-base font-semibold' : 'flex justify-between'}>
-      <span className={strong ? 'text-mono' : 'text-secondary-foreground'}>{label}</span>
-      <span className="text-mono">{formatMoney(value)}</span>
+      <span className={strong ? 'text-foreground' : 'text-muted-foreground'}>{label}</span>
+      <span className="text-foreground">{formatMoney(value)}</span>
     </div>
   );
 }
@@ -97,8 +97,8 @@ export function PurchasePage({ kind }: { kind: PurchaseKind }) {
     onError: (error) => toast.error(errorMessage(error)),
   });
 
-  if (query.isLoading) return <Skeleton className="container mt-5 h-96" />;
-  if (!doc) return <div className="container">{query.error && <FormAlert message={errorMessage(query.error)} />}</div>;
+  if (query.isLoading) return <Skeleton className="h-96" />;
+  if (!doc) return <div>{query.error && <FormAlert message={errorMessage(query.error)} />}</div>;
 
   const statuses: Record<string, string> = kind === 'order' ? ORDER_STATUS : RECEIPT_STATUS;
   const perm = kind === 'order' ? 'purchase_orders' : 'purchase_receipts';
@@ -140,7 +140,7 @@ export function PurchasePage({ kind }: { kind: PurchaseKind }) {
     });
 
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar
         title={
           <span className="flex flex-wrap items-center gap-3">
@@ -255,7 +255,7 @@ export function PurchasePage({ kind }: { kind: PurchaseKind }) {
                     {doc.items.map((item, index) => (
                       <TableRow key={item.id ?? index}>
                         <TableCell>
-                          <div className="font-medium text-mono">{item.description}</div>
+                          <div className="font-medium text-foreground">{item.description}</div>
                           {item.updateSalePrice && <div className="text-xs text-muted-foreground">Novo preço de venda {formatMoney(item.newSalePrice)}</div>}
                         </TableCell>
                         <TableCell className="text-end">{formatQuantity(item.quantity)}</TableCell>
@@ -265,7 +265,7 @@ export function PurchasePage({ kind }: { kind: PurchaseKind }) {
                         <TableCell className="text-end">{formatMoney(item.unitCost)}</TableCell>
                         <TableCell className="text-end">{toNumber(item.discountAmount) > 0 ? formatMoney(item.discountAmount) : '—'}</TableCell>
                         {kind === 'receipt' && <TableCell className="text-end">{toNumber(item.apportionedCosts) > 0 ? formatMoney(item.apportionedCosts) : '—'}</TableCell>}
-                        <TableCell className="text-end font-medium text-mono">{formatMoney(item.total)}</TableCell>
+                        <TableCell className="text-end font-medium text-foreground">{formatMoney(item.total)}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -306,7 +306,7 @@ export function PurchasePage({ kind }: { kind: PurchaseKind }) {
                   <TableBody>
                     {(receipts.data ?? []).map((receipt) => (
                       <TableRow key={receipt.id} className="cursor-pointer" onClick={() => navigate(`/purchasing/receipts/${receipt.id}`)}>
-                        <TableCell className="font-medium text-mono">{receipt.code}</TableCell>
+                        <TableCell className="font-medium text-foreground">{receipt.code}</TableCell>
                         <TableCell>{receipt.invoiceNumber ?? '—'}</TableCell>
                         <TableCell>{formatDateTime(receipt.receivedAt)}</TableCell>
                         <TableCell className="text-end">{formatMoney(receipt.total)}</TableCell>

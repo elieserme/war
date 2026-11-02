@@ -72,7 +72,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           {error && <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy}>Cancelar</AlertDialogCancel>
-            <Button variant={options?.destructive ? 'destructive' : 'primary'} onClick={run} disabled={busy}>
+            <Button variant={options?.destructive ? 'destructive' : 'default'} onClick={run} disabled={busy}>
               {busy && <LoaderCircle className="size-4 animate-spin" />}
               {options?.confirmLabel ?? 'Confirmar'}
             </Button>

@@ -60,8 +60,8 @@ export function AcceptInvitationPage() {
     return (
       <div className="space-y-5 text-center">
         <MailX className="mx-auto size-12 text-muted-foreground" />
-        <h1 className="text-xl font-semibold text-mono">{t('auth.invite.unavailable')}</h1>
-        <p className="text-sm text-secondary-foreground">{loadError}</p>
+        <h1 className="text-xl font-semibold text-foreground">{t('auth.invite.unavailable')}</h1>
+        <p className="text-sm text-muted-foreground">{loadError}</p>
         <Button asChild variant="outline" className="w-full">
           <Link to="/auth/signin">{t('auth.backToSignin')}</Link>
         </Button>
@@ -125,7 +125,7 @@ function AcceptInvitationForm({ token, preview, mode }: { token: string; preview
             <Building2 className="size-5" />
           </span>
           <div className="min-w-0">
-            <div className="truncate font-medium text-mono">{preview.companyName}</div>
+            <div className="truncate font-medium text-foreground">{preview.companyName}</div>
             <div className="truncate text-xs text-muted-foreground">
               {preview.email} · {t('auth.invite.expires', { date: formatDateTime(preview.expiresAt) })}
             </div>
@@ -196,7 +196,7 @@ function AcceptInvitationForm({ token, preview, mode }: { token: string; preview
           />
         )}
 
-        {mode === 'signedIn' && <p className="text-sm text-secondary-foreground">{t('auth.invite.signedIn', { name: user?.name ?? '' })}</p>}
+        {mode === 'signedIn' && <p className="text-sm text-muted-foreground">{t('auth.invite.signedIn', { name: user?.name ?? '' })}</p>}
 
         <Button type="submit" className="w-full" disabled={form.formState.isSubmitting}>
           {form.formState.isSubmitting && <LoaderCircle className="size-4 animate-spin" />}
@@ -207,7 +207,7 @@ function AcceptInvitationForm({ token, preview, mode }: { token: string; preview
   );
 }
 
-/** Selecionar empresa: the companies of the user (template: partials/cards/card-team.tsx). */
+/** Selecionar empresa: the companies of the user. */
 export function SelectCompanyPage() {
   const t = useT();
   const navigate = useNavigate();
@@ -257,13 +257,13 @@ export function SelectCompanyPage() {
                   {busy === access.tenantId ? <LoaderCircle className="size-5 animate-spin" /> : <Building2 className="size-5" />}
                 </span>
                 <span className="min-w-0 grow">
-                  <span className="block truncate font-medium text-mono">{access.tradeName}</span>
+                  <span className="block truncate font-medium text-foreground">{access.tradeName}</span>
                   <span className="block truncate text-xs text-muted-foreground">
                     {formatCnpj(access.cnpj)} · {access.roles.map((role) => roleLabel(role)).join(', ')}
                   </span>
                 </span>
                 {current && (
-                  <Badge variant="primary" appearance="light" size="sm">
+                  <Badge variant="primary">
                     <Check className="size-3" /> {t('auth.selectCompany.current')}
                   </Badge>
                 )}
@@ -272,7 +272,7 @@ export function SelectCompanyPage() {
           );
         })}
       </ul>
-      <Button asChild variant="dim" className="w-full">
+      <Button asChild variant="ghost" className="w-full">
         <Link to="/">{t('common.cancel')}</Link>
       </Button>
     </div>

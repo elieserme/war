@@ -21,15 +21,14 @@ import { formatMoney, parseDecimal, toNumber, today } from '@/shared/format';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { DataGridColumnHeader } from '@/components/ui/data-grid-column-header';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DataTableColumnHeader, DataTable } from '@/components/erp/data-table';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Form } from '@/components/ui/form';
 import { useConfirm } from '@/components/erp/confirm-dialog';
-import { DataTable } from '@/components/erp/data-table';
 import { DecimalField, SelectField, SwitchField, TextField } from '@/components/erp/fields';
 import { FormAlert } from '@/components/erp/form-alert';
 import { TrashPage } from '@/components/erp/trash-page';
-import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { PageToolbar } from '@/layouts/app/components/page-header';
 
 export interface FinancialAccount {
   id: string;
@@ -135,7 +134,7 @@ function AccountDialog({ account, onClose }: { account: FinancialAccount | null;
             <DialogHeader>
               <DialogTitle>{account ? 'Editar conta' : 'Nova conta financeira'}</DialogTitle>
             </DialogHeader>
-            <DialogBody className="grid gap-4 py-4 sm:grid-cols-2">
+            <div className="grid gap-4 py-4 sm:grid-cols-2">
               <div className="empty:hidden sm:col-span-2">{error && <FormAlert message={error} onClose={() => setError(null)} />}</div>
               <TextField className="sm:col-span-2" control={form.control} name="name" label="Nome" autoFocus />
               <SelectField control={form.control} name="kind" label="Tipo" options={KINDS} />
@@ -155,7 +154,7 @@ function AccountDialog({ account, onClose }: { account: FinancialAccount | null;
                 <TextField control={form.control} name="color" label="Cor" type="color" className="w-24" />
               </div>
               <SwitchField control={form.control} name="active" label="Ativa" description="Inativa não aparece para lançar." />
-            </DialogBody>
+            </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={onClose}>
                 Voltar
@@ -173,11 +172,11 @@ function AccountDialog({ account, onClose }: { account: FinancialAccount | null;
 
 function ActiveBadge({ active }: { active: boolean }) {
   return active ? (
-    <Badge variant="success" appearance="light">
+    <Badge variant="success">
       Ativa
     </Badge>
   ) : (
-    <Badge variant="secondary" appearance="light">
+    <Badge variant="secondary">
       Inativa
     </Badge>
   );
@@ -214,12 +213,12 @@ export function FinancialAccountsPage() {
       {
         id: 'name',
         accessorKey: 'name',
-        header: ({ column }) => <DataGridColumnHeader column={column} title="Conta" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Conta" />,
         cell: ({ row }) => (
           <div className="flex items-center gap-2.5">
             <span className="size-2.5 shrink-0 rounded-full" style={{ background: row.original.color ?? 'var(--color-primary)' }} />
             <div className="min-w-0">
-              <div className="truncate font-medium text-mono">{row.original.name}</div>
+              <div className="truncate font-medium text-foreground">{row.original.name}</div>
               <div className="truncate text-xs text-muted-foreground">
                 {[row.original.bankName, row.original.agency && `ag. ${row.original.agency}`, row.original.accountNumber && `c/c ${row.original.accountNumber}`].filter(Boolean).join(' · ') || '—'}
               </div>
@@ -229,16 +228,16 @@ export function FinancialAccountsPage() {
         size: 280,
         enableSorting: true,
       },
-      { id: 'kind', accessorKey: 'kind', header: ({ column }) => <DataGridColumnHeader column={column} title="Tipo" />, cell: ({ row }) => FINANCIAL_ACCOUNT_KIND[row.original.kind] ?? row.original.kind, size: 160, enableSorting: true },
-      { id: 'store', header: ({ column }) => <DataGridColumnHeader column={column} title="Loja" />, cell: ({ row }) => stores.find((store) => store.id === row.original.storeId)?.name ?? 'Todas', size: 150 },
+      { id: 'kind', accessorKey: 'kind', header: ({ column }) => <DataTableColumnHeader column={column} title="Tipo" />, cell: ({ row }) => FINANCIAL_ACCOUNT_KIND[row.original.kind] ?? row.original.kind, size: 160, enableSorting: true },
+      { id: 'store', header: ({ column }) => <DataTableColumnHeader column={column} title="Loja" />, cell: ({ row }) => stores.find((store) => store.id === row.original.storeId)?.name ?? 'Todas', size: 150 },
       {
         id: 'currentBalance',
-        header: ({ column }) => <DataGridColumnHeader column={column} title="Saldo" />,
-        cell: ({ row }) => <div className={cn('text-end font-medium', toNumber(row.original.currentBalance) < 0 ? 'text-red-600' : 'text-mono')}>{formatMoney(row.original.currentBalance)}</div>,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Saldo" />,
+        cell: ({ row }) => <div className={cn('text-end font-medium', toNumber(row.original.currentBalance) < 0 ? 'text-red-600' : 'text-foreground')}>{formatMoney(row.original.currentBalance)}</div>,
         size: 140,
         meta: { headerClassName: 'text-end' },
       },
-      { id: 'active', header: ({ column }) => <DataGridColumnHeader column={column} title="Situação" />, cell: ({ row }) => <ActiveBadge active={row.original.active} />, size: 100 },
+      { id: 'active', header: ({ column }) => <DataTableColumnHeader column={column} title="Situação" />, cell: ({ row }) => <ActiveBadge active={row.original.active} />, size: 100 },
       {
         id: 'actions',
         header: () => null,
@@ -246,8 +245,7 @@ export function FinancialAccountsPage() {
           can('financial_accounts.delete') && (
             <Button
               variant="ghost"
-              mode="icon"
-              size="sm"
+              size="icon-sm"
               aria-label={`Excluir ${row.original.name}`}
               onClick={(event) => {
                 event.stopPropagation();
@@ -263,7 +261,7 @@ export function FinancialAccountsPage() {
     [can, stores, remove],
   );
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar
         actions={
           <>
@@ -331,14 +329,14 @@ function CostCenterDialog({ center, onClose }: { center: CostCenter | null; onCl
             <DialogHeader>
               <DialogTitle>{center ? 'Editar centro de custo' : 'Novo centro de custo'}</DialogTitle>
             </DialogHeader>
-            <DialogBody className="space-y-4 py-4">
+            <div className="space-y-4 py-4">
               <FormAlert message={error} onClose={() => setError(null)} />
               <div className="grid gap-4 sm:grid-cols-3">
                 <TextField control={form.control} name="code" label="Código" />
                 <TextField className="sm:col-span-2" control={form.control} name="name" label="Nome" autoFocus />
               </div>
               <SwitchField control={form.control} name="active" label="Ativo" />
-            </DialogBody>
+            </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={onClose}>
                 Voltar
@@ -360,18 +358,18 @@ export function CostCentersPage() {
   const remove = useRemove('/cost-centers', 'cost-centers', 'O centro de custo');
   const columns = useMemo<ColumnDef<CostCenter>[]>(
     () => [
-      { id: 'code', accessorKey: 'code', header: ({ column }) => <DataGridColumnHeader column={column} title="Código" />, cell: ({ row }) => row.original.code ?? '—', size: 120, enableSorting: true },
-      { id: 'name', accessorKey: 'name', header: ({ column }) => <DataGridColumnHeader column={column} title="Nome" />, cell: ({ row }) => <span className="font-medium text-mono">{row.original.name}</span>, size: 320, enableSorting: true },
+      { id: 'code', accessorKey: 'code', header: ({ column }) => <DataTableColumnHeader column={column} title="Código" />, cell: ({ row }) => row.original.code ?? '—', size: 120, enableSorting: true },
+      { id: 'name', accessorKey: 'name', header: ({ column }) => <DataTableColumnHeader column={column} title="Nome" />, cell: ({ row }) => <span className="font-medium text-foreground">{row.original.name}</span>, size: 320, enableSorting: true },
       {
         id: 'active',
-        header: ({ column }) => <DataGridColumnHeader column={column} title="Situação" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Situação" />,
         cell: ({ row }) =>
           row.original.active ? (
-            <Badge variant="success" appearance="light">
+            <Badge variant="success">
               Ativo
             </Badge>
           ) : (
-            <Badge variant="secondary" appearance="light">
+            <Badge variant="secondary">
               Inativo
             </Badge>
           ),
@@ -384,8 +382,7 @@ export function CostCentersPage() {
           can('cost_centers.delete') && (
             <Button
               variant="ghost"
-              mode="icon"
-              size="sm"
+              size="icon-sm"
               aria-label={`Excluir ${row.original.name}`}
               onClick={(event) => {
                 event.stopPropagation();
@@ -401,7 +398,7 @@ export function CostCentersPage() {
     [can, remove],
   );
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar
         actions={
           <>

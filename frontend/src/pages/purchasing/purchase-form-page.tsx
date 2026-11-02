@@ -25,7 +25,7 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { FormAlert } from '@/components/erp/form-alert';
 import { type CustomerChoice, CustomerPicker } from '@/components/erp/pickers';
-import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { PageToolbar } from '@/layouts/app/components/page-header';
 import { errorsOf, PurchaseLines } from './purchase-lines';
 
 export type PurchaseKind = 'order' | 'receipt';
@@ -169,21 +169,21 @@ export function PurchaseFormPage({ kind }: { kind: PurchaseKind }) {
   });
   const errors = errorsOf(save.error);
 
-  if (id && existing.isLoading) return <Skeleton className="container mt-5 h-96" />;
+  if (id && existing.isLoading) return <Skeleton className="h-96" />;
   if (id && document && document.status !== 'draft') {
     return (
-      <div className="container">
+      <div>
         <FormAlert message="Só rascunhos podem ser alterados." />
       </div>
     );
   }
   if (!draft) {
     return existing.error ? (
-      <div className="container">
+      <div>
         <FormAlert message={errorMessage(existing.error)} />
       </div>
     ) : (
-      <Skeleton className="container mt-5 h-96" />
+      <Skeleton className="h-96" />
     );
   }
 
@@ -193,7 +193,7 @@ export function PurchaseFormPage({ kind }: { kind: PurchaseKind }) {
   const ready = !!draft.supplier && draft.lines.length > 0 && (kind === 'order' ? !!draft.storeId : !!draft.warehouseId) && !save.isPending;
 
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar
         title={id ? `Editar ${document?.code ?? ''}` : kind === 'order' ? 'Novo pedido de compra' : 'Novo recebimento'}
         actions={
@@ -340,18 +340,18 @@ export function PurchaseFormPage({ kind }: { kind: PurchaseKind }) {
             </div>
             <div className="space-y-1.5 border-t border-border pt-4 text-sm">
               <div className="flex justify-between">
-                <span className="text-secondary-foreground">Produtos</span>
-                <span className="text-mono">{formatMoney(fromCents(totals.subtotal))}</span>
+                <span className="text-muted-foreground">Produtos</span>
+                <span className="text-foreground">{formatMoney(fromCents(totals.subtotal))}</span>
               </div>
               {totals.discount > 0 && (
                 <div className="flex justify-between">
-                  <span className="text-secondary-foreground">Descontos</span>
-                  <span className="text-mono">− {formatMoney(fromCents(totals.discount))}</span>
+                  <span className="text-muted-foreground">Descontos</span>
+                  <span className="text-foreground">− {formatMoney(fromCents(totals.discount))}</span>
                 </div>
               )}
               <div className="flex justify-between pt-1 text-base font-semibold">
-                <span className="text-mono">Total</span>
-                <span className="text-mono" data-testid="purchase-total">
+                <span className="text-foreground">Total</span>
+                <span className="text-foreground" data-testid="purchase-total">
                   {formatMoney(fromCents(totals.total))}
                 </span>
               </div>

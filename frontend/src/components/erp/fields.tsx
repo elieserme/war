@@ -1,5 +1,5 @@
 /**
- * The fields of the forms of the ERP: the FormField of the template with label, control and
+ * The fields of the forms of the ERP: the FormField of shadcn/ui with label, control and
  * message in one line of JSX. The value of a text field is always a string ('' = empty); the
  * conversion to the body of the API is done by each form (toBody).
  */
@@ -197,7 +197,7 @@ export function FormSection({ title, description, children, action }: { title: R
   return (
     <section className="grid gap-5 border-b border-border py-6 first:pt-0 last:border-b-0 lg:grid-cols-[240px_1fr]">
       <div className="space-y-1">
-        <h2 className="text-base font-semibold text-mono">{title}</h2>
+        <h2 className="text-base font-semibold text-foreground">{title}</h2>
         {description && <p className="text-sm text-muted-foreground">{description}</p>}
         {action}
       </div>

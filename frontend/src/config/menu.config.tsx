@@ -1,12 +1,11 @@
 /**
- * The menu of the ERP (06 §6): MENU_SIDEBAR in the sidebar and the breadcrumb of the toolbar,
- * MENU_ROOT in the module switcher of the sidebar header. Each item declares its permission;
+ * The menu of the ERP (06 §6): MENU_SIDEBAR in the sidebar, the breadcrumb of the header and
+ * the global search. Each item declares its permission;
  * filterMenu leaves out what the user cannot open.
  */
 import {
   BarChart3,
   Boxes,
-  ClipboardList,
   ExternalLink,
   LayoutDashboard,
   ShoppingBag,
@@ -85,6 +84,8 @@ export const MENU_SIDEBAR: MenuConfig = [
       { title: 'Clientes e fornecedores', path: '/registry/partners', permission: 'partners.read' },
       { title: 'Produtos e serviços', path: '/registry/products', permission: 'products.read' },
       { title: 'Categorias', path: '/registry/categories', permission: 'categories.read' },
+      { title: 'Contas financeiras', path: '/registry/financial-accounts', permission: 'financial_accounts.read' },
+      { title: 'Centros de custo', path: '/registry/cost-centers', permission: 'cost_centers.read' },
     ],
   },
   { title: 'Relatórios', icon: BarChart3, path: '/reports', permission: REPORTS },
@@ -95,17 +96,6 @@ export const MENU_SIDEBAR: MenuConfig = [
     external: true,
     adminOnly: true,
   },
-];
-
-/** The modules of the switcher in the sidebar header (06 §6): the first page of each one. */
-export const MENU_ROOT: MenuConfig = [
-  { title: 'Dashboard', icon: LayoutDashboard, path: '/', rootPath: '/', permission: 'dashboard.read' },
-  { title: 'Vendas', icon: ShoppingCart, path: '/sales/orders', rootPath: '/sales', permission: 'sales.read' },
-  { title: 'Ordens de serviço', icon: Wrench, path: '/service-orders/board', rootPath: '/service-orders', permission: 'service_orders.read' },
-  { title: 'Estoque', icon: Boxes, path: '/inventory/balances', rootPath: '/inventory', permission: 'stock.read' },
-  { title: 'Compras', icon: ShoppingBag, path: '/purchasing/orders', rootPath: '/purchasing', permission: 'purchase_orders.read' },
-  { title: 'Financeiro', icon: Wallet, path: '/finance/receivables', rootPath: '/finance', permission: 'financial_titles.read' },
-  { title: 'Cadastros', icon: ClipboardList, path: '/registry/partners', rootPath: '/registry', permission: 'partners.read' },
 ];
 
 export interface MenuAccess {

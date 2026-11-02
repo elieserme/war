@@ -22,7 +22,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { FormAlert } from '@/components/erp/form-alert';
 import { ProductSearch } from '@/components/erp/pickers';
-import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { PageToolbar } from '@/layouts/app/components/page-header';
 import { errorsOf } from '@/pages/purchasing/purchase-lines';
 
 export interface AdjustmentLine {
@@ -79,7 +79,7 @@ export function AdjustmentPage() {
   const ready = !!warehouseId && lines.length > 0 && lines.every((line) => parseDecimal(line.value) !== null) && !save.isPending;
 
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar
         actions={
           <Button disabled={!ready} onClick={() => save.mutate()}>
@@ -121,7 +121,7 @@ export function AdjustmentPage() {
                   {lines.map((line, index) => (
                     <TableRow key={line.productId} aria-label={line.name}>
                       <TableCell>
-                        <div className="font-medium text-mono">{line.name}</div>
+                        <div className="font-medium text-foreground">{line.name}</div>
                         {errors.items[index] && <div className="text-xs text-destructive">{errors.items[index]}</div>}
                       </TableCell>
                       <TableCell className="text-end text-muted-foreground">
@@ -137,7 +137,7 @@ export function AdjustmentPage() {
                         />
                       </TableCell>
                       <TableCell>
-                        <Button variant="ghost" mode="icon" size="sm" aria-label={`Remover ${line.name}`} onClick={() => setLines(lines.filter((each) => each.productId !== line.productId))}>
+                        <Button variant="ghost" size="icon-sm" aria-label={`Remover ${line.name}`} onClick={() => setLines(lines.filter((each) => each.productId !== line.productId))}>
                           <Trash2 />
                         </Button>
                       </TableCell>

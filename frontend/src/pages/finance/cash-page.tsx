@@ -18,18 +18,17 @@ import { useStore } from '@/providers/store-provider';
 import { formatDateTime, formatMoney, parseDecimal, toNumber } from '@/shared/format';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { DataGridColumnHeader } from '@/components/ui/data-grid-column-header';
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DataTableColumnHeader, DataTable } from '@/components/erp/data-table';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { useUserNames } from '@/components/erp/audit-timeline';
-import { DataTable } from '@/components/erp/data-table';
 import { FormAlert } from '@/components/erp/form-alert';
 import { StatusBadge } from '@/components/erp/status-badge';
-import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { PageToolbar } from '@/layouts/app/components/page-header';
 import { ReportButton } from '@/pages/reports/report-button';
 import { OpenCashDialog, useCurrentCash } from '@/pages/sales/cash';
 
@@ -74,7 +73,7 @@ function MoveDialog({ kind, sessionId, onOpenChange }: { kind: 'withdrawal' | 's
           <DialogTitle>{kind === 'withdrawal' ? 'Sangria' : 'Suprimento'}</DialogTitle>
           <DialogDescription>{kind === 'withdrawal' ? 'Dinheiro retirado da gaveta (para o cofre ou o banco).' : 'Dinheiro colocado na gaveta (troco).'}</DialogDescription>
         </DialogHeader>
-        <DialogBody className="space-y-4">
+        <div className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="move-amount">Valor (R$)</Label>
             <Input id="move-amount" inputMode="decimal" autoFocus value={amount} onChange={(event) => setAmount(event.target.value)} />
@@ -84,7 +83,7 @@ function MoveDialog({ kind, sessionId, onOpenChange }: { kind: 'withdrawal' | 's
             <Input id="move-description" value={description} onChange={(event) => setDescription(event.target.value)} />
           </div>
           {save.error && <FormAlert message={errorMessage(save.error)} />}
-        </DialogBody>
+        </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Voltar
@@ -121,10 +120,10 @@ function CloseDialog({ open, onOpenChange, session, expected }: { open: boolean;
           <DialogTitle>Fechar o caixa</DialogTitle>
           <DialogDescription>Conte o dinheiro da gaveta e informe o total.</DialogDescription>
         </DialogHeader>
-        <DialogBody className="space-y-4">
+        <div className="space-y-4">
           <div className="flex justify-between text-sm">
-            <span className="text-secondary-foreground">Esperado em dinheiro</span>
-            <span className="font-semibold text-mono">{formatMoney(expected)}</span>
+            <span className="text-muted-foreground">Esperado em dinheiro</span>
+            <span className="font-semibold text-foreground">{formatMoney(expected)}</span>
           </div>
           <div className="space-y-2">
             <Label htmlFor="close-declared">Contado (R$)</Label>
@@ -141,7 +140,7 @@ function CloseDialog({ open, onOpenChange, session, expected }: { open: boolean;
             <Textarea id="close-notes" value={notes} onChange={(event) => setNotes(event.target.value)} />
           </div>
           {close.error && <FormAlert message={errorMessage(close.error)} />}
-        </DialogBody>
+        </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Voltar
@@ -171,8 +170,8 @@ function SummaryCard({ summary, session }: { summary: CashSummary | undefined; s
       <CardContent className="space-y-1.5 text-sm">
         {lines.map(([label, value, tone]) => (
           <div key={label} className="flex justify-between">
-            <span className="text-secondary-foreground">{label}</span>
-            <span className={cn('text-mono', tone)}>{formatMoney(value)}</span>
+            <span className="text-muted-foreground">{label}</span>
+            <span className={cn('text-foreground', tone)}>{formatMoney(value)}</span>
           </div>
         ))}
         <div className="flex justify-between border-t border-border pt-2 text-base font-semibold">
@@ -182,7 +181,7 @@ function SummaryCard({ summary, session }: { summary: CashSummary | undefined; s
         {session.status === 'closed' && (
           <>
             <div className="flex justify-between">
-              <span className="text-secondary-foreground">Contado</span>
+              <span className="text-muted-foreground">Contado</span>
               <span>{formatMoney(session.closingAmountDeclared)}</span>
             </div>
             <div className={cn('flex justify-between font-medium', toNumber(session.difference) === 0 ? 'text-green-600' : 'text-red-600')}>
@@ -196,8 +195,8 @@ function SummaryCard({ summary, session }: { summary: CashSummary | undefined; s
             <div className="text-xs font-medium uppercase text-muted-foreground">Vendas por forma</div>
             {summary.methods.map((method) => (
               <div key={method.paymentMethodId} className="flex justify-between">
-                <span className="text-secondary-foreground">{method.name}</span>
-                <span className="text-mono">{formatMoney(method.amount)}</span>
+                <span className="text-muted-foreground">{method.name}</span>
+                <span className="text-foreground">{formatMoney(method.amount)}</span>
               </div>
             ))}
           </div>
@@ -234,7 +233,7 @@ function SessionTransactions({ sessionId }: { sessionId: string }) {
               <TableRow key={transaction.id}>
                 <TableCell className="w-40 text-sm">{formatDateTime(transaction.createdAt)}</TableCell>
                 <TableCell>
-                  <div className="font-medium text-mono">{transaction.description ?? TRANSACTION_KIND[transaction.kind]}</div>
+                  <div className="font-medium text-foreground">{transaction.description ?? TRANSACTION_KIND[transaction.kind]}</div>
                   <div className="text-xs text-muted-foreground">{TRANSACTION_KIND[transaction.kind] ?? transaction.kind}</div>
                 </TableCell>
                 <TableCell className={cn('text-end font-medium', transaction.direction === 'credit' ? 'text-green-600' : 'text-red-600')}>
@@ -255,25 +254,25 @@ function SessionsHistory() {
   const { stores } = useStore();
   const columns = useMemo<ColumnDef<CashSessionView>[]>(
     () => [
-      { id: 'openedAt', header: ({ column }) => <DataGridColumnHeader column={column} title="Aberto em" />, cell: ({ row }) => formatDateTime(row.original.openedAt), size: 150 },
-      { id: 'closedAt', header: ({ column }) => <DataGridColumnHeader column={column} title="Fechado em" />, cell: ({ row }) => formatDateTime(row.original.closedAt), size: 150 },
-      { id: 'storeId', header: ({ column }) => <DataGridColumnHeader column={column} title="Loja" />, cell: ({ row }) => stores.find((store) => store.id === row.original.storeId)?.name ?? '—', size: 140 },
-      { id: 'operatorId', header: ({ column }) => <DataGridColumnHeader column={column} title="Operador" />, cell: ({ row }) => users.get(row.original.operatorId) ?? '—', size: 150 },
-      { id: 'openingAmount', header: ({ column }) => <DataGridColumnHeader column={column} title="Abertura" />, cell: ({ row }) => <div className="text-end">{formatMoney(row.original.openingAmount)}</div>, size: 100, meta: { headerClassName: 'text-end' } },
+      { id: 'openedAt', header: ({ column }) => <DataTableColumnHeader column={column} title="Aberto em" />, cell: ({ row }) => formatDateTime(row.original.openedAt), size: 150 },
+      { id: 'closedAt', header: ({ column }) => <DataTableColumnHeader column={column} title="Fechado em" />, cell: ({ row }) => formatDateTime(row.original.closedAt), size: 150 },
+      { id: 'storeId', header: ({ column }) => <DataTableColumnHeader column={column} title="Loja" />, cell: ({ row }) => stores.find((store) => store.id === row.original.storeId)?.name ?? '—', size: 140 },
+      { id: 'operatorId', header: ({ column }) => <DataTableColumnHeader column={column} title="Operador" />, cell: ({ row }) => users.get(row.original.operatorId) ?? '—', size: 150 },
+      { id: 'openingAmount', header: ({ column }) => <DataTableColumnHeader column={column} title="Abertura" />, cell: ({ row }) => <div className="text-end">{formatMoney(row.original.openingAmount)}</div>, size: 100, meta: { headerClassName: 'text-end' } },
       {
         id: 'difference',
-        header: ({ column }) => <DataGridColumnHeader column={column} title="Diferença" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Diferença" />,
         cell: ({ row }) => <div className={cn('text-end', toNumber(row.original.difference) !== 0 && 'font-medium text-red-600')}>{row.original.difference === null ? '—' : formatMoney(row.original.difference)}</div>,
         size: 100,
         meta: { headerClassName: 'text-end' },
       },
-      { id: 'status', header: ({ column }) => <DataGridColumnHeader column={column} title="Situação" />, cell: ({ row }) => <StatusBadge status={row.original.status} label={CASH_STATUS[row.original.status]} />, size: 100 },
+      { id: 'status', header: ({ column }) => <DataTableColumnHeader column={column} title="Situação" />, cell: ({ row }) => <StatusBadge status={row.original.status} label={CASH_STATUS[row.original.status]} />, size: 100 },
     ],
     [users, stores],
   );
   return (
     <div className="mt-5">
-      <h2 className="mb-3 text-base font-semibold text-mono">Caixas anteriores</h2>
+      <h2 className="mb-3 text-base font-semibold text-foreground">Caixas anteriores</h2>
       <DataTable<CashSessionView> resource="/cash-sessions" columns={columns} defaultSort="-openedAt" search={false} onRowClick={(row) => navigate(`/finance/cash-sessions/${row.id}`)} />
     </div>
   );
@@ -290,12 +289,12 @@ export function CashPage() {
   const [closing, setClosing] = useState(false);
 
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar description={store ? store.name : undefined} />
       {!storeId ? (
         <Card>
           <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
-            <div className="font-medium text-mono">{stores.length ? 'De qual loja é o caixa?' : 'Nenhuma loja disponível.'}</div>
+            <div className="font-medium text-foreground">{stores.length ? 'De qual loja é o caixa?' : 'Nenhuma loja disponível.'}</div>
             <div className="flex flex-wrap justify-center gap-2">
               {stores.map((each) => (
                 <Button key={each.id} variant="outline" onClick={() => setStoreId(each.id)}>
@@ -311,7 +310,7 @@ export function CashPage() {
         <Card>
           <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
             <Lock className="size-8 text-muted-foreground" />
-            <div className="font-medium text-mono">O caixa da loja está fechado</div>
+            <div className="font-medium text-foreground">O caixa da loja está fechado</div>
             {can('cash_sessions.open') && (
               <Button onClick={() => setOpening(true)}>
                 <Unlock /> Abrir caixa
@@ -364,10 +363,10 @@ export function CashSessionPage() {
   });
   const summary = useSummary(id);
   const session = query.data;
-  if (query.isLoading) return <Skeleton className="container mt-5 h-96" />;
-  if (!session) return <div className="container">{query.error && <FormAlert message={errorMessage(query.error)} />}</div>;
+  if (query.isLoading) return <Skeleton className="h-96" />;
+  if (!session) return <div>{query.error && <FormAlert message={errorMessage(query.error)} />}</div>;
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar
         title={
           <span className="flex items-center gap-3">
@@ -377,7 +376,7 @@ export function CashSessionPage() {
         description={`${users.get(session.operatorId) ?? ''}${session.closedAt ? ` · fechado em ${formatDateTime(session.closedAt)}` : ''}`}
         actions={<ReportButton report="cash-session" values={{ sessionId: session.id }} label="Imprimir fechamento" />}
       />
-      {session.notes && <p className="mb-5 whitespace-pre-line text-sm text-secondary-foreground">{session.notes}</p>}
+      {session.notes && <p className="mb-5 whitespace-pre-line text-sm text-muted-foreground">{session.notes}</p>}
       <div className="grid items-start gap-5 lg:grid-cols-[1fr_340px]">
         <SessionTransactions sessionId={session.id} />
         <SummaryCard summary={summary.data} session={session} />

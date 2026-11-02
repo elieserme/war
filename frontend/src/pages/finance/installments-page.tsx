@@ -11,14 +11,13 @@ import { useAuth } from '@/auth/auth-context';
 import { cn } from '@/lib/utils';
 import { formatDate, formatMoney, toNumber } from '@/shared/format';
 import { Button } from '@/components/ui/button';
-import { DataGridColumnHeader } from '@/components/ui/data-grid-column-header';
+import { DataTableColumnHeader, DataTable } from '@/components/erp/data-table';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import { DataTable } from '@/components/erp/data-table';
 import { StatusBadge } from '@/components/erp/status-badge';
-import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { PageToolbar } from '@/layouts/app/components/page-header';
 import { type Settleable, settleableOf, SettleDialog } from './settle-dialog';
 
 const ALL = '__all__';
@@ -45,16 +44,16 @@ export function InstallmentsPage({ kind }: { kind: TitleKind }) {
       {
         id: 'dueDate',
         accessorKey: 'dueDate',
-        header: ({ column }) => <DataGridColumnHeader column={column} title="Vencimento" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Vencimento" />,
         cell: ({ row }) => <span className={cn(row.original.overdue && 'font-medium text-red-600')}>{formatDate(row.original.dueDate)}</span>,
         size: 110,
       },
       {
         id: 'description',
-        header: ({ column }) => <DataGridColumnHeader column={column} title="Descrição" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Descrição" />,
         cell: ({ row }) => (
           <div className="min-w-0">
-            <div className="truncate font-medium text-mono">{row.original.description}</div>
+            <div className="truncate font-medium text-foreground">{row.original.description}</div>
             <div className="truncate text-xs text-muted-foreground">
               {row.original.titleCode} · parcela {row.original.installmentNumber}/{row.original.installmentsCount}
             </div>
@@ -64,28 +63,28 @@ export function InstallmentsPage({ kind }: { kind: TitleKind }) {
       },
       {
         id: 'partnerName',
-        header: ({ column }) => <DataGridColumnHeader column={column} title={kind === 'receivable' ? 'Cliente' : 'Fornecedor'} />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title={kind === 'receivable' ? 'Cliente' : 'Fornecedor'} />,
         cell: ({ row }) => <span className="truncate">{row.original.partnerName ?? '—'}</span>,
         size: 170,
       },
       {
         id: 'amount',
         accessorKey: 'amount',
-        header: ({ column }) => <DataGridColumnHeader column={column} title="Valor" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Valor" />,
         cell: ({ row }) => <div className="text-end">{formatMoney(row.original.amount)}</div>,
         size: 110,
         meta: { headerClassName: 'text-end' },
       },
       {
         id: 'remaining',
-        header: ({ column }) => <DataGridColumnHeader column={column} title="Em aberto" />,
-        cell: ({ row }) => <div className="text-end font-medium text-mono">{toNumber(row.original.remaining) > 0 ? formatMoney(row.original.remaining) : '—'}</div>,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Em aberto" />,
+        cell: ({ row }) => <div className="text-end font-medium text-foreground">{toNumber(row.original.remaining) > 0 ? formatMoney(row.original.remaining) : '—'}</div>,
         size: 110,
         meta: { headerClassName: 'text-end' },
       },
       {
         id: 'status',
-        header: ({ column }) => <DataGridColumnHeader column={column} title="Situação" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Situação" />,
         cell: ({ row }) => <StatusBadge status={row.original.overdue ? 'overdue' : row.original.status} label={row.original.overdue ? 'Vencida' : INSTALLMENT_STATUS[row.original.status]} />,
         size: 120,
       },
@@ -117,7 +116,7 @@ export function InstallmentsPage({ kind }: { kind: TitleKind }) {
   );
 
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar
         actions={
           can('financial_titles.create') && (

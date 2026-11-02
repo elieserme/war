@@ -62,10 +62,10 @@ function ProductGrid({ categoryId, onPick }: { categoryId: string; onPick: (prod
           >
             <SafeImage src={product.imageThumbUrl ?? undefined} className="aspect-[4/3] w-full bg-muted object-cover" loading="lazy" />
             <div className="flex grow flex-col gap-1 p-3">
-              <span className="line-clamp-2 text-sm font-medium text-mono">{product.name}</span>
+              <span className="line-clamp-2 text-sm font-medium text-foreground">{product.name}</span>
               <span className="text-xs text-muted-foreground">{product.sku}</span>
               <span className="mt-auto flex items-baseline gap-2">
-                <span className="font-semibold text-mono">{formatMoney(price)}</span>
+                <span className="font-semibold text-foreground">{formatMoney(price)}</span>
                 {promo && <span className="text-xs text-muted-foreground line-through">{formatMoney(product.salePrice)}</span>}
               </span>
             </div>
@@ -193,13 +193,13 @@ export function PosPage() {
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-muted">
       {/* Top bar */}
       <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border bg-background px-4">
-        <Button asChild variant="ghost" mode="icon" aria-label="Voltar ao sistema">
+        <Button size="icon" asChild variant="ghost" aria-label="Voltar ao sistema">
           <Link to="/">
             <ArrowLeft />
           </Link>
         </Button>
         <img src={toAbsoluteUrl('/media/app/decisao-mark.svg')} className="h-7" alt="" />
-        <h1 className="text-base font-semibold text-mono">PDV</h1>
+        <h1 className="text-base font-semibold text-foreground">PDV</h1>
         <div className="ms-auto flex items-center gap-3">
           {stores.length > 1 ? (
             <Select value={storeId ?? ''} onValueChange={(value) => setStoreId(value)}>
@@ -231,7 +231,7 @@ export function PosPage() {
                 </Button>
               )
             ))}
-          <span className="hidden text-sm text-mono md:inline">{user?.name}</span>
+          <span className="hidden text-sm text-foreground md:inline">{user?.name}</span>
         </div>
       </header>
 
@@ -250,7 +250,7 @@ export function PosPage() {
                 size="sm"
                 role="tab"
                 aria-selected={category === item.id}
-                variant={category === item.id ? 'primary' : 'outline'}
+                variant={category === item.id ? 'default' : 'outline'}
                 className="shrink-0 rounded-full"
                 onClick={() => setCategory(item.id)}
               >
@@ -283,12 +283,12 @@ export function PosPage() {
                     <li key={item.key} className="flex gap-3 px-4 py-3" aria-label={item.name}>
                       <SafeImage src={item.imageThumbUrl ?? undefined} className="size-12 shrink-0 rounded-md border border-border object-cover" />
                       <div className="min-w-0 grow">
-                        <div className="truncate text-sm font-medium text-mono">{item.name}</div>
+                        <div className="truncate text-sm font-medium text-foreground">{item.name}</div>
                         <div className="text-xs text-muted-foreground">
                           {formatMoney(parseDecimal(item.unitPrice))} {item.sku && `· ${item.sku}`}
                         </div>
                         <div className="mt-2 flex items-center gap-1">
-                          <Button type="button" variant="outline" mode="icon" size="sm" onClick={() => changeQuantity(item.key, -1)} aria-label="Menos um">
+                          <Button type="button" variant="outline" size="icon-sm" onClick={() => changeQuantity(item.key, -1)} aria-label="Menos um">
                             <Minus />
                           </Button>
                           <Input
@@ -298,15 +298,15 @@ export function PosPage() {
                             className="h-8 w-16 text-center"
                             onChange={(event) => setItems((items) => items.map((row) => (row.key === item.key ? { ...row, quantity: event.target.value } : row)))}
                           />
-                          <Button type="button" variant="outline" mode="icon" size="sm" onClick={() => changeQuantity(item.key, 1)} aria-label="Mais um">
+                          <Button type="button" variant="outline" size="icon-sm" onClick={() => changeQuantity(item.key, 1)} aria-label="Mais um">
                             <Plus />
                           </Button>
-                          <Button type="button" variant="ghost" mode="icon" size="sm" className="ms-auto" onClick={() => setItems((items) => items.filter((row) => row.key !== item.key))} aria-label="Remover o item">
+                          <Button type="button" variant="ghost" size="icon-sm" className="ms-auto" onClick={() => setItems((items) => items.filter((row) => row.key !== item.key))} aria-label="Remover o item">
                             <Trash2 />
                           </Button>
                         </div>
                       </div>
-                      <div className="shrink-0 text-end text-sm font-semibold text-mono">{formatMoney(line ? line.total : fromCents(local.items[index]?.total ?? 0))}</div>
+                      <div className="shrink-0 text-end text-sm font-semibold text-foreground">{formatMoney(line ? line.total : fromCents(local.items[index]?.total ?? 0))}</div>
                     </li>
                   );
                 })}
@@ -317,11 +317,11 @@ export function PosPage() {
           {/* Totals */}
           <div className="space-y-3 border-t border-border p-4">
             <div className="flex items-center justify-between text-sm">
-              <span className="text-secondary-foreground">Subtotal</span>
-              <span className="text-mono">{formatMoney(server ? server.subtotal : fromCents(local.subtotal))}</span>
+              <span className="text-muted-foreground">Subtotal</span>
+              <span className="text-foreground">{formatMoney(server ? server.subtotal : fromCents(local.subtotal))}</span>
             </div>
             <div className="flex items-center justify-between gap-3 text-sm">
-              <label htmlFor="pos-discount" className="flex items-center gap-2 text-secondary-foreground">
+              <label htmlFor="pos-discount" className="flex items-center gap-2 text-muted-foreground">
                 Desconto (R$) <Kbd className="hidden sm:inline-flex">F6</Kbd>
               </label>
               <Input
@@ -337,8 +337,8 @@ export function PosPage() {
             {overLimit && <FormAlert message={`Desconto acima de ${MAX_DISCOUNT_WITHOUT_APPROVAL}% exige a aprovação de um gerente.`} />}
             {calcError && <FormAlert message={errorMessage(calcError)} />}
             <div className="flex items-end justify-between border-t border-dashed border-border pt-3">
-              <span className="text-sm font-medium text-mono">Total</span>
-              <span className="flex items-center gap-2 text-2xl font-bold text-mono" data-testid="pos-total">
+              <span className="text-sm font-medium text-foreground">Total</span>
+              <span className="flex items-center gap-2 text-2xl font-bold text-foreground" data-testid="pos-total">
                 {calculating && <LoaderCircle className="size-4 animate-spin text-muted-foreground" />}
                 {formatMoney(fromCents(total))}
               </span>

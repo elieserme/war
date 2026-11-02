@@ -1,23 +1,22 @@
 /**
- * The list of the ERP (06 §8): the data-grid of the template with the pagination, the sort
- * and the search done by the API, and its state in the URL.
+ * The list of the ERP (06 §8): the table of the dashboard example of shadcn/ui (TanStack
+ * Table), with the pagination, the sort and the search done by the API, and its state in the URL.
  */
 import { ReactNode, useEffect, useMemo, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ColumnDef, getCoreRowModel, PaginationState, SortingState, useReactTable } from '@tanstack/react-table';
-import { Search, X } from 'lucide-react';
+import { ColumnDef, flexRender, getCoreRowModel, PaginationState, SortingState, useReactTable } from '@tanstack/react-table';
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Search, X } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
-import { api } from '@/api/client';
-import { errorMessage } from '@/api/client';
+import { api, errorMessage } from '@/api/client';
 import { useAuth } from '@/auth/auth-context';
 import { useT } from '@/i18n/i18n';
-import { Card, CardFooter, CardHeader, CardTable, CardToolbar } from '@/components/ui/card';
-import { DataGrid } from '@/components/ui/data-grid';
-import { DataGridPagination } from '@/components/ui/data-grid-pagination';
-import { DataGridTable } from '@/components/ui/data-grid-table';
-import { Input, InputWrapper } from '@/components/ui/input';
-import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { listQuery, readListState, SIZES, sortingToSort, sortToSorting, writeListState } from './url-state';
 
 export interface DataTableProps<T extends object> {
@@ -63,11 +62,12 @@ export function DataTable<T extends object>({ resource, columns, defaultSort = '
   const pagination: PaginationState = { pageIndex: state.page, pageSize: state.size };
   const sorting: SortingState = sortToSorting(state.sort);
   const total = query.data?.total ?? 0;
+  const pages = Math.max(1, Math.ceil(total / state.size));
 
   const table = useReactTable({
     columns,
     data: query.data?.rows ?? [],
-    pageCount: Math.max(1, Math.ceil(total / state.size)),
+    pageCount: pages,
     getRowId: getRowId ?? ((row) => String((row as { id?: string }).id)),
     state: { pagination, sorting },
     manualPagination: true,
@@ -84,39 +84,116 @@ export function DataTable<T extends object>({ resource, columns, defaultSort = '
     getCoreRowModel: getCoreRowModel(),
   });
 
+  const rows = table.getRowModel().rows;
+  const empty = query.isError ? errorMessage(query.error) : state.q || Object.keys(state.filters).length ? t('table.noMatch') : t('table.empty');
+  const from = total === 0 ? 0 : state.page * state.size + 1;
+  const to = Math.min(total, (state.page + 1) * state.size);
+
   return (
-    <DataGrid
-      table={table}
-      recordCount={total}
-      isLoading={query.isLoading}
-      onRowClick={onRowClick}
-      emptyMessage={query.isError ? errorMessage(query.error) : state.q || Object.keys(state.filters).length ? t('table.noMatch') : t('table.empty')}
-      loadingMessage={t('table.loading')}
-      tableLayout={{ headerBackground: true, headerBorder: true, rowBorder: true, cellBorder: false, width: 'fixed' }}
-    >
-      <Card>
-        {(search || toolbar) && <CardHeader className="flex-wrap gap-2.5 py-4">
-          {search && <InputWrapper className="w-full sm:w-72">
-            <Search />
-            <Input value={text} onChange={(event) => setText(event.target.value)} placeholder={searchPlaceholder ?? t('table.search')} aria-label={t('table.search')} />
-            {text && (
-              <Button variant="dim" mode="icon" size="sm" className="-me-1.5 size-6" onClick={() => setText('')} aria-label={t('table.clear')}>
-                <X />
-              </Button>
+    <div className="flex flex-col gap-4">
+      {(search || toolbar) && (
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          {search && (
+            <InputGroup className="w-full sm:w-72">
+              <InputGroupAddon>
+                <Search />
+              </InputGroupAddon>
+              <InputGroupInput value={text} onChange={(event) => setText(event.target.value)} placeholder={searchPlaceholder ?? t('table.search')} aria-label={t('table.search')} />
+              {text && (
+                <InputGroupAddon align="inline-end">
+                  <InputGroupButton size="icon-xs" onClick={() => setText('')} aria-label={t('table.clear')}>
+                    <X />
+                  </InputGroupButton>
+                </InputGroupAddon>
+              )}
+            </InputGroup>
+          )}
+          {toolbar && <div className="flex flex-wrap items-center gap-2.5">{toolbar}</div>}
+        </div>
+      )}
+
+      <div className="overflow-hidden rounded-lg border">
+        <Table className="table-fixed" style={{ minWidth: table.getTotalSize() }}>
+          <TableHeader className="bg-muted">
+            {table.getHeaderGroups().map((group) => (
+              <TableRow key={group.id}>
+                {group.headers.map((header) => (
+                  <TableHead key={header.id} style={{ width: header.getSize() }} className={cn('text-muted-foreground', header.column.columnDef.meta?.headerClassName)}>
+                    {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
+                  </TableHead>
+                ))}
+              </TableRow>
+            ))}
+          </TableHeader>
+          <TableBody>
+            {query.isLoading ? (
+              Array.from({ length: 5 }, (_, index) => (
+                <TableRow key={index} aria-label={t('table.loading')}>
+                  {table.getVisibleLeafColumns().map((column) => (
+                    <TableCell key={column.id}>
+                      <Skeleton className="h-4 w-full max-w-32" />
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))
+            ) : rows.length ? (
+              rows.map((row) => (
+                <TableRow key={row.id} onClick={onRowClick ? () => onRowClick(row.original) : undefined} className={cn(onRowClick && 'cursor-pointer')}>
+                  {row.getVisibleCells().map((cell) => (
+                    <TableCell key={cell.id} className={cn('truncate', cell.column.columnDef.meta?.cellClassName)}>
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))
+            ) : (
+              <TableRow>
+                <TableCell colSpan={columns.length} className="h-24 text-center whitespace-normal text-muted-foreground">
+                  {empty}
+                </TableCell>
+              </TableRow>
             )}
-          </InputWrapper>}
-          {toolbar && <CardToolbar className="flex-wrap">{toolbar}</CardToolbar>}
-        </CardHeader>}
-        <CardTable>
-          <ScrollArea>
-            <DataGridTable />
-            <ScrollBar orientation="horizontal" />
-          </ScrollArea>
-        </CardTable>
-        <CardFooter>
-          <DataGridPagination sizes={SIZES} sizesLabel={t('table.show')} sizesDescription={t('table.perPage')} info={t('table.info')} />
-        </CardFooter>
-      </Card>
-    </DataGrid>
+          </TableBody>
+        </Table>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="text-sm text-muted-foreground">{t('table.info', { from, to, count: total })}</div>
+        <div className="flex items-center gap-6 lg:gap-8">
+          <div className="hidden items-center gap-2 sm:flex">
+            <Label htmlFor="rows-per-page" className="text-sm font-medium">
+              {t('table.show')}
+            </Label>
+            <Select value={String(state.size)} onValueChange={(value) => table.setPageSize(Number(value))}>
+              <SelectTrigger size="sm" className="w-20" id="rows-per-page">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent side="top">
+                {SIZES.map((size) => (
+                  <SelectItem key={size} value={String(size)}>
+                    {size}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="text-sm font-medium">{t('table.page', { page: state.page + 1, pages })}</div>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="icon-sm" className="hidden lg:flex" onClick={() => table.setPageIndex(0)} disabled={!table.getCanPreviousPage()} aria-label={t('table.first')}>
+              <ChevronsLeft />
+            </Button>
+            <Button variant="outline" size="icon-sm" onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()} aria-label={t('table.previous')}>
+              <ChevronLeft />
+            </Button>
+            <Button variant="outline" size="icon-sm" onClick={() => table.nextPage()} disabled={!table.getCanNextPage()} aria-label={t('table.next')}>
+              <ChevronRight />
+            </Button>
+            <Button variant="outline" size="icon-sm" className="hidden lg:flex" onClick={() => table.setPageIndex(pages - 1)} disabled={!table.getCanNextPage()} aria-label={t('table.last')}>
+              <ChevronsRight />
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }

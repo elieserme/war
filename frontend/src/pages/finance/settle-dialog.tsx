@@ -12,7 +12,7 @@ import { type InstallmentView, moneyInput, settlementTotal, type TitleKind, useA
 import { fromCents, usePaymentMethods } from '@/api/sales';
 import { formatDate, formatMoney, parseDecimal, today } from '@/shared/format';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -94,7 +94,7 @@ export function SettleDialog({ target: current, onOpenChange }: { target: Settle
             {target?.label} · vence {formatDate(target?.dueDate)} · em aberto {formatMoney(target?.remaining)}
           </DialogDescription>
         </DialogHeader>
-        <DialogBody className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label>Conta</Label>
             <Select value={values.accountId} onValueChange={(value) => setValues({ ...values, accountId: value })}>
@@ -147,7 +147,7 @@ export function SettleDialog({ target: current, onOpenChange }: { target: Settle
           </div>
           <div className="flex flex-col justify-end text-end">
             <span className="text-xs text-muted-foreground">{target?.kind === 'payable' ? 'Sai da conta' : 'Entra na conta'}</span>
-            <span className="text-lg font-semibold text-mono" data-testid="settle-total">
+            <span className="text-lg font-semibold text-foreground" data-testid="settle-total">
               {formatMoney(fromCents(total))}
             </span>
           </div>
@@ -156,7 +156,7 @@ export function SettleDialog({ target: current, onOpenChange }: { target: Settle
               <FormAlert message={errorMessage(settle.error)} />
             </div>
           )}
-        </DialogBody>
+        </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Voltar

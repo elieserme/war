@@ -17,7 +17,7 @@ import { formatMoney } from '@/shared/format';
 import { maskPhone } from '@/shared/masks';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardToolbar } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle, CardAction } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -27,7 +27,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useUserNames } from '@/components/erp/audit-timeline';
 import { FormAlert } from '@/components/erp/form-alert';
 import { CustomerPicker, ProductSearch } from '@/components/erp/pickers';
-import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { PageToolbar } from '@/layouts/app/components/page-header';
 import type { PartnerRow } from '@/pages/registry/partners/partners-page';
 import { addItem, draftToBody, emptyEquipment, emptyServiceOrder, type EquipmentDraft, orderToDraft, orderTotals, type ServiceOrderDraft } from './service-order-model';
 
@@ -98,15 +98,15 @@ export function ServiceOrderFormPage() {
     },
   });
 
-  if (id && (existing.isLoading || customer.isLoading)) return <Skeleton className="container mt-5 h-96" />;
+  if (id && (existing.isLoading || customer.isLoading)) return <Skeleton className="h-96" />;
   if (existing.data && !EDITABLE.includes(existing.data.status)) {
     return (
-      <div className="container">
+      <div>
         <FormAlert message="Esta OS não pode mais ser alterada." />
       </div>
     );
   }
-  if (!draft) return existing.error ? <div className="container"><FormAlert message={errorMessage(existing.error)} /></div> : null;
+  if (!draft) return existing.error ? <div><FormAlert message={errorMessage(existing.error)} /></div> : null;
 
   const fieldErrors = save.error instanceof ApiError ? save.error.fieldErrors : {};
   const error = (name: string) => fieldErrors[name]?.[0];
@@ -118,7 +118,7 @@ export function ServiceOrderFormPage() {
   const ready = !!storeId && !!draft.customer && !!draft.reportedIssue.trim() && !save.isPending;
 
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar
         title={id ? `Editar ${existing.data?.code ?? ''}` : 'Nova OS'}
         actions={
@@ -168,19 +168,19 @@ export function ServiceOrderFormPage() {
           <Card>
             <CardHeader>
               <CardTitle>Equipamentos</CardTitle>
-              <CardToolbar>
+              <CardAction>
                 <Button type="button" variant="outline" size="sm" onClick={() => set('equipments', [...draft.equipments, emptyEquipment()])}>
                   <Plus /> Equipamento
                 </Button>
-              </CardToolbar>
+              </CardAction>
             </CardHeader>
             <CardContent className="space-y-5">
               {draft.equipments.map((equipment, index) => (
                 <div key={equipment.key} className="rounded-lg border border-border p-4" aria-label={`Equipamento ${index + 1}`} role="group">
                   <div className="mb-3 flex items-center justify-between">
-                    <span className="text-sm font-medium text-mono">Equipamento {index + 1}</span>
+                    <span className="text-sm font-medium text-foreground">Equipamento {index + 1}</span>
                     {draft.equipments.length > 1 && (
-                      <Button type="button" variant="ghost" mode="icon" size="sm" onClick={() => set('equipments', draft.equipments.filter((item) => item.key !== equipment.key))} aria-label="Remover o equipamento">
+                      <Button type="button" variant="ghost" size="icon-sm" onClick={() => set('equipments', draft.equipments.filter((item) => item.key !== equipment.key))} aria-label="Remover o equipamento">
                         <Trash2 />
                       </Button>
                     )}
@@ -243,8 +243,8 @@ export function ServiceOrderFormPage() {
                     {draft.items.map((item, index) => (
                       <TableRow key={item.key} aria-label={item.name}>
                         <TableCell>
-                          <div className="font-medium text-mono">{item.name}</div>
-                          <Badge variant={item.kind === 'service' ? 'info' : 'secondary'} appearance="light" size="sm">
+                          <div className="font-medium text-foreground">{item.name}</div>
+                          <Badge variant={item.kind === 'service' ? 'info' : 'secondary'}>
                             {item.kind === 'service' ? 'Serviço' : 'Peça'}
                           </Badge>
                         </TableCell>
@@ -257,9 +257,9 @@ export function ServiceOrderFormPage() {
                         <TableCell>
                           <Input className="h-8 text-end" inputMode="decimal" aria-label="Desconto do item" placeholder="0" value={item.discount} onChange={(event) => setItem(item.key, { discount: event.target.value })} />
                         </TableCell>
-                        <TableCell className="text-end font-medium text-mono">{formatMoney(fromCents(totals.lines[index]))}</TableCell>
+                        <TableCell className="text-end font-medium text-foreground">{formatMoney(fromCents(totals.lines[index]))}</TableCell>
                         <TableCell>
-                          <Button type="button" variant="ghost" mode="icon" size="sm" onClick={() => set('items', draft.items.filter((row) => row.key !== item.key))} aria-label="Remover o item">
+                          <Button type="button" variant="ghost" size="icon-sm" onClick={() => set('items', draft.items.filter((row) => row.key !== item.key))} aria-label="Remover o item">
                             <Trash2 />
                           </Button>
                         </TableCell>
@@ -334,12 +334,12 @@ export function ServiceOrderFormPage() {
             </CardHeader>
             <CardContent className="space-y-3 text-sm">
               <div className="flex justify-between">
-                <span className="text-secondary-foreground">Peças</span>
-                <span className="text-mono">{formatMoney(fromCents(totals.products))}</span>
+                <span className="text-muted-foreground">Peças</span>
+                <span className="text-foreground">{formatMoney(fromCents(totals.products))}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-secondary-foreground">Serviços</span>
-                <span className="text-mono">{formatMoney(fromCents(totals.services))}</span>
+                <span className="text-muted-foreground">Serviços</span>
+                <span className="text-foreground">{formatMoney(fromCents(totals.services))}</span>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Desconto (R$)" htmlFor="os-discount">
@@ -350,8 +350,8 @@ export function ServiceOrderFormPage() {
                 </Field>
               </div>
               <div className="flex items-center justify-between border-t border-border pt-3 text-lg font-semibold">
-                <span className="text-mono">Total</span>
-                <span className="text-mono" data-testid="os-total">
+                <span className="text-foreground">Total</span>
+                <span className="text-foreground" data-testid="os-total">
                   {formatMoney(totals.text)}
                 </span>
               </div>

@@ -88,7 +88,7 @@ test('board: drag to the next status, an invalid move goes back', async ({ page 
   await signIn(page, undefined, '/service-orders');
   const code = await newOrder(page, 'Não liga (E2E quadro)', false);
   await page.goto('/service-orders/board');
-  const card = page.locator('[data-slot="kanban-item"]', { hasText: code });
+  const card = page.locator('[data-slot="board-card"]', { hasText: code });
   await expect(card).toBeVisible();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/board.png` });
 
@@ -109,7 +109,7 @@ test('board: drag to the next status, an invalid move goes back', async ({ page 
   // Em diagnóstico → Aberta is not a move
   await drag('Aberta');
   await expect(page.getByText(/A OS não vai de "Em diagnóstico" para "Aberta"/)).toBeVisible();
-  await expect(page.locator('[data-slot="kanban-column"][data-value="diagnosing"]')).toContainText(code);
+  await expect(page.locator('[data-slot="board-column"][data-status="diagnosing"]')).toContainText(code);
   await card.getByRole('button', { name: code, exact: true }).click();
   await expect(page.locator('h1')).toContainText('Em diagnóstico');
 

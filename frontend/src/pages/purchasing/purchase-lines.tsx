@@ -66,7 +66,7 @@ export function PurchaseLines({
                 {lines.map((line, index) => (
                   <TableRow key={line.key} aria-label={line.name}>
                     <TableCell>
-                      <div className="font-medium text-mono">{line.name}</div>
+                      <div className="font-medium text-foreground">{line.name}</div>
                       {line.salePrice && receipt && <div className="text-xs text-muted-foreground">Venda atual {formatMoney(line.salePrice)}</div>}
                       {errors[index] && <div className="text-xs text-destructive">{errors[index]}</div>}
                     </TableCell>
@@ -84,9 +84,9 @@ export function PurchaseLines({
                         <Input className="h-8 text-end" inputMode="decimal" aria-label="Novo preço de venda" placeholder="manter" value={line.newSalePrice} onChange={(event) => setLine(line.key, { newSalePrice: event.target.value })} />
                       </TableCell>
                     )}
-                    <TableCell className="text-end font-medium text-mono">{formatMoney(fromCents(totals.lines[index]))}</TableCell>
+                    <TableCell className="text-end font-medium text-foreground">{formatMoney(fromCents(totals.lines[index]))}</TableCell>
                     <TableCell>
-                      <Button type="button" variant="ghost" mode="icon" size="sm" aria-label={`Remover ${line.name}`} onClick={() => onChange(lines.filter((each) => each.key !== line.key))}>
+                      <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remover ${line.name}`} onClick={() => onChange(lines.filter((each) => each.key !== line.key))}>
                         <Trash2 />
                       </Button>
                     </TableCell>

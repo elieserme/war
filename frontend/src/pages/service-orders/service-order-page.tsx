@@ -37,7 +37,7 @@ import { useConfirm } from '@/components/erp/confirm-dialog';
 import { FormAlert } from '@/components/erp/form-alert';
 import { SafeImage } from '@/components/erp/safe-image';
 import { StatusBadge } from '@/components/erp/status-badge';
-import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { PageToolbar } from '@/layouts/app/components/page-header';
 import type { PartnerRow } from '@/pages/registry/partners/partners-page';
 import { ApprovalDialog, AssignDialog, CompleteDialog, DeliverDialog } from './service-order-dialogs';
 
@@ -62,8 +62,8 @@ const FIELDS: Record<string, string> = {
 function Info({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid grid-cols-[150px_1fr] gap-3 py-1.5 text-sm">
-      <dt className="text-secondary-foreground">{label}</dt>
-      <dd className="min-w-0 whitespace-pre-line break-words text-mono">{children || '—'}</dd>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 whitespace-pre-line break-words text-foreground">{children || '—'}</dd>
     </div>
   );
 }
@@ -107,8 +107,8 @@ export function ServiceOrderPage() {
     onError: (error) => toast.error(errorMessage(error)),
   });
 
-  if (query.isLoading) return <Skeleton className="container mt-5 h-96" />;
-  if (!order) return <div className="container">{query.error && <FormAlert message={errorMessage(query.error)} />}</div>;
+  if (query.isLoading) return <Skeleton className="h-96" />;
+  if (!order) return <div>{query.error && <FormAlert message={errorMessage(query.error)} />}</div>;
 
   const editable = EDITABLE.includes(order.status);
   const open = order.status !== 'delivered' && order.status !== 'cancelled';
@@ -137,7 +137,7 @@ export function ServiceOrderPage() {
     });
 
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar
         title={
           <span className="flex flex-wrap items-center gap-3">
@@ -338,9 +338,9 @@ export function ServiceOrderPage() {
                     {order.items.map((item) => (
                       <TableRow key={item.id ?? item.line}>
                         <TableCell>
-                          <div className="font-medium text-mono">{item.description}</div>
+                          <div className="font-medium text-foreground">{item.description}</div>
                           <div className="flex items-center gap-2">
-                            <Badge variant={item.kind === 'service' ? 'info' : 'secondary'} appearance="light" size="sm">
+                            <Badge variant={item.kind === 'service' ? 'info' : 'secondary'}>
                               {item.kind === 'service' ? 'Serviço' : 'Peça'}
                             </Badge>
                             {item.stockApplied && <span className="text-xs text-muted-foreground">baixada do estoque</span>}
@@ -349,7 +349,7 @@ export function ServiceOrderPage() {
                         <TableCell className="text-end">{formatQuantity(item.quantity)}</TableCell>
                         <TableCell className="text-end">{formatMoney(item.unitPrice)}</TableCell>
                         <TableCell className="text-end">{toNumber(item.discountAmount) > 0 ? formatMoney(item.discountAmount) : '—'}</TableCell>
-                        <TableCell className="text-end font-medium text-mono">{formatMoney(item.total)}</TableCell>
+                        <TableCell className="text-end font-medium text-foreground">{formatMoney(item.total)}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -362,28 +362,28 @@ export function ServiceOrderPage() {
               </CardHeader>
               <CardContent className="space-y-1.5 text-sm">
                 <div className="flex justify-between">
-                  <span className="text-secondary-foreground">Peças</span>
-                  <span className="text-mono">{formatMoney(order.subtotalProducts)}</span>
+                  <span className="text-muted-foreground">Peças</span>
+                  <span className="text-foreground">{formatMoney(order.subtotalProducts)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-secondary-foreground">Serviços</span>
-                  <span className="text-mono">{formatMoney(order.subtotalServices)}</span>
+                  <span className="text-muted-foreground">Serviços</span>
+                  <span className="text-foreground">{formatMoney(order.subtotalServices)}</span>
                 </div>
                 {toNumber(order.discountAmount) > 0 && (
                   <div className="flex justify-between">
-                    <span className="text-secondary-foreground">Desconto</span>
-                    <span className="text-mono">− {formatMoney(order.discountAmount)}</span>
+                    <span className="text-muted-foreground">Desconto</span>
+                    <span className="text-foreground">− {formatMoney(order.discountAmount)}</span>
                   </div>
                 )}
                 {toNumber(order.otherAmount) > 0 && (
                   <div className="flex justify-between">
-                    <span className="text-secondary-foreground">Outros</span>
-                    <span className="text-mono">{formatMoney(order.otherAmount)}</span>
+                    <span className="text-muted-foreground">Outros</span>
+                    <span className="text-foreground">{formatMoney(order.otherAmount)}</span>
                   </div>
                 )}
                 <div className="flex justify-between border-t border-border pt-2 text-base font-semibold">
-                  <span className="text-mono">Total</span>
-                  <span className="text-mono">{formatMoney(order.total)}</span>
+                  <span className="text-foreground">Total</span>
+                  <span className="text-foreground">{formatMoney(order.total)}</span>
                 </div>
                 {toNumber(order.paidAmount) > 0 && (
                   <div className="flex justify-between text-green-600">
@@ -408,7 +408,7 @@ export function ServiceOrderPage() {
                       <span className="text-muted-foreground">{formatDateTime(change.changedAt)}</span>
                       {change.createdBy && users.get(change.createdBy) && <span className="text-muted-foreground">· {users.get(change.createdBy)}</span>}
                     </div>
-                    {change.notes && <p className="mt-1 text-sm text-secondary-foreground">{change.notes}</p>}
+                    {change.notes && <p className="mt-1 text-sm text-muted-foreground">{change.notes}</p>}
                   </li>
                 ))}
               </ol>

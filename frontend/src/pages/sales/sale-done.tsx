@@ -1,5 +1,5 @@
 /**
- * The end of a sale (06 §8.1, checkout/order-placed of the template): the code, the total and
+ * The end of a sale (06 §8.1): the code, the total and
  * the change, and print (80 mm receipt or A4), WhatsApp and a new sale.
  */
 import { useState } from 'react';
@@ -74,17 +74,17 @@ export function SaleDone({ order, onNew }: { order: SalesOrder; onNew: () => voi
       <CardContent className="flex flex-col items-center gap-5 py-10 text-center">
         <CheckCircle2 className="size-14 text-green-600" />
         <div>
-          <h1 className="text-xl font-semibold text-mono">Venda concluída</h1>
+          <h1 className="text-xl font-semibold text-foreground">Venda concluída</h1>
           <p className="text-sm text-muted-foreground">{order.code}</p>
         </div>
         <div className="grid w-full grid-cols-2 gap-3">
           <div className="rounded-lg bg-muted p-4">
             <div className="text-xs text-muted-foreground">Total</div>
-            <div className="text-xl font-semibold text-mono">{formatMoney(order.total)}</div>
+            <div className="text-xl font-semibold text-foreground">{formatMoney(order.total)}</div>
           </div>
           <div className="rounded-lg bg-muted p-4">
             <div className="text-xs text-muted-foreground">Troco</div>
-            <div className={`text-xl font-semibold ${change > 0 ? 'text-green-600' : 'text-mono'}`}>{formatMoney(order.changeAmount)}</div>
+            <div className={`text-xl font-semibold ${change > 0 ? 'text-green-600' : 'text-foreground'}`}>{formatMoney(order.changeAmount)}</div>
           </div>
         </div>
         <div className="flex flex-wrap justify-center gap-2">

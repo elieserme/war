@@ -12,7 +12,7 @@ import type { CashSession, FinancialAccount } from '@/api/sales';
 import { useAuth } from '@/auth/auth-context';
 import { parseDecimal } from '@/shared/format';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -75,7 +75,7 @@ export function OpenCashDialog({ open, onOpenChange, storeId, onOpened }: { open
             mutation.mutate();
           }}
         >
-          <DialogBody className="space-y-4">
+          <div className="space-y-4">
             <div className="space-y-2">
               <Label>Conta do caixa</Label>
               <Select value={accountId} onValueChange={setAccountId}>
@@ -96,7 +96,7 @@ export function OpenCashDialog({ open, onOpenChange, storeId, onOpened }: { open
               <Input id="opening-amount" inputMode="decimal" placeholder="0,00" value={amount} onChange={(event) => setAmount(event.target.value)} autoFocus />
             </div>
             {mutation.error && <FormAlert message={errorMessage(mutation.error)} />}
-          </DialogBody>
+          </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={mutation.isPending}>
               Agora não

@@ -8,7 +8,7 @@ import { errorMessage } from '@/api/client';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { FormAlert } from '@/components/erp/form-alert';
-import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { PageToolbar } from '@/layouts/app/components/page-header';
 
 export function ReportsPage() {
   const catalog = useReportCatalog();
@@ -18,7 +18,7 @@ export function ReportsPage() {
     .filter((section) => section.reports.length);
 
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar />
       {catalog.isLoading && <Skeleton className="h-60" />}
       {catalog.isError && <FormAlert message={errorMessage(catalog.error)} />}
@@ -33,7 +33,7 @@ export function ReportsPage() {
       <div className="space-y-7">
         {sections.map((section) => (
           <section key={section.title}>
-            <h2 className="mb-3 text-base font-semibold text-mono">{section.title}</h2>
+            <h2 className="mb-3 text-base font-semibold text-foreground">{section.title}</h2>
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {section.reports.map((report) => (
                 <Link key={report.id} to={`/reports/${report.id}`} className="group">
@@ -43,8 +43,8 @@ export function ReportsPage() {
                         <FileText className="size-4.5" />
                       </span>
                       <div className="min-w-0 grow">
-                        <div className="font-medium text-mono">{report.title}</div>
-                        <div className="text-sm text-secondary-foreground">{report.description}</div>
+                        <div className="font-medium text-foreground">{report.title}</div>
+                        <div className="text-sm text-muted-foreground">{report.description}</div>
                       </div>
                       <ChevronRight className="mt-1 size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
                     </CardContent>

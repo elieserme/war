@@ -18,7 +18,7 @@ import { useAuth } from '../auth-context';
 function BackToSignin() {
   const t = useT();
   return (
-    <Button asChild variant="dim" className="w-full">
+    <Button asChild variant="ghost" className="w-full">
       <Link to="/auth/signin">
         <ArrowLeft className="size-3.5" /> {t('auth.backToSignin')}
       </Link>
@@ -78,7 +78,7 @@ export function ResetPasswordPage() {
   );
 }
 
-/** Link enviado (template: auth/pages/extended/reset-password-check-email.tsx). */
+/** Link enviado. */
 export function ResetPasswordCheckEmailPage() {
   const t = useT();
   const [params] = useSearchParams();
@@ -86,8 +86,8 @@ export function ResetPasswordCheckEmailPage() {
   return (
     <div className="space-y-5 text-center">
       <MailCheck className="mx-auto size-12 text-primary" />
-      <h1 className="text-xl font-semibold text-mono">{t('auth.reset.checkEmail.title')}</h1>
-      <p className="text-sm text-secondary-foreground">
+      <h1 className="text-xl font-semibold text-foreground">{t('auth.reset.checkEmail.title')}</h1>
+      <p className="text-sm text-muted-foreground">
         {email ? t('auth.reset.checkEmail.toEmail', { email }) : t('auth.reset.checkEmail.generic')}
       </p>
       <p className="text-xs text-muted-foreground">{t('auth.reset.checkEmail.hint')}</p>
@@ -180,14 +180,14 @@ export function ChangePasswordPage() {
   );
 }
 
-/** Senha alterada (template: auth/pages/extended/reset-password-changed.tsx). */
+/** Senha alterada. */
 export function ResetPasswordChangedPage() {
   const t = useT();
   return (
     <div className="space-y-5 text-center">
       <ShieldCheck className="mx-auto size-12 text-green-500" />
-      <h1 className="text-xl font-semibold text-mono">{t('auth.changed.title')}</h1>
-      <p className="text-sm text-secondary-foreground">{t('auth.changed.subtitle')}</p>
+      <h1 className="text-xl font-semibold text-foreground">{t('auth.changed.title')}</h1>
+      <p className="text-sm text-muted-foreground">{t('auth.changed.subtitle')}</p>
       <Button asChild className="w-full">
         <Link to="/auth/signin?reset=1">{t('auth.changed.signin')}</Link>
       </Button>

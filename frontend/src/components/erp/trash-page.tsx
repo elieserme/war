@@ -12,8 +12,8 @@ import { api, errorMessage } from '@/api/client';
 import { useAuth } from '@/auth/auth-context';
 import { formatDateTime } from '@/shared/format';
 import { Button } from '@/components/ui/button';
-import { DataGridColumnHeader } from '@/components/ui/data-grid-column-header';
-import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { DataTableColumnHeader } from '@/components/erp/data-table';
+import { PageToolbar } from '@/layouts/app/components/page-header';
 import { Revision, useUserNames } from './audit-timeline';
 import { DataTable } from './data-table';
 
@@ -47,12 +47,12 @@ export function TrashPage<T extends { id: string }>({ resource, title, backTo, d
     () => [
       {
         id: 'name',
-        header: ({ column }) => <DataGridColumnHeader column={column} title="Registro" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Registro" />,
         cell: ({ row }) => {
           const { name, detail } = describe(row.original.data);
           return (
             <div className="min-w-0">
-              <div className="truncate font-medium text-mono">{name}</div>
+              <div className="truncate font-medium text-foreground">{name}</div>
               {detail && <div className="truncate text-xs text-muted-foreground">{detail}</div>}
             </div>
           );
@@ -62,14 +62,14 @@ export function TrashPage<T extends { id: string }>({ resource, title, backTo, d
       },
       {
         id: 'deletedAt',
-        header: ({ column }) => <DataGridColumnHeader column={column} title="Excluído em" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Excluído em" />,
         cell: ({ row }) => formatDateTime(row.original.timestamp),
         size: 170,
         enableSorting: false,
       },
       {
         id: 'by',
-        header: ({ column }) => <DataGridColumnHeader column={column} title="Por" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Por" />,
         cell: ({ row }) => (row.original.userId ? (names.get(row.original.userId) ?? '—') : '—'),
         size: 180,
         enableSorting: false,
@@ -99,7 +99,7 @@ export function TrashPage<T extends { id: string }>({ resource, title, backTo, d
   );
 
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar
         title={title}
         actions={

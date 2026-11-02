@@ -89,12 +89,12 @@ export function AuditTimeline({ resource, id, labels = {} }: { resource: string;
               <type.icon className="size-4" />
             </span>
             <div className="min-w-0 pt-1">
-              <div className="text-sm text-mono">
+              <div className="text-sm text-foreground">
                 <span className="font-medium">{type.label}</span>
-                {revision.userId && <span className="text-secondary-foreground"> por {names.get(revision.userId) ?? 'um usuário'}</span>}
+                {revision.userId && <span className="text-muted-foreground"> por {names.get(revision.userId) ?? 'um usuário'}</span>}
               </div>
               <div className="text-xs text-muted-foreground">{formatDateTime(revision.timestamp)}</div>
-              {changes.length > 0 && <div className="mt-1 text-xs text-secondary-foreground">{changes.join(', ')}</div>}
+              {changes.length > 0 && <div className="mt-1 text-xs text-muted-foreground">{changes.join(', ')}</div>}
             </div>
           </li>
         );

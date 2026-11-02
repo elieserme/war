@@ -14,10 +14,9 @@ export const PasswordInput = forwardRef<HTMLInputElement, React.ComponentProps<'
     return (
       <div className="relative">
         <Input ref={ref} type={visible ? 'text' : 'password'} className={cn('pe-10', className)} {...props} />
-        <Button
+        <Button size="icon"
           type="button"
           variant="ghost"
-          mode="icon"
           aria-label={visible ? t('auth.password.hide') : t('auth.password.show')}
           onClick={() => setVisible(!visible)}
           className="absolute end-0 top-0 h-full px-3 hover:bg-transparent"

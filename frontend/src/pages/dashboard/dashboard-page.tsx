@@ -16,12 +16,12 @@ import { cn } from '@/lib/utils';
 import { FINANCIAL_ACCOUNT_KIND, SERVICE_ORDER_STATUS } from '@/shared/labels';
 import { formatDate, formatInteger, formatMoney, formatPercent, formatQuantity, toNumber } from '@/shared/format';
 import { useStore } from '@/providers/store-provider';
-import { Card, CardContent, CardHeader, CardTitle, CardToolbar } from '@/components/ui/card';
+import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { StatusBadge } from '@/components/erp/status-badge';
-import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { PageToolbar } from '@/layouts/app/components/page-header';
 
 const PERIODS: Exclude<DashboardPeriod, 'custom'>[] = ['today', '7d', '30d', 'month'];
 
@@ -29,17 +29,16 @@ const chartConfig = { total: { label: 'Vendas', color: 'var(--color-primary)' } 
 
 function Kpi({ icon: Icon, label, value, hint, loading }: { icon: typeof Receipt; label: string; value: ReactNode; hint?: ReactNode; loading: boolean }) {
   return (
-    <Card>
-      <CardContent className="flex items-start gap-3.5 p-5">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          <Icon className="size-5" />
-        </span>
-        <div className="min-w-0 space-y-1">
-          <div className="text-sm text-secondary-foreground">{label}</div>
-          {loading ? <Skeleton className="h-7 w-28" /> : <div className="text-2xl font-semibold text-mono">{value}</div>}
-          {hint && !loading && <div className="text-xs text-muted-foreground">{hint}</div>}
-        </div>
-      </CardContent>
+    // The section-cards of the dashboard example of shadcn/ui
+    <Card className="@container/card">
+      <CardHeader>
+        <CardDescription>{label}</CardDescription>
+        {loading ? <Skeleton className="h-8 w-32" /> : <CardTitle className="text-2xl font-semibold tabular-nums @[250px]/card:text-3xl">{value}</CardTitle>}
+        <CardAction>
+          <Icon className="size-5 text-muted-foreground" />
+        </CardAction>
+      </CardHeader>
+      <CardFooter className="min-h-5 flex-col items-start gap-1.5 text-sm text-muted-foreground">{hint && !loading && hint}</CardFooter>
     </Card>
   );
 }
@@ -62,7 +61,7 @@ function Block({ title, action, children }: { title: string; action?: ReactNode;
     <Card className="h-full">
       <CardHeader>
         <CardTitle>{title}</CardTitle>
-        {action && <CardToolbar>{action}</CardToolbar>}
+        {action && <CardAction>{action}</CardAction>}
       </CardHeader>
       <CardContent>{children}</CardContent>
     </Card>
@@ -76,10 +75,10 @@ function Empty({ children }: { children: ReactNode }) {
 function BillsRow({ icon: Icon, tone, label, value, to }: { icon: typeof Receipt; tone: string; label: string; value: string; to: string }) {
   return (
     <Link to={to} className="flex items-center justify-between gap-3 rounded-md px-2 py-2.5 hover:bg-accent/50">
-      <span className="flex items-center gap-2 text-sm text-secondary-foreground">
+      <span className="flex items-center gap-2 text-sm text-muted-foreground">
         <Icon className={cn('size-4', tone)} /> {label}
       </span>
-      <span className="font-medium text-mono">{formatMoney(value)}</span>
+      <span className="font-medium text-foreground">{formatMoney(value)}</span>
     </Link>
   );
 }
@@ -106,7 +105,7 @@ export function DashboardPage() {
   const points = (chart.data ?? []).map((point) => ({ ...point, total: toNumber(point.total) }));
 
   return (
-    <div className="container space-y-5 pb-5">
+    <div className="space-y-5">
       <PageToolbar
         title={t('dashboard.title')}
         description={data ? t('dashboard.range', { from: formatDate(data.dateFrom), to: formatDate(data.dateTo) }) : undefined}
@@ -123,7 +122,7 @@ export function DashboardPage() {
 
       {summary.isError && <Empty>{t('dashboard.error')}</Empty>}
 
-      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 *:data-[slot=card]:bg-linear-to-t *:data-[slot=card]:from-primary/5 *:data-[slot=card]:to-card *:data-[slot=card]:shadow-xs @xl/main:grid-cols-2 @5xl/main:grid-cols-4 dark:*:data-[slot=card]:bg-card">
         <Kpi
           icon={Wallet}
           label={t('dashboard.kpi.revenue')}
@@ -215,7 +214,7 @@ export function DashboardPage() {
                 {data.serviceOrders.map((row) => (
                   <li key={row.status} className="flex items-center justify-between">
                     <StatusBadge status={row.status} label={SERVICE_ORDER_STATUS[row.status]} />
-                    <span className="font-medium text-mono">{formatInteger(row.count)}</span>
+                    <span className="font-medium text-foreground">{formatInteger(row.count)}</span>
                   </li>
                 ))}
               </ul>
@@ -232,10 +231,10 @@ export function DashboardPage() {
                 {data.accounts.map((account) => (
                   <li key={account.id} className="flex items-center justify-between gap-3">
                     <span className="min-w-0">
-                      <span className="block truncate text-sm text-mono">{account.name}</span>
+                      <span className="block truncate text-sm text-foreground">{account.name}</span>
                       <span className="block text-xs text-muted-foreground">{FINANCIAL_ACCOUNT_KIND[account.kind] ?? account.kind}</span>
                     </span>
-                    <span className={cn('font-medium', toNumber(account.balance) < 0 ? 'text-red-600' : 'text-mono')}>{formatMoney(account.balance)}</span>
+                    <span className={cn('font-medium', toNumber(account.balance) < 0 ? 'text-red-600' : 'text-foreground')}>{formatMoney(account.balance)}</span>
                   </li>
                 ))}
               </ul>
@@ -254,12 +253,12 @@ export function DashboardPage() {
                 <li key={product.productId} className="flex items-center gap-3">
                   <span className="w-5 text-sm text-muted-foreground">{index + 1}.</span>
                   <span className="min-w-0 grow">
-                    <span className="block truncate text-sm text-mono">{product.name}</span>
+                    <span className="block truncate text-sm text-foreground">{product.name}</span>
                     <span className="block text-xs text-muted-foreground">
                       {product.sku} · {formatQuantity(product.quantity)} un.
                     </span>
                   </span>
-                  <span className="font-medium text-mono">{formatMoney(product.total)}</span>
+                  <span className="font-medium text-foreground">{formatMoney(product.total)}</span>
                 </li>
               ))}
             </ol>

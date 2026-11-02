@@ -18,14 +18,14 @@ import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Form } from '@/components/ui/form';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useConfirm } from '@/components/erp/confirm-dialog';
 import { SelectField, SwitchField, TextareaField, TextField } from '@/components/erp/fields';
 import { FormAlert } from '@/components/erp/form-alert';
-import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { PageToolbar } from '@/layouts/app/components/page-header';
 
 const schema = z.object({
   name: z.string().trim().min(1, 'Informe o nome.').max(255),
@@ -108,7 +108,7 @@ function CategoryDialog({ editing, tree, onClose }: { editing: Editing; tree: Ca
             <DialogHeader>
               <DialogTitle>{category ? 'Editar categoria' : 'Nova categoria'}</DialogTitle>
             </DialogHeader>
-            <DialogBody className="space-y-4 py-4">
+            <div className="space-y-4 py-4">
               <FormAlert message={error} onClose={() => setError(null)} />
               <TextField control={form.control} name="name" label="Nome" autoFocus />
               <SelectField control={form.control} name="parentId" label="Dentro de" empty="Nenhuma (categoria principal)" options={parents} />
@@ -117,7 +117,7 @@ function CategoryDialog({ editing, tree, onClose }: { editing: Editing; tree: Ca
                 <TextField control={form.control} name="sortOrder" label="Ordem" inputMode="numeric" description="Menor aparece primeiro." />
                 <SwitchField control={form.control} name="active" label="Ativa" />
               </div>
-            </DialogBody>
+            </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={onClose}>
                 Cancelar
@@ -160,8 +160,7 @@ function TreeItem({
       <div className="group flex items-center gap-1 rounded-md py-1.5 pe-2 hover:bg-accent/50" style={{ paddingInlineStart: depth * 24 + 4 }}>
         <Button
           variant="ghost"
-          mode="icon"
-          size="sm"
+          size="icon-sm"
           className={cn('size-6', !children.length && 'invisible')}
           onClick={() => toggle(data.id)}
           aria-label={expanded ? `Recolher ${data.name}` : `Expandir ${data.name}`}
@@ -169,19 +168,19 @@ function TreeItem({
         >
           <ChevronRight className={cn('transition-transform', expanded && 'rotate-90')} />
         </Button>
-        <Link to={`/registry/products?categoryId=${data.id}`} className="min-w-0 grow truncate text-sm text-mono hover:text-primary">
+        <Link to={`/registry/products?categoryId=${data.id}`} className="min-w-0 grow truncate text-sm text-foreground hover:text-primary">
           {data.name}
         </Link>
         {children.length > 0 && <span className="text-xs text-muted-foreground">{children.length}</span>}
         {!data.active && (
-          <Badge variant="secondary" appearance="light" size="sm">
+          <Badge variant="secondary">
             Inativa
           </Badge>
         )}
         {actions && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" mode="icon" size="sm" className="size-7" aria-label={`Ações de ${data.name}`}>
+              <Button variant="ghost" size="icon-sm" className="size-7" aria-label={`Ações de ${data.name}`}>
                 <MoreHorizontal />
               </Button>
             </DropdownMenuTrigger>
@@ -256,7 +255,7 @@ export function CategoriesPage() {
   const all = flattenTree(nodes);
 
   return (
-    <div className="container pb-5">
+    <div>
       <PageToolbar
         actions={
           <>

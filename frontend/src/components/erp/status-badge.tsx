@@ -1,6 +1,6 @@
 import { Badge } from '@/components/ui/badge';
 
-type Variant = 'secondary' | 'warning' | 'primary' | 'success' | 'destructive';
+type Variant = 'secondary' | 'warning' | 'primary' | 'success' | 'danger';
 
 /** The color of each status (06 §9). */
 const VARIANTS: Record<string, Variant> = {
@@ -22,16 +22,16 @@ const VARIANTS: Record<string, Variant> = {
   paid: 'success',
   delivered: 'success',
   received: 'success',
-  cancelled: 'destructive',
-  overdue: 'destructive',
-  expired: 'destructive',
+  cancelled: 'danger',
+  overdue: 'danger',
+  expired: 'danger',
 };
 
 export const statusVariant = (status: string): Variant => VARIANTS[status] ?? 'secondary';
 
 export function StatusBadge({ status, label }: { status: string; label?: string }) {
   return (
-    <Badge variant={statusVariant(status)} appearance="light" size="md">
+    <Badge variant={statusVariant(status)}>
       {label ?? status}
     </Badge>
   );

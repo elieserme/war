@@ -24,7 +24,7 @@ const schema = z.object({
 
 type Values = z.infer<typeof schema>;
 
-/** Entrar (template: auth/pages/signin-page.tsx, without OAuth). */
+/** Entrar. */
 export function SignInPage() {
   const t = useT();
   const { login } = useAuth();
