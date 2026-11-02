@@ -121,3 +121,13 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* A scrollbar seen only while the area scrolls (data-scrolling, set by useScrolling) */
+@utility scrollbar-on-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  transition: scrollbar-color 0.3s;
+  &[data-scrolling] {
+    scrollbar-color: color-mix(in oklab, var(--sidebar-foreground) 25%, transparent) transparent;
+  }
+}

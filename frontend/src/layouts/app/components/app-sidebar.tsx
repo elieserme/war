@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '@/auth/auth-context';
 import { generalSettings } from '@/config/general.config';
 import { toAbsoluteUrl } from '@/lib/helpers';
+import { useScrolling } from '@/hooks/use-scrolling';
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { useErpMenu } from '../use-erp-menu';
 import { NavMain } from './nav-main';
@@ -13,6 +14,7 @@ import { NavUser } from './nav-user';
 export function AppSidebar(props: ComponentProps<typeof Sidebar>) {
   const { company } = useAuth();
   const { sidebar } = useErpMenu();
+  const scrolling = useScrolling();
   return (
     <Sidebar collapsible="offcanvas" {...props}>
       <SidebarHeader>
@@ -27,7 +29,7 @@ export function AppSidebar(props: ComponentProps<typeof Sidebar>) {
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
-      <SidebarContent>
+      <SidebarContent className="scrollbar-on-scroll" {...scrolling}>
         <NavMain items={sidebar} />
         <NavSecondary className="mt-auto" />
       </SidebarContent>
