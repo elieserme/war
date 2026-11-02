@@ -45,11 +45,11 @@ export function Demo6Layout() {
         <Helmet>
           <title>{generalSettings.appName}</title>
         </Helmet>
-        <div className="flex grow">
+        <div className="flex min-w-0 grow">
           {!isMobile && <Sidebar />}
           {isMobile && <Header />}
-          <div className="flex grow flex-col pt-(--header-height) lg:flex-row lg:pt-0">
-            <div className="m-[15px] mt-0 flex grow flex-col items-stretch rounded-xl border border-input bg-background lg:ms-(--sidebar-width) lg:mt-[15px]">
+          <div className="flex min-w-0 grow flex-col pt-(--header-height) lg:flex-row lg:pt-0">
+            <div className="m-[15px] mt-0 flex min-w-0 grow flex-col items-stretch rounded-xl border border-input bg-background lg:ms-(--sidebar-width) lg:mt-[15px]">
               <div className="kt-scrollable-y-auto flex grow flex-col pt-5 [--kt-scrollbar-width:auto]">
                 <main className="grow" id="content">
                   <Outlet />

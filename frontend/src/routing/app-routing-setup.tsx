@@ -22,11 +22,16 @@ import { SaleFormPage } from '@/pages/sales/sale-form-page';
 import { SalePage } from '@/pages/sales/sale-page';
 import { SalePrintPage } from '@/pages/sales/sale-print-page';
 import { SalesPage } from '@/pages/sales/sales-page';
+import { BoardPage } from '@/pages/service-orders/board-page';
+import { ServiceOrderFormPage } from '@/pages/service-orders/service-order-form-page';
+import { ServiceOrderPage } from '@/pages/service-orders/service-order-page';
+import { ServiceOrderPrintPage } from '@/pages/service-orders/service-order-print-page';
+import { ServiceOrdersPage } from '@/pages/service-orders/service-orders-page';
 import { StoreProvider } from '@/providers/store-provider';
 import { ConfirmProvider } from '@/components/erp/confirm-dialog';
 
 /** The pages done; the other pages of the menu are placeholders of the later phases. */
-const DONE = new Set(['/', '/registry/partners', '/registry/products', '/registry/categories', '/pos', '/sales/new', '/sales/orders', '/sales/quotes']);
+const DONE = new Set(['/', '/registry/partners', '/registry/products', '/registry/categories', '/pos', '/sales/new', '/sales/orders', '/sales/quotes', '/service-orders/board', '/service-orders', '/service-orders/new']);
 
 /** The permission of a path in the menu (any of a list). */
 function permissionOf(path: string): string | string[] | undefined {
@@ -77,6 +82,7 @@ export function AppRoutingSetup() {
       <Route element={<RequireAuth />}>
         {guarded('pos', 'sales.create', <Bare><PosPage /></Bare>)}
         {guarded('print/sales/:id', 'sales.read', <SalePrintPage />)}
+        {guarded('print/service-orders/:id', 'service_orders.read', <ServiceOrderPrintPage />)}
         <Route element={<Demo6Layout />}>
           <Route index element={<HomePage />} />
           {guarded('registry/partners', 'partners.read', <PartnersPage />)}
@@ -95,6 +101,11 @@ export function AppRoutingSetup() {
           {guarded('sales/quotes', 'sales.read', <SalesPage quotes key="quotes" />)}
           {guarded('sales/orders/:id', 'sales.read', <SalePage />)}
           {guarded('sales/orders/:id/edit', 'sales.update', <SaleFormPage />)}
+          {guarded('service-orders/board', 'service_orders.read', <BoardPage />)}
+          {guarded('service-orders', 'service_orders.read', <ServiceOrdersPage />)}
+          {guarded('service-orders/new', 'service_orders.create', <ServiceOrderFormPage />)}
+          {guarded('service-orders/:id', 'service_orders.read', <ServiceOrderPage />)}
+          {guarded('service-orders/:id/edit', 'service_orders.update', <ServiceOrderFormPage />)}
           {placeholders.map((path) => (
             <Route
               key={path}

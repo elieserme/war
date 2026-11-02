@@ -7,6 +7,8 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: 'e2e',
   timeout: 60_000,
+  // The tests run in parallel against one API in dev: its answers can take a few seconds
+  expect: { timeout: 10_000 },
   fullyParallel: false,
   reporter: [['list']],
   use: {

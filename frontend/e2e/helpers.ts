@@ -10,6 +10,8 @@ export async function signIn(page: Page, email = EMAIL, to = '/') {
   await page.getByLabel('E-mail').fill(email);
   await page.getByLabel('Senha', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  // The page of signin has an h1 too: wait to leave it
+  await expect(page).not.toHaveURL(/\/auth\//, { timeout: 15_000 });
   await expect(page.locator('h1').first()).toBeVisible();
 }
 
