@@ -27,7 +27,7 @@ export interface DataTableProps<T extends object> {
   /** The sort when the URL has none ("name"). */
   defaultSort?: string;
   /** Fixed filters of the API, not in the URL. */
-  baseFilters?: Record<string, string>;
+  baseFilters?: Record<string, string | string[]>;
   searchPlaceholder?: string;
   /** Filters and buttons beside the search. */
   toolbar?: ReactNode;

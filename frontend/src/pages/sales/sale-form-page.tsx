@@ -1,0 +1,394 @@
+/**
+ * Nova venda / orçamento and the edit of an order (/sales/new, /sales/new?type=quote,
+ * /sales/orders/:id/edit; 06 §5: order-summary of the template): the customer, the items, the
+ * discounts, freight, conditions and notes, with the totals of the server beside them.
+ * Saved as a draft or a quote, or completed at once with the payment.
+ */
+import { ReactNode, useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { LoaderCircle, Save, Send, Trash2, Wallet } from 'lucide-react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { toast } from 'sonner';
+import { api, ApiError, errorMessage } from '@/api/client';
+import { discountPercentOf, EDITABLE, fromCents, MAX_DISCOUNT_WITHOUT_APPROVAL, type SalesOrder, type SalesPayment, usePaymentTerms } from '@/api/sales';
+import { useAuth } from '@/auth/auth-context';
+import { useStore } from '@/providers/store-provider';
+import { formatMoney, parseDecimal, today } from '@/shared/format';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { useUserNames } from '@/components/erp/audit-timeline';
+import { FormAlert } from '@/components/erp/form-alert';
+import { CustomerPicker, ProductSearch } from '@/components/erp/pickers';
+import { PageToolbar } from '@/layouts/demo6/components/toolbar';
+import { PaymentDialog } from './payment-dialog';
+import { addProduct, draftToBody, type DraftItem, emptyDraft, orderToDraft, type SaleDraft, useSaleTotals } from './sale-draft';
+
+const NONE = '__none__';
+
+function addDays(days: number) {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+function Field({ label, htmlFor, children }: { label: string; htmlFor?: string; children: ReactNode }) {
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={htmlFor}>{label}</Label>
+      {children}
+    </div>
+  );
+}
+
+/** The 422 of the server on a line ("items[2].quantity") or on the order. */
+function errorsOf(error: unknown): { items: Record<number, string>; general: string | null } {
+  const items: Record<number, string> = {};
+  if (!(error instanceof ApiError)) return { items, general: error ? errorMessage(error) : null };
+  const leftover: string[] = [];
+  for (const [path, messages] of Object.entries(error.fieldErrors)) {
+    const match = /^items\[(\d+)\]/.exec(path);
+    if (match) items[Number(match[1])] = messages[0];
+    else leftover.push(messages[0]);
+  }
+  return { items, general: leftover[0] ?? (Object.keys(items).length ? null : errorMessage(error)) };
+}
+
+export function SaleFormPage() {
+  const { id } = useParams();
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const { can, company, user } = useAuth();
+  const { stores, storeId: chosenStore } = useStore();
+  const queryClient = useQueryClient();
+  const terms = usePaymentTerms();
+  const users = useUserNames();
+  const quote = params.get('type') === 'quote';
+
+  const existing = useQuery({
+    queryKey: ['sales-orders', company?.id, id],
+    queryFn: ({ signal }) => api.get<SalesOrder>(`/sales-orders/${id}`, undefined, { signal }),
+    enabled: !!id,
+  });
+  const order = existing.data;
+  const [draft, setDraft] = useState<SaleDraft | null>(() => (id ? null : { ...emptyDraft(), validUntil: quote ? addDays(15) : '' }));
+  const [storeId, setStoreId] = useState<string | null>(chosenStore ?? (stores.length === 1 ? stores[0].id : null));
+  const [paying, setPaying] = useState(false);
+
+  useEffect(() => {
+    if (order && !draft) {
+      setDraft(orderToDraft(order));
+      setStoreId(order.storeId);
+    }
+  }, [order, draft]);
+  useEffect(() => {
+    if (!id && !storeId && chosenStore) setStoreId(chosenStore);
+  }, [id, storeId, chosenStore]);
+
+  const safeDraft = draft ?? emptyDraft();
+  const channel = order?.channel ?? 'counter';
+  const { local, server, error: calcError, calculating } = useSaleTotals(safeDraft, storeId, channel);
+  const totals = server
+    ? { subtotal: server.subtotal, discount: server.discountAmount, freight: server.freightAmount, other: server.otherAmount, total: server.total }
+    : { subtotal: fromCents(local.subtotal), discount: fromCents(local.discount), freight: safeDraft.freight || '0', other: safeDraft.other || '0', total: fromCents(local.total) };
+  const totalCents = Math.round(Number(totals.total) * 100);
+  const overLimit = discountPercentOf(local) > MAX_DISCOUNT_WITHOUT_APPROVAL + 1e-9 && !can('sales.discount_override');
+
+  const set = <K extends keyof SaleDraft>(key: K, value: SaleDraft[K]) => setDraft((current) => (current ? { ...current, [key]: value } : current));
+  const setItem = (key: string, patch: Partial<DraftItem>) => set('items', safeDraft.items.map((item) => (item.key === key ? { ...item, ...patch } : item)));
+
+  const save = useMutation({
+    mutationFn: ({ status, payments }: { status?: 'draft' | 'quote'; payments?: SalesPayment[] }) => {
+      const body = draftToBody(safeDraft, { storeId: storeId!, channel });
+      if (id) return api.put<SalesOrder>(`/sales-orders/${id}`, body);
+      return api.post<SalesOrder>('/sales-orders', payments ? { ...body, payments, complete: true } : { ...body, status });
+    },
+    onSuccess: (saved, { payments }) => {
+      queryClient.invalidateQueries({ queryKey: ['sales-orders'] });
+      setPaying(false);
+      toast.success(payments ? `Venda ${saved.code} concluída.` : id ? 'Venda salva.' : `${saved.status === 'quote' ? 'Orçamento' : 'Venda'} ${saved.code} criado.`);
+      navigate(`/sales/orders/${saved.id}`);
+    },
+  });
+  // The payment of an existing order is done on its page
+  const errors = errorsOf(save.error && !paying ? save.error : calcError);
+
+  if (id && existing.isLoading) return <Skeleton className="container mt-5 h-96" />;
+  if (id && order && !EDITABLE.includes(order.status)) {
+    return (
+      <div className="container">
+        <FormAlert message="Esta venda não pode mais ser alterada." />
+      </div>
+    );
+  }
+  if (!draft) return existing.error ? <div className="container"><FormAlert message={errorMessage(existing.error)} /></div> : null;
+
+  const title = id ? `Editar ${order?.code ?? ''}` : quote ? 'Novo orçamento' : 'Nova venda';
+  const ready = !!storeId && draft.items.length > 0 && !overLimit && !save.isPending;
+
+  return (
+    <div className="container pb-5">
+      <PageToolbar
+        title={title}
+        actions={
+          <>
+            {!id && !quote && (
+              <Button type="button" variant="outline" disabled={!ready} onClick={() => save.mutate({ status: 'draft' })}>
+                <Save /> Salvar rascunho
+              </Button>
+            )}
+            {!id && (
+              <Button type="button" variant={quote ? 'primary' : 'outline'} disabled={!ready} onClick={() => save.mutate({ status: 'quote' })}>
+                <Send /> Salvar orçamento
+              </Button>
+            )}
+            {id && (
+              <Button type="button" disabled={!ready} onClick={() => save.mutate({})}>
+                {save.isPending ? <LoaderCircle className="animate-spin" /> : <Save />} Salvar
+              </Button>
+            )}
+            {!id && !quote && can('sales.complete') && (
+              <Button
+                type="button"
+                disabled={!ready || !!calcError}
+                onClick={() => {
+                  save.reset();
+                  setPaying(true);
+                }}
+              >
+                <Wallet /> Concluir venda
+              </Button>
+            )}
+          </>
+        }
+      />
+
+      <div className="grid items-start gap-5 lg:grid-cols-[1fr_340px]">
+        <div className="space-y-5">
+          <Card>
+            <CardHeader>
+              <CardTitle>Cliente</CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-4 md:grid-cols-2">
+              <Field label="Cliente">
+                <CustomerPicker value={draft.customer} onChange={(customer) => set('customer', customer)} />
+              </Field>
+              {!id && stores.length > 1 && (
+                <Field label="Loja">
+                  <Select value={storeId ?? ''} onValueChange={setStoreId}>
+                    <SelectTrigger aria-label="Loja">
+                      <SelectValue placeholder="Escolha a loja" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {stores.map((store) => (
+                        <SelectItem key={store.id} value={store.id}>
+                          {store.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Itens</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <ProductSearch onPick={(product) => set('items', addProduct(draft.items, product))} />
+              {draft.items.length === 0 ? (
+                <p className="py-6 text-center text-sm text-muted-foreground">Nenhum item. Busque um produto acima.</p>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Produto</TableHead>
+                      <TableHead className="w-24 text-end">Qtd.</TableHead>
+                      <TableHead className="w-32 text-end">Preço</TableHead>
+                      <TableHead className="w-24 text-end">Desc. %</TableHead>
+                      <TableHead className="w-28 text-end">Total</TableHead>
+                      <TableHead className="w-10" />
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {draft.items.map((item, index) => (
+                      <TableRow key={item.key} aria-label={item.name}>
+                        <TableCell>
+                          <div className="font-medium text-mono">{item.name}</div>
+                          {item.sku && <div className="text-xs text-muted-foreground">{item.sku}</div>}
+                          {errors.items[index] && <div className="text-xs text-destructive">{errors.items[index]}</div>}
+                        </TableCell>
+                        <TableCell>
+                          <Input className="h-8 text-end" inputMode="decimal" aria-label="Quantidade" value={item.quantity} onChange={(event) => setItem(item.key, { quantity: event.target.value })} />
+                        </TableCell>
+                        <TableCell>
+                          <Input className="h-8 text-end" inputMode="decimal" aria-label="Preço" value={item.unitPrice} onChange={(event) => setItem(item.key, { unitPrice: event.target.value })} />
+                        </TableCell>
+                        <TableCell>
+                          <Input className="h-8 text-end" inputMode="decimal" aria-label="Desconto do item (%)" placeholder="0" value={item.discountPercent} onChange={(event) => setItem(item.key, { discountPercent: event.target.value })} />
+                        </TableCell>
+                        <TableCell className="text-end font-medium text-mono">{formatMoney(server?.items[index]?.total ?? fromCents(local.items[index]?.total ?? 0))}</TableCell>
+                        <TableCell>
+                          <Button type="button" variant="ghost" mode="icon" size="sm" onClick={() => set('items', draft.items.filter((row) => row.key !== item.key))} aria-label="Remover o item">
+                            <Trash2 />
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Condições</CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-4 md:grid-cols-2">
+              <Field label="Condição de pagamento">
+                <Select value={draft.paymentTermId || NONE} onValueChange={(value) => set('paymentTermId', value === NONE ? '' : value)}>
+                  <SelectTrigger aria-label="Condição de pagamento">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE}>—</SelectItem>
+                    {(terms.data ?? []).map((term) => (
+                      <SelectItem key={term.id} value={term.id}>
+                        {term.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+              {can('users.read') && (
+                <Field label="Vendedor">
+                  <Select value={draft.sellerId || NONE} onValueChange={(value) => set('sellerId', value === NONE ? '' : value)}>
+                    <SelectTrigger aria-label="Vendedor">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NONE}>{user?.name ? `${user.name} (eu)` : 'Quem salvar'}</SelectItem>
+                      {[...users.entries()]
+                        .filter(([userId]) => userId !== user?.id)
+                        .map(([userId, name]) => (
+                          <SelectItem key={userId} value={userId}>
+                            {name}
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              )}
+              {(quote || order?.status === 'quote') && (
+                <Field label="Válido até" htmlFor="valid-until">
+                  <Input id="valid-until" type="date" min={today()} value={draft.validUntil} onChange={(event) => set('validUntil', event.target.value)} />
+                </Field>
+              )}
+              <Field label="Previsão de entrega" htmlFor="delivery-date">
+                <Input id="delivery-date" type="date" value={draft.deliveryDate} onChange={(event) => set('deliveryDate', event.target.value)} />
+              </Field>
+              <Field label="Desconto geral">
+                <div className="flex gap-2">
+                  <ToggleGroup type="single" variant="outline" value={draft.discountMode} onValueChange={(value) => value && set('discountMode', value as SaleDraft['discountMode'])}>
+                    <ToggleGroupItem value="amount" aria-label="Em reais">
+                      R$
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="percent" aria-label="Em percentual">
+                      %
+                    </ToggleGroupItem>
+                  </ToggleGroup>
+                  <Input inputMode="decimal" aria-label="Desconto geral" placeholder="0" value={draft.discount} onChange={(event) => set('discount', event.target.value)} />
+                </div>
+              </Field>
+              <div className="grid grid-cols-2 gap-4">
+                <Field label="Frete (R$)" htmlFor="freight">
+                  <Input id="freight" inputMode="decimal" placeholder="0,00" value={draft.freight} onChange={(event) => set('freight', event.target.value)} />
+                </Field>
+                <Field label="Outros (R$)" htmlFor="other">
+                  <Input id="other" inputMode="decimal" placeholder="0,00" value={draft.other} onChange={(event) => set('other', event.target.value)} />
+                </Field>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Observações</CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-4 md:grid-cols-2">
+              <Field label="Observações (saem na impressão)" htmlFor="notes">
+                <Textarea id="notes" rows={3} value={draft.notes} onChange={(event) => set('notes', event.target.value)} />
+              </Field>
+              <Field label="Observações internas" htmlFor="internal-notes">
+                <Textarea id="internal-notes" rows={3} value={draft.internalNotes} onChange={(event) => set('internalNotes', event.target.value)} />
+              </Field>
+            </CardContent>
+          </Card>
+        </div>
+
+        <Card className="lg:sticky lg:top-5">
+          <CardHeader>
+            <CardTitle>Resumo</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 text-sm">
+            <div className="flex justify-between">
+              <span className="text-secondary-foreground">Itens</span>
+              <span className="text-mono">{draft.items.length}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-secondary-foreground">Subtotal</span>
+              <span className="text-mono">{formatMoney(totals.subtotal)}</span>
+            </div>
+            {Number(totals.discount) > 0 && (
+              <div className="flex justify-between">
+                <span className="text-secondary-foreground">Descontos</span>
+                <span className="text-mono">− {formatMoney(totals.discount)}</span>
+              </div>
+            )}
+            {Number(parseDecimal(String(totals.freight)) ?? 0) > 0 && (
+              <div className="flex justify-between">
+                <span className="text-secondary-foreground">Frete</span>
+                <span className="text-mono">{formatMoney(parseDecimal(String(totals.freight)))}</span>
+              </div>
+            )}
+            {Number(parseDecimal(String(totals.other)) ?? 0) > 0 && (
+              <div className="flex justify-between">
+                <span className="text-secondary-foreground">Outros</span>
+                <span className="text-mono">{formatMoney(parseDecimal(String(totals.other)))}</span>
+              </div>
+            )}
+            <div className="flex items-center justify-between border-t border-border pt-3 text-lg font-semibold">
+              <span className="text-mono">Total</span>
+              <span className="flex items-center gap-2 text-mono" data-testid="sale-total">
+                {calculating && <LoaderCircle className="size-4 animate-spin text-muted-foreground" />}
+                {formatMoney(totals.total)}
+              </span>
+            </div>
+            {overLimit && <FormAlert message={`Desconto acima de ${MAX_DISCOUNT_WITHOUT_APPROVAL}% exige a aprovação de um gerente.`} />}
+            {errors.general && <FormAlert message={errors.general} />}
+            {!storeId && <p className="text-xs text-muted-foreground">Escolha a loja da venda.</p>}
+          </CardContent>
+        </Card>
+      </div>
+
+      <PaymentDialog
+        open={paying}
+        onOpenChange={setPaying}
+        total={totalCents}
+        hasCustomer={!!draft.customer}
+        pending={save.isPending}
+        error={save.error ? errorMessage(save.error) : null}
+        onConfirm={(payments) => save.mutate({ payments })}
+      />
+    </div>
+  );
+}

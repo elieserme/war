@@ -17,8 +17,8 @@ export interface ConfirmOptions {
   description?: ReactNode;
   confirmLabel?: string;
   destructive?: boolean;
-  /** Runs with the dialog open (a spinner on the button); an error stays in the dialog. */
-  action: () => Promise<unknown>;
+  /** Runs with the dialog open (a spinner on the button); an error stays in the dialog. Without one, the answer only. */
+  action?: () => Promise<unknown>;
 }
 
 const ConfirmContext = createContext<(options: ConfirmOptions) => Promise<boolean>>(async () => false);
@@ -51,7 +51,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     setBusy(true);
     setError(null);
     try {
-      await options.action();
+      await options.action?.();
       close(true);
     } catch (e) {
       setError(errorMessage(e));

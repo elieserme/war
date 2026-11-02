@@ -17,9 +17,16 @@ import { PartnersPage } from '@/pages/registry/partners/partners-page';
 import { ProductPage } from '@/pages/registry/products/product-page';
 import { ProductTrashPage } from '@/pages/registry/products/product-trash-page';
 import { ProductsPage } from '@/pages/registry/products/products-page';
+import { PosPage } from '@/pages/pos/pos-page';
+import { SaleFormPage } from '@/pages/sales/sale-form-page';
+import { SalePage } from '@/pages/sales/sale-page';
+import { SalePrintPage } from '@/pages/sales/sale-print-page';
+import { SalesPage } from '@/pages/sales/sales-page';
+import { StoreProvider } from '@/providers/store-provider';
+import { ConfirmProvider } from '@/components/erp/confirm-dialog';
 
 /** The pages done; the other pages of the menu are placeholders of the later phases. */
-const DONE = new Set(['/', '/registry/partners', '/registry/products', '/registry/categories']);
+const DONE = new Set(['/', '/registry/partners', '/registry/products', '/registry/categories', '/pos', '/sales/new', '/sales/orders', '/sales/quotes']);
 
 /** The permission of a path in the menu (any of a list). */
 function permissionOf(path: string): string | string[] | undefined {
@@ -46,6 +53,15 @@ function guarded(path: string, permission: string, element: ReactNode) {
   return <Route key={path} path={path} element={<RequirePermission permission={permission}>{element}</RequirePermission>} />;
 }
 
+/** The pages outside the layout (the PDV, the prints): the providers of the layout only. */
+function Bare({ children }: { children: ReactNode }) {
+  return (
+    <StoreProvider>
+      <ConfirmProvider>{children}</ConfirmProvider>
+    </StoreProvider>
+  );
+}
+
 /** The dashboard; a user without it starts at the first page of the menu they can open. */
 function HomePage() {
   const { sidebar } = useErpMenu();
@@ -59,6 +75,8 @@ export function AppRoutingSetup() {
     <Routes>
       {authRoutes()}
       <Route element={<RequireAuth />}>
+        {guarded('pos', 'sales.create', <Bare><PosPage /></Bare>)}
+        {guarded('print/sales/:id', 'sales.read', <SalePrintPage />)}
         <Route element={<Demo6Layout />}>
           <Route index element={<HomePage />} />
           {guarded('registry/partners', 'partners.read', <PartnersPage />)}
@@ -72,6 +90,11 @@ export function AppRoutingSetup() {
           {guarded('registry/products/new', 'products.create', <ProductPage />)}
           {guarded('registry/products/trash', 'products.trash', <ProductTrashPage />)}
           {guarded('registry/products/:id', 'products.read', <ProductPage />)}
+          {guarded('sales/new', 'sales.create', <SaleFormPage />)}
+          {guarded('sales/orders', 'sales.read', <SalesPage />)}
+          {guarded('sales/quotes', 'sales.read', <SalesPage quotes key="quotes" />)}
+          {guarded('sales/orders/:id', 'sales.read', <SalePage />)}
+          {guarded('sales/orders/:id/edit', 'sales.update', <SaleFormPage />)}
           {placeholders.map((path) => (
             <Route
               key={path}
