@@ -1,0 +1,200 @@
+/**
+ * The session of the app (06 §7): who is signed in, in which company, with which roles,
+ * permissions and stores; and the calls of /v1/auth. The pages use useAuth().
+ */
+import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { api, API_URL, setUnauthorizedHandler } from '@/api/client';
+import type { AuthResponse, CompanyAccess, CompanyView, InvitationPreview, MeResponse, SignUpRequest, UserView } from '@/api/types';
+import { clearSession, getRefreshToken, onSession, refreshSession, saveSession } from './session';
+
+export type AuthStatus = 'loading' | 'signedIn' | 'signedOut';
+
+export interface AuthState {
+  status: AuthStatus;
+  /** Why the last session ended: 'expired' shows "sua sessão expirou" on the signin. */
+  endedBy: 'signout' | 'expired' | null;
+  user: UserView | null;
+  company: CompanyView | null;
+  roles: string[];
+  permissions: string[];
+  /** The stores of the membership; empty = every store. */
+  stores: string[];
+  companies: CompanyAccess[];
+}
+
+export interface AuthContextValue extends AuthState {
+  /** Whether the user has the permission (the owner has "*", 04 §3). */
+  can: (permission: string | undefined) => boolean;
+  /** admin or owner: sees the link to the admin panel (06 §6). */
+  isAdmin: boolean;
+  login: (email: string, password: string, remember: boolean) => Promise<void>;
+  register: (request: SignUpRequest) => Promise<void>;
+  logout: (allDevices?: boolean) => Promise<void>;
+  switchCompany: (tenantId: string) => Promise<void>;
+  previewInvitation: (token: string) => Promise<InvitationPreview>;
+  acceptInvitation: (token: string, data: { name?: string; password?: string }) => Promise<void>;
+  requestPasswordReset: (email: string) => Promise<void>;
+  resetPassword: (token: string, newPassword: string) => Promise<void>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  updateProfile: (data: { name: string; phone?: string; locale?: string }) => Promise<void>;
+  /** Reads /auth/me again (after a change of roles, avatar...). */
+  reload: () => Promise<void>;
+}
+
+const signedOut: AuthState = {
+  status: 'signedOut',
+  endedBy: null,
+  user: null,
+  company: null,
+  roles: [],
+  permissions: [],
+  stores: [],
+  companies: [],
+};
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+function fromAuth(auth: AuthResponse | MeResponse, stores?: string[]): AuthState {
+  return {
+    status: 'signedIn',
+    endedBy: null,
+    user: auth.user,
+    company: auth.company,
+    roles: auth.roles,
+    permissions: auth.permissions,
+    stores: 'stores' in auth ? auth.stores : (stores ?? []),
+    companies: auth.companies,
+  };
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<AuthState>({ ...signedOut, status: 'loading' });
+
+  const loadMe = useCallback(async () => {
+    const me = await api.get<MeResponse>('/auth/me');
+    setState(fromAuth(me));
+  }, []);
+
+  // Start: the refresh token of the last visit gives the access token (it lives only in memory)
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      if (!getRefreshToken()) {
+        if (!cancelled) setState(signedOut);
+        return;
+      }
+      try {
+        const auth = await refreshSession(API_URL, null);
+        if (!auth) {
+          if (!cancelled) setState({ ...signedOut, endedBy: 'expired' });
+          return;
+        }
+        const me = await api.get<MeResponse>('/auth/me');
+        if (!cancelled) setState(fromAuth(me));
+      } catch {
+        // No connection: nothing to show without the API; the signin says it when tried
+        if (!cancelled) setState(signedOut);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // The other tabs (and a refresh refused in this one)
+  const companyId = useRef<string | null>(null);
+  companyId.current = state.company?.id ?? null;
+  useEffect(
+    () =>
+      onSession((event) => {
+        if (event.type === 'signout') {
+          setState({ ...signedOut, endedBy: event.reason });
+          return;
+        }
+        const switched = companyId.current !== null && companyId.current !== event.auth.company.id;
+        setState((current) => fromAuth(event.auth, switched ? [] : current.stores));
+        // A switch of company in another tab: the stores of the new membership
+        if (switched) void loadMe().catch(() => {});
+      }),
+    [loadMe],
+  );
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => setState({ ...signedOut, endedBy: 'expired' }));
+    return () => setUnauthorizedHandler(null);
+  }, []);
+
+  // remember undefined: as the current session (a switch of company keeps "remember me")
+  const start = useCallback(
+    async (auth: AuthResponse, remember?: boolean) => {
+      saveSession(auth, remember);
+      setState(fromAuth(auth));
+      // The stores of the membership come only from /auth/me
+      await loadMe().catch(() => {});
+    },
+    [loadMe],
+  );
+
+  const value = useMemo<AuthContextValue>(() => {
+    const can = (permission: string | undefined) =>
+      !permission || state.permissions.includes('*') || state.permissions.includes(permission);
+    return {
+      ...state,
+      can,
+      isAdmin: state.roles.some((role) => role === 'admin' || role === 'owner'),
+      async login(email, password, remember) {
+        const auth = await api.post<AuthResponse>('/auth/signin', { email: email.trim(), password }, { auth: false });
+        await start(auth, remember);
+      },
+      async register(request) {
+        const auth = await api.post<AuthResponse>('/auth/signup', request, { auth: false });
+        await start(auth, true);
+      },
+      async logout(allDevices = false) {
+        const refreshToken = getRefreshToken();
+        try {
+          if (refreshToken) await api.post('/auth/signout', { refreshToken, allDevices });
+        } catch {
+          // The session ends here anyway: the refresh token is forgotten
+        } finally {
+          clearSession('signout');
+        }
+      },
+      async switchCompany(tenantId) {
+        const auth = await api.post<AuthResponse>('/auth/switch-tenant', { tenantId });
+        await start(auth);
+      },
+      previewInvitation: (token) =>
+        api.get<InvitationPreview>(`/auth/invitations/${encodeURIComponent(token)}`, undefined, { auth: false }),
+      async acceptInvitation(token, data) {
+        // Signed in, the invitation joins the current user; otherwise name and password create it
+        const auth = await api.post<AuthResponse>(`/auth/invitations/${encodeURIComponent(token)}/accept`, data, {
+          auth: state.status === 'signedIn',
+        });
+        await start(auth, true);
+      },
+      async requestPasswordReset(email) {
+        await api.post('/auth/recover-password', { email: email.trim() }, { auth: false });
+      },
+      async resetPassword(token, newPassword) {
+        await api.post('/auth/reset-password', { token, newPassword }, { auth: false });
+      },
+      async changePassword(currentPassword, newPassword) {
+        await api.post('/auth/change-password', { currentPassword, newPassword });
+      },
+      async updateProfile(data) {
+        const me = await api.put<MeResponse>('/auth/me', data);
+        setState(fromAuth(me));
+      },
+      reload: loadMe,
+    };
+  }, [state, start, loadMe]);
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth(): AuthContextValue {
+  const context = useContext(AuthContext);
+  if (!context) throw new Error('useAuth must be used within AuthProvider');
+  return context;
+}

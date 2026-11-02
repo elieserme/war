@@ -1,95 +1,33 @@
-# Metronic 9 | All-in-One Tailwind based HTML/React/Next.js Template for Modern Web Applications
+# Decisão ERP — frontend
 
-## Getting Started
+A aplicação web do ERP: React 19, Vite 7, Tailwind 4 e os componentes do Metronic 9.5 (layout 6).
+Especificação em [`../docs/06-frontend-metronic.md`](../docs/06-frontend-metronic.md); a template
+completa, só para consulta, em [`../examples/frontend/`](../examples/frontend/).
 
-Refer to the [Metronic Vite Documentation](https://docs.keenthemes.com/metronic-react)
-for comprehensive guidance on setting up and getting started your project with Metronic.
+## Rodar
 
-## ReUI Components
+Com a API em `http://localhost:8080` (`../api`, ver o README de lá) e uma empresa de demonstração
+(`go run ./cmd/decisao seed-demo --password demo1234`):
 
-Metronic now leverages [ReUI](https://v1.reui.io), our open-source React component library.
-
-Star the [ReUI on GitHub](https://github.com/keenthemes/reui) to help us grow the project and stay updated on new features!
-
-## Login with Supabase Auth
-
-This project uses Supabase for authentication. Follow these steps to set up and test the login functionality:
-
-### Prerequisites
-
-- Node.js 16.x or higher
-- Npm or Yarn
-- Tailwind CSS 4.x
-- React 19.x
-- A Supabase account and project
-
-### Installation
-
-To set up the project dependencies, including those required for React 19, use the `--force` flag to resolve any dependency conflicts:
-
-```bash
-npm install --force
+```sh
+npm ci
+npm run dev          # http://localhost:5174; /api/* vai para a API pelo proxy do Vite
 ```
 
-### Environment Setup
+`API_TARGET` aponta o proxy para outra API. Em produção, `VITE_API_URL` é a URL da API
+(padrão `/api/v1`, no mesmo domínio).
 
-1. Make sure your `.env` file is configured with Supabase credentials:
+| Variável | Uso |
+|----------|-----|
+| `VITE_APP_NAME`, `VITE_APP_VERSION` | nome e versão no título e no rodapé |
+| `VITE_API_URL` | URL da API (padrão `/api/v1`) |
+| `VITE_ADMIN_URL` | o painel administrativo, no menu de admins e proprietários |
 
+## Testes
+
+```sh
+npm test                    # Vitest
+npm run typecheck
+npx playwright install chromium
+E2E_EMAIL=dono@... E2E_PASSWORD=demo1234 npx playwright test
 ```
-
-VITE_SUPABASE_URL=https://your-project-url.supabase.co
-VITE_SUPABASE_ANON_KEY=your-anon-key
-VITE_SUPABASE_SERVICE_ROLE_KEY=your-service-role-key-for-admin-functions
-
-```
-
-### Creating a Demo User
-
-For testing purposes, you can create a demo user with:
-
-```bash
-npm run create-demo-user
-```
-
-This will create a user with the following credentials:
-
-- Email: demo@kt.com
-- Password: demo123
-
-### Login Features
-
-The login implementation includes:
-
-- Email/Password authentication
-- Google OAuth integration
-- Password reset flow
-- Error handling
-- Token management
-- Protected routes
-
-### Setting Up the Demo Layout
-
-Follow the [Metronic Vite Documentation](https://docs.keenthemes.com/metronic-vite/guides/layouts) to configure and use the demo layout of your choice.
-
-### Development
-
-Start the development server:
-
-```bash
-npm run dev
-```
-
-Visit `http://localhost:5173/auth/signin` to test the login functionality.
-
-### Testing Login
-
-You can test login using:
-
-1. The demo account credentials
-2. Register a new account (when implemented)
-3. Google Sign-in (requires proper OAuth setup in Supabase)
-
-### Reporting Issues
-
-If you encounter any issues or have suggestions for improvement, please contact us at [support@keenthemes.com](mailto:support@keenthemes.com).
-Include a detailed description of the issue or suggestion, and we will work to address it in the next stable release.

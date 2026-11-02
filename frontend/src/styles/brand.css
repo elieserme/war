@@ -1,0 +1,17 @@
+/**
+ * Identity of the ERP (06 §3.8): the primary color is this one token. Change it here (light
+ * and dark); everything primary (buttons, links, the selected menu, the loading bar) follows.
+ */
+:root {
+  --brand: var(--color-blue-600);
+  --brand-foreground: var(--color-white);
+  --primary: var(--brand);
+  --primary-foreground: var(--brand-foreground);
+}
+
+.dark {
+  --brand: var(--color-blue-500);
+  --brand-foreground: var(--color-white);
+  --primary: var(--brand);
+  --primary-foreground: var(--brand-foreground);
+}

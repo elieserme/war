@@ -162,3 +162,6 @@ html {
 
 /* Metronic Configs */
 @import './config.metronic.css';
+
+/* Identity of the ERP: the primary color (after the theme, so it wins) */
+@import './brand.css';

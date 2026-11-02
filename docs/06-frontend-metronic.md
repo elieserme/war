@@ -2,14 +2,14 @@
 
 ## 1. Princípios
 
-1. **Template base:** [`templates/frontend/`](../templates/frontend/) contém o **Metronic 9.5.0 React (Vite)**. A pasta é **somente leitura**: o app em `frontend/` é criado copiando a template e adaptando-a. Não editar `templates/frontend/`.
+1. **Template base:** [`examples/frontend/`](../examples/frontend/) contém o **Metronic 9.5.0 React (Vite)** completo, **somente leitura**, como referência. O app em `frontend/` partiu do **starter** do Metronic 9.5 (já reduzido ao layout 6) e traz da template só os arquivos de que cada tela precisa, adaptados (§3.1). Não editar `examples/frontend/`.
 2. **Reaproveitar ao máximo a template.** Layout, componentes, estilos, telas de autenticação, checkout, recibo de pedido, tabelas, cards de dashboard e páginas de conta devem ser **copiados e adaptados**, não reescritos. Código novo só para o que a template não tem (PDV, formulários específicos do ERP, impressão).
 3. **Usar o layout do demo 6** (`src/layouts/demo6/`) como layout único da aplicação autenticada. Remover os demais demos (`demo1`–`demo5`, `demo7`–`demo10`), páginas de exemplo não usadas e dados mockados (`@faker-js/faker`) no app final.
 4. **Manter a stack da template** (§2). Não trocar bibliotecas visuais. Adicionar apenas `src/api/` (cliente da API) e `src/shared/` (validadores, formatadores, schemas zod), conforme `01-visao-geral.md` §3.
 
 ## 2. O que a template traz
 
-| Item | Na template (`templates/frontend/`) |
+| Item | Na template (`examples/frontend/`) |
 |------|--------------------------------------|
 | Build | Vite, TypeScript, alias `@/` → `src/`, `package.json` `metronic-vite` 9.5.0 (instalação com `npm install --force`, ver `README.md`) |
 | UI | React 19, Tailwind CSS 4 (`@tailwindcss/vite`), componentes **ReUI** (Radix UI + `class-variance-authority`) em `src/components/ui/`, `components.json` (shadcn) |
@@ -38,10 +38,26 @@
 8. **Identidade:** `VITE_APP_NAME`, título, favicon e logos em `public/media/app/`; cor primária em um único token CSS em `src/css/`.
 9. **Remover:** `dist/` (build versionado por engano), `documentation.html`, `src/pages/example/`, `src/pages/network/` (exceto a tabela usada como referência), `src/pages/public-profile/`, partials sem uso (`activities`, `mega-menu`, cards de redes sociais), `@faker-js/faker`, `leaflet`/`react-leaflet` se não houver mapa, `vite-plugin-windicss`, `formik`.
 
+### 3.1 Como o app foi montado (fase 1)
+
+O starter não tem as pastas `src/auth/`, `src/i18n/` nem `src/layouts/demo6/` da template: foram escritas a partir dela, com estes caminhos:
+
+| Parte | Onde | Observação |
+|-------|------|------------|
+| Layout | `src/layouts/demo6/` (`index.tsx`, `components/`) | independente do layout 1; sidebar com seletor de módulos (`MENU_ROOT`), busca global (`search-dialog.tsx`, Ctrl+K ou `/`: páginas do menu, clientes e produtos), menu filtrado por permissão, rodapé com o usuário e os avisos; toolbar (`PageToolbar`) com título, breadcrumb e seletor de loja |
+| Menu | `src/config/menu.config.tsx` | `MENU_SIDEBAR` e `MENU_ROOT` com `permission` (uma ou uma lista: qualquer delas) e `adminOnly`; `filterMenu` tira os itens e grupos vazios |
+| API | `src/api/client.ts`, `src/api/types.ts` | `/api/v1` pelo proxy do Vite (`API_TARGET`, padrão `http://localhost:8080`), ou `VITE_API_URL`; 401 → um refresh → nova tentativa |
+| Sessão | `src/auth/session.ts`, `auth-context.tsx` | access token em memória; refresh token em `localStorage` (manter conectado) ou `sessionStorage`; um refresh por vez entre abas (Web Locks) e os tokens novos passados às outras abas (`BroadcastChannel`) |
+| Auth | `src/auth/pages/`, `auth-routes.tsx` | entrar, cadastro em 3 passos (CNPJ e CEP preenchem os campos), recuperar e trocar senha, aceitar convite, escolher empresa |
+| Loja | `src/providers/store-provider.tsx` | a loja escolhida por empresa, guardada no navegador; `null` = todas as que o usuário vê |
+| i18n | `src/i18n/i18n.tsx`, `messages/pt-BR.json` | só pt-BR; `useT()` com chaves tipadas |
+| Listas | `src/components/erp/data-table/` | data-grid com paginação, ordenação e busca na API, e o estado na URL (`page`, `size`, `sort`, `q` e os filtros) |
+| Porta | `5174` | a do `WEB_URL` da API (links dos e-mails); o admin usa `5173` |
+
 ## 4. Estrutura do app
 
 ```
-frontend/                               # cópia adaptada de templates/frontend/
+frontend/                               # cópia adaptada de examples/frontend/
 ├── index.html, vite.config.ts, components.json, tsconfig*.json, eslint.config.js, .prettierrc
 ├── public/media/                       # da template (logos do ERP em media/app/)
 └── src/
@@ -89,7 +105,7 @@ frontend/                               # cópia adaptada de templates/frontend/
 
 ## 5. Mapeamento de telas (template → ERP)
 
-Caminhos relativos a `templates/frontend/src/`.
+Caminhos relativos a `examples/frontend/src/`.
 
 | Tela do ERP | Rota | Arquivo(s) de referência na template | Adaptação |
 |-------------|------|---------------------------------------|-----------|
@@ -262,3 +278,5 @@ VITE_ADMIN_URL=http://localhost:5173
 
 - Vitest: adapter de auth (refresh concorrente), cálculo do carrinho, mapeamento de erros, `data-table` ↔ query string.
 - Playwright: signup completo (wizard) → dashboard; login; PDV com dois pagamentos e impressão; criar OS → mover no quadro → concluir → entregar; baixa de conta a receber; excluir e restaurar cliente.
+
+Comandos (em `frontend/`): `npm test` (Vitest, `src/**/*.test.ts`) e `npx playwright test` (`e2e/`, contra o `npm run dev` e uma API com uma empresa de `seed-demo`: `E2E_EMAIL`, `E2E_PASSWORD` e, opcional, `E2E_SELLER_EMAIL`).

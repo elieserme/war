@@ -1,0 +1,128 @@
+import { useState } from 'react';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { LoaderCircle } from 'lucide-react';
+import { useForm } from 'react-hook-form';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { z } from 'zod';
+import { useT } from '@/i18n/i18n';
+import { applyApiErrors } from '@/lib/forms';
+import { emailSchema } from '@/shared/schemas';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
+import { FormAlert } from '@/components/erp/form-alert';
+import { PasswordInput } from '@/components/erp/password-input';
+import { useAuth } from '../auth-context';
+import { safeNext } from '../next';
+
+const schema = z.object({
+  email: emailSchema,
+  password: z.string().min(1, 'Informe a senha.'),
+  remember: z.boolean(),
+});
+
+type Values = z.infer<typeof schema>;
+
+/** Entrar (template: auth/pages/signin-page.tsx, without OAuth). */
+export function SignInPage() {
+  const t = useT();
+  const { login } = useAuth();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const [error, setError] = useState<string | null>(null);
+  const notice = params.get('expired')
+    ? t('auth.signin.expired')
+    : params.get('reset')
+      ? t('auth.signin.passwordChanged')
+      : null;
+
+  const form = useForm<Values>({
+    resolver: zodResolver(schema),
+    defaultValues: { email: params.get('email') ?? '', password: '', remember: true },
+  });
+
+  async function onSubmit(values: Values) {
+    setError(null);
+    try {
+      await login(values.email, values.password, values.remember);
+      navigate(safeNext(params.get('next')), { replace: true });
+    } catch (e) {
+      setError(applyApiErrors(form, e));
+    }
+  }
+
+  const busy = form.formState.isSubmitting;
+
+  return (
+    <Form {...form}>
+      <form onSubmit={form.handleSubmit(onSubmit)} className="block w-full space-y-5" noValidate>
+        <div className="space-y-1 pb-3 text-center">
+          <h1 className="text-2xl font-semibold tracking-tight">{t('auth.signin.title')}</h1>
+          <p className="text-sm text-muted-foreground">{t('auth.signin.subtitle')}</p>
+        </div>
+
+        <FormAlert message={notice} variant={params.get('reset') ? 'success' : 'info'} />
+        <FormAlert message={error} onClose={() => setError(null)} />
+
+        <FormField
+          control={form.control}
+          name="email"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>{t('auth.fields.email')}</FormLabel>
+              <FormControl>
+                <Input type="email" autoComplete="email" autoFocus placeholder={t('auth.fields.emailPlaceholder')} {...field} />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+
+        <FormField
+          control={form.control}
+          name="password"
+          render={({ field }) => (
+            <FormItem>
+              <div className="flex items-center justify-between gap-2.5">
+                <FormLabel>{t('auth.fields.password')}</FormLabel>
+                <Link to="/auth/reset-password" className="text-sm font-semibold text-foreground hover:text-primary">
+                  {t('auth.signin.forgot')}
+                </Link>
+              </div>
+              <FormControl>
+                <PasswordInput autoComplete="current-password" placeholder={t('auth.fields.passwordPlaceholder')} {...field} />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+
+        <FormField
+          control={form.control}
+          name="remember"
+          render={({ field }) => (
+            <FormItem className="flex items-center gap-2">
+              <FormControl>
+                <Checkbox checked={field.value} onCheckedChange={(checked) => field.onChange(checked === true)} />
+              </FormControl>
+              <FormLabel className="cursor-pointer text-sm font-normal">{t('auth.signin.remember')}</FormLabel>
+            </FormItem>
+          )}
+        />
+
+        <Button type="submit" className="w-full" disabled={busy}>
+          {busy && <LoaderCircle className="size-4 animate-spin" />}
+          {t('auth.signin.submit')}
+        </Button>
+
+        <div className="text-center text-sm text-muted-foreground">
+          {t('auth.signin.noAccount')}{' '}
+          <Link to="/auth/signup" className="text-sm font-semibold text-foreground hover:text-primary">
+            {t('auth.signin.signup')}
+          </Link>
+        </div>
+      </form>
+    </Form>
+  );
+}

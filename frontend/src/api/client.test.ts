@@ -1,0 +1,53 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AuthResponse } from '@/api/types';
+import { resetSessionForTests, saveSession } from '@/auth/session';
+import { api, ApiError, buildUrl } from './client';
+
+const auth = (n: number) => ({ accessToken: `access-${n}`, refreshToken: `refresh-${n}` }) as unknown as AuthResponse;
+const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
+
+beforeEach(() => {
+  resetSessionForTests();
+  localStorage.clear();
+  sessionStorage.clear();
+});
+
+describe('client', () => {
+  it('refreshes once on token_expired and retries the request', async () => {
+    saveSession(auth(1), true);
+    const fetch = vi.fn(async (url: string, init: RequestInit) => {
+      if (url.endsWith('/auth/refresh')) return json(200, auth(2));
+      const authorization = (init.headers as Record<string, string>).Authorization;
+      return authorization === 'Bearer access-2' ? json(200, { ok: true }) : json(401, { status: 401, code: 'token_expired' });
+    });
+    vi.stubGlobal('fetch', fetch);
+    expect(await api.get('/auth/me')).toEqual({ ok: true });
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('refreshes first after a reload (no access token in memory)', async () => {
+    localStorage.setItem('decisao.refreshToken', 'refresh-1');
+    const fetch = vi.fn(async (url: string, _init?: RequestInit) => (url.endsWith('/auth/refresh') ? json(200, auth(2)) : json(200, [])));
+    vi.stubGlobal('fetch', fetch);
+    await api.get('/stores');
+    expect(fetch.mock.calls.map((call) => call[0])).toEqual(['/api/v1/auth/refresh', '/api/v1/stores']);
+  });
+
+  it('reads the total of a page from X-Total-Count', async () => {
+    saveSession(auth(1), true);
+    vi.stubGlobal('fetch', vi.fn(async () => json(200, [{ id: 'a' }], { 'X-Total-Count': '42' })));
+    expect(await api.page('/partners', { page: 0, size: 20 })).toEqual({ rows: [{ id: 'a' }], total: 42 });
+  });
+
+  it('throws an ApiError on an error status', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(422, { status: 422, errors: [{ field: 'email', message: 'E-mail inválido.' }] })));
+    const error = await api.post('/auth/signin', {}, { auth: false }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).status).toBe(422);
+  });
+
+  it('builds the query without empty values', () => {
+    expect(buildUrl('/partners', { q: 'ana', storeId: null, page: 0, empty: '' })).toBe('/api/v1/partners?q=ana&page=0');
+  });
+});
