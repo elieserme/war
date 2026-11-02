@@ -35,7 +35,7 @@ test('signin opens the dashboard, the menu and the partners list', async ({ page
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/partners.png`, fullPage: true });
 
   // A page of a later phase
-  await page.goto('/finance/receivables');
+  await page.goto('/reports');
   await expect(page.getByText('Em construção')).toBeVisible();
 
   // Signout

@@ -98,7 +98,8 @@ test('board: drag to the next status, an invalid move goes back', async ({ page 
     await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
     await page.mouse.down();
     await page.mouse.move(from.x + from.width / 2 + 20, from.y + from.height / 2 + 5, { steps: 5 });
-    await page.mouse.move(column.x + 60, column.y + 80, { steps: 15 });
+    // Dropped at the height of the card, inside the column of destination
+    await page.mouse.move(column.x + 60, from.y + from.height / 2, { steps: 15 });
     await page.mouse.up();
   };
 
@@ -111,6 +112,12 @@ test('board: drag to the next status, an invalid move goes back', async ({ page 
   await expect(page.locator('[data-slot="kanban-column"][data-value="diagnosing"]')).toContainText(code);
   await card.getByRole('button', { name: code, exact: true }).click();
   await expect(page.locator('h1')).toContainText('Em diagnóstico');
+
+  // Out of the board, so the next runs find it as it was
+  await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+  await page.getByLabel('Motivo').fill('Fim do teste E2E');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancelar OS' }).click();
+  await expect(page.locator('h1')).toContainText('Cancelada');
 });
 
 test('list: filters by status', async ({ page }) => {

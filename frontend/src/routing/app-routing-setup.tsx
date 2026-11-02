@@ -35,11 +35,17 @@ import { TransferFormPage, TransferPage, TransfersPage } from '@/pages/inventory
 import { PurchaseFormPage } from '@/pages/purchasing/purchase-form-page';
 import { PurchasePage } from '@/pages/purchasing/purchase-page';
 import { PurchasesPage } from '@/pages/purchasing/purchases-page';
+import { AccountsPage, StatementPage } from '@/pages/finance/accounts-page';
+import { CashPage, CashSessionPage } from '@/pages/finance/cash-page';
+import { InstallmentsPage } from '@/pages/finance/installments-page';
+import { TitleFormPage } from '@/pages/finance/title-form-page';
+import { TitlePage } from '@/pages/finance/title-page';
+import { FinanceTransfersPage } from '@/pages/finance/transfers-page';
 import { StoreProvider } from '@/providers/store-provider';
 import { ConfirmProvider } from '@/components/erp/confirm-dialog';
 
 /** The pages done; the other pages of the menu are placeholders of the later phases. */
-const DONE = new Set(['/', '/registry/partners', '/registry/products', '/registry/categories', '/pos', '/sales/new', '/sales/orders', '/sales/quotes', '/service-orders/board', '/service-orders', '/service-orders/new', '/inventory/balances', '/inventory/movements', '/inventory/adjustments', '/inventory/transfers', '/inventory/counts', '/purchasing/orders', '/purchasing/receipts']);
+const DONE = new Set(['/', '/registry/partners', '/registry/products', '/registry/categories', '/pos', '/sales/new', '/sales/orders', '/sales/quotes', '/service-orders/board', '/service-orders', '/service-orders/new', '/inventory/balances', '/inventory/movements', '/inventory/adjustments', '/inventory/transfers', '/inventory/counts', '/purchasing/orders', '/purchasing/receipts', '/finance/receivables', '/finance/payables', '/finance/accounts', '/finance/cash-sessions', '/finance/transfers']);
 
 /** The permission of a path in the menu (any of a list). */
 function permissionOf(path: string): string | string[] | undefined {
@@ -62,7 +68,7 @@ const placeholders = menuPages(MENU_SIDEBAR)
 const ACCOUNT = ['/account/profile', '/account/security', '/account/sessions'];
 
 /** A route of a page that needs a permission. */
-function guarded(path: string, permission: string, element: ReactNode) {
+function guarded(path: string, permission: string | string[], element: ReactNode) {
   return <Route key={path} path={path} element={<RequirePermission permission={permission}>{element}</RequirePermission>} />;
 }
 
@@ -131,6 +137,16 @@ export function AppRoutingSetup() {
           {guarded('purchasing/receipts', 'purchase_receipts.read', <PurchasesPage kind="receipt" key="receipts" />)}
           {guarded('purchasing/receipts/new', 'purchase_receipts.create', <PurchaseFormPage kind="receipt" key="new-receipt" />)}
           {guarded('purchasing/receipts/:id', 'purchase_receipts.read', <PurchasePage kind="receipt" key="receipt" />)}
+          {guarded('finance/receivables', 'financial_titles.read', <InstallmentsPage kind="receivable" key="receivable" />)}
+          {guarded('finance/payables', 'financial_titles.read', <InstallmentsPage kind="payable" key="payable" />)}
+          {guarded('finance/titles/new', 'financial_titles.create', <TitleFormPage />)}
+          {guarded('finance/titles/:id', 'financial_titles.read', <TitlePage />)}
+          {guarded('finance/titles/:id/edit', 'financial_titles.update', <TitleFormPage />)}
+          {guarded('finance/accounts', 'financial_accounts.read', <AccountsPage />)}
+          {guarded('finance/accounts/:id', 'financial_transactions.read', <StatementPage />)}
+          {guarded('finance/cash-sessions', ['cash_sessions.open', 'cash_sessions.read_all'], <CashPage />)}
+          {guarded('finance/cash-sessions/:id', ['cash_sessions.open', 'cash_sessions.read_all'], <CashSessionPage />)}
+          {guarded('finance/transfers', 'financial_transfers.read', <FinanceTransfersPage />)}
           {guarded('purchasing/receipts/:id/edit', 'purchase_receipts.update', <PurchaseFormPage kind="receipt" key="edit-receipt" />)}
           {placeholders.map((path) => (
             <Route

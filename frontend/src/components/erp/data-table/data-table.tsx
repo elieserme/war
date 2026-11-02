@@ -95,7 +95,7 @@ export function DataTable<T extends object>({ resource, columns, defaultSort = '
       tableLayout={{ headerBackground: true, headerBorder: true, rowBorder: true, cellBorder: false, width: 'fixed' }}
     >
       <Card>
-        <CardHeader className="flex-wrap gap-2.5 py-4">
+        {(search || toolbar) && <CardHeader className="flex-wrap gap-2.5 py-4">
           {search && <InputWrapper className="w-full sm:w-72">
             <Search />
             <Input value={text} onChange={(event) => setText(event.target.value)} placeholder={searchPlaceholder ?? t('table.search')} aria-label={t('table.search')} />
@@ -106,7 +106,7 @@ export function DataTable<T extends object>({ resource, columns, defaultSort = '
             )}
           </InputWrapper>}
           {toolbar && <CardToolbar className="flex-wrap">{toolbar}</CardToolbar>}
-        </CardHeader>
+        </CardHeader>}
         <CardTable>
           <ScrollArea>
             <DataGridTable />

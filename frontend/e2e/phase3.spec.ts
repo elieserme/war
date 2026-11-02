@@ -5,13 +5,12 @@ import { SHOTS, signIn } from './helpers';
 async function openPos(page: Page, email?: string) {
   await signIn(page, email, '/pos');
   await expect(page.getByRole('heading', { name: 'PDV' })).toBeVisible();
+  // The demo company has two stores: the switcher is there once the stores load
   const store = page.getByRole('combobox', { name: 'Loja' });
-  if (await store.isVisible()) {
-    const text = await store.textContent();
-    if (!text || /Escolha/.test(text)) {
-      await store.click();
-      await page.getByRole('option', { name: 'MATRIZ' }).click();
-    }
+  await expect(store).toBeVisible();
+  if (/Escolha/.test((await store.textContent()) ?? '')) {
+    await store.click();
+    await page.getByRole('option', { name: 'MATRIZ' }).click();
   }
   // Asked once when the operator has no open cash
   const dialog = page.getByRole('dialog', { name: 'Abrir caixa' });
