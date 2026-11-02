@@ -146,6 +146,8 @@ export interface ResourceDef {
   actions?: ActionDef[];
   /** Field shown as the title of the detail. */
   titleField?: string | ((record: Values) => string);
+  /** Tabs of the detail after "Dados"; each one mounts, and loads its data, only when opened. */
+  tabs?: ShowTab[];
   /** Extra cards in the detail, after the data. */
   showExtra?: (record: Values, refresh: () => unknown) => ReactNode;
   /** Extra cards in the edit page. */
@@ -170,4 +172,13 @@ export interface ResourceDef {
   formTools?: (form: FormTools) => ReactNode;
   /** Changes the values before they are sent (create and update). */
   toApi?: (values: Values) => Values;
+}
+
+/** A tab of the detail of a record (ResourceDef.tabs). */
+export interface ShowTab {
+  key: string;
+  /** Translation key of the label. */
+  label: string;
+  visible?: (record: Values) => boolean;
+  render: (record: Values, refresh: () => unknown) => ReactNode;
 }

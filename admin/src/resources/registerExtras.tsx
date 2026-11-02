@@ -22,14 +22,22 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
-import { PriceChangeOutlined, TravelExploreOutlined } from "@mui/icons-material";
+import {
+  PriceChangeOutlined,
+  TravelExploreOutlined,
+} from "@mui/icons-material";
 
 import { GalleryUpload, ImageUpload } from "../components/ImageUpload";
 import { Detail } from "../crud/CrudShow";
 import { FormFields } from "../crud/FormFields";
 import type { FormTools, Values } from "../crud/types";
 import { request } from "../dataProvider";
-import { formatDateTime, formatInteger, formatMoney, formatQuantity } from "../format";
+import {
+  formatDateTime,
+  formatInteger,
+  formatMoney,
+  formatQuantity,
+} from "../format";
 import { useCan } from "../history";
 import { normalizeCnpj } from "../shared/documents";
 
@@ -70,9 +78,12 @@ export const CnpjLookup = ({ form }: { form: FormTools }) => {
       form.setValue("tradeName", data.tradeName);
       if (data.email) form.setValue("email", data.email.toLowerCase());
       if (data.phone) form.setValue("phone", data.phone.replace(/\D/g, ""));
-      const addresses = (form.getValues().addresses as Values[] | undefined) ?? [];
+      const addresses =
+        (form.getValues().addresses as Values[] | undefined) ?? [];
       if (data.address?.street && addresses.length === 0) {
-        form.setValue("addresses", [{ kind: "main", country: "BR", isDefault: true, ...data.address }]);
+        form.setValue("addresses", [
+          { kind: "main", country: "BR", isDefault: true, ...data.address },
+        ]);
       }
       open?.({ type: "success", message: t("partners.lookupDone") });
     } catch (error) {
@@ -84,7 +95,12 @@ export const CnpjLookup = ({ form }: { form: FormTools }) => {
 
   return (
     <Stack direction="row" justifyContent="flex-end" sx={{ mb: 2 }}>
-      <Button variant="outlined" startIcon={<TravelExploreOutlined />} disabled={busy} onClick={() => void lookup()}>
+      <Button
+        variant="outlined"
+        startIcon={<TravelExploreOutlined />}
+        disabled={busy}
+        onClick={() => void lookup()}
+      >
         {t("partners.lookup")}
       </Button>
     </Stack>
@@ -106,7 +122,11 @@ interface PartnerFigures {
 /** Sold, bought and owed by the partner (GET /partners/{id}/summary). */
 export const PartnerSummary = ({ id }: { id: string }) => {
   const { t } = useTranslation();
-  const { data, isLoading } = useCustom<PartnerFigures>({ url: `/partners/${id}/summary`, method: "get", errorNotification: false });
+  const { data, isLoading } = useCustom<PartnerFigures>({
+    url: `/partners/${id}/summary`,
+    method: "get",
+    errorNotification: false,
+  });
   const summary = data?.data;
   return (
     <Card sx={{ mt: 2 }}>
@@ -148,61 +168,97 @@ interface StockRow {
   averageCost: string | null;
 }
 
-/** Image, gallery and stock of a product. */
-export const ProductExtras = ({ record, refresh }: { record: Values; refresh: () => unknown }) => {
-  const { t } = useTranslation();
+/** The main image and the gallery of a product (tab "Imagens": the gallery loads when it opens). */
+export const ProductImages = ({
+  record,
+  refresh,
+}: {
+  record: Values;
+  refresh: () => unknown;
+}) => {
   const canUpdate = useCan("products.update");
   const id = String(record.id);
-  const gallery = useCustom<{ id: string; url: string; thumbUrl: string | null }[]>({ url: `/products/${id}/images`, method: "get", errorNotification: false });
+  const gallery = useCustom<
+    { id: string; url: string; thumbUrl: string | null }[]
+  >({ url: `/products/${id}/images`, method: "get", errorNotification: false });
+  return (
+    <>
+      <ImageUpload
+        path={`/products/${id}/image`}
+        imageUrl={record.imageUrl as string | null}
+        disabled={!canUpdate}
+        onChanged={refresh}
+      />
+      <GalleryUpload
+        path={`/products/${id}/images`}
+        images={gallery.data?.data ?? []}
+        disabled={!canUpdate}
+        onChanged={() => gallery.refetch()}
+      />
+    </>
+  );
+};
+
+/** The stock of a product by warehouse (tab "Estoque": loads when it opens). */
+export const ProductStock = ({ record }: { record: Values }) => {
+  const { t } = useTranslation();
+  const id = String(record.id);
   const stock = useCustom<StockRow[]>({
     url: `/products/${id}/stock`,
     method: "get",
     errorNotification: false,
-    queryOptions: { enabled: !!record.controlsStock },
   });
 
   return (
-    <>
-      <ImageUpload path={`/products/${id}/image`} imageUrl={record.imageUrl as string | null} disabled={!canUpdate} onChanged={refresh} />
-      <GalleryUpload path={`/products/${id}/images`} images={gallery.data?.data ?? []} disabled={!canUpdate} onChanged={() => gallery.refetch()} />
-      {!!record.controlsStock && (
-        <Card sx={{ mt: 2 }}>
-          <CardContent sx={{ p: 3 }}>
-            <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
-              <Typography variant="h6">{t("products.stockTitle")}</Typography>
-              <Button component={Link} to={`/stock/movements?productId=${id}`}>
-                {t("products.movements")}
-              </Button>
-            </Stack>
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell>{t("fields.warehouseId")}</TableCell>
-                  <TableCell align="right">{t("fields.quantity")}</TableCell>
-                  <TableCell align="right">{t("fields.reserved")}</TableCell>
-                  <TableCell align="right">{t("fields.available")}</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {(stock.data?.data ?? []).map((row) => (
-                  <TableRow key={row.warehouseId}>
-                    <TableCell>{`${row.warehouseCode} — ${row.warehouseName}`}</TableCell>
-                    <TableCell align="right">{formatQuantity(row.quantity)}</TableCell>
-                    <TableCell align="right">{formatQuantity(row.reserved)}</TableCell>
-                    <TableCell align="right">{formatQuantity(row.available)}</TableCell>
-                  </TableRow>
-                ))}
-                {stock.data?.data?.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={4}>{t("products.noStock")}</TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
-      )}
-    </>
+    <Card sx={{ mt: 2 }}>
+      <CardContent sx={{ p: 3 }}>
+        <Stack
+          direction="row"
+          justifyContent="space-between"
+          alignItems="center"
+          sx={{ mb: 2 }}
+        >
+          <Typography variant="h6">{t("products.stockTitle")}</Typography>
+          <Button component={Link} to={`/stock/movements?productId=${id}`}>
+            {t("products.movements")}
+          </Button>
+        </Stack>
+        <Table size="small">
+          <TableHead>
+            <TableRow>
+              <TableCell>{t("fields.warehouseId")}</TableCell>
+              <TableCell align="right">{t("fields.quantity")}</TableCell>
+              <TableCell align="right">{t("fields.reserved")}</TableCell>
+              <TableCell align="right">{t("fields.available")}</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {(stock.data?.data ?? []).map((row) => (
+              <TableRow key={row.warehouseId}>
+                <TableCell>{`${row.warehouseCode} — ${row.warehouseName}`}</TableCell>
+                <TableCell align="right">
+                  {formatQuantity(row.quantity)}
+                </TableCell>
+                <TableCell align="right">
+                  {formatQuantity(row.reserved)}
+                </TableCell>
+                <TableCell align="right">
+                  {formatQuantity(row.available)}
+                </TableCell>
+              </TableRow>
+            ))}
+            {stock.data?.data?.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={4}>{t("products.noStock")}</TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+        {stock.isLoading && (
+          <Skeleton variant="rounded" height={60} sx={{ mt: 1 }} />
+        )}
+      </CardContent>
+    </Card>
   );
 };
 
@@ -214,15 +270,23 @@ export const BulkPriceButton = () => {
   const { open: notify } = useNotification();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const { control, handleSubmit, formState, reset } = useForm<Values>({ defaultValues: { mode: "percent", value: null, categoryId: null } });
+  const { control, handleSubmit, formState, reset } = useForm<Values>({
+    defaultValues: { mode: "percent", value: null, categoryId: null },
+  });
 
   if (!canUpdate) return null;
 
   const submit = async (values: Values) => {
     setBusy(true);
     try {
-      const result = await request<{ updated: number }>("/products/bulk-price", { method: "POST", body: JSON.stringify(values) });
-      notify?.({ type: "success", message: t("products.bulkPrice.done", { count: result.updated }) });
+      const result = await request<{ updated: number }>(
+        "/products/bulk-price",
+        { method: "POST", body: JSON.stringify(values) },
+      );
+      notify?.({
+        type: "success",
+        message: t("products.bulkPrice.done", { count: result.updated }),
+      });
       await invalidate({ resource: "products", invalidates: ["list"] });
       setOpen(false);
       reset();
@@ -235,10 +299,19 @@ export const BulkPriceButton = () => {
 
   return (
     <>
-      <Button variant="outlined" startIcon={<PriceChangeOutlined />} onClick={() => setOpen(true)}>
+      <Button
+        variant="outlined"
+        startIcon={<PriceChangeOutlined />}
+        onClick={() => setOpen(true)}
+      >
         {t("products.bulkPrice.title")}
       </Button>
-      <Dialog open={open} onClose={() => setOpen(false)} fullWidth maxWidth="sm">
+      <Dialog
+        open={open}
+        onClose={() => setOpen(false)}
+        fullWidth
+        maxWidth="sm"
+      >
         <DialogTitle>{t("products.bulkPrice.title")}</DialogTitle>
         <DialogContent dividers>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
@@ -249,8 +322,21 @@ export const BulkPriceButton = () => {
             errors={formState.errors}
             scope="products.bulkPrice"
             fields={[
-              { name: "categoryId", type: "ref", ref: "product-categories", required: true, width: 12, refLabel: (record) => String(record.name) },
-              { name: "mode", type: "enum", enumName: "bulkPriceMode", required: true, width: 6 },
+              {
+                name: "categoryId",
+                type: "ref",
+                ref: "product-categories",
+                required: true,
+                width: 12,
+                refLabel: (record) => String(record.name),
+              },
+              {
+                name: "mode",
+                type: "enum",
+                enumName: "bulkPriceMode",
+                required: true,
+                width: 6,
+              },
               { name: "value", type: "decimal", required: true, width: 6 },
             ]}
           />
@@ -259,7 +345,11 @@ export const BulkPriceButton = () => {
           <Button onClick={() => setOpen(false)} disabled={busy}>
             {t("buttons.cancel")}
           </Button>
-          <Button variant="contained" disabled={busy} onClick={() => void handleSubmit(submit)()}>
+          <Button
+            variant="contained"
+            disabled={busy}
+            onClick={() => void handleSubmit(submit)()}
+          >
             {t("products.bulkPrice.apply")}
           </Button>
         </DialogActions>

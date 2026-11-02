@@ -2,7 +2,7 @@ import type { ResourceDef } from "../crud/types";
 import { formatCnpj } from "../shared/documents";
 import { formatCpf } from "../format";
 import { ImageUpload } from "../components/ImageUpload";
-import { BulkPriceButton, CnpjLookup, PartnerSummary, ProductExtras } from "./registerExtras";
+import { BulkPriceButton, CnpjLookup, PartnerSummary, ProductImages, ProductStock } from "./registerExtras";
 
 const active = { name: "active", type: "boolean" as const, width: 3 };
 
@@ -207,7 +207,10 @@ export const products: ResourceDef = {
   defaults: () => ({ kind: "product", controlsStock: true, allowFraction: false, active: true, minStock: "0", origin: 0, tags: [] }),
   sort: { field: "name", order: "asc" },
   listButtons: <BulkPriceButton />,
-  showExtra: (record, refresh) => <ProductExtras record={record} refresh={refresh} />,
+  tabs: [
+    { key: "images", label: "products.tabs.images", render: (record, refresh) => <ProductImages record={record} refresh={refresh} /> },
+    { key: "stock", label: "products.tabs.stock", visible: (record) => !!record.controlsStock, render: (record) => <ProductStock record={record} /> },
+  ],
   historyFields: ["sku", "name", "salePrice", "costPrice", "promoPrice", "minStock", "maxStock", "active"],
 };
 

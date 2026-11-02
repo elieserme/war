@@ -436,6 +436,7 @@ export const ptBR = {
     titles: { list: "Produtos e serviços", create: "Novo produto", edit: "Editar produto", show: "Produto" },
     trash: "Lixeira de produtos",
     stockTitle: "Estoque por depósito",
+    tabs: { images: "Imagens", stock: "Estoque" },
     movements: "Ver movimentos",
     noStock: "Sem saldo em nenhum depósito.",
     bulkPrice: {
@@ -695,6 +696,7 @@ export const ptBR = {
     searchByName: "Buscar pelo nome",
     trash: "Lixeira",
     requiredName: "Informe o nome.",
+    dataTab: "Dados",
   },
   documents: {
     invalidCnpj: "CNPJ inválido.",
