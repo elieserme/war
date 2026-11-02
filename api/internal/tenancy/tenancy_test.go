@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -388,5 +389,42 @@ func TestQuotesPastTheirValidityExpire(t *testing.T) {
 		if n := scalar[int64](t, "select count(*) from "+schema+".sales_order where status = 'quote'"); n != 1 {
 			t.Fatalf("%d quotes left in %s", n, schema)
 		}
+	}
+}
+
+func TestTheSearchIgnoresCaseAndAccents(t *testing.T) {
+	c := signup(t, "Loja Busca")
+	schema := "t_" + strings.ToLower(c.id)
+	for _, name := range []string{"João da Silva", "Promoção 50% Off", "Maria Souza"} {
+		exec(t, "insert into "+schema+".partner (id, person_type, name) values ($1, 'individual', $2)", uuid.New(), name)
+	}
+	names := func(q string) []string {
+		t.Helper()
+		request := httptest.NewRequest("GET", "/v1/partners?"+url.Values{"q": {q}}.Encode(), nil)
+		request.Header.Set("Authorization", "Bearer "+c.token)
+		recorder := httptest.NewRecorder()
+		api.ServeHTTP(recorder, request)
+		if recorder.Code != 200 {
+			t.Fatalf("q=%s: %d %s", q, recorder.Code, recorder.Body.String())
+		}
+		var rows []struct{ Name string }
+		json.Unmarshal(recorder.Body.Bytes(), &rows)
+		out := []string{}
+		for _, row := range rows {
+			out = append(out, row.Name)
+		}
+		return out
+	}
+	for _, q := range []string{"joao", "JOÃO", "Joáo", "silva"} {
+		if got := names(q); len(got) != 1 || got[0] != "João da Silva" {
+			t.Fatalf("q=%s: %v", q, got)
+		}
+	}
+	// The wildcards of LIKE are text: "50%" is the text, "%" alone does not match all
+	if got := names("50%"); len(got) != 1 || got[0] != "Promoção 50% Off" {
+		t.Fatalf("q=50%%: %v", got)
+	}
+	if got := names("o_f"); len(got) != 0 {
+		t.Fatalf("q=o_f: %v", got)
 	}
 }

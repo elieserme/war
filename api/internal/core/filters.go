@@ -32,6 +32,24 @@ func EscapeLike(v string) string {
 	return strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(v)
 }
 
+// SearchPattern is the LIKE pattern of a text search (?q=): contains the text, its wildcards
+// escaped with '!'; PushSearch compares it without case and accents
+func SearchPattern(text string) string { return "%" + EscapeLike(strings.TrimSpace(text)) + "%" }
+
+// PushSearch pushes "(search_text(c1) like search_text(pattern) escape '!' or ...)": the
+// columns that contain the pattern, without case and accents ("joao" finds "João"), on the
+// trigram indexes of public.search_text (migrations 0003 of public and 0008 of the tenant)
+func PushSearch(q *Query, pattern string, columns ...string) *Query {
+	q.Push("(")
+	for i, column := range columns {
+		if i > 0 {
+			q.Push(" or ")
+		}
+		q.Push("public.search_text(" + column + ") like public.search_text(").Bind(pattern).Push(") escape '!'")
+	}
+	return q.Push(")")
+}
+
 func invalidFilter(key string) error { return BadRequest(fmt.Sprintf("Filtro inválido: '%s'.", key)) }
 
 func badFilterValue(key, value string) error {
@@ -98,15 +116,8 @@ func ApplyFilters(q *Query, columns []Column, params [][2]string, extra, search 
 		if text == "" || len(search) == 0 {
 			break
 		}
-		pattern := "%" + EscapeLike(strings.ToLower(text)) + "%"
-		q.Push(" and (")
-		for i, sql := range search {
-			if i > 0 {
-				q.Push(" or ")
-			}
-			q.Push("lower(" + sql + ") like ").Bind(pattern).Push(" escape '!'")
-		}
-		q.Push(")")
+		q.Push(" and ")
+		PushSearch(q, SearchPattern(text), search...)
 		break
 	}
 	return nil

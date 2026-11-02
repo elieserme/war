@@ -758,9 +758,8 @@ func (h handlers) listInstallments(c echo.Context) error {
 			q.Push(" and i.due_date <= ").Bind(*to)
 		}
 		if text := strings.TrimSpace(textParam(o, "q")); text != "" {
-			like := "%" + strings.ToLower(text) + "%"
-			q.Push(" and (lower(t.code) like ").Bind(like).Push(" or lower(t.description) like ").Bind(like).
-				Push(" or lower(p.name) like ").Bind(like).Push(")")
+			q.Push(" and ")
+			core.PushSearch(q, core.SearchPattern(text), "t.code", "t.description", "p.name")
 		}
 		if overdue {
 			q.Push(" and i.due_date < ").Bind(core.Today()).Push(" and i.status in ('open', 'partial')")

@@ -523,23 +523,14 @@ func (orderHooks) Filter(origin core.Origin, q *core.Query) error {
 		q.Push(" and promised_at < ").Bind(core.Now()).Push(" and status not in ('completed', 'delivered', 'cancelled')")
 	}
 	if text, _ := origin.Param("q"); strings.TrimSpace(text) != "" {
-		like := "%" + core.EscapeLike(strings.ToLower(strings.TrimSpace(text))) + "%"
+		like := core.SearchPattern(text)
 		q.Push(" and (")
-		for i, column := range []string{"code", "contact_name", "reported_issue"} {
-			if i > 0 {
-				q.Push(" or ")
-			}
-			q.Push("lower(" + column + ") like ").Bind(like).Push(" escape '!'")
-		}
-		q.Push(" or customer_id in (select id from partner where lower(name) like ").Bind(like).Push(" escape '!')").
-			Push(" or exists (select 1 from service_order_equipment e where e.service_order_id = service_order.id and (")
-		for i, column := range []string{"serial_number", "imei", "model", "equipment_type"} {
-			if i > 0 {
-				q.Push(" or ")
-			}
-			q.Push("lower(e." + column + ") like ").Bind(like).Push(" escape '!'")
-		}
-		q.Push(")))")
+		core.PushSearch(q, like, "code", "contact_name", "reported_issue")
+		q.Push(" or customer_id in (select id from partner where ")
+		core.PushSearch(q, like, "name")
+		q.Push(") or exists (select 1 from service_order_equipment e where e.service_order_id = service_order.id and ")
+		core.PushSearch(q, like, "e.serial_number", "e.imei", "e.model", "e.equipment_type")
+		q.Push("))")
 	}
 	return nil
 }

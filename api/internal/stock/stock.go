@@ -59,9 +59,8 @@ func balanceWhere(q *core.Query, f *BalanceFilter) {
 		registers.PushSubcategories(q, *f.Category)
 	}
 	if text := trim(f.Q); text != "" {
-		like := "%" + strings.ToLower(text) + "%"
-		q.Push(" and (lower(p.name) like ").Bind(like).Push(" or lower(p.sku) like ").Bind(like).
-			Push(" or p.barcode like ").Bind(like).Push(")")
+		q.Push(" and ")
+		core.PushSearch(q, core.SearchPattern(text), "p.name", "p.sku", "p.barcode")
 	}
 	if f.BelowMin {
 		q.Push(" and b.quantity < p.min_stock")
