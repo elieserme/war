@@ -20,7 +20,7 @@ var Document []byte
 const scalar = `<!doctype html>
 <html>
 <head>
-<title>Decisão API</title>
+<title>decisao.net API</title>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 </head>
