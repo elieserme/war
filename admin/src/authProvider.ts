@@ -34,6 +34,15 @@ export interface Identity {
 
 let permissions: Promise<string[]> | null = null;
 
+/**
+ * Forgets the session read from /auth/me: after a signin, a signout or a change of the
+ * profile the next read asks the API again.
+ */
+export function forgetSession() {
+  permissions = null;
+  meCache = null;
+}
+
 /** The permissions of the session, read once (the menu asks for each entry). */
 export function currentPermissions(): Promise<string[]> {
   permissions ??= me().then((current) => {
@@ -71,7 +80,7 @@ export const authProvider: AuthProvider = {
         return { success: false, error: new Error(i18n.t("auth.adminOnly")) };
       }
       saveSession(auth);
-      permissions = null;
+      forgetSession();
       return { success: true, redirectTo: "/" };
     } catch (error) {
       // fetch fails with a TypeError when the API cannot be reached
@@ -84,7 +93,7 @@ export const authProvider: AuthProvider = {
     const accessToken = getAccessToken();
     const refreshToken = getRefreshToken();
     clearSession();
-    permissions = null;
+    forgetSession();
     if (accessToken) {
       await signout(accessToken, refreshToken);
     }
@@ -179,14 +188,23 @@ async function signout(accessToken: string, refreshToken: string | null): Promis
   }).catch(() => undefined);
 }
 
-async function me(): Promise<MeResponse | null> {
+// The identity is asked by every useCan of a page as it mounts: one /auth/me a minute
+const ME_TTL = 60_000;
+let meCache: { at: number; value: Promise<MeResponse | null> } | null = null;
+
+function me(): Promise<MeResponse | null> {
   if (!getAccessToken() && !getRefreshToken()) {
-    return null;
+    return Promise.resolve(null);
   }
-  try {
-    // Through the data provider's helper, so an expired token is refreshed
-    return await request<MeResponse>("/auth/me");
-  } catch {
-    return null;
+  if (meCache && Date.now() - meCache.at < ME_TTL) {
+    return meCache.value;
   }
+  const value = request<MeResponse>("/auth/me").catch(() => {
+    // A failed read is not kept: the next call tries again
+    meCache = null;
+    return null;
+  });
+  // Through the data provider's helper, so an expired token is refreshed
+  meCache = { at: Date.now(), value };
+  return value;
 }

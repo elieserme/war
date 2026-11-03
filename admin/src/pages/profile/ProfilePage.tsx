@@ -5,7 +5,7 @@ import { useGetIdentity, useInvalidateAuthStore, useNotification } from "@refine
 import { Avatar, Box, Button, Card, CardContent, Skeleton, Stack, Typography } from "@mui/material";
 import { DeleteOutline, UploadOutlined } from "@mui/icons-material";
 
-import { type Identity, can } from "../../authProvider";
+import { type Identity, can, forgetSession } from "../../authProvider";
 import { request, uploadImage } from "../../dataProvider";
 
 // The same limits as the API (02 §9.3), checked here to fail before the upload
@@ -38,6 +38,7 @@ const ImageCard = ({ title, description, updated, removed, imageUrl, fallback, v
     setBusy(true);
     try {
       await action();
+      forgetSession();
       await invalidateAuth();
       open?.({ type: "success", message: success });
     } catch (error) {

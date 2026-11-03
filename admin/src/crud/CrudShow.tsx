@@ -125,9 +125,15 @@ export const CrudShow = ({ def }: { def: ResourceDef }) => {
   const canDelete = useCan(permissionCode(def.permission, "delete"));
   const canAudit = useCan(permissionCode(def.permission, "audit"));
   const refresh = () => query.refetch();
-  // The open tab is kept in the page, not in the URL: refine puts the query string in the
-  // key of the record, so a ?tab= would load the record again on every change of tab
-  const [selected, selectTab] = useState("data");
+  // The open tab is in the hash (#images), set without the router: refine puts the query
+  // string in the key of the record, so a ?tab= would load the record again on every change
+  const [selected, setSelected] = useState(() => window.location.hash.slice(1) || "data");
+  const selectTab = (key: string) => {
+    setSelected(key);
+    const url = new URL(window.location.href);
+    url.hash = key === "data" ? "" : key;
+    window.history.replaceState(window.history.state, "", url);
+  };
 
   // With tabs, only the open one is mounted: its data loads when it is opened
   const history = def.audited !== false && canAudit;
