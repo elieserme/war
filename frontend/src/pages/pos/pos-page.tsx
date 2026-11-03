@@ -6,12 +6,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, CircleDollarSign, LoaderCircle, Minus, Plus, ShoppingCart, Store, Trash2 } from 'lucide-react';
+import { BrandMark } from '@/components/erp/brand';
 import { Link } from 'react-router-dom';
 import { api, ApiError, errorMessage } from '@/api/client';
 import { flattenTree, useCategoryTree } from '@/api/registers';
 import { discountPercentOf, fromCents, MAX_DISCOUNT_WITHOUT_APPROVAL, type SalesOrder, type SalesPayment } from '@/api/sales';
 import { useAuth } from '@/auth/auth-context';
-import { toAbsoluteUrl } from '@/lib/helpers';
 import { useStore } from '@/providers/store-provider';
 import { decimalText, formatDateTime, formatMoney, parseDecimal } from '@/shared/format';
 import { Button } from '@/components/ui/button';
@@ -198,7 +198,7 @@ export function PosPage() {
             <ArrowLeft />
           </Link>
         </Button>
-        <img src={toAbsoluteUrl('/media/app/decisao-mark.svg')} className="h-7" alt="" />
+        <BrandMark className="size-7" />
         <h1 className="text-base font-semibold text-foreground">PDV</h1>
         <div className="ms-auto flex items-center gap-3">
           {stores.length > 1 ? (

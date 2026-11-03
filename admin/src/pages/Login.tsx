@@ -15,6 +15,7 @@ import {
 } from "@mui/material";
 import { EmailOutlined, LockOutlined, Login as LoginIcon, Visibility, VisibilityOff } from "@mui/icons-material";
 import { useForm } from "react-hook-form";
+import { BrandLogo } from "../components/Brand";
 import { ThemeModeButton } from "../components/ThemeModeButton";
 
 type LoginFormValues = {
@@ -62,20 +63,8 @@ export const Login = () => {
       <Card sx={{ width: "100%", maxWidth: 420 }}>
         <CardContent sx={{ p: 4 }}>
           <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", mb: 3 }}>
-            <Box
-              sx={{
-                width: 48,
-                height: 48,
-                borderRadius: 2,
-                bgcolor: "primary.main",
-                color: "primary.contrastText",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                mb: 1.5,
-              }}
-            >
-              <LoginIcon />
+            <Box sx={{ mb: 2 }}>
+              <BrandLogo sx={{ height: 64, width: "auto" }} />
             </Box>
             <Typography variant="h5">{t("pages.login.signin")}</Typography>
             <Typography variant="body2" color="text.secondary">

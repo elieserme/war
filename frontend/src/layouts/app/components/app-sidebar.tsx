@@ -1,8 +1,8 @@
 import type { ComponentProps } from 'react';
+import { BrandMark } from '@/components/erp/brand';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/auth/auth-context';
 import { generalSettings } from '@/config/general.config';
-import { toAbsoluteUrl } from '@/lib/helpers';
 import { useScrolling } from '@/hooks/use-scrolling';
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { useErpMenu } from '../use-erp-menu';
@@ -22,7 +22,7 @@ export function AppSidebar(props: ComponentProps<typeof Sidebar>) {
           <SidebarMenuItem>
             <SidebarMenuButton asChild className="data-[slot=sidebar-menu-button]:p-1.5!">
               <Link to="/" aria-label={generalSettings.appName}>
-                <img src={toAbsoluteUrl('/media/app/decisao-mark.svg')} className="size-5" alt="" />
+                <BrandMark className="size-5" />
                 <span className="truncate text-base font-semibold">{company?.tradeName ?? generalSettings.appName}</span>
               </Link>
             </SidebarMenuButton>
