@@ -68,7 +68,7 @@ jobs:
           context: api/.
           file: api/Dockerfile
           # The server is ARM64, like the runner
-          platforms: ${{ env.POSTGRES_ARCH }}
+          platforms: linux/arm64
           push: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
           tags: |
             ${{ secrets.DOCKER_USER }}/api:latest
