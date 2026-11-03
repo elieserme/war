@@ -2,8 +2,12 @@ import { useEffect } from "react";
 
 import { GlobalStyles } from "@mui/material";
 
-/** The areas whose scrollbar shows only while they scroll: the sider and the grids. */
-const SCROLLERS = ".MuiDrawer-paper, .MuiDrawer-paper *, .MuiDataGrid-scrollbar, .MuiDataGrid-virtualScroller, .MuiTableContainer-root";
+/**
+ * The areas whose scrollbar shows only while they scroll: the sider, the grids, and any
+ * element marked with data-scroll-hint (the board of the service orders).
+ */
+const SCROLLERS =
+  ".MuiDrawer-paper, .MuiDrawer-paper *, .MuiDataGrid-scrollbar, .MuiDataGrid-virtualScroller, .MuiTableContainer-root, [data-scroll-hint]";
 const DELAY = 900;
 
 /**

@@ -53,7 +53,7 @@ export const ServiceOrderBoard = () => {
         </Stack>
       </Stack>
       {isLoading && <Typography color="text.secondary">{t("loading")}</Typography>}
-      <Box sx={{ display: "flex", gap: 2, overflowX: "auto", pb: 2, alignItems: "flex-start" }}>
+      <Box data-scroll-hint sx={{ display: "flex", gap: 2, overflowX: "auto", pb: 2, alignItems: "flex-start" }}>
         {columns.map((column) => (
           <Box key={column.status} sx={{ minWidth: 260, width: 260, flexShrink: 0 }}>
             <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1, px: 0.5 }}>

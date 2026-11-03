@@ -13,6 +13,7 @@ import { api, errorMessage } from '@/api/client';
 import { type BoardCard, type BoardColumn, BOARD_STATUSES, moveAction, PRIORITY_LABEL, PRIORITY_TONE, type ServiceOrderStatus, STATUS_LABEL } from '@/api/service-orders';
 import { useAuth } from '@/auth/auth-context';
 import { cn } from '@/lib/utils';
+import { useScrolling } from '@/hooks/use-scrolling';
 import { formatDateTime, formatMoney } from '@/shared/format';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -80,6 +81,8 @@ function Draggable({ id, disabled, children }: { id: string; disabled: boolean; 
 
 export function BoardPage() {
   const navigate = useNavigate();
+  // The horizontal scrollbar of the columns shows only while they scroll
+  const scrolling = useScrolling();
   const { can, company } = useAuth();
   const queryClient = useQueryClient();
   const users = useUserNames();
@@ -176,7 +179,7 @@ export function BoardPage() {
         </div>
       ) : (
         <DndContext sensors={sensors} onDragStart={({ active }) => setDragging(String(active.id))} onDragCancel={() => setDragging(null)} onDragEnd={onDragEnd}>
-          <div className="flex gap-4 overflow-x-auto pb-3">
+          <div className="scrollbar-on-scroll flex gap-4 overflow-x-auto pb-3" {...scrolling}>
             {BOARD_STATUSES.map((status) => (
               <Column key={status} status={status}>
                 <div className="mb-2 flex items-center justify-between px-1">
