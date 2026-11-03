@@ -46,7 +46,8 @@ func RequestID(next echo.HandlerFunc) echo.HandlerFunc {
 
 // ErrorHandler writes every failure as application/problem+json (02 §8.2), with the request
 // id: the problems of the handlers, the conflicts of the database (409 without a body) and
-// the answers of the routing (404, 405, 413)
+// the answers of the routing (404, 405, 413); the 404 of the routing asked by a browser is a
+// page (notfound.html)
 func ErrorHandler(err error, c echo.Context) {
 	if c.Response().Committed {
 		return
@@ -62,6 +63,11 @@ func ErrorHandler(err error, c echo.Context) {
 		return
 	case errors.As(err, &problem):
 	case errors.As(err, &httpErr):
+		// A browser on an address the API does not have: the page of the 404
+		if httpErr.Code == http.StatusNotFound && wantsPage(request) {
+			writeNotFoundPage(c, id)
+			return
+		}
 		if problem = OfStatus(httpErr.Code); problem == nil {
 			if httpErr.Code >= 500 {
 				slog.Error("unexpected failure", "requestId", id, "method", request.Method,
