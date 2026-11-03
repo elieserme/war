@@ -32,16 +32,17 @@ export const ScrollbarsWhileScrolling = () => {
 
   return (
     <GlobalStyles
-      styles={(theme) => ({
+      styles={{
         [SCROLLERS]: {
           scrollbarWidth: "thin",
           scrollbarColor: "transparent transparent",
           transition: "scrollbar-color 0.3s",
         },
         [`:is(${SCROLLERS})[data-scrolling]`]: {
-          scrollbarColor: `color-mix(in oklab, ${theme.vars?.palette.text.primary ?? theme.palette.text.primary} 25%, transparent) transparent`,
+          // The text color of the scheme (the CSS variable of MUI: light or dark)
+          scrollbarColor: "color-mix(in oklab, var(--mui-palette-text-primary) 25%, transparent) transparent",
         },
-      })}
+      }}
     />
   );
 };
