@@ -116,7 +116,7 @@ admin/src/
 │   ├── financial-accounts/, financial-categories/, cost-centers/
 │   ├── trash/                 # lixeira global: abas por recurso
 │   └── audit-logs/            # log global do tenant com filtros
-└── theme.ts                   # tema MUI (claro/escuro), cor primária configurável
+└── theme.ts                   # tema MUI (claro, escuro e do sistema; §9), cor primária configurável
 ```
 
 ## 5. Data provider
@@ -150,6 +150,8 @@ O menu usa o `accessControlProvider` (`src/accessControlProvider.ts`), que respo
 - um grupo aparece quando algum item dele aparece (`MENU_PERMISSIONS` em `src/resources/index.tsx`).
 
 As permissões vêm de `GET /auth/me`, lidas uma vez por sessão (`currentPermissions` no `authProvider`, descartadas no login e no logout). O acesso direto pela URL não é barrado no painel: a tela abre e a API responde `403`.
+
+A identidade (`getIdentity`, `getPermissions`) é pedida por todo `useCan` que monta, e o refine não guarda a resposta: o `authProvider` guarda a de `/auth/me` por **1 minuto** (`me()`, uma consulta por minuto em vez de uma por aba ou tela). `forgetSession()` descarta o cache e as permissões no login, no logout e depois de uma mudança do perfil (`ProfilePage`, antes do `invalidateAuth`); uma leitura que falha não fica guardada.
 
 ## 7. Resources e telas
 
@@ -189,7 +191,9 @@ Para cada resource abaixo: **List** (DataGrid server-side com filtros, ordenaç�
 | Relatórios | Catálogo (`/reports`) e um formulário por relatório, montado dos parâmetros de `GET /reports` | Ver na tela (DataGrid), baixar PDF e CSV; o período vem preenchido com o mês corrente |
 | Empresa | Lojas | |
 
-Cada tela com auditoria tem Histórico no detalhe e Lixeira (`/{rota}/trash`). O painel (`/`) mostra vendas do período com comparação, ticket médio, a receber e a pagar do dia, estoque baixo, gráfico de vendas por dia, OS por situação, mais vendidos e saldos das contas, com filtro de período e loja.
+Cada tela com auditoria tem Histórico no detalhe e Lixeira (`/{rota}/trash`).
+
+**Guias no detalhe** (`ResourceDef.tabs`, `src/crud/types.ts`): um recurso com `tabs` mostra o detalhe em guias, **Dados** primeiro, depois as do recurso (`{ key, label, visible?(record), render(record, refresh) }`) e **Histórico** por último, quando o recurso é auditado e o usuário tem `{p}.audit`. Só a guia aberta é montada, então os dados de cada guia são buscados quando ela abre. A guia aberta fica no `#` do endereço (`#stock`), gravado com `history.replaceState`: recarregar ou compartilhar o link abre a mesma guia. Ela não vai na query string porque o refine põe os parâmetros da URL na chave da consulta do registro, e um `?tab=` buscaria o registro de novo a cada troca. Hoje só **Produtos e serviços** usa guias: Imagens (imagem principal e galeria, `ProductImages`) e Estoque (saldos por depósito, `ProductStock`, só quando o produto controla estoque). O painel (`/`) mostra vendas do período com comparação, ticket médio, a receber e a pagar do dia, estoque baixo, gráfico de vendas por dia, OS por situação, mais vendidos e saldos das contas, com filtro de período e loja.
 
 Ainda **não** feitos: TreeView de categorias e do plano de contas (são listas com a coluna do pai), autocompletar do endereço pelo CEP, usuários/convites/perfis, empresa e configurações, lixeira global, auditoria global, exportar CSV das listas.
 
@@ -212,6 +216,9 @@ Ainda **não** feitos: TreeView de categorias e do plano de contas (são listas 
 ## 9. Layout e UX
 
 - `ThemedLayout` do `@refinedev/mui` com Sider agrupado (hoje: Vendas, Serviços, Estoque, Compras, Financeiro, Cadastros, Relatórios, Empresa; previstos também Acesso e Sistema), cabeçalho com seletor de empresa, alternância claro/escuro e menu do usuário (perfil, trocar senha, sair).
+- **Tema claro, escuro e do sistema:** o botão Tema (`ThemeModeButton`) fica no cabeçalho e no canto do login. O padrão é **Do sistema**, que segue o navegador. A escolha fica em `localStorage` (`decisao-admin-mode`, `MODE_STORAGE_KEY` de `src/theme.ts`). O tema usa as `colorSchemes` light e dark do MUI sobre variáveis CSS, trocadas pela classe `light`/`dark` do `<html>`. Um script no `index.html` aplica a classe antes do React, para a tela não piscar em branco. A página de impressão de venda e OS fica sempre clara (é o papel).
+- **Marca:** os logotipos reais da decisao.net (`docs/branding`, copiados para `admin/public`): favicon, `apple-touch-icon`, `site.webmanifest` ("Decisão Admin", `theme_color` `#223170`). `src/components/Brand.tsx` tem `BrandLogo` (o logotipo completo, no login) e `BrandMark` (o símbolo dos três círculos, na sidebar enquanto a empresa não tem logotipo próprio), na versão escura no tema claro e na branca no tema escuro.
+- **Barras de rolagem só durante a rolagem:** `ScrollbarsWhileScrolling` (montado no `App`) ouve o `scroll` do documento na fase de captura e marca o elemento que rola com `data-scrolling` por 900 ms; um estilo global mantém a barra fina e transparente fora disso, na cor do texto do tema (`--mui-palette-text-primary`). Vale para o Sider (`.MuiDrawer-paper`), o DataGrid (`.MuiDataGrid-scrollbar`, `.MuiDataGrid-virtualScroller`), `.MuiTableContainer-root` e qualquer elemento com o atributo `data-scroll-hint` (o Quadro de OS). No Chrome do Windows fica reservado um espaço fino e vazio para a barra.
 - `kbar` para navegação rápida (Ctrl+K).
 - Notificações com `notificationProvider` do MUI (snackbar) em pt-BR.
 - Responsivo (uso eventual em tablet).
@@ -225,6 +232,8 @@ VITE_API_URL=http://localhost:8080/v1
 Hoje só `VITE_API_URL` é lida. **Previstas:** `VITE_WEB_URL=http://localhost:5174`, `VITE_APP_NAME="ERP Admin"`.
 
 ## 11. Testes
+
+`npm run type-check` roda `tsc -p tsconfig.app.json --noEmit`: o `tsc --noEmit` sobre o `tsconfig.json` (só referências) não conferia o código. O build do Vite não confere tipos.
 
 **Previsto:** o admin ainda não tem testes nem script `test`. As telas das fases F4 a F10 foram conferidas à mão num roteiro Playwright fora do repositório, contra a API em modo dev: cadastros, ajuste de estoque, venda concluída e impressa, OS até a entrega com assinatura, pedido de compra até o recebimento confirmado, título baixado, caixa aberto e fechado, relatórios em tela, PDF e CSV, e painel.
 

@@ -45,7 +45,7 @@
 5. **Auth:** substituir Supabase pela API (§5). Remover `src/lib/supabase.ts`, `src/components/supabase/`, `scripts/create-demo-user.js`, `scripts/debug-auth.js`, `migration_setup.sql`, as variáveis `VITE_SUPABASE_*` do `.env.example` e as dependências `@supabase/supabase-js` e `@auth0/auth0-spa-js`.
 6. **Schemas de senha:** `src/auth/forms/signup-schema.ts` exige 6 caracteres com maiúscula e número, diferente da política da API (arquivo 02 §5.2). Usar os schemas zod de `src/shared/`.
 7. **i18n:** criar `src/i18n/messages/pt-BR.json` (bandeira `public/media/flags/brazil.svg`, já incluída) como idioma padrão em `src/i18n/config.ts`; remover `ar`, `fr` e `zh`. `en` pode ficar como segundo idioma. Locale `pt-BR` também no `date-fns` e na formatação de números.
-8. **Identidade:** `VITE_APP_NAME`, título, favicon e logos em `public/media/app/`; cor primária em um único token CSS em `src/css/`.
+8. **Identidade:** `VITE_APP_NAME`, título, favicon e logos (hoje os reais da decisao.net, em `public/` e `public/media/brand/`; §9); cor primária em um único token CSS em `src/css/`.
 9. **Remover:** `dist/` (build versionado por engano), `documentation.html`, `src/pages/example/`, `src/pages/network/` (exceto a tabela usada como referência), `src/pages/public-profile/`, partials sem uso (`activities`, `mega-menu`, cards de redes sociais), `@faker-js/faker`, `leaflet`/`react-leaflet` se não houver mapa, `vite-plugin-windicss`, `formik`.
 
 ### 3.1 Como o app foi montado (fase 1)
@@ -78,7 +78,7 @@ O starter não tem as pastas `src/auth/`, `src/i18n/` nem `src/layouts/demo6/` d
 ```
 frontend/                               # cópia adaptada de examples/frontend/
 ├── index.html, vite.config.ts, components.json, tsconfig*.json, eslint.config.js, .prettierrc
-├── public/media/                       # da template (logos do ERP em media/app/)
+├── public/                            # favicons, site.webmanifest e media/brand/ (logotipos de docs/branding; §9)
 └── src/
     ├── App.tsx                         # providers da template; AuthProvider trocado pelo ErpAuthProvider
     ├── main.tsx
@@ -273,6 +273,8 @@ O `AuthContext` da template (`src/auth/context/auth-context.ts`) é mantido como
 
 - Rótulos pt-BR vindos de `GET /enums` (cache longo) ou de `src/shared/labels.ts`.
 - Modo escuro: manter o suporte da template (`next-themes`).
+- **Marca:** os logotipos reais da decisao.net (`docs/branding`, copiados para `frontend/public`): favicon, `apple-touch-icon`, `site.webmanifest` ("Decisão ERP", `theme_color` `#223170`, o azul-marinho dos ícones). `src/components/erp/brand.tsx` tem `BrandMark` (o símbolo dos três círculos: sidebar e PDV) e `BrandLogo` (o logotipo completo: tela de carregamento e painel do login). Com `tone="auto"`, a versão escura aparece no tema claro e a branca no escuro; `tone="white"` é para o fundo azul-marinho do painel do login e do cadastro.
+- **Barras de rolagem só durante a rolagem:** `useScrolling` (`src/hooks/use-scrolling.ts`) marca a área com `data-scrolling` por 900 ms a cada `scroll`, e o utilitário `scrollbar-on-scroll` (`globals.css`) mantém a barra fina e transparente fora disso. Usado na sidebar, no `Table` (`components/ui/table.tsx`, então em todas as grades) e nas colunas do Quadro de OS.
 - Responsivo: todas as telas utilizáveis em tablet; PDV otimizado para 1366×768 ou maior.
 - Acessibilidade: foco visível, labels em todos os campos, navegação por teclado no PDV.
 
@@ -281,6 +283,16 @@ O `AuthContext` da template (`src/auth/context/auth-context.ts`) é mantido como
 - TanStack Query (já configurado na template) com chaves `[resource, params]`; `staleTime` de 30 s para listas, 5 min para cadastros auxiliares (unidades, formas de pagamento) e `Infinity` para enums.
 - Mutations invalidam as listas do recurso e o detalhe.
 - Formulários com react-hook-form + zod (schemas em `src/shared/`) usando `components/ui/form.tsx`; erros `422` da API mapeados para os campos.
+- **Alterações não salvas:** `useUnsavedChanges(dirty)` (`src/hooks/use-unsaved-changes.ts`) abre "Sair sem salvar?" quando o app vai para outra página (mudar só a query string ou o `#` não é sair), e liga o aviso do navegador ao fechar ou recarregar a aba. `allowLeave()`, chamado no `onSuccess` do salvamento, deixa passar o redirecionamento depois de salvar. Cliente e produto usam o `isDirty` do react-hook-form; venda, OS, compra e título usam `useDraftChanged(draft)`, que compara o rascunho com o primeiro valor dele (novo ou como carregado). O `useBlocker` exige um data router: o `App` usa `createBrowserRouter` com uma rota `*` que renderiza as `<Routes>` de sempre.
+- No produto, a guia Dados fica montada (`forceMount`) ao olhar as outras guias, para o que foi digitado não se perder.
+- **Marca do produto:** `BrandPicker` (`components/erp/pickers.tsx`) busca na API (`GET /brands?q=`, 20 por vez) e lê o nome da marca escolhida pelo id. Usado no formulário de produto e no filtro de marca dos relatórios, no lugar de um select com as primeiras 500 marcas.
+
+## 10.1 Carregamento
+
+- **Cada página é um chunk** carregado quando é aberta (`lazyPage` em `src/lib/lazy-page.ts`, sobre `React.lazy`, em `routing/app-routing-setup.tsx`). Enquanto o chunk carrega, o layout mantém o menu e mostra `PageFallback` só na área da página; o PDV e as impressões têm um `Suspense` próprio. Depois de um deploy, os chunks da versão antiga deixam de existir: o import que falha recarrega a página **uma vez** (marcador em `sessionStorage`), para buscar a versão nova.
+- **Chunk `vendor`** (`vite.config.ts`, `manualChunks`): React, react-dom, react-router, TanStack Query e react-intl, que toda página usa. Um deploy do app não muda esse arquivo, e o navegador o mantém em cache. Bibliotecas usadas só por algumas páginas (gráficos, dnd-kit) ficam nos chunks dessas páginas: pô-las no `vendor` as levaria para o primeiro carregamento.
+- Resultado (build de 2026-11-02): primeiro carregamento de 481 kB gzip em um arquivo → 111 kB (`vendor`) + 150 kB (app); os gráficos (104 kB) só vêm com o painel.
+- `SafeImage` usa `loading="lazy"` e `decoding="async"`: as miniaturas fora da tela esperam.
 
 ## 11. Variáveis de ambiente
 
@@ -297,5 +309,7 @@ VITE_ADMIN_URL=http://localhost:5173
 
 - Vitest: adapter de auth (refresh concorrente), cálculo do carrinho, mapeamento de erros, `data-table` ↔ query string.
 - Playwright: signup completo (wizard) → dashboard; login; PDV com dois pagamentos e impressão; criar OS → mover no quadro → concluir → entregar; baixa de conta a receber; excluir e restaurar cliente.
+
+O e2e `e2e/unsaved-changes.spec.ts` cobre o aviso de alterações não salvas e a guia Dados do produto mantida.
 
 Comandos (em `frontend/`): `npm test` (Vitest, `src/**/*.test.ts`) e `npx playwright test` (`e2e/`, contra o `npm run dev` e uma API com uma empresa de `seed-demo`: `E2E_EMAIL`, `E2E_PASSWORD` e, opcional, `E2E_SELLER_EMAIL`).

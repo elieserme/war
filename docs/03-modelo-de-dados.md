@@ -13,7 +13,7 @@
 - **Nomes:** as tabelas já implementadas usam o nome no singular (`company`, `custom_user`, `role`, `membership`, `store`, `brand`, `color` e, desde a F4, `partner`, `partner_address`, `partner_contact`, `unit`, `product_category`, `product`, `product_image`, `payment_term`, `payment_method`, `financial_account`, `financial_category`, `cost_center` e, desde a F5, `document_sequence`, `warehouse`, `stock_balance`, `stock_movement`, `stock_transfer(_item)`, `inventory_count(_item)`, `purchase_order(_item)`, `purchase_receipt(_item)` e, desde a F6, `cash_session`, `sales_order(_item, _payment)`, `financial_title`, `financial_installment`, `financial_transfer`, `financial_transaction` e, desde a F7, `service_order`, `service_order_equipment`, `service_order_item`, `service_order_status_history`). As tabelas ainda não implementadas aparecem abaixo com o nome planejado, no plural, e passam ao singular quando forem criadas.
 - **Cadastros da F4**: seguem as colunas das §4, §5, §8 e §10, com estas diferenças da implementação:
   - `TEXT` vira `VARCHAR` com o tamanho validado pela API (nomes 255, códigos 10–60, observações 5.000);
-  - sem `citext`, `pg_trgm` e `unaccent` (§1, **previstos**): o e-mail é gravado em minúsculas pela entidade, e as buscas por nome usam índice B-tree comum (`idx_partner_name`, `idx_product_name`) no lugar do GIN trigram;
+  - sem `citext`: o e-mail é gravado em minúsculas pela entidade. `pg_trgm` e `unaccent` entraram em 2026-11-02 (§1): as buscas usam os índices GIN trigram de `public.search_text`, e os B-tree `ix_partner_name` e `ix_product_name` continuam para a ordenação por nome;
   - `unit.code` e `product.sku` são gravados em maiúsculas pela entidade; a unicidade é `UNIQUE (tenant_id, code)`, `(tenant_id, sku)`, `(tenant_id, barcode)`, `(tenant_id, slug)` e `(tenant_id, document)` (os `NULL` não conflitam);
   - `tags` é `VARCHAR(50)[]`; `payment_term.installments` é `JSONB` (`[{"days": 30, "percent": 50}]`);
   - os endereços e contatos do parceiro são coleções da entidade dona (`ChildModel`), cujo histórico vai no `audit_record` do parceiro;
@@ -53,17 +53,31 @@ updated_by  UUID,
 
 ## 1. Extensões e funções utilitárias
 
-```sql
-CREATE EXTENSION IF NOT EXISTS citext;
-CREATE EXTENSION IF NOT EXISTS pg_trgm;
-CREATE EXTENSION IF NOT EXISTS unaccent;
+Na API Go, `api/db/migrations/public/0003_search.sql`:
 
--- unaccent imutável para índices (usado pelo q das buscas: f_unaccent(name) ILIKE f_unaccent(:q))
-CREATE OR REPLACE FUNCTION f_unaccent(text) RETURNS text
-LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT AS $$ SELECT public.unaccent('public.unaccent', $1) $$;
+```sql
+create extension if not exists unaccent with schema public;
+create extension if not exists pg_trgm with schema public;
+
+-- O que a busca ?q= compara dos dois lados (02 §8.1): sem acento, depois em minúsculas
+-- (no ctype C, lower() só muda ASCII). Imutável, para entrar nos índices.
+create or replace function public.search_text(value text) returns text
+    language sql immutable strict parallel safe
+    as $$ select lower(public.unaccent('public.unaccent'::regdictionary, value)) $$;
 ```
 
-**Previsto:** as migrations ainda não criam essas extensões nem a função. Quando entrarem, o `q` dos filtros (`core/filters.rs`) passa a comparar `f_unaccent(campo) ILIKE f_unaccent($n)`.
+E `tenant/0008_search.sql`, em cada schema de empresa, um índice GIN trigram por coluna pesquisada das tabelas grandes (`ix_<tabela>_search_<coluna>`, `using gin (public.search_text(coluna) public.gin_trgm_ops)`):
+
+| Tabela | Colunas |
+|--------|---------|
+| `product` | `name`, `sku`, `barcode` |
+| `partner` | `name`, `trade_name`, `document`, `email`, `phone`, `mobile` |
+| `sales_order` | `code`, `customer_name`, `customer_document` |
+| `financial_title` | `code`, `description`, `document_number` |
+| `service_order` | `code`, `contact_name`, `reported_issue` |
+| `service_order_equipment` | `serial_number`, `imei`, `model` |
+
+Os cadastros pequenos (unidades, marcas, perfis, contas...) usam a mesma função sem índice. `citext` não é usado.
 
 ## 2. Identidade e empresa
 
@@ -297,7 +311,7 @@ CREATE TABLE partners (
   CHECK (is_customer OR is_supplier)
 );
 CREATE UNIQUE INDEX ux_partners_document ON partners (tenant_id, document) WHERE document IS NOT NULL;
-CREATE INDEX ix_partners_name_trgm ON partners USING gin (f_unaccent(name) gin_trgm_ops);
+CREATE INDEX ix_partner_search_name ON partner USING gin (public.search_text(name) public.gin_trgm_ops);  -- e as demais colunas pesquisadas (§1)
 
 CREATE TABLE partner_addresses (
   -- @std
@@ -397,7 +411,7 @@ CREATE TABLE products (
 );
 CREATE UNIQUE INDEX ux_products_sku ON products (tenant_id, sku);
 CREATE UNIQUE INDEX ux_products_barcode ON products (tenant_id, barcode) WHERE barcode IS NOT NULL;
-CREATE INDEX ix_products_name_trgm ON products USING gin (f_unaccent(name) gin_trgm_ops);
+CREATE INDEX ix_product_search_name ON product USING gin (public.search_text(name) public.gin_trgm_ops);  -- e sku, barcode (§1)
 CREATE INDEX ix_products_category ON products (category_id);
 
 CREATE TABLE product_images (                             -- galeria (a principal fica em products.image_path)

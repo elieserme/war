@@ -212,7 +212,7 @@ Substituído pelo [`tenant_id` da ASP.NET Core](#multi-tenant-com-tenant_id-02-6
 - **Galeria do produto** em `product_image`, fora do JSON do produto: `GET/POST /products/{id}/images`, `DELETE /{imageId}`, `PUT /images/order`. Excluir o produto exclui a galeria, mas os arquivos ficam no storage para a restauração devolver a imagem principal; a limpeza de órfãos (02 §9.5) segue pendente.
 - **Reajuste em lote:** `fixed` soma o valor ao preço (pode ser negativo), `percent` multiplica; 2 casas HALF_UP; um preço negativo recusa o lote inteiro.
 - **Seed do tenant** (na migration de `db/tenant` no Quarkus; no `Auth/Seeder.cs`, durante o signup, nesta API), como os perfis: unidades, conta `Caixa da loja`, 7 formas de pagamento (taxas zeradas), 4 condições e o plano de contas com raízes `1 Receitas` e `2 Despesas` (`is_system`, que não podem ser excluídas). Empresas já existentes recebem o seed ao migrar.
-- **Sem `citext`, `pg_trgm` e `unaccent` por enquanto:** e-mails em minúsculas pela entidade e busca `q` com `lower(...) LIKE`, que ainda diferencia acentos.
+- **Sem `citext`:** e-mails em minúsculas pela entidade. (Até 2026-11-02 também sem `pg_trgm` e `unaccent`, com a busca `q` diferenciando acentos; ver "Desempenho e usabilidade".)
 - **Consultas externas (`/utils`):** BrasilAPI para CEP, CNPJ e bancos; ViaCEP só como reserva do CEP; municípios direto da API de localidades do IBGE (a de municípios da BrasilAPI respondeu vazio no teste). As respostas são normalizadas para os nomes de campo da API (`zipCode`, `cityIbgeCode`, …). CEP e CNPJ são públicos, por causa do signup. Nos testes, `UtilStubs` (`LookupStubs` nesta API) faz o papel dos serviços, apontado pelos URLs do perfil `%test`.
 - **[Quarkus] Relatórios (F10) com `quarkus-jasperreports`**, a extensão do Quarkiverse que compila os `.jrxml` no build e suporta o binário nativo (decisão do dono do projeto).
 
@@ -265,6 +265,18 @@ Substituído pelo [`tenant_id` da ASP.NET Core](#multi-tenant-com-tenant_id-02-6
 - **DRE por competência pelos títulos**, mais as transações com categoria que não são baixa (manuais e taxas de cartão). Compras de mercadorias (2.01) entram como custo, sem custo das mercadorias vendidas pelo estoque.
 - **Fuso** `America/Sao_Paulo` fixo (UTC−3, sem horário de verão desde 2019; `ids::today`, `ids::start_of_day` e `ids::local` na API Rust), até existir `companies.timezone`.
 - **Dashboard:** saldos e títulos só para quem tem as permissões de leitura do financeiro; o resto segue a visibilidade das vendas e das OS.
+
+## Desempenho e usabilidade (2026-11-02)
+
+- **Busca sem acento com `search_text = lower(unaccent(v))`**, dos dois lados do `like`, e índices GIN trigram nas colunas pesquisadas das tabelas grandes (02 §8.1, 03 §1). A ordem importa: o banco usa ctype `C`, onde o `lower()` não muda letras acentuadas. Função própria, em vez de `ILIKE` com `f_unaccent`, porque o índice precisa da mesma expressão do `where`.
+- **`count(*)` das listas mantido:** com a busca no índice, a contagem filtrada levou 0,6 ms e a sem filtro 29 ms numa tabela de 200 mil linhas. Não compensa uma estimativa nem tirar o total.
+- **Página HTML só para o 404 de rota de um navegador** (02 §8.2): os clientes da API continuam com problem+json, e um registro inexistente nunca vira página.
+- **Frontend com data router** (`createBrowserRouter` com uma rota `*`), só para o `useBlocker` do aviso de alterações não salvas (06 §10). As rotas continuam em `<Routes>`, sem loaders nem actions.
+- **Páginas do frontend sob demanda e chunk `vendor` restrito ao núcleo** (06 §10.1). Um `vendor` com todas as bibliotecas de UI deixou o primeiro carregamento maior que antes, porque trazia o que só algumas páginas usam.
+- **Admin: `/auth/me` guardado por 1 minuto** no `authProvider` (05 §6), em vez de `staleTime` nas consultas do refine: o `useGetIdentity` de cada `useCan` refazia a consulta.
+- **Admin: guia do detalhe no `#`** (05 §7), gravada com `history.replaceState`. A query string entra na chave da consulta do registro no refine; o `#` não entra.
+- **Barras de rolagem só durante a rolagem** nos dois clientes (05 §9, 06 §9): no frontend, um hook por área; no admin, um ouvinte de `scroll` no documento, porque os elementos que rolam são do MUI.
+- **Marca:** os arquivos de `docs/branding` são a fonte; os apps guardam cópias em `public/`, com nomes próprios (`media/brand/mark.png` é o `logo4.png`). A cor principal da interface não mudou: o azul-marinho `#223170` só está no `theme-color`, no manifesto e no painel do login do frontend.
 
 ## Pendente
 

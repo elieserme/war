@@ -465,7 +465,12 @@ Ganchos opcionais (trait `Hooks`, implementada por quem precisa; `NoHooks` sem n
 
 Campos booleanos, UUID, numéricos e de data (`Kind::Date`, `Kind::Instant`) aceitam `eq`, `ne`, `in`, `null` e `nnull`; numéricos e datas também `gt`, `gte`, `lt` e `lte` (`salePrice:gte=10`, `isSupplier=true`, `parentId=0192...`). Um valor que não converte para o tipo do campo → `400`.
 
-**Busca `q`:** nos resources com `search` no `Spec`, `?q=texto` procura o texto (contém, sem diferenciar maiúsculas) em qualquer desses campos, combinado com os demais filtros. Ainda sem `unaccent` nem índice trigram (03 §1, **previsto**): hoje a busca diferencia acentos.
+**Busca `q`:** nos resources com `search` no `Spec`, `?q=texto` procura o texto (contém) em qualquer desses campos, combinado com os demais filtros, **sem diferenciar maiúsculas nem acentos**: "joao", "JOÃO" e "Joáo" encontram "João". Na API Go, toda busca por texto passa por `core.PushSearch` (`internal/core/filters.go`): os resources genéricos, as OS (código, contato, defeito, cliente e equipamentos), as parcelas e os saldos de estoque.
+
+- A comparação é `public.search_text(campo) like public.search_text('%texto%') escape '!'`, com `search_text(v) = lower(unaccent(v))` (03 §1). O acento sai antes do `lower()`: no ctype `C` do banco, o `lower()` só muda letras ASCII, e "ÁUREA" não acharia "Áurea".
+- `%` e `_` digitados são texto, não curinga (`core.SearchPattern` os escapa com `!`).
+- As colunas pesquisadas das tabelas grandes têm índice GIN trigram sobre `search_text` (migration `tenant/0008_search.sql`), então o `like '%x%'` usa o índice: numa tabela de 200 mil linhas, a contagem filtrada levou 0,6 ms. Um texto com menos de 3 caracteres não aproveita o índice.
+- Teste: `TestTheSearchIgnoresCaseAndAccents` (`internal/tenancy/tenancy_test.go`).
 
 - **Não há `/search`, `ids` nem `/export`:** as telas de listagem usam o próprio `GET /{r}` com filtros, `q` e `X-Total-Count`.
 - **Não há `PATCH`** e não há envelope: item é o objeto, lista é o array.
@@ -515,6 +520,7 @@ Mapeamentos (`core/problem.rs` e `http::requests`):
 - `POST /{r}/{id}/restore` de um registro que já existe → **`409` sem corpo** (`ApiError::Conflict`).
 - Corpo JSON malformado ou com tipo errado (`JsonBody`) → `400 bad_request`, com o campo e o motivo no `detail`; `Content-Type` que não é JSON → `415`; corpo acima do limite → `413 payload_too_large`.
 - Respostas sem corpo de rota inexistente, método não aceito ou tipo não aceito (404, 405, 406, 413, 415) → problem+json pelo `http::requests`. Um id do caminho que não é UUID responde `400 bad_request`.
+- **Página HTML do 404 (API Go):** um `GET` ou `HEAD` a uma **rota inexistente** com `Accept` contendo `text/html` (um navegador) recebe `internal/core/notfound.html`, embutido no binário: o endereço (escapado), links para `/docs` e `/health` e o request id, em tema claro ou escuro, com `Cache-Control: no-store`. Os clientes da API (`Accept: application/json` ou sem `Accept`), os outros métodos e o `404` de um registro inexistente numa rota que existe continuam com o problem+json. Testes: `internal/core/notfound_test.go`.
 - Tempo esgotado na espera por conexão do pool (`sqlx::Error::PoolTimedOut`, `DATABASE_ACQUISITION_TIMEOUT`) → `503 service_unavailable` com `Retry-After: 1`.
 - Qualquer outra falha (`ApiError::Internal`, ou um panic pego pelo `CatchPanicLayer`) → `500 internal_error`, logada com o request id e a causa; a causa não vai para o cliente.
 

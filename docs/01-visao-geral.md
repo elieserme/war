@@ -84,6 +84,7 @@ erp/
 │   ├── frontend/            # Metronic 9.5 React/Vite (base do frontend/)
 │   └── mobile/              # Soft UI Pro React Native (base do app/)
 ├── docs/                    # esta especificação + DECISIONS.md
+│   └── branding/            # logotipos e ícones reais da decisao.net (fonte das cópias em admin/public e frontend/public)
 └── .github/workflows/       # um workflow por projeto, filtrado pela pasta (api/**, admin/**, ...)
 ```
 
