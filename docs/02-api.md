@@ -669,7 +669,7 @@ A API publica um contrato **OpenAPI** montado pelo código (`core/openapi.rs`) e
 | Rota | Conteúdo |
 |------|----------|
 | `GET /openapi/v1.json` | contrato em JSON |
-| `GET /docs` (e `/docs/`) | **Scalar UI** (título "Decisão API"), uma página HTML que lê `/openapi/v1.json`; o script `@scalar/api-reference` vem do jsDelivr, com versão fixa (o navegador precisa de acesso à internet) |
+| `GET /docs` (e `/docs/`) | **Scalar UI** (título "decisao.net API"), uma página HTML que lê `/openapi/v1.json`; o script `@scalar/api-reference` vem do jsDelivr, com versão fixa (o navegador precisa de acesso à internet) |
 
 - As rotas são públicas (sem token) e existem em dev e produção.
 - Os caminhos são os da API ASP.NET Core; mudaram em relação à API Quarkus (`/q/openapi`, `/q/swagger-ui`).

@@ -1,4 +1,4 @@
-# Decisão ERP — frontend
+# decisao.net ERP — frontend
 
 A aplicação web do ERP: React 19, Vite 7, Tailwind 4 e [shadcn/ui](https://ui.shadcn.com) (estilo
 new-york, tema neutral). O layout é o do exemplo

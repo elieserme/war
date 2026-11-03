@@ -1,4 +1,4 @@
-// The Decisão API in Go on echo, with one PostgreSQL schema per company
+// The decisao.net API in Go on echo, with one PostgreSQL schema per company
 package main
 
 import (

@@ -1,6 +1,6 @@
 {
-  "name": "Decisão Admin",
-  "short_name": "Decisão Admin",
+  "name": "decisao.net Admin",
+  "short_name": "decisao.net Admin",
   "lang": "pt-BR",
   "start_url": "/",
   "display": "standalone",

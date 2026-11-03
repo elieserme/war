@@ -1,4 +1,4 @@
-# Decisão API
+# decisao.net API
 
 A API do ERP, em Go com echo, pgx/v5 (pgxpool), sqlc, shopspring/decimal e
 go-playground/validator, sobre PostgreSQL 18. Cada empresa tem o seu schema PostgreSQL
