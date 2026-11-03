@@ -26,6 +26,7 @@ import { FormAlert } from '@/components/erp/form-alert';
 import { type CustomerChoice, CustomerPicker } from '@/components/erp/pickers';
 import { PageToolbar } from '@/layouts/app/components/page-header';
 import { invalidateFinance } from './settle-dialog';
+import { useDraftChanged, useUnsavedChanges } from '@/hooks/use-unsaved-changes';
 
 type Mode = 'single' | 'term' | 'manual';
 interface Row {
@@ -125,6 +126,7 @@ export function TitleFormPage() {
   const terms = usePaymentTerms();
   const partnerName = usePartnerName(title?.partnerId);
   const [draft, setDraft] = useState<TitleDraft | null>(() => (id ? null : emptyTitle(chosenStore)));
+  const { allowLeave } = useUnsavedChanges(useDraftChanged(draft));
 
   useEffect(() => {
     if (!title || draft || (title.partnerId && !partnerName)) return;
@@ -151,6 +153,7 @@ export function TitleFormPage() {
       return id ? api.put<FinancialTitle>(`/financial-titles/${id}`, body) : api.post<FinancialTitle>('/financial-titles', body);
     },
     onSuccess: (saved) => {
+      allowLeave();
       invalidateFinance(queryClient);
       toast.success(id ? 'Título salvo.' : `Título ${saved.code} criado.`);
       navigate(`/finance/titles/${saved.id}`);

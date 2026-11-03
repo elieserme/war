@@ -27,6 +27,7 @@ import { FormAlert } from '@/components/erp/form-alert';
 import { type CustomerChoice, CustomerPicker } from '@/components/erp/pickers';
 import { PageToolbar } from '@/layouts/app/components/page-header';
 import { errorsOf, PurchaseLines } from './purchase-lines';
+import { useDraftChanged, useUnsavedChanges } from '@/hooks/use-unsaved-changes';
 
 export type PurchaseKind = 'order' | 'receipt';
 export const RESOURCE: Record<PurchaseKind, string> = { order: 'purchase-orders', receipt: 'purchase-receipts' };
@@ -128,6 +129,7 @@ export function PurchaseFormPage({ kind }: { kind: PurchaseKind }) {
   const document = existing.data;
   const supplierNames = usePartnerNames([document?.supplierId]);
   const [draft, setDraft] = useState<PurchaseDraft | null>(() => (id ? null : emptyPurchase(chosenStore ?? (stores.length === 1 ? stores[0].id : null))));
+  const { allowLeave } = useUnsavedChanges(useDraftChanged(draft));
 
   useEffect(() => {
     if (!document || draft || !supplierNames.size) return;
@@ -162,6 +164,7 @@ export function PurchaseFormPage({ kind }: { kind: PurchaseKind }) {
       return id ? api.put<{ id: string; code: string }>(`/${RESOURCE[kind]}/${id}`, body) : api.post<{ id: string; code: string }>(`/${RESOURCE[kind]}`, body);
     },
     onSuccess: (saved) => {
+      allowLeave();
       queryClient.invalidateQueries({ queryKey: [RESOURCE[kind]] });
       toast.success(id ? 'Salvo.' : `${kind === 'order' ? 'Pedido' : 'Recebimento'} ${saved.code} criado.`);
       navigate(`${PATH[kind]}/${saved.id}`);

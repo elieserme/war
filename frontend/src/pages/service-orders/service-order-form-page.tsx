@@ -30,6 +30,7 @@ import { CustomerPicker, ProductSearch } from '@/components/erp/pickers';
 import { PageToolbar } from '@/layouts/app/components/page-header';
 import type { PartnerRow } from '@/pages/registry/partners/partners-page';
 import { addItem, draftToBody, emptyEquipment, emptyServiceOrder, type EquipmentDraft, orderToDraft, orderTotals, type ServiceOrderDraft } from './service-order-model';
+import { useDraftChanged, useUnsavedChanges } from '@/hooks/use-unsaved-changes';
 
 const NONE = '__none__';
 
@@ -74,6 +75,7 @@ export function ServiceOrderFormPage() {
     enabled: !!existing.data?.customerId,
   });
   const [draft, setDraft] = useState<ServiceOrderDraft | null>(() => (id ? null : emptyServiceOrder()));
+  const { allowLeave } = useUnsavedChanges(useDraftChanged(draft));
   const [storeId, setStoreId] = useState<string | null>(chosenStore ?? (stores.length === 1 ? stores[0].id : null));
 
   useEffect(() => {
@@ -92,6 +94,7 @@ export function ServiceOrderFormPage() {
       return id ? api.put<ServiceOrder>(`/service-orders/${id}`, body) : api.post<ServiceOrder>('/service-orders', body);
     },
     onSuccess: (order) => {
+      allowLeave();
       queryClient.invalidateQueries({ queryKey: ['service-orders'] });
       toast.success(id ? 'OS salva.' : `OS ${order.code} aberta.`);
       navigate(`/service-orders/${order.id}`);

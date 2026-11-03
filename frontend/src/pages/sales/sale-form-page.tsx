@@ -29,6 +29,7 @@ import { CustomerPicker, ProductSearch } from '@/components/erp/pickers';
 import { PageToolbar } from '@/layouts/app/components/page-header';
 import { PaymentDialog } from './payment-dialog';
 import { addProduct, draftToBody, type DraftItem, emptyDraft, orderToDraft, type SaleDraft, useSaleTotals } from './sale-draft';
+import { useDraftChanged, useUnsavedChanges } from '@/hooks/use-unsaved-changes';
 
 const NONE = '__none__';
 
@@ -78,6 +79,7 @@ export function SaleFormPage() {
   });
   const order = existing.data;
   const [draft, setDraft] = useState<SaleDraft | null>(() => (id ? null : { ...emptyDraft(), validUntil: quote ? addDays(15) : '' }));
+  const { allowLeave } = useUnsavedChanges(useDraftChanged(draft));
   const [storeId, setStoreId] = useState<string | null>(chosenStore ?? (stores.length === 1 ? stores[0].id : null));
   const [paying, setPaying] = useState(false);
 
@@ -110,6 +112,7 @@ export function SaleFormPage() {
       return api.post<SalesOrder>('/sales-orders', payments ? { ...body, payments, complete: true } : { ...body, status });
     },
     onSuccess: (saved, { payments }) => {
+      allowLeave();
       queryClient.invalidateQueries({ queryKey: ['sales-orders'] });
       setPaying(false);
       toast.success(payments ? `Venda ${saved.code} concluída.` : id ? 'Venda salva.' : `${saved.status === 'quote' ? 'Orçamento' : 'Venda'} ${saved.code} criado.`);

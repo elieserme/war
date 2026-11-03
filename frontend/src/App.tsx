@@ -3,7 +3,7 @@ import { I18nProvider } from '@/i18n/i18n';
 import { ErrorBoundary } from '@/pages/errors/error-pages';
 import { AppRouting } from '@/routing/app-routing';
 import { ThemeProvider } from 'next-themes';
-import { BrowserRouter } from 'react-router-dom';
+import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import { LoadingBarContainer } from 'react-top-loading-bar';
 import { QueryProvider } from '@/providers/query-provider';
 import { Toaster } from '@/components/ui/sonner';
@@ -12,6 +12,23 @@ const { BASE_URL } = import.meta.env;
 
 /** The key of the theme: the same in index.html, which applies it before React loads. */
 export const THEME_KEY = 'decisao-theme';
+
+// A data router (useBlocker: the forms with changes not saved ask before they are left); its one
+// route renders the <Routes> of AppRouting, as the BrowserRouter did
+const router = createBrowserRouter(
+  [
+    {
+      path: '*',
+      element: (
+        <>
+          <Toaster richColors position="top-right" />
+          <AppRouting />
+        </>
+      ),
+    },
+  ],
+  { basename: BASE_URL },
+);
 
 export function App() {
   return (
@@ -28,10 +45,7 @@ export function App() {
           <QueryProvider>
             <AuthProvider>
               <LoadingBarContainer>
-                <BrowserRouter basename={BASE_URL}>
-                  <Toaster richColors position="top-right" />
-                  <AppRouting />
-                </BrowserRouter>
+                <RouterProvider router={router} />
               </LoadingBarContainer>
             </AuthProvider>
           </QueryProvider>

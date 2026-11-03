@@ -26,6 +26,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { CheckboxField, DecimalField, FormSection, SelectField, SwitchField, TextareaField, TextField } from '@/components/erp/fields';
 import { FormAlert } from '@/components/erp/form-alert';
 import { PageToolbar } from '@/layouts/app/components/page-header';
+import { useUnsavedChanges } from '@/hooks/use-unsaved-changes';
 import {
   ADDRESS_KINDS,
   emptyAddress,
@@ -126,6 +127,7 @@ function PartnerForm({ partner }: { partner: Partner | null }) {
     mode: 'onTouched',
     defaultValues: partnerToValues(partner),
   });
+  const { allowLeave } = useUnsavedChanges(form.formState.isDirty);
   const addresses = useFieldArray({ control: form.control, name: 'addresses' });
   const contacts = useFieldArray({ control: form.control, name: 'contacts' });
   const personType = form.watch('personType');
@@ -186,6 +188,7 @@ function PartnerForm({ partner }: { partner: Partner | null }) {
       return partner ? api.put<void>(`/partners/${partner.id}`, { ...body, id: partner.id }).then(() => partner.id) : api.post<Partner>('/partners', body).then((created) => created.id);
     },
     onSuccess: (id) => {
+      allowLeave();
       toast.success(partner ? 'Cadastro atualizado.' : 'Cadastro criado.');
       queryClient.invalidateQueries({ queryKey: ['partners'] });
       navigate(`/registry/partners/${id}`);

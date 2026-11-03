@@ -28,6 +28,7 @@ import { FormAlert } from '@/components/erp/form-alert';
 import { PageToolbar } from '@/layouts/app/components/page-header';
 import { ProductImages } from './product-images';
 import { KINDS, ORIGINS, Product, PRODUCT_FIELDS, productSchema, productToValues, ProductValues, StockBalance, valuesToBody } from './product-model';
+import { useUnsavedChanges } from '@/hooks/use-unsaved-changes';
 
 const SAVE_KEY = ['products', 'save'];
 
@@ -51,6 +52,7 @@ function ProductForm({ product, readOnly }: { product: Product | null; readOnly:
     values,
     resetOptions: { keepDirtyValues: true },
   });
+  const { allowLeave } = useUnsavedChanges(!readOnly && form.formState.isDirty);
   const kind = form.watch('kind');
   const cost = parseDecimal(form.watch('costPrice'));
   const price = parseDecimal(form.watch('salePrice'));
@@ -70,6 +72,7 @@ function ProductForm({ product, readOnly }: { product: Product | null; readOnly:
       return product ? api.put<void>(`/products/${product.id}`, { ...body, id: product.id }).then(() => product.id) : api.post<Product>('/products', body).then((created) => created.id);
     },
     onSuccess: (id) => {
+      allowLeave();
       toast.success(product ? 'Produto atualizado.' : 'Produto criado. Agora você pode enviar as imagens.');
       queryClient.invalidateQueries({ queryKey: ['products'] });
       navigate(product ? `/registry/products/${id}` : `/registry/products/${id}?tab=images`, { replace: !product });
@@ -322,7 +325,8 @@ export function ProductPage() {
           {product.kind === 'product' && can('stock.read') && <TabsTrigger value="stock">Estoque</TabsTrigger>}
           {can('products.audit') && <TabsTrigger value="history">Histórico</TabsTrigger>}
         </TabsList>
-        <TabsContent value="data">
+        {/* Kept mounted: what was typed survives a look at the other tabs */}
+        <TabsContent value="data" forceMount className="data-[state=inactive]:hidden">
           <ProductForm key={product.id} product={product} readOnly={!editable} />
         </TabsContent>
         <TabsContent value="images">
