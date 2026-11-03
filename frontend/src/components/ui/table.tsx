@@ -1,11 +1,15 @@
 import * as React from 'react';
 import { cn } from '@/lib/utils';
+import { useScrolling } from '@/hooks/use-scrolling';
 
 function Table({ className, ...props }: React.ComponentProps<'table'>) {
+  // The horizontal scrollbar shows only while the table scrolls
+  const scrolling = useScrolling();
   return (
     <div
       data-slot="table-container"
-      className="relative w-full overflow-x-auto"
+      className="scrollbar-on-scroll relative w-full overflow-x-auto"
+      {...scrolling}
     >
       <table
         data-slot="table"
