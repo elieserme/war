@@ -60,7 +60,6 @@ function useRegister<T>(key: string, path: string, query: Record<string, string 
 }
 
 export const useUnits = () => useRegister<Unit>('units', '/units', { page: 0, size: 500, sort: 'code' }, 'units.read');
-export const useBrands = () => useRegister<Brand>('brands', '/brands', { page: 0, size: 500, sort: 'name' }, 'brands.read');
 
 export function useCategoryTree() {
   const { company, can } = useAuth();

@@ -250,3 +250,68 @@ export function CustomerPicker({
     </div>
   );
 }
+
+/**
+ * The brand of a product, searched on the API (?q=, 20 at a time): every brand can be chosen,
+ * however many there are. The name of the chosen one is read by its id.
+ */
+export function BrandPicker({ id, value, onChange, disabled, empty = 'Sem marca' }: { id?: string; value: string | null; onChange: (value: string | null) => void; disabled?: boolean; empty?: string }) {
+  const { company } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const q = useDebounced(text.trim());
+  const query = useQuery({
+    queryKey: ['brands', company?.id, 'search', q],
+    queryFn: ({ signal }) => api.get<{ id: string; name: string }[]>('/brands', { q: q || undefined, size: 20, sort: 'name' }, { signal }),
+    enabled: open,
+  });
+  const chosen = useQuery({
+    queryKey: ['brands', company?.id, value],
+    queryFn: ({ signal }) => api.get<{ id: string; name: string }>(`/brands/${value}`, undefined, { signal }),
+    enabled: !!value,
+    staleTime: 5 * 60_000,
+  });
+  const name = value ? (chosen.data?.name ?? (query.data ?? []).find((brand) => brand.id === value)?.name) : null;
+
+  return (
+    <div className="flex items-center gap-1">
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button id={id} type="button" variant="outline" role="combobox" aria-expanded={open} className="w-full min-w-0 justify-between font-normal" disabled={disabled}>
+            <span className={cn('truncate', !value && 'text-muted-foreground')}>{value ? (name ?? 'Carregando…') : empty}</span>
+            <ChevronsUpDown className="size-4 shrink-0 opacity-50" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-(--radix-popover-trigger-width) min-w-64 p-0" align="start">
+          <Command shouldFilter={false}>
+            <CommandInput placeholder="Buscar a marca" value={text} onValueChange={setText} />
+            <CommandList>
+              <CommandEmpty>{query.isFetching ? 'Buscando…' : 'Nenhuma marca encontrada.'}</CommandEmpty>
+              <CommandGroup>
+                {(query.data ?? []).map((brand) => (
+                  <CommandItem
+                    key={brand.id}
+                    value={brand.id}
+                    onSelect={() => {
+                      onChange(brand.id);
+                      setOpen(false);
+                      setText('');
+                    }}
+                  >
+                    <span className="grow truncate">{brand.name}</span>
+                    {value === brand.id && <Check className="size-4" />}
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
+      {value && !disabled && (
+        <Button size="icon" type="button" variant="ghost" onClick={() => onChange(null)} aria-label="Remover a marca">
+          <X />
+        </Button>
+      )}
+    </div>
+  );
+}

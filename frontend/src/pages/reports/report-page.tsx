@@ -9,7 +9,8 @@ import { useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
 import { useAccounts } from '@/api/finance';
-import { flattenTree, useBrands, useCategoryTree } from '@/api/registers';
+import { flattenTree, useCategoryTree } from '@/api/registers';
+import { BrandPicker } from '@/components/erp/pickers';
 import {
   emitFile,
   filtersOf,
@@ -116,7 +117,6 @@ function ParamInput({ report, param, value, values, onChange }: { report: string
   const { stores } = useStore();
   const uuid = param.type === 'uuid';
   const categories = useCategoryTree();
-  const brands = useBrands();
   const warehouses = useWarehouses();
   const accounts = useAccounts();
   const users = useUserNames();
@@ -149,7 +149,7 @@ function ParamInput({ report, param, value, values, onChange }: { report: string
     case 'categoryId':
       return choose(flattenTree(categories.data ?? []).map((each) => ({ value: each.id, label: each.path })));
     case 'brandId':
-      return choose((brands.data ?? []).map((each) => ({ value: each.id, label: each.name })));
+      return <BrandPicker id={`param-${param.name}`} value={value || null} onChange={(id) => onChange(id ?? '')} empty={param.required ? 'Escolha a marca' : 'Todas'} />;
     case 'storeId':
       return choose(stores.map((each) => ({ value: each.id, label: each.name })));
     case 'warehouseId':

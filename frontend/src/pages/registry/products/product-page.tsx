@@ -10,14 +10,15 @@ import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api, ApiError } from '@/api/client';
-import { flattenTree, useBrands, useCategoryTree, useUnits } from '@/api/registers';
+import { flattenTree, useCategoryTree, useUnits } from '@/api/registers';
+import { BrandPicker } from '@/components/erp/pickers';
 import { useAuth } from '@/auth/auth-context';
 import { applyApiErrors } from '@/lib/forms';
 import { decimalText, formatDateTime, formatMoney, formatPercent, formatQuantity, parseDecimal, toNumber } from '@/shared/format';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Form } from '@/components/ui/form';
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -39,7 +40,6 @@ function ProductForm({ product, readOnly }: { product: Product | null; readOnly:
   const viewCost = can('products.view_cost');
   const [error, setError] = useState<string | null>(null);
   const units = useUnits();
-  const brands = useBrands();
   const tree = useCategoryTree();
   const categories = useMemo(() => flattenTree(tree.data ?? []), [tree.data]);
   const defaultUnit = units.data?.find((unit) => unit.code === 'UN')?.id;
@@ -117,7 +117,19 @@ function ProductForm({ product, readOnly }: { product: Product | null; readOnly:
                   disabled={disabled}
                   options={categories.map((category) => ({ value: category.id, label: category.path }))}
                 />
-                <SelectField control={control} name="brandId" label="Marca" empty="Sem marca" disabled={disabled} options={(brands.data ?? []).map((brand) => ({ value: brand.id, label: brand.name }))} />
+                <FormField
+                  control={control}
+                  name="brandId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Marca</FormLabel>
+                      <FormControl>
+                        <BrandPicker value={field.value || null} onChange={(id) => field.onChange(id ?? '')} disabled={disabled} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
                 <TextareaField control={control} name="description" label="Descrição" className="sm:col-span-2" disabled={disabled} />
                 <TextField control={control} name="tags" label="Etiquetas" placeholder="lançamento, importado" description="Separadas por vírgula." className="sm:col-span-2" />
               </FormSection>
