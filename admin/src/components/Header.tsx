@@ -18,7 +18,9 @@ export const Header = () => {
       <Toolbar>
         <HamburgerMenu />
         <Box sx={{ flex: 1 }} />
-        <ThemeModeButton />
+        <Box sx={{ mr: { xs: 1, sm: 2.5 } }}>
+          <ThemeModeButton />
+        </Box>
         {identity && (
           <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
             <Box sx={{ textAlign: "right", display: { xs: "none", sm: "block" } }}>

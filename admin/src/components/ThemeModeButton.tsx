@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Check, DarkModeOutlined, LightModeOutlined, SettingsBrightnessOutlined } from "@mui/icons-material";
+import { Check, DarkModeOutlined, DesktopWindowsOutlined, LightModeOutlined } from "@mui/icons-material";
 import { IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Tooltip } from "@mui/material";
 import { useColorScheme } from "@mui/material/styles";
 
 const MODES = [
   { mode: "light", icon: LightModeOutlined },
   { mode: "dark", icon: DarkModeOutlined },
-  { mode: "system", icon: SettingsBrightnessOutlined },
+  { mode: "system", icon: DesktopWindowsOutlined },
 ] as const;
 
 /** The theme of the admin: light, dark or the one of the system (kept in the browser). */
