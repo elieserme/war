@@ -20,6 +20,7 @@ import { MODE_STORAGE_KEY, theme } from "./theme";
 
 import { CompanyTitle } from "./components/CompanyTitle";
 import { Header } from "./components/Header";
+import { ScrollbarsWhileScrolling } from "./components/ScrollbarsWhileScrolling";
 import { DashboardPage } from "./pages/DashboardPage";
 import { Login } from "./pages/Login";
 import { ProfilePage } from "./pages/profile/ProfilePage";
@@ -52,6 +53,7 @@ export const resources = [
 export const App = () => (
   <ThemeProvider theme={theme} defaultMode="system" modeStorageKey={MODE_STORAGE_KEY}>
     <CssBaseline />
+    <ScrollbarsWhileScrolling />
     <RefineSnackbarProvider>
       <BrowserRouter>
         <Refine

@@ -1,0 +1,43 @@
+import { useEffect } from "react";
+
+import { GlobalStyles } from "@mui/material";
+
+/** The areas whose scrollbar shows only while they scroll: the sider and the grids. */
+const SCROLLERS = ".MuiDrawer-paper, .MuiDrawer-paper *, .MuiDataGrid-scrollbar, .MuiDataGrid-virtualScroller, .MuiTableContainer-root";
+const DELAY = 900;
+
+/**
+ * The scrollbar of the sider and of the grids shows only while they scroll, as in the
+ * frontend: one listener of the document (scroll does not bubble, so in the capture phase)
+ * marks the element that scrolls with data-scrolling for a moment; the CSS keeps a thin
+ * scrollbar, transparent otherwise.
+ */
+export const ScrollbarsWhileScrolling = () => {
+  useEffect(() => {
+    const timers = new WeakMap<Element, number>();
+    const onScroll = (event: Event) => {
+      const element = event.target;
+      if (!(element instanceof Element)) return;
+      element.setAttribute("data-scrolling", "");
+      window.clearTimeout(timers.get(element));
+      timers.set(element, window.setTimeout(() => element.removeAttribute("data-scrolling"), DELAY));
+    };
+    document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => document.removeEventListener("scroll", onScroll, { capture: true });
+  }, []);
+
+  return (
+    <GlobalStyles
+      styles={(theme) => ({
+        [SCROLLERS]: {
+          scrollbarWidth: "thin",
+          scrollbarColor: "transparent transparent",
+          transition: "scrollbar-color 0.3s",
+        },
+        [`:is(${SCROLLERS})[data-scrolling]`]: {
+          scrollbarColor: `color-mix(in oklab, ${theme.vars?.palette.text.primary ?? theme.palette.text.primary} 25%, transparent) transparent`,
+        },
+      })}
+    />
+  );
+};
