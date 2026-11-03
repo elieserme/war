@@ -137,11 +137,15 @@ function ProductForm({ product, readOnly }: { product: Product | null; readOnly:
               <FormSection title="Preços" description={viewCost ? 'O markup sobre o custo sugere o preço de venda.' : undefined}>
                 {viewCost && <DecimalField control={control} name="costPrice" label="Custo" prefix="R$" description={product?.averageCost ? `Custo médio: ${formatMoney(product.averageCost)}` : undefined} />}
                 {viewCost && (
-                  <div className="flex items-end gap-2">
+                  // At the top of the row, as the other fields; the button under a blank label, on the line of the input
+                  <div className="flex items-start gap-2">
                     <DecimalField control={control} name="markupPercent" label="Markup (%)" className="grow" />
-                    <Button type="button" variant="outline" onClick={applyMarkup} disabled={disabled || !cost || !markup} title="Calcular o preço pelo markup">
-                      <Calculator /> Aplicar
-                    </Button>
+                    <div className="grid gap-2">
+                      <span aria-hidden className="text-sm leading-none select-none">&nbsp;</span>
+                      <Button type="button" variant="outline" onClick={applyMarkup} disabled={disabled || !cost || !markup} title="Calcular o preço pelo markup">
+                        <Calculator /> Aplicar
+                      </Button>
+                    </div>
                   </div>
                 )}
                 <DecimalField
