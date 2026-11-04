@@ -70,6 +70,7 @@ export function OpenCashDialog({ open, onOpenChange, storeId, onOpened }: { open
           <DialogDescription>O dinheiro das vendas entra neste caixa até ele ser fechado.</DialogDescription>
         </DialogHeader>
         <form
+          className="grid gap-4"
           onSubmit={(event) => {
             event.preventDefault();
             mutation.mutate();
@@ -79,7 +80,7 @@ export function OpenCashDialog({ open, onOpenChange, storeId, onOpened }: { open
             <div className="space-y-2">
               <Label>Conta do caixa</Label>
               <Select value={accountId} onValueChange={setAccountId}>
-                <SelectTrigger aria-label="Conta do caixa">
+                <SelectTrigger aria-label="Conta do caixa" className="w-full">
                   <SelectValue placeholder={accounts.isLoading ? 'Carregando…' : 'Nenhuma conta do tipo caixa'} />
                 </SelectTrigger>
                 <SelectContent>
