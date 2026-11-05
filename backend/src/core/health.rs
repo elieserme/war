@@ -1,6 +1,7 @@
 //! The health checks: live always answers UP; ready
 //! (and the whole /health) also asks the database.
 
+
 use axum::Router;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -16,7 +17,7 @@ async fn live() -> Response {
 }
 
 async fn ready(State(state): State<AppState>) -> Response {
-    let up = sqlx::query("select 1").execute(&state.db).await.is_ok();
+    let up = state.db.ping().await;
     let status = if up { "UP" } else { "DOWN" };
     let body = json!({"status": status, "checks": [{"name": "Database connections health check", "status": status}]});
     http::json_response(

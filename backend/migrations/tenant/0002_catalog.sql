@@ -1,11 +1,8 @@
--- The catalog of phase 1b (03 §4, §5): product categories, products and their gallery,
--- partners (customers and suppliers) with their addresses and contacts. Payment methods
--- and terms are in 0001, as the signup seeds them.
+-- The tables of a company, created in its own schema (t_<cnpj>) at signup and migrated
+-- at startup. They have no tenant_id: the schema is the company.
 
--- In a tree of at most 3 levels, with an image
 create table product_category (
     id uuid primary key,
-    tenant_id varchar(14) not null references company (id),
     created_at timestamptz,
     created_by uuid,
     updated_at timestamptz,
@@ -17,16 +14,14 @@ create table product_category (
     image_path varchar(500),
     sort_order int not null default 0,
     active boolean not null default true,
-    constraint ak_product_category_tenant_id_id unique (tenant_id, id),
-    constraint uq_product_category_tenant_id_slug unique (tenant_id, slug),
-    constraint fk_product_category_parent_id foreign key (tenant_id, parent_id) references product_category (tenant_id, id)
+    constraint uq_product_category_slug unique (slug),
+    constraint fk_product_category_parent_id foreign key (parent_id) references product_category (id)
 );
+
 create index ix_product_category_parent_id on product_category (parent_id);
 
--- Customer and/or supplier, person (CPF) or company (CNPJ); the document is unique
 create table partner (
     id uuid primary key,
-    tenant_id varchar(14) not null references company (id),
     created_at timestamptz,
     created_by uuid,
     updated_at timestamptz,
@@ -52,17 +47,16 @@ create table partner (
     notes varchar(5000),
     tags text[] not null default '{}',
     active boolean not null default true,
-    constraint ak_partner_tenant_id_id unique (tenant_id, id),
-    constraint uq_partner_tenant_id_document unique (tenant_id, document),
+    constraint uq_partner_document unique (document),
     constraint ck_partner_customer_or_supplier check (is_customer or is_supplier),
-    constraint fk_partner_default_payment_term_id foreign key (tenant_id, default_payment_term_id)
-        references payment_term (tenant_id, id)
+    constraint fk_partner_default_payment_term_id foreign key (default_payment_term_id)
+        references payment_term (id)
 );
-create index ix_partner_name on partner (tenant_id, name);
+
+create index ix_partner_name on partner (name);
 
 create table partner_address (
     id uuid primary key,
-    tenant_id varchar(14) not null,
     created_at timestamptz,
     created_by uuid,
     updated_at timestamptz,
@@ -80,14 +74,13 @@ create table partner_address (
     state varchar(2) not null,
     country varchar(2) not null default 'BR',
     is_default boolean not null default false,
-    constraint ak_partner_address_tenant_id_id unique (tenant_id, id),
-    constraint fk_partner_address_partner_id foreign key (tenant_id, partner_id) references partner (tenant_id, id) on delete cascade
+    constraint fk_partner_address_partner_id foreign key (partner_id) references partner (id) on delete cascade
 );
+
 create index ix_partner_address_partner_id on partner_address (partner_id);
 
 create table partner_contact (
     id uuid primary key,
-    tenant_id varchar(14) not null,
     created_at timestamptz,
     created_by uuid,
     updated_at timestamptz,
@@ -98,21 +91,18 @@ create table partner_contact (
     email varchar(255),
     phone varchar(20),
     notes varchar(5000),
-    constraint ak_partner_contact_tenant_id_id unique (tenant_id, id),
-    constraint fk_partner_contact_partner_id foreign key (tenant_id, partner_id) references partner (tenant_id, id) on delete cascade
+    constraint fk_partner_contact_partner_id foreign key (partner_id) references partner (id) on delete cascade
 );
+
 create index ix_partner_contact_partner_id on partner_contact (partner_id);
 
--- Product or service of the catalog, with its main image; the gallery is product_image
 create table product (
     id uuid primary key,
-    tenant_id varchar(14) not null references company (id),
     created_at timestamptz,
     created_by uuid,
     updated_at timestamptz,
     updated_by uuid,
     kind varchar(20) not null default 'product' constraint ck_product_kind check (kind in ('product', 'service')),
-    -- Kept in upper case
     sku varchar(60) not null,
     barcode varchar(14),
     name varchar(255) not null,
@@ -122,7 +112,6 @@ create table product (
     unit_id uuid not null,
     image_path varchar(500),
     cost_price numeric(15, 4) not null default 0,
-    -- Kept by the stock
     average_cost numeric(15, 4) not null default 0,
     sale_price numeric(15, 2) not null default 0,
     promo_price numeric(15, 2),
@@ -147,20 +136,19 @@ create table product (
     allow_fraction boolean not null default false,
     tags text[] not null default '{}',
     active boolean not null default true,
-    constraint ak_product_tenant_id_id unique (tenant_id, id),
-    constraint uq_product_tenant_id_sku unique (tenant_id, sku),
-    constraint uq_product_tenant_id_barcode unique (tenant_id, barcode),
-    constraint fk_product_category_id foreign key (tenant_id, category_id) references product_category (tenant_id, id),
-    constraint fk_product_brand_id foreign key (tenant_id, brand_id) references brand (tenant_id, id),
-    constraint fk_product_unit_id foreign key (tenant_id, unit_id) references unit (tenant_id, id)
+    constraint uq_product_sku unique (sku),
+    constraint uq_product_barcode unique (barcode),
+    constraint fk_product_category_id foreign key (category_id) references product_category (id),
+    constraint fk_product_brand_id foreign key (brand_id) references brand (id),
+    constraint fk_product_unit_id foreign key (unit_id) references unit (id)
 );
-create index ix_product_name on product (tenant_id, name);
+
+create index ix_product_name on product (name);
+
 create index ix_product_category_id on product (category_id);
 
--- The gallery of a product
 create table product_image (
     id uuid primary key,
-    tenant_id varchar(14) not null references company (id),
     created_at timestamptz,
     created_by uuid,
     updated_at timestamptz,
@@ -169,7 +157,7 @@ create table product_image (
     path varchar(500),
     alt_text varchar(255),
     sort_order int not null default 0,
-    constraint ak_product_image_tenant_id_id unique (tenant_id, id),
-    constraint fk_product_image_product_id foreign key (tenant_id, product_id) references product (tenant_id, id)
+    constraint fk_product_image_product_id foreign key (product_id) references product (id)
 );
+
 create index ix_product_image_product_id on product_image (product_id);

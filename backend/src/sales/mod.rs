@@ -7,6 +7,7 @@ pub mod cash;
 pub mod charges;
 pub mod print;
 
+use crate::core::db::{self, Builder, Db};
 use async_trait::async_trait;
 use axum::Router;
 use axum::extract::{Path, State};
@@ -16,7 +17,6 @@ use chrono::{Days, Duration, NaiveDate};
 use rust_decimal::Decimal;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-use sqlx::{PgPool, Postgres, QueryBuilder};
 use uuid::Uuid;
 
 use self::charges::{Charge, Payment};
@@ -351,12 +351,10 @@ pub async fn complete(tx: &mut Tx, order: &mut Record, was_confirmed: bool) -> A
         let unit_cost = match moved {
             Some(moved) => moved.unit_cost,
             None => {
-                let tenant = tx.tenant.clone();
                 let product = row.get(child, "productId").as_uuid();
-                let cost: Option<Decimal> = sqlx::query_scalar(
-                    "select average_cost from product where tenant_id = $1 and id = $2",
+                let cost: Option<Decimal> = db::query_scalar(
+                    "select average_cost from product where id = $1",
                 )
-                .bind(&tenant)
                 .bind(product)
                 .fetch_optional(tx.db())
                 .await?;
@@ -454,7 +452,6 @@ impl SoldProduct {
 /// each product (description, unit, current price).
 pub async fn compute(tx: &mut Tx, order: &mut Record) -> ApiResult<()> {
     let child = items();
-    let tenant = tx.tenant.clone();
     let (mut subtotal, mut items_discount, mut items_total) =
         (Decimal::ZERO, Decimal::ZERO, Decimal::ZERO);
     for i in 0..order.children[0].len() {
@@ -462,12 +459,11 @@ pub async fn compute(tx: &mut Tx, order: &mut Record) -> ApiResult<()> {
         let product_id = order.children[0][i].get(child, "productId").as_uuid();
         let product: Option<SoldProduct> = match product_id {
             Some(id) => {
-                sqlx::query_as(
+                db::query_as(
                     "select p.sku, p.name, p.active, p.allow_fraction, u.code as unit_code, p.sale_price, p.promo_price,
                      p.promo_starts_at, p.promo_ends_at from product p left join unit u on u.id = p.unit_id
-                     where p.tenant_id = $1 and p.id = $2",
+                     where p.id = $1",
                 )
-                .bind(&tenant)
                 .bind(id)
                 .fetch_optional(tx.db())
                 .await?
@@ -652,16 +648,14 @@ impl Hooks for OrderHooks {
         for row in record.children[0].iter_mut() {
             row.set(items(), "unitCost", Val::Decimal(scale(Decimal::ZERO, 4)));
         }
-        let tenant = tx.tenant.clone();
         let store = record.uuid("storeId").unwrap_or_default();
-        if !resource::exists(tx.db(), &STORE, &tenant, store).await? {
+        if !resource::exists(tx.db(), &STORE, store).await? {
             return Err(Problem::field("storeId", "Loja não encontrada.").into());
         }
         if record.uuid("warehouseId").is_none() {
-            let default: Option<Uuid> = sqlx::query_scalar(
-                "select id from warehouse where tenant_id = $1 and store_id = $2 and is_default order by id limit 1",
+            let default: Option<Uuid> = db::query_scalar(
+                "select id from warehouse where store_id = $1 and is_default order by id limit 1",
             )
-            .bind(&tenant)
             .bind(store)
             .fetch_optional(tx.db())
             .await?;
@@ -670,10 +664,9 @@ impl Hooks for OrderHooks {
             record.set("warehouseId", Val::Uuid(default));
         }
         stock::require_warehouse(tx, record.uuid("warehouseId"), "warehouseId").await?;
-        let (of_store, allow_sale): (Uuid, bool) = sqlx::query_as(
-            "select store_id, allow_sale from warehouse where tenant_id = $1 and id = $2",
+        let (of_store, allow_sale): (Uuid, bool) = db::query_as(
+            "select store_id, allow_sale from warehouse where id = $1",
         )
-        .bind(&tenant)
         .bind(record.uuid("warehouseId"))
         .fetch_one(tx.db())
         .await?;
@@ -686,10 +679,9 @@ impl Hooks for OrderHooks {
             return Err(Problem::field("warehouseId", "O depósito não permite venda.").into());
         }
         if let Some(customer) = record.uuid("customerId") {
-            let found: Option<(String, Option<String>, bool, bool)> = sqlx::query_as(
-                "select name, document, is_customer, active from partner where tenant_id = $1 and id = $2",
+            let found: Option<(String, Option<String>, bool, bool)> = db::query_as(
+                "select name, document, is_customer, active from partner where id = $1",
             )
-            .bind(&tenant)
             .bind(customer)
             .fetch_optional(tx.db())
             .await?;
@@ -711,7 +703,7 @@ impl Hooks for OrderHooks {
             }
         }
         if let Some(term) = record.uuid("paymentTermId")
-            && !resource::exists(tx.db(), &PAYMENT_TERM, &tenant, term).await?
+            && !resource::exists(tx.db(), &PAYMENT_TERM, term).await?
         {
             return Err(
                 Problem::field("paymentTermId", "Condição de pagamento não encontrada.").into(),
@@ -783,7 +775,7 @@ impl Hooks for OrderHooks {
         Ok((!caller.can(state, VIEW_ALL).await?).then_some(&["sellerId"]))
     }
 
-    fn filter(&self, origin: &Origin, query: &mut QueryBuilder<Postgres>) -> Result<(), Problem> {
+    fn filter(&self, origin: &Origin, query: &mut Builder) -> Result<(), Problem> {
         if let Some(from) = origin.date("dateFrom")? {
             query.push(" and issue_date >= ").push_bind(from);
         }
@@ -923,8 +915,7 @@ async fn duplicate(
     let id = http::path_id(&id)?;
     caller.require(&state, "sales.create").await?;
     let mut tx = Tx::begin(&state, caller.company()?, caller.user_id).await?;
-    let tenant = tx.tenant.clone();
-    let original = resource::find(tx.db(), &ORDER, &tenant, id, false)
+    let original = resource::find(tx.db(), &ORDER, id, false)
         .await?
         .ok_or_else(Problem::not_found)?;
     resource::require_visible(&state, &caller, &original).await?;
@@ -1010,14 +1001,14 @@ async fn print_order(
     let id = http::path_id(&id)?;
     caller.require(&state, "sales.read").await?;
     let tenant = caller.company()?.to_string();
-    let mut conn = state.db.acquire().await?;
-    let order = resource::find(&mut conn, &ORDER, &tenant, id, false)
+    let conn = state.db.read(caller.company()?).await?;
+    let order = resource::find(&conn, &ORDER, id, false)
         .await?
         .ok_or_else(Problem::not_found)?;
     resource::require_visible(&state, &caller, &order).await?;
-    let company = print::company_party(&mut conn, &tenant).await?;
-    let store = print::store_party(&mut conn, &tenant, order.uuid("storeId")).await?;
-    let contact = print::contact(&mut conn, &tenant, order.uuid("customerId")).await?;
+    let company = print::company_party(&conn, &tenant).await?;
+    let store = print::store_party(&conn, order.uuid("storeId")).await?;
+    let contact = print::contact(&conn, order.uuid("customerId")).await?;
     let customer = print::customer(
         order.text("customerName"),
         order.text("customerDocument"),
@@ -1027,10 +1018,9 @@ async fn print_order(
     let mut payments = vec![];
     for row in &order.children[1] {
         let method: Option<String> =
-            sqlx::query_scalar("select name from payment_method where tenant_id = $1 and id = $2")
-                .bind(&tenant)
+            db::query_scalar("select name from payment_method where id = $1")
                 .bind(row.get(child, "paymentMethodId").as_uuid())
-                .fetch_optional(&mut *conn)
+                .fetch_optional(&conn)
                 .await?;
         let money = |name: &str| {
             row.get(child, name)
@@ -1060,18 +1050,28 @@ async fn print_order(
 /// makes no revision, as a job of the system.
 pub const EXPIRY_LOCK: i64 = 1_101;
 
-pub async fn expire_quotes(db: &PgPool) -> Result<u64, sqlx::Error> {
-    let mut tx = db.begin().await?;
+/// The quotes past their date, in the schema of every company, by one instance at a time
+pub async fn expire_quotes(db: &Db) -> Result<u64, sea_orm::DbErr> {
+    let tx = db.global().await?;
     let mut expired = 0;
-    if crate::core::mail::lock(&mut tx, EXPIRY_LOCK).await? {
-        // As the day ends in São Paulo
-        expired = sqlx::query(
-            "update sales_order set status = 'expired', updated_at = now() where status = 'quote'
-             and valid_until < (now() at time zone 'America/Sao_Paulo')::date",
-        )
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
+    if crate::core::mail::lock(&tx, EXPIRY_LOCK).await? {
+        let companies: Vec<String> =
+            db::query_scalar("select id from public.company where schema_version > 0 order by id")
+                .fetch_all(&tx)
+                .await?;
+        for company in companies {
+            let Ok(schema) = db::schema_of(&company) else {
+                continue;
+            };
+            // As the day ends in São Paulo
+            expired += db::query(format!(
+                "update \"{schema}\".sales_order set status = 'expired', updated_at = now() where status = 'quote'
+                 and valid_until < (now() at time zone 'America/Sao_Paulo')::date"
+            ))
+            .execute(&tx)
+            .await?
+            .rows_affected();
+        }
     }
     tx.commit().await?;
     Ok(expired)

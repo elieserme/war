@@ -2,6 +2,7 @@
 //! costPrice and averageCost are answered only with products.view_cost; averageCost is kept
 //! by the stock.
 
+use crate::core::db::{self, Builder};
 use async_trait::async_trait;
 use axum::Router;
 use axum::extract::{Path, State};
@@ -11,7 +12,6 @@ use axum::routing::{delete, get, post, put};
 use rust_decimal::{Decimal, RoundingStrategy};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-use sqlx::{Postgres, QueryBuilder};
 use uuid::Uuid;
 
 use super::catalog::{self, CATEGORY};
@@ -108,7 +108,7 @@ pub static PRODUCT: Spec = Spec {
 };
 
 /// " and category_id in (the category and every one below it)"
-fn in_category(query: &mut QueryBuilder<Postgres>, category: Uuid) {
+fn in_category(query: &mut Builder, category: Uuid) {
     query.push(" and category_id in ");
     catalog::push_subcategories(query, category);
 }
@@ -124,7 +124,6 @@ impl Hooks for ProductHooks {
         record: &mut Record,
         existing: Option<&Record>,
     ) -> ApiResult<()> {
-        let tenant = tx.tenant.clone();
         if let Some(barcode) = record.text("barcode")
             && !documents::is_valid_gtin(barcode)
         {
@@ -133,7 +132,6 @@ impl Hooks for ProductHooks {
         if !resource::exists(
             tx.db(),
             &UNIT,
-            &tenant,
             record.uuid("unitId").unwrap_or_default(),
         )
         .await?
@@ -141,12 +139,12 @@ impl Hooks for ProductHooks {
             return Err(Problem::field("unitId", "Unidade não encontrada.").into());
         }
         if let Some(category) = record.uuid("categoryId")
-            && !resource::exists(tx.db(), &CATEGORY, &tenant, category).await?
+            && !resource::exists(tx.db(), &CATEGORY, category).await?
         {
             return Err(Problem::field("categoryId", "Categoria não encontrada.").into());
         }
         if let Some(brand) = record.uuid("brandId")
-            && !resource::exists(tx.db(), &BRAND, &tenant, brand).await?
+            && !resource::exists(tx.db(), &BRAND, brand).await?
         {
             return Err(Problem::field("brandId", "Marca não encontrada.").into());
         }
@@ -192,9 +190,8 @@ impl Hooks for ProductHooks {
 
     // The gallery goes with the product; its files stay for a restore (02 §9.5)
     async fn before_delete(&self, tx: &mut Tx, product: &Record) -> ApiResult<()> {
-        let tenant = tx.tenant.clone();
         let id = product.id();
-        let gallery = resource::records(tx.db(), &IMAGE, &tenant, |q| {
+        let gallery = resource::records(tx.db(), &IMAGE, |q| {
             q.push(" and product_id = ").push_bind(id);
         })
         .await?;
@@ -226,7 +223,7 @@ impl Hooks for ProductHooks {
 
     // categoryId includes the subcategories; lowStock compares the stock (of the warehouses
     // of storeId) to minStock
-    fn filter(&self, origin: &Origin, query: &mut QueryBuilder<Postgres>) -> Result<(), Problem> {
+    fn filter(&self, origin: &Origin, query: &mut Builder) -> Result<(), Problem> {
         if let Some(category) = origin.uuid("categoryId")? {
             in_category(query, category);
         }
@@ -288,9 +285,8 @@ impl Hooks for ImageHooks {
 
 async fn require_product(state: &AppState, caller: &Caller, id: Uuid) -> ApiResult<()> {
     if !resource::exists(
-        &mut *state.db.acquire().await?,
+        &*state.db.read(caller.company()?).await?,
         &PRODUCT,
-        caller.company()?,
         id,
     )
     .await?
@@ -301,8 +297,8 @@ async fn require_product(state: &AppState, caller: &Caller, id: Uuid) -> ApiResu
 }
 
 async fn gallery_of(state: &AppState, caller: &Caller, id: Uuid) -> ApiResult<Vec<Value>> {
-    let mut conn = state.db.acquire().await?;
-    let images = resource::records(&mut conn, &IMAGE, caller.company()?, |q| {
+    let conn = state.db.read(caller.company()?).await?;
+    let images = resource::records(&conn, &IMAGE, |q| {
         q.push(" and product_id = ")
             .push_bind(id)
             .push(" order by sort_order, id");
@@ -329,8 +325,8 @@ async fn lookup(
         .filter(|c| !c.is_empty())
         .ok_or_else(|| Problem::field("code", "Informe o código de barras ou o SKU."))?;
     let (barcode, sku) = (code.to_string(), code.to_uppercase());
-    let mut conn = state.db.acquire().await?;
-    let found = resource::records(&mut conn, &PRODUCT, caller.company()?, |q| {
+    let conn = state.db.read(caller.company()?).await?;
+    let found = resource::records(&conn, &PRODUCT, |q| {
         q.push(" and (barcode = ")
             .push_bind(barcode)
             .push(" or sku = ")
@@ -416,9 +412,7 @@ async fn add_image(
         .images
         .replace(&format!("{tenant}/products/{id}/gallery"), Some(bytes), |key| async move {
             let mut tx = Tx::begin(&swap_state, &tenant, user).await?;
-            let tenant = tx.tenant.clone();
-            let last: Option<i32> = sqlx::query_scalar("select max(sort_order) from product_image where tenant_id = $1 and product_id = $2")
-                .bind(&tenant)
+            let last: Option<i32> = db::query_scalar("select max(sort_order) from product_image where product_id = $1")
                 .bind(id)
                 .fetch_one(tx.db())
                 .await?;
@@ -453,8 +447,7 @@ async fn remove_image(
         .images
         .replace("", None, |_| async move {
             let mut tx = Tx::begin(&swap_state, &tenant, user).await?;
-            let tenant = tx.tenant.clone();
-            let image = resource::find(tx.db(), &IMAGE, &tenant, image_id, true)
+            let image = resource::find(tx.db(), &IMAGE, image_id, true)
                 .await?
                 .filter(|i| i.uuid("productId") == Some(id))
                 .ok_or_else(Problem::not_found)?;
@@ -486,8 +479,7 @@ async fn order_images(
     };
     caller.require(&state, &PRODUCT.action("update")).await?;
     let mut tx = Tx::begin(&state, caller.company()?, caller.user_id).await?;
-    let tenant = tx.tenant.clone();
-    let images = resource::records(tx.db(), &IMAGE, &tenant, |q| {
+    let images = resource::records(tx.db(), &IMAGE, |q| {
         q.push(" and product_id = ")
             .push_bind(id)
             .push(" for update");
@@ -560,8 +552,7 @@ async fn bulk_price(
         request.value.unwrap_or_default(),
     );
     let mut tx = Tx::begin(&state, caller.company()?, caller.user_id).await?;
-    let tenant = tx.tenant.clone();
-    let products = resource::records(tx.db(), &PRODUCT, &tenant, |q| {
+    let products = resource::records(tx.db(), &PRODUCT, |q| {
         match (&request.product_ids, request.category_id) {
             (Some(ids), _) if by_ids => {
                 q.push(" and id = any(").push_bind(ids.clone()).push(")");

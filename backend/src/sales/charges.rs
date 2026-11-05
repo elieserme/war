@@ -3,6 +3,7 @@
 //! Each payment becomes a receivable of the document: open (store credit, bank slip) or
 //! settled at once in the account of its method (cash in the session's), less the fee.
 
+use crate::core::db::{self};
 use chrono::{Days, NaiveDate};
 use rust_decimal::Decimal;
 use serde_json::Value;
@@ -72,12 +73,10 @@ pub struct Checked {
 pub const REQUIRE_CASH_SESSION: bool = true;
 
 pub async fn method(tx: &mut Tx, id: Uuid) -> ApiResult<Option<Method>> {
-    let tenant = tx.tenant.clone();
-    Ok(sqlx::query_as(
+    Ok(db::query_as(
         "select id, name, kind, financial_account_id, fee_percent, days_to_settle, max_installments,
-         generates_receivable, allows_change, active from payment_method where tenant_id = $1 and id = $2",
+         generates_receivable, allows_change, active from payment_method where id = $1",
     )
-    .bind(&tenant)
     .bind(id)
     .fetch_optional(tx.db())
     .await?)
@@ -85,12 +84,10 @@ pub async fn method(tx: &mut Tx, id: Uuid) -> ApiResult<Option<Method>> {
 
 /// The installments of a payment term, None when there is no such term
 pub async fn term(tx: &mut Tx, id: Uuid) -> ApiResult<Option<Value>> {
-    let tenant = tx.tenant.clone();
     Ok(
-        sqlx::query_scalar(
-            "select installments from payment_term where tenant_id = $1 and id = $2",
+        db::query_scalar(
+            "select installments from payment_term where id = $1",
         )
-        .bind(&tenant)
         .bind(id)
         .fetch_optional(tx.db())
         .await?,
@@ -175,13 +172,12 @@ pub async fn open_session(tx: &mut Tx, store: Uuid) -> ApiResult<Session> {
 }
 
 pub async fn find_session(tx: &mut Tx, store: Uuid) -> ApiResult<Option<Session>> {
-    let (tenant, operator) = (tx.tenant.clone(), tx.actor);
+    let operator = tx.actor;
     // Shared: the session is not closed while a document takes its money
-    Ok(sqlx::query_as(
-        "select id, financial_account_id from cash_session where tenant_id = $1 and operator_id = $2
-         and store_id = $3 and status = 'open' for share",
+    Ok(db::query_as(
+        "select id, financial_account_id from cash_session where operator_id = $1
+         and store_id = $2 and status = 'open' for share",
     )
-    .bind(&tenant)
     .bind(operator)
     .bind(store)
     .fetch_optional(tx.db())
@@ -345,9 +341,8 @@ async fn collect_one(
 /// the titles cancelled. A receivable already (partly) paid stops it (409): reverse its
 /// settlements first.
 pub async fn undo(tx: &mut Tx, source_type: &str, source_id: Uuid, reason: &str) -> ApiResult<()> {
-    let tenant = tx.tenant.clone();
     let source = source_type.to_string();
-    let titles = resource::records(tx.db(), &TITLE, &tenant, |q| {
+    let titles = resource::records(tx.db(), &TITLE, |q| {
         q.push(" and source_type = ")
             .push_bind(source)
             .push(" and source_id = ")
@@ -363,12 +358,11 @@ pub async fn undo(tx: &mut Tx, source_type: &str, source_id: Uuid, reason: &str)
                 Some(id) => method(tx, id).await?,
                 None => None,
             };
-            let transactions: Vec<Transaction> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-                "select {} from financial_transaction where tenant_id = $1 and installment_id = $2
+            let transactions: Vec<Transaction> = db::query_as(format!(
+                "select {} from financial_transaction where installment_id = $1
                  and reversed_at is null and kind in ('settlement', 'fee') order by id for update",
                 finance::TRANSACTION_COLUMNS
-            )))
-            .bind(&tenant)
+            ))
             .bind(installment)
             .fetch_all(tx.db())
             .await?;
@@ -384,7 +378,7 @@ pub async fn undo(tx: &mut Tx, source_type: &str, source_id: Uuid, reason: &str)
             }
         }
         // As the reversals left it
-        if let Some(stored) = resource::find(tx.db(), &TITLE, &tenant, title.id(), true).await? {
+        if let Some(stored) = resource::find(tx.db(), &TITLE, title.id(), true).await? {
             let mut changed = stored.clone();
             finance::cancel(&mut changed, Some(reason.to_string()), tx.now)?;
             resource::write(tx, &stored, &mut changed).await?;

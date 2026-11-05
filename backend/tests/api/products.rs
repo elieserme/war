@@ -580,15 +580,11 @@ async fn a_product_of_another_company_is_never_referenced() {
     api.put(&format!("/v1/products/{product_b}"), body, Some(&b))
         .await
         .invalid("categoryId");
-    // Past the API too (one table for every company, in the Rust API)
-    if external() {
-        return;
-    }
-    // The key (tenant_id, category_id) has no category of A in company B
+    // Past the API too: the schema of B has no category of A
     let error = sqlx::query("update product set category_id = $1::uuid where id = $2::uuid")
         .bind(&category)
         .bind(&product_b)
-        .execute(&api.admin)
+        .execute(&mut *api.in_company(&b.company_id).await)
         .await
         .unwrap_err();
     assert_eq!(

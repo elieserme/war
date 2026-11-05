@@ -1,6 +1,9 @@
 //! E-mails (03 §11): written to email_outbox in the business transaction, so one is sent only
 //! if that commits, and the worker sends them with retries even if SMTP is down.
 
+use sea_orm::DbErr;
+
+use super::db::{self, Db, DbConn};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -9,7 +12,7 @@ use async_trait::async_trait;
 use lettre::message::{Mailbox, MultiPart};
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
-use sqlx::{PgPool, Row};
+use sqlx::{Row};
 use uuid::Uuid;
 
 use super::audit::Tx;
@@ -35,7 +38,7 @@ pub async fn enqueue(
     } else {
         now
     };
-    sqlx::query(
+    db::query(
         "insert into email_outbox (id, company_id, to_email, template, payload, status, attempts, send_after, created_at)
          values ($1, $2, $3, $4, $5, 'pending', 0, $7, $6)",
     )
@@ -43,7 +46,7 @@ pub async fn enqueue(
     .bind(company_id)
     .bind(to)
     .bind(template)
-    .bind(sqlx::types::Json(payload))
+    .bind(db::json(&payload))
     .bind(now)
     .bind(send_after)
     .execute(tx.db())
@@ -224,8 +227,8 @@ const MAX_ATTEMPTS: i16 = 5;
 const BATCH: i64 = 20;
 
 /// False when another replica runs the job; released at the end of the transaction
-pub async fn lock(conn: &mut sqlx::PgConnection, key: i64) -> Result<bool, sqlx::Error> {
-    sqlx::query_scalar("select pg_try_advisory_xact_lock($1)")
+pub async fn lock(conn: &DbConn, key: i64) -> Result<bool, DbErr> {
+    db::query_scalar("select pg_try_advisory_xact_lock($1)")
         .bind(key)
         .fetch_one(conn)
         .await
@@ -233,42 +236,41 @@ pub async fn lock(conn: &mut sqlx::PgConnection, key: i64) -> Result<bool, sqlx:
 
 /// Sends the pending e-mails (02 §12). Rows are claimed with FOR UPDATE SKIP LOCKED; a
 /// failure is retried with a growing delay (1 min, 2 min, ...), up to 5 attempts.
-pub async fn send_pending(db: &PgPool, mailer: &dyn Mailer) -> Result<usize, sqlx::Error> {
-    let mut tx = db.begin().await?;
-    if !lock(&mut tx, SEND_LOCK).await? {
-        tx.rollback().await?;
+pub async fn send_pending(db: &Db, mailer: &dyn Mailer) -> Result<usize, DbErr> {
+    let tx = db.global().await?;
+    if !lock(&tx, SEND_LOCK).await? {
         return Ok(0);
     }
-    let rows = sqlx::query(
+    let rows = db::query(
         "select id, to_email, template, payload, attempts from email_outbox
          where status = 'pending' and send_after <= now() order by send_after limit $1 for update skip locked",
     )
     .bind(BATCH)
-    .fetch_all(&mut *tx)
+    .fetch_all(&tx)
     .await?;
     let count = rows.len();
     for row in rows {
-        let id: Uuid = row.try_get(0)?;
-        let to: String = row.try_get(1)?;
-        let template: String = row.try_get(2)?;
-        let payload: sqlx::types::Json<BTreeMap<String, String>> = row.try_get(3)?;
-        let attempts: i16 = row.try_get(4)?;
+        let id: Uuid = row.try_get(0).map_err(db::row_err)?;
+        let to: String = row.try_get(1).map_err(db::row_err)?;
+        let template: String = row.try_get(2).map_err(db::row_err)?;
+        let payload: sqlx::types::Json<BTreeMap<String, String>> = row.try_get(3).map_err(db::row_err)?;
+        let attempts: i16 = row.try_get(4).map_err(db::row_err)?;
         let result = match render(&template, &to, &payload.0) {
             Ok(message) => mailer.send(&message).await,
             Err(e) => Err(e),
         };
         match result {
             Ok(()) => {
-                sqlx::query("update email_outbox set status = 'sent', sent_at = now(), attempts = $1 where id = $2")
+                db::query("update email_outbox set status = 'sent', sent_at = now(), attempts = $1 where id = $2")
                     .bind(attempts + 1)
                     .bind(id)
-                    .execute(&mut *tx)
+                    .execute(&tx)
                     .await?;
             }
             Err(error) => {
                 let attempt = attempts + 1;
                 tracing::warn!("E-mail {id} ({template}) failed, attempt {attempt}: {error}");
-                sqlx::query(
+                db::query(
                     "update email_outbox set status = $1, attempts = $2, last_error = $3,
                      send_after = now() + make_interval(mins => $2::int) where id = $4",
                 )
@@ -280,7 +282,7 @@ pub async fn send_pending(db: &PgPool, mailer: &dyn Mailer) -> Result<usize, sql
                 .bind(attempt)
                 .bind(error)
                 .bind(id)
-                .execute(&mut *tx)
+                .execute(&tx)
                 .await?;
             }
         }
@@ -291,9 +293,9 @@ pub async fn send_pending(db: &PgPool, mailer: &dyn Mailer) -> Result<usize, sql
 
 /// Tokens and invitations expired for more than 7 days; false when another replica holds
 /// the lock and runs it
-pub async fn cleanup(db: &PgPool) -> Result<bool, sqlx::Error> {
-    let mut tx = db.begin().await?;
-    let locked = lock(&mut tx, CLEANUP_LOCK).await?;
+pub async fn cleanup(db: &Db) -> Result<bool, DbErr> {
+    let tx = db.global().await?;
+    let locked = lock(&tx, CLEANUP_LOCK).await?;
     if locked {
         for sql in [
             "delete from refresh_token where expires_at < now() - interval '7 days'",
@@ -302,7 +304,7 @@ pub async fn cleanup(db: &PgPool) -> Result<bool, sqlx::Error> {
             // Accepted and revoked invitations stay, as the record of who joined or was turned away
             "delete from invitation where status = 'expired' and expires_at < now() - interval '7 days'",
         ] {
-            sqlx::query(sql).execute(&mut *tx).await?;
+            db::query(sql).execute(&tx).await?;
         }
     }
     tx.commit().await?;

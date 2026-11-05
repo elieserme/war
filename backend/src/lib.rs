@@ -23,13 +23,13 @@ use axum::extract::DefaultBodyLimit;
 use axum::http::{HeaderName, HeaderValue, Method};
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
-use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::cors::{AllowHeaders, CorsLayer};
 
 use crate::core::access::Accesses;
 use crate::core::audit::WriteSlots;
+use crate::core::db::{self, Db};
 use crate::core::images::Images;
 use crate::core::mail::{Mailer, MockMailer, SmtpMailer};
 use crate::core::problem::ApiError;
@@ -40,21 +40,20 @@ use crate::core::{health, http, openapi};
 use crate::state::{AppState, Services};
 use crate::util::lookups::Lookups;
 
-pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
-
-pub async fn connect(settings: &Settings) -> Result<PgPool, String> {
+pub async fn connect(settings: &Settings) -> Result<Db, String> {
     PgPoolOptions::new()
         .max_connections(settings.database_max_connections)
         .acquire_timeout(settings.database_acquisition_timeout)
         .connect_with(settings.connect_options()?)
         .await
+        .map(Db::new)
         .map_err(|e| format!("Database: {e}"))
 }
 
-/// The schema, and the catalog of permissions in step with the code
-pub async fn migrate(db: &PgPool) -> Result<(), String> {
-    MIGRATOR
-        .run(db)
+/// The global tables and the schema of each company, and the catalog of permissions in step
+/// with the code
+pub async fn migrate(db: &Db) -> Result<(), String> {
+    core::migrate::run(db)
         .await
         .map_err(|e| format!("Migrations: {e}"))?;
     sync_permissions(db)
@@ -62,28 +61,28 @@ pub async fn migrate(db: &PgPool) -> Result<(), String> {
         .map_err(|e| format!("Permissions: {e}"))
 }
 
-pub async fn sync_permissions(db: &PgPool) -> Result<(), sqlx::Error> {
-    let codes: Vec<&str> = auth::catalog::PERMISSIONS.iter().map(|p| p.0).collect();
-    let modules: Vec<&str> = auth::catalog::PERMISSIONS.iter().map(|p| p.1).collect();
-    let descriptions: Vec<&str> = auth::catalog::PERMISSIONS.iter().map(|p| p.2).collect();
-    let mut tx = db.begin().await?;
-    sqlx::query(
+pub async fn sync_permissions(db: &Db) -> Result<(), sea_orm::DbErr> {
+    let codes: Vec<String> = auth::catalog::PERMISSIONS.iter().map(|p| p.0.to_string()).collect();
+    let modules: Vec<String> = auth::catalog::PERMISSIONS.iter().map(|p| p.1.to_string()).collect();
+    let descriptions: Vec<String> = auth::catalog::PERMISSIONS.iter().map(|p| p.2.to_string()).collect();
+    let tx = db.begin("").await?;
+    db::query(
         "insert into permission (code, module, description) select * from unnest($1::text[], $2::text[], $3::text[])
          on conflict (code) do update set module = excluded.module, description = excluded.description",
     )
-    .bind(&codes)
-    .bind(&modules)
-    .bind(&descriptions)
-    .execute(&mut *tx)
+    .bind(codes.clone())
+    .bind(modules)
+    .bind(descriptions)
+    .execute(&tx)
     .await?;
-    sqlx::query("delete from permission where code <> all($1)")
-        .bind(&codes)
-        .execute(&mut *tx)
+    db::query("delete from permission where code <> all($1)")
+        .bind(codes)
+        .execute(&tx)
         .await?;
     tx.commit().await
 }
 
-pub fn build_state(settings: Settings, db: PgPool) -> Result<AppState, String> {
+pub fn build_state(settings: Settings, db: Db) -> Result<AppState, String> {
     Passwords::limit(&settings);
     let storage: Arc<dyn Storage> = if settings.storage_backend == "memory" {
         Arc::new(MemoryStorage::default())

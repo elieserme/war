@@ -3,6 +3,7 @@
 //! deleted, and the actions that move them along (complete, cancel), each in a transaction
 //! holding the document locked.
 
+use super::db::{self};
 use axum::response::Response;
 
 use super::access::Caller;
@@ -15,12 +16,10 @@ use crate::state::AppState;
 
 /// The next number of the sequence and its code: (1, "TRF-000001")
 pub async fn next_number(tx: &mut Tx, key: &str) -> ApiResult<(i64, String)> {
-    let tenant = tx.tenant.clone();
-    let row: Option<(i64, String, i16)> = sqlx::query_as(
-        "update document_sequence set next_value = next_value + 1 where tenant_id = $1 and key = $2
+    let row: Option<(i64, String, i16)> = db::query_as(
+        "update document_sequence set next_value = next_value + 1 where key = $1
          returning next_value - 1, prefix, padding",
     )
-    .bind(&tenant)
     .bind(key)
     .fetch_optional(tx.db())
     .await?;
@@ -73,9 +72,8 @@ pub async fn begin(
 ) -> ApiResult<(Tx, Record, Record)> {
     let id = http::path_id(id)?;
     caller.require(state, permission).await?;
-    let mut tx = Tx::begin(state, caller.company()?, caller.user_id).await?;
-    let tenant = tx.tenant.clone();
-    let existing = resource::find(tx.db(), spec, &tenant, id, true)
+    let tx = Tx::begin(state, caller.company()?, caller.user_id).await?;
+    let existing = resource::find(tx.db(), spec, id, true)
         .await?
         .ok_or_else(Problem::not_found)?;
     let record = existing.clone();

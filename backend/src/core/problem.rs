@@ -185,6 +185,19 @@ impl From<sqlx::Error> for ApiError {
     }
 }
 
+/// A constraint (SQLSTATE 23...) answers 409; the wait for a connection running out, 503
+impl From<sea_orm::DbErr> for ApiError {
+    fn from(error: sea_orm::DbErr) -> Self {
+        if super::db::sql_state(&error).is_some_and(|code| code.starts_with("23")) {
+            ApiError::Conflict
+        } else if super::db::timed_out(&error) {
+            ApiError::Problem(Problem::unavailable())
+        } else {
+            ApiError::Internal(format!("database: {error}"))
+        }
+    }
+}
+
 impl From<serde_json::Error> for ApiError {
     fn from(error: serde_json::Error) -> Self {
         ApiError::Internal(format!("json: {error}"))

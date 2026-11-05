@@ -1,6 +1,7 @@
 //! Product categories in a tree with an image (03 §5), and how sales are paid: payment
 //! methods and payment terms (03 §8).
 
+use crate::core::db::{self, Builder, DbConn};
 use async_trait::async_trait;
 use axum::Router;
 use axum::extract::{Path, State};
@@ -8,7 +9,6 @@ use axum::response::Response;
 use axum::routing::{get, put};
 use rust_decimal::Decimal;
 use serde_json::{Map, Value, json};
-use sqlx::{PgConnection, Postgres, QueryBuilder};
 use uuid::Uuid;
 
 use crate::core::access::Caller;
@@ -80,11 +80,10 @@ pub fn slug_of(text: &str) -> String {
         .join("-")
 }
 
-async fn parent_of(conn: &mut PgConnection, tenant: &str, id: Uuid) -> ApiResult<Option<Uuid>> {
-    Ok(sqlx::query_scalar(
-        "select parent_id from product_category where tenant_id = $1 and id = $2",
+async fn parent_of(conn: &DbConn, id: Uuid) -> ApiResult<Option<Uuid>> {
+    Ok(db::query_scalar(
+        "select parent_id from product_category where id = $1",
     )
-    .bind(tenant)
     .bind(id)
     .fetch_optional(conn)
     .await?
@@ -92,15 +91,14 @@ async fn parent_of(conn: &mut PgConnection, tenant: &str, id: Uuid) -> ApiResult
 }
 
 // Levels of the subtree of a category (1 = no children)
-async fn height(conn: &mut PgConnection, tenant: &str, id: Uuid) -> ApiResult<usize> {
-    let levels: Option<i32> = sqlx::query_scalar(
+async fn height(conn: &DbConn, id: Uuid) -> ApiResult<usize> {
+    let levels: Option<i32> = db::query_scalar(
         "with recursive below (id, level) as (
-             select id, 1 from product_category where tenant_id = $1 and id = $2
+             select id, 1 from product_category where id = $1
              union all
-             select c.id, b.level + 1 from product_category c join below b on c.parent_id = b.id where c.tenant_id = $1 and b.level < 50
+             select c.id, b.level + 1 from product_category c join below b on c.parent_id = b.id where b.level < 50
          ) select max(level) from below",
     )
-    .bind(tenant)
     .bind(id)
     .fetch_one(conn)
     .await?;
@@ -109,7 +107,7 @@ async fn height(conn: &mut PgConnection, tenant: &str, id: Uuid) -> ApiResult<us
 
 /// "(the ids of the category and of every category below it)"; ids are global and the
 /// caller compares the tenant
-pub fn push_subcategories(query: &mut QueryBuilder<Postgres>, category: Uuid) {
+pub fn push_subcategories(query: &mut Builder, category: Uuid) {
     query
         .push("(with recursive tree (id) as (select id from product_category where id = ")
         .push_bind(category)
@@ -134,14 +132,13 @@ impl Hooks for CategoryHooks {
         let Some(parent) = record.uuid("parentId") else {
             return Ok(());
         };
-        let tenant = tx.tenant.clone();
-        if !resource::exists(tx.db(), &CATEGORY, &tenant, parent).await? {
+        if !resource::exists(tx.db(), &CATEGORY, parent).await? {
             return Err(Problem::field("parentId", "Categoria pai não encontrada.").into());
         }
         // The levels below the category count too when it moves
         let id = record.id;
         let below = match (id, existing) {
-            (Some(id), Some(_)) => height(tx.db(), &tenant, id).await? - 1,
+            (Some(id), Some(_)) => height(tx.db(), id).await? - 1,
             _ => 0,
         };
         let max_depth = MAX_DEPTH.saturating_sub(below);
@@ -161,7 +158,7 @@ impl Hooks for CategoryHooks {
                     Problem::field("parentId", format!("Máximo de {max_depth} níveis.")).into(),
                 );
             }
-            each = parent_of(tx.db(), &tenant, current).await?;
+            each = parent_of(tx.db(), current).await?;
         }
         Ok(())
     }
@@ -186,8 +183,8 @@ impl Hooks for CategoryHooks {
 // Every category, as a tree ordered by sortOrder and name
 async fn tree(State(state): State<AppState>, caller: Caller) -> ApiResult<Response> {
     caller.require(&state, &CATEGORY.action("read")).await?;
-    let mut conn = state.db.acquire().await?;
-    let records = resource::records(&mut conn, &CATEGORY, caller.company()?, |q| {
+    let conn = state.db.read(caller.company()?).await?;
+    let records = resource::records(&conn, &CATEGORY, |q| {
         q.push(" order by sort_order, name, id");
     })
     .await?;
@@ -306,11 +303,9 @@ impl Hooks for PaymentMethodHooks {
         _: Option<&Record>,
     ) -> ApiResult<()> {
         if let Some(account) = record.uuid("financialAccountId") {
-            let tenant = tx.tenant.clone();
-            let found: bool = sqlx::query_scalar(
-                "select exists (select 1 from financial_account where tenant_id = $1 and id = $2)",
+            let found: bool = db::query_scalar(
+                "select exists (select 1 from financial_account where id = $1)",
             )
-            .bind(&tenant)
             .bind(account)
             .fetch_one(tx.db())
             .await?;

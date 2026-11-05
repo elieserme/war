@@ -1,5 +1,6 @@
 pub mod access;
 pub mod audit;
+pub mod db;
 pub mod document;
 pub mod documents;
 pub mod filters;
@@ -10,6 +11,7 @@ pub mod images;
 pub mod jobs;
 pub mod json;
 pub mod mail;
+pub mod migrate;
 pub mod model;
 pub mod openapi;
 pub mod problem;

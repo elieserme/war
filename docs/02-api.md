@@ -12,7 +12,7 @@ A API fica em `api/` (Go, echo, pgx/v5 com `pgxpool`, sqlc, shopspring/decimal, 
 | `src/core/jobs.rs`, `health.rs` | `internal/server/server.go` |
 | `src/<módulo>/` (`auth`, `users`, `registers`, `stock`, `purchases`, `sales`, `finance`, `service_orders`, `reports`, `util`), `src/dashboard.rs` | `internal/<módulo>/` (`serviceorders`, `dashboard`) |
 | `src/demo.rs` | `internal/demo/demo.go` |
-| `migrations/0001_core.sql` … `0007_service.sql` (`sqlx::migrate!`) | `db/migrations/public/` (tabelas globais) e `db/migrations/tenant/` (as de uma empresa, aplicadas em cada schema), embutidas pelo `db/embed.go`; consultas fixas em `db/queries/`, geradas pelo sqlc em `internal/dbq/` |
+| `migrations/public/` e `migrations/tenant/` (cópias das da Go, aplicadas pelo `sea-orm-migration`, `core/migrate.rs`) | `db/migrations/public/` (tabelas globais) e `db/migrations/tenant/` (as de uma empresa, aplicadas em cada schema), embutidas pelo `db/embed.go`; consultas fixas em `db/queries/`, geradas pelo sqlc em `internal/dbq/` |
 | `tests/` (`cargo test`) | `go test ./...` (`internal/*/..._test.go`), e os testes de `backend/tests/` contra o binário Go (`API_BIN`, arquivo 09) |
 | `RUST_LOG` | `LOG_LEVEL` (`info`, ou `debug` para registrar cada requisição) |
 
@@ -88,8 +88,8 @@ Cada módulo segue um de dois padrões:
 **Documento com fluxo** (vendas, compras, OS, títulos, transferências, inventários): o `Spec` do documento com os filhos (`children`), os ganchos de `Hooks` e as rotas das ações (`complete`, `cancel`, ...), que usam `core/document.rs` (número da sequência, status editável, documento travado na transação) e os services de estoque e financeiro (`stock/service.rs`, `finance/service.rs`) na mesma transação.
 
 Regras:
-- Toda escrita roda num `Tx` (`core/audit.rs`): a transação do sqlx, a empresa (`tenant`), o usuário (`actor`) e a revisão do histórico. Regras que envolvem várias entidades recebem o mesmo `Tx`.
-- O isolamento entre empresas é explícito: **todo SQL de tabela de empresa compara `tenant_id`** com a empresa do token (§6). O SQL dos relatórios é conferido em tempo de execução (recusa uma consulta sem `tenant_id = $1`).
+- Toda escrita roda num `Tx` (`core/audit.rs`): a transação do SeaORM no schema da empresa (`Db::begin`, `core/db.rs`), a empresa (`tenant`), o usuário (`actor`) e a revisão do histórico. Regras que envolvem várias entidades recebem o mesmo `Tx`.
+- O isolamento entre empresas é o schema (§6.1): a transação escolhe o schema da empresa do token, e o SQL não tem `tenant_id`.
 - Handlers não contêm regra de negócio além da leitura do corpo e da permissão; delegam para o CRUD genérico, os ganchos ou o service.
 
 ## 3. Configuração HTTP: CORS, compressão e middlewares
@@ -130,12 +130,12 @@ router
 
 A API roda sobre o **tokio** (runtime multi-thread): cada requisição é uma `Future`; enquanto espera banco, S3, SMTP ou HTTP, ela não ocupa thread.
 
-- **Handlers:** funções `async` do axum que devolvem `ApiResult<Response>`. Banco (`sqlx::query(...).fetch_all(&mut *tx.conn)`), storage (`reqwest` com URLs pré-assinadas), SMTP (`lettre` com `AsyncSmtpTransport`) e as consultas externas (`reqwest`) são chamados com `.await`.
+- **Handlers:** funções `async` do axum que devolvem `ApiResult<Response>`. Banco (`db::query(...).fetch_all(tx.db())`, executado pelo SeaORM), storage (`reqwest` com URLs pré-assinadas), SMTP (`lettre` com `AsyncSmtpTransport`) e as consultas externas (`reqwest`) são chamados com `.await`.
 - **Proibido:** chamadas bloqueantes em código assíncrono (`std::fs`, `std::thread::sleep`, clientes síncronos, `block_on`): bloqueiam uma thread do runtime e, sob carga, todas as requisições dela.
 - **Trabalho de CPU** (redimensionar imagem, gerar PDF, hash de senha) roda limitado por um `tokio::sync::Semaphore` (`IMAGE_MAX_CONCURRENT`, `REPORT_MAX_CONCURRENT`, `PASSWORD_HASH_MAX_CONCURRENT`), para não ocupar todas as threads do runtime nem a memória (cada hash Argon2id usa 19 MiB, §5.2).
-- **Concorrência limitada pelo pool de conexões:** o limite real é o `PgPool` do sqlx (`DATABASE_MAX_CONNECTIONS`, padrão 20). Requisições a mais esperam uma conexão; passado `DATABASE_ACQUISITION_TIMEOUT` (padrão 5 s), a resposta é `503 service_unavailable` com `Retry-After: 1`.
+- **Concorrência limitada pelo pool de conexões:** o limite real é o `PgPool` do sqlx, por baixo do `DatabaseConnection` do SeaORM (`DATABASE_MAX_CONNECTIONS`, padrão 20). Requisições a mais esperam uma conexão; passado `DATABASE_ACQUISITION_TIMEOUT` (padrão 5 s), a resposta é `503 service_unavailable` com `Retry-After: 1`.
 - **Escritas por empresa:** cada transação de uma empresa (`Tx::begin`) pega antes uma das `TENANT_WRITE_MAX_CONCURRENT` vagas da empresa (padrão 4), sem conexão. As escritas de uma empresa já se enfileiram nas linhas que travam até o commit (as sequências dos documentos, os saldos das contas); com as vagas, a fila fica na API e não no pool, e uma rajada de uma empresa não tira as conexões das outras nem das leituras. A espera vai até `DATABASE_ACQUISITION_TIMEOUT` e depois responde `503 service_unavailable`. As transações globais (sem empresa) não usam vagas.
-- **Prepared statements:** o sqlx prepara e guarda em cache, por conexão, cada consulta executada; a sessão não guarda outro estado (não há RLS nem `set_config`).
+- **Prepared statements:** o sqlx prepara e guarda em cache, por conexão, cada consulta executada. O schema da empresa vai num `set local search_path` no começo de cada transação, inclusive das leituras (`Db::read`), e volta ao padrão no fim dela: a conexão devolvida ao pool não guarda o caminho de nenhuma empresa.
 - **Contexto da requisição:** passado por extratores (`State<AppState>`, `Caller`, `Origin`, `JsonBody`) e pelo `Tx` (§2). Não há estado global por requisição.
 - **Jobs:** duas tarefas do tokio com `tokio::time::interval` (`core/jobs.rs`, §12).
 
@@ -233,7 +233,7 @@ Emissão e validação pela struct `Jwt` (`core/security.rs`), com a chave priva
 }
 ```
 
-- **Permissões não vão no token** (para não inflar e para refletir mudanças rápido). O `Accesses` (`core/access.rs`) carrega o `Access` da membership (perfis, permissões e lojas; SQL com `tenant_id`) e o guarda num cache `moka` por 60 s, invalidado nesta instância ao alterar roles/permissões. O handler verifica a **permissão** com `caller.require(&state, "products.read").await?`. O membro com a role `owner` passa em todas.
+- **Permissões não vão no token** (para não inflar e para refletir mudanças rápido). O `Accesses` (`core/access.rs`) carrega o `Access` da membership (perfis, permissões e lojas, lidos no schema da empresa) e o guarda num cache `moka` por 60 s, invalidado nesta instância ao alterar roles/permissões. O handler verifica a **permissão** com `caller.require(&state, "products.read").await?`. O membro com a role `owner` passa em todas.
 - O `require` também confere (pelo mesmo cache) que a membership `mid` continua `active` e a empresa não está suspensa; senão responde `403 membership_inactive`.
 - **Rotação de refresh:** cada `POST /auth/refresh` revoga o token usado e emite outro na mesma `family_id`. Se um token **já revogado** for reapresentado (reuso), **revogar toda a família** (possível roubo) e retornar 401.
 - Signout revoga a família atual. "Sair de todos os dispositivos" revoga todas as famílias do usuário.
@@ -285,24 +285,20 @@ O painel admin chama `GET /auth/me` após o login e só permite acesso se `roles
 
 ## 6. Multi-tenant
 
-### 6.1 Regra: um banco compartilhado, com `tenant_id` (API Rust)
+### 6.1 Regra: um schema por empresa (as duas APIs)
 
-> Esta seção descreve a API Rust arquivada. Na API Go, cada empresa tem o seu schema, sem `tenant_id` nas tabelas: ver §18.1.
+> Desde 2026-11-05 a API Rust segue o mesmo modelo da API Go (§18.1), com as mesmas migrations: as duas usam o mesmo banco. Até então, a Rust guardava todas as empresas em `public`, com `tenant_id` em cada tabela de empresa e FKs compostas (DECISIONS).
 
-- Todas as empresas ficam no mesmo database e no mesmo schema (`public`). O tenant é o **id da empresa**: o CNPJ (ou CPF) sem máscara, até 14 caracteres alfanuméricos (`company.id`, já preparado para o CNPJ alfanumérico). O claim `tid` do token leva esse id.
-- **Toda tabela de empresa tem a coluna `tenant_id`** (`varchar(14)`, FK para `company`, `NOT NULL`), declarada nas migrations.
-- **Leitura:** todo SQL sobre tabela de empresa leva `tenant_id = $n` com a empresa do token, inclusive buscas por id, filhos, contagens e locks. O CRUD genérico (`core/resource.rs`) monta as consultas com o `tenant_id` sempre; os handlers próprios escrevem a condição. Um registro de outra empresa responde `404`, como um inexistente.
-- **Escrita:** o `insert` do CRUD genérico grava o `tenant_id` do `Tx` (a empresa de quem escreve); `update` e `delete` filtram por ele.
-- **Conferências em tempo de execução:** os relatórios recusam um SQL sem `tenant_id = $1` (§17.1); os locks (`select ... for update`), a numeração (§10), o `Accesses` (permissões, §5) e o job de expiração de orçamentos (§12) passam a empresa explicitamente.
-- **Tabelas globais**, sem `tenant_id`: `company`, `custom_user`, `permission`, `user_company`, `refresh_token`, `password_reset_token`, `invitation` e `email_outbox`. O histórico (`audit_revision`, `audit_record`) tem `tenant_id` nulo para as linhas globais (§7.2).
-- **Chaves únicas de negócio começam por `tenant_id`:** `UNIQUE (tenant_id, sku)`. Duas empresas podem ter a cor `RED`.
+- O tenant é o **id da empresa**: o CNPJ (ou CPF) sem máscara, até 14 caracteres alfanuméricos (`company.id`, já preparado para o CNPJ alfanumérico). O claim `tid` do token leva esse id.
+- **Tabelas globais** em `public`: `company`, `custom_user`, `permission`, `user_company`, `refresh_token`, `password_reset_token`, `invitation`, `email_outbox`, `schema_migrations`... As **tabelas de empresa** ficam no schema `t_<cnpj em minúsculas>`, sem `tenant_id`; o SQL é o mesmo para todas as empresas, e o histórico (`audit_revision`, `audit_record`) é de cada schema.
+- **Escolha do schema** (`core/db.rs`): `db::schema_of` confere o id (14 caracteres, `[0-9A-Z]{12}[0-9]{2}`) antes de ele entrar no SQL, e toda transação de empresa começa com `set local search_path to "t_<cnpj>", public`: as escritas pelo `Tx` (`Db::begin`), as leituras pelo `Db::read` (uma transação desfeita no fim) e as globais pelo `Db::global` (só `public`). Ao emitir um token, a transação global passa ao schema da empresa para ler o vínculo e grava `company.last_access_at` (§18.2).
+- Um registro de outra empresa não existe no schema da requisição: responde `404`, como um inexistente.
+- **Chaves únicas e ids são por schema:** duas empresas podem ter a cor `RED`, e um `PUT /v1/colors/{id}` da empresa B com o id de um registro da A cria outro registro em B (`201`). A linha de A não muda.
 - **Referências entre entidades** são serializadas como id (`"categoryId": "..."`). Há duas barreiras contra o id de um registro de outra empresa:
-  - **na API:** o gancho `validate` do resource confere cada referência com `tenant_id` (`registers/products.rs`: `Categoria não encontrada.` → `422 validation_error` no campo; membros e convites: `422 invalid_reference`). O mesmo vale para ids recebidos nos corpos das ações;
-  - **no banco:** toda FK entre tabelas de empresa é composta, `(tenant_id, category_id) → product_category (tenant_id, id)`, escrita assim nas migrations. Cada tabela referenciada tem a chave única `ak_<tabela>_tenant_id_id`. Uma referência que escape da API é recusada pelo PostgreSQL (`23503`) e responde `409` sem corpo (§8.2); uma FK anulável `NULL` não é conferida.
-  - Uma migration que crie tabelas de empresa precisa declarar as FKs assim; o teste `every_foreign_key_between_company_tables_has_the_tenant` (`tests/api/tenancy.rs`) falha se alguma FK entre tabelas de empresa ficar sem `tenant_id` na primeira coluna.
-- **Ids são globais:** o UUID v7 é a chave primária da tabela compartilhada. Por isso um `PUT /v1/colors/{id}` da empresa B com um id que já pertence à empresa A responde **`409` sem corpo** (a API Quarkus, com um schema por empresa, criava outra linha e respondia `201`). A linha de A não muda em nenhum dos casos.
-- **Sem RLS:** a API ASP.NET Core chegou a ter row level security no PostgreSQL como segunda barreira e a retirou: no benchmark, o `set_config` por conexão e as políticas triplicavam a CPU do banco (DECISIONS). As migrations desta API não criam políticas; o teste `a_company_never_sees_the_rows_of_another` (§14) garante que nenhum endpoint vaza dados.
-- **Migrations:** arquivos SQL em `backend/migrations/` (`0001_core.sql` … `0007_service.sql`), embutidos no binário pelo `sqlx::migrate!`, aplicados no start, com o catálogo de permissões sincronizado em seguida. Na API Go: `api/db/migrations/public` e `tenant` (§18.1).
+  - **na API:** o gancho `validate` do resource confere cada referência no schema da empresa (`registers/products.rs`: `Categoria não encontrada.` → `422 validation_error` no campo; membros e convites: `422 invalid_reference`). O mesmo vale para ids recebidos nos corpos das ações;
+  - **no banco:** as FKs ligam tabelas do mesmo schema, e uma referência que escape da API é recusada pelo PostgreSQL (`23503`) e responde `409` sem corpo (§8.2).
+- **Sem RLS:** a API ASP.NET Core chegou a ter row level security no PostgreSQL e a retirou: no benchmark, o `set_config` por conexão e as políticas triplicavam a CPU do banco (DECISIONS). O teste `a_company_never_sees_the_rows_of_another` (§14) garante que nenhum endpoint vaza dados.
+- **Migrations** (`core/migrate.rs`): os arquivos SQL de `backend/migrations/public` e `tenant` são cópias dos de `api/db/migrations` (o teste `the_migrations_are_the_ones_of_the_go_api` confere), embutidos no binário e aplicados pelo `sea-orm-migration` no start, sob o advisory lock `1000`, numa conexão do sqlx que o segura até o fim: as de `public` primeiro (histórico em `public.schema_migrations`, uma transação por arquivo), e depois as de cada empresa atrasada (`company.schema_version`), uma transação por empresa. O signup cria o schema com todas as de tenant (`migrate::upgrade`), na transação da empresa. Em seguida a API sincroniza o catálogo de permissões. Ela recusa um banco da versão antiga (com `_sqlx_migrations` e sem `schema_migrations`).
 - O usuário do banco **não é superusuário** (`api/docker/init.sql`): é o dono do database, e por isso pode criar os schemas das empresas (§18.1).
 - Jobs que percorrem empresas (§12) filtram ou trocam a empresa explicitamente.
 
@@ -319,7 +315,6 @@ Signup, signin, aceite de convite, switch-tenant e reset de senha começam sem e
 | Coluna | Tipo | Regra |
 |--------|------|-------|
 | `id` | `UUID PRIMARY KEY` | UUID v7 gerado pela API quando vem vazio (`ids::new_id()`, monotônico no processo); um id informado precisa ser v7 (`400` se não for). Aceitar id já atribuído é o que permite restaurar com o mesmo id (§7.3) |
-| `tenant_id` | `VARCHAR(14)` | Empresa da linha, a do `Tx` (§6) |
 | `created_at` | `TIMESTAMPTZ` | Na criação (`Tx.now`) |
 | `created_by` | `UUID` | Na criação, o usuário do token (`Tx.actor`) |
 | `updated_at` | `TIMESTAMPTZ` | A cada gravação |
@@ -330,7 +325,7 @@ Signup, signin, aceite de convite, switch-tenant e reset de senha começam sem e
 - **Validação:** o corpo do `POST` e do `PUT` é conferido pelas regras de cada campo (`core/validation.rs`, no estilo Bean Validation: `Rule::NotBlank`, `Rule::NotNull`, tamanho máximo, `Rule::Pattern`, mínimo decimal, e as regras dos filhos); falha → `422 validation_error` com o campo em `errors` (`name`, `models[0].name`), com as mensagens em pt-BR. O corpo é conferido antes da permissão. Hoje: `name` obrigatório e até 255 caracteres em `Color`, `Brand`, `Model` e `Store`; `rgb` opcional no formato `#rgb`, `#rrggbb` ou `#rrggbbaa`; `cnpj` da loja opcional, guardado sem pontuação e checado no gancho da loja (`CNPJ inválido.`).
 - **Decimais como string** (`json::decimal`, `core/json.rs`): todo decimal sai como string com a escala da coluna (`Kind::Decimal(4)` → `"12.5000"`, arquivo 01 §5); na entrada, string ou número.
 - **Nomes em maiúsculas:** `Color`, `Brand`, `Model` (modelos da marca) e `Store` convertem `name` para maiúsculas antes das regras (`Transform::TrimUpper` do campo). O nome é gravado e devolvido em maiúsculas (`"red"` → `"RED"`). Por isso:
-  - a chave única do nome (`UNIQUE (tenant_id, name)`) não aceita a mesma palavra com outra caixa (`"Red"` e `"red"` dão `409`);
+  - a chave única do nome (`UNIQUE (name)`) não aceita a mesma palavra com outra caixa (`"Red"` e `"red"` dão `409`);
   - a ordenação por `name` é a da forma em maiúsculas;
   - os filtros já não diferenciam maiúsculas (§8.1), então `name=red` encontra `RED`;
   - os clientes mostram o nome como vem da API. Outros campos de texto (`rgb`, `cnpj` da loja) e as demais entidades (perfis, empresa, usuário) gravam o texto como recebido.
@@ -346,14 +341,14 @@ pub static COLOR: Spec = Spec {
         NAME,                        // obrigatório, até 255, em maiúsculas
         field("rgb", "rgb", Kind::Text).rules(&[Rule::Pattern("#([0-9a-fA-F]{3}|...)", None)]),
     ],
-    children: &[],                   // coleções filhas (itens de um pedido), com tenant_id; histórico junto com o pai
+    children: &[],                   // coleções filhas (itens de um pedido); histórico junto com o pai
     search: &[],                     // campos do ?q=
     extra: &[],                      // parâmetros próprios do gancho filter
     hooks: &NoHooks,
 };
 ```
 
-O id, o `tenant_id` e os carimbos (`created_*`, `updated_*`) são comuns a todos e ficam fora de `fields`. Um campo tem nome JSON, coluna, tipo (`Kind`), regras, transformação, valor padrão e modo (`Mode`: `ReadWrite`, lido do corpo e respondido; `ReadOnly`, respondido e mantido pela API, como `isSystem` e `averageCost`; `Hidden`, gravado e auditado mas fora da API, como a chave de uma imagem; `Derived`, respondido e fora do histórico, como um saldo).
+O id e os carimbos (`created_*`, `updated_*`) são comuns a todos e ficam fora de `fields`. Um campo tem nome JSON, coluna, tipo (`Kind`), regras, transformação, valor padrão e modo (`Mode`: `ReadWrite`, lido do corpo e respondido; `ReadOnly`, respondido e mantido pela API, como `isSystem` e `averageCost`; `Hidden`, gravado e auditado mas fora da API, como a chave de uma imagem; `Derived`, respondido e fora do histórico, como um saldo).
 
 Não há colunas `deleted_at`/`deleted_by`: a exclusão é física e o histórico guarda o registro excluído (§7.3).
 
@@ -363,12 +358,12 @@ Toda entidade de negócio com `Spec` é auditada. Exceções: tabelas imutáveis
 
 | Tabela | Colunas | Conteúdo |
 |--------|---------|----------|
-| `audit_revision` | `id bigint identity`, `tenant_id`, `timestamp` (epoch em ms), `user_id` | Uma revisão por transação, com o usuário do token (null em escritas sem usuário) |
-| `audit_record` | `revision_id`, `tenant_id`, `entity_type`, `entity_id`, `rev_type` (`0` create, `1` update, `2` delete), `data` (JSON) | O registro inteiro depois da revisão, com as coleções filhas (no `delete`, como foi excluído) |
+| `audit_revision` | `id bigint identity`, `timestamp` (epoch em ms), `user_id` | Uma revisão por transação, com o usuário do token (null em escritas sem usuário) |
+| `audit_record` | `revision_id`, `entity_type`, `entity_id`, `rev_type` (`0` create, `1` update, `2` delete), `data` (JSON) | O registro inteiro depois da revisão, com as coleções filhas (no `delete`, como foi excluído) |
 
 - O `data` é o JSON do registro sem os carimbos de auditoria e com os campos ocultos que não são de auditoria (caminhos de imagem). Campos sensíveis (`password_hash`, `token_hash`) nunca entram.
 - Várias gravações do mesmo registro na mesma transação ficam num único `audit_record` (um create seguido de update continua create).
-- Índice `(tenant_id, entity_type, rev_type)` para a lixeira; o histórico de um registro é lido por `(entity_type, entity_id)`, sempre com `tenant_id` da empresa.
+- As duas tabelas ficam no schema de cada empresa (§6.1). Índice `(entity_type, rev_type)` para a lixeira; o histórico de um registro é lido por `(entity_type, entity_id)`.
 - A revisão não guarda nome do usuário, request id nem IP.
 
 **Histórico de um registro** — `GET /{r}/{id}/revisions` (permissão `{p}.audit`), **mais antigo primeiro**, sem paginação; `404` se o id nunca existiu na empresa; `[]` para um registro que existe sem histórico (os do seed do signup, gravados sem auditoria, §11):
@@ -410,7 +405,7 @@ Toda entidade de negócio com `Spec` é auditada. Exceções: tabelas imutáveis
   - loja com depósitos; depósito com saldo.
 - Uma exclusão barrada por FK do banco responde **`409` sem corpo** (§8.2).
 - Filhos (ex.: `sales_order_items`) são excluídos junto com o pai (`on delete cascade` nas migrations e `children` do `Spec`), na mesma transação e, portanto, na **mesma revisão** (o `audit_record` do pai traz os filhos).
-- **Lixeira:** `GET /{r}/trash` (permissão `{p}.trash`) lista os registros cuja última revisão é de exclusão (o `audit_record` mais recente de cada id tem `rev_type = 2`), da empresa (`tenant_id`), da exclusão mais recente para a mais antiga. Cada item tem o mesmo formato do histórico (§7.2): `revision`, `timestamp` (momento da exclusão), `userId` (quem excluiu), `type: "delete"` e `data` (o registro como foi excluído). Paginação como nas listas (`page`, `size`, `X-Total-Count`, `Link`).
+- **Lixeira:** `GET /{r}/trash` (permissão `{p}.trash`) lista os registros cuja última revisão é de exclusão (o `audit_record` mais recente de cada id tem `rev_type = 2`), no schema da empresa, da exclusão mais recente para a mais antiga. Cada item tem o mesmo formato do histórico (§7.2): `revision`, `timestamp` (momento da exclusão), `userId` (quem excluiu), `type: "delete"` e `data` (o registro como foi excluído). Paginação como nas listas (`page`, `size`, `X-Total-Count`, `Link`).
 - **Restaurar:** `POST /{r}/{id}/restore` (permissão `{p}.trash`) recria a entidade **com o mesmo id** a partir do `data` da revisão de exclusão, junto com os filhos excluídos na mesma revisão. O `Tx` grava uma revisão de criação, que o histórico devolve como `create` (§7.2). Se o registro já existe (não foi excluído ou já foi restaurado) → **`409` sem corpo**. Se violar unicidade (ex.: outro produto com o mesmo SKU) ou uma referência obrigatória não existir mais → **`409` sem corpo** (violação de constraint, §8.2). Na restauração de um membro (`POST /users/{id}/restore`), as respostas de conflito saem em problem+json: o vínculo que não foi excluído (ou já foi restaurado) responde `409 conflict` ("O registro já existe."), e o usuário que já voltou à empresa por outro vínculo responde `409 restore_conflict`.
 - O histórico e a lixeira são genéricos (`core/audit.rs` lê o `audit_record` pelo `entity` do `Spec`); o CRUD genérico expõe `trash` e `restore` em todo cadastro.
 - Arquivos no S3 de registros excluídos **são mantidos** até a limpeza (§9.5), para a restauração recuperar as imagens.
@@ -517,12 +512,12 @@ Mapeamentos (`core/problem.rs` e `http::requests`):
 - `Problem::new(status, code, title, detail)` (e `Problem::validation`, `field`, `conflict`, ...) → problem+json como declarado.
 - Validação (§7.1) → `422 validation_error` (caminho da propriedade em `errors`).
 - Falha de autenticação → `401` (`unauthorized`, `token_expired`, `token_invalid`); falta de permissão → `403 forbidden`.
-- `sqlx::Error::Database` de constraint (SQLSTATE `23…`: unicidade `23505`, FK `23503`, check `23514`) → **`409` sem corpo** (`ApiError::Conflict`). O cliente não recebe o campo em conflito.
+- Erro do banco de constraint (`DbErr` do SeaORM com o SQLSTATE `23…`: unicidade `23505`, FK `23503`, check `23514`) → **`409` sem corpo** (`ApiError::Conflict`). O cliente não recebe o campo em conflito.
 - `POST /{r}/{id}/restore` de um registro que já existe → **`409` sem corpo** (`ApiError::Conflict`).
 - Corpo JSON malformado ou com tipo errado (`JsonBody`) → `400 bad_request`, com o campo e o motivo no `detail`; `Content-Type` que não é JSON → `415`; corpo acima do limite → `413 payload_too_large`.
 - Respostas sem corpo de rota inexistente, método não aceito ou tipo não aceito (404, 405, 406, 413, 415) → problem+json pelo `http::requests`. Um id do caminho que não é UUID responde `400 bad_request`.
 - **Página HTML do 404 (as duas APIs):** um `GET` ou `HEAD` a uma **rota inexistente** com `Accept` contendo `text/html` (um navegador) recebe a página do 404, embutida no binário (`internal/core/notfound.html` na Go, `src/core/notfound.html` na Rust, a mesma página, pelo fallback `http::not_found`): o endereço (escapado), links para `/docs` e `/health` e o request id, em tema claro ou escuro, com `Cache-Control: no-store`. Os clientes da API (`Accept: application/json` ou sem `Accept`), os outros métodos e o `404` de um registro inexistente numa rota que existe continuam com o problem+json. Testes: `internal/core/notfound_test.go` (Go) e `problem::a_browser_gets_the_page_of_the_404` (`backend/tests/api`, contra as duas).
-- Tempo esgotado na espera por conexão do pool (`sqlx::Error::PoolTimedOut`, `DATABASE_ACQUISITION_TIMEOUT`) → `503 service_unavailable` com `Retry-After: 1`.
+- Tempo esgotado na espera por conexão do pool (`DbErr::ConnectionAcquire`, ou o `PoolTimedOut` do sqlx, `DATABASE_ACQUISITION_TIMEOUT`) → `503 service_unavailable` com `Retry-After: 1`.
 - Qualquer outra falha (`ApiError::Internal`, ou um panic pego pelo `CatchPanicLayer`) → `500 internal_error`, logada com o request id e a causa; a causa não vai para o cliente.
 
 ### 8.3 Rate limit (na CDN)
@@ -602,14 +597,14 @@ Job diário compara objetos do bucket com caminhos referenciados no banco (por p
 
 ## 10. Numeração de documentos
 
-- Tabela `document_sequence (tenant_id, key, prefix, next_value, padding)`, chave `(tenant_id, key)` (`document::next_number(tx, key)`, `core/document.rs`). Chaves: `sales_order`, `sales_quote`, `purchase_order`, `purchase_receipt`, `service_order`, `financial_title`, `stock_transfer`, `inventory_count`.
-- Obtém o número dentro da mesma transação com um único `update document_sequence set next_value = next_value + 1 where tenant_id = … and key = … returning …`: o lock de linha do `UPDATE` evita duplicidade, e cada empresa tem a própria sequência (a primeira venda de toda empresa é `PV-000001`).
+- Tabela `document_sequence (key, prefix, next_value, padding)` no schema da empresa, chave `key` (`document::next_number(tx, key)`, `core/document.rs`). Chaves: `sales_order`, `sales_quote`, `purchase_order`, `purchase_receipt`, `service_order`, `financial_title`, `stock_transfer`, `inventory_count`.
+- Obtém o número dentro da mesma transação com um único `update document_sequence set next_value = next_value + 1 where key = … returning …`: o lock de linha do `UPDATE` evita duplicidade, e cada empresa tem a própria sequência (a primeira venda de toda empresa é `PV-000001`).
 - Formato exibido: `prefix + zero-padding` (ex.: `OS-000123`). Coluna `number` guarda o inteiro; `code` guarda o formatado.
 - Configurável por tenant em Configurações (prefixo e próximo número, nunca menor que o último usado).
 
 ## 11. Seed do tenant (no signup)
 
-O `seeder` (`auth/seeder.rs`) grava, na transação do signup, sem histórico e com o `tenant_id` da empresa nova, os itens abaixo (os de sistema com `is_system = true`, que não podem ser excluídos). Na API Quarkus, o mesmo seed vinha das migrations Flyway de cada schema. Os itens marcados **(previsto)** dependem de tabelas ainda não criadas:
+O `seeder` (`auth/seeder.rs`) grava, na transação do signup, sem histórico e no schema da empresa nova (criado pelas migrations de tenant na mesma transação, §6.1), os itens abaixo (os de sistema com `is_system = true`, que não podem ser excluídos). Na API Quarkus, o mesmo seed vinha das migrations Flyway de cada schema. Os itens marcados **(previsto)** dependem de tabelas ainda não criadas:
 
 - Roles de sistema: `owner`, `admin`, `manager`, `seller`, `technician`, `stock_keeper`, `finance` com as permissões padrão (arquivo 04).
 - Loja `MATRIZ` com o CNPJ da empresa (quando o id tem 14 caracteres) e depósito `Principal` (`D01`, `is_default = true`). `is_headquarters` e os demais dados da loja seguem previstos.
@@ -623,14 +618,14 @@ O `seeder` (`auth/seeder.rs`) grava, na transação do signup, sem histórico e 
 
 ## 12. Tarefas em segundo plano
 
-`jobs::start` (`core/jobs.rs`) sobe duas tarefas do tokio com `tokio::time::interval`: uma a cada 10 s (e-mails) e outra a cada hora (limpeza e expiração de orçamentos). Uma falha vai para o log (`warn`) e não para o laço. Com várias réplicas, todas rodam os laços; cada execução pega `pg_try_advisory_xact_lock(<id do job>)` e sai se não conseguir (`mail::SEND_LOCK` = 1001, `mail::CLEANUP_LOCK` = 1002, `EXPIRY_LOCK` de `sales/mod.rs`). Jobs por empresa filtram `tenant_id` no SQL. `JOBS_ENABLED=false` desliga todos (testes, que chamam os jobs direto).
+`jobs::start` (`core/jobs.rs`) sobe duas tarefas do tokio com `tokio::time::interval`: uma a cada 10 s (e-mails) e outra a cada hora (limpeza e expiração de orçamentos). Uma falha vai para o log (`warn`) e não para o laço. Com várias réplicas, todas rodam os laços; cada execução pega `pg_try_advisory_xact_lock(<id do job>)` e sai se não conseguir (`mail::SEND_LOCK` = 1001, `mail::CLEANUP_LOCK` = 1002, `EXPIRY_LOCK` de `sales/mod.rs`). Jobs por empresa passam por cada schema (`set local search_path`). `JOBS_ENABLED=false` desliga todos (testes, que chamam os jobs direto).
 
 | Job | Frequência | Ação |
 |-----|-----------|------|
 | `send_mail` | 10 s | envia o `email_outbox` pendente, 20 por vez; uma falha é tentada de novo depois de 1, 2, 3 e 4 min, e na 5ª vira `failed` |
 | `expire_tokens` (`mail::cleanup`) | 1 h | apaga refresh/reset/convites expirados há mais de 7 dias |
 | `mark_overdue_installments` | — | **não existe:** a parcela vencida não muda de status; `overdue` é calculado na leitura (`overdue: true`, filtro `overdue=true`) |
-| `expire_quotes` (`sales::expire_quotes`) | 1 h | orçamentos com `valid_until` antes de hoje → `expired`, empresa por empresa (`tenant_id = $1`), por `UPDATE` direto (sem revisão) |
+| `expire_quotes` (`sales::expire_quotes`) | 1 h | orçamentos com `valid_until` antes de hoje → `expired`, schema por schema (`company.schema_version > 0`), por `UPDATE` direto (sem revisão) |
 | `orphan_files` | diário | **previsto** (§9.5) |
 
 E-mails são gravados em `email_outbox` na transação de negócio (`mail::enqueue`) e enviados pelo job com o `lettre` (`SmtpMailer`; com `MAIL_MOCK=true`, o `MockMailer` só registra no log; as linhas são tomadas com `FOR UPDATE SKIP LOCKED`). O outbox é commitado junto com o negócio, o que garante o envio mesmo se o SMTP falhar no momento.
@@ -648,13 +643,12 @@ E-mails são gravados em `email_outbox` na transação de negócio (`mail::enque
 Implementado (arquivo 09): os testes Go (`go test ./...` em `api/`) e os testes de integração da API Rust arquivada, que rodam contra o binário Go como testes de contrato (`API_BIN=<binário> cargo test --test api` em `backend/`). Os testes da API Rust:
 - **Integração** (`tests/api/`, um binário com um arquivo por módulo; cerca de 120 testes): cada teste sobe a API (`decisao::app`) numa porta livre, com `MemoryStorage`, mailer mock e jobs desligados, e a chama por HTTP com o `reqwest`. Cobrem auth, membros, convites e perfis, CRUD dos cadastros (filtros, ordenação, paginação, lixeira, restauração, revisões, validação, compressão), estoque (custo médio e concorrência no saldo), compras, vendas, financeiro, OS, relatórios em JSON/CSV/PDF e dashboard, problem+json e request id, decimais como string, utils, o documento OpenAPI, o health, o `seed-demo` e os jobs (`tests/api/mail.rs`, inclusive o advisory lock). Signup com CNPJ numérico e alfanumérico.
 - **Unitários** (`#[cfg(test)]` nos módulos): settings e durações, JSON (instantes e decimais), ids, validadores e documentos, senhas, imagens, e-mails, valor por extenso, PDF, entre outros.
-- **Isolamento** (`tests/api/tenancy.rs`): toda FK entre tabelas de empresa começa por `tenant_id`; o banco recusa uma referência à linha de outra empresa; uma empresa não lê, não altera e não exclui o registro de outra (o `PUT` com o id de outra empresa responde `409`); as chaves únicas são por empresa.
+- **Isolamento** (`tests/api/tenancy.rs`, contra as duas APIs): o signup cria o schema da empresa na última versão e `public` não tem tabela de empresa; o banco recusa uma referência à linha de outra empresa (no schema dela, com `Api::in_company`); uma empresa não lê, não altera e não exclui o registro de outra (o `PUT` com o id de outra empresa cria outro registro, `201`); as chaves únicas são por empresa.
 - **Banco dos testes:** `tests/support/mod.rs` sobe um PostgreSQL 18 dos binários do embedded-postgres (`~/.cache/embedded-postgres-go/…-18.6.0.txz`) para a execução, ou usa o servidor de `TEST_DATABASE_ADMIN_URL` (cada execução cria o próprio database), cria uma role **sem superusuário** para a API (como em produção) e aplica as migrations. As chaves do JWT são geradas com `openssl`.
 - Não há testes contra a imagem publicada, teste de arquitetura nem cobertura mínima.
 
 Previsto:
 - **Ponta a ponta:** a jornada completa do arquivo 09 §4 num teste só, com os valores esperados de lá.
-- **Arquitetura:** um teste que recuse SQL de tabela de empresa sem `tenant_id` (§6).
 - **Cobertura mínima** de 80% nos services e em `core/` (com `cargo llvm-cov`).
 
 ## 15. OpenAPI e Scalar UI
@@ -704,14 +698,14 @@ Os relatórios do arquivo 04 §12.2 são emitidos pela API em JSON, CSV ou **PDF
 ```
 GET /reports/abc-curve?dateFrom=2026-07-01&dateTo=2026-09-30&criterion=revenue&format=pdf
   → reports/mod.rs valida parâmetros e permissão
-  → a consulta do relatório (reports/catalog.rs)   # SQL com tenant_id = $1 → linhas (Row) + totais
+  → a consulta do relatório (reports/catalog.rs)   # SQL no schema da empresa → linhas (Row) + totais
   → format=json → JSON | format=csv → CSV | format=pdf → pdf::render(report, linhas, totais, cabeçalho)
 ```
 
 - Cada relatório é uma entrada do catálogo (`reports/catalog.rs`) com: `id`, título, descrição, nome do arquivo, permissão, orientação, parâmetros e colunas (que alimentam o catálogo `GET /reports`) e a consulta. O catálogo segue a ordem do arquivo 04 §12.2.
 - **Colunas:** cada uma tem chave, rótulo (CSV, telas e PDF), tipo (`text`, `money`, `quantity`, `percent`, `integer`, `date`, `datetime`) e se é somada (subtotal por grupo e total). Sem `products.view_cost`, as colunas de custo e margem saem do JSON, do CSV e do PDF. Relatórios agrupados trazem a chave `group` em cada linha.
 - **A consulta é a mesma para os três formatos**: o PDF mostra exatamente as linhas e os totais do JSON.
-- **Isolamento:** as consultas são SQL escrito à mão; a execução **recusa** uma consulta sem `tenant_id = $1` e sempre passa a empresa do token como `$1` (§6). O renderizador só recebe as linhas prontas; não acessa o banco.
+- **Isolamento:** as consultas são SQL escrito à mão, executadas numa leitura no schema da empresa do token (`Db::read`, §6.1). O renderizador só recebe as linhas prontas; não acessa o banco.
 - Valores calculados (totais, % da curva ABC, classes) são calculados em Rust e passados prontos; o renderizador só formata e soma por grupo.
 
 ### 17.2 Layout
@@ -745,7 +739,7 @@ GET /reports/abc-curve?dateFrom=2026-07-01&dateTo=2026-09-30&criterion=revenue&f
 
 ## 18. A API em Go (`api/`): um schema por empresa e o que muda
 
-`api/` é **a** API desde 2026-11-01. Ela serve o mesmo contrato da API Rust (rotas, corpos, problem+json, decimais como string, cabeçalhos de paginação, permissões), passa nos testes de integração dela (§14, arquivo 09) e difere num ponto de arquitetura: **cada empresa tem o seu schema**. Este parágrafo prevalece sobre o §6.1 e os demais trechos que falam de `tenant_id`.
+`api/` é **a** API desde 2026-11-01. Ela serve o mesmo contrato da API Rust (rotas, corpos, problem+json, decimais como string, cabeçalhos de paginação, permissões), passa nos testes de integração dela (§14, arquivo 09) e tem **um schema por empresa**, como a Rust desde 2026-11-05 (§6.1), com as mesmas migrations.
 
 ### 18.1 Um schema por empresa
 
@@ -756,9 +750,9 @@ GET /reports/abc-curve?dateFrom=2026-07-01&dateTo=2026-09-30&criterion=revenue&f
   - uma **leitura** não abre transação: cada conexão do pool lembra o seu `search_path` de sessão, e o `SET` só vai ao banco quando a empresa muda. Cada comando da leitura vê o seu próprio snapshot, como nas leituras da API Rust. O `SET LOCAL` das escritas volta a esse caminho no fim da transação;
   - as consultas das tabelas globais (`DB.Global`) usam o caminho `public` da mesma forma.
 - `membership.user_id` não tem FK para `public.custom_user` (criá-la trava `custom_user` até o commit do signup, e signups simultâneos entram em deadlock); `public.user_company` guarda essa referência com FK.
-- **Diferença de contrato:** os ids são únicos por schema. Um `PUT` com o id de um registro de **outra** empresa cria um registro novo (`201`), em vez de responder `409` como em §6.1. A linha da outra empresa não muda.
+- Os ids são únicos por schema: um `PUT` com o id de um registro de **outra** empresa cria um registro novo (`201`). A linha da outra empresa não muda.
 - O usuário do banco continua sem superusuário: como dono do database, ele cria os schemas (`api/docker/init.sql`, `init-prod.sh`).
-- O banco da API Rust (com `tenant_id`) **não serve** à API Go: o compose de produção dela é o projeto `decisao-go`, com volume próprio, e não há script para copiar os dados do `decisao-rust`.
+- O banco antigo da API Rust (com `tenant_id`, até 2026-11-05) **não serve** a nenhuma das duas: o compose de produção da Go é o projeto `decisao-go`, com volume próprio, e não há script para copiar os dados do `decisao-rust`.
 
 ### 18.2 Exclusão de empresa inativa
 

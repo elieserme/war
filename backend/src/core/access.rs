@@ -1,3 +1,6 @@
+use sea_orm::DbErr;
+
+use super::db::{self, Db, DbConn};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
@@ -5,7 +8,6 @@ use std::time::Duration;
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
 use moka::future::Cache;
-use sqlx::{PgConnection, PgPool};
 use tokio::sync::OnceCell;
 use uuid::Uuid;
 
@@ -57,7 +59,7 @@ impl Default for Accesses {
 impl Accesses {
     pub async fn load(
         &self,
-        db: &PgPool,
+        db: &Db,
         company_id: &str,
         membership_id: Uuid,
     ) -> ApiResult<Arc<Access>> {
@@ -66,13 +68,16 @@ impl Accesses {
         // load) wait for that one instead of each taking a connection
         self.cache
             .try_get_with(key, async {
-                let mut conn = db.acquire().await?;
-                Ok::<_, sqlx::Error>(Arc::new(read(&mut conn, company_id, membership_id).await?))
+                let conn = db.read(company_id).await?;
+                Ok::<_, DbErr>(Arc::new(read(&conn, company_id, membership_id).await?))
             })
             .await
-            .map_err(|error| match &*error {
-                sqlx::Error::PoolTimedOut => Problem::unavailable().into(),
-                other => ApiError::Internal(format!("database: {other}")),
+            .map_err(|error| {
+                if db::timed_out(&error) {
+                    Problem::unavailable().into()
+                } else {
+                    ApiError::Internal(format!("database: {error}"))
+                }
             })
     }
 
@@ -83,46 +88,46 @@ impl Accesses {
 
 /// The access as stored now, on the connection of the caller (in its transaction)
 pub async fn read(
-    conn: &mut PgConnection,
+    conn: &DbConn,
     company_id: &str,
     membership_id: Uuid,
-) -> Result<Access, sqlx::Error> {
-    let active: Option<bool> = sqlx::query_scalar(
-        "select m.status = 'active' and c.status = 'active' from membership m join company c on c.id = m.tenant_id
-         where m.id = $1 and m.tenant_id = $2",
+) -> Result<Access, DbErr> {
+    let active: Option<bool> = db::query_scalar(
+        "select m.status = 'active' and c.status = 'active' from membership m, public.company c
+         where m.id = $1 and c.id = $2",
     )
     .bind(membership_id)
     .bind(company_id)
-    .fetch_optional(&mut *conn)
+    .fetch_optional(conn)
     .await?;
     let Some(active) = active else {
         return Ok(Access::default());
     };
-    let roles: Vec<String> = sqlx::query_scalar(
+    let roles: Vec<String> = db::query_scalar(
         "select r.code from membership_role mr join role r on r.id = mr.role_id where mr.membership_id = $1 order by r.code",
     )
     .bind(membership_id)
-    .fetch_all(&mut *conn)
+    .fetch_all(conn)
     .await?;
     let owner = roles.iter().any(|r| r == OWNER_ROLE);
     let permissions: Vec<String> = if owner {
-        sqlx::query_scalar("select code from permission")
-            .fetch_all(&mut *conn)
+        db::query_scalar("select code from permission")
+            .fetch_all(conn)
             .await?
     } else {
-        sqlx::query_scalar(
+        db::query_scalar(
             "select distinct unnest(r.permission_codes) from membership_role mr join role r on r.id = mr.role_id
              where mr.membership_id = $1",
         )
         .bind(membership_id)
-        .fetch_all(&mut *conn)
+        .fetch_all(conn)
         .await?
     };
-    let store_ids: Vec<Uuid> = sqlx::query_scalar(
+    let store_ids: Vec<Uuid> = db::query_scalar(
         "select store_id from membership_store where membership_id = $1 order by store_id",
     )
     .bind(membership_id)
-    .fetch_all(&mut *conn)
+    .fetch_all(conn)
     .await?;
     Ok(Access {
         active,

@@ -1,6 +1,7 @@
 //! Customers and/or suppliers, person (CPF) or company (CNPJ), with their addresses and
 //! contacts (03 §4). The document is optional, unique and kept without punctuation.
 
+use crate::core::db::{self};
 use async_trait::async_trait;
 use axum::Router;
 use axum::extract::{Path, State};
@@ -168,8 +169,7 @@ impl Hooks for PartnerHooks {
             }
         }
         if let Some(term) = record.uuid("defaultPaymentTermId") {
-            let tenant = tx.tenant.clone();
-            if !resource::exists(tx.db(), &PAYMENT_TERM, &tenant, term).await? {
+            if !resource::exists(tx.db(), &PAYMENT_TERM, term).await? {
                 return Err(Problem::field(
                     "defaultPaymentTermId",
                     "Condição de pagamento não encontrada.",
@@ -220,8 +220,8 @@ async fn lookup(
         .param("document")
         .and_then(documents::digits)
         .ok_or_else(|| Problem::field("document", "Informe o documento."))?;
-    let mut conn = state.db.acquire().await?;
-    let found = resource::records(&mut conn, &PARTNER, caller.company()?, |q| {
+    let conn = state.db.read(caller.company()?).await?;
+    let found = resource::records(&conn, &PARTNER, |q| {
         q.push(" and document = ")
             .push_bind(digits)
             .push(" limit 1");
@@ -244,47 +244,42 @@ async fn summary(
 ) -> ApiResult<Response> {
     let id = http::path_id(&id)?;
     caller.require(&state, &PARTNER.action("read")).await?;
-    let tenant = caller.company()?.to_string();
-    let mut conn = state.db.acquire().await?;
-    if !resource::exists(&mut conn, &PARTNER, &tenant, id).await? {
+    let conn = state.db.read(caller.company()?).await?;
+    if !resource::exists(&conn, &PARTNER, id).await? {
         return Err(Problem::not_found().into());
     }
-    let (sold, sales, last_sale): Totals = sqlx::query_as(
+    let (sold, sales, last_sale): Totals = db::query_as(
         "select sum(total), count(*), max(completed_at) from sales_order
-         where tenant_id = $1 and customer_id = $2 and status = 'completed'",
+         where customer_id = $1 and status = 'completed'",
     )
-    .bind(&tenant)
     .bind(id)
-    .fetch_one(&mut *conn)
+    .fetch_one(&conn)
     .await?;
-    let (purchased, receipts): (Option<Decimal>, i64) = sqlx::query_as(
+    let (purchased, receipts): (Option<Decimal>, i64) = db::query_as(
         "select sum(total), count(*) from purchase_receipt
-         where tenant_id = $1 and supplier_id = $2 and status = 'confirmed'",
+         where supplier_id = $1 and status = 'confirmed'",
     )
-    .bind(&tenant)
     .bind(id)
-    .fetch_one(&mut *conn)
+    .fetch_one(&conn)
     .await?;
     let (receivable, overdue, payable): (Option<Decimal>, Option<Decimal>, Option<Decimal>) =
-        sqlx::query_as(
+        db::query_as(
             "select sum(i.amount - i.paid_amount) filter (where t.kind = 'receivable'),
-                    sum(i.amount - i.paid_amount) filter (where t.kind = 'receivable' and i.due_date < $3),
+                    sum(i.amount - i.paid_amount) filter (where t.kind = 'receivable' and i.due_date < $2),
                     sum(i.amount - i.paid_amount) filter (where t.kind = 'payable')
              from financial_installment i join financial_title t on t.id = i.title_id
-             where t.tenant_id = $1 and t.partner_id = $2 and i.status in ('open', 'partial')",
+             where t.partner_id = $1 and i.status in ('open', 'partial')",
         )
-        .bind(&tenant)
         .bind(id)
         .bind(crate::core::ids::today())
-        .fetch_one(&mut *conn)
+        .fetch_one(&conn)
         .await?;
-    let services: i64 = sqlx::query_scalar(
-        "select count(*) from service_order where tenant_id = $1 and customer_id = $2
+    let services: i64 = db::query_scalar(
+        "select count(*) from service_order where customer_id = $1
          and status not in ('delivered', 'cancelled')",
     )
-    .bind(&tenant)
     .bind(id)
-    .fetch_one(&mut *conn)
+    .fetch_one(&conn)
     .await?;
     let money = |value: Option<Decimal>| {
         crate::core::json::decimal(&value.unwrap_or_default().round_dp(2), 2)

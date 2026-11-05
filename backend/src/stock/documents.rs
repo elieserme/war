@@ -2,6 +2,7 @@
 //! number and a status, each guarded by one permission for every action (stock.transfer,
 //! stock.inventory).
 
+use crate::core::db::{self, Builder};
 use std::collections::{HashMap, HashSet};
 
 use async_trait::async_trait;
@@ -313,9 +314,8 @@ impl Hooks for InventoryHooks {
         service::require_warehouse(tx, record.uuid("warehouseId"), "warehouseId").await?;
         let scope = record.text("scope").unwrap_or("").to_string();
         if scope == "category" {
-            let tenant = tx.tenant.clone();
             let found = match record.uuid("categoryId") {
-                Some(category) => resource::exists(tx.db(), &CATEGORY, &tenant, category).await?,
+                Some(category) => resource::exists(tx.db(), &CATEGORY, category).await?,
                 None => false,
             };
             if !found {
@@ -368,11 +368,9 @@ impl Hooks for InventoryHooks {
 
 /// Quantity of each product in the warehouse
 async fn warehouse_balances(tx: &mut Tx, warehouse: Uuid) -> ApiResult<HashMap<Uuid, Decimal>> {
-    let tenant = tx.tenant.clone();
-    let rows: Vec<(Uuid, Decimal)> = sqlx::query_as(
-        "select product_id, quantity from stock_balance where tenant_id = $1 and warehouse_id = $2",
+    let rows: Vec<(Uuid, Decimal)> = db::query_as(
+        "select product_id, quantity from stock_balance where warehouse_id = $1",
     )
-    .bind(&tenant)
     .bind(warehouse)
     .fetch_all(tx.db())
     .await?;
@@ -398,18 +396,16 @@ async fn start(
     let warehouse = count.uuid("warehouseId");
     service::require_warehouse(&mut tx, warehouse, "warehouseId").await?;
     let child = &INVENTORY.children[0];
-    let tenant = tx.tenant.clone();
     let products: Vec<Uuid> = match count.text("scope") {
         Some("selected") => count.children[0]
             .iter()
             .filter_map(|row| value_of(child, row, "productId").as_uuid())
             .collect(),
         scope => {
-            let mut query = sqlx::QueryBuilder::<sqlx::Postgres>::new(
-                "select id from product where tenant_id = ",
+            let mut query = Builder::new(
+                "select id from product where true",
             );
             query
-                .push_bind(tenant.clone())
                 .push(" and controls_stock and active");
             if scope == Some("category") {
                 query.push(" and category_id in ");

@@ -6,6 +6,7 @@
 //! (welcome, invitations) are held (mail::HELD, set by the command) and deleted from the
 //! outbox at the end, never sent.
 
+use crate::core::db::{self, Db};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::SocketAddr;
 use std::sync::atomic::Ordering;
@@ -17,7 +18,6 @@ use reqwest::Method;
 use rust_decimal::prelude::FromPrimitive;
 use rust_decimal::{Decimal, RoundingStrategy};
 use serde_json::{Value, json};
-use sqlx::PgPool;
 
 use crate::core::{documents, ids, mail, settings::Settings};
 
@@ -326,7 +326,7 @@ const EQUIPMENTS: &[(&str, &str, &str, &str)] = &[
 
 /// Makes the company through the API at base, writing to db only to move dates, read the
 /// invitation links and delete the held e-mails
-pub async fn run(base: &str, db: PgPool, options: Options, verbose: bool) -> Fail<Outcome> {
+pub async fn run(base: &str, db: Db, options: Options, verbose: bool) -> Fail<Outcome> {
     let mut seed = Seed {
         http: reqwest::Client::new(),
         base: base.trim_end_matches('/').to_string(),
@@ -362,7 +362,7 @@ pub async fn run(base: &str, db: PgPool, options: Options, verbose: bool) -> Fai
 struct Seed {
     http: reqwest::Client,
     base: String,
-    db: PgPool,
+    db: Db,
     random: StdRng,
     options: Options,
     verbose: bool,
@@ -417,7 +417,6 @@ impl Seed {
                 self.options.cnpj.as_deref().unwrap_or(&cnpj)
             ));
         }
-        self.load_columns().await?;
         let start = self.moment(-DAYS - 5, 9, 0);
         let result = self.operate_all(&cnpj, start).await;
         let deleted = self.delete_mail().await;
@@ -435,6 +434,8 @@ impl Seed {
     async fn operate_all(&mut self, cnpj: &str, start: DateTime<Utc>) -> Fail<()> {
         let since = self.mark();
         self.setup(cnpj).await?;
+        // The dated columns of the schema the signup made
+        self.load_columns().await?;
         self.moved(since, start, None).await?;
         self.operate().await?;
         self.bills().await?;
@@ -1350,16 +1351,16 @@ impl Seed {
 
     async fn finish(&mut self) -> Fail<()> {
         // The last movement of each balance, now in the past
-        sqlx::query(
+        let tx = self.db.begin(&self.tenant).await.map_err(|e| e.to_string())?;
+        db::query(
             "update stock_balance b set last_movement_at = m.at
-             from (select product_id, warehouse_id, max(occurred_at) as at from stock_movement where tenant_id = $1 group by 1, 2) m
-             where b.tenant_id = $1 and b.product_id = m.product_id and b.warehouse_id = m.warehouse_id",
+             from (select product_id, warehouse_id, max(occurred_at) as at from stock_movement group by 1, 2) m
+             where b.product_id = m.product_id and b.warehouse_id = m.warehouse_id",
         )
-        .bind(&self.tenant)
-        .execute(&self.db)
+        .execute(&tx)
         .await
         .map_err(|e| e.to_string())?;
-        Ok(())
+        tx.commit().await.map_err(|e| e.to_string())
     }
 
     // The welcome and invitation e-mails of the demo users are never sent: held, and then
@@ -1368,26 +1369,29 @@ impl Seed {
         if self.emails.is_empty() {
             return Ok(());
         }
-        sqlx::query("delete from email_outbox where to_email = any($1)")
-            .bind(&self.emails)
-            .execute(&self.db)
+        let tx = self.db.global().await.map_err(|e| e.to_string())?;
+        db::query("delete from email_outbox where to_email = any($1)")
+            .bind(self.emails.clone())
+            .execute(&tx)
             .await
             .map_err(|e| e.to_string())?;
-        Ok(())
+        tx.commit().await.map_err(|e| e.to_string())
     }
 
     // ---- moving an operation to its moment
     async fn load_columns(&mut self) -> Fail<()> {
-        let rows: Vec<(String, String, bool)> = sqlx::query_as(
+        // The tables of the schema of the company with a created_at
+        let schema = db::schema_of(&self.tenant).map_err(|e| e.to_string())?;
+        let rows: Vec<(String, String, bool)> = db::query_as(
             "select c.table_name::text, c.column_name::text, c.data_type = 'date'
              from information_schema.columns c
-             where c.table_schema = 'public' and c.data_type in ('date', 'timestamp with time zone')
-               and exists (select 1 from information_schema.columns t where t.table_schema = 'public' and t.table_name = c.table_name and t.column_name = 'tenant_id')
-               and exists (select 1 from information_schema.columns t where t.table_schema = 'public' and t.table_name = c.table_name and t.column_name = 'created_at')
+             where c.table_schema = $1 and c.data_type in ('date', 'timestamp with time zone')
+               and exists (select 1 from information_schema.columns t where t.table_schema = $1 and t.table_name = c.table_name and t.column_name = 'created_at')
                and c.table_name not like 'audit%'
              order by 1, 2",
         )
-        .fetch_all(&self.db)
+        .bind(schema)
+        .fetch_all(&*self.db.global().await.map_err(|e| e.to_string())?)
         .await
         .map_err(|e| e.to_string())?;
         for (table, column, date) in rows {
@@ -1415,7 +1419,7 @@ impl Seed {
         let days = (self.today - ids::local(when).date()).num_days() as i32;
         let micros = shift.num_microseconds().unwrap_or(i64::MAX);
         let all: Vec<&str> = self.columns.keys().map(String::as_str).collect();
-        let mut tx = self.db.begin().await.map_err(|e| e.to_string())?;
+        let tx = self.db.begin(&self.tenant).await.map_err(|e| e.to_string())?;
         for table in tables.unwrap_or(&all) {
             let Some(columns) = self.columns.get(*table) else {
                 continue;
@@ -1424,20 +1428,19 @@ impl Seed {
                 .iter()
                 .map(|(column, date)| {
                     if *date {
-                        format!("{column} = {column} - $4")
+                        format!("{column} = {column} - $3")
                     } else {
-                        format!("{column} = {column} - $3 * interval '1 microsecond'")
+                        format!("{column} = {column} - $2 * interval '1 microsecond'")
                     }
                 })
                 .collect::<Vec<_>>()
                 .join(", ");
-            let sql = format!("update {table} set {set} where tenant_id = $1 and created_at >= $2");
-            sqlx::query(sqlx::AssertSqlSafe(sql))
-                .bind(&self.tenant)
+            let sql = format!("update {table} set {set} where created_at >= $1");
+            db::query(sql)
                 .bind(since)
                 .bind(micros)
                 .bind(days)
-                .execute(&mut *tx)
+                .execute(&tx)
                 .await
                 .map_err(|e| format!("Moving {table}: {e}"))?;
         }
@@ -1529,12 +1532,12 @@ impl Seed {
     }
 
     async fn invitation_token(&self, email: &str) -> Fail<String> {
-        let link: Option<String> = sqlx::query_scalar(
+        let link: Option<String> = db::query_scalar(
             "select payload ->> 'link' from email_outbox where to_email = $1 and template = 'invite'
              order by created_at desc limit 1",
         )
         .bind(email)
-        .fetch_optional(&self.db)
+        .fetch_optional(&*self.db.global().await.map_err(|e| e.to_string())?)
         .await
         .map_err(|e| e.to_string())?
         .flatten();

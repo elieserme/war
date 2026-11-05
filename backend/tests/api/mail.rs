@@ -6,7 +6,7 @@ use crate::support::*;
 
 // Runs the cleanup, waiting while another test holds its lock
 async fn cleaned(api: &Api) {
-    while !mail::cleanup(&api.admin).await.unwrap() {
+    while !mail::cleanup(&api.state.db).await.unwrap() {
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
 }
@@ -29,7 +29,7 @@ async fn the_outbox_is_sent_and_failures_are_retried() {
     let owner = api.signup("Loja A").await;
     let mailer = MockMailer::default();
     // Other tests share the outbox: send until this one is out
-    while mail::send_pending(&api.admin, &mailer).await.unwrap() > 0 {}
+    while mail::send_pending(&api.state.db, &mailer).await.unwrap() > 0 {}
     let sent: String = sqlx::query_scalar(
         "select status from email_outbox where to_email = $1 and template = 'welcome'",
     )
@@ -56,7 +56,7 @@ async fn the_outbox_is_sent_and_failures_are_retried() {
     .execute(&api.admin)
     .await
     .unwrap();
-    while mail::send_pending(&api.admin, &mailer).await.unwrap() > 0 {}
+    while mail::send_pending(&api.state.db, &mailer).await.unwrap() > 0 {}
     let (attempts, later): (i16, bool) = sqlx::query_as(
         "select attempts, send_after > now() from email_outbox where to_email = $1 and template = 'nope'",
     )

@@ -4,6 +4,7 @@
 pub mod members;
 pub mod roles;
 
+use crate::core::db::{self, DbConn};
 use std::collections::{BTreeMap, HashMap};
 
 use axum::Router;
@@ -15,7 +16,6 @@ use chrono::{DateTime, Duration, Utc};
 use rust_decimal::Decimal;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::core::access::{Caller, OWNER_ROLE};
@@ -33,10 +33,10 @@ use members::Membership;
 
 // ---- memberships
 
-async fn views(conn: &mut PgConnection, list: &[Membership]) -> ApiResult<Vec<Value>> {
+async fn views(conn: &DbConn, list: &[Membership]) -> ApiResult<Vec<Value>> {
     let ids: Vec<Uuid> = list.iter().map(|m| m.user_id).collect();
     let users: Vec<(Uuid, String, String)> =
-        sqlx::query_as("select id, name, email from custom_user where id = any($1)")
+        db::query_as("select id, name, email from custom_user where id = any($1)")
             .bind(&ids)
             .fetch_all(conn)
             .await?;
@@ -64,8 +64,8 @@ async fn views(conn: &mut PgConnection, list: &[Membership]) -> ApiResult<Vec<Va
 }
 
 async fn view(state: &AppState, membership: &Membership) -> ApiResult<Value> {
-    let mut conn = state.db.acquire().await?;
-    Ok(views(&mut conn, std::slice::from_ref(membership))
+    let conn = state.db.global().await?;
+    Ok(views(&conn, std::slice::from_ref(membership))
         .await?
         .remove(0))
 }
@@ -77,9 +77,9 @@ async fn list(
 ) -> ApiResult<Response> {
     caller.require(&state, "users.read").await?;
     let (page, size) = http::paging(&origin)?;
-    let mut conn = state.db.acquire().await?;
-    let (list, total) = members::page(&mut conn, caller.company()?, page, size).await?;
-    let items = views(&mut conn, &list).await?;
+    let conn = state.db.read(caller.company()?).await?;
+    let (list, total) = members::page(&conn, page, size).await?;
+    let items = views(&conn, &list).await?;
     Ok(http::page(&origin, items, page, size, total))
 }
 
@@ -90,11 +90,11 @@ async fn one(
 ) -> ApiResult<Response> {
     let id = http::path_id(&id)?;
     caller.require(&state, "users.read").await?;
-    let mut conn = state.db.acquire().await?;
-    let membership = members::find(&mut conn, caller.company()?, id, false)
+    let conn = state.db.read(caller.company()?).await?;
+    let membership = members::find(&conn, id, false)
         .await?
         .ok_or_else(Problem::not_found)?;
-    Ok(http::ok(views(&mut conn, &[membership]).await?.remove(0)))
+    Ok(http::ok(views(&conn, &[membership]).await?.remove(0)))
 }
 
 #[derive(Deserialize, Default)]
@@ -142,14 +142,10 @@ async fn update(
     caller.require(&state, "users.update").await?;
     let caller_owner = caller.access(&state).await?.owner;
     let mut tx = Tx::begin(&state, caller.company()?, caller.user_id).await?;
-    let tenant = tx.tenant.clone();
-    let before = members::find(tx.db(), &tenant, id, true)
+    let before = members::find(tx.db(), id, true)
         .await?
         .ok_or_else(Problem::not_found)?;
-    let roles = members::roles(
-        tx.db(),
-        &tenant,
-        request.role_ids.as_deref().unwrap_or(&[]),
+    let roles = members::roles(tx.db(), request.role_ids.as_deref().unwrap_or(&[]),
         "roleIds",
     )
     .await?;
@@ -161,15 +157,12 @@ async fn update(
         )
         .into());
     }
-    let stores = members::stores(
-        tx.db(),
-        &tenant,
-        request.store_ids.as_deref().unwrap_or(&[]),
+    let stores = members::stores(tx.db(), request.store_ids.as_deref().unwrap_or(&[]),
         "storeIds",
     )
     .await?;
     if let Some(store) = request.default_store_id
-        && members::existing_stores(tx.db(), &tenant, &[store])
+        && members::existing_stores(tx.db(), &[store])
             .await?
             .is_empty()
     {
@@ -197,7 +190,7 @@ async fn update(
     }
     tx.commit().await?;
     state.accesses.invalidate();
-    let saved = members::find(&mut *state.db.acquire().await?, &tenant, id, false)
+    let saved = members::find(&*state.db.read(caller.company()?).await?, id, false)
         .await?
         .ok_or_else(Problem::not_found)?;
     Ok(http::ok(view(&state, &saved).await?))
@@ -211,8 +204,7 @@ async fn remove(
     let id = http::path_id(&id)?;
     caller.require(&state, "users.delete").await?;
     let mut tx = Tx::begin(&state, caller.company()?, caller.user_id).await?;
-    let tenant = tx.tenant.clone();
-    let membership = members::find(tx.db(), &tenant, id, true)
+    let membership = members::find(tx.db(), id, true)
         .await?
         .ok_or_else(Problem::not_found)?;
     if membership.active_owner() {
@@ -232,7 +224,7 @@ async fn trash(
     caller.require(&state, "users.delete").await?;
     let (page, size) = http::paging(&origin)?;
     let (revisions, total) =
-        audit::trash(&state.db, caller.company()?, members::ENTITY, page, size).await?;
+        audit::trash(&*state.db.read(caller.company()?).await?, members::ENTITY, page, size).await?;
     let items = revisions
         .iter()
         .map(|r| r.to_json(r.data.clone()))
@@ -248,18 +240,16 @@ async fn restore(
     let id = http::path_id(&id)?;
     caller.require(&state, "users.delete").await?;
     let mut tx = Tx::begin(&state, caller.company()?, caller.user_id).await?;
-    let tenant = tx.tenant.clone();
-    if members::find(tx.db(), &tenant, id, false).await?.is_some() {
+    if members::find(tx.db(), id, false).await?.is_some() {
         return Err(Problem::conflict("conflict", "O registro já existe.").into());
     }
-    let snapshot = audit::deleted_snapshot(tx.db(), &tenant, members::ENTITY, id)
+    let snapshot = audit::deleted_snapshot(tx.db(), members::ENTITY, id)
         .await?
         .ok_or_else(Problem::not_found)?;
     let mut membership = members::from_snapshot(&snapshot).ok_or_else(Problem::not_found)?;
-    let member: bool = sqlx::query_scalar(
-        "select exists (select 1 from membership where tenant_id = $1 and user_id = $2)",
+    let member: bool = db::query_scalar(
+        "select exists (select 1 from membership where user_id = $1)",
     )
-    .bind(&tenant)
     .bind(membership.user_id)
     .fetch_one(tx.db())
     .await?;
@@ -270,17 +260,14 @@ async fn restore(
     }
     // The roles and stores of the snapshot that still exist
     let role_ids: Vec<Uuid> = membership.roles.iter().map(|r| r.id).collect();
-    membership.roles = members::existing_roles(tx.db(), &tenant, &role_ids).await?;
+    membership.roles = members::existing_roles(tx.db(), &role_ids).await?;
     membership.store_ids =
-        members::existing_stores(tx.db(), &tenant, &membership.store_ids).await?;
+        members::existing_stores(tx.db(), &membership.store_ids).await?;
     if membership
         .default_store_id
         .is_some_and(|s| !membership.store_ids.contains(&s))
     {
-        let found = members::existing_stores(
-            tx.db(),
-            &tenant,
-            &[membership.default_store_id.unwrap_or_default()],
+        let found = members::existing_stores(tx.db(), &[membership.default_store_id.unwrap_or_default()],
         )
         .await?;
         if found.is_empty() {
@@ -290,7 +277,7 @@ async fn restore(
     members::insert(&mut tx, &membership).await?;
     tx.commit().await?;
     state.accesses.invalidate();
-    let saved = members::find(&mut *state.db.acquire().await?, &tenant, id, false)
+    let saved = members::find(&*state.db.read(caller.company()?).await?, id, false)
         .await?
         .ok_or_else(Problem::not_found)?;
     Ok(http::ok(view(&state, &saved).await?))
@@ -303,7 +290,7 @@ async fn revisions(
 ) -> ApiResult<Response> {
     let id = http::path_id(&id)?;
     caller.require(&state, "users.audit").await?;
-    let revisions = audit::revisions(&state.db, caller.company()?, members::ENTITY, id).await?;
+    let revisions = audit::revisions(&*state.db.read(caller.company()?).await?, members::ENTITY, id).await?;
     if revisions.is_empty() {
         return Err(Problem::not_found().into());
     }
@@ -385,12 +372,12 @@ impl Invitation {
 }
 
 async fn find_invitation(
-    conn: &mut PgConnection,
+    conn: &DbConn,
     company: &str,
     id: Uuid,
 ) -> ApiResult<Invitation> {
     let sql = format!("{INVITATION} and id = $2 for update");
-    let row: Option<InvitationRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+    let row: Option<InvitationRow> = db::query_as(sql)
         .bind(company)
         .bind(id)
         .fetch_optional(conn)
@@ -402,9 +389,9 @@ async fn find_invitation(
 async fn invitations(State(state): State<AppState>, caller: Caller) -> ApiResult<Response> {
     caller.require(&state, "users.read").await?;
     let sql = format!("{INVITATION} order by created_at desc, id desc");
-    let rows: Vec<InvitationRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+    let rows: Vec<InvitationRow> = db::query_as(sql)
         .bind(caller.company()?)
-        .fetch_all(&state.db)
+        .fetch_all(&*state.db.read(caller.company()?).await?)
         .await?;
     Ok(http::ok(Value::Array(
         rows.into_iter().map(|r| Invitation::of(r).view()).collect(),
@@ -426,7 +413,7 @@ async fn send(tx: &mut Tx, id: Uuid, email: &str, name: Option<&str>) -> ApiResu
     let token = opaque::generate();
     let hours = state.settings.invite_ttl_hours;
     let company = tx.tenant.clone();
-    sqlx::query(
+    db::query(
         "update invitation set token_hash = $1, expires_at = $2, status = 'pending' where id = $3",
     )
     .bind(opaque::hash(&token))
@@ -434,7 +421,7 @@ async fn send(tx: &mut Tx, id: Uuid, email: &str, name: Option<&str>) -> ApiResu
     .bind(id)
     .execute(tx.db())
     .await?;
-    let trade_name: String = sqlx::query_scalar("select trade_name from company where id = $1")
+    let trade_name: String = db::query_scalar("select trade_name from company where id = $1")
         .bind(&company)
         .fetch_one(tx.db())
         .await?;
@@ -476,10 +463,7 @@ async fn invite(
     let email = documents::normalize_email(request.email.as_deref().unwrap_or(""));
     let mut tx = Tx::begin(&state, caller.company()?, caller.user_id).await?;
     let tenant = tx.tenant.clone();
-    let roles = members::roles(
-        tx.db(),
-        &tenant,
-        request.role_ids.as_deref().unwrap_or(&[]),
+    let roles = members::roles(tx.db(), request.role_ids.as_deref().unwrap_or(&[]),
         "roleIds",
     )
     .await?;
@@ -490,14 +474,11 @@ async fn invite(
         )
         .into());
     }
-    let stores = members::stores(
-        tx.db(),
-        &tenant,
-        request.store_ids.as_deref().unwrap_or(&[]),
+    let stores = members::stores(tx.db(), request.store_ids.as_deref().unwrap_or(&[]),
         "storeIds",
     )
     .await?;
-    let member: bool = sqlx::query_scalar(
+    let member: bool = db::query_scalar(
         "select exists (select 1 from custom_user u join user_company c on c.user_id = u.id where u.email = $1 and c.company_id = $2)",
     )
     .bind(&email)
@@ -507,7 +488,7 @@ async fn invite(
     if member {
         return Err(Problem::conflict("duplicate", "Este e-mail já faz parte da empresa.").into());
     }
-    let live: bool = sqlx::query_scalar(
+    let live: bool = db::query_scalar(
         "select exists (select 1 from invitation where company_id = $1 and email = $2 and status = 'pending' and expires_at > now())",
     )
     .bind(&tenant)
@@ -522,14 +503,14 @@ async fn invite(
         .into());
     }
     // A pending one that expired gives way to the new one (unique pending per e-mail)
-    sqlx::query("update invitation set status = 'expired' where company_id = $1 and email = $2 and status = 'pending'")
+    db::query("update invitation set status = 'expired' where company_id = $1 and email = $2 and status = 'pending'")
         .bind(&tenant)
         .bind(&email)
         .execute(tx.db())
         .await?;
     let id = ids::new_id();
     let role_ids: Vec<Uuid> = roles.iter().map(|r| r.id).collect();
-    sqlx::query(
+    db::query(
         "insert into invitation (id, company_id, email, name, role_ids, store_ids, token_hash, status, expires_at, created_at,
              created_by) values ($1, $2, $3, $4, $5, $6, $7, 'pending', $8, $8, $9)",
     )
@@ -580,13 +561,13 @@ async fn revoke(
 ) -> ApiResult<Response> {
     let id = http::path_id(&id)?;
     caller.require(&state, "users.invite").await?;
-    let mut tx = Tx::begin(&state, caller.company()?, caller.user_id).await?;
+    let tx = Tx::begin(&state, caller.company()?, caller.user_id).await?;
     let tenant = tx.tenant.clone();
     let invitation = find_invitation(tx.db(), &tenant, id).await?;
     if invitation.status == "accepted" {
         return Err(Problem::conflict("conflict", "Este convite já foi aceito.").into());
     }
-    sqlx::query("update invitation set status = 'revoked' where id = $1")
+    db::query("update invitation set status = 'revoked' where id = $1")
         .bind(id)
         .execute(tx.db())
         .await?;

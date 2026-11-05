@@ -265,13 +265,13 @@ POST /sales-orders
 | com token B: `GET /products/count` e `GET /products` | `0` e `X-Total-Count: 0` |
 | com token B: `GET /products/{productA}`, `GET /products/{productA}/stock`, `GET /sales-orders/{venda1}` | `404` |
 | com token B: `DELETE /products/{productA}` | `404`; produto A inalterado no tenant A |
-| com token B: `PUT /products/{productA}` | `409` sem corpo: o id já pertence a uma linha de A na tabela compartilhada (`02-api.md` §6.1); produto A inalterado |
+| com token B: `PUT /products/{productA}` | `201`: os ids são por schema (`02-api.md` §6.1), e B ganha outro produto com o mesmo id; produto A inalterado |
 | com token B: `POST /sales-orders` usando `productA` | `422 invalid_reference` |
 | com token B: `GET /products/lookup?code=<EAN-13 do A>` | `404` |
-| com token B: `GET /products/trash`, `GET /products/{serviceC}/revisions`, `POST /products/{serviceC}/restore` | lixeira vazia, `404`, `404` (o `audit_record` de A tem o `tenant_id` de A) |
+| com token B: `GET /products/trash`, `GET /products/{serviceC}/revisions`, `POST /products/{serviceC}/restore` | lixeira vazia, `404`, `404` (o `audit_record` de A fica no schema de A) |
 | com token B: todos os relatórios do catálogo, no período das vendas de A | nenhuma linha de A; `cash-session` e `inventory-count-sheet` com ids de A → `404` |
 | com token B: primeira venda concluída | `code = "PV-000001"`: a numeração é por empresa |
-| Banco: `SELECT tenant_id, count(*) FROM product WHERE id IN (<productA>, <productB>) GROUP BY 1` | uma linha, com o `tenant_id` de A e `2` |
+| Banco: `SELECT count(*) FROM t_<cnpj de A>.product WHERE id IN (<productA>, <productB>)` | `2`; o schema de B não tem nenhum dos dois além do criado pelo `PUT` |
 
 ### Passo 11 — Signout
 
@@ -290,7 +290,7 @@ POST /sales-orders
 
 ### 5.2 Isolamento sistemático (`tenancy.rs`)
 
-Implementado (`tests/api/tenancy.rs`): toda FK entre tabelas de empresa tem `tenant_id` na primeira coluna (lido do `pg_constraint`); o banco recusa uma referência a uma linha de outra empresa; leitura, `PUT` e `DELETE` de B sobre um registro de A (`404`, `409`, `404`), listas de B sem os registros de A e chaves únicas por empresa. Os relatórios de B sem os dados de A ficam em `reports.rs` (`a_company_sees_only_its_data`), e a execução de um relatório recusa um SQL sem `tenant_id = $1` (§4, passo 10).
+Implementado (`tests/api/tenancy.rs`, contra as duas APIs): o signup cria o schema `t_<cnpj>` na última versão e `public` não tem tabela de empresa; o banco recusa uma referência a uma linha de outra empresa (o SQL roda no schema de B, `Api::in_company`); leitura, `PUT` e `DELETE` de B sobre um registro de A (`404`, `201` com outro registro, `404`), listas de B sem os registros de A e chaves únicas por empresa. Os relatórios de B sem os dados de A ficam em `reports.rs` (`a_company_sees_only_its_data`).
 
 **Previsto:** gerar os casos a partir da lista de rotas do OpenAPI: para **cada** rota `GET/PUT/DELETE /{recurso}/{id}` e `GET /{recurso}/{id}/revisions`, `POST /{recurso}/{id}/restore`, cria o recurso no tenant A e chama com o token do tenant B, esperando `404`; e `GET /{recurso}`, `/count` e `/trash` com o token B não retornam registros do A. Uma rota nova sem cobertura faz o teste falhar (a lista de exceções é explícita).
 

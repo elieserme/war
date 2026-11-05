@@ -3,6 +3,7 @@
 //! of accounts, the document numbering and the head office with its warehouse. Runs in the
 //! signup transaction, without history.
 
+use crate::core::db::{self};
 use std::collections::HashMap;
 
 use serde_json::json;
@@ -84,17 +85,15 @@ const SEQUENCES: &[(&str, &str)] = &[
 
 /// Adds the seed in the company of tx; answers the owner role, for the first membership
 pub async fn seed(tx: &mut Tx, company_id: &str) -> ApiResult<RoleRef> {
-    let tenant = tx.tenant.clone();
     let (now, actor) = (tx.now, tx.actor);
     let mut owner = None;
     for (code, name, description, permissions) in ROLES {
         let id = new_id();
-        sqlx::query(
-            "insert into role (id, tenant_id, created_at, created_by, updated_at, updated_by, code, name, description, is_system,
-                 permission_codes) values ($1, $2, $3, $4, $3, $4, $5, $6, $7, true, $8)",
+        db::query(
+            "insert into role (id, created_at, created_by, updated_at, updated_by, code, name, description, is_system,
+                 permission_codes) values ($1, $2, $3, $2, $3, $4, $5, $6, true, $7)",
         )
         .bind(id)
-        .bind(&tenant)
         .bind(now)
         .bind(actor)
         .bind(code)
@@ -112,12 +111,11 @@ pub async fn seed(tx: &mut Tx, company_id: &str) -> ApiResult<RoleRef> {
         }
     }
     for (code, description, decimals) in UNITS {
-        sqlx::query(
-            "insert into unit (id, tenant_id, created_at, created_by, updated_at, updated_by, code, description, decimals)
-             values ($1, $2, $3, $4, $3, $4, $5, $6, $7)",
+        db::query(
+            "insert into unit (id, created_at, created_by, updated_at, updated_by, code, description, decimals)
+             values ($1, $2, $3, $2, $3, $4, $5, $6)",
         )
         .bind(new_id())
-        .bind(&tenant)
         .bind(now)
         .bind(actor)
         .bind(code)
@@ -133,12 +131,11 @@ pub async fn seed(tx: &mut Tx, company_id: &str) -> ApiResult<RoleRef> {
         ("Cartões a receber", "card_receivables"),
     ] {
         let id = new_id();
-        sqlx::query(
-            "insert into financial_account (id, tenant_id, created_at, created_by, updated_at, updated_by, name, kind,
-                 opening_balance, opening_date, current_balance) values ($1, $2, $3, $4, $3, $4, $5, $6, 0.00, $7, 0.00)",
+        db::query(
+            "insert into financial_account (id, created_at, created_by, updated_at, updated_by, name, kind,
+                 opening_balance, opening_date, current_balance) values ($1, $2, $3, $2, $3, $4, $5, 0.00, $6, 0.00)",
         )
         .bind(id)
-        .bind(&tenant)
         .bind(now)
         .bind(actor)
         .bind(name)
@@ -155,14 +152,13 @@ pub async fn seed(tx: &mut Tx, company_id: &str) -> ApiResult<RoleRef> {
             "debit_card" | "credit_card" => accounts.get("card_receivables").copied(),
             _ => None,
         };
-        sqlx::query(
-            "insert into payment_method (id, tenant_id, created_at, created_by, updated_at, updated_by, name, kind,
+        db::query(
+            "insert into payment_method (id, created_at, created_by, updated_at, updated_by, name, kind,
                  financial_account_id, fee_percent, days_to_settle, max_installments, generates_receivable, allows_change,
                  available_in_pos, sort_order, active)
-             values ($1, $2, $3, $4, $3, $4, $5, $6, $7, 0.0000, $8, $9, $10, $11, true, $12, true)",
+             values ($1, $2, $3, $2, $3, $4, $5, $6, 0.0000, $7, $8, $9, $10, true, $11, true)",
         )
         .bind(new_id())
-        .bind(&tenant)
         .bind(now)
         .bind(actor)
         .bind(name)
@@ -181,16 +177,15 @@ pub async fn seed(tx: &mut Tx, company_id: &str) -> ApiResult<RoleRef> {
             .iter()
             .map(|(days, percent)| json!({"days": days, "percent": percent}))
             .collect();
-        sqlx::query(
-            "insert into payment_term (id, tenant_id, created_at, created_by, updated_at, updated_by, name, installments, active)
-             values ($1, $2, $3, $4, $3, $4, $5, $6, true)",
+        db::query(
+            "insert into payment_term (id, created_at, created_by, updated_at, updated_by, name, installments, active)
+             values ($1, $2, $3, $2, $3, $4, $5, true)",
         )
         .bind(new_id())
-        .bind(&tenant)
         .bind(now)
         .bind(actor)
         .bind(name)
-        .bind(sqlx::types::Json(list))
+        .bind(db::json(&list))
         .execute(tx.db())
         .await?;
     }
@@ -205,31 +200,28 @@ pub async fn seed(tx: &mut Tx, company_id: &str) -> ApiResult<RoleRef> {
         category(tx, new_id(), Some(parent_id), code, name, kind, Some(dre)).await?;
     }
     for (key, prefix) in SEQUENCES {
-        sqlx::query("insert into document_sequence (tenant_id, key, prefix, padding, next_value) values ($1, $2, $3, 6, 1)")
-            .bind(&tenant)
+        db::query("insert into document_sequence (key, prefix, padding, next_value) values ($1, $2, 6, 1)")
             .bind(key)
             .bind(prefix)
             .execute(tx.db())
             .await?;
     }
     let store = new_id();
-    sqlx::query(
-        "insert into store (id, tenant_id, created_at, created_by, updated_at, updated_by, name, cnpj)
-         values ($1, $2, $3, $4, $3, $4, 'MATRIZ', $5)",
+    db::query(
+        "insert into store (id, created_at, created_by, updated_at, updated_by, name, cnpj)
+         values ($1, $2, $3, $2, $3, 'MATRIZ', $4)",
     )
     .bind(store)
-    .bind(&tenant)
     .bind(now)
     .bind(actor)
     .bind((company_id.len() == 14).then_some(company_id))
     .execute(tx.db())
     .await?;
-    sqlx::query(
-        "insert into warehouse (id, tenant_id, created_at, created_by, updated_at, updated_by, store_id, code, name, is_default,
-             allow_sale, active) values ($1, $2, $3, $4, $3, $4, $5, 'D01', 'Principal', true, true, true)",
+    db::query(
+        "insert into warehouse (id, created_at, created_by, updated_at, updated_by, store_id, code, name, is_default,
+             allow_sale, active) values ($1, $2, $3, $2, $3, $4, 'D01', 'Principal', true, true, true)",
     )
     .bind(new_id())
-    .bind(&tenant)
     .bind(now)
     .bind(actor)
     .bind(store)
@@ -247,14 +239,12 @@ async fn category(
     kind: &str,
     dre_group: Option<&str>,
 ) -> ApiResult<()> {
-    let tenant = tx.tenant.clone();
     let (now, actor) = (tx.now, tx.actor);
-    sqlx::query(
-        "insert into financial_category (id, tenant_id, created_at, created_by, updated_at, updated_by, parent_id, code, name,
-             kind, dre_group, is_system, active) values ($1, $2, $3, $4, $3, $4, $5, $6, $7, $8, $9, true, true)",
+    db::query(
+        "insert into financial_category (id, created_at, created_by, updated_at, updated_by, parent_id, code, name,
+             kind, dre_group, is_system, active) values ($1, $2, $3, $2, $3, $4, $5, $6, $7, $8, true, true)",
     )
     .bind(id)
-    .bind(&tenant)
     .bind(now)
     .bind(actor)
     .bind(parent)

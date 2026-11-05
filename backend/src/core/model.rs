@@ -3,11 +3,12 @@
 //! name, a column, a kind, the Bean Validation rules of the Java models, a transform applied
 //! before the checks (upper case names, CNPJ without punctuation) and a default.
 
+use super::db::{Builder};
 use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use serde_json::{Map, Value};
 use sqlx::postgres::PgRow;
-use sqlx::{Postgres, QueryBuilder, Row};
+use sqlx::{Row};
 use uuid::Uuid;
 
 use super::documents;
@@ -722,7 +723,7 @@ impl Record {
 }
 
 /// Binds a value of a kind (a typed null when it is null)
-pub fn bind(query: &mut QueryBuilder<Postgres>, kind: Kind, value: &Val) {
+pub fn bind(query: &mut Builder, kind: Kind, value: &Val) {
     match (kind, value) {
         (Kind::Text, Val::Text(v)) => query.push_bind(v.clone()),
         (Kind::Text, _) => query.push_bind(None::<String>),
@@ -746,8 +747,8 @@ pub fn bind(query: &mut QueryBuilder<Postgres>, kind: Kind, value: &Val) {
         (Kind::TextList, _) => query.push_bind(Vec::<String>::new()),
         (Kind::UuidList, Val::UuidList(v)) => query.push_bind(v.clone()),
         (Kind::UuidList, _) => query.push_bind(Vec::<Uuid>::new()),
-        (Kind::Json, Val::Json(v)) => query.push_bind(sqlx::types::Json(v.clone())),
-        (Kind::Json, _) => query.push_bind(None::<sqlx::types::Json<Value>>),
+        (Kind::Json, Val::Json(v)) => query.push_bind(v.clone()),
+        (Kind::Json, _) => query.push_bind(None::<Value>),
     };
 }
 

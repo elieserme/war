@@ -4,6 +4,7 @@
 //! actions, each one recorded in the history. Without service_orders.view_all a user sees
 //! only the orders assigned to or opened by them.
 
+use crate::core::db::{self, Builder};
 use std::collections::HashMap;
 
 use async_trait::async_trait;
@@ -17,7 +18,6 @@ use chrono::Days;
 use rust_decimal::Decimal;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-use sqlx::{Postgres, QueryBuilder};
 use uuid::Uuid;
 
 use crate::core::access::Caller;
@@ -308,11 +308,9 @@ fn parts(order: &Record) -> Vec<Line> {
 }
 
 async fn require_member(tx: &mut Tx, user: Uuid, field: &str) -> ApiResult<()> {
-    let tenant = tx.tenant.clone();
-    let active: bool = sqlx::query_scalar(
-        "select exists (select 1 from membership where tenant_id = $1 and user_id = $2 and status = 'active')",
+    let active: bool = db::query_scalar(
+        "select exists (select 1 from membership where user_id = $1 and status = 'active')",
     )
-    .bind(&tenant)
     .bind(user)
     .fetch_one(tx.db())
     .await?;
@@ -325,15 +323,13 @@ async fn require_member(tx: &mut Tx, user: Uuid, field: &str) -> ApiResult<()> {
 // Item total = round2(quantity × price) − discount; subtotals by kind; total less the general discount
 async fn totals(tx: &mut Tx, order: &mut Record) -> ApiResult<()> {
     let child = items();
-    let tenant = tx.tenant.clone();
     let (mut products, mut services) = (Decimal::ZERO, Decimal::ZERO);
     for i in 0..order.children[1].len() {
         let field = format!("items[{i}]");
         let product = order.children[1][i].get(child, "productId").as_uuid();
         let found: Option<(String, String, Decimal, bool)> = match product {
             Some(id) => {
-                sqlx::query_as("select kind, name, sale_price, active from product where tenant_id = $1 and id = $2")
-                    .bind(&tenant)
+                db::query_as("select kind, name, sale_price, active from product where id = $1")
                     .bind(id)
                     .fetch_optional(tx.db())
                     .await?
@@ -406,14 +402,13 @@ async fn history(
     to: &str,
     notes: Option<&str>,
 ) -> ApiResult<()> {
-    let (tenant, now, actor) = (tx.tenant.clone(), tx.now, tx.actor);
+    let (now, actor) = (tx.now, tx.actor);
     let notes = notes.map(str::trim).filter(|n| !n.is_empty());
-    sqlx::query(
-        "insert into service_order_status_history (id, tenant_id, created_at, created_by, service_order_id, from_status,
-             to_status, notes, changed_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $3)",
+    db::query(
+        "insert into service_order_status_history (id, created_at, created_by, service_order_id, from_status,
+             to_status, notes, changed_at) values ($1, $2, $3, $4, $5, $6, $7, $2)",
     )
     .bind(ids::new_id())
-    .bind(&tenant)
     .bind(now)
     .bind(actor)
     .bind(order)
@@ -486,10 +481,8 @@ impl Hooks for OrderHooks {
             row.set(items(), "unitCost", zero(4));
             row.set(items(), "stockApplied", Val::Bool(false));
         }
-        let tenant = tx.tenant.clone();
         let customer: Option<(String, bool)> =
-            sqlx::query_as("select name, active from partner where tenant_id = $1 and id = $2")
-                .bind(&tenant)
+            db::query_as("select name, active from partner where id = $1")
                 .bind(record.uuid("customerId"))
                 .fetch_optional(tx.db())
                 .await?;
@@ -503,14 +496,13 @@ impl Hooks for OrderHooks {
             record.set("contactName", Val::Text(name));
         }
         let store = record.uuid("storeId").unwrap_or_default();
-        if !resource::exists(tx.db(), &STORE, &tenant, store).await? {
+        if !resource::exists(tx.db(), &STORE, store).await? {
             return Err(Problem::field("storeId", "Loja não encontrada.").into());
         }
         if record.uuid("warehouseId").is_none() {
-            let default: Option<Uuid> = sqlx::query_scalar(
-                "select id from warehouse where tenant_id = $1 and store_id = $2 and is_default order by id limit 1",
+            let default: Option<Uuid> = db::query_scalar(
+                "select id from warehouse where store_id = $1 and is_default order by id limit 1",
             )
-            .bind(&tenant)
             .bind(store)
             .fetch_optional(tx.db())
             .await?;
@@ -520,8 +512,7 @@ impl Hooks for OrderHooks {
         }
         stock::require_warehouse(tx, record.uuid("warehouseId"), "warehouseId").await?;
         let of_store: Uuid =
-            sqlx::query_scalar("select store_id from warehouse where tenant_id = $1 and id = $2")
-                .bind(&tenant)
+            db::query_scalar("select store_id from warehouse where id = $1")
                 .bind(record.uuid("warehouseId"))
                 .fetch_one(tx.db())
                 .await?;
@@ -532,7 +523,7 @@ impl Hooks for OrderHooks {
             require_member(tx, technician, "technicianId").await?;
         }
         if let Some(term) = record.uuid("paymentTermId")
-            && !resource::exists(tx.db(), &PAYMENT_TERM, &tenant, term).await?
+            && !resource::exists(tx.db(), &PAYMENT_TERM, term).await?
         {
             return Err(
                 Problem::field("paymentTermId", "Condição de pagamento não encontrada.").into(),
@@ -597,13 +588,12 @@ impl Hooks for OrderHooks {
         let overdue = matches!(record.get("promisedAt"), Val::Instant(at) if *at < ids::now())
             && !DONE.contains(&status(record).as_str());
         view.insert("overdue".into(), json!(overdue));
-        let rows: Vec<HistoryRow> = sqlx::query_as(
+        let rows: Vec<HistoryRow> = db::query_as(
             "select id, created_at, created_by, service_order_id, from_status, to_status, notes, changed_at
-             from service_order_status_history where tenant_id = $1 and service_order_id = $2 order by changed_at, id",
+             from service_order_status_history where service_order_id = $1 order by changed_at, id",
         )
-        .bind(caller.company()?)
         .bind(record.id)
-        .fetch_all(&state.db)
+        .fetch_all(&*state.db.read(caller.company()?).await?)
         .await?;
         view.insert(
             "history".into(),
@@ -620,7 +610,7 @@ impl Hooks for OrderHooks {
         Ok((!caller.can(state, VIEW_ALL).await?).then_some(&["technicianId", "attendantId"]))
     }
 
-    fn filter(&self, origin: &Origin, query: &mut QueryBuilder<Postgres>) -> Result<(), Problem> {
+    fn filter(&self, origin: &Origin, query: &mut Builder) -> Result<(), Problem> {
         for (name, column, after) in [
             ("openedFrom", "opened_at >= ", 0),
             ("openedTo", "opened_at < ", 1),
@@ -1017,16 +1007,14 @@ async fn complete(
     let lines = parts(&order);
     let source = Source::of("service_order", "service_order", order.id());
     let moved = stock::move_lines(&mut tx, warehouse(&order), OUT, source, &lines, false).await?;
-    let tenant = tx.tenant.clone();
     for (i, moved) in pieces.into_iter().zip(moved) {
         let unit_cost = match moved {
             Some(moved) => moved.unit_cost,
             None => {
                 let product = order.children[1][i].get(child, "productId").as_uuid();
-                let cost: Option<Decimal> = sqlx::query_scalar(
-                    "select average_cost from product where tenant_id = $1 and id = $2",
+                let cost: Option<Decimal> = db::query_scalar(
+                    "select average_cost from product where id = $1",
                 )
-                .bind(&tenant)
                 .bind(product)
                 .fetch_optional(tx.db())
                 .await?;
@@ -1109,8 +1097,7 @@ async fn deliver_work(
 
 /// The order of the locked transaction, for the signature swaps
 async fn lock(state: &AppState, caller: &Caller, tx: &mut Tx, id: Uuid) -> ApiResult<Record> {
-    let tenant = tx.tenant.clone();
-    let order = resource::find(tx.db(), &ORDER, &tenant, id, true)
+    let order = resource::find(tx.db(), &ORDER, id, true)
         .await?
         .ok_or_else(Problem::not_found)?;
     resource::require_visible(state, caller, &order).await?;
@@ -1284,9 +1271,8 @@ struct Card {
 // The open orders by status, with the counts
 async fn board(State(state): State<AppState>, caller: Caller) -> ApiResult<Response> {
     caller.require(&state, &ORDER.action("read")).await?;
-    let tenant = caller.company()?.to_string();
     let all = caller.can(&state, VIEW_ALL).await?;
-    let mine = |query: &mut QueryBuilder<Postgres>| {
+    let mine = |query: &mut Builder| {
         if !all {
             query
                 .push(" and (o.technician_id = ")
@@ -1296,28 +1282,26 @@ async fn board(State(state): State<AppState>, caller: Caller) -> ApiResult<Respo
                 .push(")");
         }
     };
-    let mut counts = QueryBuilder::<Postgres>::new(
-        "select o.status, count(*) from service_order o where o.tenant_id = ",
+    let mut counts = Builder::new(
+        "select o.status, count(*) from service_order o where true",
     );
-    counts.push_bind(tenant.clone());
     mine(&mut counts);
     counts.push(" group by o.status");
     let counts: HashMap<String, i64> = counts
         .build_query_as::<(String, i64)>()
-        .fetch_all(&state.db)
+        .fetch_all(&*state.db.read(caller.company()?).await?)
         .await?
         .into_iter()
         .collect();
-    let mut cards = QueryBuilder::<Postgres>::new(
+    let mut cards = Builder::new(
         "select * from (select o.id, o.code, o.priority, o.customer_id, p.name as customer_name, o.technician_id,
          o.promised_at, o.status, o.total, o.number, row_number() over (partition by o.status
          order by o.promised_at is null, o.promised_at, o.number) as position
-         from service_order o left join partner p on p.id = o.customer_id where o.tenant_id = ",
+         from service_order o left join partner p on p.id = o.customer_id where true",
     );
-    cards.push_bind(tenant);
     mine(&mut cards);
     cards.push(") ranked where position <= 50 order by promised_at is null, promised_at, number");
-    let cards: Vec<Card> = cards.build_query_as().fetch_all(&state.db).await?;
+    let cards: Vec<Card> = cards.build_query_as().fetch_all(&*state.db.read(caller.company()?).await?).await?;
     let now = ids::now();
     let columns: Vec<Value> = BOARD
         .iter()
@@ -1356,24 +1340,23 @@ async fn print_order(
     let id = http::path_id(&id)?;
     caller.require(&state, &ORDER.action("read")).await?;
     let tenant = caller.company()?.to_string();
-    let mut conn = state.db.acquire().await?;
-    let order = resource::find(&mut conn, &ORDER, &tenant, id, false)
+    let conn = state.db.read(caller.company()?).await?;
+    let order = resource::find(&conn, &ORDER, id, false)
         .await?
         .ok_or_else(Problem::not_found)?;
     resource::require_visible(&state, &caller, &order).await?;
-    let partner: Option<Contact> = sqlx::query_as(
-        "select name, document, email, phone from partner where tenant_id = $1 and id = $2",
+    let partner: Option<Contact> = db::query_as(
+        "select name, document, email, phone from partner where id = $1",
     )
-    .bind(&tenant)
     .bind(order.uuid("customerId"))
-    .fetch_optional(&mut *conn)
+    .fetch_optional(&conn)
     .await?;
     let customer = partner.map_or(Value::Null, |(name, document, email, phone)| {
         let phone = order.text("contactPhone").map(str::to_string).or(phone);
         json!({"name": name, "document": document, "email": email, "phone": phone, "address": null})
     });
-    let company = print::company_party(&mut conn, &tenant).await?;
-    let store = print::store_party(&mut conn, &tenant, order.uuid("storeId")).await?;
+    let company = print::company_party(&conn, &tenant).await?;
+    let store = print::store_party(&conn, order.uuid("storeId")).await?;
     drop(conn);
     Ok(http::ok(json!({
         "company": company,

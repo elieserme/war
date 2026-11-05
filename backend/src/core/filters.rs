@@ -6,9 +6,9 @@
 //!   and dates also gt, gte, lt and lte (?salePrice:gte=10).
 //! - ?q=text searches the given fields, ignoring case; ?sort=name,-rgb orders, then by id.
 
+use super::db::{Builder};
 use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
-use sqlx::{Postgres, QueryBuilder};
 use uuid::Uuid;
 
 use super::json;
@@ -67,7 +67,7 @@ fn grouped(params: &[(String, String)]) -> Vec<(&str, Vec<&str>)> {
 
 /// Adds " and ..." conditions of the filters of params to a query whose where clause is open
 pub fn apply(
-    query: &mut QueryBuilder<Postgres>,
+    query: &mut Builder,
     columns: &[Column],
     params: &[(String, String)],
     extra: &[&str],
@@ -109,7 +109,7 @@ pub fn apply(
 }
 
 fn text(
-    query: &mut QueryBuilder<Postgres>,
+    query: &mut Builder,
     column: &Column,
     op: &str,
     values: &[&str],
@@ -202,7 +202,7 @@ fn parse(kind: Kind, value: &str, key: &str) -> Result<Typed, Problem> {
     parsed.ok_or_else(|| bad_value(key, value))
 }
 
-fn bind(query: &mut QueryBuilder<Postgres>, value: Typed) {
+fn bind(query: &mut Builder, value: Typed) {
     match value {
         Typed::Bool(v) => query.push_bind(v),
         Typed::Uuid(v) => query.push_bind(v),
@@ -215,7 +215,7 @@ fn bind(query: &mut QueryBuilder<Postgres>, value: Typed) {
 
 // Booleans, UUIDs, numbers and dates: compared by value
 fn value(
-    query: &mut QueryBuilder<Postgres>,
+    query: &mut Builder,
     column: &Column,
     op: &str,
     values: &[&str],

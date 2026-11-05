@@ -3,6 +3,7 @@
 //! expected one and posts the difference. Without cash_sessions.read_all an operator only
 //! sees their own sessions.
 
+use crate::core::db::{self, Builder, DbConn};
 use axum::Router;
 use axum::extract::{Path, State};
 use axum::response::Response;
@@ -10,7 +11,6 @@ use axum::routing::{get, post};
 use rust_decimal::Decimal;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use sqlx::{PgConnection, Postgres, QueryBuilder};
 use uuid::Uuid;
 
 use crate::core::access::Caller;
@@ -72,7 +72,7 @@ fn money(value: Option<Decimal>) -> Val {
 }
 
 fn conditions(
-    query: &mut QueryBuilder<Postgres>,
+    query: &mut Builder,
     store: Option<Uuid>,
     status: Option<String>,
     operator: Option<Uuid>,
@@ -94,7 +94,6 @@ async fn list(
     caller: Caller,
     origin: Origin,
 ) -> ApiResult<Response> {
-    let tenant = caller.company()?.to_string();
     let (page, size) = http::paging(&origin)?;
     let store = origin.uuid("storeId")?;
     let status = origin
@@ -107,12 +106,11 @@ async fn list(
         Some(caller.user_id)
     };
     let mut count =
-        QueryBuilder::<Postgres>::new("select count(*) from cash_session where tenant_id = ");
-    count.push_bind(tenant.clone());
+        Builder::new("select count(*) from cash_session where true");
     conditions(&mut count, store, status.clone(), operator);
-    let mut conn = state.db.acquire().await?;
-    let total: i64 = count.build_query_scalar().fetch_one(&mut *conn).await?;
-    let records = resource::records(&mut conn, &CASH_SESSION, &tenant, |q| {
+    let conn = state.db.read(caller.company()?).await?;
+    let total: i64 = count.build_query_scalar().fetch_one(&conn).await?;
+    let records = resource::records(&conn, &CASH_SESSION, |q| {
         conditions(q, store, status, operator);
         q.push(" order by opened_at desc, id desc limit ")
             .push_bind(size)
@@ -134,12 +132,11 @@ async fn current(
     caller: Caller,
     origin: Origin,
 ) -> ApiResult<Response> {
-    let tenant = caller.company()?.to_string();
     let store = origin
         .uuid("storeId")?
         .ok_or_else(|| Problem::field("storeId", "Informe a loja."))?;
-    let mut conn = state.db.acquire().await?;
-    let found = resource::records(&mut conn, &CASH_SESSION, &tenant, |q| {
+    let conn = state.db.read(caller.company()?).await?;
+    let found = resource::records(&conn, &CASH_SESSION, |q| {
         conditions(q, Some(store), Some("open".into()), Some(caller.user_id));
     })
     .await?;
@@ -152,9 +149,8 @@ async fn current(
 
 /// The session, 404 when it is another operator's and the caller cannot see them all
 async fn get_session(state: &AppState, caller: &Caller, id: Uuid) -> ApiResult<Record> {
-    let tenant = caller.company()?.to_string();
-    let mut conn = state.db.acquire().await?;
-    let found = resource::find(&mut conn, &CASH_SESSION, &tenant, id, false).await?;
+    let conn = state.db.read(caller.company()?).await?;
+    let found = resource::find(&conn, &CASH_SESSION, id, false).await?;
     drop(conn);
     match found {
         Some(session)
@@ -216,16 +212,14 @@ async fn open(
     errors.check()?;
     caller.require(&state, "cash_sessions.open").await?;
     let mut tx = Tx::begin(&state, caller.company()?, caller.user_id).await?;
-    let tenant = tx.tenant.clone();
     let store = open.store_id.unwrap_or_default();
-    if !resource::exists(tx.db(), &STORE, &tenant, store).await? {
+    if !resource::exists(tx.db(), &STORE, store).await? {
         return Err(Problem::field("storeId", "Loja não encontrada.").into());
     }
     finance::require_account(&mut tx, open.financial_account_id, "financialAccountId").await?;
     let account = open.financial_account_id.unwrap_or_default();
     let kind: String =
-        sqlx::query_scalar("select kind from financial_account where tenant_id = $1 and id = $2")
-            .bind(&tenant)
+        db::query_scalar("select kind from financial_account where id = $1")
             .bind(account)
             .fetch_one(tx.db())
             .await?;
@@ -234,11 +228,10 @@ async fn open(
             Problem::field("financialAccountId", "Informe uma conta do tipo caixa.").into(),
         );
     }
-    let already: bool = sqlx::query_scalar(
-        "select exists (select 1 from cash_session where tenant_id = $1 and operator_id = $2 and store_id = $3
+    let already: bool = db::query_scalar(
+        "select exists (select 1 from cash_session where operator_id = $1 and store_id = $2
          and status = 'open')",
     )
-    .bind(&tenant)
     .bind(caller.user_id)
     .bind(store)
     .fetch_one(tx.db())
@@ -296,8 +289,7 @@ async fn lock_own_open(
     tx: &mut Tx,
     id: Uuid,
 ) -> ApiResult<Record> {
-    let tenant = tx.tenant.clone();
-    let session = resource::find(tx.db(), &CASH_SESSION, &tenant, id, true)
+    let session = resource::find(tx.db(), &CASH_SESSION, id, true)
         .await?
         .ok_or_else(Problem::not_found)?;
     if session.uuid("operatorId") != Some(caller.user_id) && !caller.can(state, READ_ALL).await? {
@@ -369,18 +361,16 @@ async fn move_cash(
 /// expected = opening + cash sales + supplies − withdrawals (04 §11.6): the cash sales are
 /// posted net of the change, and their reversals count against them
 pub async fn summary_of(
-    conn: &mut PgConnection,
-    tenant: &str,
+    conn: &DbConn,
     session: &Record,
 ) -> ApiResult<Value> {
-    let rows: Vec<(String, String, Decimal)> = sqlx::query_as(
-        "select kind, direction, amount from financial_transaction where tenant_id = $1 and cash_session_id = $2
-         and account_id = $3 and kind <> 'cash_opening'",
+    let rows: Vec<(String, String, Decimal)> = db::query_as(
+        "select kind, direction, amount from financial_transaction where cash_session_id = $1
+         and account_id = $2 and kind <> 'cash_opening'",
     )
-    .bind(tenant)
     .bind(session.id())
     .bind(session.uuid("financialAccountId"))
-    .fetch_all(&mut *conn)
+    .fetch_all(&conn)
     .await?;
     let (mut sales, mut supplies, mut withdrawals) = (Decimal::ZERO, Decimal::ZERO, Decimal::ZERO);
     for (kind, direction, amount) in rows {
@@ -393,16 +383,15 @@ pub async fn summary_of(
             _ => {}
         }
     }
-    let methods: Vec<(Uuid, String, String, Decimal)> = sqlx::query_as(
+    let methods: Vec<(Uuid, String, String, Decimal)> = db::query_as(
         "select m.id, m.name, m.kind, sum(p.amount) from sales_order o
          join sales_order_payment p on p.sales_order_id = o.id
          join payment_method m on m.id = p.payment_method_id
-         where o.tenant_id = $1 and o.cash_session_id = $2 and o.status = 'completed'
+         where o.cash_session_id = $1 and o.status = 'completed'
          group by m.id, m.name, m.kind, m.sort_order order by m.sort_order, m.name",
     )
-    .bind(tenant)
     .bind(session.id())
-    .fetch_all(&mut *conn)
+    .fetch_all(&conn)
     .await?;
     let methods: Vec<Value> = methods
         .iter()
@@ -436,9 +425,9 @@ async fn summary(
     let id = http::path_id(&id)?;
     caller.require(&state, "cash_sessions.open").await?;
     let session = get_session(&state, &caller, id).await?;
-    let mut conn = state.db.acquire().await?;
+    let conn = state.db.read(caller.company()?).await?;
     Ok(http::ok(
-        summary_of(&mut conn, caller.company()?, &session).await?,
+        summary_of(&conn, &session).await?,
     ))
 }
 
@@ -474,8 +463,7 @@ async fn close(
     caller.require(&state, "cash_sessions.close").await?;
     let mut tx = Tx::begin(&state, caller.company()?, caller.user_id).await?;
     let stored = lock_own_open(&state, &caller, &mut tx, id).await?;
-    let tenant = tx.tenant.clone();
-    let summary = summary_of(tx.db(), &tenant, &stored).await?;
+    let summary = summary_of(tx.db(), &stored).await?;
     let expected: Decimal = summary["expected"]
         .as_str()
         .and_then(|e| e.parse().ok())

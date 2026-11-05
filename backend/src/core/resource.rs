@@ -12,13 +12,13 @@
 //! kept with their record: a PUT updates those with an id, creates those without one and
 //! deletes those missing.
 
+use super::db::{self, Builder, DbConn};
 use async_trait::async_trait;
 use axum::Router;
 use axum::extract::{Path, State};
 use axum::response::Response;
 use axum::routing::{get, post};
 use serde_json::{Map, Value, json};
-use sqlx::{PgConnection, Postgres, QueryBuilder};
 use uuid::Uuid;
 
 use super::access::Caller;
@@ -83,7 +83,7 @@ pub trait Hooks: Send + Sync {
     }
 
     /// Conditions of the list from parameters the generic filters do not know (Spec.extra)
-    fn filter(&self, _origin: &Origin, _query: &mut QueryBuilder<Postgres>) -> Result<(), Problem> {
+    fn filter(&self, _origin: &Origin, _query: &mut Builder) -> Result<(), Problem> {
         Ok(())
     }
 }
@@ -166,22 +166,19 @@ impl Spec {
 /// The records of the company the condition pushed by build selects (" and ..." and an
 /// " order by"), with their children
 pub async fn records(
-    conn: &mut PgConnection,
+    conn: &DbConn,
     spec: &'static Spec,
-    tenant: &str,
-    build: impl FnOnce(&mut QueryBuilder<Postgres>),
+    build: impl FnOnce(&mut Builder),
 ) -> ApiResult<Vec<Record>> {
-    let mut query = QueryBuilder::<Postgres>::new(spec.select());
-    query
-        .push(" where tenant_id = ")
-        .push_bind(tenant.to_string());
+    let mut query = Builder::new(spec.select());
+    query.push(" where true");
     build(&mut query);
-    let rows = query.build().fetch_all(&mut *conn).await?;
+    let rows = query.build().fetch_all(conn).await?;
     let mut records = rows
         .iter()
         .map(|row| row_record(spec, row))
         .collect::<Result<Vec<_>, _>>()?;
-    load_children(conn, tenant, &mut records).await?;
+    load_children(conn, &mut records).await?;
     Ok(records)
 }
 
@@ -197,7 +194,7 @@ pub async fn replace_image(
     bytes: Option<Vec<u8>>,
 ) -> ApiResult<()> {
     let tenant = company(caller)?;
-    if !exists(&mut *state.db.acquire().await?, spec, &tenant, id).await? {
+    if !exists(&*state.db.read(&tenant).await?, spec, id).await? {
         return Err(Problem::not_found().into());
     }
     let (swap_state, user) = (state.clone(), caller.user_id);
@@ -208,8 +205,7 @@ pub async fn replace_image(
             bytes,
             |key| async move {
                 let mut tx = Tx::begin(&swap_state, &tenant, user).await?;
-                let tenant = tx.tenant.clone();
-                let existing = find(tx.db(), spec, &tenant, id, true)
+                let existing = find(tx.db(), spec, id, true)
                     .await?
                     .ok_or_else(Problem::not_found)?;
                 let previous = existing.text(field).map(str::to_string);
@@ -234,52 +230,34 @@ fn row_record(spec: &'static Spec, row: &sqlx::postgres::PgRow) -> Result<Record
 
 /// The record of the company with this id, with its children; lock holds it until the commit
 pub async fn find(
-    conn: &mut PgConnection,
+    conn: &DbConn,
     spec: &'static Spec,
-    tenant: &str,
     id: Uuid,
     lock: bool,
 ) -> ApiResult<Option<Record>> {
-    let mut query = QueryBuilder::<Postgres>::new(spec.select());
-    query
-        .push(" where tenant_id = ")
-        .push_bind(tenant.to_string())
-        .push(" and id = ")
-        .push_bind(id);
+    let mut query = Builder::new(spec.select());
+    query.push(" where id = ").push_bind(id);
     if lock {
         query.push(" for update");
     }
-    let Some(row) = query.build().fetch_optional(&mut *conn).await? else {
+    let Some(row) = query.build().fetch_optional(conn).await? else {
         return Ok(None);
     };
     let mut records = vec![row_record(spec, &row)?];
-    load_children(conn, tenant, &mut records).await?;
+    load_children(conn, &mut records).await?;
     Ok(records.pop())
 }
 
-pub async fn exists(
-    conn: &mut PgConnection,
-    spec: &Spec,
-    tenant: &str,
-    id: Uuid,
-) -> ApiResult<bool> {
-    let sql = format!(
-        "select exists (select 1 from {} where tenant_id = $1 and id = $2)",
-        spec.table
-    );
-    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
-        .bind(tenant)
+pub async fn exists(conn: &DbConn, spec: &Spec, id: Uuid) -> ApiResult<bool> {
+    let sql = format!("select exists (select 1 from {} where id = $1)", spec.table);
+    Ok(db::query_scalar(sql)
         .bind(id)
         .fetch_one(conn)
         .await?)
 }
 
 /// The children of the records, in the order of their Child (the @OrderBy of the Java API)
-pub async fn load_children(
-    conn: &mut PgConnection,
-    tenant: &str,
-    records: &mut [Record],
-) -> ApiResult<()> {
+pub async fn load_children(conn: &DbConn, records: &mut [Record]) -> ApiResult<()> {
     let Some(spec) = records.first().map(|r| r.spec) else {
         return Ok(());
     };
@@ -288,26 +266,25 @@ pub async fn load_children(
         let mut columns = vec!["id".to_string(), child.parent_column.to_string()];
         columns.extend(child.fields.iter().map(|f| f.column.to_string()));
         let sql = format!(
-            "select {} from {} where tenant_id = $1 and {} = any($2) order by {}",
+            "select {} from {} where {} = any($1) order by {}",
             columns.join(", "),
             child.table,
             child.parent_column,
             child.order
         );
-        let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
-            .bind(tenant)
-            .bind(&ids)
-            .fetch_all(&mut *conn)
+        let rows = db::query(sql)
+            .bind(ids.clone())
+            .fetch_all(conn)
             .await?;
         for row in rows {
-            let parent: Uuid = sqlx::Row::try_get(&row, 1)?;
+            let parent: Uuid = sqlx::Row::try_get(&*row, 1)?;
             let mut values = Vec::with_capacity(child.fields.len());
             for (i, field) in child.fields.iter().enumerate() {
                 values.push(decode(&row, i + 2, field.kind)?);
             }
             if let Some(record) = records.iter_mut().find(|r| r.id == Some(parent)) {
                 record.children[c].push(ChildRecord {
-                    id: Some(sqlx::Row::try_get(&row, 0)?),
+                    id: Some(sqlx::Row::try_get(&*row, 0)?),
                     values,
                 });
             }
@@ -317,14 +294,14 @@ pub async fn load_children(
 }
 
 fn insert_sql(table: &str, extra: &[&str], fields: &[Field]) -> String {
-    let mut columns = vec!["id", "tenant_id"];
+    let mut columns = vec!["id"];
     columns.extend_from_slice(extra);
     columns.extend(["created_at", "created_by", "updated_at", "updated_by"]);
     columns.extend(fields.iter().map(|f| f.column));
     format!("insert into {table} ({}) values (", columns.join(", "))
 }
 
-fn push_stamps(query: &mut QueryBuilder<Postgres>, tx: &Tx) {
+fn push_stamps(query: &mut Builder, tx: &Tx) {
     query
         .push(", ")
         .push_bind(tx.now)
@@ -340,8 +317,8 @@ fn push_stamps(query: &mut QueryBuilder<Postgres>, tx: &Tx) {
 pub async fn insert(tx: &mut Tx, record: &mut Record) -> ApiResult<()> {
     let spec = record.spec;
     let id = *record.id.get_or_insert_with(ids::new_id);
-    let mut query = QueryBuilder::<Postgres>::new(insert_sql(spec.table, &[], spec.fields));
-    query.push_bind(id).push(", ").push_bind(tx.tenant.clone());
+    let mut query = Builder::new(insert_sql(spec.table, &[], spec.fields));
+    query.push_bind(id);
     push_stamps(&mut query, tx);
     for (field, value) in spec.fields.iter().zip(&record.values) {
         query.push(", ");
@@ -365,17 +342,12 @@ async fn insert_child(
     row: &mut ChildRecord,
 ) -> ApiResult<()> {
     let id = *row.id.get_or_insert_with(ids::new_id);
-    let mut query = QueryBuilder::<Postgres>::new(insert_sql(
+    let mut query = Builder::new(insert_sql(
         child.table,
         &[child.parent_column],
         child.fields,
     ));
-    query
-        .push_bind(id)
-        .push(", ")
-        .push_bind(tx.tenant.clone())
-        .push(", ")
-        .push_bind(parent);
+    query.push_bind(id).push(", ").push_bind(parent);
     push_stamps(&mut query, tx);
     for (field, value) in child.fields.iter().zip(&row.values) {
         query.push(", ");
@@ -386,8 +358,8 @@ async fn insert_child(
     Ok(())
 }
 
-fn update_sql(table: &str, fields: &[Field], values: &[Val], tx: &Tx) -> QueryBuilder<Postgres> {
-    let mut query = QueryBuilder::<Postgres>::new(format!("update {table} set updated_at = "));
+fn update_sql(table: &str, fields: &[Field], values: &[Val], tx: &Tx) -> Builder {
+    let mut query = Builder::new(format!("update {table} set updated_at = "));
     query
         .push_bind(tx.now)
         .push(", updated_by = ")
@@ -440,11 +412,7 @@ pub async fn write(tx: &mut Tx, existing: &Record, record: &mut Record) -> ApiRe
     record.id = existing.id;
     if record.values != existing.values {
         let mut query = update_sql(spec.table, spec.fields, &record.values, tx);
-        query
-            .push(" where tenant_id = ")
-            .push_bind(tx.tenant.clone())
-            .push(" and id = ")
-            .push_bind(id);
+        query.push(" where id = ").push_bind(id);
         query.build().execute(tx.db()).await?;
     }
     for (c, child) in spec.children.iter().enumerate() {
@@ -458,13 +426,9 @@ pub async fn write(tx: &mut Tx, existing: &Record, record: &mut Record) -> ApiRe
             .filter(|id| !kept.contains(id))
             .collect();
         if !removed.is_empty() {
-            let sql = format!(
-                "delete from {} where tenant_id = $1 and id = any($2)",
-                child.table
-            );
-            sqlx::query(sqlx::AssertSqlSafe(sql))
-                .bind(&tx.tenant)
-                .bind(&removed)
+            let sql = format!("delete from {} where id = any($1)", child.table);
+            db::query(sql)
+                .bind(removed)
                 .execute(tx.db())
                 .await?;
         }
@@ -474,11 +438,7 @@ pub async fn write(tx: &mut Tx, existing: &Record, record: &mut Record) -> ApiRe
                 Some(found) if found.values == row.values => {}
                 Some(_) => {
                     let mut query = update_sql(child.table, child.fields, &row.values, tx);
-                    query
-                        .push(" where tenant_id = ")
-                        .push_bind(tx.tenant.clone())
-                        .push(" and id = ")
-                        .push_bind(row.id);
+                    query.push(" where id = ").push_bind(row.id);
                     query.build().execute(tx.db()).await?;
                 }
                 None => new_rows.push(n),
@@ -499,22 +459,14 @@ pub async fn write(tx: &mut Tx, existing: &Record, record: &mut Record) -> ApiRe
 pub async fn delete(tx: &mut Tx, record: &Record) -> ApiResult<()> {
     let spec = record.spec;
     for child in spec.children {
-        let sql = format!(
-            "delete from {} where tenant_id = $1 and {} = $2",
-            child.table, child.parent_column
-        );
-        sqlx::query(sqlx::AssertSqlSafe(sql))
-            .bind(&tx.tenant)
+        let sql = format!("delete from {} where {} = $1", child.table, child.parent_column);
+        db::query(sql)
             .bind(record.id())
             .execute(tx.db())
             .await?;
     }
-    let sql = format!(
-        "delete from {} where tenant_id = $1 and id = $2",
-        spec.table
-    );
-    sqlx::query(sqlx::AssertSqlSafe(sql))
-        .bind(&tx.tenant)
+    let sql = format!("delete from {} where id = $1", spec.table);
+    db::query(sql)
         .bind(record.id())
         .execute(tx.db())
         .await?;
@@ -580,8 +532,8 @@ async fn list(
             })
             .collect()
     });
-    let filter = |query: &mut QueryBuilder<Postgres>| -> Result<(), Problem> {
-        query.push(" where tenant_id = ").push_bind(tenant.clone());
+    let filter = |query: &mut Builder| -> Result<(), Problem> {
+        query.push(" where true");
         if let Some(columns) = &owner {
             query.push(" and (");
             for (i, column) in columns.iter().enumerate() {
@@ -595,10 +547,10 @@ async fn list(
         filters::apply(query, &columns, &origin.params, spec.extra, &search)?;
         spec.hooks.filter(&origin, query)
     };
-    let mut count = QueryBuilder::<Postgres>::new(format!("select count(*) from {}", spec.table));
+    let mut count = Builder::new(format!("select count(*) from {}", spec.table));
     filter(&mut count)?;
     let order = filters::order_by(&columns, &origin.params, "id")?;
-    let mut select = QueryBuilder::<Postgres>::new(spec.select());
+    let mut select = Builder::new(spec.select());
     filter(&mut select)?;
     select
         .push(order)
@@ -606,14 +558,14 @@ async fn list(
         .push_bind(size)
         .push(" offset ")
         .push_bind(page * size);
-    let mut conn = state.db.acquire().await?;
-    let total: i64 = count.build_query_scalar().fetch_one(&mut *conn).await?;
-    let rows = select.build().fetch_all(&mut *conn).await?;
+    let conn = state.db.read(&tenant).await?;
+    let total: i64 = count.build_query_scalar().fetch_one(&conn).await?;
+    let rows = select.build().fetch_all(&conn).await?;
     let mut records = rows
         .iter()
         .map(|row| row_record(spec, row))
         .collect::<Result<Vec<_>, _>>()?;
-    load_children(&mut conn, &tenant, &mut records).await?;
+    load_children(&conn, &mut records).await?;
     drop(conn);
     let mut items = Vec::with_capacity(records.len());
     for record in &records {
@@ -624,10 +576,9 @@ async fn list(
 
 async fn count(spec: &'static Spec, state: AppState, caller: Caller) -> ApiResult<Response> {
     caller.require(&state, &spec.action("read")).await?;
-    let sql = format!("select count(*) from {} where tenant_id = $1", spec.table);
-    let total: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
-        .bind(company(&caller)?)
-        .fetch_one(&state.db)
+    let sql = format!("select count(*) from {}", spec.table);
+    let total: i64 = db::query_scalar(sql)
+        .fetch_one(&*state.db.read(&company(&caller)?).await?)
         .await?;
     Ok(http::ok(json!(total)))
 }
@@ -640,8 +591,8 @@ async fn one(
 ) -> ApiResult<Response> {
     let id = http::path_id(&id)?;
     caller.require(&state, &spec.action("read")).await?;
-    let mut conn = state.db.acquire().await?;
-    let record = find(&mut conn, spec, &company(&caller)?, id, false)
+    let conn = state.db.read(&company(&caller)?).await?;
+    let record = find(&conn, spec, id, false)
         .await?
         .ok_or_else(Problem::not_found)?;
     drop(conn);
@@ -668,8 +619,8 @@ pub async fn answer(
     spec: &'static Spec,
     id: Uuid,
 ) -> ApiResult<Value> {
-    let mut conn = state.db.acquire().await?;
-    let record = find(&mut conn, spec, &company(caller)?, id, false)
+    let conn = state.db.read(&company(caller)?).await?;
+    let record = find(&conn, spec, id, false)
         .await?
         .ok_or_else(Problem::not_found)?;
     drop(conn);
@@ -729,8 +680,7 @@ async fn put(
     // the PUT updates or creates
     caller.access(&state).await?;
     let mut tx = Tx::begin(&state, &company(&caller)?, caller.user_id).await?;
-    let tenant = tx.tenant.clone();
-    let created = match find(tx.db(), spec, &tenant, id, true).await? {
+    let created = match find(tx.db(), spec, id, true).await? {
         Some(existing) => {
             caller.require(&state, &spec.action("update")).await?;
             require_visible(&state, &caller, &existing).await?;
@@ -773,8 +723,7 @@ async fn remove(
     let id = http::path_id(&id)?;
     caller.require(&state, &spec.action("delete")).await?;
     let mut tx = Tx::begin(&state, &company(&caller)?, caller.user_id).await?;
-    let tenant = tx.tenant.clone();
-    let record = find(tx.db(), spec, &tenant, id, true)
+    let record = find(tx.db(), spec, id, true)
         .await?
         .ok_or_else(Problem::not_found)?;
     require_visible(&state, &caller, &record).await?;
@@ -793,13 +742,14 @@ async fn revisions(
 ) -> ApiResult<Response> {
     let id = http::path_id(&id)?;
     caller.require(&state, &spec.action("audit")).await?;
-    let tenant = company(&caller)?;
-    let revisions = audit::revisions(&state.db, &tenant, spec.entity, id).await?;
+    let conn = state.db.read(&company(&caller)?).await?;
+    let revisions = audit::revisions(&conn, spec.entity, id).await?;
     // A record made without history (the seed of the signup) has none yet; 404 is for an id
     // that never existed in the company
-    if revisions.is_empty() && !exists(&mut *state.db.acquire().await?, spec, &tenant, id).await? {
+    if revisions.is_empty() && !exists(&conn, spec, id).await? {
         return Err(Problem::not_found().into());
     }
+    drop(conn);
     let mut items = vec![];
     for revision in &revisions {
         let record = Record::from_snapshot(spec, &revision.data)?;
@@ -816,8 +766,13 @@ async fn trash(
 ) -> ApiResult<Response> {
     caller.require(&state, &spec.trash()).await?;
     let (page, size) = http::paging(&origin)?;
-    let (revisions, total) =
-        audit::trash(&state.db, &company(&caller)?, spec.entity, page, size).await?;
+    let (revisions, total) = audit::trash(
+        &*state.db.read(&company(&caller)?).await?,
+        spec.entity,
+        page,
+        size,
+    )
+    .await?;
     let mut items = vec![];
     for revision in &revisions {
         let record = Record::from_snapshot(spec, &revision.data)?;
@@ -835,11 +790,10 @@ async fn restore(
     let id = http::path_id(&id)?;
     caller.require(&state, &spec.trash()).await?;
     let mut tx = Tx::begin(&state, &company(&caller)?, caller.user_id).await?;
-    let tenant = tx.tenant.clone();
-    if exists(tx.db(), spec, &tenant, id).await? {
+    if exists(tx.db(), spec, id).await? {
         return Err(ApiError::Conflict);
     }
-    let snapshot = audit::deleted_snapshot(tx.db(), &tenant, spec.entity, id)
+    let snapshot = audit::deleted_snapshot(tx.db(), spec.entity, id)
         .await?
         .ok_or_else(Problem::not_found)?;
     let mut record = Record::from_snapshot(spec, &snapshot)?;

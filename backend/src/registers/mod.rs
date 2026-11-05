@@ -5,6 +5,7 @@ pub mod catalog;
 pub mod partners;
 pub mod products;
 
+use crate::core::db::{self};
 use async_trait::async_trait;
 use axum::Router;
 use sqlx::Row;
@@ -61,11 +62,9 @@ impl Hooks for StoreHooks {
 
     // A new or restored store gets its default warehouse (04 §4) when it has none
     async fn after_create(&self, tx: &mut Tx, store: &Record) -> ApiResult<()> {
-        let tenant = tx.tenant.clone();
-        let any: bool = sqlx::query_scalar(
-            "select exists (select 1 from warehouse where tenant_id = $1 and store_id = $2)",
+        let any: bool = db::query_scalar(
+            "select exists (select 1 from warehouse where store_id = $1)",
         )
-        .bind(&tenant)
         .bind(store.id())
         .fetch_one(tx.db())
         .await?;
@@ -82,16 +81,14 @@ impl Hooks for StoreHooks {
 
     // The warehouses go with the store, when they never had stock (the FKs keep the others: 409)
     async fn before_delete(&self, tx: &mut Tx, store: &Record) -> ApiResult<()> {
-        let tenant = tx.tenant.clone();
-        let ids: Vec<uuid::Uuid> = sqlx::query_scalar(
-            "select id from warehouse where tenant_id = $1 and store_id = $2 order by id",
+        let ids: Vec<uuid::Uuid> = db::query_scalar(
+            "select id from warehouse where store_id = $1 order by id",
         )
-        .bind(&tenant)
         .bind(store.id())
         .fetch_all(tx.db())
         .await?;
         for id in ids {
-            if let Some(warehouse) = resource::find(tx.db(), &WAREHOUSE, &tenant, id, true).await? {
+            if let Some(warehouse) = resource::find(tx.db(), &WAREHOUSE, id, true).await? {
                 resource::delete(tx, &warehouse).await?;
             }
         }
@@ -101,9 +98,7 @@ impl Hooks for StoreHooks {
 
 // D01, D02, ...: the first code no warehouse of the company uses
 async fn next_warehouse_code(tx: &mut Tx) -> ApiResult<String> {
-    let tenant = tx.tenant.clone();
-    let rows = sqlx::query("select code from warehouse where tenant_id = $1")
-        .bind(&tenant)
+    let rows = db::query("select code from warehouse")
         .fetch_all(tx.db())
         .await?;
     let used: Vec<String> = rows.iter().map(|r| r.get::<String, _>(0)).collect();
@@ -213,9 +208,8 @@ impl Hooks for WarehouseHooks {
         record: &mut Record,
         existing: Option<&Record>,
     ) -> ApiResult<()> {
-        let tenant = tx.tenant.clone();
         let store = record.uuid("storeId").unwrap_or_default();
-        if !resource::exists(tx.db(), &STORE, &tenant, store).await? {
+        if !resource::exists(tx.db(), &STORE, store).await? {
             return Err(Problem::field("storeId", "Loja não encontrada.").into());
         }
         if existing.is_some_and(|e| e.bool("isDefault")) && !record.bool("isDefault") {
@@ -227,14 +221,13 @@ impl Hooks for WarehouseHooks {
         }
         if record.bool("isDefault") {
             let others: Vec<uuid::Uuid> =
-                sqlx::query_scalar("select id from warehouse where tenant_id = $1 and store_id = $2 and is_default and id <> $3")
-                    .bind(&tenant)
+                db::query_scalar("select id from warehouse where store_id = $1 and is_default and id <> $2")
                     .bind(store)
                     .bind(record.id.unwrap_or_default())
                     .fetch_all(tx.db())
                     .await?;
             for id in others {
-                if let Some(other) = resource::find(tx.db(), &WAREHOUSE, &tenant, id, true).await? {
+                if let Some(other) = resource::find(tx.db(), &WAREHOUSE, id, true).await? {
                     let mut unset = other.clone();
                     unset.set("isDefault", Val::Bool(false));
                     resource::update(tx, &other, &mut unset).await?;
@@ -253,11 +246,9 @@ impl Hooks for WarehouseHooks {
             )
             .into());
         }
-        let tenant = tx.tenant.clone();
-        let stocked: bool = sqlx::query_scalar(
-            "select exists (select 1 from stock_balance where tenant_id = $1 and warehouse_id = $2 and quantity <> 0)",
+        let stocked: bool = db::query_scalar(
+            "select exists (select 1 from stock_balance where warehouse_id = $1 and quantity <> 0)",
         )
-        .bind(&tenant)
         .bind(record.id())
         .fetch_one(tx.db())
         .await?;

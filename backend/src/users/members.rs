@@ -3,10 +3,11 @@
 //! keep the global user_company index in step; the last active owner can never be removed,
 //! suspended or lose the owner role (04 §2.2).
 
+use crate::core::db::{self, DbConn};
 use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 use serde_json::{Value, json};
-use sqlx::{PgConnection, Row};
+use sqlx::{Row};
 use uuid::Uuid;
 
 use crate::core::access::OWNER_ROLE;
@@ -72,7 +73,7 @@ impl Membership {
 }
 
 const SELECT: &str = "select id, user_id, status, is_owner, job_title, commission_percent, default_store_id, joined_at
-    from membership where tenant_id = $1";
+    from membership";
 
 fn read(row: &sqlx::postgres::PgRow) -> Result<Membership, sqlx::Error> {
     Ok(Membership {
@@ -89,19 +90,14 @@ fn read(row: &sqlx::postgres::PgRow) -> Result<Membership, sqlx::Error> {
     })
 }
 
-async fn fill(
-    conn: &mut PgConnection,
-    tenant: &str,
-    memberships: &mut [Membership],
-) -> ApiResult<()> {
+async fn fill(conn: &DbConn, memberships: &mut [Membership]) -> ApiResult<()> {
     let ids: Vec<Uuid> = memberships.iter().map(|m| m.id).collect();
-    let roles = sqlx::query(
+    let roles = db::query(
         "select mr.membership_id, r.id, r.code, r.name from membership_role mr join role r on r.id = mr.role_id
-         where mr.tenant_id = $1 and mr.membership_id = any($2) order by r.code",
+         where mr.membership_id = any($1) order by r.code",
     )
-    .bind(tenant)
-    .bind(&ids)
-    .fetch_all(&mut *conn)
+    .bind(ids.clone())
+    .fetch_all(conn)
     .await?;
     for row in roles {
         let owner: Uuid = row.try_get(0)?;
@@ -113,12 +109,11 @@ async fn fill(
             });
         }
     }
-    let stores = sqlx::query(
-        "select membership_id, store_id from membership_store where tenant_id = $1 and membership_id = any($2) order by store_id",
+    let stores = db::query(
+        "select membership_id, store_id from membership_store where membership_id = any($1) order by store_id",
     )
-    .bind(tenant)
-    .bind(&ids)
-    .fetch_all(&mut *conn)
+    .bind(ids)
+    .fetch_all(conn)
     .await?;
     for row in stores {
         let owner: Uuid = row.try_get(0)?;
@@ -129,63 +124,49 @@ async fn fill(
     Ok(())
 }
 
-pub async fn find(
-    conn: &mut PgConnection,
-    tenant: &str,
-    id: Uuid,
-    lock: bool,
-) -> ApiResult<Option<Membership>> {
+pub async fn find(conn: &DbConn, id: Uuid, lock: bool) -> ApiResult<Option<Membership>> {
     let sql = format!(
-        "{SELECT} and id = $2{}",
+        "{SELECT} where id = $1{}",
         if lock { " for update" } else { "" }
     );
-    let Some(row) = sqlx::query(sqlx::AssertSqlSafe(sql))
-        .bind(tenant)
+    let Some(row) = db::query(sql)
         .bind(id)
-        .fetch_optional(&mut *conn)
+        .fetch_optional(conn)
         .await?
     else {
         return Ok(None);
     };
     let mut list = vec![read(&row)?];
-    fill(conn, tenant, &mut list).await?;
+    fill(conn, &mut list).await?;
     Ok(list.pop())
 }
 
 /// A page of the memberships, by the date they joined
-pub async fn page(
-    conn: &mut PgConnection,
-    tenant: &str,
-    page: i64,
-    size: i64,
-) -> ApiResult<(Vec<Membership>, i64)> {
-    let sql = format!("{SELECT} order by joined_at, id offset $2 limit $3");
-    let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
-        .bind(tenant)
+pub async fn page(conn: &DbConn, page: i64, size: i64) -> ApiResult<(Vec<Membership>, i64)> {
+    let sql = format!("{SELECT} order by joined_at, id offset $1 limit $2");
+    let rows = db::query(sql)
         .bind(page * size)
         .bind(size)
-        .fetch_all(&mut *conn)
+        .fetch_all(conn)
         .await?;
-    let mut list = rows.iter().map(read).collect::<Result<Vec<_>, _>>()?;
-    fill(conn, tenant, &mut list).await?;
-    let total: i64 = sqlx::query_scalar("select count(*) from membership where tenant_id = $1")
-        .bind(tenant)
-        .fetch_one(&mut *conn)
+    let mut list = rows.iter().map(|r| read(r)).collect::<Result<Vec<_>, _>>()?;
+    fill(conn, &mut list).await?;
+    let total: i64 = db::query_scalar("select count(*) from membership")
+        .fetch_one(conn)
         .await?;
     Ok((list, total))
 }
 
 /// The roles of the ids, each of this company, or 422 invalid_reference
 pub async fn roles(
-    conn: &mut PgConnection,
-    tenant: &str,
+    conn: &DbConn,
     ids: &[Uuid],
     field: &str,
 ) -> ApiResult<Vec<RoleRef>> {
     let mut wanted = ids.to_vec();
     wanted.sort();
     wanted.dedup();
-    let found = existing_roles(conn, tenant, &wanted).await?;
+    let found = existing_roles(conn, &wanted).await?;
     if found.len() != wanted.len() {
         return Err(Problem::invalid_reference(field).into());
     }
@@ -193,16 +174,9 @@ pub async fn roles(
 }
 
 /// The roles of the ids that still exist (an invitation may point at a deleted one)
-pub async fn existing_roles(
-    conn: &mut PgConnection,
-    tenant: &str,
-    ids: &[Uuid],
-) -> ApiResult<Vec<RoleRef>> {
-    let rows = sqlx::query(
-        "select id, code, name from role where tenant_id = $1 and id = any($2) order by code",
-    )
-    .bind(tenant)
-    .bind(ids)
+pub async fn existing_roles(conn: &DbConn, ids: &[Uuid]) -> ApiResult<Vec<RoleRef>> {
+    let rows = db::query("select id, code, name from role where id = any($1) order by code")
+    .bind(ids.to_vec())
     .fetch_all(conn)
     .await?;
     Ok(rows
@@ -218,49 +192,38 @@ pub async fn existing_roles(
 }
 
 pub async fn stores(
-    conn: &mut PgConnection,
-    tenant: &str,
+    conn: &DbConn,
     ids: &[Uuid],
     field: &str,
 ) -> ApiResult<Vec<Uuid>> {
     let mut wanted = ids.to_vec();
     wanted.sort();
     wanted.dedup();
-    let found = existing_stores(conn, tenant, &wanted).await?;
+    let found = existing_stores(conn, &wanted).await?;
     if found.len() != wanted.len() {
         return Err(Problem::invalid_reference(field).into());
     }
     Ok(found)
 }
 
-pub async fn existing_stores(
-    conn: &mut PgConnection,
-    tenant: &str,
-    ids: &[Uuid],
-) -> ApiResult<Vec<Uuid>> {
+pub async fn existing_stores(conn: &DbConn, ids: &[Uuid]) -> ApiResult<Vec<Uuid>> {
     Ok(
-        sqlx::query_scalar(
-            "select id from store where tenant_id = $1 and id = any($2) order by id",
-        )
-        .bind(tenant)
-        .bind(ids)
+        db::query_scalar("select id from store where id = any($1) order by id")
+        .bind(ids.to_vec())
         .fetch_all(conn)
         .await?,
     )
 }
 
 async fn insert_links(tx: &mut Tx, id: Uuid, roles: &[Uuid], stores: &[Uuid]) -> ApiResult<()> {
-    let tenant = tx.tenant.clone();
-    sqlx::query("insert into membership_role (tenant_id, membership_id, role_id) select $1, $2, unnest($3::uuid[])")
-        .bind(&tenant)
+    db::query("insert into membership_role (membership_id, role_id) select $1, unnest($2::uuid[])")
         .bind(id)
-        .bind(roles)
+        .bind(roles.to_vec())
         .execute(tx.db())
         .await?;
-    sqlx::query("insert into membership_store (tenant_id, membership_id, store_id) select $1, $2, unnest($3::uuid[])")
-        .bind(&tenant)
+    db::query("insert into membership_store (membership_id, store_id) select $1, unnest($2::uuid[])")
         .bind(id)
-        .bind(stores)
+        .bind(stores.to_vec())
         .execute(tx.db())
         .await?;
     Ok(())
@@ -268,13 +231,12 @@ async fn insert_links(tx: &mut Tx, id: Uuid, roles: &[Uuid], stores: &[Uuid]) ->
 
 /// Adds the membership (in the company of tx), its index and its history
 pub async fn insert(tx: &mut Tx, membership: &Membership) -> ApiResult<()> {
-    sqlx::query(
-        "insert into membership (id, tenant_id, created_at, created_by, updated_at, updated_by, user_id, status, is_owner,
+    db::query(
+        "insert into membership (id, created_at, created_by, updated_at, updated_by, user_id, status, is_owner,
              job_title, commission_percent, default_store_id, joined_at)
-         values ($1, $2, $3, $4, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+         values ($1, $2, $3, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
     )
     .bind(membership.id)
-    .bind(tx.tenant.clone())
     .bind(tx.now)
     .bind(tx.actor)
     .bind(membership.user_id)
@@ -326,7 +288,7 @@ pub async fn create(
 
 /// The global index of the membership: its status and the codes of its roles
 pub async fn index(tx: &mut Tx, membership: &Membership) -> ApiResult<()> {
-    sqlx::query(
+    db::query(
         "insert into user_company (membership_id, user_id, company_id, status, roles) values ($1, $2, $3, $4, $5)
          on conflict (membership_id) do update set status = excluded.status, roles = excluded.roles",
     )
@@ -342,10 +304,9 @@ pub async fn index(tx: &mut Tx, membership: &Membership) -> ApiResult<()> {
 
 /// Stores the changed membership (its roles and stores replaced), its index and history
 pub async fn update(tx: &mut Tx, before: &Membership, after: &Membership) -> ApiResult<()> {
-    let tenant = tx.tenant.clone();
-    sqlx::query(
+    db::query(
         "update membership set status = $1, job_title = $2, commission_percent = $3, default_store_id = $4,
-             updated_at = $5, updated_by = $6 where tenant_id = $7 and id = $8",
+             updated_at = $5, updated_by = $6 where id = $7",
     )
     .bind(&after.status)
     .bind(&after.job_title)
@@ -353,17 +314,14 @@ pub async fn update(tx: &mut Tx, before: &Membership, after: &Membership) -> Api
     .bind(after.default_store_id)
     .bind(tx.now)
     .bind(tx.actor)
-    .bind(&tenant)
     .bind(after.id)
     .execute(tx.db())
     .await?;
-    sqlx::query("delete from membership_role where tenant_id = $1 and membership_id = $2")
-        .bind(&tenant)
+    db::query("delete from membership_role where membership_id = $1")
         .bind(after.id)
         .execute(tx.db())
         .await?;
-    sqlx::query("delete from membership_store where tenant_id = $1 and membership_id = $2")
-        .bind(&tenant)
+    db::query("delete from membership_store where membership_id = $1")
         .bind(after.id)
         .execute(tx.db())
         .await?;
@@ -380,12 +338,10 @@ pub async fn update(tx: &mut Tx, before: &Membership, after: &Membership) -> Api
 
 /// 409 last_owner unless another active owner remains; checked before any change
 pub async fn require_other_owner(tx: &mut Tx) -> ApiResult<()> {
-    let tenant = tx.tenant.clone();
-    let owners: i64 = sqlx::query_scalar(
+    let owners: i64 = db::query_scalar(
         "select count(distinct m.id) from membership m join membership_role mr on mr.membership_id = m.id
-         join role r on r.id = mr.role_id where m.tenant_id = $1 and m.status = 'active' and r.code = 'owner'",
+         join role r on r.id = mr.role_id where m.status = 'active' and r.code = 'owner'",
     )
-    .bind(&tenant)
     .fetch_one(tx.db())
     .await?;
     if owners <= 1 {
@@ -402,7 +358,7 @@ pub async fn require_other_owner(tx: &mut Tx) -> ApiResult<()> {
 pub async fn revoke_user_in_company(tx: &mut Tx, user_id: Uuid) -> ApiResult<()> {
     let tenant = tx.tenant.clone();
     let now = tx.now;
-    sqlx::query("update refresh_token set revoked_at = $1 where user_id = $2 and company_id = $3 and revoked_at is null")
+    db::query("update refresh_token set revoked_at = $1 where user_id = $2 and company_id = $3 and revoked_at is null")
         .bind(now)
         .bind(user_id)
         .bind(&tenant)
@@ -414,13 +370,11 @@ pub async fn revoke_user_in_company(tx: &mut Tx, user_id: Uuid) -> ApiResult<()>
 /// Removes the membership (to the trash), its index and its sessions in the company; the
 /// global user stays
 pub async fn remove(tx: &mut Tx, membership: &Membership) -> ApiResult<()> {
-    let tenant = tx.tenant.clone();
-    sqlx::query("delete from membership where tenant_id = $1 and id = $2")
-        .bind(&tenant)
+    db::query("delete from membership where id = $1")
         .bind(membership.id)
         .execute(tx.db())
         .await?;
-    sqlx::query("delete from user_company where membership_id = $1")
+    db::query("delete from user_company where membership_id = $1")
         .bind(membership.id)
         .execute(tx.db())
         .await?;

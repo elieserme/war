@@ -1,10 +1,9 @@
 use std::ops::Deref;
 use std::sync::Arc;
 
-use sqlx::PgPool;
-
 use crate::core::access::Accesses;
 use crate::core::audit::WriteSlots;
+use crate::core::db::Db;
 use crate::core::images::Images;
 use crate::core::mail::Mailer;
 use crate::core::security::Jwt;
@@ -13,7 +12,7 @@ use crate::util::lookups::Lookups;
 
 /// The services of the API, shared by every request
 pub struct Services {
-    pub db: PgPool,
+    pub db: Db,
     pub settings: Settings,
     pub jwt: Jwt,
     pub accesses: Accesses,

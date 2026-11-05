@@ -24,69 +24,39 @@ async fn the_signup_seeds_the_company() {
     assert_eq!(all(&warehouses, "code"), ["D01"]);
     assert_eq!(warehouses[0]["isDefault"], json!(true));
     assert_eq!(s(&warehouses, "[0].storeId"), s(&stores, "[0].id"));
-    let db = &api.admin;
-    let count = |sql: &'static str| {
-        let company = owner.company_id.clone();
-        // An external API keeps each company in its own schema
-        let sql = if external() {
-            sql.replacen("from ", &format!("from t_{}.", company.to_lowercase()), 1)
-                .replace("tenant_id = $1", "$1::text is not null")
-        } else {
-            sql.to_string()
-        };
-        async move {
-            sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql))
-                .bind(company)
-                .fetch_one(db)
-                .await
-                .unwrap()
-        }
-    };
+    // Each company in its own schema
+    let count = |sql: &'static str| api.count_in(&owner.company_id, sql);
     assert_eq!(
-        count("select count(*) from payment_method where tenant_id = $1").await,
+        count("select count(*) from payment_method").await,
         7
     );
     assert_eq!(
-        count("select count(*) from payment_term where tenant_id = $1").await,
+        count("select count(*) from payment_term").await,
         4
     );
     assert_eq!(
-        count("select count(*) from financial_account where tenant_id = $1").await,
+        count("select count(*) from financial_account").await,
         3
     );
     assert_eq!(
-        count("select count(*) from financial_category where tenant_id = $1").await,
+        count("select count(*) from financial_category").await,
         19
     );
     assert_eq!(
-        count("select count(*) from document_sequence where tenant_id = $1").await,
+        count("select count(*) from document_sequence").await,
         8
     );
     assert_eq!(
-        count("select count(*) from role where tenant_id = $1 and is_system").await,
+        count("select count(*) from role where is_system").await,
         7
     );
-    let mut sql = "select a.name from payment_method m join financial_account a on a.id = m.financial_account_id
-         where m.tenant_id = $1 and m.kind = 'cash' and m.allows_change"
-        .to_string();
-    if external() {
-        let schema = format!("t_{}", owner.company_id.to_lowercase());
-        sql = sql
-            .replace(
-                "from payment_method",
-                &format!("from {schema}.payment_method"),
-            )
-            .replace(
-                "join financial_account",
-                &format!("join {schema}.financial_account"),
-            )
-            .replace("m.tenant_id = $1", "$1::text is not null");
-    }
-    let cash: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
-        .bind(&owner.company_id)
-        .fetch_optional(db)
-        .await
-        .unwrap();
+    let cash: Option<String> = sqlx::query_scalar(
+        "select a.name from payment_method m join financial_account a on a.id = m.financial_account_id
+         where m.kind = 'cash' and m.allows_change",
+    )
+    .fetch_optional(&mut *api.in_company(&owner.company_id).await)
+    .await
+    .unwrap();
     assert_eq!(cash.as_deref(), Some("Caixa da loja"));
 }
 

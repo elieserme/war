@@ -5,10 +5,14 @@ use serde_json::json;
 
 use crate::support::*;
 
+// A count in the schema of the company; $1, when the SQL has it, is the company
 async fn scalar(api: &Api, sql: &str, cnpj: &str) -> i64 {
+    if !sql.contains("$1") {
+        return api.count_in(cnpj, sql).await;
+    }
     sqlx::query_scalar(sqlx::AssertSqlSafe(sql.to_string()))
         .bind(cnpj)
-        .fetch_one(&api.admin)
+        .fetch_one(&mut *api.in_company(cnpj).await)
         .await
         .unwrap()
 }
@@ -55,7 +59,7 @@ async fn the_demo_company_has_90_days_of_operation() {
     assert_eq!(outcome.counts["suppliers"], 8);
     let count = |sql: &'static str| scalar(&api, sql, &cnpj);
     assert_eq!(
-        count("select count(*) from warehouse where tenant_id = $1").await,
+        count("select count(*) from warehouse").await,
         3
     );
 
@@ -71,56 +75,53 @@ async fn the_demo_company_has_90_days_of_operation() {
 
     // The operation spreads over the last 90 days, never in the future
     assert!(
-        count("select count(distinct issue_date) from sales_order where tenant_id = $1").await > 60
+        count("select count(distinct issue_date) from sales_order").await > 60
     );
     assert_eq!(
         count(
-            "select count(*) from sales_order where tenant_id = $1
-             and (issue_date < (now() at time zone 'America/Sao_Paulo')::date - 91 or completed_at > now())"
+            "select count(*) from sales_order where (issue_date < (now() at time zone 'America/Sao_Paulo')::date - 91 or completed_at > now())"
         )
         .await,
         0
     );
     assert_eq!(
-        count("select count(*) from stock_movement where tenant_id = $1 and occurred_at > now()")
+        count("select count(*) from stock_movement where occurred_at > now()")
             .await,
         0
     );
     assert_eq!(
         count(
-            "select count(*) from financial_transaction where tenant_id = $1
-             and transaction_date > (now() at time zone 'America/Sao_Paulo')::date"
+            "select count(*) from financial_transaction where transaction_date > (now() at time zone 'America/Sao_Paulo')::date"
         )
         .await,
         0
     );
     assert!(
         count(
-            "select count(*) from sales_order where tenant_id = $1
-             and issue_date < (now() at time zone 'America/Sao_Paulo')::date - 60"
+            "select count(*) from sales_order where issue_date < (now() at time zone 'America/Sao_Paulo')::date - 60"
         )
         .await
             > 30
     );
     // Each cash session was closed; no stock went below zero; some receivables and payables are open
     assert_eq!(
-        count("select count(*) from cash_session where tenant_id = $1 and status <> 'closed'")
+        count("select count(*) from cash_session where status <> 'closed'")
             .await,
         0
     );
     assert_eq!(
-        count("select count(*) from stock_balance where tenant_id = $1 and quantity < 0").await,
+        count("select count(*) from stock_balance where quantity < 0").await,
         0
     );
     assert!(
         count(
-            "select count(*) from financial_installment where tenant_id = $1 and status = 'open'"
+            "select count(*) from financial_installment where status = 'open'"
         )
         .await
             > 0
     );
     assert!(
-        count("select count(distinct status) from service_order where tenant_id = $1").await >= 4
+        count("select count(distinct status) from service_order").await >= 4
     );
 
     // The same company is not made twice

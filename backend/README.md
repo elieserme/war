@@ -7,7 +7,7 @@
 > it (`../api/README.md`). No CI builds, tests or deploys it; the commands below work from
 > this folder.
 
-The ERP API in Rust, on axum 0.8, sqlx 0.9 and PostgreSQL 18: models, endpoints and JSON
+The ERP API in Rust, on axum 0.8, SeaORM 2 (over sqlx 0.9) and PostgreSQL 18: models, endpoints and JSON
 contract (problem+json errors, pagination headers, permissions, revisions, trash and restore,
 reports in JSON/CSV/PDF) as `../docs` describes them (02 for the API, 03 for the data model,
 04 for the endpoints, 09 for the tests).
@@ -15,24 +15,21 @@ reports in JSON/CSV/PDF) as `../docs` describes them (02 for the API, 03 for the
 It replaced the ASP.NET Core API (`../api`, removed on 2026-10-31), which had replaced the
 Quarkus one on 2026-10-25. Both are in the git history.
 
-## Multi-tenancy: one database with `tenant_id`
+## Multi-tenancy: one schema per company
 
-Every company shares the same database and schema. Each company table has a `tenant_id` column
-(the company's CNPJ), and the API keeps the companies apart by itself:
+As in the Go API (`../api`), and with the same migrations, so both run on the same database:
 
-- Every query on a company table compares `tenant_id` with the company of the token. The
-  generic CRUD (`src/core/resource.rs`) always adds it; hand-written handlers write it, and the
-  reports refuse a query without `tenant_id = $1`.
-- The global tables have no `tenant_id`: `company`, `custom_user`, `permission`, `user_company`,
-  `refresh_token`, `password_reset_token`, `invitation` and `email_outbox`. `audit_revision` and
-  `audit_record` take a null `tenant_id` for global rows.
-- Unique constraints include `tenant_id`, so two companies can each have a color "RED".
-- Foreign keys between company tables include `tenant_id` too: `(tenant_id, category_id)`
-  references `product_category (tenant_id, id)`, so the database refuses a row that points at
-  another company's row even if an endpoint forgets to check it. `tests/api/tenancy.rs` fails
-  when a key lacks the tenant.
-- Ids are UUID v7 and are the primary key of the shared table: a `PUT /v1/colors/{id}` from
-  company B with an id that already belongs to company A answers `409`, and A's row is untouched.
+- The global tables (`company`, `custom_user`, `permission`, `user_company`, `refresh_token`,
+  `password_reset_token`, `invitation`, `email_outbox`, `schema_migrations`) are in `public`.
+- The tables of a company are in its schema, `t_<cnpj in lower case>`, with no `tenant_id`: the
+  SQL is the same for every company, and unique keys and ids are per company (a
+  `PUT /v1/colors/{id}` from company B with the id of a row of company A creates another row
+  in B, and A's row is untouched).
+- `src/core/db.rs` picks the schema: every transaction of a company starts with
+  `set local search_path to "t_<cnpj>", public` (writes through `Db::begin`, reads through
+  `Db::read`, global work through `Db::global`), and the company id is checked before it goes
+  into the SQL. The statements (`db::query`, `query_as`, `query_scalar`, `Builder`) take `$n`
+  placeholders and run through SeaORM; rows are read with sqlx's `FromRow`.
 
 There is no row level security. Signup creates the company and its owner, then seeds roles,
 units, accounts, payment methods, terms, the chart of accounts, document sequences, the head
@@ -140,11 +137,17 @@ Options: `--cnpj`, `--trade-name`, `--password`, `--owner-email`, `--email-domai
 
 ## Migrations
 
-Plain SQL files in `migrations/`, applied in order by sqlx at startup (history in
-`_sqlx_migrations`). Add a change as a new file with the next number (`0008_<name>.sql`); never
-edit one that has been applied, since sqlx checks their checksums. A new company table gets
-`tenant_id varchar(14) not null references company (id)`, a unique `(tenant_id, id)`
-(`ak_<table>_tenant_id_id`), and foreign keys to other company tables on `(tenant_id, <column>)`.
+The SQL files of `migrations/public` (global tables) and `migrations/tenant` (the tables of a
+company) are copies of the ones in `../api/db/migrations`, and a test fails when they differ.
+At startup `src/core/migrate.rs` runs them with `sea-orm-migration`, under the advisory lock
+1000: the public ones first (history in `public.schema_migrations`), then the tenant ones of
+each company behind (`company.schema_version`), one transaction per company. Signup creates the
+schema with every tenant migration. A change goes into both APIs as a new file with the next
+number; never edit one that has been applied.
+
+The API refuses a database of the old layout (one schema with `tenant_id`, history in
+`_sqlx_migrations`). There is no script to copy its data: in development, start over with
+`docker compose down -v`.
 
 ## Settings
 

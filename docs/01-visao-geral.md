@@ -60,7 +60,7 @@ Princípios:
 1. **API única** para os três clientes; nenhum cliente acessa banco ou storage diretamente (exceto download via URL pública/assinada gerada pela API).
 2. **Contrato OpenAPI gerado pela API** (`/openapi/v1.json`) descreve as rotas; os clientes declaram os próprios tipos (arquivo 02 §15.3).
 3. **Stateless:** a API não guarda sessão em memória; pode escalar horizontalmente.
-4. **Isolamento de tenant:** um banco compartilhado, com `tenant_id` em toda tabela de empresa; o tenant é o id da empresa (o CNPJ), vindo do token, e a API filtra toda consulta por ele (arquivo 02 §6).
+4. **Isolamento de tenant:** um schema PostgreSQL por empresa (`t_<cnpj>`), escolhido pelo `search_path` de cada transação; o tenant é o id da empresa (o CNPJ), vindo do token (arquivo 02 §6.1, §18).
 5. **Código assíncrono (`async`/`await` sobre o tokio):** o acesso ao banco, ao storage e aos serviços externos não bloqueia threads ([02-api.md §3.2](02-api.md#32-modelo-de-execução-asyncawait)).
 
 ## 3. Estrutura do repositório
@@ -76,7 +76,7 @@ erp/
 │   ├── Dockerfile           # build no golang:trixie, execução no debian:trixie-slim
 │   ├── docker-compose.yml   # local: PostgreSQL 18 e a API (§6)
 │   └── docker-compose.prod.yml  # produção: PostgreSQL 18 e a API, S3 externo (§6)
-├── backend/         # API em Rust (axum, sqlx), arquivada em 2026-11-01; seus testes de integração são os testes de contrato da API Go (09)
+├── backend/         # API em Rust (axum, SeaORM), arquivada em 2026-11-01; seus testes de integração são os testes de contrato da API Go (09)
 ├── admin/                   # refine.dev + React + MUI (Vite), npm
 ├── frontend/                # web, criado a partir de templates/frontend/ (Metronic React, layout demo 6), npm
 ├── app/                     # mobile Expo, criado a partir de templates/mobile/ (React Navigation), npm

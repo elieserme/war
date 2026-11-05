@@ -5,6 +5,7 @@
 //! Entries recompute the weighted average cost; exits take the current one and keep it.
 //! Products that do not control stock (services) make no movement.
 
+use crate::core::db::{self};
 use std::collections::BTreeMap;
 
 use rust_decimal::{Decimal, RoundingStrategy};
@@ -113,9 +114,7 @@ pub fn plain(value: Decimal) -> String {
 }
 
 pub async fn product(tx: &mut Tx, id: Uuid) -> ApiResult<Option<Product>> {
-    let tenant = tx.tenant.clone();
-    Ok(sqlx::query_as("select id, sku, kind, controls_stock, cost_price from product where tenant_id = $1 and id = $2")
-        .bind(&tenant)
+    Ok(db::query_as("select id, sku, kind, controls_stock, cost_price from product where id = $1")
         .bind(id)
         .fetch_optional(tx.db())
         .await?)
@@ -123,11 +122,9 @@ pub async fn product(tx: &mut Tx, id: Uuid) -> ApiResult<Option<Product>> {
 
 /// 422 on field unless the warehouse exists and is active
 pub async fn require_warehouse(tx: &mut Tx, id: Option<Uuid>, field: &str) -> ApiResult<()> {
-    let tenant = tx.tenant.clone();
     let active: Option<bool> = match id {
         Some(id) => {
-            sqlx::query_scalar("select active from warehouse where tenant_id = $1 and id = $2")
-                .bind(&tenant)
+            db::query_scalar("select active from warehouse where id = $1")
                 .bind(id)
                 .fetch_optional(tx.db())
                 .await?
@@ -143,23 +140,20 @@ pub async fn require_warehouse(tx: &mut Tx, id: Option<Uuid>, field: &str) -> Ap
 
 /// The balance row, created when missing and locked until the commit
 pub async fn lock_balance(tx: &mut Tx, product: Uuid, warehouse: Uuid) -> ApiResult<Balance> {
-    let tenant = tx.tenant.clone();
-    sqlx::query(
-        "insert into stock_balance (id, tenant_id, product_id, warehouse_id, quantity, reserved_quantity, average_cost, updated_at)
-         values ($1, $2, $3, $4, 0, 0, 0, now())
-         on conflict (tenant_id, product_id, warehouse_id) do nothing",
+    db::query(
+        "insert into stock_balance (id, product_id, warehouse_id, quantity, reserved_quantity, average_cost, updated_at)
+         values ($1, $2, $3, 0, 0, 0, now())
+         on conflict (product_id, warehouse_id) do nothing",
     )
     .bind(ids::new_id())
-    .bind(&tenant)
     .bind(product)
     .bind(warehouse)
     .execute(tx.db())
     .await?;
-    Ok(sqlx::query_as(
+    Ok(db::query_as(
         "select id, warehouse_id, quantity, reserved_quantity, average_cost from stock_balance
-         where tenant_id = $1 and product_id = $2 and warehouse_id = $3 for update",
+         where product_id = $1 and warehouse_id = $2 for update",
     )
-    .bind(&tenant)
     .bind(product)
     .bind(warehouse)
     .fetch_one(tx.db())
@@ -285,8 +279,7 @@ async fn apply(
         balance.quantity -= quantity;
     }
     let now = tx.now;
-    let tenant = tx.tenant.clone();
-    sqlx::query(
+    db::query(
         "update stock_balance set quantity = $1, average_cost = $2, last_movement_at = $3, updated_at = $3 where id = $4",
     )
     .bind(balance.quantity)
@@ -301,14 +294,13 @@ async fn apply(
         .as_deref()
         .map(str::trim)
         .filter(|n| !n.is_empty());
-    sqlx::query(
-        "insert into stock_movement (id, tenant_id, created_at, created_by, product_id, warehouse_id, direction, reason,
+    db::query(
+        "insert into stock_movement (id, created_at, created_by, product_id, warehouse_id, direction, reason,
              quantity, unit_cost, total_cost, balance_after, average_cost_after, source_type, source_id, reversal_of,
              notes, occurred_at)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $3)",
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $2)",
     )
     .bind(id)
-    .bind(&tenant)
     .bind(now)
     .bind(tx.actor)
     .bind(product.id)
@@ -334,12 +326,10 @@ async fn apply(
 
 // product.average_cost: the average of the warehouses with stock, weighted by quantity
 async fn update_average_cost(tx: &mut Tx, product: Uuid, fallback: Decimal) -> ApiResult<()> {
-    let tenant = tx.tenant.clone();
-    let (value, quantity): (Option<Decimal>, Option<Decimal>) = sqlx::query_as(
+    let (value, quantity): (Option<Decimal>, Option<Decimal>) = db::query_as(
         "select sum(quantity * average_cost), sum(quantity) from stock_balance
-         where tenant_id = $1 and product_id = $2 and quantity > 0",
+         where product_id = $1 and quantity > 0",
     )
-    .bind(&tenant)
     .bind(product)
     .fetch_one(tx.db())
     .await?;
@@ -348,7 +338,7 @@ async fn update_average_cost(tx: &mut Tx, product: Uuid, fallback: Decimal) -> A
         _ => fallback,
     };
     // Through the record, so the product keeps its history as in the Java API
-    if let Some(existing) = resource::find(tx.db(), &PRODUCT, &tenant, product, true).await? {
+    if let Some(existing) = resource::find(tx.db(), &PRODUCT, product, true).await? {
         let mut changed = existing.clone();
         changed.set("averageCost", crate::core::model::Val::Decimal(average));
         resource::write(tx, &existing, &mut changed).await?;
@@ -399,7 +389,7 @@ pub async fn release(tx: &mut Tx, warehouse: Uuid, lines: &[Line]) -> ApiResult<
 
 async fn set_reserved(tx: &mut Tx, balance: &Balance, reserved: Decimal) -> ApiResult<()> {
     let now = tx.now;
-    sqlx::query("update stock_balance set reserved_quantity = $1, updated_at = $2 where id = $3")
+    db::query("update stock_balance set reserved_quantity = $1, updated_at = $2 where id = $3")
         .bind(reserved)
         .bind(now)
         .bind(balance.id)

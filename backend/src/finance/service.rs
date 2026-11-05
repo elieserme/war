@@ -3,6 +3,7 @@
 //! after it. Titles, installments and their settlements and reversals are kept here too,
 //! through the record of the title, so its history has every change as in the Java API.
 
+use crate::core::db::{self};
 use chrono::{Days, Months, NaiveDate, Utc};
 use rust_decimal::{Decimal, RoundingStrategy};
 use serde_json::{Value, json};
@@ -140,13 +141,11 @@ impl Transaction {
 
 /// 422 on field unless the account exists and is active
 pub async fn require_account(tx: &mut Tx, id: Option<Uuid>, field: &str) -> ApiResult<()> {
-    let tenant = tx.tenant.clone();
     let active: Option<bool> = match id {
         Some(id) => {
-            sqlx::query_scalar(
-                "select active from financial_account where tenant_id = $1 and id = $2",
+            db::query_scalar(
+                "select active from financial_account where id = $1",
             )
-            .bind(&tenant)
             .bind(id)
             .fetch_optional(tx.db())
             .await?
@@ -167,9 +166,8 @@ pub async fn require_category(
     kind: Option<&str>,
     field: &str,
 ) -> ApiResult<()> {
-    let tenant = tx.tenant.clone();
     let found = match id {
-        Some(id) => resource::find(tx.db(), &CATEGORY, &tenant, id, false).await?,
+        Some(id) => resource::find(tx.db(), &CATEGORY, id, false).await?,
         None => None,
     };
     let Some(category) = found else {
@@ -190,11 +188,9 @@ pub async fn require_category(
 
 /// A category of the seed by its code; None when the company removed or recoded it
 pub async fn category_by_code(tx: &mut Tx, code: &str) -> ApiResult<Option<Uuid>> {
-    let tenant = tx.tenant.clone();
-    Ok(sqlx::query_scalar(
-        "select id from financial_category where tenant_id = $1 and code = $2 order by id limit 1",
+    Ok(db::query_scalar(
+        "select id from financial_category where code = $1 order by id limit 1",
     )
-    .bind(&tenant)
     .bind(code)
     .fetch_optional(tx.db())
     .await?)
@@ -206,11 +202,9 @@ pub async fn post(tx: &mut Tx, mut transaction: Transaction) -> ApiResult<Transa
     if transaction.amount <= Decimal::ZERO {
         return Err(Problem::field("amount", "O valor deve ser maior que zero.").into());
     }
-    let tenant = tx.tenant.clone();
-    let balance: Option<Decimal> = sqlx::query_scalar(
-        "select current_balance from financial_account where tenant_id = $1 and id = $2 for update",
+    let balance: Option<Decimal> = db::query_scalar(
+        "select current_balance from financial_account where id = $1 for update",
     )
-    .bind(&tenant)
     .bind(transaction.account_id)
     .fetch_optional(tx.db())
     .await?;
@@ -218,11 +212,10 @@ pub async fn post(tx: &mut Tx, mut transaction: Transaction) -> ApiResult<Transa
         balance.ok_or_else(|| Problem::field("accountId", "Conta financeira não encontrada."))?;
     transaction.amount = scale(transaction.amount, 2);
     transaction.balance_after = scale(balance + transaction.signed(), 2);
-    sqlx::query(
-        "update financial_account set current_balance = $1 where tenant_id = $2 and id = $3",
+    db::query(
+        "update financial_account set current_balance = $1 where id = $2",
     )
     .bind(transaction.balance_after)
-    .bind(&tenant)
     .bind(transaction.account_id)
     .execute(tx.db())
     .await?;
@@ -233,11 +226,10 @@ pub async fn post(tx: &mut Tx, mut transaction: Transaction) -> ApiResult<Transa
         transaction.transaction_date = ids::today();
     }
     let t = &transaction;
-    sqlx::query(sqlx::AssertSqlSafe(format!(
-        "insert into financial_transaction (tenant_id, {TRANSACTION_COLUMNS})
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)"
-    )))
-    .bind(&tenant)
+    db::query(format!(
+        "insert into financial_transaction ({TRANSACTION_COLUMNS})
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)"
+    ))
     .bind(t.id)
     .bind(t.created_at)
     .bind(t.created_by)
@@ -268,11 +260,9 @@ pub async fn post(tx: &mut Tx, mut transaction: Transaction) -> ApiResult<Transa
 
 /// The transaction of the company, locked until the commit
 pub async fn lock_transaction(tx: &mut Tx, id: Uuid) -> ApiResult<Option<Transaction>> {
-    let tenant = tx.tenant.clone();
-    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "select {TRANSACTION_COLUMNS} from financial_transaction where tenant_id = $1 and id = $2 for update"
-    )))
-    .bind(&tenant)
+    Ok(db::query_as(format!(
+        "select {TRANSACTION_COLUMNS} from financial_transaction where id = $1 for update"
+    ))
     .bind(id)
     .fetch_optional(tx.db())
     .await?)
@@ -314,12 +304,10 @@ pub async fn reverse(
         )
     };
     let reversal = post(tx, reversal).await?;
-    let tenant = tx.tenant.clone();
-    sqlx::query(
-        "update financial_transaction set reversed_at = $1 where tenant_id = $2 and id = $3",
+    db::query(
+        "update financial_transaction set reversed_at = $1 where id = $2",
     )
     .bind(tx.now)
-    .bind(&tenant)
     .bind(original.id)
     .execute(tx.db())
     .await?;
@@ -383,16 +371,14 @@ pub async fn find_title_of(
     tx: &mut Tx,
     installment: Uuid,
 ) -> ApiResult<Option<(Record, Record, usize)>> {
-    let tenant = tx.tenant.clone();
-    let title: Option<Uuid> = sqlx::query_scalar(
-        "select title_id from financial_installment where tenant_id = $1 and id = $2",
+    let title: Option<Uuid> = db::query_scalar(
+        "select title_id from financial_installment where id = $1",
     )
-    .bind(&tenant)
     .bind(installment)
     .fetch_optional(tx.db())
     .await?;
     let Some(title) = title else { return Ok(None) };
-    let Some(existing) = resource::find(tx.db(), &TITLE, &tenant, title, true).await? else {
+    let Some(existing) = resource::find(tx.db(), &TITLE, title, true).await? else {
         return Ok(None);
     };
     let at = existing.children[0]

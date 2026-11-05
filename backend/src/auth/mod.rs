@@ -10,6 +10,7 @@
 pub mod catalog;
 pub mod seeder;
 
+use crate::core::db::{self, DbConn};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 
@@ -22,10 +23,12 @@ use axum::routing::{delete, get, post, put};
 use chrono::{DateTime, Duration, Utc};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use sqlx::{FromRow, PgConnection};
+use sqlx::{FromRow};
 use uuid::Uuid;
 
 use crate::core::access::{self, Caller, MaybeCaller};
+use crate::core::migrate;
+use sea_orm::ConnectionTrait;
 use crate::core::audit::Tx;
 use crate::core::documents;
 use crate::core::http::{self, JsonBody};
@@ -114,28 +117,28 @@ struct CompanyRow {
 
 const COMPANY: &str = "select id, legal_name, trade_name, status, logo_path from company";
 
-async fn user_by_id(conn: &mut PgConnection, id: Uuid, lock: bool) -> ApiResult<UserRow> {
+async fn user_by_id(conn: &DbConn, id: Uuid, lock: bool) -> ApiResult<UserRow> {
     let sql = format!(
         "{USER} where id = $1{}",
         if lock { " for update" } else { "" }
     );
-    Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql))
+    Ok(db::query_as(sql)
         .bind(id)
         .fetch_one(conn)
         .await?)
 }
 
-async fn user_by_email(conn: &mut PgConnection, email: &str) -> ApiResult<Option<UserRow>> {
+async fn user_by_email(conn: &DbConn, email: &str) -> ApiResult<Option<UserRow>> {
     let sql = format!("{USER} where email = $1");
-    Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql))
+    Ok(db::query_as(sql)
         .bind(email)
         .fetch_optional(conn)
         .await?)
 }
 
-async fn company_by_id(conn: &mut PgConnection, id: &str) -> ApiResult<Option<CompanyRow>> {
+async fn company_by_id(conn: &DbConn, id: &str) -> ApiResult<Option<CompanyRow>> {
     let sql = format!("{COMPANY} where id = $1");
-    Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql))
+    Ok(db::query_as(sql)
         .bind(id)
         .fetch_optional(conn)
         .await?)
@@ -166,10 +169,10 @@ fn company_view(state: &AppState, company: &CompanyRow) -> Value {
 
 /// Active memberships of active companies, by trade name
 async fn companies(
-    conn: &mut PgConnection,
+    conn: &DbConn,
     user_id: Uuid,
 ) -> ApiResult<Vec<(String, String, Vec<String>)>> {
-    Ok(sqlx::query_as(
+    Ok(db::query_as(
         "select c.id, c.trade_name, uc.roles from user_company uc join company c on c.id = uc.company_id
          where uc.user_id = $1 and uc.status = 'active' and c.status = 'active' order by c.trade_name, c.id",
     )
@@ -209,7 +212,7 @@ async fn issue(
     client: &Client,
 ) -> ApiResult<(Value, Uuid)> {
     let state = tx.state.clone();
-    let membership: Option<Uuid> = sqlx::query_scalar(
+    let membership: Option<Uuid> = db::query_scalar(
         "select membership_id from user_company where user_id = $1 and company_id = $2 and status = 'active'",
     )
     .bind(user.id)
@@ -221,6 +224,11 @@ async fn issue(
         .await?
         .filter(|c| c.status == "active")
         .ok_or_else(inactive)?;
+    // The tables of the company, for its access; the global tables stay visible after it
+    let path = db::search_path(company_id)?;
+    tx.db()
+        .execute_unprepared(&format!("set local search_path to {path}"))
+        .await?;
     let access = access::read(tx.db(), company_id, membership).await?;
     if !access.active {
         return Err(inactive().into());
@@ -230,7 +238,7 @@ async fn issue(
     let refresh_id = ids::new_id();
     let family = family.unwrap_or_else(ids::new_id);
     let refresh_expires = now + Duration::days(state.settings.refresh_token_ttl_days);
-    sqlx::query(
+    db::query(
         "insert into refresh_token (id, user_id, company_id, family_id, token_hash, expires_at, user_agent, ip, created_at)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
     )
@@ -245,9 +253,15 @@ async fn issue(
     .bind(now)
     .execute(tx.db())
     .await?;
-    sqlx::query("update custom_user set last_tenant_id = $1 where id = $2")
+    db::query("update custom_user set last_tenant_id = $1 where id = $2")
         .bind(company_id)
         .bind(user.id)
+        .execute(tx.db())
+        .await?;
+    // In use: the countdown of its deletion for inactivity (the Go API) starts over
+    db::query("update company set last_access_at = $1, inactivity_warnings = 0 where id = $2")
+        .bind(now)
+        .bind(company_id)
         .execute(tx.db())
         .await?;
     let access_expires = now + Duration::seconds(state.settings.access_token_ttl_seconds);
@@ -284,8 +298,8 @@ async fn global(state: &AppState, actor: Uuid) -> ApiResult<Tx> {
     Tx::begin(state, "", actor).await
 }
 
-async fn revoke_family(conn: &mut PgConnection, family: Uuid) -> ApiResult<()> {
-    sqlx::query(
+async fn revoke_family(conn: &DbConn, family: Uuid) -> ApiResult<()> {
+    db::query(
         "update refresh_token set revoked_at = now() where family_id = $1 and revoked_at is null",
     )
     .bind(family)
@@ -296,11 +310,11 @@ async fn revoke_family(conn: &mut PgConnection, family: Uuid) -> ApiResult<()> {
 
 // Every session of the user, but the one kept
 async fn revoke_user(
-    conn: &mut PgConnection,
+    conn: &DbConn,
     user_id: Uuid,
     except: Option<Uuid>,
 ) -> ApiResult<()> {
-    sqlx::query(
+    db::query(
         "update refresh_token set revoked_at = now() where user_id = $1 and revoked_at is null
          and family_id is distinct from $2",
     )
@@ -457,13 +471,13 @@ async fn signup(
         errors.add("company.taxRegime", "Regime tributário inválido.");
     }
     errors.check()?;
-    let mut conn = state.db.acquire().await?;
-    if company_by_id(&mut conn, &cnpj).await?.is_some() {
+    let conn = state.db.global().await?;
+    if company_by_id(&conn, &cnpj).await?.is_some() {
         return Err(
             Problem::conflict("company_already_registered", "Empresa já cadastrada.").into(),
         );
     }
-    if user_by_email(&mut conn, &email).await?.is_some() {
+    if user_by_email(&conn, &email).await?.is_some() {
         return Err(Problem::conflict("email_already_registered", "E-mail já cadastrado.").into());
     }
     drop(conn);
@@ -476,7 +490,7 @@ async fn signup(
         .ok_or_else(|| ApiError::Internal("The password hash did not run".into()))?;
     let mut tx = Tx::begin(&state, &cnpj, Uuid::nil()).await?;
     let now = tx.now;
-    sqlx::query(
+    db::query(
         "insert into company (id, created_at, updated_at, legal_name, trade_name, tax_regime, state_registration, email, phone,
              zip_code, street, number, complement, district, city, city_ibge_code, state, terms_version)
          values ($1, $2, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)",
@@ -500,7 +514,7 @@ async fn signup(
     .bind(TERMS_VERSION)
     .execute(tx.db())
     .await?;
-    sqlx::query(
+    db::query(
         "insert into custom_user (id, created_at, updated_at, name, email, password_hash, phone, terms_accepted_at)
          values ($1, $2, $2, $3, $4, $5, $6, $2)",
     )
@@ -512,6 +526,8 @@ async fn signup(
     .bind(user.phone)
     .execute(tx.db())
     .await?;
+    // The schema of the company, with its tables, in this transaction
+    migrate::upgrade(tx.db(), &cnpj, 0).await?;
     tx.auditing = false;
     let owner = seeder::seed(&mut tx, &cnpj).await?;
     tx.auditing = true;
@@ -552,7 +568,7 @@ async fn signin(
     let password = request.password.unwrap_or_default();
     let email = documents::normalize_email(request.email.as_deref().unwrap_or(""));
     let now = ids::now();
-    let found = user_by_email(&mut *state.db.acquire().await?, &email).await?;
+    let found = user_by_email(&*state.db.global().await?, &email).await?;
     let Some(found) = found else {
         let password = password.clone();
         Passwords::match_dummy_limited(password).await;
@@ -576,7 +592,7 @@ async fn signin(
         } else {
             (user.failed_login_count, user.locked_until)
         };
-        sqlx::query(
+        db::query(
             "update custom_user set failed_login_count = $1, locked_until = $2 where id = $3",
         )
         .bind(count)
@@ -593,7 +609,7 @@ async fn signin(
             .await
             .ok_or_else(|| ApiError::Internal("The password hash did not run".into()))?;
     }
-    sqlx::query(
+    db::query(
         "update custom_user set password_hash = $1, failed_login_count = 0, locked_until = null, last_login_at = $2 where id = $3",
     )
     .bind(&user.password_hash)
@@ -609,7 +625,7 @@ async fn signin(
 
 // The asked company, else the last one used, else the first by trade name (02 §5.4)
 async fn choose_company(
-    conn: &mut PgConnection,
+    conn: &DbConn,
     user: &UserRow,
     tenant_id: Option<&str>,
 ) -> ApiResult<String> {
@@ -683,7 +699,7 @@ async fn refresh(
     e.check()?;
     let hash = opaque::hash(request.refresh_token.as_deref().unwrap_or(""));
     let mut tx = global(&state, Uuid::nil()).await?;
-    let token: Option<RefreshRow> = sqlx::query_as(
+    let token: Option<RefreshRow> = db::query_as(
         "select id, user_id, company_id, family_id, expires_at, revoked_at from refresh_token where token_hash = $1 for update",
     )
     .bind(&hash)
@@ -703,13 +719,13 @@ async fn refresh(
             Problem::unauthorized("token_expired", "Sessão expirada. Entre de novo.").into(),
         );
     }
-    sqlx::query("update refresh_token set revoked_at = now() where id = $1")
+    db::query("update refresh_token set revoked_at = now() where id = $1")
         .bind(id)
         .execute(tx.db())
         .await?;
     let user = user_by_id(tx.db(), user_id, false).await?;
     let (response, next) = issue(&mut tx, &user, &company_id, Some(family), &client).await?;
-    sqlx::query("update refresh_token set replaced_by = $1 where id = $2")
+    db::query("update refresh_token set replaced_by = $1 where id = $2")
         .bind(next)
         .bind(id)
         .execute(tx.db())
@@ -731,13 +747,13 @@ async fn signout(
     body: JsonBody,
 ) -> ApiResult<Response> {
     let request: SignoutRequest = body.parse_optional()?.unwrap_or_default();
-    let mut tx = global(&state, caller.user_id).await?;
+    let tx = global(&state, caller.user_id).await?;
     if request.all_devices == Some(true) {
         revoke_user(tx.db(), caller.user_id, None).await?;
     } else {
         let mut family = caller.session_id;
         if let Some(token) = &request.refresh_token {
-            let found: Option<(Uuid, Uuid)> = sqlx::query_as(
+            let found: Option<(Uuid, Uuid)> = db::query_as(
                 "select user_id, family_id from refresh_token where token_hash = $1",
             )
             .bind(opaque::hash(token))
@@ -758,9 +774,9 @@ async fn signout(
 }
 
 async fn sessions(State(state): State<AppState>, caller: Caller) -> ApiResult<Response> {
-    let mut conn = state.db.acquire().await?;
+    let conn = state.db.global().await?;
     let rows: Vec<SessionRow> =
-        sqlx::query_as(
+        db::query_as(
             "select t.family_id, t.company_id, c.trade_name,
                  (select min(s.created_at) from refresh_token s where s.user_id = t.user_id and s.family_id = t.family_id),
                  t.created_at, t.expires_at, t.user_agent, t.ip
@@ -768,7 +784,7 @@ async fn sessions(State(state): State<AppState>, caller: Caller) -> ApiResult<Re
              where t.user_id = $1 and t.revoked_at is null and t.expires_at > now() order by t.created_at desc",
         )
         .bind(caller.user_id)
-        .fetch_all(&mut *conn)
+        .fetch_all(&conn)
         .await?;
     let list = rows
         .into_iter()
@@ -797,8 +813,8 @@ async fn end_session(
     Path(family): Path<String>,
 ) -> ApiResult<Response> {
     let family = http::path_id(&family)?;
-    let mut tx = global(&state, caller.user_id).await?;
-    let live: bool = sqlx::query_scalar(
+    let tx = global(&state, caller.user_id).await?;
+    let live: bool = db::query_scalar(
         "select exists (select 1 from refresh_token where user_id = $1 and family_id = $2 and revoked_at is null)",
     )
     .bind(caller.user_id)
@@ -897,14 +913,14 @@ async fn change_password(
         request.current_password.unwrap_or_default(),
         request.new_password.unwrap_or_default(),
     );
-    let mut tx = global(&state, caller.user_id).await?;
+    let tx = global(&state, caller.user_id).await?;
     let user = user_by_id(tx.db(), caller.user_id, true).await?;
     let hash = user.password_hash.clone();
     if !Passwords::matches_limited(current, hash).await {
         return Err(Problem::field("currentPassword", "Senha atual incorreta.").into());
     }
     check_policy("newPassword", &new, &user.email)?;
-    sqlx::query("update custom_user set password_hash = $1, password_changed_at = now(), updated_at = now() where id = $2")
+    db::query("update custom_user set password_hash = $1, password_changed_at = now(), updated_at = now() where id = $2")
         .bind(hash_password(new).await?)
         .bind(user.id)
         .execute(tx.db())
@@ -940,7 +956,7 @@ async fn recover_password(
     if let Some(user) = user_by_email(tx.db(), &email).await? {
         let token = opaque::generate();
         let minutes = state.settings.password_reset_ttl_minutes;
-        sqlx::query(
+        db::query(
             "insert into password_reset_token (id, user_id, token_hash, expires_at, ip, created_at) values ($1, $2, $3, $4, $5, $6)",
         )
         .bind(ids::new_id())
@@ -987,8 +1003,8 @@ async fn reset_password(State(state): State<AppState>, body: JsonBody) -> ApiRes
         &[Rule::NotNull],
     );
     e.check()?;
-    let mut tx = global(&state, Uuid::nil()).await?;
-    let reset: Option<(Uuid, Uuid)> = sqlx::query_as(
+    let tx = global(&state, Uuid::nil()).await?;
+    let reset: Option<(Uuid, Uuid)> = db::query_as(
         "select id, user_id from password_reset_token where token_hash = $1 and used_at is null and expires_at > now() for update",
     )
     .bind(opaque::hash(request.token.as_deref().unwrap_or("")))
@@ -999,7 +1015,7 @@ async fn reset_password(State(state): State<AppState>, body: JsonBody) -> ApiRes
     let user = user_by_id(tx.db(), user_id, true).await?;
     let password = request.new_password.unwrap_or_default();
     check_policy("newPassword", &password, &user.email)?;
-    sqlx::query(
+    db::query(
         "update custom_user set password_hash = $1, password_changed_at = now(), failed_login_count = 0, locked_until = null,
              updated_at = now() where id = $2",
     )
@@ -1007,7 +1023,7 @@ async fn reset_password(State(state): State<AppState>, body: JsonBody) -> ApiRes
     .bind(user.id)
     .execute(tx.db())
     .await?;
-    sqlx::query("update password_reset_token set used_at = now() where id = $1")
+    db::query("update password_reset_token set used_at = now() where id = $1")
         .bind(reset)
         .execute(tx.db())
         .await?;
@@ -1027,12 +1043,12 @@ async fn me_response(state: &AppState, caller: &Caller) -> ApiResult<Value> {
         .accesses
         .load(&state.db, company_id, membership)
         .await?;
-    let mut conn = state.db.acquire().await?;
-    let user = user_by_id(&mut conn, caller.user_id, false).await?;
-    let company = company_by_id(&mut conn, company_id)
+    let conn = state.db.global().await?;
+    let user = user_by_id(&conn, caller.user_id, false).await?;
+    let company = company_by_id(&conn, company_id)
         .await?
         .ok_or_else(inactive)?;
-    let list = companies(&mut conn, caller.user_id).await?;
+    let list = companies(&conn, caller.user_id).await?;
     Ok(json!({
         "user": user_view(state, &user),
         "company": company_view(state, &company),
@@ -1066,13 +1082,15 @@ async fn update_me(
     validation::text(&mut e, "phone", &request.phone, &[max(30)]);
     validation::text(&mut e, "locale", &request.locale, &[max(10)]);
     e.check()?;
-    sqlx::query("update custom_user set name = $1, phone = $2, locale = coalesce($3, locale), updated_at = now() where id = $4")
+    let tx = state.db.global().await?;
+    db::query("update custom_user set name = $1, phone = $2, locale = coalesce($3, locale), updated_at = now() where id = $4")
         .bind(request.name)
         .bind(request.phone)
         .bind(request.locale)
         .bind(caller.user_id)
-        .execute(&state.db)
+        .execute(&tx)
         .await?;
+    tx.commit().await?;
     me(State(state), caller).await
 }
 
@@ -1085,19 +1103,19 @@ async fn replace_avatar(state: &AppState, user_id: Uuid, bytes: Option<Vec<u8>>)
             &format!("users/{user_id}/avatar"),
             bytes,
             |key| async move {
-                let mut tx = db.begin().await?;
-                let previous: Option<String> = sqlx::query_scalar(
+                let tx = db.begin("").await?;
+                let previous: Option<String> = db::query_scalar(
                     "select avatar_path from custom_user where id = $1 for update",
                 )
                 .bind(user_id)
-                .fetch_one(&mut *tx)
+                .fetch_one(&tx)
                 .await?;
-                sqlx::query(
+                db::query(
                     "update custom_user set avatar_path = $1, updated_at = now() where id = $2",
                 )
                 .bind(key)
                 .bind(user_id)
-                .execute(&mut *tx)
+                .execute(&tx)
                 .await?;
                 tx.commit().await?;
                 Ok(previous)
@@ -1131,16 +1149,16 @@ async fn replace_logo(state: &AppState, company_id: &str, bytes: Option<Vec<u8>>
             &format!("{company_id}/company/logo"),
             bytes,
             |key| async move {
-                let mut tx = db.begin().await?;
+                let tx = db.begin("").await?;
                 let previous: Option<String> =
-                    sqlx::query_scalar("select logo_path from company where id = $1 for update")
+                    db::query_scalar("select logo_path from company where id = $1 for update")
                         .bind(&id)
-                        .fetch_one(&mut *tx)
+                        .fetch_one(&tx)
                         .await?;
-                sqlx::query("update company set logo_path = $1, updated_at = now() where id = $2")
+                db::query("update company set logo_path = $1, updated_at = now() where id = $2")
                     .bind(key)
                     .bind(&id)
-                    .execute(&mut *tx)
+                    .execute(&tx)
                     .await?;
                 tx.commit().await?;
                 Ok(previous)
@@ -1158,7 +1176,7 @@ async fn put_logo(
     state.images.check_size(bytes.len())?;
     let company_id = caller.company()?.to_string();
     replace_logo(&state, &company_id, Some(bytes)).await?;
-    let company = company_by_id(&mut *state.db.acquire().await?, &company_id)
+    let company = company_by_id(&*state.db.global().await?, &company_id)
         .await?
         .ok_or_else(Problem::not_found)?;
     Ok(http::ok(company_view(&state, &company)))
@@ -1183,8 +1201,8 @@ struct Pending {
 
 type PendingRow = (Uuid, String, String, Vec<Uuid>, Vec<Uuid>, DateTime<Utc>);
 
-async fn find_pending(conn: &mut PgConnection, token: &str) -> ApiResult<Option<Pending>> {
-    let row: Option<PendingRow> = sqlx::query_as(
+async fn find_pending(conn: &DbConn, token: &str) -> ApiResult<Option<Pending>> {
+    let row: Option<PendingRow> = db::query_as(
         "select id, company_id, email, role_ids, store_ids, expires_at from invitation
          where token_hash = $1 and status = 'pending' and expires_at > now()",
     )
@@ -1207,14 +1225,14 @@ async fn invitation(
     State(state): State<AppState>,
     Path(token): Path<String>,
 ) -> ApiResult<Response> {
-    let mut conn = state.db.acquire().await?;
-    let invitation = find_pending(&mut conn, &token)
+    let conn = state.db.global().await?;
+    let invitation = find_pending(&conn, &token)
         .await?
         .ok_or_else(Problem::not_found)?;
-    let company = company_by_id(&mut conn, &invitation.company_id)
+    let company = company_by_id(&conn, &invitation.company_id)
         .await?
         .ok_or_else(Problem::not_found)?;
-    let has_account = user_by_email(&mut conn, &invitation.email).await?.is_some();
+    let has_account = user_by_email(&conn, &invitation.email).await?.is_some();
     Ok(http::ok(json!({
         "companyName": company.trade_name,
         "email": invitation.email,
@@ -1240,11 +1258,11 @@ async fn accept(
     body: JsonBody,
 ) -> ApiResult<Response> {
     let request: AcceptRequest = body.parse_optional()?.unwrap_or_default();
-    let mut conn = state.db.acquire().await?;
-    let invitation = find_pending(&mut conn, &token)
+    let conn = state.db.global().await?;
+    let invitation = find_pending(&conn, &token)
         .await?
         .ok_or_else(Problem::not_found)?;
-    let existing = user_by_email(&mut conn, &invitation.email).await?;
+    let existing = user_by_email(&conn, &invitation.email).await?;
     drop(conn);
     let signed_in = caller.as_ref().map(|c| c.user_id);
     let (user_id, new_hash) = match &existing {
@@ -1275,12 +1293,12 @@ async fn accept(
                     return Err(invalid_credentials().into());
                 }
             }
-            let member: bool = sqlx::query_scalar(
+            let member: bool = db::query_scalar(
                 "select exists (select 1 from user_company where user_id = $1 and company_id = $2)",
             )
             .bind(user.id)
             .bind(&invitation.company_id)
-            .fetch_one(&state.db)
+            .fetch_one(&*state.db.global().await?)
             .await?;
             if member {
                 return Err(
@@ -1297,7 +1315,7 @@ async fn accept(
     )
     .await?;
     if let Some(hash) = new_hash {
-        sqlx::query(
+        db::query(
             "insert into custom_user (id, created_at, updated_at, name, email, password_hash) values ($1, $2, $2, $3, $4, $5)",
         )
         .bind(user_id)
@@ -1309,22 +1327,21 @@ async fn accept(
         .await?;
     }
     let status: String =
-        sqlx::query_scalar("select status from invitation where id = $1 for update")
+        db::query_scalar("select status from invitation where id = $1 for update")
             .bind(invitation.id)
             .fetch_one(tx.db())
             .await?;
     if status != "pending" {
         return Err(Problem::not_found().into());
     }
-    sqlx::query("update invitation set status = 'accepted', accepted_at = $1, accepted_user_id = $2 where id = $3")
+    db::query("update invitation set status = 'accepted', accepted_at = $1, accepted_user_id = $2 where id = $3")
         .bind(tx.now)
         .bind(user_id)
         .bind(invitation.id)
         .execute(tx.db())
         .await?;
-    let tenant = tx.tenant.clone();
-    let roles = members::existing_roles(tx.db(), &tenant, &invitation.role_ids).await?;
-    let stores = members::existing_stores(tx.db(), &tenant, &invitation.store_ids).await?;
+    let roles = members::existing_roles(tx.db(), &invitation.role_ids).await?;
+    let stores = members::existing_stores(tx.db(), &invitation.store_ids).await?;
     members::create(&mut tx, user_id, roles, stores, false).await?;
     tx.commit().await?;
     state.accesses.invalidate();

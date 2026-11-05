@@ -9,7 +9,8 @@
 //! With API_BIN set to the binary of another implementation of the contract (the Go API in
 //! ../api), each test runs that binary on a free port with the same settings instead of the
 //! Rust API, and the binary migrates the database itself. The tests that reach into the Rust
-//! API (its jobs, its pool, its tables with tenant_id) skip themselves (external()).
+//! API (its jobs, its pool) skip themselves (external()). Both keep each company in its own
+//! schema (t_<cnpj>), read with Api::in_company.
 
 #![allow(dead_code)]
 
@@ -224,7 +225,9 @@ fn shared() -> &'static Shared {
                     .expect("the database of the run");
                 // An external API migrates the database itself, to its own schema
                 if !external() {
-                    decisao::migrate(&db).await.expect("the migrations");
+                    decisao::migrate(&decisao::core::db::Db::new(db.clone()))
+                        .await
+                        .expect("the migrations");
                 }
                 db.close().await;
             });
@@ -851,6 +854,28 @@ impl Api {
             .find(|m| m["user"]["email"].as_str() == Some(email))
             .expect("the member");
         s(member, "id")
+    }
+
+    /// A transaction of the superuser in the schema of the company (then public)
+    pub async fn in_company(&self, company: &str) -> sqlx::Transaction<'static, sqlx::Postgres> {
+        let mut tx = self.admin.begin().await.expect("a transaction");
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "set local search_path to \"t_{}\", public",
+            company.to_lowercase()
+        )))
+        .execute(&mut *tx)
+        .await
+        .expect("the schema of the company");
+        tx
+    }
+
+    /// A count in the schema of the company
+    pub async fn count_in(&self, company: &str, sql: &str) -> i64 {
+        let mut tx = self.in_company(company).await;
+        sqlx::query_scalar(sqlx::AssertSqlSafe(sql.to_string()))
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap_or_else(|e| panic!("{sql}: {e}"))
     }
 
     pub async fn execute(&self, sql: &str) -> u64 {

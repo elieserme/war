@@ -5,6 +5,7 @@
 pub mod documents;
 pub mod service;
 
+use crate::core::db::{self, Builder};
 use std::collections::BTreeMap;
 
 use axum::Router;
@@ -16,7 +17,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use sqlx::{Postgres, QueryBuilder, Row};
+use sqlx::{Row};
 use uuid::Uuid;
 
 use self::service::{IN, Line, OUT, Source};
@@ -69,10 +70,9 @@ fn opt_instant(value: Option<DateTime<Utc>>) -> Value {
 }
 
 const BALANCES: &str = " from stock_balance b join product p on p.id = b.product_id join warehouse w on w.id = b.warehouse_id
-    where b.tenant_id = ";
+    where true";
 
-fn balance_where(query: &mut QueryBuilder<Postgres>, tenant: &str, filter: &BalanceFilter) {
-    query.push_bind(tenant.to_string());
+fn balance_where(query: &mut Builder, filter: &BalanceFilter) {
     if let Some(warehouse) = filter.warehouse {
         query.push(" and b.warehouse_id = ").push_bind(warehouse);
     }
@@ -113,15 +113,15 @@ pub async fn balances(
     page: Option<(i64, i64)>,
     with_cost: bool,
 ) -> ApiResult<(Vec<Value>, i64)> {
-    let mut conn = state.db.acquire().await?;
-    let mut count = QueryBuilder::<Postgres>::new(format!("select count(*){BALANCES}"));
-    balance_where(&mut count, tenant, filter);
-    let total: i64 = count.build_query_scalar().fetch_one(&mut *conn).await?;
-    let mut select = QueryBuilder::<Postgres>::new(format!(
+    let conn = state.db.read(tenant).await?;
+    let mut count = Builder::new(format!("select count(*){BALANCES}"));
+    balance_where(&mut count, filter);
+    let total: i64 = count.build_query_scalar().fetch_one(&conn).await?;
+    let mut select = Builder::new(format!(
         "select b.product_id, p.sku, p.name, b.warehouse_id, w.code, w.name, w.store_id, b.quantity, b.reserved_quantity,
              b.average_cost, p.min_stock, b.last_movement_at{BALANCES}"
     ));
-    balance_where(&mut select, tenant, filter);
+    balance_where(&mut select, filter);
     select.push(" order by p.name, w.code, b.id");
     if let Some((page, size)) = page {
         select
@@ -130,7 +130,7 @@ pub async fn balances(
             .push(" offset ")
             .push_bind(page * size);
     }
-    let rows = select.build().fetch_all(&mut *conn).await?;
+    let rows = select.build().fetch_all(&conn).await?;
     let items = rows
         .iter()
         .map(|row| -> Result<Value, sqlx::Error> {
@@ -157,10 +157,9 @@ pub async fn balances(
 }
 
 const MOVEMENTS: &str = " from stock_movement m join product p on p.id = m.product_id join warehouse w on w.id = m.warehouse_id
-    where m.tenant_id = ";
+    where true";
 
-fn movement_where(query: &mut QueryBuilder<Postgres>, tenant: &str, filter: &MovementFilter) {
-    query.push_bind(tenant.to_string());
+fn movement_where(query: &mut Builder, filter: &MovementFilter) {
     if let Some(product) = filter.product {
         query.push(" and m.product_id = ").push_bind(product);
     }
@@ -207,16 +206,16 @@ pub async fn movements(
     page: Option<(i64, i64)>,
     with_cost: bool,
 ) -> ApiResult<(Vec<Value>, i64)> {
-    let mut conn = state.db.acquire().await?;
-    let mut count = QueryBuilder::<Postgres>::new(format!("select count(*){MOVEMENTS}"));
-    movement_where(&mut count, tenant, filter);
-    let total: i64 = count.build_query_scalar().fetch_one(&mut *conn).await?;
-    let mut select = QueryBuilder::<Postgres>::new(format!(
+    let conn = state.db.read(tenant).await?;
+    let mut count = Builder::new(format!("select count(*){MOVEMENTS}"));
+    movement_where(&mut count, filter);
+    let total: i64 = count.build_query_scalar().fetch_one(&conn).await?;
+    let mut select = Builder::new(format!(
         "select m.id, m.product_id, p.sku, p.name, m.warehouse_id, w.code, m.direction, m.reason, m.quantity, m.unit_cost,
              m.total_cost, m.balance_after, m.average_cost_after, m.source_type, m.source_id, m.reversal_of, m.notes,
              m.occurred_at, m.created_by{MOVEMENTS}"
     ));
-    movement_where(&mut select, tenant, filter);
+    movement_where(&mut select, filter);
     select.push(" order by m.occurred_at desc, m.id desc");
     if let Some((page, size)) = page {
         select
@@ -225,7 +224,7 @@ pub async fn movements(
             .push(" offset ")
             .push_bind(page * size);
     }
-    let rows = select.build().fetch_all(&mut *conn).await?;
+    let rows = select.build().fetch_all(&conn).await?;
     let items = rows
         .iter()
         .map(|row| -> Result<Value, sqlx::Error> {
@@ -341,9 +340,8 @@ async fn list_movements(
 
 async fn require_product(state: &AppState, caller: &Caller, id: Uuid) -> ApiResult<()> {
     if !resource::exists(
-        &mut *state.db.acquire().await?,
+        &*state.db.read(caller.company()?).await?,
         &PRODUCT,
-        caller.company()?,
         id,
     )
     .await?
@@ -638,12 +636,10 @@ async fn reverse(
     let id = http::path_id(&id)?;
     caller.require(&state, "stock.adjust").await?;
     let mut tx = Tx::begin(&state, caller.company()?, caller.user_id).await?;
-    let tenant = tx.tenant.clone();
-    let original = sqlx::query(
+    let original = db::query(
         "select product_id, warehouse_id, direction, reason, quantity, unit_cost, source_type, source_id
-         from stock_movement where tenant_id = $1 and id = $2",
+         from stock_movement where id = $1",
     )
-    .bind(&tenant)
     .bind(id)
     .fetch_optional(tx.db())
     .await?
@@ -657,10 +653,9 @@ async fn reverse(
         )
         .into());
     }
-    let reversed: bool = sqlx::query_scalar(
-        "select exists (select 1 from stock_movement where tenant_id = $1 and reversal_of = $2)",
+    let reversed: bool = db::query_scalar(
+        "select exists (select 1 from stock_movement where reversal_of = $1)",
     )
-    .bind(&tenant)
     .bind(id)
     .fetch_one(tx.db())
     .await?;

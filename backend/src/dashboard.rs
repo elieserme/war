@@ -4,6 +4,7 @@
 //! sales.view_all only the user's sales, without service_orders.view_all only their
 //! orders; titles and balances only with their read permissions.
 
+use crate::core::db::{self, Builder, DbConn};
 use std::collections::{BTreeMap, HashMap};
 
 use axum::Router;
@@ -13,7 +14,6 @@ use axum::routing::get;
 use chrono::{Datelike, Days, Months, NaiveDate};
 use rust_decimal::Decimal;
 use serde_json::{Value, json};
-use sqlx::{PgConnection, Postgres, QueryBuilder};
 use uuid::Uuid;
 
 use crate::core::access::Caller;
@@ -92,10 +92,9 @@ async fn sales(
     select: &str,
     period: Period,
     store: Option<Uuid>,
-) -> ApiResult<QueryBuilder<Postgres>> {
-    let mut query = QueryBuilder::new(format!("{select} where o.tenant_id = "));
+) -> ApiResult<Builder> {
+    let mut query = Builder::new(format!("{select} where true"));
     query
-        .push_bind(caller.company()?.to_string())
         .push(" and o.status = 'completed' and o.completed_at >= ")
         .push_bind(ids::start_of_day(period.from))
         .push(" and o.completed_at < ")
@@ -112,7 +111,7 @@ async fn sales(
 async fn figures(
     state: &AppState,
     caller: &Caller,
-    conn: &mut PgConnection,
+    conn: &DbConn,
     period: Period,
     store: Option<Uuid>,
 ) -> ApiResult<(i64, Decimal)> {
@@ -134,17 +133,16 @@ fn figures_json((count, total): (i64, Decimal)) -> Value {
 async fn service_orders(
     state: &AppState,
     caller: &Caller,
-    conn: &mut PgConnection,
+    conn: &DbConn,
     store: Option<Uuid>,
 ) -> ApiResult<Value> {
     if !caller.can(state, "service_orders.read").await? {
         return Ok(Value::Null);
     }
-    let mut query = QueryBuilder::<Postgres>::new(
-        "select status, count(*) from service_order where tenant_id = ",
+    let mut query = Builder::new(
+        "select status, count(*) from service_order where true",
     );
     query
-        .push_bind(caller.company()?.to_string())
         .push(" and status = any(")
         .push_bind(OPEN_ORDERS.to_vec())
         .push(")");
@@ -175,15 +173,14 @@ async fn service_orders(
 }
 
 // What is due today and what is overdue, of the open installments of the kind
-async fn due(conn: &mut PgConnection, tenant: &str, kind: &str) -> ApiResult<Value> {
+async fn due(conn: &DbConn, kind: &str) -> ApiResult<Value> {
     let today = ids::today();
-    let (today_amount, overdue): (Decimal, Decimal) = sqlx::query_as(
-        "select coalesce(sum(i.amount - i.paid_amount) filter (where i.due_date = $3), 0),
-                coalesce(sum(i.amount - i.paid_amount) filter (where i.due_date < $3), 0)
+    let (today_amount, overdue): (Decimal, Decimal) = db::query_as(
+        "select coalesce(sum(i.amount - i.paid_amount) filter (where i.due_date = $2), 0),
+                coalesce(sum(i.amount - i.paid_amount) filter (where i.due_date < $2), 0)
          from financial_title t join financial_installment i on i.title_id = t.id
-         where t.tenant_id = $1 and t.kind = $2 and i.status in ('open', 'partial') and i.due_date <= $3",
+         where t.kind = $1 and i.status in ('open', 'partial') and i.due_date <= $2",
     )
-    .bind(tenant)
     .bind(kind)
     .bind(today)
     .fetch_one(conn)
@@ -194,12 +191,11 @@ async fn due(conn: &mut PgConnection, tenant: &str, kind: &str) -> ApiResult<Val
     }))
 }
 
-async fn accounts(conn: &mut PgConnection, tenant: &str, store: Option<Uuid>) -> ApiResult<Value> {
-    let rows: Vec<(Uuid, String, String, Decimal)> = sqlx::query_as(
+async fn accounts(conn: &DbConn, store: Option<Uuid>) -> ApiResult<Value> {
+    let rows: Vec<(Uuid, String, String, Decimal)> = db::query_as(
         "select id, name, kind, current_balance from financial_account
-         where tenant_id = $1 and active and ($2::uuid is null or store_id = $2 or store_id is null) order by name",
+         where active and ($1::uuid is null or store_id = $1 or store_id is null) order by name",
     )
-    .bind(tenant)
     .bind(store)
     .fetch_all(conn)
     .await?;
@@ -213,14 +209,13 @@ async fn accounts(conn: &mut PgConnection, tenant: &str, store: Option<Uuid>) ->
 }
 
 // The products whose available quantity (of the store's warehouses) is below the minimum
-async fn low_stock(conn: &mut PgConnection, tenant: &str, store: Option<Uuid>) -> ApiResult<i64> {
-    Ok(sqlx::query_scalar(
-        "select count(*) from product p where p.tenant_id = $1 and p.active and p.controls_stock
+async fn low_stock(conn: &DbConn, store: Option<Uuid>) -> ApiResult<i64> {
+    Ok(db::query_scalar(
+        "select count(*) from product p where p.active and p.controls_stock
          and p.kind = 'product' and p.min_stock > 0 and p.min_stock > coalesce((select sum(b.quantity - b.reserved_quantity)
          from stock_balance b join warehouse w on w.id = b.warehouse_id
-         where b.tenant_id = $1 and b.product_id = p.id and ($2::uuid is null or w.store_id = $2)), 0)",
+         where b.product_id = p.id and ($1::uuid is null or w.store_id = $1)), 0)",
     )
-    .bind(tenant)
     .bind(store)
     .fetch_one(conn)
     .await?)
@@ -229,7 +224,7 @@ async fn low_stock(conn: &mut PgConnection, tenant: &str, store: Option<Uuid>) -
 async fn top(
     state: &AppState,
     caller: &Caller,
-    conn: &mut PgConnection,
+    conn: &DbConn,
     period: Period,
     store: Option<Uuid>,
 ) -> ApiResult<Value> {
@@ -257,10 +252,9 @@ async fn summary(
     caller.require(&state, "dashboard.read").await?;
     let store = origin.uuid("storeId")?;
     let current = period_of(&origin, "today")?;
-    let tenant = caller.company()?.to_string();
-    let mut conn = state.db.acquire().await?;
-    let now = figures(&state, &caller, &mut conn, current, store).await?;
-    let before = figures(&state, &caller, &mut conn, current.previous(), store).await?;
+    let conn = state.db.read(caller.company()?).await?;
+    let now = figures(&state, &caller, &conn, current, store).await?;
+    let before = figures(&state, &caller, &conn, current.previous(), store).await?;
     let change = (!before.1.is_zero()).then(|| {
         decimal(
             &scale((now.1 - before.1) * Decimal::from(100) / before.1, 2),
@@ -270,14 +264,14 @@ async fn summary(
     let titles = caller.can(&state, "financial_titles.read").await?;
     let (receivable, payable) = if titles {
         (
-            due(&mut conn, &tenant, "receivable").await?,
-            due(&mut conn, &tenant, "payable").await?,
+            due(&conn, "receivable").await?,
+            due(&conn, "payable").await?,
         )
     } else {
         (Value::Null, Value::Null)
     };
     let balances = if caller.can(&state, "financial_accounts.read").await? {
-        accounts(&mut conn, &tenant, store).await?
+        accounts(&conn, store).await?
     } else {
         Value::Null
     };
@@ -285,12 +279,12 @@ async fn summary(
         "dateFrom": current.from,
         "dateTo": current.to,
         "sales": {"current": figures_json(now), "previous": figures_json(before), "totalChangePercent": change},
-        "serviceOrders": service_orders(&state, &caller, &mut conn, store).await?,
+        "serviceOrders": service_orders(&state, &caller, &conn, store).await?,
         "receivable": receivable,
         "payable": payable,
         "accounts": balances,
-        "lowStock": low_stock(&mut conn, &tenant, store).await?,
-        "topProducts": top(&state, &caller, &mut conn, current, store).await?,
+        "lowStock": low_stock(&conn, store).await?,
+        "topProducts": top(&state, &caller, &conn, current, store).await?,
     })))
 }
 
@@ -332,7 +326,7 @@ async fn sales_chart(
     let select = "select o.completed_at, o.total from sales_order o";
     let mut query = sales(&state, &caller, select, current, store).await?;
     let rows: Vec<(chrono::DateTime<chrono::Utc>, Decimal)> =
-        query.build_query_as().fetch_all(&state.db).await?;
+        query.build_query_as().fetch_all(&*state.db.read(caller.company()?).await?).await?;
     for (at, total) in rows {
         if let Some(point) = points.get_mut(&bucket(ids::local(at).date(), by)) {
             point.0 += 1;

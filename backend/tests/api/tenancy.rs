@@ -1,40 +1,50 @@
-// One database for every company: each company table has tenant_id, and the keys between
-// company tables include it, so a company never reads or writes the rows of another one
+// Each company in its own schema (t_<cnpj>): the company tables have no tenant_id, and a
+// company never reads or writes the rows of another one
 
 use serde_json::json;
 
 use crate::support::*;
 
-// Ids are global, so a key on id alone would take the row of another company
+// The signup makes the schema of the company at the last migration; public keeps only the
+// global tables
 #[tokio::test]
-async fn every_foreign_key_between_company_tables_has_the_tenant() {
-    // Reaches into the Rust API
-    if external() {
-        return;
-    }
+async fn each_company_has_its_own_schema() {
     let api = Api::start().await;
-    let keys: Vec<(String, i32, String)> = sqlx::query_as(
-        "select c.conname::text, cardinality(c.conkey),
-             (select attname::text from pg_attribute where attrelid = c.conrelid and attnum = c.conkey[1])
-         from pg_constraint c
-         where c.contype = 'f' and c.connamespace = 'public'::regnamespace and c.confrelid <> 'company'::regclass
-           and exists (select 1 from pg_attribute t where t.attrelid = c.conrelid and t.attname = 'tenant_id' and t.attnotnull)
-           and exists (select 1 from pg_attribute t where t.attrelid = c.confrelid and t.attname = 'tenant_id' and t.attnotnull)",
+    let a = api.signup("Loja A").await;
+    let (name, version): (Option<String>, i32) =
+        sqlx::query_as("select schema_name, schema_version from company where id = $1")
+            .bind(&a.company_id)
+            .fetch_one(&api.admin)
+            .await
+            .unwrap();
+    let schema = format!("t_{}", a.company_id.to_lowercase());
+    assert_eq!(name.as_deref(), Some(schema.as_str()));
+    assert_eq!(version, decisao::core::migrate::version());
+    let tables = api
+        .count_in(
+            &a.company_id,
+            "select count(*) from information_schema.tables where table_schema = current_schema()",
+        )
+        .await;
+    assert!(tables >= 30, "Only {tables} tables in {schema}");
+    let shared: Vec<String> = sqlx::query_scalar(
+        "select table_name::text from information_schema.columns
+         where table_schema = 'public' and column_name = 'tenant_id'",
     )
     .fetch_all(&api.admin)
     .await
     .unwrap();
-    assert!(
-        keys.len() >= 10,
-        "Only {} keys between company tables",
-        keys.len()
-    );
-    let wrong: Vec<&String> = keys
-        .iter()
-        .filter(|(_, n, first)| *n != 2 || first != "tenant_id")
-        .map(|k| &k.0)
-        .collect();
-    assert!(wrong.is_empty(), "{wrong:?}");
+    assert!(shared.is_empty(), "{shared:?}");
+    for table in ["product", "sales_order", "stock_balance", "role"] {
+        let public: bool = sqlx::query_scalar(
+            "select exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = $1)",
+        )
+        .bind(table)
+        .fetch_one(&api.admin)
+        .await
+        .unwrap();
+        assert!(!public, "{table} in public");
+    }
 }
 
 #[tokio::test]
@@ -52,17 +62,13 @@ async fn the_database_refuses_a_reference_to_another_company() {
     api.post("/v1/warehouses", body, Some(&b))
         .await
         .invalid("storeId");
-    // Past the API too (one table for every company, in the Rust API)
-    if external() {
-        return;
-    }
-    // The key (tenant_id, store_id) has no store of A in company B
+    // Past the API too: the schema of B has no store of A
     let error = sqlx::query(
         "update warehouse set store_id = $1::uuid, is_default = false where id = $2::uuid",
     )
     .bind(&store_a)
     .bind(&warehouse_b)
-    .execute(&api.admin)
+    .execute(&mut *api.in_company(&b.company_id).await)
     .await
     .unwrap_err();
     assert_eq!(
@@ -101,15 +107,15 @@ async fn a_company_never_sees_the_rows_of_another() {
     api.post("/v1/colors", json!({"name": "Azul exclusivo"}), Some(&b))
         .await
         .expect(201);
-    // A PUT is an upsert: for B the id is free, but the row of A keeps the key. With a schema
-    // per company (an external API) the key is per company too: B gets its own row
+    // A PUT is an upsert: the key is per company too, so B gets its own row and the one of A
+    // stays
     api.put(
         &format!("/v1/colors/{id}"),
         json!({"name": "Roubado", "rgb": "#000000"}),
         Some(&b),
     )
     .await
-    .expect(if external() { 201 } else { 409 });
+    .expect(201);
     assert_eq!(
         s(
             &api.get(&format!("/v1/colors/{id}"), Some(&a))

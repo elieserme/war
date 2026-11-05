@@ -1,10 +1,10 @@
 //! The data of a printed sale (04 §8): company, store, customer, items, payments and the
 //! total in words, ready for the layout.
 
+use crate::core::db::{self, DbConn};
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
 use serde_json::{Value, json};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::core::problem::ApiResult;
@@ -32,12 +32,12 @@ type CompanyRow = (
     Option<String>,
 );
 
-pub async fn company_party(conn: &mut PgConnection, company: &str) -> ApiResult<Value> {
-    let row: Option<CompanyRow> = sqlx::query_as(
+pub async fn company_party(conn: &DbConn, company: &str) -> ApiResult<Value> {
+    let row: Option<CompanyRow> = db::query_as(
         "select id, legal_name, email, phone, street, number, district, city, state from company where id = $1",
     )
     .bind(company)
-    .fetch_optional(&mut *conn)
+    .fetch_optional(conn)
     .await?;
     Ok(match row {
         Some((id, name, email, phone, street, number, district, city, state)) => party(
@@ -52,15 +52,13 @@ pub async fn company_party(conn: &mut PgConnection, company: &str) -> ApiResult<
 }
 
 pub async fn store_party(
-    conn: &mut PgConnection,
-    tenant: &str,
+    conn: &DbConn,
     store: Option<Uuid>,
 ) -> ApiResult<Value> {
     let row: Option<(String, Option<String>)> =
-        sqlx::query_as("select name, cnpj from store where tenant_id = $1 and id = $2")
-            .bind(tenant)
+        db::query_as("select name, cnpj from store where id = $1")
             .bind(store)
-            .fetch_optional(&mut *conn)
+            .fetch_optional(conn)
             .await?;
     Ok(row.map_or(Value::Null, |(name, cnpj)| {
         party(Some(name), cnpj, None, None, None)
@@ -69,18 +67,16 @@ pub async fn store_party(
 
 /// The partner's e-mail and phone, for the customer of the document
 pub async fn contact(
-    conn: &mut PgConnection,
-    tenant: &str,
+    conn: &DbConn,
     partner: Option<Uuid>,
 ) -> ApiResult<(Option<String>, Option<String>)> {
     let Some(partner) = partner else {
         return Ok((None, None));
     };
     let row: Option<(Option<String>, Option<String>)> =
-        sqlx::query_as("select email, phone from partner where tenant_id = $1 and id = $2")
-            .bind(tenant)
+        db::query_as("select email, phone from partner where id = $1")
             .bind(partner)
-            .fetch_optional(&mut *conn)
+            .fetch_optional(conn)
             .await?;
     Ok(row.unwrap_or_default())
 }

@@ -1,10 +1,11 @@
 //! Reports (04 §12.2, 02 §17): the catalog of what the user may emit, and each report in
-//! JSON, CSV or PDF from the same query. The queries are SQL on a connection of the request,
-//! each with tenant_id = $1 (the company) on its tables.
+//! JSON, CSV or PDF from the same query. The queries are SQL on a read transaction of the
+//! request, on the tables of the schema of the company.
 
 mod catalog;
 pub mod pdf;
 
+use crate::core::db::{self, Conn, DbConn};
 use std::collections::HashMap;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
@@ -20,9 +21,8 @@ use chrono::{DateTime, Days, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
 use serde_json::{Map, Value, json};
-use sqlx::pool::PoolConnection;
 use sqlx::postgres::PgRow;
-use sqlx::{Column as _, Postgres, Row as _, TypeInfo, ValueRef};
+use sqlx::{Column as _, Row as _, TypeInfo, ValueRef};
 use tokio::sync::Semaphore;
 use uuid::Uuid;
 
@@ -503,7 +503,7 @@ impl Sql {
     /// The placeholder of an argument, pushed with it
     pub fn value(&mut self, arg: impl Into<Arg>) -> &mut Sql {
         self.args.push(arg.into());
-        let placeholder = format!("${}", self.args.len() + 1);
+        let placeholder = format!("${}", self.args.len());
         self.text.push_str(&placeholder);
         self
     }
@@ -511,7 +511,7 @@ impl Sql {
     pub fn and<T: Into<Arg>>(&mut self, condition: &str, value: Option<T>) -> &mut Sql {
         if let Some(value) = value {
             self.args.push(value.into());
-            let placeholder = format!("${}", self.args.len() + 1);
+            let placeholder = format!("${}", self.args.len());
             self.text.push_str(" and ");
             self.text.push_str(&condition.replace('?', &placeholder));
         }
@@ -542,7 +542,7 @@ pub struct Context<'a> {
     pub state: &'a AppState,
     pub caller: &'a Caller,
     pub tenant: String,
-    conn: PoolConnection<Postgres>,
+    conn: Conn,
     values: HashMap<&'static str, Given>,
     pub filters: Vec<String>,
     names: HashMap<Uuid, String>,
@@ -628,7 +628,7 @@ impl Context<'_> {
             return Ok(None);
         };
         let mut sql = Sql::new(format!(
-            "select {field} from {table} where tenant_id = $1 and id = "
+            "select {field} from {table} where id = "
         ));
         sql.value(id);
         let rows = self.rows(&sql).await?;
@@ -641,12 +641,7 @@ impl Context<'_> {
     /// The rows of a query; dates, instants, numbers (integers or decimals), texts, uuids
     /// and booleans by the types of the columns
     pub async fn rows(&mut self, sql: &Sql) -> ApiResult<Vec<Vec<Cell>>> {
-        assert!(
-            sql.text.contains("tenant_id = $1"),
-            "Report SQL without tenant_id = $1: {}",
-            sql.text
-        );
-        let mut query = sqlx::query(sqlx::AssertSqlSafe(sql.text.clone())).bind(&self.tenant);
+        let mut query = db::query(sql.text.clone());
         for arg in &sql.args {
             query = match arg {
                 Arg::Uuid(v) => query.bind(*v),
@@ -657,8 +652,8 @@ impl Context<'_> {
                 Arg::Decimal(v) => query.bind(*v),
             };
         }
-        let rows = query.fetch_all(&mut *self.conn).await?;
-        rows.iter().map(cells).collect()
+        let rows = query.fetch_all(&self.conn).await?;
+        rows.iter().map(|r| cells(r)).collect()
     }
 
     pub async fn scalar(&mut self, sql: &Sql) -> ApiResult<Cell> {
@@ -673,7 +668,7 @@ impl Context<'_> {
     /// The category and its subcategories
     pub async fn with_subcategories(&mut self, id: Uuid) -> ApiResult<Vec<Uuid>> {
         let mut sql = Sql::new(
-            "with recursive tree (id) as (select id from product_category where tenant_id = $1 and id = ",
+            "with recursive tree (id) as (select id from product_category where id = ",
         );
         sql.value(id).push(
             " union select c.id from product_category c join tree t on c.parent_id = t.id) select id from tree",
@@ -692,17 +687,17 @@ impl Context<'_> {
         if let Some(name) = self.names.get(&id) {
             return Ok(Some(name.clone()));
         }
-        let name: Option<String> = sqlx::query_scalar("select name from custom_user where id = $1")
+        let name: Option<String> = db::query_scalar("select name from custom_user where id = $1")
             .bind(id)
-            .fetch_optional(&mut *self.conn)
+            .fetch_optional(&self.conn)
             .await?;
         let name = name.unwrap_or_else(|| id.to_string());
         self.names.insert(id, name.clone());
         Ok(Some(name))
     }
 
-    pub fn conn(&mut self) -> &mut sqlx::PgConnection {
-        &mut self.conn
+    pub fn conn(&self) -> &DbConn {
+        &self.conn
     }
 }
 
@@ -979,13 +974,13 @@ async fn pdf_header(
 ) -> ApiResult<pdf::Header> {
     let company = caller.company()?;
     let (cnpj_of, legal, trade, logo_path): (String, String, String, Option<String>) =
-        sqlx::query_as("select id, legal_name, trade_name, logo_path from company where id = $1")
+        db::query_as("select id, legal_name, trade_name, logo_path from company where id = $1")
             .bind(company)
-            .fetch_one(&state.db)
+            .fetch_one(&*state.db.global().await?)
             .await?;
-    let user: Option<String> = sqlx::query_scalar("select name from custom_user where id = $1")
+    let user: Option<String> = db::query_scalar("select name from custom_user where id = $1")
         .bind(caller.user_id)
-        .fetch_optional(&state.db)
+        .fetch_optional(&*state.db.global().await?)
         .await?;
     let logo = match logo_path {
         Some(path) => state.images.storage.read(&path).await.unwrap_or_else(|e| {
@@ -1096,8 +1091,8 @@ async fn emit(
     let mut context = Context {
         state: &state,
         caller: &caller,
+        conn: state.db.read(&tenant).await?,
         tenant,
-        conn: state.db.acquire().await?,
         values,
         filters: vec![],
         names: HashMap::new(),
@@ -1195,14 +1190,14 @@ mod tests {
 
     #[test]
     fn conditions_are_added_only_with_a_value() {
-        let mut sql = Sql::new("select 1 from t where tenant_id = $1");
+        let mut sql = Sql::new("select 1 from t where true");
         sql.and("a = ?", Some(Uuid::nil()))
             .and::<Uuid>("b = ?", None)
             .when(true, "c")
             .and("d >= ?", Some("x"));
         assert_eq!(
             sql.text,
-            "select 1 from t where tenant_id = $1 and a = $2 and c and d >= $3"
+            "select 1 from t where true and a = $1 and c and d >= $2"
         );
         assert_eq!(sql.args.len(), 2);
     }

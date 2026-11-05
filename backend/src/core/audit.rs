@@ -8,10 +8,11 @@ use std::time::Duration;
 
 use chrono::{DateTime, TimeZone, Utc};
 use serde_json::{Value, json};
-use sqlx::{PgConnection, Postgres, Row};
+use sqlx::Row;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use uuid::Uuid;
 
+use super::db::{self, Conn, DbConn};
 use super::ids;
 use super::json::instant;
 use super::problem::{ApiResult, Problem};
@@ -74,10 +75,10 @@ impl WriteSlots {
     }
 }
 
-/// A transaction as a company: who writes (actor, the system user of zeros without one),
-/// the revision of its changes, and the services
+/// A transaction as a company, on the tables of its schema: who writes (actor, the system
+/// user of zeros without one), the revision of its changes, and the services
 pub struct Tx {
-    pub conn: sqlx::Transaction<'static, Postgres>,
+    pub conn: Conn,
     // The write slot of the company (none for the global rows), released with the transaction
     _slot: Option<OwnedSemaphorePermit>,
     pub state: AppState,
@@ -97,7 +98,7 @@ impl Tx {
             Some(state.write_slots.take(tenant).await?)
         };
         Ok(Tx {
-            conn: state.db.begin().await?,
+            conn: state.db.begin(tenant).await?,
             _slot: slot,
             state: state.clone(),
             tenant: tenant.to_string(),
@@ -113,8 +114,8 @@ impl Tx {
         Ok(())
     }
 
-    pub fn db(&mut self) -> &mut PgConnection {
-        &mut self.conn
+    pub fn db(&self) -> &DbConn {
+        &self.conn
     }
 
     /// Records the record as it is after the change, in the revision of this transaction;
@@ -132,31 +133,29 @@ impl Tx {
         let revision = match self.revision {
             Some(revision) => revision,
             None => {
-                let revision: i64 = sqlx::query_scalar(
-                    "insert into audit_revision (tenant_id, timestamp, user_id) values ($1, $2, $3) returning id",
+                let revision: i64 = db::query_scalar(
+                    "insert into audit_revision (timestamp, user_id) values ($1, $2) returning id",
                 )
-                .bind(&self.tenant)
                 .bind(self.now.timestamp_millis())
                 .bind(self.actor)
-                .fetch_one(&mut *self.conn)
+                .fetch_one(&self.conn)
                 .await?;
                 self.revision = Some(revision);
                 revision
             }
         };
-        sqlx::query(
-            "insert into audit_record (revision_id, tenant_id, entity_type, entity_id, rev_type, data)
-             values ($1, $2, $3, $4, $5, $6)
+        db::query(
+            "insert into audit_record (revision_id, entity_type, entity_id, rev_type, data)
+             values ($1, $2, $3, $4, $5)
              on conflict (revision_id, entity_type, entity_id) do update set data = excluded.data,
                  rev_type = case when audit_record.rev_type = 0 and excluded.rev_type <> 2 then 0 else excluded.rev_type end",
         )
         .bind(revision)
-        .bind(&self.tenant)
         .bind(entity)
         .bind(id)
         .bind(rev_type as i16)
-        .bind(sqlx::types::Json(data))
-        .execute(&mut *self.conn)
+        .bind(data)
+        .execute(&self.conn)
         .await?;
         Ok(())
     }
@@ -199,71 +198,56 @@ fn revision(row: &sqlx::postgres::PgRow) -> Result<Revision, sqlx::Error> {
 }
 
 /// Oldest first; empty when the record never existed
-pub async fn revisions(
-    db: &sqlx::PgPool,
-    tenant: &str,
-    entity: &str,
-    id: Uuid,
-) -> ApiResult<Vec<Revision>> {
-    let rows = sqlx::query(
+pub async fn revisions(conn: &DbConn, entity: &str, id: Uuid) -> ApiResult<Vec<Revision>> {
+    let rows = db::query(
         "select r.revision_id, v.timestamp, v.user_id, r.rev_type, r.data from audit_record r
          join audit_revision v on v.id = r.revision_id
-         where r.tenant_id = $1 and r.entity_type = $2 and r.entity_id = $3 order by r.revision_id",
+         where r.entity_type = $1 and r.entity_id = $2 order by r.revision_id",
     )
-    .bind(tenant)
     .bind(entity)
     .bind(id)
-    .fetch_all(db)
+    .fetch_all(conn)
     .await?;
-    Ok(rows.iter().map(revision).collect::<Result<_, _>>()?)
+    Ok(rows.iter().map(|r| revision(r)).collect::<Result<_, _>>()?)
 }
 
 // Records whose last revision is a delete: deleted and not restored since
-const DELETED: &str = "from audit_record r where r.tenant_id = $1 and r.entity_type = $2 and r.rev_type = 2
+const DELETED: &str = "from audit_record r where r.entity_type = $1 and r.rev_type = 2
     and r.revision_id = (select max(x.revision_id) from audit_record x
-                         where x.tenant_id = r.tenant_id and x.entity_type = r.entity_type and x.entity_id = r.entity_id)";
+                         where x.entity_type = r.entity_type and x.entity_id = r.entity_id)";
 
 /// The deleted records, newest first, and how many there are
 pub async fn trash(
-    db: &sqlx::PgPool,
-    tenant: &str,
+    conn: &DbConn,
     entity: &str,
     page: i64,
     size: i64,
 ) -> ApiResult<(Vec<Revision>, i64)> {
     let sql = format!(
-        "select r.revision_id, v.timestamp, v.user_id, r.rev_type, r.data {DELETED_JOIN} order by r.revision_id desc offset $3 limit $4",
+        "select r.revision_id, v.timestamp, v.user_id, r.rev_type, r.data {DELETED_JOIN} order by r.revision_id desc offset $2 limit $3",
         DELETED_JOIN = DELETED.replacen(
             "from audit_record r",
             "from audit_record r join audit_revision v on v.id = r.revision_id",
             1
         )
     );
-    let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
-        .bind(tenant)
+    let rows = db::query(sql)
         .bind(entity)
         .bind(page * size)
         .bind(size)
-        .fetch_all(db)
+        .fetch_all(conn)
         .await?;
-    let total: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("select count(*) {DELETED}")))
-        .bind(tenant)
+    let total: i64 = db::query_scalar(format!("select count(*) {DELETED}"))
         .bind(entity)
-        .fetch_one(db)
+        .fetch_one(conn)
         .await?;
-    Ok((rows.iter().map(revision).collect::<Result<_, _>>()?, total))
+    Ok((rows.iter().map(|r| revision(r)).collect::<Result<_, _>>()?, total))
 }
 
 /// The record as it was deleted, to be added again with the same id
-pub async fn deleted_snapshot(
-    conn: &mut PgConnection,
-    tenant: &str,
-    entity: &str,
-    id: Uuid,
-) -> ApiResult<Option<Value>> {
-    let sql = format!("select r.data {DELETED} and r.entity_id = $3");
-    let data: Option<sqlx::types::Json<Value>> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
-        .bind(tenant)
+pub async fn deleted_snapshot(conn: &DbConn, entity: &str, id: Uuid) -> ApiResult<Option<Value>> {
+    let sql = format!("select r.data {DELETED} and r.entity_id = $2");
+    let data: Option<sqlx::types::Json<Value>> = db::query_scalar(sql)
         .bind(entity)
         .bind(id)
         .fetch_optional(conn)

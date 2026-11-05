@@ -5,6 +5,7 @@
 //! updates the product costs (and the sale price when asked), the received quantities of
 //! the order and makes the payable.
 
+use crate::core::db::{self};
 use async_trait::async_trait;
 use axum::Router;
 use axum::extract::{Path, State};
@@ -228,9 +229,8 @@ fn receipt_items() -> &'static Child {
 }
 
 async fn require_supplier(tx: &mut Tx, id: Option<Uuid>) -> ApiResult<()> {
-    let tenant = tx.tenant.clone();
     let found = match id {
-        Some(id) => resource::find(tx.db(), &PARTNER, &tenant, id, false).await?,
+        Some(id) => resource::find(tx.db(), &PARTNER, id, false).await?,
         None => None,
     };
     match found {
@@ -244,11 +244,9 @@ async fn require_supplier(tx: &mut Tx, id: Option<Uuid>) -> ApiResult<()> {
 
 /// The name of the product of the item, 422 when there is none
 async fn product_name(tx: &mut Tx, id: Option<Uuid>, index: usize) -> ApiResult<String> {
-    let tenant = tx.tenant.clone();
     let name: Option<String> = match id {
         Some(id) => {
-            sqlx::query_scalar("select name from product where tenant_id = $1 and id = $2")
-                .bind(&tenant)
+            db::query_scalar("select name from product where id = $1")
                 .bind(id)
                 .fetch_optional(tx.db())
                 .await?
@@ -265,9 +263,8 @@ async fn product_name(tx: &mut Tx, id: Option<Uuid>, index: usize) -> ApiResult<
 }
 
 async fn require_term(tx: &mut Tx, id: Option<Uuid>) -> ApiResult<()> {
-    let tenant = tx.tenant.clone();
     if let Some(id) = id
-        && !resource::exists(tx.db(), &PAYMENT_TERM, &tenant, id).await?
+        && !resource::exists(tx.db(), &PAYMENT_TERM, id).await?
     {
         return Err(
             Problem::field("paymentTermId", "Condição de pagamento não encontrada.").into(),
@@ -411,16 +408,14 @@ impl Hooks for OrderHooks {
         )
         .await?;
         require_supplier(tx, record.uuid("supplierId")).await?;
-        let tenant = tx.tenant.clone();
         let store = record.uuid("storeId").unwrap_or_default();
-        if !resource::exists(tx.db(), &STORE, &tenant, store).await? {
+        if !resource::exists(tx.db(), &STORE, store).await? {
             return Err(Problem::field("storeId", "Loja não encontrada.").into());
         }
         if record.uuid("warehouseId").is_none() {
-            let default: Option<Uuid> = sqlx::query_scalar(
-                "select id from warehouse where tenant_id = $1 and store_id = $2 and is_default order by id limit 1",
+            let default: Option<Uuid> = db::query_scalar(
+                "select id from warehouse where store_id = $1 and is_default order by id limit 1",
             )
-            .bind(&tenant)
             .bind(store)
             .fetch_optional(tx.db())
             .await?;
@@ -431,8 +426,7 @@ impl Hooks for OrderHooks {
         let warehouse = record.uuid("warehouseId");
         stock::require_warehouse(tx, warehouse, "warehouseId").await?;
         let of_store: bool =
-            sqlx::query_scalar("select exists (select 1 from warehouse where tenant_id = $1 and id = $2 and store_id = $3)")
-                .bind(&tenant)
+            db::query_scalar("select exists (select 1 from warehouse where id = $1 and store_id = $2)")
                 .bind(warehouse)
                 .bind(store)
                 .fetch_one(tx.db())
@@ -546,11 +540,9 @@ async fn receive(
     if status != "sent" && status != "partially_received" {
         return Err(document::invalid_status(&status, "receber").into());
     }
-    let tenant = tx.tenant.clone();
-    let confirmed: bool = sqlx::query_scalar(
-        "select exists (select 1 from purchase_receipt where tenant_id = $1 and purchase_order_id = $2 and status = 'confirmed')",
+    let confirmed: bool = db::query_scalar(
+        "select exists (select 1 from purchase_receipt where purchase_order_id = $1 and status = 'confirmed')",
     )
-    .bind(&tenant)
     .bind(order.id())
     .fetch_one(tx.db())
     .await?;
@@ -617,10 +609,9 @@ impl Hooks for ReceiptHooks {
         require_supplier(tx, record.uuid("supplierId")).await?;
         stock::require_warehouse(tx, record.uuid("warehouseId"), "warehouseId").await?;
         require_term(tx, record.uuid("paymentTermId")).await?;
-        let tenant = tx.tenant.clone();
         if let Some(category) = record.uuid("financialCategoryId") {
             let found =
-                resource::find(tx.db(), &FINANCIAL_CATEGORY, &tenant, category, false).await?;
+                resource::find(tx.db(), &FINANCIAL_CATEGORY, category, false).await?;
             if found.is_none_or(|c| c.text("kind") != Some("expense")) {
                 return Err(Problem::field(
                     "financialCategoryId",
@@ -631,7 +622,7 @@ impl Hooks for ReceiptHooks {
         }
         let order = match record.uuid("purchaseOrderId") {
             Some(id) => {
-                let order = resource::find(tx.db(), &ORDER, &tenant, id, false)
+                let order = resource::find(tx.db(), &ORDER, id, false)
                     .await?
                     .ok_or_else(|| {
                         Problem::field("purchaseOrderId", "Pedido de compra não encontrado.")
@@ -695,8 +686,7 @@ async fn lock_order(tx: &mut Tx, receipt: &Record) -> ApiResult<Option<(Record, 
     let Some(id) = receipt.uuid("purchaseOrderId") else {
         return Ok(None);
     };
-    let tenant = tx.tenant.clone();
-    Ok(resource::find(tx.db(), &ORDER, &tenant, id, true)
+    Ok(resource::find(tx.db(), &ORDER, id, true)
         .await?
         .map(|order| (order.clone(), order)))
 }
@@ -786,7 +776,6 @@ async fn confirm(
         receive_quantities(&mut changed, &receipt, 1)?;
         resource::write(&mut tx, &stored, &mut changed).await?;
     }
-    let tenant = tx.tenant.clone();
     let child = receipt_items();
     let mut lines = vec![];
     for row in &receipt.children[0] {
@@ -801,7 +790,7 @@ async fn confirm(
             unit_cost: Some(cost),
             ..Line::new(product, Some(quantity))
         });
-        if let Some(stored) = resource::find(tx.db(), &PRODUCT, &tenant, product, true).await? {
+        if let Some(stored) = resource::find(tx.db(), &PRODUCT, product, true).await? {
             let mut changed = stored.clone();
             changed.set("costPrice", Val::Decimal(cost));
             if row.get(child, "updateSalePrice").as_bool() == Some(true) {
@@ -849,13 +838,11 @@ async fn payable(tx: &mut Tx, receipt: &Record) -> ApiResult<()> {
         Val::Date(date) => *date,
         _ => ids::today(),
     };
-    let tenant = tx.tenant.clone();
     let term: Option<Value> = match receipt.uuid("paymentTermId") {
         Some(term) => {
-            sqlx::query_scalar(
-                "select installments from payment_term where tenant_id = $1 and id = $2",
+            db::query_scalar(
+                "select installments from payment_term where id = $1",
             )
-            .bind(&tenant)
             .bind(term)
             .fetch_optional(tx.db())
             .await?
@@ -876,8 +863,7 @@ async fn payable(tx: &mut Tx, receipt: &Record) -> ApiResult<()> {
         None => format!("Compra {code}"),
     };
     let store: Option<Uuid> =
-        sqlx::query_scalar("select store_id from warehouse where tenant_id = $1 and id = $2")
-            .bind(&tenant)
+        db::query_scalar("select store_id from warehouse where id = $1")
             .bind(receipt.uuid("warehouseId"))
             .fetch_optional(tx.db())
             .await?;
@@ -928,9 +914,8 @@ async fn cancel_receipt(
         let source = Source::of("reversal", "purchase_receipt", receipt.id());
         stock::move_lines(&mut tx, warehouse, OUT, source, &lines, false).await?;
         // The payable goes with it, unless something was paid (reverse it first)
-        let tenant = tx.tenant.clone();
         let receipt_id = receipt.id();
-        let titles = resource::records(tx.db(), &TITLE, &tenant, |q| {
+        let titles = resource::records(tx.db(), &TITLE, |q| {
             q.push(" and source_type = 'purchase_receipt' and source_id = ")
                 .push_bind(receipt_id)
                 .push(" order by id for update");

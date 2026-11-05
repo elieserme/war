@@ -245,7 +245,7 @@ async fn a_database_without_free_connections_answers_503() {
     .await
     .expect(201);
     api.get("/v1/auth/me", Some(&owner)).await.expect(200);
-    let held = api.state.db.acquire().await.unwrap();
+    let held = api.state.db.pool().acquire().await.unwrap();
     let reply = api.get("/v1/colors", Some(&owner)).await;
     reply.problem(503, "service_unavailable");
     assert_eq!(reply.header("retry-after").as_deref(), Some("1"));

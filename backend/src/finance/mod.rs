@@ -5,6 +5,7 @@
 
 pub mod service;
 
+use crate::core::db::{self, Builder};
 use async_trait::async_trait;
 use axum::Router;
 use axum::extract::{Path, State};
@@ -14,7 +15,6 @@ use chrono::{Days, NaiveDate};
 use rust_decimal::Decimal;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-use sqlx::{Postgres, QueryBuilder};
 use uuid::Uuid;
 
 use self::service::{Settlement, Transaction};
@@ -113,9 +113,8 @@ impl Hooks for AccountHooks {
         record: &mut Record,
         existing: Option<&Record>,
     ) -> ApiResult<()> {
-        let tenant = tx.tenant.clone();
         if let Some(store) = record.uuid("storeId")
-            && !resource::exists(tx.db(), &STORE, &tenant, store).await?
+            && !resource::exists(tx.db(), &STORE, store).await?
         {
             return Err(Problem::field("storeId", "Loja não encontrada.").into());
         }
@@ -136,10 +135,9 @@ impl Hooks for AccountHooks {
             .as_decimal()
             .unwrap_or_default();
         if opening != was {
-            let used: bool = sqlx::query_scalar(
-                "select exists (select 1 from financial_transaction where tenant_id = $1 and account_id = $2)",
+            let used: bool = db::query_scalar(
+                "select exists (select 1 from financial_transaction where account_id = $1)",
             )
-            .bind(&tenant)
             .bind(existing.id())
             .fetch_one(tx.db())
             .await?;
@@ -209,8 +207,7 @@ impl Hooks for CategoryHooks {
         let Some(parent) = record.uuid("parentId") else {
             return Ok(());
         };
-        let tenant = tx.tenant.clone();
-        let found = resource::find(tx.db(), &CATEGORY, &tenant, parent, false)
+        let found = resource::find(tx.db(), &CATEGORY, parent, false)
             .await?
             .ok_or_else(|| Problem::field("parentId", "Categoria pai não encontrada."))?;
         if found.text("kind") != record.text("kind") {
@@ -227,10 +224,9 @@ impl Hooks for CategoryHooks {
                 )
                 .into());
             }
-            each = sqlx::query_scalar(
-                "select parent_id from financial_category where tenant_id = $1 and id = $2",
+            each = db::query_scalar(
+                "select parent_id from financial_category where id = $1",
             )
-            .bind(&tenant)
             .bind(current)
             .fetch_optional(tx.db())
             .await?
@@ -254,8 +250,8 @@ impl Hooks for CategoryHooks {
 // Every category, as a tree ordered by code and name
 async fn category_tree(State(state): State<AppState>, caller: Caller) -> ApiResult<Response> {
     caller.require(&state, &CATEGORY.action("read")).await?;
-    let mut conn = state.db.acquire().await?;
-    let records = resource::records(&mut conn, &CATEGORY, caller.company()?, |q| {
+    let conn = state.db.read(caller.company()?).await?;
+    let records = resource::records(&conn, &CATEGORY, |q| {
         q.push(" order by code is null, code, name, id");
     })
     .await?;
@@ -403,9 +399,8 @@ async fn require(
     field: &str,
     message: &str,
 ) -> ApiResult<()> {
-    let tenant = tx.tenant.clone();
     if let Some(id) = id
-        && !resource::exists(tx.db(), spec, &tenant, id).await?
+        && !resource::exists(tx.db(), spec, id).await?
     {
         return Err(Problem::field(field, message).into());
     }
@@ -499,11 +494,9 @@ impl Hooks for TitleHooks {
         let first = body_value(record, "firstDueDate", Kind::Date, parse_date)?.unwrap_or(issue);
         let total = record.get("totalAmount").as_decimal().unwrap_or_default();
         if let Some(term) = term {
-            let tenant = tx.tenant.clone();
-            let installments: Option<Value> = sqlx::query_scalar(
-                "select installments from payment_term where tenant_id = $1 and id = $2",
+            let installments: Option<Value> = db::query_scalar(
+                "select installments from payment_term where id = $1",
             )
-            .bind(&tenant)
             .bind(term)
             .fetch_optional(tx.db())
             .await?;
@@ -575,7 +568,7 @@ impl Hooks for TitleHooks {
     }
 
     // Titles with an installment in the dates (or overdue)
-    fn filter(&self, origin: &Origin, query: &mut QueryBuilder<Postgres>) -> Result<(), Problem> {
+    fn filter(&self, origin: &Origin, query: &mut Builder) -> Result<(), Problem> {
         let (from, to, overdue) = (
             origin.date("dueFrom")?,
             origin.date("dueTo")?,
@@ -662,7 +655,7 @@ async fn cancel_title(
 /// The installments as an agenda of receivables and payables
 const INSTALLMENTS: &str =
     " from financial_installment i join financial_title t on t.id = i.title_id
-    left join partner p on p.id = t.partner_id where i.tenant_id = ";
+    left join partner p on p.id = t.partner_id where true";
 
 #[derive(sqlx::FromRow)]
 struct InstallmentRow {
@@ -719,12 +712,11 @@ const INSTALLMENT_COLUMNS: &str = "select i.id, t.id as title_id, t.code as titl
     i.status, i.paid_at, i.payment_method_id, t.source_type, t.source_id";
 
 async fn installment_view(state: &AppState, caller: &Caller, id: Uuid) -> ApiResult<Value> {
-    let mut query = QueryBuilder::<Postgres>::new(format!("{INSTALLMENT_COLUMNS}{INSTALLMENTS}"));
+    let mut query = Builder::new(format!("{INSTALLMENT_COLUMNS}{INSTALLMENTS}"));
     query
-        .push_bind(caller.company()?.to_string())
         .push(" and i.id = ")
         .push_bind(id);
-    let row: Option<InstallmentRow> = query.build_query_as().fetch_optional(&state.db).await?;
+    let row: Option<InstallmentRow> = query.build_query_as().fetch_optional(&*state.db.read(caller.company()?).await?).await?;
     Ok(row.ok_or_else(Problem::not_found)?.to_json())
 }
 
@@ -743,15 +735,13 @@ async fn list_installments(
 ) -> ApiResult<Response> {
     caller.require(&state, "financial_titles.read").await?;
     let (page, size) = http::paging(&origin)?;
-    let tenant = caller.company()?.to_string();
     let (partner, category) = (origin.uuid("partnerId")?, origin.uuid("categoryId")?);
     let (from, to, overdue) = (
         origin.date("dueFrom")?,
         origin.date("dueTo")?,
         origin.flag("overdue"),
     );
-    let filter = |query: &mut QueryBuilder<Postgres>| {
-        query.push_bind(tenant.clone());
+    let filter = |query: &mut Builder| {
         for (column, name) in [
             ("t.kind", "kind"),
             ("i.status", "status"),
@@ -791,17 +781,17 @@ async fn list_installments(
                 .push(" and i.status in ('open', 'partial')");
         }
     };
-    let mut count = QueryBuilder::<Postgres>::new(format!("select count(*){INSTALLMENTS}"));
+    let mut count = Builder::new(format!("select count(*){INSTALLMENTS}"));
     filter(&mut count);
-    let mut select = QueryBuilder::<Postgres>::new(format!("{INSTALLMENT_COLUMNS}{INSTALLMENTS}"));
+    let mut select = Builder::new(format!("{INSTALLMENT_COLUMNS}{INSTALLMENTS}"));
     filter(&mut select);
     select
         .push(" order by i.due_date, t.number, i.installment_number limit ")
         .push_bind(size)
         .push(" offset ")
         .push_bind(page * size);
-    let total: i64 = count.build_query_scalar().fetch_one(&state.db).await?;
-    let rows: Vec<InstallmentRow> = select.build_query_as().fetch_all(&state.db).await?;
+    let total: i64 = count.build_query_scalar().fetch_one(&*state.db.read(caller.company()?).await?).await?;
+    let rows: Vec<InstallmentRow> = select.build_query_as().fetch_all(&*state.db.read(caller.company()?).await?).await?;
     Ok(http::page(
         &origin,
         rows.iter().map(InstallmentRow::to_json).collect(),
@@ -878,9 +868,8 @@ async fn settle_installment(
         }
         .into());
     };
-    let tenant = tx.tenant.clone();
     if let Some(method) = settlement.payment_method
-        && !resource::exists(tx.db(), &PAYMENT_METHOD, &tenant, method).await?
+        && !resource::exists(tx.db(), &PAYMENT_METHOD, method).await?
     {
         return Err(Problem::field(
             format!("{field}paymentMethodId"),
@@ -1020,13 +1009,12 @@ async fn settle_batch(
 }
 
 async fn transaction(state: &AppState, caller: &Caller, id: Uuid) -> ApiResult<Transaction> {
-    let found: Option<Transaction> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "select {} from financial_transaction where tenant_id = $1 and id = $2",
+    let found: Option<Transaction> = db::query_as(format!(
+        "select {} from financial_transaction where id = $1",
         service::TRANSACTION_COLUMNS
-    )))
-    .bind(caller.company()?)
+    ))
     .bind(id)
-    .fetch_optional(&state.db)
+    .fetch_optional(&*state.db.read(caller.company()?).await?)
     .await?;
     Ok(found.ok_or_else(Problem::not_found)?)
 }
@@ -1041,17 +1029,15 @@ async fn list_transactions(
         .require(&state, "financial_transactions.read")
         .await?;
     let (page, size) = http::paging(&origin)?;
-    let tenant = caller.company()?.to_string();
     let (account, category, session) = (
         origin.uuid("accountId")?,
         origin.uuid("categoryId")?,
         origin.uuid("cashSessionId")?,
     );
     let (from, to) = (origin.date("dateFrom")?, origin.date("dateTo")?);
-    let filter = |query: &mut QueryBuilder<Postgres>| {
+    let filter = |query: &mut Builder| {
         query
-            .push(" from financial_transaction where tenant_id = ")
-            .push_bind(tenant.clone());
+            .push(" from financial_transaction where true");
         for (column, value) in [
             ("account_id", account),
             ("category_id", category),
@@ -1073,18 +1059,18 @@ async fn list_transactions(
             query.push(" and transaction_date <= ").push_bind(to);
         }
     };
-    let mut count = QueryBuilder::<Postgres>::new("select count(*)");
+    let mut count = Builder::new("select count(*)");
     filter(&mut count);
     let mut select =
-        QueryBuilder::<Postgres>::new(format!("select {}", service::TRANSACTION_COLUMNS));
+        Builder::new(format!("select {}", service::TRANSACTION_COLUMNS));
     filter(&mut select);
     select
         .push(" order by transaction_date desc, id desc limit ")
         .push_bind(size)
         .push(" offset ")
         .push_bind(page * size);
-    let total: i64 = count.build_query_scalar().fetch_one(&state.db).await?;
-    let rows: Vec<Transaction> = select.build_query_as().fetch_all(&state.db).await?;
+    let total: i64 = count.build_query_scalar().fetch_one(&*state.db.read(caller.company()?).await?).await?;
+    let rows: Vec<Transaction> = select.build_query_as().fetch_all(&*state.db.read(caller.company()?).await?).await?;
     Ok(http::page(
         &origin,
         rows.iter().map(Transaction::to_json).collect(),
@@ -1282,9 +1268,8 @@ async fn statement(
     caller
         .require(&state, "financial_transactions.read")
         .await?;
-    let tenant = caller.company()?.to_string();
-    let mut conn = state.db.acquire().await?;
-    let account = resource::find(&mut conn, &ACCOUNT, &tenant, id, false)
+    let conn = state.db.read(caller.company()?).await?;
+    let account = resource::find(&conn, &ACCOUNT, id, false)
         .await?
         .ok_or_else(Problem::not_found)?;
     let to = date_to.unwrap_or_else(ids::today);
@@ -1292,25 +1277,23 @@ async fn statement(
     if from > to {
         return Err(Problem::field("dateFrom", "A data inicial deve ser até a final.").into());
     }
-    let before: Option<Decimal> = sqlx::query_scalar(
+    let before: Option<Decimal> = db::query_scalar(
         "select sum(case when direction = 'credit' then amount else -amount end) from financial_transaction
-         where tenant_id = $1 and account_id = $2 and transaction_date < $3",
+         where account_id = $1 and transaction_date < $2",
     )
-    .bind(&tenant)
     .bind(id)
     .bind(from)
-    .fetch_one(&mut *conn)
+    .fetch_one(&conn)
     .await?;
-    let transactions: Vec<Transaction> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "select {} from financial_transaction where tenant_id = $1 and account_id = $2 and transaction_date >= $3
-         and transaction_date <= $4 order by transaction_date, id",
+    let transactions: Vec<Transaction> = db::query_as(format!(
+        "select {} from financial_transaction where account_id = $1 and transaction_date >= $2
+         and transaction_date <= $3 order by transaction_date, id",
         service::TRANSACTION_COLUMNS
-    )))
-    .bind(&tenant)
+    ))
     .bind(id)
     .bind(from)
     .bind(to)
-    .fetch_all(&mut *conn)
+    .fetch_all(&conn)
     .await?;
     let sum = |credit: bool| -> Decimal {
         transactions
@@ -1422,12 +1405,10 @@ impl Hooks for TransferHooks {
     }
 
     async fn before_delete(&self, tx: &mut Tx, record: &Record) -> ApiResult<()> {
-        let tenant = tx.tenant.clone();
-        let ids: Vec<Uuid> = sqlx::query_scalar(
-            "select id from financial_transaction where tenant_id = $1 and transfer_id = $2 and kind = 'transfer'
+        let ids: Vec<Uuid> = db::query_scalar(
+            "select id from financial_transaction where transfer_id = $1 and kind = 'transfer'
              and reversed_at is null order by id",
         )
-        .bind(&tenant)
         .bind(record.id())
         .fetch_all(tx.db())
         .await?;
