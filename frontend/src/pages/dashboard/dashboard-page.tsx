@@ -141,7 +141,7 @@ export function DashboardPage() {
         />
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <div className="lg:col-span-2">
           <Block title={t('dashboard.salesChart')}>
             {chart.isLoading ? (
@@ -204,7 +204,7 @@ export function DashboardPage() {
         </Block>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         {data?.serviceOrders && (
           <Block title={t('dashboard.serviceOrders')} action={<Link className="text-sm text-primary hover:underline" to="/service-orders/board">{t('dashboard.board')}</Link>}>
             {data.serviceOrders.length === 0 ? (
