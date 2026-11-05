@@ -646,10 +646,11 @@ impl Api {
         token: Option<&str>,
         headers: &[(&str, &str)],
     ) -> Reply {
-        let mut request = self
-            .http
-            .request(method, format!("{}{path}", self.base))
-            .header("accept", "application/json");
+        let mut request = self.http.request(method, format!("{}{path}", self.base));
+        // JSON unless the test asks for another type (a browser, for the page of the 404)
+        if !headers.iter().any(|(name, _)| name.eq_ignore_ascii_case("accept")) {
+            request = request.header("accept", "application/json");
+        }
         if let Some(token) = token {
             request = request.bearer_auth(token);
         }

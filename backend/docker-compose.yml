@@ -1,9 +1,16 @@
-# Local run: PostgreSQL 18 and the API (memory storage, mail to the log)
+# Local run: PostgreSQL 18, the API (memory storage, mail to the log) and HAProxy in front of
+# it, with TLS and HTTP/2, gzip and the rate limits (docker/haproxy.cfg)
 #
-#   mkdir -p dev/jwt
+#   mkdir -p dev/jwt dev/tls
 #   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out dev/jwt/jwt-private.pem
 #   openssl rsa -in dev/jwt/jwt-private.pem -pubout -out dev/jwt/jwt-public.pem
-#   docker compose up --build        # API on http://localhost:8080, docs on /docs
+#   openssl req -x509 -newkey rsa:2048 -nodes -days 825 -subj /CN=localhost \
+#     -addext subjectAltName=DNS:localhost,IP:127.0.0.1 -keyout dev/tls/key.pem -out dev/tls/cert.pem
+#   cat dev/tls/cert.pem dev/tls/key.pem > dev/tls/site.pem
+#   docker compose up --build
+#
+# The API on http://localhost:8080 (the port of the web apps) and https://localhost:8443
+# (HTTP/2, a self-signed certificate), both through HAProxy; docs on /docs
 services:
   database:
     image: postgres:18
@@ -35,8 +42,27 @@ services:
       CORS_ENABLED: "true"
     volumes:
       - ./dev/jwt:/run/secrets:ro
+
+  haproxy:
+    image: haproxy:3.2
+    depends_on: [api]
+    environment:
+      HTTPS_ONLY: "false"
+      RATE_LIMIT: ${RATE_LIMIT:-1000}
+      AUTH_RATE_LIMIT: ${AUTH_RATE_LIMIT:-60}
+      MAX_CONNECTIONS: 4096
+      API_MAX_CONNECTIONS: 256
+    volumes:
+      - ./docker/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      - ./dev/tls:/usr/local/etc/haproxy/tls:ro
     ports:
       - "8080:8080"
+      - "8443:8443"
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /haproxy-health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q ' 200 ' <&3"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
 
 volumes:
   pgdata:

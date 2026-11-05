@@ -370,6 +370,64 @@ pub fn status(code: StatusCode) -> Response {
 }
 
 /// The router's answer for a path without a route
-pub async fn not_found() -> ApiError {
-    Problem::not_found().into()
+const NOT_FOUND_PAGE: &str = include_str!("notfound.html");
+
+/// The 404 of the routing: a page for a browser opening an address (GET or HEAD asking for
+/// text/html), with the address, the links to the documentation and to the health, and the
+/// request id; the problem+json for the clients of the API, which ask for JSON
+pub async fn not_found(request: Request) -> Response {
+    let method = request.method();
+    let wants_page = (method == axum::http::Method::GET || method == axum::http::Method::HEAD)
+        && request
+            .headers()
+            .get(axum::http::header::ACCEPT)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.contains("text/html"));
+    if !wants_page {
+        return ApiError::from(Problem::not_found()).into_response();
+    }
+    let id = request
+        .extensions()
+        .get::<RequestId>()
+        .map(|r| r.0.clone())
+        .unwrap_or_default();
+    let page = NOT_FOUND_PAGE
+        .replace("{{.Path}}", &escape_html(request.uri().path()))
+        .replace("{{.RequestID}}", &escape_html(&id));
+    let body = if method == axum::http::Method::HEAD {
+        Body::empty()
+    } else {
+        Body::from(page)
+    };
+    let mut response = (StatusCode::NOT_FOUND, body).into_response();
+    let headers = response.headers_mut();
+    headers.insert(
+        CONTENT_TYPE,
+        HeaderValue::from_static("text/html; charset=UTF-8"),
+    );
+    headers.insert(
+        axum::http::header::CACHE_CONTROL,
+        HeaderValue::from_static("no-store"),
+    );
+    // A page, not a problem: the middleware leaves it as it is
+    response.extensions_mut().insert(NoBody);
+    response
+}
+
+/// The escaping of html/template (the Go API) for a text in an element
+fn escape_html(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&#34;"),
+            '\'' => out.push_str("&#39;"),
+            '+' => out.push_str("&#43;"),
+            '\0' => out.push('\u{FFFD}'),
+            c => out.push(c),
+        }
+    }
+    out
 }

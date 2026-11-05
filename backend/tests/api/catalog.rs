@@ -442,6 +442,11 @@ async fn the_store_cnpj_is_kept_without_punctuation() {
 
 #[tokio::test]
 async fn json_responses_are_compressed() {
+    // The Rust API leaves the compression to the HAProxy in front of it (docker-compose):
+    // only the Go API compresses by itself
+    if !external() {
+        return;
+    }
     let api = Api::start().await;
     let owner = api.signup("Loja A").await;
     for i in 0..40 {

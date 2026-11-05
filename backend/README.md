@@ -67,11 +67,23 @@ openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out dev/jwt/jwt-pr
 openssl rsa -in dev/jwt/jwt-private.pem -pubout -out dev/jwt/jwt-public.pem
 ```
 
-With Docker:
+With Docker, a self-signed certificate for HAProxy too:
 
 ```shell
-docker compose up --build        # API on http://localhost:8080, docs on /docs
+mkdir -p dev/tls
+openssl req -x509 -newkey rsa:2048 -nodes -days 825 -subj /CN=localhost   -addext subjectAltName=DNS:localhost,IP:127.0.0.1 -keyout dev/tls/key.pem -out dev/tls/cert.pem
+cat dev/tls/cert.pem dev/tls/key.pem > dev/tls/site.pem
+docker compose up --build        # http://localhost:8080 and https://localhost:8443, docs on /docs
 ```
+
+The API is reached through HAProxy (`docker/haproxy.cfg`), as in production: HTTPS with HTTP/2
+(ALPN), gzip of the text answers above 256 bytes (not PDFs nor images), HSTS on HTTPS, the
+request id and the `X-Forwarded-*` headers, and rate limits by client address (`RATE_LIMIT`
+requests per 10 s to the whole API, `AUTH_RATE_LIMIT` per minute to signin, signup, the password
+endpoints and the acceptance of invitations), answered `429 too_many_requests` as problem+json
+with `Retry-After`. In development plain HTTP on 8080 serves the API too, for the web apps;
+in production it redirects to HTTPS (`HTTPS_ONLY`). The API itself speaks only HTTP/1.1, without
+compression, and is published on no port.
 
 Without Docker for the API (the database of the compose, `docker compose up -d database`, or
 another one with the role and database of `docker/init.sql`):
@@ -89,15 +101,19 @@ The migrations run at startup (`MIGRATE_AT_START=true`). The OpenAPI document is
 
 ## Production
 
-`docker-compose.prod.yml` runs PostgreSQL 18 and one API instance (512 MB). Files go to an
-external S3, and TLS is handled by the proxy or CDN in front of the server.
+`docker-compose.prod.yml` runs HAProxy, PostgreSQL 18 and one API instance (512 MB). HAProxy is
+the only public service: HTTPS with HTTP/2 on `HTTPS_PORT` (443) with the certificate of
+`TLS_DIR/site.pem` (the chain and the key in one file), plain HTTP on `HTTP_PORT` (80) redirected
+to it, gzip and the rate limits. Files go to an external S3.
 
 ```shell
 cp .env.prod.example .env        # database passwords, URLs, S3, SMTP, API_IMAGE
 mkdir -p jwt && openssl genrsa -out jwt/private.pem 2048 && openssl rsa -in jwt/private.pem -pubout -out jwt/public.pem
 sudo chown -R 1654 jwt           # readable by the app user of the image
+mkdir -p tls && cat fullchain.pem privkey.pem > tls/site.pem && sudo chown -R 99 tls   # for the haproxy user
 docker compose -f docker-compose.prod.yml pull api   # the image pushed by the CI from main (API_IMAGE)
 docker compose -f docker-compose.prod.yml up -d      # or up -d --build, to build it here
+docker compose -f docker-compose.prod.yml kill -s USR2 haproxy   # after renewing the certificate
 ```
 
 `docker/init-prod.sh` creates the database owner (`DB_USERNAME`, not a superuser) on the first

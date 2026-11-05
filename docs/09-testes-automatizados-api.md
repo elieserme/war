@@ -80,7 +80,7 @@ Valores monetários e quantidades são comparados como **string decimal exata** 
 | `GET /health/ready` | `200` (só o banco; não há check do storage, 02 §13) |
 | `GET /openapi/v1.json` | `200`, documento OpenAPI com as rotas `/v1/*` |
 | `GET /docs` | `200`, `Content-Type: text/html` (Scalar UI) |
-| `GET /v1/enums` com `Accept-Encoding: gzip` | `200`, `Content-Encoding: gzip` |
+| `GET /v1/enums` com `Accept-Encoding: gzip` | `200`, `Content-Encoding: gzip` (só contra a API Go, `API_BIN`: na Rust a compressão é do HAProxy) |
 | `OPTIONS /v1/products` com `Origin: <WEB_URL>` | sem headers `Access-Control-*` com `CORS_ENABLED=false` (`02-api.md` §3) |
 
 ### Passo 1 — Signup

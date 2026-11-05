@@ -26,8 +26,6 @@ use axum::response::{IntoResponse, Response};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use tower_http::catch_panic::CatchPanicLayer;
-use tower_http::compression::CompressionLayer;
-use tower_http::compression::predicate::{NotForContentType, Predicate, SizeAbove};
 use tower_http::cors::{AllowHeaders, CorsLayer};
 
 use crate::core::access::Accesses;
@@ -126,13 +124,6 @@ const EXPOSED: [&str; 5] = [
 
 pub fn app(state: AppState) -> Router {
     let settings = &state.settings;
-    let compression = CompressionLayer::new().compress_when(
-        SizeAbove::new(256)
-            .and(NotForContentType::IMAGES)
-            .and(NotForContentType::const_new("text/event-stream"))
-            // A PDF is compressed already (02 §17.3)
-            .and(NotForContentType::const_new("application/pdf")),
-    );
     let mut router = Router::new()
         .merge(auth::routes())
         .merge(users::routes())
@@ -173,5 +164,5 @@ pub fn app(state: AppState) -> Router {
                 .expose_headers(EXPOSED.map(HeaderName::from_static)),
         );
     }
-    router.layer(compression).with_state(state)
+    router.with_state(state)
 }

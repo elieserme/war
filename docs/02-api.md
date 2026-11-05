@@ -98,17 +98,18 @@ Camadas do `app()` (`lib.rs`), de fora para dentro:
 
 ```rust
 router
-    .layer(compression)                       // gzip e br acima de 256 bytes; não em imagens, PDF nem SSE
     .layer(cors)                              // só com CORS_ENABLED=true
     .layer(from_fn(http::requests))           // request id; falhas e respostas vazias → problem+json (§8.2)
     .layer(from_fn(http::detached))           // cada requisição numa tarefa própria, até o fim
     .layer(CatchPanicLayer::custom(panicked)) // panic → 500 internal_error
     .layer(DefaultBodyLimit::max(settings.max_body_bytes))   // 413 acima de MAX_BODY_BYTES
-// rotas: /v1/*, /health*, /openapi/v1.json, /docs; fallback → 404 not_found
+// rotas: /v1/*, /health*, /openapi/v1.json, /docs; fallback → 404 (problem+json ou a página, §8.2)
 ```
 
+- **HAProxy na frente da API Rust** (`backend/docker/haproxy.cfg`, nos composes de dev e de produção, desde 2026-11-05): o TLS com HTTP/2 (ALPN `h2` e `http/1.1`, TLS 1.2+), o gzip, o HSTS, o rate limit (§8.3), o `X-Request-Id` (o do cliente quando é um token seguro, senão um UUID do proxy) e os `X-Forwarded-*` ficam no proxy. A API Rust fala só HTTP/1.1 em texto puro (o `axum` sem a feature `http2`, sem o crate `h2`), sem compressão, e não publica porta: só o HAProxy a alcança, em `http://api:8080`. Em produção o HTTP puro (`HTTP_PORT`) redireciona para o HTTPS (`HTTPS_PORT`, `HTTPS_ONLY=true`); em dev o `http://localhost:8080` também serve a API, para o proxy do Vite, e o HTTPS fica em `https://localhost:8443` com um certificado autoassinado. Um certificado renovado é relido com `kill -s USR2 haproxy`. A API Go continua com o gzip e o HTTP/2 nela mesma (§18.4).
+
 - **CORS:** desligado até `CORS_ENABLED=true`. Ligado, aceita as origens `ADMIN_URL` e `WEB_URL`, os métodos `GET`, `POST`, `PUT`, `PATCH`, `DELETE` e `OPTIONS`, qualquer header (espelhado), com credenciais, e expõe `Link`, `X-Total-Count`, `X-Request-Id`, `Content-Disposition` (nome do arquivo dos relatórios) e `Retry-After`. Desligado, um cliente de navegador só chama a API pela mesma origem: o admin em dev usa o proxy do Vite (`/api/*` → `http://localhost:8080`, `admin/vite.config.ts`). O admin publicado no Cloudflare Pages chama a API direto (`VITE_API_URL`), então em produção `CORS_ENABLED=true` e as origens precisam estar nas variáveis. O mobile não depende de CORS.
-- **Compressão:** a resposta JSON, problem+json ou CSV é comprimida quando o cliente envia `Accept-Encoding: gzip` (ou `br`), também em HTTPS. **Não há `deflate`** (a API Quarkus aceitava). Imagens e PDFs não são recomprimidos. Não há descompressão de requisições.
+- **Compressão:** na API Rust, pelo HAProxy (`compression algo gzip`, `minsize-res 256`): JSON, problem+json, CSV, HTML e texto acima de 256 bytes quando o cliente envia `Accept-Encoding: gzip`; sem `br` nem `deflate`, e imagens e PDFs não são recomprimidos. Na API Go, pelo middleware do echo, também gzip acima de 256 bytes, fora os PDFs dos relatórios. Não há descompressão de requisições.
 - **Limite do corpo:** `MAX_BODY_BYTES` (padrão 11 MB), igual para JSON e upload, pelo `DefaultBodyLimit` do axum: o corpo que passa do limite responde `413 payload_too_large` em problem+json. O limite fica acima de `MAX_UPLOAD_BYTES` (10 MB) mais o envelope multipart, para que uma imagem de 10 a 11 MB receba o `413` do upload (§9), que informa o tamanho máximo do arquivo. Não há limite próprio, menor, para JSON.
 - **Middlewares:** o `http::requests` (request id e problem+json) e o `http::detached`. Não há middleware de autenticação: o token é lido pelo extrator `Caller` (`core/access.rs`) nos handlers que o pedem, e a permissão é verificada no handler, pelo `caller.require(&state, "colors.create")` (§5).
 - **Requisição até o fim** (`http::detached`): cada requisição roda numa tarefa própria do tokio, que termina mesmo se o cliente desistir no meio (aba fechada, `fetch` cancelado). Interrompida no meio de uma consulta, ela fecharia a conexão do banco, e abrir outra sob carga atrasa as requisições que esperam pelo pool.
@@ -520,13 +521,15 @@ Mapeamentos (`core/problem.rs` e `http::requests`):
 - `POST /{r}/{id}/restore` de um registro que já existe → **`409` sem corpo** (`ApiError::Conflict`).
 - Corpo JSON malformado ou com tipo errado (`JsonBody`) → `400 bad_request`, com o campo e o motivo no `detail`; `Content-Type` que não é JSON → `415`; corpo acima do limite → `413 payload_too_large`.
 - Respostas sem corpo de rota inexistente, método não aceito ou tipo não aceito (404, 405, 406, 413, 415) → problem+json pelo `http::requests`. Um id do caminho que não é UUID responde `400 bad_request`.
-- **Página HTML do 404 (API Go):** um `GET` ou `HEAD` a uma **rota inexistente** com `Accept` contendo `text/html` (um navegador) recebe `internal/core/notfound.html`, embutido no binário: o endereço (escapado), links para `/docs` e `/health` e o request id, em tema claro ou escuro, com `Cache-Control: no-store`. Os clientes da API (`Accept: application/json` ou sem `Accept`), os outros métodos e o `404` de um registro inexistente numa rota que existe continuam com o problem+json. Testes: `internal/core/notfound_test.go`.
+- **Página HTML do 404 (as duas APIs):** um `GET` ou `HEAD` a uma **rota inexistente** com `Accept` contendo `text/html` (um navegador) recebe a página do 404, embutida no binário (`internal/core/notfound.html` na Go, `src/core/notfound.html` na Rust, a mesma página, pelo fallback `http::not_found`): o endereço (escapado), links para `/docs` e `/health` e o request id, em tema claro ou escuro, com `Cache-Control: no-store`. Os clientes da API (`Accept: application/json` ou sem `Accept`), os outros métodos e o `404` de um registro inexistente numa rota que existe continuam com o problem+json. Testes: `internal/core/notfound_test.go` (Go) e `problem::a_browser_gets_the_page_of_the_404` (`backend/tests/api`, contra as duas).
 - Tempo esgotado na espera por conexão do pool (`sqlx::Error::PoolTimedOut`, `DATABASE_ACQUISITION_TIMEOUT`) → `503 service_unavailable` com `Retry-After: 1`.
 - Qualquer outra falha (`ApiError::Internal`, ou um panic pego pelo `CatchPanicLayer`) → `500 internal_error`, logada com o request id e a causa; a causa não vai para o cliente.
 
 ### 8.3 Rate limit (na CDN)
 
 O rate limit **não é feito pela API**: fica nas regras de rate limiting da CDN que fica na frente do servidor. A API não tem Bucket4j, filtro de limite, variáveis `RATE_LIMIT_*` nem headers `RateLimit-*`, e não responde `429`.
+
+- **No HAProxy da API Rust** (`backend/docker/haproxy.cfg`): duas tabelas por endereço do cliente (`src`), `RATE_LIMIT` requisições em 10 s para a API toda (padrão 500 em produção, 1000 em dev) e `AUTH_RATE_LIMIT` por minuto em `signin`, `signup`, `recover-password`, `reset-password`, `change-password` e no aceite de convite (padrão 20 e 60). O excesso recebe `429 too_many_requests` em problem+json, com `Retry-After` (10 ou 60) e o `requestId`, sem chegar à API. Com uma CDN na frente, o `src` é o da CDN: o limite passa a valer por ponto da CDN, e o da CDN continua sendo o principal.
 
 - **Por quê:** a CDN barra o excesso antes de ele chegar às instâncias, conta as requisições de todas as réplicas juntas (a API guardaria os contadores em memória, por instância) e já conhece o IP real do cliente.
 - **O que a API mantém:** o bloqueio progressivo de conta (§5.2), que fica no banco, vale entre réplicas e não depende do IP.
