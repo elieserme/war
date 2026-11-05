@@ -51,12 +51,14 @@ backend/                   # a API Rust (a API Go: a tabela do início)
 ├── docker/init.sql                # role e database da API em dev (sem superusuário)
 ├── docker/init-prod.sh            # o mesmo em produção, com DB_USERNAME/DB_PASSWORD
 ├── dev/jwt/                       # par de chaves RS256 só de dev (fora do git; produção usa secrets, §4)
-├── migrations/                    # 0001_core … 0007_service (SQL, §6)
+├── migrations/                    # public/ e tenant/: as migrations da API Go (§6)
 ├── src/
 │   ├── main.rs                    # settings, migrations, jobs, servidor (desligamento gracioso) e seed-demo
 │   ├── lib.rs                     # connect, migrate (+ catálogo de permissões), build_state, app (rotas e camadas)
 │   ├── state.rs                   # AppState: db, settings, jwt, accesses, images, lookups, mailer
+│   ├── entities/                  # entidades do SeaORM geradas pelo sea-orm-cli: global/ (public) e company/ (schema da empresa)
 │   ├── core/                      # base de todos os módulos:
+│   │                              #   db (Db, transações no schema da empresa, Row, sea-query), migrate (§6)
 │   │                              #   settings (variáveis de ambiente, §4), model (Spec, Field, Record, §7.1)
 │   │                              #   resource (CRUD, lixeira, revisões, §8.1), document (numeração e status, §10)
 │   │                              #   audit (Tx: transação da requisição e histórico, §7.2), access (Caller, Accesses, §5)
@@ -130,12 +132,12 @@ router
 
 A API roda sobre o **tokio** (runtime multi-thread): cada requisição é uma `Future`; enquanto espera banco, S3, SMTP ou HTTP, ela não ocupa thread.
 
-- **Handlers:** funções `async` do axum que devolvem `ApiResult<Response>`. Banco (`db::query(...).fetch_all(tx.db())`, executado pelo SeaORM), storage (`reqwest` com URLs pré-assinadas), SMTP (`lettre` com `AsyncSmtpTransport`) e as consultas externas (`reqwest`) são chamados com `.await`.
+- **Handlers:** funções `async` do axum que devolvem `ApiResult<Response>`. Banco (entidades do SeaORM, `custom_user::Entity::find().one(tx.db())`, ou SQL do sea-query e `db::query(...)`), storage (`reqwest` com URLs pré-assinadas), SMTP (`lettre` com `AsyncSmtpTransport`) e as consultas externas (`reqwest`) são chamados com `.await`.
 - **Proibido:** chamadas bloqueantes em código assíncrono (`std::fs`, `std::thread::sleep`, clientes síncronos, `block_on`): bloqueiam uma thread do runtime e, sob carga, todas as requisições dela.
 - **Trabalho de CPU** (redimensionar imagem, gerar PDF, hash de senha) roda limitado por um `tokio::sync::Semaphore` (`IMAGE_MAX_CONCURRENT`, `REPORT_MAX_CONCURRENT`, `PASSWORD_HASH_MAX_CONCURRENT`), para não ocupar todas as threads do runtime nem a memória (cada hash Argon2id usa 19 MiB, §5.2).
 - **Concorrência limitada pelo pool de conexões:** o limite real é o `PgPool` do sqlx, por baixo do `DatabaseConnection` do SeaORM (`DATABASE_MAX_CONNECTIONS`, padrão 20). Requisições a mais esperam uma conexão; passado `DATABASE_ACQUISITION_TIMEOUT` (padrão 5 s), a resposta é `503 service_unavailable` com `Retry-After: 1`.
 - **Escritas por empresa:** cada transação de uma empresa (`Tx::begin`) pega antes uma das `TENANT_WRITE_MAX_CONCURRENT` vagas da empresa (padrão 4), sem conexão. As escritas de uma empresa já se enfileiram nas linhas que travam até o commit (as sequências dos documentos, os saldos das contas); com as vagas, a fila fica na API e não no pool, e uma rajada de uma empresa não tira as conexões das outras nem das leituras. A espera vai até `DATABASE_ACQUISITION_TIMEOUT` e depois responde `503 service_unavailable`. As transações globais (sem empresa) não usam vagas.
-- **Prepared statements:** o sqlx prepara e guarda em cache, por conexão, cada consulta executada. O schema da empresa vai num `set local search_path` no começo de cada transação, inclusive das leituras (`Db::read`), e volta ao padrão no fim dela: a conexão devolvida ao pool não guarda o caminho de nenhuma empresa.
+- **Prepared statements:** o sqlx, por baixo do SeaORM, prepara e guarda em cache, por conexão, cada consulta executada. O schema da empresa vai num `set local search_path` no começo de cada transação, inclusive das leituras (`Db::read`), e volta ao padrão no fim dela: a conexão devolvida ao pool não guarda o caminho de nenhuma empresa.
 - **Contexto da requisição:** passado por extratores (`State<AppState>`, `Caller`, `Origin`, `JsonBody`) e pelo `Tx` (§2). Não há estado global por requisição.
 - **Jobs:** duas tarefas do tokio com `tokio::time::interval` (`core/jobs.rs`, §12).
 

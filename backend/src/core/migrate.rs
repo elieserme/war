@@ -74,27 +74,24 @@ pub fn version() -> i32 {
 }
 
 fn version_of(name: &str) -> i32 {
-    name.split('_').next().and_then(|n| n.parse().ok()).unwrap_or(0)
+    name.split('_')
+        .next()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(0)
 }
 
 /// Brings the global tables, then the schema of every company, to the newest migrations
 pub async fn run(db: &Db) -> Result<(), DbErr> {
-    // The lock is of a session: one connection holds it while the migrations run on others
-    let mut lock = db
-        .pool()
-        .acquire()
-        .await
-        .map_err(|e| DbErr::Custom(format!("database: {e}")))?;
-    sqlx::query("select pg_advisory_lock($1)")
+    // One transaction holds the lock while the migrations run on other connections, each in
+    // its own transaction; the lock goes with the rollback at the end. It is the same lock as
+    // the session one of the Go API, so the two never migrate at once
+    let lock = db.global().await?;
+    db::query("select pg_advisory_xact_lock($1)")
         .bind(LOCK)
-        .execute(&mut *lock)
-        .await
-        .map_err(|e| DbErr::Custom(format!("migration lock: {e}")))?;
+        .execute(&lock)
+        .await?;
     let result = migrate(db).await;
-    let _ = sqlx::query("select pg_advisory_unlock($1)")
-        .bind(LOCK)
-        .execute(&mut *lock)
-        .await;
+    drop(lock);
     result
 }
 
@@ -126,7 +123,8 @@ async fn migrate(db: &Db) -> Result<(), DbErr> {
             continue;
         }
         let tx = conn.begin().await?;
-        tx.execute_unprepared("set local search_path to public").await?;
+        tx.execute_unprepared("set local search_path to public")
+            .await?;
         migration
             .up(&SchemaManager::new(&tx))
             .await
@@ -203,7 +201,12 @@ mod tests {
     fn the_migrations_are_numbered_in_order() {
         for list in [PUBLIC, TENANT] {
             for (i, migration) in list.iter().enumerate() {
-                assert_eq!(version_of(migration.name), i as i32 + 1, "{}", migration.name);
+                assert_eq!(
+                    version_of(migration.name),
+                    i as i32 + 1,
+                    "{}",
+                    migration.name
+                );
             }
         }
     }

@@ -5,12 +5,16 @@
 //! - Boolean, UUID, number and date fields take eq, ne, in, null and nnull, and numbers
 //!   and dates also gt, gte, lt and lte (?salePrice:gte=10).
 //! - ?q=text searches the given fields, ignoring case; ?sort=name,-rgb orders, then by id.
+//!
+//! The filters are sea-query conditions; the columns are the names the code gives (never
+//! the request), and every value of the request is bound.
 
-use super::db::{Builder};
-use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
+use sea_orm::Value;
+use sea_orm::sea_query::{Condition, Expr, ExprTrait, Order};
 use uuid::Uuid;
 
+use super::db::Conditions;
 use super::json;
 use super::model::{Kind, parse_uuid};
 use super::problem::Problem;
@@ -35,6 +39,10 @@ impl Column {
             nullable,
         }
     }
+
+    fn expr(&self) -> Expr {
+        Expr::cust(self.sql.clone())
+    }
 }
 
 // Not '\\': some databases read a backslash inside a string literal as an escape
@@ -43,6 +51,11 @@ pub fn escape_like(value: &str) -> String {
         .replace('!', "!!")
         .replace('%', "!%")
         .replace('_', "!_")
+}
+
+/// lower(sql) like the pattern, with ! as the escape
+pub fn like(sql: &str, pattern: String) -> Expr {
+    Expr::cust_with_values(format!("lower({sql}) like $1 escape '!'"), [pattern])
 }
 
 fn invalid(key: &str) -> Problem {
@@ -65,9 +78,9 @@ fn grouped(params: &[(String, String)]) -> Vec<(&str, Vec<&str>)> {
     groups
 }
 
-/// Adds " and ..." conditions of the filters of params to a query whose where clause is open
+/// Adds the conditions of the filters of params
 pub fn apply(
-    query: &mut Builder,
+    query: &mut Conditions,
     columns: &[Column],
     params: &[(String, String)],
     extra: &[&str],
@@ -93,23 +106,16 @@ pub fn apply(
         && !search.is_empty()
     {
         let pattern = format!("%{}%", escape_like(&q.to_lowercase()));
-        query.push(" and (");
-        for (i, sql) in search.iter().enumerate() {
-            if i > 0 {
-                query.push(" or ");
-            }
-            query
-                .push(format!("lower({sql}) like "))
-                .push_bind(pattern.clone())
-                .push(" escape '!'");
-        }
-        query.push(")");
+        let any = search.iter().fold(Condition::any(), |any, sql| {
+            any.add(like(sql, pattern.clone()))
+        });
+        query.and(any);
     }
     Ok(())
 }
 
 fn text(
-    query: &mut Builder,
+    query: &mut Conditions,
     column: &Column,
     op: &str,
     values: &[&str],
@@ -118,19 +124,16 @@ fn text(
     let sql = &column.sql;
     match op {
         "null" => {
-            query.push(format!(" and ({sql} is null or {sql} = '')"));
+            query.sql(format!("({sql} is null or {sql} = '')"), []);
             return Ok(());
         }
         "nnull" => {
-            query.push(format!(" and ({sql} is not null and {sql} <> '')"));
+            query.sql(format!("({sql} is not null and {sql} <> '')"), []);
             return Ok(());
         }
         "in" => {
             let list: Vec<String> = values.iter().map(|v| v.to_lowercase()).collect();
-            query
-                .push(format!(" and lower({sql}) = any("))
-                .push_bind(list)
-                .push(")");
+            query.sql(format!("lower({sql}) = any($1)"), [list.into()]);
             return Ok(());
         }
         "eq" | "ne" | "contains" | "ncontains" | "startswith" | "endswith" => {}
@@ -140,104 +143,72 @@ fn text(
         let lower = value.to_lowercase();
         let escaped = escape_like(&lower);
         match op {
-            "eq" => query.push(format!(" and lower({sql}) = ")).push_bind(lower),
-            "ne" => query
-                .push(format!(" and ({sql} is null or lower({sql}) <> "))
-                .push_bind(lower)
-                .push(")"),
-            "contains" => query
-                .push(format!(" and lower({sql}) like "))
-                .push_bind(format!("%{escaped}%"))
-                .push(" escape '!'"),
-            "ncontains" => query
-                .push(format!(" and ({sql} is null or lower({sql}) not like "))
-                .push_bind(format!("%{escaped}%"))
-                .push(" escape '!')"),
-            "startswith" => query
-                .push(format!(" and lower({sql}) like "))
-                .push_bind(format!("{escaped}%"))
-                .push(" escape '!'"),
-            _ => query
-                .push(format!(" and lower({sql}) like "))
-                .push_bind(format!("%{escaped}"))
-                .push(" escape '!'"),
+            "eq" => query.sql(format!("lower({sql}) = $1"), [lower.into()]),
+            "ne" => query.sql(
+                format!("({sql} is null or lower({sql}) <> $1)"),
+                [lower.into()],
+            ),
+            "contains" => query.and(like(sql, format!("%{escaped}%"))),
+            "ncontains" => query.sql(
+                format!("({sql} is null or lower({sql}) not like $1 escape '!')"),
+                [format!("%{escaped}%").into()],
+            ),
+            "startswith" => query.and(like(sql, format!("{escaped}%"))),
+            _ => query.and(like(sql, format!("%{escaped}"))),
         };
     }
     Ok(())
 }
 
-enum Typed {
-    Bool(bool),
-    Uuid(Uuid),
-    Int(i64),
-    Decimal(Decimal),
-    Date(NaiveDate),
-    Instant(DateTime<Utc>),
-}
-
-fn parse(kind: Kind, value: &str, key: &str) -> Result<Typed, Problem> {
-    let parsed = match kind {
+fn parse(kind: Kind, value: &str, key: &str) -> Result<Value, Problem> {
+    let parsed: Option<Value> = match kind {
         Kind::Bool => match value.to_ascii_lowercase().as_str() {
-            "true" => Some(Typed::Bool(true)),
-            "false" => Some(Typed::Bool(false)),
+            "true" => Some(true.into()),
+            "false" => Some(false.into()),
             _ => None,
         },
         Kind::Uuid => parse_uuid(value)
             .or_else(|| Uuid::parse_str(value).ok())
-            .map(Typed::Uuid),
-        Kind::SmallInt | Kind::Int | Kind::BigInt => value.parse::<i64>().ok().map(Typed::Int),
+            .map(Into::into),
+        Kind::SmallInt | Kind::Int | Kind::BigInt => value.parse::<i64>().ok().map(Into::into),
         Kind::Decimal(_) => value
             .parse::<Decimal>()
             .ok()
             .or_else(|| Decimal::from_scientific(value).ok())
-            .map(Typed::Decimal),
-        Kind::Date => json::parse_date(value).map(Typed::Date),
+            .map(Into::into),
+        Kind::Date => json::parse_date(value).map(Into::<Value>::into),
         Kind::Instant => value
             .ends_with('Z')
             .then(|| json::parse_instant(value))
             .flatten()
-            .map(Typed::Instant),
+            .map(Into::<Value>::into),
         _ => return Err(invalid(key)),
     };
     parsed.ok_or_else(|| bad_value(key, value))
 }
 
-fn bind(query: &mut Builder, value: Typed) {
-    match value {
-        Typed::Bool(v) => query.push_bind(v),
-        Typed::Uuid(v) => query.push_bind(v),
-        Typed::Int(v) => query.push_bind(v),
-        Typed::Decimal(v) => query.push_bind(v),
-        Typed::Date(v) => query.push_bind(v),
-        Typed::Instant(v) => query.push_bind(v),
-    };
-}
-
 // Booleans, UUIDs, numbers and dates: compared by value
 fn value(
-    query: &mut Builder,
+    query: &mut Conditions,
     column: &Column,
     op: &str,
     values: &[&str],
     key: &str,
 ) -> Result<(), Problem> {
-    let sql = &column.sql;
     let ordered = !matches!(column.kind, Kind::Bool | Kind::Uuid);
     match op {
         "null" => {
-            query.push(if column.nullable {
-                format!(" and {sql} is null")
+            query.and(if column.nullable {
+                column.expr().is_null()
             } else {
-                " and false".to_string()
+                Expr::cust("false")
             });
             return Ok(());
         }
         "nnull" => {
-            query.push(if column.nullable {
-                format!(" and {sql} is not null")
-            } else {
-                " and true".to_string()
-            });
+            if column.nullable {
+                query.and(column.expr().is_not_null());
+            }
             return Ok(());
         }
         "in" => {
@@ -245,14 +216,7 @@ fn value(
                 .iter()
                 .map(|v| parse(column.kind, v, key))
                 .collect::<Result<Vec<_>, _>>()?;
-            query.push(format!(" and {sql} in ("));
-            for (i, value) in parsed.into_iter().enumerate() {
-                if i > 0 {
-                    query.push(", ");
-                }
-                bind(query, value);
-            }
-            query.push(")");
+            query.and(column.expr().is_in(parsed));
             return Ok(());
         }
         "eq" | "ne" => {}
@@ -261,32 +225,30 @@ fn value(
     }
     for text in values {
         let value = parse(column.kind, text, key)?;
-        let operator = match op {
-            "eq" => "=",
-            "ne" => "<>",
-            "gt" => ">",
-            "gte" => ">=",
-            "lt" => "<",
-            _ => "<=",
+        let expr = column.expr();
+        match op {
+            "eq" => query.and(expr.eq(value)),
+            "ne" if column.nullable => query.and(
+                Condition::any()
+                    .add(column.expr().is_null())
+                    .add(expr.ne(value)),
+            ),
+            "ne" => query.and(expr.ne(value)),
+            "gt" => query.and(expr.gt(value)),
+            "gte" => query.and(expr.gte(value)),
+            "lt" => query.and(expr.lt(value)),
+            _ => query.and(expr.lte(value)),
         };
-        if op == "ne" && column.nullable {
-            query.push(format!(" and ({sql} is null or {sql} <> "));
-            bind(query, value);
-            query.push(")");
-        } else {
-            query.push(format!(" and {sql} {operator} "));
-            bind(query, value);
-        }
     }
     Ok(())
 }
 
-/// The order by of ?sort=name,-rgb (or repeated), then the id so pages never repeat a row
+/// The order of ?sort=name,-rgb (or repeated), then the id so pages never repeat a row
 pub fn order_by(
     columns: &[Column],
     params: &[(String, String)],
     id: &str,
-) -> Result<String, Problem> {
+) -> Result<Vec<(Expr, Order)>, Problem> {
     let mut parts = vec![];
     for (_, param) in params.iter().filter(|(k, _)| k == "sort") {
         for part in param.split(',') {
@@ -302,13 +264,12 @@ pub fn order_by(
                 .iter()
                 .find(|c| c.name == name && !c.kind.is_list())
                 .ok_or_else(|| Problem::bad_request(format!("Ordenação inválida: '{param}'.")))?;
-            parts.push(format!(
-                "{}{}",
-                column.sql,
-                if descending { " desc" } else { "" }
+            parts.push((
+                column.expr(),
+                if descending { Order::Desc } else { Order::Asc },
             ));
         }
     }
-    parts.push(id.to_string());
-    Ok(format!(" order by {}", parts.join(", ")))
+    parts.push((Expr::cust(id.to_string()), Order::Asc));
+    Ok(parts)
 }

@@ -108,24 +108,50 @@ async fn a_browser_gets_the_page_of_the_404() {
     let api = Api::start().await;
     let html = [("accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8")];
     let reply = api
-        .send(Method::GET, "/nada/<b>", Body::None, None, &[("x-request-id", "abc-123"), html[0]])
+        .send(
+            Method::GET,
+            "/nada/<b>",
+            Body::None,
+            None,
+            &[("x-request-id", "abc-123"), html[0]],
+        )
         .await;
     assert_eq!(reply.status, 404);
-    assert!(reply.header("content-type").unwrap_or_default().starts_with("text/html"), "{:?} {}", reply.headers, reply.text);
+    assert!(
+        reply
+            .header("content-type")
+            .unwrap_or_default()
+            .starts_with("text/html"),
+        "{:?} {}",
+        reply.headers,
+        reply.text
+    );
     assert_eq!(reply.header("cache-control").as_deref(), Some("no-store"));
     assert_eq!(reply.header("x-request-id").as_deref(), Some("abc-123"));
-    assert!(reply.text.contains("Página não encontrada"), "{}", reply.text);
+    assert!(
+        reply.text.contains("Página não encontrada"),
+        "{}",
+        reply.text
+    );
     assert!(reply.text.contains("<code>abc-123</code>"));
     // The address goes escaped into the page
     assert!(reply.text.contains("/nada/%3Cb%3E") || reply.text.contains("&lt;b&gt;"));
     assert!(!reply.text.contains("<b>"));
     // HEAD: the same answer without the page; an API client keeps the problem
-    let head = api.send(Method::HEAD, "/nada", Body::None, None, &html).await;
+    let head = api
+        .send(Method::HEAD, "/nada", Body::None, None, &html)
+        .await;
     assert_eq!(head.status, 404);
     assert!(head.text.is_empty());
-    api.send(Method::GET, "/nada", Body::None, None, &[("accept", "application/json")])
-        .await
-        .problem(404, "not_found");
+    api.send(
+        Method::GET,
+        "/nada",
+        Body::None,
+        None,
+        &[("accept", "application/json")],
+    )
+    .await
+    .problem(404, "not_found");
     api.send(Method::POST, "/nada", Body::None, None, &html)
         .await
         .problem(404, "not_found");

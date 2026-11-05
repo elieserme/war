@@ -715,9 +715,7 @@ impl Query for StockMovements {
             if ids.is_empty() {
                 continue;
             }
-            let mut codes = Sql::new(format!(
-                "select id, code from {table} where id = any("
-            ));
+            let mut codes = Sql::new(format!("select id, code from {table} where id = any("));
             codes.value(ids.into_iter().collect::<Vec<_>>()).push(")");
             for row in context.rows(&codes).await? {
                 if let (Some(id), Some(code)) = (row[0].uuid(), row[1].string()) {
@@ -813,10 +811,11 @@ impl Query for LowStock {
             "select p.sku, p.name, u.code, p.min_stock, p.max_stock, coalesce((select sum(b.quantity - b.reserved_quantity)
              from stock_balance b where b.product_id = p.id",
         );
-        sql.and("b.warehouse_id = ?", context.uuid("warehouseId")).push(
-            "), 0) from product p left join unit u on u.id = p.unit_id where p.active
+        sql.and("b.warehouse_id = ?", context.uuid("warehouseId"))
+            .push(
+                "), 0) from product p left join unit u on u.id = p.unit_id where p.active
              and p.controls_stock and p.kind = 'product' and p.min_stock > 0 order by p.name",
-        );
+            );
         let mut rows = vec![];
         for each in context.rows(&sql).await? {
             let (min, available) = (each[3].decimal(), each[5].decimal());
@@ -965,9 +964,7 @@ impl Query for AbcCurve {
             });
         }
         if context.flag("includeZero") {
-            let mut products = Sql::new(
-                "select p.id, p.sku, p.name from product p where p.active",
-            );
+            let mut products = Sql::new("select p.id, p.sku, p.name from product p where p.active");
             products.and("p.category_id = any(?)", categories);
             for each in context.rows(&products).await? {
                 if seen.insert(each[0].uuid()) {

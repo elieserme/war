@@ -139,9 +139,7 @@ async fn service_orders(
     if !caller.can(state, "service_orders.read").await? {
         return Ok(Value::Null);
     }
-    let mut query = Builder::new(
-        "select status, count(*) from service_order where true",
-    );
+    let mut query = Builder::new("select status, count(*) from service_order where true");
     query
         .push(" and status = any(")
         .push_bind(OPEN_ORDERS.to_vec())
@@ -325,8 +323,10 @@ async fn sales_chart(
     }
     let select = "select o.completed_at, o.total from sales_order o";
     let mut query = sales(&state, &caller, select, current, store).await?;
-    let rows: Vec<(chrono::DateTime<chrono::Utc>, Decimal)> =
-        query.build_query_as().fetch_all(&*state.db.read(caller.company()?).await?).await?;
+    let rows: Vec<(chrono::DateTime<chrono::Utc>, Decimal)> = query
+        .build_query_as()
+        .fetch_all(&*state.db.read(caller.company()?).await?)
+        .await?;
     for (at, total) in rows {
         if let Some(point) = points.get_mut(&bucket(ids::local(at).date(), by)) {
             point.0 += 1;

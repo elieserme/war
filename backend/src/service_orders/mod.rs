@@ -4,6 +4,7 @@
 //! actions, each one recorded in the history. Without service_orders.view_all a user sees
 //! only the orders assigned to or opened by them.
 
+use crate::core::db::sql::*;
 use crate::core::db::{self, Builder};
 use std::collections::HashMap;
 
@@ -511,11 +512,10 @@ impl Hooks for OrderHooks {
             record.set("warehouseId", Val::Uuid(default));
         }
         stock::require_warehouse(tx, record.uuid("warehouseId"), "warehouseId").await?;
-        let of_store: Uuid =
-            db::query_scalar("select store_id from warehouse where id = $1")
-                .bind(record.uuid("warehouseId"))
-                .fetch_one(tx.db())
-                .await?;
+        let of_store: Uuid = db::query_scalar("select store_id from warehouse where id = $1")
+            .bind(record.uuid("warehouseId"))
+            .fetch_one(tx.db())
+            .await?;
         if of_store != store {
             return Err(Problem::field("warehouseId", "O depósito deve ser da loja da OS.").into());
         }
@@ -610,64 +610,49 @@ impl Hooks for OrderHooks {
         Ok((!caller.can(state, VIEW_ALL).await?).then_some(&["technicianId", "attendantId"]))
     }
 
-    fn filter(&self, origin: &Origin, query: &mut Builder) -> Result<(), Problem> {
-        for (name, column, after) in [
-            ("openedFrom", "opened_at >= ", 0),
-            ("openedTo", "opened_at < ", 1),
-            ("promisedFrom", "promised_at >= ", 0),
-            ("promisedTo", "promised_at < ", 1),
+    fn filter(&self, origin: &Origin, query: &mut Conditions) -> Result<(), Problem> {
+        for (name, column, from) in [
+            ("openedFrom", "opened_at", true),
+            ("openedTo", "opened_at", false),
+            ("promisedFrom", "promised_at", true),
+            ("promisedTo", "promised_at", false),
         ] {
             if let Some(date) = origin.date(name)? {
-                query
-                    .push(format!(" and {column}"))
-                    .push_bind(ids::start_of_day(date + Days::new(after)));
+                query.and(if from {
+                    db::col(column).gte(ids::start_of_day(date))
+                } else {
+                    db::col(column).lt(ids::start_of_day(date + Days::new(1)))
+                });
             }
         }
         if origin.flag("overdue") {
             query
-                .push(" and promised_at < ")
-                .push_bind(ids::now())
-                .push(" and status not in ('completed', 'delivered', 'cancelled')");
+                .and(db::col("promised_at").lt(ids::now()))
+                .and(db::col("status").is_not_in(["completed", "delivered", "cancelled"]));
         }
         if let Some(q) = origin.param("q").map(str::trim).filter(|q| !q.is_empty()) {
-            let like = format!("%{}%", escape_like(&q.to_lowercase()));
-            query.push(" and (");
-            for (i, column) in ["code", "contact_name", "reported_issue"]
-                .iter()
-                .enumerate()
-            {
-                if i > 0 {
-                    query.push(" or ");
-                }
-                query
-                    .push(format!("lower({column}) like "))
-                    .push_bind(like.clone())
-                    .push(" escape '!'");
+            let pattern = format!("%{}%", escape_like(&q.to_lowercase()));
+            let mut any = Condition::any();
+            for column in ["code", "contact_name", "reported_issue"] {
+                any = any.add(crate::core::filters::like(column, pattern.clone()));
             }
-            query
-                .push(" or customer_id in (select id from partner where lower(name) like ")
-                .push_bind(like.clone())
-                .push(" escape '!')")
-                .push(" or exists (select 1 from service_order_equipment e where e.service_order_id = service_order.id and (");
-            for (i, column) in ["serial_number", "imei", "model", "equipment_type"]
-                .iter()
-                .enumerate()
-            {
-                if i > 0 {
-                    query.push(" or ");
-                }
-                query
-                    .push(format!("lower(e.{column}) like "))
-                    .push_bind(like.clone())
-                    .push(" escape '!'");
-            }
-            query.push(")))");
+            any = any.add(Expr::cust_with_values(
+                "customer_id in (select id from partner where lower(name) like $1 escape '!')",
+                [pattern.clone()],
+            ));
+            any = any.add(Expr::cust_with_values(
+                "exists (select 1 from service_order_equipment e where e.service_order_id = service_order.id
+                 and (lower(e.serial_number) like $1 escape '!' or lower(e.imei) like $1 escape '!'
+                 or lower(e.model) like $1 escape '!' or lower(e.equipment_type) like $1 escape '!'))",
+                [pattern],
+            ));
+            query.and(any);
         }
         Ok(())
     }
 }
 
-#[derive(sqlx::FromRow)]
+#[derive(sea_orm::FromQueryResult)]
 struct HistoryRow {
     id: Uuid,
     created_at: chrono::DateTime<chrono::Utc>,
@@ -678,6 +663,8 @@ struct HistoryRow {
     notes: Option<String>,
     changed_at: chrono::DateTime<chrono::Utc>,
 }
+
+crate::from_row!(HistoryRow);
 
 impl HistoryRow {
     fn to_json(&self) -> Value {
@@ -1012,12 +999,11 @@ async fn complete(
             Some(moved) => moved.unit_cost,
             None => {
                 let product = order.children[1][i].get(child, "productId").as_uuid();
-                let cost: Option<Decimal> = db::query_scalar(
-                    "select average_cost from product where id = $1",
-                )
-                .bind(product)
-                .fetch_optional(tx.db())
-                .await?;
+                let cost: Option<Decimal> =
+                    db::query_scalar("select average_cost from product where id = $1")
+                        .bind(product)
+                        .fetch_optional(tx.db())
+                        .await?;
                 cost.unwrap_or_default()
             }
         };
@@ -1026,11 +1012,7 @@ async fn complete(
         row.set(child, "stockApplied", Val::Bool(true));
     }
     order.set("completedAt", Val::Instant(tx.now));
-    let days = order
-        .get("warrantyDays")
-        .as_int()
-        .unwrap_or_default()
-        .max(0) as u64;
+    let days = Ord::max(order.get("warrantyDays").as_int().unwrap_or_default(), 0) as u64;
     order.set("warrantyUntil", Val::Date(ids::today() + Days::new(days)));
     move_to(&mut tx, &mut order, "completed", None).await?;
     document::finish(&state, &caller, tx, existing, order).await
@@ -1255,7 +1237,7 @@ async fn signature(
     ))
 }
 
-#[derive(sqlx::FromRow)]
+#[derive(sea_orm::FromQueryResult)]
 struct Card {
     id: Uuid,
     code: String,
@@ -1267,6 +1249,8 @@ struct Card {
     status: String,
     total: Decimal,
 }
+
+crate::from_row!(Card);
 
 // The open orders by status, with the counts
 async fn board(State(state): State<AppState>, caller: Caller) -> ApiResult<Response> {
@@ -1282,9 +1266,7 @@ async fn board(State(state): State<AppState>, caller: Caller) -> ApiResult<Respo
                 .push(")");
         }
     };
-    let mut counts = Builder::new(
-        "select o.status, count(*) from service_order o where true",
-    );
+    let mut counts = Builder::new("select o.status, count(*) from service_order o where true");
     mine(&mut counts);
     counts.push(" group by o.status");
     let counts: HashMap<String, i64> = counts
@@ -1301,7 +1283,10 @@ async fn board(State(state): State<AppState>, caller: Caller) -> ApiResult<Respo
     );
     mine(&mut cards);
     cards.push(") ranked where position <= 50 order by promised_at is null, promised_at, number");
-    let cards: Vec<Card> = cards.build_query_as().fetch_all(&*state.db.read(caller.company()?).await?).await?;
+    let cards: Vec<Card> = cards
+        .build_query_as()
+        .fetch_all(&*state.db.read(caller.company()?).await?)
+        .await?;
     let now = ids::now();
     let columns: Vec<Value> = BOARD
         .iter()
@@ -1345,12 +1330,11 @@ async fn print_order(
         .await?
         .ok_or_else(Problem::not_found)?;
     resource::require_visible(&state, &caller, &order).await?;
-    let partner: Option<Contact> = db::query_as(
-        "select name, document, email, phone from partner where id = $1",
-    )
-    .bind(order.uuid("customerId"))
-    .fetch_optional(&conn)
-    .await?;
+    let partner: Option<Contact> =
+        db::query_as("select name, document, email, phone from partner where id = $1")
+            .bind(order.uuid("customerId"))
+            .fetch_optional(&conn)
+            .await?;
     let customer = partner.map_or(Value::Null, |(name, document, email, phone)| {
         let phone = order.text("contactPhone").map(str::to_string).or(phone);
         json!({"name": name, "document": document, "email": email, "phone": phone, "address": null})

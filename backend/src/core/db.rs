@@ -9,7 +9,10 @@
 //!
 //! The statements go through `query`, `query_as`, `query_scalar` and `Builder`, shaped like
 //! the ones of sqlx: the SQL with $1, $2, ... and its values as SeaORM values, run with
-//! `Statement` on the transaction. A row is the PgRow under the SeaORM result.
+//! `Statement` on the transaction. A row is a SeaORM `QueryResult`, read by index or name
+//! (`Row::try_get`) or as a whole (`FromRow`: tuples, and the structs that derive
+//! `FromQueryResult`, listed with `from_row!`). A sea-query statement (the generic CRUD,
+//! core/resource.rs) runs the same way through `stmt`, with `col` and `table` for names.
 
 use std::fmt::Display;
 use std::marker::PhantomData;
@@ -18,10 +21,9 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 use sea_orm::{
-    ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbBackend, DbErr, ExecResult,
-    QueryResult, RuntimeErr, Statement, TransactionTrait, Value, Values,
+    ColIdx, ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbBackend, DbErr, ExecResult,
+    QueryResult, RuntimeErr, Statement, TransactionTrait, TryGetable, Value, Values,
 };
-use sqlx::postgres::PgRow;
 
 /// The connection of the statements: a transaction of a company or of the global tables
 pub type DbConn = DatabaseTransaction;
@@ -144,11 +146,6 @@ pub fn json<T: serde::Serialize>(value: &T) -> Value {
     Value::Json(serde_json::to_value(value).ok().map(Box::new))
 }
 
-/// A database error of a row read with sqlx (try_get), as a DbErr
-pub fn row_err(error: sqlx::Error) -> DbErr {
-    DbErr::Type(error.to_string())
-}
-
 /// What a statement binds: the values SeaORM takes, by value or by reference, and their
 /// options and lists
 pub trait Bind {
@@ -224,13 +221,19 @@ impl Bind for Option<&str> {
 
 impl Bind for Vec<&str> {
     fn value(self) -> Value {
-        self.into_iter().map(str::to_string).collect::<Vec<_>>().into()
+        self.into_iter()
+            .map(str::to_string)
+            .collect::<Vec<_>>()
+            .into()
     }
 }
 
 impl Bind for &[&str] {
     fn value(self) -> Value {
-        self.iter().map(|s| s.to_string()).collect::<Vec<_>>().into()
+        self.iter()
+            .map(|s| s.to_string())
+            .collect::<Vec<_>>()
+            .into()
     }
 }
 
@@ -240,21 +243,142 @@ impl Bind for Value {
     }
 }
 
+/// A sea-query statement (select, insert, update, delete) as a statement to run
+pub fn stmt(statement: &impl sea_orm::StatementBuilder) -> Query {
+    let built = DbBackend::Postgres.build(statement);
+    Query {
+        sql: built.sql,
+        values: built.values.map(|v| v.0).unwrap_or_default(),
+    }
+}
+
+/// A column of a sea-query statement, by name (or table.name)
+pub fn col(name: &str) -> sea_orm::sea_query::Expr {
+    match name.split_once('.') {
+        Some((table, column)) => sea_orm::sea_query::Expr::col((
+            sea_orm::sea_query::Alias::new(table),
+            sea_orm::sea_query::Alias::new(column),
+        )),
+        None => sea_orm::sea_query::Expr::col(sea_orm::sea_query::Alias::new(name)),
+    }
+}
+
+/// The conditions of a where (all of them), added in pieces: sea-query expressions, or SQL
+/// written in the code with its values as $1, $2, ... (numbered again in the statement)
+#[derive(Clone)]
+pub struct Conditions(sea_orm::sea_query::Condition);
+
+impl Default for Conditions {
+    fn default() -> Self {
+        Conditions(sea_orm::sea_query::Condition::all())
+    }
+}
+
+impl Conditions {
+    pub fn new() -> Conditions {
+        Conditions::default()
+    }
+
+    pub fn and(&mut self, condition: impl sea_orm::sea_query::IntoCondition) -> &mut Self {
+        let all = std::mem::replace(&mut self.0, sea_orm::sea_query::Condition::all());
+        self.0 = all.add(condition);
+        self
+    }
+
+    /// SQL of the code (never of the request) with its values as $1, $2, ...
+    pub fn sql(
+        &mut self,
+        sql: impl Into<String>,
+        values: impl IntoIterator<Item = Value>,
+    ) -> &mut Self {
+        self.and(sea_orm::sea_query::Expr::cust_with_values(
+            sql.into(),
+            values,
+        ))
+    }
+
+    pub fn condition(&self) -> sea_orm::sea_query::Condition {
+        self.0.clone()
+    }
+}
+
+/// A table of a sea-query statement, by name
+pub fn table(name: &str) -> sea_orm::sea_query::Alias {
+    sea_orm::sea_query::Alias::new(name)
+}
+
 fn statement(sql: String, values: Vec<Value>) -> Statement {
     Statement::from_sql_and_values(DbBackend::Postgres, sql, Values(values))
 }
 
-/// A row: the PgRow of the result, read with sqlx::Row (try_get, get)
+/// A row of a result, read by index (0, 1, ...) or by column name
 pub struct Row(QueryResult);
 
-impl Deref for Row {
-    type Target = PgRow;
-
-    fn deref(&self) -> &PgRow {
-        self.0
-            .try_as_pg_row()
-            .expect("a PostgreSQL row")
+impl Row {
+    pub fn try_get<T: TryGetable, I: ColIdx>(&self, index: I) -> Result<T, DbErr> {
+        self.0.try_get_by(index)
     }
+
+    /// The value, for a column whose type the SQL fixes; a wrong type is a bug
+    pub fn get<T: TryGetable, I: ColIdx>(&self, index: I) -> T {
+        self.try_get(index)
+            .unwrap_or_else(|e| panic!("column {index:?}: {e}"))
+    }
+
+    pub fn len(&self) -> usize {
+        self.0.column_names().len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    pub fn result(&self) -> &QueryResult {
+        &self.0
+    }
+}
+
+/// What a row is read as: a tuple of values, or a struct that derives FromQueryResult
+/// (listed with from_row!)
+pub trait FromRow: Sized {
+    fn from_row(row: &Row) -> Result<Self, DbErr>;
+}
+
+macro_rules! tuple_rows {
+    ($(($($t:ident $i:tt),+)),+) => {$(
+        impl<$($t: TryGetable),+> FromRow for ($($t,)+) {
+            fn from_row(row: &Row) -> Result<Self, DbErr> {
+                Ok(($(row.try_get::<$t, usize>($i)?,)+))
+            }
+        }
+    )+};
+}
+
+tuple_rows!(
+    (A 0),
+    (A 0, B 1),
+    (A 0, B 1, C 2),
+    (A 0, B 1, C 2, D 3),
+    (A 0, B 1, C 2, D 3, E 4),
+    (A 0, B 1, C 2, D 3, E 4, F 5),
+    (A 0, B 1, C 2, D 3, E 4, F 5, G 6),
+    (A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7),
+    (A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8),
+    (A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9),
+    (A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9, K 10),
+    (A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9, K 10, L 11)
+);
+
+/// FromRow for structs that derive sea_orm::FromQueryResult (columns by name)
+#[macro_export]
+macro_rules! from_row {
+    ($($t:ty),+ $(,)?) => {$(
+        impl $crate::core::db::FromRow for $t {
+            fn from_row(row: &$crate::core::db::Row) -> Result<Self, sea_orm::DbErr> {
+                <$t as sea_orm::FromQueryResult>::from_query_result(row.result(), "")
+            }
+        }
+    )+};
 }
 
 /// The SQL of a statement and its values
@@ -306,18 +430,15 @@ impl Query {
     }
 }
 
-fn decode<T: for<'r> sqlx::FromRow<'r, PgRow>>(row: &Row) -> Result<T, DbErr> {
-    T::from_row(row).map_err(|e| DbErr::Type(e.to_string()))
+fn decode<T: FromRow>(row: &Row) -> Result<T, DbErr> {
+    T::from_row(row)
 }
 
-fn scalar<T>(row: &Row) -> Result<T, DbErr>
-where
-    T: for<'r> sqlx::Decode<'r, sqlx::Postgres> + sqlx::Type<sqlx::Postgres>,
-{
-    sqlx::Row::try_get(&**row, 0).map_err(|e| DbErr::Type(e.to_string()))
+fn scalar<T: TryGetable>(row: &Row) -> Result<T, DbErr> {
+    row.try_get(0usize)
 }
 
-/// A statement whose rows are read as T (sqlx::FromRow, a struct or a tuple)
+/// A statement whose rows are read as T (FromRow: a tuple or a struct)
 pub struct QueryAs<T> {
     query: Query,
     row: PhantomData<fn() -> T>,
@@ -330,7 +451,7 @@ pub fn query_as<T>(sql: impl Into<String>) -> QueryAs<T> {
     }
 }
 
-impl<T: for<'r> sqlx::FromRow<'r, PgRow>> QueryAs<T> {
+impl<T: FromRow> QueryAs<T> {
     pub fn bind(mut self, value: impl Bind) -> Self {
         self.query = self.query.bind(value);
         self
@@ -371,10 +492,7 @@ pub fn query_scalar<T>(sql: impl Into<String>) -> QueryScalar<T> {
     }
 }
 
-impl<T> QueryScalar<T>
-where
-    T: for<'r> sqlx::Decode<'r, sqlx::Postgres> + sqlx::Type<sqlx::Postgres>,
-{
+impl<T: TryGetable> QueryScalar<T> {
     pub fn bind(mut self, value: impl Bind) -> Self {
         self.query = self.query.bind(value);
         self
@@ -530,4 +648,12 @@ mod tests {
         b.push(")");
         assert_eq!(b.sql(), "select 1 where a = $1 and b in ($2, $3)");
     }
+}
+
+/// What the statements built with sea-query use: `use crate::core::db::sql::*;`
+pub mod sql {
+    pub use super::{Conditions, col, table};
+    pub use sea_orm::sea_query::{
+        Alias, Condition, Expr, ExprTrait, LockType, Order, Query, SelectStatement,
+    };
 }

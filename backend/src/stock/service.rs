@@ -71,7 +71,7 @@ pub struct Moved {
 }
 
 /// What the stock needs of a product
-#[derive(Clone, Debug, sqlx::FromRow)]
+#[derive(Clone, Debug, sea_orm::FromQueryResult)]
 pub struct Product {
     pub id: Uuid,
     pub sku: String,
@@ -80,13 +80,15 @@ pub struct Product {
     pub cost_price: Decimal,
 }
 
+crate::from_row!(Product);
+
 impl Product {
     pub fn stocked(&self) -> bool {
         self.controls_stock && self.kind != "service"
     }
 }
 
-#[derive(Clone, Copy, Debug, sqlx::FromRow)]
+#[derive(Clone, Copy, Debug, sea_orm::FromQueryResult)]
 pub struct Balance {
     pub id: Uuid,
     pub warehouse_id: Uuid,
@@ -94,6 +96,8 @@ pub struct Balance {
     pub reserved_quantity: Decimal,
     pub average_cost: Decimal,
 }
+
+crate::from_row!(Balance);
 
 impl Balance {
     pub fn available(&self) -> Decimal {
@@ -114,10 +118,12 @@ pub fn plain(value: Decimal) -> String {
 }
 
 pub async fn product(tx: &mut Tx, id: Uuid) -> ApiResult<Option<Product>> {
-    Ok(db::query_as("select id, sku, kind, controls_stock, cost_price from product where id = $1")
-        .bind(id)
-        .fetch_optional(tx.db())
-        .await?)
+    Ok(
+        db::query_as("select id, sku, kind, controls_stock, cost_price from product where id = $1")
+            .bind(id)
+            .fetch_optional(tx.db())
+            .await?,
+    )
 }
 
 /// 422 on field unless the warehouse exists and is active

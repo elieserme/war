@@ -4,7 +4,13 @@
 pub mod members;
 pub mod roles;
 
-use crate::core::db::{self, DbConn};
+use crate::core::db::DbConn;
+use crate::entities::company::membership;
+use crate::entities::global::{company, custom_user, invitation, user_company};
+use sea_orm::sea_query::{Expr, ExprTrait, JoinType};
+use sea_orm::{
+    ActiveValue::Set, ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect, RelationTrait,
+};
 use std::collections::{BTreeMap, HashMap};
 
 use axum::Router;
@@ -35,11 +41,17 @@ use members::Membership;
 
 async fn views(conn: &DbConn, list: &[Membership]) -> ApiResult<Vec<Value>> {
     let ids: Vec<Uuid> = list.iter().map(|m| m.user_id).collect();
-    let users: Vec<(Uuid, String, String)> =
-        db::query_as("select id, name, email from custom_user where id = any($1)")
-            .bind(&ids)
-            .fetch_all(conn)
-            .await?;
+    let users: Vec<(Uuid, String, String)> = custom_user::Entity::find()
+        .select_only()
+        .columns([
+            custom_user::Column::Id,
+            custom_user::Column::Name,
+            custom_user::Column::Email,
+        ])
+        .filter(custom_user::Column::Id.is_in(ids))
+        .into_tuple()
+        .all(conn)
+        .await?;
     let users: HashMap<Uuid, (String, String)> = users
         .into_iter()
         .map(|(id, name, email)| (id, (name, email)))
@@ -145,7 +157,9 @@ async fn update(
     let before = members::find(tx.db(), id, true)
         .await?
         .ok_or_else(Problem::not_found)?;
-    let roles = members::roles(tx.db(), request.role_ids.as_deref().unwrap_or(&[]),
+    let roles = members::roles(
+        tx.db(),
+        request.role_ids.as_deref().unwrap_or(&[]),
         "roleIds",
     )
     .await?;
@@ -157,7 +171,9 @@ async fn update(
         )
         .into());
     }
-    let stores = members::stores(tx.db(), request.store_ids.as_deref().unwrap_or(&[]),
+    let stores = members::stores(
+        tx.db(),
+        request.store_ids.as_deref().unwrap_or(&[]),
         "storeIds",
     )
     .await?;
@@ -223,8 +239,13 @@ async fn trash(
 ) -> ApiResult<Response> {
     caller.require(&state, "users.delete").await?;
     let (page, size) = http::paging(&origin)?;
-    let (revisions, total) =
-        audit::trash(&*state.db.read(caller.company()?).await?, members::ENTITY, page, size).await?;
+    let (revisions, total) = audit::trash(
+        &*state.db.read(caller.company()?).await?,
+        members::ENTITY,
+        page,
+        size,
+    )
+    .await?;
     let items = revisions
         .iter()
         .map(|r| r.to_json(r.data.clone()))
@@ -247,12 +268,11 @@ async fn restore(
         .await?
         .ok_or_else(Problem::not_found)?;
     let mut membership = members::from_snapshot(&snapshot).ok_or_else(Problem::not_found)?;
-    let member: bool = db::query_scalar(
-        "select exists (select 1 from membership where user_id = $1)",
-    )
-    .bind(membership.user_id)
-    .fetch_one(tx.db())
-    .await?;
+    let member = membership::Entity::find()
+        .filter(membership::Column::UserId.eq(membership.user_id))
+        .one(tx.db())
+        .await?
+        .is_some();
     if member {
         return Err(
             Problem::conflict("restore_conflict", "O usuário já faz parte da empresa.").into(),
@@ -261,15 +281,14 @@ async fn restore(
     // The roles and stores of the snapshot that still exist
     let role_ids: Vec<Uuid> = membership.roles.iter().map(|r| r.id).collect();
     membership.roles = members::existing_roles(tx.db(), &role_ids).await?;
-    membership.store_ids =
-        members::existing_stores(tx.db(), &membership.store_ids).await?;
+    membership.store_ids = members::existing_stores(tx.db(), &membership.store_ids).await?;
     if membership
         .default_store_id
         .is_some_and(|s| !membership.store_ids.contains(&s))
     {
-        let found = members::existing_stores(tx.db(), &[membership.default_store_id.unwrap_or_default()],
-        )
-        .await?;
+        let found =
+            members::existing_stores(tx.db(), &[membership.default_store_id.unwrap_or_default()])
+                .await?;
         if found.is_empty() {
             membership.default_store_id = None;
         }
@@ -290,7 +309,12 @@ async fn revisions(
 ) -> ApiResult<Response> {
     let id = http::path_id(&id)?;
     caller.require(&state, "users.audit").await?;
-    let revisions = audit::revisions(&*state.db.read(caller.company()?).await?, members::ENTITY, id).await?;
+    let revisions = audit::revisions(
+        &*state.db.read(caller.company()?).await?,
+        members::ENTITY,
+        id,
+    )
+    .await?;
     if revisions.is_empty() {
         return Err(Problem::not_found().into());
     }
@@ -316,34 +340,18 @@ struct Invitation {
     accepted_at: Option<DateTime<Utc>>,
 }
 
-type InvitationRow = (
-    Uuid,
-    String,
-    Option<String>,
-    Vec<Uuid>,
-    Vec<Uuid>,
-    String,
-    DateTime<Utc>,
-    DateTime<Utc>,
-    Option<DateTime<Utc>>,
-);
-
-const INVITATION: &str = "select id, email, name, role_ids, store_ids, status, expires_at, created_at, accepted_at from invitation where company_id = $1";
-
 impl Invitation {
-    fn of(
-        (id, email, name, role_ids, store_ids, status, expires_at, created_at, accepted_at): InvitationRow,
-    ) -> Self {
+    fn of(row: invitation::Model) -> Self {
         Invitation {
-            id,
-            email,
-            name,
-            role_ids,
-            store_ids,
-            status,
-            expires_at,
-            created_at,
-            accepted_at,
+            id: row.id,
+            email: row.email,
+            name: row.name,
+            role_ids: row.role_ids,
+            store_ids: row.store_ids,
+            status: row.status,
+            expires_at: row.expires_at,
+            created_at: row.created_at,
+            accepted_at: row.accepted_at,
         }
     }
 
@@ -371,16 +379,11 @@ impl Invitation {
     }
 }
 
-async fn find_invitation(
-    conn: &DbConn,
-    company: &str,
-    id: Uuid,
-) -> ApiResult<Invitation> {
-    let sql = format!("{INVITATION} and id = $2 for update");
-    let row: Option<InvitationRow> = db::query_as(sql)
-        .bind(company)
-        .bind(id)
-        .fetch_optional(conn)
+async fn find_invitation(conn: &DbConn, company: &str, id: Uuid) -> ApiResult<Invitation> {
+    let row = invitation::Entity::find_by_id(id)
+        .filter(invitation::Column::CompanyId.eq(company))
+        .lock_exclusive()
+        .one(conn)
         .await?;
     row.map(Invitation::of)
         .ok_or_else(|| Problem::not_found().into())
@@ -388,10 +391,11 @@ async fn find_invitation(
 
 async fn invitations(State(state): State<AppState>, caller: Caller) -> ApiResult<Response> {
     caller.require(&state, "users.read").await?;
-    let sql = format!("{INVITATION} order by created_at desc, id desc");
-    let rows: Vec<InvitationRow> = db::query_as(sql)
-        .bind(caller.company()?)
-        .fetch_all(&*state.db.read(caller.company()?).await?)
+    let rows = invitation::Entity::find()
+        .filter(invitation::Column::CompanyId.eq(caller.company()?))
+        .order_by_desc(invitation::Column::CreatedAt)
+        .order_by_desc(invitation::Column::Id)
+        .all(&*state.db.read(caller.company()?).await?)
         .await?;
     Ok(http::ok(Value::Array(
         rows.into_iter().map(|r| Invitation::of(r).view()).collect(),
@@ -413,18 +417,26 @@ async fn send(tx: &mut Tx, id: Uuid, email: &str, name: Option<&str>) -> ApiResu
     let token = opaque::generate();
     let hours = state.settings.invite_ttl_hours;
     let company = tx.tenant.clone();
-    db::query(
-        "update invitation set token_hash = $1, expires_at = $2, status = 'pending' where id = $3",
-    )
-    .bind(opaque::hash(&token))
-    .bind(tx.now + Duration::hours(hours))
-    .bind(id)
-    .execute(tx.db())
-    .await?;
-    let trade_name: String = db::query_scalar("select trade_name from company where id = $1")
-        .bind(&company)
-        .fetch_one(tx.db())
+    invitation::Entity::update_many()
+        .col_expr(
+            invitation::Column::TokenHash,
+            Expr::val(opaque::hash(&token)),
+        )
+        .col_expr(
+            invitation::Column::ExpiresAt,
+            Expr::val(tx.now + Duration::hours(hours)),
+        )
+        .col_expr(invitation::Column::Status, Expr::val("pending"))
+        .filter(invitation::Column::Id.eq(id))
+        .exec(tx.db())
         .await?;
+    let trade_name: String = company::Entity::find_by_id(company.clone())
+        .select_only()
+        .column(company::Column::TradeName)
+        .into_tuple()
+        .one(tx.db())
+        .await?
+        .unwrap_or_default();
     let payload = BTreeMap::from([
         ("name", name.unwrap_or("").to_string()),
         ("company", trade_name),
@@ -463,7 +475,9 @@ async fn invite(
     let email = documents::normalize_email(request.email.as_deref().unwrap_or(""));
     let mut tx = Tx::begin(&state, caller.company()?, caller.user_id).await?;
     let tenant = tx.tenant.clone();
-    let roles = members::roles(tx.db(), request.role_ids.as_deref().unwrap_or(&[]),
+    let roles = members::roles(
+        tx.db(),
+        request.role_ids.as_deref().unwrap_or(&[]),
         "roleIds",
     )
     .await?;
@@ -474,27 +488,33 @@ async fn invite(
         )
         .into());
     }
-    let stores = members::stores(tx.db(), request.store_ids.as_deref().unwrap_or(&[]),
+    let stores = members::stores(
+        tx.db(),
+        request.store_ids.as_deref().unwrap_or(&[]),
         "storeIds",
     )
     .await?;
-    let member: bool = db::query_scalar(
-        "select exists (select 1 from custom_user u join user_company c on c.user_id = u.id where u.email = $1 and c.company_id = $2)",
-    )
-    .bind(&email)
-    .bind(&tenant)
-    .fetch_one(tx.db())
-    .await?;
+    let member = user_company::Entity::find()
+        .join(
+            JoinType::InnerJoin,
+            user_company::Relation::CustomUser.def(),
+        )
+        .filter(custom_user::Column::Email.eq(&email))
+        .filter(user_company::Column::CompanyId.eq(&tenant))
+        .one(tx.db())
+        .await?
+        .is_some();
     if member {
         return Err(Problem::conflict("duplicate", "Este e-mail já faz parte da empresa.").into());
     }
-    let live: bool = db::query_scalar(
-        "select exists (select 1 from invitation where company_id = $1 and email = $2 and status = 'pending' and expires_at > now())",
-    )
-    .bind(&tenant)
-    .bind(&email)
-    .fetch_one(tx.db())
-    .await?;
+    let live = invitation::Entity::find()
+        .filter(invitation::Column::CompanyId.eq(&tenant))
+        .filter(invitation::Column::Email.eq(&email))
+        .filter(invitation::Column::Status.eq("pending"))
+        .filter(Expr::col(invitation::Column::ExpiresAt).gt(Expr::current_timestamp()))
+        .one(tx.db())
+        .await?
+        .is_some();
     if live {
         return Err(Problem::conflict(
             "duplicate",
@@ -503,27 +523,30 @@ async fn invite(
         .into());
     }
     // A pending one that expired gives way to the new one (unique pending per e-mail)
-    db::query("update invitation set status = 'expired' where company_id = $1 and email = $2 and status = 'pending'")
-        .bind(&tenant)
-        .bind(&email)
-        .execute(tx.db())
+    invitation::Entity::update_many()
+        .col_expr(invitation::Column::Status, Expr::val("expired"))
+        .filter(invitation::Column::CompanyId.eq(&tenant))
+        .filter(invitation::Column::Email.eq(&email))
+        .filter(invitation::Column::Status.eq("pending"))
+        .exec(tx.db())
         .await?;
     let id = ids::new_id();
     let role_ids: Vec<Uuid> = roles.iter().map(|r| r.id).collect();
-    db::query(
-        "insert into invitation (id, company_id, email, name, role_ids, store_ids, token_hash, status, expires_at, created_at,
-             created_by) values ($1, $2, $3, $4, $5, $6, $7, 'pending', $8, $8, $9)",
-    )
-    .bind(id)
-    .bind(&tenant)
-    .bind(&email)
-    .bind(&request.name)
-    .bind(&role_ids)
-    .bind(&stores)
-    .bind(opaque::hash(&opaque::generate()))
-    .bind(tx.now)
-    .bind(caller.user_id)
-    .execute(tx.db())
+    invitation::Entity::insert(invitation::ActiveModel {
+        id: Set(id),
+        company_id: Set(tenant.clone()),
+        email: Set(email.clone()),
+        name: Set(request.name.clone()),
+        role_ids: Set(role_ids),
+        store_ids: Set(stores),
+        token_hash: Set(opaque::hash(&opaque::generate())),
+        status: Set("pending".into()),
+        expires_at: Set(tx.now),
+        created_at: Set(tx.now),
+        created_by: Set(Some(caller.user_id)),
+        ..Default::default()
+    })
+    .exec_without_returning(tx.db())
     .await?;
     send(&mut tx, id, &email, request.name.as_deref()).await?;
     let invitation = find_invitation(tx.db(), &tenant, id).await?;
@@ -567,9 +590,10 @@ async fn revoke(
     if invitation.status == "accepted" {
         return Err(Problem::conflict("conflict", "Este convite já foi aceito.").into());
     }
-    db::query("update invitation set status = 'revoked' where id = $1")
-        .bind(id)
-        .execute(tx.db())
+    invitation::Entity::update_many()
+        .col_expr(invitation::Column::Status, Expr::val("revoked"))
+        .filter(invitation::Column::Id.eq(id))
+        .exec(tx.db())
         .await?;
     tx.commit().await?;
     Ok(http::no_content())

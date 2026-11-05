@@ -368,12 +368,11 @@ impl Hooks for InventoryHooks {
 
 /// Quantity of each product in the warehouse
 async fn warehouse_balances(tx: &mut Tx, warehouse: Uuid) -> ApiResult<HashMap<Uuid, Decimal>> {
-    let rows: Vec<(Uuid, Decimal)> = db::query_as(
-        "select product_id, quantity from stock_balance where warehouse_id = $1",
-    )
-    .bind(warehouse)
-    .fetch_all(tx.db())
-    .await?;
+    let rows: Vec<(Uuid, Decimal)> =
+        db::query_as("select product_id, quantity from stock_balance where warehouse_id = $1")
+            .bind(warehouse)
+            .fetch_all(tx.db())
+            .await?;
     Ok(rows.into_iter().collect())
 }
 
@@ -402,11 +401,8 @@ async fn start(
             .filter_map(|row| value_of(child, row, "productId").as_uuid())
             .collect(),
         scope => {
-            let mut query = Builder::new(
-                "select id from product where true",
-            );
-            query
-                .push(" and controls_stock and active");
+            let mut query = Builder::new("select id from product where true");
+            query.push(" and controls_stock and active");
             if scope == Some("category") {
                 query.push(" and category_id in ");
                 catalog::push_subcategories(

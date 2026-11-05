@@ -1,7 +1,12 @@
 //! E-mails (03 §11): written to email_outbox in the business transaction, so one is sent only
 //! if that commits, and the worker sends them with retries even if SMTP is down.
 
-use sea_orm::DbErr;
+use sea_orm::sea_query::{Expr, ExprTrait, LockBehavior, LockType};
+use sea_orm::{
+    ActiveValue::Set, ColumnTrait, DbErr, EntityTrait, QueryFilter, QueryOrder, QuerySelect,
+};
+
+use crate::entities::global::{email_outbox, invitation, password_reset_token, refresh_token};
 
 use super::db::{self, Db, DbConn};
 use std::collections::BTreeMap;
@@ -12,8 +17,6 @@ use async_trait::async_trait;
 use lettre::message::{Mailbox, MultiPart};
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
-use sqlx::{Row};
-use uuid::Uuid;
 
 use super::audit::Tx;
 use super::ids;
@@ -38,18 +41,19 @@ pub async fn enqueue(
     } else {
         now
     };
-    db::query(
-        "insert into email_outbox (id, company_id, to_email, template, payload, status, attempts, send_after, created_at)
-         values ($1, $2, $3, $4, $5, 'pending', 0, $7, $6)",
-    )
-    .bind(ids::new_id())
-    .bind(company_id)
-    .bind(to)
-    .bind(template)
-    .bind(db::json(&payload))
-    .bind(now)
-    .bind(send_after)
-    .execute(tx.db())
+    email_outbox::Entity::insert(email_outbox::ActiveModel {
+        id: Set(ids::new_id()),
+        company_id: Set(company_id.map(str::to_string)),
+        to_email: Set(to.to_string()),
+        template: Set(template.to_string()),
+        payload: Set(serde_json::to_value(&payload).unwrap_or_default()),
+        status: Set("pending".into()),
+        attempts: Set(0),
+        send_after: Set(send_after),
+        created_at: Set(now),
+        ..Default::default()
+    })
+    .exec_without_returning(tx.db())
     .await?;
     Ok(())
 }
@@ -241,49 +245,56 @@ pub async fn send_pending(db: &Db, mailer: &dyn Mailer) -> Result<usize, DbErr> 
     if !lock(&tx, SEND_LOCK).await? {
         return Ok(0);
     }
-    let rows = db::query(
-        "select id, to_email, template, payload, attempts from email_outbox
-         where status = 'pending' and send_after <= now() order by send_after limit $1 for update skip locked",
-    )
-    .bind(BATCH)
-    .fetch_all(&tx)
-    .await?;
+    let rows = email_outbox::Entity::find()
+        .filter(email_outbox::Column::Status.eq("pending"))
+        .filter(Expr::col(email_outbox::Column::SendAfter).lte(Expr::current_timestamp()))
+        .order_by_asc(email_outbox::Column::SendAfter)
+        .limit(BATCH as u64)
+        .lock_with_behavior(LockType::Update, LockBehavior::SkipLocked)
+        .all(&*tx)
+        .await?;
     let count = rows.len();
     for row in rows {
-        let id: Uuid = row.try_get(0).map_err(db::row_err)?;
-        let to: String = row.try_get(1).map_err(db::row_err)?;
-        let template: String = row.try_get(2).map_err(db::row_err)?;
-        let payload: sqlx::types::Json<BTreeMap<String, String>> = row.try_get(3).map_err(db::row_err)?;
-        let attempts: i16 = row.try_get(4).map_err(db::row_err)?;
-        let result = match render(&template, &to, &payload.0) {
+        let (id, to, template, attempts) = (row.id, row.to_email, row.template, row.attempts);
+        let payload: BTreeMap<String, String> =
+            serde_json::from_value(row.payload).map_err(|e| DbErr::Type(e.to_string()))?;
+        let result = match render(&template, &to, &payload) {
             Ok(message) => mailer.send(&message).await,
             Err(e) => Err(e),
         };
         match result {
             Ok(()) => {
-                db::query("update email_outbox set status = 'sent', sent_at = now(), attempts = $1 where id = $2")
-                    .bind(attempts + 1)
-                    .bind(id)
-                    .execute(&tx)
+                email_outbox::Entity::update_many()
+                    .col_expr(email_outbox::Column::Status, Expr::val("sent"))
+                    .col_expr(email_outbox::Column::SentAt, Expr::current_timestamp())
+                    .col_expr(email_outbox::Column::Attempts, Expr::val(attempts + 1))
+                    .filter(email_outbox::Column::Id.eq(id))
+                    .exec(&*tx)
                     .await?;
             }
             Err(error) => {
                 let attempt = attempts + 1;
                 tracing::warn!("E-mail {id} ({template}) failed, attempt {attempt}: {error}");
-                db::query(
-                    "update email_outbox set status = $1, attempts = $2, last_error = $3,
-                     send_after = now() + make_interval(mins => $2::int) where id = $4",
-                )
-                .bind(if attempt >= MAX_ATTEMPTS {
+                let status = if attempt >= MAX_ATTEMPTS {
                     "failed"
                 } else {
                     "pending"
-                })
-                .bind(attempt)
-                .bind(error)
-                .bind(id)
-                .execute(&tx)
-                .await?;
+                };
+                // Waits a minute more per attempt
+                email_outbox::Entity::update_many()
+                    .col_expr(email_outbox::Column::Status, Expr::val(status))
+                    .col_expr(email_outbox::Column::Attempts, Expr::val(attempt))
+                    .col_expr(email_outbox::Column::LastError, Expr::val(error))
+                    .col_expr(
+                        email_outbox::Column::SendAfter,
+                        Expr::cust_with_values(
+                            "now() + make_interval(mins => $1)",
+                            [i32::from(attempt)],
+                        ),
+                    )
+                    .filter(email_outbox::Column::Id.eq(id))
+                    .exec(&*tx)
+                    .await?;
             }
         }
     }
@@ -297,15 +308,27 @@ pub async fn cleanup(db: &Db) -> Result<bool, DbErr> {
     let tx = db.global().await?;
     let locked = lock(&tx, CLEANUP_LOCK).await?;
     if locked {
-        for sql in [
-            "delete from refresh_token where expires_at < now() - interval '7 days'",
-            "delete from password_reset_token where expires_at < now() - interval '7 days'",
-            "update invitation set status = 'expired' where status = 'pending' and expires_at < now()",
-            // Accepted and revoked invitations stay, as the record of who joined or was turned away
-            "delete from invitation where status = 'expired' and expires_at < now() - interval '7 days'",
-        ] {
-            db::query(sql).execute(&tx).await?;
-        }
+        let week_ago = || Expr::cust("now() - interval '7 days'");
+        refresh_token::Entity::delete_many()
+            .filter(Expr::col(refresh_token::Column::ExpiresAt).lt(week_ago()))
+            .exec(&*tx)
+            .await?;
+        password_reset_token::Entity::delete_many()
+            .filter(Expr::col(password_reset_token::Column::ExpiresAt).lt(week_ago()))
+            .exec(&*tx)
+            .await?;
+        invitation::Entity::update_many()
+            .col_expr(invitation::Column::Status, Expr::val("expired"))
+            .filter(invitation::Column::Status.eq("pending"))
+            .filter(Expr::col(invitation::Column::ExpiresAt).lt(Expr::current_timestamp()))
+            .exec(&*tx)
+            .await?;
+        // Accepted and revoked invitations stay, as the record of who joined or was turned away
+        invitation::Entity::delete_many()
+            .filter(invitation::Column::Status.eq("expired"))
+            .filter(Expr::col(invitation::Column::ExpiresAt).lt(week_ago()))
+            .exec(&*tx)
+            .await?;
     }
     tx.commit().await?;
     Ok(locked)

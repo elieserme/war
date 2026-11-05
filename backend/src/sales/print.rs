@@ -51,10 +51,7 @@ pub async fn company_party(conn: &DbConn, company: &str) -> ApiResult<Value> {
     })
 }
 
-pub async fn store_party(
-    conn: &DbConn,
-    store: Option<Uuid>,
-) -> ApiResult<Value> {
+pub async fn store_party(conn: &DbConn, store: Option<Uuid>) -> ApiResult<Value> {
     let row: Option<(String, Option<String>)> =
         db::query_as("select name, cnpj from store where id = $1")
             .bind(store)

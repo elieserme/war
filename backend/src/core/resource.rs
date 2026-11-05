@@ -12,7 +12,10 @@
 //! kept with their record: a PUT updates those with an id, creates those without one and
 //! deletes those missing.
 
-use super::db::{self, Builder, DbConn};
+use sea_orm::DbErr;
+use sea_orm::sea_query::{Alias, Expr, ExprTrait, LockType, Order, Query, SelectStatement};
+
+use super::db::{self, Conditions, DbConn, col, table};
 use async_trait::async_trait;
 use axum::Router;
 use axum::extract::{Path, State};
@@ -26,7 +29,7 @@ use super::audit::{self, RevType, Tx};
 use super::filters::{self, Column};
 use super::http::{self, JsonBody, Origin};
 use super::ids;
-use super::model::{Child, ChildRecord, Field, Kind, Mode, Record, Val, bind, decode};
+use super::model::{Child, ChildRecord, Field, Kind, Mode, Record, Val, decode, value};
 use super::problem::{ApiError, ApiResult, Errors, Problem};
 use crate::state::AppState;
 
@@ -83,7 +86,7 @@ pub trait Hooks: Send + Sync {
     }
 
     /// Conditions of the list from parameters the generic filters do not know (Spec.extra)
-    fn filter(&self, _origin: &Origin, _query: &mut Builder) -> Result<(), Problem> {
+    fn filter(&self, _origin: &Origin, _query: &mut Conditions) -> Result<(), Problem> {
         Ok(())
     }
 }
@@ -156,24 +159,27 @@ impl Spec {
         columns
     }
 
-    fn select(&self) -> String {
-        let mut columns = vec!["id".to_string()];
-        columns.extend(self.fields.iter().map(|f| f.column.to_string()));
-        format!("select {} from {}", columns.join(", "), self.table)
+    /// The select of the id and the fields, from the table
+    pub fn select(&self) -> SelectStatement {
+        let mut query = Query::select();
+        query
+            .column(Alias::new("id"))
+            .columns(self.fields.iter().map(|f| Alias::new(f.column)))
+            .from(table(self.table));
+        query
     }
 }
 
-/// The records of the company the condition pushed by build selects (" and ..." and an
-/// " order by"), with their children
+/// The records of the company that build selects (and_where, order_by, limit, lock), with
+/// their children
 pub async fn records(
     conn: &DbConn,
     spec: &'static Spec,
-    build: impl FnOnce(&mut Builder),
+    build: impl FnOnce(&mut SelectStatement),
 ) -> ApiResult<Vec<Record>> {
-    let mut query = Builder::new(spec.select());
-    query.push(" where true");
+    let mut query = spec.select();
     build(&mut query);
-    let rows = query.build().fetch_all(conn).await?;
+    let rows = db::stmt(&query).fetch_all(conn).await?;
     let mut records = rows
         .iter()
         .map(|row| row_record(spec, row))
@@ -219,9 +225,9 @@ pub async fn replace_image(
         .await
 }
 
-fn row_record(spec: &'static Spec, row: &sqlx::postgres::PgRow) -> Result<Record, sqlx::Error> {
+fn row_record(spec: &'static Spec, row: &db::Row) -> Result<Record, DbErr> {
     let mut record = Record::empty(spec);
-    record.id = Some(sqlx::Row::try_get(row, 0)?);
+    record.id = Some(row.try_get(0usize)?);
     for (i, field) in spec.fields.iter().enumerate() {
         record.values[i] = decode(row, i + 1, field.kind)?;
     }
@@ -235,12 +241,12 @@ pub async fn find(
     id: Uuid,
     lock: bool,
 ) -> ApiResult<Option<Record>> {
-    let mut query = Builder::new(spec.select());
-    query.push(" where id = ").push_bind(id);
+    let mut query = spec.select();
+    query.and_where(col("id").eq(id));
     if lock {
-        query.push(" for update");
+        query.lock(LockType::Update);
     }
-    let Some(row) = query.build().fetch_optional(conn).await? else {
+    let Some(row) = db::stmt(&query).fetch_optional(conn).await? else {
         return Ok(None);
     };
     let mut records = vec![row_record(spec, &row)?];
@@ -249,11 +255,13 @@ pub async fn find(
 }
 
 pub async fn exists(conn: &DbConn, spec: &Spec, id: Uuid) -> ApiResult<bool> {
-    let sql = format!("select exists (select 1 from {} where id = $1)", spec.table);
-    Ok(db::query_scalar(sql)
-        .bind(id)
-        .fetch_one(conn)
-        .await?)
+    let inner = Query::select()
+        .expr(Expr::val(1))
+        .from(table(spec.table))
+        .and_where(col("id").eq(id))
+        .to_owned();
+    let query = Query::select().expr(Expr::exists(inner)).to_owned();
+    Ok(db::stmt(&query).fetch_one(conn).await?.try_get(0usize)?)
 }
 
 /// The children of the records, in the order of their Child (the @OrderBy of the Java API)
@@ -263,28 +271,26 @@ pub async fn load_children(conn: &DbConn, records: &mut [Record]) -> ApiResult<(
     };
     let ids: Vec<Uuid> = records.iter().map(Record::id).collect();
     for (c, child) in spec.children.iter().enumerate() {
-        let mut columns = vec!["id".to_string(), child.parent_column.to_string()];
-        columns.extend(child.fields.iter().map(|f| f.column.to_string()));
-        let sql = format!(
-            "select {} from {} where {} = any($1) order by {}",
-            columns.join(", "),
-            child.table,
-            child.parent_column,
-            child.order
-        );
-        let rows = db::query(sql)
-            .bind(ids.clone())
-            .fetch_all(conn)
-            .await?;
+        let mut query = Query::select();
+        query
+            .column(Alias::new("id"))
+            .column(Alias::new(child.parent_column))
+            .columns(child.fields.iter().map(|f| Alias::new(f.column)))
+            .from(table(child.table))
+            .and_where(col(child.parent_column).is_in(ids.clone()));
+        for column in child.order.split(',') {
+            query.order_by(Alias::new(column.trim()), Order::Asc);
+        }
+        let rows = db::stmt(&query).fetch_all(conn).await?;
         for row in rows {
-            let parent: Uuid = sqlx::Row::try_get(&*row, 1)?;
+            let parent: Uuid = row.try_get(1usize)?;
             let mut values = Vec::with_capacity(child.fields.len());
             for (i, field) in child.fields.iter().enumerate() {
                 values.push(decode(&row, i + 2, field.kind)?);
             }
             if let Some(record) = records.iter_mut().find(|r| r.id == Some(parent)) {
                 record.children[c].push(ChildRecord {
-                    id: Some(sqlx::Row::try_get(&*row, 0)?),
+                    id: Some(row.try_get(0usize)?),
                     values,
                 });
             }
@@ -293,39 +299,48 @@ pub async fn load_children(conn: &DbConn, records: &mut [Record]) -> ApiResult<(
     Ok(())
 }
 
-fn insert_sql(table: &str, extra: &[&str], fields: &[Field]) -> String {
-    let mut columns = vec!["id"];
-    columns.extend_from_slice(extra);
-    columns.extend(["created_at", "created_by", "updated_at", "updated_by"]);
-    columns.extend(fields.iter().map(|f| f.column));
-    format!("insert into {table} ({}) values (", columns.join(", "))
-}
-
-fn push_stamps(query: &mut Builder, tx: &Tx) {
-    query
-        .push(", ")
-        .push_bind(tx.now)
-        .push(", ")
-        .push_bind(tx.actor)
-        .push(", ")
-        .push_bind(tx.now)
-        .push(", ")
-        .push_bind(tx.actor);
+/// The insert of a row: the id, the extra columns (a parent), the stamps and the fields
+async fn insert_row(
+    tx: &Tx,
+    name: &str,
+    extra: &[(&str, sea_orm::Value)],
+    id: Uuid,
+    fields: &[Field],
+    values: &[Val],
+) -> ApiResult<()> {
+    let mut columns = vec![Alias::new("id")];
+    let mut row: Vec<Expr> = vec![Expr::val(id)];
+    for (column, value) in extra {
+        columns.push(Alias::new(*column));
+        row.push(Expr::val(value.clone()));
+    }
+    for column in ["created_at", "created_by", "updated_at", "updated_by"] {
+        columns.push(Alias::new(column));
+    }
+    row.extend([
+        Expr::val(tx.now),
+        Expr::val(tx.actor),
+        Expr::val(tx.now),
+        Expr::val(tx.actor),
+    ]);
+    for (field, value) in fields.iter().zip(values) {
+        columns.push(Alias::new(field.column));
+        row.push(Expr::val(self::value(field.kind, value)));
+    }
+    let query = Query::insert()
+        .into_table(table(name))
+        .columns(columns)
+        .values_panic(row)
+        .to_owned();
+    db::stmt(&query).execute(tx.db()).await?;
+    Ok(())
 }
 
 /// Adds the record and its children (new ids for those without one) and records the create
 pub async fn insert(tx: &mut Tx, record: &mut Record) -> ApiResult<()> {
     let spec = record.spec;
     let id = *record.id.get_or_insert_with(ids::new_id);
-    let mut query = Builder::new(insert_sql(spec.table, &[], spec.fields));
-    query.push_bind(id);
-    push_stamps(&mut query, tx);
-    for (field, value) in spec.fields.iter().zip(&record.values) {
-        query.push(", ");
-        bind(&mut query, field.kind, value);
-    }
-    query.push(")");
-    query.build().execute(tx.db()).await?;
+    insert_row(tx, spec.table, &[], id, spec.fields, &record.values).await?;
     for (c, child) in spec.children.iter().enumerate() {
         for row in record.children[c].iter_mut() {
             insert_child(tx, child, id, row).await?;
@@ -342,33 +357,39 @@ async fn insert_child(
     row: &mut ChildRecord,
 ) -> ApiResult<()> {
     let id = *row.id.get_or_insert_with(ids::new_id);
-    let mut query = Builder::new(insert_sql(
-        child.table,
-        &[child.parent_column],
-        child.fields,
-    ));
-    query.push_bind(id).push(", ").push_bind(parent);
-    push_stamps(&mut query, tx);
-    for (field, value) in child.fields.iter().zip(&row.values) {
-        query.push(", ");
-        bind(&mut query, field.kind, value);
+    let extra = [(child.parent_column, parent.into())];
+    insert_row(tx, child.table, &extra, id, child.fields, &row.values).await
+}
+
+/// The update of the row with this id: the stamps and every field
+async fn update_row(
+    tx: &Tx,
+    name: &str,
+    id: Uuid,
+    fields: &[Field],
+    values: &[Val],
+) -> ApiResult<()> {
+    let mut query = Query::update();
+    query
+        .table(table(name))
+        .value(Alias::new("updated_at"), tx.now)
+        .value(Alias::new("updated_by"), tx.actor);
+    for (field, value) in fields.iter().zip(values) {
+        query.value(Alias::new(field.column), self::value(field.kind, value));
     }
-    query.push(")");
-    query.build().execute(tx.db()).await?;
+    query.and_where(col("id").eq(id));
+    db::stmt(&query).execute(tx.db()).await?;
     Ok(())
 }
 
-fn update_sql(table: &str, fields: &[Field], values: &[Val], tx: &Tx) -> Builder {
-    let mut query = Builder::new(format!("update {table} set updated_at = "));
-    query
-        .push_bind(tx.now)
-        .push(", updated_by = ")
-        .push_bind(tx.actor);
-    for (field, value) in fields.iter().zip(values) {
-        query.push(format!(", {} = ", field.column));
-        bind(&mut query, field.kind, value);
-    }
-    query
+/// Deletes the rows of the table where the column is the value (or one of the values)
+async fn delete_rows(tx: &Tx, name: &str, condition: Expr) -> ApiResult<()> {
+    let query = Query::delete()
+        .from_table(table(name))
+        .and_where(condition)
+        .to_owned();
+    db::stmt(&query).execute(tx.db()).await?;
+    Ok(())
 }
 
 /// The fields of the body over the stored record: the fields the API keeps (read only,
@@ -411,9 +432,7 @@ pub async fn write(tx: &mut Tx, existing: &Record, record: &mut Record) -> ApiRe
     let id = existing.id();
     record.id = existing.id;
     if record.values != existing.values {
-        let mut query = update_sql(spec.table, spec.fields, &record.values, tx);
-        query.push(" where id = ").push_bind(id);
-        query.build().execute(tx.db()).await?;
+        update_row(tx, spec.table, id, spec.fields, &record.values).await?;
     }
     for (c, child) in spec.children.iter().enumerate() {
         // Deletes, then updates, then inserts: a row that leaves (or changes) frees its
@@ -426,20 +445,21 @@ pub async fn write(tx: &mut Tx, existing: &Record, record: &mut Record) -> ApiRe
             .filter(|id| !kept.contains(id))
             .collect();
         if !removed.is_empty() {
-            let sql = format!("delete from {} where id = any($1)", child.table);
-            db::query(sql)
-                .bind(removed)
-                .execute(tx.db())
-                .await?;
+            delete_rows(tx, child.table, col("id").is_in(removed)).await?;
         }
         let mut new_rows = Vec::new();
         for (n, row) in record.children[c].iter().enumerate() {
             match stored.iter().find(|s| s.id.is_some() && s.id == row.id) {
                 Some(found) if found.values == row.values => {}
-                Some(_) => {
-                    let mut query = update_sql(child.table, child.fields, &row.values, tx);
-                    query.push(" where id = ").push_bind(row.id);
-                    query.build().execute(tx.db()).await?;
+                Some(found) => {
+                    update_row(
+                        tx,
+                        child.table,
+                        found.id.unwrap_or_default(),
+                        child.fields,
+                        &row.values,
+                    )
+                    .await?;
                 }
                 None => new_rows.push(n),
             }
@@ -459,17 +479,9 @@ pub async fn write(tx: &mut Tx, existing: &Record, record: &mut Record) -> ApiRe
 pub async fn delete(tx: &mut Tx, record: &Record) -> ApiResult<()> {
     let spec = record.spec;
     for child in spec.children {
-        let sql = format!("delete from {} where {} = $1", child.table, child.parent_column);
-        db::query(sql)
-            .bind(record.id())
-            .execute(tx.db())
-            .await?;
+        delete_rows(tx, child.table, col(child.parent_column).eq(record.id())).await?;
     }
-    let sql = format!("delete from {} where id = $1", spec.table);
-    db::query(sql)
-        .bind(record.id())
-        .execute(tx.db())
-        .await?;
+    delete_rows(tx, spec.table, col("id").eq(record.id())).await?;
     tx.audit(spec.entity, record.id(), RevType::Delete, record.snapshot())
         .await
 }
@@ -532,35 +544,37 @@ async fn list(
             })
             .collect()
     });
-    let filter = |query: &mut Builder| -> Result<(), Problem> {
-        query.push(" where true");
-        if let Some(columns) = &owner {
-            query.push(" and (");
-            for (i, column) in columns.iter().enumerate() {
-                if i > 0 {
-                    query.push(" or ");
-                }
-                query.push(format!("{column} = ")).push_bind(caller.user_id);
-            }
-            query.push(")");
-        }
-        filters::apply(query, &columns, &origin.params, spec.extra, &search)?;
-        spec.hooks.filter(&origin, query)
-    };
-    let mut count = Builder::new(format!("select count(*) from {}", spec.table));
-    filter(&mut count)?;
-    let order = filters::order_by(&columns, &origin.params, "id")?;
-    let mut select = Builder::new(spec.select());
-    filter(&mut select)?;
-    select
-        .push(order)
-        .push(" limit ")
-        .push_bind(size)
-        .push(" offset ")
-        .push_bind(page * size);
+    let mut conditions = Conditions::new();
+    if let Some(columns) = &owner {
+        let any = columns
+            .iter()
+            .fold(sea_orm::sea_query::Condition::any(), |any, column| {
+                any.add(col(column).eq(caller.user_id))
+            });
+        conditions.and(any);
+    }
+    filters::apply(
+        &mut conditions,
+        &columns,
+        &origin.params,
+        spec.extra,
+        &search,
+    )?;
+    spec.hooks.filter(&origin, &mut conditions)?;
+    let count = Query::select()
+        .expr(Expr::cust("count(*)"))
+        .from(table(spec.table))
+        .cond_where(conditions.condition())
+        .to_owned();
+    let mut select = spec.select();
+    select.cond_where(conditions.condition());
+    for (expr, order) in filters::order_by(&columns, &origin.params, "id")? {
+        select.order_by_expr(expr, order);
+    }
+    select.limit(size as u64).offset((page * size) as u64);
     let conn = state.db.read(&tenant).await?;
-    let total: i64 = count.build_query_scalar().fetch_one(&conn).await?;
-    let rows = select.build().fetch_all(&conn).await?;
+    let total: i64 = db::stmt(&count).fetch_one(&conn).await?.try_get(0usize)?;
+    let rows = db::stmt(&select).fetch_all(&conn).await?;
     let mut records = rows
         .iter()
         .map(|row| row_record(spec, row))
@@ -576,10 +590,14 @@ async fn list(
 
 async fn count(spec: &'static Spec, state: AppState, caller: Caller) -> ApiResult<Response> {
     caller.require(&state, &spec.action("read")).await?;
-    let sql = format!("select count(*) from {}", spec.table);
-    let total: i64 = db::query_scalar(sql)
+    let query = Query::select()
+        .expr(Expr::cust("count(*)"))
+        .from(table(spec.table))
+        .to_owned();
+    let total: i64 = db::stmt(&query)
         .fetch_one(&*state.db.read(&company(&caller)?).await?)
-        .await?;
+        .await?
+        .try_get(0usize)?;
     Ok(http::ok(json!(total)))
 }
 

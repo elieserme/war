@@ -17,7 +17,6 @@ use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use sqlx::{Row};
 use uuid::Uuid;
 
 use self::service::{IN, Line, OUT, Source};
@@ -133,7 +132,7 @@ pub async fn balances(
     let rows = select.build().fetch_all(&conn).await?;
     let items = rows
         .iter()
-        .map(|row| -> Result<Value, sqlx::Error> {
+        .map(|row| -> Result<Value, sea_orm::DbErr> {
             let quantity: Decimal = row.try_get(7)?;
             let reserved: Decimal = row.try_get(8)?;
             Ok(json!({
@@ -227,7 +226,7 @@ pub async fn movements(
     let rows = select.build().fetch_all(&conn).await?;
     let items = rows
         .iter()
-        .map(|row| -> Result<Value, sqlx::Error> {
+        .map(|row| -> Result<Value, sea_orm::DbErr> {
             Ok(json!({
                 "id": row.try_get::<Uuid, _>(0)?,
                 "productId": row.try_get::<Uuid, _>(1)?,
@@ -339,13 +338,7 @@ async fn list_movements(
 }
 
 async fn require_product(state: &AppState, caller: &Caller, id: Uuid) -> ApiResult<()> {
-    if !resource::exists(
-        &*state.db.read(caller.company()?).await?,
-        &PRODUCT,
-        id,
-    )
-    .await?
-    {
+    if !resource::exists(&*state.db.read(caller.company()?).await?, &PRODUCT, id).await? {
         return Err(Problem::not_found().into());
     }
     Ok(())
@@ -653,12 +646,11 @@ async fn reverse(
         )
         .into());
     }
-    let reversed: bool = db::query_scalar(
-        "select exists (select 1 from stock_movement where reversal_of = $1)",
-    )
-    .bind(id)
-    .fetch_one(tx.db())
-    .await?;
+    let reversed: bool =
+        db::query_scalar("select exists (select 1 from stock_movement where reversal_of = $1)")
+            .bind(id)
+            .fetch_one(tx.db())
+            .await?;
     if reversed {
         return Err(
             Problem::conflict("already_reversed", "Este movimento já foi estornado.").into(),

@@ -49,7 +49,7 @@ pub struct Settlement {
 }
 
 /// An entry of the statement of an account, as stored and answered
-#[derive(Clone, Debug, Default, sqlx::FromRow)]
+#[derive(Clone, Debug, Default, sea_orm::FromQueryResult)]
 pub struct Transaction {
     pub id: Uuid,
     pub created_at: chrono::DateTime<Utc>,
@@ -75,6 +75,8 @@ pub struct Transaction {
     pub reconciled: bool,
     pub balance_after: Decimal,
 }
+
+crate::from_row!(Transaction);
 
 pub const TRANSACTION_COLUMNS: &str = "id, created_at, created_by, account_id, direction, amount, transaction_date, description,
     category_id, cost_center_id, partner_id, installment_id, principal_amount, interest_amount, fine_amount,
@@ -143,12 +145,10 @@ impl Transaction {
 pub async fn require_account(tx: &mut Tx, id: Option<Uuid>, field: &str) -> ApiResult<()> {
     let active: Option<bool> = match id {
         Some(id) => {
-            db::query_scalar(
-                "select active from financial_account where id = $1",
-            )
-            .bind(id)
-            .fetch_optional(tx.db())
-            .await?
+            db::query_scalar("select active from financial_account where id = $1")
+                .bind(id)
+                .fetch_optional(tx.db())
+                .await?
         }
         None => None,
     };
@@ -188,12 +188,12 @@ pub async fn require_category(
 
 /// A category of the seed by its code; None when the company removed or recoded it
 pub async fn category_by_code(tx: &mut Tx, code: &str) -> ApiResult<Option<Uuid>> {
-    Ok(db::query_scalar(
-        "select id from financial_category where code = $1 order by id limit 1",
+    Ok(
+        db::query_scalar("select id from financial_category where code = $1 order by id limit 1")
+            .bind(code)
+            .fetch_optional(tx.db())
+            .await?,
     )
-    .bind(code)
-    .fetch_optional(tx.db())
-    .await?)
 }
 
 /// Posts the transaction on its account: locks the account, moves its current balance and
@@ -202,23 +202,20 @@ pub async fn post(tx: &mut Tx, mut transaction: Transaction) -> ApiResult<Transa
     if transaction.amount <= Decimal::ZERO {
         return Err(Problem::field("amount", "O valor deve ser maior que zero.").into());
     }
-    let balance: Option<Decimal> = db::query_scalar(
-        "select current_balance from financial_account where id = $1 for update",
-    )
-    .bind(transaction.account_id)
-    .fetch_optional(tx.db())
-    .await?;
+    let balance: Option<Decimal> =
+        db::query_scalar("select current_balance from financial_account where id = $1 for update")
+            .bind(transaction.account_id)
+            .fetch_optional(tx.db())
+            .await?;
     let balance =
         balance.ok_or_else(|| Problem::field("accountId", "Conta financeira não encontrada."))?;
     transaction.amount = scale(transaction.amount, 2);
     transaction.balance_after = scale(balance + transaction.signed(), 2);
-    db::query(
-        "update financial_account set current_balance = $1 where id = $2",
-    )
-    .bind(transaction.balance_after)
-    .bind(transaction.account_id)
-    .execute(tx.db())
-    .await?;
+    db::query("update financial_account set current_balance = $1 where id = $2")
+        .bind(transaction.balance_after)
+        .bind(transaction.account_id)
+        .execute(tx.db())
+        .await?;
     transaction.id = ids::new_id();
     transaction.created_at = tx.now;
     transaction.created_by = Some(tx.actor);
@@ -304,13 +301,11 @@ pub async fn reverse(
         )
     };
     let reversal = post(tx, reversal).await?;
-    db::query(
-        "update financial_transaction set reversed_at = $1 where id = $2",
-    )
-    .bind(tx.now)
-    .bind(original.id)
-    .execute(tx.db())
-    .await?;
+    db::query("update financial_transaction set reversed_at = $1 where id = $2")
+        .bind(tx.now)
+        .bind(original.id)
+        .execute(tx.db())
+        .await?;
     if let (Some(installment), "settlement") = (original.installment_id, original.kind.as_str()) {
         let (existing, mut title, at) = title_of(tx, installment).await?;
         let row = &mut title.children[0][at];
@@ -371,12 +366,11 @@ pub async fn find_title_of(
     tx: &mut Tx,
     installment: Uuid,
 ) -> ApiResult<Option<(Record, Record, usize)>> {
-    let title: Option<Uuid> = db::query_scalar(
-        "select title_id from financial_installment where id = $1",
-    )
-    .bind(installment)
-    .fetch_optional(tx.db())
-    .await?;
+    let title: Option<Uuid> =
+        db::query_scalar("select title_id from financial_installment where id = $1")
+            .bind(installment)
+            .fetch_optional(tx.db())
+            .await?;
     let Some(title) = title else { return Ok(None) };
     let Some(existing) = resource::find(tx.db(), &TITLE, title, true).await? else {
         return Ok(None);

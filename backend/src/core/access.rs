@@ -1,4 +1,10 @@
-use sea_orm::DbErr;
+use sea_orm::sea_query::JoinType;
+use sea_orm::{
+    ColumnTrait, DbErr, EntityTrait, QueryFilter, QueryOrder, QuerySelect, RelationTrait,
+};
+
+use crate::entities::company::{membership, membership_role, membership_store, role};
+use crate::entities::global::{company, permission};
 
 use super::db::{self, Db, DbConn};
 use std::collections::BTreeSet;
@@ -87,48 +93,54 @@ impl Accesses {
 }
 
 /// The access as stored now, on the connection of the caller (in its transaction)
-pub async fn read(
-    conn: &DbConn,
-    company_id: &str,
-    membership_id: Uuid,
-) -> Result<Access, DbErr> {
-    let active: Option<bool> = db::query_scalar(
-        "select m.status = 'active' and c.status = 'active' from membership m, public.company c
-         where m.id = $1 and c.id = $2",
-    )
-    .bind(membership_id)
-    .bind(company_id)
-    .fetch_optional(conn)
-    .await?;
-    let Some(active) = active else {
+pub async fn read(conn: &DbConn, company_id: &str, membership_id: Uuid) -> Result<Access, DbErr> {
+    let membership: Option<String> = membership::Entity::find_by_id(membership_id)
+        .select_only()
+        .column(membership::Column::Status)
+        .into_tuple()
+        .one(conn)
+        .await?;
+    let company: Option<String> = company::Entity::find_by_id(company_id)
+        .select_only()
+        .column(company::Column::Status)
+        .into_tuple()
+        .one(conn)
+        .await?;
+    let (Some(membership), Some(company)) = (membership, company) else {
         return Ok(Access::default());
     };
-    let roles: Vec<String> = db::query_scalar(
-        "select r.code from membership_role mr join role r on r.id = mr.role_id where mr.membership_id = $1 order by r.code",
-    )
-    .bind(membership_id)
-    .fetch_all(conn)
-    .await?;
+    let active = membership == "active" && company == "active";
+    // The roles of the membership, by code, with their permissions
+    let granted: Vec<(String, Vec<String>)> = membership_role::Entity::find()
+        .select_only()
+        .column(role::Column::Code)
+        .column(role::Column::PermissionCodes)
+        .join(JoinType::InnerJoin, membership_role::Relation::Role.def())
+        .filter(membership_role::Column::MembershipId.eq(membership_id))
+        .order_by_asc(role::Column::Code)
+        .into_tuple()
+        .all(conn)
+        .await?;
+    let roles: Vec<String> = granted.iter().map(|(code, _)| code.clone()).collect();
     let owner = roles.iter().any(|r| r == OWNER_ROLE);
     let permissions: Vec<String> = if owner {
-        db::query_scalar("select code from permission")
-            .fetch_all(conn)
+        permission::Entity::find()
+            .select_only()
+            .column(permission::Column::Code)
+            .into_tuple()
+            .all(conn)
             .await?
     } else {
-        db::query_scalar(
-            "select distinct unnest(r.permission_codes) from membership_role mr join role r on r.id = mr.role_id
-             where mr.membership_id = $1",
-        )
-        .bind(membership_id)
-        .fetch_all(conn)
-        .await?
+        granted.into_iter().flat_map(|(_, codes)| codes).collect()
     };
-    let store_ids: Vec<Uuid> = db::query_scalar(
-        "select store_id from membership_store where membership_id = $1 order by store_id",
-    )
-    .bind(membership_id)
-    .fetch_all(conn)
-    .await?;
+    let store_ids: Vec<Uuid> = membership_store::Entity::find()
+        .select_only()
+        .column(membership_store::Column::StoreId)
+        .filter(membership_store::Column::MembershipId.eq(membership_id))
+        .order_by_asc(membership_store::Column::StoreId)
+        .into_tuple()
+        .all(conn)
+        .await?;
     Ok(Access {
         active,
         owner,

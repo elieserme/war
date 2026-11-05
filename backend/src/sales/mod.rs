@@ -7,7 +7,8 @@ pub mod cash;
 pub mod charges;
 pub mod print;
 
-use crate::core::db::{self, Builder, Db};
+use crate::core::db::sql::*;
+use crate::core::db::{self, Db};
 use async_trait::async_trait;
 use axum::Router;
 use axum::extract::{Path, State};
@@ -352,12 +353,11 @@ pub async fn complete(tx: &mut Tx, order: &mut Record, was_confirmed: bool) -> A
             Some(moved) => moved.unit_cost,
             None => {
                 let product = row.get(child, "productId").as_uuid();
-                let cost: Option<Decimal> = db::query_scalar(
-                    "select average_cost from product where id = $1",
-                )
-                .bind(product)
-                .fetch_optional(tx.db())
-                .await?;
+                let cost: Option<Decimal> =
+                    db::query_scalar("select average_cost from product where id = $1")
+                        .bind(product)
+                        .fetch_optional(tx.db())
+                        .await?;
                 cost.unwrap_or_default()
             }
         };
@@ -416,7 +416,7 @@ fn percent_of(value: Decimal, percent: Decimal) -> Decimal {
     scale(value * percent / Decimal::from(100), 2)
 }
 
-#[derive(sqlx::FromRow)]
+#[derive(sea_orm::FromQueryResult)]
 struct SoldProduct {
     sku: String,
     name: String,
@@ -428,6 +428,8 @@ struct SoldProduct {
     promo_starts_at: Option<chrono::DateTime<chrono::Utc>>,
     promo_ends_at: Option<chrono::DateTime<chrono::Utc>>,
 }
+
+crate::from_row!(SoldProduct);
 
 impl SoldProduct {
     // The promotional price while it runs, else the sale price
@@ -664,12 +666,11 @@ impl Hooks for OrderHooks {
             record.set("warehouseId", Val::Uuid(default));
         }
         stock::require_warehouse(tx, record.uuid("warehouseId"), "warehouseId").await?;
-        let (of_store, allow_sale): (Uuid, bool) = db::query_as(
-            "select store_id, allow_sale from warehouse where id = $1",
-        )
-        .bind(record.uuid("warehouseId"))
-        .fetch_one(tx.db())
-        .await?;
+        let (of_store, allow_sale): (Uuid, bool) =
+            db::query_as("select store_id, allow_sale from warehouse where id = $1")
+                .bind(record.uuid("warehouseId"))
+                .fetch_one(tx.db())
+                .await?;
         if of_store != store {
             return Err(
                 Problem::field("warehouseId", "O depósito deve ser da loja da venda.").into(),
@@ -775,12 +776,12 @@ impl Hooks for OrderHooks {
         Ok((!caller.can(state, VIEW_ALL).await?).then_some(&["sellerId"]))
     }
 
-    fn filter(&self, origin: &Origin, query: &mut Builder) -> Result<(), Problem> {
+    fn filter(&self, origin: &Origin, query: &mut Conditions) -> Result<(), Problem> {
         if let Some(from) = origin.date("dateFrom")? {
-            query.push(" and issue_date >= ").push_bind(from);
+            query.and(db::col("issue_date").gte(from));
         }
         if let Some(to) = origin.date("dateTo")? {
-            query.push(" and issue_date <= ").push_bind(to);
+            query.and(db::col("issue_date").lte(to));
         }
         Ok(())
     }

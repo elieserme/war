@@ -26,30 +26,12 @@ async fn the_signup_seeds_the_company() {
     assert_eq!(s(&warehouses, "[0].storeId"), s(&stores, "[0].id"));
     // Each company in its own schema
     let count = |sql: &'static str| api.count_in(&owner.company_id, sql);
-    assert_eq!(
-        count("select count(*) from payment_method").await,
-        7
-    );
-    assert_eq!(
-        count("select count(*) from payment_term").await,
-        4
-    );
-    assert_eq!(
-        count("select count(*) from financial_account").await,
-        3
-    );
-    assert_eq!(
-        count("select count(*) from financial_category").await,
-        19
-    );
-    assert_eq!(
-        count("select count(*) from document_sequence").await,
-        8
-    );
-    assert_eq!(
-        count("select count(*) from role where is_system").await,
-        7
-    );
+    assert_eq!(count("select count(*) from payment_method").await, 7);
+    assert_eq!(count("select count(*) from payment_term").await, 4);
+    assert_eq!(count("select count(*) from financial_account").await, 3);
+    assert_eq!(count("select count(*) from financial_category").await, 19);
+    assert_eq!(count("select count(*) from document_sequence").await, 8);
+    assert_eq!(count("select count(*) from role where is_system").await, 7);
     let cash: Option<String> = sqlx::query_scalar(
         "select a.name from payment_method m join financial_account a on a.id = m.financial_account_id
          where m.kind = 'cash' and m.allows_change",

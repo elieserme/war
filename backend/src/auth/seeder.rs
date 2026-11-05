@@ -3,7 +3,8 @@
 //! of accounts, the document numbering and the head office with its warehouse. Runs in the
 //! signup transaction, without history.
 
-use crate::core::db::{self};
+use rust_decimal::Decimal;
+use sea_orm::{ActiveValue::Set, EntityTrait};
 use std::collections::HashMap;
 
 use serde_json::json;
@@ -13,6 +14,10 @@ use super::catalog::ROLES;
 use crate::core::audit::Tx;
 use crate::core::ids::{self, new_id};
 use crate::core::problem::ApiResult;
+use crate::entities::company::{
+    document_sequence, financial_account, financial_category, payment_method, payment_term, role,
+    store, unit, warehouse,
+};
 use crate::users::members::RoleRef;
 
 const UNITS: &[(&str, &str, i16)] = &[
@@ -83,25 +88,39 @@ const SEQUENCES: &[(&str, &str)] = &[
     ("inventory_count", "INV-"),
 ];
 
+/// The audit columns of a seeded row: created and updated now by the actor
+macro_rules! stamped {
+    ($entity:ident { $($field:ident: $value:expr),* $(,)? }, $now:expr, $actor:expr) => {
+        $entity::ActiveModel {
+            created_at: Set(Some($now)),
+            created_by: Set(Some($actor)),
+            updated_at: Set(Some($now)),
+            updated_by: Set(Some($actor)),
+            $($field: Set($value),)*
+            ..Default::default()
+        }
+    };
+}
+
 /// Adds the seed in the company of tx; answers the owner role, for the first membership
 pub async fn seed(tx: &mut Tx, company_id: &str) -> ApiResult<RoleRef> {
     let (now, actor) = (tx.now, tx.actor);
     let mut owner = None;
+    let mut roles = Vec::new();
     for (code, name, description, permissions) in ROLES {
         let id = new_id();
-        db::query(
-            "insert into role (id, created_at, created_by, updated_at, updated_by, code, name, description, is_system,
-                 permission_codes) values ($1, $2, $3, $2, $3, $4, $5, $6, true, $7)",
-        )
-        .bind(id)
-        .bind(now)
-        .bind(actor)
-        .bind(code)
-        .bind(name)
-        .bind(description)
-        .bind(permissions.iter().map(|p| p.to_string()).collect::<Vec<_>>())
-        .execute(tx.db())
-        .await?;
+        roles.push(stamped!(
+            role {
+                id: id,
+                code: code.to_string(),
+                name: name.to_string(),
+                description: Some(description.to_string()),
+                is_system: true,
+                permission_codes: permissions.iter().map(|p| p.to_string()).collect(),
+            },
+            now,
+            actor
+        ));
         if *code == "owner" {
             owner = Some(RoleRef {
                 id,
@@ -110,149 +129,165 @@ pub async fn seed(tx: &mut Tx, company_id: &str) -> ApiResult<RoleRef> {
             });
         }
     }
-    for (code, description, decimals) in UNITS {
-        db::query(
-            "insert into unit (id, created_at, created_by, updated_at, updated_by, code, description, decimals)
-             values ($1, $2, $3, $2, $3, $4, $5, $6)",
-        )
-        .bind(new_id())
-        .bind(now)
-        .bind(actor)
-        .bind(code)
-        .bind(description)
-        .bind(decimals)
-        .execute(tx.db())
+    role::Entity::insert_many(roles)
+        .exec_without_returning(tx.db())
         .await?;
-    }
+    unit::Entity::insert_many(UNITS.iter().map(|(code, description, decimals)| {
+        stamped!(
+            unit {
+                id: new_id(),
+                code: code.to_string(),
+                description: description.to_string(),
+                decimals: *decimals,
+            },
+            now,
+            actor
+        )
+    }))
+    .exec_without_returning(tx.db())
+    .await?;
     let mut accounts = HashMap::new();
+    let mut rows = Vec::new();
     for (name, kind) in [
         ("Caixa da loja", "cash"),
         ("Conta bancária", "checking"),
         ("Cartões a receber", "card_receivables"),
     ] {
         let id = new_id();
-        db::query(
-            "insert into financial_account (id, created_at, created_by, updated_at, updated_by, name, kind,
-                 opening_balance, opening_date, current_balance) values ($1, $2, $3, $2, $3, $4, $5, 0.00, $6, 0.00)",
-        )
-        .bind(id)
-        .bind(now)
-        .bind(actor)
-        .bind(name)
-        .bind(kind)
-        .bind(ids::today())
-        .execute(tx.db())
-        .await?;
+        rows.push(stamped!(
+            financial_account {
+                id: id,
+                name: name.to_string(),
+                kind: kind.to_string(),
+                opening_balance: Decimal::new(0, 2),
+                opening_date: ids::today(),
+                current_balance: Decimal::new(0, 2),
+            },
+            now,
+            actor
+        ));
         accounts.insert(kind, id);
     }
-    for (order, (name, kind, days, installments, receivable)) in METHODS.iter().enumerate() {
-        let account: Option<Uuid> = match *kind {
-            "cash" => accounts.get("cash").copied(),
-            "pix" | "bank_transfer" => accounts.get("checking").copied(),
-            "debit_card" | "credit_card" => accounts.get("card_receivables").copied(),
-            _ => None,
-        };
-        db::query(
-            "insert into payment_method (id, created_at, created_by, updated_at, updated_by, name, kind,
-                 financial_account_id, fee_percent, days_to_settle, max_installments, generates_receivable, allows_change,
-                 available_in_pos, sort_order, active)
-             values ($1, $2, $3, $2, $3, $4, $5, $6, 0.0000, $7, $8, $9, $10, true, $11, true)",
-        )
-        .bind(new_id())
-        .bind(now)
-        .bind(actor)
-        .bind(name)
-        .bind(kind)
-        .bind(account)
-        .bind(days)
-        .bind(installments)
-        .bind(receivable)
-        .bind(*kind == "cash")
-        .bind(order as i32 + 1)
-        .execute(tx.db())
+    financial_account::Entity::insert_many(rows)
+        .exec_without_returning(tx.db())
         .await?;
-    }
-    for (name, installments) in TERMS {
+    payment_method::Entity::insert_many(METHODS.iter().enumerate().map(
+        |(order, (name, kind, days, installments, receivable))| {
+            let account: Option<Uuid> = match *kind {
+                "cash" => accounts.get("cash").copied(),
+                "pix" | "bank_transfer" => accounts.get("checking").copied(),
+                "debit_card" | "credit_card" => accounts.get("card_receivables").copied(),
+                _ => None,
+            };
+            stamped!(
+                payment_method {
+                    id: new_id(),
+                    name: name.to_string(),
+                    kind: kind.to_string(),
+                    financial_account_id: account,
+                    fee_percent: Decimal::new(0, 4),
+                    days_to_settle: *days,
+                    max_installments: *installments,
+                    generates_receivable: *receivable,
+                    allows_change: *kind == "cash",
+                    available_in_pos: true,
+                    sort_order: order as i32 + 1,
+                    active: true,
+                },
+                now,
+                actor
+            )
+        },
+    ))
+    .exec_without_returning(tx.db())
+    .await?;
+    payment_term::Entity::insert_many(TERMS.iter().map(|(name, installments)| {
         let list: Vec<_> = installments
             .iter()
             .map(|(days, percent)| json!({"days": days, "percent": percent}))
             .collect();
-        db::query(
-            "insert into payment_term (id, created_at, created_by, updated_at, updated_by, name, installments, active)
-             values ($1, $2, $3, $2, $3, $4, $5, true)",
+        stamped!(
+            payment_term {
+                id: new_id(),
+                name: name.to_string(),
+                installments: json!(list),
+                active: true,
+            },
+            now,
+            actor
         )
-        .bind(new_id())
-        .bind(now)
-        .bind(actor)
-        .bind(name)
-        .bind(db::json(&list))
-        .execute(tx.db())
-        .await?;
-    }
+    }))
+    .exec_without_returning(tx.db())
+    .await?;
+    // The two roots first: the categories point at them
+    let category = |id, parent, code: &str, name: &str, kind: &str, dre: Option<&str>| {
+        stamped!(
+            financial_category {
+                id: id,
+                parent_id: parent,
+                code: Some(code.to_string()),
+                name: name.to_string(),
+                kind: kind.to_string(),
+                dre_group: dre.map(str::to_string),
+                is_system: true,
+                active: true,
+            },
+            now,
+            actor
+        )
+    };
     let mut roots = HashMap::new();
+    let mut rows = Vec::new();
     for (code, name, kind) in [("1", "Receitas", "income"), ("2", "Despesas", "expense")] {
         let id = new_id();
-        category(tx, id, None, code, name, kind, None).await?;
+        rows.push(category(id, None, code, name, kind, None));
         roots.insert(code, (id, kind));
     }
-    for (parent, code, name, dre) in CATEGORIES {
+    financial_category::Entity::insert_many(rows)
+        .exec_without_returning(tx.db())
+        .await?;
+    financial_category::Entity::insert_many(CATEGORIES.iter().map(|(parent, code, name, dre)| {
         let (parent_id, kind) = roots[parent];
-        category(tx, new_id(), Some(parent_id), code, name, kind, Some(dre)).await?;
-    }
-    for (key, prefix) in SEQUENCES {
-        db::query("insert into document_sequence (key, prefix, padding, next_value) values ($1, $2, 6, 1)")
-            .bind(key)
-            .bind(prefix)
-            .execute(tx.db())
-            .await?;
-    }
-    let store = new_id();
-    db::query(
-        "insert into store (id, created_at, created_by, updated_at, updated_by, name, cnpj)
-         values ($1, $2, $3, $2, $3, 'MATRIZ', $4)",
-    )
-    .bind(store)
-    .bind(now)
-    .bind(actor)
-    .bind((company_id.len() == 14).then_some(company_id))
-    .execute(tx.db())
+        category(new_id(), Some(parent_id), code, name, kind, Some(dre))
+    }))
+    .exec_without_returning(tx.db())
     .await?;
-    db::query(
-        "insert into warehouse (id, created_at, created_by, updated_at, updated_by, store_id, code, name, is_default,
-             allow_sale, active) values ($1, $2, $3, $2, $3, $4, 'D01', 'Principal', true, true, true)",
-    )
-    .bind(new_id())
-    .bind(now)
-    .bind(actor)
-    .bind(store)
-    .execute(tx.db())
+    document_sequence::Entity::insert_many(SEQUENCES.iter().map(|(key, prefix)| {
+        document_sequence::ActiveModel {
+            key: Set(key.to_string()),
+            prefix: Set(prefix.to_string()),
+            padding: Set(6),
+            next_value: Set(1),
+        }
+    }))
+    .exec_without_returning(tx.db())
+    .await?;
+    let head_office = new_id();
+    store::Entity::insert(stamped!(
+        store {
+            id: head_office,
+            name: "MATRIZ".to_string(),
+            cnpj: (company_id.len() == 14).then(|| company_id.to_string()),
+        },
+        now,
+        actor
+    ))
+    .exec_without_returning(tx.db())
+    .await?;
+    warehouse::Entity::insert(stamped!(
+        warehouse {
+            id: new_id(),
+            store_id: head_office,
+            code: "D01".to_string(),
+            name: "Principal".to_string(),
+            is_default: true,
+            allow_sale: true,
+            active: true,
+        },
+        now,
+        actor
+    ))
+    .exec_without_returning(tx.db())
     .await?;
     Ok(owner.expect("the catalog has the owner role"))
-}
-
-async fn category(
-    tx: &mut Tx,
-    id: Uuid,
-    parent: Option<Uuid>,
-    code: &str,
-    name: &str,
-    kind: &str,
-    dre_group: Option<&str>,
-) -> ApiResult<()> {
-    let (now, actor) = (tx.now, tx.actor);
-    db::query(
-        "insert into financial_category (id, created_at, created_by, updated_at, updated_by, parent_id, code, name,
-             kind, dre_group, is_system, active) values ($1, $2, $3, $2, $3, $4, $5, $6, $7, $8, true, true)",
-    )
-    .bind(id)
-    .bind(now)
-    .bind(actor)
-    .bind(parent)
-    .bind(code)
-    .bind(name)
-    .bind(kind)
-    .bind(dre_group)
-    .execute(tx.db())
-    .await?;
-    Ok(())
 }

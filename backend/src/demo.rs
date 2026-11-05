@@ -1351,7 +1351,11 @@ impl Seed {
 
     async fn finish(&mut self) -> Fail<()> {
         // The last movement of each balance, now in the past
-        let tx = self.db.begin(&self.tenant).await.map_err(|e| e.to_string())?;
+        let tx = self
+            .db
+            .begin(&self.tenant)
+            .await
+            .map_err(|e| e.to_string())?;
         db::query(
             "update stock_balance b set last_movement_at = m.at
              from (select product_id, warehouse_id, max(occurred_at) as at from stock_movement group by 1, 2) m
@@ -1419,7 +1423,11 @@ impl Seed {
         let days = (self.today - ids::local(when).date()).num_days() as i32;
         let micros = shift.num_microseconds().unwrap_or(i64::MAX);
         let all: Vec<&str> = self.columns.keys().map(String::as_str).collect();
-        let tx = self.db.begin(&self.tenant).await.map_err(|e| e.to_string())?;
+        let tx = self
+            .db
+            .begin(&self.tenant)
+            .await
+            .map_err(|e| e.to_string())?;
         for table in tables.unwrap_or(&all) {
             let Some(columns) = self.columns.get(*table) else {
                 continue;

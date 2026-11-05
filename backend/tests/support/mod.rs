@@ -651,7 +651,10 @@ impl Api {
     ) -> Reply {
         let mut request = self.http.request(method, format!("{}{path}", self.base));
         // JSON unless the test asks for another type (a browser, for the page of the 404)
-        if !headers.iter().any(|(name, _)| name.eq_ignore_ascii_case("accept")) {
+        if !headers
+            .iter()
+            .any(|(name, _)| name.eq_ignore_ascii_case("accept"))
+        {
             request = request.header("accept", "application/json");
         }
         if let Some(token) = token {

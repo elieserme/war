@@ -8,11 +8,17 @@ use std::time::Duration;
 
 use chrono::{DateTime, TimeZone, Utc};
 use serde_json::{Value, json};
-use sqlx::Row;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use uuid::Uuid;
 
-use super::db::{self, Conn, DbConn};
+use crate::entities::company::{audit_record, audit_revision};
+use sea_orm::sea_query::{Condition, Expr, JoinType, OnConflict};
+use sea_orm::{
+    ActiveValue::Set, ColumnTrait, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder,
+    QuerySelect, RelationTrait, Select,
+};
+
+use super::db::{Conn, DbConn};
 use super::ids;
 use super::json::instant;
 use super::problem::{ApiResult, Problem};
@@ -133,29 +139,42 @@ impl Tx {
         let revision = match self.revision {
             Some(revision) => revision,
             None => {
-                let revision: i64 = db::query_scalar(
-                    "insert into audit_revision (timestamp, user_id) values ($1, $2) returning id",
-                )
-                .bind(self.now.timestamp_millis())
-                .bind(self.actor)
-                .fetch_one(&self.conn)
-                .await?;
+                let revision = audit_revision::Entity::insert(audit_revision::ActiveModel {
+                    timestamp: Set(self.now.timestamp_millis()),
+                    user_id: Set(Some(self.actor)),
+                    ..Default::default()
+                })
+                .exec(&*self.conn)
+                .await?
+                .last_insert_id;
                 self.revision = Some(revision);
                 revision
             }
         };
-        db::query(
-            "insert into audit_record (revision_id, entity_type, entity_id, rev_type, data)
-             values ($1, $2, $3, $4, $5)
-             on conflict (revision_id, entity_type, entity_id) do update set data = excluded.data,
-                 rev_type = case when audit_record.rev_type = 0 and excluded.rev_type <> 2 then 0 else excluded.rev_type end",
+        // Changed again in the same revision: an add stays an add, unless it is deleted
+        audit_record::Entity::insert(audit_record::ActiveModel {
+            revision_id: Set(revision),
+            entity_type: Set(entity.to_string()),
+            entity_id: Set(id),
+            rev_type: Set(rev_type as i16),
+            data: Set(data),
+        })
+        .on_conflict(
+            OnConflict::columns([
+                audit_record::Column::RevisionId,
+                audit_record::Column::EntityType,
+                audit_record::Column::EntityId,
+            ])
+            .update_column(audit_record::Column::Data)
+            .value(
+                audit_record::Column::RevType,
+                Expr::cust(
+                    "case when audit_record.rev_type = 0 and excluded.rev_type <> 2 then 0 else excluded.rev_type end",
+                ),
+            )
+            .to_owned(),
         )
-        .bind(revision)
-        .bind(entity)
-        .bind(id)
-        .bind(rev_type as i16)
-        .bind(data)
-        .execute(&self.conn)
+        .exec_without_returning(&*self.conn)
         .await?;
         Ok(())
     }
@@ -187,34 +206,54 @@ impl Revision {
     }
 }
 
-fn revision(row: &sqlx::postgres::PgRow) -> Result<Revision, sqlx::Error> {
-    Ok(Revision {
-        revision: row.try_get(0)?,
-        timestamp: row.try_get(1)?,
-        user_id: row.try_get(2)?,
-        rev_type: row.try_get(3)?,
-        data: row.try_get::<sqlx::types::Json<Value>, _>(4)?.0,
-    })
+type RevisionRow = (i64, i64, Option<Uuid>, i16, Value);
+
+fn revision((revision, timestamp, user_id, rev_type, data): RevisionRow) -> Revision {
+    Revision {
+        revision,
+        timestamp,
+        user_id,
+        rev_type,
+        data,
+    }
+}
+
+/// The records of the entity with their revision, as RevisionRow
+fn records(entity: &str) -> Select<audit_record::Entity> {
+    audit_record::Entity::find()
+        .select_only()
+        .column(audit_record::Column::RevisionId)
+        .column(audit_revision::Column::Timestamp)
+        .column(audit_revision::Column::UserId)
+        .column(audit_record::Column::RevType)
+        .column(audit_record::Column::Data)
+        .join(
+            JoinType::InnerJoin,
+            audit_record::Relation::AuditRevision.def(),
+        )
+        .filter(audit_record::Column::EntityType.eq(entity))
 }
 
 /// Oldest first; empty when the record never existed
 pub async fn revisions(conn: &DbConn, entity: &str, id: Uuid) -> ApiResult<Vec<Revision>> {
-    let rows = db::query(
-        "select r.revision_id, v.timestamp, v.user_id, r.rev_type, r.data from audit_record r
-         join audit_revision v on v.id = r.revision_id
-         where r.entity_type = $1 and r.entity_id = $2 order by r.revision_id",
-    )
-    .bind(entity)
-    .bind(id)
-    .fetch_all(conn)
-    .await?;
-    Ok(rows.iter().map(|r| revision(r)).collect::<Result<_, _>>()?)
+    let rows: Vec<RevisionRow> = records(entity)
+        .filter(audit_record::Column::EntityId.eq(id))
+        .order_by_asc(audit_record::Column::RevisionId)
+        .into_tuple()
+        .all(conn)
+        .await?;
+    Ok(rows.into_iter().map(revision).collect())
 }
 
-// Records whose last revision is a delete: deleted and not restored since
-const DELETED: &str = "from audit_record r where r.entity_type = $1 and r.rev_type = 2
-    and r.revision_id = (select max(x.revision_id) from audit_record x
-                         where x.entity_type = r.entity_type and x.entity_id = r.entity_id)";
+/// Records whose last revision is a delete: deleted and not restored since
+fn deleted() -> Condition {
+    Condition::all()
+        .add(audit_record::Column::RevType.eq(RevType::Delete as i16))
+        .add(Expr::cust(
+            "audit_record.revision_id = (select max(x.revision_id) from audit_record x
+              where x.entity_type = audit_record.entity_type and x.entity_id = audit_record.entity_id)",
+        ))
+}
 
 /// The deleted records, newest first, and how many there are
 pub async fn trash(
@@ -223,36 +262,33 @@ pub async fn trash(
     page: i64,
     size: i64,
 ) -> ApiResult<(Vec<Revision>, i64)> {
-    let sql = format!(
-        "select r.revision_id, v.timestamp, v.user_id, r.rev_type, r.data {DELETED_JOIN} order by r.revision_id desc offset $2 limit $3",
-        DELETED_JOIN = DELETED.replacen(
-            "from audit_record r",
-            "from audit_record r join audit_revision v on v.id = r.revision_id",
-            1
-        )
-    );
-    let rows = db::query(sql)
-        .bind(entity)
-        .bind(page * size)
-        .bind(size)
-        .fetch_all(conn)
+    let rows: Vec<RevisionRow> = records(entity)
+        .filter(deleted())
+        .order_by_desc(audit_record::Column::RevisionId)
+        .offset((page * size) as u64)
+        .limit(size as u64)
+        .into_tuple()
+        .all(conn)
         .await?;
-    let total: i64 = db::query_scalar(format!("select count(*) {DELETED}"))
-        .bind(entity)
-        .fetch_one(conn)
-        .await?;
-    Ok((rows.iter().map(|r| revision(r)).collect::<Result<_, _>>()?, total))
+    let total = audit_record::Entity::find()
+        .filter(audit_record::Column::EntityType.eq(entity))
+        .filter(deleted())
+        .count(conn)
+        .await? as i64;
+    Ok((rows.into_iter().map(revision).collect(), total))
 }
 
 /// The record as it was deleted, to be added again with the same id
 pub async fn deleted_snapshot(conn: &DbConn, entity: &str, id: Uuid) -> ApiResult<Option<Value>> {
-    let sql = format!("select r.data {DELETED} and r.entity_id = $2");
-    let data: Option<sqlx::types::Json<Value>> = db::query_scalar(sql)
-        .bind(entity)
-        .bind(id)
-        .fetch_optional(conn)
-        .await?;
-    Ok(data.map(|json| json.0))
+    Ok(audit_record::Entity::find()
+        .select_only()
+        .column(audit_record::Column::Data)
+        .filter(audit_record::Column::EntityType.eq(entity))
+        .filter(audit_record::Column::EntityId.eq(id))
+        .filter(deleted())
+        .into_tuple()
+        .one(conn)
+        .await?)
 }
 
 #[cfg(test)]

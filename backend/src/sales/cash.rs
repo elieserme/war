@@ -3,7 +3,8 @@
 //! expected one and posts the difference. Without cash_sessions.read_all an operator only
 //! sees their own sessions.
 
-use crate::core::db::{self, Builder, DbConn};
+use crate::core::db::sql::*;
+use crate::core::db::{self, DbConn};
 use axum::Router;
 use axum::extract::{Path, State};
 use axum::response::Response;
@@ -71,21 +72,18 @@ fn money(value: Option<Decimal>) -> Val {
     value.map(Val::Decimal).unwrap_or(Val::Null)
 }
 
-fn conditions(
-    query: &mut Builder,
-    store: Option<Uuid>,
-    status: Option<String>,
-    operator: Option<Uuid>,
-) {
+fn conditions(store: Option<Uuid>, status: Option<String>, operator: Option<Uuid>) -> Condition {
+    let mut all = Condition::all();
     if let Some(store) = store {
-        query.push(" and store_id = ").push_bind(store);
+        all = all.add(db::col("store_id").eq(store));
     }
     if let Some(status) = status {
-        query.push(" and status = ").push_bind(status);
+        all = all.add(db::col("status").eq(status));
     }
     if let Some(operator) = operator {
-        query.push(" and operator_id = ").push_bind(operator);
+        all = all.add(db::col("operator_id").eq(operator));
     }
+    all
 }
 
 // Sessions, newest first
@@ -105,17 +103,20 @@ async fn list(
     } else {
         Some(caller.user_id)
     };
-    let mut count =
-        Builder::new("select count(*) from cash_session where true");
-    conditions(&mut count, store, status.clone(), operator);
+    let filter = conditions(store, status, operator);
+    let count = Query::select()
+        .expr(Expr::cust("count(*)"))
+        .from(db::table("cash_session"))
+        .cond_where(filter.clone())
+        .to_owned();
     let conn = state.db.read(caller.company()?).await?;
-    let total: i64 = count.build_query_scalar().fetch_one(&conn).await?;
+    let total: i64 = db::stmt(&count).fetch_one(&conn).await?.try_get(0usize)?;
     let records = resource::records(&conn, &CASH_SESSION, |q| {
-        conditions(q, store, status, operator);
-        q.push(" order by opened_at desc, id desc limit ")
-            .push_bind(size)
-            .push(" offset ")
-            .push_bind(page * size);
+        q.cond_where(filter)
+            .order_by(Alias::new("opened_at"), Order::Desc)
+            .order_by(Alias::new("id"), Order::Desc)
+            .limit(size as u64)
+            .offset((page * size) as u64);
     })
     .await?;
     drop(conn);
@@ -137,7 +138,11 @@ async fn current(
         .ok_or_else(|| Problem::field("storeId", "Informe a loja."))?;
     let conn = state.db.read(caller.company()?).await?;
     let found = resource::records(&conn, &CASH_SESSION, |q| {
-        conditions(q, Some(store), Some("open".into()), Some(caller.user_id));
+        q.cond_where(conditions(
+            Some(store),
+            Some("open".into()),
+            Some(caller.user_id),
+        ));
     })
     .await?;
     drop(conn);
@@ -218,11 +223,10 @@ async fn open(
     }
     finance::require_account(&mut tx, open.financial_account_id, "financialAccountId").await?;
     let account = open.financial_account_id.unwrap_or_default();
-    let kind: String =
-        db::query_scalar("select kind from financial_account where id = $1")
-            .bind(account)
-            .fetch_one(tx.db())
-            .await?;
+    let kind: String = db::query_scalar("select kind from financial_account where id = $1")
+        .bind(account)
+        .fetch_one(tx.db())
+        .await?;
     if kind != "cash" {
         return Err(
             Problem::field("financialAccountId", "Informe uma conta do tipo caixa.").into(),
@@ -360,10 +364,7 @@ async fn move_cash(
 
 /// expected = opening + cash sales + supplies − withdrawals (04 §11.6): the cash sales are
 /// posted net of the change, and their reversals count against them
-pub async fn summary_of(
-    conn: &DbConn,
-    session: &Record,
-) -> ApiResult<Value> {
+pub async fn summary_of(conn: &DbConn, session: &Record) -> ApiResult<Value> {
     let rows: Vec<(String, String, Decimal)> = db::query_as(
         "select kind, direction, amount from financial_transaction where cash_session_id = $1
          and account_id = $2 and kind <> 'cash_opening'",
@@ -426,9 +427,7 @@ async fn summary(
     caller.require(&state, "cash_sessions.open").await?;
     let session = get_session(&state, &caller, id).await?;
     let conn = state.db.read(caller.company()?).await?;
-    Ok(http::ok(
-        summary_of(&conn, &session).await?,
-    ))
+    Ok(http::ok(summary_of(&conn, &session).await?))
 }
 
 #[derive(Deserialize, Default)]

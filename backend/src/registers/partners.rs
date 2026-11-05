@@ -1,6 +1,7 @@
 //! Customers and/or suppliers, person (CPF) or company (CNPJ), with their addresses and
 //! contacts (03 §4). The document is optional, unique and kept without punctuation.
 
+use crate::core::db::sql::*;
 use crate::core::db::{self};
 use async_trait::async_trait;
 use axum::Router;
@@ -222,9 +223,7 @@ async fn lookup(
         .ok_or_else(|| Problem::field("document", "Informe o documento."))?;
     let conn = state.db.read(caller.company()?).await?;
     let found = resource::records(&conn, &PARTNER, |q| {
-        q.push(" and document = ")
-            .push_bind(digits)
-            .push(" limit 1");
+        q.and_where(db::col("document").eq(digits)).limit(1);
     })
     .await?;
     drop(conn);

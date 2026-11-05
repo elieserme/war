@@ -5,6 +5,7 @@
 //! updates the product costs (and the sale price when asked), the received quantities of
 //! the order and makes the payable.
 
+use crate::core::db::sql::*;
 use crate::core::db::{self};
 use async_trait::async_trait;
 use axum::Router;
@@ -425,12 +426,13 @@ impl Hooks for OrderHooks {
         }
         let warehouse = record.uuid("warehouseId");
         stock::require_warehouse(tx, warehouse, "warehouseId").await?;
-        let of_store: bool =
-            db::query_scalar("select exists (select 1 from warehouse where id = $1 and store_id = $2)")
-                .bind(warehouse)
-                .bind(store)
-                .fetch_one(tx.db())
-                .await?;
+        let of_store: bool = db::query_scalar(
+            "select exists (select 1 from warehouse where id = $1 and store_id = $2)",
+        )
+        .bind(warehouse)
+        .bind(store)
+        .fetch_one(tx.db())
+        .await?;
         if !of_store {
             return Err(
                 Problem::field("warehouseId", "O depósito deve ser da loja do pedido.").into(),
@@ -610,8 +612,7 @@ impl Hooks for ReceiptHooks {
         stock::require_warehouse(tx, record.uuid("warehouseId"), "warehouseId").await?;
         require_term(tx, record.uuid("paymentTermId")).await?;
         if let Some(category) = record.uuid("financialCategoryId") {
-            let found =
-                resource::find(tx.db(), &FINANCIAL_CATEGORY, category, false).await?;
+            let found = resource::find(tx.db(), &FINANCIAL_CATEGORY, category, false).await?;
             if found.is_none_or(|c| c.text("kind") != Some("expense")) {
                 return Err(Problem::field(
                     "financialCategoryId",
@@ -840,12 +841,10 @@ async fn payable(tx: &mut Tx, receipt: &Record) -> ApiResult<()> {
     };
     let term: Option<Value> = match receipt.uuid("paymentTermId") {
         Some(term) => {
-            db::query_scalar(
-                "select installments from payment_term where id = $1",
-            )
-            .bind(term)
-            .fetch_optional(tx.db())
-            .await?
+            db::query_scalar("select installments from payment_term where id = $1")
+                .bind(term)
+                .fetch_optional(tx.db())
+                .await?
         }
         None => None,
     };
@@ -862,11 +861,10 @@ async fn payable(tx: &mut Tx, receipt: &Record) -> ApiResult<()> {
         Some(number) => format!("Compra {code} (NF {number})"),
         None => format!("Compra {code}"),
     };
-    let store: Option<Uuid> =
-        db::query_scalar("select store_id from warehouse where id = $1")
-            .bind(receipt.uuid("warehouseId"))
-            .fetch_optional(tx.db())
-            .await?;
+    let store: Option<Uuid> = db::query_scalar("select store_id from warehouse where id = $1")
+        .bind(receipt.uuid("warehouseId"))
+        .fetch_optional(tx.db())
+        .await?;
     let new = NewTitle {
         kind: "payable",
         partner: receipt.uuid("supplierId"),
@@ -916,9 +914,10 @@ async fn cancel_receipt(
         // The payable goes with it, unless something was paid (reverse it first)
         let receipt_id = receipt.id();
         let titles = resource::records(tx.db(), &TITLE, |q| {
-            q.push(" and source_type = 'purchase_receipt' and source_id = ")
-                .push_bind(receipt_id)
-                .push(" order by id for update");
+            q.and_where(db::col("source_type").eq("purchase_receipt"))
+                .and_where(db::col("source_id").eq(receipt_id))
+                .order_by(Alias::new("id"), Order::Asc)
+                .lock(LockType::Update);
         })
         .await?;
         for stored in titles {

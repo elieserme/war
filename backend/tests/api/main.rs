@@ -8,6 +8,7 @@ mod auth;
 mod catalog;
 mod demo;
 mod docs;
+mod entities;
 mod finance;
 mod mail;
 mod membership;

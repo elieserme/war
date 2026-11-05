@@ -3,12 +3,12 @@
 //! name, a column, a kind, the Bean Validation rules of the Java models, a transform applied
 //! before the checks (upper case names, CNPJ without punctuation) and a default.
 
-use super::db::{Builder};
+use sea_orm::DbErr;
+
+use super::db::Row;
 use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use serde_json::{Map, Value};
-use sqlx::postgres::PgRow;
-use sqlx::{Row};
 use uuid::Uuid;
 
 use super::documents;
@@ -722,38 +722,38 @@ impl Record {
     }
 }
 
-/// Binds a value of a kind (a typed null when it is null)
-pub fn bind(query: &mut Builder, kind: Kind, value: &Val) {
+/// The value of a kind to bind (a typed null when it is null)
+pub fn value(kind: Kind, value: &Val) -> sea_orm::Value {
     match (kind, value) {
-        (Kind::Text, Val::Text(v)) => query.push_bind(v.clone()),
-        (Kind::Text, _) => query.push_bind(None::<String>),
-        (Kind::Uuid, Val::Uuid(v)) => query.push_bind(*v),
-        (Kind::Uuid, _) => query.push_bind(None::<Uuid>),
-        (Kind::Bool, Val::Bool(v)) => query.push_bind(*v),
-        (Kind::Bool, _) => query.push_bind(None::<bool>),
-        (Kind::SmallInt, Val::Int(v)) => query.push_bind(*v as i16),
-        (Kind::SmallInt, _) => query.push_bind(None::<i16>),
-        (Kind::Int, Val::Int(v)) => query.push_bind(*v as i32),
-        (Kind::Int, _) => query.push_bind(None::<i32>),
-        (Kind::BigInt, Val::Int(v)) => query.push_bind(*v),
-        (Kind::BigInt, _) => query.push_bind(None::<i64>),
-        (Kind::Decimal(_), Val::Decimal(v)) => query.push_bind(*v),
-        (Kind::Decimal(_), _) => query.push_bind(None::<Decimal>),
-        (Kind::Date, Val::Date(v)) => query.push_bind(*v),
-        (Kind::Date, _) => query.push_bind(None::<NaiveDate>),
-        (Kind::Instant, Val::Instant(v)) => query.push_bind(*v),
-        (Kind::Instant, _) => query.push_bind(None::<DateTime<Utc>>),
-        (Kind::TextList, Val::TextList(v)) => query.push_bind(v.clone()),
-        (Kind::TextList, _) => query.push_bind(Vec::<String>::new()),
-        (Kind::UuidList, Val::UuidList(v)) => query.push_bind(v.clone()),
-        (Kind::UuidList, _) => query.push_bind(Vec::<Uuid>::new()),
-        (Kind::Json, Val::Json(v)) => query.push_bind(v.clone()),
-        (Kind::Json, _) => query.push_bind(None::<Value>),
-    };
+        (Kind::Text, Val::Text(v)) => v.clone().into(),
+        (Kind::Text, _) => None::<String>.into(),
+        (Kind::Uuid, Val::Uuid(v)) => (*v).into(),
+        (Kind::Uuid, _) => None::<Uuid>.into(),
+        (Kind::Bool, Val::Bool(v)) => (*v).into(),
+        (Kind::Bool, _) => None::<bool>.into(),
+        (Kind::SmallInt, Val::Int(v)) => (*v as i16).into(),
+        (Kind::SmallInt, _) => None::<i16>.into(),
+        (Kind::Int, Val::Int(v)) => (*v as i32).into(),
+        (Kind::Int, _) => None::<i32>.into(),
+        (Kind::BigInt, Val::Int(v)) => (*v).into(),
+        (Kind::BigInt, _) => None::<i64>.into(),
+        (Kind::Decimal(_), Val::Decimal(v)) => (*v).into(),
+        (Kind::Decimal(_), _) => None::<Decimal>.into(),
+        (Kind::Date, Val::Date(v)) => (*v).into(),
+        (Kind::Date, _) => None::<NaiveDate>.into(),
+        (Kind::Instant, Val::Instant(v)) => (*v).into(),
+        (Kind::Instant, _) => None::<DateTime<Utc>>.into(),
+        (Kind::TextList, Val::TextList(v)) => v.clone().into(),
+        (Kind::TextList, _) => Vec::<String>::new().into(),
+        (Kind::UuidList, Val::UuidList(v)) => v.clone().into(),
+        (Kind::UuidList, _) => Vec::<Uuid>::new().into(),
+        (Kind::Json, Val::Json(v)) => v.clone().into(),
+        (Kind::Json, _) => None::<Value>.into(),
+    }
 }
 
 /// Reads the column at index of a row as a value of the kind
-pub fn decode(row: &PgRow, index: usize, kind: Kind) -> Result<Val, sqlx::Error> {
+pub fn decode(row: &Row, index: usize, kind: Kind) -> Result<Val, DbErr> {
     Ok(match kind {
         Kind::Text => row
             .try_get::<Option<String>, _>(index)?
@@ -800,8 +800,8 @@ pub fn decode(row: &PgRow, index: usize, kind: Kind) -> Result<Val, sqlx::Error>
                 .unwrap_or_default(),
         ),
         Kind::Json => row
-            .try_get::<Option<sqlx::types::Json<Value>>, _>(index)?
-            .map(|json| Val::Json(json.0))
+            .try_get::<Option<Value>, _>(index)?
+            .map(Val::Json)
             .unwrap_or(Val::Null),
     })
 }

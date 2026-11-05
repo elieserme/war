@@ -5,6 +5,7 @@ pub mod auth;
 pub mod core;
 pub mod dashboard;
 pub mod demo;
+pub mod entities;
 pub mod finance;
 pub mod purchases;
 pub mod registers;
@@ -62,9 +63,18 @@ pub async fn migrate(db: &Db) -> Result<(), String> {
 }
 
 pub async fn sync_permissions(db: &Db) -> Result<(), sea_orm::DbErr> {
-    let codes: Vec<String> = auth::catalog::PERMISSIONS.iter().map(|p| p.0.to_string()).collect();
-    let modules: Vec<String> = auth::catalog::PERMISSIONS.iter().map(|p| p.1.to_string()).collect();
-    let descriptions: Vec<String> = auth::catalog::PERMISSIONS.iter().map(|p| p.2.to_string()).collect();
+    let codes: Vec<String> = auth::catalog::PERMISSIONS
+        .iter()
+        .map(|p| p.0.to_string())
+        .collect();
+    let modules: Vec<String> = auth::catalog::PERMISSIONS
+        .iter()
+        .map(|p| p.1.to_string())
+        .collect();
+    let descriptions: Vec<String> = auth::catalog::PERMISSIONS
+        .iter()
+        .map(|p| p.2.to_string())
+        .collect();
     let tx = db.begin("").await?;
     db::query(
         "insert into permission (code, module, description) select * from unnest($1::text[], $2::text[], $3::text[])

@@ -1,6 +1,7 @@
 //! Product categories in a tree with an image (03 §5), and how sales are paid: payment
 //! methods and payment terms (03 §8).
 
+use crate::core::db::sql::*;
 use crate::core::db::{self, Builder, DbConn};
 use async_trait::async_trait;
 use axum::Router;
@@ -81,13 +82,13 @@ pub fn slug_of(text: &str) -> String {
 }
 
 async fn parent_of(conn: &DbConn, id: Uuid) -> ApiResult<Option<Uuid>> {
-    Ok(db::query_scalar(
-        "select parent_id from product_category where id = $1",
+    Ok(
+        db::query_scalar("select parent_id from product_category where id = $1")
+            .bind(id)
+            .fetch_optional(conn)
+            .await?
+            .flatten(),
     )
-    .bind(id)
-    .fetch_optional(conn)
-    .await?
-    .flatten())
 }
 
 // Levels of the subtree of a category (1 = no children)
@@ -102,16 +103,24 @@ async fn height(conn: &DbConn, id: Uuid) -> ApiResult<usize> {
     .bind(id)
     .fetch_one(conn)
     .await?;
-    Ok(levels.unwrap_or(1).max(1) as usize)
+    Ok(Ord::max(levels.unwrap_or(1), 1) as usize)
 }
 
 /// "(the ids of the category and of every category below it)"; ids are global and the
 /// caller compares the tenant
+const SUBCATEGORIES: &str = "(with recursive tree (id) as (select id from product_category where id = $1
+     union select c.id from product_category c join tree t on c.parent_id = t.id) select id from tree)";
+
 pub fn push_subcategories(query: &mut Builder, category: Uuid) {
-    query
-        .push("(with recursive tree (id) as (select id from product_category where id = ")
-        .push_bind(category)
-        .push(" union select c.id from product_category c join tree t on c.parent_id = t.id) select id from tree)");
+    let (head, tail) = SUBCATEGORIES
+        .split_once("$1")
+        .unwrap_or((SUBCATEGORIES, ""));
+    query.push(head).push_bind(category).push(tail);
+}
+
+/// column in (the category and every one below it)
+pub fn in_subcategories(column: &str, category: Uuid) -> Expr {
+    Expr::cust_with_values(format!("{column} in {SUBCATEGORIES}"), [category])
 }
 
 struct CategoryHooks;
@@ -185,7 +194,9 @@ async fn tree(State(state): State<AppState>, caller: Caller) -> ApiResult<Respon
     caller.require(&state, &CATEGORY.action("read")).await?;
     let conn = state.db.read(caller.company()?).await?;
     let records = resource::records(&conn, &CATEGORY, |q| {
-        q.push(" order by sort_order, name, id");
+        q.order_by(Alias::new("sort_order"), Order::Asc)
+            .order_by(Alias::new("name"), Order::Asc)
+            .order_by(Alias::new("id"), Order::Asc);
     })
     .await?;
     drop(conn);
@@ -303,12 +314,11 @@ impl Hooks for PaymentMethodHooks {
         _: Option<&Record>,
     ) -> ApiResult<()> {
         if let Some(account) = record.uuid("financialAccountId") {
-            let found: bool = db::query_scalar(
-                "select exists (select 1 from financial_account where id = $1)",
-            )
-            .bind(account)
-            .fetch_one(tx.db())
-            .await?;
+            let found: bool =
+                db::query_scalar("select exists (select 1 from financial_account where id = $1)")
+                    .bind(account)
+                    .fetch_one(tx.db())
+                    .await?;
             if !found {
                 return Err(Problem::field(
                     "financialAccountId",

@@ -3,8 +3,10 @@
 //! deleted, and the actions that move them along (complete, cancel), each in a transaction
 //! holding the document locked.
 
-use super::db::{self};
+use crate::entities::company::document_sequence;
 use axum::response::Response;
+use sea_orm::sea_query::{Expr, ExprTrait};
+use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
 
 use super::access::Caller;
 use super::audit::Tx;
@@ -16,18 +18,24 @@ use crate::state::AppState;
 
 /// The next number of the sequence and its code: (1, "TRF-000001")
 pub async fn next_number(tx: &mut Tx, key: &str) -> ApiResult<(i64, String)> {
-    let row: Option<(i64, String, i16)> = db::query_as(
-        "update document_sequence set next_value = next_value + 1 where key = $1
-         returning next_value - 1, prefix, padding",
-    )
-    .bind(key)
-    .fetch_optional(tx.db())
-    .await?;
-    let (number, prefix, padding) =
-        row.ok_or_else(|| ApiError::Internal(format!("No document sequence {key}")))?;
+    // The row stays locked by the update until the commit: numbers have no gaps
+    let row = document_sequence::Entity::update_many()
+        .col_expr(
+            document_sequence::Column::NextValue,
+            Expr::col(document_sequence::Column::NextValue).add(1),
+        )
+        .filter(document_sequence::Column::Key.eq(key))
+        .exec_with_returning(tx.db())
+        .await?
+        .pop();
+    let row = row.ok_or_else(|| ApiError::Internal(format!("No document sequence {key}")))?;
+    let (number, prefix, padding) = (row.next_value - 1, row.prefix, row.padding);
     Ok((
         number,
-        format!("{prefix}{number:0>width$}", width = padding.max(0) as usize),
+        format!(
+            "{prefix}{number:0>width$}",
+            width = Ord::max(padding, 0) as usize
+        ),
     ))
 }
 

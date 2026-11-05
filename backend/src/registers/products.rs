@@ -2,7 +2,8 @@
 //! costPrice and averageCost are answered only with products.view_cost; averageCost is kept
 //! by the stock.
 
-use crate::core::db::{self, Builder};
+use crate::core::db::sql::*;
+use crate::core::db::{self};
 use async_trait::async_trait;
 use axum::Router;
 use axum::extract::{Path, State};
@@ -107,10 +108,9 @@ pub static PRODUCT: Spec = Spec {
     hooks: &ProductHooks,
 };
 
-/// " and category_id in (the category and every one below it)"
-fn in_category(query: &mut Builder, category: Uuid) {
-    query.push(" and category_id in ");
-    catalog::push_subcategories(query, category);
+/// category_id in (the category and every one below it)
+fn in_category(category: Uuid) -> Expr {
+    catalog::in_subcategories("category_id", category)
 }
 
 struct ProductHooks;
@@ -129,13 +129,7 @@ impl Hooks for ProductHooks {
         {
             return Err(Problem::field("barcode", "Código de barras (GTIN) inválido.").into());
         }
-        if !resource::exists(
-            tx.db(),
-            &UNIT,
-            record.uuid("unitId").unwrap_or_default(),
-        )
-        .await?
-        {
+        if !resource::exists(tx.db(), &UNIT, record.uuid("unitId").unwrap_or_default()).await? {
             return Err(Problem::field("unitId", "Unidade não encontrada.").into());
         }
         if let Some(category) = record.uuid("categoryId")
@@ -192,7 +186,7 @@ impl Hooks for ProductHooks {
     async fn before_delete(&self, tx: &mut Tx, product: &Record) -> ApiResult<()> {
         let id = product.id();
         let gallery = resource::records(tx.db(), &IMAGE, |q| {
-            q.push(" and product_id = ").push_bind(id);
+            q.and_where(db::col("product_id").eq(id));
         })
         .await?;
         for image in &gallery {
@@ -223,24 +217,17 @@ impl Hooks for ProductHooks {
 
     // categoryId includes the subcategories; lowStock compares the stock (of the warehouses
     // of storeId) to minStock
-    fn filter(&self, origin: &Origin, query: &mut Builder) -> Result<(), Problem> {
+    fn filter(&self, origin: &Origin, query: &mut Conditions) -> Result<(), Problem> {
         if let Some(category) = origin.uuid("categoryId")? {
-            in_category(query, category);
+            query.and(in_category(category));
         }
         if origin.flag("lowStock") {
-            let store = origin.uuid("storeId")?;
-            query.push(
-                " and controls_stock and coalesce((select sum(b.quantity) from stock_balance b where b.product_id = product.id",
+            // Of every store, or of the one given
+            query.sql(
+                "controls_stock and coalesce((select sum(b.quantity) from stock_balance b where b.product_id = product.id
+                 and ($1::uuid is null or b.warehouse_id in (select w.id from warehouse w where w.store_id = $1))), 0) < min_stock",
+                [origin.uuid("storeId")?.into()],
             );
-            if let Some(store) = store {
-                query
-                    .push(
-                        " and b.warehouse_id in (select w.id from warehouse w where w.store_id = ",
-                    )
-                    .push_bind(store)
-                    .push(")");
-            }
-            query.push("), 0) < min_stock");
         }
         Ok(())
     }
@@ -284,13 +271,7 @@ impl Hooks for ImageHooks {
 }
 
 async fn require_product(state: &AppState, caller: &Caller, id: Uuid) -> ApiResult<()> {
-    if !resource::exists(
-        &*state.db.read(caller.company()?).await?,
-        &PRODUCT,
-        id,
-    )
-    .await?
-    {
+    if !resource::exists(&*state.db.read(caller.company()?).await?, &PRODUCT, id).await? {
         return Err(Problem::not_found().into());
     }
     Ok(())
@@ -299,9 +280,9 @@ async fn require_product(state: &AppState, caller: &Caller, id: Uuid) -> ApiResu
 async fn gallery_of(state: &AppState, caller: &Caller, id: Uuid) -> ApiResult<Vec<Value>> {
     let conn = state.db.read(caller.company()?).await?;
     let images = resource::records(&conn, &IMAGE, |q| {
-        q.push(" and product_id = ")
-            .push_bind(id)
-            .push(" order by sort_order, id");
+        q.and_where(db::col("product_id").eq(id))
+            .order_by(Alias::new("sort_order"), Order::Asc)
+            .order_by(Alias::new("id"), Order::Asc);
     })
     .await?;
     drop(conn);
@@ -327,11 +308,14 @@ async fn lookup(
     let (barcode, sku) = (code.to_string(), code.to_uppercase());
     let conn = state.db.read(caller.company()?).await?;
     let found = resource::records(&conn, &PRODUCT, |q| {
-        q.push(" and (barcode = ")
-            .push_bind(barcode)
-            .push(" or sku = ")
-            .push_bind(sku)
-            .push(") order by barcode is null, barcode limit 1");
+        q.cond_where(
+            Condition::any()
+                .add(db::col("barcode").eq(barcode))
+                .add(db::col("sku").eq(sku)),
+        )
+        .order_by_expr(Expr::cust("barcode is null"), Order::Asc)
+        .order_by(Alias::new("barcode"), Order::Asc)
+        .limit(1);
     })
     .await?;
     drop(conn);
@@ -410,22 +394,28 @@ async fn add_image(
     let (swap_state, user) = (state.clone(), caller.user_id);
     state
         .images
-        .replace(&format!("{tenant}/products/{id}/gallery"), Some(bytes), |key| async move {
-            let mut tx = Tx::begin(&swap_state, &tenant, user).await?;
-            let last: Option<i32> = db::query_scalar("select max(sort_order) from product_image where product_id = $1")
+        .replace(
+            &format!("{tenant}/products/{id}/gallery"),
+            Some(bytes),
+            |key| async move {
+                let mut tx = Tx::begin(&swap_state, &tenant, user).await?;
+                let last: Option<i32> = db::query_scalar(
+                    "select max(sort_order) from product_image where product_id = $1",
+                )
                 .bind(id)
                 .fetch_one(tx.db())
                 .await?;
-            let mut image = Record::empty(&IMAGE);
-            image.id = Some(image_id);
-            image.set("productId", Val::Uuid(id));
-            image.set("path", key.map(Val::Text).unwrap_or(Val::Null));
-            image.set("altText", alt_text.map(Val::Text).unwrap_or(Val::Null));
-            image.set("sortOrder", Val::Int(last.map_or(0, |n| i64::from(n) + 1)));
-            resource::insert(&mut tx, &mut image).await?;
-            tx.commit().await?;
-            Ok(None)
-        })
+                let mut image = Record::empty(&IMAGE);
+                image.id = Some(image_id);
+                image.set("productId", Val::Uuid(id));
+                image.set("path", key.map(Val::Text).unwrap_or(Val::Null));
+                image.set("altText", alt_text.map(Val::Text).unwrap_or(Val::Null));
+                image.set("sortOrder", Val::Int(last.map_or(0, |n| i64::from(n) + 1)));
+                resource::insert(&mut tx, &mut image).await?;
+                tx.commit().await?;
+                Ok(None)
+            },
+        )
         .await?;
     let location = format!("{}/{image_id}", origin.url().trim_end_matches('/'));
     Ok(http::created(
@@ -480,9 +470,8 @@ async fn order_images(
     caller.require(&state, &PRODUCT.action("update")).await?;
     let mut tx = Tx::begin(&state, caller.company()?, caller.user_id).await?;
     let images = resource::records(tx.db(), &IMAGE, |q| {
-        q.push(" and product_id = ")
-            .push_bind(id)
-            .push(" for update");
+        q.and_where(db::col("product_id").eq(id))
+            .lock(LockType::Update);
     })
     .await?;
     let mut current: Vec<Uuid> = images.iter().map(Record::id).collect();
@@ -555,12 +544,15 @@ async fn bulk_price(
     let products = resource::records(tx.db(), &PRODUCT, |q| {
         match (&request.product_ids, request.category_id) {
             (Some(ids), _) if by_ids => {
-                q.push(" and id = any(").push_bind(ids.clone()).push(")");
+                q.and_where(db::col("id").is_in(ids.clone()));
             }
-            (_, Some(category)) => in_category(q, category),
+            (_, Some(category)) => {
+                q.and_where(in_category(category));
+            }
             _ => {}
         }
-        q.push(" order by sku for update");
+        q.order_by(Alias::new("sku"), Order::Asc)
+            .lock(LockType::Update);
     })
     .await?;
     for product in &products {

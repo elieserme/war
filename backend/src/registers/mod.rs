@@ -8,7 +8,6 @@ pub mod products;
 use crate::core::db::{self};
 use async_trait::async_trait;
 use axum::Router;
-use sqlx::Row;
 
 use crate::core::access::Caller;
 use crate::core::audit::Tx;
@@ -62,12 +61,11 @@ impl Hooks for StoreHooks {
 
     // A new or restored store gets its default warehouse (04 §4) when it has none
     async fn after_create(&self, tx: &mut Tx, store: &Record) -> ApiResult<()> {
-        let any: bool = db::query_scalar(
-            "select exists (select 1 from warehouse where store_id = $1)",
-        )
-        .bind(store.id())
-        .fetch_one(tx.db())
-        .await?;
+        let any: bool =
+            db::query_scalar("select exists (select 1 from warehouse where store_id = $1)")
+                .bind(store.id())
+                .fetch_one(tx.db())
+                .await?;
         if any {
             return Ok(());
         }
@@ -81,12 +79,11 @@ impl Hooks for StoreHooks {
 
     // The warehouses go with the store, when they never had stock (the FKs keep the others: 409)
     async fn before_delete(&self, tx: &mut Tx, store: &Record) -> ApiResult<()> {
-        let ids: Vec<uuid::Uuid> = db::query_scalar(
-            "select id from warehouse where store_id = $1 order by id",
-        )
-        .bind(store.id())
-        .fetch_all(tx.db())
-        .await?;
+        let ids: Vec<uuid::Uuid> =
+            db::query_scalar("select id from warehouse where store_id = $1 order by id")
+                .bind(store.id())
+                .fetch_all(tx.db())
+                .await?;
         for id in ids {
             if let Some(warehouse) = resource::find(tx.db(), &WAREHOUSE, id, true).await? {
                 resource::delete(tx, &warehouse).await?;
@@ -220,12 +217,13 @@ impl Hooks for WarehouseHooks {
             .into());
         }
         if record.bool("isDefault") {
-            let others: Vec<uuid::Uuid> =
-                db::query_scalar("select id from warehouse where store_id = $1 and is_default and id <> $2")
-                    .bind(store)
-                    .bind(record.id.unwrap_or_default())
-                    .fetch_all(tx.db())
-                    .await?;
+            let others: Vec<uuid::Uuid> = db::query_scalar(
+                "select id from warehouse where store_id = $1 and is_default and id <> $2",
+            )
+            .bind(store)
+            .bind(record.id.unwrap_or_default())
+            .fetch_all(tx.db())
+            .await?;
             for id in others {
                 if let Some(other) = resource::find(tx.db(), &WAREHOUSE, id, true).await? {
                     let mut unset = other.clone();

@@ -173,18 +173,6 @@ impl From<Problem> for ApiError {
     }
 }
 
-impl From<sqlx::Error> for ApiError {
-    fn from(error: sqlx::Error) -> Self {
-        match &error {
-            sqlx::Error::Database(db) if db.code().is_some_and(|code| code.starts_with("23")) => {
-                ApiError::Conflict
-            }
-            sqlx::Error::PoolTimedOut => ApiError::Problem(Problem::unavailable()),
-            _ => ApiError::Internal(format!("database: {error}")),
-        }
-    }
-}
-
 /// A constraint (SQLSTATE 23...) answers 409; the wait for a connection running out, 503
 impl From<sea_orm::DbErr> for ApiError {
     fn from(error: sea_orm::DbErr) -> Self {

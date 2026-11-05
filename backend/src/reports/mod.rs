@@ -5,7 +5,7 @@
 mod catalog;
 pub mod pdf;
 
-use crate::core::db::{self, Conn, DbConn};
+use crate::core::db::{self, Conn, DbConn, Row as DbRow};
 use std::collections::HashMap;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
@@ -21,8 +21,6 @@ use chrono::{DateTime, Days, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
 use serde_json::{Map, Value, json};
-use sqlx::postgres::PgRow;
-use sqlx::{Column as _, Row as _, TypeInfo, ValueRef};
 use tokio::sync::Semaphore;
 use uuid::Uuid;
 
@@ -627,9 +625,7 @@ impl Context<'_> {
         let Some(id) = self.uuid(param) else {
             return Ok(None);
         };
-        let mut sql = Sql::new(format!(
-            "select {field} from {table} where id = "
-        ));
+        let mut sql = Sql::new(format!("select {field} from {table} where id = "));
         sql.value(id);
         let rows = self.rows(&sql).await?;
         match rows.first() {
@@ -667,9 +663,8 @@ impl Context<'_> {
 
     /// The category and its subcategories
     pub async fn with_subcategories(&mut self, id: Uuid) -> ApiResult<Vec<Uuid>> {
-        let mut sql = Sql::new(
-            "with recursive tree (id) as (select id from product_category where id = ",
-        );
+        let mut sql =
+            Sql::new("with recursive tree (id) as (select id from product_category where id = ");
         sql.value(id).push(
             " union select c.id from product_category c join tree t on c.parent_id = t.id) select id from tree",
         );
@@ -701,26 +696,32 @@ impl Context<'_> {
     }
 }
 
-fn cells(row: &PgRow) -> ApiResult<Vec<Cell>> {
+// A row as cells, each by the type of its column: a type is tried while the column is not of
+// it (the check runs before the decode), so null and the right type are taken at once
+fn cells(row: &DbRow) -> ApiResult<Vec<Cell>> {
     let mut cells = Vec::with_capacity(row.len());
-    for (i, column) in row.columns().iter().enumerate() {
-        if row.try_get_raw(i)?.is_null() {
-            cells.push(Cell::Null);
-            continue;
-        }
-        cells.push(match column.type_info().name() {
-            "INT2" => Cell::Int(i64::from(row.try_get::<i16, _>(i)?)),
-            "INT4" => Cell::Int(i64::from(row.try_get::<i32, _>(i)?)),
-            "INT8" => Cell::Int(row.try_get(i)?),
-            "NUMERIC" => Cell::Decimal(row.try_get(i)?),
-            "DATE" => Cell::Date(row.try_get(i)?),
-            "TIMESTAMPTZ" => Cell::Instant(row.try_get(i)?),
-            "UUID" => Cell::Uuid(row.try_get(i)?),
-            "BOOL" => Cell::Bool(row.try_get(i)?),
-            _ => Cell::Text(row.try_get(i)?),
-        });
+    for i in 0..row.len() {
+        cells.push(cell(row, i)?);
     }
     Ok(cells)
+}
+
+fn cell(row: &DbRow, i: usize) -> ApiResult<Cell> {
+    fn of<T: sea_orm::TryGetable>(row: &DbRow, i: usize, to: fn(T) -> Cell) -> Option<Cell> {
+        row.try_get::<Option<T>, usize>(i)
+            .ok()
+            .map(|v| v.map_or(Cell::Null, to))
+    }
+    of::<String>(row, i, Cell::Text)
+        .or_else(|| of::<Decimal>(row, i, Cell::Decimal))
+        .or_else(|| of::<i64>(row, i, Cell::Int))
+        .or_else(|| of::<i32>(row, i, |v| Cell::Int(i64::from(v))))
+        .or_else(|| of::<i16>(row, i, |v| Cell::Int(i64::from(v))))
+        .or_else(|| of::<NaiveDate>(row, i, Cell::Date))
+        .or_else(|| of::<DateTime<Utc>>(row, i, Cell::Instant))
+        .or_else(|| of::<Uuid>(row, i, Cell::Uuid))
+        .or_else(|| of::<bool>(row, i, Cell::Bool))
+        .ok_or_else(|| ApiError::Internal(format!("The column {i} of a report has no known type")))
 }
 
 static PT_BR_GROUP: char = '.';

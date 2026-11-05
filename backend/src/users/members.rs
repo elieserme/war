@@ -3,11 +3,18 @@
 //! keep the global user_company index in step; the last active owner can never be removed,
 //! suspended or lose the owner role (04 §2.2).
 
-use crate::core::db::{self, DbConn};
+use sea_orm::sea_query::{Expr, JoinType, OnConflict};
+use sea_orm::{
+    ActiveValue::Set, ColumnTrait, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder,
+    QuerySelect, RelationTrait,
+};
+
+use crate::core::db::DbConn;
+use crate::entities::company::{membership, membership_role, membership_store, role, store};
+use crate::entities::global::{refresh_token, user_company};
 use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 use serde_json::{Value, json};
-use sqlx::{Row};
 use uuid::Uuid;
 
 use crate::core::access::OWNER_ROLE;
@@ -72,97 +79,89 @@ impl Membership {
     }
 }
 
-const SELECT: &str = "select id, user_id, status, is_owner, job_title, commission_percent, default_store_id, joined_at
-    from membership";
-
-fn read(row: &sqlx::postgres::PgRow) -> Result<Membership, sqlx::Error> {
-    Ok(Membership {
-        id: row.try_get(0)?,
-        user_id: row.try_get(1)?,
-        status: row.try_get(2)?,
-        is_owner: row.try_get(3)?,
-        job_title: row.try_get(4)?,
-        commission_percent: row.try_get(5)?,
-        default_store_id: row.try_get(6)?,
-        joined_at: row.try_get(7)?,
+fn read(row: membership::Model) -> Membership {
+    Membership {
+        id: row.id,
+        user_id: row.user_id,
+        status: row.status,
+        is_owner: row.is_owner,
+        job_title: row.job_title,
+        commission_percent: row.commission_percent,
+        default_store_id: row.default_store_id,
+        joined_at: row.joined_at,
         roles: vec![],
         store_ids: vec![],
-    })
+    }
 }
 
 async fn fill(conn: &DbConn, memberships: &mut [Membership]) -> ApiResult<()> {
     let ids: Vec<Uuid> = memberships.iter().map(|m| m.id).collect();
-    let roles = db::query(
-        "select mr.membership_id, r.id, r.code, r.name from membership_role mr join role r on r.id = mr.role_id
-         where mr.membership_id = any($1) order by r.code",
-    )
-    .bind(ids.clone())
-    .fetch_all(conn)
-    .await?;
-    for row in roles {
-        let owner: Uuid = row.try_get(0)?;
+    let roles: Vec<(Uuid, Uuid, String, String)> = membership_role::Entity::find()
+        .select_only()
+        .column(membership_role::Column::MembershipId)
+        .column(role::Column::Id)
+        .column(role::Column::Code)
+        .column(role::Column::Name)
+        .join(JoinType::InnerJoin, membership_role::Relation::Role.def())
+        .filter(membership_role::Column::MembershipId.is_in(ids.clone()))
+        .order_by_asc(role::Column::Code)
+        .into_tuple()
+        .all(conn)
+        .await?;
+    for (owner, id, code, name) in roles {
         if let Some(m) = memberships.iter_mut().find(|m| m.id == owner) {
-            m.roles.push(RoleRef {
-                id: row.try_get(1)?,
-                code: row.try_get(2)?,
-                name: row.try_get(3)?,
-            });
+            m.roles.push(RoleRef { id, code, name });
         }
     }
-    let stores = db::query(
-        "select membership_id, store_id from membership_store where membership_id = any($1) order by store_id",
-    )
-    .bind(ids)
-    .fetch_all(conn)
-    .await?;
-    for row in stores {
-        let owner: Uuid = row.try_get(0)?;
+    let stores: Vec<(Uuid, Uuid)> = membership_store::Entity::find()
+        .select_only()
+        .columns([
+            membership_store::Column::MembershipId,
+            membership_store::Column::StoreId,
+        ])
+        .filter(membership_store::Column::MembershipId.is_in(ids))
+        .order_by_asc(membership_store::Column::StoreId)
+        .into_tuple()
+        .all(conn)
+        .await?;
+    for (owner, store) in stores {
         if let Some(m) = memberships.iter_mut().find(|m| m.id == owner) {
-            m.store_ids.push(row.try_get(1)?);
+            m.store_ids.push(store);
         }
     }
     Ok(())
 }
 
 pub async fn find(conn: &DbConn, id: Uuid, lock: bool) -> ApiResult<Option<Membership>> {
-    let sql = format!(
-        "{SELECT} where id = $1{}",
-        if lock { " for update" } else { "" }
-    );
-    let Some(row) = db::query(sql)
-        .bind(id)
-        .fetch_optional(conn)
-        .await?
-    else {
+    let mut query = membership::Entity::find_by_id(id);
+    if lock {
+        query = query.lock_exclusive();
+    }
+    let Some(row) = query.one(conn).await? else {
         return Ok(None);
     };
-    let mut list = vec![read(&row)?];
+    let mut list = vec![read(row)];
     fill(conn, &mut list).await?;
     Ok(list.pop())
 }
 
 /// A page of the memberships, by the date they joined
 pub async fn page(conn: &DbConn, page: i64, size: i64) -> ApiResult<(Vec<Membership>, i64)> {
-    let sql = format!("{SELECT} order by joined_at, id offset $1 limit $2");
-    let rows = db::query(sql)
-        .bind(page * size)
-        .bind(size)
-        .fetch_all(conn)
+    let rows = membership::Entity::find()
+        .order_by_asc(membership::Column::JoinedAt)
+        .order_by_asc(membership::Column::Id)
+        .offset((page * size) as u64)
+        .limit(size as u64)
+        .all(conn)
         .await?;
-    let mut list = rows.iter().map(|r| read(r)).collect::<Result<Vec<_>, _>>()?;
+    let mut list: Vec<Membership> = rows.into_iter().map(read).collect();
     fill(conn, &mut list).await?;
-    let total: i64 = db::query_scalar("select count(*) from membership")
-        .fetch_one(conn)
-        .await?;
+    let total = membership::Entity::find().count(conn).await? as i64;
     Ok((list, total))
 }
 
 /// The roles of the ids, each of this company, or 422 invalid_reference
-pub async fn roles(
-    conn: &DbConn,
-    ids: &[Uuid],
-    field: &str,
-) -> ApiResult<Vec<RoleRef>> {
+pub async fn roles(conn: &DbConn, ids: &[Uuid], field: &str) -> ApiResult<Vec<RoleRef>> {
     let mut wanted = ids.to_vec();
     wanted.sort();
     wanted.dedup();
@@ -175,27 +174,21 @@ pub async fn roles(
 
 /// The roles of the ids that still exist (an invitation may point at a deleted one)
 pub async fn existing_roles(conn: &DbConn, ids: &[Uuid]) -> ApiResult<Vec<RoleRef>> {
-    let rows = db::query("select id, code, name from role where id = any($1) order by code")
-    .bind(ids.to_vec())
-    .fetch_all(conn)
-    .await?;
+    let rows: Vec<(Uuid, String, String)> = role::Entity::find()
+        .select_only()
+        .columns([role::Column::Id, role::Column::Code, role::Column::Name])
+        .filter(role::Column::Id.is_in(ids.to_vec()))
+        .order_by_asc(role::Column::Code)
+        .into_tuple()
+        .all(conn)
+        .await?;
     Ok(rows
-        .iter()
-        .map(|r| {
-            Ok(RoleRef {
-                id: r.try_get(0)?,
-                code: r.try_get(1)?,
-                name: r.try_get(2)?,
-            })
-        })
-        .collect::<Result<_, sqlx::Error>>()?)
+        .into_iter()
+        .map(|(id, code, name)| RoleRef { id, code, name })
+        .collect())
 }
 
-pub async fn stores(
-    conn: &DbConn,
-    ids: &[Uuid],
-    field: &str,
-) -> ApiResult<Vec<Uuid>> {
+pub async fn stores(conn: &DbConn, ids: &[Uuid], field: &str) -> ApiResult<Vec<Uuid>> {
     let mut wanted = ids.to_vec();
     wanted.sort();
     wanted.dedup();
@@ -207,46 +200,57 @@ pub async fn stores(
 }
 
 pub async fn existing_stores(conn: &DbConn, ids: &[Uuid]) -> ApiResult<Vec<Uuid>> {
-    Ok(
-        db::query_scalar("select id from store where id = any($1) order by id")
-        .bind(ids.to_vec())
-        .fetch_all(conn)
-        .await?,
-    )
+    Ok(store::Entity::find()
+        .select_only()
+        .column(store::Column::Id)
+        .filter(store::Column::Id.is_in(ids.to_vec()))
+        .order_by_asc(store::Column::Id)
+        .into_tuple()
+        .all(conn)
+        .await?)
 }
 
 async fn insert_links(tx: &mut Tx, id: Uuid, roles: &[Uuid], stores: &[Uuid]) -> ApiResult<()> {
-    db::query("insert into membership_role (membership_id, role_id) select $1, unnest($2::uuid[])")
-        .bind(id)
-        .bind(roles.to_vec())
-        .execute(tx.db())
+    if !roles.is_empty() {
+        membership_role::Entity::insert_many(roles.iter().map(|role| {
+            membership_role::ActiveModel {
+                membership_id: Set(id),
+                role_id: Set(*role),
+            }
+        }))
+        .exec_without_returning(tx.db())
         .await?;
-    db::query("insert into membership_store (membership_id, store_id) select $1, unnest($2::uuid[])")
-        .bind(id)
-        .bind(stores.to_vec())
-        .execute(tx.db())
+    }
+    if !stores.is_empty() {
+        membership_store::Entity::insert_many(stores.iter().map(|store| {
+            membership_store::ActiveModel {
+                membership_id: Set(id),
+                store_id: Set(*store),
+            }
+        }))
+        .exec_without_returning(tx.db())
         .await?;
+    }
     Ok(())
 }
 
 /// Adds the membership (in the company of tx), its index and its history
 pub async fn insert(tx: &mut Tx, membership: &Membership) -> ApiResult<()> {
-    db::query(
-        "insert into membership (id, created_at, created_by, updated_at, updated_by, user_id, status, is_owner,
-             job_title, commission_percent, default_store_id, joined_at)
-         values ($1, $2, $3, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
-    )
-    .bind(membership.id)
-    .bind(tx.now)
-    .bind(tx.actor)
-    .bind(membership.user_id)
-    .bind(&membership.status)
-    .bind(membership.is_owner)
-    .bind(&membership.job_title)
-    .bind(membership.commission_percent)
-    .bind(membership.default_store_id)
-    .bind(membership.joined_at)
-    .execute(tx.db())
+    membership::Entity::insert(membership::ActiveModel {
+        id: Set(membership.id),
+        created_at: Set(Some(tx.now)),
+        created_by: Set(Some(tx.actor)),
+        updated_at: Set(Some(tx.now)),
+        updated_by: Set(Some(tx.actor)),
+        user_id: Set(membership.user_id),
+        status: Set(membership.status.clone()),
+        is_owner: Set(membership.is_owner),
+        job_title: Set(membership.job_title.clone()),
+        commission_percent: Set(membership.commission_percent),
+        default_store_id: Set(membership.default_store_id),
+        joined_at: Set(membership.joined_at),
+    })
+    .exec_without_returning(tx.db())
     .await?;
     let roles: Vec<Uuid> = membership.roles.iter().map(|r| r.id).collect();
     insert_links(tx, membership.id, &roles, &membership.store_ids).await?;
@@ -288,42 +292,51 @@ pub async fn create(
 
 /// The global index of the membership: its status and the codes of its roles
 pub async fn index(tx: &mut Tx, membership: &Membership) -> ApiResult<()> {
-    db::query(
-        "insert into user_company (membership_id, user_id, company_id, status, roles) values ($1, $2, $3, $4, $5)
-         on conflict (membership_id) do update set status = excluded.status, roles = excluded.roles",
+    user_company::Entity::insert(user_company::ActiveModel {
+        membership_id: Set(membership.id),
+        user_id: Set(membership.user_id),
+        company_id: Set(tx.tenant.clone()),
+        status: Set(membership.status.clone()),
+        roles: Set(membership.role_codes()),
+    })
+    .on_conflict(
+        OnConflict::column(user_company::Column::MembershipId)
+            .update_columns([user_company::Column::Status, user_company::Column::Roles])
+            .to_owned(),
     )
-    .bind(membership.id)
-    .bind(membership.user_id)
-    .bind(tx.tenant.clone())
-    .bind(&membership.status)
-    .bind(membership.role_codes())
-    .execute(tx.db())
+    .exec_without_returning(tx.db())
     .await?;
     Ok(())
 }
 
 /// Stores the changed membership (its roles and stores replaced), its index and history
 pub async fn update(tx: &mut Tx, before: &Membership, after: &Membership) -> ApiResult<()> {
-    db::query(
-        "update membership set status = $1, job_title = $2, commission_percent = $3, default_store_id = $4,
-             updated_at = $5, updated_by = $6 where id = $7",
-    )
-    .bind(&after.status)
-    .bind(&after.job_title)
-    .bind(after.commission_percent)
-    .bind(after.default_store_id)
-    .bind(tx.now)
-    .bind(tx.actor)
-    .bind(after.id)
-    .execute(tx.db())
-    .await?;
-    db::query("delete from membership_role where membership_id = $1")
-        .bind(after.id)
-        .execute(tx.db())
+    membership::Entity::update_many()
+        .col_expr(membership::Column::Status, Expr::val(after.status.clone()))
+        .col_expr(
+            membership::Column::JobTitle,
+            Expr::val(after.job_title.clone()),
+        )
+        .col_expr(
+            membership::Column::CommissionPercent,
+            Expr::val(after.commission_percent),
+        )
+        .col_expr(
+            membership::Column::DefaultStoreId,
+            Expr::val(after.default_store_id),
+        )
+        .col_expr(membership::Column::UpdatedAt, Expr::val(tx.now))
+        .col_expr(membership::Column::UpdatedBy, Expr::val(tx.actor))
+        .filter(membership::Column::Id.eq(after.id))
+        .exec(tx.db())
         .await?;
-    db::query("delete from membership_store where membership_id = $1")
-        .bind(after.id)
-        .execute(tx.db())
+    membership_role::Entity::delete_many()
+        .filter(membership_role::Column::MembershipId.eq(after.id))
+        .exec(tx.db())
+        .await?;
+    membership_store::Entity::delete_many()
+        .filter(membership_store::Column::MembershipId.eq(after.id))
+        .exec(tx.db())
         .await?;
     let roles: Vec<Uuid> = after.roles.iter().map(|r| r.id).collect();
     insert_links(tx, after.id, &roles, &after.store_ids).await?;
@@ -338,12 +351,17 @@ pub async fn update(tx: &mut Tx, before: &Membership, after: &Membership) -> Api
 
 /// 409 last_owner unless another active owner remains; checked before any change
 pub async fn require_other_owner(tx: &mut Tx) -> ApiResult<()> {
-    let owners: i64 = db::query_scalar(
-        "select count(distinct m.id) from membership m join membership_role mr on mr.membership_id = m.id
-         join role r on r.id = mr.role_id where m.status = 'active' and r.code = 'owner'",
-    )
-    .fetch_one(tx.db())
-    .await?;
+    // A membership has the owner role once, so the rows are the owners
+    let owners = membership_role::Entity::find()
+        .join(
+            JoinType::InnerJoin,
+            membership_role::Relation::Membership.def(),
+        )
+        .join(JoinType::InnerJoin, membership_role::Relation::Role.def())
+        .filter(membership::Column::Status.eq("active"))
+        .filter(role::Column::Code.eq(OWNER_ROLE))
+        .count(tx.db())
+        .await?;
     if owners <= 1 {
         return Err(Problem::conflict(
             "last_owner",
@@ -358,11 +376,12 @@ pub async fn require_other_owner(tx: &mut Tx) -> ApiResult<()> {
 pub async fn revoke_user_in_company(tx: &mut Tx, user_id: Uuid) -> ApiResult<()> {
     let tenant = tx.tenant.clone();
     let now = tx.now;
-    db::query("update refresh_token set revoked_at = $1 where user_id = $2 and company_id = $3 and revoked_at is null")
-        .bind(now)
-        .bind(user_id)
-        .bind(&tenant)
-        .execute(tx.db())
+    refresh_token::Entity::update_many()
+        .col_expr(refresh_token::Column::RevokedAt, Expr::val(now))
+        .filter(refresh_token::Column::UserId.eq(user_id))
+        .filter(refresh_token::Column::CompanyId.eq(tenant))
+        .filter(refresh_token::Column::RevokedAt.is_null())
+        .exec(tx.db())
         .await?;
     Ok(())
 }
@@ -370,13 +389,11 @@ pub async fn revoke_user_in_company(tx: &mut Tx, user_id: Uuid) -> ApiResult<()>
 /// Removes the membership (to the trash), its index and its sessions in the company; the
 /// global user stays
 pub async fn remove(tx: &mut Tx, membership: &Membership) -> ApiResult<()> {
-    db::query("delete from membership where id = $1")
-        .bind(membership.id)
-        .execute(tx.db())
+    membership::Entity::delete_by_id(membership.id)
+        .exec(tx.db())
         .await?;
-    db::query("delete from user_company where membership_id = $1")
-        .bind(membership.id)
-        .execute(tx.db())
+    user_company::Entity::delete_by_id(membership.id)
+        .exec(tx.db())
         .await?;
     revoke_user_in_company(tx, membership.user_id).await?;
     tx.audit(

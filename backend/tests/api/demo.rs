@@ -58,10 +58,7 @@ async fn the_demo_company_has_90_days_of_operation() {
     assert_eq!(outcome.counts["customers"], 30);
     assert_eq!(outcome.counts["suppliers"], 8);
     let count = |sql: &'static str| scalar(&api, sql, &cnpj);
-    assert_eq!(
-        count("select count(*) from warehouse").await,
-        3
-    );
+    assert_eq!(count("select count(*) from warehouse").await, 3);
 
     // Every user signs in with the password; none of their e-mails waits to be sent
     for user in &outcome.users {
@@ -74,9 +71,7 @@ async fn the_demo_company_has_90_days_of_operation() {
     );
 
     // The operation spreads over the last 90 days, never in the future
-    assert!(
-        count("select count(distinct issue_date) from sales_order").await > 60
-    );
+    assert!(count("select count(distinct issue_date) from sales_order").await > 60);
     assert_eq!(
         count(
             "select count(*) from sales_order where (issue_date < (now() at time zone 'America/Sao_Paulo')::date - 91 or completed_at > now())"
@@ -85,8 +80,7 @@ async fn the_demo_company_has_90_days_of_operation() {
         0
     );
     assert_eq!(
-        count("select count(*) from stock_movement where occurred_at > now()")
-            .await,
+        count("select count(*) from stock_movement where occurred_at > now()").await,
         0
     );
     assert_eq!(
@@ -105,24 +99,15 @@ async fn the_demo_company_has_90_days_of_operation() {
     );
     // Each cash session was closed; no stock went below zero; some receivables and payables are open
     assert_eq!(
-        count("select count(*) from cash_session where status <> 'closed'")
-            .await,
+        count("select count(*) from cash_session where status <> 'closed'").await,
         0
     );
     assert_eq!(
         count("select count(*) from stock_balance where quantity < 0").await,
         0
     );
-    assert!(
-        count(
-            "select count(*) from financial_installment where status = 'open'"
-        )
-        .await
-            > 0
-    );
-    assert!(
-        count("select count(distinct status) from service_order").await >= 4
-    );
+    assert!(count("select count(*) from financial_installment where status = 'open'").await > 0);
+    assert!(count("select count(distinct status) from service_order").await >= 4);
 
     // The same company is not made twice
     let again = demo::run(&api.base, api.state.db.clone(), options, false)

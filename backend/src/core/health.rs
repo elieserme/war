@@ -1,7 +1,6 @@
 //! The health checks: live always answers UP; ready
 //! (and the whole /health) also asks the database.
 
-
 use axum::Router;
 use axum::extract::State;
 use axum::http::StatusCode;

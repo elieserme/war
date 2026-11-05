@@ -3,6 +3,7 @@
 //! Each payment becomes a receivable of the document: open (store credit, bank slip) or
 //! settled at once in the account of its method (cash in the session's), less the fee.
 
+use crate::core::db::sql::*;
 use crate::core::db::{self};
 use chrono::{Days, NaiveDate};
 use rust_decimal::Decimal;
@@ -41,7 +42,7 @@ pub struct Payment {
 }
 
 /// What the charges need of a payment method
-#[derive(Clone, Debug, sqlx::FromRow)]
+#[derive(Clone, Debug, sea_orm::FromQueryResult)]
 pub struct Method {
     pub id: Uuid,
     pub name: String,
@@ -55,12 +56,16 @@ pub struct Method {
     pub active: bool,
 }
 
+crate::from_row!(Method);
+
 /// The open cash session a document joins
-#[derive(Clone, Copy, Debug, sqlx::FromRow)]
+#[derive(Clone, Copy, Debug, sea_orm::FromQueryResult)]
 pub struct Session {
     pub id: Uuid,
     pub financial_account_id: Uuid,
 }
+
+crate::from_row!(Session);
 
 /// The checked payments: their methods, the change and the cash session they join
 pub struct Checked {
@@ -85,12 +90,10 @@ pub async fn method(tx: &mut Tx, id: Uuid) -> ApiResult<Option<Method>> {
 /// The installments of a payment term, None when there is no such term
 pub async fn term(tx: &mut Tx, id: Uuid) -> ApiResult<Option<Value>> {
     Ok(
-        db::query_scalar(
-            "select installments from payment_term where id = $1",
-        )
-        .bind(id)
-        .fetch_optional(tx.db())
-        .await?,
+        db::query_scalar("select installments from payment_term where id = $1")
+            .bind(id)
+            .fetch_optional(tx.db())
+            .await?,
     )
 }
 
@@ -275,7 +278,9 @@ async fn collect_one(
         };
         let dues = match installments {
             Some(installments) => finance::split(amount, &installments, charge.issue_date)?,
-            None => finance::split_monthly(amount, payment.installments.max(1) as u32, first)?,
+            None => {
+                finance::split_monthly(amount, Ord::max(payment.installments, 1) as u32, first)?
+            }
         };
         finance::create_title(
             tx,
@@ -298,7 +303,7 @@ async fn collect_one(
         })?,
     };
     let due = Due {
-        due_date: today + Days::new(method.days_to_settle.max(0) as u64),
+        due_date: today + Days::new(Ord::max(method.days_to_settle, 0) as u64),
         amount,
     };
     let stored = finance::create_title(
@@ -343,11 +348,9 @@ async fn collect_one(
 pub async fn undo(tx: &mut Tx, source_type: &str, source_id: Uuid, reason: &str) -> ApiResult<()> {
     let source = source_type.to_string();
     let titles = resource::records(tx.db(), &TITLE, |q| {
-        q.push(" and source_type = ")
-            .push_bind(source)
-            .push(" and source_id = ")
-            .push_bind(source_id)
-            .push(" order by number");
+        q.and_where(db::col("source_type").eq(source))
+            .and_where(db::col("source_id").eq(source_id))
+            .order_by(Alias::new("number"), Order::Asc);
     })
     .await?;
     for title in titles {
