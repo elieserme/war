@@ -2,7 +2,7 @@
 
 A API fica em `api/` (Go, echo, pgx/v5 com `pgxpool`, sqlc, shopspring/decimal, go-playground/validator, PostgreSQL 18), desde 2026-11-01. Ela mantém o contrato das APIs anteriores (Quarkus até 2026-10-25, ASP.NET Core até 2026-10-31, Rust até 2026-11-01): rotas, JSON, problem+json, cabeçalhos de paginação, permissões, revisões, lixeira e relatórios. A diferença de arquitetura é o multi-tenant: **cada empresa tem o seu schema PostgreSQL**, e uma empresa sem uso por 90 dias é avisada e excluída (§18).
 
-> **Sobre este arquivo.** As seções 2 a 17 foram escritas para a API Rust, que está arquivada em `archive/backend/` com os seus testes de integração (que agora são os testes de contrato da API Go, arquivo 09). A API Go reproduz a mesma estrutura, arquivo por arquivo, e o comportamento descrito nessas seções é o dela, com os nomes da tabela abaixo. Onde a API Go é diferente (multi-tenant, migrations, jobs por schema, `seed-demo`), vale o §18.
+> **Sobre este arquivo.** As seções 2 a 17 foram escritas para a API Rust, que está arquivada em `backend/` com os seus testes de integração (que agora são os testes de contrato da API Go, arquivo 09). A API Go reproduz a mesma estrutura, arquivo por arquivo, e o comportamento descrito nessas seções é o dela, com os nomes da tabela abaixo. Onde a API Go é diferente (multi-tenant, migrations, jobs por schema, `seed-demo`), vale o §18.
 
 | Na API Rust (seções 2 a 17) | Na API Go |
 |-----------------------------|-----------|
@@ -13,7 +13,7 @@ A API fica em `api/` (Go, echo, pgx/v5 com `pgxpool`, sqlc, shopspring/decimal, 
 | `src/<módulo>/` (`auth`, `users`, `registers`, `stock`, `purchases`, `sales`, `finance`, `service_orders`, `reports`, `util`), `src/dashboard.rs` | `internal/<módulo>/` (`serviceorders`, `dashboard`) |
 | `src/demo.rs` | `internal/demo/demo.go` |
 | `migrations/0001_core.sql` … `0007_service.sql` (`sqlx::migrate!`) | `db/migrations/public/` (tabelas globais) e `db/migrations/tenant/` (as de uma empresa, aplicadas em cada schema), embutidas pelo `db/embed.go`; consultas fixas em `db/queries/`, geradas pelo sqlc em `internal/dbq/` |
-| `tests/` (`cargo test`) | `go test ./...` (`internal/*/..._test.go`), e os testes de `archive/backend/tests/` contra o binário Go (`API_BIN`, arquivo 09) |
+| `tests/` (`cargo test`) | `go test ./...` (`internal/*/..._test.go`), e os testes de `backend/tests/` contra o binário Go (`API_BIN`, arquivo 09) |
 | `RUST_LOG` | `LOG_LEVEL` (`info`, ou `debug` para registrar cada requisição) |
 
 ## 1. Dependências (`api/go.mod`)
@@ -42,7 +42,7 @@ O JSON é escrito pela própria API (`internal/core/json.go` e `jsonfast.go`): o
 Um módulo por assunto; a infraestrutura compartilhada fica em `core/`. Cada módulo expõe `routes()`, e o `app()` de `lib.rs` junta todos, com o prefixo da versão no caminho (`/v1/...`, §3.1).
 
 ```
-archive/backend/                   # a API Rust (a API Go: a tabela do início)
+backend/                   # a API Rust (a API Go: a tabela do início)
 ├── Cargo.toml, Cargo.lock
 ├── mise.toml                      # versão do Rust (a mesma do CI e do Dockerfile)
 ├── Dockerfile                     # imagem de produção (§16)
@@ -301,7 +301,7 @@ O painel admin chama `GET /auth/me` após o login e só permite acesso se `roles
   - Uma migration que crie tabelas de empresa precisa declarar as FKs assim; o teste `every_foreign_key_between_company_tables_has_the_tenant` (`tests/api/tenancy.rs`) falha se alguma FK entre tabelas de empresa ficar sem `tenant_id` na primeira coluna.
 - **Ids são globais:** o UUID v7 é a chave primária da tabela compartilhada. Por isso um `PUT /v1/colors/{id}` da empresa B com um id que já pertence à empresa A responde **`409` sem corpo** (a API Quarkus, com um schema por empresa, criava outra linha e respondia `201`). A linha de A não muda em nenhum dos casos.
 - **Sem RLS:** a API ASP.NET Core chegou a ter row level security no PostgreSQL como segunda barreira e a retirou: no benchmark, o `set_config` por conexão e as políticas triplicavam a CPU do banco (DECISIONS). As migrations desta API não criam políticas; o teste `a_company_never_sees_the_rows_of_another` (§14) garante que nenhum endpoint vaza dados.
-- **Migrations:** arquivos SQL em `archive/backend/migrations/` (`0001_core.sql` … `0007_service.sql`), embutidos no binário pelo `sqlx::migrate!`, aplicados no start, com o catálogo de permissões sincronizado em seguida. Na API Go: `api/db/migrations/public` e `tenant` (§18.1).
+- **Migrations:** arquivos SQL em `backend/migrations/` (`0001_core.sql` … `0007_service.sql`), embutidos no binário pelo `sqlx::migrate!`, aplicados no start, com o catálogo de permissões sincronizado em seguida. Na API Go: `api/db/migrations/public` e `tenant` (§18.1).
 - O usuário do banco **não é superusuário** (`api/docker/init.sql`): é o dono do database, e por isso pode criar os schemas das empresas (§18.1).
 - Jobs que percorrem empresas (§12) filtram ou trocam a empresa explicitamente.
 
@@ -642,7 +642,7 @@ E-mails são gravados em `email_outbox` na transação de negócio (`mail::enque
 
 ## 14. Testes da API
 
-Implementado (arquivo 09): os testes Go (`go test ./...` em `api/`) e os testes de integração da API Rust arquivada, que rodam contra o binário Go como testes de contrato (`API_BIN=<binário> cargo test --test api` em `archive/backend/`). Os testes da API Rust:
+Implementado (arquivo 09): os testes Go (`go test ./...` em `api/`) e os testes de integração da API Rust arquivada, que rodam contra o binário Go como testes de contrato (`API_BIN=<binário> cargo test --test api` em `backend/`). Os testes da API Rust:
 - **Integração** (`tests/api/`, um binário com um arquivo por módulo; cerca de 120 testes): cada teste sobe a API (`decisao::app`) numa porta livre, com `MemoryStorage`, mailer mock e jobs desligados, e a chama por HTTP com o `reqwest`. Cobrem auth, membros, convites e perfis, CRUD dos cadastros (filtros, ordenação, paginação, lixeira, restauração, revisões, validação, compressão), estoque (custo médio e concorrência no saldo), compras, vendas, financeiro, OS, relatórios em JSON/CSV/PDF e dashboard, problem+json e request id, decimais como string, utils, o documento OpenAPI, o health, o `seed-demo` e os jobs (`tests/api/mail.rs`, inclusive o advisory lock). Signup com CNPJ numérico e alfanumérico.
 - **Unitários** (`#[cfg(test)]` nos módulos): settings e durações, JSON (instantes e decimais), ids, validadores e documentos, senhas, imagens, e-mails, valor por extenso, PDF, entre outros.
 - **Isolamento** (`tests/api/tenancy.rs`): toda FK entre tabelas de empresa começa por `tenant_id`; o banco recusa uma referência à linha de outra empresa; uma empresa não lê, não altera e não exclui o registro de outra (o `PUT` com o id de outra empresa responde `409`); as chaves únicas são por empresa.
@@ -767,7 +767,7 @@ Uma empresa que ninguém usa por `TENANT_INACTIVE_DAYS` (90, mínimo 15) dias é
 
 ### 18.3 OpenAPI, jobs, `seed-demo` e desempenho
 
-- **OpenAPI:** `api/internal/docs/openapi.json` é o contrato, embutido no binário e servido em `/openapi/v1.json`, com o Scalar em `/docs`. Ele foi gerado da API Rust (`cd archive/backend && cargo run --example openapi > ../../api/internal/docs/openapi.json`); uma mudança de contrato agora se escreve nesse arquivo. `api/internal/tenancy/contract_test.go` confere que as rotas servidas são as documentadas e que os campos de cada recurso são os dos schemas.
+- **OpenAPI:** `api/internal/docs/openapi.json` é o contrato, embutido no binário e servido em `/openapi/v1.json`, com o Scalar em `/docs`. Ele foi gerado da API Rust (`cd backend && cargo run --example openapi > ../api/internal/docs/openapi.json`); uma mudança de contrato agora se escreve nesse arquivo. `api/internal/tenancy/contract_test.go` confere que as rotas servidas são as documentadas e que os campos de cada recurso são os dos schemas.
 - **Jobs:** os mesmos de §12, cada um percorrendo os schemas das empresas; a expiração de orçamentos usa o advisory lock `1101`, a retenção o `1003`.
 - **`seed-demo`:** `decisao seed-demo [opções]` (no compose de produção, `docker compose -f docker-compose.prod.yml run --rm api seed-demo`), com as opções e o resultado do arquivo 08 §4; as datas das operações são movidas no schema da empresa. O gerador aleatório é o do Go, então o mesmo `--seed` não produz a mesma empresa da versão Rust; 5 das 40 OS caem na última semana, para o quadro de OS ter sempre trabalho em andamento.
 - **Desempenho** (benchmark de 2026-11-01, 1 CPU e 1 GB por API, o mesmo PostgreSQL e as mesmas cargas): igual ou acima da API Rust em todos os cenários (listas e consultas ~610 req/s, relatórios ~320 req/s, dashboard ~105 req/s), com pico de memória maior sob signin (Argon2id) e carga mista (~210–270 MiB, longe do limite de 512 MB). Para isso:

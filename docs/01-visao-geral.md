@@ -76,7 +76,7 @@ erp/
 │   ├── Dockerfile           # build no golang:trixie, execução no debian:trixie-slim
 │   ├── docker-compose.yml   # local: PostgreSQL 18 e a API (§6)
 │   └── docker-compose.prod.yml  # produção: PostgreSQL 18 e a API, S3 externo (§6)
-├── archive/backend/         # API em Rust (axum, sqlx), arquivada em 2026-11-01; seus testes de integração são os testes de contrato da API Go (09)
+├── backend/         # API em Rust (axum, sqlx), arquivada em 2026-11-01; seus testes de integração são os testes de contrato da API Go (09)
 ├── admin/                   # refine.dev + React + MUI (Vite), npm
 ├── frontend/                # web, criado a partir de templates/frontend/ (Metronic React, layout demo 6), npm
 ├── app/                     # mobile Expo, criado a partir de templates/mobile/ (React Navigation), npm
@@ -161,7 +161,7 @@ Usar a **versão estável mais recente** de cada item na data de geração, resp
 
 ### 5.4 Qualidade
 
-- Go: `go test ./...` (schemas, retenção, contrato OpenAPI, relatórios, empresa de demonstração) sobre um PostgreSQL embarcado, `gofmt` e `go vet`, conferidos no CI; e os testes de integração da API Rust arquivada (`archive/backend`, `API_BIN=<binário> cargo test --test api`) como testes de contrato (09).
+- Go: `go test ./...` (schemas, retenção, contrato OpenAPI, relatórios, empresa de demonstração) sobre um PostgreSQL embarcado, `gofmt` e `go vet`, conferidos no CI; e os testes de integração da API Rust arquivada (`backend`, `API_BIN=<binário> cargo test --test api`) como testes de contrato (09).
 - TS: ESLint + Prettier, `tsc --noEmit`, testes com Vitest (web/admin) e Jest (mobile).
 - Commits no padrão Conventional Commits.
 - CI (GitHub Actions, `.github/workflows/`, um workflow por projeto, em push na `main` filtrado pela pasta, e manual):

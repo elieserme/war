@@ -2,7 +2,7 @@
 
 ## 1. Ordem de implementação
 
-A API foi feita primeiro em Quarkus (removida em 2026-10-25), reimplementada em ASP.NET Core em 2026-10-25 (removida em 2026-10-31), depois em Rust (arquivada em `archive/backend/` em 2026-11-01) e em Go (`api/`, a atual), com as fases F0 a F7 e F10 da API (DECISIONS); o código das duas primeiras está no histórico do git. As entregas abaixo descrevem a API atual; os testes citados são os arquivos de `archive/backend/tests/api/`, que rodam contra a API Go (09).
+A API foi feita primeiro em Quarkus (removida em 2026-10-25), reimplementada em ASP.NET Core em 2026-10-25 (removida em 2026-10-31), depois em Rust (arquivada em `backend/` em 2026-11-01) e em Go (`api/`, a atual), com as fases F0 a F7 e F10 da API (DECISIONS); o código das duas primeiras está no histórico do git. As entregas abaixo descrevem a API atual; os testes citados são os arquivos de `backend/tests/api/`, que rodam contra a API Go (09).
 
 Cada fase termina com testes passando, OpenAPI atualizado (`npm run gen:api` nos clientes) e `docs/DECISIONS.md` atualizado.
 

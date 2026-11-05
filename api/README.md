@@ -3,7 +3,7 @@
 A API do ERP, em Go com echo, pgx/v5 (pgxpool), sqlc, shopspring/decimal e
 go-playground/validator, sobre PostgreSQL 18. Cada empresa tem o seu schema PostgreSQL
 (`t_<cnpj>`), e uma empresa sem uso por 90 dias é avisada e excluída. Ela substituiu, em
-2026-11-01, a API em Rust, que está arquivada em `../archive/backend` com os seus testes de
+2026-11-01, a API em Rust, que está arquivada em `../backend` com os seus testes de
 integração, que agora são os testes de contrato desta. Especificação: `../docs/02-api.md`
 (§18 para o que é próprio desta API) e `../docs/04-endpoints-e-regras.md`.
 
@@ -85,11 +85,11 @@ docker run --rm -v "$PWD:/src" -w /src sqlc/sqlc:1.30.0 generate
   orçamentos, relatórios e a empresa de demonstração sobre um PostgreSQL embutido (binários em
   `~/.cache/embedded-postgres-go`; só Linux: no Windows, rode no WSL).
 - Os testes de integração da API Rust arquivada, contra este binário (precisam do Rust de
-  `../archive/backend/mise.toml`):
+  `../backend/mise.toml`):
 
 ```sh
 go build -o ~/bin/decisao-go ./cmd/decisao
-cd ../archive/backend
+cd ../backend
 API_BIN=$HOME/bin/decisao-go cargo test --test api
 ```
 

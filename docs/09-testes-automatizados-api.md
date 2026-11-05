@@ -10,7 +10,7 @@ O teste roda sem intervenção manual, a partir de um banco vazio, e falha se qu
 
 Complementa os testes unitários e de integração por recurso descritos em [02-api.md §14](02-api.md#14-testes-da-api).
 
-> **API Go.** Os testes descritos aqui são os da API Rust, arquivada em `archive/backend/`. Eles continuam sendo a especificação executável do contrato: com `API_BIN` apontando para o binário da API Go, cada teste sobe esse binário numa porta livre em vez da API Rust, e os que dependem do código Rust (seus jobs, seu pool, `tenant_id`) se pulam (`external()` em `tests/support/mod.rs`). A API Go tem também os seus testes, `go test ./...` em `api/` (§7).
+> **API Go.** Os testes descritos aqui são os da API Rust, arquivada em `backend/`. Eles continuam sendo a especificação executável do contrato: com `API_BIN` apontando para o binário da API Go, cada teste sobe esse binário numa porta livre em vez da API Rust, e os que dependem do código Rust (seus jobs, seu pool, `tenant_id`) se pulam (`external()` em `tests/support/mod.rs`). A API Go tem também os seus testes, `go test ./...` em `api/` (§7).
 
 ## 2. Uma execução: `cargo test`
 
@@ -23,7 +23,7 @@ Os testes exercitam o mesmo código do binário de produção, por HTTP de verda
 ## 3. Estrutura e infraestrutura de teste
 
 ```
-archive/backend/tests/
+backend/tests/
 ├── support/mod.rs           # PostgreSQL da execução (embarcado ou TEST_DATABASE_ADMIN_URL), chaves do JWT,
 │                            # Api (a API numa porta livre: get/post/put/delete/send/download, signup, signin,
 │                            # member, invite, mailed_token, execute), Session, Reply (expect, problem, invalid),
@@ -358,9 +358,9 @@ async fn receiving_with_freight_updates_the_average_cost() {
 | Comando | O que faz |
 |---------|-----------|
 | `go test ./...` (em `api/`) | os testes da API Go: schemas, retenção, contrato OpenAPI, expiração de orçamentos, relatórios, empresa de demonstração (PostgreSQL embarcado; não exige Docker) |
-| `go build -o ~/bin/decisao-go ./cmd/decisao` (em `api/`) e `API_BIN=$HOME/bin/decisao-go cargo test --test api` (em `archive/backend/`) | os testes de integração desta seção contra a API Go |
+| `go build -o ~/bin/decisao-go ./cmd/decisao` (em `api/`) e `API_BIN=$HOME/bin/decisao-go cargo test --test api` (em `backend/`) | os testes de integração desta seção contra a API Go |
 
-Na API Rust arquivada (em `archive/backend/`):
+Na API Rust arquivada (em `backend/`):
 
 | Comando | O que faz |
 |---------|-----------|
