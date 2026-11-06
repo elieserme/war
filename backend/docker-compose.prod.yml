@@ -1,6 +1,7 @@
-# Production: HAProxy, the API and its PostgreSQL. HAProxy (docker/haproxy.cfg) is the only
+# Production: HAProxy, the API, PgBouncer and PostgreSQL. HAProxy (docker/haproxy.cfg) is the only
 # public service: TLS with HTTP/2 on HTTPS_PORT (plain HTTP on HTTP_PORT redirects to it),
-# gzip and the rate limits; the API and the database are only on the compose network. The
+# gzip and the rate limits; the API, PgBouncer and the database are only on the compose network.
+# The API reaches PostgreSQL through PgBouncer (docker/pgbouncer.ini), which needs PostgreSQL 18. The
 # files (images, logos) go to an external S3. The project name (and so the volume) is the one
 # of the first deploy: changing the name starts on an empty volume.
 #
@@ -39,18 +40,42 @@ services:
       timeout: 3s
       retries: 20
 
+  # The pools of the companies of the API share the connections of PostgreSQL here. Its
+  # configuration only isolates the companies with PostgreSQL 18 (docker/pgbouncer.ini)
+  pgbouncer:
+    build:
+      context: ./docker
+      dockerfile: pgbouncer.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      DB_USERNAME: ${DB_USERNAME:-decisao}
+      DB_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - ./docker/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/6432"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging:
+      driver: json-file
+      options: { max-size: 20m, max-file: "5" }
+
   api:
     build: .
     image: ${API_IMAGE:?set API_IMAGE in .env}
     restart: unless-stopped
     depends_on:
-      database:
+      pgbouncer:
         condition: service_healthy
     mem_limit: 512m
     # SIGTERM drains the requests in flight
     stop_grace_period: 30s
     environment:
-      DATABASE_URL: Host=database;Port=5432;Database=${DB_NAME:-decisao};Username=${DB_USERNAME:-decisao};Password=${DB_PASSWORD}
+      DATABASE_URL: Host=pgbouncer;Port=6432;Database=${DB_NAME:-decisao};Username=${DB_USERNAME:-decisao};Password=${DB_PASSWORD}
       DATABASE_MAX_CONNECTIONS: ${DATABASE_MAX_CONNECTIONS:-20}
       JWT_PRIVATE_KEY_LOCATION: /run/secrets/jwt/private.pem
       JWT_PUBLIC_KEY_LOCATION: /run/secrets/jwt/public.pem

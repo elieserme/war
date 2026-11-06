@@ -70,6 +70,106 @@ impl Drop for Process {
     }
 }
 
+/// PgBouncer in front of the PostgreSQL of the run, with docker/pgbouncer.ini (the one of
+/// production): only its address, its user and the size of its pool change. One server
+/// connection, so every client takes turns on it and a search_path left by another company
+/// would show.
+pub struct Bouncer {
+    /// The database of the run through PgBouncer, as the API connects to it
+    pub url: String,
+    _process: Process,
+}
+
+/// PgBouncer for this test, or None without its binary (PGBOUNCER_BIN, or pgbouncer on the
+/// PATH)
+pub fn pgbouncer() -> Option<Bouncer> {
+    let bin = std::env::var("PGBOUNCER_BIN")
+        .ok()
+        .filter(|b| !b.is_empty())
+        .unwrap_or_else(|| "pgbouncer".into());
+    Command::new(&bin).arg("--version").output().ok()?;
+    let database = url::Url::parse(&shared().app_url).expect("a database URL");
+    let port = free_port();
+    let dir = std::env::temp_dir().join(format!("decisao-pgbouncer-{}-{port}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a directory");
+    let userlist = dir.join("userlist.txt");
+    std::fs::write(
+        &userlist,
+        format!(
+            "\"{}\" \"{}\"\n",
+            database.username(),
+            database.password().unwrap_or_default()
+        ),
+    )
+    .expect("the userlist");
+    let mut replaced = 0;
+    let config: String = include_str!("../../docker/pgbouncer.ini")
+        .lines()
+        .map(|line| {
+            let key = line.split('=').next().unwrap_or_default().trim();
+            let value = match key {
+                "*" => format!(
+                    "host={} port={}",
+                    database.host_str().expect("a host"),
+                    database.port().unwrap_or(5432)
+                ),
+                "listen_addr" => "127.0.0.1".into(),
+                "listen_port" => port.to_string(),
+                "auth_file" => userlist.display().to_string(),
+                "default_pool_size" => "1".into(),
+                _ => return format!("{line}\n"),
+            };
+            replaced += 1;
+            format!("{key} = {value}\n")
+        })
+        .collect();
+    assert_eq!(
+        replaced, 5,
+        "docker/pgbouncer.ini lost a setting the test replaces"
+    );
+    let file = dir.join("pgbouncer.ini");
+    std::fs::write(&file, config).expect("the configuration");
+    let mut command = Command::new(&bin);
+    // PgBouncer refuses to run as root: then it runs as nobody, who must read the files
+    let root = Command::new("id")
+        .arg("-u")
+        .output()
+        .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "0");
+    if root {
+        use std::os::unix::fs::PermissionsExt;
+        for path in [&dir, &userlist, &file] {
+            let mode = if path == &dir { 0o755 } else { 0o644 };
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
+                .expect("the permissions");
+        }
+        command.args(["-u", "nobody"]);
+    }
+    let child = command
+        .arg(&file)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(if std::env::var("API_LOG").is_ok() {
+            Stdio::inherit()
+        } else {
+            Stdio::null()
+        })
+        .spawn()
+        .unwrap_or_else(|e| panic!("{bin}: {e}"));
+    let process = Process(child);
+    let ready = (0..100).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        std::net::TcpStream::connect(("127.0.0.1", port)).is_ok()
+    });
+    assert!(ready, "{bin} did not listen on {port}");
+    let mut url = database;
+    url.set_host(Some("127.0.0.1")).expect("a host");
+    url.set_port(Some(port)).expect("a port");
+    Some(Bouncer {
+        url: url.to_string(),
+        _process: process,
+    })
+}
+
 fn free_port() -> u16 {
     TcpListener::bind("127.0.0.1:0")
         .and_then(|l| l.local_addr())
