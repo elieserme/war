@@ -63,6 +63,9 @@ type Settings struct {
 	// otherwise clear text, which also takes HTTP/2 without TLS (h2c) from a proxy in front
 	TLSCertFile string
 	TLSKeyFile  string
+	// The hosts the API answers for (API_DOMAIN, comma-separated, lower case, without the
+	// port); a request to another Host is refused with 403. Empty: any host (dev and tests)
+	APIDomains []string
 }
 
 // SettingsFromEnv reads the environment
@@ -156,6 +159,16 @@ func SettingsFrom(get func(string) string) (*Settings, error) {
 	}
 	if failure != nil {
 		return nil, failure
+	}
+	for _, domain := range strings.Split(get("API_DOMAIN"), ",") {
+		domain = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(domain)), ".")
+		if domain == "" {
+			continue
+		}
+		if strings.ContainsAny(domain, "/:@ ") {
+			return nil, fmt.Errorf("API_DOMAIN takes host names only (api.example.com), without scheme, port or path: %q", domain)
+		}
+		s.APIDomains = append(s.APIDomains, domain)
 	}
 	if (s.TLSCertFile == "") != (s.TLSKeyFile == "") {
 		return nil, fmt.Errorf("TLS_CERT_FILE and TLS_KEY_FILE go together: set both for HTTPS, or neither")

@@ -53,6 +53,8 @@ services:
       DATABASE_MAX_CONNECTIONS: ${DATABASE_MAX_CONNECTIONS:-20}
       JWT_PRIVATE_KEY_LOCATION: /run/secrets/jwt/private.pem
       JWT_PUBLIC_KEY_LOCATION: /run/secrets/jwt/public.pem
+      # The API answers only by these hosts (comma-separated); another Host gets 403
+      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN in .env}
       WEB_URL: ${WEB_URL:?set WEB_URL in .env}
       ADMIN_URL: ${ADMIN_URL:?set ADMIN_URL in .env}
       CORS_ENABLED: "true"

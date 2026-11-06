@@ -91,7 +91,7 @@ Middlewares do echo (`internal/server/server.go`), na ordem:
 
 ```go
 e.HTTPErrorHandler = core.ErrorHandler       // erros e respostas vazias → problem+json (§8.2)
-e.Use(requests, core.RequestID, recovered)    // log da requisição, request id, panic → 500
+e.Use(requests, core.RequestID, recovered, core.Domain(...)) // log, request id, panic → 500, 403 fora de API_DOMAIN
 e.Use(hsts)                                   // só com TLS na própria API (§18.4)
 e.Use(middleware.CORSWithConfig(...))         // só com CORS_ENABLED=true
 e.Use(middleware.GzipWithConfig(...))         // gzip acima de 256 bytes, fora os PDFs dos relatórios
@@ -100,6 +100,7 @@ e.Use(middleware.BodyLimit(...))              // 413 acima de MAX_BODY_BYTES
 ```
 
 - **CORS:** desligado até `CORS_ENABLED=true`. Ligado, aceita as origens `ADMIN_URL` e `WEB_URL`, os métodos `GET`, `POST`, `PUT`, `PATCH`, `DELETE` e `OPTIONS`, com credenciais, e expõe `Link`, `X-Total-Count`, `X-Request-Id`, `Content-Disposition` (nome do arquivo dos relatórios) e `Retry-After`. Desligado, um cliente de navegador só chama a API pela mesma origem: o admin e o frontend em dev usam o proxy do Vite (`/api/*` → `http://localhost:8080`). Os clientes publicados no Cloudflare Pages chamam a API direto (`VITE_API_URL`), então em produção `CORS_ENABLED=true` e as origens precisam estar nas variáveis. O mobile não depende de CORS.
+- **Domínio** (`core.Domain`): com `API_DOMAIN` definido (um ou mais nomes separados por vírgula, sem esquema, porta nem caminho), uma requisição cujo `Host` não é um deles responde `403 forbidden_host` em problem+json, antes do CORS e das rotas, inclusive o preflight, a documentação e o 404. A comparação ignora maiúsculas, a porta e o ponto final; subdomínios não passam. Ficam abertos só os `/health*`, que o healthcheck do container chama por `localhost`. O `seed-demo` desliga a checagem na API que sobe no loopback. Vazio (dev e testes): qualquer `Host`. Em produção é obrigatório (`docker-compose.prod.yml`), para que a API não responda pelo IP do servidor nem por um nome apontado para ele por outra pessoa.
 - **Compressão:** gzip pelo middleware do echo, acima de 256 bytes, quando o cliente envia `Accept-Encoding: gzip`; os PDFs dos relatórios saem sem recompressão. Não há descompressão de requisições.
 - **Limite do corpo:** `MAX_BODY_BYTES` (padrão 11 MB), igual para JSON e upload: o corpo que passa do limite responde `413 payload_too_large` em problem+json. O limite fica acima de `MAX_UPLOAD_BYTES` (10 MB) mais o envelope multipart, para que uma imagem de 10 a 11 MB receba o `413` do upload (§9), que informa o tamanho máximo do arquivo.
 - **Autenticação:** não há middleware de autenticação. O token é lido pelo `Caller` (`core/access.go`) nos handlers que o pedem, e a permissão é verificada no handler, por `caller.Require("colors.create")` (§5).
@@ -140,6 +141,7 @@ MIGRATE_AT_START=true                       # aplica as migrations na inicializa
 WEB_URL=http://localhost:5174               # links de e-mail (convite, reset) e origem do CORS
 ADMIN_URL=http://localhost:5173             # origem do CORS, com WEB_URL (§3)
 CORS_ENABLED=false
+API_DOMAIN=                                 # ex.: api.decisao.net (vírgula para mais de um); outro Host → 403 forbidden_host (§3); vazio: qualquer
 MAX_UPLOAD_BYTES=10485760
 MAX_BODY_BYTES=11534336                     # corpo máximo de qualquer requisição (11 MB, §3)
 
