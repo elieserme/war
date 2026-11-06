@@ -1,25 +1,20 @@
 //! The database of the API on SeaORM: one schema per company (t_<cnpj in lower case>) with
-//! its tables, next to the global tables in public, as the Go API keeps them.
+//! its tables, next to the global tables in public.
 //!
-//! Every access runs in a SeaORM transaction that already sees the tables of its company:
-//! `set local search_path to "t_x", public` right after the BEGIN (or `public` alone for the
-//! global tables), so the SQL names its tables without a schema and without a tenant_id. A
-//! transaction of a request is either a write (`Tx`, core/audit.rs) or a read (`Db::read`),
-//! which is dropped without a commit at its end.
-//!
-//! The statements go through `query`, `query_as`, `query_scalar` and `Builder`, shaped like
-//! the ones of sqlx: the SQL with $1, $2, ... and its values as SeaORM values, run with
-//! `Statement` on the transaction. A row is a SeaORM `QueryResult`, read by index or name
-//! (`Row::try_get`) or as a whole (`FromRow`: tuples, and the structs that derive
-//! `FromQueryResult`, listed with `from_row!`). A sea-query statement (the generic CRUD,
-//! core/resource.rs) runs the same way through `stmt`, with `col` and `table` for names.
+//! Every access runs in a SeaORM transaction that already sees the tables of its company: its
+//! search_path is set right after the BEGIN (set_config, local to the transaction) to the
+//! schema of the company and public, or to public alone for the global tables, so the
+//! entities name their tables without a schema. A transaction of a request is either a write
+//! (`Tx`, core/audit.rs) or a read (`Db::read`), which is dropped without a commit at its end.
 
-use std::fmt::Display;
-use std::marker::PhantomData;
 use std::ops::{Deref, DerefMut};
 use std::sync::LazyLock;
 
 use regex::Regex;
+use std::fmt::Display;
+use std::marker::PhantomData;
+
+use sea_orm::sea_query::{Expr, Func, Query as SeaQuery, SimpleExpr};
 use sea_orm::{
     ColIdx, ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbBackend, DbErr, ExecResult,
     QueryResult, RuntimeErr, Statement, TransactionTrait, TryGetable, Value, Values,
@@ -68,19 +63,51 @@ pub fn schema_of(company: &str) -> Result<String, DbErr> {
 }
 
 /// The search_path of the tables of a company (its schema, then the global tables), or of
-/// the global tables alone; the schema is checked by schema_of, so it is safe in the SQL
-pub fn search_path(company: &str) -> Result<String, DbErr> {
+/// the global tables alone
+fn search_path(company: &str) -> Result<String, DbErr> {
     if company.is_empty() {
         return Ok("public".into());
     }
-    Ok(format!("\"{}\", public", schema_of(company)?))
+    Ok(format!("{}, public", schema_of(company)?))
+}
+
+/// The first row of a select of one expression, with no table
+pub async fn select_expr(
+    conn: &impl ConnectionTrait,
+    expr: SimpleExpr,
+) -> Result<Option<QueryResult>, DbErr> {
+    conn.query_one(&SeaQuery::select().expr(expr).to_owned())
+        .await
+}
+
+/// Points the rest of the transaction at the tables of the company ("" for the global ones)
+pub async fn use_company(conn: &impl ConnectionTrait, company: &str) -> Result<(), DbErr> {
+    let path = search_path(company)?;
+    select_expr(
+        conn,
+        Func::cust("set_config")
+            .args([Expr::val("search_path"), Expr::val(path), Expr::val(true)])
+            .into(),
+    )
+    .await?;
+    Ok(())
+}
+
+/// Makes the schema of a company. Neither sea-query nor SeaORM builds a CREATE SCHEMA: this
+/// is the one statement of the API not built by them, with the name checked by schema_of.
+pub async fn create_schema(conn: &impl ConnectionTrait, company: &str) -> Result<(), DbErr> {
+    let schema = schema_of(company)?;
+    conn.execute_raw(Statement::from_string(
+        DbBackend::Postgres,
+        format!("create schema \"{schema}\""),
+    ))
+    .await?;
+    Ok(())
 }
 
 impl Db {
-    pub fn new(pool: sqlx::PgPool) -> Db {
-        Db {
-            conn: DatabaseConnection::from(pool),
-        }
+    pub fn new(conn: DatabaseConnection) -> Db {
+        Db { conn }
     }
 
     /// The SeaORM connection of the pool, for the migrations; every request goes through a
@@ -89,16 +116,11 @@ impl Db {
         &self.conn
     }
 
-    pub fn pool(&self) -> &sqlx::PgPool {
-        self.conn.get_postgres_connection_pool()
-    }
-
     /// A transaction that sees the tables of the company ("" for the global tables alone)
     pub async fn begin(&self, company: &str) -> Result<Conn, DbErr> {
-        let path = search_path(company)?;
+        search_path(company)?;
         let tx = self.conn.begin().await?;
-        tx.execute_unprepared(&format!("set local search_path to {path}"))
-            .await?;
+        use_company(&tx, company).await?;
         Ok(Conn(tx))
     }
 
@@ -121,23 +143,21 @@ impl Db {
 /// Whether the error is the wait for a connection running out
 pub fn timed_out(error: &DbErr) -> bool {
     matches!(error, DbErr::ConnectionAcquire(_))
-        || matches!(sqlx_error(error), Some(sqlx::Error::PoolTimedOut))
 }
 
-/// The SQLSTATE of a database error
-pub fn sql_state(error: &DbErr) -> Option<String> {
-    match sqlx_error(error)? {
-        sqlx::Error::Database(db) => db.code().map(|code| code.to_string()),
-        _ => None,
+/// Whether the error is a constraint of the database: a unique key or a foreign key, as
+/// SeaORM tells them, or a check or not-null constraint, as PostgreSQL words them
+pub fn constraint(error: &DbErr) -> bool {
+    if error.sql_err().is_some() {
+        return true;
     }
-}
-
-fn sqlx_error(error: &DbErr) -> Option<&sqlx::Error> {
     match error {
-        DbErr::Conn(RuntimeErr::SqlxError(e))
-        | DbErr::Exec(RuntimeErr::SqlxError(e))
-        | DbErr::Query(RuntimeErr::SqlxError(e)) => Some(&**e),
-        _ => None,
+        DbErr::Exec(RuntimeErr::SqlxError(_)) | DbErr::Query(RuntimeErr::SqlxError(_)) => {
+            let message = error.to_string();
+            message.contains("violates check constraint")
+                || message.contains("violates not-null constraint")
+        }
+        _ => false,
     }
 }
 
@@ -635,7 +655,7 @@ mod tests {
         assert_eq!(search_path("").unwrap(), "public");
         assert_eq!(
             search_path("11222333000181").unwrap(),
-            "\"t_11222333000181\", public"
+            "t_11222333000181, public"
         );
     }
 

@@ -12,7 +12,7 @@ A API fica em `api/` (Go, echo, pgx/v5 com `pgxpool`, sqlc, shopspring/decimal, 
 | `src/core/jobs.rs`, `health.rs` | `internal/server/server.go` |
 | `src/<módulo>/` (`auth`, `users`, `registers`, `stock`, `purchases`, `sales`, `finance`, `service_orders`, `reports`, `util`), `src/dashboard.rs` | `internal/<módulo>/` (`serviceorders`, `dashboard`) |
 | `src/demo.rs` | `internal/demo/demo.go` |
-| `migrations/public/` e `migrations/tenant/` (cópias das da Go, aplicadas pelo `sea-orm-migration`, `core/migrate.rs`) | `db/migrations/public/` (tabelas globais) e `db/migrations/tenant/` (as de uma empresa, aplicadas em cada schema), embutidas pelo `db/embed.go`; consultas fixas em `db/queries/`, geradas pelo sqlc em `internal/dbq/` |
+| `src/migrations/global/` e `src/migrations/company/` (em Rust, no `sea-orm-migration`, `core/migrate.rs`), e as entidades em `src/entities/` | `db/migrations/public/` (tabelas globais) e `db/migrations/tenant/` (as de uma empresa, aplicadas em cada schema), embutidas pelo `db/embed.go`; consultas fixas em `db/queries/`, geradas pelo sqlc em `internal/dbq/` |
 | `tests/` (`cargo test`) | `go test ./...` (`internal/*/..._test.go`), e os testes de `backend/tests/` contra o binário Go (`API_BIN`, arquivo 09) |
 | `RUST_LOG` | `LOG_LEVEL` (`info`, ou `debug` para registrar cada requisição) |
 
@@ -51,12 +51,12 @@ backend/                   # a API Rust (a API Go: a tabela do início)
 ├── docker/init.sql                # role e database da API em dev (sem superusuário)
 ├── docker/init-prod.sh            # o mesmo em produção, com DB_USERNAME/DB_PASSWORD
 ├── dev/jwt/                       # par de chaves RS256 só de dev (fora do git; produção usa secrets, §4)
-├── migrations/                    # public/ e tenant/: as migrations da API Go (§6)
 ├── src/
 │   ├── main.rs                    # settings, migrations, jobs, servidor (desligamento gracioso) e seed-demo
 │   ├── lib.rs                     # connect, migrate (+ catálogo de permissões), build_state, app (rotas e camadas)
 │   ├── state.rs                   # AppState: db, settings, jwt, accesses, images, lookups, mailer
-│   ├── entities/                  # entidades do SeaORM geradas pelo sea-orm-cli: global/ (public) e company/ (schema da empresa)
+│   ├── entities/                  # entidades do SeaORM: global/ (public) e company/ (schema da empresa)
+│   ├── migrations/                # migrations em Rust (sea-orm-migration): global/ e company/ (§6)
 │   ├── core/                      # base de todos os módulos:
 │   │                              #   db (Db, transações no schema da empresa, Row, sea-query), migrate (§6)
 │   │                              #   settings (variáveis de ambiente, §4), model (Spec, Field, Record, §7.1)
@@ -135,9 +135,9 @@ A API roda sobre o **tokio** (runtime multi-thread): cada requisição é uma `F
 - **Handlers:** funções `async` do axum que devolvem `ApiResult<Response>`. Banco (entidades do SeaORM, `custom_user::Entity::find().one(tx.db())`, ou SQL do sea-query e `db::query(...)`), storage (`reqwest` com URLs pré-assinadas), SMTP (`lettre` com `AsyncSmtpTransport`) e as consultas externas (`reqwest`) são chamados com `.await`.
 - **Proibido:** chamadas bloqueantes em código assíncrono (`std::fs`, `std::thread::sleep`, clientes síncronos, `block_on`): bloqueiam uma thread do runtime e, sob carga, todas as requisições dela.
 - **Trabalho de CPU** (redimensionar imagem, gerar PDF, hash de senha) roda limitado por um `tokio::sync::Semaphore` (`IMAGE_MAX_CONCURRENT`, `REPORT_MAX_CONCURRENT`, `PASSWORD_HASH_MAX_CONCURRENT`), para não ocupar todas as threads do runtime nem a memória (cada hash Argon2id usa 19 MiB, §5.2).
-- **Concorrência limitada pelo pool de conexões:** o limite real é o `PgPool` do sqlx, por baixo do `DatabaseConnection` do SeaORM (`DATABASE_MAX_CONNECTIONS`, padrão 20). Requisições a mais esperam uma conexão; passado `DATABASE_ACQUISITION_TIMEOUT` (padrão 5 s), a resposta é `503 service_unavailable` com `Retry-After: 1`.
+- **Concorrência limitada pelo pool de conexões:** o limite real é o pool do `DatabaseConnection` do SeaORM (`DATABASE_MAX_CONNECTIONS`, padrão 20). Requisições a mais esperam uma conexão; passado `DATABASE_ACQUISITION_TIMEOUT` (padrão 5 s), a resposta é `503 service_unavailable` com `Retry-After: 1`.
 - **Escritas por empresa:** cada transação de uma empresa (`Tx::begin`) pega antes uma das `TENANT_WRITE_MAX_CONCURRENT` vagas da empresa (padrão 4), sem conexão. As escritas de uma empresa já se enfileiram nas linhas que travam até o commit (as sequências dos documentos, os saldos das contas); com as vagas, a fila fica na API e não no pool, e uma rajada de uma empresa não tira as conexões das outras nem das leituras. A espera vai até `DATABASE_ACQUISITION_TIMEOUT` e depois responde `503 service_unavailable`. As transações globais (sem empresa) não usam vagas.
-- **Prepared statements:** o sqlx, por baixo do SeaORM, prepara e guarda em cache, por conexão, cada consulta executada. O schema da empresa vai num `set local search_path` no começo de cada transação, inclusive das leituras (`Db::read`), e volta ao padrão no fim dela: a conexão devolvida ao pool não guarda o caminho de nenhuma empresa.
+- **Prepared statements:** o sqlx, por baixo do SeaORM, prepara e guarda em cache, por conexão, cada consulta executada. O schema da empresa vai no `search_path` local de cada transação (`set_config`), inclusive das leituras (`Db::read`), e volta ao padrão no fim dela: a conexão devolvida ao pool não guarda o caminho de nenhuma empresa.
 - **Contexto da requisição:** passado por extratores (`State<AppState>`, `Caller`, `Origin`, `JsonBody`) e pelo `Tx` (§2). Não há estado global por requisição.
 - **Jobs:** duas tarefas do tokio com `tokio::time::interval` (`core/jobs.rs`, §12).
 
@@ -289,18 +289,18 @@ O painel admin chama `GET /auth/me` após o login e só permite acesso se `roles
 
 ### 6.1 Regra: um schema por empresa (as duas APIs)
 
-> Desde 2026-11-05 a API Rust segue o mesmo modelo da API Go (§18.1), com as mesmas migrations: as duas usam o mesmo banco. Até então, a Rust guardava todas as empresas em `public`, com `tenant_id` em cada tabela de empresa e FKs compostas (DECISIONS).
+> Desde 2026-11-05 a API Rust guarda cada empresa no seu schema, como a API Go (§18.1), mas com migrations próprias em Rust: o banco da Rust não é o da Go, e o que importa entre as duas é o contrato dos endpoints. Até então, a Rust guardava todas as empresas em `public`, com `tenant_id` em cada tabela de empresa e FKs compostas (DECISIONS).
 
 - O tenant é o **id da empresa**: o CNPJ (ou CPF) sem máscara, até 14 caracteres alfanuméricos (`company.id`, já preparado para o CNPJ alfanumérico). O claim `tid` do token leva esse id.
-- **Tabelas globais** em `public`: `company`, `custom_user`, `permission`, `user_company`, `refresh_token`, `password_reset_token`, `invitation`, `email_outbox`, `schema_migrations`... As **tabelas de empresa** ficam no schema `t_<cnpj em minúsculas>`, sem `tenant_id`; o SQL é o mesmo para todas as empresas, e o histórico (`audit_revision`, `audit_record`) é de cada schema.
-- **Escolha do schema** (`core/db.rs`): `db::schema_of` confere o id (14 caracteres, `[0-9A-Z]{12}[0-9]{2}`) antes de ele entrar no SQL, e toda transação de empresa começa com `set local search_path to "t_<cnpj>", public`: as escritas pelo `Tx` (`Db::begin`), as leituras pelo `Db::read` (uma transação desfeita no fim) e as globais pelo `Db::global` (só `public`). Ao emitir um token, a transação global passa ao schema da empresa para ler o vínculo e grava `company.last_access_at` (§18.2).
+- **Tabelas globais** em `public`: `company`, `custom_user`, `permission`, `user_company`, `refresh_token`, `password_reset_token`, `invitation`, `email_outbox`, `seaql_migrations`... As **tabelas de empresa** ficam no schema `t_<cnpj em minúsculas>`, sem `tenant_id`; o SQL é o mesmo para todas as empresas, e o histórico (`audit_revision`, `audit_record`) é de cada schema.
+- **Escolha do schema** (`core/db.rs`): `db::schema_of` confere o id (14 caracteres, `[0-9A-Z]{12}[0-9]{2}`) antes de ele entrar no SQL, e toda transação de empresa começa com o `search_path` local em `t_<cnpj>, public` (`select set_config('search_path', ..., true)`, montado pelo sea-query): as escritas pelo `Tx` (`Db::begin`), as leituras pelo `Db::read` (uma transação desfeita no fim) e as globais pelo `Db::global` (só `public`). Ao emitir um token, a transação global passa ao schema da empresa (`db::use_company`) para ler o vínculo.
 - Um registro de outra empresa não existe no schema da requisição: responde `404`, como um inexistente.
 - **Chaves únicas e ids são por schema:** duas empresas podem ter a cor `RED`, e um `PUT /v1/colors/{id}` da empresa B com o id de um registro da A cria outro registro em B (`201`). A linha de A não muda.
 - **Referências entre entidades** são serializadas como id (`"categoryId": "..."`). Há duas barreiras contra o id de um registro de outra empresa:
   - **na API:** o gancho `validate` do resource confere cada referência no schema da empresa (`registers/products.rs`: `Categoria não encontrada.` → `422 validation_error` no campo; membros e convites: `422 invalid_reference`). O mesmo vale para ids recebidos nos corpos das ações;
   - **no banco:** as FKs ligam tabelas do mesmo schema, e uma referência que escape da API é recusada pelo PostgreSQL (`23503`) e responde `409` sem corpo (§8.2).
 - **Sem RLS:** a API ASP.NET Core chegou a ter row level security no PostgreSQL e a retirou: no benchmark, o `set_config` por conexão e as políticas triplicavam a CPU do banco (DECISIONS). O teste `a_company_never_sees_the_rows_of_another` (§14) garante que nenhum endpoint vaza dados.
-- **Migrations** (`core/migrate.rs`): os arquivos SQL de `backend/migrations/public` e `tenant` são cópias dos de `api/db/migrations` (o teste `the_migrations_are_the_ones_of_the_go_api` confere), embutidos no binário e aplicados pelo `sea-orm-migration` no start, sob o advisory lock `1000`, numa conexão do sqlx que o segura até o fim: as de `public` primeiro (histórico em `public.schema_migrations`, uma transação por arquivo), e depois as de cada empresa atrasada (`company.schema_version`), uma transação por empresa. O signup cria o schema com todas as de tenant (`migrate::upgrade`), na transação da empresa. Em seguida a API sincroniza o catálogo de permissões. Ela recusa um banco da versão antiga (com `_sqlx_migrations` e sem `schema_migrations`).
+- **Migrations** (`core/migrate.rs`, `src/migrations`): escritas em Rust no `sea-orm-migration` (`Table::create`, `ColumnDef`, `ForeignKey`, `Index` com `and_where` para os índices parciais, `check` com expressões do sea-query), aplicadas no start sob o advisory lock `1000` (`pg_advisory_xact_lock`, numa transação que o segura até o fim). Dois migrators: `Global`, com o histórico em `public.seaql_migrations`, e `Company`, rodado numa transação com o `search_path` do schema da empresa, com o histórico em `company_migrations` do próprio schema; cada migration é um savepoint da transação. `company.schema_version` guarda quantas migrations de empresa o schema tem, para a partida abrir só os atrasados. O signup cria o schema e aplica todas (`migrate::upgrade`), na transação da empresa. O `CREATE SCHEMA` é o único comando da API que não sai do sea-query nem do SeaORM (nenhum dos dois tem esse comando); o nome passa antes pelo `db::schema_of`. Em seguida a API sincroniza o catálogo de permissões.
 - O usuário do banco **não é superusuário** (`api/docker/init.sql`): é o dono do database, e por isso pode criar os schemas das empresas (§18.1).
 - Jobs que percorrem empresas (§12) filtram ou trocam a empresa explicitamente.
 
@@ -519,7 +519,7 @@ Mapeamentos (`core/problem.rs` e `http::requests`):
 - Corpo JSON malformado ou com tipo errado (`JsonBody`) → `400 bad_request`, com o campo e o motivo no `detail`; `Content-Type` que não é JSON → `415`; corpo acima do limite → `413 payload_too_large`.
 - Respostas sem corpo de rota inexistente, método não aceito ou tipo não aceito (404, 405, 406, 413, 415) → problem+json pelo `http::requests`. Um id do caminho que não é UUID responde `400 bad_request`.
 - **Página HTML do 404 (as duas APIs):** um `GET` ou `HEAD` a uma **rota inexistente** com `Accept` contendo `text/html` (um navegador) recebe a página do 404, embutida no binário (`internal/core/notfound.html` na Go, `src/core/notfound.html` na Rust, a mesma página, pelo fallback `http::not_found`): o endereço (escapado), links para `/docs` e `/health` e o request id, em tema claro ou escuro, com `Cache-Control: no-store`. Os clientes da API (`Accept: application/json` ou sem `Accept`), os outros métodos e o `404` de um registro inexistente numa rota que existe continuam com o problem+json. Testes: `internal/core/notfound_test.go` (Go) e `problem::a_browser_gets_the_page_of_the_404` (`backend/tests/api`, contra as duas).
-- Tempo esgotado na espera por conexão do pool (`DbErr::ConnectionAcquire`, ou o `PoolTimedOut` do sqlx, `DATABASE_ACQUISITION_TIMEOUT`) → `503 service_unavailable` com `Retry-After: 1`.
+- Tempo esgotado na espera por conexão do pool (`DbErr::ConnectionAcquire`, `DATABASE_ACQUISITION_TIMEOUT`) → `503 service_unavailable` com `Retry-After: 1`.
 - Qualquer outra falha (`ApiError::Internal`, ou um panic pego pelo `CatchPanicLayer`) → `500 internal_error`, logada com o request id e a causa; a causa não vai para o cliente.
 
 ### 8.3 Rate limit (na CDN)

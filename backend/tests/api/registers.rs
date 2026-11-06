@@ -1,5 +1,9 @@
 // The registers of phase 1a (04 §5, §6) and the seed of a new company (02 §11)
 
+use decisao::entities::company::{
+    document_sequence, financial_account, financial_category, payment_method, payment_term, role,
+};
+use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
 use serde_json::json;
 
 use crate::support::*;
@@ -25,20 +29,48 @@ async fn the_signup_seeds_the_company() {
     assert_eq!(warehouses[0]["isDefault"], json!(true));
     assert_eq!(s(&warehouses, "[0].storeId"), s(&stores, "[0].id"));
     // Each company in its own schema
-    let count = |sql: &'static str| api.count_in(&owner.company_id, sql);
-    assert_eq!(count("select count(*) from payment_method").await, 7);
-    assert_eq!(count("select count(*) from payment_term").await, 4);
-    assert_eq!(count("select count(*) from financial_account").await, 3);
-    assert_eq!(count("select count(*) from financial_category").await, 19);
-    assert_eq!(count("select count(*) from document_sequence").await, 8);
-    assert_eq!(count("select count(*) from role where is_system").await, 7);
-    let cash: Option<String> = sqlx::query_scalar(
-        "select a.name from payment_method m join financial_account a on a.id = m.financial_account_id
-         where m.kind = 'cash' and m.allows_change",
-    )
-    .fetch_optional(&mut *api.in_company(&owner.company_id).await)
-    .await
-    .unwrap();
+    let company = &owner.company_id;
+    assert_eq!(
+        api.count_in(company, payment_method::Entity::find()).await,
+        7
+    );
+    assert_eq!(api.count_in(company, payment_term::Entity::find()).await, 4);
+    assert_eq!(
+        api.count_in(company, financial_account::Entity::find())
+            .await,
+        3
+    );
+    assert_eq!(
+        api.count_in(company, financial_category::Entity::find())
+            .await,
+        19
+    );
+    assert_eq!(
+        api.count_in(company, document_sequence::Entity::find())
+            .await,
+        8
+    );
+    assert_eq!(
+        api.count_in(
+            company,
+            role::Entity::find().filter(role::Column::IsSystem.eq(true))
+        )
+        .await,
+        7
+    );
+    let tx = api.in_company(company).await;
+    let method = payment_method::Entity::find()
+        .filter(payment_method::Column::Kind.eq("cash"))
+        .filter(payment_method::Column::AllowsChange.eq(true))
+        .one(&tx)
+        .await
+        .unwrap()
+        .unwrap();
+    let cash = financial_account::Entity::find_by_id(method.financial_account_id.unwrap())
+        .one(&tx)
+        .await
+        .unwrap()
+        .map(|a| a.name);
     assert_eq!(cash.as_deref(), Some("Caixa da loja"));
 }
 

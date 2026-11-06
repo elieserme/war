@@ -1,7 +1,5 @@
 use std::time::Duration;
 
-use sqlx::postgres::PgConnectOptions;
-
 /// The configuration of the API, from the environment (02 §4), with the same names and
 /// defaults as the former Quarkus and .NET APIs.
 #[derive(Clone, Debug)]
@@ -151,36 +149,60 @@ impl Settings {
     /// DATABASE_URL as a postgres:// URL, or in the keyword form of Npgsql
     /// (Host=db;Port=5432;Database=decisao;Username=decisao;Password=...), as the former .NET
     /// API took it
-    pub fn connect_options(&self) -> Result<PgConnectOptions, String> {
+    pub fn connect_url(&self) -> Result<String, String> {
         let url = self.database_url.trim();
         if url.starts_with("postgres://") || url.starts_with("postgresql://") {
-            return url
-                .parse::<PgConnectOptions>()
+            return url::Url::parse(url)
+                .map(|u| u.to_string())
                 .map_err(|e| format!("DATABASE_URL: {e}"));
         }
-        let mut options = PgConnectOptions::new_without_pgpass();
+        let mut parsed = url::Url::parse("postgres://localhost").expect("a URL");
+        let mut port = 5432;
+        let mut ssl_mode = None;
         for part in url.split(';').filter(|p| !p.trim().is_empty()) {
             let (key, value) = part
                 .split_once('=')
                 .ok_or_else(|| format!("DATABASE_URL: '{part}' is not key=value"))?;
             let value = value.trim();
-            options = match key.trim().to_ascii_lowercase().replace(' ', "").as_str() {
-                "host" | "server" => options.host(value),
-                "port" => options.port(value.parse().map_err(|_| "DATABASE_URL: bad port")?),
-                "database" | "db" => options.database(value),
-                "username" | "userid" | "user" => options.username(value),
-                "password" | "pwd" => options.password(value),
-                "sslmode" => options.ssl_mode(
-                    value
-                        .to_ascii_lowercase()
-                        .parse()
-                        .map_err(|_| "DATABASE_URL: bad SSL Mode")?,
-                ),
+            match key.trim().to_ascii_lowercase().replace(' ', "").as_str() {
+                "host" | "server" => parsed
+                    .set_host(Some(value))
+                    .map_err(|_| "DATABASE_URL: bad host")?,
+                "port" => port = value.parse().map_err(|_| "DATABASE_URL: bad port")?,
+                "database" | "db" => parsed.set_path(&format!("/{value}")),
+                "username" | "userid" | "user" => parsed
+                    .set_username(value)
+                    .map_err(|_| "DATABASE_URL: bad username")?,
+                "password" | "pwd" => parsed
+                    .set_password(Some(value))
+                    .map_err(|_| "DATABASE_URL: bad password")?,
+                "sslmode" => {
+                    let mode = value.to_ascii_lowercase();
+                    if ![
+                        "disable",
+                        "allow",
+                        "prefer",
+                        "require",
+                        "verify-ca",
+                        "verify-full",
+                    ]
+                    .contains(&mode.as_str())
+                    {
+                        return Err("DATABASE_URL: bad SSL Mode".into());
+                    }
+                    ssl_mode = Some(mode);
+                }
                 // Pooling, timeouts and the like are set from the other variables
-                _ => options,
-            };
+                _ => {}
+            }
         }
-        Ok(options)
+        parsed
+            .set_port(Some(port))
+            .map_err(|_| "DATABASE_URL: bad port")?;
+        if let Some(mode) = ssl_mode {
+            parsed.query_pairs_mut().append_pair("sslmode", &mode);
+        }
+        Ok(parsed.to_string())
     }
 }
 
@@ -222,10 +244,9 @@ mod tests {
                 .then(|| "Host=db;Port=5433;Database=erp;Username=app;Password=secret".to_string())
         })
         .unwrap();
-        let options = settings.connect_options().unwrap();
-        assert_eq!(options.get_host(), "db");
-        assert_eq!(options.get_port(), 5433);
-        assert_eq!(options.get_database(), Some("erp"));
-        assert_eq!(options.get_username(), "app");
+        assert_eq!(
+            settings.connect_url().unwrap(),
+            "postgres://app:secret@db:5433/erp"
+        );
     }
 }

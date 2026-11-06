@@ -7,6 +7,7 @@ pub mod dashboard;
 pub mod demo;
 pub mod entities;
 pub mod finance;
+pub mod migrations;
 pub mod purchases;
 pub mod registers;
 pub mod reports;
@@ -24,13 +25,15 @@ use axum::extract::DefaultBodyLimit;
 use axum::http::{HeaderName, HeaderValue, Method};
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
-use sqlx::postgres::PgPoolOptions;
+use entities::global::permission;
+use sea_orm::sea_query::OnConflict;
+use sea_orm::{ActiveValue::Set, ColumnTrait, EntityTrait, QueryFilter};
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::cors::{AllowHeaders, CorsLayer};
 
 use crate::core::access::Accesses;
 use crate::core::audit::WriteSlots;
-use crate::core::db::{self, Db};
+use crate::core::db::Db;
 use crate::core::images::Images;
 use crate::core::mail::{Mailer, MockMailer, SmtpMailer};
 use crate::core::problem::ApiError;
@@ -42,10 +45,12 @@ use crate::state::{AppState, Services};
 use crate::util::lookups::Lookups;
 
 pub async fn connect(settings: &Settings) -> Result<Db, String> {
-    PgPoolOptions::new()
+    let mut options = sea_orm::ConnectOptions::new(settings.connect_url()?);
+    options
         .max_connections(settings.database_max_connections)
         .acquire_timeout(settings.database_acquisition_timeout)
-        .connect_with(settings.connect_options()?)
+        .sqlx_logging(false);
+    sea_orm::Database::connect(options)
         .await
         .map(Db::new)
         .map_err(|e| format!("Database: {e}"))
@@ -75,19 +80,24 @@ pub async fn sync_permissions(db: &Db) -> Result<(), sea_orm::DbErr> {
         .iter()
         .map(|p| p.2.to_string())
         .collect();
-    let tx = db.begin("").await?;
-    db::query(
-        "insert into permission (code, module, description) select * from unnest($1::text[], $2::text[], $3::text[])
-         on conflict (code) do update set module = excluded.module, description = excluded.description",
+    let tx = db.global().await?;
+    permission::Entity::insert_many(codes.iter().zip(modules).zip(descriptions).map(
+        |((code, module), description)| permission::ActiveModel {
+            code: Set(code.clone()),
+            module: Set(module),
+            description: Set(description),
+        },
+    ))
+    .on_conflict(
+        OnConflict::column(permission::Column::Code)
+            .update_columns([permission::Column::Module, permission::Column::Description])
+            .to_owned(),
     )
-    .bind(codes.clone())
-    .bind(modules)
-    .bind(descriptions)
-    .execute(&tx)
+    .exec_without_returning(&*tx)
     .await?;
-    db::query("delete from permission where code <> all($1)")
-        .bind(codes)
-        .execute(&tx)
+    permission::Entity::delete_many()
+        .filter(permission::Column::Code.is_not_in(codes))
+        .exec(&*tx)
         .await?;
     tx.commit().await
 }

@@ -1,6 +1,10 @@
 // Each company in its own schema (t_<cnpj>): the company tables have no tenant_id, and a
 // company never reads or writes the rows of another one
 
+use decisao::entities::company::warehouse;
+use decisao::entities::global::company;
+use sea_orm::sea_query::{Expr, ExprTrait, Query};
+use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter};
 use serde_json::json;
 
 use crate::support::*;
@@ -11,39 +15,56 @@ use crate::support::*;
 async fn each_company_has_its_own_schema() {
     let api = Api::start().await;
     let a = api.signup("Loja A").await;
-    let (name, version): (Option<String>, i32) =
-        sqlx::query_as("select schema_name, schema_version from company where id = $1")
-            .bind(&a.company_id)
-            .fetch_one(&api.admin)
-            .await
-            .unwrap();
-    let schema = format!("t_{}", a.company_id.to_lowercase());
-    assert_eq!(name.as_deref(), Some(schema.as_str()));
+    let version = company::Entity::find_by_id(a.company_id.clone())
+        .one(&api.admin)
+        .await
+        .unwrap()
+        .unwrap()
+        .schema_version;
     assert_eq!(version, decisao::core::migrate::version());
-    let tables = api
-        .count_in(
-            &a.company_id,
-            "select count(*) from information_schema.tables where table_schema = current_schema()",
+    let schema = format!("t_{}", a.company_id.to_lowercase());
+    // The names of the tables of a schema, from information_schema
+    let tables_of = |schema: String| {
+        let api = &api;
+        async move {
+            let rows = api
+                .admin
+                .query_all(
+                    &Query::select()
+                        .column("table_name")
+                        .from(("information_schema", "tables"))
+                        .and_where(Expr::col("table_schema").eq(schema))
+                        .to_owned(),
+                )
+                .await
+                .unwrap();
+            rows.iter()
+                .map(|r| r.try_get_by_index::<String>(0).unwrap())
+                .collect::<Vec<_>>()
+        }
+    };
+    let tables = tables_of(schema.clone()).await;
+    assert!(
+        tables.len() >= 30,
+        "Only {} tables in {schema}",
+        tables.len()
+    );
+    let shared = api
+        .admin
+        .query_all(
+            &Query::select()
+                .column("table_name")
+                .from(("information_schema", "columns"))
+                .and_where(Expr::col("table_schema").eq("public"))
+                .and_where(Expr::col("column_name").eq("tenant_id"))
+                .to_owned(),
         )
-        .await;
-    assert!(tables >= 30, "Only {tables} tables in {schema}");
-    let shared: Vec<String> = sqlx::query_scalar(
-        "select table_name::text from information_schema.columns
-         where table_schema = 'public' and column_name = 'tenant_id'",
-    )
-    .fetch_all(&api.admin)
-    .await
-    .unwrap();
-    assert!(shared.is_empty(), "{shared:?}");
-    for table in ["product", "sales_order", "stock_balance", "role"] {
-        let public: bool = sqlx::query_scalar(
-            "select exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = $1)",
-        )
-        .bind(table)
-        .fetch_one(&api.admin)
         .await
         .unwrap();
-        assert!(!public, "{table} in public");
+    assert!(shared.is_empty(), "{} tables with tenant_id", shared.len());
+    let public = tables_of("public".into()).await;
+    for table in ["product", "sales_order", "stock_balance", "role"] {
+        assert!(!public.iter().any(|t| t == table), "{table} in public");
     }
 }
 
@@ -63,17 +84,22 @@ async fn the_database_refuses_a_reference_to_another_company() {
         .await
         .invalid("storeId");
     // Past the API too: the schema of B has no store of A
-    let error = sqlx::query(
-        "update warehouse set store_id = $1::uuid, is_default = false where id = $2::uuid",
-    )
-    .bind(&store_a)
-    .bind(&warehouse_b)
-    .execute(&mut *api.in_company(&b.company_id).await)
-    .await
-    .unwrap_err();
-    assert_eq!(
-        error.as_database_error().and_then(|e| e.code()).as_deref(),
-        Some("23503")
+    let tx = api.in_company(&b.company_id).await;
+    let error = warehouse::Entity::update_many()
+        .col_expr(
+            warehouse::Column::StoreId,
+            Expr::val(uuid::Uuid::parse_str(&store_a).unwrap()),
+        )
+        .filter(warehouse::Column::Id.eq(uuid::Uuid::parse_str(&warehouse_b).unwrap()))
+        .exec(&tx)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            error.sql_err(),
+            Some(sea_orm::SqlErr::ForeignKeyConstraintViolation(_))
+        ),
+        "{error}"
     );
 }
 

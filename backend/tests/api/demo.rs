@@ -1,21 +1,19 @@
 // The demonstration company (seed-demo, 08 §4)
 
+use chrono::{Days, NaiveDate, Utc};
+use decisao::core::ids;
 use decisao::demo::{self, Options};
+use decisao::entities::company::{
+    cash_session, financial_installment, financial_transaction, sales_order, service_order,
+    stock_balance, stock_movement, warehouse,
+};
+use decisao::entities::global::email_outbox;
+use rust_decimal::Decimal;
+use sea_orm::sea_query::Condition;
+use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
 use serde_json::json;
 
 use crate::support::*;
-
-// A count in the schema of the company; $1, when the SQL has it, is the company
-async fn scalar(api: &Api, sql: &str, cnpj: &str) -> i64 {
-    if !sql.contains("$1") {
-        return api.count_in(cnpj, sql).await;
-    }
-    sqlx::query_scalar(sqlx::AssertSqlSafe(sql.to_string()))
-        .bind(cnpj)
-        .fetch_one(&mut *api.in_company(cnpj).await)
-        .await
-        .unwrap()
-}
 
 #[tokio::test]
 async fn the_demo_company_has_90_days_of_operation() {
@@ -57,8 +55,8 @@ async fn the_demo_company_has_90_days_of_operation() {
     assert_eq!(outcome.counts["serviceOrders"], 40);
     assert_eq!(outcome.counts["customers"], 30);
     assert_eq!(outcome.counts["suppliers"], 8);
-    let count = |sql: &'static str| scalar(&api, sql, &cnpj);
-    assert_eq!(count("select count(*) from warehouse").await, 3);
+    let count = |select| api.count_in(&cnpj, select);
+    assert_eq!(api.count_in(&cnpj, warehouse::Entity::find()).await, 3);
 
     // Every user signs in with the password; none of their e-mails waits to be sent
     for user in &outcome.users {
@@ -66,48 +64,96 @@ async fn the_demo_company_has_90_days_of_operation() {
         api.post("/v1/auth/signin", body, None).await.expect(200);
     }
     assert_eq!(
-        count("select count(*) from email_outbox where company_id = $1").await,
+        api.count_in(
+            &cnpj,
+            email_outbox::Entity::find().filter(email_outbox::Column::CompanyId.eq(&cnpj))
+        )
+        .await,
         0
     );
 
     // The operation spreads over the last 90 days, never in the future
-    assert!(count("select count(distinct issue_date) from sales_order").await > 60);
+    let (today, now) = (ids::today(), Utc::now());
+    let tx = api.in_company(&cnpj).await;
+    let days: Vec<NaiveDate> = sales_order::Entity::find()
+        .select_only()
+        .column(sales_order::Column::IssueDate)
+        .distinct()
+        .into_tuple()
+        .all(&tx)
+        .await
+        .unwrap();
+    assert!(days.len() > 60);
+    let statuses: Vec<String> = service_order::Entity::find()
+        .select_only()
+        .column(service_order::Column::Status)
+        .distinct()
+        .into_tuple()
+        .all(&tx)
+        .await
+        .unwrap();
+    assert!(statuses.len() >= 4);
+    drop(tx);
+    let before = |days: u64| today.checked_sub_days(Days::new(days)).unwrap();
     assert_eq!(
         count(
-            "select count(*) from sales_order where (issue_date < (now() at time zone 'America/Sao_Paulo')::date - 91 or completed_at > now())"
+            sales_order::Entity::find().filter(
+                Condition::any()
+                    .add(sales_order::Column::IssueDate.lt(before(91)))
+                    .add(sales_order::Column::CompletedAt.gt(now))
+            )
         )
         .await,
         0
     );
     assert_eq!(
-        count("select count(*) from stock_movement where occurred_at > now()").await,
+        api.count_in(
+            &cnpj,
+            stock_movement::Entity::find().filter(stock_movement::Column::OccurredAt.gt(now))
+        )
+        .await,
         0
     );
     assert_eq!(
-        count(
-            "select count(*) from financial_transaction where transaction_date > (now() at time zone 'America/Sao_Paulo')::date"
+        api.count_in(
+            &cnpj,
+            financial_transaction::Entity::find()
+                .filter(financial_transaction::Column::TransactionDate.gt(today))
         )
         .await,
         0
     );
     assert!(
-        count(
-            "select count(*) from sales_order where issue_date < (now() at time zone 'America/Sao_Paulo')::date - 60"
-        )
-        .await
+        count(sales_order::Entity::find().filter(sales_order::Column::IssueDate.lt(before(60))))
+            .await
             > 30
     );
     // Each cash session was closed; no stock went below zero; some receivables and payables are open
     assert_eq!(
-        count("select count(*) from cash_session where status <> 'closed'").await,
+        api.count_in(
+            &cnpj,
+            cash_session::Entity::find().filter(cash_session::Column::Status.ne("closed"))
+        )
+        .await,
         0
     );
     assert_eq!(
-        count("select count(*) from stock_balance where quantity < 0").await,
+        api.count_in(
+            &cnpj,
+            stock_balance::Entity::find().filter(stock_balance::Column::Quantity.lt(Decimal::ZERO))
+        )
+        .await,
         0
     );
-    assert!(count("select count(*) from financial_installment where status = 'open'").await > 0);
-    assert!(count("select count(distinct status) from service_order").await >= 4);
+    assert!(
+        api.count_in(
+            &cnpj,
+            financial_installment::Entity::find()
+                .filter(financial_installment::Column::Status.eq("open"))
+        )
+        .await
+            > 0
+    );
 
     // The same company is not made twice
     let again = demo::run(&api.base, api.state.db.clone(), options, false)

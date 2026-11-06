@@ -3,7 +3,6 @@
 #![allow(unused_imports)]
 
 pub use super::company::Entity as Company;
-pub use super::company_deletion::Entity as CompanyDeletion;
 pub use super::custom_user::Entity as CustomUser;
 pub use super::email_outbox::Entity as EmailOutbox;
 pub use super::invitation::Entity as Invitation;

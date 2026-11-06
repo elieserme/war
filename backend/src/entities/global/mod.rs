@@ -3,7 +3,6 @@
 pub mod prelude;
 
 pub mod company;
-pub mod company_deletion;
 pub mod custom_user;
 pub mod email_outbox;
 pub mod invitation;

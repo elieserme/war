@@ -7,7 +7,7 @@
 > it (`../api/README.md`). No CI builds, tests or deploys it; the commands below work from
 > this folder.
 
-The ERP API in Rust, on axum 0.8, SeaORM 2 (over sqlx 0.9) and PostgreSQL 18: models, endpoints and JSON
+The ERP API in Rust, on axum 0.8, SeaORM 2 and PostgreSQL 18: models, endpoints and JSON
 contract (problem+json errors, pagination headers, permissions, revisions, trash and restore,
 reports in JSON/CSV/PDF) as `../docs` describes them (02 for the API, 03 for the data model,
 04 for the endpoints, 09 for the tests).
@@ -146,13 +146,14 @@ Options: `--cnpj`, `--trade-name`, `--password`, `--owner-email`, `--email-domai
 
 ## Migrations
 
-The SQL files of `migrations/public` (global tables) and `migrations/tenant` (the tables of a
-company) are copies of the ones in `../api/db/migrations`, and a test fails when they differ.
-At startup `src/core/migrate.rs` runs them with `sea-orm-migration`, under the advisory lock
-1000: the public ones first (history in `public.schema_migrations`), then the tenant ones of
-each company behind (`company.schema_version`), one transaction per company. Signup creates the
-schema with every tenant migration. A change goes into both APIs as a new file with the next
-number; never edit one that has been applied.
+The migrations are Rust, on `sea-orm-migration`: `src/migrations/global` (the tables in
+`public`) and `src/migrations/company` (the tables of a company, in its schema). At startup
+`src/core/migrate.rs` runs them under the advisory lock 1000: the global migrator first
+(history in `public.seaql_migrations`), then the company migrator in each schema behind
+(`company.schema_version`), in a transaction whose search_path is that schema (history in its
+`company_migrations`). Signup creates the schema with every company migration. A change is a
+new migration at the end of its list, with the entities of `src/entities` changed to match;
+never edit one that has been applied. The database is not the one of the Go API.
 
 The API refuses a database of the old layout (one schema with `tenant_id`, history in
 `_sqlx_migrations`). There is no script to copy its data: in development, start over with

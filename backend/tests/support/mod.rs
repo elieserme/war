@@ -27,12 +27,17 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::get;
 use decisao::core::settings::Settings;
+use decisao::entities::global::email_outbox;
 use decisao::state::AppState;
 use reqwest::header::HeaderMap;
 use reqwest::{Method, multipart};
+use sea_orm::sea_query::{Expr, ExprTrait, Query};
+use sea_orm::{
+    ColumnTrait, ConnectOptions, ConnectionTrait, Database, DatabaseConnection,
+    DatabaseTransaction, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, Select,
+    TransactionTrait,
+};
 use serde_json::{Value, json};
-use sqlx::PgPool;
-use sqlx::postgres::PgPoolOptions;
 
 pub const PASSWORD: &str = "Senha@E2e2026";
 
@@ -185,34 +190,35 @@ fn shared() -> &'static Shared {
                 .build()
                 .expect("a runtime");
             runtime.block_on(async {
-                let admin = PgPool::connect(&server)
+                let admin = Database::connect(&server)
                     .await
                     .expect("the PostgreSQL of the tests");
-                let role_exists: bool = sqlx::query_scalar(
-                    "select exists (select 1 from pg_roles where rolname = 'decisao_app')",
-                )
-                .fetch_one(&admin)
-                .await
-                .expect("roles");
-                if !role_exists {
-                    sqlx::query("create role decisao_app login password 'decisao'")
-                        .execute(&admin)
+                let role = admin
+                    .query_one(
+                        &Query::select()
+                            .expr(Expr::val(1))
+                            .from(("pg_catalog", "pg_roles"))
+                            .and_where(Expr::col("rolname").eq("decisao_app"))
+                            .to_owned(),
+                    )
+                    .await
+                    .expect("roles");
+                // The role and the database of the run: DDL that sea-query does not build
+                if role.is_none() {
+                    admin
+                        .execute_unprepared("create role decisao_app login password 'decisao'")
                         .await
                         .expect("the role");
                 }
-                sqlx::query(sqlx::AssertSqlSafe(format!(
-                    "drop database if exists {database}"
-                )))
-                .execute(&admin)
-                .await
-                .expect("drop");
-                sqlx::query(sqlx::AssertSqlSafe(format!(
-                    "create database {database} owner decisao_app"
-                )))
-                .execute(&admin)
-                .await
-                .expect("create");
-                admin.close().await;
+                admin
+                    .execute_unprepared(&format!("drop database if exists {database}"))
+                    .await
+                    .expect("drop");
+                admin
+                    .execute_unprepared(&format!("create database {database} owner decisao_app"))
+                    .await
+                    .expect("create");
+                admin.close().await.ok();
             });
             let admin_url = with_database(&server, &database);
             let mut app = url::Url::parse(&admin_url).expect("a URL");
@@ -220,7 +226,7 @@ fn shared() -> &'static Shared {
             app.set_password(Some("decisao")).expect("a password");
             let app_url = app.to_string();
             runtime.block_on(async {
-                let db = PgPool::connect(&app_url)
+                let db = sea_orm::Database::connect(&app_url)
                     .await
                     .expect("the database of the run");
                 // An external API migrates the database itself, to its own schema
@@ -229,7 +235,7 @@ fn shared() -> &'static Shared {
                         .await
                         .expect("the migrations");
                 }
-                db.close().await;
+                db.close().await.ok();
             });
             Shared {
                 app_url,
@@ -526,7 +532,7 @@ pub struct Api {
     pub http: reqwest::Client,
     pub state: AppState,
     /// A superuser connection to the database of the run
-    pub admin: PgPool,
+    pub admin: DatabaseConnection,
     pub admin_url: String,
     pub cnpj_calls: Arc<AtomicUsize>,
     process: Option<Process>,
@@ -625,9 +631,9 @@ impl Api {
                 (base, None)
             }
         };
-        let admin = PgPoolOptions::new()
-            .max_connections(2)
-            .connect(&shared.admin_url)
+        let mut options = ConnectOptions::new(shared.admin_url.clone());
+        options.max_connections(2).sqlx_logging(false);
+        let admin = Database::connect(options)
             .await
             .expect("the admin connection");
         Api {
@@ -829,14 +835,14 @@ impl Api {
 
     /// The token in the link of the newest e-mail of this template sent to the address
     pub async fn mailed_token(&self, email: &str, template: &str) -> String {
-        let link: Option<String> = sqlx::query_scalar(
-            "select payload ->> 'link' from email_outbox where to_email = $1 and template = $2 order by created_at desc limit 1",
-        )
-        .bind(email.to_lowercase())
-        .bind(template)
-        .fetch_optional(&self.admin)
-        .await
-        .expect("the outbox");
+        let link: Option<String> = email_outbox::Entity::find()
+            .filter(email_outbox::Column::ToEmail.eq(email.to_lowercase()))
+            .filter(email_outbox::Column::Template.eq(template))
+            .order_by_desc(email_outbox::Column::CreatedAt)
+            .one(&self.admin)
+            .await
+            .expect("the outbox")
+            .and_then(|row| row.payload["link"].as_str().map(str::to_string));
         let link = link.unwrap_or_else(|| panic!("No {template} e-mail to {email}"));
         match link.find("token=") {
             Some(i) => link[i + 6..].to_string(),
@@ -859,34 +865,24 @@ impl Api {
         s(member, "id")
     }
 
-    /// A transaction of the superuser in the schema of the company (then public)
-    pub async fn in_company(&self, company: &str) -> sqlx::Transaction<'static, sqlx::Postgres> {
-        let mut tx = self.admin.begin().await.expect("a transaction");
-        sqlx::query(sqlx::AssertSqlSafe(format!(
-            "set local search_path to \"t_{}\", public",
-            company.to_lowercase()
-        )))
-        .execute(&mut *tx)
-        .await
-        .expect("the schema of the company");
+    /// A transaction of the superuser on the tables of the company (then public)
+    pub async fn in_company(&self, company: &str) -> DatabaseTransaction {
+        let tx = self.admin.begin().await.expect("a transaction");
+        decisao::core::db::use_company(&tx, company)
+            .await
+            .expect("the schema of the company");
         tx
     }
 
-    /// A count in the schema of the company
-    pub async fn count_in(&self, company: &str, sql: &str) -> i64 {
-        let mut tx = self.in_company(company).await;
-        sqlx::query_scalar(sqlx::AssertSqlSafe(sql.to_string()))
-            .fetch_one(&mut *tx)
+    /// How many rows the select finds in the schema of the company
+    pub async fn count_in<E: EntityTrait>(&self, company: &str, select: Select<E>) -> u64
+    where
+        E::Model: Sync,
+    {
+        select
+            .count(&self.in_company(company).await)
             .await
-            .unwrap_or_else(|e| panic!("{sql}: {e}"))
-    }
-
-    pub async fn execute(&self, sql: &str) -> u64 {
-        sqlx::query(sqlx::AssertSqlSafe(sql.to_string()))
-            .execute(&self.admin)
-            .await
-            .expect("the statement")
-            .rows_affected()
+            .expect("the count")
     }
 
     pub async fn unit_id(&self, session: &Session, code: &str) -> String {

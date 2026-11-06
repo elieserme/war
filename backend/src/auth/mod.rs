@@ -44,8 +44,8 @@ use crate::state::AppState;
 use crate::users::members;
 use sea_orm::sea_query::{Expr, ExprTrait, JoinType};
 use sea_orm::{
-    ActiveValue::Set, ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter, QueryOrder,
-    QuerySelect, RelationTrait,
+    ActiveValue::Set, ColumnTrait, DbErr, EntityTrait, QueryFilter, QueryOrder, QuerySelect,
+    RelationTrait,
 };
 
 const MAX_FAILED_LOGINS: i32 = 5;
@@ -211,10 +211,7 @@ async fn issue(
         .filter(|c| c.status == "active")
         .ok_or_else(inactive)?;
     // The tables of the company, for its access; the global tables stay visible after it
-    let path = db::search_path(company_id)?;
-    tx.db()
-        .execute_unprepared(&format!("set local search_path to {path}"))
-        .await?;
+    db::use_company(tx.db(), company_id).await?;
     let access = access::read(tx.db(), company_id, membership).await?;
     if !access.active {
         return Err(inactive().into());
@@ -241,13 +238,6 @@ async fn issue(
     custom_user::Entity::update_many()
         .col_expr(custom_user::Column::LastTenantId, Expr::val(company_id))
         .filter(custom_user::Column::Id.eq(user.id))
-        .exec(tx.db())
-        .await?;
-    // In use: the countdown of its deletion for inactivity (the Go API) starts over
-    company::Entity::update_many()
-        .col_expr(company::Column::LastAccessAt, Expr::val(now))
-        .col_expr(company::Column::InactivityWarnings, Expr::val(0i16))
-        .filter(company::Column::Id.eq(company_id))
         .exec(tx.db())
         .await?;
     let access_expires = now + Duration::seconds(state.settings.access_token_ttl_seconds);

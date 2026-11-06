@@ -28,12 +28,7 @@ pub struct Model {
     pub status: String,
     pub terms_version: Option<String>,
     pub logo_path: Option<String>,
-    #[sea_orm(unique)]
-    pub schema_name: Option<String>,
-    pub last_access_at: Option<DateTimeUtc>,
-    pub inactivity_warnings: i16,
     pub schema_version: i32,
-    pub inactivity_warned_at: Option<DateTimeUtc>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

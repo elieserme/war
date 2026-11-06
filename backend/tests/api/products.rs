@@ -1,6 +1,9 @@
 // Categories and products (04 §5)
 
+use decisao::entities::company::product;
 use reqwest::Method;
+use sea_orm::sea_query::Expr;
+use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
 use serde_json::{Value, json};
 
 use crate::support::*;
@@ -581,14 +584,21 @@ async fn a_product_of_another_company_is_never_referenced() {
         .await
         .invalid("categoryId");
     // Past the API too: the schema of B has no category of A
-    let error = sqlx::query("update product set category_id = $1::uuid where id = $2::uuid")
-        .bind(&category)
-        .bind(&product_b)
-        .execute(&mut *api.in_company(&b.company_id).await)
+    let tx = api.in_company(&b.company_id).await;
+    let error = product::Entity::update_many()
+        .col_expr(
+            product::Column::CategoryId,
+            Expr::val(uuid::Uuid::parse_str(&category).unwrap()),
+        )
+        .filter(product::Column::Id.eq(uuid::Uuid::parse_str(&product_b).unwrap()))
+        .exec(&tx)
         .await
         .unwrap_err();
-    assert_eq!(
-        error.as_database_error().and_then(|e| e.code()).as_deref(),
-        Some("23503")
+    assert!(
+        matches!(
+            error.sql_err(),
+            Some(sea_orm::SqlErr::ForeignKeyConstraintViolation(_))
+        ),
+        "{error}"
     );
 }

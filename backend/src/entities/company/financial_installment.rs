@@ -11,9 +11,7 @@ pub struct Model {
     pub created_by: Option<Uuid>,
     pub updated_at: Option<DateTimeUtc>,
     pub updated_by: Option<Uuid>,
-    #[sea_orm(unique_key = "uq_financial_installment_title_id_number")]
     pub title_id: Uuid,
-    #[sea_orm(unique_key = "uq_financial_installment_title_id_number")]
     pub installment_number: i16,
     pub installments_count: i16,
     pub due_date: Date,

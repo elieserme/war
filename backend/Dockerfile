@@ -6,7 +6,6 @@ WORKDIR /source
 COPY Cargo.toml Cargo.lock ./
 RUN mkdir src && echo 'fn main() {}' > src/main.rs && touch src/lib.rs \
     && cargo build --release --locked && rm -rf src
-COPY migrations/ migrations/
 COPY src/ src/
 # The stubs above are older than the sources, so cargo rebuilds the crate itself
 RUN touch src/main.rs src/lib.rs && cargo build --release --locked
