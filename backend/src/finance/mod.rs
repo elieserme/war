@@ -17,7 +17,6 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use chrono::{Days, NaiveDate};
 use rust_decimal::Decimal;
-use sea_orm::sea_query::Func;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
@@ -822,13 +821,17 @@ async fn list_installments(
         query = query.filter(I::DueDate.lte(to));
     }
     if let Some(q) = origin.param("q").map(str::trim).filter(|q| !q.is_empty()) {
-        let like = format!("%{}%", q.to_lowercase());
-        let lower = |column: Expr| Func::lower(column).like(like.clone());
+        use crate::core::filters::{search_expr, search_pattern};
+        let pattern = search_pattern(q);
+        let matches = |column: Expr| search_expr(column, &pattern);
         query = query.filter(
             Condition::any()
-                .add(lower(Expr::col((financial_title::Entity, T::Code))))
-                .add(lower(Expr::col((financial_title::Entity, T::Description))))
-                .add(lower(Expr::col((partner::Entity, partner::Column::Name)))),
+                .add(matches(Expr::col((financial_title::Entity, T::Code))))
+                .add(matches(Expr::col((
+                    financial_title::Entity,
+                    T::Description,
+                ))))
+                .add(matches(Expr::col((partner::Entity, partner::Column::Name)))),
         );
     }
     if overdue {

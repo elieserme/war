@@ -7,16 +7,24 @@ use sea_orm_migration::MigrationTrait;
 
 mod company {
     pub mod m20261105_000001_company;
+    pub mod m20261106_000001_search;
 }
 
 mod global {
     pub mod m20261105_000001_global;
+    pub mod m20261106_000001_search;
 }
 
 pub fn global() -> Vec<Box<dyn MigrationTrait>> {
-    vec![Box::new(global::m20261105_000001_global::Migration)]
+    vec![
+        Box::new(global::m20261105_000001_global::Migration),
+        Box::new(global::m20261106_000001_search::Migration),
+    ]
 }
 
 pub fn company() -> Vec<Box<dyn MigrationTrait>> {
-    vec![Box::new(company::m20261105_000001_company::Migration)]
+    vec![
+        Box::new(company::m20261105_000001_company::Migration),
+        Box::new(company::m20261106_000001_search::Migration),
+    ]
 }

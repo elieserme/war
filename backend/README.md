@@ -37,8 +37,10 @@ As in the Go API (`../api`), and with the same migrations, so both run on the sa
   `ActiveModel` inserts); the generic CRUD (`src/core/resource.rs`) and the list filters build
   sea-query statements from the `Spec`; reports, the dashboard and the listings with joins
   are sea-query `SelectStatement`s (joins, group by, case, window functions, recursive CTEs).
-  There is no hand-written SQL: the one statement outside the builders is `CREATE SCHEMA`
-  (`db::create_schema`), which neither SeaORM nor sea-query builds.
+  There is no hand-written SQL: the statements outside the builders are `CREATE SCHEMA`
+  (`db::create_schema`) and the `CREATE FUNCTION public.search_text` of the search without
+  accents (`migrations/global/m20261106_000001_search.rs`), which neither SeaORM nor
+  sea-query builds.
   `tests/api/entities.rs` reads every table through its entity and checks that every table
   has one: a new migration changes the entities along with it.
 

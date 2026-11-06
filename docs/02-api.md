@@ -468,12 +468,13 @@ Ganchos opcionais (trait `Hooks`, implementada por quem precisa; `NoHooks` sem n
 
 Campos booleanos, UUID, numéricos e de data (`Kind::Date`, `Kind::Instant`) aceitam `eq`, `ne`, `in`, `null` e `nnull`; numéricos e datas também `gt`, `gte`, `lt` e `lte` (`salePrice:gte=10`, `isSupplier=true`, `parentId=0192...`). Um valor que não converte para o tipo do campo → `400`.
 
-**Busca `q`:** nos resources com `search` no `Spec`, `?q=texto` procura o texto (contém) em qualquer desses campos, combinado com os demais filtros, **sem diferenciar maiúsculas nem acentos**: "joao", "JOÃO" e "Joáo" encontram "João". Na API Go, toda busca por texto passa por `core.PushSearch` (`internal/core/filters.go`): os resources genéricos, as OS (código, contato, defeito, cliente e equipamentos), as parcelas e os saldos de estoque.
+**Busca `q`:** nos resources com `search` no `Spec`, `?q=texto` procura o texto (contém) em qualquer desses campos, combinado com os demais filtros, **sem diferenciar maiúsculas nem acentos**: "joao", "JOÃO" e "Joáo" encontram "João". Toda busca `q` passa por `filters::search`/`search_expr` (`core/filters.rs`; na API Go, `core.PushSearch`): os resources genéricos, as OS (código, contato, defeito, cliente e equipamentos), as parcelas e os saldos de estoque. Os filtros por campo (`contains`, `eq` etc.) continuam só sem maiúsculas (`lower()`), como na Go.
 
 - A comparação é `public.search_text(campo) like public.search_text('%texto%') escape '!'`, com `search_text(v) = lower(unaccent(v))` (03 §1). O acento sai antes do `lower()`: no ctype `C` do banco, o `lower()` só muda letras ASCII, e "ÁUREA" não acharia "Áurea".
-- `%` e `_` digitados são texto, não curinga (`core.SearchPattern` os escapa com `!`).
-- As colunas pesquisadas das tabelas grandes têm índice GIN trigram sobre `search_text` (migration `tenant/0008_search.sql`), então o `like '%x%'` usa o índice: numa tabela de 200 mil linhas, a contagem filtrada levou 0,6 ms. Um texto com menos de 3 caracteres não aproveita o índice.
-- Teste: `TestTheSearchIgnoresCaseAndAccents` (`internal/tenancy/tenancy_test.go`).
+- Na API Rust, a comparação é montada pelo sea-query: `Func::cust("public.search_text")` nos dois lados e `BinOper::Like` com `BinOper::Escape`. A função `public.search_text` e as extensões `unaccent` e `pg_trgm` vêm da migration `global/m20261106_000001_search` (as extensões pelo `Extension::create()` do sea-query; a função é texto, ver DECISIONS).
+- `%` e `_` digitados são texto, não curinga (`filters::search_pattern` os escapa com `!`; na Go, `core.SearchPattern`).
+- As colunas pesquisadas das tabelas grandes têm índice GIN trigram sobre `search_text` (migration `company/m20261106_000001_search`: `Index::create` com `IndexType::Custom("gin")` sobre a expressão `public.search_text(coluna)` e a classe `public.gin_trgm_ops`; na Go, `tenant/0008_search.sql`), então o `like '%x%'` usa o índice: numa tabela de 200 mil linhas, a contagem filtrada levou 0,6 ms. Um texto com menos de 3 caracteres não aproveita o índice.
+- Testes: `the_search_ignores_accents_and_case` (`tests/api/partners.rs`); na Go, `TestTheSearchIgnoresCaseAndAccents` (`internal/tenancy/tenancy_test.go`).
 
 - **Não há `/search`, `ids` nem `/export`:** as telas de listagem usam o próprio `GET /{r}` com filtros, `q` e `X-Total-Count`.
 - **Não há `PATCH`** e não há envelope: item é o objeto, lista é o array.

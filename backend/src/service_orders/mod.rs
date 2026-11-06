@@ -30,7 +30,6 @@ use uuid::Uuid;
 use crate::core::access::Caller;
 use crate::core::audit::Tx;
 use crate::core::document;
-use crate::core::filters::escape_like;
 use crate::core::http::{self, JsonBody, Origin};
 use crate::core::ids;
 use crate::core::images::Upload;
@@ -657,19 +656,19 @@ impl Hooks for OrderHooks {
                 .and(db::col("status").is_not_in(["completed", "delivered", "cancelled"]));
         }
         if let Some(q) = origin.param("q").map(str::trim).filter(|q| !q.is_empty()) {
-            let pattern = format!("%{}%", escape_like(&q.to_lowercase()));
+            use crate::core::filters::{search, search_expr, search_pattern};
+            let pattern = search_pattern(q);
             let mut any = Condition::any();
             for column in ["code", "contact_name", "reported_issue"] {
-                any = any.add(crate::core::filters::like(column, pattern.clone()));
+                any = any.add(search(column, &pattern));
             }
-            use crate::core::filters::like_expr;
             use crate::entities::company::service_order_equipment as equipment;
             any = any.add(
                 Expr::col(service_order::Column::CustomerId).in_subquery(
                     Query::select()
                         .column(partner::Column::Id)
                         .from(partner::Entity)
-                        .and_where(like_expr(Expr::col(partner::Column::Name), pattern.clone()))
+                        .and_where(search_expr(Expr::col(partner::Column::Name), &pattern))
                         .to_owned(),
                 ),
             );
@@ -680,9 +679,9 @@ impl Hooks for OrderHooks {
                 equipment::Column::Model,
                 equipment::Column::EquipmentType,
             ] {
-                matches = matches.add(like_expr(
+                matches = matches.add(search_expr(
                     Expr::col((equipment::Entity, column)),
-                    pattern.clone(),
+                    &pattern,
                 ));
             }
             any = any.add(Expr::exists(

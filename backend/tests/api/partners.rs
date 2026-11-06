@@ -344,3 +344,47 @@ async fn the_catalog_needs_its_permissions() {
     .await
     .expect(403);
 }
+
+#[tokio::test]
+async fn the_search_ignores_accents_and_case() {
+    let api = Api::start().await;
+    let owner = api.signup("Loja A").await;
+    let o = Some(&owner);
+    let partner =
+        |name: &str| json!({"personType": "individual", "name": name, "isCustomer": true});
+    let joao = api
+        .create(&owner, "/v1/partners", partner("João Árvore"))
+        .await;
+    let aurea = api
+        .create(&owner, "/v1/partners", partner("ÁUREA SOUZA"))
+        .await;
+    let percent = api
+        .create(&owner, "/v1/partners", partner("Desconto 100% Silva"))
+        .await;
+    let search = |q: &str| {
+        let path = format!("/v1/partners?q={}&sort=name", percent_encode(q));
+        let api = &api;
+        async move { all(&api.get(&path, o).await.expect(200), "id") }
+    };
+    // Either side may have the accents or the capitals
+    assert_eq!(search("joao").await, [joao.as_str()]);
+    assert_eq!(search("ARVORE").await, [joao.as_str()]);
+    assert_eq!(search("Jôão").await, [joao.as_str()]);
+    assert_eq!(search("áurea").await, [aurea.as_str()]);
+    assert_eq!(search("aurea souza").await, [aurea.as_str()]);
+    // The wildcards of LIKE are text
+    assert_eq!(search("100%").await, [percent.as_str()]);
+    assert_eq!(search("%").await, [percent.as_str()]);
+    assert!(search("_").await.is_empty());
+    // The searches of the other lists go through the same comparison
+    api.create(
+        &owner,
+        "/v1/products",
+        json!({"sku": "CAFE-1", "name": "Café Torrado", "unitId": api.unit_id(&owner, "UN").await, "salePrice": "10.00"}),
+    )
+    .await;
+    let products = api.get("/v1/products?q=cafe", o).await.expect(200);
+    assert_eq!(all(&products, "name"), ["Café Torrado"]);
+    let balances = api.get("/v1/stock/balances?q=CAFÉ", o).await.expect(200);
+    assert!(all(&balances, "name").iter().all(|n| n == "Café Torrado"));
+}

@@ -7,7 +7,6 @@ pub mod service;
 
 use crate::core::db::sql::*;
 use crate::entities::company::{product, stock_balance, stock_movement, warehouse};
-use sea_orm::sea_query::Func;
 use std::collections::BTreeMap;
 
 use axum::Router;
@@ -93,13 +92,15 @@ fn balance_select(filter: &BalanceFilter) -> sea_orm::Select<stock_balance::Enti
         ));
     }
     if let Some(q) = filter.q.as_deref().map(str::trim).filter(|q| !q.is_empty()) {
-        let like = format!("%{}%", q.to_lowercase());
-        let lower = |column: product::Column| Func::lower(Expr::col((product::Entity, column)));
+        use crate::core::filters::{search_expr, search_pattern};
+        let pattern = search_pattern(q);
+        let matches =
+            |column: product::Column| search_expr(Expr::col((product::Entity, column)), &pattern);
         query = query.filter(
             Condition::any()
-                .add(lower(product::Column::Name).like(like.clone()))
-                .add(lower(product::Column::Sku).like(like.clone()))
-                .add(product::Column::Barcode.like(like)),
+                .add(matches(product::Column::Name))
+                .add(matches(product::Column::Sku))
+                .add(matches(product::Column::Barcode)),
         );
     }
     if filter.below_min {

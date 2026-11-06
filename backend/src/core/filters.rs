@@ -11,7 +11,7 @@
 
 use rust_decimal::Decimal;
 use sea_orm::Value;
-use sea_orm::sea_query::{Condition, Expr, ExprTrait, Func, LikeExpr, Order};
+use sea_orm::sea_query::{BinOper, Condition, Expr, ExprTrait, Func, LikeExpr, Order};
 use uuid::Uuid;
 
 use super::db::{Conditions, col};
@@ -53,14 +53,34 @@ pub fn escape_like(value: &str) -> String {
         .replace('_', "!_")
 }
 
-/// lower(column) like the pattern, with ! as the escape
-pub fn like(column: &str, pattern: String) -> Expr {
-    lower(col(column)).like(LikeExpr::new(pattern).escape('!'))
+/// The text without accents and in lower case, public.search_text (the migration
+/// global/m20261106_000001_search): "João", "JOAO" and "joao" are the same
+pub fn search_text(expr: impl Into<Expr>) -> Expr {
+    Func::cust("public.search_text").arg(expr.into()).into()
 }
 
-/// lower(expr) like the pattern, with ! as the escape
-pub fn like_expr(expr: Expr, pattern: String) -> Expr {
-    lower(expr).like(LikeExpr::new(pattern).escape('!'))
+/// The LIKE pattern of a text search (?q=): contains the text, its wildcards escaped with !
+pub fn search_pattern(text: &str) -> String {
+    format!("%{}%", escape_like(text.trim()))
+}
+
+/// search_text(expr) like search_text(pattern) escape '!': the search of the lists, without
+/// case and accents, on the trigram indexes of search_text
+pub fn search_expr(expr: impl Into<Expr>, pattern: &str) -> Expr {
+    search_text(expr).binary(
+        BinOper::Like,
+        search_text(Expr::val(pattern)).binary(BinOper::Escape, Expr::val("!")),
+    )
+}
+
+/// The search of the column (name or table.name)
+pub fn search(column: &str, pattern: &str) -> Expr {
+    search_expr(col(column), pattern)
+}
+
+/// lower(column) like the pattern, with ! as the escape (the filters of a field)
+pub fn like(column: &str, pattern: String) -> Expr {
+    lower(col(column)).like(LikeExpr::new(pattern).escape('!'))
 }
 
 fn lower(expr: Expr) -> Expr {
@@ -114,9 +134,9 @@ pub fn apply(
         && !q.is_empty()
         && !search.is_empty()
     {
-        let pattern = format!("%{}%", escape_like(&q.to_lowercase()));
+        let pattern = search_pattern(q);
         let any = search.iter().fold(Condition::any(), |any, sql| {
-            any.add(like(sql, pattern.clone()))
+            any.add(self::search(sql, &pattern))
         });
         query.and(any);
     }
