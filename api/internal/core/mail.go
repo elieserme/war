@@ -230,7 +230,7 @@ func SendPending(ctx context.Context, db *DB, mailer Mailer) (int, error) {
 			status = "failed"
 		}
 		if _, err := tx.Exec(ctx, `update email_outbox set status = $1, attempts = $2, last_error = $3,
-			send_after = now() + make_interval(mins => $2::int) where id = $4`, status, attempt, err.Error(), p.id); err != nil {
+			send_after = now() + make_interval(mins => $5) where id = $4`, status, attempt, err.Error(), p.id, int32(attempt)); err != nil {
 			return 0, err
 		}
 	}

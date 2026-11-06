@@ -627,11 +627,11 @@ Implementado (arquivo 09): `go test ./...` em `api/`, sobre um PostgreSQL 18 emb
 
 - **Multi-tenant** (`internal/tenancy/tenancy_test.go`): o signup cria o schema da empresa na última versão; migrar de novo não muda nada; a busca ignora maiúsculas e acentos; orçamentos vencidos expiram; a retenção avisa duas vezes e exclui a empresa inativa, e um signin ou um refresh zeram a contagem.
 - **Contrato** (`internal/tenancy/contract_test.go`): toda rota do `openapi.json` é servida e vice-versa, cada recurso tem os campos do seu `Spec`, e o documento e o Scalar são servidos (§15).
+- **Integração por HTTP** (`internal/e2e`, 124 testes): a API num servidor HTTP real (`httptest.NewServer`), com pool próprio por teste e um usuário do banco que não é superusuário, e stubs da BrasilAPI, ViaCEP e IBGE. Cobre auth (signup, signin, refresh rotativo, sessões, senhas, bloqueio), convites, membros e perfis, problem+json, o CRUD genérico (filtros, paginação, lixeira, revisões, filhos), cadastros e o seed, parceiros, produtos e imagens, estoque (custo médio, transferências, inventário e 20 saídas concorrentes), compras, vendas e caixa (inclusive 20 vendas paralelas com numeração sem buracos), financeiro, OS, os 16 relatórios em JSON, CSV e PDF (o texto do PDF é lido de volta), o dashboard e os jobs de e-mail. Portados da suíte da API Rust arquivada ([DEPRECATED.md](DEPRECATED.md)).
 - **Unitários:** JSON (`core/jsonfast_test.go`), página do 404 e problem+json (`core/notfound_test.go`), relatórios e PDF (`reports/reports_test.go`), valor por extenso (`sales/print_test.go`), HTTPS, HTTP/2, h2c e a releitura do certificado (`server/listen_test.go`), e a empresa de demonstração (`demo/demo_test.go`, `tenancy/demo_test.go`).
 - Não há testes contra a imagem publicada, teste de arquitetura nem cobertura mínima.
 
 Previsto:
-- **Integração por HTTP** dos fluxos de negócio (auth, membros e perfis, CRUD com filtros, lixeira e revisões, estoque com concorrência no saldo, compras, vendas, financeiro, OS, relatórios e dashboard). Eles eram cobertos pela suíte da API Rust, que rodava contra esta API e foi arquivada ([DEPRECATED.md](DEPRECATED.md)).
 - **Ponta a ponta:** a jornada completa do arquivo 09 §4 num teste só, com os valores esperados de lá.
 
 ## 15. OpenAPI e Scalar UI
@@ -718,7 +718,7 @@ GET /reports/abc-curve?dateFrom=2026-07-01&dateTo=2026-09-30&criterion=revenue&f
 ### 17.4 Testes
 
 - `internal/reports/reports_test.go`: formatação pt-BR dos valores, condições só com valor, texto em WinAnsi, quebra de linha e cada relatório do catálogo renderizado com linhas e sem linhas.
-- **Previstos:** os relatórios em JSON, CSV e PDF com dados reais, a visibilidade do vendedor e o limite do período, que a suíte da API Rust cobria (§14).
+- `internal/e2e/reports_test.go`: cada relatório do catálogo em JSON, CSV e PDF com dados reais, os valores do PDF lidos de volta, a visibilidade do vendedor, o isolamento entre empresas, o limite do período e o dashboard.
 
 ## 18. Operação da API
 

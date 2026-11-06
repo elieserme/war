@@ -24,7 +24,7 @@ git worktree add ../antigo <commit>               # a árvore inteira daquele mo
 
 Para recuperar a API Rust: `git checkout 851cfc9b -- backend`.
 
-**O que se perdeu com a API Rust.** A pasta `backend/tests/api/` tinha cerca de 120 testes de integração por HTTP (auth, membros, CRUD com filtros, lixeira e revisões, estoque com concorrência no saldo, compras, vendas, financeiro, OS, relatórios e dashboard) que também rodavam contra o binário Go (`API_BIN`), como testes de contrato. Eles saíram junto; o que a suíte Go cobre hoje está no `02-api.md` §14 e no `09-testes-automatizados-api.md`, e os testes de integração em Go estão como previstos.
+**O que se perdeu com a API Rust.** A pasta `backend/tests/api/` tinha cerca de 120 testes de integração por HTTP (auth, membros, CRUD com filtros, lixeira e revisões, estoque com concorrência no saldo, compras, vendas, financeiro, OS, relatórios e dashboard) que também rodavam contra o binário Go (`API_BIN`), como testes de contrato. Eles foram portados para Go em `api/internal/e2e` (02 §14), menos três que dependiam da própria API Rust: as entidades do SeaORM, o PgBouncer e a empresa de demonstração (esta já coberta por `internal/tenancy/demo_test.go`).
 
 **PgBouncer na API Rust.** Entrou em `26f97581` (PR #6), no `backend/docker-compose.prod.yml`. No benchmark com 40 empresas a API Rust passou de 36 para 4.629 req/s, porque ela mantinha um pool por empresa. Saiu com a API Rust.
 
