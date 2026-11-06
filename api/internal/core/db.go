@@ -141,7 +141,7 @@ func (d *DB) on(ctx context.Context, company string) (*pgxpool.Conn, error) {
 }
 
 // Read runs fn on a connection that sees the tables of the company (search_path set for
-// it), its statements each in its own snapshot, as the reads of the Rust API
+// it), its statements each in its own snapshot
 func (d *DB) Read(ctx context.Context, company string, fn func(q Querier) error) error {
 	conn, err := d.on(ctx, company)
 	if err != nil {

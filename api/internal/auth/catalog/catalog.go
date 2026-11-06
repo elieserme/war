@@ -1,5 +1,4 @@
-// Code generated from backend/src/auth/catalog.rs; the catalog of permissions and the
-// system roles of a new company (04 §2.1).
+// The catalog of permissions and the system roles of a new company (04 §2.1), kept by hand.
 
 package catalog
 

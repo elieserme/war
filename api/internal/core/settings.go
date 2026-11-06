@@ -8,8 +8,8 @@ import (
 	"time"
 )
 
-// Settings come from environment variables, the same as the Rust API's, plus the tenancy
-// ones (TENANT_INACTIVE_DAYS, TENANT_RETENTION_ENABLED)
+// Settings come from environment variables (02 §4), among them the tenancy ones
+// (TENANT_INACTIVE_DAYS, TENANT_RETENTION_ENABLED)
 type Settings struct {
 	DatabaseURL                string
 	DatabaseMaxConnections     int32

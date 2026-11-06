@@ -1,10 +1,7 @@
 // Package docs is the OpenAPI document (/openapi/v1.json) and the Scalar page that reads it
-// (/docs). The document is the contract of the Rust API (../backend), which this API
-// implements: generated there with
-//
-//	cargo run --example openapi > ../api/internal/docs/openapi.json
-//
-// and checked against the specs and the routes of this API by its tests.
+// (/docs). The document is the contract of this API, written by hand: a change of a route or
+// of a field is written in openapi.json too, and tenancy/contract_test.go checks it against
+// the routes and the specs of the resources.
 package docs
 
 import (
