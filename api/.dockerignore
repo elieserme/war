@@ -4,3 +4,4 @@
 jwt/
 tls/
 dev/
+.smoke/
