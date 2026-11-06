@@ -6,8 +6,10 @@
 pub mod service;
 
 use crate::core::db::sql::*;
-use crate::core::db::{self, Builder};
-use crate::entities::company::{financial_category, financial_transaction, payment_term};
+use crate::entities::company::{
+    financial_category, financial_installment, financial_title, financial_transaction, partner,
+    payment_term,
+};
 use async_trait::async_trait;
 use axum::Router;
 use axum::extract::{Path, State};
@@ -15,6 +17,7 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use chrono::{Days, NaiveDate};
 use rust_decimal::Decimal;
+use sea_orm::sea_query::Func;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
@@ -254,7 +257,7 @@ async fn category_tree(State(state): State<AppState>, caller: Caller) -> ApiResu
     caller.require(&state, &CATEGORY.action("read")).await?;
     let conn = state.db.read(caller.company()?).await?;
     let records = resource::records(&conn, &CATEGORY, |q| {
-        q.order_by_expr(Expr::cust("code is null"), Order::Asc)
+        q.order_by_expr(col("code").is_null(), Order::Asc)
             .order_by(Alias::new("code"), Order::Asc)
             .order_by(Alias::new("name"), Order::Asc)
             .order_by(Alias::new("id"), Order::Asc);
@@ -582,13 +585,30 @@ impl Hooks for TitleHooks {
         if from.is_none() && to.is_none() && !overdue {
             return Ok(());
         }
-        // The installments of the title: each condition is skipped when its date is null
-        query.sql(
-            "exists (select 1 from financial_installment i where i.title_id = financial_title.id
-             and ($1::date is null or i.due_date >= $1) and ($2::date is null or i.due_date <= $2)
-             and (not $3 or (i.due_date < $4 and i.status in ('open', 'partial'))))",
-            [from.into(), to.into(), overdue.into(), ids::today().into()],
-        );
+        // An installment of the title in the dates (and overdue, when asked)
+        let mut installment = Query::select()
+            .expr(Expr::val(1))
+            .from(financial_installment::Entity)
+            .and_where(
+                Expr::col((
+                    financial_installment::Entity,
+                    financial_installment::Column::TitleId,
+                ))
+                .equals((financial_title::Entity, financial_title::Column::Id)),
+            )
+            .to_owned();
+        if let Some(from) = from {
+            installment.and_where(financial_installment::Column::DueDate.gte(from));
+        }
+        if let Some(to) = to {
+            installment.and_where(financial_installment::Column::DueDate.lte(to));
+        }
+        if overdue {
+            installment
+                .and_where(financial_installment::Column::DueDate.lt(ids::today()))
+                .and_where(financial_installment::Column::Status.is_in(["open", "partial"]));
+        }
+        query.and(Expr::exists(installment));
         Ok(())
     }
 }
@@ -650,10 +670,48 @@ async fn cancel_title(
     document::finish(&state, &caller, tx, existing, title).await
 }
 
-/// The installments as an agenda of receivables and payables
-const INSTALLMENTS: &str =
-    " from financial_installment i join financial_title t on t.id = i.title_id
-    left join partner p on p.id = t.partner_id where true";
+/// The installments as an agenda of receivables and payables: with their title and partner
+fn installments() -> sea_orm::Select<financial_installment::Entity> {
+    financial_installment::Entity::find()
+        .join(
+            JoinType::InnerJoin,
+            financial_installment::Relation::FinancialTitle.def(),
+        )
+        .join(JoinType::LeftJoin, financial_title::Relation::Partner.def())
+}
+
+/// The columns of an InstallmentRow
+fn installment_columns(
+    query: sea_orm::Select<financial_installment::Entity>,
+) -> sea_orm::Selector<sea_orm::SelectModel<InstallmentRow>> {
+    use financial_installment::Column as I;
+    use financial_title::Column as T;
+    query
+        .select_only()
+        .columns([
+            I::Id,
+            I::TitleId,
+            I::InstallmentNumber,
+            I::InstallmentsCount,
+            I::DueDate,
+            I::Amount,
+            I::PaidAmount,
+            I::Status,
+            I::PaidAt,
+            I::PaymentMethodId,
+        ])
+        .column_as(T::Code, "title_code")
+        .columns([
+            T::Kind,
+            T::Description,
+            T::PartnerId,
+            T::CategoryId,
+            T::SourceType,
+            T::SourceId,
+        ])
+        .column_as(partner::Column::Name, "partner_name")
+        .into_model()
+}
 
 #[derive(sea_orm::FromQueryResult)]
 struct InstallmentRow {
@@ -676,8 +734,6 @@ struct InstallmentRow {
     source_type: String,
     source_id: Option<Uuid>,
 }
-
-crate::from_row!(InstallmentRow);
 
 impl InstallmentRow {
     fn to_json(&self) -> Value {
@@ -707,16 +763,9 @@ impl InstallmentRow {
     }
 }
 
-const INSTALLMENT_COLUMNS: &str = "select i.id, t.id as title_id, t.code as title_code, t.kind, t.description, t.partner_id,
-    p.name as partner_name, t.category_id, i.installment_number, i.installments_count, i.due_date, i.amount, i.paid_amount,
-    i.status, i.paid_at, i.payment_method_id, t.source_type, t.source_id";
-
 async fn installment_view(state: &AppState, caller: &Caller, id: Uuid) -> ApiResult<Value> {
-    let mut query = Builder::new(format!("{INSTALLMENT_COLUMNS}{INSTALLMENTS}"));
-    query.push(" and i.id = ").push_bind(id);
-    let row: Option<InstallmentRow> = query
-        .build_query_as()
-        .fetch_optional(&*state.db.read(caller.company()?).await?)
+    let row = installment_columns(installments().filter(financial_installment::Column::Id.eq(id)))
+        .one(&*state.db.read(caller.company()?).await?)
         .await?;
     Ok(row.ok_or_else(Problem::not_found)?.to_json())
 }
@@ -742,63 +791,63 @@ async fn list_installments(
         origin.date("dueTo")?,
         origin.flag("overdue"),
     );
-    let filter = |query: &mut Builder| {
-        for (column, name) in [
-            ("t.kind", "kind"),
-            ("i.status", "status"),
-            ("t.source_type", "sourceType"),
-        ] {
-            if let Some(value) = text_param(&origin, name) {
-                query.push(format!(" and {column} = ")).push_bind(value);
-            }
+    use financial_installment::Column as I;
+    use financial_title::Column as T;
+    let mut query = installments();
+    for (column, name) in [
+        (Expr::col((financial_title::Entity, T::Kind)), "kind"),
+        (
+            Expr::col((financial_installment::Entity, I::Status)),
+            "status",
+        ),
+        (
+            Expr::col((financial_title::Entity, T::SourceType)),
+            "sourceType",
+        ),
+    ] {
+        if let Some(value) = text_param(&origin, name) {
+            query = query.filter(column.eq(value));
         }
-        if let Some(partner) = partner {
-            query.push(" and t.partner_id = ").push_bind(partner);
-        }
-        if let Some(category) = category {
-            query.push(" and t.category_id = ").push_bind(category);
-        }
-        if let Some(from) = from {
-            query.push(" and i.due_date >= ").push_bind(from);
-        }
-        if let Some(to) = to {
-            query.push(" and i.due_date <= ").push_bind(to);
-        }
-        if let Some(q) = origin.param("q").map(str::trim).filter(|q| !q.is_empty()) {
-            let like = format!("%{}%", q.to_lowercase());
-            query
-                .push(" and (lower(t.code) like ")
-                .push_bind(like.clone())
-                .push(" or lower(t.description) like ")
-                .push_bind(like.clone())
-                .push(" or lower(p.name) like ")
-                .push_bind(like)
-                .push(")");
-        }
-        if overdue {
-            query
-                .push(" and i.due_date < ")
-                .push_bind(ids::today())
-                .push(" and i.status in ('open', 'partial')");
-        }
-    };
-    let mut count = Builder::new(format!("select count(*){INSTALLMENTS}"));
-    filter(&mut count);
-    let mut select = Builder::new(format!("{INSTALLMENT_COLUMNS}{INSTALLMENTS}"));
-    filter(&mut select);
-    select
-        .push(" order by i.due_date, t.number, i.installment_number limit ")
-        .push_bind(size)
-        .push(" offset ")
-        .push_bind(page * size);
-    let total: i64 = count
-        .build_query_scalar()
-        .fetch_one(&*state.db.read(caller.company()?).await?)
-        .await?;
-    let rows: Vec<InstallmentRow> = select
-        .build_query_as()
-        .fetch_all(&*state.db.read(caller.company()?).await?)
-        .await?;
+    }
+    if let Some(partner) = partner {
+        query = query.filter(T::PartnerId.eq(partner));
+    }
+    if let Some(category) = category {
+        query = query.filter(T::CategoryId.eq(category));
+    }
+    if let Some(from) = from {
+        query = query.filter(I::DueDate.gte(from));
+    }
+    if let Some(to) = to {
+        query = query.filter(I::DueDate.lte(to));
+    }
+    if let Some(q) = origin.param("q").map(str::trim).filter(|q| !q.is_empty()) {
+        let like = format!("%{}%", q.to_lowercase());
+        let lower = |column: Expr| Func::lower(column).like(like.clone());
+        query = query.filter(
+            Condition::any()
+                .add(lower(Expr::col((financial_title::Entity, T::Code))))
+                .add(lower(Expr::col((financial_title::Entity, T::Description))))
+                .add(lower(Expr::col((partner::Entity, partner::Column::Name)))),
+        );
+    }
+    if overdue {
+        query = query
+            .filter(I::DueDate.lt(ids::today()))
+            .filter(I::Status.is_in(["open", "partial"]));
+    }
+    let conn = state.db.read(caller.company()?).await?;
+    let total = query.clone().count(&*conn).await? as i64;
+    let rows = installment_columns(
+        query
+            .order_by_asc(I::DueDate)
+            .order_by_asc(T::Number)
+            .order_by_asc(I::InstallmentNumber)
+            .limit(size as u64)
+            .offset((page * size) as u64),
+    )
+    .all(&*conn)
+    .await?;
     Ok(http::page(
         &origin,
         rows.iter().map(InstallmentRow::to_json).collect(),
@@ -1039,45 +1088,37 @@ async fn list_transactions(
         origin.uuid("cashSessionId")?,
     );
     let (from, to) = (origin.date("dateFrom")?, origin.date("dateTo")?);
-    let filter = |query: &mut Builder| {
-        query.push(" from financial_transaction where true");
-        for (column, value) in [
-            ("account_id", account),
-            ("category_id", category),
-            ("cash_session_id", session),
-        ] {
-            if let Some(value) = value {
-                query.push(format!(" and {column} = ")).push_bind(value);
-            }
+    use financial_transaction::Column as C;
+    let mut query = financial_transaction::Entity::find();
+    for (column, value) in [
+        (C::AccountId, account),
+        (C::CategoryId, category),
+        (C::CashSessionId, session),
+    ] {
+        if let Some(value) = value {
+            query = query.filter(column.eq(value));
         }
-        for (column, name) in [("direction", "direction"), ("kind", "kind")] {
-            if let Some(value) = text_param(&origin, name) {
-                query.push(format!(" and {column} = ")).push_bind(value);
-            }
+    }
+    for (column, name) in [(C::Direction, "direction"), (C::Kind, "kind")] {
+        if let Some(value) = text_param(&origin, name) {
+            query = query.filter(column.eq(value));
         }
-        if let Some(from) = from {
-            query.push(" and transaction_date >= ").push_bind(from);
-        }
-        if let Some(to) = to {
-            query.push(" and transaction_date <= ").push_bind(to);
-        }
-    };
-    let mut count = Builder::new("select count(*)");
-    filter(&mut count);
-    let mut select = Builder::new(format!("select {}", service::TRANSACTION_COLUMNS));
-    filter(&mut select);
-    select
-        .push(" order by transaction_date desc, id desc limit ")
-        .push_bind(size)
-        .push(" offset ")
-        .push_bind(page * size);
-    let total: i64 = count
-        .build_query_scalar()
-        .fetch_one(&*state.db.read(caller.company()?).await?)
-        .await?;
-    let rows: Vec<Transaction> = select
-        .build_query_as()
-        .fetch_all(&*state.db.read(caller.company()?).await?)
+    }
+    if let Some(from) = from {
+        query = query.filter(C::TransactionDate.gte(from));
+    }
+    if let Some(to) = to {
+        query = query.filter(C::TransactionDate.lte(to));
+    }
+    let conn = state.db.read(caller.company()?).await?;
+    let total = query.clone().count(&*conn).await? as i64;
+    let rows: Vec<Transaction> = query
+        .order_by_desc(C::TransactionDate)
+        .order_by_desc(C::Id)
+        .limit(size as u64)
+        .offset((page * size) as u64)
+        .into_model()
+        .all(&*conn)
         .await?;
     Ok(http::page(
         &origin,
@@ -1285,14 +1326,21 @@ async fn statement(
     if from > to {
         return Err(Problem::field("dateFrom", "A data inicial deve ser até a final.").into());
     }
-    let before: Option<Decimal> = db::query_scalar(
-        "select sum(case when direction = 'credit' then amount else -amount end) from financial_transaction
-         where account_id = $1 and transaction_date < $2",
+    // The balance before the period: the credits less the debits
+    let signed = Expr::case(
+        financial_transaction::Column::Direction.eq("credit"),
+        Expr::col(financial_transaction::Column::Amount),
     )
-    .bind(id)
-    .bind(from)
-    .fetch_one(&conn)
-    .await?;
+    .finally(Expr::col(financial_transaction::Column::Amount).mul(-1));
+    let before: Option<Decimal> = financial_transaction::Entity::find()
+        .select_only()
+        .expr(Expr::expr(signed).sum())
+        .filter(financial_transaction::Column::AccountId.eq(id))
+        .filter(financial_transaction::Column::TransactionDate.lt(from))
+        .into_tuple::<Option<Decimal>>()
+        .one(&*conn)
+        .await?
+        .flatten();
     let transactions = financial_transaction::Entity::find()
         .filter(financial_transaction::Column::AccountId.eq(id))
         .filter(financial_transaction::Column::TransactionDate.gte(from))

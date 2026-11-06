@@ -4,12 +4,14 @@
 //! actions, each one recorded in the history. Without service_orders.view_all a user sees
 //! only the orders assigned to or opened by them.
 
+use crate::core::db;
 use crate::core::db::sql::*;
-use crate::core::db::{self, Builder};
 use crate::entities::company::{
-    membership, partner, product as products, service_order_status_history as status_history,
-    warehouse,
+    membership, partner, product as products, service_order,
+    service_order_status_history as status_history, warehouse,
 };
+use sea_orm::sea_query::{Asterisk, Func, NullOrdering, WindowStatement};
+use sea_orm::{ConnectionTrait, FromQueryResult};
 use std::collections::HashMap;
 
 use async_trait::async_trait;
@@ -660,15 +662,39 @@ impl Hooks for OrderHooks {
             for column in ["code", "contact_name", "reported_issue"] {
                 any = any.add(crate::core::filters::like(column, pattern.clone()));
             }
-            any = any.add(Expr::cust_with_values(
-                "customer_id in (select id from partner where lower(name) like $1 escape '!')",
-                [pattern.clone()],
-            ));
-            any = any.add(Expr::cust_with_values(
-                "exists (select 1 from service_order_equipment e where e.service_order_id = service_order.id
-                 and (lower(e.serial_number) like $1 escape '!' or lower(e.imei) like $1 escape '!'
-                 or lower(e.model) like $1 escape '!' or lower(e.equipment_type) like $1 escape '!'))",
-                [pattern],
+            use crate::core::filters::like_expr;
+            use crate::entities::company::service_order_equipment as equipment;
+            any = any.add(
+                Expr::col(service_order::Column::CustomerId).in_subquery(
+                    Query::select()
+                        .column(partner::Column::Id)
+                        .from(partner::Entity)
+                        .and_where(like_expr(Expr::col(partner::Column::Name), pattern.clone()))
+                        .to_owned(),
+                ),
+            );
+            let mut matches = Condition::any();
+            for column in [
+                equipment::Column::SerialNumber,
+                equipment::Column::Imei,
+                equipment::Column::Model,
+                equipment::Column::EquipmentType,
+            ] {
+                matches = matches.add(like_expr(
+                    Expr::col((equipment::Entity, column)),
+                    pattern.clone(),
+                ));
+            }
+            any = any.add(Expr::exists(
+                Query::select()
+                    .expr(Expr::val(1))
+                    .from(equipment::Entity)
+                    .and_where(
+                        Expr::col((equipment::Entity, equipment::Column::ServiceOrderId))
+                            .equals((service_order::Entity, service_order::Column::Id)),
+                    )
+                    .cond_where(matches)
+                    .to_owned(),
             ));
             query.and(any);
         }
@@ -687,8 +713,6 @@ struct HistoryRow {
     notes: Option<String>,
     changed_at: chrono::DateTime<chrono::Utc>,
 }
-
-crate::from_row!(HistoryRow);
 
 impl HistoryRow {
     fn to_json(&self) -> Value {
@@ -1276,43 +1300,83 @@ struct Card {
     total: Decimal,
 }
 
-crate::from_row!(Card);
-
 // The open orders by status, with the counts
 async fn board(State(state): State<AppState>, caller: Caller) -> ApiResult<Response> {
     caller.require(&state, &ORDER.action("read")).await?;
     let all = caller.can(&state, VIEW_ALL).await?;
-    let mine = |query: &mut Builder| {
+    use service_order::Column as O;
+    let mine = || {
+        let mut condition = Condition::all();
         if !all {
-            query
-                .push(" and (o.technician_id = ")
-                .push_bind(caller.user_id)
-                .push(" or o.attendant_id = ")
-                .push_bind(caller.user_id)
-                .push(")");
+            condition = condition.add(
+                Condition::any()
+                    .add(Expr::col((service_order::Entity, O::TechnicianId)).eq(caller.user_id))
+                    .add(Expr::col((service_order::Entity, O::AttendantId)).eq(caller.user_id)),
+            );
         }
+        condition
     };
-    let mut counts = Builder::new("select o.status, count(*) from service_order o where true");
-    mine(&mut counts);
-    counts.push(" group by o.status");
-    let counts: HashMap<String, i64> = counts
-        .build_query_as::<(String, i64)>()
-        .fetch_all(&*state.db.read(caller.company()?).await?)
+    let conn = state.db.read(caller.company()?).await?;
+    let counts: HashMap<String, i64> = service_order::Entity::find()
+        .select_only()
+        .column(O::Status)
+        .expr(Expr::col(Asterisk).count())
+        .filter(mine())
+        .group_by(O::Status)
+        .into_tuple::<(String, i64)>()
+        .all(&*conn)
         .await?
         .into_iter()
         .collect();
-    let mut cards = Builder::new(
-        "select * from (select o.id, o.code, o.priority, o.customer_id, p.name as customer_name, o.technician_id,
-         o.promised_at, o.status, o.total, o.number, row_number() over (partition by o.status
-         order by o.promised_at is null, o.promised_at, o.number) as position
-         from service_order o left join partner p on p.id = o.customer_id where true",
-    );
-    mine(&mut cards);
-    cards.push(") ranked where position <= 50 order by promised_at is null, promised_at, number");
-    let cards: Vec<Card> = cards
-        .build_query_as()
-        .fetch_all(&*state.db.read(caller.company()?).await?)
-        .await?;
+    // The first 50 of each status, by the promised date (without one last) and number
+    let mut window = WindowStatement::partition_by((service_order::Entity, O::Status));
+    window
+        .order_by_with_nulls(
+            (service_order::Entity, O::PromisedAt),
+            Order::Asc,
+            NullOrdering::Last,
+        )
+        .order_by((service_order::Entity, O::Number), Order::Asc);
+    let ranked = Query::select()
+        .columns([
+            (service_order::Entity, O::Id),
+            (service_order::Entity, O::Code),
+            (service_order::Entity, O::Priority),
+            (service_order::Entity, O::CustomerId),
+            (service_order::Entity, O::TechnicianId),
+            (service_order::Entity, O::PromisedAt),
+            (service_order::Entity, O::Status),
+            (service_order::Entity, O::Total),
+            (service_order::Entity, O::Number),
+        ])
+        .expr_as(
+            Expr::col((partner::Entity, partner::Column::Name)),
+            "customer_name",
+        )
+        .expr_window_as(Func::cust("row_number"), window, "position")
+        .from(service_order::Entity)
+        .left_join(
+            partner::Entity,
+            Expr::col((partner::Entity, partner::Column::Id))
+                .equals((service_order::Entity, O::CustomerId)),
+        )
+        .cond_where(mine())
+        .to_owned();
+    let ranked_alias = Alias::new("ranked");
+    let select = Query::select()
+        .column(Asterisk)
+        .from_subquery(ranked, ranked_alias)
+        .and_where(Expr::col("position").lte(50))
+        .order_by_with_nulls("promised_at", Order::Asc, NullOrdering::Last)
+        .order_by("number", Order::Asc)
+        .to_owned();
+    let cards = conn
+        .query_all(&select)
+        .await?
+        .iter()
+        .map(|row| Card::from_query_result(row, ""))
+        .collect::<Result<Vec<_>, _>>()?;
+    drop(conn);
     let now = ids::now();
     let columns: Vec<Value> = BOARD
         .iter()

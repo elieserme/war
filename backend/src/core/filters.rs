@@ -11,10 +11,10 @@
 
 use rust_decimal::Decimal;
 use sea_orm::Value;
-use sea_orm::sea_query::{Condition, Expr, ExprTrait, Order};
+use sea_orm::sea_query::{Condition, Expr, ExprTrait, Func, LikeExpr, Order};
 use uuid::Uuid;
 
-use super::db::Conditions;
+use super::db::{Conditions, col};
 use super::json;
 use super::model::{Kind, parse_uuid};
 use super::problem::Problem;
@@ -41,7 +41,7 @@ impl Column {
     }
 
     fn expr(&self) -> Expr {
-        Expr::cust(self.sql.clone())
+        col(&self.sql)
     }
 }
 
@@ -53,9 +53,18 @@ pub fn escape_like(value: &str) -> String {
         .replace('_', "!_")
 }
 
-/// lower(sql) like the pattern, with ! as the escape
-pub fn like(sql: &str, pattern: String) -> Expr {
-    Expr::cust_with_values(format!("lower({sql}) like $1 escape '!'"), [pattern])
+/// lower(column) like the pattern, with ! as the escape
+pub fn like(column: &str, pattern: String) -> Expr {
+    lower(col(column)).like(LikeExpr::new(pattern).escape('!'))
+}
+
+/// lower(expr) like the pattern, with ! as the escape
+pub fn like_expr(expr: Expr, pattern: String) -> Expr {
+    lower(expr).like(LikeExpr::new(pattern).escape('!'))
+}
+
+fn lower(expr: Expr) -> Expr {
+    Func::lower(expr).into()
 }
 
 fn invalid(key: &str) -> Problem {
@@ -122,18 +131,19 @@ fn text(
     key: &str,
 ) -> Result<(), Problem> {
     let sql = &column.sql;
+    let c = || column.expr();
     match op {
         "null" => {
-            query.sql(format!("({sql} is null or {sql} = '')"), []);
+            query.and(Condition::any().add(c().is_null()).add(c().eq("")));
             return Ok(());
         }
         "nnull" => {
-            query.sql(format!("({sql} is not null and {sql} <> '')"), []);
+            query.and(Condition::all().add(c().is_not_null()).add(c().ne("")));
             return Ok(());
         }
         "in" => {
             let list: Vec<String> = values.iter().map(|v| v.to_lowercase()).collect();
-            query.sql(format!("lower({sql}) = any($1)"), [list.into()]);
+            query.and(lower(c()).is_in(list));
             return Ok(());
         }
         "eq" | "ne" | "contains" | "ncontains" | "startswith" | "endswith" => {}
@@ -143,16 +153,18 @@ fn text(
         let lower = value.to_lowercase();
         let escaped = escape_like(&lower);
         match op {
-            "eq" => query.sql(format!("lower({sql}) = $1"), [lower.into()]),
-            "ne" => query.sql(
-                format!("({sql} is null or lower({sql}) <> $1)"),
-                [lower.into()],
+            "eq" => query.and(self::lower(c()).eq(lower)),
+            "ne" => query.and(
+                Condition::any()
+                    .add(c().is_null())
+                    .add(self::lower(c()).ne(lower)),
             ),
             "contains" => query.and(like(sql, format!("%{escaped}%"))),
-            "ncontains" => query.sql(
-                format!("({sql} is null or lower({sql}) not like $1 escape '!')"),
-                [format!("%{escaped}%").into()],
-            ),
+            "ncontains" => {
+                query.and(Condition::any().add(c().is_null()).add(
+                    self::lower(c()).not_like(LikeExpr::new(format!("%{escaped}%")).escape('!')),
+                ))
+            }
             "startswith" => query.and(like(sql, format!("{escaped}%"))),
             _ => query.and(like(sql, format!("%{escaped}"))),
         };
@@ -201,7 +213,7 @@ fn value(
             query.and(if column.nullable {
                 column.expr().is_null()
             } else {
-                Expr::cust("false")
+                Expr::val(false)
             });
             return Ok(());
         }
@@ -270,6 +282,6 @@ pub fn order_by(
             ));
         }
     }
-    parts.push((Expr::cust(id.to_string()), Order::Asc));
+    parts.push((col(id), Order::Asc));
     Ok(parts)
 }

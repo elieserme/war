@@ -12,7 +12,7 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use uuid::Uuid;
 
 use crate::entities::company::{audit_record, audit_revision};
-use sea_orm::sea_query::{Condition, Expr, JoinType, OnConflict};
+use sea_orm::sea_query::{Alias, Condition, Expr, ExprTrait, JoinType, OnConflict, Query};
 use sea_orm::{
     ActiveValue::Set, ColumnTrait, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder,
     QuerySelect, RelationTrait, Select,
@@ -168,9 +168,20 @@ impl Tx {
             .update_column(audit_record::Column::Data)
             .value(
                 audit_record::Column::RevType,
-                Expr::cust(
-                    "case when audit_record.rev_type = 0 and excluded.rev_type <> 2 then 0 else excluded.rev_type end",
-                ),
+                // A create stays a create unless the record is deleted in the same revision
+                Expr::case(
+                    Condition::all()
+                        .add(Expr::col((audit_record::Entity, audit_record::Column::RevType)).eq(0))
+                        .add(
+                            Expr::col((Alias::new("excluded"), audit_record::Column::RevType))
+                                .ne(2),
+                        ),
+                    0,
+                )
+                .finally(Expr::col((
+                    Alias::new("excluded"),
+                    audit_record::Column::RevType,
+                ))),
             )
             .to_owned(),
         )
@@ -249,10 +260,23 @@ pub async fn revisions(conn: &DbConn, entity: &str, id: Uuid) -> ApiResult<Vec<R
 fn deleted() -> Condition {
     Condition::all()
         .add(audit_record::Column::RevType.eq(RevType::Delete as i16))
-        .add(Expr::cust(
-            "audit_record.revision_id = (select max(x.revision_id) from audit_record x
-              where x.entity_type = audit_record.entity_type and x.entity_id = audit_record.entity_id)",
-        ))
+        .add({
+            // The last revision of the same record
+            let x = Alias::new("x");
+            let last = Query::select()
+                .expr(Expr::col((x.clone(), audit_record::Column::RevisionId)).max())
+                .from_as(audit_record::Entity, x.clone())
+                .and_where(
+                    Expr::col((x.clone(), audit_record::Column::EntityType))
+                        .equals((audit_record::Entity, audit_record::Column::EntityType)),
+                )
+                .and_where(
+                    Expr::col((x, audit_record::Column::EntityId))
+                        .equals((audit_record::Entity, audit_record::Column::EntityId)),
+                )
+                .to_owned();
+            Expr::col((audit_record::Entity, audit_record::Column::RevisionId)).eq(Expr::from(last))
+        })
 }
 
 /// The deleted records, newest first, and how many there are

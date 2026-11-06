@@ -12,6 +12,7 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::{delete, get, post, put};
 use rust_decimal::{Decimal, RoundingStrategy};
+use sea_orm::sea_query::Func;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
@@ -227,10 +228,29 @@ impl Hooks for ProductHooks {
         }
         if origin.flag("lowStock") {
             // Of every store, or of the one given
-            query.sql(
-                "controls_stock and coalesce((select sum(b.quantity) from stock_balance b where b.product_id = product.id
-                 and ($1::uuid is null or b.warehouse_id in (select w.id from warehouse w where w.store_id = $1))), 0) < min_stock",
-                [origin.uuid("storeId")?.into()],
+            use crate::entities::company::{product, stock_balance, warehouse};
+            let mut stock = Query::select()
+                .expr(stock_balance::Column::Quantity.sum())
+                .from(stock_balance::Entity)
+                .and_where(
+                    Expr::col((stock_balance::Entity, stock_balance::Column::ProductId))
+                        .equals((product::Entity, product::Column::Id)),
+                )
+                .to_owned();
+            if let Some(store) = origin.uuid("storeId")? {
+                stock.and_where(
+                    stock_balance::Column::WarehouseId.in_subquery(
+                        Query::select()
+                            .column(warehouse::Column::Id)
+                            .from(warehouse::Entity)
+                            .and_where(warehouse::Column::StoreId.eq(store))
+                            .to_owned(),
+                    ),
+                );
+            }
+            query.and(col("controls_stock").eq(true)).and(
+                Func::coalesce([stock.into(), Expr::val(Decimal::ZERO)])
+                    .lt(Expr::col(product::Column::MinStock)),
             );
         }
         Ok(())
@@ -317,7 +337,7 @@ async fn lookup(
                 .add(db::col("barcode").eq(barcode))
                 .add(db::col("sku").eq(sku)),
         )
-        .order_by_expr(Expr::cust("barcode is null"), Order::Asc)
+        .order_by_expr(col("barcode").is_null(), Order::Asc)
         .order_by(Alias::new("barcode"), Order::Asc)
         .limit(1);
     })

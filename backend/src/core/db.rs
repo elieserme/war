@@ -283,8 +283,7 @@ pub fn col(name: &str) -> sea_orm::sea_query::Expr {
     }
 }
 
-/// The conditions of a where (all of them), added in pieces: sea-query expressions, or SQL
-/// written in the code with its values as $1, $2, ... (numbered again in the statement)
+/// The conditions of a where (all of them), added in pieces as sea-query expressions
 #[derive(Clone)]
 pub struct Conditions(sea_orm::sea_query::Condition);
 
@@ -303,18 +302,6 @@ impl Conditions {
         let all = std::mem::replace(&mut self.0, sea_orm::sea_query::Condition::all());
         self.0 = all.add(condition);
         self
-    }
-
-    /// SQL of the code (never of the request) with its values as $1, $2, ...
-    pub fn sql(
-        &mut self,
-        sql: impl Into<String>,
-        values: impl IntoIterator<Item = Value>,
-    ) -> &mut Self {
-        self.and(sea_orm::sea_query::Expr::cust_with_values(
-            sql.into(),
-            values,
-        ))
     }
 
     pub fn condition(&self) -> sea_orm::sea_query::Condition {

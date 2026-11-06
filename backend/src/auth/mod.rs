@@ -42,7 +42,7 @@ use crate::entities::global::{
 };
 use crate::state::AppState;
 use crate::users::members;
-use sea_orm::sea_query::{Expr, ExprTrait, JoinType};
+use sea_orm::sea_query::{Alias, Expr, ExprTrait, JoinType, Query};
 use sea_orm::{
     ActiveValue::Set, ColumnTrait, DbErr, EntityTrait, QueryFilter, QueryOrder, QuerySelect,
     RelationTrait,
@@ -771,10 +771,23 @@ async fn sessions(State(state): State<AppState>, caller: Caller) -> ApiResult<Re
         .column(refresh_token::Column::FamilyId)
         .column(refresh_token::Column::CompanyId)
         .column(company::Column::TradeName)
-        .expr(Expr::cust(
-            "(select min(s.created_at) from refresh_token s
-              where s.user_id = refresh_token.user_id and s.family_id = refresh_token.family_id)",
-        ))
+        .expr({
+            let s = Alias::new("s");
+            Expr::from(
+                Query::select()
+                    .expr(Expr::col((s.clone(), refresh_token::Column::CreatedAt)).min())
+                    .from_as(refresh_token::Entity, s.clone())
+                    .and_where(
+                        Expr::col((s.clone(), refresh_token::Column::UserId))
+                            .equals((refresh_token::Entity, refresh_token::Column::UserId)),
+                    )
+                    .and_where(
+                        Expr::col((s, refresh_token::Column::FamilyId))
+                            .equals((refresh_token::Entity, refresh_token::Column::FamilyId)),
+                    )
+                    .to_owned(),
+            )
+        })
         .column(refresh_token::Column::CreatedAt)
         .column(refresh_token::Column::ExpiresAt)
         .column(refresh_token::Column::UserAgent)

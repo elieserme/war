@@ -79,8 +79,6 @@ pub struct Transaction {
     pub balance_after: Decimal,
 }
 
-crate::from_row!(Transaction);
-
 pub const TRANSACTION_COLUMNS: &str = "id, created_at, created_by, account_id, direction, amount, transaction_date, description,
     category_id, cost_center_id, partner_id, installment_id, principal_amount, interest_amount, fine_amount,
     discount_amount, transfer_id, cash_session_id, kind, reversal_of, reversed_at, reconciled, balance_after";

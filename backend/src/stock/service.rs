@@ -348,7 +348,11 @@ async fn apply(
 async fn update_average_cost(tx: &mut Tx, product: Uuid, fallback: Decimal) -> ApiResult<()> {
     let totals: Option<(Option<Decimal>, Option<Decimal>)> = stock_balance::Entity::find()
         .select_only()
-        .expr(Expr::cust("sum(quantity * average_cost)"))
+        .expr(
+            Expr::col(stock_balance::Column::Quantity)
+                .mul(Expr::col(stock_balance::Column::AverageCost))
+                .sum(),
+        )
         .column_as(stock_balance::Column::Quantity.sum(), "quantity")
         .filter(stock_balance::Column::ProductId.eq(product))
         .filter(stock_balance::Column::Quantity.gt(Decimal::ZERO))
