@@ -13,6 +13,7 @@ mod finance;
 mod mail;
 mod membership;
 mod partners;
+mod pgbouncer;
 mod problem;
 mod products;
 mod purchases;
