@@ -5,7 +5,10 @@
 
 use crate::core::db::sql::*;
 use crate::core::db::{self, DbConn};
-use crate::entities::company::{cash_session, financial_account, financial_transaction};
+use crate::entities::company::{
+    cash_session, financial_account, financial_transaction, payment_method, sales_order,
+    sales_order_payment,
+};
 use axum::Router;
 use axum::extract::{Path, State};
 use axum::response::Response;
@@ -105,13 +108,11 @@ async fn list(
         Some(caller.user_id)
     };
     let filter = conditions(store, status, operator);
-    let count = Query::select()
-        .expr(Expr::cust("count(*)"))
-        .from(db::table("cash_session"))
-        .cond_where(filter.clone())
-        .to_owned();
     let conn = state.db.read(caller.company()?).await?;
-    let total: i64 = db::stmt(&count).fetch_one(&conn).await?.try_get(0usize)?;
+    let total = cash_session::Entity::find()
+        .filter(filter.clone())
+        .count(&*conn)
+        .await? as i64;
     let records = resource::records(&conn, &CASH_SESSION, |q| {
         q.cond_where(filter)
             .order_by(Alias::new("opened_at"), Order::Desc)
@@ -393,16 +394,34 @@ pub async fn summary_of(conn: &DbConn, session: &Record) -> ApiResult<Value> {
             _ => {}
         }
     }
-    let methods: Vec<(Uuid, String, String, Decimal)> = db::query_as(
-        "select m.id, m.name, m.kind, sum(p.amount) from sales_order o
-         join sales_order_payment p on p.sales_order_id = o.id
-         join payment_method m on m.id = p.payment_method_id
-         where o.cash_session_id = $1 and o.status = 'completed'
-         group by m.id, m.name, m.kind, m.sort_order order by m.sort_order, m.name",
-    )
-    .bind(session.id())
-    .fetch_all(&conn)
-    .await?;
+    // The payments of the completed sales of the session, by method
+    let methods: Vec<(Uuid, String, String, Decimal)> = payment_method::Entity::find()
+        .select_only()
+        .columns([
+            payment_method::Column::Id,
+            payment_method::Column::Name,
+            payment_method::Column::Kind,
+        ])
+        .column_as(sales_order_payment::Column::Amount.sum(), "amount")
+        .join(
+            JoinType::InnerJoin,
+            payment_method::Relation::SalesOrderPayment.def(),
+        )
+        .join(
+            JoinType::InnerJoin,
+            sales_order_payment::Relation::SalesOrder.def(),
+        )
+        .filter(sales_order::Column::CashSessionId.eq(session.id()))
+        .filter(sales_order::Column::Status.eq("completed"))
+        .group_by(payment_method::Column::Id)
+        .group_by(payment_method::Column::Name)
+        .group_by(payment_method::Column::Kind)
+        .group_by(payment_method::Column::SortOrder)
+        .order_by_asc(payment_method::Column::SortOrder)
+        .order_by_asc(payment_method::Column::Name)
+        .into_tuple()
+        .all(&*conn)
+        .await?;
     let methods: Vec<Value> = methods
         .iter()
         .map(|(id, name, kind, amount)| {

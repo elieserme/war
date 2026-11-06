@@ -6,6 +6,8 @@ mod catalog;
 pub mod pdf;
 
 use crate::core::db::{self, Conn, DbConn, Row as DbRow};
+use crate::entities::global::{company, custom_user};
+use sea_orm::EntityTrait;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
@@ -682,10 +684,10 @@ impl Context<'_> {
         if let Some(name) = self.names.get(&id) {
             return Ok(Some(name.clone()));
         }
-        let name: Option<String> = db::query_scalar("select name from custom_user where id = $1")
-            .bind(id)
-            .fetch_optional(&self.conn)
-            .await?;
+        let name = custom_user::Entity::find_by_id(id)
+            .one(&*self.conn)
+            .await?
+            .map(|u| u.name);
         let name = name.unwrap_or_else(|| id.to_string());
         self.names.insert(id, name.clone());
         Ok(Some(name))
@@ -974,15 +976,22 @@ async fn pdf_header(
     filters: &[String],
 ) -> ApiResult<pdf::Header> {
     let company = caller.company()?;
-    let (cnpj_of, legal, trade, logo_path): (String, String, String, Option<String>) =
-        db::query_as("select id, legal_name, trade_name, logo_path from company where id = $1")
-            .bind(company)
-            .fetch_one(&*state.db.global().await?)
-            .await?;
-    let user: Option<String> = db::query_scalar("select name from custom_user where id = $1")
-        .bind(caller.user_id)
-        .fetch_optional(&*state.db.global().await?)
-        .await?;
+    let global = state.db.global().await?;
+    let found = company::Entity::find_by_id(company)
+        .one(&*global)
+        .await?
+        .ok_or_else(|| ApiError::Internal(format!("The company {company} is gone")))?;
+    let (cnpj_of, legal, trade, logo_path) = (
+        found.id,
+        found.legal_name,
+        found.trade_name,
+        found.logo_path,
+    );
+    let user = custom_user::Entity::find_by_id(caller.user_id)
+        .one(&*global)
+        .await?
+        .map(|u| u.name);
+    drop(global);
     let logo = match logo_path {
         Some(path) => state.images.storage.read(&path).await.unwrap_or_else(|e| {
             tracing::warn!("Could not read the logo {path}: {e}");

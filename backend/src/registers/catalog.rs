@@ -1,8 +1,8 @@
 //! Product categories in a tree with an image (03 §5), and how sales are paid: payment
 //! methods and payment terms (03 §8).
 
+use crate::core::db::DbConn;
 use crate::core::db::sql::*;
-use crate::core::db::{self, Builder, DbConn};
 use crate::entities::company::{financial_account, product_category};
 use async_trait::async_trait;
 use axum::Router;
@@ -10,6 +10,7 @@ use axum::extract::{Path, State};
 use axum::response::Response;
 use axum::routing::{get, put};
 use rust_decimal::Decimal;
+use sea_orm::sea_query::{CommonTableExpression, IntoColumnRef, UnionType, WithClause};
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
@@ -94,34 +95,69 @@ async fn parent_of(conn: &DbConn, id: Uuid) -> ApiResult<Option<Uuid>> {
 
 // Levels of the subtree of a category (1 = no children)
 async fn height(conn: &DbConn, id: Uuid) -> ApiResult<usize> {
-    let levels: Option<i32> = db::query_scalar(
-        "with recursive below (id, level) as (
-             select id, 1 from product_category where id = $1
-             union all
-             select c.id, b.level + 1 from product_category c join below b on c.parent_id = b.id where b.level < 50
-         ) select max(level) from below",
-    )
-    .bind(id)
-    .fetch_one(conn)
-    .await?;
-    Ok(Ord::max(levels.unwrap_or(1), 1) as usize)
+    // The categories of a company are few: the tree is walked in memory, up to 50 levels
+    let parents: Vec<(Uuid, Option<Uuid>)> = product_category::Entity::find()
+        .select_only()
+        .column(product_category::Column::Id)
+        .column(product_category::Column::ParentId)
+        .into_tuple()
+        .all(conn)
+        .await?;
+    let mut children = std::collections::HashMap::<Uuid, Vec<Uuid>>::new();
+    for (child, parent) in parents {
+        if let Some(parent) = parent {
+            children.entry(parent).or_default().push(child);
+        }
+    }
+    let (mut levels, mut level) = (vec![id], 1);
+    while level < 50 {
+        let below: Vec<Uuid> = levels
+            .iter()
+            .filter_map(|id| children.get(id))
+            .flatten()
+            .copied()
+            .collect();
+        if below.is_empty() {
+            break;
+        }
+        levels = below;
+        level += 1;
+    }
+    Ok(level)
 }
 
-/// "(the ids of the category and of every category below it)"; ids are global and the
-/// caller compares the tenant
-const SUBCATEGORIES: &str = "(with recursive tree (id) as (select id from product_category where id = $1
-     union select c.id from product_category c join tree t on c.parent_id = t.id) select id from tree)";
-
-pub fn push_subcategories(query: &mut Builder, category: Uuid) {
-    let (head, tail) = SUBCATEGORIES
-        .split_once("$1")
-        .unwrap_or((SUBCATEGORIES, ""));
-    query.push(head).push_bind(category).push(tail);
+/// The ids of the category and of every category below it (a recursive CTE)
+pub fn subcategories(category: Uuid) -> SelectStatement {
+    let (tree, id) = (Alias::new("tree"), Alias::new("id"));
+    let mut start = Query::select()
+        .column(product_category::Column::Id)
+        .from(product_category::Entity)
+        .and_where(product_category::Column::Id.eq(category))
+        .to_owned();
+    let below = Query::select()
+        .column((product_category::Entity, product_category::Column::Id))
+        .from(product_category::Entity)
+        .inner_join(
+            tree.clone(),
+            Expr::col((product_category::Entity, product_category::Column::ParentId))
+                .equals((tree.clone(), id.clone())),
+        )
+        .to_owned();
+    let cte = CommonTableExpression::new()
+        .query(start.union(UnionType::Distinct, below).to_owned())
+        .column(id.clone())
+        .table_name(tree.clone())
+        .to_owned();
+    Query::select()
+        .column(id)
+        .from(tree)
+        .with_cte(WithClause::new().recursive(true).cte(cte).to_owned())
+        .to_owned()
 }
 
 /// column in (the category and every one below it)
-pub fn in_subcategories(column: &str, category: Uuid) -> Expr {
-    Expr::cust_with_values(format!("{column} in {SUBCATEGORIES}"), [category])
+pub fn in_subcategories(column: impl IntoColumnRef, category: Uuid) -> Expr {
+    Expr::col(column).in_subquery(subcategories(category))
 }
 
 struct CategoryHooks;

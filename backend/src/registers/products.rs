@@ -111,7 +111,10 @@ pub static PRODUCT: Spec = Spec {
 
 /// category_id in (the category and every one below it)
 fn in_category(category: Uuid) -> Expr {
-    catalog::in_subcategories("category_id", category)
+    catalog::in_subcategories(
+        crate::entities::company::product::Column::CategoryId,
+        category,
+    )
 }
 
 struct ProductHooks;

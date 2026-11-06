@@ -6,11 +6,17 @@
 //! (welcome, invitations) are held (mail::HELD, set by the command) and deleted from the
 //! outbox at the end, never sent.
 
-use crate::core::db::{self, Db};
+use crate::core::db::Db;
+use crate::entities::company::{self as tables, stock_balance, stock_movement};
 use crate::entities::global::email_outbox;
-use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
+use sea_orm::sea_query::{Expr, ExprTrait, Func, Query};
+use sea_orm::{
+    ColumnTrait, ColumnType, DatabaseTransaction, DbErr, EntityTrait, Iterable, QueryFilter,
+    QueryOrder,
+};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::SocketAddr;
+use std::str::FromStr;
 use std::sync::atomic::Ordering;
 
 use chrono::{DateTime, Datelike, Days, Months, NaiveDate, Utc, Weekday};
@@ -336,7 +342,6 @@ pub async fn run(base: &str, db: Db, options: Options, verbose: bool) -> Fail<Ou
         random: StdRng::seed_from_u64(options.seed),
         options,
         verbose,
-        columns: HashMap::new(),
         counts: BTreeMap::new(),
         emails: Vec::new(),
         today: ids::today(),
@@ -368,7 +373,6 @@ struct Seed {
     random: StdRng,
     options: Options,
     verbose: bool,
-    columns: HashMap<String, Vec<(String, bool)>>,
     counts: BTreeMap<String, i64>,
     emails: Vec<String>,
     today: NaiveDate,
@@ -436,8 +440,6 @@ impl Seed {
     async fn operate_all(&mut self, cnpj: &str, start: DateTime<Utc>) -> Fail<()> {
         let since = self.mark();
         self.setup(cnpj).await?;
-        // The dated columns of the schema the signup made
-        self.load_columns().await?;
         self.moved(since, start, None).await?;
         self.operate().await?;
         self.bills().await?;
@@ -977,7 +979,7 @@ impl Seed {
             } else {
                 let most =
                     i64::try_from(self.available(warehouse, &product.id).trunc()).unwrap_or(1);
-                self.random.random_range(1..4).min(most)
+                Ord::min(self.random.random_range(1..4), most)
             };
             let mut item = json!({"productId": product.id, "quantity": quantity.to_string()});
             if self.random.random_range(0..8) == 0 {
@@ -1358,14 +1360,24 @@ impl Seed {
             .begin(&self.tenant)
             .await
             .map_err(|e| e.to_string())?;
-        db::query(
-            "update stock_balance b set last_movement_at = m.at
-             from (select product_id, warehouse_id, max(occurred_at) as at from stock_movement group by 1, 2) m
-             where b.product_id = m.product_id and b.warehouse_id = m.warehouse_id",
-        )
-        .execute(&tx)
-        .await
-        .map_err(|e| e.to_string())?;
+        let last = Query::select()
+            .expr(stock_movement::Column::OccurredAt.max())
+            .from(stock_movement::Entity)
+            .and_where(
+                Expr::col((stock_movement::Entity, stock_movement::Column::ProductId))
+                    .equals((stock_balance::Entity, stock_balance::Column::ProductId)),
+            )
+            .and_where(
+                Expr::col((stock_movement::Entity, stock_movement::Column::WarehouseId))
+                    .equals((stock_balance::Entity, stock_balance::Column::WarehouseId)),
+            )
+            .to_owned();
+        stock_balance::Entity::update_many()
+            .col_expr(stock_balance::Column::LastMovementAt, last.into())
+            .filter(stock_balance::Column::LastMovementAt.is_not_null())
+            .exec(&*tx)
+            .await
+            .map_err(|e| e.to_string())?;
         tx.commit().await.map_err(|e| e.to_string())
     }
 
@@ -1385,27 +1397,6 @@ impl Seed {
     }
 
     // ---- moving an operation to its moment
-    async fn load_columns(&mut self) -> Fail<()> {
-        // The tables of the schema of the company with a created_at
-        let schema = db::schema_of(&self.tenant).map_err(|e| e.to_string())?;
-        let rows: Vec<(String, String, bool)> = db::query_as(
-            "select c.table_name::text, c.column_name::text, c.data_type = 'date'
-             from information_schema.columns c
-             where c.table_schema = $1 and c.data_type in ('date', 'timestamp with time zone')
-               and exists (select 1 from information_schema.columns t where t.table_schema = $1 and t.table_name = c.table_name and t.column_name = 'created_at')
-               and c.table_name not like 'audit%'
-             order by 1, 2",
-        )
-        .bind(schema)
-        .fetch_all(&*self.db.global().await.map_err(|e| e.to_string())?)
-        .await
-        .map_err(|e| e.to_string())?;
-        for (table, column, date) in rows {
-            self.columns.entry(table).or_default().push((column, date));
-        }
-        Ok(())
-    }
-
     /// The instant before an operation: the rows created from it on are the operation's
     fn mark(&self) -> DateTime<Utc> {
         ids::now() - chrono::Duration::milliseconds(1)
@@ -1423,34 +1414,14 @@ impl Seed {
             return Ok(());
         }
         let days = (self.today - ids::local(when).date()).num_days() as i32;
-        let micros = shift.num_microseconds().unwrap_or(i64::MAX);
-        let all: Vec<&str> = self.columns.keys().map(String::as_str).collect();
+        let seconds = shift.num_microseconds().unwrap_or(i64::MAX) as f64 / 1e6;
         let tx = self
             .db
             .begin(&self.tenant)
             .await
             .map_err(|e| e.to_string())?;
-        for table in tables.unwrap_or(&all) {
-            let Some(columns) = self.columns.get(*table) else {
-                continue;
-            };
-            let set = columns
-                .iter()
-                .map(|(column, date)| {
-                    if *date {
-                        format!("{column} = {column} - $3")
-                    } else {
-                        format!("{column} = {column} - $2 * interval '1 microsecond'")
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join(", ");
-            let sql = format!("update {table} set {set} where created_at >= $1");
-            db::query(sql)
-                .bind(since)
-                .bind(micros)
-                .bind(days)
-                .execute(&tx)
+        for table in tables.unwrap_or(DATED) {
+            shift_table(&tx, table, since, seconds, days)
                 .await
                 .map_err(|e| format!("Moving {table}: {e}"))?;
         }
@@ -1542,15 +1513,14 @@ impl Seed {
     }
 
     async fn invitation_token(&self, email: &str) -> Fail<String> {
-        let link: Option<String> = db::query_scalar(
-            "select payload ->> 'link' from email_outbox where to_email = $1 and template = 'invite'
-             order by created_at desc limit 1",
-        )
-        .bind(email)
-        .fetch_optional(&*self.db.global().await.map_err(|e| e.to_string())?)
-        .await
-        .map_err(|e| e.to_string())?
-        .flatten();
+        let link = email_outbox::Entity::find()
+            .filter(email_outbox::Column::ToEmail.eq(email))
+            .filter(email_outbox::Column::Template.eq("invite"))
+            .order_by_desc(email_outbox::Column::CreatedAt)
+            .one(&*self.db.global().await.map_err(|e| e.to_string())?)
+            .await
+            .map_err(|e| e.to_string())?
+            .and_then(|row| row.payload["link"].as_str().map(str::to_string));
         let link = link.ok_or_else(|| format!("No invitation e-mail to {email}"))?;
         link.split_once("token=")
             .map(|(_, token)| token.to_string())
@@ -1864,3 +1834,103 @@ mod tests {
         assert!(png.starts_with(b"\x89PNG"));
     }
 }
+
+/// Moves back the dated columns of the rows of E created since: the instants by the seconds,
+/// the dates by the days (an entity without created_at is left as it is)
+async fn shift<E: EntityTrait>(
+    tx: &DatabaseTransaction,
+    since: DateTime<Utc>,
+    seconds: f64,
+    days: i32,
+) -> Result<(), DbErr> {
+    let Ok(created) = E::Column::from_str("created_at") else {
+        return Ok(());
+    };
+    let interval = || {
+        let mut args = vec![Expr::val(0); 6];
+        args.push(Expr::val(seconds));
+        Func::cust("make_interval").args(args)
+    };
+    let mut update = E::update_many();
+    let mut any = false;
+    for column in E::Column::iter() {
+        let moved = match column.def().get_column_type() {
+            ColumnType::Date => Expr::col(column).sub(days),
+            ColumnType::TimestampWithTimeZone => Expr::col(column).sub(interval()),
+            _ => continue,
+        };
+        update = update.col_expr(column, moved);
+        any = true;
+    }
+    if any {
+        update.filter(created.gte(since)).exec(tx).await?;
+    }
+    Ok(())
+}
+
+// The tables of a company whose rows the demo moves to their moment (not the history)
+macro_rules! dated_tables {
+    ($($table:ident),+ $(,)?) => {
+        const DATED: &[&str] = &[$(stringify!($table)),+];
+
+        async fn shift_table(
+            tx: &DatabaseTransaction,
+            table: &str,
+            since: DateTime<Utc>,
+            seconds: f64,
+            days: i32,
+        ) -> Result<(), DbErr> {
+            match table {
+                $(stringify!($table) => shift::<tables::$table::Entity>(tx, since, seconds, days).await,)+
+                _ => Ok(()),
+            }
+        }
+    };
+}
+
+dated_tables!(
+    brand,
+    brand_model,
+    cash_session,
+    color,
+    cost_center,
+    document_sequence,
+    financial_account,
+    financial_category,
+    financial_installment,
+    financial_title,
+    financial_transaction,
+    financial_transfer,
+    inventory_count,
+    inventory_count_item,
+    membership,
+    membership_role,
+    membership_store,
+    partner,
+    partner_address,
+    partner_contact,
+    payment_method,
+    payment_term,
+    product,
+    product_category,
+    product_image,
+    purchase_order,
+    purchase_order_item,
+    purchase_receipt,
+    purchase_receipt_item,
+    role,
+    sales_order,
+    sales_order_item,
+    sales_order_payment,
+    service_order,
+    service_order_equipment,
+    service_order_item,
+    service_order_status_history,
+    stock_balance,
+    stock_movement,
+    stock_transfer,
+    stock_transfer_item,
+    store,
+    unit,
+    warehouse,
+);

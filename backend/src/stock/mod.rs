@@ -5,9 +5,9 @@
 pub mod documents;
 pub mod service;
 
-use crate::core::db::Builder;
 use crate::core::db::sql::*;
-use crate::entities::company::stock_movement;
+use crate::entities::company::{product, stock_balance, stock_movement, warehouse};
+use sea_orm::sea_query::Func;
 use std::collections::BTreeMap;
 
 use axum::Router;
@@ -70,40 +70,64 @@ fn opt_instant(value: Option<DateTime<Utc>>) -> Value {
     value.map(|v| json!(instant(&v))).unwrap_or(Value::Null)
 }
 
-const BALANCES: &str = " from stock_balance b join product p on p.id = b.product_id join warehouse w on w.id = b.warehouse_id
-    where true";
-
-fn balance_where(query: &mut Builder, filter: &BalanceFilter) {
+fn balance_select(filter: &BalanceFilter) -> sea_orm::Select<stock_balance::Entity> {
+    let mut query = stock_balance::Entity::find()
+        .join(JoinType::InnerJoin, stock_balance::Relation::Product.def())
+        .join(
+            JoinType::InnerJoin,
+            stock_balance::Relation::Warehouse.def(),
+        );
     if let Some(warehouse) = filter.warehouse {
-        query.push(" and b.warehouse_id = ").push_bind(warehouse);
+        query = query.filter(stock_balance::Column::WarehouseId.eq(warehouse));
     }
     if let Some(store) = filter.store {
-        query.push(" and w.store_id = ").push_bind(store);
+        query = query.filter(warehouse::Column::StoreId.eq(store));
     }
     if let Some(product) = filter.product {
-        query.push(" and b.product_id = ").push_bind(product);
+        query = query.filter(stock_balance::Column::ProductId.eq(product));
     }
     if let Some(category) = filter.category {
-        query.push(" and p.category_id in ");
-        crate::registers::catalog::push_subcategories(query, category);
+        query = query.filter(crate::registers::catalog::in_subcategories(
+            (product::Entity, product::Column::CategoryId),
+            category,
+        ));
     }
     if let Some(q) = filter.q.as_deref().map(str::trim).filter(|q| !q.is_empty()) {
         let like = format!("%{}%", q.to_lowercase());
-        query
-            .push(" and (lower(p.name) like ")
-            .push_bind(like.clone())
-            .push(" or lower(p.sku) like ")
-            .push_bind(like.clone())
-            .push(" or p.barcode like ")
-            .push_bind(like)
-            .push(")");
+        let lower = |column: product::Column| Func::lower(Expr::col((product::Entity, column)));
+        query = query.filter(
+            Condition::any()
+                .add(lower(product::Column::Name).like(like.clone()))
+                .add(lower(product::Column::Sku).like(like.clone()))
+                .add(product::Column::Barcode.like(like)),
+        );
     }
     if filter.below_min {
-        query.push(" and b.quantity < p.min_stock");
+        query = query.filter(
+            Expr::col((stock_balance::Entity, stock_balance::Column::Quantity))
+                .lt(Expr::col((product::Entity, product::Column::MinStock))),
+        );
     }
     if filter.non_zero {
-        query.push(" and b.quantity <> 0");
+        query = query.filter(stock_balance::Column::Quantity.ne(Decimal::ZERO));
     }
+    query
+}
+
+#[derive(sea_orm::FromQueryResult)]
+struct Balance {
+    product_id: Uuid,
+    sku: String,
+    name: String,
+    warehouse_id: Uuid,
+    warehouse_code: String,
+    warehouse_name: String,
+    store_id: Uuid,
+    quantity: Decimal,
+    reserved_quantity: Decimal,
+    average_cost: Decimal,
+    min_stock: Decimal,
+    last_movement_at: Option<DateTime<Utc>>,
 }
 
 /// The balances of the filter, by product name: (the page, the total)
@@ -115,88 +139,84 @@ pub async fn balances(
     with_cost: bool,
 ) -> ApiResult<(Vec<Value>, i64)> {
     let conn = state.db.read(tenant).await?;
-    let mut count = Builder::new(format!("select count(*){BALANCES}"));
-    balance_where(&mut count, filter);
-    let total: i64 = count.build_query_scalar().fetch_one(&conn).await?;
-    let mut select = Builder::new(format!(
-        "select b.product_id, p.sku, p.name, b.warehouse_id, w.code, w.name, w.store_id, b.quantity, b.reserved_quantity,
-             b.average_cost, p.min_stock, b.last_movement_at{BALANCES}"
-    ));
-    balance_where(&mut select, filter);
-    select.push(" order by p.name, w.code, b.id");
+    let total = balance_select(filter).count(&*conn).await? as i64;
+    let mut select = balance_select(filter)
+        .select_only()
+        .columns([
+            stock_balance::Column::ProductId,
+            stock_balance::Column::WarehouseId,
+            stock_balance::Column::Quantity,
+            stock_balance::Column::ReservedQuantity,
+            stock_balance::Column::AverageCost,
+            stock_balance::Column::LastMovementAt,
+        ])
+        .column(product::Column::Sku)
+        .column(product::Column::Name)
+        .column(product::Column::MinStock)
+        .column(warehouse::Column::StoreId)
+        .column_as(warehouse::Column::Code, "warehouse_code")
+        .column_as(warehouse::Column::Name, "warehouse_name")
+        .order_by_asc(product::Column::Name)
+        .order_by_asc(warehouse::Column::Code)
+        .order_by_asc(stock_balance::Column::Id);
     if let Some((page, size)) = page {
-        select
-            .push(" limit ")
-            .push_bind(size)
-            .push(" offset ")
-            .push_bind(page * size);
+        select = select.limit(size as u64).offset((page * size) as u64);
     }
-    let rows = select.build().fetch_all(&conn).await?;
+    let rows = select.into_model::<Balance>().all(&*conn).await?;
     let items = rows
-        .iter()
-        .map(|row| -> Result<Value, sea_orm::DbErr> {
-            let quantity: Decimal = row.try_get(7)?;
-            let reserved: Decimal = row.try_get(8)?;
-            Ok(json!({
-                "productId": row.try_get::<Uuid, _>(0)?,
-                "sku": row.try_get::<String, _>(1)?,
-                "name": row.try_get::<String, _>(2)?,
-                "warehouseId": row.try_get::<Uuid, _>(3)?,
-                "warehouseCode": row.try_get::<String, _>(4)?,
-                "warehouseName": row.try_get::<String, _>(5)?,
-                "storeId": row.try_get::<Uuid, _>(6)?,
-                "quantity": decimal(&quantity, 4),
-                "reserved": decimal(&reserved, 4),
-                "available": decimal(&(quantity - reserved), 4),
-                "averageCost": cost(row.try_get(9)?, 4, with_cost),
-                "minStock": decimal(&row.try_get(10)?, 4),
-                "lastMovementAt": opt_instant(row.try_get(11)?),
-            }))
+        .into_iter()
+        .map(|row| {
+            json!({
+                "productId": row.product_id,
+                "sku": row.sku,
+                "name": row.name,
+                "warehouseId": row.warehouse_id,
+                "warehouseCode": row.warehouse_code,
+                "warehouseName": row.warehouse_name,
+                "storeId": row.store_id,
+                "quantity": decimal(&row.quantity, 4),
+                "reserved": decimal(&row.reserved_quantity, 4),
+                "available": decimal(&(row.quantity - row.reserved_quantity), 4),
+                "averageCost": cost(row.average_cost, 4, with_cost),
+                "minStock": decimal(&row.min_stock, 4),
+                "lastMovementAt": opt_instant(row.last_movement_at),
+            })
         })
-        .collect::<Result<Vec<_>, _>>()?;
+        .collect();
     Ok((items, total))
 }
 
-const MOVEMENTS: &str = " from stock_movement m join product p on p.id = m.product_id join warehouse w on w.id = m.warehouse_id
-    where true";
-
-fn movement_where(query: &mut Builder, filter: &MovementFilter) {
-    if let Some(product) = filter.product {
-        query.push(" and m.product_id = ").push_bind(product);
-    }
-    if let Some(warehouse) = filter.warehouse {
-        query.push(" and m.warehouse_id = ").push_bind(warehouse);
-    }
+fn movement_select(filter: &MovementFilter) -> sea_orm::Select<stock_movement::Entity> {
+    use stock_movement::Column;
+    let mut query = stock_movement::Entity::find();
     for (column, value) in [
-        ("m.reason", &filter.reason),
-        ("m.direction", &filter.direction),
-        ("m.source_type", &filter.source_type),
+        (Column::ProductId, filter.product),
+        (Column::WarehouseId, filter.warehouse),
+        (Column::SourceId, filter.source),
     ] {
         if let Some(value) = value {
-            query
-                .push(format!(" and {column} = "))
-                .push_bind(value.clone());
+            query = query.filter(column.eq(value));
         }
     }
-    if let Some(source) = filter.source {
-        query.push(" and m.source_id = ").push_bind(source);
+    for (column, value) in [
+        (Column::Reason, &filter.reason),
+        (Column::Direction, &filter.direction),
+        (Column::SourceType, &filter.source_type),
+    ] {
+        if let Some(value) = value {
+            query = query.filter(column.eq(value.clone()));
+        }
     }
     if let Some(from) = filter.from {
-        query
-            .push(" and m.occurred_at >= ")
-            .push_bind(ids::start_of_day(from));
+        query = query.filter(Column::OccurredAt.gte(ids::start_of_day(from)));
     }
     if let Some(to) = filter.to.and_then(|to| to.succ_opt()) {
-        query
-            .push(" and m.occurred_at < ")
-            .push_bind(ids::start_of_day(to));
+        query = query.filter(Column::OccurredAt.lt(ids::start_of_day(to)));
     }
     if let Some(ids) = &filter.ids {
-        query
-            .push(" and m.id = any(")
-            .push_bind(ids.clone())
-            .push(")");
+        query = query.filter(Column::Id.is_in(ids.iter().copied()));
     }
+    query
 }
 
 /// The movements of the filter, newest first: (the page, the total)
@@ -208,50 +228,65 @@ pub async fn movements(
     with_cost: bool,
 ) -> ApiResult<(Vec<Value>, i64)> {
     let conn = state.db.read(tenant).await?;
-    let mut count = Builder::new(format!("select count(*){MOVEMENTS}"));
-    movement_where(&mut count, filter);
-    let total: i64 = count.build_query_scalar().fetch_one(&conn).await?;
-    let mut select = Builder::new(format!(
-        "select m.id, m.product_id, p.sku, p.name, m.warehouse_id, w.code, m.direction, m.reason, m.quantity, m.unit_cost,
-             m.total_cost, m.balance_after, m.average_cost_after, m.source_type, m.source_id, m.reversal_of, m.notes,
-             m.occurred_at, m.created_by{MOVEMENTS}"
-    ));
-    movement_where(&mut select, filter);
-    select.push(" order by m.occurred_at desc, m.id desc");
+    let total = movement_select(filter).count(&*conn).await? as i64;
+    let mut select = movement_select(filter)
+        .order_by_desc(stock_movement::Column::OccurredAt)
+        .order_by_desc(stock_movement::Column::Id);
     if let Some((page, size)) = page {
-        select
-            .push(" limit ")
-            .push_bind(size)
-            .push(" offset ")
-            .push_bind(page * size);
+        select = select.limit(size as u64).offset((page * size) as u64);
     }
-    let rows = select.build().fetch_all(&conn).await?;
+    let rows = select.all(&*conn).await?;
+    // The sku and name of the products and the code of the warehouses on the page
+    let products: BTreeMap<Uuid, (String, String)> = product::Entity::find()
+        .select_only()
+        .columns([
+            product::Column::Id,
+            product::Column::Sku,
+            product::Column::Name,
+        ])
+        .filter(product::Column::Id.is_in(rows.iter().map(|m| m.product_id)))
+        .into_tuple::<(Uuid, String, String)>()
+        .all(&*conn)
+        .await?
+        .into_iter()
+        .map(|(id, sku, name)| (id, (sku, name)))
+        .collect();
+    let warehouses: BTreeMap<Uuid, String> = warehouse::Entity::find()
+        .select_only()
+        .columns([warehouse::Column::Id, warehouse::Column::Code])
+        .filter(warehouse::Column::Id.is_in(rows.iter().map(|m| m.warehouse_id)))
+        .into_tuple::<(Uuid, String)>()
+        .all(&*conn)
+        .await?
+        .into_iter()
+        .collect();
     let items = rows
-        .iter()
-        .map(|row| -> Result<Value, sea_orm::DbErr> {
-            Ok(json!({
-                "id": row.try_get::<Uuid, _>(0)?,
-                "productId": row.try_get::<Uuid, _>(1)?,
-                "sku": row.try_get::<String, _>(2)?,
-                "name": row.try_get::<String, _>(3)?,
-                "warehouseId": row.try_get::<Uuid, _>(4)?,
-                "warehouseCode": row.try_get::<String, _>(5)?,
-                "direction": row.try_get::<String, _>(6)?,
-                "reason": row.try_get::<String, _>(7)?,
-                "quantity": decimal(&row.try_get(8)?, 4),
-                "unitCost": cost(row.try_get(9)?, 4, with_cost),
-                "totalCost": cost(row.try_get(10)?, 2, with_cost),
-                "balanceAfter": decimal(&row.try_get(11)?, 4),
-                "averageCostAfter": cost(row.try_get(12)?, 4, with_cost),
-                "sourceType": row.try_get::<Option<String>, _>(13)?,
-                "sourceId": row.try_get::<Option<Uuid>, _>(14)?,
-                "reversalOf": row.try_get::<Option<Uuid>, _>(15)?,
-                "notes": row.try_get::<Option<String>, _>(16)?,
-                "occurredAt": instant(&row.try_get(17)?),
-                "createdBy": row.try_get::<Option<Uuid>, _>(18)?,
-            }))
+        .into_iter()
+        .map(|m| {
+            let (sku, name) = products.get(&m.product_id).cloned().unwrap_or_default();
+            json!({
+                "id": m.id,
+                "productId": m.product_id,
+                "sku": sku,
+                "name": name,
+                "warehouseId": m.warehouse_id,
+                "warehouseCode": warehouses.get(&m.warehouse_id),
+                "direction": m.direction,
+                "reason": m.reason,
+                "quantity": decimal(&m.quantity, 4),
+                "unitCost": cost(m.unit_cost, 4, with_cost),
+                "totalCost": cost(m.total_cost, 2, with_cost),
+                "balanceAfter": decimal(&m.balance_after, 4),
+                "averageCostAfter": cost(m.average_cost_after, 4, with_cost),
+                "sourceType": m.source_type,
+                "sourceId": m.source_id,
+                "reversalOf": m.reversal_of,
+                "notes": m.notes,
+                "occurredAt": instant(&m.occurred_at),
+                "createdBy": m.created_by,
+            })
         })
-        .collect::<Result<Vec<_>, _>>()?;
+        .collect();
     Ok((items, total))
 }
 

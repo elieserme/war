@@ -1,7 +1,7 @@
 //! E-mails (03 §11): written to email_outbox in the business transaction, so one is sent only
 //! if that commits, and the worker sends them with retries even if SMTP is down.
 
-use sea_orm::sea_query::{Expr, ExprTrait, LockBehavior, LockType};
+use sea_orm::sea_query::{Expr, ExprTrait, Func, LockBehavior, LockType};
 use sea_orm::{
     ActiveValue::Set, ColumnTrait, DbErr, EntityTrait, QueryFilter, QueryOrder, QuerySelect,
 };
@@ -232,10 +232,15 @@ const BATCH: i64 = 20;
 
 /// False when another replica runs the job; released at the end of the transaction
 pub async fn lock(conn: &DbConn, key: i64) -> Result<bool, DbErr> {
-    db::query_scalar("select pg_try_advisory_xact_lock($1)")
-        .bind(key)
-        .fetch_one(conn)
-        .await
+    let row = db::select_expr(
+        conn,
+        Func::cust("pg_try_advisory_xact_lock").arg(key).into(),
+    )
+    .await?;
+    match row {
+        Some(row) => row.try_get_by_index(0),
+        None => Ok(false),
+    }
 }
 
 /// Sends the pending e-mails (02 §12). Rows are claimed with FOR UPDATE SKIP LOCKED; a
@@ -287,9 +292,8 @@ pub async fn send_pending(db: &Db, mailer: &dyn Mailer) -> Result<usize, DbErr> 
                     .col_expr(email_outbox::Column::LastError, Expr::val(error))
                     .col_expr(
                         email_outbox::Column::SendAfter,
-                        Expr::cust_with_values(
-                            "now() + make_interval(mins => $1)",
-                            [i32::from(attempt)],
+                        Expr::val(
+                            chrono::Utc::now() + chrono::Duration::minutes(i64::from(attempt)),
                         ),
                     )
                     .filter(email_outbox::Column::Id.eq(id))
@@ -308,7 +312,7 @@ pub async fn cleanup(db: &Db) -> Result<bool, DbErr> {
     let tx = db.global().await?;
     let locked = lock(&tx, CLEANUP_LOCK).await?;
     if locked {
-        let week_ago = || Expr::cust("now() - interval '7 days'");
+        let week_ago = || Expr::val(chrono::Utc::now() - chrono::Duration::days(7));
         refresh_token::Entity::delete_many()
             .filter(Expr::col(refresh_token::Column::ExpiresAt).lt(week_ago()))
             .exec(&*tx)

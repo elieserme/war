@@ -9,7 +9,9 @@ pub mod print;
 
 use crate::core::db::sql::*;
 use crate::core::db::{self, Db};
-use crate::entities::company::{partner, payment_method, product as products, warehouse};
+use crate::entities::company::{
+    partner, payment_method, product as products, sales_order, unit, warehouse,
+};
 use crate::entities::global::company;
 use async_trait::async_trait;
 use axum::Router;
@@ -433,8 +435,6 @@ struct SoldProduct {
     promo_ends_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
-crate::from_row!(SoldProduct);
-
 impl SoldProduct {
     // The promotional price while it runs, else the sale price
     fn current_price(&self) -> Decimal {
@@ -465,14 +465,23 @@ pub async fn compute(tx: &mut Tx, order: &mut Record) -> ApiResult<()> {
         let product_id = order.children[0][i].get(child, "productId").as_uuid();
         let product: Option<SoldProduct> = match product_id {
             Some(id) => {
-                db::query_as(
-                    "select p.sku, p.name, p.active, p.allow_fraction, u.code as unit_code, p.sale_price, p.promo_price,
-                     p.promo_starts_at, p.promo_ends_at from product p left join unit u on u.id = p.unit_id
-                     where p.id = $1",
-                )
-                .bind(id)
-                .fetch_optional(tx.db())
-                .await?
+                products::Entity::find_by_id(id)
+                    .select_only()
+                    .columns([
+                        products::Column::Sku,
+                        products::Column::Name,
+                        products::Column::Active,
+                        products::Column::AllowFraction,
+                        products::Column::SalePrice,
+                        products::Column::PromoPrice,
+                        products::Column::PromoStartsAt,
+                        products::Column::PromoEndsAt,
+                    ])
+                    .left_join(unit::Entity)
+                    .column_as(unit::Column::Code, "unit_code")
+                    .into_model::<SoldProduct>()
+                    .one(tx.db())
+                    .await?
             }
             None => None,
         };
@@ -1086,17 +1095,18 @@ pub async fn expire_quotes(db: &Db) -> Result<u64, sea_orm::DbErr> {
             .all(&*tx)
             .await?;
         for company in companies {
-            let Ok(schema) = db::schema_of(&company) else {
+            if db::use_company(&*tx, &company).await.is_err() {
                 continue;
-            };
+            }
             // As the day ends in São Paulo
-            expired += db::query(format!(
-                "update \"{schema}\".sales_order set status = 'expired', updated_at = now() where status = 'quote'
-                 and valid_until < (now() at time zone 'America/Sao_Paulo')::date"
-            ))
-            .execute(&tx)
-            .await?
-            .rows_affected();
+            expired += sales_order::Entity::update_many()
+                .col_expr(sales_order::Column::Status, Expr::val("expired"))
+                .col_expr(sales_order::Column::UpdatedAt, Expr::current_timestamp())
+                .filter(sales_order::Column::Status.eq("quote"))
+                .filter(sales_order::Column::ValidUntil.lt(ids::today()))
+                .exec(&*tx)
+                .await?
+                .rows_affected;
         }
     }
     tx.commit().await?;

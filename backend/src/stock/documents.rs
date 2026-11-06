@@ -2,9 +2,8 @@
 //! number and a status, each guarded by one permission for every action (stock.transfer,
 //! stock.inventory).
 
-use crate::core::db::Builder;
 use crate::core::db::sql::*;
-use crate::entities::company::stock_balance;
+use crate::entities::company::{product, stock_balance};
 use std::collections::{HashMap, HashSet};
 
 use async_trait::async_trait;
@@ -408,17 +407,22 @@ async fn start(
             .filter_map(|row| value_of(child, row, "productId").as_uuid())
             .collect(),
         scope => {
-            let mut query = Builder::new("select id from product where true");
-            query.push(" and controls_stock and active");
+            let mut query = product::Entity::find()
+                .select_only()
+                .column(product::Column::Id)
+                .filter(product::Column::ControlsStock.eq(true))
+                .filter(product::Column::Active.eq(true));
             if scope == Some("category") {
-                query.push(" and category_id in ");
-                catalog::push_subcategories(
-                    &mut query,
+                query = query.filter(catalog::in_subcategories(
+                    product::Column::CategoryId,
                     count.uuid("categoryId").unwrap_or_default(),
-                );
+                ));
             }
-            query.push(" order by name");
-            query.build_query_scalar().fetch_all(tx.db()).await?
+            query
+                .order_by_asc(product::Column::Name)
+                .into_tuple()
+                .all(tx.db())
+                .await?
         }
     };
     let balances = warehouse_balances(&mut tx, warehouse.unwrap_or_default()).await?;

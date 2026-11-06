@@ -2,13 +2,16 @@
 //! contacts (03 §4). The document is optional, unique and kept without punctuation.
 
 use crate::core::db::sql::*;
-use crate::core::db::{self};
+use crate::entities::company::{
+    financial_installment, financial_title, purchase_receipt, sales_order, service_order,
+};
 use async_trait::async_trait;
 use axum::Router;
 use axum::extract::{Path, State};
 use axum::response::Response;
 use axum::routing::get;
 use rust_decimal::Decimal;
+use sea_orm::sea_query::Asterisk;
 use serde_json::{Map, Value, json};
 
 use super::catalog::PAYMENT_TERM;
@@ -223,7 +226,7 @@ async fn lookup(
         .ok_or_else(|| Problem::field("document", "Informe o documento."))?;
     let conn = state.db.read(caller.company()?).await?;
     let found = resource::records(&conn, &PARTNER, |q| {
-        q.and_where(db::col("document").eq(digits)).limit(1);
+        q.and_where(col("document").eq(digits)).limit(1);
     })
     .await?;
     drop(conn);
@@ -247,39 +250,69 @@ async fn summary(
     if !resource::exists(&conn, &PARTNER, id).await? {
         return Err(Problem::not_found().into());
     }
-    let (sold, sales, last_sale): Totals = db::query_as(
-        "select sum(total), count(*), max(completed_at) from sales_order
-         where customer_id = $1 and status = 'completed'",
-    )
-    .bind(id)
-    .fetch_one(&conn)
-    .await?;
-    let (purchased, receipts): (Option<Decimal>, i64) = db::query_as(
-        "select sum(total), count(*) from purchase_receipt
-         where supplier_id = $1 and status = 'confirmed'",
-    )
-    .bind(id)
-    .fetch_one(&conn)
-    .await?;
-    let (receivable, overdue, payable): (Option<Decimal>, Option<Decimal>, Option<Decimal>) =
-        db::query_as(
-            "select sum(i.amount - i.paid_amount) filter (where t.kind = 'receivable'),
-                    sum(i.amount - i.paid_amount) filter (where t.kind = 'receivable' and i.due_date < $2),
-                    sum(i.amount - i.paid_amount) filter (where t.kind = 'payable')
-             from financial_installment i join financial_title t on t.id = i.title_id
-             where t.partner_id = $1 and i.status in ('open', 'partial')",
+    let count = || Expr::col(Asterisk).count();
+    let (sold, sales, last_sale): Totals = sales_order::Entity::find()
+        .select_only()
+        .expr(sales_order::Column::Total.sum())
+        .expr(count())
+        .expr(sales_order::Column::CompletedAt.max())
+        .filter(sales_order::Column::CustomerId.eq(id))
+        .filter(sales_order::Column::Status.eq("completed"))
+        .into_tuple()
+        .one(&*conn)
+        .await?
+        .unwrap_or_default();
+    let (purchased, receipts): (Option<Decimal>, i64) = purchase_receipt::Entity::find()
+        .select_only()
+        .expr(purchase_receipt::Column::Total.sum())
+        .expr(count())
+        .filter(purchase_receipt::Column::SupplierId.eq(id))
+        .filter(purchase_receipt::Column::Status.eq("confirmed"))
+        .into_tuple()
+        .one(&*conn)
+        .await?
+        .unwrap_or_default();
+    // What is still open of the installments, summed where the condition holds
+    let open = |condition: Condition| {
+        Expr::case(
+            condition,
+            Expr::col((
+                financial_installment::Entity,
+                financial_installment::Column::Amount,
+            ))
+            .sub(Expr::col((
+                financial_installment::Entity,
+                financial_installment::Column::PaidAmount,
+            ))),
         )
-        .bind(id)
-        .bind(crate::core::ids::today())
-        .fetch_one(&conn)
-        .await?;
-    let services: i64 = db::query_scalar(
-        "select count(*) from service_order where customer_id = $1
-         and status not in ('delivered', 'cancelled')",
-    )
-    .bind(id)
-    .fetch_one(&conn)
-    .await?;
+        .sum()
+    };
+    let receivable = || Condition::all().add(financial_title::Column::Kind.eq("receivable"));
+    let (receivable, overdue, payable): (Option<Decimal>, Option<Decimal>, Option<Decimal>) =
+        financial_installment::Entity::find()
+            .select_only()
+            .expr(open(receivable()))
+            .expr(open(receivable().add(
+                financial_installment::Column::DueDate.lt(crate::core::ids::today()),
+            )))
+            .expr(open(
+                Condition::all().add(financial_title::Column::Kind.eq("payable")),
+            ))
+            .join(
+                JoinType::InnerJoin,
+                financial_installment::Relation::FinancialTitle.def(),
+            )
+            .filter(financial_title::Column::PartnerId.eq(id))
+            .filter(financial_installment::Column::Status.is_in(["open", "partial"]))
+            .into_tuple()
+            .one(&*conn)
+            .await?
+            .unwrap_or_default();
+    let services = service_order::Entity::find()
+        .filter(service_order::Column::CustomerId.eq(id))
+        .filter(service_order::Column::Status.is_not_in(["delivered", "cancelled"]))
+        .count(&*conn)
+        .await? as i64;
     let money = |value: Option<Decimal>| {
         crate::core::json::decimal(&value.unwrap_or_default().round_dp(2), 2)
     };

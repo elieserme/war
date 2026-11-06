@@ -4,7 +4,14 @@
 //! sales.view_all only the user's sales, without service_orders.view_all only their
 //! orders; titles and balances only with their read permissions.
 
-use crate::core::db::{self, Builder, DbConn};
+use crate::core::db::DbConn;
+use crate::core::db::sql::*;
+use crate::entities::company::{
+    financial_account, financial_installment, financial_title, product, sales_order,
+    sales_order_item, service_order, stock_balance, warehouse,
+};
+use sea_orm::Select;
+use sea_orm::sea_query::{Asterisk, Func};
 use std::collections::{BTreeMap, HashMap};
 
 use axum::Router;
@@ -89,21 +96,18 @@ fn period_of(origin: &Origin, fallback: &str) -> Result<Period, Problem> {
 async fn sales(
     state: &AppState,
     caller: &Caller,
-    select: &str,
     period: Period,
     store: Option<Uuid>,
-) -> ApiResult<Builder> {
-    let mut query = Builder::new(format!("{select} where true"));
-    query
-        .push(" and o.status = 'completed' and o.completed_at >= ")
-        .push_bind(ids::start_of_day(period.from))
-        .push(" and o.completed_at < ")
-        .push_bind(ids::start_of_day(period.to + Days::new(1)));
+) -> ApiResult<Select<sales_order::Entity>> {
+    let mut query = sales_order::Entity::find()
+        .filter(sales_order::Column::Status.eq("completed"))
+        .filter(sales_order::Column::CompletedAt.gte(ids::start_of_day(period.from)))
+        .filter(sales_order::Column::CompletedAt.lt(ids::start_of_day(period.to + Days::new(1))));
     if let Some(store) = store {
-        query.push(" and o.store_id = ").push_bind(store);
+        query = query.filter(sales_order::Column::StoreId.eq(store));
     }
     if !caller.can(state, "sales.view_all").await? {
-        query.push(" and o.seller_id = ").push_bind(caller.user_id);
+        query = query.filter(sales_order::Column::SellerId.eq(caller.user_id));
     }
     Ok(query)
 }
@@ -115,10 +119,16 @@ async fn figures(
     period: Period,
     store: Option<Uuid>,
 ) -> ApiResult<(i64, Decimal)> {
-    let select = "select count(*), coalesce(sum(o.total), 0) from sales_order o";
-    let mut query = sales(state, caller, select, period, store).await?;
-    let (count, total): (i64, Decimal) = query.build_query_as().fetch_one(conn).await?;
-    Ok((count, scale(total, 2)))
+    let (count, total): (i64, Option<Decimal>) = sales(state, caller, period, store)
+        .await?
+        .select_only()
+        .expr(Expr::col(Asterisk).count())
+        .expr(sales_order::Column::Total.sum())
+        .into_tuple()
+        .one(conn)
+        .await?
+        .unwrap_or_default();
+    Ok((count, scale(total.unwrap_or_default(), 2)))
 }
 
 fn figures_json((count, total): (i64, Decimal)) -> Value {
@@ -139,26 +149,25 @@ async fn service_orders(
     if !caller.can(state, "service_orders.read").await? {
         return Ok(Value::Null);
     }
-    let mut query = Builder::new("select status, count(*) from service_order where true");
-    query
-        .push(" and status = any(")
-        .push_bind(OPEN_ORDERS.to_vec())
-        .push(")");
+    let mut query = service_order::Entity::find()
+        .select_only()
+        .column(service_order::Column::Status)
+        .expr(Expr::col(Asterisk).count())
+        .filter(service_order::Column::Status.is_in(OPEN_ORDERS));
     if let Some(store) = store {
-        query.push(" and store_id = ").push_bind(store);
+        query = query.filter(service_order::Column::StoreId.eq(store));
     }
     if !caller.can(state, "service_orders.view_all").await? {
-        query
-            .push(" and (technician_id = ")
-            .push_bind(caller.user_id)
-            .push(" or attendant_id = ")
-            .push_bind(caller.user_id)
-            .push(")");
+        query = query.filter(
+            Condition::any()
+                .add(service_order::Column::TechnicianId.eq(caller.user_id))
+                .add(service_order::Column::AttendantId.eq(caller.user_id)),
+        );
     }
-    query.push(" group by status");
     let counts: HashMap<String, i64> = query
-        .build_query_as::<(String, i64)>()
-        .fetch_all(conn)
+        .group_by(service_order::Column::Status)
+        .into_tuple::<(String, i64)>()
+        .all(conn)
         .await?
         .into_iter()
         .collect();
@@ -173,16 +182,41 @@ async fn service_orders(
 // What is due today and what is overdue, of the open installments of the kind
 async fn due(conn: &DbConn, kind: &str) -> ApiResult<Value> {
     let today = ids::today();
-    let (today_amount, overdue): (Decimal, Decimal) = db::query_as(
-        "select coalesce(sum(i.amount - i.paid_amount) filter (where i.due_date = $2), 0),
-                coalesce(sum(i.amount - i.paid_amount) filter (where i.due_date < $2), 0)
-         from financial_title t join financial_installment i on i.title_id = t.id
-         where t.kind = $1 and i.status in ('open', 'partial') and i.due_date <= $2",
-    )
-    .bind(kind)
-    .bind(today)
-    .fetch_one(conn)
-    .await?;
+    // What is still open of the installments, summed where the condition holds
+    let open = |condition: Expr| {
+        Expr::case(
+            condition,
+            Expr::col((
+                financial_installment::Entity,
+                financial_installment::Column::Amount,
+            ))
+            .sub(Expr::col((
+                financial_installment::Entity,
+                financial_installment::Column::PaidAmount,
+            ))),
+        )
+        .sum()
+    };
+    let (today_amount, overdue): (Option<Decimal>, Option<Decimal>) =
+        financial_installment::Entity::find()
+            .select_only()
+            .expr(open(financial_installment::Column::DueDate.eq(today)))
+            .expr(open(financial_installment::Column::DueDate.lt(today)))
+            .join(
+                JoinType::InnerJoin,
+                financial_installment::Relation::FinancialTitle.def(),
+            )
+            .filter(financial_title::Column::Kind.eq(kind))
+            .filter(financial_installment::Column::Status.is_in(["open", "partial"]))
+            .filter(financial_installment::Column::DueDate.lte(today))
+            .into_tuple()
+            .one(conn)
+            .await?
+            .unwrap_or_default();
+    let (today_amount, overdue) = (
+        today_amount.unwrap_or_default(),
+        overdue.unwrap_or_default(),
+    );
     Ok(json!({
         "today": decimal(&scale(today_amount, 2), 2),
         "overdue": decimal(&scale(overdue, 2), 2),
@@ -190,13 +224,27 @@ async fn due(conn: &DbConn, kind: &str) -> ApiResult<Value> {
 }
 
 async fn accounts(conn: &DbConn, store: Option<Uuid>) -> ApiResult<Value> {
-    let rows: Vec<(Uuid, String, String, Decimal)> = db::query_as(
-        "select id, name, kind, current_balance from financial_account
-         where active and ($1::uuid is null or store_id = $1 or store_id is null) order by name",
-    )
-    .bind(store)
-    .fetch_all(conn)
-    .await?;
+    let mut query = financial_account::Entity::find()
+        .select_only()
+        .columns([
+            financial_account::Column::Id,
+            financial_account::Column::Name,
+            financial_account::Column::Kind,
+            financial_account::Column::CurrentBalance,
+        ])
+        .filter(financial_account::Column::Active.eq(true));
+    if let Some(store) = store {
+        query = query.filter(
+            Condition::any()
+                .add(financial_account::Column::StoreId.eq(store))
+                .add(financial_account::Column::StoreId.is_null()),
+        );
+    }
+    let rows: Vec<(Uuid, String, String, Decimal)> = query
+        .order_by_asc(financial_account::Column::Name)
+        .into_tuple()
+        .all(conn)
+        .await?;
     Ok(json!(
         rows.iter()
             .map(|(id, name, kind, balance)| {
@@ -208,15 +256,42 @@ async fn accounts(conn: &DbConn, store: Option<Uuid>) -> ApiResult<Value> {
 
 // The products whose available quantity (of the store's warehouses) is below the minimum
 async fn low_stock(conn: &DbConn, store: Option<Uuid>) -> ApiResult<i64> {
-    Ok(db::query_scalar(
-        "select count(*) from product p where p.active and p.controls_stock
-         and p.kind = 'product' and p.min_stock > 0 and p.min_stock > coalesce((select sum(b.quantity - b.reserved_quantity)
-         from stock_balance b join warehouse w on w.id = b.warehouse_id
-         where b.product_id = p.id and ($1::uuid is null or w.store_id = $1)), 0)",
-    )
-    .bind(store)
-    .fetch_one(conn)
-    .await?)
+    // The available quantity of the product in the warehouses (of the store)
+    let mut available = Query::select()
+        .expr(
+            Expr::col((stock_balance::Entity, stock_balance::Column::Quantity))
+                .sub(Expr::col((
+                    stock_balance::Entity,
+                    stock_balance::Column::ReservedQuantity,
+                )))
+                .sum(),
+        )
+        .from(stock_balance::Entity)
+        .inner_join(
+            warehouse::Entity,
+            Expr::col((warehouse::Entity, warehouse::Column::Id))
+                .equals((stock_balance::Entity, stock_balance::Column::WarehouseId)),
+        )
+        .and_where(
+            Expr::col((stock_balance::Entity, stock_balance::Column::ProductId))
+                .equals((product::Entity, product::Column::Id)),
+        )
+        .to_owned();
+    if let Some(store) = store {
+        available.and_where(warehouse::Column::StoreId.eq(store));
+    }
+    let count = product::Entity::find()
+        .filter(product::Column::Active.eq(true))
+        .filter(product::Column::ControlsStock.eq(true))
+        .filter(product::Column::Kind.eq("product"))
+        .filter(product::Column::MinStock.gt(Decimal::ZERO))
+        .filter(
+            Expr::col((product::Entity, product::Column::MinStock))
+                .gt(Func::coalesce([available.into(), Expr::val(Decimal::ZERO)])),
+        )
+        .count(conn)
+        .await?;
+    Ok(count as i64)
 }
 
 async fn top(
@@ -226,12 +301,37 @@ async fn top(
     period: Period,
     store: Option<Uuid>,
 ) -> ApiResult<Value> {
-    let select = "select p.id, p.sku, p.name, sum(i.quantity), sum(i.total - i.apportioned_discount)
-         from sales_order o join sales_order_item i on i.sales_order_id = o.id join product p on p.id = i.product_id";
-    let mut query = sales(state, caller, select, period, store).await?;
-    query.push(" group by p.id, p.sku, p.name order by 5 desc, p.name limit 5");
-    let rows: Vec<(Uuid, String, String, Decimal, Decimal)> =
-        query.build_query_as().fetch_all(conn).await?;
+    let item = |column| Expr::col((sales_order_item::Entity, column));
+    let total = item(sales_order_item::Column::Total)
+        .sub(item(sales_order_item::Column::ApportionedDiscount))
+        .sum();
+    let rows: Vec<(Uuid, String, String, Decimal, Decimal)> = sales(state, caller, period, store)
+        .await?
+        .select_only()
+        .columns([
+            product::Column::Id,
+            product::Column::Sku,
+            product::Column::Name,
+        ])
+        .expr(sales_order_item::Column::Quantity.sum())
+        .expr_as(total.clone(), "total")
+        .join(
+            JoinType::InnerJoin,
+            sales_order::Relation::SalesOrderItem.def(),
+        )
+        .join(
+            JoinType::InnerJoin,
+            sales_order_item::Relation::Product.def(),
+        )
+        .group_by(product::Column::Id)
+        .group_by(product::Column::Sku)
+        .group_by(product::Column::Name)
+        .order_by(total, Order::Desc)
+        .order_by_asc(product::Column::Name)
+        .limit(5)
+        .into_tuple()
+        .all(conn)
+        .await?;
     Ok(json!(
         rows.iter()
             .map(|(id, sku, name, quantity, total)| {
@@ -321,12 +421,14 @@ async fn sales_chart(
         points.insert(day, (0, Decimal::ZERO));
         day = next(day, by);
     }
-    let select = "select o.completed_at, o.total from sales_order o";
-    let mut query = sales(&state, &caller, select, current, store).await?;
-    let rows: Vec<(chrono::DateTime<chrono::Utc>, Decimal)> = query
-        .build_query_as()
-        .fetch_all(&*state.db.read(caller.company()?).await?)
-        .await?;
+    let rows: Vec<(chrono::DateTime<chrono::Utc>, Decimal)> =
+        sales(&state, &caller, current, store)
+            .await?
+            .select_only()
+            .columns([sales_order::Column::CompletedAt, sales_order::Column::Total])
+            .into_tuple()
+            .all(&*state.db.read(caller.company()?).await?)
+            .await?;
     for (at, total) in rows {
         if let Some(point) = points.get_mut(&bucket(ids::local(at).date(), by)) {
             point.0 += 1;
