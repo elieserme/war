@@ -82,7 +82,7 @@ func Echo(app *core.App) *echo.Echo {
 	e := echo.New()
 	e.HideBanner, e.HidePort = true, true
 	e.HTTPErrorHandler = core.ErrorHandler
-	e.Use(requests, core.RequestID, recovered)
+	e.Use(requests, core.RequestID, recovered, core.Domain(s.APIDomains))
 	if s.TLSCertFile != "" {
 		e.Use(hsts)
 	}

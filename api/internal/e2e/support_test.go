@@ -570,6 +570,11 @@ func (a *API) send(method, path string, body any, token string, headers ...strin
 		request.Header.Set("Authorization", "Bearer "+token)
 	}
 	for i := 0; i+1 < len(headers); i += 2 {
+		if strings.EqualFold(headers[i], "Host") {
+			// The client sends the Host of the request, not a header
+			request.Host = headers[i+1]
+			continue
+		}
 		request.Header.Set(headers[i], headers[i+1])
 	}
 	response, err := a.http.Do(request)

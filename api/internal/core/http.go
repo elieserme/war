@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -41,6 +42,36 @@ func RequestID(next echo.HandlerFunc) echo.HandlerFunc {
 		request := c.Request()
 		c.SetRequest(request.WithContext(context.WithoutCancel(request.Context())))
 		return next(c)
+	}
+}
+
+// Domain refuses with 403 a request whose Host is none of the domains (API_DOMAIN), so the
+// API answers only by its own name, not by the IP of the server nor a name pointed at it by
+// someone else. The health checks are open: the healthcheck of the container calls localhost.
+// Without domains, any host passes.
+func Domain(domains []string) echo.MiddlewareFunc {
+	allowed := make(map[string]bool, len(domains))
+	for _, d := range domains {
+		allowed[d] = true
+	}
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		if len(allowed) == 0 {
+			return next
+		}
+		return func(c echo.Context) error {
+			r := c.Request()
+			if r.URL.Path == "/health" || strings.HasPrefix(r.URL.Path, "/health/") {
+				return next(c)
+			}
+			host := r.Host
+			if h, _, err := net.SplitHostPort(host); err == nil {
+				host = h
+			}
+			if !allowed[strings.TrimSuffix(strings.ToLower(host), ".")] {
+				return Forbidden("forbidden_host", "Domínio não permitido.")
+			}
+			return next(c)
+		}
 	}
 }
 

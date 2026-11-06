@@ -73,6 +73,8 @@ abandonadas (APIs Quarkus, ASP.NET Core e Rust, frontend Metronic, PgBouncer) es
   de regra (`last_owner`, `invalid_status`, `insufficient_stock`) saem em problem+json.
 - **problem+json** (02 §8.2): `type`, `title`, `status`, `code`, `detail` e `errors` por campo.
   Validação responde `422 validation_error`.
+- **A API só responde pelo seu domínio** (`API_DOMAIN`, 02 §3): outro `Host` recebe `403
+  forbidden_host`, menos os `/health*` do healthcheck. Obrigatório em produção; vazio em dev e testes.
 - **Página HTML só para o 404 de rota de um navegador** (`core/notfound.html`): os clientes da API
   recebem problem+json, e um registro inexistente nunca vira página.
 
