@@ -163,6 +163,10 @@ pub fn app(state: AppState) -> Router {
         .merge(openapi::routes())
         .fallback(http::not_found)
         .layer(DefaultBodyLimit::max(settings.max_body_bytes))
+        .layer(middleware::from_fn_with_state(
+            settings.max_body_bytes,
+            http::oversized,
+        ))
         .layer(CatchPanicLayer::custom(panicked))
         .layer(middleware::from_fn(http::detached))
         .layer(middleware::from_fn(http::requests));

@@ -39,6 +39,41 @@ pub async fn detached(request: Request, next: Next) -> Response {
 /// otherwise a new UUID, answered in the X-Request-Id header and in every problem+json.
 /// Then writes the body of every failure as application/problem+json (02 §8.2): the
 /// problems of the handlers and the empty answers of the routing (404, 405, 413, 415).
+/// How much of a body over the limit is read and dropped before the 413, and for how long
+const DRAIN_MAX_BYTES: u64 = 64 * 1024 * 1024;
+const DRAIN_MAX_TIME: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// 413 for a body whose Content-Length is over max_body_bytes, after reading the body and
+/// dropping it. Closing a connection with unread bytes in its receive buffer makes the
+/// kernel send a reset instead of a FIN, and the client, still sending, loses the answer
+/// (a connection aborted instead of the 413). Bodies above DRAIN_MAX_BYTES, or slower than
+/// DRAIN_MAX_TIME, get the 413 without the rest read.
+pub async fn oversized(
+    axum::extract::State(max): axum::extract::State<usize>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let length = request
+        .headers()
+        .get(CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<u64>().ok());
+    match length {
+        Some(length) if length > max as u64 => {
+            if length <= DRAIN_MAX_BYTES {
+                let mut body = request.into_body();
+                let drain = async {
+                    use http_body_util::BodyExt;
+                    while let Some(Ok(_)) = body.frame().await {}
+                };
+                let _ = tokio::time::timeout(DRAIN_MAX_TIME, drain).await;
+            }
+            ApiError::from(Problem::too_large()).into_response()
+        }
+        _ => next.run(request).await,
+    }
+}
+
 pub async fn requests(mut request: Request, next: Next) -> Response {
     let id = request
         .headers()

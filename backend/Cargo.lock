@@ -948,6 +948,7 @@ dependencies = [
  "chrono",
  "flate2",
  "hex",
+ "http-body-util",
  "image",
  "jsonwebtoken",
  "lettre",
