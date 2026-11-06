@@ -5,6 +5,7 @@
 
 use crate::core::db::sql::*;
 use crate::core::db::{self};
+use crate::entities::company::{cash_session, financial_transaction, payment_method, payment_term};
 use chrono::{Days, NaiveDate};
 use rust_decimal::Decimal;
 use serde_json::Value;
@@ -78,23 +79,20 @@ pub struct Checked {
 pub const REQUIRE_CASH_SESSION: bool = true;
 
 pub async fn method(tx: &mut Tx, id: Uuid) -> ApiResult<Option<Method>> {
-    Ok(db::query_as(
-        "select id, name, kind, financial_account_id, fee_percent, days_to_settle, max_installments,
-         generates_receivable, allows_change, active from payment_method where id = $1",
-    )
-    .bind(id)
-    .fetch_optional(tx.db())
-    .await?)
+    Ok(payment_method::Entity::find_by_id(id)
+        .into_model::<Method>()
+        .one(tx.db())
+        .await?)
 }
 
 /// The installments of a payment term, None when there is no such term
 pub async fn term(tx: &mut Tx, id: Uuid) -> ApiResult<Option<Value>> {
-    Ok(
-        db::query_scalar("select installments from payment_term where id = $1")
-            .bind(id)
-            .fetch_optional(tx.db())
-            .await?,
-    )
+    Ok(payment_term::Entity::find_by_id(id)
+        .select_only()
+        .column(payment_term::Column::Installments)
+        .into_tuple()
+        .one(tx.db())
+        .await?)
 }
 
 pub async fn check(tx: &mut Tx, charge: &Charge, payments: &[Payment]) -> ApiResult<Checked> {
@@ -177,14 +175,14 @@ pub async fn open_session(tx: &mut Tx, store: Uuid) -> ApiResult<Session> {
 pub async fn find_session(tx: &mut Tx, store: Uuid) -> ApiResult<Option<Session>> {
     let operator = tx.actor;
     // Shared: the session is not closed while a document takes its money
-    Ok(db::query_as(
-        "select id, financial_account_id from cash_session where operator_id = $1
-         and store_id = $2 and status = 'open' for share",
-    )
-    .bind(operator)
-    .bind(store)
-    .fetch_optional(tx.db())
-    .await?)
+    Ok(cash_session::Entity::find()
+        .filter(cash_session::Column::OperatorId.eq(operator))
+        .filter(cash_session::Column::StoreId.eq(store))
+        .filter(cash_session::Column::Status.eq("open"))
+        .lock_shared()
+        .into_model::<Session>()
+        .one(tx.db())
+        .await?)
 }
 
 async fn category(tx: &mut Tx, charge: &Charge, field: &str) -> ApiResult<Uuid> {
@@ -361,14 +359,15 @@ pub async fn undo(tx: &mut Tx, source_type: &str, source_id: Uuid, reason: &str)
                 Some(id) => method(tx, id).await?,
                 None => None,
             };
-            let transactions: Vec<Transaction> = db::query_as(format!(
-                "select {} from financial_transaction where installment_id = $1
-                 and reversed_at is null and kind in ('settlement', 'fee') order by id for update",
-                finance::TRANSACTION_COLUMNS
-            ))
-            .bind(installment)
-            .fetch_all(tx.db())
-            .await?;
+            let transactions: Vec<Transaction> = financial_transaction::Entity::find()
+                .filter(financial_transaction::Column::InstallmentId.eq(installment))
+                .filter(financial_transaction::Column::ReversedAt.is_null())
+                .filter(financial_transaction::Column::Kind.is_in(["settlement", "fee"]))
+                .order_by_asc(financial_transaction::Column::Id)
+                .lock_exclusive()
+                .into_model::<Transaction>()
+                .all(tx.db())
+                .await?;
             if method.is_none_or(|m| m.generates_receivable) && !transactions.is_empty() {
                 return Err(Problem::conflict(
                     "title_has_settlements",

@@ -9,6 +9,8 @@ pub mod print;
 
 use crate::core::db::sql::*;
 use crate::core::db::{self, Db};
+use crate::entities::company::{partner, payment_method, product as products, warehouse};
+use crate::entities::global::company;
 use async_trait::async_trait;
 use axum::Router;
 use axum::extract::{Path, State};
@@ -354,9 +356,11 @@ pub async fn complete(tx: &mut Tx, order: &mut Record, was_confirmed: bool) -> A
             None => {
                 let product = row.get(child, "productId").as_uuid();
                 let cost: Option<Decimal> =
-                    db::query_scalar("select average_cost from product where id = $1")
-                        .bind(product)
-                        .fetch_optional(tx.db())
+                    products::Entity::find_by_id(product.unwrap_or_default())
+                        .select_only()
+                        .column(products::Column::AverageCost)
+                        .into_tuple()
+                        .one(tx.db())
                         .await?;
                 cost.unwrap_or_default()
             }
@@ -655,22 +659,28 @@ impl Hooks for OrderHooks {
             return Err(Problem::field("storeId", "Loja não encontrada.").into());
         }
         if record.uuid("warehouseId").is_none() {
-            let default: Option<Uuid> = db::query_scalar(
-                "select id from warehouse where store_id = $1 and is_default order by id limit 1",
-            )
-            .bind(store)
-            .fetch_optional(tx.db())
-            .await?;
+            let default: Option<Uuid> = warehouse::Entity::find()
+                .select_only()
+                .column(warehouse::Column::Id)
+                .filter(warehouse::Column::StoreId.eq(store))
+                .filter(warehouse::Column::IsDefault.eq(true))
+                .order_by_asc(warehouse::Column::Id)
+                .into_tuple()
+                .one(tx.db())
+                .await?;
             let default = default
                 .ok_or_else(|| Problem::field("warehouseId", "A loja não tem depósito padrão."))?;
             record.set("warehouseId", Val::Uuid(default));
         }
         stock::require_warehouse(tx, record.uuid("warehouseId"), "warehouseId").await?;
         let (of_store, allow_sale): (Uuid, bool) =
-            db::query_as("select store_id, allow_sale from warehouse where id = $1")
-                .bind(record.uuid("warehouseId"))
-                .fetch_one(tx.db())
-                .await?;
+            warehouse::Entity::find_by_id(record.uuid("warehouseId").unwrap_or_default())
+                .select_only()
+                .columns([warehouse::Column::StoreId, warehouse::Column::AllowSale])
+                .into_tuple()
+                .one(tx.db())
+                .await?
+                .ok_or_else(|| Problem::field("warehouseId", "Depósito não encontrado."))?;
         if of_store != store {
             return Err(
                 Problem::field("warehouseId", "O depósito deve ser da loja da venda.").into(),
@@ -680,12 +690,18 @@ impl Hooks for OrderHooks {
             return Err(Problem::field("warehouseId", "O depósito não permite venda.").into());
         }
         if let Some(customer) = record.uuid("customerId") {
-            let found: Option<(String, Option<String>, bool, bool)> = db::query_as(
-                "select name, document, is_customer, active from partner where id = $1",
-            )
-            .bind(customer)
-            .fetch_optional(tx.db())
-            .await?;
+            let found: Option<(String, Option<String>, bool, bool)> =
+                partner::Entity::find_by_id(customer)
+                    .select_only()
+                    .columns([
+                        partner::Column::Name,
+                        partner::Column::Document,
+                        partner::Column::IsCustomer,
+                        partner::Column::Active,
+                    ])
+                    .into_tuple()
+                    .one(tx.db())
+                    .await?;
             let Some((name, document, true, true)) = found else {
                 return Err(
                     Problem::field("customerId", "O parceiro não é um cliente ativo.").into(),
@@ -1018,11 +1034,16 @@ async fn print_order(
     let child = payments_child();
     let mut payments = vec![];
     for row in &order.children[1] {
-        let method: Option<String> =
-            db::query_scalar("select name from payment_method where id = $1")
-                .bind(row.get(child, "paymentMethodId").as_uuid())
-                .fetch_optional(&conn)
-                .await?;
+        let method: Option<String> = payment_method::Entity::find_by_id(
+            row.get(child, "paymentMethodId")
+                .as_uuid()
+                .unwrap_or_default(),
+        )
+        .select_only()
+        .column(payment_method::Column::Name)
+        .into_tuple()
+        .one(&*conn)
+        .await?;
         let money = |name: &str| {
             row.get(child, name)
                 .as_decimal()
@@ -1056,10 +1077,14 @@ pub async fn expire_quotes(db: &Db) -> Result<u64, sea_orm::DbErr> {
     let tx = db.global().await?;
     let mut expired = 0;
     if crate::core::mail::lock(&tx, EXPIRY_LOCK).await? {
-        let companies: Vec<String> =
-            db::query_scalar("select id from public.company where schema_version > 0 order by id")
-                .fetch_all(&tx)
-                .await?;
+        let companies: Vec<String> = company::Entity::find()
+            .select_only()
+            .column(company::Column::Id)
+            .filter(company::Column::SchemaVersion.gt(0))
+            .order_by_asc(company::Column::Id)
+            .into_tuple()
+            .all(&*tx)
+            .await?;
         for company in companies {
             let Ok(schema) = db::schema_of(&company) else {
                 continue;

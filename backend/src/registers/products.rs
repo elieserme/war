@@ -4,6 +4,7 @@
 
 use crate::core::db::sql::*;
 use crate::core::db::{self};
+use crate::entities::company::product_image;
 use async_trait::async_trait;
 use axum::Router;
 use axum::extract::{Path, State};
@@ -399,12 +400,14 @@ async fn add_image(
             Some(bytes),
             |key| async move {
                 let mut tx = Tx::begin(&swap_state, &tenant, user).await?;
-                let last: Option<i32> = db::query_scalar(
-                    "select max(sort_order) from product_image where product_id = $1",
-                )
-                .bind(id)
-                .fetch_one(tx.db())
-                .await?;
+                let last: Option<i32> = product_image::Entity::find()
+                    .select_only()
+                    .column_as(product_image::Column::SortOrder.max(), "last")
+                    .filter(product_image::Column::ProductId.eq(id))
+                    .into_tuple::<Option<i32>>()
+                    .one(tx.db())
+                    .await?
+                    .flatten();
                 let mut image = Record::empty(&IMAGE);
                 image.id = Some(image_id);
                 image.set("productId", Val::Uuid(id));

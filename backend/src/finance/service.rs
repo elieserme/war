@@ -3,7 +3,10 @@
 //! after it. Titles, installments and their settlements and reversals are kept here too,
 //! through the record of the title, so its history has every change as in the Java API.
 
-use crate::core::db::{self};
+use crate::core::db::sql::*;
+use crate::entities::company::{
+    financial_account, financial_category, financial_installment, financial_transaction,
+};
 use chrono::{Days, Months, NaiveDate, Utc};
 use rust_decimal::{Decimal, RoundingStrategy};
 use serde_json::{Value, json};
@@ -82,6 +85,37 @@ pub const TRANSACTION_COLUMNS: &str = "id, created_at, created_by, account_id, d
     category_id, cost_center_id, partner_id, installment_id, principal_amount, interest_amount, fine_amount,
     discount_amount, transfer_id, cash_session_id, kind, reversal_of, reversed_at, reconciled, balance_after";
 
+impl From<&Transaction> for financial_transaction::ActiveModel {
+    fn from(t: &Transaction) -> Self {
+        financial_transaction::Model {
+            id: t.id,
+            created_at: t.created_at,
+            created_by: t.created_by,
+            account_id: t.account_id,
+            direction: t.direction.clone(),
+            amount: t.amount,
+            transaction_date: t.transaction_date,
+            description: t.description.clone(),
+            category_id: t.category_id,
+            cost_center_id: t.cost_center_id,
+            partner_id: t.partner_id,
+            installment_id: t.installment_id,
+            principal_amount: t.principal_amount,
+            interest_amount: t.interest_amount,
+            fine_amount: t.fine_amount,
+            discount_amount: t.discount_amount,
+            transfer_id: t.transfer_id,
+            cash_session_id: t.cash_session_id,
+            kind: t.kind.clone(),
+            reversal_of: t.reversal_of,
+            reversed_at: t.reversed_at,
+            reconciled: t.reconciled,
+            balance_after: t.balance_after,
+        }
+        .into()
+    }
+}
+
 impl Transaction {
     /// A new entry of the account; post fills the balance and the stamps
     pub fn new(
@@ -145,9 +179,11 @@ impl Transaction {
 pub async fn require_account(tx: &mut Tx, id: Option<Uuid>, field: &str) -> ApiResult<()> {
     let active: Option<bool> = match id {
         Some(id) => {
-            db::query_scalar("select active from financial_account where id = $1")
-                .bind(id)
-                .fetch_optional(tx.db())
+            financial_account::Entity::find_by_id(id)
+                .select_only()
+                .column(financial_account::Column::Active)
+                .into_tuple()
+                .one(tx.db())
                 .await?
         }
         None => None,
@@ -188,12 +224,14 @@ pub async fn require_category(
 
 /// A category of the seed by its code; None when the company removed or recoded it
 pub async fn category_by_code(tx: &mut Tx, code: &str) -> ApiResult<Option<Uuid>> {
-    Ok(
-        db::query_scalar("select id from financial_category where code = $1 order by id limit 1")
-            .bind(code)
-            .fetch_optional(tx.db())
-            .await?,
-    )
+    Ok(financial_category::Entity::find()
+        .select_only()
+        .column(financial_category::Column::Id)
+        .filter(financial_category::Column::Code.eq(code))
+        .order_by_asc(financial_category::Column::Id)
+        .into_tuple()
+        .one(tx.db())
+        .await?)
 }
 
 /// Posts the transaction on its account: locks the account, moves its current balance and
@@ -202,19 +240,24 @@ pub async fn post(tx: &mut Tx, mut transaction: Transaction) -> ApiResult<Transa
     if transaction.amount <= Decimal::ZERO {
         return Err(Problem::field("amount", "O valor deve ser maior que zero.").into());
     }
-    let balance: Option<Decimal> =
-        db::query_scalar("select current_balance from financial_account where id = $1 for update")
-            .bind(transaction.account_id)
-            .fetch_optional(tx.db())
-            .await?;
+    let balance: Option<Decimal> = financial_account::Entity::find_by_id(transaction.account_id)
+        .select_only()
+        .column(financial_account::Column::CurrentBalance)
+        .lock_exclusive()
+        .into_tuple()
+        .one(tx.db())
+        .await?;
     let balance =
         balance.ok_or_else(|| Problem::field("accountId", "Conta financeira não encontrada."))?;
     transaction.amount = scale(transaction.amount, 2);
     transaction.balance_after = scale(balance + transaction.signed(), 2);
-    db::query("update financial_account set current_balance = $1 where id = $2")
-        .bind(transaction.balance_after)
-        .bind(transaction.account_id)
-        .execute(tx.db())
+    financial_account::Entity::update_many()
+        .col_expr(
+            financial_account::Column::CurrentBalance,
+            Expr::val(transaction.balance_after),
+        )
+        .filter(financial_account::Column::Id.eq(transaction.account_id))
+        .exec(tx.db())
         .await?;
     transaction.id = ids::new_id();
     transaction.created_at = tx.now;
@@ -222,47 +265,19 @@ pub async fn post(tx: &mut Tx, mut transaction: Transaction) -> ApiResult<Transa
     if transaction.transaction_date == NaiveDate::default() {
         transaction.transaction_date = ids::today();
     }
-    let t = &transaction;
-    db::query(format!(
-        "insert into financial_transaction ({TRANSACTION_COLUMNS})
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)"
-    ))
-    .bind(t.id)
-    .bind(t.created_at)
-    .bind(t.created_by)
-    .bind(t.account_id)
-    .bind(&t.direction)
-    .bind(t.amount)
-    .bind(t.transaction_date)
-    .bind(&t.description)
-    .bind(t.category_id)
-    .bind(t.cost_center_id)
-    .bind(t.partner_id)
-    .bind(t.installment_id)
-    .bind(t.principal_amount)
-    .bind(t.interest_amount)
-    .bind(t.fine_amount)
-    .bind(t.discount_amount)
-    .bind(t.transfer_id)
-    .bind(t.cash_session_id)
-    .bind(&t.kind)
-    .bind(t.reversal_of)
-    .bind(t.reversed_at)
-    .bind(t.reconciled)
-    .bind(t.balance_after)
-    .execute(tx.db())
-    .await?;
+    financial_transaction::Entity::insert(financial_transaction::ActiveModel::from(&transaction))
+        .exec_without_returning(tx.db())
+        .await?;
     Ok(transaction)
 }
 
 /// The transaction of the company, locked until the commit
 pub async fn lock_transaction(tx: &mut Tx, id: Uuid) -> ApiResult<Option<Transaction>> {
-    Ok(db::query_as(format!(
-        "select {TRANSACTION_COLUMNS} from financial_transaction where id = $1 for update"
-    ))
-    .bind(id)
-    .fetch_optional(tx.db())
-    .await?)
+    Ok(financial_transaction::Entity::find_by_id(id)
+        .lock_exclusive()
+        .into_model::<Transaction>()
+        .one(tx.db())
+        .await?)
 }
 
 /// The opposite transaction (kind reversal), once; a settlement reopens its installment
@@ -301,10 +316,10 @@ pub async fn reverse(
         )
     };
     let reversal = post(tx, reversal).await?;
-    db::query("update financial_transaction set reversed_at = $1 where id = $2")
-        .bind(tx.now)
-        .bind(original.id)
-        .execute(tx.db())
+    financial_transaction::Entity::update_many()
+        .col_expr(financial_transaction::Column::ReversedAt, Expr::val(tx.now))
+        .filter(financial_transaction::Column::Id.eq(original.id))
+        .exec(tx.db())
         .await?;
     if let (Some(installment), "settlement") = (original.installment_id, original.kind.as_str()) {
         let (existing, mut title, at) = title_of(tx, installment).await?;
@@ -366,11 +381,12 @@ pub async fn find_title_of(
     tx: &mut Tx,
     installment: Uuid,
 ) -> ApiResult<Option<(Record, Record, usize)>> {
-    let title: Option<Uuid> =
-        db::query_scalar("select title_id from financial_installment where id = $1")
-            .bind(installment)
-            .fetch_optional(tx.db())
-            .await?;
+    let title: Option<Uuid> = financial_installment::Entity::find_by_id(installment)
+        .select_only()
+        .column(financial_installment::Column::TitleId)
+        .into_tuple()
+        .one(tx.db())
+        .await?;
     let Some(title) = title else { return Ok(None) };
     let Some(existing) = resource::find(tx.db(), &TITLE, title, true).await? else {
         return Ok(None);

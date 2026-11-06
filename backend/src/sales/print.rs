@@ -1,7 +1,10 @@
 //! The data of a printed sale (04 §8): company, store, customer, items, payments and the
 //! total in words, ready for the layout.
 
-use crate::core::db::{self, DbConn};
+use crate::core::db::DbConn;
+use crate::core::db::sql::*;
+use crate::entities::company::{partner, store};
+use crate::entities::global::company;
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
 use serde_json::{Value, json};
@@ -33,12 +36,22 @@ type CompanyRow = (
 );
 
 pub async fn company_party(conn: &DbConn, company: &str) -> ApiResult<Value> {
-    let row: Option<CompanyRow> = db::query_as(
-        "select id, legal_name, email, phone, street, number, district, city, state from company where id = $1",
-    )
-    .bind(company)
-    .fetch_optional(conn)
-    .await?;
+    let row: Option<CompanyRow> = company::Entity::find_by_id(company)
+        .select_only()
+        .columns([
+            company::Column::Id,
+            company::Column::LegalName,
+            company::Column::Email,
+            company::Column::Phone,
+            company::Column::Street,
+            company::Column::Number,
+            company::Column::District,
+            company::Column::City,
+            company::Column::State,
+        ])
+        .into_tuple()
+        .one(conn)
+        .await?;
     Ok(match row {
         Some((id, name, email, phone, street, number, district, city, state)) => party(
             Some(name),
@@ -53,9 +66,11 @@ pub async fn company_party(conn: &DbConn, company: &str) -> ApiResult<Value> {
 
 pub async fn store_party(conn: &DbConn, store: Option<Uuid>) -> ApiResult<Value> {
     let row: Option<(String, Option<String>)> =
-        db::query_as("select name, cnpj from store where id = $1")
-            .bind(store)
-            .fetch_optional(conn)
+        store::Entity::find_by_id(store.unwrap_or_default())
+            .select_only()
+            .columns([store::Column::Name, store::Column::Cnpj])
+            .into_tuple()
+            .one(conn)
             .await?;
     Ok(row.map_or(Value::Null, |(name, cnpj)| {
         party(Some(name), cnpj, None, None, None)
@@ -70,11 +85,12 @@ pub async fn contact(
     let Some(partner) = partner else {
         return Ok((None, None));
     };
-    let row: Option<(Option<String>, Option<String>)> =
-        db::query_as("select email, phone from partner where id = $1")
-            .bind(partner)
-            .fetch_optional(conn)
-            .await?;
+    let row: Option<(Option<String>, Option<String>)> = partner::Entity::find_by_id(partner)
+        .select_only()
+        .columns([partner::Column::Email, partner::Column::Phone])
+        .into_tuple()
+        .one(conn)
+        .await?;
     Ok(row.unwrap_or_default())
 }
 

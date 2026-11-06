@@ -651,9 +651,30 @@ mod tests {
 }
 
 /// What the statements built with sea-query use: `use crate::core::db::sql::*;`
+/// Whether the select finds a row: reads only a constant of the first one
+pub async fn exists<E: sea_orm::EntityTrait>(
+    select: sea_orm::Select<E>,
+    conn: &impl ConnectionTrait,
+) -> Result<bool, DbErr> {
+    use sea_orm::QuerySelect;
+    let found: Option<i32> = select
+        .select_only()
+        .expr(sea_orm::sea_query::Expr::val(1))
+        .limit(1)
+        .into_tuple()
+        .one(conn)
+        .await?;
+    Ok(found.is_some())
+}
+
+/// What the modules use to build SQL: sea-query and the traits of the entities
 pub mod sql {
-    pub use super::{Conditions, col, table};
+    pub use super::{Conditions, col, exists, table};
     pub use sea_orm::sea_query::{
-        Alias, Condition, Expr, ExprTrait, LockType, Order, Query, SelectStatement,
+        Alias, Condition, Expr, ExprTrait, JoinType, LockType, Order, Query, SelectStatement,
+    };
+    pub use sea_orm::{
+        ActiveValue::Set, ColumnTrait, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder,
+        QuerySelect, RelationTrait,
     };
 }

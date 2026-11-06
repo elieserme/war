@@ -7,6 +7,7 @@
 
 use crate::core::db::sql::*;
 use crate::core::db::{self};
+use crate::entities::company::{payment_term, product, purchase_receipt, warehouse};
 use async_trait::async_trait;
 use axum::Router;
 use axum::extract::{Path, State};
@@ -247,9 +248,11 @@ async fn require_supplier(tx: &mut Tx, id: Option<Uuid>) -> ApiResult<()> {
 async fn product_name(tx: &mut Tx, id: Option<Uuid>, index: usize) -> ApiResult<String> {
     let name: Option<String> = match id {
         Some(id) => {
-            db::query_scalar("select name from product where id = $1")
-                .bind(id)
-                .fetch_optional(tx.db())
+            product::Entity::find_by_id(id)
+                .select_only()
+                .column(product::Column::Name)
+                .into_tuple()
+                .one(tx.db())
                 .await?
         }
         None => None,
@@ -414,24 +417,26 @@ impl Hooks for OrderHooks {
             return Err(Problem::field("storeId", "Loja não encontrada.").into());
         }
         if record.uuid("warehouseId").is_none() {
-            let default: Option<Uuid> = db::query_scalar(
-                "select id from warehouse where store_id = $1 and is_default order by id limit 1",
-            )
-            .bind(store)
-            .fetch_optional(tx.db())
-            .await?;
+            let default: Option<Uuid> = warehouse::Entity::find()
+                .select_only()
+                .column(warehouse::Column::Id)
+                .filter(warehouse::Column::StoreId.eq(store))
+                .filter(warehouse::Column::IsDefault.eq(true))
+                .order_by_asc(warehouse::Column::Id)
+                .into_tuple()
+                .one(tx.db())
+                .await?;
             let default = default
                 .ok_or_else(|| Problem::field("warehouseId", "A loja não tem depósito padrão."))?;
             record.set("warehouseId", Val::Uuid(default));
         }
         let warehouse = record.uuid("warehouseId");
         stock::require_warehouse(tx, warehouse, "warehouseId").await?;
-        let of_store: bool = db::query_scalar(
-            "select exists (select 1 from warehouse where id = $1 and store_id = $2)",
+        let of_store = exists(
+            warehouse::Entity::find_by_id(warehouse.unwrap_or_default())
+                .filter(warehouse::Column::StoreId.eq(store)),
+            tx.db(),
         )
-        .bind(warehouse)
-        .bind(store)
-        .fetch_one(tx.db())
         .await?;
         if !of_store {
             return Err(
@@ -542,11 +547,12 @@ async fn receive(
     if status != "sent" && status != "partially_received" {
         return Err(document::invalid_status(&status, "receber").into());
     }
-    let confirmed: bool = db::query_scalar(
-        "select exists (select 1 from purchase_receipt where purchase_order_id = $1 and status = 'confirmed')",
+    let confirmed = exists(
+        purchase_receipt::Entity::find()
+            .filter(purchase_receipt::Column::PurchaseOrderId.eq(order.id()))
+            .filter(purchase_receipt::Column::Status.eq("confirmed")),
+        tx.db(),
     )
-    .bind(order.id())
-    .fetch_one(tx.db())
     .await?;
     let mut receipt = Record::empty(&RECEIPT);
     receipt.id = Some(ids::new_id());
@@ -841,9 +847,11 @@ async fn payable(tx: &mut Tx, receipt: &Record) -> ApiResult<()> {
     };
     let term: Option<Value> = match receipt.uuid("paymentTermId") {
         Some(term) => {
-            db::query_scalar("select installments from payment_term where id = $1")
-                .bind(term)
-                .fetch_optional(tx.db())
+            payment_term::Entity::find_by_id(term)
+                .select_only()
+                .column(payment_term::Column::Installments)
+                .into_tuple()
+                .one(tx.db())
                 .await?
         }
         None => None,
@@ -861,10 +869,17 @@ async fn payable(tx: &mut Tx, receipt: &Record) -> ApiResult<()> {
         Some(number) => format!("Compra {code} (NF {number})"),
         None => format!("Compra {code}"),
     };
-    let store: Option<Uuid> = db::query_scalar("select store_id from warehouse where id = $1")
-        .bind(receipt.uuid("warehouseId"))
-        .fetch_optional(tx.db())
-        .await?;
+    let store: Option<Uuid> = match receipt.uuid("warehouseId") {
+        Some(id) => {
+            warehouse::Entity::find_by_id(id)
+                .select_only()
+                .column(warehouse::Column::StoreId)
+                .into_tuple()
+                .one(tx.db())
+                .await?
+        }
+        None => None,
+    };
     let new = NewTitle {
         kind: "payable",
         partner: receipt.uuid("supplierId"),

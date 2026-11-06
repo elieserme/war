@@ -5,6 +5,7 @@
 
 use crate::core::db::sql::*;
 use crate::core::db::{self, DbConn};
+use crate::entities::company::{cash_session, financial_account, financial_transaction};
 use axum::Router;
 use axum::extract::{Path, State};
 use axum::response::Response;
@@ -223,22 +224,25 @@ async fn open(
     }
     finance::require_account(&mut tx, open.financial_account_id, "financialAccountId").await?;
     let account = open.financial_account_id.unwrap_or_default();
-    let kind: String = db::query_scalar("select kind from financial_account where id = $1")
-        .bind(account)
-        .fetch_one(tx.db())
-        .await?;
+    let kind: String = financial_account::Entity::find_by_id(account)
+        .select_only()
+        .column(financial_account::Column::Kind)
+        .into_tuple()
+        .one(tx.db())
+        .await?
+        .unwrap_or_default();
     if kind != "cash" {
         return Err(
             Problem::field("financialAccountId", "Informe uma conta do tipo caixa.").into(),
         );
     }
-    let already: bool = db::query_scalar(
-        "select exists (select 1 from cash_session where operator_id = $1 and store_id = $2
-         and status = 'open')",
+    let already = exists(
+        cash_session::Entity::find()
+            .filter(cash_session::Column::OperatorId.eq(caller.user_id))
+            .filter(cash_session::Column::StoreId.eq(store))
+            .filter(cash_session::Column::Status.eq("open")),
+        tx.db(),
     )
-    .bind(caller.user_id)
-    .bind(store)
-    .fetch_one(tx.db())
     .await?;
     if already {
         return Err(Problem::conflict(
@@ -365,14 +369,19 @@ async fn move_cash(
 /// expected = opening + cash sales + supplies − withdrawals (04 §11.6): the cash sales are
 /// posted net of the change, and their reversals count against them
 pub async fn summary_of(conn: &DbConn, session: &Record) -> ApiResult<Value> {
-    let rows: Vec<(String, String, Decimal)> = db::query_as(
-        "select kind, direction, amount from financial_transaction where cash_session_id = $1
-         and account_id = $2 and kind <> 'cash_opening'",
-    )
-    .bind(session.id())
-    .bind(session.uuid("financialAccountId"))
-    .fetch_all(&conn)
-    .await?;
+    let rows: Vec<(String, String, Decimal)> = financial_transaction::Entity::find()
+        .select_only()
+        .columns([
+            financial_transaction::Column::Kind,
+            financial_transaction::Column::Direction,
+            financial_transaction::Column::Amount,
+        ])
+        .filter(financial_transaction::Column::CashSessionId.eq(session.id()))
+        .filter(financial_transaction::Column::AccountId.eq(session.uuid("financialAccountId")))
+        .filter(financial_transaction::Column::Kind.ne("cash_opening"))
+        .into_tuple()
+        .all(&*conn)
+        .await?;
     let (mut sales, mut supplies, mut withdrawals) = (Decimal::ZERO, Decimal::ZERO, Decimal::ZERO);
     for (kind, direction, amount) in rows {
         match kind.as_str() {

@@ -3,6 +3,7 @@
 
 use crate::core::db::sql::*;
 use crate::core::db::{self, Builder, DbConn};
+use crate::entities::company::{financial_account, product_category};
 use async_trait::async_trait;
 use axum::Router;
 use axum::extract::{Path, State};
@@ -82,13 +83,13 @@ pub fn slug_of(text: &str) -> String {
 }
 
 async fn parent_of(conn: &DbConn, id: Uuid) -> ApiResult<Option<Uuid>> {
-    Ok(
-        db::query_scalar("select parent_id from product_category where id = $1")
-            .bind(id)
-            .fetch_optional(conn)
-            .await?
-            .flatten(),
-    )
+    Ok(product_category::Entity::find_by_id(id)
+        .select_only()
+        .column(product_category::Column::ParentId)
+        .into_tuple::<Option<Uuid>>()
+        .one(conn)
+        .await?
+        .flatten())
 }
 
 // Levels of the subtree of a category (1 = no children)
@@ -314,11 +315,7 @@ impl Hooks for PaymentMethodHooks {
         _: Option<&Record>,
     ) -> ApiResult<()> {
         if let Some(account) = record.uuid("financialAccountId") {
-            let found: bool =
-                db::query_scalar("select exists (select 1 from financial_account where id = $1)")
-                    .bind(account)
-                    .fetch_one(tx.db())
-                    .await?;
+            let found = exists(financial_account::Entity::find_by_id(account), tx.db()).await?;
             if !found {
                 return Err(Problem::field(
                     "financialAccountId",

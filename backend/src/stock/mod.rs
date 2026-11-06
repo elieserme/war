@@ -5,7 +5,9 @@
 pub mod documents;
 pub mod service;
 
-use crate::core::db::{self, Builder};
+use crate::core::db::Builder;
+use crate::core::db::sql::*;
+use crate::entities::company::stock_movement;
 use std::collections::BTreeMap;
 
 use axum::Router;
@@ -629,48 +631,41 @@ async fn reverse(
     let id = http::path_id(&id)?;
     caller.require(&state, "stock.adjust").await?;
     let mut tx = Tx::begin(&state, caller.company()?, caller.user_id).await?;
-    let original = db::query(
-        "select product_id, warehouse_id, direction, reason, quantity, unit_cost, source_type, source_id
-         from stock_movement where id = $1",
-    )
-    .bind(id)
-    .fetch_optional(tx.db())
-    .await?
-    .ok_or_else(Problem::not_found)?;
-    let source_type: Option<String> = original.try_get(6)?;
-    let reason: String = original.try_get(3)?;
-    if source_type.as_deref() != Some("manual") || reason == "reversal" {
+    let original = stock_movement::Entity::find_by_id(id)
+        .one(tx.db())
+        .await?
+        .ok_or_else(Problem::not_found)?;
+    if original.source_type.as_deref() != Some("manual") || original.reason == "reversal" {
         return Err(Problem::conflict(
             "not_reversible",
             "Só movimentos manuais podem ser estornados aqui; os de documentos saem com o documento.",
         )
         .into());
     }
-    let reversed: bool =
-        db::query_scalar("select exists (select 1 from stock_movement where reversal_of = $1)")
-            .bind(id)
-            .fetch_one(tx.db())
-            .await?;
+    let reversed = exists(
+        stock_movement::Entity::find().filter(stock_movement::Column::ReversalOf.eq(id)),
+        tx.db(),
+    )
+    .await?;
     if reversed {
         return Err(
             Problem::conflict("already_reversed", "Este movimento já foi estornado.").into(),
         );
     }
-    let direction: String = original.try_get(2)?;
-    let direction = if direction == IN { OUT } else { IN };
+    let direction = if original.direction == IN { OUT } else { IN };
     let line = Line {
-        product: original.try_get(0)?,
-        quantity: Some(original.try_get(4)?),
-        unit_cost: Some(original.try_get(5)?),
+        product: original.product_id,
+        quantity: Some(original.quantity),
+        unit_cost: Some(original.unit_cost),
         notes: Some("Estorno".into()),
     };
     let source = Source {
         reason: "reversal",
         source_type: "manual",
-        source_id: original.try_get(7)?,
+        source_id: original.source_id,
         reversal_of: Some(id),
     };
-    let warehouse: Uuid = original.try_get(1)?;
+    let warehouse = original.warehouse_id;
     let moved = service::move_lines(&mut tx, warehouse, direction, source, &[line], false).await?;
     tx.commit().await?;
     let reversal = moved[0].map(|m| m.id).into_iter().collect::<Vec<_>>();

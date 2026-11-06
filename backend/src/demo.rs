@@ -7,6 +7,8 @@
 //! outbox at the end, never sent.
 
 use crate::core::db::{self, Db};
+use crate::entities::global::email_outbox;
+use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::SocketAddr;
 use std::sync::atomic::Ordering;
@@ -1374,9 +1376,9 @@ impl Seed {
             return Ok(());
         }
         let tx = self.db.global().await.map_err(|e| e.to_string())?;
-        db::query("delete from email_outbox where to_email = any($1)")
-            .bind(self.emails.clone())
-            .execute(&tx)
+        email_outbox::Entity::delete_many()
+            .filter(email_outbox::Column::ToEmail.is_in(self.emails.clone()))
+            .exec(&*tx)
             .await
             .map_err(|e| e.to_string())?;
         tx.commit().await.map_err(|e| e.to_string())

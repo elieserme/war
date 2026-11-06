@@ -6,6 +6,10 @@
 
 use crate::core::db::sql::*;
 use crate::core::db::{self, Builder};
+use crate::entities::company::{
+    membership, partner, product as products, service_order_status_history as status_history,
+    warehouse,
+};
 use std::collections::HashMap;
 
 use async_trait::async_trait;
@@ -309,11 +313,12 @@ fn parts(order: &Record) -> Vec<Line> {
 }
 
 async fn require_member(tx: &mut Tx, user: Uuid, field: &str) -> ApiResult<()> {
-    let active: bool = db::query_scalar(
-        "select exists (select 1 from membership where user_id = $1 and status = 'active')",
+    let active = exists(
+        membership::Entity::find()
+            .filter(membership::Column::UserId.eq(user))
+            .filter(membership::Column::Status.eq("active")),
+        tx.db(),
     )
-    .bind(user)
-    .fetch_one(tx.db())
     .await?;
     if !active {
         return Err(Problem::field(field, "O usuário não é um membro ativo da empresa.").into());
@@ -330,9 +335,16 @@ async fn totals(tx: &mut Tx, order: &mut Record) -> ApiResult<()> {
         let product = order.children[1][i].get(child, "productId").as_uuid();
         let found: Option<(String, String, Decimal, bool)> = match product {
             Some(id) => {
-                db::query_as("select kind, name, sale_price, active from product where id = $1")
-                    .bind(id)
-                    .fetch_optional(tx.db())
+                products::Entity::find_by_id(id)
+                    .select_only()
+                    .columns([
+                        products::Column::Kind,
+                        products::Column::Name,
+                        products::Column::SalePrice,
+                        products::Column::Active,
+                    ])
+                    .into_tuple()
+                    .one(tx.db())
                     .await?
             }
             None => None,
@@ -405,18 +417,17 @@ async fn history(
 ) -> ApiResult<()> {
     let (now, actor) = (tx.now, tx.actor);
     let notes = notes.map(str::trim).filter(|n| !n.is_empty());
-    db::query(
-        "insert into service_order_status_history (id, created_at, created_by, service_order_id, from_status,
-             to_status, notes, changed_at) values ($1, $2, $3, $4, $5, $6, $7, $2)",
-    )
-    .bind(ids::new_id())
-    .bind(now)
-    .bind(actor)
-    .bind(order)
-    .bind(from)
-    .bind(to)
-    .bind(notes)
-    .execute(tx.db())
+    status_history::Entity::insert(status_history::ActiveModel {
+        id: Set(ids::new_id()),
+        created_at: Set(now),
+        created_by: Set(Some(actor)),
+        service_order_id: Set(order),
+        from_status: Set(from.map(str::to_string)),
+        to_status: Set(to.to_string()),
+        notes: Set(notes.map(str::to_string)),
+        changed_at: Set(now),
+    })
+    .exec_without_returning(tx.db())
     .await?;
     Ok(())
 }
@@ -482,11 +493,17 @@ impl Hooks for OrderHooks {
             row.set(items(), "unitCost", zero(4));
             row.set(items(), "stockApplied", Val::Bool(false));
         }
-        let customer: Option<(String, bool)> =
-            db::query_as("select name, active from partner where id = $1")
-                .bind(record.uuid("customerId"))
-                .fetch_optional(tx.db())
-                .await?;
+        let customer: Option<(String, bool)> = match record.uuid("customerId") {
+            Some(id) => {
+                partner::Entity::find_by_id(id)
+                    .select_only()
+                    .columns([partner::Column::Name, partner::Column::Active])
+                    .into_tuple()
+                    .one(tx.db())
+                    .await?
+            }
+            None => None,
+        };
         let Some((name, true)) = customer else {
             return Err(Problem::field("customerId", "Cliente não encontrado.").into());
         };
@@ -501,21 +518,28 @@ impl Hooks for OrderHooks {
             return Err(Problem::field("storeId", "Loja não encontrada.").into());
         }
         if record.uuid("warehouseId").is_none() {
-            let default: Option<Uuid> = db::query_scalar(
-                "select id from warehouse where store_id = $1 and is_default order by id limit 1",
-            )
-            .bind(store)
-            .fetch_optional(tx.db())
-            .await?;
+            let default: Option<Uuid> = warehouse::Entity::find()
+                .select_only()
+                .column(warehouse::Column::Id)
+                .filter(warehouse::Column::StoreId.eq(store))
+                .filter(warehouse::Column::IsDefault.eq(true))
+                .order_by_asc(warehouse::Column::Id)
+                .into_tuple()
+                .one(tx.db())
+                .await?;
             let default = default
                 .ok_or_else(|| Problem::field("warehouseId", "A loja não tem depósito padrão."))?;
             record.set("warehouseId", Val::Uuid(default));
         }
         stock::require_warehouse(tx, record.uuid("warehouseId"), "warehouseId").await?;
-        let of_store: Uuid = db::query_scalar("select store_id from warehouse where id = $1")
-            .bind(record.uuid("warehouseId"))
-            .fetch_one(tx.db())
-            .await?;
+        let of_store: Uuid =
+            warehouse::Entity::find_by_id(record.uuid("warehouseId").unwrap_or_default())
+                .select_only()
+                .column(warehouse::Column::StoreId)
+                .into_tuple()
+                .one(tx.db())
+                .await?
+                .ok_or_else(|| Problem::field("warehouseId", "Depósito não encontrado."))?;
         if of_store != store {
             return Err(Problem::field("warehouseId", "O depósito deve ser da loja da OS.").into());
         }
@@ -588,13 +612,13 @@ impl Hooks for OrderHooks {
         let overdue = matches!(record.get("promisedAt"), Val::Instant(at) if *at < ids::now())
             && !DONE.contains(&status(record).as_str());
         view.insert("overdue".into(), json!(overdue));
-        let rows: Vec<HistoryRow> = db::query_as(
-            "select id, created_at, created_by, service_order_id, from_status, to_status, notes, changed_at
-             from service_order_status_history where service_order_id = $1 order by changed_at, id",
-        )
-        .bind(record.id)
-        .fetch_all(&*state.db.read(caller.company()?).await?)
-        .await?;
+        let rows: Vec<HistoryRow> = status_history::Entity::find()
+            .filter(status_history::Column::ServiceOrderId.eq(record.id()))
+            .order_by_asc(status_history::Column::ChangedAt)
+            .order_by_asc(status_history::Column::Id)
+            .into_model()
+            .all(&*state.db.read(caller.company()?).await?)
+            .await?;
         view.insert(
             "history".into(),
             Value::Array(rows.iter().map(HistoryRow::to_json).collect()),
@@ -1000,9 +1024,11 @@ async fn complete(
             None => {
                 let product = order.children[1][i].get(child, "productId").as_uuid();
                 let cost: Option<Decimal> =
-                    db::query_scalar("select average_cost from product where id = $1")
-                        .bind(product)
-                        .fetch_optional(tx.db())
+                    products::Entity::find_by_id(product.unwrap_or_default())
+                        .select_only()
+                        .column(products::Column::AverageCost)
+                        .into_tuple()
+                        .one(tx.db())
                         .await?;
                 cost.unwrap_or_default()
             }
@@ -1331,9 +1357,16 @@ async fn print_order(
         .ok_or_else(Problem::not_found)?;
     resource::require_visible(&state, &caller, &order).await?;
     let partner: Option<Contact> =
-        db::query_as("select name, document, email, phone from partner where id = $1")
-            .bind(order.uuid("customerId"))
-            .fetch_optional(&conn)
+        partner::Entity::find_by_id(order.uuid("customerId").unwrap_or_default())
+            .select_only()
+            .columns([
+                partner::Column::Name,
+                partner::Column::Document,
+                partner::Column::Email,
+                partner::Column::Phone,
+            ])
+            .into_tuple()
+            .one(&*conn)
             .await?;
     let customer = partner.map_or(Value::Null, |(name, document, email, phone)| {
         let phone = order.text("contactPhone").map(str::to_string).or(phone);

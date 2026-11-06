@@ -2,7 +2,9 @@
 //! number and a status, each guarded by one permission for every action (stock.transfer,
 //! stock.inventory).
 
-use crate::core::db::{self, Builder};
+use crate::core::db::Builder;
+use crate::core::db::sql::*;
+use crate::entities::company::stock_balance;
 use std::collections::{HashMap, HashSet};
 
 use async_trait::async_trait;
@@ -368,11 +370,16 @@ impl Hooks for InventoryHooks {
 
 /// Quantity of each product in the warehouse
 async fn warehouse_balances(tx: &mut Tx, warehouse: Uuid) -> ApiResult<HashMap<Uuid, Decimal>> {
-    let rows: Vec<(Uuid, Decimal)> =
-        db::query_as("select product_id, quantity from stock_balance where warehouse_id = $1")
-            .bind(warehouse)
-            .fetch_all(tx.db())
-            .await?;
+    let rows: Vec<(Uuid, Decimal)> = stock_balance::Entity::find()
+        .select_only()
+        .columns([
+            stock_balance::Column::ProductId,
+            stock_balance::Column::Quantity,
+        ])
+        .filter(stock_balance::Column::WarehouseId.eq(warehouse))
+        .into_tuple()
+        .all(tx.db())
+        .await?;
     Ok(rows.into_iter().collect())
 }
 

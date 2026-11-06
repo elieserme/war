@@ -5,7 +5,9 @@
 //! Entries recompute the weighted average cost; exits take the current one and keep it.
 //! Products that do not control stock (services) make no movement.
 
-use crate::core::db::{self};
+use crate::core::db::sql::*;
+use crate::entities::company::{product as products, stock_balance, stock_movement, warehouse};
+use sea_orm::sea_query::OnConflict;
 use std::collections::BTreeMap;
 
 use rust_decimal::{Decimal, RoundingStrategy};
@@ -118,21 +120,21 @@ pub fn plain(value: Decimal) -> String {
 }
 
 pub async fn product(tx: &mut Tx, id: Uuid) -> ApiResult<Option<Product>> {
-    Ok(
-        db::query_as("select id, sku, kind, controls_stock, cost_price from product where id = $1")
-            .bind(id)
-            .fetch_optional(tx.db())
-            .await?,
-    )
+    Ok(products::Entity::find_by_id(id)
+        .into_model::<Product>()
+        .one(tx.db())
+        .await?)
 }
 
 /// 422 on field unless the warehouse exists and is active
 pub async fn require_warehouse(tx: &mut Tx, id: Option<Uuid>, field: &str) -> ApiResult<()> {
     let active: Option<bool> = match id {
         Some(id) => {
-            db::query_scalar("select active from warehouse where id = $1")
-                .bind(id)
-                .fetch_optional(tx.db())
+            warehouse::Entity::find_by_id(id)
+                .select_only()
+                .column(warehouse::Column::Active)
+                .into_tuple()
+                .one(tx.db())
                 .await?
         }
         None => None,
@@ -146,24 +148,37 @@ pub async fn require_warehouse(tx: &mut Tx, id: Option<Uuid>, field: &str) -> Ap
 
 /// The balance row, created when missing and locked until the commit
 pub async fn lock_balance(tx: &mut Tx, product: Uuid, warehouse: Uuid) -> ApiResult<Balance> {
-    db::query(
-        "insert into stock_balance (id, product_id, warehouse_id, quantity, reserved_quantity, average_cost, updated_at)
-         values ($1, $2, $3, 0, 0, 0, now())
-         on conflict (product_id, warehouse_id) do nothing",
+    // The first movement of the product in the warehouse creates its balance
+    stock_balance::Entity::insert(stock_balance::ActiveModel {
+        id: Set(ids::new_id()),
+        product_id: Set(product),
+        warehouse_id: Set(warehouse),
+        quantity: Set(Decimal::ZERO),
+        reserved_quantity: Set(Decimal::ZERO),
+        average_cost: Set(Decimal::ZERO),
+        updated_at: Set(tx.now),
+        ..Default::default()
+    })
+    .on_conflict(
+        OnConflict::columns([
+            stock_balance::Column::ProductId,
+            stock_balance::Column::WarehouseId,
+        ])
+        .do_nothing()
+        .to_owned(),
     )
-    .bind(ids::new_id())
-    .bind(product)
-    .bind(warehouse)
-    .execute(tx.db())
+    .exec_without_returning(tx.db())
     .await?;
-    Ok(db::query_as(
-        "select id, warehouse_id, quantity, reserved_quantity, average_cost from stock_balance
-         where product_id = $1 and warehouse_id = $2 for update",
-    )
-    .bind(product)
-    .bind(warehouse)
-    .fetch_one(tx.db())
-    .await?)
+    let balance = stock_balance::Entity::find()
+        .filter(stock_balance::Column::ProductId.eq(product))
+        .filter(stock_balance::Column::WarehouseId.eq(warehouse))
+        .lock_exclusive()
+        .into_model::<Balance>()
+        .one(tx.db())
+        .await?;
+    Ok(balance.ok_or_else(|| {
+        sea_orm::DbErr::RecordNotFound(format!("stock_balance {product} {warehouse}"))
+    })?)
 }
 
 pub fn insufficient(shortages: BTreeMap<String, Vec<String>>) -> Problem {
@@ -285,44 +300,43 @@ async fn apply(
         balance.quantity -= quantity;
     }
     let now = tx.now;
-    db::query(
-        "update stock_balance set quantity = $1, average_cost = $2, last_movement_at = $3, updated_at = $3 where id = $4",
-    )
-    .bind(balance.quantity)
-    .bind(balance.average_cost)
-    .bind(now)
-    .bind(balance.id)
-    .execute(tx.db())
-    .await?;
+    stock_balance::Entity::update_many()
+        .col_expr(stock_balance::Column::Quantity, Expr::val(balance.quantity))
+        .col_expr(
+            stock_balance::Column::AverageCost,
+            Expr::val(balance.average_cost),
+        )
+        .col_expr(stock_balance::Column::LastMovementAt, Expr::val(now))
+        .col_expr(stock_balance::Column::UpdatedAt, Expr::val(now))
+        .filter(stock_balance::Column::Id.eq(balance.id))
+        .exec(tx.db())
+        .await?;
     let id = ids::new_id();
     let notes = line
         .notes
         .as_deref()
         .map(str::trim)
         .filter(|n| !n.is_empty());
-    db::query(
-        "insert into stock_movement (id, created_at, created_by, product_id, warehouse_id, direction, reason,
-             quantity, unit_cost, total_cost, balance_after, average_cost_after, source_type, source_id, reversal_of,
-             notes, occurred_at)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $2)",
-    )
-    .bind(id)
-    .bind(now)
-    .bind(tx.actor)
-    .bind(product.id)
-    .bind(balance.warehouse_id)
-    .bind(direction)
-    .bind(source.reason)
-    .bind(quantity)
-    .bind(unit_cost)
-    .bind(scale(quantity * unit_cost, 2))
-    .bind(balance.quantity)
-    .bind(balance.average_cost)
-    .bind(source.source_type)
-    .bind(source.source_id)
-    .bind(source.reversal_of)
-    .bind(notes)
-    .execute(tx.db())
+    stock_movement::Entity::insert(stock_movement::ActiveModel {
+        id: Set(id),
+        created_at: Set(now),
+        created_by: Set(Some(tx.actor)),
+        product_id: Set(product.id),
+        warehouse_id: Set(balance.warehouse_id),
+        direction: Set(direction.to_string()),
+        reason: Set(source.reason.to_string()),
+        quantity: Set(quantity),
+        unit_cost: Set(unit_cost),
+        total_cost: Set(scale(quantity * unit_cost, 2)),
+        balance_after: Set(balance.quantity),
+        average_cost_after: Set(balance.average_cost),
+        source_type: Set(Some(source.source_type.to_string())),
+        source_id: Set(source.source_id),
+        reversal_of: Set(source.reversal_of),
+        notes: Set(notes.map(str::to_string)),
+        occurred_at: Set(now),
+    })
+    .exec_without_returning(tx.db())
     .await?;
     if direction == IN {
         update_average_cost(tx, product.id, balance.average_cost).await?;
@@ -332,13 +346,16 @@ async fn apply(
 
 // product.average_cost: the average of the warehouses with stock, weighted by quantity
 async fn update_average_cost(tx: &mut Tx, product: Uuid, fallback: Decimal) -> ApiResult<()> {
-    let (value, quantity): (Option<Decimal>, Option<Decimal>) = db::query_as(
-        "select sum(quantity * average_cost), sum(quantity) from stock_balance
-         where product_id = $1 and quantity > 0",
-    )
-    .bind(product)
-    .fetch_one(tx.db())
-    .await?;
+    let totals: Option<(Option<Decimal>, Option<Decimal>)> = stock_balance::Entity::find()
+        .select_only()
+        .expr(Expr::cust("sum(quantity * average_cost)"))
+        .column_as(stock_balance::Column::Quantity.sum(), "quantity")
+        .filter(stock_balance::Column::ProductId.eq(product))
+        .filter(stock_balance::Column::Quantity.gt(Decimal::ZERO))
+        .into_tuple()
+        .one(tx.db())
+        .await?;
+    let (value, quantity) = totals.unwrap_or_default();
     let average = match (value, quantity) {
         (Some(value), Some(quantity)) if !quantity.is_zero() => scale(value / quantity, 4),
         _ => fallback,
@@ -395,11 +412,11 @@ pub async fn release(tx: &mut Tx, warehouse: Uuid, lines: &[Line]) -> ApiResult<
 
 async fn set_reserved(tx: &mut Tx, balance: &Balance, reserved: Decimal) -> ApiResult<()> {
     let now = tx.now;
-    db::query("update stock_balance set reserved_quantity = $1, updated_at = $2 where id = $3")
-        .bind(reserved)
-        .bind(now)
-        .bind(balance.id)
-        .execute(tx.db())
+    stock_balance::Entity::update_many()
+        .col_expr(stock_balance::Column::ReservedQuantity, Expr::val(reserved))
+        .col_expr(stock_balance::Column::UpdatedAt, Expr::val(now))
+        .filter(stock_balance::Column::Id.eq(balance.id))
+        .exec(tx.db())
         .await?;
     Ok(())
 }

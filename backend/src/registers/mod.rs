@@ -5,9 +5,11 @@ pub mod catalog;
 pub mod partners;
 pub mod products;
 
-use crate::core::db::{self};
+use crate::core::db::sql::*;
+use crate::entities::company::{stock_balance, warehouse};
 use async_trait::async_trait;
 use axum::Router;
+use rust_decimal::Decimal;
 
 use crate::core::access::Caller;
 use crate::core::audit::Tx;
@@ -61,11 +63,11 @@ impl Hooks for StoreHooks {
 
     // A new or restored store gets its default warehouse (04 §4) when it has none
     async fn after_create(&self, tx: &mut Tx, store: &Record) -> ApiResult<()> {
-        let any: bool =
-            db::query_scalar("select exists (select 1 from warehouse where store_id = $1)")
-                .bind(store.id())
-                .fetch_one(tx.db())
-                .await?;
+        let any = exists(
+            warehouse::Entity::find().filter(warehouse::Column::StoreId.eq(store.id())),
+            tx.db(),
+        )
+        .await?;
         if any {
             return Ok(());
         }
@@ -79,11 +81,14 @@ impl Hooks for StoreHooks {
 
     // The warehouses go with the store, when they never had stock (the FKs keep the others: 409)
     async fn before_delete(&self, tx: &mut Tx, store: &Record) -> ApiResult<()> {
-        let ids: Vec<uuid::Uuid> =
-            db::query_scalar("select id from warehouse where store_id = $1 order by id")
-                .bind(store.id())
-                .fetch_all(tx.db())
-                .await?;
+        let ids: Vec<uuid::Uuid> = warehouse::Entity::find()
+            .select_only()
+            .column(warehouse::Column::Id)
+            .filter(warehouse::Column::StoreId.eq(store.id()))
+            .order_by_asc(warehouse::Column::Id)
+            .into_tuple()
+            .all(tx.db())
+            .await?;
         for id in ids {
             if let Some(warehouse) = resource::find(tx.db(), &WAREHOUSE, id, true).await? {
                 resource::delete(tx, &warehouse).await?;
@@ -95,10 +100,12 @@ impl Hooks for StoreHooks {
 
 // D01, D02, ...: the first code no warehouse of the company uses
 async fn next_warehouse_code(tx: &mut Tx) -> ApiResult<String> {
-    let rows = db::query("select code from warehouse")
-        .fetch_all(tx.db())
+    let used: Vec<String> = warehouse::Entity::find()
+        .select_only()
+        .column(warehouse::Column::Code)
+        .into_tuple()
+        .all(tx.db())
         .await?;
-    let used: Vec<String> = rows.iter().map(|r| r.get::<String, _>(0)).collect();
     Ok((1..)
         .map(|n| format!("D{n:02}"))
         .find(|code| !used.contains(code))
@@ -217,13 +224,15 @@ impl Hooks for WarehouseHooks {
             .into());
         }
         if record.bool("isDefault") {
-            let others: Vec<uuid::Uuid> = db::query_scalar(
-                "select id from warehouse where store_id = $1 and is_default and id <> $2",
-            )
-            .bind(store)
-            .bind(record.id.unwrap_or_default())
-            .fetch_all(tx.db())
-            .await?;
+            let others: Vec<uuid::Uuid> = warehouse::Entity::find()
+                .select_only()
+                .column(warehouse::Column::Id)
+                .filter(warehouse::Column::StoreId.eq(store))
+                .filter(warehouse::Column::IsDefault.eq(true))
+                .filter(warehouse::Column::Id.ne(record.id.unwrap_or_default()))
+                .into_tuple()
+                .all(tx.db())
+                .await?;
             for id in others {
                 if let Some(other) = resource::find(tx.db(), &WAREHOUSE, id, true).await? {
                     let mut unset = other.clone();
@@ -244,11 +253,12 @@ impl Hooks for WarehouseHooks {
             )
             .into());
         }
-        let stocked: bool = db::query_scalar(
-            "select exists (select 1 from stock_balance where warehouse_id = $1 and quantity <> 0)",
+        let stocked = exists(
+            stock_balance::Entity::find()
+                .filter(stock_balance::Column::WarehouseId.eq(record.id()))
+                .filter(stock_balance::Column::Quantity.ne(Decimal::ZERO)),
+            tx.db(),
         )
-        .bind(record.id())
-        .fetch_one(tx.db())
         .await?;
         if stocked {
             return Err(Problem::conflict(

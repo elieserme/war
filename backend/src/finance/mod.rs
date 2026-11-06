@@ -7,6 +7,7 @@ pub mod service;
 
 use crate::core::db::sql::*;
 use crate::core::db::{self, Builder};
+use crate::entities::company::{financial_category, financial_transaction, payment_term};
 use async_trait::async_trait;
 use axum::Router;
 use axum::extract::{Path, State};
@@ -136,11 +137,11 @@ impl Hooks for AccountHooks {
             .as_decimal()
             .unwrap_or_default();
         if opening != was {
-            let used: bool = db::query_scalar(
-                "select exists (select 1 from financial_transaction where account_id = $1)",
+            let used = exists(
+                financial_transaction::Entity::find()
+                    .filter(financial_transaction::Column::AccountId.eq(existing.id())),
+                tx.db(),
             )
-            .bind(existing.id())
-            .fetch_one(tx.db())
             .await?;
             if used {
                 return Err(Problem::field(
@@ -225,9 +226,11 @@ impl Hooks for CategoryHooks {
                 )
                 .into());
             }
-            each = db::query_scalar("select parent_id from financial_category where id = $1")
-                .bind(current)
-                .fetch_optional(tx.db())
+            each = financial_category::Entity::find_by_id(current)
+                .select_only()
+                .column(financial_category::Column::ParentId)
+                .into_tuple::<Option<Uuid>>()
+                .one(tx.db())
                 .await?
                 .flatten();
         }
@@ -496,11 +499,12 @@ impl Hooks for TitleHooks {
         let first = body_value(record, "firstDueDate", Kind::Date, parse_date)?.unwrap_or(issue);
         let total = record.get("totalAmount").as_decimal().unwrap_or_default();
         if let Some(term) = term {
-            let installments: Option<Value> =
-                db::query_scalar("select installments from payment_term where id = $1")
-                    .bind(term)
-                    .fetch_optional(tx.db())
-                    .await?;
+            let installments: Option<Value> = payment_term::Entity::find_by_id(term)
+                .select_only()
+                .column(payment_term::Column::Installments)
+                .into_tuple()
+                .one(tx.db())
+                .await?;
             let installments = installments.ok_or_else(|| {
                 Problem::field("paymentTermId", "Condição de pagamento não encontrada.")
             })?;
@@ -1012,13 +1016,10 @@ async fn settle_batch(
 }
 
 async fn transaction(state: &AppState, caller: &Caller, id: Uuid) -> ApiResult<Transaction> {
-    let found: Option<Transaction> = db::query_as(format!(
-        "select {} from financial_transaction where id = $1",
-        service::TRANSACTION_COLUMNS
-    ))
-    .bind(id)
-    .fetch_optional(&*state.db.read(caller.company()?).await?)
-    .await?;
+    let found = financial_transaction::Entity::find_by_id(id)
+        .into_model::<Transaction>()
+        .one(&*state.db.read(caller.company()?).await?)
+        .await?;
     Ok(found.ok_or_else(Problem::not_found)?)
 }
 
@@ -1292,16 +1293,15 @@ async fn statement(
     .bind(from)
     .fetch_one(&conn)
     .await?;
-    let transactions: Vec<Transaction> = db::query_as(format!(
-        "select {} from financial_transaction where account_id = $1 and transaction_date >= $2
-         and transaction_date <= $3 order by transaction_date, id",
-        service::TRANSACTION_COLUMNS
-    ))
-    .bind(id)
-    .bind(from)
-    .bind(to)
-    .fetch_all(&conn)
-    .await?;
+    let transactions = financial_transaction::Entity::find()
+        .filter(financial_transaction::Column::AccountId.eq(id))
+        .filter(financial_transaction::Column::TransactionDate.gte(from))
+        .filter(financial_transaction::Column::TransactionDate.lte(to))
+        .order_by_asc(financial_transaction::Column::TransactionDate)
+        .order_by_asc(financial_transaction::Column::Id)
+        .into_model::<Transaction>()
+        .all(&*conn)
+        .await?;
     let sum = |credit: bool| -> Decimal {
         transactions
             .iter()
@@ -1412,13 +1412,16 @@ impl Hooks for TransferHooks {
     }
 
     async fn before_delete(&self, tx: &mut Tx, record: &Record) -> ApiResult<()> {
-        let ids: Vec<Uuid> = db::query_scalar(
-            "select id from financial_transaction where transfer_id = $1 and kind = 'transfer'
-             and reversed_at is null order by id",
-        )
-        .bind(record.id())
-        .fetch_all(tx.db())
-        .await?;
+        let ids: Vec<Uuid> = financial_transaction::Entity::find()
+            .select_only()
+            .column(financial_transaction::Column::Id)
+            .filter(financial_transaction::Column::TransferId.eq(record.id()))
+            .filter(financial_transaction::Column::Kind.eq("transfer"))
+            .filter(financial_transaction::Column::ReversedAt.is_null())
+            .order_by_asc(financial_transaction::Column::Id)
+            .into_tuple()
+            .all(tx.db())
+            .await?;
         for id in ids {
             if let Some(original) = service::lock_transaction(tx, id).await? {
                 service::reverse(tx, &original, None).await?;
