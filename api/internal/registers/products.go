@@ -510,6 +510,10 @@ func (p products) orderImages(c echo.Context) error {
 	if err != nil {
 		return err
 	}
+	// The product of another company, or none, is a 404 as in the other routes of the gallery
+	if err := p.requireProduct(ctx, tenant, id); err != nil {
+		return err
+	}
 	tx, err := core.Begin(ctx, p.app, tenant, caller.UserID)
 	if err != nil {
 		return err

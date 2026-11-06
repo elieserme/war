@@ -10,7 +10,7 @@ O teste roda sem intervenção manual, a partir de um banco vazio, e falha se qu
 
 Complementa os testes unitários e de integração por recurso descritos em [02-api.md §14](02-api.md#14-testes-da-api).
 
-> **Estado.** Os testes de integração por HTTP estão em `api/internal/e2e` (129 testes, 02 §14), portados da suíte da API Rust arquivada ([DEPRECATED.md](DEPRECATED.md)): cobrem cada recurso e regra que os passos da §4 usam, e a maior parte da §5. A jornada da §4 roda **num teste só**, em ordem e com os valores exatos daqui: `TestTheMainJourney` (`internal/e2e/journey_test.go`).
+> **Estado.** Os testes de integração por HTTP estão em `api/internal/e2e` (130 testes, 02 §14), portados da suíte da API Rust arquivada ([DEPRECATED.md](DEPRECATED.md)): cobrem cada recurso e regra que os passos da §4 usam, e a maior parte da §5. A jornada da §4 roda **num teste só**, em ordem e com os valores exatos daqui: `TestTheMainJourney` (`internal/e2e/journey_test.go`).
 
 ## 2. Uma execução: `go test ./...`
 
@@ -290,7 +290,14 @@ POST /sales-orders
 
 Implementado (`internal/tenancy`): o signup cria o schema `t_<cnpj>` na última versão; migrar de novo não muda nada; a busca e os orçamentos rodam no schema de cada empresa; o contrato confere cada rota do OpenAPI. Em `internal/e2e/tenancy_test.go`: uma empresa não lê, não altera, não exclui nem restaura o registro de outra, o `PUT` com o id de outra empresa cria outro registro (`201`), e o banco recusa uma FK para a linha de outra empresa; os relatórios de um documento de outra empresa dão `404` (`reports_test.go`).
 
-**Previsto:** gerar os casos a partir da lista de rotas do OpenAPI: para **cada** rota `GET/PUT/DELETE /{recurso}/{id}` e `GET /{recurso}/{id}/revisions`, `POST /{recurso}/{id}/restore`, cria o recurso no tenant A e chama com o token do tenant B, esperando `404`; e `GET /{recurso}`, `/count` e `/trash` com o token B não retornam registros do A. Uma rota nova sem cobertura faz o teste falhar (a lista de exceções é explícita).
+Implementado também o caso gerado pelas rotas do OpenAPI (`e2e/isolation_test.go`, `TestIsolationOfEveryRouteOfTheOpenAPI`). O teste lê o `/openapi/v1.json` servido, cria na empresa A um registro de cada recurso (`fixtures`: cadastros, documentos, títulos, parcelas, lançamentos, movimentos, caixa, imagem da galeria, membro, convite e sessão) e, com o token da empresa B:
+
+1. chama **todo** `GET` sem parâmetro de caminho em `/v1` (listas, `/count`, `/trash`, árvores, saldos, movimentos, dashboard, catálogo de relatórios): nenhuma resposta tem um id de A;
+2. chama **toda** rota com parâmetro de caminho (as ações, `revisions`, `restore`, `print`, `summary`, `stock`, `movements`, a galeria e as demais), com os ids de A e um corpo que passa na validação: todas respondem `404`, sem um id de A no corpo (145 chamadas hoje);
+3. por último, o `PUT /{recurso}/{id}` de cada cadastro, com o próprio registro de A como corpo: `201` quando o corpo não cita outro registro de A (B ganha um registro seu com o mesmo id) ou `422` quando cita (B não acha a referência);
+4. confere que cada registro de A, lido com o token de A, está igual ao de antes.
+
+Uma rota com parâmetro de caminho sem registro de A em `fixtures` e fora de `notTenantScoped` (convite por token, catálogo de relatórios, consultas de CEP e CNPJ) faz o teste falhar: uma rota nova entra coberta ou com a exceção explícita.
 
 ### 5.3 Convite e permissões (implementado em `e2e/membership_test.go` e `e2e/products_test.go`)
 
@@ -353,6 +360,6 @@ Os binários do PostgreSQL embarcado são Linux: em Windows, rode os testes no W
 
 - [x] A jornada da §4 roda do banco vazio até o passo 11 sem intervenção manual (`go test ./...`).
 - [x] Todos os valores esperados da §4 são verificados como string exata.
-- [ ] Os testes de concorrência (§5.1) e isolamento (§5.2) passam em 10 execuções seguidas.
+- [x] Os testes de concorrência (§5.1) e isolamento (§5.2) passam em 10 execuções seguidas (`go test -count=10 -run 'Concurrent|Parallel|Isolation|NeverSeesTheRows|RefusesAReference|SeesOnlyItsData' ./internal/e2e`).
 - [ ] O CI bloqueia o merge quando qualquer passo falha e publica os relatórios.
 - [ ] Qualquer mudança em regra de estoque, custo, totais ou financeiro que altere um valor da §4 exige atualizar este documento no mesmo PR.
