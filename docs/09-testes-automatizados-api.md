@@ -10,7 +10,7 @@ O teste roda sem intervenção manual, a partir de um banco vazio, e falha se qu
 
 Complementa os testes unitários e de integração por recurso descritos em [02-api.md §14](02-api.md#14-testes-da-api).
 
-> **Estado.** Os testes de integração por HTTP estão em `api/internal/e2e` (128 testes, 02 §14), portados da suíte da API Rust arquivada ([DEPRECATED.md](DEPRECATED.md)): cobrem cada recurso e regra que os passos da §4 usam, e a maior parte da §5. A jornada da §4 roda **num teste só**, em ordem e com os valores exatos daqui: `TestTheMainJourney` (`internal/e2e/journey_test.go`).
+> **Estado.** Os testes de integração por HTTP estão em `api/internal/e2e` (129 testes, 02 §14), portados da suíte da API Rust arquivada ([DEPRECATED.md](DEPRECATED.md)): cobrem cada recurso e regra que os passos da §4 usam, e a maior parte da §5. A jornada da §4 roda **num teste só**, em ordem e com os valores exatos daqui: `TestTheMainJourney` (`internal/e2e/journey_test.go`).
 
 ## 2. Uma execução: `go test ./...`
 
@@ -284,7 +284,7 @@ POST /sales-orders
 
 - Implementado (`e2e/stock_test.go`): saldo 10 e **20 saídas simultâneas** de 1 unidade. Esperado: exatamente dez `201` e dez `409 insufficient_stock`; saldo final `0.0000`.
 - Implementado (`e2e/sales_test.go`): **20 vendas paralelas**, acima das vagas de escrita da empresa: todas `201`, com números únicos e sequenciais (1 … 20, sem buracos nem repetição) e o saldo zerado.
-- **Previsto:** 2 recebimentos de compra confirmados em paralelo para o mesmo produto: saldo e custo médio finais iguais ao cálculo sequencial.
+- Implementado (`e2e/purchases_test.go`, `TestParallelReceiptsKeepTheAverageCost`): em 5 rodadas, **2 recebimentos** do mesmo produto (10 × 10,00 e 30 × 14,00) confirmados ao mesmo tempo: os dois `200`; saldo `40.0000` e custo médio `13.0000` no saldo e no produto, iguais ao cálculo sequencial em qualquer ordem; e os 2 movimentos encadeados no histórico (o mais novo com `balanceAfter = 40.0000`, o mais antigo com o próprio `quantity`).
 
 ### 5.2 Isolamento sistemático
 

@@ -464,7 +464,7 @@ CREATE TABLE stock_movements (
   source_id     UUID,
   reversal_of   UUID REFERENCES stock_movements(id),
   notes         TEXT,
-  occurred_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+  occurred_at   TIMESTAMPTZ NOT NULL DEFAULT now()   -- a API grava clock_timestamp() depois do lock do saldo: a ordem do kardex
 );
 CREATE INDEX ix_stock_mov_product ON stock_movements (product_id, occurred_at DESC);
 CREATE INDEX ix_stock_mov_source ON stock_movements (source_type, source_id);

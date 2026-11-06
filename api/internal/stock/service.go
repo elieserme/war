@@ -223,6 +223,10 @@ func apply(tx *core.Tx, product *ProductInfo, balance *Balance, direction string
 		balance.Quantity, balance.AverageCost, tx.Now, balance.ID); err != nil {
 		return nil, err
 	}
+	// The id and occurred_at come after the lock of the balance: two documents that wait for
+	// each other go into the history in the order they changed the balance, so the
+	// balanceAfter of the kardex follow one another. created_at stays the time of the
+	// transaction, as in the rest of the history.
 	id := core.NewID()
 	var notes any
 	if line.Notes != nil {
@@ -233,7 +237,7 @@ func apply(tx *core.Tx, product *ProductInfo, balance *Balance, direction string
 	if err := tx.X(`insert into stock_movement (id, created_at, created_by, product_id, warehouse_id, direction, reason,
 			quantity, unit_cost, total_cost, balance_after, average_cost_after, source_type, source_id, reversal_of,
 			notes, occurred_at)
-		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $2)`,
+		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, clock_timestamp())`,
 		id, tx.Now, tx.Actor, product.ID, balance.WarehouseID, direction, source.Reason, quantity, unitCost,
 		Scale(quantity.Mul(unitCost), 2), balance.Quantity, balance.AverageCost, source.SourceType, source.SourceID,
 		source.ReversalOf, notes); err != nil {
