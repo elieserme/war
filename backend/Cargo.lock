@@ -952,6 +952,7 @@ dependencies = [
  "image",
  "jsonwebtoken",
  "lettre",
+ "libc",
  "moka",
  "pdf-extract",
  "percent-encoding",

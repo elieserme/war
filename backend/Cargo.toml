@@ -44,6 +44,10 @@ uuid = { version = "1.29.0", features = ["v7", "serde"] }
 pdf-extract = "0.12.1"
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "multipart", "rustls"] }
 
+[target.'cfg(target_env = "gnu")'.dependencies]
+# mallopt, so the Argon2 buffers let go after an idle minute go back to the system
+libc = "0.2.191"
+
 [profile.dev.package."*"]
 # The image codecs and the password hash are slow without optimizations
 opt-level = 2

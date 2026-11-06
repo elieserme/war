@@ -6,8 +6,9 @@ use jsonwebtoken::errors::ErrorKind;
 use jsonwebtoken::{DecodingKey, EncodingKey, Header, Validation, decode, encode};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 use tokio::sync::Semaphore;
 use uuid::Uuid;
 
@@ -209,6 +210,59 @@ async fn limited<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -
 static BUFFERS: Mutex<Vec<Vec<Block>>> = Mutex::new(Vec::new());
 static BUFFERS_KEPT: AtomicUsize = AtomicUsize::new(4);
 
+// The kept buffers go back to the system after BUFFERS_IDLE without a hash: a burst of
+// signins no longer holds MEMORY_KIB × limit for the life of the process
+const BUFFERS_IDLE: Duration = Duration::from_secs(60);
+const BUFFERS_CHECK: Duration = Duration::from_secs(30);
+static STARTED: OnceLock<Instant> = OnceLock::new();
+/// When the last hash ended, in milliseconds since STARTED
+static LAST_HASH: AtomicU64 = AtomicU64::new(0);
+
+fn now_ms() -> u64 {
+    STARTED.get_or_init(Instant::now).elapsed().as_millis() as u64
+}
+
+/// Frees the kept buffers when no hash ended in the last `idle`; true when it freed any
+fn release_idle_buffers(idle: Duration) -> bool {
+    let freed = {
+        let mut buffers = BUFFERS.lock().unwrap_or_else(|e| e.into_inner());
+        if buffers.is_empty()
+            || now_ms().saturating_sub(LAST_HASH.load(Ordering::Relaxed)) < idle.as_millis() as u64
+        {
+            return false;
+        }
+        std::mem::take(&mut *buffers)
+    };
+    drop(freed);
+    true
+}
+
+/// Blocks of 4 MiB or more get a mapping of their own (glibc), so a freed buffer goes back to
+/// the system at once. By default glibc raises its mmap threshold after the first large free,
+/// and the next buffers land in the arenas of the hashing threads, whose pages it keeps.
+fn map_large_blocks() {
+    #[cfg(target_env = "gnu")]
+    unsafe {
+        libc::mallopt(libc::M_MMAP_THRESHOLD, 4 * 1024 * 1024);
+    }
+}
+
+/// The thread that frees the buffers of an idle instance, started once
+fn watch_buffers() {
+    static STARTED_WATCH: OnceLock<()> = OnceLock::new();
+    STARTED_WATCH.get_or_init(|| {
+        now_ms();
+        let _ = std::thread::Builder::new()
+            .name("argon2-buffers".into())
+            .spawn(|| {
+                loop {
+                    std::thread::sleep(BUFFERS_CHECK);
+                    release_idle_buffers(BUFFERS_IDLE);
+                }
+            });
+    });
+}
+
 fn argon2(
     password: &str,
     salt: &[u8],
@@ -235,6 +289,7 @@ fn argon2(
         if buffers.len() < BUFFERS_KEPT.load(Ordering::Relaxed) {
             buffers.push(blocks);
         }
+        LAST_HASH.store(now_ms(), Ordering::Relaxed);
     }
     hashed.then_some(out)
 }
@@ -246,6 +301,8 @@ impl Passwords {
         if PERMITS.set(Arc::new(Semaphore::new(limit))).is_ok() {
             BUFFERS_KEPT.store(limit, Ordering::Relaxed);
         }
+        map_large_blocks();
+        watch_buffers();
     }
 
     /// hash, off the async threads and under the limit
@@ -367,6 +424,16 @@ pub mod opaque {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn idle_argon2_buffers_are_released() {
+        let hash = Passwords::hash("Senha@2026");
+        // A hash just ended: the buffers stay for the next one
+        assert!(!release_idle_buffers(Duration::from_secs(3600)));
+        release_idle_buffers(Duration::ZERO);
+        // The hashes after the release allocate their memory again
+        assert!(Passwords::matches("Senha@2026", &hash));
+    }
 
     #[test]
     fn passwords_round_trip() {
