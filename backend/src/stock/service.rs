@@ -82,8 +82,6 @@ pub struct Product {
     pub cost_price: Decimal,
 }
 
-crate::from_row!(Product);
-
 impl Product {
     pub fn stocked(&self) -> bool {
         self.controls_stock && self.kind != "service"
@@ -98,8 +96,6 @@ pub struct Balance {
     pub reserved_quantity: Decimal,
     pub average_cost: Decimal,
 }
-
-crate::from_row!(Balance);
 
 impl Balance {
     pub fn available(&self) -> Decimal {

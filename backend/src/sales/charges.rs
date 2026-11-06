@@ -57,16 +57,12 @@ pub struct Method {
     pub active: bool,
 }
 
-crate::from_row!(Method);
-
 /// The open cash session a document joins
 #[derive(Clone, Copy, Debug, sea_orm::FromQueryResult)]
 pub struct Session {
     pub id: Uuid,
     pub financial_account_id: Uuid,
 }
-
-crate::from_row!(Session);
 
 /// The checked payments: their methods, the change and the cash session they join
 pub struct Checked {

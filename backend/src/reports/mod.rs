@@ -5,9 +5,11 @@
 mod catalog;
 pub mod pdf;
 
-use crate::core::db::{self, Conn, DbConn, Row as DbRow};
+use self::sql::{ExprTrait, SelectStatement};
+use crate::core::db::{Conn, DbConn};
 use crate::entities::global::{company, custom_user};
 use sea_orm::EntityTrait;
+use sea_orm::{ConnectionTrait, QueryResult};
 use std::collections::HashMap;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
@@ -457,73 +459,33 @@ impl Report {
     }
 }
 
-/// An argument of a query
-pub enum Arg {
-    Uuid(Uuid),
-    Uuids(Vec<Uuid>),
-    Text(String),
-    Date(NaiveDate),
-    Instant(DateTime<Utc>),
-    Decimal(Decimal),
-}
-
-macro_rules! arg_from {
-    ($($t:ty => $v:ident),*) => {
-        $(impl From<$t> for Arg {
-            fn from(value: $t) -> Arg {
-                Arg::$v(value.into())
-            }
-        })*
+/// What the queries of the reports are built with: sea-query statements over the entities
+pub mod sql {
+    pub use sea_orm::sea_query::{
+        Alias, Condition, Expr, ExprTrait, Func, NullOrdering, Order, Query as Sql, SelectStatement,
     };
-}
+    pub use sea_orm::{ColumnTrait, EntityTrait};
 
-arg_from!(Uuid => Uuid, Vec<Uuid> => Uuids, String => Text, &str => Text, NaiveDate => Date,
-    DateTime<Utc> => Instant, Decimal => Decimal);
-
-/// The SQL of a report: $1 is the company, and the conditions are added only when their
-/// value is given (with "?" for it)
-pub struct Sql {
-    text: String,
-    args: Vec<Arg>,
-}
-
-impl Sql {
-    pub fn new(text: impl Into<String>) -> Sql {
-        Sql {
-            text: text.into(),
-            args: vec![],
-        }
+    /// The column with its table
+    pub fn at(column: impl ColumnTrait) -> Expr {
+        column.into_expr()
     }
 
-    pub fn push(&mut self, text: &str) -> &mut Sql {
-        self.text.push_str(text);
-        self
+    /// a = b, the condition of a join
+    pub fn on(a: impl ColumnTrait, b: impl ColumnTrait) -> Expr {
+        a.into_expr().eq(b.into_expr())
     }
 
-    /// The placeholder of an argument, pushed with it
-    pub fn value(&mut self, arg: impl Into<Arg>) -> &mut Sql {
-        self.args.push(arg.into());
-        let placeholder = format!("${}", self.args.len());
-        self.text.push_str(&placeholder);
-        self
+    /// The first of the values that is not null
+    pub fn coalesce(a: impl Into<Expr>, b: impl Into<Expr>) -> Expr {
+        Func::coalesce([a.into(), b.into()]).into()
     }
 
-    pub fn and<T: Into<Arg>>(&mut self, condition: &str, value: Option<T>) -> &mut Sql {
-        if let Some(value) = value {
-            self.args.push(value.into());
-            let placeholder = format!("${}", self.args.len());
-            self.text.push_str(" and ");
-            self.text.push_str(&condition.replace('?', &placeholder));
-        }
-        self
-    }
-
-    pub fn when(&mut self, on: bool, condition: &str) -> &mut Sql {
-        if on {
-            self.text.push_str(" and ");
-            self.text.push_str(condition);
-        }
-        self
+    /// The amount with the sign of the direction: credits add, debits subtract
+    pub fn signed(direction: impl ColumnTrait, amount: impl ColumnTrait + Copy) -> Expr {
+        Expr::case(direction.into_expr().eq("credit"), at(amount))
+            .finally(at(amount).mul(-1))
+            .into()
     }
 }
 
@@ -627,9 +589,12 @@ impl Context<'_> {
         let Some(id) = self.uuid(param) else {
             return Ok(None);
         };
-        let mut sql = Sql::new(format!("select {field} from {table} where id = "));
-        sql.value(id);
-        let rows = self.rows(&sql).await?;
+        let query = sql::Sql::select()
+            .column(sql::Alias::new(field))
+            .from(sql::Alias::new(table))
+            .and_where(sql::Expr::col("id").eq(id))
+            .to_owned();
+        let rows = self.rows(&query).await?;
         match rows.first() {
             Some(row) => Ok(row[0].string()),
             None => Err(Problem::field(param, "Registro não encontrado.").into()),
@@ -638,23 +603,12 @@ impl Context<'_> {
 
     /// The rows of a query; dates, instants, numbers (integers or decimals), texts, uuids
     /// and booleans by the types of the columns
-    pub async fn rows(&mut self, sql: &Sql) -> ApiResult<Vec<Vec<Cell>>> {
-        let mut query = db::query(sql.text.clone());
-        for arg in &sql.args {
-            query = match arg {
-                Arg::Uuid(v) => query.bind(*v),
-                Arg::Uuids(v) => query.bind(v.clone()),
-                Arg::Text(v) => query.bind(v.clone()),
-                Arg::Date(v) => query.bind(*v),
-                Arg::Instant(v) => query.bind(*v),
-                Arg::Decimal(v) => query.bind(*v),
-            };
-        }
-        let rows = query.fetch_all(&self.conn).await?;
-        rows.iter().map(|r| cells(r)).collect()
+    pub async fn rows(&mut self, query: &SelectStatement) -> ApiResult<Vec<Vec<Cell>>> {
+        let rows = self.conn.query_all(query).await?;
+        rows.iter().map(cells).collect()
     }
 
-    pub async fn scalar(&mut self, sql: &Sql) -> ApiResult<Cell> {
+    pub async fn scalar(&mut self, sql: &SelectStatement) -> ApiResult<Cell> {
         let rows = self.rows(sql).await?;
         Ok(rows
             .into_iter()
@@ -665,13 +619,8 @@ impl Context<'_> {
 
     /// The category and its subcategories
     pub async fn with_subcategories(&mut self, id: Uuid) -> ApiResult<Vec<Uuid>> {
-        let mut sql =
-            Sql::new("with recursive tree (id) as (select id from product_category where id = ");
-        sql.value(id).push(
-            " union select c.id from product_category c join tree t on c.parent_id = t.id) select id from tree",
-        );
         Ok(self
-            .rows(&sql)
+            .rows(&crate::registers::catalog::subcategories(id))
             .await?
             .iter()
             .filter_map(|r| r[0].uuid())
@@ -700,17 +649,18 @@ impl Context<'_> {
 
 // A row as cells, each by the type of its column: a type is tried while the column is not of
 // it (the check runs before the decode), so null and the right type are taken at once
-fn cells(row: &DbRow) -> ApiResult<Vec<Cell>> {
-    let mut cells = Vec::with_capacity(row.len());
-    for i in 0..row.len() {
+fn cells(row: &QueryResult) -> ApiResult<Vec<Cell>> {
+    let columns = row.column_names().len();
+    let mut cells = Vec::with_capacity(columns);
+    for i in 0..columns {
         cells.push(cell(row, i)?);
     }
     Ok(cells)
 }
 
-fn cell(row: &DbRow, i: usize) -> ApiResult<Cell> {
-    fn of<T: sea_orm::TryGetable>(row: &DbRow, i: usize, to: fn(T) -> Cell) -> Option<Cell> {
-        row.try_get::<Option<T>, usize>(i)
+fn cell(row: &QueryResult, i: usize) -> ApiResult<Cell> {
+    fn of<T: sea_orm::TryGetable>(row: &QueryResult, i: usize, to: fn(T) -> Cell) -> Option<Cell> {
+        row.try_get_by_index::<Option<T>>(i)
             .ok()
             .map(|v| v.map_or(Cell::Null, to))
     }
@@ -1196,19 +1146,5 @@ mod tests {
         assert_eq!(format(&Cell::Int(12345), Type::Integer), "12.345");
         assert_eq!(text(&Cell::Decimal(d("1234.50"))), "1234,50");
         assert_eq!(cnpj("12345678000195"), "12.345.678/0001-95");
-    }
-
-    #[test]
-    fn conditions_are_added_only_with_a_value() {
-        let mut sql = Sql::new("select 1 from t where true");
-        sql.and("a = ?", Some(Uuid::nil()))
-            .and::<Uuid>("b = ?", None)
-            .when(true, "c")
-            .and("d >= ?", Some("x"));
-        assert_eq!(
-            sql.text,
-            "select 1 from t where true and a = $1 and c and d >= $2"
-        );
-        assert_eq!(sql.args.len(), 2);
     }
 }

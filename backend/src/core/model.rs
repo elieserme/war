@@ -5,9 +5,9 @@
 
 use sea_orm::DbErr;
 
-use super::db::Row;
 use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
+use sea_orm::QueryResult as Row;
 use serde_json::{Map, Value};
 use uuid::Uuid;
 
@@ -756,51 +756,51 @@ pub fn value(kind: Kind, value: &Val) -> sea_orm::Value {
 pub fn decode(row: &Row, index: usize, kind: Kind) -> Result<Val, DbErr> {
     Ok(match kind {
         Kind::Text => row
-            .try_get::<Option<String>, _>(index)?
+            .try_get_by_index::<Option<String>>(index)?
             .map(Val::Text)
             .unwrap_or(Val::Null),
         Kind::Uuid => row
-            .try_get::<Option<Uuid>, _>(index)?
+            .try_get_by_index::<Option<Uuid>>(index)?
             .map(Val::Uuid)
             .unwrap_or(Val::Null),
         Kind::Bool => row
-            .try_get::<Option<bool>, _>(index)?
+            .try_get_by_index::<Option<bool>>(index)?
             .map(Val::Bool)
             .unwrap_or(Val::Null),
         Kind::SmallInt => row
-            .try_get::<Option<i16>, _>(index)?
+            .try_get_by_index::<Option<i16>>(index)?
             .map(|v| Val::Int(v as i64))
             .unwrap_or(Val::Null),
         Kind::Int => row
-            .try_get::<Option<i32>, _>(index)?
+            .try_get_by_index::<Option<i32>>(index)?
             .map(|v| Val::Int(v as i64))
             .unwrap_or(Val::Null),
         Kind::BigInt => row
-            .try_get::<Option<i64>, _>(index)?
+            .try_get_by_index::<Option<i64>>(index)?
             .map(Val::Int)
             .unwrap_or(Val::Null),
         Kind::Decimal(_) => row
-            .try_get::<Option<Decimal>, _>(index)?
+            .try_get_by_index::<Option<Decimal>>(index)?
             .map(Val::Decimal)
             .unwrap_or(Val::Null),
         Kind::Date => row
-            .try_get::<Option<NaiveDate>, _>(index)?
+            .try_get_by_index::<Option<NaiveDate>>(index)?
             .map(Val::Date)
             .unwrap_or(Val::Null),
         Kind::Instant => row
-            .try_get::<Option<DateTime<Utc>>, _>(index)?
+            .try_get_by_index::<Option<DateTime<Utc>>>(index)?
             .map(Val::Instant)
             .unwrap_or(Val::Null),
         Kind::TextList => Val::TextList(
-            row.try_get::<Option<Vec<String>>, _>(index)?
+            row.try_get_by_index::<Option<Vec<String>>>(index)?
                 .unwrap_or_default(),
         ),
         Kind::UuidList => Val::UuidList(
-            row.try_get::<Option<Vec<Uuid>>, _>(index)?
+            row.try_get_by_index::<Option<Vec<Uuid>>>(index)?
                 .unwrap_or_default(),
         ),
         Kind::Json => row
-            .try_get::<Option<Value>, _>(index)?
+            .try_get_by_index::<Option<Value>>(index)?
             .map(Val::Json)
             .unwrap_or(Val::Null),
     })

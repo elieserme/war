@@ -7,14 +7,24 @@ use chrono::{Datelike, Days, Months, NaiveDate};
 use rust_decimal::Decimal;
 use uuid::Uuid;
 
+use super::sql::*;
 use super::{
-    Access, Cell, Column, Context, Data, Kind, Param, Query, Report, Row, Sql, Type, brl, col, day,
+    Access, Cell, Column, Context, Data, Kind, Param, Query, Report, Row, Type, brl, col, day,
     day as dmy, money, summed, text, typed, without,
 };
 use crate::core::ids;
 use crate::core::model::Val;
 use crate::core::problem::{ApiResult, Problem};
 use crate::core::resource;
+use crate::entities::company::{
+    financial_account as account, financial_category as fin_category,
+    financial_installment as installment, financial_title as title, financial_transaction as entry,
+    inventory_count, inventory_count_item as count_item, membership, partner,
+    payment_method as method, product, product_category as category, sales_order as order,
+    sales_order_item as item, sales_order_payment as payment, service_order as service,
+    service_order_item as service_item, stock_balance as balance, stock_movement as movement, unit,
+    warehouse,
+};
 use crate::row;
 use crate::sales::cash;
 use crate::stock::service::{plain, scale};
@@ -455,17 +465,30 @@ async fn categories(context: &mut Context<'_>) -> ApiResult<Option<Vec<Uuid>>> {
 }
 
 /// Completed in the period, in the store; without sales.view_all, only the user's own sales
-async fn completed_sales(context: &Context<'_>, sql: &mut Sql) -> ApiResult<()> {
+async fn completed_sales(context: &Context<'_>, query: &mut SelectStatement) -> ApiResult<()> {
     let seller = if context.can(SALES_VIEW_ALL).await? {
         None
     } else {
         Some(context.user_id())
     };
-    sql.and("o.completed_at >= ?", Some(context.start()))
-        .and("o.completed_at < ?", Some(context.end()))
-        .and("o.store_id = ?", context.uuid("storeId"))
-        .and("o.seller_id = ?", seller);
+    query
+        .and_where(order::Column::Status.eq("completed"))
+        .and_where(order::Column::CompletedAt.gte(context.start()))
+        .and_where(order::Column::CompletedAt.lt(context.end()))
+        .apply_if(context.uuid("storeId"), |q, store| {
+            q.and_where(order::Column::StoreId.eq(store));
+        })
+        .apply_if(seller, |q, seller| {
+            q.and_where(order::Column::SellerId.eq(seller));
+        });
     Ok(())
+}
+
+/// The products of the category and its subcategories, when one is given
+fn in_categories(query: &mut SelectStatement, categories: Option<Vec<Uuid>>) {
+    query.apply_if(categories, |q, ids| {
+        q.and_where(product::Column::CategoryId.is_in(ids));
+    });
 }
 
 /// Price list: the products by category with the price in force; with withStock, what is
@@ -495,26 +518,70 @@ impl Query for PriceList {
             };
             context.filter("Tipo", Some(shown));
         }
-        let mut sql = Sql::new(
-            "select c.name, p.sku, p.barcode, p.name, u.code, p.sale_price,
-             case when p.promo_price is not null and (p.promo_starts_at is null or p.promo_starts_at <= now())
-                  and (p.promo_ends_at is null or p.promo_ends_at > now()) then p.promo_price else p.sale_price end,
-             p.kind, p.average_cost, p.id
-             from product p left join product_category c on c.id = p.category_id left join unit u on u.id = p.unit_id where true",
-        );
-        sql.and("p.category_id = any(?)", categories(context).await?)
-            .and("p.brand_id = ?", context.uuid("brandId"))
-            .and("p.kind = ?", (kind != "all").then_some(kind.as_str()))
-            .when(context.flag("activeOnly"), "p.active");
-        let order = if context.string("orderBy") == Some("sku") {
-            "p.sku"
+        // The promotional price while it runs, else the sale price
+        let now = ids::now();
+        let price = Expr::case(
+            Condition::all()
+                .add(product::Column::PromoPrice.is_not_null())
+                .add(
+                    Condition::any()
+                        .add(product::Column::PromoStartsAt.is_null())
+                        .add(product::Column::PromoStartsAt.lte(now)),
+                )
+                .add(
+                    Condition::any()
+                        .add(product::Column::PromoEndsAt.is_null())
+                        .add(product::Column::PromoEndsAt.gt(now)),
+                ),
+            at(product::Column::PromoPrice),
+        )
+        .finally(at(product::Column::SalePrice));
+        let mut query = Sql::select()
+            .exprs([
+                at(category::Column::Name),
+                at(product::Column::Sku),
+                at(product::Column::Barcode),
+                at(product::Column::Name),
+                at(unit::Column::Code),
+                at(product::Column::SalePrice),
+            ])
+            .expr(price)
+            .exprs([
+                at(product::Column::Kind),
+                at(product::Column::AverageCost),
+                at(product::Column::Id),
+            ])
+            .from(product::Entity)
+            .left_join(
+                category::Entity,
+                on(category::Column::Id, product::Column::CategoryId),
+            )
+            .left_join(unit::Entity, on(unit::Column::Id, product::Column::UnitId))
+            .apply_if(context.uuid("brandId"), |q, brand| {
+                q.and_where(product::Column::BrandId.eq(brand));
+            })
+            .apply_if((kind != "all").then_some(kind.clone()), |q, kind| {
+                q.and_where(product::Column::Kind.eq(kind));
+            })
+            .to_owned();
+        in_categories(&mut query, categories(context).await?);
+        if context.flag("activeOnly") {
+            query.and_where(product::Column::Active.eq(true));
+        }
+        let mut found = context.rows(&query).await?;
+        // The categories (without one last), then the sku or the name, by their bytes
+        let by = if context.string("orderBy") == Some("sku") {
+            1
         } else {
-            "p.name"
+            3
         };
-        sql.push(&format!(
-            " order by c.name is null, c.name collate \"C\", {order} collate \"C\""
-        ));
-        let found = context.rows(&sql).await?;
+        found.sort_by(|a, b| {
+            (a[0].is_null(), a[0].text(), a[by].text()).cmp(&(
+                b[0].is_null(),
+                b[0].text(),
+                b[by].text(),
+            ))
+        });
         let available = if with_stock {
             let store = context.uuid("storeId");
             available(context, store).await?
@@ -568,14 +635,25 @@ async fn available(
     context: &mut Context<'_>,
     store: Option<Uuid>,
 ) -> ApiResult<HashMap<Uuid, Decimal>> {
-    let mut sql = Sql::new(
-        "select b.product_id, sum(b.quantity - b.reserved_quantity) from stock_balance b
-         join warehouse w on w.id = b.warehouse_id where true",
-    );
-    sql.and("w.store_id = ?", store)
-        .push(" group by b.product_id");
+    let query = Sql::select()
+        .expr(at(balance::Column::ProductId))
+        .expr(
+            at(balance::Column::Quantity)
+                .sub(at(balance::Column::ReservedQuantity))
+                .sum(),
+        )
+        .from(balance::Entity)
+        .inner_join(
+            warehouse::Entity,
+            on(warehouse::Column::Id, balance::Column::WarehouseId),
+        )
+        .apply_if(store, |q, store| {
+            q.and_where(warehouse::Column::StoreId.eq(store));
+        })
+        .add_group_by([at(balance::Column::ProductId)])
+        .to_owned();
     Ok(context
-        .rows(&sql)
+        .rows(&query)
         .await?
         .iter()
         .filter_map(|r| Some((r[0].uuid()?, r[1].decimal())))
@@ -596,21 +674,49 @@ impl Query for StockPosition {
         if context.flag("belowMin") {
             context.filter("Situação", Some("abaixo do mínimo"));
         }
-        let mut sql = Sql::new(
-            "select p.sku, p.name, u.code, w.name, b.quantity, b.reserved_quantity, p.min_stock, p.location
-             from stock_balance b join product p on p.id = b.product_id join warehouse w on w.id = b.warehouse_id
-             left join unit u on u.id = p.unit_id where true",
-        );
-        sql.and("b.warehouse_id = ?", context.uuid("warehouseId"))
-            .and("p.category_id = any(?)", categories(context).await?)
-            .when(context.flag("nonZero"), "b.quantity <> 0")
-            .when(
-                context.flag("belowMin"),
-                "p.min_stock > 0 and b.quantity - b.reserved_quantity < p.min_stock",
+        let mut query = Sql::select()
+            .exprs([
+                at(product::Column::Sku),
+                at(product::Column::Name),
+                at(unit::Column::Code),
+                at(warehouse::Column::Name),
+                at(balance::Column::Quantity),
+                at(balance::Column::ReservedQuantity),
+                at(product::Column::MinStock),
+                at(product::Column::Location),
+            ])
+            .from(balance::Entity)
+            .inner_join(
+                product::Entity,
+                on(product::Column::Id, balance::Column::ProductId),
             )
-            .push(" order by p.name, w.name");
+            .inner_join(
+                warehouse::Entity,
+                on(warehouse::Column::Id, balance::Column::WarehouseId),
+            )
+            .left_join(unit::Entity, on(unit::Column::Id, product::Column::UnitId))
+            .apply_if(context.uuid("warehouseId"), |q, warehouse| {
+                q.and_where(balance::Column::WarehouseId.eq(warehouse));
+            })
+            .to_owned();
+        in_categories(&mut query, categories(context).await?);
+        if context.flag("nonZero") {
+            query.and_where(balance::Column::Quantity.ne(Decimal::ZERO));
+        }
+        if context.flag("belowMin") {
+            query
+                .and_where(product::Column::MinStock.gt(Decimal::ZERO))
+                .and_where(
+                    at(balance::Column::Quantity)
+                        .sub(at(balance::Column::ReservedQuantity))
+                        .lt(at(product::Column::MinStock)),
+                );
+        }
+        query
+            .order_by_expr(at(product::Column::Name), Order::Asc)
+            .order_by_expr(at(warehouse::Column::Name), Order::Asc);
         let rows = context
-            .rows(&sql)
+            .rows(&query)
             .await?
             .into_iter()
             .map(|each| {
@@ -639,19 +745,45 @@ impl Query for StockValuation {
         let category = context.name_of("product_category", "categoryId").await?;
         context.filter("Categoria", category);
         // The cost of each warehouse's balance, so a product in two warehouses has their mean
-        let mut sql = Sql::new(
-            "select c.name, p.sku, p.name, u.code, sum(b.quantity), sum(b.quantity * b.average_cost)
-             from stock_balance b join product p on p.id = b.product_id
-             left join product_category c on c.id = p.category_id left join unit u on u.id = p.unit_id
-             where b.quantity > 0",
-        );
-        sql.and("b.warehouse_id = ?", context.uuid("warehouseId"))
-            .and("p.category_id = any(?)", categories(context).await?)
-            .push(
-                " group by c.name, p.id, p.sku, p.name, u.code order by c.name nulls last, p.name",
-            );
+        let mut query = Sql::select()
+            .exprs([
+                at(category::Column::Name),
+                at(product::Column::Sku),
+                at(product::Column::Name),
+                at(unit::Column::Code),
+                at(balance::Column::Quantity).sum(),
+                at(balance::Column::Quantity)
+                    .mul(at(balance::Column::AverageCost))
+                    .sum(),
+            ])
+            .from(balance::Entity)
+            .inner_join(
+                product::Entity,
+                on(product::Column::Id, balance::Column::ProductId),
+            )
+            .left_join(
+                category::Entity,
+                on(category::Column::Id, product::Column::CategoryId),
+            )
+            .left_join(unit::Entity, on(unit::Column::Id, product::Column::UnitId))
+            .and_where(balance::Column::Quantity.gt(Decimal::ZERO))
+            .apply_if(context.uuid("warehouseId"), |q, warehouse| {
+                q.and_where(balance::Column::WarehouseId.eq(warehouse));
+            })
+            .to_owned();
+        in_categories(&mut query, categories(context).await?);
+        query
+            .add_group_by([
+                at(category::Column::Name),
+                at(product::Column::Id),
+                at(product::Column::Sku),
+                at(product::Column::Name),
+                at(unit::Column::Code),
+            ])
+            .order_by_expr_with_nulls(at(category::Column::Name), Order::Asc, NullOrdering::Last)
+            .order_by_expr(at(product::Column::Name), Order::Asc);
         let rows = context
-            .rows(&sql)
+            .rows(&query)
             .await?
             .into_iter()
             .map(|each| {
@@ -693,18 +825,49 @@ impl Query for StockMovements {
         let cost = context.can(VIEW_COST).await?;
         // 0 product, 1 warehouse, 2 direction, 3 reason, 4 quantity, 5 balance, 6 cost,
         // 7 source type, 8 source, 9 notes, 10 at, 11-13 names
-        let mut sql = Sql::new(
-            "select m.product_id, m.warehouse_id, m.direction, m.reason, m.quantity, m.balance_after,
-             m.average_cost_after, m.source_type, m.source_id, m.notes, m.occurred_at, p.sku, p.name, w.name
-             from stock_movement m join product p on p.id = m.product_id join warehouse w on w.id = m.warehouse_id where true",
-        );
-        sql.and("m.product_id = ?", context.uuid("productId"))
-            .and("m.warehouse_id = ?", context.uuid("warehouseId"))
-            .and("m.reason = ?", context.string("reason"))
-            .and("m.occurred_at >= ?", Some(context.start()))
-            .and("m.occurred_at < ?", Some(context.end()))
-            .push(" order by p.name, w.name, m.occurred_at, m.id");
-        let found = context.rows(&sql).await?;
+        let query = Sql::select()
+            .exprs([
+                at(movement::Column::ProductId),
+                at(movement::Column::WarehouseId),
+                at(movement::Column::Direction),
+                at(movement::Column::Reason),
+                at(movement::Column::Quantity),
+                at(movement::Column::BalanceAfter),
+                at(movement::Column::AverageCostAfter),
+                at(movement::Column::SourceType),
+                at(movement::Column::SourceId),
+                at(movement::Column::Notes),
+                at(movement::Column::OccurredAt),
+                at(product::Column::Sku),
+                at(product::Column::Name),
+                at(warehouse::Column::Name),
+            ])
+            .from(movement::Entity)
+            .inner_join(
+                product::Entity,
+                on(product::Column::Id, movement::Column::ProductId),
+            )
+            .inner_join(
+                warehouse::Entity,
+                on(warehouse::Column::Id, movement::Column::WarehouseId),
+            )
+            .apply_if(context.uuid("productId"), |q, id| {
+                q.and_where(movement::Column::ProductId.eq(id));
+            })
+            .apply_if(context.uuid("warehouseId"), |q, id| {
+                q.and_where(movement::Column::WarehouseId.eq(id));
+            })
+            .apply_if(context.string("reason").map(str::to_string), |q, reason| {
+                q.and_where(movement::Column::Reason.eq(reason));
+            })
+            .and_where(movement::Column::OccurredAt.gte(context.start()))
+            .and_where(movement::Column::OccurredAt.lt(context.end()))
+            .order_by_expr(at(product::Column::Name), Order::Asc)
+            .order_by_expr(at(warehouse::Column::Name), Order::Asc)
+            .order_by_expr(at(movement::Column::OccurredAt), Order::Asc)
+            .order_by_expr(at(movement::Column::Id), Order::Asc)
+            .to_owned();
+        let found = context.rows(&query).await?;
         let mut documents = HashMap::new();
         for table in DOCUMENTS {
             let ids: HashSet<Uuid> = found
@@ -715,23 +878,42 @@ impl Query for StockMovements {
             if ids.is_empty() {
                 continue;
             }
-            let mut codes = Sql::new(format!("select id, code from {table} where id = any("));
-            codes.value(ids.into_iter().collect::<Vec<_>>()).push(")");
+            let codes = Sql::select()
+                .column("id")
+                .column("code")
+                .from(Alias::new(table))
+                .and_where(Expr::col("id").is_in(ids))
+                .to_owned();
             for row in context.rows(&codes).await? {
                 if let (Some(id), Some(code)) = (row[0].uuid(), row[1].string()) {
                     documents.insert(format!("{table}/{id}"), code);
                 }
             }
         }
-        let mut before = Sql::new(
-            "select distinct on (product_id, warehouse_id) product_id, warehouse_id, balance_after
-             from stock_movement where true",
-        );
-        before
-            .and("occurred_at < ?", Some(context.start()))
-            .and("product_id = ?", context.uuid("productId"))
-            .and("warehouse_id = ?", context.uuid("warehouseId"))
-            .push(" order by product_id, warehouse_id, occurred_at desc, id desc");
+        // The last balance of each product and warehouse before the period
+        let before = Sql::select()
+            .distinct_on([
+                (movement::Entity, movement::Column::ProductId),
+                (movement::Entity, movement::Column::WarehouseId),
+            ])
+            .exprs([
+                at(movement::Column::ProductId),
+                at(movement::Column::WarehouseId),
+                at(movement::Column::BalanceAfter),
+            ])
+            .from(movement::Entity)
+            .and_where(movement::Column::OccurredAt.lt(context.start()))
+            .apply_if(context.uuid("productId"), |q, id| {
+                q.and_where(movement::Column::ProductId.eq(id));
+            })
+            .apply_if(context.uuid("warehouseId"), |q, id| {
+                q.and_where(movement::Column::WarehouseId.eq(id));
+            })
+            .order_by_expr(at(movement::Column::ProductId), Order::Asc)
+            .order_by_expr(at(movement::Column::WarehouseId), Order::Asc)
+            .order_by_expr(at(movement::Column::OccurredAt), Order::Desc)
+            .order_by_expr(at(movement::Column::Id), Order::Desc)
+            .to_owned();
         let opening: HashMap<String, Decimal> = context
             .rows(&before)
             .await?
@@ -807,17 +989,37 @@ impl Query for LowStock {
         let warehouse = context.name_of("warehouse", "warehouseId").await?;
         context.filter("Depósito", warehouse);
         // Products without a balance have nothing available
-        let mut sql = Sql::new(
-            "select p.sku, p.name, u.code, p.min_stock, p.max_stock, coalesce((select sum(b.quantity - b.reserved_quantity)
-             from stock_balance b where b.product_id = p.id",
-        );
-        sql.and("b.warehouse_id = ?", context.uuid("warehouseId"))
-            .push(
-                "), 0) from product p left join unit u on u.id = p.unit_id where p.active
-             and p.controls_stock and p.kind = 'product' and p.min_stock > 0 order by p.name",
-            );
+        let available = Sql::select()
+            .expr(
+                at(balance::Column::Quantity)
+                    .sub(at(balance::Column::ReservedQuantity))
+                    .sum(),
+            )
+            .from(balance::Entity)
+            .and_where(at(balance::Column::ProductId).eq(at(product::Column::Id)))
+            .apply_if(context.uuid("warehouseId"), |q, warehouse| {
+                q.and_where(balance::Column::WarehouseId.eq(warehouse));
+            })
+            .to_owned();
+        let query = Sql::select()
+            .exprs([
+                at(product::Column::Sku),
+                at(product::Column::Name),
+                at(unit::Column::Code),
+                at(product::Column::MinStock),
+                at(product::Column::MaxStock),
+                coalesce(available, Decimal::ZERO),
+            ])
+            .from(product::Entity)
+            .left_join(unit::Entity, on(unit::Column::Id, product::Column::UnitId))
+            .and_where(product::Column::Active.eq(true))
+            .and_where(product::Column::ControlsStock.eq(true))
+            .and_where(product::Column::Kind.eq("product"))
+            .and_where(product::Column::MinStock.gt(Decimal::ZERO))
+            .order_by_expr(at(product::Column::Name), Order::Asc)
+            .to_owned();
         let mut rows = vec![];
-        for each in context.rows(&sql).await? {
+        for each in context.rows(&query).await? {
             let (min, available) = (each[3].decimal(), each[5].decimal());
             if available >= min {
                 continue;
@@ -826,7 +1028,7 @@ impl Query for LowStock {
             rows.push(row![
                 "sku" => each[0].clone(), "name" => each[1].clone(), "unit" => each[2].clone(),
                 "available" => available, "minStock" => min, "maxStock" => each[4].clone(),
-                "suggestion" => (target - available).max(Decimal::ZERO),
+                "suggestion" => Ord::max(target - available, Decimal::ZERO),
             ]);
         }
         Ok(Data::new(columns("low-stock").to_vec(), rows))
@@ -840,27 +1042,49 @@ struct CountSheet;
 #[async_trait]
 impl Query for CountSheet {
     async fn run(&self, context: &mut Context<'_>) -> ApiResult<Data> {
-        let mut sql = Sql::new(
-            "select c.id, c.code, w.name from inventory_count c left join warehouse w on w.id = c.warehouse_id
-             where c.id = ",
-        );
-        sql.value(context.uuid("countId").unwrap_or_default());
+        let query = Sql::select()
+            .exprs([
+                at(inventory_count::Column::Id),
+                at(inventory_count::Column::Code),
+                at(warehouse::Column::Name),
+            ])
+            .from(inventory_count::Entity)
+            .left_join(
+                warehouse::Entity,
+                on(warehouse::Column::Id, inventory_count::Column::WarehouseId),
+            )
+            .and_where(inventory_count::Column::Id.eq(context.uuid("countId").unwrap_or_default()))
+            .to_owned();
         let count = context
-            .rows(&sql)
+            .rows(&query)
             .await?
             .into_iter()
             .next()
             .ok_or_else(Problem::not_found)?;
         context.filter("Inventário", count[1].text());
         context.filter("Depósito", count[2].text());
-        let mut items = Sql::new(
-            "select p.sku, p.barcode, p.name, u.code, p.location from inventory_count_item i
-             join product p on p.id = i.product_id left join unit u on u.id = p.unit_id
-             where i.inventory_count_id = ",
-        );
-        items
-            .value(count[0].uuid().unwrap_or_default())
-            .push(" order by p.location nulls last, p.name");
+        let items = Sql::select()
+            .exprs([
+                at(product::Column::Sku),
+                at(product::Column::Barcode),
+                at(product::Column::Name),
+                at(unit::Column::Code),
+                at(product::Column::Location),
+            ])
+            .from(count_item::Entity)
+            .inner_join(
+                product::Entity,
+                on(product::Column::Id, count_item::Column::ProductId),
+            )
+            .left_join(unit::Entity, on(unit::Column::Id, product::Column::UnitId))
+            .and_where(count_item::Column::InventoryCountId.eq(count[0].uuid().unwrap_or_default()))
+            .order_by_expr_with_nulls(
+                at(product::Column::Location),
+                Order::Asc,
+                NullOrdering::Last,
+            )
+            .order_by_expr(at(product::Column::Name), Order::Asc)
+            .to_owned();
         let rows = context
             .rows(&items)
             .await?
@@ -940,20 +1164,43 @@ impl Query for AbcCurve {
         let classes = format!("A até {}%, B até {}%", plain(limit_a), plain(limit_b));
         context.filter("Classes", Some(classes));
         let categories = categories(context).await?;
-        let mut sql = Sql::new(
-            "select p.id, p.sku, p.name, sum(i.quantity), sum(i.total - i.apportioned_discount),
-             sum(i.total - i.apportioned_discount - i.quantity * i.unit_cost) from sales_order o
-             join sales_order_item i on i.sales_order_id = o.id join product p on p.id = i.product_id
-             where o.status = 'completed'",
-        );
-        sql.and("o.store_id = ?", context.uuid("storeId"))
-            .and("p.category_id = any(?)", categories.clone())
-            .and("o.completed_at >= ?", Some(context.start()))
-            .and("o.completed_at < ?", Some(context.end()))
-            .push(" group by p.id, p.sku, p.name");
+        let net = || at(item::Column::Total).sub(at(item::Column::ApportionedDiscount));
+        let mut query = Sql::select()
+            .exprs([
+                at(product::Column::Id),
+                at(product::Column::Sku),
+                at(product::Column::Name),
+                at(item::Column::Quantity).sum(),
+                net().sum(),
+                net()
+                    .sub(at(item::Column::Quantity).mul(at(item::Column::UnitCost)))
+                    .sum(),
+            ])
+            .from(order::Entity)
+            .inner_join(
+                item::Entity,
+                on(item::Column::SalesOrderId, order::Column::Id),
+            )
+            .inner_join(
+                product::Entity,
+                on(product::Column::Id, item::Column::ProductId),
+            )
+            .and_where(order::Column::Status.eq("completed"))
+            .apply_if(context.uuid("storeId"), |q, store| {
+                q.and_where(order::Column::StoreId.eq(store));
+            })
+            .and_where(order::Column::CompletedAt.gte(context.start()))
+            .and_where(order::Column::CompletedAt.lt(context.end()))
+            .add_group_by([
+                at(product::Column::Id),
+                at(product::Column::Sku),
+                at(product::Column::Name),
+            ])
+            .to_owned();
+        in_categories(&mut query, categories.clone());
         let mut sold: Vec<Sold> = vec![];
         let mut seen = HashSet::new();
-        for each in context.rows(&sql).await? {
+        for each in context.rows(&query).await? {
             seen.insert(each[0].uuid());
             sold.push(Sold {
                 sku: each[1].clone(),
@@ -964,8 +1211,16 @@ impl Query for AbcCurve {
             });
         }
         if context.flag("includeZero") {
-            let mut products = Sql::new("select p.id, p.sku, p.name from product p where p.active");
-            products.and("p.category_id = any(?)", categories);
+            let mut products = Sql::select()
+                .exprs([
+                    at(product::Column::Id),
+                    at(product::Column::Sku),
+                    at(product::Column::Name),
+                ])
+                .from(product::Entity)
+                .and_where(product::Column::Active.eq(true))
+                .to_owned();
+            in_categories(&mut products, categories);
             for each in context.rows(&products).await? {
                 if seen.insert(each[0].uuid()) {
                     sold.push(Sold {
@@ -1092,40 +1347,82 @@ impl Query for Sales {
         let mut lines: Vec<Line> = vec![];
         match group_by.as_str() {
             "product" | "category" => {
-                let key = if group_by == "product" {
-                    "p.id, p.sku || ' — ' || p.name"
+                let by_product = group_by == "product";
+                let key = if by_product {
+                    vec![
+                        at(product::Column::Id),
+                        at(product::Column::Sku),
+                        at(product::Column::Name),
+                    ]
                 } else {
-                    "c.id, coalesce(c.name, 'Sem categoria')"
+                    vec![at(category::Column::Id), at(category::Column::Name)]
                 };
-                let mut sql = Sql::new(format!(
-                    "select {key}, count(distinct o.id), sum(i.quantity), sum(i.total - i.apportioned_discount),
-                     sum(i.quantity * i.unit_cost) from sales_order o join sales_order_item i on i.sales_order_id = o.id
-                     join product p on p.id = i.product_id left join product_category c on c.id = p.category_id
-                     where o.status = 'completed'"
-                ));
-                completed_sales(context, &mut sql).await?;
-                sql.push(&format!(" group by {key}"));
-                for each in context.rows(&sql).await? {
+                let n = key.len();
+                let mut query = Sql::select()
+                    .exprs(key.clone())
+                    .exprs([
+                        at(order::Column::Id).count_distinct(),
+                        at(item::Column::Quantity).sum(),
+                        at(item::Column::Total)
+                            .sub(at(item::Column::ApportionedDiscount))
+                            .sum(),
+                        at(item::Column::Quantity)
+                            .mul(at(item::Column::UnitCost))
+                            .sum(),
+                    ])
+                    .from(order::Entity)
+                    .inner_join(
+                        item::Entity,
+                        on(item::Column::SalesOrderId, order::Column::Id),
+                    )
+                    .inner_join(
+                        product::Entity,
+                        on(product::Column::Id, item::Column::ProductId),
+                    )
+                    .left_join(
+                        category::Entity,
+                        on(category::Column::Id, product::Column::CategoryId),
+                    )
+                    .add_group_by(key)
+                    .to_owned();
+                completed_sales(context, &mut query).await?;
+                for each in context.rows(&query).await? {
+                    let label = if by_product {
+                        format!("{} — {}", text(&each[1]), text(&each[2]))
+                    } else {
+                        each[1].string().unwrap_or("Sem categoria".into())
+                    };
                     lines.push(Line {
-                        label: text(&each[1]),
+                        label,
                         day: None,
-                        count: each[2].int(),
-                        quantity: Some(each[3].decimal()),
-                        total: each[4].decimal(),
-                        cost: Some(scale(each[5].decimal(), 2)),
+                        count: each[n].int(),
+                        quantity: Some(each[n + 1].decimal()),
+                        total: each[n + 2].decimal(),
+                        cost: Some(scale(each[n + 3].decimal(), 2)),
                     });
                 }
             }
             "payment_method" => {
-                let mut sql = Sql::new(
-                    "select m.id, m.name, count(distinct o.id), sum(pay.amount) from sales_order o
-                     join sales_order_payment pay on pay.sales_order_id = o.id
-                     join payment_method m on m.id = pay.payment_method_id
-                     where o.status = 'completed'",
-                );
-                completed_sales(context, &mut sql).await?;
-                sql.push(" group by m.id, m.name");
-                for each in context.rows(&sql).await? {
+                let mut query = Sql::select()
+                    .exprs([
+                        at(method::Column::Id),
+                        at(method::Column::Name),
+                        at(order::Column::Id).count_distinct(),
+                        at(payment::Column::Amount).sum(),
+                    ])
+                    .from(order::Entity)
+                    .inner_join(
+                        payment::Entity,
+                        on(payment::Column::SalesOrderId, order::Column::Id),
+                    )
+                    .inner_join(
+                        method::Entity,
+                        on(method::Column::Id, payment::Column::PaymentMethodId),
+                    )
+                    .add_group_by([at(method::Column::Id), at(method::Column::Name)])
+                    .to_owned();
+                completed_sales(context, &mut query).await?;
+                for each in context.rows(&query).await? {
                     lines.push(Line {
                         label: text(&each[1]),
                         day: None,
@@ -1137,13 +1434,19 @@ impl Query for Sales {
                 }
             }
             _ => {
-                let mut sql = Sql::new(
-                    "select o.completed_at, o.seller_id, o.customer_name, o.total, o.total_cost
-                     from sales_order o where o.status = 'completed'",
-                );
-                completed_sales(context, &mut sql).await?;
+                let mut query = Sql::select()
+                    .exprs([
+                        at(order::Column::CompletedAt),
+                        at(order::Column::SellerId),
+                        at(order::Column::CustomerName),
+                        at(order::Column::Total),
+                        at(order::Column::TotalCost),
+                    ])
+                    .from(order::Entity)
+                    .to_owned();
+                completed_sales(context, &mut query).await?;
                 let mut index: HashMap<String, usize> = HashMap::new();
-                for each in context.rows(&sql).await? {
+                for each in context.rows(&query).await? {
                     let day = ids::local(each[0].instant().unwrap_or_default()).date();
                     let key = match group_by.as_str() {
                         "seller" => text(&each[1]),
@@ -1235,26 +1538,53 @@ impl Query for SalesOrders {
         } else {
             Some(context.user_id())
         };
-        let mut sql = Sql::new(
-            "select o.id, o.code, o.issue_date, o.customer_name, o.seller_id, o.status, o.discount_amount, o.total
-             from sales_order o where true",
-        );
-        sql.and("o.issue_date >= ?", context.date("dateFrom"))
-            .and("o.issue_date <= ?", context.date("dateTo"))
-            .and("o.status = ?", context.string("status"))
-            .and("o.seller_id = ?", seller)
-            .and("o.customer_id = ?", context.uuid("customerId"))
-            .and("o.store_id = ?", context.uuid("storeId"))
-            .push(" order by o.issue_date, o.number");
-        let orders = context.rows(&sql).await?;
+        let query = Sql::select()
+            .exprs([
+                at(order::Column::Id),
+                at(order::Column::Code),
+                at(order::Column::IssueDate),
+                at(order::Column::CustomerName),
+                at(order::Column::SellerId),
+                at(order::Column::Status),
+                at(order::Column::DiscountAmount),
+                at(order::Column::Total),
+            ])
+            .from(order::Entity)
+            .apply_if(context.date("dateFrom"), |q, from| {
+                q.and_where(order::Column::IssueDate.gte(from));
+            })
+            .apply_if(context.date("dateTo"), |q, to| {
+                q.and_where(order::Column::IssueDate.lte(to));
+            })
+            .apply_if(context.string("status").map(str::to_string), |q, status| {
+                q.and_where(order::Column::Status.eq(status));
+            })
+            .apply_if(seller, |q, seller| {
+                q.and_where(order::Column::SellerId.eq(seller));
+            })
+            .apply_if(context.uuid("customerId"), |q, customer| {
+                q.and_where(order::Column::CustomerId.eq(customer));
+            })
+            .apply_if(context.uuid("storeId"), |q, store| {
+                q.and_where(order::Column::StoreId.eq(store));
+            })
+            .order_by_expr(at(order::Column::IssueDate), Order::Asc)
+            .order_by_expr(at(order::Column::Number), Order::Asc)
+            .to_owned();
+        let orders = context.rows(&query).await?;
         let mut methods: HashMap<Uuid, Vec<String>> = HashMap::new();
         if !orders.is_empty() {
-            let mut payments = Sql::new(
-                "select p.sales_order_id, m.name from sales_order_payment p join payment_method m
-                 on m.id = p.payment_method_id where p.sales_order_id = any(",
-            );
             let ids: Vec<Uuid> = orders.iter().filter_map(|o| o[0].uuid()).collect();
-            payments.value(ids).push(") order by m.sort_order");
+            let payments = Sql::select()
+                .exprs([at(payment::Column::SalesOrderId), at(method::Column::Name)])
+                .from(payment::Entity)
+                .inner_join(
+                    method::Entity,
+                    on(method::Column::Id, payment::Column::PaymentMethodId),
+                )
+                .and_where(payment::Column::SalesOrderId.is_in(ids))
+                .order_by_expr(at(method::Column::SortOrder), Order::Asc)
+                .to_owned();
             for row in context.rows(&payments).await? {
                 let (Some(order), Some(name)) = (row[0].uuid(), row[1].string()) else {
                     continue;
@@ -1342,23 +1672,40 @@ impl Query for Commissions {
         let name = context.user_name(context.uuid("userId")).await?;
         context.filter("Pessoa", name);
         let percents: HashMap<Uuid, Decimal> = context
-            .rows(&Sql::new(
-                "select user_id, commission_percent from membership where true",
-            ))
+            .rows(
+                &Sql::select()
+                    .exprs([
+                        at(membership::Column::UserId),
+                        at(membership::Column::CommissionPercent),
+                    ])
+                    .from(membership::Entity)
+                    .to_owned(),
+            )
             .await?
             .iter()
             .filter_map(|r| Some((r[0].uuid()?, r[1].decimal())))
             .collect();
         let (mut lines, mut index) = (vec![], HashMap::new());
-        let mut sales = Sql::new(
-            "select o.seller_id, o.id, i.total - i.apportioned_discount, i.commission_percent
-             from sales_order o join sales_order_item i on i.sales_order_id = o.id
-             where o.status = 'completed' and o.seller_id is not null",
-        );
-        sales
-            .and("o.completed_at >= ?", Some(context.start()))
-            .and("o.completed_at < ?", Some(context.end()))
-            .and("o.seller_id = ?", person);
+        let sales = Sql::select()
+            .exprs([
+                at(order::Column::SellerId),
+                at(order::Column::Id),
+                at(item::Column::Total).sub(at(item::Column::ApportionedDiscount)),
+                at(item::Column::CommissionPercent),
+            ])
+            .from(order::Entity)
+            .inner_join(
+                item::Entity,
+                on(item::Column::SalesOrderId, order::Column::Id),
+            )
+            .and_where(order::Column::Status.eq("completed"))
+            .and_where(order::Column::SellerId.is_not_null())
+            .and_where(order::Column::CompletedAt.gte(context.start()))
+            .and_where(order::Column::CompletedAt.lt(context.end()))
+            .apply_if(person, |q, person| {
+                q.and_where(order::Column::SellerId.eq(person));
+            })
+            .to_owned();
         for each in context.rows(&sales).await? {
             let seller = each[0].uuid().unwrap_or_default();
             let percent = match each[3].number() {
@@ -1369,14 +1716,33 @@ impl Query for Commissions {
                 .await?
                 .add(each[1].uuid(), each[2].decimal(), percent);
         }
-        let mut services = Sql::new(
-            "select coalesce(i.technician_id, o.technician_id), o.id, i.total from service_order o
-             join service_order_item i on i.service_order_id = o.id where o.status = 'delivered' and i.kind = 'service' and coalesce(i.technician_id, o.technician_id) is not null",
-        );
-        services
-            .and("o.delivered_at >= ?", Some(context.start()))
-            .and("o.delivered_at < ?", Some(context.end()))
-            .and("coalesce(i.technician_id, o.technician_id) = ?", person);
+        // The technician of the item, else the one of the order
+        let technician = || {
+            coalesce(
+                at(service_item::Column::TechnicianId),
+                at(service::Column::TechnicianId),
+            )
+        };
+        let services = Sql::select()
+            .exprs([
+                technician(),
+                at(service::Column::Id),
+                at(service_item::Column::Total),
+            ])
+            .from(service::Entity)
+            .inner_join(
+                service_item::Entity,
+                on(service_item::Column::ServiceOrderId, service::Column::Id),
+            )
+            .and_where(service::Column::Status.eq("delivered"))
+            .and_where(service_item::Column::Kind.eq("service"))
+            .and_where(technician().is_not_null())
+            .and_where(service::Column::DeliveredAt.gte(context.start()))
+            .and_where(service::Column::DeliveredAt.lt(context.end()))
+            .apply_if(person, |q, person| {
+                q.and_where(technician().eq(person));
+            })
+            .to_owned();
         for each in context.rows(&services).await? {
             let technician = each[0].uuid().unwrap_or_default();
             let percent = percents.get(&technician).copied().unwrap_or_default();
@@ -1426,17 +1792,25 @@ impl Query for ServiceOrders {
         } else {
             Some(context.user_id())
         };
-        let mut sql = Sql::new(
-            "select o.status, o.total, o.opened_at, o.completed_at from service_order o where true",
-        );
-        sql.and("o.opened_at >= ?", Some(context.start()))
-            .and("o.opened_at < ?", Some(context.end()))
-            .and("o.technician_id = ?", technician);
+        let query = Sql::select()
+            .exprs([
+                at(service::Column::Status),
+                at(service::Column::Total),
+                at(service::Column::OpenedAt),
+                at(service::Column::CompletedAt),
+            ])
+            .from(service::Entity)
+            .and_where(service::Column::OpenedAt.gte(context.start()))
+            .and_where(service::Column::OpenedAt.lt(context.end()))
+            .apply_if(technician, |q, technician| {
+                q.and_where(service::Column::TechnicianId.eq(technician));
+            })
+            .to_owned();
         let statuses = enums::values("serviceOrderStatus");
         let mut by_status: Vec<(i64, Decimal)> = vec![(0, Decimal::ZERO); statuses.len()];
         let (mut seconds, mut timed, mut revenue, mut delivered) =
             (0_i64, 0_i64, Decimal::ZERO, 0_i64);
-        for each in context.rows(&sql).await? {
+        for each in context.rows(&query).await? {
             let status = each[0].text().unwrap_or("");
             let total = each[1].decimal();
             if let Some(i) = statuses.iter().position(|s| *s == status) {
@@ -1504,23 +1878,60 @@ impl Query for FinancialTitles {
         );
         let partner = context.name_of("partner", "partnerId").await?;
         context.filter("Parceiro", partner);
-        let mut sql = Sql::new(
-            "select i.status, i.due_date, p.name, t.code, i.installment_number, i.installments_count,
-             t.document_number, t.description, i.amount, i.paid_amount from financial_title t
-             join financial_installment i on i.title_id = t.id left join partner p on p.id = t.partner_id where true",
-        );
-        sql.and("t.kind = ?", kind)
-            .and("i.due_date >= ?", context.date("dateFrom"))
-            .and("i.due_date <= ?", context.date("dateTo"))
-            .and("i.status = ?", status.clone())
-            .when(status.is_none(), "i.status <> 'cancelled'")
-            .and("t.partner_id = ?", context.uuid("partnerId"))
-            .push(
-                " order by case i.status when 'open' then 0 when 'partial' then 1 when 'paid' then 2 else 3 end,
-                 i.due_date, t.number, i.installment_number",
-            );
+        let rank = Expr::case(installment::Column::Status.eq("open"), 0)
+            .case(installment::Column::Status.eq("partial"), 1)
+            .case(installment::Column::Status.eq("paid"), 2)
+            .finally(3);
+        let query = Sql::select()
+            .exprs([
+                at(installment::Column::Status),
+                at(installment::Column::DueDate),
+                at(partner::Column::Name),
+                at(title::Column::Code),
+                at(installment::Column::InstallmentNumber),
+                at(installment::Column::InstallmentsCount),
+                at(title::Column::DocumentNumber),
+                at(title::Column::Description),
+                at(installment::Column::Amount),
+                at(installment::Column::PaidAmount),
+            ])
+            .from(title::Entity)
+            .inner_join(
+                installment::Entity,
+                on(installment::Column::TitleId, title::Column::Id),
+            )
+            .left_join(
+                partner::Entity,
+                on(partner::Column::Id, title::Column::PartnerId),
+            )
+            .apply_if(kind, |q, kind| {
+                q.and_where(title::Column::Kind.eq(kind));
+            })
+            .apply_if(context.date("dateFrom"), |q, from| {
+                q.and_where(installment::Column::DueDate.gte(from));
+            })
+            .apply_if(context.date("dateTo"), |q, to| {
+                q.and_where(installment::Column::DueDate.lte(to));
+            })
+            .conditions(
+                status.is_some(),
+                |q| {
+                    q.and_where(installment::Column::Status.eq(status.clone()));
+                },
+                |q| {
+                    q.and_where(installment::Column::Status.ne("cancelled"));
+                },
+            )
+            .apply_if(context.uuid("partnerId"), |q, partner| {
+                q.and_where(title::Column::PartnerId.eq(partner));
+            })
+            .order_by_expr(rank.into(), Order::Asc)
+            .order_by_expr(at(installment::Column::DueDate), Order::Asc)
+            .order_by_expr(at(title::Column::Number), Order::Asc)
+            .order_by_expr(at(installment::Column::InstallmentNumber), Order::Asc)
+            .to_owned();
         let rows = context
-            .rows(&sql)
+            .rows(&query)
             .await?
             .into_iter()
             .map(|each| {
@@ -1546,9 +1957,11 @@ impl Query for FinancialTitles {
 /// accounts are left out (they cancel each other)
 struct CashFlow;
 
-fn transactions(sql: &mut Sql, account: Option<Uuid>) {
-    sql.and("t.account_id = ?", account)
-        .when(account.is_none(), "t.kind <> 'transfer'");
+fn transactions(query: &mut SelectStatement, account: Option<Uuid>) {
+    match account {
+        Some(account) => query.and_where(entry::Column::AccountId.eq(account)),
+        None => query.and_where(entry::Column::Kind.ne("transfer")),
+    };
 }
 
 #[async_trait]
@@ -1564,17 +1977,26 @@ impl Query for CashFlow {
         );
         let from = context.date("dateFrom").unwrap_or_else(ids::today);
         let to = context.date("dateTo").unwrap_or_else(ids::today);
-        let mut accounts = Sql::new(
-            "select coalesce(sum(a.opening_balance), 0) from financial_account a where true",
-        );
-        accounts.and("a.id = ?", account);
+        let accounts = Sql::select()
+            .expr(coalesce(
+                at(account::Column::OpeningBalance).sum(),
+                Decimal::ZERO,
+            ))
+            .from(account::Entity)
+            .apply_if(account, |q, id| {
+                q.and_where(account::Column::Id.eq(id));
+            })
+            .to_owned();
         let mut opening = context.scalar(&accounts).await?.decimal();
-        let mut before = Sql::new(
-            "select coalesce(sum(case when t.direction = 'credit' then t.amount else -t.amount end), 0)
-             from financial_transaction t where true",
-        );
+        let mut before = Sql::select()
+            .expr(coalesce(
+                signed(entry::Column::Direction, entry::Column::Amount).sum(),
+                Decimal::ZERO,
+            ))
+            .from(entry::Entity)
+            .and_where(entry::Column::TransactionDate.lt(from))
+            .to_owned();
         transactions(&mut before, account);
-        before.and("t.transaction_date < ?", Some(from));
         opening += context.scalar(&before).await?.decimal();
         let mut days: BTreeMap<NaiveDate, (Decimal, Decimal)> = BTreeMap::new();
         let mut add = |day: NaiveDate, input: Decimal, output: Decimal| {
@@ -1584,15 +2006,24 @@ impl Query for CashFlow {
             entry.0 += input;
             entry.1 += output;
         };
-        let mut period = Sql::new(
-            "select t.transaction_date, sum(case when t.direction = 'credit' then t.amount else 0 end),
-             sum(case when t.direction = 'debit' then t.amount else 0 end) from financial_transaction t where true",
-        );
+        let side = |direction: &str| {
+            Expr::case(
+                entry::Column::Direction.eq(direction),
+                at(entry::Column::Amount),
+            )
+            .finally(Decimal::ZERO)
+            .sum()
+        };
+        let mut period = Sql::select()
+            .expr(at(entry::Column::TransactionDate))
+            .expr(side("credit"))
+            .expr(side("debit"))
+            .from(entry::Entity)
+            .and_where(entry::Column::TransactionDate.gte(from))
+            .and_where(entry::Column::TransactionDate.lte(to))
+            .add_group_by([at(entry::Column::TransactionDate)])
+            .to_owned();
         transactions(&mut period, account);
-        period
-            .and("t.transaction_date >= ?", Some(from))
-            .and("t.transaction_date <= ?", Some(to))
-            .push(" group by t.transaction_date");
         for each in context.rows(&period).await? {
             if let Some(day) = each[0].date() {
                 add(day, each[1].decimal(), each[2].decimal());
@@ -1600,14 +2031,25 @@ impl Query for CashFlow {
         }
         let today = ids::today();
         if projected && to >= today {
-            let start = from.max(today);
-            let mut open = Sql::new(
-                "select i.due_date, t.kind, sum(i.amount - i.paid_amount) from financial_title t
-                 join financial_installment i on i.title_id = t.id where i.status in ('open', 'partial')",
-            );
-            open.and("i.due_date >= ?", Some(start))
-                .and("i.due_date <= ?", Some(to))
-                .push(" group by i.due_date, t.kind");
+            let start = Ord::max(from, today);
+            let open = Sql::select()
+                .exprs([
+                    at(installment::Column::DueDate),
+                    at(title::Column::Kind),
+                    at(installment::Column::Amount)
+                        .sub(at(installment::Column::PaidAmount))
+                        .sum(),
+                ])
+                .from(title::Entity)
+                .inner_join(
+                    installment::Entity,
+                    on(installment::Column::TitleId, title::Column::Id),
+                )
+                .and_where(installment::Column::Status.is_in(["open", "partial"]))
+                .and_where(installment::Column::DueDate.gte(start))
+                .and_where(installment::Column::DueDate.lte(to))
+                .add_group_by([at(installment::Column::DueDate), at(title::Column::Kind)])
+                .to_owned();
             for each in context.rows(&open).await? {
                 let amount = each[2].decimal();
                 let Some(day) = each[0].date() else { continue };
@@ -1686,38 +2128,73 @@ impl Query for Dre {
             context.filter("Mês", Some(format!("{:02}/{}", m.month(), m.year())));
         }
         let categories = context
-            .rows(&Sql::new(
-                "select id, code, name, kind, dre_group from financial_category
-                 where parent_id is not null order by code",
-            ))
+            .rows(
+                &Sql::select()
+                    .exprs([
+                        at(fin_category::Column::Id),
+                        at(fin_category::Column::Code),
+                        at(fin_category::Column::Name),
+                        at(fin_category::Column::Kind),
+                        at(fin_category::Column::DreGroup),
+                    ])
+                    .from(fin_category::Entity)
+                    .and_where(fin_category::Column::ParentId.is_not_null())
+                    .order_by_expr(at(fin_category::Column::Code), Order::Asc)
+                    .to_owned(),
+            )
             .await?;
         // The amount of each category, positive in its own sense (income in, expense out)
         let mut amounts: HashMap<Uuid, Decimal> = HashMap::new();
-        let mut titles = Sql::new(
-            "select category_id, sum(total_amount) from financial_title where status <> 'cancelled' and coalesce(competence_date, issue_date) between ",
-        );
-        titles
-            .value(from)
-            .push(" and ")
-            .value(to)
-            .push(" group by category_id");
+        let titles = Sql::select()
+            .exprs([
+                at(title::Column::CategoryId),
+                at(title::Column::TotalAmount).sum(),
+            ])
+            .from(title::Entity)
+            .and_where(title::Column::Status.ne("cancelled"))
+            .and_where(
+                coalesce(
+                    at(title::Column::CompetenceDate),
+                    at(title::Column::IssueDate),
+                )
+                .between(from, to),
+            )
+            .add_group_by([at(title::Column::CategoryId)])
+            .to_owned();
         for each in context.rows(&titles).await? {
             if let Some(id) = each[0].uuid() {
                 *amounts.entry(id).or_default() += each[1].decimal();
             }
         }
-        let mut moves = Sql::new(
-            "select t.category_id, c.kind, sum(case when t.direction = 'credit' then t.amount else -t.amount end)
-             from financial_transaction t join financial_category c on c.id = t.category_id
-             where t.kind <> 'settlement'
-             and not exists (select 1 from financial_transaction r where r.id = t.reversal_of and r.kind = 'settlement')
-             and t.transaction_date between ",
-        );
-        moves
-            .value(from)
-            .push(" and ")
-            .value(to)
-            .push(" group by t.category_id, c.kind");
+        // Not the reversal of a settlement either
+        let reversed = Alias::new("reversed");
+        let settled = Sql::select()
+            .expr(Expr::val(1))
+            .from_as(entry::Entity, reversed.clone())
+            .and_where(
+                Expr::col((reversed.clone(), entry::Column::Id)).eq(at(entry::Column::ReversalOf)),
+            )
+            .and_where(Expr::col((reversed, entry::Column::Kind)).eq("settlement"))
+            .to_owned();
+        let moves = Sql::select()
+            .exprs([
+                at(entry::Column::CategoryId),
+                at(fin_category::Column::Kind),
+                signed(entry::Column::Direction, entry::Column::Amount).sum(),
+            ])
+            .from(entry::Entity)
+            .inner_join(
+                fin_category::Entity,
+                on(fin_category::Column::Id, entry::Column::CategoryId),
+            )
+            .and_where(entry::Column::Kind.ne("settlement"))
+            .and_where(Expr::exists(settled).not())
+            .and_where(entry::Column::TransactionDate.between(from, to))
+            .add_group_by([
+                at(entry::Column::CategoryId),
+                at(fin_category::Column::Kind),
+            ])
+            .to_owned();
         for each in context.rows(&moves).await? {
             if let Some(id) = each[0].uuid() {
                 let signed = each[2].decimal();
@@ -1793,18 +2270,29 @@ impl Query for Aging {
         let today = ids::today();
         context.filter("Tipo", label("financialTitleKind", Some(&kind)));
         context.filter("Posição em", Some(day(today)));
-        let mut sql = Sql::new(
-            "select coalesce(p.name, 'Sem parceiro'), i.due_date, i.amount - i.paid_amount from financial_title t
-             join financial_installment i on i.title_id = t.id left join partner p on p.id = t.partner_id
-             where i.status in ('open', 'partial') and t.kind = ",
-        );
-        sql.value(kind.as_str())
-            .push(" and i.due_date < ")
-            .value(today);
+        let query = Sql::select()
+            .exprs([
+                coalesce(at(partner::Column::Name), "Sem parceiro"),
+                at(installment::Column::DueDate),
+                at(installment::Column::Amount).sub(at(installment::Column::PaidAmount)),
+            ])
+            .from(title::Entity)
+            .inner_join(
+                installment::Entity,
+                on(installment::Column::TitleId, title::Column::Id),
+            )
+            .left_join(
+                partner::Entity,
+                on(partner::Column::Id, title::Column::PartnerId),
+            )
+            .and_where(installment::Column::Status.is_in(["open", "partial"]))
+            .and_where(title::Column::Kind.eq(kind.as_str()))
+            .and_where(installment::Column::DueDate.lt(today))
+            .to_owned();
         let zero = scale(Decimal::ZERO, 2);
         let mut partners: Vec<Row> = vec![];
         let mut index: HashMap<String, usize> = HashMap::new();
-        for each in context.rows(&sql).await? {
+        for each in context.rows(&query).await? {
             let days = (today - each[1].date().unwrap_or(today)).num_days();
             let range = match days {
                 ..=30 => "days30",

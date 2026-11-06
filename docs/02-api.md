@@ -132,7 +132,7 @@ router
 
 A API roda sobre o **tokio** (runtime multi-thread): cada requisição é uma `Future`; enquanto espera banco, S3, SMTP ou HTTP, ela não ocupa thread.
 
-- **Handlers:** funções `async` do axum que devolvem `ApiResult<Response>`. Banco (entidades do SeaORM, `custom_user::Entity::find().one(tx.db())`, ou SQL do sea-query e `db::query(...)`), storage (`reqwest` com URLs pré-assinadas), SMTP (`lettre` com `AsyncSmtpTransport`) e as consultas externas (`reqwest`) são chamados com `.await`.
+- **Handlers:** funções `async` do axum que devolvem `ApiResult<Response>`. Banco (entidades do SeaORM, `custom_user::Entity::find().one(tx.db())`, ou um `SelectStatement` do sea-query; nenhum SQL escrito à mão), storage (`reqwest` com URLs pré-assinadas), SMTP (`lettre` com `AsyncSmtpTransport`) e as consultas externas (`reqwest`) são chamados com `.await`.
 - **Proibido:** chamadas bloqueantes em código assíncrono (`std::fs`, `std::thread::sleep`, clientes síncronos, `block_on`): bloqueiam uma thread do runtime e, sob carga, todas as requisições dela.
 - **Trabalho de CPU** (redimensionar imagem, gerar PDF, hash de senha) roda limitado por um `tokio::sync::Semaphore` (`IMAGE_MAX_CONCURRENT`, `REPORT_MAX_CONCURRENT`, `PASSWORD_HASH_MAX_CONCURRENT`), para não ocupar todas as threads do runtime nem a memória (cada hash Argon2id usa 19 MiB, §5.2).
 - **Concorrência limitada pelo pool de conexões:** o limite real é o pool do `DatabaseConnection` do SeaORM (`DATABASE_MAX_CONNECTIONS`, padrão 20). Requisições a mais esperam uma conexão; passado `DATABASE_ACQUISITION_TIMEOUT` (padrão 5 s), a resposta é `503 service_unavailable` com `Retry-After: 1`.
@@ -707,7 +707,7 @@ GET /reports/abc-curve?dateFrom=2026-07-01&dateTo=2026-09-30&criterion=revenue&f
 - Cada relatório é uma entrada do catálogo (`reports/catalog.rs`) com: `id`, título, descrição, nome do arquivo, permissão, orientação, parâmetros e colunas (que alimentam o catálogo `GET /reports`) e a consulta. O catálogo segue a ordem do arquivo 04 §12.2.
 - **Colunas:** cada uma tem chave, rótulo (CSV, telas e PDF), tipo (`text`, `money`, `quantity`, `percent`, `integer`, `date`, `datetime`) e se é somada (subtotal por grupo e total). Sem `products.view_cost`, as colunas de custo e margem saem do JSON, do CSV e do PDF. Relatórios agrupados trazem a chave `group` em cada linha.
 - **A consulta é a mesma para os três formatos**: o PDF mostra exatamente as linhas e os totais do JSON.
-- **Isolamento:** as consultas são SQL escrito à mão, executadas numa leitura no schema da empresa do token (`Db::read`, §6.1). O renderizador só recebe as linhas prontas; não acessa o banco.
+- **Isolamento:** as consultas são `SelectStatement` do sea-query sobre as entidades (`reports::sql`: `at`, `on`, `coalesce`, `signed`), executadas numa leitura no schema da empresa do token (`Db::read`, §6.1). O renderizador só recebe as linhas prontas; não acessa o banco.
 - Valores calculados (totais, % da curva ABC, classes) são calculados em Rust e passados prontos; o renderizador só formata e soma por grupo.
 
 ### 17.2 Layout

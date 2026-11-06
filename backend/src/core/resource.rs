@@ -12,10 +12,12 @@
 //! kept with their record: a PUT updates those with an id, creates those without one and
 //! deletes those missing.
 
-use sea_orm::DbErr;
-use sea_orm::sea_query::{Alias, Expr, ExprTrait, LockType, Order, Query, SelectStatement};
+use sea_orm::sea_query::{
+    Alias, Asterisk, Expr, ExprTrait, LockType, Order, Query, SelectStatement,
+};
+use sea_orm::{ConnectionTrait, DbErr, QueryResult};
 
-use super::db::{self, Conditions, DbConn, col, table};
+use super::db::{Conditions, DbConn, col, table};
 use async_trait::async_trait;
 use axum::Router;
 use axum::extract::{Path, State};
@@ -179,7 +181,7 @@ pub async fn records(
 ) -> ApiResult<Vec<Record>> {
     let mut query = spec.select();
     build(&mut query);
-    let rows = db::stmt(&query).fetch_all(conn).await?;
+    let rows = conn.query_all(&query).await?;
     let mut records = rows
         .iter()
         .map(|row| row_record(spec, row))
@@ -225,9 +227,9 @@ pub async fn replace_image(
         .await
 }
 
-fn row_record(spec: &'static Spec, row: &db::Row) -> Result<Record, DbErr> {
+fn row_record(spec: &'static Spec, row: &QueryResult) -> Result<Record, DbErr> {
     let mut record = Record::empty(spec);
-    record.id = Some(row.try_get(0usize)?);
+    record.id = Some(row.try_get_by_index(0)?);
     for (i, field) in spec.fields.iter().enumerate() {
         record.values[i] = decode(row, i + 1, field.kind)?;
     }
@@ -246,7 +248,7 @@ pub async fn find(
     if lock {
         query.lock(LockType::Update);
     }
-    let Some(row) = db::stmt(&query).fetch_optional(conn).await? else {
+    let Some(row) = conn.query_one(&query).await? else {
         return Ok(None);
     };
     let mut records = vec![row_record(spec, &row)?];
@@ -261,7 +263,11 @@ pub async fn exists(conn: &DbConn, spec: &Spec, id: Uuid) -> ApiResult<bool> {
         .and_where(col("id").eq(id))
         .to_owned();
     let query = Query::select().expr(Expr::exists(inner)).to_owned();
-    Ok(db::stmt(&query).fetch_one(conn).await?.try_get(0usize)?)
+    let row = conn.query_one(&query).await?;
+    Ok(row
+        .map(|r| r.try_get_by_index(0))
+        .transpose()?
+        .unwrap_or(false))
 }
 
 /// The children of the records, in the order of their Child (the @OrderBy of the Java API)
@@ -281,16 +287,16 @@ pub async fn load_children(conn: &DbConn, records: &mut [Record]) -> ApiResult<(
         for column in child.order.split(',') {
             query.order_by(Alias::new(column.trim()), Order::Asc);
         }
-        let rows = db::stmt(&query).fetch_all(conn).await?;
+        let rows = conn.query_all(&query).await?;
         for row in rows {
-            let parent: Uuid = row.try_get(1usize)?;
+            let parent: Uuid = row.try_get_by_index(1)?;
             let mut values = Vec::with_capacity(child.fields.len());
             for (i, field) in child.fields.iter().enumerate() {
                 values.push(decode(&row, i + 2, field.kind)?);
             }
             if let Some(record) = records.iter_mut().find(|r| r.id == Some(parent)) {
                 record.children[c].push(ChildRecord {
-                    id: Some(row.try_get(0usize)?),
+                    id: Some(row.try_get_by_index(0)?),
                     values,
                 });
             }
@@ -332,7 +338,7 @@ async fn insert_row(
         .columns(columns)
         .values_panic(row)
         .to_owned();
-    db::stmt(&query).execute(tx.db()).await?;
+    tx.db().execute(&query).await?;
     Ok(())
 }
 
@@ -378,7 +384,7 @@ async fn update_row(
         query.value(Alias::new(field.column), self::value(field.kind, value));
     }
     query.and_where(col("id").eq(id));
-    db::stmt(&query).execute(tx.db()).await?;
+    tx.db().execute(&query).await?;
     Ok(())
 }
 
@@ -388,7 +394,7 @@ async fn delete_rows(tx: &Tx, name: &str, condition: Expr) -> ApiResult<()> {
         .from_table(table(name))
         .and_where(condition)
         .to_owned();
-    db::stmt(&query).execute(tx.db()).await?;
+    tx.db().execute(&query).await?;
     Ok(())
 }
 
@@ -562,7 +568,7 @@ async fn list(
     )?;
     spec.hooks.filter(&origin, &mut conditions)?;
     let count = Query::select()
-        .expr(Expr::cust("count(*)"))
+        .expr(Expr::col(Asterisk).count())
         .from(table(spec.table))
         .cond_where(conditions.condition())
         .to_owned();
@@ -573,8 +579,8 @@ async fn list(
     }
     select.limit(size as u64).offset((page * size) as u64);
     let conn = state.db.read(&tenant).await?;
-    let total: i64 = db::stmt(&count).fetch_one(&conn).await?.try_get(0usize)?;
-    let rows = db::stmt(&select).fetch_all(&conn).await?;
+    let total = total_of(&conn, &count).await?;
+    let rows = conn.query_all(&select).await?;
     let mut records = rows
         .iter()
         .map(|row| row_record(spec, row))
@@ -591,13 +597,10 @@ async fn list(
 async fn count(spec: &'static Spec, state: AppState, caller: Caller) -> ApiResult<Response> {
     caller.require(&state, &spec.action("read")).await?;
     let query = Query::select()
-        .expr(Expr::cust("count(*)"))
+        .expr(Expr::col(Asterisk).count())
         .from(table(spec.table))
         .to_owned();
-    let total: i64 = db::stmt(&query)
-        .fetch_one(&*state.db.read(&company(&caller)?).await?)
-        .await?
-        .try_get(0usize)?;
+    let total = total_of(&*state.db.read(&company(&caller)?).await?, &query).await?;
     Ok(http::ok(json!(total)))
 }
 
@@ -893,4 +896,12 @@ pub fn routes(spec: &'static Spec) -> Router<AppState> {
                 },
             ),
         )
+}
+
+/// The count of a select count(*)
+async fn total_of(conn: &DbConn, query: &SelectStatement) -> Result<i64, DbErr> {
+    match conn.query_one(query).await? {
+        Some(row) => row.try_get_by_index(0),
+        None => Ok(0),
+    }
 }
