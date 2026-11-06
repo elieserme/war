@@ -18,13 +18,14 @@ Complementa os testes unitários e de integração por recurso descritos em [02-
 |-----------|-----------|---------------|
 | `go test ./...` em `api/` (local e CI): um `TestMain` por pacote sobe um PostgreSQL 18 embarcado, monta a API com `server.Build` e `server.Echo` e a chama pelo roteador real (`httptest.NewRequest`, em `tenancy`) ou num servidor HTTP local (`httptest.NewServer`, em `e2e` e no `seed-demo`) | `api/` | Regras de negócio e valores exatos, com acesso ao banco para asserções internas (`audit_record`, `email_outbox`, schemas das empresas) |
 
-Os testes exercitam o mesmo código do binário de produção; a imagem é validada pelo `HEALTHCHECK`. Um teste de fumaça contra a imagem (RustFS e Mailpit em containers) está **previsto** no CI (§8).
+Os testes exercitam o mesmo código do binário de produção. A **imagem** tem o seu teste de fumaça (`internal/smoke`, build tag `smoke`): o CI a sobe com PostgreSQL, RustFS e Mailpit (`docker-compose.smoke.yml`) e a chama por HTTP antes de publicá-la (§8).
 
 ## 3. Estrutura e infraestrutura de teste
 
 ```
 api/internal/
 ├── e2e/support_test.go       # TestMain (PostgreSQL embarcado, papel decisao_app), start(t), stubs, helpers de JSON
+├── smoke/smoke_test.go       # só com -tags smoke: a imagem, contra o docker-compose.smoke.yml (§8)
 ├── e2e/journey_test.go       # a jornada da §4, passo a passo, num teste só
 ├── e2e/*_test.go             # auth, membership, problem, catalog, registers, partners, products, stock,
 │                             # purchases, sales, finance, service_orders, reports, mail, tenancy, docs, util
@@ -340,17 +341,32 @@ Valores decimais são comparados como string exata.
 | `go test ./...` | todos os testes (sobe o PostgreSQL embarcado; não exige Docker) |
 | `go test ./internal/tenancy -run Search` | só os testes cujo nome contém `Search` |
 | `go vet ./...` e `gofmt -l .` | as checagens do CI |
+| `docker compose -f docker-compose.smoke.yml up -d` e `go test -tags smoke -count=1 ./internal/smoke` | o teste de fumaça contra uma imagem (`SMOKE_IMAGE`), com as chaves JWT em `.smoke/jwt` (os comandos estão no cabeçalho do compose); depois, `docker compose -f docker-compose.smoke.yml down -v` |
 
 Os binários do PostgreSQL embarcado são Linux: em Windows, rode os testes no WSL ou num container. O `initdb` recusa rodar como root: num container como root, rode `go test` com outro usuário.
 
 ## 8. CI (GitHub Actions)
 
-`.github/workflows/api.yml` (o job de imagem com teste de fumaça é **previsto**):
+`.github/workflows/api.yml`, dois jobs no runner self-hosted (ARM64, como o servidor):
 
 | Job | Gatilho | Passos |
 |-----|---------|--------|
-| `api` | push na `main`, PR que altera `api/**` e execução manual | `gofmt -l`, `go vet ./...`, `go test ./...` (cache dos módulos pelo `setup-go` e dos binários do PostgreSQL embarcado) e o build da imagem `linux/arm64`, com push no Docker Hub (`<DOCKER_USER>/api:latest` e `:<sha>`) só a partir da `main` |
-| `api-image` (previsto) | push e PR que alteram `api/**`, depois de `api` | sobe a imagem com PostgreSQL, RustFS e Mailpit e roda um teste de fumaça (`/health/ready`, signup, upload de imagem, PDF de relatório, e-mail no Mailpit) |
+| `api` | push na `main`, PR que altera `api/**` e execução manual | `gofmt -l`, `go vet ./...` e `go test ./...` (cache dos módulos pelo `setup-go` e dos binários do PostgreSQL embarcado) |
+| `api-image` | os mesmos, depois de `api` | constrói a imagem `linux/arm64` no Docker local (cache do registry), gera chaves JWT descartáveis, sobe `docker-compose.smoke.yml` (projeto `decisao-smoke`, só no loopback, portas 18080, 19000 e 18025, sem volumes nomeados) e roda o teste de fumaça; com falha, publica os logs do compose; sempre derruba o stack e apaga a imagem local. Só a partir da `main`, e só com o teste de fumaça verde, publica no Docker Hub (`<DOCKER_USER>/api:latest` e `:<sha>`) |
+
+O teste de fumaça (`internal/smoke/smoke_test.go`) espera até 2 minutos pelo `/health/ready` (a primeira subida migra o banco vazio, como o papel `decisao`, sem superusuário) e confere, pela imagem:
+
+| Verificação | Esperado |
+|-------------|----------|
+| `GET /health/ready` | `200`, banco `UP` |
+| `GET /v1/enums` por `127.0.0.1` (`API_DOMAIN=localhost`) | `403 forbidden_host` |
+| `GET /openapi/v1.json` com `Accept-Encoding: gzip` | `Content-Encoding: gzip` |
+| `POST /v1/auth/signup` | `201` (migrations e schema da empresa) |
+| `PUT /v1/product-categories/{id}/image` (PNG opaco) → `GET imageUrl` | a imagem no RustFS, lida pela URL pública, é um JPEG |
+| `GET /v1/reports/price-list?format=pdf` | `200`, `application/pdf`, corpo `%PDF-` |
+| Mailpit: `GET /api/v1/search?query=to:<e-mail>` | em até 60 s, o e-mail de boas-vindas da empresa, enviado pelo job do outbox por SMTP |
+
+O runner precisa do Docker com o plugin `compose` e do `openssl`.
 
 - O merge em `main` exige os jobs verdes.
 - Tempo alvo: `api` < 5 min com o cache quente, teste de fumaça < 5 min.

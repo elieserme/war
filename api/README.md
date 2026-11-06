@@ -85,6 +85,10 @@ retenção, contrato OpenAPI (rotas e campos), JSON, expiração de orçamentos,
 empresa de demonstração sobre um PostgreSQL embutido (binários em
 `~/.cache/embedded-postgres-go`; só Linux: no Windows, rode no WSL).
 
+O teste de fumaça da imagem (`internal/smoke`, `-tags smoke`) roda contra o
+`docker-compose.smoke.yml` (PostgreSQL, RustFS, Mailpit e a imagem de `SMOKE_IMAGE`); o CI o
+roda antes de publicar a imagem, e os comandos para rodar à mão estão no cabeçalho do compose.
+
 ## Produção
 
 `docker-compose.prod.yml` (projeto `decisao-go`) sobe o PostgreSQL 18 e a imagem que o CI

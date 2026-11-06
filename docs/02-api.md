@@ -633,7 +633,8 @@ Implementado (arquivo 09): `go test ./...` em `api/`, sobre um PostgreSQL 18 emb
 - **Unitários:** JSON (`core/jsonfast_test.go`), formato das imagens (`core/images_test.go`), página do 404 e problem+json (`core/notfound_test.go`), relatórios e PDF (`reports/reports_test.go`), valor por extenso (`sales/print_test.go`), HTTPS, HTTP/2, h2c e a releitura do certificado (`server/listen_test.go`), e a empresa de demonstração (`demo/demo_test.go`, `tenancy/demo_test.go`).
 - **Isolamento gerado pelo OpenAPI** (`internal/e2e/isolation_test.go`): cada rota com parâmetro de caminho, chamada pela empresa B com os ids da empresa A, responde `404`, e as listas de B não mostram nada de A (09 §5.2).
 - **Ponta a ponta** (`internal/e2e/journey_test.go`): a jornada completa do arquivo 09 §4 num teste só, com os valores esperados de lá.
-- Não há testes contra a imagem publicada, teste de arquitetura nem cobertura mínima.
+- **Fumaça da imagem** (`internal/smoke`, só com `-tags smoke`): no CI, a imagem construída sobe com PostgreSQL, RustFS e Mailpit (`docker-compose.smoke.yml`) e é chamada por HTTP (saúde, domínio, gzip, signup, imagem no S3, PDF e o e-mail por SMTP) antes de ser publicada (09 §8).
+- Não há teste de arquitetura nem cobertura mínima.
 
 ## 15. OpenAPI e Scalar UI
 

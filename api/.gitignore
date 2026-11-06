@@ -6,3 +6,4 @@ tls/
 dev/
 /decisao
 /decisao-go
+.smoke/
