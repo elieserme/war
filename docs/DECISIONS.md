@@ -185,7 +185,10 @@ abandonadas (APIs Quarkus, ASP.NET Core e Rust, frontend Metronic, PgBouncer) es
 - **Um só caminho para o saldo:** `stock.MoveLines` (`internal/stock/service.go`) grava todo
   `stock_movement` e atualiza `stock_balance` na transação do documento. A linha do saldo é criada com
   `insert … on conflict do nothing` e travada com `select … for update`; as linhas vão em ordem de
-  produto, para dois documentos não se travarem em ordem trocada.
+  produto, para dois documentos não se travarem em ordem trocada. O movimento ganha o id e o
+  `occurred_at` (`clock_timestamp()`) **depois** do lock: dois documentos que esperam um pelo outro
+  entram no histórico e no kardex na ordem em que mudaram o saldo, com os `balanceAfter` em sequência
+  (`created_at` segue sendo a hora da transação).
 - **Estoque negativo bloqueado** (`409 insufficient_stock` com `errors.items[i]`): a empresa ainda não
   tem configurações; só o fechamento do inventário pode deixar o saldo negativo, porque a contagem é a
   verdade.

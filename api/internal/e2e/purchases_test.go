@@ -3,7 +3,10 @@ package e2e_test
 // Purchase orders and receipts (04 §7, §11.1, §11.5)
 
 import (
+	"fmt"
+	"net/http"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -197,4 +200,58 @@ func TestPurchasesNeedTheirPermissions(t *testing.T) {
 	// The stock keeper orders but does not approve
 	api.action("/v1/purchase-orders/"+id+"/send", keeper).Expect(403)
 	api.get("/v1/purchase-orders", seller).Expect(403)
+}
+
+// Receipts of the same product confirmed at once end as if confirmed one after the other
+// (09 §5.1): the balance, the average cost of the balance and of the product, and the
+// movements chained by balanceAfter, whatever order the database took them in
+func TestParallelReceiptsKeepTheAverageCost(t *testing.T) {
+	api := start(t)
+	o := api.signup("Loja A")
+	sup, warehouse := supplier(api, o), firstWarehouse(api, o)
+	for round := range 5 {
+		p := purchaseProduct(api, o, fmt.Sprintf("P%d", round))
+		// 10 × 10.00 and 30 × 14.00: (100 + 420) / 40 = 13.0000 in either order (10 → 13, or 14 → 13)
+		receipts := []string{}
+		for _, item := range []M{{"quantity": "10", "unitCost": "10.00"}, {"quantity": "30", "unitCost": "14.00"}} {
+			item["productId"] = p
+			receipts = append(receipts, api.create(o, "/v1/purchase-receipts", M{"supplierId": sup, "warehouseId": warehouse,
+				"items": A{item}}))
+		}
+		statuses := make([]int, len(receipts))
+		ready := make(chan struct{})
+		var wg sync.WaitGroup
+		for i, id := range receipts {
+			wg.Go(func() {
+				request, _ := http.NewRequest("POST", api.base+"/v1/purchase-receipts/"+id+"/confirm", strings.NewReader("null"))
+				request.Header.Set("Authorization", "Bearer "+o.Access)
+				request.Header.Set("Content-Type", "application/json")
+				<-ready
+				response, err := api.http.Do(request)
+				if err != nil {
+					return
+				}
+				response.Body.Close()
+				statuses[i] = response.StatusCode
+			})
+		}
+		close(ready)
+		wg.Wait()
+		eqList(t, []string{fmt.Sprint(statuses[0]), fmt.Sprint(statuses[1])}, "200", "200")
+		bal := api.get("/v1/stock/balances?productId="+p, o).Expect(200)
+		eq(t, s(t, bal, "[0].quantity"), "40.0000", "round ", round)
+		eq(t, s(t, bal, "[0].averageCost"), "13.0000", "round ", round)
+		prod := api.get("/v1/products/"+p, o).Expect(200)
+		eq(t, s(t, prod, "averageCost"), "13.0000", "round ", round)
+		// The movements chain: the second starts from the balance the first left
+		movements := arr(t, api.get("/v1/products/"+p+"/movements", o).Expect(200))
+		eq(t, len(movements), 2)
+		last, first := movements[0], movements[1]
+		eq(t, s(t, last, "balanceAfter"), "40.0000", "round ", round)
+		eq(t, s(t, first, "balanceAfter"), s(t, first, "quantity"), "round ", round)
+		eq(t, s(t, last, "averageCostAfter"), "13.0000", "round ", round)
+		truth(t, s(t, first, "averageCostAfter") == s(t, first, "unitCost"), "the first entry sets the cost: ", jsonOf(first))
+		// Each receipt made its payable
+		eq(t, size(t, api.get("/v1/financial-titles?sourceType=purchase_receipt&size=50", o).Expect(200)), 2*(round+1))
+	}
 }
