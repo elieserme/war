@@ -780,10 +780,14 @@ func pngImage() []byte {
 	return buf.Bytes()
 }
 
-// fileForm is a multipart form with the file in the field "file"
-func fileForm(data []byte, name, contentType string) form {
+// fileForm is a multipart form with the file in the field "file", then the text fields
+// (name, value, ...)
+func fileForm(data []byte, name, contentType string, fields ...string) form {
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
+	for i := 0; i+1 < len(fields); i += 2 {
+		w.WriteField(fields[i], fields[i+1])
+	}
 	header := make(map[string][]string)
 	header["Content-Disposition"] = []string{fmt.Sprintf(`form-data; name="file"; filename="%s"`, name)}
 	header["Content-Type"] = []string{contentType}
@@ -791,4 +795,35 @@ func fileForm(data []byte, name, contentType string) form {
 	part.Write(data)
 	w.Close()
 	return form{contentType: w.FormDataContentType(), data: buf.Bytes()}
+}
+
+// action posts to an action route (complete, cancel, restore, ...) with a null body
+func (a *API) action(path string, session *Session) *Reply {
+	a.t.Helper()
+	return a.send("POST", path, rawJSON("null"), token(session))
+}
+
+// size is the length of the array
+func size(t *testing.T, node any) int {
+	t.Helper()
+	return len(arr(t, node))
+}
+
+// clone is a deep copy of a JSON value
+func clone(v any) any { return decode([]byte(jsonOf(v))) }
+
+// obj is the node as an object
+func obj(t *testing.T, node any) map[string]any {
+	t.Helper()
+	m, ok := node.(map[string]any)
+	if !ok {
+		t.Fatalf("not an object: %s", jsonOf(node))
+	}
+	return m
+}
+
+// isText says whether the value at the path is a string
+func isText(node any, path string) bool {
+	_, ok := at(node, path).(string)
+	return ok
 }
