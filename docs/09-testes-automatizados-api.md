@@ -10,13 +10,13 @@ O teste roda sem intervenção manual, a partir de um banco vazio, e falha se qu
 
 Complementa os testes unitários e de integração por recurso descritos em [02-api.md §14](02-api.md#14-testes-da-api).
 
-> **Estado.** Os testes Go que existem hoje (02 §14) cobrem o multi-tenant, o contrato OpenAPI, os relatórios, a retenção das empresas e a empresa de demonstração. A jornada da §4 e os casos da §5 são a **especificação** dos testes de integração por HTTP, **previstos** em Go: eles eram cobertos pela suíte da API Rust, arquivada ([DEPRECATED.md](DEPRECATED.md)).
+> **Estado.** Os testes de integração por HTTP estão em `api/internal/e2e` (124 testes, 02 §14), portados da suíte da API Rust arquivada ([DEPRECATED.md](DEPRECATED.md)): cobrem cada recurso e regra que os passos da §4 usam, e a maior parte da §5. A jornada da §4 **num teste só**, em ordem e com os valores exatos daqui, segue **prevista**.
 
 ## 2. Uma execução: `go test ./...`
 
 | Ferramenta | Onde roda | O que garante |
 |-----------|-----------|---------------|
-| `go test ./...` em `api/` (local e CI): um `TestMain` por pacote sobe um PostgreSQL 18 embarcado, monta a API com `server.Build` e `server.Echo` e a chama pelo roteador real (`httptest.NewRequest`), ou num servidor local (`httptest.NewServer`, no `seed-demo`) | `api/` | Regras de negócio e valores exatos, com acesso ao banco para asserções internas (`audit_record`, `email_outbox`, schemas das empresas) |
+| `go test ./...` em `api/` (local e CI): um `TestMain` por pacote sobe um PostgreSQL 18 embarcado, monta a API com `server.Build` e `server.Echo` e a chama pelo roteador real (`httptest.NewRequest`, em `tenancy`) ou num servidor HTTP local (`httptest.NewServer`, em `e2e` e no `seed-demo`) | `api/` | Regras de negócio e valores exatos, com acesso ao banco para asserções internas (`audit_record`, `email_outbox`, schemas das empresas) |
 
 Os testes exercitam o mesmo código do binário de produção; a imagem é validada pelo `HEALTHCHECK`. Um teste de fumaça contra a imagem (RustFS e Mailpit em containers) está **previsto** no CI (§8).
 
@@ -24,6 +24,9 @@ Os testes exercitam o mesmo código do binário de produção; a imagem é valid
 
 ```
 api/internal/
+├── e2e/support_test.go       # TestMain (PostgreSQL embarcado, papel decisao_app), start(t), stubs, helpers de JSON
+├── e2e/*_test.go             # auth, membership, problem, catalog, registers, partners, products, stock,
+│                             # purchases, sales, finance, service_orders, reports, mail, tenancy, docs, util
 ├── tenancy/tenancy_test.go   # TestMain (PostgreSQL embarcado, API), schemas, migrations, busca, retenção, orçamentos
 ├── tenancy/contract_test.go  # OpenAPI: rotas servidas e campos de cada recurso (§5.2)
 ├── tenancy/demo_test.go      # seed-demo contra a API num servidor local
@@ -34,11 +37,11 @@ api/internal/
 └── demo/demo_test.go         # opções do seed-demo
 ```
 
-Os passos da jornada da §4 e os casos da §5 ainda não têm testes Go; um teste da jornada inteira, em ordem e num teste só, está **previsto**.
+Cada passo da jornada da §4 tem o seu recurso coberto em `internal/e2e`; um teste da jornada inteira, em ordem e num teste só, está **previsto**.
 
 ### 3.1 Infraestrutura
 
-O `TestMain` de `internal/tenancy` monta as `Settings` do teste e sobe a API:
+O `TestMain` de `internal/e2e` sobe o PostgreSQL, cria o papel `decisao_app` (sem superusuário, dono do banco da execução, como em produção) e aplica as migrations; cada teste chama `start(t, chave, valor, ...)`, que monta as `Settings` abaixo (mais as sobrescritas do teste), um pool de 5 conexões, os stubs da BrasilAPI, ViaCEP e IBGE e a API num `httptest.NewServer`. As asserções internas usam um pool de superusuário com o `search_path` da empresa (`query`, `scalar`, `exec`). O `TestMain` de `internal/tenancy` faz o mesmo sem o servidor HTTP:
 
 ```text
 STORAGE_BACKEND=memory
@@ -275,26 +278,26 @@ POST /sales-orders
 
 ## 5. Testes complementares
 
-### 5.1 Concorrência (previsto)
+### 5.1 Concorrência
 
-- Produto com saldo 1. Disparar **2 vendas PDV simultâneas** de 1 unidade (duas goroutines com as requisições). Esperado: exatamente uma `201` e uma `409 insufficient_stock`; saldo final `0.0000`; 1 movimento `sale`.
-- 2 recebimentos de compra confirmados em paralelo para o mesmo produto: saldo e custo médio finais iguais ao cálculo sequencial.
-- 20 vendas paralelas: números de documento únicos e sequenciais (`PV-000001` … `PV-000020`, sem buracos nem repetição).
+- Implementado (`e2e/stock_test.go`): saldo 10 e **20 saídas simultâneas** de 1 unidade. Esperado: exatamente dez `201` e dez `409 insufficient_stock`; saldo final `0.0000`.
+- Implementado (`e2e/sales_test.go`): **20 vendas paralelas**, acima das vagas de escrita da empresa: todas `201`, com números únicos e sequenciais (1 … 20, sem buracos nem repetição) e o saldo zerado.
+- **Previsto:** 2 recebimentos de compra confirmados em paralelo para o mesmo produto: saldo e custo médio finais iguais ao cálculo sequencial.
 
 ### 5.2 Isolamento sistemático
 
-Implementado (`internal/tenancy`): o signup cria o schema `t_<cnpj>` na última versão; migrar de novo não muda nada; a busca e os orçamentos rodam no schema de cada empresa; o contrato confere cada rota do OpenAPI. Os casos por rota (uma empresa não lê, não altera e não exclui o registro de outra; o `PUT` com o id de outra empresa cria outro registro, `201`) são previstos.
+Implementado (`internal/tenancy`): o signup cria o schema `t_<cnpj>` na última versão; migrar de novo não muda nada; a busca e os orçamentos rodam no schema de cada empresa; o contrato confere cada rota do OpenAPI. Em `internal/e2e/tenancy_test.go`: uma empresa não lê, não altera, não exclui nem restaura o registro de outra, o `PUT` com o id de outra empresa cria outro registro (`201`), e o banco recusa uma FK para a linha de outra empresa; os relatórios de um documento de outra empresa dão `404` (`reports_test.go`).
 
 **Previsto:** gerar os casos a partir da lista de rotas do OpenAPI: para **cada** rota `GET/PUT/DELETE /{recurso}/{id}` e `GET /{recurso}/{id}/revisions`, `POST /{recurso}/{id}/restore`, cria o recurso no tenant A e chama com o token do tenant B, esperando `404`; e `GET /{recurso}`, `/count` e `/trash` com o token B não retornam registros do A. Uma rota nova sem cobertura faz o teste falhar (a lista de exceções é explícita).
 
-### 5.3 Convite e permissões (jornada curta, prevista)
+### 5.3 Convite e permissões (implementado em `e2e/membership_test.go` e `e2e/products_test.go`)
 
 1. Owner chama `POST /users/invitations { email, roleIds: [seller] }`.
 2. O teste lê o token do convite em `email_outbox`.
 3. `POST /auth/invitations/{token}/accept { name, password }` → tokens do vendedor.
 4. Vendedor: `GET /products/{productA}` sem `costPrice`/`averageCost`; venda PDV `201`; `POST /stock/adjustments` → `403`; `GET /users` → `403`.
 
-### 5.4 Recuperação de senha (prevista)
+### 5.4 Recuperação de senha (implementado em `e2e/auth_test.go`)
 
 `POST /auth/recover-password` → token lido do outbox → `POST /auth/reset-password` → signin com a senha nova `200`, com a antiga `401`, e refresh tokens anteriores revogados.
 
@@ -340,7 +343,7 @@ Valores decimais são comparados como string exata.
 | `go test ./internal/tenancy -run Search` | só os testes cujo nome contém `Search` |
 | `go vet ./...` e `gofmt -l .` | as checagens do CI |
 
-Os binários do PostgreSQL embarcado são Linux: em Windows, rode os testes no WSL ou num container.
+Os binários do PostgreSQL embarcado são Linux: em Windows, rode os testes no WSL ou num container. O `initdb` recusa rodar como root: num container como root, rode `go test` com outro usuário.
 
 ## 8. CI (GitHub Actions)
 

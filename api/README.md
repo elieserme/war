@@ -80,8 +80,9 @@ docker run --rm -v "$PWD:/src" -w /src sqlc/sqlc:1.30.0 generate
 
 ## Testes
 
-`go test ./...`: schemas, retenção, contrato OpenAPI (rotas e campos), JSON, expiração de
-orçamentos, relatórios e a empresa de demonstração sobre um PostgreSQL embutido (binários em
+`go test ./...`: a integração por HTTP de todos os recursos (`internal/e2e`), schemas,
+retenção, contrato OpenAPI (rotas e campos), JSON, expiração de orçamentos, relatórios e a
+empresa de demonstração sobre um PostgreSQL embutido (binários em
 `~/.cache/embedded-postgres-go`; só Linux: no Windows, rode no WSL).
 
 ## Produção
