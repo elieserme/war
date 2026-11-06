@@ -35,7 +35,7 @@ Construir um ERP SaaS simples, rápido e acessível para micro e pequenas empres
 
 ```
                 ┌──────────────────────┐   ┌──────────────────────┐   ┌──────────────────────┐
-                │ Admin (refine + MUI) │   │ Web (Metronic demo6) │   │ Mobile (Expo / RN)   │
+                │ Admin (refine + MUI) │   │ Web (shadcn/ui)      │   │ Mobile (Expo / RN)   │
                 │ admin.dominio.com.br │   │ app.dominio.com.br   │   │ iOS / Android        │
                 └──────────┬───────────┘   └──────────┬───────────┘   └──────────┬───────────┘
                            │ HTTPS + JWT (CORS)       │ HTTPS + JWT (CORS)       │ HTTPS + JWT
@@ -76,22 +76,23 @@ erp/
 │   ├── Dockerfile           # build no golang:trixie, execução no debian:trixie-slim
 │   ├── docker-compose.yml   # local: PostgreSQL 18 e a API (§6)
 │   └── docker-compose.prod.yml  # produção: PostgreSQL 18 e a API, S3 externo (§6)
-├── backend/         # API em Rust (axum, SeaORM), arquivada em 2026-11-01; seus testes de integração são os testes de contrato da API Go (09)
-├── admin/                   # refine.dev + React + MUI (Vite), npm
-├── frontend/                # web, criado a partir de templates/frontend/ (Metronic React, layout demo 6), npm
-├── app/                     # mobile Expo, criado a partir de templates/mobile/ (React Navigation), npm
-├── templates/               # fontes originais das templates (somente leitura)
-│   ├── frontend/            # Metronic 9.5 React/Vite (base do frontend/)
-│   └── mobile/              # Soft UI Pro React Native (base do app/)
-├── docs/                    # esta especificação + DECISIONS.md
+├── admin/                   # refine.dev + React + MUI (Vite), npm (05)
+├── frontend/                # web: React 19, Vite, Tailwind 4 e shadcn/ui, npm (06)
+├── website/                 # site institucional (Hugo)
+├── app/                     # (previsto) mobile Expo, a partir de examples/mobile/, npm (07)
+├── examples/                # referências fora do build (somente leitura)
+│   ├── mobile/              # template Soft UI Pro React Native (base do app/)
+│   ├── website/             # template de origem do website/
+│   └── dfe/                 # serviço de documentos fiscais (planejamento da emissão fiscal, fora da v1)
+├── docs/                    # esta especificação, DECISIONS.md e DEPRECATED.md
 │   └── branding/            # logotipos e ícones reais da decisao.net (fonte das cópias em admin/public e frontend/public)
 └── .github/workflows/       # um workflow por projeto, filtrado pela pasta (api/**, admin/**, ...)
 ```
 
 - Gerenciador JS: **npm** em cada projeto (`package-lock.json` próprio). Por enquanto não há `packages/`, pnpm workspaces nem Turborepo; se o código compartilhado crescer, a unificação pode ser reavaliada e registrada em `DECISIONS.md`.
-- Cada cliente (`admin/`, `frontend/`, `app/`) tem dentro de si:
-  - `src/api/`: tipos gerados do OpenAPI (`schema.d.ts`), cliente HTTP com `openapi-fetch` e refresh de token;
-  - `src/shared/`: validadores (CPF, CNPJ alfanumérico, CEP, GTIN), formatadores (BRL, datas), schemas zod e labels pt-BR.
+- Cada cliente tem o seu código compartilhado, sem pacote comum:
+  - `src/shared/`: validadores (CPF, CNPJ alfanumérico, CEP, GTIN); no frontend também formatadores (BRL, datas), máscaras, schemas zod e labels pt-BR;
+  - o cliente HTTP com refresh de token: `src/api/client.ts` no frontend e `src/dataProvider.ts` no admin.
 - O código de `src/shared/` é duplicado entre os clientes e deve manter os **mesmos casos de teste** (§5.3). Ao alterar um validador, alterar nos três.
 - **Previsto:** script `npm run gen:api` em cada cliente, que lê o contrato commitado `api/internal/docs/openapi.json` (ver [02-api.md §15](02-api.md#15-openapi-e-scalar-ui)) e gera `src/api/schema.d.ts` com `openapi-typescript`. O CI de cada cliente roda quando `api/internal/docs/openapi.json` muda e falha se o arquivo gerado estiver desatualizado.
 
@@ -111,15 +112,15 @@ Usar a **versão estável mais recente** de cada item na data de geração, resp
 | Autenticação | JWT RS256 (`golang-jwt`); senhas Argon2id (`x/crypto/argon2`), bcrypt antigo aceito | estável mais recente |
 | OpenAPI | Documento embutido (`api/internal/docs/openapi.json`) + Scalar UI (dev e produção) | — |
 | Banco | PostgreSQL | 18 (tem `uuidv7()` nativo) |
-| Storage | `rusty-s3` (URLs pré-assinadas) com `reqwest` | 0.10 |
-| Imagens | `image` (JPEG, PNG, WebP) | 0.25 |
-| E-mail | `lettre` (SMTP com rustls) | 0.11 |
+| Storage | `minio-go` (S3 compatível, URLs pré-assinadas) | v7 |
+| Imagens | `disintegration/imaging` e `x/image/webp` (JPEG, PNG, WebP) | — |
+| E-mail | `net/smtp` da biblioteca padrão (STARTTLS) | — |
 | Rate limit | Regras de rate limiting da CDN, fora da API (02 §8.3) | — |
-| Relatórios PDF | Gerador próprio (`reports/pdf.rs`, Helvetica padrão, sem dependência) | — |
-| Build | Cargo (`cargo build`, `cargo test`, `cargo clippy`, `cargo fmt`) | — |
+| Relatórios PDF | Gerador próprio (`api/internal/reports/pdf.go`, Helvetica padrão, sem dependência) | — |
+| Build | Go (`go build`, `go test`, `go vet`, `gofmt`) | — |
 | Frontend admin | React, refine (`@refinedev/core`, `@refinedev/mui`, `@refinedev/react-router-v6`), MUI, i18next, react-imask | Hoje React 18, refine 4, MUI 6 (05 §3); previsto React 19, refine 5, MUI 7 |
-| Frontend web | Template Metronic 9.5 (`templates/frontend/`): React 19, Vite, TypeScript, Tailwind 4, ReUI/Radix, React Router 7, layout demo 6 | versões da template |
-| Mobile | Template Soft UI Pro React Native (`templates/mobile/`): Expo, React Native, React Navigation 7 (drawer + stack) | SDK 53 do template; atualizar para o estável mais recente se não quebrar o template |
+| Frontend web | React 19, Vite 7, TypeScript, Tailwind 4, shadcn/ui (Radix), React Router 7, TanStack Table, react-intl, layout do exemplo dashboard do shadcn (06) | — |
+| Mobile (previsto) | Template Soft UI Pro React Native (`examples/mobile/`): Expo, React Native, React Navigation 7 (drawer + stack) | SDK 53 do template; atualizar para o estável mais recente se não quebrar o template |
 | Estado servidor (web/mobile) | TanStack Query | 5 |
 | Formulários | react-hook-form + zod | 7 / 3+ |
 | Node | Node.js LTS | 22 |
@@ -161,7 +162,7 @@ Usar a **versão estável mais recente** de cada item na data de geração, resp
 
 ### 5.4 Qualidade
 
-- Go: `go test ./...` (schemas, retenção, contrato OpenAPI, relatórios, empresa de demonstração) sobre um PostgreSQL embarcado, `gofmt` e `go vet`, conferidos no CI; e os testes de integração da API Rust arquivada (`backend`, `API_BIN=<binário> cargo test --test api`) como testes de contrato (09).
+- Go: `go test ./...` (schemas, retenção, contrato OpenAPI, relatórios, empresa de demonstração) sobre um PostgreSQL embarcado, `gofmt` e `go vet`, conferidos no CI (09).
 - TS: ESLint + Prettier, `tsc --noEmit`, testes com Vitest (web/admin) e Jest (mobile).
 - Commits no padrão Conventional Commits.
 - CI (GitHub Actions, `.github/workflows/`, um workflow por projeto, em push na `main` filtrado pela pasta, e manual):
@@ -184,7 +185,7 @@ docker compose up --build                 # API em http://localhost:8080, pgAdmi
 
 Sem Docker para a API, com o banco do compose ou outro: `go run ./cmd/decisao` com `DATABASE_URL`, `JWT_*_KEY_LOCATION`, as `S3_*` do RustFS do compose e `MAIL_MOCK=true` (api/README.md). As migrations rodam no start.
 
-**Em produção**, `api/docker-compose.prod.yml` (projeto `decisao-go`; o `decisao-rust` era o da API Rust, cujo banco com `tenant_id` não serve à API Go) sobe só dois serviços: o PostgreSQL 18 e a API. Não há HAProxy, segunda instância, pgAdmin nem autoheal. O HTTPS, sempre com HTTP/2 (02 §18.4), fica de um destes dois jeitos:
+**Em produção**, `api/docker-compose.prod.yml` (projeto `decisao-go`) sobe só dois serviços: o PostgreSQL 18 e a API. Não há HAProxy, segunda instância, pgAdmin nem autoheal. O HTTPS, sempre com HTTP/2 (02 §18.4), fica de um destes dois jeitos:
 
 - **na própria API:** `TLS_CERT_FILE` e `TLS_KEY_FILE` no `.env`, apontando para os PEM em `TLS_DIR` (montado em `/run/secrets/tls`), e `API_PORT=443`. O certificado renovado vale sem reiniciar;
 - **num proxy ou CDN na frente**, que termina o TLS e encaminha para a porta `API_PORT` (padrão `8081`) em HTTP/1.1 ou h2c: as duas variáveis ficam vazias.
