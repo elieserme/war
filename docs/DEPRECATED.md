@@ -1,0 +1,56 @@
+# Índice do que foi abandonado
+
+Tudo aqui saiu da árvore e **não é mais especificação**: os documentos `01` a `09`, o `DECISIONS.md` e o `README.md` descrevem só o que está em uso (API Go em `api/`, admin refine em `admin/`, frontend shadcn em `frontend/`, site Hugo em `website/`) e o planejamento do app mobile (`07`). O código abandonado continua no histórico do Git, nos commits abaixo.
+
+Para ver ou recuperar uma pasta de um commit, sem mexer no resto da árvore:
+
+```shell
+git show <commit>:<caminho>                      # um arquivo
+git ls-tree -r --name-only <commit> <pasta>/      # o que havia na pasta
+git checkout <commit> -- <pasta>                  # traz a pasta de volta para a árvore
+git worktree add ../antigo <commit>               # a árvore inteira daquele momento, em outra pasta
+```
+
+`<commit>^` é o commit anterior: o último em que a pasta ainda existia.
+
+## 1. APIs anteriores
+
+| O quê | Período | Onde estava | Último estado | Removida em |
+|-------|---------|-------------|---------------|-------------|
+| **API Quarkus** (Java, Hibernate/Panache, Envers, JasperReports, `tenant_id` como discriminador) | até 2026-10-25 | `api/` (antes em `archives/old_api/`, movida para `api/` em `b22c598a`) | `e296935a^` (`api/`, Maven: `pom.xml`, `src/`) | `e296935a` "aspnet core change" |
+| **API ASP.NET Core** (C#, QuestPDF, `tenant_id` e RLS, depois sem RLS) | 2026-10-25 a 2026-10-31 | `api/` (`Decisao.slnx`, `src/`, `tests/`) | `41d896ce^` | `41d896ce` "remove asp.net core" e `5e848474` |
+| **API Rust** (axum, sqlx, `tenant_id` em toda tabela) | 2026-10-26 a 2026-11-06 | `backend/` (arquivada em `archive/backend/` em `9d4a760f`, apagada em `1e1246b2`, restaurada em `c12c4afe`) | `851cfc9b` (`backend/`) | `d5329518` "Archive the Rust API (backend/)" |
+| Tentativa de recomeçar em Quarkus | 2026-11-03 a 2026-11-04 | `backend/README`, `backend/mise.toml` | `31a3fc36` | `ba9a9440` "rollback qbackend" |
+
+Para recuperar a API Rust: `git checkout 851cfc9b -- backend`.
+
+**O que se perdeu com a API Rust.** A pasta `backend/tests/api/` tinha cerca de 120 testes de integração por HTTP (auth, membros, CRUD com filtros, lixeira e revisões, estoque com concorrência no saldo, compras, vendas, financeiro, OS, relatórios e dashboard) que também rodavam contra o binário Go (`API_BIN`), como testes de contrato. Eles saíram junto; o que a suíte Go cobre hoje está no `02-api.md` §14 e no `09-testes-automatizados-api.md`, e os testes de integração em Go estão como previstos.
+
+**PgBouncer na API Rust.** Entrou em `26f97581` (PR #6), no `backend/docker-compose.prod.yml`. No benchmark com 40 empresas a API Rust passou de 36 para 4.629 req/s, porque ela mantinha um pool por empresa. Saiu com a API Rust.
+
+## 2. Decisões rejeitadas sem código
+
+| O quê | Motivo |
+|-------|--------|
+| PgBouncer na API Go | A API Go usa um só pool (`DATABASE_MAX_CONNECTIONS`) com o `search_path` por conexão; no benchmark o PgBouncer piorou o throughput de 16% a 35%. Nunca foi adicionado. |
+
+## 3. Frontend e site anteriores
+
+| O quê | Onde estava | Último estado | Removido em |
+|-------|-------------|---------------|-------------|
+| **Frontend Metronic 9.5** (layout demo 6, ReUI, Supabase trocado pela API) | `frontend/` | `6c35e786^` | `6c35e786` "frontend: shadcn/ui and the dashboard example layout, no Metronic" |
+| Template Metronic original | `examples/frontend/` (desde `76f01a53`) | `1e1246b2^` | `1e1246b2` "delete backend in rust and metronic" |
+| Site Hugo antigo | `archives/old_www/` (antes `___website`, movido em `9678ebc6`) | `a0a2500f^` | `a0a2500f` "remove archives (old website)" |
+
+O frontend atual nasceu do zero em `6c35e786`. A pasta `examples/` mantém só o que ainda é usado: `examples/mobile` (base do app mobile, `07`), `examples/website` (referência do site) e `examples/dfe` (planejamento dos documentos fiscais).
+
+## 4. Documentos
+
+| Documento | Conteúdo | Último estado |
+|-----------|----------|---------------|
+| `docs/06-frontend-metronic.md` | Adaptação da template Metronic (demo 6) e o mapeamento das telas | `2512b055^` (renomeado para `06-frontend.md` e reescrito em `2512b055`) |
+| `docs/10-entrega-api-f4-a-f10.md` | Entrega das fases F4 a F10 na API Quarkus | `2512b055^` |
+| `docs/DECISIONS.md` antigo | O histórico das trocas de stack e os seus benchmarks (Quarkus → ASP.NET Core, ASP.NET Core → Rust → Go), as decisões de cada API e do frontend Metronic | `2512b055^` |
+| `docs/02`, `03`, `04`, `05`, `07`, `08`, `09` e `README.md` antigos | As versões com `tenant_id` em toda tabela (FKs compostas, `TenantModel`), a API Rust (sqlx, `cargo test`, HAProxy na compressão), as pastas `templates/` e o Metronic | `2512b055` |
+
+O modelo com `tenant_id` como discriminador (Quarkus, ASP.NET Core e Rust) foi trocado pelo schema por empresa da API Go (`t_<cnpj>`, `02-api.md` §6.1).

@@ -21,7 +21,7 @@ import (
 	"decisao/internal/users"
 )
 
-// The OpenAPI document is the contract of the Rust API: every route it describes is a route
+// The OpenAPI document is the contract of this API: every route it describes is a route
 // of this API and back, and the schema of each resource has the fields of its spec
 
 type document struct {

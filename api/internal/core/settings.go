@@ -8,8 +8,8 @@ import (
 	"time"
 )
 
-// Settings come from environment variables, the same as the Rust API's, plus the tenancy
-// ones (TENANT_INACTIVE_DAYS, TENANT_RETENTION_ENABLED)
+// Settings come from environment variables (02 §4), among them the tenancy ones
+// (TENANT_INACTIVE_DAYS, TENANT_RETENTION_ENABLED)
 type Settings struct {
 	DatabaseURL                string
 	DatabaseMaxConnections     int32
@@ -166,7 +166,7 @@ func SettingsFrom(get func(string) string) (*Settings, error) {
 	return s, nil
 }
 
-// ParseDuration takes 5S, 500MS, 2M, 1H, as Quarkus writes durations; a bare number is
+// ParseDuration takes 5S, 500MS, 2M, 1H, as the settings write durations; a bare number is
 // seconds
 func ParseDuration(text string) (time.Duration, bool) {
 	upper := strings.ToUpper(strings.TrimSpace(text))

@@ -78,7 +78,7 @@ func (w *WriteSlots) Take(ctx context.Context, company string) (func(), error) {
 
 // Tx is a write transaction of a company (Tenant, its schema in the search_path) or of the
 // global tables (Tenant ""), with the history of what it changes: one revision per
-// transaction, as Envers did
+// transaction
 type Tx struct {
 	pgx.Tx
 	ctx     context.Context

@@ -10,9 +10,9 @@ App para uso em balcão e em campo, com três jornadas principais:
 
 Fora do escopo do mobile na v1: cadastros completos, compras, financeiro além do recebimento na venda/OS, administração.
 
-## 2. Template base (`templates/mobile/`)
+## 2. Template base (`examples/mobile/`)
 
-O app é construído a partir do template **Soft UI Pro React Native** (Creative Tim, v1.1.4), que está em [`templates/mobile/`](../templates/mobile/). A pasta do template é **somente leitura**: o app em `app/` é criado copiando o template e adaptando-o. Não editar `templates/mobile/`.
+O app é construído a partir do template **Soft UI Pro React Native** (Creative Tim, v1.1.4), que está em [`examples/mobile/`](../examples/mobile/). A pasta do template é **somente leitura**: o app em `app/` é criado copiando o template e adaptando-o. Não editar `templates/mobile/`.
 
 ### 2.1 O que o template traz
 
@@ -43,7 +43,7 @@ O app é construído a partir do template **Soft UI Pro React Native** (Creative
 
 | Item | Escolha |
 |------|---------|
-| Base | Template `templates/mobile/` (Expo, TypeScript, React Navigation drawer + stack) |
+| Base | Template `examples/mobile/` (Expo, TypeScript, React Navigation drawer + stack) |
 | UI | Componentes do template (`src/components/`) + tema `light`/`dark` |
 | Estado servidor | TanStack Query (+ `@tanstack/query-async-storage-persister` para cache offline de leitura) |
 | Formulários | react-hook-form + zod (`src/shared/`) usando o `Input` do template como campo controlado |
@@ -62,7 +62,7 @@ O app é construído a partir do template **Soft UI Pro React Native** (Creative
 
 ## 4. Mapeamento de telas (template → ERP)
 
-| Tela do ERP | Rota (stack) | Arquivo de referência em `templates/mobile/src/` | Adaptação |
+| Tela do ERP | Rota (stack) | Arquivo de referência em `examples/mobile/src/` | Adaptação |
 |-------------|--------------|----------------------------------------------------|-----------|
 | Entrar | `SignIn` | `screens/Login.tsx` | e-mail, senha, "manter conectado" (no lugar do checkbox de termos), link "Esqueci a senha", link "Criar conta" (abre o web). Remover botões sociais (Facebook, Apple, Google) |
 | Esqueci a senha | `ForgotPassword` | `screens/Login.tsx` (mesmo cabeçalho com gradiente e card) | só e-mail → `POST /auth/recover-password` |
@@ -93,7 +93,7 @@ O app é construído a partir do template **Soft UI Pro React Native** (Creative
 ## 5. Estrutura do app
 
 ```
-app/                        # cópia adaptada de templates/mobile/
+app/                        # cópia adaptada de examples/mobile/
 ├── App.tsx                         # QueryClientProvider + AuthProvider + DataProvider + AppNavigation
 ├── index.js
 ├── app.config.ts                   # substitui app.json: nome, ids, permissões (câmera, fotos), EXPO_PUBLIC_API_URL

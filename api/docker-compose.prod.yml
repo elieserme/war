@@ -3,13 +3,8 @@
 #   - the API serves TLS itself: TLS_CERT_FILE and TLS_KEY_FILE in .env, the files in
 #     TLS_DIR (e.g. copied there by a certbot deploy hook, docs/01 §6); API_PORT=443;
 #   - a proxy in front terminates TLS: leave them empty; the API speaks HTTP/1.1 and h2c.
-# The project
-# name (and so the volume) and the ports are the ones of the first deploy: changing the name
-# starts on an empty volume.
-#
-# The project is decisao-go, not the decisao-rust of the archived Rust API: its database (one
-# schema per company) is not the one of the Rust API (tenant_id), so it starts on its own
-# empty volume. Stop the Rust stack first when both use API_PORT 8081; its data is not moved.
+# The project name (and so the volume) and the ports are the ones of the first deploy:
+# changing the name starts on an empty volume.
 #
 #   cp .env.prod.example .env      # and fill it in
 #   mkdir -p jwt && openssl genrsa -out jwt/private.pem 2048 && openssl rsa -in jwt/private.pem -pubout -out jwt/public.pem

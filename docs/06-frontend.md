@@ -1,0 +1,180 @@
+# 06 — Aplicação web (`frontend/`)
+
+A aplicação web dos usuários do ERP: React 19, Vite 7, Tailwind 4 e [shadcn/ui](https://ui.shadcn.com)
+(estilo new-york, tema neutral). O layout autenticado é o do exemplo
+[dashboard](https://ui.shadcn.com/examples/dashboard) do shadcn (bloco `dashboard-01`):
+`SidebarProvider`, sidebar `inset` que recolhe (`offcanvas`), `SiteHeader` com o caminho da página e a
+loja, e a página em `SidebarInset`. Como rodar: [`frontend/README.md`](../frontend/README.md).
+
+## 1. Princípios
+
+- Os componentes de `src/components/ui/` são os do registro oficial do shadcn
+  (`npx shadcn@latest add <nome>`). As únicas mudanças locais são as variantes de status do `Badge`
+  (`primary`, `success`, `warning`, `info`, `danger`) e do `Alert` (`success`, `info`).
+- Os componentes próprios do ERP ficam em `src/components/erp/`, montados sobre os do shadcn.
+- A API é a fonte da verdade (02, 04): o app calcula totais para responder rápido, mas confirma no
+  servidor; regras de permissão também são checadas na API.
+- Interface só em pt-BR.
+
+## 2. Estrutura
+
+```
+frontend/
+├── index.html, vite.config.ts, components.json, tsconfig*.json, eslint.config.js
+├── public/                  # favicons, site.webmanifest e media/brand/ (logotipos de docs/branding)
+├── e2e/                     # Playwright
+└── src/
+    ├── App.tsx, main.tsx
+    ├── api/                 # client.ts (fetch, refresh, erros), types.ts e um arquivo por módulo
+    ├── auth/                # sessão, contexto, rotas e páginas de autenticação
+    ├── components/
+    │   ├── ui/              # shadcn/ui
+    │   └── erp/             # data-table/, fields, pickers, audit-timeline, trash-page, status-badge, ...
+    ├── config/              # menu.config.tsx (menu e permissões), general.config.ts (VITE_*)
+    ├── hooks/               # use-mobile, use-scrolling, use-unsaved-changes
+    ├── i18n/                # useT() e messages/pt-BR.json
+    ├── layouts/app/         # layout do exemplo dashboard (sidebar, cabeçalho, busca, avisos, loja)
+    ├── lib/                 # lazy-page.ts, forms.ts, helpers
+    ├── pages/               # dashboard, pos, sales, service-orders, inventory, purchasing,
+    │                        # finance, registry, reports, account, errors
+    ├── providers/           # store-provider (loja escolhida)
+    ├── routing/             # app-routing-setup.tsx (rotas e chunks por página)
+    ├── shared/              # documentos BR, máscaras, formatação, rótulos e schemas zod
+    └── styles/globals.css   # tema e utilitários (scrollbar-on-scroll)
+```
+
+## 3. Partes do app
+
+| Parte | Onde | O que faz |
+|-------|------|-----------|
+| Layout | `src/layouts/app/` | `app-sidebar.tsx` com `nav-main` (ações rápidas **Nova venda** e **PDV**, menu com grupos que abrem), `nav-secondary` (avisos e busca) e `nav-user`; `site-header.tsx` com o caminho da página e o seletor de loja; `page-header.tsx` com o `PageToolbar` das páginas |
+| Menu | `src/config/menu.config.tsx` | itens com `permission` (uma ou uma lista: qualquer delas) e `adminOnly`; `filterMenu` tira os itens e grupos vazios |
+| Busca global | `src/layouts/app/components/search-dialog.tsx` | Ctrl+K ou `/`: páginas do menu, clientes e produtos |
+| API | `src/api/client.ts`, `src/api/types.ts` | `/api/v1` pelo proxy do Vite (`API_TARGET`, padrão `http://localhost:8080`) ou `VITE_API_URL`; um `401` faz um refresh e repete a requisição; um conflito do banco (`409`) vira uma mensagem pt-BR que cada formulário leva ao campo (SKU, documento, nome) |
+| Sessão | `src/auth/session.ts`, `auth-context.tsx` | access token em memória; refresh token em `localStorage` (manter conectado) ou `sessionStorage`; um refresh por vez entre abas e os tokens novos passados às outras abas (`BroadcastChannel`) |
+| Autenticação | `src/auth/pages/`, `auth-routes.tsx` | entrar, cadastro em 3 passos (CNPJ e CEP preenchem os campos), recuperar e trocar senha, aceitar convite, escolher empresa |
+| Loja | `src/providers/store-provider.tsx` | a loja escolhida por empresa, guardada no navegador; `null` = todas as que o usuário vê |
+| Listas | `src/components/erp/data-table/` | TanStack Table com o `Table` do shadcn: paginação, ordenação e busca na API, e o estado na URL (`page`, `size`, `sort`, `q` e os filtros) |
+| CRUD | `src/components/erp/` | `fields.tsx` (campos), `confirm-dialog.tsx` (`useConfirm`), `audit-timeline.tsx` (aba Histórico com os campos alterados), `trash-page.tsx` (lixeira e restaurar), `safe-image.tsx` (imagem que cai no ícone quando não carrega) |
+| Cadastros | `src/pages/registry/` | clientes e fornecedores (perfil com resumo, endereços pelo CEP, contatos, lixeira), produtos e serviços (imagem principal e galeria, estoque, histórico; o custo só com `products.view_cost`), categorias (árvore), contas financeiras e centros de custo |
+| Vendas | `src/pages/pos/`, `src/pages/sales/` | PDV (§5.1), pedidos e orçamentos (lista, editor, detalhe com as ações de cada status), diálogo de pagamento (várias formas, troco, parcelas), impressão `/print/sales/:id?format=receipt\|a4` e WhatsApp (`wa.me` com o resumo) |
+| Ordens de serviço | `src/pages/service-orders/` | quadro (§5.2), lista, formulário (cliente, equipamentos, problema, peças e serviços, prazo, técnico), detalhe com os próximos passos, entrega com assinatura do cliente, WhatsApp com a mensagem do status e impressão A4 |
+| Estoque e compras | `src/pages/inventory/`, `src/pages/purchasing/` | saldos (abaixo do mínimo em vermelho), movimentações e estorno das manuais, ajustes, transferências, inventários (abrir, iniciar, contar, fechar), pedidos de compra (rascunho, enviar, receber) e recebimentos (confirmar dá entrada com o frete rateado) |
+| Financeiro e caixa | `src/pages/finance/` | contas a receber e a pagar por parcela, baixa com juros, multa e desconto, título avulso, extrato por conta com saldo corrido e estorno, transferências entre contas, caixa da loja (abrir, suprimento, sangria, fechamento com a diferença) e histórico dos caixas |
+| Relatórios | `src/pages/reports/` | catálogo de `GET /reports` por seção (só os permitidos), filtros gerados dos parâmetros de cada relatório e guardados na URL, prévia em tabela com grupos e totais, **Baixar PDF** e **Exportar CSV** |
+| Minha conta | `src/pages/account/` | perfil e foto, troca de senha (encerra as outras sessões), sessões abertas com encerrar uma ou todas as outras |
+| Porta | `5174` | a do `WEB_URL` da API (links dos e-mails); o admin usa `5173` |
+
+## 4. Menu
+
+```
+Dashboard
+Vendas                PDV · Nova venda · Pedidos · Orçamentos
+Ordens de serviço     Quadro · Lista · Nova OS
+Estoque               Saldos · Movimentações · Ajustes · Transferências · Inventários
+Compras               Pedidos de compra · Recebimentos
+Financeiro            Contas a receber · Contas a pagar · Contas e extratos · Caixa · Transferências
+Cadastros             Clientes e fornecedores · Produtos e serviços · Categorias ·
+                      Contas financeiras · Centros de custo
+Relatórios
+Administração ↗       link para o admin (VITE_ADMIN_URL), só para admin e owner
+```
+
+Os ícones são do `lucide-react`. Avisos, busca e o menu do usuário ficam no pé da sidebar.
+
+## 5. Telas próprias
+
+### 5.1 PDV (`/pos`)
+
+- Tela cheia, fora do layout.
+- **Esquerda:** busca com foco automático, que aceita leitor de código de barras como teclado
+  (`GET /products/lookup?code=`), e grade de produtos por categoria com imagem e preço.
+- **Direita:** carrinho (quantidade, desconto por item), cliente opcional ("consumidor final") e totais.
+- Atalhos `F2` busca, `F4` cliente, `F6` desconto, `F9` pagamento, `Esc` cancelar (com o `Kbd`).
+- Exige caixa aberto: sem ele, abre o diálogo **Abrir caixa**.
+- Ao concluir, `POST /sales-orders` com `complete: true` e as opções **Imprimir cupom (80 mm)**,
+  **Imprimir A4**, **Enviar por WhatsApp** e **Nova venda**.
+- Os totais são calculados no navegador em centavos com as regras de `api/internal/sales` e
+  confirmados por `POST /sales-orders/calculate` 300 ms depois; o servidor é a fonte da verdade.
+
+### 5.2 Quadro de OS
+
+- Colunas pelos status ativos (`open` … `completed`), cartões com código, cliente, equipamento,
+  técnico, prazo (vermelho se atrasado) e prioridade. Arrastar usa `@dnd-kit/core`.
+- Arrastar chama `POST /service-orders/{id}/status`, ou abre os diálogos de aprovação e conclusão
+  quando a transição pede dados. Um movimento inválido volta com um toast (`sonner`); as regras de
+  `moveAction` espelham as `transitions` da API.
+
+### 5.3 Padrão de CRUD
+
+- Lista com paginação no servidor (`page` a partir de 0, `size`, total em `X-Total-Count`; 02 §8.1),
+  ordenação por coluna, busca com debounce, filtros e estado na URL para links compartilháveis.
+- Toda tela de detalhe tem a aba **Histórico** (`GET /{r}/{id}/revisions`).
+- Toda lista de cadastro tem o botão **Lixeira** (restaurar) para quem tem permissão.
+
+## 6. Padrões visuais
+
+- Cores de status (`src/components/erp/status-badge.tsx`):
+
+| Status | Variante |
+|--------|----------|
+| `draft`, `open` | `secondary` |
+| `quote`, `awaiting_approval`, `awaiting_parts`, `partial`, `partially_received` | `warning` |
+| `confirmed`, `approved`, `diagnosing`, `in_progress`, `sent`, `counting` | `primary` |
+| `completed`, `paid`, `delivered`, `received`, `closed` | `success` |
+| `cancelled`, `overdue`, `expired` | `danger` |
+
+- Rótulos pt-BR de `GET /enums` ou de `src/shared/labels.ts`.
+- Tema claro e escuro (`next-themes`), fonte Geist.
+- **Marca:** os logotipos da decisao.net (`docs/branding`, copiados para `frontend/public`): favicon,
+  `apple-touch-icon` e `site.webmanifest` ("Decisão ERP", `theme_color` `#223170`).
+  `src/components/erp/brand.tsx` tem `BrandMark` (o símbolo, na sidebar e no PDV) e `BrandLogo`
+  (o logotipo completo, no carregamento e no login).
+- **Barras de rolagem só durante a rolagem:** `useScrolling` (`src/hooks/use-scrolling.ts`) marca a
+  área com `data-scrolling` por 900 ms a cada `scroll`, e o utilitário `scrollbar-on-scroll`
+  (`globals.css`) deixa a barra fina e transparente fora disso. Usado na sidebar, nas tabelas e nas
+  colunas do quadro de OS.
+- Todas as telas utilizáveis em tablet e no celular; o PDV é otimizado para 1366×768 ou maior.
+- Acessibilidade: foco visível, labels em todos os campos, navegação por teclado no PDV.
+
+## 7. Estado e dados
+
+- TanStack Query com chaves `[recurso, parâmetros]`; as mutations invalidam as listas e o detalhe.
+- Formulários com react-hook-form e zod (schemas em `src/shared/schemas.ts`); erros `422` da API
+  vão para os campos.
+- **Alterações não salvas:** `useUnsavedChanges(dirty)` (`src/hooks/use-unsaved-changes.ts`) pergunta
+  "Sair sem salvar?" ao trocar de página (mudar só a query string ou o `#` não conta) e liga o aviso
+  do navegador ao fechar ou recarregar a aba. `allowLeave()`, no `onSuccess`, deixa passar o
+  redirecionamento depois de salvar.
+- No produto, a guia Dados fica montada ao olhar as outras guias, para o que foi digitado não se
+  perder.
+- **Marca do produto:** `BrandPicker` (`src/components/erp/pickers.tsx`) busca na API
+  (`GET /brands?q=`, 20 por vez) em vez de carregar todas as marcas.
+
+## 8. Carregamento
+
+- **Cada página é um chunk** carregado quando é aberta (`lazyPage` em `src/lib/lazy-page.ts`, sobre
+  `React.lazy`). Enquanto carrega, o layout mantém o menu e mostra `PageFallback` só na área da
+  página; o PDV e as impressões têm um `Suspense` próprio. Depois de um deploy, um import que falha
+  recarrega a página.
+- **Chunk `vendor`** (`vite.config.ts`, `manualChunks`): React, react-dom, react-router, TanStack Query
+  e react-intl, que toda página usa; um deploy do app não muda esse arquivo. Gráficos (`recharts`) e
+  `@dnd-kit` ficam nos chunks das páginas que os usam.
+- `SafeImage` usa `loading="lazy"` e `decoding="async"`.
+
+## 9. Variáveis de ambiente
+
+| Variável | Uso |
+|----------|-----|
+| `VITE_APP_NAME`, `VITE_APP_VERSION` | nome no título; versão do app |
+| `VITE_API_URL` | URL da API (padrão `/api/v1`, no mesmo domínio) |
+| `VITE_ADMIN_URL` | o admin, no menu de admins e proprietários (padrão `http://localhost:5173`; em produção `https://admin.decisao.net`, de `.env.production`) |
+
+## 10. Testes
+
+- `npm test` (Vitest, `src/**/*.test.ts`): sessão e refresh, cliente da API, estado das listas na
+  URL, documentos e máscaras, menu, e os modelos de vendas, OS, estoque, financeiro, cadastros e
+  relatórios.
+- `npx playwright test` (`e2e/`), contra o `npm run dev` e uma API com uma empresa de `seed-demo`
+  (`E2E_EMAIL`, `E2E_PASSWORD` e, opcional, `E2E_SELLER_EMAIL`): signup, login, cadastros, PDV,
+  OS, estoque, compras, financeiro e o aviso de alterações não salvas.

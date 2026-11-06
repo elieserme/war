@@ -123,13 +123,12 @@ func ParseDate(text string) (time.Time, bool) {
 func FormatDate(t time.Time) string { return t.Format("2006-01-02") }
 
 // Scaled is a decimal with the scale of its column ("12.50" for numeric(15,2)), rounded
-// half away from zero
+// half to even
 func Scaled(d decimal.Decimal, scale int32) string {
-	// Half to even, as rust_decimal's round_dp
 	return d.RoundBank(scale).StringFixed(scale)
 }
 
-// Plain is a decimal with the digits it has (as rust_decimal writes it): "100", "33.3334",
+// Plain is a decimal with the digits it has, trailing zeros included: "100", "33.3334",
 // "90.0000"
 func Plain(d decimal.Decimal) string {
 	if d.Exponent() < 0 {
