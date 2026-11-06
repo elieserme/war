@@ -64,7 +64,7 @@ func ProcessImage(data []byte) (*Processed, error) {
 	if err != nil {
 		return nil, invalidImage()
 	}
-	alpha := hasAlpha(config)
+	alpha := hasAlpha(config) && !opaque(source)
 	scaled := scale(source, maxSide)
 	thumb := scale(scaled, thumbSide)
 	encode := func(img image.Image) ([]byte, error) {
@@ -97,6 +97,13 @@ func hasAlpha(config image.Config) bool {
 	}
 	_, paletted := config.ColorModel.(color.Palette)
 	return paletted
+}
+
+// opaque says whether every pixel is opaque: a PNG of truecolor without an alpha channel
+// decodes as RGBA too, and must still go out as JPEG
+func opaque(img image.Image) bool {
+	o, ok := img.(interface{ Opaque() bool })
+	return ok && o.Opaque()
 }
 
 func flatten(img image.Image) image.Image {
