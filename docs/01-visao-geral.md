@@ -192,7 +192,7 @@ Sem Docker para a API, com o banco do compose ou outro: `go run ./cmd/decisao` c
 
 ```shell
 cd api
-cp .env.prod.example .env                 # senhas do banco, URLs, S3 e SMTP
+cp .env.prod.example .env                 # senhas do banco, API_DOMAIN, URLs, S3 e SMTP
 mkdir -p jwt
 openssl genrsa -out jwt/private.pem 2048 && openssl rsa -in jwt/private.pem -pubout -out jwt/public.pem
 sudo chown -R 1654 jwt                    # o usuário app da imagem lê as chaves
@@ -206,7 +206,13 @@ docker compose -f docker-compose.prod.yml run --rm api seed-demo   # opcional: e
 | `database` | `postgres:18` | Volume `pgdata`; porta só em `127.0.0.1` (`DB_PORT`, padrão `5433`; backup, `psql`); `docker/init-prod.sh` cria, no primeiro start, o papel `DB_USERNAME` (sem superusuário) dono do database `DB_NAME` |
 | `api` | `API_IMAGE` (`<DOCKER_USER>/api:latest`, publicada pelo `api.yml`; ou construída do `Dockerfile` com `--build`) | `mem_limit: 512m`, `restart: unless-stopped`, `stop_grace_period: 30s` (o SIGTERM termina as requisições em andamento), `STORAGE_BACKEND=s3`, `CORS_ENABLED=true`, chaves do JWT montadas de `JWT_DIR` em `/run/secrets/jwt`, logs `json-file` com rotação |
 
-- O `.env` (fora do git e da imagem) traz `POSTGRES_PASSWORD`, `DB_PASSWORD`, `WEB_URL`, `ADMIN_URL`, `S3_*` e `SMTP_*`; o compose recusa subir sem os obrigatórios. O modelo é `api/.env.prod.example`.
+- O `.env` (fora do git e da imagem) traz `POSTGRES_PASSWORD`, `DB_PASSWORD`, `API_DOMAIN`, `WEB_URL`, `ADMIN_URL`, `S3_*` e `SMTP_*`; o compose recusa subir sem os obrigatórios. O modelo é `api/.env.prod.example`.
+- **`API_DOMAIN` (obrigatório desde o PR #9):** o nome pelo qual a API é chamada, por exemplo `api.decisao.net` (vários separados por vírgula, sem `https://`, porta nem caminho). A API responde `403 forbidden_host` a qualquer outro `Host` (02 §3), menos os `/health*`. Antes do primeiro deploy com essa versão:
+  1. acrescente `API_DOMAIN=<domínio da API>` ao `.env` do servidor; sem ela, `docker compose up` para com `set API_DOMAIN in .env`;
+  2. confira que o nome é o mesmo do `VITE_API_URL` do admin e do frontend e do certificado TLS;
+  3. se um proxy ou CDN na frente trocar o `Host` (um *origin rule* com *host header override*, ou um proxy que encaminha para o nome interno do servidor), ponha também esse nome na lista;
+  4. depois do `up -d`, `curl -s -o /dev/null -w '%{http_code}' https://<domínio>/v1/enums` responde `401` (chegou à API) e o mesmo pelo IP do servidor responde `403`.
+  Um valor errado não impede a API de subir: todas as rotas, fora os `/health*`, passam a responder `403`, então o healthcheck do container continua verde.
 - **Certificado do Let's Encrypt na API:** o certbot grava em `/etc/letsencrypt/live/<domínio>/` links simbólicos para arquivos só do root, que o usuário `app` (uid 1654) não lê. Um deploy hook copia o par para `TLS_DIR` com o dono certo, a cada emissão e renovação:
 
   ```shell

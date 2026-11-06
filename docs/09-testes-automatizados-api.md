@@ -10,7 +10,7 @@ O teste roda sem intervenção manual, a partir de um banco vazio, e falha se qu
 
 Complementa os testes unitários e de integração por recurso descritos em [02-api.md §14](02-api.md#14-testes-da-api).
 
-> **Estado.** Os testes de integração por HTTP estão em `api/internal/e2e` (124 testes, 02 §14), portados da suíte da API Rust arquivada ([DEPRECATED.md](DEPRECATED.md)): cobrem cada recurso e regra que os passos da §4 usam, e a maior parte da §5. A jornada da §4 **num teste só**, em ordem e com os valores exatos daqui, segue **prevista**.
+> **Estado.** Os testes de integração por HTTP estão em `api/internal/e2e` (128 testes, 02 §14), portados da suíte da API Rust arquivada ([DEPRECATED.md](DEPRECATED.md)): cobrem cada recurso e regra que os passos da §4 usam, e a maior parte da §5. A jornada da §4 roda **num teste só**, em ordem e com os valores exatos daqui: `TestTheMainJourney` (`internal/e2e/journey_test.go`).
 
 ## 2. Uma execução: `go test ./...`
 
@@ -25,6 +25,7 @@ Os testes exercitam o mesmo código do binário de produção; a imagem é valid
 ```
 api/internal/
 ├── e2e/support_test.go       # TestMain (PostgreSQL embarcado, papel decisao_app), start(t), stubs, helpers de JSON
+├── e2e/journey_test.go       # a jornada da §4, passo a passo, num teste só
 ├── e2e/*_test.go             # auth, membership, problem, catalog, registers, partners, products, stock,
 │                             # purchases, sales, finance, service_orders, reports, mail, tenancy, docs, util
 ├── tenancy/tenancy_test.go   # TestMain (PostgreSQL embarcado, API), schemas, migrations, busca, retenção, orçamentos
@@ -37,7 +38,7 @@ api/internal/
 └── demo/demo_test.go         # opções do seed-demo
 ```
 
-Cada passo da jornada da §4 tem o seu recurso coberto em `internal/e2e`; um teste da jornada inteira, em ordem e num teste só, está **previsto**.
+A jornada da §4 é `TestTheMainJourney` (`go test ./internal/e2e -run TestTheMainJourney -v` mostra cada passo no log); cada recurso que ela usa também tem os seus testes em `internal/e2e`.
 
 ### 3.1 Infraestrutura
 
@@ -52,7 +53,7 @@ JOBS_ENABLED=false
 Regras:
 - **Banco:** o `TestMain` sobe um PostgreSQL 18 dos binários do embedded-postgres (`~/.cache/embedded-postgres-go`, baixados na primeira execução) numa porta livre, num diretório temporário, e aplica as migrations (`server.Migrate`).
 - **Isolamento entre testes:** cada teste cria as próprias empresas (signup com CNPJ e e-mail únicos), então os testes não dependem de ordem nem de banco limpo. Cada empresa tem o seu schema, o que exercita o isolamento em todo teste.
-- **Relógio:** não há relógio fixo; a API usa o fuso de São Paulo (UTC−3), e os testes calculam as datas esperadas a partir de hoje. Um relógio injetável, para fixar `2026-10-20T12:00:00-03:00`, está **previsto** com o teste da jornada.
+- **Relógio:** não há relógio fixo; a API usa o fuso de São Paulo (UTC−3), e os testes calculam as datas esperadas a partir de hoje. A jornada fixa só a data da nota fiscal (`2026-10-20`, que dá o vencimento `2026-11-19`); a curva ABC usa o dia de hoje. Um relógio injetável, para fixar `2026-10-20T12:00:00-03:00`, segue **previsto**.
 - Nenhum `sleep` para esperar: o e-mail é verificado lendo `email_outbox`, e os jobs são chamados direto.
 - Rate limit: não há na API (fica na CDN, §5.5), então os testes podem repetir chamadas de auth do mesmo IP sem limite.
 
@@ -66,7 +67,7 @@ Regras:
 
 ## 4. Jornada principal
 
-Valores monetários e quantidades são comparados como **string decimal exata** (`"175.10"`, `"11.1665"`). Cada passo registra o `requestId` da resposta no log do teste para facilitar o diagnóstico.
+Implementada em `internal/e2e/journey_test.go` (`TestTheMainJourney`), com uma empresa nova a cada execução. Valores monetários e quantidades são comparados como **string decimal exata** (`"175.10"`, `"11.1665"`). Cada passo é uma linha no log do teste (`-v`), e um status inesperado mostra o `requestId` da resposta.
 
 ### Passo 0 — Saúde
 
@@ -76,7 +77,7 @@ Valores monetários e quantidades são comparados como **string decimal exata** 
 | `GET /health/ready` | `200` (só o banco; não há check do storage, 02 §13) |
 | `GET /openapi/v1.json` | `200`, documento OpenAPI com as rotas `/v1/*` |
 | `GET /docs` | `200`, `Content-Type: text/html` (Scalar UI) |
-| `GET /v1/enums` com `Accept-Encoding: gzip` | `200`, `Content-Encoding: gzip` |
+| `GET /openapi/v1.json` com `Accept-Encoding: gzip` | `200`, `Content-Encoding: gzip` (o `/v1/enums` pede token: sem ele, o `401` é pequeno demais para comprimir) |
 | `OPTIONS /v1/products` com `Origin: <WEB_URL>` | sem headers `Access-Control-*` com `CORS_ENABLED=false` (`02-api.md` §3) |
 
 ### Passo 1 — Signup
@@ -91,13 +92,13 @@ Asserções do seed (com o token do signup):
 
 | Requisição | Esperado |
 |------------|----------|
-| `GET /stores` | 1 loja `Matriz`, `isHeadquarters = true` |
+| `GET /stores` | 1 loja `MATRIZ` (o `isHeadquarters` segue previsto, 02 §11) |
 | `GET /warehouses` | 1 depósito `Principal`, `isDefault = true` — guardar `warehouseId` |
 | `GET /units?code=UN` | 1 unidade — guardar `unitId` |
 | `GET /payment-methods` | contém `Dinheiro` (`cash`) e `PIX` (`pix`) — guardar os ids |
 | `GET /payment-terms` | contém `30 dias` — guardar `paymentTermId` |
 | `GET /financial-accounts` | contém `Caixa da loja` (`cash`) |
-| Banco: `SELECT uuid_extract_version(id) FROM companies, users, stores` | todos `7` |
+| Banco: `uuid_extract_version(id)` do `custom_user` do owner e das lojas | todos `7` (o id da empresa é o CNPJ) |
 
 ### Passo 2 — Signin e sessão
 
@@ -116,16 +117,16 @@ Asserções do seed (com o token do signup):
 | Requisição | Esperado |
 |------------|----------|
 | `POST /product-categories` `{ name: "Acessórios" }` | `201` — `categoryId` |
-| `PUT /product-categories/{categoryId}/image` (PNG 800×600 sem transparência) | `200`; `imagePath` começa com `<tenantId>/product-categories/<categoryId>/` (`tenantId` = id da empresa) e termina em `.jpg`; `imageUrl` acessível (`GET` → `200`, `Content-Type: image/jpeg`) |
+| `PUT /product-categories/{categoryId}/image` (PNG 800×600 sem transparência) | `200`; `imageUrl` com a chave `<tenantId>/categories/<categoryId>/<uuid>.jpg` (`tenantId` = id da empresa; o `imagePath` não sai na resposta). O storage dos testes é a memória, então a URL não é baixada |
 | `POST /brands` `{ name: "Genérica" }` | `201` |
 | `POST /products` A: `{ sku: "CABO-001", name: "Cabo USB-C", barcode: <EAN-13>, unitId, categoryId, salePrice: "29.90", controlsStock: true }` | `201` — `productA` |
 | `POST /products` B: `{ sku: "CARR-001", name: "Carregador 20W", unitId, categoryId, salePrice: "89.90" }` | `201` — `productB` |
 | `POST /products` C: `{ kind: "service", sku: "SERV-001", name: "Instalação", unitId, salePrice: "50.00", controlsStock: false }` | `201` — `serviceC` |
 | `POST /products` com SKU `CABO-001` repetido | `409` sem corpo (violação de unicidade, `02-api.md` §8.2) |
-| `PUT /products/{productA}/image` | `200`; objeto existe no storage com a chave de `imagePath` |
+| `PUT /products/{productA}/image` | `200`, com `imageUrl` |
 | `GET /products/lookup?code=<EAN-13>` | `200`, `id = productA` |
 | `GET /products?name:contains=cabo` | array com 1 item; `X-Total-Count: 1` |
-| `GET /products/{productA}/stock` | saldo `"0.0000"` no depósito principal |
+| `GET /products/{productA}/stock` | `[]`: a linha do depósito nasce com o primeiro movimento |
 
 ### Passo 4 — Compra e entrada no estoque
 
@@ -138,7 +139,8 @@ Fornecedor: `POST /partners { personType: "company", document: <CNPJ válido>, n
 | `POST /purchase-orders` `{ supplierId, storeId, warehouseId, paymentTermId, freightAmount: "10.00", items: [A 10 × "10.00", B 5 × "40.00"] }` | `201`; `status = draft`; `subtotal = "300.00"`, `total = "310.00"`; `code = "PC-000001"` |
 | `POST /purchase-orders/{id}/send` | `200`, `status = sent` |
 | `POST /purchase-orders/{id}/receive` | `201`, recebimento em `draft` com os 2 itens e saldo a receber |
-| `POST /purchase-receipts/{id}/confirm` `{ invoiceNumber: "1234", invoiceDate: "2026-10-20" }` | `200`, `status = confirmed` |
+| `PUT /purchase-receipts/{id}` (o recebimento com `invoiceNumber: "1234"`, `invoiceDate: "2026-10-20"`) | `204` |
+| `POST /purchase-receipts/{id}/confirm` | `200`, `status = confirmed` |
 | `GET /purchase-orders/{id}` | `status = received`; `receivedQuantity` = quantidade pedida nos 2 itens |
 | `GET /products/{productA}/stock` | `quantity = "10.0000"`, `averageCost = "10.3330"` (frete rateado: A recebe `3.33`) |
 | `GET /products/{productB}/stock` | `quantity = "5.0000"`, `averageCost = "41.3340"` (B recebe `6.67`, último item absorve o centavo) |
@@ -156,7 +158,7 @@ Fornecedor: `POST /partners { personType: "company", document: <CNPJ válido>, n
 
 | Requisição | Esperado |
 |------------|----------|
-| `POST /sales-orders` com pagamento em dinheiro **sem** caixa aberto | `409 cash_session_closed` |
+| `POST /sales-orders` (a venda 1 abaixo) com pagamento em dinheiro **sem** caixa aberto | `409 cash_session_required` |
 | `POST /cash-sessions/open { storeId, financialAccountId: <Caixa da loja>, openingAmount: "100.00" }` | `201`, `status = open` |
 | `GET /cash-sessions/current?storeId=` | `200`, mesma sessão |
 
@@ -186,7 +188,7 @@ POST /sales-orders
 | `GET /products/{productA}/stock` | `quantity = "17.0000"`, `averageCost = "11.1665"` (saída não altera o custo médio) |
 | `GET /products/{productB}/stock` | `quantity = "4.0000"` |
 | `GET /financial-titles?kind=receivable&sourceType=sales_order&sourceId=<venda1>` | soma de `totalAmount` = `"175.10"`; todos `status = paid` |
-| Venda com total errado nos pagamentos (`amount` somando `170.00`) | `422 validation_error` em `payments`; estoque inalterado |
+| Antes dela, a mesma venda com os pagamentos somando `170.00` | `422 validation_error` em `payments`; estoque inalterado |
 
 **Venda sem estoque suficiente:**
 
@@ -200,7 +202,7 @@ POST /sales-orders
 
 | Requisição | Esperado |
 |------------|----------|
-| `POST /sales-orders { status: "quote", items: [B 2 × "89.90"] }` | `201`, `status = quote`, `code = "ORC-000001"` |
+| `POST /sales-orders { status: "quote", items: [B 2 × "89.90"] }` | `201`, `status = quote`, `code = "PV-000002"` (orçamento e venda têm a mesma numeração) |
 | `POST /sales-orders/{id}/confirm` | `200`, `status = confirmed` |
 | `GET /products/{productB}/stock` | `quantity = "4.0000"`, `reserved = "2.0000"`, `available = "2.0000"` |
 | venda PDV de B `quantity: "3"` | `409 insufficient_stock` (disponível 2) |
@@ -219,7 +221,7 @@ POST /sales-orders
 
 | Requisição | Esperado |
 |------------|----------|
-| `GET /cash-sessions/{id}/summary` | dinheiro `"75.10"` (venda 2 entrou e foi estornada), PIX `"100.00"`, esperado em dinheiro `"175.10"` (`100.00 + 75.10`) |
+| `GET /cash-sessions/{id}/summary` | `cashSales = "75.10"` (venda 2 entrou e foi estornada), PIX `"100.00"` em `methods`, `expected = "175.10"` (`100.00 + 75.10`) |
 | `POST /cash-sessions/{id}/close { closingAmountDeclared: "175.10" }` | `200`, `status = closed`, `difference = "0.00"` |
 
 ### Passo 8 — Conferência do estoque
@@ -227,16 +229,16 @@ POST /sales-orders
 | Requisição | Esperado |
 |------------|----------|
 | `GET /stock/balances?warehouseId=<principal>&nonZero=true` | 2 linhas: A `17.0000`, B `4.0000`; serviço C não aparece |
-| `GET /products/{productA}/movements` (ordem cronológica) | 5 movimentos: `purchase +10 → 10`, `purchase +10 → 20`, `sale −3 → 17`, `sale −1 → 16`, `sale_return +1 → 17` (`balanceAfter` em cada um) |
+| `GET /products/{productA}/movements` (vem do mais novo; lido em ordem cronológica) | 5 movimentos: `purchase +10 → 10`, `purchase +10 → 20`, `sale −3 → 17`, `sale −1 → 16`, `sale_return +1 → 17` (`balanceAfter` em cada um) |
 | `GET /products/{productB}/movements` | `purchase +5 → 5`, `sale −1 → 4` (a reserva não gera movimento) |
 | `GET /reports/stock-valuation?warehouseId=<principal>` | A `"189.83"`, B `"165.34"`, total `"355.17"` |
-| `GET /reports/stock-valuation?warehouseId=<principal>&format=pdf` | `200`, `Content-Type: application/pdf`, `Content-Disposition: attachment; filename="valorizacao-do-estoque-…pdf"`, corpo começa com `%PDF`; texto extraído (PDFBox) contém o nome fantasia, `R$ 189,83`, `R$ 165,34` e `R$ 355,17` |
-| `GET /reports/abc-curve?dateFrom=2026-10-20&dateTo=2026-10-20&criterion=revenue` | A: valor `"89.70"`, `51.23%`, acumulado `51.23%`, classe `A`; B: `"85.40"`, `48.77%`, acumulado `100.00%`, classe `C`; serviço C não aparece (venda 2 cancelada não conta) |
+| `GET /reports/stock-valuation?warehouseId=<principal>&format=pdf` | `200`, `Content-Type: application/pdf`, `Content-Disposition: attachment; filename="valorizacao-do-estoque-…pdf"`, corpo começa com `%PDF`; texto extraído (as strings dos content streams, juntas por linha) contém o nome fantasia, `R$ 189,83`, `R$ 165,34` e `R$ 355,17` |
+| `GET /reports/abc-curve?dateFrom=<hoje>&dateTo=<hoje>&criterion=revenue` | A: `revenue = "89.70"`, `51.23%`, acumulado `51.23%`, classe `A`; B: `"85.40"`, `48.77%`, acumulado `100.00%`, classe `C`; serviço C não aparece (venda 2 cancelada não conta) |
 | o mesmo com `format=pdf` | `200`, PDF cujo texto contém `Curva ABC`, `51,23%` e `100,00%` |
 | `GET /reports/price-list?format=pdf` | `200`, PDF com `CABO-001` e `R$ 29,90`, **sem** coluna de custo (owner sem `withCost=true`) |
-| `GET /reports/sales?dateFrom=2026-01-01&dateTo=2027-06-30` | `422 validation_error` (período acima de 366 dias) |
-| `GET /reports/low-stock` | vazio (estoque mínimo 0) |
-| `PUT /products/{productA}` (registro completo com `minStock: "20"`) → `GET /reports/low-stock` | contém A |
+| `GET /reports/sales?dateFrom=2026-01-01&dateTo=2027-06-30` | `422 validation_error` em `dateTo` (período acima de 366 dias) |
+| `GET /reports/low-stock` | `rows` vazio (estoque mínimo 0) |
+| `PUT /products/{productA}` (registro completo com `minStock: "20"`, `204`) → `GET /reports/low-stock` | só A |
 | Banco: soma de `stock_movements` (entradas − saídas) por produto | igual a `stock_balances.quantity` (A 17, B 4) |
 | `GET /financial-titles?kind=payable&status=open` | soma `"430.00"` (`310.00 + 120.00`) |
 
@@ -244,13 +246,13 @@ POST /sales-orders
 
 | Requisição | Esperado |
 |------------|----------|
-| `PUT /products/{productA}` (registro completo com `salePrice: "31.90"`) | `200` |
+| `PUT /products/{productA}` (registro completo com `salePrice: "31.90"`) | `204` |
 | `GET /products/{productA}/revisions` | do mais antigo para o mais novo: `type = "create"` com `data.salePrice = "29.90"` e, por último, `type = "update"` com `data.salePrice = "31.90"`; `userId` do owner em ambos |
-| `DELETE /products/{productA}` | `409 cannot_delete` (tem saldo) |
+| `DELETE /products/{productA}` | `409` sem corpo: o saldo referencia o produto (violação de FK, 02 §8.2) |
 | `DELETE /products/{serviceC}` | `204`; some de `GET /products`; aparece em `GET /products/trash` com `type = "delete"`, `userId` do owner e `data.sku = "SERV-001"` |
-| Banco: `audit_record` (`entity_type = 'Product'`, `entity_id = serviceC`) | a última linha tem `rev_type = 2` (delete), `data` com `"sku": "SERV-001"` e a `audit_revision` com o `user_id` do owner e o `tenant_id` de A |
+| Banco, no schema de A: `audit_record` (`entity_type = 'Product'`, `entity_id = serviceC`) | a última linha tem `rev_type = 2` (delete), `data` com `"sku": "SERV-001"` e a `audit_revision` com o `user_id` do owner |
 | `POST /products` com SKU `SERV-001` | `201` (o excluído saiu da tabela `products`) |
-| `POST /products/{serviceC}/restore` | `409 restore_conflict` (campo `sku`) |
+| `POST /products/{serviceC}/restore` | `409` sem corpo (o SKU é do produto novo) |
 | `DELETE` do produto novo `SERV-001` → `POST /products/{serviceC}/restore` | `204` e `200`; o restaurado tem o **mesmo id** `serviceC`; `GET /products/{serviceC}/revisions` termina com `delete` seguido de `create` (a restauração); some de `GET /products/trash` |
 
 ### Passo 10 — Isolamento entre tenants
@@ -262,11 +264,11 @@ POST /sales-orders
 | com token B: `GET /products/{productA}`, `GET /products/{productA}/stock`, `GET /sales-orders/{venda1}` | `404` |
 | com token B: `DELETE /products/{productA}` | `404`; produto A inalterado no tenant A |
 | com token B: `PUT /products/{productA}` | `201`: os ids são por schema (`02-api.md` §6.1), e B ganha outro produto com o mesmo id; produto A inalterado |
-| com token B: `POST /sales-orders` usando `productA` | `422 invalid_reference` |
+| com token B: `POST /sales-orders` usando `productB` (o `productA` B acabou de criar pelo `PUT`) | `422 validation_error` em `items[0].productId` |
 | com token B: `GET /products/lookup?code=<EAN-13 do A>` | `404` |
 | com token B: `GET /products/trash`, `GET /products/{serviceC}/revisions`, `POST /products/{serviceC}/restore` | lixeira vazia, `404`, `404` (o `audit_record` de A fica no schema de A) |
-| com token B: todos os relatórios do catálogo, no período das vendas de A | nenhuma linha de A; `cash-session` e `inventory-count-sheet` com ids de A → `404` |
-| com token B: primeira venda concluída | `code = "PV-000001"`: a numeração é por empresa |
+| com token B: todos os relatórios do catálogo (com os parâmetros obrigatórios no dia das vendas de A) | nenhuma linha de A; `cash-session` com a sessão de A → `404` |
+| com token B: entrada de 1 unidade do produto do `PUT` e a primeira venda concluída | `code = "PV-000001"`: a numeração é por empresa |
 | Banco: `SELECT count(*) FROM t_<cnpj de A>.product WHERE id IN (<productA>, <productB>)` | `2`; o schema de B não tem nenhum dos dois além do criado pelo `PUT` |
 
 ### Passo 11 — Signout
@@ -307,30 +309,19 @@ Não é testado pela API: o rate limit fica na CDN ([02-api.md §8.3](02-api.md#
 
 ## 6. Exemplo — passo da jornada
 
-Esboço de um passo do teste da jornada previsto (§3), no estilo de `internal/tenancy/tenancy_test.go` (`call` monta a requisição, passa pelo roteador e devolve o status e o JSON):
+O passo 4 em `internal/e2e/journey_test.go` (`api` sobe a API num servidor HTTP com `start(t)`; `create`, `action` e `Expect` fazem a requisição e conferem o status; `s` lê um campo da resposta como texto):
 
 ```go
-func TestReceivingWithFreightUpdatesTheAverageCost(t *testing.T) {
-	owner := signup(t, "Loja Jornada")
-	store, unit := owner.store(t), owner.unit(t, "UN")
-	a := owner.create(t, "/v1/products", obj{"sku": "A", "name": "Produto A", "unitId": unit, "salePrice": "20"})
-	b := owner.create(t, "/v1/products", obj{"sku": "B", "name": "Produto B", "unitId": unit, "salePrice": "20"})
-	supplier := owner.create(t, "/v1/partners", obj{"personType": "company", "document": numericCNPJ(), "name": "Fornecedor", "isSupplier": true})
-
-	order := owner.create(t, "/v1/purchase-orders", obj{
-		"supplierId": supplier, "storeId": store, "freightAmount": "10.00",
-		"items": []obj{{"productId": a, "quantity": "10", "unitCost": "10.00"},
-			{"productId": b, "quantity": "5", "unitCost": "40.00"}},
-	})
-	owner.post(t, "/v1/purchase-orders/"+order+"/send", obj{}, 200)
-	receipt := owner.post(t, "/v1/purchase-orders/"+order+"/receive", obj{}, 201)["id"].(string)
-	owner.post(t, "/v1/purchase-receipts/"+receipt+"/confirm", obj{"invoiceNumber": "1234", "invoiceDate": "2026-10-20"}, 200)
-
-	stock := owner.getList(t, "/v1/products/"+a+"/stock")
-	if stock[0]["quantity"] != "10.0000" || stock[0]["averageCost"] != "10.3330" {
-		t.Fatalf("stock of A: %v", stock[0])
-	}
-}
+order1 := order(A{
+	M{"productId": productA, "quantity": "10", "unitCost": "10.00"},
+	M{"productId": productB, "quantity": "5", "unitCost": "40.00"}}, "10.00")
+eq(t, s(t, order1, "subtotal"), "300.00")
+eq(t, s(t, order1, "total"), "310.00")
+eq(t, s(t, order1, "code"), "PC-000001")
+receiptID := receive(s(t, order1, "id")) // send → receive → nota no recebimento → confirm
+a := stockOf(t, api, o, productA)
+eq(t, s(t, a, "quantity"), "10.0000")
+eq(t, s(t, a, "averageCost"), "10.3330")
 ```
 
 Valores decimais são comparados como string exata.
@@ -360,8 +351,8 @@ Os binários do PostgreSQL embarcado são Linux: em Windows, rode os testes no W
 
 ## 9. Critérios de aceite dos testes
 
-- [ ] A jornada da §4 roda do banco vazio até o passo 11 sem intervenção manual (`go test ./...`).
-- [ ] Todos os valores esperados da §4 são verificados como string exata.
+- [x] A jornada da §4 roda do banco vazio até o passo 11 sem intervenção manual (`go test ./...`).
+- [x] Todos os valores esperados da §4 são verificados como string exata.
 - [ ] Os testes de concorrência (§5.1) e isolamento (§5.2) passam em 10 execuções seguidas.
 - [ ] O CI bloqueia o merge quando qualquer passo falha e publica os relatórios.
 - [ ] Qualquer mudança em regra de estoque, custo, totais ou financeiro que altere um valor da §4 exige atualizar este documento no mesmo PR.

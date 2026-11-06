@@ -315,7 +315,7 @@ func (r *Reply) ContentType() string {
 func (r *Reply) Expect(status int) any {
 	r.t.Helper()
 	if r.Status != status {
-		r.t.Fatalf("expected %d, got %d: %s", status, r.Status, r.Text())
+		r.t.Fatalf("expected %d, got %d (requestId %s): %s", status, r.Status, r.Header.Get("X-Request-Id"), r.Text())
 	}
 	return r.JSON()
 }

@@ -89,3 +89,8 @@ empresa de demonstração sobre um PostgreSQL embutido (binários em
 
 `docker-compose.prod.yml` (projeto `decisao-go`) sobe o PostgreSQL 18 e a imagem que o CI
 (`../.github/workflows/api.yml`) publica da `main` como `<DOCKER_USER>/api:latest`.
+
+`API_DOMAIN` é obrigatório no `.env`: o nome pelo qual a API é chamada (`api.decisao.net`;
+vários separados por vírgula). Outro `Host` recebe `403 forbidden_host`, fora os `/health*`.
+Se um proxy na frente trocar o `Host`, esse nome também entra na lista. O passo a passo do
+deploy está em `../docs/01-visao-geral.md` §6.
