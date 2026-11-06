@@ -21,7 +21,12 @@ pub struct Jwt {
     audience: String,
     decoding: DecodingKey,
     encoding: Option<EncodingKey>,
+    /// The tokens already verified, by their text, with their claims and expiry (exp)
+    verified: moka::sync::Cache<String, (Claims, i64)>,
 }
+
+/// At most this many verified tokens are kept (the oldest go first)
+const VERIFIED_MAX: u64 = 20_000;
 
 #[derive(Serialize, Deserialize)]
 struct TokenClaims {
@@ -41,6 +46,7 @@ struct TokenClaims {
 
 #[derive(Deserialize)]
 struct ReadClaims {
+    exp: i64,
     sub: Option<String>,
     upn: Option<String>,
     tid: Option<String>,
@@ -76,6 +82,10 @@ impl Jwt {
             audience: settings.jwt_audience.clone(),
             decoding,
             encoding,
+            verified: moka::sync::Cache::builder()
+                .max_capacity(VERIFIED_MAX)
+                .time_to_live(std::time::Duration::from_secs(24 * 3600))
+                .build(),
         })
     }
 
@@ -112,7 +122,26 @@ impl Jwt {
     }
 
     /// The claims of a valid token, or the code of the failure (token_expired, token_invalid)
+    /// The claims of a valid token. The signature (RSA, most of the cost of a request) is
+    /// checked once: the same text stays valid until its expiry, so until then it is answered
+    /// from the cache of verified tokens.
     pub fn validate(&self, token: &str) -> Result<Claims, &'static str> {
+        let now = ids::now().timestamp();
+        if let Some((claims, exp)) = self.verified.get(token) {
+            if now < exp {
+                return Ok(claims);
+            }
+            self.verified.invalidate(token);
+        }
+        let (claims, exp) = self.verify(token)?;
+        if now < exp {
+            self.verified
+                .insert(token.to_string(), (claims.clone(), exp));
+        }
+        Ok(claims)
+    }
+
+    fn verify(&self, token: &str) -> Result<(Claims, i64), &'static str> {
         let mut validation = Validation::new(jsonwebtoken::Algorithm::RS256);
         validation.set_issuer(&[&self.issuer]);
         validation.set_audience(&[&self.audience]);
@@ -128,13 +157,16 @@ impl Jwt {
         let claims = data.claims;
         let id = |text: &Option<String>| text.as_deref().and_then(|t| Uuid::parse_str(t).ok());
         let user_id = id(&claims.sub).ok_or("token_invalid")?;
-        Ok(Claims {
-            user_id,
-            email: claims.upn,
-            company_id: claims.tid,
-            membership_id: id(&claims.mid),
-            session_id: id(&claims.sid),
-        })
+        Ok((
+            Claims {
+                user_id,
+                email: claims.upn,
+                company_id: claims.tid,
+                membership_id: id(&claims.mid),
+                session_id: id(&claims.sid),
+            },
+            claims.exp,
+        ))
     }
 }
 

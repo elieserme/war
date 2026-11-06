@@ -271,10 +271,8 @@ async fn a_database_without_free_connections_answers_503() {
     .await
     .expect(201);
     api.get("/v1/auth/me", Some(&owner)).await.expect(200);
-    // A transaction holds the one connection of the pool
-    let held = sea_orm::TransactionTrait::begin(api.state.db.connection())
-        .await
-        .unwrap();
+    // A transaction holds the one connection of the pool of the company
+    let held = api.state.db.begin(&owner.company_id).await.unwrap();
     let reply = api.get("/v1/colors", Some(&owner)).await;
     reply.problem(503, "service_unavailable");
     assert_eq!(reply.header("retry-after").as_deref(), Some("1"));

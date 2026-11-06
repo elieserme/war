@@ -289,7 +289,7 @@ async fn low_stock(conn: &DbConn, store: Option<Uuid>) -> ApiResult<i64> {
             Expr::col((product::Entity, product::Column::MinStock))
                 .gt(Func::coalesce([available.into(), Expr::val(Decimal::ZERO)])),
         )
-        .count(conn)
+        .total(conn)
         .await?;
     Ok(count as i64)
 }

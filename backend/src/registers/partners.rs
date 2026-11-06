@@ -311,7 +311,7 @@ async fn summary(
     let services = service_order::Entity::find()
         .filter(service_order::Column::CustomerId.eq(id))
         .filter(service_order::Column::Status.is_not_in(["delivered", "cancelled"]))
-        .count(&*conn)
+        .total(&*conn)
         .await? as i64;
     let money = |value: Option<Decimal>| {
         crate::core::json::decimal(&value.unwrap_or_default().round_dp(2), 2)

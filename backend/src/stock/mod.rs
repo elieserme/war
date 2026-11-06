@@ -139,7 +139,7 @@ pub async fn balances(
     with_cost: bool,
 ) -> ApiResult<(Vec<Value>, i64)> {
     let conn = state.db.read(tenant).await?;
-    let total = balance_select(filter).count(&*conn).await? as i64;
+    let total = balance_select(filter).total(&*conn).await? as i64;
     let mut select = balance_select(filter)
         .select_only()
         .columns([
@@ -228,7 +228,7 @@ pub async fn movements(
     with_cost: bool,
 ) -> ApiResult<(Vec<Value>, i64)> {
     let conn = state.db.read(tenant).await?;
-    let total = movement_select(filter).count(&*conn).await? as i64;
+    let total = movement_select(filter).total(&*conn).await? as i64;
     let mut select = movement_select(filter)
         .order_by_desc(stock_movement::Column::OccurredAt)
         .order_by_desc(stock_movement::Column::Id);

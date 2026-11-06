@@ -226,16 +226,16 @@ fn shared() -> &'static Shared {
             app.set_password(Some("decisao")).expect("a password");
             let app_url = app.to_string();
             runtime.block_on(async {
-                let db = sea_orm::Database::connect(&app_url)
-                    .await
-                    .expect("the database of the run");
                 // An external API migrates the database itself, to its own schema
                 if !external() {
-                    decisao::migrate(&decisao::core::db::Db::new(db.clone()))
-                        .await
-                        .expect("the migrations");
+                    let db = decisao::core::db::Db::connect(
+                        sea_orm::ConnectOptions::new(app_url.clone()),
+                        4,
+                    )
+                    .await
+                    .expect("the database of the run");
+                    decisao::migrate(&db).await.expect("the migrations");
                 }
-                db.close().await.ok();
             });
             Shared {
                 app_url,

@@ -6,14 +6,11 @@
 //! (welcome, invitations) are held (mail::HELD, set by the command) and deleted from the
 //! outbox at the end, never sent.
 
-use crate::core::db::Db;
+use crate::core::db::{Db, DbConn};
 use crate::entities::company::{self as tables, stock_balance, stock_movement};
 use crate::entities::global::email_outbox;
 use sea_orm::sea_query::{Expr, ExprTrait, Func, Query};
-use sea_orm::{
-    ColumnTrait, ColumnType, DatabaseTransaction, DbErr, EntityTrait, Iterable, QueryFilter,
-    QueryOrder,
-};
+use sea_orm::{ColumnTrait, ColumnType, DbErr, EntityTrait, Iterable, QueryFilter, QueryOrder};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::SocketAddr;
 use std::str::FromStr;
@@ -1421,7 +1418,7 @@ impl Seed {
             .await
             .map_err(|e| e.to_string())?;
         for table in tables.unwrap_or(DATED) {
-            shift_table(&tx, table, since, seconds, days)
+            shift_table(&*tx, table, since, seconds, days)
                 .await
                 .map_err(|e| format!("Moving {table}: {e}"))?;
         }
@@ -1838,7 +1835,7 @@ mod tests {
 /// Moves back the dated columns of the rows of E created since: the instants by the seconds,
 /// the dates by the days (an entity without created_at is left as it is)
 async fn shift<E: EntityTrait>(
-    tx: &DatabaseTransaction,
+    tx: &DbConn,
     since: DateTime<Utc>,
     seconds: f64,
     days: i32,
@@ -1874,7 +1871,7 @@ macro_rules! dated_tables {
         const DATED: &[&str] = &[$(stringify!($table)),+];
 
         async fn shift_table(
-            tx: &DatabaseTransaction,
+            tx: &DbConn,
             table: &str,
             since: DateTime<Utc>,
             seconds: f64,

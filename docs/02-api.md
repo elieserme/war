@@ -135,9 +135,9 @@ A API roda sobre o **tokio** (runtime multi-thread): cada requisição é uma `F
 - **Handlers:** funções `async` do axum que devolvem `ApiResult<Response>`. Banco (entidades do SeaORM, `custom_user::Entity::find().one(tx.db())`, ou um `SelectStatement` do sea-query; nenhum SQL escrito à mão), storage (`reqwest` com URLs pré-assinadas), SMTP (`lettre` com `AsyncSmtpTransport`) e as consultas externas (`reqwest`) são chamados com `.await`.
 - **Proibido:** chamadas bloqueantes em código assíncrono (`std::fs`, `std::thread::sleep`, clientes síncronos, `block_on`): bloqueiam uma thread do runtime e, sob carga, todas as requisições dela.
 - **Trabalho de CPU** (redimensionar imagem, gerar PDF, hash de senha) roda limitado por um `tokio::sync::Semaphore` (`IMAGE_MAX_CONCURRENT`, `REPORT_MAX_CONCURRENT`, `PASSWORD_HASH_MAX_CONCURRENT`), para não ocupar todas as threads do runtime nem a memória (cada hash Argon2id usa 19 MiB, §5.2).
-- **Concorrência limitada pelo pool de conexões:** o limite real é o pool do `DatabaseConnection` do SeaORM (`DATABASE_MAX_CONNECTIONS`, padrão 20). Requisições a mais esperam uma conexão; passado `DATABASE_ACQUISITION_TIMEOUT` (padrão 5 s), a resposta é `503 service_unavailable` com `Retry-After: 1`.
+- **Concorrência limitada pelo pool de conexões:** o limite real é o pool do `DatabaseConnection` do SeaORM: um para `public` e um por empresa em uso (§6.1), cada um com até `DATABASE_MAX_CONNECTIONS` conexões (padrão 20). Requisições a mais esperam uma conexão; passado `DATABASE_ACQUISITION_TIMEOUT` (padrão 5 s), a resposta é `503 service_unavailable` com `Retry-After: 1`.
 - **Escritas por empresa:** cada transação de uma empresa (`Tx::begin`) pega antes uma das `TENANT_WRITE_MAX_CONCURRENT` vagas da empresa (padrão 4), sem conexão. As escritas de uma empresa já se enfileiram nas linhas que travam até o commit (as sequências dos documentos, os saldos das contas); com as vagas, a fila fica na API e não no pool, e uma rajada de uma empresa não tira as conexões das outras nem das leituras. A espera vai até `DATABASE_ACQUISITION_TIMEOUT` e depois responde `503 service_unavailable`. As transações globais (sem empresa) não usam vagas.
-- **Prepared statements:** o sqlx, por baixo do SeaORM, prepara e guarda em cache, por conexão, cada consulta executada. O schema da empresa vai no `search_path` local de cada transação (`set_config`), inclusive das leituras (`Db::read`), e volta ao padrão no fim dela: a conexão devolvida ao pool não guarda o caminho de nenhuma empresa.
+- **Prepared statements:** o sqlx, por baixo do SeaORM, prepara e guarda em cache, por conexão, cada consulta executada. As conexões do pool de uma empresa já têm o `search_path` dela (§6.1), então nenhum comando o muda e o cache vale para todas as requisições da empresa.
 - **Contexto da requisição:** passado por extratores (`State<AppState>`, `Caller`, `Origin`, `JsonBody`) e pelo `Tx` (§2). Não há estado global por requisição.
 - **Jobs:** duas tarefas do tokio com `tokio::time::interval` (`core/jobs.rs`, §12).
 
@@ -147,7 +147,8 @@ A API lê variáveis de ambiente pela struct `Settings` (`core/settings.rs`), co
 
 ```dotenv
 DATABASE_URL=postgres://decisao:decisao@localhost:5432/decisao   # ou na forma Host=...;Port=...;Database=...;Username=...;Password=...
-DATABASE_MAX_CONNECTIONS=20
+DATABASE_MAX_CONNECTIONS=20                 # por pool: o de public e o de cada empresa (§6.1)
+DATABASE_COMPANY_POOLS=32                   # quantos pools de empresas ficam abertos de uma vez
 DATABASE_ACQUISITION_TIMEOUT=5S             # espera por conexão do pool antes de 503 (5S, 500MS, 2M, 1H)
 MIGRATE_AT_START=true                       # aplica as migrations na inicialização (§6)
 
@@ -217,7 +218,7 @@ TENANT_RETENTION_ENABLED=true               # o job de retenção (com JOBS_ENAB
 | Convite | opaco 32 bytes | 72 h | `invitations.token_hash` | link no e-mail |
 | Reset de senha | opaco 32 bytes | 30 min, uso único | `password_reset_tokens.token_hash` | link no e-mail |
 
-Emissão e validação pela struct `Jwt` (`core/security.rs`), com a chave privada de `JWT_PRIVATE_KEY_LOCATION`, a pública de `JWT_PUBLIC_KEY_LOCATION`, o `JWT_ISSUER` e o `JWT_AUDIENCE`. Os tokens são compatíveis com os das APIs anteriores (mesmas claims e chaves). Claims do access token:
+Emissão e validação pela struct `Jwt` (`core/security.rs`), com a chave privada de `JWT_PRIVATE_KEY_LOCATION`, a pública de `JWT_PUBLIC_KEY_LOCATION`, o `JWT_ISSUER` e o `JWT_AUDIENCE`. Os tokens são compatíveis com os das APIs anteriores (mesmas claims e chaves). A assinatura RS256 de um token é conferida uma vez: o texto do token fica num cache (moka, até 20 000 tokens) com as claims até o `exp`, e as requisições seguintes com o mesmo token não refazem o RSA (no benchmark, a verificação era ~25% da CPU de um GET). Claims do access token:
 
 ```json
 {
@@ -293,7 +294,11 @@ O painel admin chama `GET /auth/me` após o login e só permite acesso se `roles
 
 - O tenant é o **id da empresa**: o CNPJ (ou CPF) sem máscara, até 14 caracteres alfanuméricos (`company.id`, já preparado para o CNPJ alfanumérico). O claim `tid` do token leva esse id.
 - **Tabelas globais** em `public`: `company`, `custom_user`, `permission`, `user_company`, `refresh_token`, `password_reset_token`, `invitation`, `email_outbox`, `seaql_migrations`... As **tabelas de empresa** ficam no schema `t_<cnpj em minúsculas>`, sem `tenant_id`; o SQL é o mesmo para todas as empresas, e o histórico (`audit_revision`, `audit_record`) é de cada schema.
-- **Escolha do schema** (`core/db.rs`): `db::schema_of` confere o id (14 caracteres, `[0-9A-Z]{12}[0-9]{2}`) antes de ele entrar no SQL, e toda transação de empresa começa com o `search_path` local em `t_<cnpj>, public` (`select set_config('search_path', ..., true)`, montado pelo sea-query): as escritas pelo `Tx` (`Db::begin`), as leituras pelo `Db::read` (uma transação desfeita no fim) e as globais pelo `Db::global` (só `public`). Ao emitir um token, a transação global passa ao schema da empresa (`db::use_company`) para ler o vínculo.
+- **Escolha do schema** (`core/db.rs`): cada empresa tem o seu pool do SeaORM, aberto no primeiro uso, cujas conexões nascem com o `search_path` em `t_<cnpj>,public` (`ConnectOptions::set_schema_search_path`, executado pelo pool ao abrir cada conexão); o pool de `public` tem só `public`. `db::schema_of` confere o id (14 caracteres, `[0-9A-Z]{12}[0-9]{2}`) antes de ele virar o caminho. Assim nenhuma requisição muda o `search_path`:
+  - uma **leitura** (`Db::read`) roda cada comando direto no pool da empresa, sem `BEGIN` nem `ROLLBACK`: um GET simples é uma ida ao banco. Cada comando vê o seu snapshot (a contagem e a página de uma listagem podem ver momentos diferentes);
+  - uma **escrita** (`Tx`, `Db::begin`) é uma transação no pool da empresa; as globais (`Db::global`) são transações no pool de `public`;
+  - os pools de empresas ficam num cache (moka): até `DATABASE_COMPANY_POOLS` (padrão 32), cada um fechado após 10 min sem uso, e as conexões ociosas fecham após 60 s (`min_connections` 0, `connect_lazy`). O total de conexões abertas é, no pior caso, `(DATABASE_COMPANY_POOLS + 1) × DATABASE_MAX_CONNECTIONS`: dimensione o `max_connections` do PostgreSQL (ou um PgBouncer em modo transação) para isso;
+  - ao emitir um token e nas tarefas que passam por várias empresas (expiração dos orçamentos, migrations), a transação global troca de schema com `db::use_company` (`set_config('search_path', ..., true)`, local à transação).
 - Um registro de outra empresa não existe no schema da requisição: responde `404`, como um inexistente.
 - **Chaves únicas e ids são por schema:** duas empresas podem ter a cor `RED`, e um `PUT /v1/colors/{id}` da empresa B com o id de um registro da A cria outro registro em B (`201`). A linha de A não muda.
 - **Referências entre entidades** são serializadas como id (`"categoryId": "..."`). Há duas barreiras contra o id de um registro de outra empresa:

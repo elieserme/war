@@ -1,52 +1,107 @@
 //! The database of the API on SeaORM: one schema per company (t_<cnpj in lower case>) with
 //! its tables, next to the global tables in public.
 //!
-//! Every access runs in a SeaORM transaction that already sees the tables of its company: its
-//! search_path is set right after the BEGIN (set_config, local to the transaction) to the
-//! schema of the company and public, or to public alone for the global tables, so the
-//! entities name their tables without a schema. A transaction of a request is either a write
-//! (`Tx`, core/audit.rs) or a read (`Db::read`), which is dropped without a commit at its end.
+//! Each company has its own SeaORM pool, whose connections see its schema and public: the
+//! pool sets their search_path once, when it opens them (`ConnectOptions::
+//! set_schema_search_path`), so the entities name their tables without a schema and no
+//! statement sets it again. The global tables have the pool of public. A read (`Db::read`)
+//! runs its statements on the pool, each on its own, without BEGIN and ROLLBACK; a write
+//! (`Db::begin`, `Tx` of core/audit.rs) is a transaction on the pool. The pools of the
+//! companies are kept while they are in use and closed after some time unused.
 
-use std::ops::{Deref, DerefMut};
+use std::ops::Deref;
 use std::sync::LazyLock;
+use std::time::Duration;
 
+use moka::future::Cache;
 use regex::Regex;
 
 use sea_orm::sea_query::{Expr, Func, Query as SeaQuery, SimpleExpr};
 use sea_orm::{
-    ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbBackend, DbErr, QueryResult,
-    RuntimeErr, Statement, TransactionTrait,
+    ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DatabaseTransaction, DbBackend,
+    DbErr, ExecResult, QueryResult, RuntimeErr, Statement, TransactionTrait,
 };
 
-/// The connection of the statements: a transaction of a company or of the global tables
-pub type DbConn = DatabaseTransaction;
+/// The connection of the statements: the pool of a company (a read) or a transaction on it
+pub enum DbConn {
+    Pool(DatabaseConnection),
+    Tx(DatabaseTransaction),
+}
 
-/// The pool of the API, as SeaORM connections
+#[async_trait::async_trait]
+impl ConnectionTrait for DbConn {
+    fn get_database_backend(&self) -> DbBackend {
+        match self {
+            DbConn::Pool(c) => c.get_database_backend(),
+            DbConn::Tx(c) => c.get_database_backend(),
+        }
+    }
+
+    async fn execute_raw(&self, stmt: Statement) -> Result<ExecResult, DbErr> {
+        match self {
+            DbConn::Pool(c) => c.execute_raw(stmt).await,
+            DbConn::Tx(c) => c.execute_raw(stmt).await,
+        }
+    }
+
+    async fn execute_unprepared(&self, sql: &str) -> Result<ExecResult, DbErr> {
+        match self {
+            DbConn::Pool(c) => c.execute_unprepared(sql).await,
+            DbConn::Tx(c) => c.execute_unprepared(sql).await,
+        }
+    }
+
+    async fn query_one_raw(&self, stmt: Statement) -> Result<Option<QueryResult>, DbErr> {
+        match self {
+            DbConn::Pool(c) => c.query_one_raw(stmt).await,
+            DbConn::Tx(c) => c.query_one_raw(stmt).await,
+        }
+    }
+
+    async fn query_all_raw(&self, stmt: Statement) -> Result<Vec<QueryResult>, DbErr> {
+        match self {
+            DbConn::Pool(c) => c.query_all_raw(stmt).await,
+            DbConn::Tx(c) => c.query_all_raw(stmt).await,
+        }
+    }
+}
+
+/// What sea-orm-migration and the APIs that take any connection run on
+impl<'c> sea_orm::IntoDatabaseExecutor<'c> for &'c DbConn {
+    fn into_database_executor(self) -> sea_orm::DatabaseExecutor<'c> {
+        match self {
+            DbConn::Pool(c) => c.into(),
+            DbConn::Tx(c) => c.into(),
+        }
+    }
+}
+
+/// The pools of the API: public's and, by company, the ones of their schemas
 #[derive(Clone)]
 pub struct Db {
     conn: DatabaseConnection,
+    options: ConnectOptions,
+    companies: Cache<String, DatabaseConnection>,
 }
 
-/// A transaction of a company (or of the global tables), with its search_path set
-pub struct Conn(DatabaseTransaction);
+/// A read or a transaction of a company (or of the global tables)
+pub struct Conn(DbConn);
 
 impl Deref for Conn {
-    type Target = DatabaseTransaction;
+    type Target = DbConn;
 
-    fn deref(&self) -> &DatabaseTransaction {
+    fn deref(&self) -> &DbConn {
         &self.0
     }
 }
 
-impl DerefMut for Conn {
-    fn deref_mut(&mut self) -> &mut DatabaseTransaction {
-        &mut self.0
-    }
-}
-
 impl Conn {
+    /// Commits a transaction; a read has nothing to commit
     pub async fn commit(self) -> Result<(), DbErr> {
-        self.0.commit().await
+        match self.0 {
+            DbConn::Tx(tx) => tx.commit().await,
+            DbConn::Pool(_) => Ok(()),
+        }
     }
 }
 
@@ -66,7 +121,7 @@ fn search_path(company: &str) -> Result<String, DbErr> {
     if company.is_empty() {
         return Ok("public".into());
     }
-    Ok(format!("{}, public", schema_of(company)?))
+    Ok(format!("{},public", schema_of(company)?))
 }
 
 /// The first row of a select of one expression, with no table
@@ -103,28 +158,61 @@ pub async fn create_schema(conn: &impl ConnectionTrait, company: &str) -> Result
     Ok(())
 }
 
+/// How long the pool of a company is kept unused, and how long its connections stay idle
+const COMPANY_POOL_IDLE: Duration = Duration::from_secs(600);
+const COMPANY_CONNECTION_IDLE: Duration = Duration::from_secs(60);
+
 impl Db {
-    pub fn new(conn: DatabaseConnection) -> Db {
-        Db { conn }
+    /// The pool of public with these options, and the ones of the companies made from them
+    /// when first used (at most `company_pools` kept at once)
+    pub async fn connect(options: ConnectOptions, company_pools: u64) -> Result<Db, DbErr> {
+        let mut global = options.clone();
+        global.set_schema_search_path("public");
+        Ok(Db {
+            conn: Database::connect(global).await?,
+            options,
+            companies: Cache::builder()
+                .max_capacity(company_pools)
+                .time_to_idle(COMPANY_POOL_IDLE)
+                .build(),
+        })
     }
 
-    /// The SeaORM connection of the pool, for the migrations; every request goes through a
-    /// transaction of read, global or begin
+    /// The SeaORM connection of public's pool, for the migrations; every request goes
+    /// through read, global or begin
     pub fn connection(&self) -> &DatabaseConnection {
         &self.conn
     }
 
-    /// A transaction that sees the tables of the company ("" for the global tables alone)
-    pub async fn begin(&self, company: &str) -> Result<Conn, DbErr> {
-        search_path(company)?;
-        let tx = self.conn.begin().await?;
-        use_company(&tx, company).await?;
-        Ok(Conn(tx))
+    /// The pool of the company ("" for public's): its connections see its schema
+    async fn pool(&self, company: &str) -> Result<DatabaseConnection, DbErr> {
+        if company.is_empty() {
+            return Ok(self.conn.clone());
+        }
+        let path = search_path(company)?;
+        let options = self.options.clone();
+        self.companies
+            .try_get_with(company.to_string(), async move {
+                let mut options = options;
+                options
+                    .set_schema_search_path(path)
+                    .min_connections(0)
+                    .idle_timeout(COMPANY_CONNECTION_IDLE)
+                    .connect_lazy(true);
+                Database::connect(options).await
+            })
+            .await
+            .map_err(|e| (*e).clone())
     }
 
-    /// A read of the tables of the company: a transaction dropped without a commit
+    /// A transaction that sees the tables of the company ("" for the global tables alone)
+    pub async fn begin(&self, company: &str) -> Result<Conn, DbErr> {
+        Ok(Conn(DbConn::Tx(self.pool(company).await?.begin().await?)))
+    }
+
+    /// A read of the tables of the company: its statements on the pool, each on its own
     pub async fn read(&self, company: &str) -> Result<Conn, DbErr> {
-        self.begin(company).await
+        Ok(Conn(DbConn::Pool(self.pool(company).await?)))
     }
 
     /// A transaction on the global tables: what it writes needs commit(); dropped, it rolls back
@@ -214,7 +302,7 @@ mod tests {
         assert_eq!(search_path("").unwrap(), "public");
         assert_eq!(
             search_path("11222333000181").unwrap(),
-            "t_11222333000181, public"
+            "t_11222333000181,public"
         );
     }
 }
@@ -237,7 +325,7 @@ pub async fn exists<E: sea_orm::EntityTrait>(
 
 /// What the modules use to build SQL: sea-query and the traits of the entities
 pub mod sql {
-    pub use super::{Conditions, col, exists, table};
+    pub use super::{Conditions, Total, col, exists, table};
     pub use sea_orm::sea_query::{
         Alias, Condition, Expr, ExprTrait, JoinType, LockType, Order, Query, SelectStatement,
     };
@@ -245,4 +333,25 @@ pub mod sql {
         ActiveValue::Set, ColumnTrait, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder,
         QuerySelect, RelationTrait,
     };
+}
+
+/// The count of the rows of a select as a plain count(*) over its from, joins and where:
+/// SeaORM's PaginatorTrait::count wraps the select of every column in a subquery instead
+#[async_trait::async_trait]
+pub trait Total {
+    async fn total<C: ConnectionTrait>(self, conn: &C) -> Result<u64, DbErr>;
+}
+
+#[async_trait::async_trait]
+impl<E: sea_orm::EntityTrait> Total for sea_orm::Select<E> {
+    async fn total<C: ConnectionTrait>(self, conn: &C) -> Result<u64, DbErr> {
+        use sea_orm::sea_query::ExprTrait;
+        use sea_orm::{QuerySelect, QueryTrait};
+        let mut select = self
+            .select_only()
+            .expr(Expr::col(sea_orm::sea_query::Asterisk).count());
+        QueryTrait::query(&mut select).clear_order_by();
+        let count: Option<i64> = select.into_tuple().one(conn).await?;
+        Ok(count.unwrap_or(0) as u64)
+    }
 }

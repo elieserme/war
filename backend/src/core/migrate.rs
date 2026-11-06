@@ -11,12 +11,11 @@
 
 use sea_orm::sea_query::Func;
 use sea_orm::{
-    ActiveValue::Set, ColumnTrait, DatabaseTransaction, DbErr, EntityTrait, QueryFilter,
-    QueryOrder, QuerySelect, TransactionTrait,
+    ActiveValue::Set, ColumnTrait, DbErr, EntityTrait, QueryFilter, QueryOrder, QuerySelect,
 };
 use sea_orm_migration::{MigrationTrait, MigratorTrait};
 
-use super::db::{self, Db};
+use super::db::{self, Db, DbConn};
 use crate::entities::global::company;
 use crate::migrations;
 
@@ -76,13 +75,13 @@ async fn migrate(db: &Db) -> Result<(), DbErr> {
         .all(db.connection())
         .await?;
     for id in companies {
-        let tx = db.connection().begin().await?;
+        let tx = db.global().await?;
         let from: i32 = company::Entity::find_by_id(id.clone())
             .select_only()
             .column(company::Column::SchemaVersion)
             .lock_exclusive()
             .into_tuple()
-            .one(&tx)
+            .one(&*tx)
             .await?
             .unwrap_or_default();
         upgrade(&tx, &id, from)
@@ -96,7 +95,7 @@ async fn migrate(db: &Db) -> Result<(), DbErr> {
 
 /// Brings the schema of the company to the newest migration in tx (making it when from is
 /// 0), and leaves tx on the tables of the company
-pub async fn upgrade(tx: &DatabaseTransaction, company_id: &str, from: i32) -> Result<(), DbErr> {
+pub async fn upgrade(tx: &DbConn, company_id: &str, from: i32) -> Result<(), DbErr> {
     if from == 0 {
         db::create_schema(tx, company_id).await?;
     }

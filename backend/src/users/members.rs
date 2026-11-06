@@ -5,11 +5,10 @@
 
 use sea_orm::sea_query::{Expr, JoinType, OnConflict};
 use sea_orm::{
-    ActiveValue::Set, ColumnTrait, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder,
-    QuerySelect, RelationTrait,
+    ActiveValue::Set, ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect, RelationTrait,
 };
 
-use crate::core::db::DbConn;
+use crate::core::db::{DbConn, Total};
 use crate::entities::company::{membership, membership_role, membership_store, role, store};
 use crate::entities::global::{refresh_token, user_company};
 use chrono::{DateTime, Utc};
@@ -156,7 +155,7 @@ pub async fn page(conn: &DbConn, page: i64, size: i64) -> ApiResult<(Vec<Members
         .await?;
     let mut list: Vec<Membership> = rows.into_iter().map(read).collect();
     fill(conn, &mut list).await?;
-    let total = membership::Entity::find().count(conn).await? as i64;
+    let total = membership::Entity::find().total(conn).await? as i64;
     Ok((list, total))
 }
 
@@ -360,7 +359,7 @@ pub async fn require_other_owner(tx: &mut Tx) -> ApiResult<()> {
         .join(JoinType::InnerJoin, membership_role::Relation::Role.def())
         .filter(membership::Column::Status.eq("active"))
         .filter(role::Column::Code.eq(OWNER_ROLE))
-        .count(tx.db())
+        .total(tx.db())
         .await?;
     if owners <= 1 {
         return Err(Problem::conflict(

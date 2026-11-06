@@ -837,7 +837,7 @@ async fn list_installments(
             .filter(I::Status.is_in(["open", "partial"]));
     }
     let conn = state.db.read(caller.company()?).await?;
-    let total = query.clone().count(&*conn).await? as i64;
+    let total = query.clone().total(&*conn).await? as i64;
     let rows = installment_columns(
         query
             .order_by_asc(I::DueDate)
@@ -1111,7 +1111,7 @@ async fn list_transactions(
         query = query.filter(C::TransactionDate.lte(to));
     }
     let conn = state.db.read(caller.company()?).await?;
-    let total = query.clone().count(&*conn).await? as i64;
+    let total = query.clone().total(&*conn).await? as i64;
     let rows: Vec<Transaction> = query
         .order_by_desc(C::TransactionDate)
         .order_by_desc(C::Id)

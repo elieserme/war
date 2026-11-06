@@ -111,7 +111,7 @@ async fn list(
     let conn = state.db.read(caller.company()?).await?;
     let total = cash_session::Entity::find()
         .filter(filter.clone())
-        .count(&*conn)
+        .total(&*conn)
         .await? as i64;
     let records = resource::records(&conn, &CASH_SESSION, |q| {
         q.cond_where(filter)

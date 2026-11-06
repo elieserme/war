@@ -14,11 +14,11 @@ use uuid::Uuid;
 use crate::entities::company::{audit_record, audit_revision};
 use sea_orm::sea_query::{Alias, Condition, Expr, ExprTrait, JoinType, OnConflict, Query};
 use sea_orm::{
-    ActiveValue::Set, ColumnTrait, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder,
-    QuerySelect, RelationTrait, Select,
+    ActiveValue::Set, ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect,
+    RelationTrait, Select,
 };
 
-use super::db::{Conn, DbConn};
+use super::db::{Conn, DbConn, Total};
 use super::ids;
 use super::json::instant;
 use super::problem::{ApiResult, Problem};
@@ -297,7 +297,7 @@ pub async fn trash(
     let total = audit_record::Entity::find()
         .filter(audit_record::Column::EntityType.eq(entity))
         .filter(deleted())
-        .count(conn)
+        .total(conn)
         .await? as i64;
     Ok((rows.into_iter().map(revision).collect(), total))
 }

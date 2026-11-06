@@ -1,5 +1,8 @@
 //! The Decisão API on axum and PostgreSQL: models, endpoints and JSON contract as ../docs
 //! describes them.
+// The futures of the handlers nest deep (axum, SeaORM and the DbConn of core/db.rs): their
+// layouts need more than the default 128 levels
+#![recursion_limit = "256"]
 
 pub mod auth;
 pub mod core;
@@ -49,10 +52,11 @@ pub async fn connect(settings: &Settings) -> Result<Db, String> {
     options
         .max_connections(settings.database_max_connections)
         .acquire_timeout(settings.database_acquisition_timeout)
+        // A ping only for a connection idle for a while, not before every statement
+        .test_before_acquire_if_idle_for(std::time::Duration::from_secs(1))
         .sqlx_logging(false);
-    sea_orm::Database::connect(options)
+    Db::connect(options, settings.database_company_pools)
         .await
-        .map(Db::new)
         .map_err(|e| format!("Database: {e}"))
 }
 

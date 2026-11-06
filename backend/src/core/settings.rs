@@ -6,6 +6,8 @@ use std::time::Duration;
 pub struct Settings {
     pub database_url: String,
     pub database_max_connections: u32,
+    /// How many pools of companies (one per schema) are kept open at once
+    pub database_company_pools: u64,
     pub database_acquisition_timeout: Duration,
     pub migrate_at_start: bool,
     pub jwt_private_key_location: String,
@@ -92,6 +94,7 @@ impl Settings {
                 "postgres://decisao:decisao@localhost:5432/decisao",
             ),
             database_max_connections: number("DATABASE_MAX_CONNECTIONS", 20)? as u32,
+            database_company_pools: number("DATABASE_COMPANY_POOLS", 32)? as u64,
             database_acquisition_timeout: duration(&text("DATABASE_ACQUISITION_TIMEOUT", "5S"))
                 .ok_or("DATABASE_ACQUISITION_TIMEOUT must be a duration such as 5S")?,
             migrate_at_start: flag("MIGRATE_AT_START", true)?,
