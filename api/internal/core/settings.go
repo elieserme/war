@@ -166,7 +166,7 @@ func SettingsFrom(get func(string) string) (*Settings, error) {
 	return s, nil
 }
 
-// ParseDuration takes 5S, 500MS, 2M, 1H, as Quarkus writes durations; a bare number is
+// ParseDuration takes 5S, 500MS, 2M, 1H, as the settings write durations; a bare number is
 // seconds
 func ParseDuration(text string) (time.Duration, bool) {
 	upper := strings.ToUpper(strings.TrimSpace(text))

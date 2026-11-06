@@ -3,7 +3,7 @@
 A aplicação web do ERP: React 19, Vite 7, Tailwind 4 e [shadcn/ui](https://ui.shadcn.com) (estilo
 new-york, tema neutral). O layout é o do exemplo
 [dashboard](https://ui.shadcn.com/examples/dashboard): sidebar `inset`, cabeçalho com o caminho da
-página e a loja. Especificação em [`../docs/06-frontend-metronic.md`](../docs/06-frontend-metronic.md).
+página e a loja. Especificação em [`../docs/06-frontend.md`](../docs/06-frontend.md).
 
 Os componentes de `src/components/ui` são os do registro do shadcn (`npx shadcn@latest add <nome>`);
 as mudanças locais são as variantes de status do `Badge` e do `Alert`.

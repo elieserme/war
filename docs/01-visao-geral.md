@@ -61,7 +61,7 @@ Princípios:
 2. **Contrato OpenAPI gerado pela API** (`/openapi/v1.json`) descreve as rotas; os clientes declaram os próprios tipos (arquivo 02 §15.3).
 3. **Stateless:** a API não guarda sessão em memória; pode escalar horizontalmente.
 4. **Isolamento de tenant:** um schema PostgreSQL por empresa (`t_<cnpj>`), escolhido pelo `search_path` de cada transação; o tenant é o id da empresa (o CNPJ), vindo do token (arquivo 02 §6.1, §18).
-5. **Código assíncrono (`async`/`await` sobre o tokio):** o acesso ao banco, ao storage e aos serviços externos não bloqueia threads ([02-api.md §3.2](02-api.md#32-modelo-de-execução-asyncawait)).
+5. **Contexto da requisição:** o acesso ao banco, ao storage e aos serviços externos recebe o `context.Context` da requisição e é cancelado com ela ([02-api.md §3.2](02-api.md#32-modelo-de-execução)).
 
 ## 3. Estrutura do repositório
 
@@ -69,7 +69,7 @@ O repositório **não é um monorepo com workspaces**: cada pasta na raiz é um 
 
 ```
 erp/
-├── api/                     # API em Go (echo, pgx, sqlc), um schema PostgreSQL por empresa; 02 §18
+├── api/                     # API em Go (echo, pgx, sqlc), um schema PostgreSQL por empresa; 02 §6
 │   ├── cmd/decisao/         # o binário: servidor, jobs e seed-demo
 │   ├── internal/            # core (CRUD genérico, JSON, JWT...), tenancy e os módulos
 │   ├── db/                  # migrations (public e tenant) e consultas do sqlc (03)
@@ -106,7 +106,7 @@ Usar a **versão estável mais recente** de cada item na data de geração, resp
 | Framework | echo (CORS, gzip, limite do corpo e captura de panics pelos middlewares), binário estático na imagem `debian:trixie-slim` | v4 |
 | Modelo de execução | goroutines do `net/http`; o contexto da requisição cancela as consultas | — |
 | Persistência | pgx/v5 (`pgxpool`) com PostgreSQL, SQL escrito à mão e consultas fixas do sqlc (`api/db/queries`); CRUD genérico pelos `Spec` (`internal/core/model.go` + `resource.go`); decimais `shopspring/decimal`; validação `go-playground/validator` | pgx 5 |
-| Multi-tenant | Um schema PostgreSQL por empresa (`t_<cnpj>`), escolhido pelo `search_path` (02 §18) | — |
+| Multi-tenant | Um schema PostgreSQL por empresa (`t_<cnpj>`), escolhido pelo `search_path` (02 §6) | — |
 | Auditoria e lixeira | Histórico da API (`audit_revision` + `audit_record`, gravado pela transação da requisição, `internal/core/audit.go`) | — |
 | Migrações | Arquivos SQL em `api/db/migrations/` (`public` e `tenant`, embutidos no binário), aplicados no start | — |
 | Autenticação | JWT RS256 (`golang-jwt`); senhas Argon2id (`x/crypto/argon2`), bcrypt antigo aceito | estável mais recente |

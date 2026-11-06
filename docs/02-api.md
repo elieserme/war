@@ -275,24 +275,23 @@ O painel admin chama `GET /auth/me` após o login e só permite acesso se `roles
 
 ### 6.1 Regra: um schema por empresa
 
-> Desde 2026-11-05 a API Rust guarda cada empresa no seu schema, como a API Go (§18.1), mas com migrations próprias em Rust: o banco da Rust não é o da Go, e o que importa entre as duas é o contrato dos endpoints. Até então, a Rust guardava todas as empresas em `public`, com `tenant_id` em cada tabela de empresa e FKs compostas (DECISIONS).
-
 - O tenant é o **id da empresa**: o CNPJ (ou CPF) sem máscara, até 14 caracteres alfanuméricos (`company.id`, já preparado para o CNPJ alfanumérico). O claim `tid` do token leva esse id.
-- **Tabelas globais** em `public`: `company`, `custom_user`, `permission`, `user_company`, `refresh_token`, `password_reset_token`, `invitation`, `email_outbox`, `seaql_migrations`... As **tabelas de empresa** ficam no schema `t_<cnpj em minúsculas>`, sem `tenant_id`; o SQL é o mesmo para todas as empresas, e o histórico (`audit_revision`, `audit_record`) é de cada schema.
-- **Escolha do schema** (`core/db.rs`): cada empresa tem o seu pool do SeaORM, aberto no primeiro uso, cujas conexões nascem com o `search_path` em `t_<cnpj>,public` (`ConnectOptions::set_schema_search_path`, executado pelo pool ao abrir cada conexão); o pool de `public` tem só `public`. `db::schema_of` confere o id (14 caracteres, `[0-9A-Z]{12}[0-9]{2}`) antes de ele virar o caminho. Assim nenhuma requisição muda o `search_path`:
-  - uma **leitura** (`Db::read`) roda cada comando direto no pool da empresa, sem `BEGIN` nem `ROLLBACK`: um GET simples é uma ida ao banco. Cada comando vê o seu snapshot (a contagem e a página de uma listagem podem ver momentos diferentes);
-  - uma **escrita** (`Tx`, `Db::begin`) é uma transação no pool da empresa; as globais (`Db::global`) são transações no pool de `public`;
-  - os pools de empresas ficam num cache (moka): até `DATABASE_COMPANY_POOLS` (padrão 32), cada um fechado após 10 min sem uso, e as conexões ociosas fecham após 60 s (`min_connections` 0, `connect_lazy`). O total de conexões abertas é, no pior caso, `(DATABASE_COMPANY_POOLS + 1) × DATABASE_MAX_CONNECTIONS`: dimensione o `max_connections` do PostgreSQL (ou um PgBouncer em modo transação) para isso;
-  - ao emitir um token e nas tarefas que passam por várias empresas (expiração dos orçamentos, migrations), a transação global troca de schema com `db::use_company` (`set_config('search_path', ..., true)`, local à transação).
+- **Tabelas globais** em `public` (`api/db/migrations/public`): `company`, `custom_user`, `permission`, `user_company`, `refresh_token`, `password_reset_token`, `invitation`, `email_outbox`, `company_deletion`, `schema_migrations`. As **tabelas de empresa** ficam no schema `t_<cnpj em minúsculas>` (`api/db/migrations/tenant`), sem `tenant_id`; o SQL é o mesmo para todas as empresas, e o histórico (`audit_revision`, `audit_record`) é de cada schema.
+- **Escolha do schema** (`internal/core/db.go`): `core.SchemaOf` confere o id (`[0-9A-Z]{12}[0-9]{2}`) antes de ele virar o caminho, e um pool só (`pgxpool`) atende todas as empresas:
+  - uma **escrita** abre a transação com `begin; set local search_path to "<schema>", public`, numa ida só ao banco;
+  - uma **leitura** não abre transação: cada conexão do pool lembra o seu `search_path` de sessão, e o `SET` só vai ao banco quando a empresa muda. Cada comando da leitura vê o seu próprio snapshot (a contagem e a página de uma listagem podem ver momentos diferentes). O `SET LOCAL` das escritas volta a esse caminho no fim da transação;
+  - as consultas das tabelas globais (`DB.Global`) usam o caminho `public` da mesma forma;
+  - o total de conexões no PostgreSQL é o do pool (`DATABASE_MAX_CONNECTIONS`), qualquer que seja o número de empresas.
 - Um registro de outra empresa não existe no schema da requisição: responde `404`, como um inexistente.
 - **Chaves únicas e ids são por schema:** duas empresas podem ter a cor `RED`, e um `PUT /v1/colors/{id}` da empresa B com o id de um registro da A cria outro registro em B (`201`). A linha de A não muda.
 - **Referências entre entidades** são serializadas como id (`"categoryId": "..."`). Há duas barreiras contra o id de um registro de outra empresa:
-  - **na API:** o gancho `validate` do resource confere cada referência no schema da empresa (`internal/registers/products.go`: `Categoria não encontrada.` → `422 validation_error` no campo; membros e convites: `422 invalid_reference`). O mesmo vale para ids recebidos nos corpos das ações;
+  - **na API:** o gancho `Validate` do resource confere cada referência no schema da empresa (`internal/registers/products.go`: `Categoria não encontrada.` → `422 validation_error` no campo; membros e convites: `422 invalid_reference`). O mesmo vale para ids recebidos nos corpos das ações;
   - **no banco:** as FKs ligam tabelas do mesmo schema, e uma referência que escape da API é recusada pelo PostgreSQL (`23503`) e responde `409` sem corpo (§8.2).
-- **Sem RLS:** a API ASP.NET Core chegou a ter row level security no PostgreSQL e a retirou: no benchmark, o `set_config` por conexão e as políticas triplicavam a CPU do banco (DECISIONS). O teste `a_company_never_sees_the_rows_of_another` (§14) garante que nenhum endpoint vaza dados.
-- **Migrations** (`core/migrate.rs`, `src/migrations`): escritas em Rust no `sea-orm-migration` (`Table::create`, `ColumnDef`, `ForeignKey`, `Index` com `and_where` para os índices parciais, `check` com expressões do sea-query), aplicadas no start sob o advisory lock `1000` (`pg_advisory_xact_lock`, numa transação que o segura até o fim). Dois migrators: `Global`, com o histórico em `public.seaql_migrations`, e `Company`, rodado numa transação com o `search_path` do schema da empresa, com o histórico em `company_migrations` do próprio schema; cada migration é um savepoint da transação. `company.schema_version` guarda quantas migrations de empresa o schema tem, para a partida abrir só os atrasados. O signup cria o schema e aplica todas (`migrate::upgrade`), na transação da empresa. O `CREATE SCHEMA` é o único comando da API que não sai do sea-query nem do SeaORM (nenhum dos dois tem esse comando); o nome passa antes pelo `db::schema_of`. Em seguida a API sincroniza o catálogo de permissões.
-- O usuário do banco **não é superusuário** (`api/docker/init.sql`): é o dono do database, e por isso pode criar os schemas das empresas (§18.1).
-- Jobs que percorrem empresas (§12) filtram ou trocam a empresa explicitamente.
+- `membership.user_id` não tem FK para `public.custom_user` (criá-la trava `custom_user` até o commit do signup, e signups simultâneos entram em deadlock); `public.user_company` guarda essa referência com FK.
+- **Sem RLS:** o isolamento é o schema; nenhuma política de row level security no PostgreSQL. `internal/tenancy/tenancy_test.go` garante que uma empresa não vê as linhas de outra.
+- **Migrations:** arquivos SQL embutidos no binário, aplicados no start (§18.1).
+- O usuário do banco **não é superusuário** (`api/docker/init.sql`, `init-prod.sh`): é o dono do database, e por isso pode criar os schemas das empresas.
+- Jobs que percorrem empresas (§12) abrem uma transação no schema de cada uma.
 
 ### 6.2 Fluxos sem token
 
@@ -314,7 +313,7 @@ Signup, signin, aceite de convite, switch-tenant e reset de senha começam sem e
 
 - **Sem coluna `version`:** não há concorrência otimista (§7.4).
 - **Campos de auditoria fora do JSON:** `tenantId`, `createdAt`, `createdBy`, `updatedAt` e `updatedBy` são colunas que o `Spec` não expõe. Eles não aparecem nas respostas e são ignorados no corpo das requisições; quem alterou o quê e quando é lido nas revisões (§7.2). O `PUT` preserva o `createdBy` de quem criou.
-- **Validação:** o corpo do `POST` e do `PUT` é conferido pelas regras de cada campo (`core/validation.go`, no estilo Bean Validation: `Rule::NotBlank`, `Rule::NotNull`, tamanho máximo, `Rule::Pattern`, mínimo decimal, e as regras dos filhos); falha → `422 validation_error` com o campo em `errors` (`name`, `models[0].name`), com as mensagens em pt-BR. O corpo é conferido antes da permissão. Hoje: `name` obrigatório e até 255 caracteres em `Color`, `Brand`, `Model` e `Store`; `rgb` opcional no formato `#rgb`, `#rrggbb` ou `#rrggbbaa`; `cnpj` da loja opcional, guardado sem pontuação e checado no gancho da loja (`CNPJ inválido.`).
+- **Validação:** o corpo do `POST` e do `PUT` é conferido pelas regras de cada campo (`core/validation.go`: `core.NotBlank`, `core.NotNull`, `core.Max`, `core.Pattern`, mínimo decimal, e as regras dos filhos); falha → `422 validation_error` com o campo em `errors` (`name`, `models[0].name`), com as mensagens em pt-BR. O corpo é conferido antes da permissão. Hoje: `name` obrigatório e até 255 caracteres em `Color`, `Brand`, `Model` e `Store`; `rgb` opcional no formato `#rgb`, `#rrggbb` ou `#rrggbbaa`; `cnpj` da loja opcional, guardado sem pontuação e checado no gancho da loja (`CNPJ inválido.`).
 - **Decimais como string** (`core.Scaled`, `core/json.go`): todo decimal sai como string com a escala da coluna (um `Decimal` com escala 4 → `"12.5000"`, arquivo 01 §5); na entrada, string ou número.
 - **Nomes em maiúsculas:** `Color`, `Brand`, `Model` (modelos da marca) e `Store` convertem `name` para maiúsculas antes das regras (`core.TrimUpper` do campo). O nome é gravado e devolvido em maiúsculas (`"red"` → `"RED"`). Por isso:
   - a chave única do nome (`UNIQUE (name)`) não aceita a mesma palavra com outra caixa (`"Red"` e `"red"` dão `409`);
@@ -322,22 +321,17 @@ Signup, signin, aceite de convite, switch-tenant e reset de senha começam sem e
   - os filtros já não diferenciam maiúsculas (§8.1), então `name=red` encontra `RED`;
   - os clientes mostram o nome como vem da API. Outros campos de texto (`rgb`, `cnpj` da loja) e as demais entidades (perfis, empresa, usuário) gravam o texto como recebido.
 
-```rust
-pub static COLOR: Spec = Spec {
-    entity: "Color",                 // tipo no histórico (audit_record.entity_type) e tag do OpenAPI
-    table: "color",
-    permission: "colors",            // colors.read, colors.create, ...
-    trash_permission: None,
-    guard: None,
-    fields: &[
-        NAME,                        // obrigatório, até 255, em maiúsculas
-        field("rgb", "rgb", Kind::Text).rules(&[Rule::Pattern("#([0-9a-fA-F]{3}|...)", None)]),
-    ],
-    children: &[],                   // coleções filhas (itens de um pedido); histórico junto com o pai
-    search: &[],                     // campos do ?q=
-    extra: &[],                      // parâmetros próprios do gancho filter
-    hooks: &NoHooks,
-};
+```go
+var Color = core.Spec{
+	Entity:     "Color", // tipo no histórico (audit_record.entity_type) e tag do OpenAPI
+	Table:      "color",
+	Permission: "colors", // colors.read, colors.create, ...
+	Fields: []core.Field{
+		name, // obrigatório, até 255, em maiúsculas
+		core.F("rgb", "rgb", core.Text).With(core.Pattern("#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})")),
+	},
+	Hooks: core.NoHooks{}, // Validate, Check, AfterCreate, BeforeDelete (§8.1)
+}
 ```
 
 O id e os carimbos (`created_*`, `updated_*`) são comuns a todos e ficam fora de `fields`. Um campo tem nome JSON, coluna, tipo (`Kind`), regras, transformação, valor padrão e modo (`Mode`: `ReadWrite`, lido do corpo e respondido; `ReadOnly`, respondido e mantido pela API, como `isSystem` e `averageCost`; `Hidden`, gravado e auditado mas fora da API, como a chave de uma imagem; `Derived`, respondido e fora do histórico, como um saldo).
@@ -383,7 +377,6 @@ Toda entidade de negócio com `Spec` é auditada. Exceções: tabelas imutáveis
 - `data` é o registro inteiro naquela revisão. A API não calcula os campos alterados: o cliente compara cada revisão com a anterior.
 - `userId` é só o id; o nome vem de `GET /users` (membros da empresa), para quem tem `users.read`.
 - Não há `?includeChildren` nem `GET /audit-logs`.
-- **Dados migrados da API Quarkus:** as tabelas `_rev`/`rev` do Envers não são lidas. Um script de migração dos schemas por empresa para o banco compartilhado, com o histórico, está **pendente** (DECISIONS).
 
 ### 7.3 Exclusão, lixeira e restauração
 
@@ -410,25 +403,24 @@ Toda entidade de negócio com `Spec` é auditada. Exceções: tabelas imutáveis
 
 ### 7.5 Cache
 
-- **Não há cache de segundo nível** de entidades (a API Quarkus cacheava `Company`, `Color`, `Brand` e `Store` lidos por id). Toda leitura vai ao banco; as consultas repetidas viram prepared statements (§3.2).
-- Os únicos caches são os `moka` de cada instância: as permissões da membership (`Accesses`, 60 s, §5) e as consultas externas de CEP/CNPJ/municípios (`Lookups`, `internal/util/lookups.go`). Com várias réplicas, uma mudança de perfil pode levar até 60 s para valer na outra instância.
+- **Não há cache de segundo nível** de entidades: toda leitura vai ao banco; as consultas repetidas viram prepared statements (§3.2).
+- Os únicos caches são em memória, por instância: as permissões da membership (`Accesses`, 60 s, §5) as assinaturas JWT já conferidas (§18.3) e as consultas externas de CEP/CNPJ/municípios (`Lookups`, `internal/util/lookups.go`). Com várias réplicas, uma mudança de perfil pode levar até 60 s para valer na outra instância.
 
 ## 8. Convenções de requisição e resposta
 
 ### 8.1 Endpoints CRUD (`Spec` + `core.Routes`) e listagem
 
-Cada cadastro é um `static Spec` (§7.1) com a tabela, o prefixo das permissões e os campos; `resource::routes(&SPEC)` (`core/resource.go`) monta as rotas, e o módulo as aninha no caminho:
+Cada cadastro é um `core.Spec` (§7.1) com a tabela, o prefixo das permissões e os campos; `core.Routes` (`core/resource.go`) monta as rotas no grupo do caminho:
 
-```rust
-pub fn routes() -> Router<AppState> {
-    Router::new()
-        .nest("/v1/stores", resource::routes(&STORE))
-        .nest("/v1/colors", resource::routes(&COLOR))
-        .merge(products::routes())     // CRUD + rotas a mais (imagem, galeria) no mesmo prefixo
+```go
+func Routes(app *core.App, e *echo.Echo) {
+	core.Routes(app, e.Group("/v1/stores"), &Store)
+	core.Routes(app, e.Group("/v1/colors"), &Color)
+	catalogRoutes(app, e) // produtos: CRUD + rotas a mais (imagem, galeria) no mesmo prefixo
 }
 ```
 
-Ganchos opcionais (trait `Hooks`, implementada por quem precisa; `NoHooks` sem nenhum): `validate(tx, caller, record, existing)` (regras antes de gravar, na transação, como conferir as referências na empresa, §6.1), `check(record, errors)` (regras do corpo que os campos não dizem, conferidas junto com eles), `after_create` (na transação, depois de criar ou restaurar), `before_delete` (bloqueios, §7.3), `after_write` (depois do commit), `present` (URLs das imagens; esconde campos na resposta, como o custo do produto), `owner` (registros visíveis só ao dono: as vendas do vendedor, as OS do técnico; os demais saem da lista e respondem `404`) e `filter` (filtros próprios dos parâmetros de `extra`, como o `categoryId` com subcategorias de `/products`). No `Spec`: `trash_permission` (para módulos sem `.trash` no catálogo: os perfis usam `roles.delete` na lixeira e na restauração, e os membros, que não usam o CRUD genérico, usam `users.delete`), `guard` (uma permissão para todas as ações, como `stock.transfer` nas transferências) e `search` (campos do `q`). Os documentos com fluxo usam também `core/document.go`: número da sequência, status editável (`require_editable`) e as ações (`begin`/`finish`) com o documento travado.
+Ganchos opcionais (interface `Hooks`; `core.NoHooks` traz os padrões): `Validate(tx, caller, record, existing)` (regras antes de gravar, na transação, como conferir as referências na empresa, §6.1), `Check(record, errs)` (regras do corpo que os campos não dizem, conferidas junto com eles), `AfterCreate` (na transação, depois de criar ou restaurar), `BeforeDelete` (bloqueios, §7.3), `AfterWrite` (depois do commit), `Present` (URLs das imagens; esconde campos na resposta, como o custo do produto), `Owner` (registros visíveis só ao dono: as vendas do vendedor, as OS do técnico; os demais saem da lista e respondem `404`) e `Filter` (filtros próprios dos parâmetros de `Extra`, como o `categoryId` com subcategorias de `/products`). No `Spec`: `TrashPermission` (para módulos sem `.trash` no catálogo: os perfis usam `roles.delete` na lixeira e na restauração, e os membros, que não usam o CRUD genérico, usam `users.delete`), `Guard` (uma permissão para todas as ações, como `stock.transfer` nas transferências) e `Search` (campos do `q`). Os documentos com fluxo usam também `core/document.go`: número da sequência, status editável (`core.RequireEditable`) e as ações (`core.BeginAction`/`Finish`) com o documento travado.
 
 | Rota | Permissão | Comportamento |
 |------|-----------|---------------|
@@ -456,10 +448,10 @@ Campos booleanos, UUID, numéricos e de data (`DateKind`, `InstantKind`) aceitam
 **Busca `q`:** nos resources com `search` no `Spec`, `?q=texto` procura o texto (contém) em qualquer desses campos, combinado com os demais filtros, **sem diferenciar maiúsculas nem acentos**: "joao", "JOÃO" e "Joáo" encontram "João". Toda busca `q` passa por `filters::search`/`search_expr` (`core/filters.rs`; na API Go, `core.PushSearch`): os resources genéricos, as OS (código, contato, defeito, cliente e equipamentos), as parcelas e os saldos de estoque. Os filtros por campo (`contains`, `eq` etc.) continuam só sem maiúsculas (`lower()`), como na Go.
 
 - A comparação é `public.search_text(campo) like public.search_text('%texto%') escape '!'`, com `search_text(v) = lower(unaccent(v))` (03 §1). O acento sai antes do `lower()`: no ctype `C` do banco, o `lower()` só muda letras ASCII, e "ÁUREA" não acharia "Áurea".
-- Na API Rust, a comparação é montada pelo sea-query: `Func::cust("public.search_text")` nos dois lados e `BinOper::Like` com `BinOper::Escape`. A função `public.search_text` e as extensões `unaccent` e `pg_trgm` vêm da migration `global/m20261106_000001_search` (as extensões pelo `Extension::create()` do sea-query; a função é texto, ver DECISIONS).
+- A comparação usa `public.search_text` nos dois lados e `like` com escape `!`. A função e as extensões `unaccent` e `pg_trgm` vêm da migration `public/0003_search.sql`.
 - `%` e `_` digitados são texto, não curinga (`core.SearchPattern` os escapa com `!`).
-- As colunas pesquisadas das tabelas grandes têm índice GIN trigram sobre `search_text` (migration `company/m20261106_000001_search`: `Index::create` com `IndexType::Custom("gin")` sobre a expressão `public.search_text(coluna)` e a classe `public.gin_trgm_ops`; na Go, `tenant/0008_search.sql`), então o `like '%x%'` usa o índice: numa tabela de 200 mil linhas, a contagem filtrada levou 0,6 ms. Um texto com menos de 3 caracteres não aproveita o índice.
-- Testes: `the_search_ignores_accents_and_case` (`tests/api/partners.rs`); na Go, `TestTheSearchIgnoresCaseAndAccents` (`internal/tenancy/tenancy_test.go`).
+- As colunas pesquisadas das tabelas grandes têm índice GIN trigram sobre `search_text` (migration `tenant/0008_search.sql`, sobre a expressão `public.search_text(coluna)` com a classe `public.gin_trgm_ops`), então o `like '%x%'` usa o índice: numa tabela de 200 mil linhas, a contagem filtrada levou 0,6 ms. Um texto com menos de 3 caracteres não aproveita o índice.
+- Teste: `TestTheSearchIgnoresCaseAndAccents` (`internal/tenancy/tenancy_test.go`).
 
 - **Não há `/search`, `ids` nem `/export`:** as telas de listagem usam o próprio `GET /{r}` com filtros, `q` e `X-Total-Count`.
 - **Não há `PATCH`** e não há envelope: item é o objeto, lista é o array.
@@ -471,7 +463,7 @@ Campos booleanos, UUID, numéricos e de data (`DateKind`, `InstantKind`) aceitam
 
 ### 8.2 Erros (`application/problem+json`, RFC 9457)
 
-Os handlers devolvem `ApiError` (`core/problem.go`): um `Problem`, o `409` sem corpo (`Conflict`) ou uma falha interna. O middleware `http::requests` (`core/http.go`) escreve o corpo, e também converte as respostas vazias do roteamento (404, 405, 406, 413, 415), no formato:
+Os handlers devolvem um `error` (`core/problem.go`): um `*Problem`, o `409` sem corpo (`core.ErrConflict`) ou uma falha interna (`core.Internalf`). O `core.ErrorHandler` do echo escreve o corpo, e também converte as respostas vazias do roteamento (404, 405, 406, 413, 415), no formato:
 
 ```json
 {
@@ -500,24 +492,22 @@ Os handlers devolvem `ApiError` (`core/problem.go`): um `Problem`, o `409` sem c
 | 500 | `internal_error` | Sem detalhes internos; logado com o request id |
 | 503 | `service_unavailable` | Pool de conexões esgotado, ou vagas de escrita da empresa ocupadas (§3.2), por mais de `DATABASE_ACQUISITION_TIMEOUT` (`Retry-After: 1`) |
 
-Mapeamentos (`core/problem.go` e `http::requests`):
+Mapeamentos (`core/problem.go`):
 - Todo problem+json leva `requestId`, o mesmo valor do header `X-Request-Id` (§3).
-- `Problem::new(status, code, title, detail)` (e `Problem::validation`, `field`, `conflict`, ...) → problem+json como declarado.
+- `core.NewProblem(status, code, title, detail)` (e `core.Validation`, `core.Invalid`, `core.Conflict`, `core.Forbidden`, ...) → problem+json como declarado.
 - Validação (§7.1) → `422 validation_error` (caminho da propriedade em `errors`).
 - Falha de autenticação → `401` (`unauthorized`, `token_expired`, `token_invalid`); falta de permissão → `403 forbidden`.
-- Erro do banco de constraint (`DbErr` do SeaORM com o SQLSTATE `23…`: unicidade `23505`, FK `23503`, check `23514`) → **`409` sem corpo** (`ApiError::Conflict`). O cliente não recebe o campo em conflito.
-- `POST /{r}/{id}/restore` de um registro que já existe → **`409` sem corpo** (`ApiError::Conflict`).
-- Corpo JSON malformado ou com tipo errado (`JsonBody`) → `400 bad_request`, com o campo e o motivo no `detail`; `Content-Type` que não é JSON → `415`; corpo acima do limite → `413 payload_too_large`.
-- Respostas sem corpo de rota inexistente, método não aceito ou tipo não aceito (404, 405, 406, 413, 415) → problem+json pelo `http::requests`. Um id do caminho que não é UUID responde `400 bad_request`.
-- **Página HTML do 404:** um `GET` ou `HEAD` a uma **rota inexistente** com `Accept` contendo `text/html` (um navegador) recebe a página do 404, embutida no binário (`internal/core/notfound.html` na Go, `src/core/notfound.html` na Rust, a mesma página, pelo fallback `http::not_found`): o endereço (escapado), links para `/docs` e `/health` e o request id, em tema claro ou escuro, com `Cache-Control: no-store`. Os clientes da API (`Accept: application/json` ou sem `Accept`), os outros métodos e o `404` de um registro inexistente numa rota que existe continuam com o problem+json. Testes: `internal/core/notfound_test.go` (Go) e `problem::a_browser_gets_the_page_of_the_404` (`backend/tests/api`, contra as duas).
-- Tempo esgotado na espera por conexão do pool (`DbErr::ConnectionAcquire`, `DATABASE_ACQUISITION_TIMEOUT`) → `503 service_unavailable` com `Retry-After: 1`.
-- Qualquer outra falha (`ApiError::Internal`, ou um panic pego pelo `CatchPanicLayer`) → `500 internal_error`, logada com o request id e a causa; a causa não vai para o cliente.
+- Erro do banco de constraint (SQLSTATE `23…`: unicidade `23505`, FK `23503`, check `23514`, mapeado por `core.DBErr`) → **`409` sem corpo** (`core.ErrConflict`). O cliente não recebe o campo em conflito.
+- `POST /{r}/{id}/restore` de um registro que já existe → **`409` sem corpo** (`core.ErrConflict`).
+- Corpo JSON malformado ou com tipo errado → `400 bad_request`, com o campo e o motivo no `detail`; `Content-Type` que não é JSON → `415`; corpo acima do limite → `413 payload_too_large`.
+- Respostas sem corpo de rota inexistente, método não aceito ou tipo não aceito (404, 405, 406, 413, 415) → problem+json pelo `core.ErrorHandler`. Um id do caminho que não é UUID responde `400 bad_request`.
+- **Página HTML do 404:** um `GET` ou `HEAD` a uma **rota inexistente** com `Accept` contendo `text/html` (um navegador) recebe a página do 404, embutida no binário (`internal/core/notfound.html`, `core/notfound.go`): o endereço (escapado), links para `/docs` e `/health` e o request id, em tema claro ou escuro, com `Cache-Control: no-store`. Os clientes da API (`Accept: application/json` ou sem `Accept`), os outros métodos e o `404` de um registro inexistente numa rota que existe continuam com o problem+json. Teste: `internal/core/notfound_test.go`.
+- Tempo esgotado na espera por conexão do pool (`DATABASE_ACQUISITION_TIMEOUT`) → `503 service_unavailable` com `Retry-After: 1` (`core.Unavailable`).
+- Qualquer outra falha (`core.Internalf`, ou um panic pego pelo middleware `recovered`) → `500 internal_error`, logada com o request id e a causa; a causa não vai para o cliente.
 
 ### 8.3 Rate limit (na CDN)
 
-O rate limit **não é feito pela API**: fica nas regras de rate limiting da CDN que fica na frente do servidor. A API não tem Bucket4j, filtro de limite, variáveis `RATE_LIMIT_*` nem headers `RateLimit-*`, e não responde `429`.
-
-- **No HAProxy da API Rust** (`backend/docker/haproxy.cfg`): duas tabelas por endereço do cliente (`src`), `RATE_LIMIT` requisições em 10 s para a API toda (padrão 500 em produção, 1000 em dev) e `AUTH_RATE_LIMIT` por minuto em `signin`, `signup`, `recover-password`, `reset-password`, `change-password` e no aceite de convite (padrão 20 e 60). O excesso recebe `429 too_many_requests` em problem+json, com `Retry-After` (10 ou 60) e o `requestId`, sem chegar à API. Com uma CDN na frente, o `src` é o da CDN: o limite passa a valer por ponto da CDN, e o da CDN continua sendo o principal.
+O rate limit **não é feito pela API**: fica nas regras de rate limiting da CDN que fica na frente do servidor. A API não tem filtro de limite, variáveis `RATE_LIMIT_*` nem headers `RateLimit-*`, e não responde `429`.
 
 - **Por quê:** a CDN barra o excesso antes de ele chegar às instâncias, conta as requisições de todas as réplicas juntas (a API guardaria os contadores em memória, por instância) e já conhece o IP real do cliente.
 - **O que a API mantém:** o bloqueio progressivo de conta (§5.2), que fica no banco, vale entre réplicas e não depende do IP.
@@ -541,18 +531,18 @@ O rate limit **não é feito pela API**: fica nas regras de rate limiting da CDN
 
 ### 9.1 Abstração
 
-```rust
-#[async_trait]
-pub trait Storage: Send + Sync {                       // core/storage.rs
-    async fn put(&self, key: &str, bytes: Vec<u8>, content_type: &str, cache_control: &str) -> Result<(), String>;
-    async fn delete(&self, key: &str) -> Result<(), String>;
-    fn presigned_get(&self, key: &str, ttl: Duration, download_name: Option<&str>) -> String;
-    fn public_url(&self, key: &str) -> Option<String>;  // presente se S3_PUBLIC_BASE_URL definido
-    async fn read(&self, key: &str) -> Result<Option<Vec<u8>>, String>;   // logo da empresa nos relatórios
+```go
+type Storage interface { // core/storage.go
+	Put(ctx context.Context, key string, data []byte, contentType, cacheControl string) error
+	Delete(ctx context.Context, key string) error
+	DeletePrefix(ctx context.Context, prefix string) (int, error) // arquivos de uma empresa excluída (§18.2)
+	PresignedGet(key string, ttl time.Duration) string
+	PublicURL(key string) (string, bool) // presente se S3_PUBLIC_BASE_URL definido
+	Read(ctx context.Context, key string) ([]byte, bool, error) // logo da empresa nos relatórios
 }
 ```
 
-- `S3Storage` assina cada operação com o `rusty-s3` (endpoint `S3_ENDPOINT`, região, credenciais estáticas, path style por `S3_FORCE_PATH_STYLE`) e a executa com o `reqwest`: URL pré-assinada, `UNSIGNED-PAYLOAD` e corpo simples, sem chunked encoding nem checksum, que todos aceitam. Funciona com RustFS, MinIO, Cloudflare R2 e AWS S3 sem mudança de código. As credenciais também podem vir de `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`.
+- `S3Storage` usa o `minio-go` (endpoint `S3_ENDPOINT`, região, credenciais estáticas, path style por `S3_FORCE_PATH_STYLE`) e funciona com RustFS, MinIO, Cloudflare R2 e AWS S3 sem mudança de código. As credenciais também podem vir de `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`.
 - `MemoryStorage` para testes (`STORAGE_BACKEND=memory`).
 
 ### 9.2 Chaves (caminhos)
@@ -572,8 +562,8 @@ ex.: 12ABC34501DE35/products/0192f5e0-.../0192f6aa-....jpg
 
 - Upload: `PUT /products/{id}/image` (multipart, campo `file`). Também: `/product-categories/{id}/image`, `/stores/{id}/image`, `/companies/current/logo`, `/auth/me/avatar`, `POST /products/{id}/images` (galeria).
 - Aceitos (pelo conteúdo, magic bytes): JPEG, PNG, WebP. Máx. 10 MB. Dimensão máx. de entrada 8000×8000.
-- Processamento (`images::process`, crate `image`, limitado por `IMAGE_MAX_CONCURRENT`, §3.2): corrige orientação EXIF, descarta metadados, redimensiona para no máximo **1600 px** no maior lado e gera **thumbnail 320 px**. Saída em **JPEG** (qualidade 82); imagens com transparência saem em **PNG**. A saída é a mesma das APIs anteriores, então as imagens já gravadas continuam válidas.
-- Fluxo transacional (`Images::replace`, `core/images.go`): 1) faz upload dos objetos novos; 2) atualiza `image_path` na transação; 3) após o commit, apaga os objetos antigos (em caso de falha no passo 2, apaga os novos).
+- Processamento (`core.ProcessImage`, com `disintegration/imaging` e `x/image/webp`, limitado por `IMAGE_MAX_CONCURRENT`, §3.2): corrige orientação EXIF, descarta metadados, redimensiona para no máximo **1600 px** no maior lado e gera **thumbnail 320 px**. Saída em **JPEG** (qualidade 82); imagens com transparência saem em **PNG**. A saída é a mesma das APIs anteriores, então as imagens já gravadas continuam válidas.
+- Fluxo transacional (`Images.Replace`, `core/images.go`): 1) faz upload dos objetos novos; 2) atualiza `image_path` na transação; 3) após o commit, apaga os objetos antigos (em caso de falha no passo 2, apaga os novos).
 - `DELETE /products/{id}/image` remove a imagem (zera o caminho e apaga o objeto após commit).
 - Respostas trazem: `imagePath`, `imageUrl`, `imageThumbUrl` (URL pública se `S3_PUBLIC_BASE_URL` existir, senão presigned GET com TTL de 1 h). `Cache-Control: public, max-age=31536000, immutable` nos objetos (chaves são únicas).
 
@@ -611,48 +601,48 @@ O `seeder` (`internal/auth/seeder.go`) grava, na transação do signup, sem hist
 
 ## 12. Tarefas em segundo plano
 
-`jobs::start` (`core/jobs.rs`) sobe duas tarefas do tokio com `tokio::time::interval`: uma a cada 10 s (e-mails) e outra a cada hora (limpeza e expiração de orçamentos). Uma falha vai para o log (`warn`) e não para o laço. Com várias réplicas, todas rodam os laços; cada execução pega `pg_try_advisory_xact_lock(<id do job>)` e sai se não conseguir (`mail::SEND_LOCK` = 1001, `mail::CLEANUP_LOCK` = 1002, `EXPIRY_LOCK` de `sales/mod.rs`). Jobs por empresa passam por cada schema (`set local search_path`). `JOBS_ENABLED=false` desliga todos (testes, que chamam os jobs direto).
+`server.Jobs` (`internal/server/server.go`) sobe uma goroutine por job, cada uma com o seu intervalo: e-mails a cada 10 s; limpeza, expiração de orçamentos e retenção das empresas (§18.2) a cada hora. Uma falha vai para o log (`warn`) e não para o laço. Com várias réplicas, todas rodam os laços; cada execução pega `pg_try_advisory_xact_lock(<id do job>)` e sai se não conseguir (`core.SendLock` = 1001, `core.CleanupLock` = 1002, `core.RetentionLock` = 1003, `sales.ExpiryLock` = 1101). Jobs por empresa passam por cada schema (`set local search_path`). `JOBS_ENABLED=false` desliga todos (testes, que chamam os jobs direto).
 
 | Job | Frequência | Ação |
 |-----|-----------|------|
-| `send_mail` | 10 s | envia o `email_outbox` pendente, 20 por vez; uma falha é tentada de novo depois de 1, 2, 3 e 4 min, e na 5ª vira `failed` |
-| `expire_tokens` (`mail::cleanup`) | 1 h | apaga refresh/reset/convites expirados há mais de 7 dias |
-| `mark_overdue_installments` | — | **não existe:** a parcela vencida não muda de status; `overdue` é calculado na leitura (`overdue: true`, filtro `overdue=true`) |
-| `expire_quotes` (`sales::expire_quotes`) | 1 h | orçamentos com `valid_until` antes de hoje → `expired`, schema por schema (`company.schema_version > 0`), por `UPDATE` direto (sem revisão) |
-| `orphan_files` | diário | **previsto** (§9.5) |
+| Envio de e-mails (`core.SendPending`) | 10 s | envia o `email_outbox` pendente, 20 por vez; uma falha é tentada de novo depois de 1, 2, 3 e 4 min, e na 5ª vira `failed` |
+| Limpeza de tokens (`core.Cleanup`) | 1 h | apaga refresh/reset/convites expirados há mais de 7 dias |
+| Parcelas vencidas | — | **não existe:** a parcela vencida não muda de status; `overdue` é calculado na leitura (`overdue: true`, filtro `overdue=true`) |
+| Expiração de orçamentos (`sales.ExpireQuotes`) | 1 h | orçamentos com `valid_until` antes de hoje → `expired`, schema por schema (`company.schema_version > 0`), por `UPDATE` direto (sem revisão) |
+| Arquivos órfãos | diário | **previsto** (§9.5) |
 
-E-mails são gravados em `email_outbox` na transação de negócio (`mail::enqueue`) e enviados pelo job com o `lettre` (`SmtpMailer`; com `MAIL_MOCK=true`, o `MockMailer` só registra no log; as linhas são tomadas com `FOR UPDATE SKIP LOCKED`). O outbox é commitado junto com o negócio, o que garante o envio mesmo se o SMTP falhar no momento.
+E-mails são gravados em `email_outbox` na transação de negócio (`core.Enqueue`) e enviados pelo job com o `net/smtp` (`SMTPMailer`; com `MAIL_MOCK=true`, o `MockMailer` só registra no log; as linhas são tomadas com `FOR UPDATE SKIP LOCKED`). O outbox é commitado junto com o negócio, o que garante o envio mesmo se o SMTP falhar no momento.
 
 ## 13. Observabilidade
 
-- **Health**: `GET /health`, `GET /health/live` e `GET /health/ready`, com o JSON `status` e `checks`. Até 2026-11-01 ficavam em `/q/health*`, os caminhos herdados da API Quarkus (SmallRye Health); o prefixo `/q` saiu, então healthchecks e monitores externos precisam usar os caminhos novos.
+- **Health**: `GET /health`, `GET /health/live` e `GET /health/ready`, com o JSON `status` e `checks`.
   - O live responde `UP` sem consultar nada; o ready e o `/health` fazem `select 1` no banco e respondem `503` com `DOWN` se falhar. **Não** há check do storage.
   - O `HEALTHCHECK` da imagem usa `/health/live`.
-- **Logs:** `tracing` com o `fmt` do `tracing-subscriber`, em texto no console (cores só num terminal), filtrados por `RUST_LOG` (padrão `info`). Os erros `5xx` levam `request_id`, método e caminho; cada relatório registra linhas, tempo, empresa e usuário. Não há log JSON nem span por requisição com `tenantId` e `userId` (previsto).
+- **Logs:** `log/slog` em texto no stderr, com o nível de `LOG_LEVEL` (padrão `info`; `debug` registra cada requisição). Os erros `5xx` levam `request_id`, método e caminho; cada relatório registra linhas, tempo, empresa e usuário. Não há log JSON nem span por requisição com `tenantId` e `userId` (previsto).
 - **Métricas:** não há `/metrics`. Previsto, exposto só na rede interna (OpenTelemetry ou `metrics` com exportador Prometheus).
 
 ## 14. Testes da API
 
-Implementado (arquivo 09): os testes Go (`go test ./...` em `api/`) e os testes de integração da API Rust arquivada, que rodam contra o binário Go como testes de contrato (`API_BIN=<binário> cargo test --test api` em `backend/`). Os testes da API Rust:
-- **Integração** (`tests/api/`, um binário com um arquivo por módulo; cerca de 120 testes): cada teste sobe a API (`decisao::app`) numa porta livre, com `MemoryStorage`, mailer mock e jobs desligados, e a chama por HTTP com o `reqwest`. Cobrem auth, membros, convites e perfis, CRUD dos cadastros (filtros, ordenação, paginação, lixeira, restauração, revisões, validação, compressão), estoque (custo médio e concorrência no saldo), compras, vendas, financeiro, OS, relatórios em JSON/CSV/PDF e dashboard, problem+json e request id, decimais como string, utils, o documento OpenAPI, o health, o `seed-demo` e os jobs (`tests/api/mail.rs`, inclusive o advisory lock). Signup com CNPJ numérico e alfanumérico.
-- **Unitários** (`#[cfg(test)]` nos módulos): settings e durações, JSON (instantes e decimais), ids, validadores e documentos, senhas, imagens, e-mails, valor por extenso, PDF, entre outros.
-- **Isolamento** (`tests/api/tenancy.rs`, contra as duas APIs): o signup cria o schema da empresa na última versão e `public` não tem tabela de empresa; o banco recusa uma referência à linha de outra empresa (no schema dela, com `Api::in_company`); uma empresa não lê, não altera e não exclui o registro de outra (o `PUT` com o id de outra empresa cria outro registro, `201`); as chaves únicas são por empresa.
-- **Banco dos testes:** `tests/support/mod.rs` sobe um PostgreSQL 18 dos binários do embedded-postgres (`~/.cache/embedded-postgres-go/…-18.6.0.txz`) para a execução, ou usa o servidor de `TEST_DATABASE_ADMIN_URL` (cada execução cria o próprio database), cria uma role **sem superusuário** para a API (como em produção) e aplica as migrations. As chaves do JWT são geradas com `openssl`.
+Implementado (arquivo 09): `go test ./...` em `api/`, sobre um PostgreSQL 18 embarcado (`fergusstrange/embedded-postgres`, binários em `~/.cache/embedded-postgres-go`), com o storage em memória, o e-mail no log e os jobs desligados. O CI roda os mesmos testes, com `gofmt -l` e `go vet ./...`.
+
+- **Multi-tenant** (`internal/tenancy/tenancy_test.go`): o signup cria o schema da empresa na última versão; migrar de novo não muda nada; a busca ignora maiúsculas e acentos; orçamentos vencidos expiram; a retenção avisa duas vezes e exclui a empresa inativa, e um signin ou um refresh zeram a contagem.
+- **Contrato** (`internal/tenancy/contract_test.go`): toda rota do `openapi.json` é servida e vice-versa, cada recurso tem os campos do seu `Spec`, e o documento e o Scalar são servidos (§15).
+- **Unitários:** JSON (`core/jsonfast_test.go`), página do 404 e problem+json (`core/notfound_test.go`), relatórios e PDF (`reports/reports_test.go`), valor por extenso (`sales/print_test.go`), HTTPS, HTTP/2, h2c e a releitura do certificado (`server/listen_test.go`), e a empresa de demonstração (`demo/demo_test.go`, `tenancy/demo_test.go`).
 - Não há testes contra a imagem publicada, teste de arquitetura nem cobertura mínima.
 
 Previsto:
+- **Integração por HTTP** dos fluxos de negócio (auth, membros e perfis, CRUD com filtros, lixeira e revisões, estoque com concorrência no saldo, compras, vendas, financeiro, OS, relatórios e dashboard). Eles eram cobertos pela suíte da API Rust, que rodava contra esta API e foi arquivada ([DEPRECATED.md](DEPRECATED.md)).
 - **Ponta a ponta:** a jornada completa do arquivo 09 §4 num teste só, com os valores esperados de lá.
-- **Cobertura mínima** de 80% nos services e em `core/` (com `cargo llvm-cov`).
 
 ## 15. OpenAPI e Scalar UI
 
-A API publica um contrato **OpenAPI** montado pelo código (`core/openapi.rs`) e a **Scalar UI**, em dev e em produção, para explorar e testar os endpoints. **Não há Swagger UI.**
+A API publica um contrato **OpenAPI** escrito à mão (`internal/docs/openapi.json`, embutido no binário) e a **Scalar UI**, em dev e em produção, para explorar e testar os endpoints. **Não há Swagger UI.**
 
-### 15.1 Geração
+### 15.1 O documento
 
-- O CRUD de cada `Spec` é **descrito a partir dos campos** (nomes, tipos, decimais como string, somente leitura): mudar um campo muda o contrato. As demais rotas (auth, ações dos documentos, relatórios, utils...) são descritas à mão no mesmo arquivo, com os corpos e as respostas como a API os escreve. Cada grupo tem uma tag; o CRUD usa o `entity` do `Spec` (`Color`, `Product`).
+- `api/internal/docs/openapi.json` é o contrato: uma mudança de rota ou de campo se escreve nele. Cada grupo tem uma tag; o CRUD usa o `Entity` do `Spec` (`Color`, `Product`).
 - O documento tem `servers: [{ "url": "/" }]` (a Scalar chama a API na mesma origem em que foi aberta) e o esquema de segurança `Bearer` (JWT). Não há `x-permission`: as permissões exigidas aparecem só no arquivo 04.
-- O teste `the_document_has_the_routes_and_their_schemas` (`tests/api/docs.rs`) confere as rotas e os esquemas do documento. Uma rota nova que não entre em `core/openapi.rs` fica fora do contrato.
+- `internal/tenancy/contract_test.go` confere que toda rota documentada é servida e vice-versa, e que os campos de cada recurso são os do seu `Spec`.
 
 ### 15.2 Endpoints de documentação
 
@@ -662,13 +652,12 @@ A API publica um contrato **OpenAPI** montado pelo código (`core/openapi.rs`) e
 | `GET /docs` (e `/docs/`) | **Scalar UI** (título "decisao.net API"), uma página HTML que lê `/openapi/v1.json`; o script `@scalar/api-reference` vem do jsDelivr, com versão fixa (o navegador precisa de acesso à internet) |
 
 - As rotas são públicas (sem token) e existem em dev e produção.
-- Os caminhos são os da API ASP.NET Core; mudaram em relação à API Quarkus (`/q/openapi`, `/q/swagger-ui`).
 - **Testar:** chamar `POST /v1/auth/signin` (ou `/v1/auth/signup`), copiar o `accessToken` e informá-lo como token Bearer em **Authentication** na Scalar.
 
 ### 15.3 Contrato fora da API
 
-- O contrato é versionado no repositório: `api/internal/docs/openapi.json`, embutido no binário (§18.3). `api/internal/tenancy/contract_test.go` confere as rotas servidas e os campos de cada recurso contra ele; **previsto**: o `npm run gen:api` dos clientes a partir desse arquivo, e o CI conferir mudanças incompatíveis.
-- As respostas não são validadas contra o contrato; os testes de integração da API Rust, rodando contra a API Go, conferem o comportamento.
+- O contrato é versionado no repositório (`api/internal/docs/openapi.json`); **previsto**: o `npm run gen:api` dos clientes a partir desse arquivo, e o CI conferir mudanças incompatíveis.
+- As respostas não são validadas contra o contrato.
 - Os clientes não geram tipos a partir do contrato: o admin declara os tipos à mão (`admin/src/session.ts`, `admin/src/models.ts`).
 
 ## 16. Publicação e imagem
@@ -684,26 +673,26 @@ A API é um **binário estático** do Go (`CGO_ENABLED=0 go build`), com o GC li
 
 ## 17. Relatórios em PDF
 
-Os relatórios do arquivo 04 §12.2 são emitidos pela API em JSON, CSV ou **PDF**. O PDF é gerado pela própria API (`internal/reports/pdf.go`, sem biblioteca de PDF) e baixado diretamente dela; os clientes não montam esses PDFs. O layout é o mesmo das APIs anteriores (JasperReports no Quarkus, QuestPDF na ASP.NET Core): mesmas colunas, formatos, cabeçalho, subtotais, totais, notas, mensagem de vazio e rodapé.
+Os relatórios do arquivo 04 §12.2 são emitidos pela API em JSON, CSV ou **PDF**. O PDF é gerado pela própria API (`internal/reports/pdf.go`, sem biblioteca de PDF) e baixado diretamente dela; os clientes não montam esses PDFs.
 
 ### 17.1 Fluxo
 
 ```
 GET /reports/abc-curve?dateFrom=2026-07-01&dateTo=2026-09-30&criterion=revenue&format=pdf
-  → reports/mod.rs valida parâmetros e permissão
-  → a consulta do relatório (reports/catalog.rs)   # SQL no schema da empresa → linhas (Row) + totais
-  → format=json → JSON | format=csv → CSV | format=pdf → pdf::render(report, linhas, totais, cabeçalho)
+  → internal/reports/reports.go valida parâmetros e permissão
+  → a consulta do relatório (internal/reports/catalog.go)   # SQL no schema da empresa → linhas + totais
+  → format=json → JSON | format=csv → CSV | format=pdf → o renderizador de pdf.go (relatório, linhas, totais, cabeçalho)
 ```
 
 - Cada relatório é uma entrada do catálogo (`internal/reports/catalog.go`) com: `id`, título, descrição, nome do arquivo, permissão, orientação, parâmetros e colunas (que alimentam o catálogo `GET /reports`) e a consulta. O catálogo segue a ordem do arquivo 04 §12.2.
 - **Colunas:** cada uma tem chave, rótulo (CSV, telas e PDF), tipo (`text`, `money`, `quantity`, `percent`, `integer`, `date`, `datetime`) e se é somada (subtotal por grupo e total). Sem `products.view_cost`, as colunas de custo e margem saem do JSON, do CSV e do PDF. Relatórios agrupados trazem a chave `group` em cada linha.
 - **A consulta é a mesma para os três formatos**: o PDF mostra exatamente as linhas e os totais do JSON.
-- **Isolamento:** as consultas são `SelectStatement` do sea-query sobre as entidades (`reports::sql`: `at`, `on`, `coalesce`, `signed`), executadas numa leitura no schema da empresa do token (`Db::read`, §6.1). O renderizador só recebe as linhas prontas; não acessa o banco.
-- Valores calculados (totais, % da curva ABC, classes) são calculados em Rust e passados prontos; o renderizador só formata e soma por grupo.
+- **Isolamento:** as consultas são SQL escrito à mão, executadas numa leitura no schema da empresa do token (§6.1); as condições `tenant_id = $1` que vieram do modelo antigo viram `true` (`tenantCondition`). O renderizador só recebe as linhas prontas; não acessa o banco.
+- Valores calculados (totais, % da curva ABC, classes) são calculados em Go e passados prontos; o renderizador só formata e soma por grupo.
 
 ### 17.2 Layout
 
-- Um único renderizador (`internal/reports/pdf.go`) monta todos os relatórios a partir das colunas: não há um template por relatório. Mudar o layout é mudar código Rust, coberto pelos testes.
+- Um único renderizador (`internal/reports/pdf.go`) monta todos os relatórios a partir das colunas: não há um template por relatório. Mudar o layout é mudar código Go, coberto pelos testes.
 - Esqueleto: cabeçalho da página (logo, nome fantasia, CNPJ formatado, título, filtros aplicados), cabeçalho das colunas repetido em cada página, linhas zebradas, grupo com subtotal (quando agrupado), total geral, mensagem de vazio, notas (linhas que o relatório calcula, como o resumo por classe da curva ABC) e rodapé ("Emitido em … por …" e "Página X de Y").
 - **Dados do cabeçalho:** nome e CNPJ da empresa, logo (bytes lidos do storage; ausente → só o nome), título, filtros em texto (ex.: "Período: 01/07/2026 a 30/09/2026 · Critério: faturamento"), momento da emissão no fuso `America/Sao_Paulo` (`companies.timezone` não existe ainda) e o usuário.
 - **Formatação pt-BR:** moeda `R$ #.##0,00`, quantidade com as casas da unidade, datas `dd/MM/yyyy`, documentos com máscara, booleanos "Sim"/"Não". Números alinhados à direita.
@@ -723,29 +712,23 @@ GET /reports/abc-curve?dateFrom=2026-07-01&dateTo=2026-09-30&criterion=revenue&f
 
 - Sem linhas → PDF com cabeçalho, filtros e a mensagem "Nenhum registro encontrado para os filtros informados." (não é erro).
 - Acima de `REPORT_MAX_ROWS` linhas → `422 report_too_large` antes de renderizar.
-- Geração na própria requisição, com no máximo `REPORT_MAX_CONCURRENT` renderizações simultâneas por instância (`tokio::sync::Semaphore`); a espera que passa de `REPORT_TIMEOUT_SECONDS` responde `503 service_unavailable` com `Retry-After: 1`. As rotas `/reports/*` entram na regra `heavy` do rate limit da CDN (§8.3).
+- Geração na própria requisição, com no máximo `REPORT_MAX_CONCURRENT` renderizações simultâneas por instância (um canal de vagas); a espera que passa de `REPORT_TIMEOUT_SECONDS` responde `503 service_unavailable` com `Retry-After: 1`. As rotas `/reports/*` entram na regra `heavy` do rate limit da CDN (§8.3).
 - **Previstas** com a observabilidade (§13): as métricas `report_generation_seconds{report,format}` e `report_rows{report}`.
 
 ### 17.4 Testes
 
-- `tests/api/reports.rs`: os relatórios do catálogo em JSON, CSV e PDF com dados reais (`%PDF` no início), o texto do PDF (extraído com `pdf-extract`) dos relatórios principais com os valores formatados em pt-BR, visibilidade do vendedor, limite do período, isolamento entre empresas e dashboard.
+- `internal/reports/reports_test.go`: formatação pt-BR dos valores, condições só com valor, texto em WinAnsi, quebra de linha e cada relatório do catálogo renderizado com linhas e sem linhas.
+- **Previstos:** os relatórios em JSON, CSV e PDF com dados reais, a visibilidade do vendedor e o limite do período, que a suíte da API Rust cobria (§14).
 
-## 18. A API em Go (`api/`): um schema por empresa e o que muda
+## 18. Operação da API
 
-`api/` é **a** API desde 2026-11-01. Ela serve o mesmo contrato da API Rust (rotas, corpos, problem+json, decimais como string, cabeçalhos de paginação, permissões), passa nos testes de integração dela (§14, arquivo 09) e tem **um schema por empresa**, como a Rust desde 2026-11-05 (§6.1), com as mesmas migrations.
+### 18.1 Migrations
 
-### 18.1 Um schema por empresa
-
-- As tabelas globais (`company`, `custom_user`, `user_company`, `refresh_token`, `password_reset_token`, `invitation`, `email_outbox`, `permission`...) ficam em `public` (`api/db/migrations/public`); as tabelas de empresa ficam no schema `t_<cnpj em minúsculas>`, **sem `tenant_id`** (`api/db/migrations/tenant`). O SQL é o mesmo para todas as empresas.
-- O signup cria o schema com todas as migrations de tenant, na mesma transação da empresa. Na partida, a API aplica as migrations novas de `public` e depois as de cada schema atrasado (`company.schema_version`), uma transação por empresa, sob advisory lock.
-- **Escolha do schema** (`internal/core/db.go`):
-  - uma **escrita** abre a transação com `begin; set local search_path to "<schema>", public`, numa ida só ao banco;
-  - uma **leitura** não abre transação: cada conexão do pool lembra o seu `search_path` de sessão, e o `SET` só vai ao banco quando a empresa muda. Cada comando da leitura vê o seu próprio snapshot, como nas leituras da API Rust. O `SET LOCAL` das escritas volta a esse caminho no fim da transação;
-  - as consultas das tabelas globais (`DB.Global`) usam o caminho `public` da mesma forma.
-- `membership.user_id` não tem FK para `public.custom_user` (criá-la trava `custom_user` até o commit do signup, e signups simultâneos entram em deadlock); `public.user_company` guarda essa referência com FK.
-- Os ids são únicos por schema: um `PUT` com o id de um registro de **outra** empresa cria um registro novo (`201`). A linha da outra empresa não muda.
-- O usuário do banco continua sem superusuário: como dono do database, ele cria os schemas (`api/docker/init.sql`, `init-prod.sh`).
-- O banco antigo da API Rust (com `tenant_id`, até 2026-11-05) **não serve** a nenhuma das duas: o compose de produção da Go é o projeto `decisao-go`, com volume próprio, e não há script para copiar os dados do `decisao-rust`.
+- Arquivos SQL em `api/db/migrations/public` (tabelas globais) e `api/db/migrations/tenant` (tabelas de uma empresa), embutidos no binário (`db/embed.go`) e aplicados no start (`MIGRATE_AT_START=true`, `internal/tenancy/migrate.go`), sob o advisory lock `1000`, para réplicas que sobem juntas se revezarem.
+- As de `public` têm o histórico em `public.schema_migrations`. As de tenant rodam numa transação por empresa, no schema dela, e `company.schema_version` guarda quantas o schema já tem: a partida só abre os schemas atrasados.
+- O signup cria o schema com todas as migrations de tenant, na mesma transação da empresa (§6.2). O nome do schema passa antes por `core.SchemaOf`.
+- Em seguida a API sincroniza o catálogo de permissões com o código (`internal/auth/catalog`).
+- Depois de mudar `db/queries` ou as migrations, o código do sqlc é gerado de novo (`api/README.md`).
 
 ### 18.2 Exclusão de empresa inativa
 
@@ -755,14 +738,13 @@ Uma empresa que ninguém usa por `TENANT_INACTIVE_DAYS` (90, mínimo 15) dias é
 - Cada passo espera 7 dias após o aviso anterior: com o job parado, nenhuma empresa é excluída sem os dois avisos.
 - A exclusão **não tem volta**: `drop schema … cascade`, as linhas da empresa em `refresh_token`, `user_company`, `invitation` e os e-mails pendentes, o registro em `company`, e depois os arquivos sob `{cnpj}/` no storage. Os usuários ficam, mesmo os que não têm outra empresa. Cada exclusão fica em `public.company_deletion`.
 
-### 18.3 OpenAPI, jobs, `seed-demo` e desempenho
+### 18.3 Jobs, `seed-demo` e desempenho
 
-- **OpenAPI:** `api/internal/docs/openapi.json` é o contrato, embutido no binário e servido em `/openapi/v1.json`, com o Scalar em `/docs`. Ele foi gerado da API Rust (`cd backend && cargo run --example openapi > ../api/internal/docs/openapi.json`); uma mudança de contrato agora se escreve nesse arquivo. `api/internal/tenancy/contract_test.go` confere que as rotas servidas são as documentadas e que os campos de cada recurso são os dos schemas.
-- **Jobs:** os mesmos de §12, cada um percorrendo os schemas das empresas; a expiração de orçamentos usa o advisory lock `1101`, a retenção o `1003`.
-- **`seed-demo`:** `decisao seed-demo [opções]` (no compose de produção, `docker compose -f docker-compose.prod.yml run --rm api seed-demo`), com as opções e o resultado do arquivo 08 §4; as datas das operações são movidas no schema da empresa. O gerador aleatório é o do Go, então o mesmo `--seed` não produz a mesma empresa da versão Rust; 5 das 40 OS caem na última semana, para o quadro de OS ter sempre trabalho em andamento.
-- **Desempenho** (benchmark de 2026-11-01, 1 CPU e 1 GB por API, o mesmo PostgreSQL e as mesmas cargas): igual ou acima da API Rust em todos os cenários (listas e consultas ~610 req/s, relatórios ~320 req/s, dashboard ~105 req/s), com pico de memória maior sob signin (Argon2id) e carga mista (~210–270 MiB, longe do limite de 512 MB). Para isso:
+- **Jobs:** os de §12, cada um percorrendo os schemas das empresas; a expiração de orçamentos usa o advisory lock `1101`, a retenção o `1003`.
+- **`seed-demo`:** `decisao seed-demo [opções]` (no compose de produção, `docker compose -f docker-compose.prod.yml run --rm api seed-demo`), com as opções e o resultado do arquivo 08 §4; as datas das operações são movidas no schema da empresa. 5 das 40 OS caem na última semana, para o quadro de OS ter sempre trabalho em andamento.
+- **Desempenho** (benchmark de 2026-11-01, 1 CPU e 1 GB, cargas de leitura, relatórios e mistas): listas e consultas ~610 req/s, relatórios ~320 req/s, dashboard ~105 req/s, com pico de memória de ~210–270 MiB sob signin (Argon2id) e carga mista, longe do limite de 512 MB. Para isso:
   - o JSON é escrito direto num buffer (`internal/core/jsonfast.go`), com o mesmo resultado do `encoding/json`;
-  - as leituras não abrem transação (§18.1), e a escrita abre a sua numa ida só ao banco;
+  - as leituras não abrem transação (§6.1), e a escrita abre a sua numa ida só ao banco;
   - a assinatura RS256 de um token é conferida uma vez e guardada até a expiração dele (até 20 000 tokens);
   - o GC roda com `GOGC=200` e um limite de memória de 80% do container (`cmd/decisao/gc.go`; `GOGC` e `GOMEMLIMIT` prevalecem).
 - `go build -tags pprof` (ou `docker build --build-arg TAGS=pprof`) adiciona os perfis do `net/http/pprof` na porta 6060, só para benchmarks.

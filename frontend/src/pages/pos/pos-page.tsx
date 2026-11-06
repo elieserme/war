@@ -1,5 +1,5 @@
 /**
- * The PDV (/pos, 06 §8.1): full screen, outside the content of the demo 6. Left: the search
+ * The PDV (/pos, 06 §8.1): full screen, outside the app layout. Left: the search
  * (a barcode scanner types like a keyboard) and the grid of products by category. Right: the
  * customer, the cart and the totals. F2 search, F4 customer, F6 discount, F9 payment, Esc clears.
  */

@@ -427,7 +427,7 @@ Todo relatório é `GET /reports/{relatório}` com o parâmetro **`format=json|c
 
 - `json`: linhas e totais, para as telas de relatório da web.
 - `csv`: CSV `;`, UTF-8 com BOM.
-- `pdf`: documento gerado pela própria API (`reports/pdf.rs`) e baixado direto (`Content-Disposition: attachment`), com cabeçalho da empresa, filtros aplicados e paginação (arquivo 02 §17).
+- `pdf`: documento gerado pela própria API (`api/internal/reports/pdf.go`) e baixado direto (`Content-Disposition: attachment`), com cabeçalho da empresa, filtros aplicados e paginação (arquivo 02 §17).
 
 `GET /reports` (autenticado) retorna o catálogo dos relatórios que o usuário pode emitir, com título, descrição, permissão, parâmetros (nome, tipo, obrigatório, valores permitidos) e formatos. As telas de relatório dos clientes são montadas a partir dele.
 

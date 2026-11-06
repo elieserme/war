@@ -451,7 +451,7 @@ func (k *counts) check() error {
 // countItems records the counts; a product out of the snapshot (found on the shelf) joins the
 // count with its current balance
 func (d documents) countItems(c echo.Context) error {
-	// The body is checked first, as the Rust API parses it before the action
+	// The body is checked first, before the action
 	if _, err := d.app.Authenticate(c); err != nil {
 		return err
 	}

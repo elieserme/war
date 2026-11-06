@@ -69,7 +69,7 @@ abandonadas (APIs Quarkus, ASP.NET Core e Rust, frontend Metronic, PgBouncer) es
   `nnull`, e `gt`, `gte`, `lt`, `lte` para números e datas), com a busca `q` nos campos de busca de
   cada recurso. O total vem em `X-Total-Count` e as páginas em `Link` (`first`, `last`, `previous`,
   `next`), expostos por CORS. `/count` ignora filtros. Campo ou operador inválido responde `400`.
-- **Violação de restrição do banco responde `409` sem corpo** (SQLSTATE 23*, `core.DB`); os conflitos
+- **Violação de restrição do banco responde `409` sem corpo** (SQLSTATE 23*, `core.DBErr`); os conflitos
   de regra (`last_owner`, `invalid_status`, `insufficient_stock`) saem em problem+json.
 - **problem+json** (02 §8.2): `type`, `title`, `status`, `code`, `detail` e `errors` por campo.
   Validação responde `422 validation_error`.

@@ -6,7 +6,7 @@ import { type Identity, can } from "./authProvider";
 import { request } from "./dataProvider";
 import { LOCALE } from "./i18n";
 
-/** One Envers revision of a record (GET /{resource}/{id}/revisions, /trash). */
+/** One revision of a record (GET /{resource}/{id}/revisions, /trash). */
 export interface Revision<T> {
   revision: number;
   timestamp: string;

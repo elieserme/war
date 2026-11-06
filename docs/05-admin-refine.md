@@ -2,9 +2,9 @@
 
 ## 1. Papel do admin
 
-O admin é a área de **configuração e governança** do tenant e, desde a entrega das fases F4 a F10 (arquivo 10), também **opera** todos os módulos: vendas, OS, estoque, compras, financeiro, caixa e relatórios. A aplicação web (arquivo 06) e o mobile (arquivo 07) continuam previstos para a operação de balcão (PDV, kanban de OS, scanner); a tabela abaixo é a divisão prevista para quando eles existirem.
+O admin é a área de **configuração e governança** do tenant e também **opera** todos os módulos: vendas, OS, estoque, compras, financeiro, caixa e relatórios. A aplicação web (arquivo 06) e o mobile (arquivo 07) continuam previstos para a operação de balcão (PDV, kanban de OS, scanner); a tabela abaixo é a divisão prevista para quando eles existirem.
 
-| Admin (refine) | Web (Metronic) |
+| Admin (refine) | Web (frontend) |
 |----------------|----------------|
 | Empresa, lojas, configurações, numeração | Dashboard operacional |
 | Usuários, convites, roles e permissões | PDV, vendas, orçamentos |

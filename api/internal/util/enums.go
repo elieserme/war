@@ -1,4 +1,4 @@
-// Code generated from backend/src/util/enums.rs; the enumerated values of the API with their
+// The enumerated values of the API with their
 // pt-BR labels (04 §13), in the order the screens show them.
 
 package util

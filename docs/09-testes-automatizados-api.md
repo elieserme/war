@@ -10,59 +10,52 @@ O teste roda sem intervenção manual, a partir de um banco vazio, e falha se qu
 
 Complementa os testes unitários e de integração por recurso descritos em [02-api.md §14](02-api.md#14-testes-da-api).
 
-> **API Go.** Os testes descritos aqui são os da API Rust, arquivada em `backend/`. Eles continuam sendo a especificação executável do contrato: com `API_BIN` apontando para o binário da API Go, cada teste sobe esse binário numa porta livre em vez da API Rust, e os que dependem do código Rust (seus jobs, seu pool, `tenant_id`) se pulam (`external()` em `tests/support/mod.rs`). A API Go tem também os seus testes, `go test ./...` em `api/` (§7).
+> **Estado.** Os testes Go que existem hoje (02 §14) cobrem o multi-tenant, o contrato OpenAPI, os relatórios, a retenção das empresas e a empresa de demonstração. A jornada da §4 e os casos da §5 são a **especificação** dos testes de integração por HTTP, **previstos** em Go: eles eram cobertos pela suíte da API Rust, arquivada ([DEPRECATED.md](DEPRECATED.md)).
 
-## 2. Uma execução: `cargo test`
+## 2. Uma execução: `go test ./...`
 
 | Ferramenta | Onde roda | O que garante |
 |-----------|-----------|---------------|
-| `cargo test` com `#[tokio::test]`: cada teste sobe a API (`decisao::app`, o mesmo roteador do binário) numa porta livre e a chama por HTTP (`reqwest`), com um PostgreSQL 18 próprio, `MemoryStorage` e mailer mock | `cargo test` em `backend/` (local e CI) | Regras de negócio e valores exatos, com acesso ao banco para asserções internas (`audit_record`, `email_outbox`, chaves do storage), pelas mesmas migrations e com um usuário do banco sem superusuário, como em produção |
+| `go test ./...` em `api/` (local e CI): um `TestMain` por pacote sobe um PostgreSQL 18 embarcado, monta a API com `server.Build` e `server.Echo` e a chama pelo roteador real (`httptest.NewRequest`), ou num servidor local (`httptest.NewServer`, no `seed-demo`) | `api/` | Regras de negócio e valores exatos, com acesso ao banco para asserções internas (`audit_record`, `email_outbox`, schemas das empresas) |
 
-Os testes exercitam o mesmo código do binário de produção, por HTTP de verdade; a imagem é validada pelo `HEALTHCHECK`. Um teste de fumaça contra a imagem (RustFS e Mailpit em containers) está **previsto** no CI (§8).
+Os testes exercitam o mesmo código do binário de produção; a imagem é validada pelo `HEALTHCHECK`. Um teste de fumaça contra a imagem (RustFS e Mailpit em containers) está **previsto** no CI (§8).
 
 ## 3. Estrutura e infraestrutura de teste
 
 ```
-backend/tests/
-├── support/mod.rs           # PostgreSQL da execução (embarcado ou TEST_DATABASE_ADMIN_URL), chaves do JWT,
-│                            # Api (a API numa porta livre: get/post/put/delete/send/download, signup, signin,
-│                            # member, invite, mailed_token, execute), Session, Reply (expect, problem, invalid),
-│                            # s/at/all/find (caminhos no JSON), cnpj()/numeric_cnpj(), uuid_v7(), stubs das consultas externas
-└── api/                     # um binário de teste (main.rs declara os módulos)
-    ├── auth.rs, membership.rs
-    ├── registers.rs, catalog.rs, partners.rs, products.rs, util.rs
-    ├── stock.rs, purchases.rs                 # custo médio e concorrência no saldo (§5.1)
-    ├── sales.rs, finance.rs, service_orders.rs
-    ├── reports.rs                             # JSON, CSV e PDF (texto lido com pdf-extract) e dashboard
-    ├── problem.rs, mail.rs, docs.rs, demo.rs
-    └── tenancy.rs                             # §5.2
+api/internal/
+├── tenancy/tenancy_test.go   # TestMain (PostgreSQL embarcado, API), schemas, migrations, busca, retenção, orçamentos
+├── tenancy/contract_test.go  # OpenAPI: rotas servidas e campos de cada recurso (§5.2)
+├── tenancy/demo_test.go      # seed-demo contra a API num servidor local
+├── core/*_test.go            # JSON, página do 404 e problem+json
+├── reports/reports_test.go   # formatação, WinAnsi e cada relatório renderizado
+├── sales/print_test.go       # valor por extenso
+├── server/listen_test.go     # HTTPS, HTTP/2, h2c e releitura do certificado
+└── demo/demo_test.go         # opções do seed-demo
 ```
 
-Os passos da jornada da §4 estão cobertos pelos testes por módulo. Um `journey.rs` com a jornada inteira, em ordem e num teste só, está **previsto**.
+Os passos da jornada da §4 e os casos da §5 ainda não têm testes Go; um teste da jornada inteira, em ordem e num teste só, está **previsto**.
 
 ### 3.1 Infraestrutura
 
-`Api::start()` (ou `Api::with(&[("VARIÁVEL", "valor")])`, para mudar uma setting) monta as `Settings` do teste e sobe a API:
+O `TestMain` de `internal/tenancy` monta as `Settings` do teste e sobe a API:
 
 ```text
 STORAGE_BACKEND=memory
 MAIL_MOCK=true
 JOBS_ENABLED=false
-DATABASE_MAX_CONNECTIONS=5
-BRASILAPI_URL, VIACEP_URL, IBGE_URL → stubs locais (contam as chamadas de CNPJ)
 ```
 
 Regras:
-- **Banco:** na primeira chamada, o suporte sobe um PostgreSQL 18 dos binários do embedded-postgres (`~/.cache/embedded-postgres-go/embedded-postgres-binaries-linux-<amd64|arm64v8>-18.6.0.txz`, pela arquitetura da máquina) numa porta livre, parado quando o processo de teste termina; ou usa o servidor de `TEST_DATABASE_ADMIN_URL` (uma URL de superusuário), onde cada execução cria o próprio database. Cria uma role **sem superusuário** para a API, igual a produção (arquivo 03 §13), e aplica as migrations. Não precisa de Docker. As chaves do JWT são geradas com `openssl` (o `xz` e o `openssl` precisam estar instalados).
-- **Isolamento entre testes:** cada teste cria as próprias empresas (signup com CNPJ e e-mail únicos, `api.signup`), então os testes não dependem de ordem nem de banco limpo e rodam em paralelo. Como todas as empresas ficam nas mesmas tabelas, isso também exercita o isolamento por `tenant_id` em todo teste.
-- **Relógio:** não há relógio fixo; a API usa `ids::now()`/`ids::today()` no fuso de São Paulo (UTC−3), e os testes calculam as datas esperadas a partir de hoje. Um relógio injetável, para fixar `2026-10-20T12:00:00-03:00`, está **previsto** com o `journey.rs`.
-- Nenhum `sleep` para esperar: o e-mail é verificado lendo `email_outbox` (`api.mailed_token`), e os jobs são chamados direto (`tests/api/mail.rs`).
+- **Banco:** o `TestMain` sobe um PostgreSQL 18 dos binários do embedded-postgres (`~/.cache/embedded-postgres-go`, baixados na primeira execução) numa porta livre, num diretório temporário, e aplica as migrations (`server.Migrate`).
+- **Isolamento entre testes:** cada teste cria as próprias empresas (signup com CNPJ e e-mail únicos), então os testes não dependem de ordem nem de banco limpo. Cada empresa tem o seu schema, o que exercita o isolamento em todo teste.
+- **Relógio:** não há relógio fixo; a API usa o fuso de São Paulo (UTC−3), e os testes calculam as datas esperadas a partir de hoje. Um relógio injetável, para fixar `2026-10-20T12:00:00-03:00`, está **previsto** com o teste da jornada.
+- Nenhum `sleep` para esperar: o e-mail é verificado lendo `email_outbox`, e os jobs são chamados direto.
 - Rate limit: não há na API (fica na CDN, §5.5), então os testes podem repetir chamadas de auth do mesmo IP sem limite.
-- Logs: desligados por padrão; `RUST_LOG=debug cargo test` mostra os da API.
 
 ### 3.2 Dados de teste
 
-- CNPJ do tenant: gerado com dígitos verificadores válidos, **alfanumérico** por padrão (`cnpj()`, ex.: `12ABC34501DE35`) e numérico nos testes que cobrem o formato antigo (`numeric_cnpj()`).
+- CNPJ do tenant: gerado com dígitos verificadores válidos, **alfanumérico** por padrão (ex.: `12ABC34501DE35`) e numérico nos testes que cobrem o formato antigo.
 - E-mails: `owner+<uuid>@e2e.test`.
 - Código de barras: EAN-13 válido.
 - Senha: `Senha@E2e2026` (inclui caractere especial, que a API deve aceitar).
@@ -80,7 +73,7 @@ Valores monetários e quantidades são comparados como **string decimal exata** 
 | `GET /health/ready` | `200` (só o banco; não há check do storage, 02 §13) |
 | `GET /openapi/v1.json` | `200`, documento OpenAPI com as rotas `/v1/*` |
 | `GET /docs` | `200`, `Content-Type: text/html` (Scalar UI) |
-| `GET /v1/enums` com `Accept-Encoding: gzip` | `200`, `Content-Encoding: gzip` (só contra a API Go, `API_BIN`: na Rust a compressão é do HAProxy) |
+| `GET /v1/enums` com `Accept-Encoding: gzip` | `200`, `Content-Encoding: gzip` |
 | `OPTIONS /v1/products` com `Origin: <WEB_URL>` | sem headers `Access-Control-*` com `CORS_ENABLED=false` (`02-api.md` §3) |
 
 ### Passo 1 — Signup
@@ -280,28 +273,28 @@ POST /sales-orders
 | `POST /auth/signout { refreshToken }` | `204` |
 | `POST /auth/refresh` com o mesmo refresh | `401` |
 
-## 5. Testes complementares (também automatizados)
+## 5. Testes complementares
 
-### 5.1 Concorrência (`stock.rs`, `sales.rs`)
+### 5.1 Concorrência (previsto)
 
-- Produto com saldo 1. Disparar **2 vendas PDV simultâneas** de 1 unidade (um `tokio::task::JoinSet` com as duas requisições). Esperado: exatamente uma `201` e uma `409 insufficient_stock`; saldo final `0.0000`; 1 movimento `sale`.
+- Produto com saldo 1. Disparar **2 vendas PDV simultâneas** de 1 unidade (duas goroutines com as requisições). Esperado: exatamente uma `201` e uma `409 insufficient_stock`; saldo final `0.0000`; 1 movimento `sale`.
 - 2 recebimentos de compra confirmados em paralelo para o mesmo produto: saldo e custo médio finais iguais ao cálculo sequencial.
 - 20 vendas paralelas: números de documento únicos e sequenciais (`PV-000001` … `PV-000020`, sem buracos nem repetição).
 
-### 5.2 Isolamento sistemático (`tenancy.rs`)
+### 5.2 Isolamento sistemático
 
-Implementado (`tests/api/tenancy.rs`, contra as duas APIs): o signup cria o schema `t_<cnpj>` na última versão e `public` não tem tabela de empresa; o banco recusa uma referência a uma linha de outra empresa (o SQL roda no schema de B, `Api::in_company`); leitura, `PUT` e `DELETE` de B sobre um registro de A (`404`, `201` com outro registro, `404`), listas de B sem os registros de A e chaves únicas por empresa. Os relatórios de B sem os dados de A ficam em `reports.rs` (`a_company_sees_only_its_data`).
+Implementado (`internal/tenancy`): o signup cria o schema `t_<cnpj>` na última versão; migrar de novo não muda nada; a busca e os orçamentos rodam no schema de cada empresa; o contrato confere cada rota do OpenAPI. Os casos por rota (uma empresa não lê, não altera e não exclui o registro de outra; o `PUT` com o id de outra empresa cria outro registro, `201`) são previstos.
 
 **Previsto:** gerar os casos a partir da lista de rotas do OpenAPI: para **cada** rota `GET/PUT/DELETE /{recurso}/{id}` e `GET /{recurso}/{id}/revisions`, `POST /{recurso}/{id}/restore`, cria o recurso no tenant A e chama com o token do tenant B, esperando `404`; e `GET /{recurso}`, `/count` e `/trash` com o token B não retornam registros do A. Uma rota nova sem cobertura faz o teste falhar (a lista de exceções é explícita).
 
-### 5.3 Convite e permissões (jornada curta)
+### 5.3 Convite e permissões (jornada curta, prevista)
 
 1. Owner chama `POST /users/invitations { email, roleIds: [seller] }`.
-2. O teste lê o token do convite em `email_outbox` (`api.mailed_token`).
+2. O teste lê o token do convite em `email_outbox`.
 3. `POST /auth/invitations/{token}/accept { name, password }` → tokens do vendedor.
 4. Vendedor: `GET /products/{productA}` sem `costPrice`/`averageCost`; venda PDV `201`; `POST /stock/adjustments` → `403`; `GET /users` → `403`.
 
-### 5.4 Recuperação de senha
+### 5.4 Recuperação de senha (prevista)
 
 `POST /auth/recover-password` → token lido do outbox → `POST /auth/reset-password` → signin com a senha nova `200`, com a antiga `401`, e refresh tokens anteriores revogados.
 
@@ -309,72 +302,49 @@ Implementado (`tests/api/tenancy.rs`, contra as duas APIs): o signup cria o sche
 
 Não é testado pela API: o rate limit fica na CDN ([02-api.md §8.3](02-api.md#83-rate-limit-na-cdn)), fora do processo testado. As regras são conferidas na configuração da CDN.
 
-## 6. Exemplo — teste de jornada
+## 6. Exemplo — passo da jornada
 
-Esboço de um passo do `journey.rs` previsto (§3), com os helpers de `tests/support`:
+Esboço de um passo do teste da jornada previsto (§3), no estilo de `internal/tenancy/tenancy_test.go` (`call` monta a requisição, passa pelo roteador e devolve o status e o JSON):
 
-```rust
-use serde_json::json;
+```go
+func TestReceivingWithFreightUpdatesTheAverageCost(t *testing.T) {
+	owner := signup(t, "Loja Jornada")
+	store, unit := owner.store(t), owner.unit(t, "UN")
+	a := owner.create(t, "/v1/products", obj{"sku": "A", "name": "Produto A", "unitId": unit, "salePrice": "20"})
+	b := owner.create(t, "/v1/products", obj{"sku": "B", "name": "Produto B", "unitId": unit, "salePrice": "20"})
+	supplier := owner.create(t, "/v1/partners", obj{"personType": "company", "document": numericCNPJ(), "name": "Fornecedor", "isSupplier": true})
 
-use crate::support::*;
+	order := owner.create(t, "/v1/purchase-orders", obj{
+		"supplierId": supplier, "storeId": store, "freightAmount": "10.00",
+		"items": []obj{{"productId": a, "quantity": "10", "unitCost": "10.00"},
+			{"productId": b, "quantity": "5", "unitCost": "40.00"}},
+	})
+	owner.post(t, "/v1/purchase-orders/"+order+"/send", obj{}, 200)
+	receipt := owner.post(t, "/v1/purchase-orders/"+order+"/receive", obj{}, 201)["id"].(string)
+	owner.post(t, "/v1/purchase-receipts/"+receipt+"/confirm", obj{"invoiceNumber": "1234", "invoiceDate": "2026-10-20"}, 200)
 
-#[tokio::test]
-async fn receiving_with_freight_updates_the_average_cost() {
-    let api = Api::start().await;
-    let owner = api.signup("Loja Jornada").await;
-    let o = Some(&owner);
-    let store = api.store(&owner).await;
-    let unit = api.unit_id(&owner, "UN").await;
-    let product = |sku: &str| json!({"sku": sku, "name": format!("Produto {sku}"), "unitId": unit, "salePrice": "20"});
-    let a = api.create(&owner, "/v1/products", product("A")).await;
-    let b = api.create(&owner, "/v1/products", product("B")).await;
-    let supplier = api
-        .create(&owner, "/v1/partners", json!({"personType": "company", "document": numeric_cnpj(), "name": "Fornecedor", "isSupplier": true}))
-        .await;
-
-    let order = api
-        .create(&owner, "/v1/purchase-orders", json!({
-            "supplierId": supplier, "storeId": store, "freightAmount": "10.00",
-            "items": [{"productId": a, "quantity": "10", "unitCost": "10.00"},
-                      {"productId": b, "quantity": "5", "unitCost": "40.00"}],
-        }))
-        .await;
-    api.post(&format!("/v1/purchase-orders/{order}/send"), json!({}), o).await.expect(200);
-    let receipt = s(&api.post(&format!("/v1/purchase-orders/{order}/receive"), json!({}), o).await.expect(201), "id");
-    api.post(&format!("/v1/purchase-receipts/{receipt}/confirm"), json!({"invoiceNumber": "1234", "invoiceDate": "2026-10-20"}), o)
-        .await
-        .expect(200);
-
-    let stock = api.get(&format!("/v1/products/{a}/stock"), o).await.expect(200);
-    assert_eq!(s(&stock, "[0].quantity"), "10.0000");
-    assert_eq!(s(&stock, "[0].averageCost"), "10.3330");
+	stock := owner.getList(t, "/v1/products/"+a+"/stock")
+	if stock[0]["quantity"] != "10.0000" || stock[0]["averageCost"] != "10.3330" {
+		t.Fatalf("stock of A: %v", stock[0])
+	}
 }
 ```
 
-`expect(status)` confere o status e devolve o JSON; `problem(status, code)` confere também o `application/problem+json`, o `code` e o `requestId` igual ao header `X-Request-Id`; `invalid(campo)` confere o `422 validation_error` com o campo em `errors`. Valores decimais são comparados como string (`s(&json, "caminho")`).
+Valores decimais são comparados como string exata.
 
 ## 7. Execução
 
-| Comando | O que faz |
+| Comando (em `api/`) | O que faz |
 |---------|-----------|
-| `go test ./...` (em `api/`) | os testes da API Go: schemas, retenção, contrato OpenAPI, expiração de orçamentos, relatórios, empresa de demonstração (PostgreSQL embarcado; não exige Docker) |
-| `go build -o ~/bin/decisao-go ./cmd/decisao` (em `api/`) e `API_BIN=$HOME/bin/decisao-go cargo test --test api` (em `backend/`) | os testes de integração desta seção contra a API Go |
+| `go test ./...` | todos os testes (sobe o PostgreSQL embarcado; não exige Docker) |
+| `go test ./internal/tenancy -run Search` | só os testes cujo nome contém `Search` |
+| `go vet ./...` e `gofmt -l .` | as checagens do CI |
 
-Na API Rust arquivada (em `backend/`):
-
-| Comando | O que faz |
-|---------|-----------|
-| `cargo test` | todos os testes, unitários e de integração (sobe o PostgreSQL embarcado; não exige Docker) |
-| `cargo test --test api tenancy` | só os testes de integração cujo nome contém `tenancy` (o módulo ou o teste) |
-| `cargo test --lib` | só os unitários |
-| `TEST_DATABASE_ADMIN_URL="postgres://postgres:postgres@localhost:5432/postgres" cargo test` | usa um PostgreSQL existente em vez do embarcado |
-| `RUST_LOG=debug cargo test <nome> -- --nocapture` | com os logs da API |
-
-Os binários do PostgreSQL embarcado são Linux (`linux-amd64` ou `linux-arm64v8`): em Windows ou macOS, use `TEST_DATABASE_ADMIN_URL` (por exemplo, o PostgreSQL do `docker-compose.yml`) ou rode os testes no WSL ou num container.
+Os binários do PostgreSQL embarcado são Linux: em Windows, rode os testes no WSL ou num container.
 
 ## 8. CI (GitHub Actions)
 
-`.github/workflows/api.yml` (o job de imagem com teste de fumaça e os testes de contrato da API Rust no CI são **previstos**):
+`.github/workflows/api.yml` (o job de imagem com teste de fumaça é **previsto**):
 
 | Job | Gatilho | Passos |
 |-----|---------|--------|
@@ -387,7 +357,7 @@ Os binários do PostgreSQL embarcado são Linux (`linux-amd64` ou `linux-arm64v8
 
 ## 9. Critérios de aceite dos testes
 
-- [ ] A jornada da §4 roda do banco vazio até o passo 11 sem intervenção manual (`cargo test`).
+- [ ] A jornada da §4 roda do banco vazio até o passo 11 sem intervenção manual (`go test ./...`).
 - [ ] Todos os valores esperados da §4 são verificados como string exata.
 - [ ] Os testes de concorrência (§5.1) e isolamento (§5.2) passam em 10 execuções seguidas.
 - [ ] O CI bloqueia o merge quando qualquer passo falha e publica os relatórios.
