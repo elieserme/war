@@ -10,6 +10,10 @@ public sealed class ProductCategoryRequest : IHasId
     private readonly string? slug;
 
     public Guid? Id { get; init; }
+
+    /// <summary>The image of the deleted record, set by a restore (the files are kept)</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? RestoredImagePath { get; set; }
     public Guid? ParentId { get; init; }
     public string? Name { get; init; }
 

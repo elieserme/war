@@ -12,6 +12,10 @@ public sealed class ProductRequest : IHasId
 
     public Guid? Id { get; init; }
 
+    /// <summary>The image of the deleted record, set by a restore (the files are kept)</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? RestoredImagePath { get; set; }
+
     /// <summary>product or service</summary>
     public string? Kind { get; init; } = "product";
 

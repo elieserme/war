@@ -201,4 +201,22 @@ public sealed class ServiceOrderTests(ApiFixture fixture)
         Assert.Equal("Carlos", print.S("customer.name"));
         Assert.Equal("OS-000001", print.S("order.code"));
     }
+
+    [Fact]
+    public async Task TheCustomerSignsOnDelivery()
+    {
+        var o = await Api.SignUp("Loja A");
+        var id = await Api.Create(o, "/v1/service-orders", await Order(o, await Customer(o)));
+        var signed = (await Api.Put($"/v1/service-orders/{id}/signature", Uploads.Image("tecnico.png", "kind", "technician"), o)).Expect(200);
+        Assert.StartsWith("memory://", signed.S("technicianSignatureUrl"));
+        (await Api.Put($"/v1/service-orders/{id}/signature", Uploads.Image("x.png", "kind", "outro"), o)).Invalid("kind");
+        await MoveTo(o, id, "in_progress", 200);
+        (await Act(o, id, "complete", new { solution = "Feito" })).Expect(200);
+        (await Act(o, id, "deliver", new { signature = "não é base64!" })).Invalid("signature");
+        var signature = "data:image/png;base64," + Convert.ToBase64String(Uploads.Png());
+        var delivered = (await Act(o, id, "deliver", new { signature })).Expect(200);
+        Assert.Equal("delivered", delivered.S("status"));
+        Assert.StartsWith("memory://", delivered.S("customerSignatureUrl"));
+        Assert.Contains("update", (await Api.Get($"/v1/service-orders/{id}/revisions", o)).Expect(200).All("type"));
+    }
 }

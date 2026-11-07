@@ -1,3 +1,4 @@
+using Decisao.Api.Infrastructure.Storage;
 using System.Linq.Expressions;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -145,8 +146,7 @@ public sealed class ServiceOrderResource : CrudResource<ServiceOrder, ServiceOrd
             x.Accessories, x.Condition, x.PasswordHint, x.Notes)).ToList(),
         e.Items.OrderBy(i => i.Line).ThenBy(i => i.Id).Select(i => new ServiceItemResponse(i.Id, i.Line, i.Kind, i.ProductId, i.Description,
             i.Quantity, i.UnitPrice, i.DiscountAmount, i.Total, i.UnitCost, i.TechnicianId, i.StockApplied)).ToList(),
-        // The URLs of the signatures come with the images (not ported yet)
-        null, null, ServiceOrderFlows.Overdue(e.PromisedAt, e.Status),
+        ImageUrls.Current?.Url(e.CustomerSignaturePath), ImageUrls.Current?.Url(e.TechnicianSignaturePath), ServiceOrderFlows.Overdue(e.PromisedAt, e.Status),
         e.StatusHistory.OrderBy(h => h.ChangedAt).ThenBy(h => h.Id).Select(h => new StatusEntry(h.Id, h.CreatedAt, h.CreatedBy,
             h.ServiceOrderId, h.FromStatus, h.ToStatus, h.Notes, h.ChangedAt)).ToList());
 

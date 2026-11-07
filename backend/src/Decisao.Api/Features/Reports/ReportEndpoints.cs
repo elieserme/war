@@ -9,6 +9,7 @@ using Decisao.Api.Common.Problems;
 using Decisao.Api.Common.Security;
 using Decisao.Api.Common.Settings;
 using Decisao.Api.Infrastructure.Persistence;
+using Decisao.Api.Infrastructure.Storage;
 using FastEndpoints;
 using Microsoft.EntityFrameworkCore;
 
@@ -83,7 +84,7 @@ public sealed class ReportPath
 /// GET /v1/reports/{id}: the report in JSON, CSV or PDF (?format=, else by Accept), all from
 /// the same query (02 §17.1)
 /// </summary>
-public sealed class EmitReport(AppDbContext db, AppSettings settings, ReportSlots slots, ILogger<EmitReport> log)
+public sealed class EmitReport(AppDbContext db, AppSettings settings, ReportSlots slots, IObjectStorage storage, ILogger<EmitReport> log)
     : Endpoint<ReportPath, JsonObject>
 {
     public const int MaxPeriodDays = 366;
@@ -303,11 +304,22 @@ public sealed class EmitReport(AppDbContext db, AppSettings settings, ReportSlot
     private async Task<PdfHeader> PdfHeaderOf(Caller caller, Report report, List<string> filters, CancellationToken ct)
     {
         var company = await db.Companies.AsNoTracking().Where(c => c.Id == caller.CompanyId)
-            .Select(c => new { c.Id, c.LegalName, c.TradeName }).FirstAsync(ct);
+            .Select(c => new { c.Id, c.LegalName, c.TradeName, c.LogoPath }).FirstAsync(ct);
         var user = await db.CustomUsers.Where(u => u.Id == caller.UserId).Select(u => u.Name).FirstOrDefaultAsync(ct);
         var name = string.IsNullOrWhiteSpace(company.TradeName) ? company.LegalName : company.TradeName;
-        // The logo comes with the images (company.logo_path in the storage)
-        return new PdfHeader(name, Cells.Cnpj(company.Id), null, report.Title, string.Join(" · ", filters), Clock.Now(), user);
+        byte[]? logo = null;
+        if (company.LogoPath is { } path)
+        {
+            try
+            {
+                logo = await storage.Read(path, ct);
+            }
+            catch (Exception e)
+            {
+                log.LogWarning(e, "Could not read the logo {Path}", path);
+            }
+        }
+        return new PdfHeader(name, Cells.Cnpj(company.Id), logo, report.Title, string.Join(" · ", filters), Clock.Now(), user);
     }
 
     /// <summary>curva-abc-2026-07-01-a-2026-09-30.pdf: the period, the month or the day of emission (02 §17.3)</summary>

@@ -49,6 +49,7 @@ builder.Services.AddScoped<AuditTrail>();
 builder.Services.AddScoped<Authenticator>();
 builder.Services.AddScoped<Writes>();
 builder.Services.AddSingleton<ImageUrls>();
+builder.Services.AddSingleton<Images>();
 builder.Services.AddSingleton<TokenIssuer>();
 builder.Services.AddScoped<Decisao.Api.Features.Auth.Me.Profiles>();
 builder.Services.AddScoped<Decisao.Api.Features.Finance.Ledger>();
@@ -118,6 +119,7 @@ if (settings.CorsEnabled)
 {
     app.UseCors();
 }
+app.UseMiddleware<BodyLimit>();
 app.UseRouting();
 app.UseMiddleware<JsonBodies>();
 app.UseFastEndpoints(config =>

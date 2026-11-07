@@ -1,3 +1,6 @@
+using Decisao.Api.Infrastructure.Storage;
+using Decisao.Api.Common.Http;
+using System.Text.RegularExpressions;
 using Decisao.Api.Common;
 using Decisao.Api.Common.Crud;
 using Decisao.Api.Common.Documents;
@@ -242,9 +245,15 @@ public sealed class CompleteServiceOrder : Endpoint<CompleteBody, ServiceOrderRe
         }, ct), ct);
 }
 
-/// <summary>POST /v1/service-orders/{id}/deliver: payments covering the total, or a payment term (one receivable)</summary>
-public sealed class DeliverServiceOrder : Endpoint<DeliverBody, ServiceOrderResponse>
+/// <summary>
+/// POST /v1/service-orders/{id}/deliver: payments covering the total, or a payment term (one
+/// receivable); with signature, the customer's signature (a PNG in base64, or a data URL)
+/// </summary>
+public sealed partial class DeliverServiceOrder(Images images) : Endpoint<DeliverBody, ServiceOrderResponse>
 {
+    [GeneratedRegex("^data:image/[a-z]+;base64,")]
+    private static partial Regex DataUrl();
+
     public override void Configure()
     {
         Post("/v1/service-orders/{recordId}/deliver");
@@ -253,15 +262,92 @@ public sealed class DeliverServiceOrder : Endpoint<DeliverBody, ServiceOrderResp
 
     public override async Task HandleAsync(DeliverBody body, CancellationToken ct)
     {
-        if (!string.IsNullOrWhiteSpace(body.Signature))
-        {
-            // The signature is kept with the images, still to be ported
-            throw Problem.Invalid("signature", "A assinatura na entrega ainda não é aceita por esta API.").ToException();
-        }
         var payments = (body.Payments ?? []).Select(p => new Payment(p.PaymentMethodId, Math.Round(p.Amount!.Value, 2,
             MidpointRounding.AwayFromZero), p.Installments!.Value, p.ReceivedAmount, p.FirstDueDate)).ToList();
-        await Send.OkAsync(await ServiceOrderActions.Run(this, "service_orders.complete",
-            (flows, order) => flows.Deliver(order, body.PaymentTermId, payments), ct), ct);
+        var caller = await this.Caller("service_orders.complete");
+        byte[]? signature = null;
+        if (!string.IsNullOrWhiteSpace(body.Signature))
+        {
+            try
+            {
+                signature = Convert.FromBase64String(DataUrl().Replace(body.Signature.Trim(), ""));
+            }
+            catch (FormatException)
+            {
+                throw Problem.Invalid("signature", "A assinatura deve ser uma imagem PNG em base64.").ToException();
+            }
+        }
+        ServiceOrderResponse? answer = null;
+        async Task<string?> Deliver(string? key)
+        {
+            string? previous = null;
+            answer = await ServiceOrderActions.Run(this, "service_orders.complete", async (flows, order) =>
+            {
+                await flows.Deliver(order, body.PaymentTermId, payments);
+                if (signature is not null)
+                {
+                    previous = order.CustomerSignaturePath;
+                    order.CustomerSignaturePath = key;
+                }
+            }, ct);
+            return previous;
+        }
+        if (signature is null)
+        {
+            await Deliver(null);
+        }
+        else
+        {
+            var id = Ids.FromPath(HttpContext.Request.RouteValues["recordId"] as string);
+            await images.Replace($"{caller.CompanyId}/service-orders/{id}/signature", signature, Deliver, ct);
+        }
+        await Send.OkAsync(answer!, ct);
+    }
+}
+
+/// <summary>PUT /v1/service-orders/{id}/signature (multipart: file, kind customer|technician)</summary>
+public sealed class SignServiceOrder(Images images) : EndpointWithoutRequest<ServiceOrderResponse>
+{
+    public override void Configure()
+    {
+        Put("/v1/service-orders/{recordId}/signature");
+        AllowAnonymous();
+    }
+
+    public override async Task HandleAsync(CancellationToken ct)
+    {
+        await Resolve<Authenticator>().Caller();
+        var upload = await Upload.Read(HttpContext.Request, ct);
+        var caller = await this.Caller("service_orders.update");
+        var kind = upload.Field("kind");
+        if (kind is not ("customer" or "technician"))
+        {
+            throw Problem.Invalid("kind", "Informe customer ou technician.").ToException();
+        }
+        var id = Ids.FromPath(HttpContext.Request.RouteValues["recordId"] as string);
+        ServiceOrderResponse? answer = null;
+        await images.Replace($"{caller.CompanyId}/service-orders/{id}/signature", upload.File, async key =>
+        {
+            string? previous = null;
+            answer = await ServiceOrderActions.Run(this, "service_orders.update", (_, order) =>
+            {
+                if (order.Status == "cancelled")
+                {
+                    throw DocumentNumbers.InvalidStatus(order.Status, "assinar");
+                }
+                if (kind == "customer")
+                {
+                    (previous, order.CustomerSignaturePath) = (order.CustomerSignaturePath, key);
+                }
+                else
+                {
+                    (previous, order.TechnicianSignaturePath) = (order.TechnicianSignaturePath, key);
+                }
+                return Task.CompletedTask;
+            }, ct);
+            return previous;
+        }, ct);
+        await Send.OkAsync(answer!, ct);
     }
 }
 

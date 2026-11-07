@@ -160,4 +160,40 @@ public sealed class ProductTests(ApiFixture fixture)
             .Problem(403, "forbidden");
         (await Api.Post("/v1/payment-terms", new { name = "X", installments = new[] { new { days = 0, percent = "100" } } }, sl)).Expect(403);
     }
+
+    [Fact]
+    public async Task ProductsHaveAnImageAndAGallery()
+    {
+        var o = await Api.SignUp("Loja A");
+        var id = await Api.Create(o, "/v1/products", await Product(o, "P1", "10"));
+        var image = (await Api.Put($"/v1/products/{id}/image", Uploads.Image("p.png"), o)).Expect(200);
+        Assert.StartsWith("memory://", image.S("imageUrl"));
+        Assert.Contains("_thumb", image.S("imageThumbUrl"));
+        var first = (await Api.Post($"/v1/products/{id}/images", Uploads.Image("1.png"), o)).Expect(201);
+        Assert.Equal("0", first.S("sortOrder"));
+        Assert.StartsWith("memory://", first.S("url"));
+        var second = (await Api.Post($"/v1/products/{id}/images", Uploads.Image("2.png", "altText", "Lateral"), o)).Expect(201);
+        Assert.Equal("1", second.S("sortOrder"));
+        Assert.Equal("Lateral", second.S("altText"));
+        string firstId = first.S("id"), secondId = second.S("id");
+        var order = (await Api.Put($"/v1/products/{id}/images/order", new { imageIds = new[] { secondId, firstId } }, o)).Expect(200);
+        Assert.Equal([secondId, firstId], order.All("id"));
+        (await Api.Put($"/v1/products/{id}/images/order", new { imageIds = new[] { secondId } }, o)).Invalid("imageIds");
+        (await Api.Delete($"/v1/products/{id}/images/{secondId}", o)).Expect(204);
+        (await Api.Delete($"/v1/products/{id}/images/{secondId}", o)).Expect(404);
+        Assert.Equal([firstId], (await Api.Get($"/v1/products/{id}/images", o)).Expect(200).All("id"));
+        // The gallery goes with the product; the main image comes back with a restore
+        (await Api.Delete($"/v1/products/{id}", o)).Expect(204);
+        Assert.StartsWith("memory://", (await Api.Post($"/v1/products/{id}/restore", new RawJson("null"), o)).Expect(200).S("imageUrl"));
+        Assert.Empty((await Api.Get($"/v1/products/{id}/images", o)).Expect(200).AsArray());
+        (await Api.Get($"/v1/products/{Values.UuidV7()}/images", o)).Problem(404, "not_found");
+        // A category has its image too; removed, it has none
+        var category = await Api.Create(o, "/v1/product-categories", new { name = "Peças" });
+        Assert.StartsWith("memory://", (await Api.Put($"/v1/product-categories/{category}/image", Uploads.Image("c.png"), o)).Expect(200).S("imageUrl"));
+        (await Api.Delete($"/v1/product-categories/{category}/image", o)).Expect(204);
+        Assert.Equal("null", (await Api.Get($"/v1/product-categories/{category}", o)).Expect(200).S("imageUrl"));
+        // Another company does not reach the product
+        var other = await Api.SignUp("Loja B");
+        (await Api.Put($"/v1/products/{id}/image", Uploads.Image("p.png"), other)).Problem(404, "not_found");
+    }
 }

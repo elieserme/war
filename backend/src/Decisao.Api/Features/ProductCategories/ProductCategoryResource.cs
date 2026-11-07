@@ -41,8 +41,19 @@ public sealed class ProductCategoryResource : CrudResource<ProductCategory, Prod
 
     public override object FromHistory(JsonNode data) => View(data.Deserialize<ProductCategorySnapshot>(JsonConventions.Options)!);
 
+    public override ProductCategoryRequest FromSnapshot(JsonNode data)
+    {
+        var request = data.Deserialize<ProductCategoryRequest>(JsonConventions.Options)!;
+        request.RestoredImagePath = (string?)data["imagePath"];
+        return request;
+    }
+
     public override void Apply(ProductCategoryRequest r, ProductCategory e, CrudContext context)
     {
+        if (r.RestoredImagePath is { } image)
+        {
+            e.ImagePath = image;
+        }
         e.ParentId = r.ParentId;
         e.Name = r.Name!;
         e.Slug = r.Slug ?? Slugs.Of(r.Name!);

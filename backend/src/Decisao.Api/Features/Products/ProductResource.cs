@@ -83,8 +83,19 @@ public sealed class ProductResource : CrudResource<Product, ProductRequest, Prod
     public override object PresentHistory(JsonNode data, Caller caller) =>
         View(data.Deserialize<ProductSnapshot>(JsonConventions.Options)!, caller.Can(ViewCost));
 
+    public override ProductRequest FromSnapshot(JsonNode data)
+    {
+        var request = data.Deserialize<ProductRequest>(JsonConventions.Options)!;
+        request.RestoredImagePath = (string?)data["imagePath"];
+        return request;
+    }
+
     public override void Apply(ProductRequest r, Product e, CrudContext context)
     {
+        if (r.RestoredImagePath is { } image)
+        {
+            e.ImagePath = image;
+        }
         e.Kind = r.Kind!;
         e.Sku = r.Sku!;
         e.Barcode = r.Barcode;
