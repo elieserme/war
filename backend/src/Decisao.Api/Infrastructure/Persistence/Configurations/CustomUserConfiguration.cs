@@ -1,0 +1,27 @@
+// Generated from the Go API migrations (api/db/migrations); the constraints and indexes of
+// the table, with tenant_id leading the keys of a company table.
+
+using Decisao.Api.Domain.Entities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace Decisao.Api.Infrastructure.Persistence.Configurations;
+
+public sealed class CustomUserConfiguration : IEntityTypeConfiguration<CustomUser>
+{
+    public void Configure(EntityTypeBuilder<CustomUser> builder)
+    {
+        builder.ToTable("custom_user");
+        builder.HasKey(e => e.Id);
+        builder.Property(e => e.Id).ValueGeneratedNever();
+        builder.Property(e => e.Name).HasMaxLength(255);
+        builder.Property(e => e.Email).HasMaxLength(255);
+        builder.Property(e => e.PasswordHash).HasMaxLength(255);
+        builder.Property(e => e.Phone).HasMaxLength(30);
+        builder.Property(e => e.Locale).HasMaxLength(10);
+        builder.Property(e => e.AvatarPath).HasMaxLength(500);
+        builder.Property(e => e.LastTenantId).HasMaxLength(14);
+        builder.HasIndex(e => e.Email).IsUnique().HasDatabaseName("uq_custom_user_email");
+        builder.HasOne<Company>().WithMany().HasForeignKey(e => e.LastTenantId).OnDelete(DeleteBehavior.SetNull).HasConstraintName("fk_custom_user_last_tenant_id");
+    }
+}

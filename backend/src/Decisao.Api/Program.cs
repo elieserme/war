@@ -1,0 +1,122 @@
+using Decisao.Api.Common.Http;
+using Decisao.Api.Common.Json;
+using Decisao.Api.Common.Security;
+using Decisao.Api.Common.Settings;
+using Decisao.Api.Infrastructure.Persistence;
+using Decisao.Api.Infrastructure.Persistence.Interceptors;
+using Decisao.Api.Features.Auth.Shared;
+using Decisao.Api.Infrastructure.Storage;
+using FastEndpoints;
+using Microsoft.EntityFrameworkCore;
+
+var settings = AppSettings.FromEnvironment();
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Logging.SetMinimumLevel(settings.LogLevel switch
+{
+    "debug" => LogLevel.Debug,
+    "warn" => LogLevel.Warning,
+    "error" => LogLevel.Error,
+    _ => LogLevel.Information,
+});
+builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
+builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.Warning);
+
+builder.WebHost.ConfigureKestrel(kestrel =>
+{
+    kestrel.AddServerHeader = false;
+    kestrel.Limits.MaxRequestBodySize = settings.MaxBodyBytes;
+    kestrel.ListenAnyIP(settings.Port, listen =>
+    {
+        if (settings.TlsCertFile.Length > 0)
+        {
+            listen.Protocols = Microsoft.AspNetCore.Server.Kestrel.Core.HttpProtocols.Http1AndHttp2;
+            listen.UseHttps(System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPemFile(
+                settings.TlsCertFile, settings.TlsKeyFile));
+        }
+    });
+});
+
+builder.Services.AddSingleton(settings);
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<JwtTokens>();
+builder.Services.AddSingleton<Passwords>();
+builder.Services.AddSingleton<AccessCache>();
+builder.Services.AddSingleton<WriteSlots>();
+builder.Services.AddScoped<TenantContext>();
+builder.Services.AddScoped<AuditTrail>();
+builder.Services.AddScoped<Authenticator>();
+builder.Services.AddScoped<Writes>();
+builder.Services.AddSingleton<ImageUrls>();
+builder.Services.AddSingleton<TokenIssuer>();
+if (settings.StorageBackend == "memory")
+{
+    builder.Services.AddSingleton<IObjectStorage, MemoryStorage>();
+}
+else
+{
+    builder.Services.AddSingleton<IObjectStorage, S3Storage>();
+}
+builder.Services.AddSingleton<TenantStampInterceptor>();
+builder.Services.AddScoped<AuditInterceptor>();
+builder.Services.AddSingleton<TenantSqlGuard>();
+builder.Services.AddDbContext<AppDbContext>((services, options) =>
+{
+    DesignTimeDbContextFactory.Configure(options, settings.ConnectionString());
+    options.AddInterceptors(services.GetRequiredService<TenantStampInterceptor>(), services.GetRequiredService<AuditInterceptor>());
+    if (settings.TenantSqlCheck)
+    {
+        options.AddInterceptors(services.GetRequiredService<TenantSqlGuard>());
+    }
+});
+if (settings.CorsEnabled)
+{
+    builder.Services.AddCors(cors => cors.AddDefaultPolicy(policy => policy
+        .WithOrigins(settings.AdminUrl, settings.WebUrl)
+        .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
+        .AllowAnyHeader()
+        .AllowCredentials()
+        .WithExposedHeaders("Link", "X-Total-Count", "X-Request-Id", "Content-Disposition", "Retry-After")));
+}
+builder.Services.AddFastEndpoints();
+
+var app = builder.Build();
+
+if (settings.MigrateAtStart)
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
+}
+
+app.UseRequestIds();
+app.UseMiddleware<ErrorHandling>();
+app.UseHostCheck(settings);
+if (settings.TlsCertFile.Length > 0)
+{
+    app.Use((context, next) =>
+    {
+        context.Response.Headers.StrictTransportSecurity = "max-age=31536000";
+        return next(context);
+    });
+}
+app.UseMiddleware<GzipResponses>();
+app.UseStatusAnswers();
+if (settings.CorsEnabled)
+{
+    app.UseCors();
+}
+app.UseRouting();
+app.UseMiddleware<JsonBodies>();
+app.UseFastEndpoints(config =>
+{
+    JsonConventions.Configure(config.Serializer.Options);
+    config.Errors.StatusCode = 422;
+    config.Errors.ContentType = "application/problem+json";
+    config.Errors.ResponseBuilder = ValidationProblems.Build;
+    config.Binding.JsonExceptionTransformer = ValidationProblems.JsonFailure;
+    config.Endpoints.RoutePrefix = null;
+});
+
+app.Run();
+
+public partial class Program;
