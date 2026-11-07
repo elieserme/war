@@ -50,6 +50,18 @@ builder.Services.AddScoped<Authenticator>();
 builder.Services.AddScoped<Writes>();
 builder.Services.AddSingleton<ImageUrls>();
 builder.Services.AddSingleton<Images>();
+if (settings.MailMock)
+{
+    builder.Services.AddSingleton<Decisao.Api.Common.Mail.IMailer, Decisao.Api.Common.Mail.MockMailer>();
+}
+else
+{
+    builder.Services.AddSingleton<Decisao.Api.Common.Mail.IMailer, Decisao.Api.Common.Mail.SmtpMailer>();
+}
+if (settings.JobsEnabled)
+{
+    builder.Services.AddHostedService<Decisao.Api.Infrastructure.Jobs.JobRunner>();
+}
 builder.Services.AddSingleton<TokenIssuer>();
 builder.Services.AddScoped<Decisao.Api.Features.Auth.Me.Profiles>();
 builder.Services.AddScoped<Decisao.Api.Features.Finance.Ledger>();
@@ -91,6 +103,8 @@ builder.Services.AddFastEndpoints();
 
 var app = builder.Build();
 ImageUrls.Current = app.Services.GetRequiredService<ImageUrls>();
+// A bad MAIL_FROM stops the start, not the first e-mail
+app.Services.GetRequiredService<Decisao.Api.Common.Mail.IMailer>();
 
 if (settings.MigrateAtStart)
 {

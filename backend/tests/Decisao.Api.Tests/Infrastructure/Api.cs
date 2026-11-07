@@ -183,6 +183,21 @@ public sealed class TestApi(WebApplicationFactory<Program> factory, HttpClient c
         return value is null or DBNull ? default : (T)value;
     }
 
+    /// <summary>A statement as the owner of the database (outside the API)</summary>
+    public async Task Exec(string sql, params object[] parameters)
+    {
+        await using var db = new NpgsqlConnection(adminUrl);
+        await db.OpenAsync();
+        await using var command = new NpgsqlCommand(sql, db);
+        foreach (var p in parameters)
+        {
+            command.Parameters.AddWithValue(p);
+        }
+        await command.ExecuteNonQueryAsync();
+    }
+
+    public string AdminUrl => adminUrl;
+
     public async ValueTask DisposeAsync()
     {
         client.Dispose();
