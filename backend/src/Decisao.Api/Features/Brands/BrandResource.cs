@@ -17,7 +17,7 @@ public sealed class BrandResource : CrudResource<Brand, BrandRequest, BrandRespo
     public override IQueryable<Brand> Query(AppDbContext db) => db.Brands.Include(b => b.Models.OrderBy(m => m.Id));
 
     public override BrandResponse ToResponse(Brand e) =>
-        new(e.Id, e.Name, e.Models.Select(m => new BrandModelResponse(m.Id, m.Name)).ToList());
+        new(e.Id, e.Name, e.Models.OrderBy(m => m.Id).Select(m => new BrandModelResponse(m.Id, m.Name)).ToList());
 
     public override void Apply(BrandRequest r, Brand e, CrudContext context)
     {
