@@ -2,6 +2,7 @@ using Decisao.Api.Common.Http;
 using Decisao.Api.Common.Json;
 using Decisao.Api.Common.Security;
 using Decisao.Api.Common.Settings;
+using Decisao.Api.Demo;
 using Decisao.Api.Infrastructure.Persistence;
 using Decisao.Api.Infrastructure.Persistence.Interceptors;
 using Decisao.Api.Features.Auth.Shared;
@@ -11,8 +12,25 @@ using FastEndpoints.Swagger;
 using Scalar.AspNetCore;
 using Microsoft.EntityFrameworkCore;
 
+// seed-demo [options]: the demonstration company, made through this API on the loopback
+var seedDemo = args.Length > 0 && args[0] == DemoCommand.Name;
+DemoOptions? demoOptions = null;
+if (seedDemo)
+{
+    try
+    {
+        demoOptions = DemoOptions.Parse(args[1..]);
+    }
+    catch (ArgumentException e)
+    {
+        Console.Error.WriteLine($"{DemoCommand.Name}: {e.Message}");
+        Environment.ExitCode = 1;
+        return;
+    }
+    DemoCommand.PrepareEnvironment();
+}
 var settings = AppSettings.FromEnvironment();
-var builder = WebApplication.CreateBuilder(args);
+var builder = WebApplication.CreateBuilder(seedDemo ? [] : args);
 
 builder.Logging.SetMinimumLevel(settings.LogLevel switch
 {
@@ -28,6 +46,11 @@ builder.WebHost.ConfigureKestrel(kestrel =>
 {
     kestrel.AddServerHeader = false;
     kestrel.Limits.MaxRequestBodySize = settings.MaxBodyBytes;
+    if (seedDemo)
+    {
+        kestrel.Listen(System.Net.IPAddress.Loopback, 0);
+        return;
+    }
     kestrel.ListenAnyIP(settings.Port, listen =>
     {
         if (settings.TlsCertFile.Length > 0)
@@ -170,6 +193,11 @@ app.MapScalarApiReference("/docs", scalar => scalar
     .WithTitle("decisao.net API")
     .WithOpenApiRoutePattern("/openapi/{documentName}.json"));
 
+if (seedDemo)
+{
+    Environment.ExitCode = await DemoCommand.Run(app, demoOptions!, settings);
+    return;
+}
 app.Run();
 
 public partial class Program;

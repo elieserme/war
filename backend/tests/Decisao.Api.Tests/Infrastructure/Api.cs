@@ -76,6 +76,9 @@ public sealed class TestApi(WebApplicationFactory<Program> factory, HttpClient c
 
     public IServiceProvider Services => factory.Services;
 
+    /// <summary>A client of its own for this API (as an outside caller, such as seed-demo)</summary>
+    public HttpClient NewClient() => factory.CreateClient();
+
     public async Task<Reply> Send(HttpMethod method, string path, object? body = null, Session? session = null,
         params string[] headers)
     {
