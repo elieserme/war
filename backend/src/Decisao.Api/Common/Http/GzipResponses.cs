@@ -53,19 +53,39 @@ public sealed class GzipResponses(RequestDelegate next)
         await buffer.CopyToAsync(gzip);
     }
 
+    /// <summary>gzip among the codings, unless with q=0 (without allocating: it runs on every request)</summary>
     private static bool AcceptsGzip(HttpRequest request)
     {
         foreach (var value in request.Headers.AcceptEncoding)
         {
-            foreach (var part in (value ?? "").Split(','))
+            foreach (var range in (value ?? "").AsSpan().Split(','))
             {
-                var coding = part.Split(';')[0].Trim();
-                if (coding.Equals("gzip", StringComparison.OrdinalIgnoreCase) && !part.Replace(" ", "").EndsWith("q=0", StringComparison.Ordinal))
+                var part = (value ?? "").AsSpan()[range];
+                var semicolon = part.IndexOf(';');
+                var coding = (semicolon >= 0 ? part[..semicolon] : part).Trim();
+                if (coding.Equals("gzip", StringComparison.OrdinalIgnoreCase) && !RejectsAll(semicolon >= 0 ? part[(semicolon + 1)..] : []))
                 {
                     return true;
                 }
             }
         }
         return false;
+    }
+
+    /// <summary>Whether the parameters of a coding are q=0 (q=0, q=0.0, q=0.00...)</summary>
+    private static bool RejectsAll(ReadOnlySpan<char> parameters)
+    {
+        var q = parameters.Trim();
+        if (!q.StartsWith("q", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        q = q[1..].TrimStart();
+        if (q.Length == 0 || q[0] != '=')
+        {
+            return false;
+        }
+        q = q[1..].Trim();
+        return q.Length > 0 && q[0] == '0' && (q.Length == 1 || (q[1] == '.' && !q[2..].ContainsAnyExcept('0')));
     }
 }

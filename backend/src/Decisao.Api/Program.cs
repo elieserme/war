@@ -106,17 +106,20 @@ else
     builder.Services.AddSingleton<IObjectStorage, S3Storage>();
 }
 builder.Services.AddSingleton<TenantStampInterceptor>();
-builder.Services.AddScoped<AuditInterceptor>();
+builder.Services.AddSingleton<AuditInterceptor>();
 builder.Services.AddSingleton<TenantSqlGuard>();
+// The options are built once (a singleton, with singleton interceptors): building them per
+// request was a tenth of the CPU of a simple GET
+var connectionString = settings.ConnectionString();
 builder.Services.AddDbContext<AppDbContext>((services, options) =>
 {
-    DesignTimeDbContextFactory.Configure(options, settings.ConnectionString());
+    DesignTimeDbContextFactory.Configure(options, connectionString);
     options.AddInterceptors(services.GetRequiredService<TenantStampInterceptor>(), services.GetRequiredService<AuditInterceptor>());
     if (settings.TenantSqlCheck)
     {
         options.AddInterceptors(services.GetRequiredService<TenantSqlGuard>());
     }
-});
+}, contextLifetime: ServiceLifetime.Scoped, optionsLifetime: ServiceLifetime.Singleton);
 if (settings.CorsEnabled)
 {
     builder.Services.AddCors(cors => cors.AddDefaultPolicy(policy => policy

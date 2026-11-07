@@ -11,8 +11,11 @@ namespace Decisao.Api.Infrastructure.Persistence;
 /// company table has a query filter on the tenant of the request; a query that must cross
 /// companies (jobs, the signin) says so with IgnoreQueryFilters.
 /// </summary>
-public sealed partial class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext tenant) : DbContext(options)
+public sealed partial class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext tenant, AuditTrail audit) : DbContext(options)
 {
+    /// <summary>The audit of the request, written by the AuditInterceptor in the save</summary>
+    public AuditTrail Audit => audit;
+
     /// <summary>The company of the request, read by the query filters at each query</summary>
     public string CurrentTenantId => tenant.TenantId;
 

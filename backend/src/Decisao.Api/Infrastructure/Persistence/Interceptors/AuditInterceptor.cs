@@ -5,9 +5,10 @@ namespace Decisao.Api.Infrastructure.Persistence.Interceptors;
 
 /// <summary>
 /// Writes the audit of the request in the save that changes the records: the audit_revision
-/// (once per context) and an audit_record per root recorded in the <see cref="AuditTrail"/>
+/// (once per context) and an audit_record per root recorded in the <see cref="AuditTrail"/> of
+/// the context. A singleton, as the options of the context are built once.
 /// </summary>
-public sealed class AuditInterceptor(AuditTrail trail) : SaveChangesInterceptor
+public sealed class AuditInterceptor : SaveChangesInterceptor
 {
     public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
     {
@@ -22,9 +23,9 @@ public sealed class AuditInterceptor(AuditTrail trail) : SaveChangesInterceptor
         return ValueTask.FromResult(result);
     }
 
-    private void Apply(DbContext? context)
+    private static void Apply(DbContext? context)
     {
-        if (context is not AppDbContext db || !trail.HasPending || !db.Tenant.HasTenant)
+        if (context is not AppDbContext { Audit: var trail } db || !trail.HasPending || !db.Tenant.HasTenant)
         {
             return;
         }

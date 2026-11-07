@@ -204,6 +204,16 @@ public sealed class CatalogTests(ApiFixture fixture)
         var reply = await Api.Send(HttpMethod.Get, "/v1/colors?size=40", null, o, "Accept-Encoding", "gzip");
         Assert.Equal(200, reply.Status);
         Assert.Contains("gzip", reply.ContentHeaders.ContentEncoding);
+        // q=0 refuses gzip; any other weight accepts it
+        foreach (var (accept, gzip) in new[] { ("gzip;q=0", false), ("br, gzip ; q=0.0", false), ("gzip;q=0.5", true), ("deflate, GZIP", true) })
+        {
+            reply = await Api.Send(HttpMethod.Get, "/v1/colors?size=40", null, o, "Accept-Encoding", accept);
+            Assert.True(gzip == reply.ContentHeaders.ContentEncoding.Contains("gzip"), accept);
+        }
+        // Small bodies go as they are
+        reply = await Api.Send(HttpMethod.Get, "/v1/colors/count", null, o, "Accept-Encoding", "gzip");
+        Assert.Empty(reply.ContentHeaders.ContentEncoding);
+        Assert.Equal("40", reply.Text);
     }
 
     [Fact]
