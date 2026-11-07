@@ -43,6 +43,7 @@ builder.Services.AddSingleton<JwtTokens>();
 builder.Services.AddSingleton<Passwords>();
 builder.Services.AddSingleton<AccessCache>();
 builder.Services.AddSingleton<WriteSlots>();
+builder.Services.AddSingleton<Decisao.Api.Features.Reports.ReportSlots>();
 builder.Services.AddScoped<TenantContext>();
 builder.Services.AddScoped<AuditTrail>();
 builder.Services.AddScoped<Authenticator>();

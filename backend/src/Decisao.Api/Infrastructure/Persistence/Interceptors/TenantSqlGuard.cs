@@ -46,9 +46,11 @@ public sealed partial class TenantSqlGuard : DbCommandInterceptor
         return ValueTask.FromResult(result);
     }
 
-    private static void Check(DbCommand command)
+    private static void Check(DbCommand command) => Verify(command.CommandText);
+
+    /// <summary>The check, for the statements that do not go through EF (the reports)</summary>
+    public static void Verify(string sql)
     {
-        var sql = command.CommandText;
         if (sql.Contains("-- all-tenants", StringComparison.Ordinal) || sql.Contains("__EFMigrationsHistory", StringComparison.Ordinal))
         {
             return;

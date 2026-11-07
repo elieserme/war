@@ -14,10 +14,13 @@ public sealed record Session(string AccessToken, string RefreshToken, string Ema
 public sealed record RawJson(string Text);
 
 /// <summary>An answer of the API, with its body as JSON (null when there is none)</summary>
-public sealed class Reply(int status, HttpResponseHeaders headers, HttpContentHeaders content, string text)
+public sealed class Reply(int status, HttpResponseHeaders headers, HttpContentHeaders content, byte[] bytes)
 {
+    /// <summary>The body as it came (a PDF, a CSV with its BOM)</summary>
+    public byte[] Bytes { get; } = bytes;
+
     public int Status { get; } = status;
-    public string Text { get; } = text;
+    public string Text { get; } = Encoding.UTF8.GetString(bytes);
     public HttpResponseHeaders Headers { get; } = headers;
     public HttpContentHeaders ContentHeaders { get; } = content;
 
@@ -103,8 +106,8 @@ public sealed class TestApi(WebApplicationFactory<Program> factory, HttpClient c
             }
         }
         using var response = await client.SendAsync(request);
-        var text = await response.Content.ReadAsStringAsync();
-        return new Reply((int)response.StatusCode, response.Headers, response.Content.Headers, text);
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        return new Reply((int)response.StatusCode, response.Headers, response.Content.Headers, bytes);
     }
 
     public Task<Reply> Get(string path, Session? session = null) => Send(HttpMethod.Get, path, null, session);
