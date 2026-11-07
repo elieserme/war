@@ -129,6 +129,30 @@ public sealed class TestApi(WebApplicationFactory<Program> factory, HttpClient c
         new((string)auth["accessToken"]!, (string)auth["refreshToken"]!, email, (string)auth["company"]!["id"]!, auth);
 
     /// <summary>A statement as the owner of the database (outside the API), for the checks of the tests</summary>
+    public async Task<string> RoleId(Session session, string code) =>
+        (await Get("/v1/roles?size=100", session)).Expect(200).AsArray().First(r => r.S("code") == code).S("id");
+
+    /// <summary>Invites the e-mail with the role and answers the token of the link in the e-mail</summary>
+    public async Task<string> Invite(Session owner, string address, string role)
+    {
+        var id = await RoleId(owner, role);
+        (await Post("/v1/users/invitations", new { email = address, roleIds = new[] { id } }, owner)).Expect(201);
+        return await MailedToken(address, "invite");
+    }
+
+    /// <summary>A new member of the owner's company with the role, signed in</summary>
+    public async Task<Session> Member(Session owner, string role)
+    {
+        var address = Values.Email(role);
+        var token = await Invite(owner, address, role);
+        var auth = (await Post($"/v1/auth/invitations/{token}/accept", new { name = "Membro " + role, password = Password })).Expect(200);
+        return SessionOf(auth, address);
+    }
+
+    /// <summary>The member id of the user with this e-mail in the owner's company</summary>
+    public async Task<string> MemberId(Session owner, string address) =>
+        (await Get("/v1/users?size=100", owner)).Expect(200).AsArray().First(m => m.S("user.email") == address).S("id");
+
     /// <summary>The token of the link of the last e-mail of a template to an address</summary>
     public async Task<string> MailedToken(string address, string template)
     {

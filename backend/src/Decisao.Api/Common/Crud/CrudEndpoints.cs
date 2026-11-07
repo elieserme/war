@@ -40,16 +40,21 @@ public static class Crud
 
     public static string Json(object value) => JsonSerializer.Serialize(value, value.GetType(), JsonConventions.Options);
 
-    public static async Task<List<RevisionResponse>> Revisions<TEntity, TRequest, TResponse>(AppDbContext db,
+    public static Task<List<RevisionResponse>> Revisions<TEntity, TRequest, TResponse>(AppDbContext db,
         CrudResource<TEntity, TRequest, TResponse> resource, IQueryable<AuditRecord> records, CancellationToken ct)
-        where TEntity : AuditedEntity, new() where TRequest : class, IHasId where TResponse : class
+        where TEntity : AuditedEntity, new() where TRequest : class, IHasId where TResponse : class =>
+        Revisions(db, resource.FromHistory, records, ct);
+
+    /// <summary>The revisions of the records, with their data as <paramref name="data"/> reads it</summary>
+    public static async Task<List<RevisionResponse>> Revisions(AppDbContext db, Func<JsonNode, object> data,
+        IQueryable<AuditRecord> records, CancellationToken ct)
     {
         var rows = await records
             .Join(db.AuditRevisions, r => r.RevisionId, v => v.Id, (r, v) => new { r.RevisionId, v.Timestamp, v.UserId, r.RevType, r.Data })
             .ToListAsync(ct);
         return rows.Select(r => new RevisionResponse(r.RevisionId, DateTimeOffset.FromUnixTimeMilliseconds(r.Timestamp).UtcDateTime,
             r.UserId, r.RevType switch { 0 => "create", 1 => "update", _ => "delete" },
-            resource.FromHistory(JsonNode.Parse(r.Data)!))).ToList();
+            data(JsonNode.Parse(r.Data)!))).ToList();
     }
 
     /// <summary>The records whose last revision is a delete</summary>
