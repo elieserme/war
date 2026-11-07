@@ -28,6 +28,10 @@ public static class DocumentActions
         {
             await Locks.Row(db, table, id, ct);
             var record = await resource.Query(db).FirstOrDefaultAsync(e => e.Id == id, ct) ?? throw Problem.NotFound().ToException();
+            if (resource.Visible(caller) is { } visible && !visible.Compile()(record))
+            {
+                throw Problem.NotFound().ToException();
+            }
             var before = CrudHelpers.Json(resource.Snapshot(record));
             await change(context, record);
             await db.SaveChangesAsync(ct);
