@@ -55,6 +55,7 @@ builder.Services.AddScoped<Decisao.Api.Features.Stock.StockService>();
 builder.Services.AddScoped<Decisao.Api.Features.Purchases.PurchaseFlows>();
 builder.Services.AddScoped<Decisao.Api.Features.Sales.Charges>();
 builder.Services.AddScoped<Decisao.Api.Features.SalesOrders.SaleFlows>();
+builder.Services.AddScoped<Decisao.Api.Features.ServiceOrders.ServiceOrderFlows>();
 if (settings.StorageBackend == "memory")
 {
     builder.Services.AddSingleton<IObjectStorage, MemoryStorage>();
