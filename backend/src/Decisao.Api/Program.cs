@@ -7,6 +7,8 @@ using Decisao.Api.Infrastructure.Persistence.Interceptors;
 using Decisao.Api.Features.Auth.Shared;
 using Decisao.Api.Infrastructure.Storage;
 using FastEndpoints;
+using FastEndpoints.Swagger;
+using Scalar.AspNetCore;
 using Microsoft.EntityFrameworkCore;
 
 var settings = AppSettings.FromEnvironment();
@@ -51,6 +53,7 @@ builder.Services.AddScoped<Writes>();
 builder.Services.AddScoped<Decisao.Api.Infrastructure.Jobs.Retention>();
 builder.Services.AddSingleton<ImageUrls>();
 builder.Services.AddSingleton<Images>();
+builder.Services.AddSingleton<Decisao.Api.Features.Utils.Lookups>();
 if (settings.MailMock)
 {
     builder.Services.AddSingleton<Decisao.Api.Common.Mail.IMailer, Decisao.Api.Common.Mail.MockMailer>();
@@ -101,6 +104,22 @@ if (settings.CorsEnabled)
         .WithExposedHeaders("Link", "X-Total-Count", "X-Request-Id", "Content-Disposition", "Retry-After")));
 }
 builder.Services.AddFastEndpoints();
+// The OpenAPI document is generated from the endpoints: /openapi/v1.json, read by Scalar at /docs
+builder.Services.SwaggerDocument(openApi =>
+{
+    openApi.ShortSchemaNames = true;
+    openApi.EnableJWTBearerAuth = false;
+    openApi.AutoTagPathSegmentIndex = 2;
+    openApi.SerializerSettings = options => JsonConventions.Configure(options);
+    openApi.DocumentSettings = document =>
+    {
+        document.DocumentName = "v1";
+        document.Title = "decisao.net API";
+        document.Version = "v1";
+        OpenApiConventions.MapJsonNodes(document.SchemaSettings);
+        document.DocumentProcessors.Add(new OpenApiConventions());
+    };
+});
 
 var app = builder.Build();
 ImageUrls.Current = app.Services.GetRequiredService<ImageUrls>();
@@ -146,6 +165,10 @@ app.UseFastEndpoints(config =>
     config.Binding.JsonExceptionTransformer = ValidationProblems.JsonFailure;
     config.Endpoints.RoutePrefix = null;
 });
+app.MapGet("/openapi/v1.json", OpenApiConventions.Serve).ExcludeFromDescription();
+app.MapScalarApiReference("/docs", scalar => scalar
+    .WithTitle("decisao.net API")
+    .WithOpenApiRoutePattern("/openapi/{documentName}.json"));
 
 app.Run();
 
