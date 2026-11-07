@@ -48,6 +48,7 @@ builder.Services.AddScoped<TenantContext>();
 builder.Services.AddScoped<AuditTrail>();
 builder.Services.AddScoped<Authenticator>();
 builder.Services.AddScoped<Writes>();
+builder.Services.AddScoped<Decisao.Api.Infrastructure.Jobs.Retention>();
 builder.Services.AddSingleton<ImageUrls>();
 builder.Services.AddSingleton<Images>();
 if (settings.MailMock)
