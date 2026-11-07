@@ -91,4 +91,108 @@ public sealed class AuthTests(ApiFixture fixture)
         }
         (await Api.Post("/v1/auth/signin", new { email = owner.Email, password = TestApi.Password })).Problem(401, "account_locked");
     }
+
+    [Fact]
+    public async Task RefreshRotatesAndReuseEndsTheSession()
+    {
+        var owner = await Api.SignUp("Loja A");
+        var rotated = (await Api.Post("/v1/auth/refresh", new { refreshToken = owner.RefreshToken })).Expect(200).S("refreshToken");
+        Assert.NotEqual(owner.RefreshToken, rotated);
+        // Presenting the old token again revokes the whole family, the newest token too
+        (await Api.Post("/v1/auth/refresh", new { refreshToken = owner.RefreshToken })).Problem(401, "token_invalid");
+        (await Api.Post("/v1/auth/refresh", new { refreshToken = rotated })).Problem(401, "token_invalid");
+        (await Api.Post("/v1/auth/refresh", new { refreshToken = "" })).Invalid("refreshToken");
+    }
+
+    [Fact]
+    public async Task SignoutRevokesTheRefreshToken()
+    {
+        var owner = await Api.SignUp("Loja A");
+        (await Api.Post("/v1/auth/signout", new { refreshToken = owner.RefreshToken }, owner)).Expect(204);
+        (await Api.Post("/v1/auth/refresh", new { refreshToken = owner.RefreshToken })).Problem(401, "token_invalid");
+        // Without a body: the session of the access token
+        var other = await Api.SignIn(owner.Email);
+        (await Api.Post("/v1/auth/signout", null, other)).Expect(204);
+        (await Api.Post("/v1/auth/refresh", new { refreshToken = other.RefreshToken })).Problem(401, "token_invalid");
+    }
+
+    [Fact]
+    public async Task SessionsCanBeListedAndEnded()
+    {
+        var owner = await Api.SignUp("Loja A");
+        var other = await Api.SignIn(owner.Email);
+        var sessions = (await Api.Get("/v1/auth/sessions", owner)).Expect(200).AsArray();
+        Assert.Single(sessions, s => s.S("current") == "true");
+        var family = sessions.First(s => s.S("current") == "false").S("familyId");
+        (await Api.Delete("/v1/auth/sessions/" + family, owner)).Expect(204);
+        (await Api.Post("/v1/auth/refresh", new { refreshToken = other.RefreshToken })).Expect(401);
+        (await Api.Delete("/v1/auth/sessions/" + Values.UuidV7(), owner)).Problem(404, "not_found");
+    }
+
+    [Fact]
+    public async Task ChangePasswordEndsTheOtherSessions()
+    {
+        var owner = await Api.SignUp("Loja A");
+        var other = await Api.SignIn(owner.Email);
+        (await Api.Post("/v1/auth/change-password", new { currentPassword = "Errada123", newPassword = "Nova@Senha2026" }, owner))
+            .Invalid("currentPassword");
+        (await Api.Post("/v1/auth/change-password", new { currentPassword = TestApi.Password, newPassword = "Nova@Senha2026" }, owner))
+            .Expect(204);
+        (await Api.Post("/v1/auth/refresh", new { refreshToken = other.RefreshToken })).Expect(401);
+        (await Api.Post("/v1/auth/refresh", new { refreshToken = owner.RefreshToken })).Expect(200);
+        await Api.SignIn(owner.Email, "Nova@Senha2026");
+    }
+
+    [Fact]
+    public async Task RecoverAndResetThePassword()
+    {
+        var owner = await Api.SignUp("Loja A");
+        (await Api.Post("/v1/auth/recover-password", new { email = Values.Email("ninguem") })).Expect(202);
+        (await Api.Post("/v1/auth/recover-password", new { email = owner.Email })).Expect(202);
+        var token = await Api.MailedToken(owner.Email, "reset_password");
+        (await Api.Post("/v1/auth/reset-password", new { token, newPassword = "123" })).Invalid("newPassword");
+        (await Api.Post("/v1/auth/reset-password", new { token, newPassword = "Outra@Senha2026" })).Expect(204);
+        // Single use
+        (await Api.Post("/v1/auth/reset-password", new { token, newPassword = "Outra@Senha2026" })).Invalid("token");
+        // A reset ends every session
+        (await Api.Post("/v1/auth/refresh", new { refreshToken = owner.RefreshToken })).Expect(401);
+        await Api.SignIn(owner.Email, "Outra@Senha2026");
+    }
+
+    [Fact]
+    public async Task MeCanBeUpdated()
+    {
+        var owner = await Api.SignUp("Loja A");
+        (await Api.Put("/v1/auth/me", new { name = "Maria Souza", phone = "11988887777", locale = "pt-BR" }, owner)).Expect(200);
+        var me = (await Api.Get("/v1/auth/me", owner)).Expect(200);
+        Assert.Equal("Maria Souza", me.S("user.name"));
+        Assert.Equal("11988887777", me.S("user.phone"));
+        Assert.Equal("""["*"]""", me["permissions"]!.ToJsonString());
+        Assert.Equal(owner.CompanyId, me.S("company.cnpj"));
+        Assert.NotNull(me["stores"]!.AsArray());
+        (await Api.Put("/v1/auth/me", new { name = " " }, owner)).Invalid("name");
+    }
+
+    [Fact]
+    public async Task SwitchTenantMovesTheSessionToAnotherCompany()
+    {
+        var a = await Api.SignUp("Loja A");
+        var cnpj = Values.Cnpj();
+        // The same user cannot sign up again; a company it has no access to is 403
+        (await Api.Post("/v1/auth/switch-tenant", new { tenantId = cnpj }, a)).Problem(403, "membership_inactive");
+        (await Api.Post("/v1/auth/switch-tenant", new { tenantId = "nope" }, a)).Problem(403, "membership_inactive");
+        (await Api.Post("/v1/auth/switch-tenant", new { tenantId = "" }, a)).Invalid("tenantId");
+        var again = (await Api.Post("/v1/auth/switch-tenant", new { tenantId = a.CompanyId }, a)).Expect(200);
+        Assert.Equal(a.CompanyId, again.S("company.id"));
+        // The old session ended
+        (await Api.Post("/v1/auth/refresh", new { refreshToken = a.RefreshToken })).Problem(401, "token_invalid");
+        (await Api.Post("/v1/auth/refresh", new { refreshToken = again.S("refreshToken") })).Expect(200);
+    }
+
+    [Fact]
+    public async Task AnUnknownInvitationIsNotFound()
+    {
+        (await Api.Get("/v1/auth/invitations/nope")).Problem(404, "not_found");
+        (await Api.Post("/v1/auth/invitations/nope/accept", null)).Problem(404, "not_found");
+    }
 }

@@ -60,13 +60,16 @@ public sealed class TokenIssuer(AppSettings settings, JwtTokens jwt, ImageUrls i
         var token = jwt.Issue(user.Id, user.Email, access.Roles, company, membership, session, now, accessExpires);
         var companies = await ActiveCompanies(db, user.Id, ct);
         var response = new AuthResponse(token, accessExpires, refresh, refreshExpires, View(user),
-            new CompanyView(row.Id, row.Id, row.LegalName, row.TradeName, images.Url(row.LogoPath), images.ThumbnailUrl(row.LogoPath)),
+            View(row),
             access.Roles, access.VisiblePermissions(), companies);
         return (response, refreshId);
     }
 
     public UserView View(CustomUser u) =>
         new(u.Id, u.Name, u.Email, u.Phone, u.Locale, images.Url(u.AvatarPath), images.ThumbnailUrl(u.AvatarPath));
+
+    public CompanyView View(Company c) =>
+        new(c.Id, c.Id, c.LegalName, c.TradeName, images.Url(c.LogoPath), images.ThumbnailUrl(c.LogoPath));
 
     /// <summary>The active memberships of active companies, by trade name</summary>
     public static async Task<List<CompanyChoice>> ActiveCompanies(AppDbContext db, Guid user, CancellationToken ct)

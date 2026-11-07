@@ -129,6 +129,16 @@ public sealed class TestApi(WebApplicationFactory<Program> factory, HttpClient c
         new((string)auth["accessToken"]!, (string)auth["refreshToken"]!, email, (string)auth["company"]!["id"]!, auth);
 
     /// <summary>A statement as the owner of the database (outside the API), for the checks of the tests</summary>
+    /// <summary>The token of the link of the last e-mail of a template to an address</summary>
+    public async Task<string> MailedToken(string address, string template)
+    {
+        var link = await Scalar<string>("""
+            select payload->>'link' from email_outbox where to_email = $1 and template = $2 order by created_at desc limit 1
+            """, address.ToLowerInvariant(), template) ?? throw new InvalidOperationException($"no {template} e-mail to {address}");
+        var i = link.IndexOf("token=", StringComparison.Ordinal);
+        return i >= 0 ? link[(i + 6)..] : link;
+    }
+
     public async Task<T?> Scalar<T>(string sql, params object[] parameters)
     {
         await using var db = new NpgsqlConnection(adminUrl);

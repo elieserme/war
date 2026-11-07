@@ -49,6 +49,7 @@ builder.Services.AddScoped<Authenticator>();
 builder.Services.AddScoped<Writes>();
 builder.Services.AddSingleton<ImageUrls>();
 builder.Services.AddSingleton<TokenIssuer>();
+builder.Services.AddScoped<Decisao.Api.Features.Auth.Me.Profiles>();
 if (settings.StorageBackend == "memory")
 {
     builder.Services.AddSingleton<IObjectStorage, MemoryStorage>();
