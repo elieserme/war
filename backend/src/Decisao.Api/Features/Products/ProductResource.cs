@@ -166,15 +166,15 @@ public sealed class ProductResource : CrudResource<Product, ProductRequest, Prod
     public override async Task<IQueryable<Product>> FilterList(AppDbContext db, IQueryable<Product> query, QueryParams parameters,
         Caller caller)
     {
-        if (UuidParam(parameters, "categoryId") is { } category)
+        if (parameters.Uuid("categoryId") is { } category)
         {
             var tree = await ProductCategoryResource.Subtree(db, category);
             query = query.Where(p => p.CategoryId != null && tree.Contains(p.CategoryId.Value));
         }
-        if (string.Equals(parameters.Get("lowStock"), "true", StringComparison.OrdinalIgnoreCase))
+        if (parameters.Flag("lowStock"))
         {
             var balances = db.StockBalances.AsQueryable();
-            if (UuidParam(parameters, "storeId") is { } store)
+            if (parameters.Uuid("storeId") is { } store)
             {
                 balances = balances.Where(b => db.Warehouses.Any(w => w.Id == b.WarehouseId && w.StoreId == store));
             }
@@ -182,18 +182,5 @@ public sealed class ProductResource : CrudResource<Product, ProductRequest, Prod
                 && (balances.Where(b => b.ProductId == p.Id).Sum(b => (decimal?)b.Quantity) ?? 0m) < p.MinStock);
         }
         return query;
-    }
-
-    /// <summary>A UUID parameter of the list: 400 when it is not one</summary>
-    public static Guid? UuidParam(QueryParams parameters, string name)
-    {
-        var text = parameters.Get(name);
-        if (string.IsNullOrEmpty(text))
-        {
-            return null;
-        }
-        return Common.Ids.TryParse(text.Trim(), out var id)
-            ? id
-            : throw Problem.BadRequest($"Valor inválido no filtro '{name}'.").ToException();
     }
 }

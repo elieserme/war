@@ -89,7 +89,7 @@ public static class Crud
     {
         var record = new TEntity { Id = id };
         resource.Apply(request, record, context);
-        await resource.Validate(context, record, null);
+        await resource.Validate(context, request, record, null);
         context.Db.Set<TEntity>().Add(record);
         await context.Db.SaveChangesAsync();
         await resource.AfterCreate(context, record);
@@ -276,7 +276,7 @@ public abstract class PutEndpoint<TResource, TEntity, TRequest, TResponse> : End
                 var before = Crud.Json(Resource.Snapshot(existing));
                 var original = (TEntity)db.Entry(existing).OriginalValues.ToObject();
                 Resource.Apply(request, existing, context);
-                await Resource.Validate(context, existing, original);
+                await Resource.Validate(context, request, existing, original);
                 var snapshot = Resource.Snapshot(existing);
                 if (Crud.Json(snapshot) != before)
                 {

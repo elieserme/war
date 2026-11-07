@@ -50,6 +50,7 @@ builder.Services.AddScoped<Writes>();
 builder.Services.AddSingleton<ImageUrls>();
 builder.Services.AddSingleton<TokenIssuer>();
 builder.Services.AddScoped<Decisao.Api.Features.Auth.Me.Profiles>();
+builder.Services.AddScoped<Decisao.Api.Features.Finance.Ledger>();
 if (settings.StorageBackend == "memory")
 {
     builder.Services.AddSingleton<IObjectStorage, MemoryStorage>();

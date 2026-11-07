@@ -42,6 +42,35 @@ public sealed class QueryParams(IReadOnlyList<KeyValuePair<string, string>> pair
 
     public IEnumerable<string> Values(string name) => Pairs.Where(p => p.Key == name).Select(p => p.Value);
 
+    /// <summary>A UUID parameter; 400 when it is not one</summary>
+    public Guid? Uuid(string name)
+    {
+        var text = Get(name);
+        if (string.IsNullOrEmpty(text))
+        {
+            return null;
+        }
+        return Ids.TryParse(text.Trim(), out var id) ? id : throw InvalidFilter(name);
+    }
+
+    /// <summary>A yyyy-MM-dd parameter; 400 when it is not one</summary>
+    public DateOnly? Date(string name)
+    {
+        var text = Get(name);
+        if (string.IsNullOrEmpty(text))
+        {
+            return null;
+        }
+        return DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
+            ? day
+            : throw InvalidFilter(name);
+    }
+
+    /// <summary>true (in any case) or not</summary>
+    public bool Flag(string name) => string.Equals(Get(name), "true", StringComparison.OrdinalIgnoreCase);
+
+    private static ProblemException InvalidFilter(string name) => Problem.BadRequest($"Valor inválido no filtro '{name}'.").ToException();
+
     /// <summary>page from 0, size 20 by default (no maximum); 400 for anything else</summary>
     public (int Page, int Size) Paging()
     {

@@ -95,6 +95,10 @@ public abstract class CrudResource<TEntity, TRequest, TResponse>
     /// <summary>The checks of the database before a write (references, uniqueness of the rules); existing on an update</summary>
     public virtual Task Validate(CrudContext context, TEntity record, TEntity? existing) => Task.CompletedTask;
 
+    /// <summary>The checks of a write that need the request too (fields the record does not keep)</summary>
+    public virtual Task Validate(CrudContext context, TRequest request, TEntity record, TEntity? existing) =>
+        Validate(context, record, existing);
+
     public virtual Task AfterCreate(CrudContext context, TEntity record) => Task.CompletedTask;
 
     public virtual Task BeforeDelete(CrudContext context, TEntity record) => Task.CompletedTask;
