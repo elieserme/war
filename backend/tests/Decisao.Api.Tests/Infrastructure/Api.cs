@@ -47,11 +47,15 @@ public sealed class Reply(int status, HttpResponseHeaders headers, HttpContentHe
         return body;
     }
 
-    /// <summary>A 422 naming this field</summary>
-    public void Invalid(string field)
+    /// <summary>A 422 naming these fields</summary>
+    public JsonNode Invalid(params string[] fields)
     {
         var body = Problem(422, "validation_error");
-        Assert.True(body["errors"]?[field] is not null, $"no error of '{field}': {Text}");
+        foreach (var field in fields)
+        {
+            Assert.True(body["errors"]?[field] is not null, $"no error of '{field}': {Text}");
+        }
+        return body;
     }
 
     public string LocationId()

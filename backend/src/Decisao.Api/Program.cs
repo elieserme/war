@@ -82,6 +82,7 @@ if (settings.CorsEnabled)
 builder.Services.AddFastEndpoints();
 
 var app = builder.Build();
+ImageUrls.Current = app.Services.GetRequiredService<ImageUrls>();
 
 if (settings.MigrateAtStart)
 {

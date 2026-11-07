@@ -5,6 +5,9 @@ namespace Decisao.Api.Infrastructure.Storage;
 /// <summary>The URLs of the stored images: public with S3_PUBLIC_BASE_URL, presigned otherwise</summary>
 public sealed class ImageUrls(IObjectStorage storage, AppSettings settings)
 {
+    /// <summary>The URLs of the running app, for the views made outside of a request scope (the CRUD resources)</summary>
+    public static ImageUrls? Current { get; set; }
+
     private readonly TimeSpan ttl = TimeSpan.FromSeconds(settings.S3PresignTtlSeconds);
 
     public string? Url(string? key) => key is null ? null : storage.PublicUrl(key) ?? storage.PresignedGet(key, ttl);
