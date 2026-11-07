@@ -11,7 +11,7 @@ public sealed class DesignTimeDbContextFactory : IDesignTimeDbContextFactory<App
     {
         var options = new DbContextOptionsBuilder<AppDbContext>();
         Configure(options, AppSettings.FromEnvironment().ConnectionString());
-        return new AppDbContext(options.Options, new TenantContext(), new AuditTrail());
+        return new AppDbContext(options.Options);
     }
 
     public static void Configure(DbContextOptionsBuilder options, string connectionString) =>

@@ -11,15 +11,28 @@ namespace Decisao.Api.Infrastructure.Persistence;
 /// company table has a query filter on the tenant of the request; a query that must cross
 /// companies (jobs, the signin) says so with IgnoreQueryFilters.
 /// </summary>
-public sealed partial class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext tenant, AuditTrail audit) : DbContext(options)
+/// <remarks>
+/// The contexts are pooled: each request rents one and gets its own tenant and audit trail
+/// (<see cref="Rent"/>), so nothing of a request is left in the context of the next.
+/// </remarks>
+public sealed partial class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
     /// <summary>The audit of the request, written by the AuditInterceptor in the save</summary>
-    public AuditTrail Audit => audit;
+    public AuditTrail Audit { get; private set; } = new();
 
     /// <summary>The company of the request, read by the query filters at each query</summary>
-    public string CurrentTenantId => tenant.TenantId;
+    public string CurrentTenantId => Tenant.TenantId;
 
-    public TenantContext Tenant => tenant;
+    public TenantContext Tenant { get; private set; } = new();
+
+    /// <summary>A context of the pool for the scope (the request), with its tenant and audit</summary>
+    public static AppDbContext Rent(IServiceProvider services)
+    {
+        var db = services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContext();
+        db.Tenant = services.GetRequiredService<TenantContext>();
+        db.Audit = services.GetRequiredService<AuditTrail>();
+        return db;
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
