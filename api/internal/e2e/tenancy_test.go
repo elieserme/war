@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"decisao/internal/core"
 	"decisao/internal/tenancy"
 )
 
@@ -85,4 +86,60 @@ func TestACompanyNeverSeesTheRowsOfAnother(t *testing.T) {
 	eq(t, len(arr(t, api.get("/v1/users", b).Expect(200))), 1)
 	memberA := api.memberID(a, a.Email)
 	api.get("/v1/users/"+memberA, b).Problem(404, "not_found")
+}
+
+// One connection alternating two companies with the same SQL: from the second read on, the
+// SET of the path goes in one pipeline with a statement prepared for the other company, and
+// each read still sees only its own company (core.DB.Read)
+func TestOneConnectionAlternatingCompaniesReadsEachOne(t *testing.T) {
+	api := start(t, "DATABASE_MAX_CONNECTIONS", "1")
+	a, b := api.signup("Loja A"), api.signup("Loja B")
+	api.create(a, "/v1/colors", M{"name": "Cor só de A"})
+	api.create(b, "/v1/colors", M{"name": "Cor só de B"})
+	names := func(company string) []string {
+		var out []string
+		err := api.app.DB.Read(t.Context(), company, func(q core.Querier) error {
+			rows, err := q.Query(t.Context(), "select name from color where name like $1 order by name", "COR SÓ%")
+			if err != nil {
+				return err
+			}
+			defer rows.Close()
+			for rows.Next() {
+				var name string
+				if err := rows.Scan(&name); err != nil {
+					return err
+				}
+				out = append(out, name)
+			}
+			return rows.Err()
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	count := func(company string) int64 {
+		var n int64
+		err := api.app.DB.Read(t.Context(), company, func(q core.Querier) error {
+			return q.QueryRow(t.Context(), "select count(*) from color where name like $1", "COR SÓ%").Scan(&n)
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	for range 3 {
+		eqList(t, names(a.CompanyID), "COR SÓ DE A")
+		eqList(t, names(b.CompanyID), "COR SÓ DE B")
+		eq(t, count(a.CompanyID), int64(1))
+		eq(t, count(b.CompanyID), int64(1))
+	}
+	// A statement that fails after the SET does not leave the connection lost
+	err := api.app.DB.Read(t.Context(), a.CompanyID, func(q core.Querier) error {
+		var n int64
+		return q.QueryRow(t.Context(), "select count(*) from no_such_table").Scan(&n)
+	})
+	truth(t, err != nil, "an error for a missing table")
+	eqList(t, names(b.CompanyID), "COR SÓ DE B")
+	eqList(t, names(a.CompanyID), "COR SÓ DE A")
 }

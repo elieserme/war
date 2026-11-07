@@ -21,8 +21,10 @@ abandonadas (APIs Quarkus, ASP.NET Core e Rust, frontend Metronic, PgBouncer) es
   de um framework com ORM. O CRUD genérico (`internal/core/resource.go`) atende os cadastros, e as
   consultas fixas são SQL escrito à mão, geradas pelo sqlc em `internal/dbq`.
 - **Um schema PostgreSQL por empresa** (`t_<cnpj>`, 02 §6), sem `tenant_id` nas tabelas. As leituras
-  não abrem transação e cada conexão do pool lembra o seu `search_path`, então o `SET` só vai ao banco
-  quando a empresa muda; as escritas abrem a transação com `begin; set local search_path` numa ida
+  não abrem transação e cada conexão do pool lembra o seu `search_path`, então o caminho só muda
+  quando a empresa muda, e então vai num pipeline com o primeiro comando da leitura
+  (`set_config` com o caminho como parâmetro; num comando que a conexão ainda não preparou, um `SET`
+  numa ida própria); as escritas abrem a transação com `begin; set local search_path` numa ida
   só. O PostgreSQL replaneja os prepared statements quando o caminho muda.
 - **Um pool só para todas as empresas** (`DATABASE_MAX_CONNECTIONS`, padrão 20): o total de conexões
   no PostgreSQL não cresce com o número de empresas, por isso a API não usa um pooler na frente.

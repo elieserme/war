@@ -111,11 +111,13 @@ func beginOptions(company string) (pgx.TxOptions, error) {
 	return pgx.TxOptions{BeginQuery: `begin; set local search_path to "` + schema + `", public`}, nil
 }
 
-// on takes a connection whose session search_path is the one of the company (or of the
-// global tables). Each connection remembers its path, so SET runs only when the company
-// changes: a read is then its own queries alone, without BEGIN, SET and COMMIT. The write
-// transactions use SET LOCAL, which falls back to this path at their end.
-func (d *DB) on(ctx context.Context, company string) (*pgxpool.Conn, error) {
+// on takes a connection for the tables of the company (or the global tables). Each
+// connection remembers its session search_path, so SET runs only when the company changes,
+// and then it does not cost a round trip of its own: it goes to the server in one pipeline
+// with the first statement (pathConn). A read is then its own queries alone, without
+// BEGIN, SET and COMMIT. The write transactions use SET LOCAL, which falls back to this
+// path at their end.
+func (d *DB) on(ctx context.Context, company string) (*pathConn, error) {
 	path := "public"
 	if company != "" {
 		schema, err := SchemaOf(company)
@@ -128,16 +130,147 @@ func (d *DB) on(ctx context.Context, company string) (*pgxpool.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	raw := conn.Conn()
-	if current, ok := d.paths.Load(raw); !ok || current.(string) != path {
-		if _, err := conn.Exec(ctx, "set search_path to "+path); err != nil {
-			d.paths.Delete(raw)
-			conn.Release()
-			return nil, DBErr(err)
-		}
-		d.paths.Store(raw, path)
+	c := &pathConn{db: d, conn: conn, path: path}
+	if current, ok := d.paths.Load(conn.Conn()); !ok || current.(string) != path {
+		c.pending = true
 	}
-	return conn, nil
+	return c, nil
+}
+
+// pathConn is a connection of the pool that owes its search_path: the SET goes in one
+// pipeline (pgx.Batch) with the first statement, and the connection remembers the path once
+// the SET has run
+type pathConn struct {
+	db      *DB
+	conn    *pgxpool.Conn
+	path    string
+	pending bool
+}
+
+// batch sends the SET and the statement in one round trip and answers the results, the SET
+// already read, for the caller to read the statement and close. It only works for a
+// statement the connection has prepared before (with another path: PostgreSQL plans it again
+// for the new one), as pgx prepares the new ones first, in a round trip of their own, while
+// the path is still the old one. Then the batch fails before the SET runs, and batch sets the
+// path in a round trip of its own, as before, and answers nil results: the caller runs the
+// statement by itself, which prepares it for the next time.
+func (c *pathConn) batch(ctx context.Context, sql string, args []any) (pgx.BatchResults, error) {
+	raw := c.conn.Conn()
+	b := &pgx.Batch{}
+	// One text for every company, with the path as a parameter: prepared once per
+	// connection, where "set search_path to <schema>" would take a statement of the cache
+	// of pgx for each company
+	b.Queue("select set_config('search_path', $1, false)", c.path)
+	b.Queue(sql, args...)
+	results := c.conn.SendBatch(ctx, b)
+	c.pending = false
+	if _, err := results.Exec(); err == nil {
+		c.db.paths.Store(raw, c.path)
+		return results, nil
+	}
+	results.Close()
+	c.db.paths.Delete(raw)
+	if _, err := c.conn.Exec(ctx, "set search_path to "+c.path); err != nil {
+		return nil, DBErr(err)
+	}
+	c.db.paths.Store(raw, c.path)
+	return nil, nil
+}
+
+func (c *pathConn) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	if !c.pending {
+		return c.conn.Exec(ctx, sql, args...)
+	}
+	results, err := c.batch(ctx, sql, args)
+	if err != nil {
+		return pgconn.CommandTag{}, err
+	}
+	if results == nil {
+		return c.conn.Exec(ctx, sql, args...)
+	}
+	tag, err := results.Exec()
+	if closeErr := results.Close(); err == nil {
+		err = closeErr
+	}
+	return tag, err
+}
+
+func (c *pathConn) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	if !c.pending {
+		return c.conn.Query(ctx, sql, args...)
+	}
+	results, err := c.batch(ctx, sql, args)
+	if err != nil {
+		return nil, err
+	}
+	if results == nil {
+		return c.conn.Query(ctx, sql, args...)
+	}
+	rows, err := results.Query()
+	if err != nil {
+		results.Close()
+		return nil, err
+	}
+	return &batchRows{Rows: rows, results: results}, nil
+}
+
+func (c *pathConn) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	if !c.pending {
+		return c.conn.QueryRow(ctx, sql, args...)
+	}
+	rows, err := c.Query(ctx, sql, args...)
+	return &batchRow{rows: rows, err: err}
+}
+
+func (c *pathConn) release() { c.conn.Release() }
+
+// batchRows are the rows of the statement of a pipeline: closing them closes the pipeline
+type batchRows struct {
+	pgx.Rows
+	results pgx.BatchResults
+	closed  bool
+}
+
+func (r *batchRows) Close() {
+	if r.closed {
+		return
+	}
+	r.closed = true
+	r.Rows.Close()
+	r.results.Close()
+}
+
+func (r *batchRows) Next() bool {
+	if r.Rows.Next() {
+		return true
+	}
+	r.Close()
+	return false
+}
+
+// batchRow is QueryRow over the rows of a pipeline, as pgx answers it: ErrNoRows without a
+// row, only the first row otherwise
+type batchRow struct {
+	rows pgx.Rows
+	err  error
+}
+
+func (r *batchRow) Scan(dest ...any) error {
+	if r.err != nil {
+		return r.err
+	}
+	defer r.rows.Close()
+	if !r.rows.Next() {
+		if err := r.rows.Err(); err != nil {
+			return err
+		}
+		return pgx.ErrNoRows
+	}
+	if err := r.rows.Scan(dest...); err != nil {
+		return err
+	}
+	r.rows.Close()
+	return r.rows.Err()
 }
 
 // Read runs fn on a connection that sees the tables of the company (search_path set for
@@ -147,7 +280,7 @@ func (d *DB) Read(ctx context.Context, company string, fn func(q Querier) error)
 	if err != nil {
 		return err
 	}
-	defer conn.Release()
+	defer conn.release()
 	return fn(conn)
 }
 

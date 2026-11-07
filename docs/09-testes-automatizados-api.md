@@ -10,7 +10,7 @@ O teste roda sem intervenção manual, a partir de um banco vazio, e falha se qu
 
 Complementa os testes unitários e de integração por recurso descritos em [02-api.md §14](02-api.md#14-testes-da-api).
 
-> **Estado.** Os testes de integração por HTTP estão em `api/internal/e2e` (130 testes, 02 §14), portados da suíte da API Rust arquivada ([DEPRECATED.md](DEPRECATED.md)): cobrem cada recurso e regra que os passos da §4 usam, e a maior parte da §5. A jornada da §4 roda **num teste só**, em ordem e com os valores exatos daqui: `TestTheMainJourney` (`internal/e2e/journey_test.go`).
+> **Estado.** Os testes de integração por HTTP estão em `api/internal/e2e` (131 testes, 02 §14), portados da suíte da API Rust arquivada ([DEPRECATED.md](DEPRECATED.md)): cobrem cada recurso e regra que os passos da §4 usam, e a maior parte da §5. A jornada da §4 roda **num teste só**, em ordem e com os valores exatos daqui: `TestTheMainJourney` (`internal/e2e/journey_test.go`).
 
 ## 2. Uma execução: `go test ./...`
 
