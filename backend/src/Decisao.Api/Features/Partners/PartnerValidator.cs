@@ -15,7 +15,7 @@ public sealed class PartnerValidator : Validator<PartnerRequest>
         RuleFor(r => r.Name).NotBlank().MaxLength(255);
         RuleFor(r => r.TradeName).MaxLength(255);
         RuleFor(r => r.StateRegistration).MaxLength(30);
-        RuleFor(r => r.IeIndicator).Pattern("contributor|exempt|non_contributor");
+        RuleFor(r => r.IeIndicator).Required().Pattern("contributor|exempt|non_contributor");
         RuleFor(r => r.MunicipalRegistration).MaxLength(30);
         RuleFor(r => r.BirthDate).Past();
         RuleFor(r => r.Email).Email().MaxLength(255);
@@ -44,7 +44,7 @@ public sealed class PartnerValidator : Validator<PartnerRequest>
         RuleFor(r => r.Contacts).Must(l => l is null || l.Count <= 50).WithMessage("tamanho deve ser entre 0 e 50");
         RuleForEach(r => r.Addresses).ChildRules(a =>
         {
-            a.RuleFor(x => x.Kind).Pattern("main|billing|shipping|other");
+            a.RuleFor(x => x.Kind).Required().Pattern("main|billing|shipping|other");
             a.RuleFor(x => x.ZipCode).Pattern("[0-9]{8}", "CEP deve ter 8 dígitos.");
             a.RuleFor(x => x.Street).NotBlank().MaxLength(255);
             a.RuleFor(x => x.Number).MaxLength(20);
@@ -53,7 +53,7 @@ public sealed class PartnerValidator : Validator<PartnerRequest>
             a.RuleFor(x => x.City).NotBlank().MaxLength(255);
             a.RuleFor(x => x.CityIbgeCode).Pattern("[0-9]{7}");
             a.RuleFor(x => x.State).Required().Pattern(States, "UF inválida.");
-            a.RuleFor(x => x.Country).Pattern("[A-Z]{2}");
+            a.RuleFor(x => x.Country).Required().Pattern("[A-Z]{2}");
         });
         RuleForEach(r => r.Contacts).ChildRules(c =>
         {

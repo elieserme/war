@@ -65,7 +65,8 @@ public abstract class CrudResource<TEntity, TRequest, TResponse>
     public virtual IQueryable<TEntity> Query(AppDbContext db) => db.Set<TEntity>();
 
     /// <summary>The filters of a list besides the fields (the Extra parameters)</summary>
-    public virtual IQueryable<TEntity> FilterList(IQueryable<TEntity> query, QueryParams parameters, Caller caller) => query;
+    public virtual Task<IQueryable<TEntity>> FilterList(AppDbContext db, IQueryable<TEntity> query, QueryParams parameters,
+        Caller caller) => Task.FromResult(query);
 
     /// <summary>The records a caller sees (the own ones, for a seller); null for every record</summary>
     public virtual Expression<Func<TEntity, bool>>? Visible(Caller caller) => null;
@@ -78,6 +79,12 @@ public abstract class CrudResource<TEntity, TRequest, TResponse>
 
     /// <summary>The answer of a revision of the history</summary>
     public virtual object FromHistory(JsonNode data) => data.Deserialize<TResponse>(JsonConventions.Options)!;
+
+    /// <summary>The view of a record for the caller (a resource may hide fields without a permission)</summary>
+    public virtual TResponse Present(TEntity entity, Caller caller) => ToResponse(entity);
+
+    /// <summary>The view of a snapshot of the history for the caller</summary>
+    public virtual object PresentHistory(JsonNode data, Caller caller) => FromHistory(data);
 
     /// <summary>The request a deleted record is added back from</summary>
     public virtual TRequest FromSnapshot(JsonNode data) => data.Deserialize<TRequest>(JsonConventions.Options)!;

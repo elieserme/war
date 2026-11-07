@@ -41,9 +41,9 @@ public static class Crud
     public static string Json(object value) => JsonSerializer.Serialize(value, value.GetType(), JsonConventions.Options);
 
     public static Task<List<RevisionResponse>> Revisions<TEntity, TRequest, TResponse>(AppDbContext db,
-        CrudResource<TEntity, TRequest, TResponse> resource, IQueryable<AuditRecord> records, CancellationToken ct)
+        CrudResource<TEntity, TRequest, TResponse> resource, Caller caller, IQueryable<AuditRecord> records, CancellationToken ct)
         where TEntity : AuditedEntity, new() where TRequest : class, IHasId where TResponse : class =>
-        Revisions(db, resource.FromHistory, records, ct);
+        Revisions(db, data => resource.PresentHistory(data, caller), records, ct);
 
     /// <summary>The revisions of the records, with their data as <paramref name="data"/> reads it</summary>
     public static async Task<List<RevisionResponse>> Revisions(AppDbContext db, Func<JsonNode, object> data,
@@ -122,14 +122,14 @@ public abstract class ListEndpoint<TResource, TEntity, TRequest, TResponse> : En
             query = query.Where(visible);
         }
         query = ListQuery.Filter(query, Resource.Fields, parameters, Resource.Extra, Resource.Search);
-        query = Resource.FilterList(query, parameters, caller);
+        query = await Resource.FilterList(db, query, parameters, caller);
         var ordered = ListQuery.Order(query, Resource.Fields, parameters);
         var total = await query.LongCountAsync(ct);
         var ids = await ordered.Skip(page * size).Take(size).Select(e => e.Id).ToListAsync(ct);
         var records = await Resource.Query(db).AsNoTracking().Where(e => ids.Contains(e.Id)).ToListAsync(ct);
         var byId = records.ToDictionary(e => e.Id);
         Origin.Page(HttpContext, parameters, page, size, total);
-        await Send.OkAsync(ids.Select(id => Resource.ToResponse(byId[id])).ToList(), ct);
+        await Send.OkAsync(ids.Select(id => Resource.Present(byId[id], caller)).ToList(), ct);
     }
 }
 
@@ -166,13 +166,13 @@ public abstract class TrashEndpoint<TResource, TEntity, TRequest, TResponse> : E
 
     public override async Task HandleAsync(CancellationToken ct)
     {
-        await this.Caller(Resource.Trash);
+        var caller = await this.Caller(Resource.Trash);
         var parameters = QueryParams.Of(HttpContext.Request);
         var (page, size) = parameters.Paging();
         var db = Resolve<AppDbContext>();
         var deleted = Crud.Deleted(db, Resource.Entity);
         var total = await deleted.LongCountAsync(ct);
-        var list = await Crud.Revisions(db, Resource,
+        var list = await Crud.Revisions(db, Resource, caller,
             deleted.OrderByDescending(r => r.RevisionId).Skip(page * size).Take(size), ct);
         Origin.Page(HttpContext, parameters, page, size, total);
         await Send.OkAsync(list.OrderByDescending(r => r.Revision).ToList(), ct);
@@ -198,7 +198,7 @@ public abstract class GetEndpoint<TResource, TEntity, TRequest, TResponse> : End
         var id = Ids.FromPath(path.RecordId);
         var caller = await this.Caller(Resource.Action("read"));
         var record = await Crud.Find(Resource, Resolve<AppDbContext>(), caller, id, ct) ?? throw Problem.NotFound().ToException();
-        await Send.OkAsync(Resource.ToResponse(record), ct);
+        await Send.OkAsync(Resource.Present(record, caller), ct);
     }
 }
 
@@ -229,7 +229,7 @@ public abstract class CreateEndpoint<TResource, TEntity, TRequest, TResponse> : 
         Resource.AfterWrite(HttpContext.RequestServices);
         var answer = await Resource.Query(context.Db).AsNoTracking().FirstAsync(e => e.Id == record.Id, ct);
         HttpContext.Response.Headers.Location = Origin.Url(HttpContext.Request).TrimEnd('/') + "/" + record.Id;
-        await Send.ResponseAsync(Resource.ToResponse(answer), 201, ct);
+        await Send.ResponseAsync(Resource.Present(answer, caller), 201, ct);
     }
 }
 
@@ -293,7 +293,7 @@ public abstract class PutEndpoint<TResource, TEntity, TRequest, TResponse> : End
         }
         var answer = await Resource.Query(db).AsNoTracking().FirstAsync(e => e.Id == id, ct);
         HttpContext.Response.Headers.Location = Origin.Url(HttpContext.Request);
-        await Send.ResponseAsync(Resource.ToResponse(answer), 201, ct);
+        await Send.ResponseAsync(Resource.Present(answer, caller), 201, ct);
     }
 }
 
@@ -345,9 +345,9 @@ public abstract class RevisionsEndpoint<TResource, TEntity, TRequest, TResponse>
     {
         await Resolve<Authenticator>().Caller();
         var id = Ids.FromPath(path.RecordId);
-        await this.Caller(Resource.Action("audit"));
+        var caller = await this.Caller(Resource.Action("audit"));
         var db = Resolve<AppDbContext>();
-        var list = await Crud.Revisions(db, Resource,
+        var list = await Crud.Revisions(db, Resource, caller,
             db.AuditRecords.Where(r => r.EntityType == Resource.Entity && r.EntityId == id).OrderBy(r => r.RevisionId), ct);
         if (list.Count == 0 && !await db.Set<TEntity>().AnyAsync(e => e.Id == id, ct))
         {
@@ -388,6 +388,6 @@ public abstract class RestoreEndpoint<TResource, TEntity, TRequest, TResponse> :
         }
         Resource.AfterWrite(HttpContext.RequestServices);
         var answer = await Resource.Query(context.Db).AsNoTracking().FirstAsync(e => e.Id == id, ct);
-        await Send.OkAsync(Resource.ToResponse(answer), ct);
+        await Send.OkAsync(Resource.Present(answer, caller), ct);
     }
 }

@@ -14,15 +14,13 @@ internal static class Texts
 
 public sealed class PartnerAddressRequest : IChildRequest
 {
-    private readonly string kind = "main";
     private readonly string? zipCode;
     private readonly string? state;
-    private readonly string country = "BR";
 
     public Guid? Id { get; init; }
 
     /// <summary>main, billing, shipping or other</summary>
-    public string? Kind { get => kind; init => kind = value ?? "main"; }
+    public string? Kind { get; init; } = "main";
 
     public string? ZipCode { get => zipCode; init => zipCode = Texts.Digits(value); }
     public string? Street { get; init; }
@@ -32,7 +30,7 @@ public sealed class PartnerAddressRequest : IChildRequest
     public string? City { get; init; }
     public string? CityIbgeCode { get; init; }
     public string? State { get => state; init => state = value?.Trim().ToUpperInvariant(); }
-    public string? Country { get => country; init => country = value ?? "BR"; }
+    public string? Country { get; init; } = "BR";
     public bool IsDefault { get; init; }
 }
 
@@ -54,7 +52,6 @@ public sealed class PartnerRequest : IHasId
 {
     private readonly string? document;
     private readonly string? email;
-    private readonly string ieIndicator = "non_contributor";
 
     public Guid? Id { get; init; }
     public string? Code { get; init; }
@@ -70,7 +67,7 @@ public sealed class PartnerRequest : IHasId
 
     public string? TradeName { get; init; }
     public string? StateRegistration { get; init; }
-    public string? IeIndicator { get => ieIndicator; init => ieIndicator = value ?? "non_contributor"; }
+    public string? IeIndicator { get; init; } = "non_contributor";
     public string? MunicipalRegistration { get; init; }
     public DateOnly? BirthDate { get; init; }
     public string? Email { get => email; init => email = Texts.Email(value); }

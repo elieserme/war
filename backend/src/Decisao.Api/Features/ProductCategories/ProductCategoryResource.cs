@@ -83,6 +83,25 @@ public sealed class ProductCategoryResource : CrudResource<ProductCategory, Prod
         }
     }
 
+    /// <summary>The ids of the category and of every category below it</summary>
+    public static async Task<HashSet<Guid>> Subtree(Infrastructure.Persistence.AppDbContext db, Guid category)
+    {
+        var parents = await db.ProductCategories.AsNoTracking().Select(c => new { c.Id, c.ParentId }).ToListAsync();
+        var tree = new HashSet<Guid> { category };
+        for (var grew = true; grew;)
+        {
+            grew = false;
+            foreach (var c in parents)
+            {
+                if (c.ParentId is { } p && tree.Contains(p) && tree.Add(c.Id))
+                {
+                    grew = true;
+                }
+            }
+        }
+        return tree;
+    }
+
     /// <summary>The levels of the subtree of a category (1 = no children)</summary>
     private static int Height<TParents>(TParents parents, Guid id) where TParents : IReadOnlyDictionary<Guid, Guid?>
     {
