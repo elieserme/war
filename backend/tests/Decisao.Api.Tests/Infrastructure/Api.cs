@@ -168,3 +168,16 @@ public static class Values
 
     public static TOut Let<TIn, TOut>(this TIn value, Func<TIn, TOut> f) => f(value);
 }
+
+public static class Json
+{
+    /// <summary>The values of a field in every item of a list</summary>
+    public static List<string> All(this System.Text.Json.Nodes.JsonNode? list, string field) =>
+        list!.AsArray().Select(item => Value(field.Split('.').Aggregate(item, (node, part) => node?[part]))).ToList();
+
+    public static string Value(System.Text.Json.Nodes.JsonNode? node) =>
+        node is null ? "null" : node.GetValueKind() == System.Text.Json.JsonValueKind.String ? (string)node! : node.ToJsonString();
+
+    public static string S(this System.Text.Json.Nodes.JsonNode? node, string field) =>
+        Value(field.Split('.').Aggregate(node, (n, part) => n?[part]));
+}

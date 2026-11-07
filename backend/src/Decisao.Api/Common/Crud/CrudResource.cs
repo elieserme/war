@@ -1,0 +1,105 @@
+using System.Linq.Expressions;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Decisao.Api.Common.Json;
+using Decisao.Api.Common.Security;
+using Decisao.Api.Domain.Common;
+using Decisao.Api.Infrastructure.Persistence;
+
+namespace Decisao.Api.Common.Crud;
+
+/// <summary>What a hook of a resource works with: the context of the write and the caller</summary>
+public sealed record CrudContext(AppDbContext Db, AuditTrail Trail, Caller Caller, IServiceProvider Services);
+
+/// <summary>
+/// A register served by the generic CRUD (docs/02-api.md §8.1, core.Spec of the Go API): list,
+/// count, trash, one, create, put (upsert), delete, revisions and restore of an entity of a
+/// company. The resource maps the request onto the entity and the entity onto the answer;
+/// the history keeps the answer of each change (its snapshot).
+/// </summary>
+public abstract class CrudResource<TEntity, TRequest, TResponse>
+    where TEntity : AuditedEntity, new()
+    where TRequest : class, IHasId
+    where TResponse : class
+{
+    /// <summary>The path of the resource (/v1/colors)</summary>
+    public abstract string Route { get; }
+
+    /// <summary>The entity_type of the history (Color)</summary>
+    public abstract string Entity { get; }
+
+    /// <summary>The prefix of the permissions (colors → colors.read, colors.create...)</summary>
+    public abstract string Permission { get; }
+
+    /// <summary>One permission for every action (instead of the prefix)</summary>
+    public virtual string? Guard => null;
+
+    public virtual string? TrashPermission => null;
+
+    public string Action(string action) => Guard ?? Permission + "." + action;
+
+    public string Trash => TrashPermission is not null && Guard is null ? TrashPermission : Action("trash");
+
+    /// <summary>The fields lists filter and sort on, besides id and the stamps</summary>
+    protected abstract IEnumerable<ResourceField<TEntity>> ListFields { get; }
+
+    /// <summary>The fields of ?q=</summary>
+    public virtual IReadOnlyList<string> Search => [];
+
+    /// <summary>Parameters of the list that are not filters (taken by <see cref="FilterList"/>)</summary>
+    public virtual IReadOnlyCollection<string> Extra => [];
+
+    private IReadOnlyList<ResourceField<TEntity>>? fields;
+
+    public IReadOnlyList<ResourceField<TEntity>> Fields => fields ??=
+    [
+        ResourceField<TEntity>.Of("id", e => e.Id),
+        .. ListFields,
+        ResourceField<TEntity>.Of("createdAt", e => e.CreatedAt),
+        ResourceField<TEntity>.Of("createdBy", e => e.CreatedBy),
+        ResourceField<TEntity>.Of("updatedAt", e => e.UpdatedAt),
+        ResourceField<TEntity>.Of("updatedBy", e => e.UpdatedBy),
+    ];
+
+    /// <summary>The query of the records, with the children the answer shows</summary>
+    public virtual IQueryable<TEntity> Query(AppDbContext db) => db.Set<TEntity>();
+
+    /// <summary>The filters of a list besides the fields (the Extra parameters)</summary>
+    public virtual IQueryable<TEntity> FilterList(IQueryable<TEntity> query, QueryParams parameters, Caller caller) => query;
+
+    /// <summary>The records a caller sees (the own ones, for a seller); null for every record</summary>
+    public virtual Expression<Func<TEntity, bool>>? Visible(Caller caller) => null;
+
+    /// <summary>The answer of the API</summary>
+    public abstract TResponse ToResponse(TEntity entity);
+
+    /// <summary>The record as the history keeps it (the hidden fields too)</summary>
+    public virtual object Snapshot(TEntity entity) => ToResponse(entity);
+
+    /// <summary>The answer of a revision of the history</summary>
+    public virtual object FromHistory(JsonNode data) => data.Deserialize<TResponse>(JsonConventions.Options)!;
+
+    /// <summary>The request a deleted record is added back from</summary>
+    public virtual TRequest FromSnapshot(JsonNode data) => data.Deserialize<TRequest>(JsonConventions.Options)!;
+
+    /// <summary>Writes the request onto the entity (new or stored): the fields the client sets and the children</summary>
+    public abstract void Apply(TRequest request, TEntity entity, CrudContext context);
+
+    /// <summary>The checks of the database before a write (references, uniqueness of the rules); existing on an update</summary>
+    public virtual Task Validate(CrudContext context, TEntity record, TEntity? existing) => Task.CompletedTask;
+
+    public virtual Task AfterCreate(CrudContext context, TEntity record) => Task.CompletedTask;
+
+    public virtual Task BeforeDelete(CrudContext context, TEntity record) => Task.CompletedTask;
+
+    /// <summary>After a committed write (caches)</summary>
+    public virtual void AfterWrite(IServiceProvider services)
+    {
+    }
+}
+
+/// <summary>A request that may carry the id of the record (UUID v7)</summary>
+public interface IHasId
+{
+    Guid? Id { get; }
+}

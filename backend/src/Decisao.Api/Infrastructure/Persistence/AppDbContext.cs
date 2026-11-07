@@ -23,6 +23,7 @@ public sealed partial class AppDbContext(DbContextOptions<AppDbContext> options,
         modelBuilder.HasPostgresExtension("unaccent");
         modelBuilder.HasPostgresExtension("pg_trgm");
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+        modelBuilder.HasDbFunction(typeof(AppDbContext).GetMethod(nameof(SearchText))!).HasName("search_text").HasSchema("public");
         var filter = typeof(AppDbContext).GetMethod(nameof(FilterByTenant), BindingFlags.NonPublic | BindingFlags.Instance)!;
         foreach (var entity in modelBuilder.Model.GetEntityTypes())
         {
@@ -32,6 +33,9 @@ public sealed partial class AppDbContext(DbContextOptions<AppDbContext> options,
             }
         }
     }
+
+    /// <summary>public.search_text: lower case without accents, what the search of the lists compares</summary>
+    public static string SearchText(string? value) => throw new InvalidOperationException("SQL only");
 
     private void FilterByTenant<T>(ModelBuilder modelBuilder) where T : class, ITenantEntity
     {

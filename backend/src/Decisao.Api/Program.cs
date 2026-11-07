@@ -87,6 +87,10 @@ if (settings.MigrateAtStart)
     await using var scope = app.Services.CreateAsyncScope();
     await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
 }
+await using (var scope = app.Services.CreateAsyncScope())
+{
+    await PermissionSync.Run(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+}
 
 app.UseRequestIds();
 app.UseMiddleware<ErrorHandling>();
