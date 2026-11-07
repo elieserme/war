@@ -748,6 +748,8 @@ Uma empresa que ninguém usa por `TENANT_INACTIVE_DAYS` (90, mínimo 15) dias é
   - o JSON é escrito direto num buffer (`internal/core/jsonfast.go`), com o mesmo resultado do `encoding/json`;
   - as leituras não abrem transação (§6.1), e a escrita abre a sua numa ida só ao banco;
   - a assinatura RS256 de um token é conferida uma vez e guardada até a expiração dele (até 20 000 tokens);
+  - `numeric` e `uuid` são lidos do formato binário direto em `decimal.Decimal`, `decimal.NullDecimal`, `uuid.UUID` e `uuid.NullUUID` (`internal/core/pgcodecs.go`): o pgx tenta o `sql.Scanner` desses tipos antes dos wrappers do `pgxdecimal` e do `pgxuuid`, e o valor passava por texto (9–20% da CPU de uma leitura no benchmark de 2026-11-06); os valores são os mesmos, inclusive o zero sem escala (`"0"`);
+  - o gzip usa o nível 1 (`BestSpeed`): o nível 6 padrão custava até um quarto da CPU de uma leitura e ~1 MB por compressor em uso, para respostas ~12% menores;
   - o GC roda com `GOGC=200` e um limite de memória de 80% do container (`cmd/decisao/gc.go`; `GOGC` e `GOMEMLIMIT` prevalecem).
 - `go build -tags pprof` (ou `docker build --build-arg TAGS=pprof`) adiciona os perfis do `net/http/pprof` na porta 6060, só para benchmarks.
 

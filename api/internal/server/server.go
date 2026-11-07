@@ -4,6 +4,7 @@
 package server
 
 import (
+	"compress/gzip"
 	"context"
 	"fmt"
 	"log/slog"
@@ -98,8 +99,9 @@ func Echo(app *core.App) *echo.Echo {
 				http.MethodDelete, http.MethodOptions},
 			AllowCredentials: true, ExposeHeaders: exposed}))
 	}
-	// A PDF is compressed already (02 §17.3): the reports asked as PDF go as they are
-	e.Use(middleware.GzipWithConfig(middleware.GzipConfig{MinLength: 256, Skipper: func(c echo.Context) bool {
+	// A PDF is compressed already (02 §17.3): the reports asked as PDF go as they are. Level 1
+	// (BestSpeed): the default 6 cost up to a quarter of the CPU of a read and ~1 MB per writer
+	e.Use(middleware.GzipWithConfig(middleware.GzipConfig{Level: gzip.BestSpeed, MinLength: 256, Skipper: func(c echo.Context) bool {
 		r := c.Request()
 		return strings.HasPrefix(r.URL.Path, "/v1/reports/") &&
 			(r.URL.Query().Get("format") == "pdf" || strings.Contains(r.Header.Get("Accept"), "application/pdf"))

@@ -14,9 +14,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/shopspring/decimal"
-
-	pgxdecimal "github.com/jackc/pgx-shopspring-decimal"
-	pgxuuid "github.com/vgarvardt/pgx-google-uuid/v5"
 )
 
 // Querier is what runs SQL: a transaction or a connection
@@ -47,8 +44,7 @@ func Connect(ctx context.Context, s *Settings) (*DB, error) {
 	config.MaxConns = s.DatabaseMaxConnections
 	config.MaxConnIdleTime = 10 * time.Minute
 	config.AfterConnect = func(_ context.Context, c *pgx.Conn) error {
-		pgxuuid.Register(c.TypeMap())
-		pgxdecimal.Register(c.TypeMap())
+		registerTypes(c.TypeMap())
 		return nil
 	}
 	db := &DB{AcquireTimeout: s.DatabaseAcquisitionTimeout}
