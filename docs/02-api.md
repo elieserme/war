@@ -94,14 +94,14 @@ e.HTTPErrorHandler = core.ErrorHandler       // erros e respostas vazias → pro
 e.Use(requests, core.RequestID, recovered, core.Domain(...)) // log, request id, panic → 500, 403 fora de API_DOMAIN
 e.Use(hsts)                                   // só com TLS na própria API (§18.4)
 e.Use(middleware.CORSWithConfig(...))         // só com CORS_ENABLED=true
-e.Use(middleware.GzipWithConfig(...))         // gzip acima de 256 bytes, fora os PDFs dos relatórios
+e.Use(middleware.GzipWithConfig(...))         // gzip (nível 1) a partir de 1 KiB, fora os PDFs dos relatórios
 e.Use(middleware.BodyLimit(...))              // 413 acima de MAX_BODY_BYTES
 // rotas: /v1/*, /health*, /openapi/v1.json, /docs; rota inexistente → 404 (problem+json ou a página, §8.2)
 ```
 
 - **CORS:** desligado até `CORS_ENABLED=true`. Ligado, aceita as origens `ADMIN_URL` e `WEB_URL`, os métodos `GET`, `POST`, `PUT`, `PATCH`, `DELETE` e `OPTIONS`, com credenciais, e expõe `Link`, `X-Total-Count`, `X-Request-Id`, `Content-Disposition` (nome do arquivo dos relatórios) e `Retry-After`. Desligado, um cliente de navegador só chama a API pela mesma origem: o admin e o frontend em dev usam o proxy do Vite (`/api/*` → `http://localhost:8080`). Os clientes publicados no Cloudflare Pages chamam a API direto (`VITE_API_URL`), então em produção `CORS_ENABLED=true` e as origens precisam estar nas variáveis. O mobile não depende de CORS.
 - **Domínio** (`core.Domain`): com `API_DOMAIN` definido (um ou mais nomes separados por vírgula, sem esquema, porta nem caminho), uma requisição cujo `Host` não é um deles responde `403 forbidden_host` em problem+json, antes do CORS e das rotas, inclusive o preflight, a documentação e o 404. A comparação ignora maiúsculas, a porta e o ponto final; subdomínios não passam. Ficam abertos só os `/health*`, que o healthcheck do container chama por `localhost`. O `seed-demo` desliga a checagem na API que sobe no loopback. Vazio (dev e testes): qualquer `Host`. Em produção é obrigatório (`docker-compose.prod.yml`), para que a API não responda pelo IP do servidor nem por um nome apontado para ele por outra pessoa.
-- **Compressão:** gzip pelo middleware do echo, acima de 256 bytes, quando o cliente envia `Accept-Encoding: gzip`; os PDFs dos relatórios saem sem recompressão. Não há descompressão de requisições.
+- **Compressão:** gzip pelo middleware do echo, no nível 1 e a partir de 1 KiB, quando o cliente envia `Accept-Encoding: gzip`; os PDFs dos relatórios saem sem recompressão. Não há descompressão de requisições.
 - **Limite do corpo:** `MAX_BODY_BYTES` (padrão 11 MB), igual para JSON e upload: o corpo que passa do limite responde `413 payload_too_large` em problem+json. O limite fica acima de `MAX_UPLOAD_BYTES` (10 MB) mais o envelope multipart, para que uma imagem de 10 a 11 MB receba o `413` do upload (§9), que informa o tamanho máximo do arquivo.
 - **Autenticação:** não há middleware de autenticação. O token é lido pelo `Caller` (`core/access.go`) nos handlers que o pedem, e a permissão é verificada no handler, por `caller.Require("colors.create")` (§5).
 - **Proxy reverso:** o `Location` e o `Link` das listas usam `X-Forwarded-Proto` e `X-Forwarded-Host` (senão o esquema da conexão, `https` com TLS na API, §18.4, ou `http`, e o `Host`). O IP gravado no `refresh_token` e no `password_reset_token` é o primeiro de `X-Forwarded-For`, ou o da conexão. O rate limit, que precisaria de um IP confiável, fica na CDN (§8.3).
@@ -749,7 +749,7 @@ Uma empresa que ninguém usa por `TENANT_INACTIVE_DAYS` (90, mínimo 15) dias é
   - as leituras não abrem transação (§6.1), e a escrita abre a sua numa ida só ao banco;
   - a assinatura RS256 de um token é conferida uma vez e guardada até a expiração dele (até 20 000 tokens);
   - `numeric` e `uuid` são lidos do formato binário direto em `decimal.Decimal`, `decimal.NullDecimal`, `uuid.UUID` e `uuid.NullUUID` (`internal/core/pgcodecs.go`): o pgx tenta o `sql.Scanner` desses tipos antes dos wrappers do `pgxdecimal` e do `pgxuuid`, e o valor passava por texto (9–20% da CPU de uma leitura no benchmark de 2026-11-06); os valores são os mesmos, inclusive o zero sem escala (`"0"`);
-  - o gzip usa o nível 1 (`BestSpeed`): o nível 6 padrão custava até um quarto da CPU de uma leitura e ~1 MB por compressor em uso, para respostas ~12% menores;
+  - o gzip usa o nível 1 (`BestSpeed`): o nível 6 padrão custava até um quarto da CPU de uma leitura e ~1 MB por compressor em uso, para respostas ~12% menores; e só a partir de 1 KiB, porque abaixo disso montar as tabelas de Huffman de cada resposta custa mais que os bytes economizados;
   - o GC roda com `GOGC=200` e um limite de memória de 80% do container (`cmd/decisao/gc.go`; `GOGC` e `GOMEMLIMIT` prevalecem).
 - `go build -tags pprof` (ou `docker build --build-arg TAGS=pprof`) adiciona os perfis do `net/http/pprof` na porta 6060, só para benchmarks.
 
