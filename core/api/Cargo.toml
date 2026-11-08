@@ -25,6 +25,7 @@ moka = { workspace = true }
 envy = { workspace = true }
 url = { workspace = true }
 validator = { workspace = true }
+rust_decimal = { workspace = true, features = ["serde"] }
 serde_path_to_error = { workspace = true }
 
 [dev-dependencies]

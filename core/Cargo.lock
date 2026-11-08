@@ -115,6 +115,7 @@ dependencies = [
  "moka",
  "reqwest",
  "rsa",
+ "rust_decimal",
  "sea-orm",
  "serde",
  "serde_json",

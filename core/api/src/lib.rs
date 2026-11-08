@@ -2,6 +2,8 @@
 //! business rules are in `service`, the entities in `entity`, the migrations in `migration`.
 
 pub mod body;
+pub mod crud;
+pub mod page;
 pub mod db;
 pub mod error;
 pub mod extract;

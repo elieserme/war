@@ -137,12 +137,35 @@ impl TestApi {
         }
         let reply = request.send().await.unwrap();
         let status = reply.status().as_u16();
+        let headers = reply.headers().clone();
         let text = reply.text().await.unwrap();
-        Reply { status, body: serde_json::from_str(&text).unwrap_or(Value::Null) }
+        Reply { status, headers, body: serde_json::from_str(&text).unwrap_or(Value::Null) }
     }
 
     pub async fn post(&self, path: &str, body: Value, token: Option<&str>) -> Reply {
         self.send(reqwest::Method::POST, path, Some(body), token).await
+    }
+
+    pub async fn put(&self, path: &str, body: Value, token: Option<&str>) -> Reply {
+        self.send(reqwest::Method::PUT, path, Some(body), token).await
+    }
+
+    pub async fn delete(&self, path: &str, token: Option<&str>) -> Reply {
+        self.send(reqwest::Method::DELETE, path, None, token).await
+    }
+
+    /// The link of the last e-mail of the template to the address, from the outbox
+    pub async fn mailed_token(&self, template: &str, to: &str) -> String {
+        let db = Database::connect(&self.db.admin_url).await.unwrap();
+        let row = db
+            .query_one_raw(sea_orm::Statement::from_sql_and_values(sea_orm::DbBackend::Postgres,
+                "select payload->>'link' from email_outbox where template = $1 and to_email = $2 order by created_at desc, id desc limit 1",
+                [template.into(), to.into()]))
+            .await
+            .unwrap()
+            .expect("an e-mail");
+        let link: String = row.try_get_by_index(0).unwrap();
+        link.split("token=").nth(1).unwrap().to_string()
     }
 
     pub async fn get(&self, path: &str, token: Option<&str>) -> Reply {
@@ -160,10 +183,15 @@ impl TestApi {
 
 pub struct Reply {
     pub status: u16,
+    pub headers: reqwest::header::HeaderMap,
     pub body: Value,
 }
 
 impl Reply {
+    pub fn header(&self, name: &str) -> String {
+        self.headers.get(name).map(|v| v.to_str().unwrap().to_string()).unwrap_or_default()
+    }
+
     #[track_caller]
     pub fn expect(self, status: u16) -> Value {
         assert_eq!(self.status, status, "body: {}", self.body);

@@ -13,8 +13,17 @@ pub enum Error {
     Unauthorized(&'static str, &'static str),
     #[error("403 {0}: {1}")]
     Forbidden(&'static str, String),
+    /// 400 bad_request, with the reason
+    #[error("400 {0}")]
+    BadRequest(String),
     #[error("404")]
     NotFound,
+    /// 409 without a body: a constraint, or a restore of a record that exists (§8.2)
+    #[error("409")]
+    Conflicted,
+    /// 422 invalid_reference: an id of the field that is not of the company
+    #[error("422 invalid_reference {0}")]
+    InvalidReference(&'static str),
     #[error("409 {0}: {1}")]
     Conflict(&'static str, &'static str),
     #[error(transparent)]

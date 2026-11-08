@@ -9,6 +9,7 @@ use sea_orm::{DatabaseTransaction, DbErr};
 
 use service::access::Access;
 use service::auth::Session;
+use service::crud::Actor;
 use service::jwt::Claims;
 use crate::error::{AppError, Problem};
 use crate::state::AppState;
@@ -36,13 +37,15 @@ impl Caller {
     /// one, 403 forbidden without the permission; the owner passes all
     pub async fn require(&self, state: &AppState, permission: &str) -> Result<Access, AppError> {
         let access = self.access(state).await?;
-        if !access.active {
-            return Err(Problem::forbidden("membership_inactive", "O acesso a esta empresa está suspenso.").into());
-        }
-        if !access.permissions.contains(permission) {
-            return Err(Problem::forbidden("forbidden", format!("Permissão necessária: {permission}")).into());
-        }
+        access.require(permission)?;
         Ok(access)
+    }
+
+    /// The caller as the rules take it: the company, the user and the access (whose
+    /// permissions the rules check)
+    pub async fn actor(&self, state: &AppState) -> Result<Actor, AppError> {
+        let access = self.access(state).await?;
+        Ok(Actor { tenant: self.company()?.to_string(), user: self.claims.sub, access })
     }
 
     pub async fn access(&self, state: &AppState) -> Result<Access, AppError> {

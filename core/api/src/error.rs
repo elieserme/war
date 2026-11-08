@@ -53,6 +53,12 @@ impl Problem {
         p.errors = Some(errors);
         p
     }
+    pub fn invalid_reference(field: &str) -> Self {
+        let mut p = Self::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid_reference", "Referência inválida",
+            "Um ou mais registros informados não existem.");
+        p.errors = Some(BTreeMap::from([(field.to_string(), vec!["Registro não encontrado.".to_string()])]));
+        p
+    }
     pub fn unsupported_media_type() -> Self {
         Self::of_status(StatusCode::UNSUPPORTED_MEDIA_TYPE)
     }
@@ -151,6 +157,9 @@ impl From<service::error::Error> for AppError {
             E::Unauthorized(code, detail) => Problem::unauthorized(code, detail).into(),
             E::Forbidden(code, detail) => Problem::forbidden(code, detail).into(),
             E::NotFound => Problem::not_found().into(),
+            E::BadRequest(detail) => Problem::bad_request(detail).into(),
+            E::Conflicted => AppError::Conflict,
+            E::InvalidReference(field) => Problem::invalid_reference(field).into(),
             E::Conflict(code, detail) => Problem::conflict(code, detail).into(),
             E::Db(e) => e.into(),
         }

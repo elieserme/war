@@ -74,3 +74,95 @@ impl Trail {
         Ok(())
     }
 }
+
+/// A revision of a record, as the history and the trash answer it (§7.2)
+#[derive(Debug, sea_orm::FromQueryResult)]
+pub struct RevisionRow {
+    pub revision: i64,
+    pub timestamp: i64,
+    pub user_id: Option<Uuid>,
+    pub rev_type: i16,
+    pub data: serde_json::Value,
+}
+
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Revision<T> {
+    pub revision: i64,
+    pub timestamp: String,
+    pub user_id: Option<Uuid>,
+    #[serde(rename = "type")]
+    pub kind: &'static str,
+    pub data: T,
+}
+
+impl RevisionRow {
+    /// The revision with its record as the resource answers it
+    pub fn with<T>(self, data: T) -> Revision<T> {
+        let at = chrono::DateTime::from_timestamp_millis(self.timestamp).unwrap_or_default();
+        Revision {
+            revision: self.revision,
+            timestamp: crate::json::instant::text(&at),
+            user_id: self.user_id,
+            kind: match self.rev_type { 0 => "create", 1 => "update", _ => "delete" },
+            data,
+        }
+    }
+
+    pub fn raw(self) -> Revision<serde_json::Value> {
+        let data = self.data.clone();
+        self.with(data)
+    }
+}
+
+const COLUMNS: &str = "select r.revision_id as revision, v.timestamp, v.user_id, r.rev_type, r.data from audit_record r \
+    join audit_revision v on v.tenant_id = r.tenant_id and v.id = r.revision_id";
+
+/// Records whose last revision is a delete: deleted and not restored since
+const DELETED: &str = " where r.tenant_id = $1 and r.entity_type = $2 and r.rev_type = 2 \
+    and r.revision_id = (select max(x.revision_id) from audit_record x \
+        where x.tenant_id = r.tenant_id and x.entity_type = r.entity_type and x.entity_id = r.entity_id)";
+
+fn statement(sql: String, values: Vec<sea_orm::Value>) -> sea_orm::Statement {
+    sea_orm::Statement::from_sql_and_values(sea_orm::DbBackend::Postgres, sql, values)
+}
+
+/// The revisions of a record, oldest first; empty when it never existed
+pub async fn revisions(db: &impl ConnectionTrait, tenant: &str, entity: &str, id: Uuid) -> Result<Vec<RevisionRow>, DbErr> {
+    use sea_orm::FromQueryResult;
+    RevisionRow::find_by_statement(statement(
+        format!("{COLUMNS} where r.tenant_id = $1 and r.entity_type = $2 and r.entity_id = $3 order by r.revision_id"),
+        vec![tenant.into(), entity.into(), id.into()],
+    ))
+    .all(db)
+    .await
+}
+
+/// The page of the deleted records, the newest first, and how many there are
+pub async fn trash(db: &impl ConnectionTrait, tenant: &str, entity: &str, page: u64, size: u64) -> Result<(Vec<RevisionRow>, u64), DbErr> {
+    use sea_orm::FromQueryResult;
+    let rows = RevisionRow::find_by_statement(statement(
+        format!("{COLUMNS}{DELETED} order by r.revision_id desc offset $3 limit $4"),
+        vec![tenant.into(), entity.into(), ((page * size) as i64).into(), (size as i64).into()],
+    ))
+    .all(db)
+    .await?;
+    let total = db
+        .query_one_raw(statement(format!("select count(*) from audit_record r{DELETED}"), vec![tenant.into(), entity.into()]))
+        .await?
+        .map(|r| r.try_get_by_index::<i64>(0))
+        .transpose()?
+        .unwrap_or(0);
+    Ok((rows, total as u64))
+}
+
+/// The record as it was deleted, to be added again with the same id
+pub async fn deleted_snapshot(db: &impl ConnectionTrait, tenant: &str, entity: &str, id: Uuid) -> Result<Option<serde_json::Value>, DbErr> {
+    let row = db
+        .query_one_raw(statement(
+            format!("select r.data from audit_record r{DELETED} and r.entity_id = $3"),
+            vec![tenant.into(), entity.into(), id.into()],
+        ))
+        .await?;
+    row.map(|r| r.try_get_by_index::<serde_json::Value>(0)).transpose()
+}

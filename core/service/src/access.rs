@@ -30,6 +30,17 @@ impl Access {
         self.active && self.permissions.contains(permission)
     }
 
+    /// 403 membership_inactive for a suspended membership, 403 forbidden without the permission
+    pub fn require(&self, permission: &str) -> crate::error::Result<()> {
+        if !self.active {
+            return Err(crate::error::Error::inactive());
+        }
+        if !self.permissions.contains(permission) {
+            return Err(crate::error::Error::Forbidden("forbidden", format!("Permissão necessária: {permission}")));
+        }
+        Ok(())
+    }
+
     /// The permissions shown to the client: `*` for the owner
     pub fn visible_permissions(&self) -> Vec<String> {
         if self.owner {

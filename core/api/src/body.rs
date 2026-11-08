@@ -20,6 +20,13 @@ pub const EMAIL: &str = "deve ser um endereço de e-mail bem formado";
 /// A JSON body, checked by its rules
 pub struct Body<T>(pub T);
 
+/// The body of a record (POST and PUT of the CRUD): the record, and the id it may bring (a
+/// UUID; that it is a v7 is checked by the route)
+pub struct RecordBody<T> {
+    pub id: Option<uuid::Uuid>,
+    pub body: T,
+}
+
 /// A body that may be left out (empty), as its default
 pub struct OptionalBody<T>(pub T);
 
@@ -106,6 +113,30 @@ impl<S: Send + Sync, T: DeserializeOwned + Validate + Default> FromRequest<S> fo
             return Err(Problem::unsupported_media_type().into());
         }
         parse(&bytes).map(OptionalBody)
+    }
+}
+
+impl<S: Send + Sync, T: DeserializeOwned + Validate> FromRequest<S> for RecordBody<T> {
+    type Rejection = AppError;
+
+    async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
+        let json = is_json(&request);
+        let bytes = Bytes::from_request(request, state).await.map_err(|_| Problem::of_status(axum::http::StatusCode::PAYLOAD_TOO_LARGE))?;
+        if bytes.is_empty() {
+            return Err(Problem::bad_request("JSON inválido: o corpo é obrigatório.").into());
+        }
+        if !json {
+            return Err(Problem::unsupported_media_type().into());
+        }
+        let value: serde_json::Value =
+            serde_json::from_slice(&bytes).map_err(|e| Problem::bad_request(format!("JSON inválido: {}", first_line(&e.to_string()))))?;
+        let id = match value.get("id") {
+            None | Some(serde_json::Value::Null) => None,
+            Some(v) => Some(v.as_str().and_then(|s| uuid::Uuid::parse_str(s).ok())
+                .ok_or_else(|| Problem::bad_request("JSON inválido: o valor de 'id' deve ser um UUID."))?),
+        };
+        let body = parse::<T>(&bytes)?;
+        Ok(RecordBody { id, body })
     }
 }
 
