@@ -4,7 +4,9 @@
 pub mod access;
 pub mod audit;
 pub mod auth;
+pub mod cash;
 pub mod catalog;
+pub mod charges;
 pub mod categories;
 pub mod clock;
 pub mod documents;
@@ -25,6 +27,7 @@ pub mod purchases;
 pub mod memberships;
 pub mod registers;
 pub mod roles;
+pub mod sales;
 pub mod rules;
 pub mod security;
 pub mod stock;

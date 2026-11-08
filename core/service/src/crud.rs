@@ -144,6 +144,15 @@ pub trait Resource: Send + Sync + 'static {
         async { Ok(()) }
     }
 
+    /// The column of the user a caller who may not see every record is limited to (the seller
+    /// of a sale): the list has only theirs, and the others are 404
+    fn owner(_actor: &Actor) -> Option<&'static str> {
+        None
+    }
+
+    /// The id of a record about to be created, before its rules
+    fn identify(_body: &mut Self::Body, _id: Uuid) {}
+
     /// What a restore keeps of the deleted record that a body does not carry (the number and
     /// the status of a document)
     fn restore(_body: &mut Self::Body, _snapshot: &serde_json::Value) {}
@@ -197,6 +206,22 @@ pub async fn find<R: Resource>(db: &impl ConnectionTrait, tenant: &str, id: Uuid
         select = select.lock_exclusive();
     }
     Ok(select.one(db).await?)
+}
+
+/// 404 when the record is another user's and the caller sees only their own
+pub fn visible<R: Resource>(actor: &Actor, model: &R::Model) -> Result<()> {
+    match R::owner(actor) {
+        Some(name) if model.get(column::<R::Entity>(name)) != Value::Uuid(Some(actor.user)) => Err(Error::NotFound),
+        _ => Ok(()),
+    }
+}
+
+/// The record, when the caller may see it
+pub async fn find_visible<R: Resource>(db: &impl ConnectionTrait, actor: &Actor, id: Uuid, lock: bool) -> Result<Option<R::Model>> {
+    match find::<R>(db, &actor.tenant, id, lock).await? {
+        Some(m) => visible::<R>(actor, &m).map(|_| Some(m)),
+        None => Ok(None),
+    }
 }
 
 pub async fn exists<R: Resource>(db: &impl ConnectionTrait, tenant: &str, id: Uuid) -> Result<bool> {
@@ -276,7 +301,7 @@ pub async fn act<R: Resource>(db: &DatabaseConnection, actor: &Actor, permission
     work: impl AsyncFnOnce(&mut Tx<'_>, &R::Model) -> Result<R::Active>) -> Result<R::View> {
     actor.require(permission)?;
     let mut tx = Tx::begin(db, actor).await?;
-    let existing = find::<R>(&tx.txn, &actor.tenant, id, true).await?.ok_or(Error::NotFound)?;
+    let existing = find_visible::<R>(&tx.txn, actor, id, true).await?.ok_or(Error::NotFound)?;
     let model = edit::<R>(&mut tx, &existing, work).await?;
     let view = answer::<R>(&tx, &model).await?;
     tx.commit().await?;
@@ -392,7 +417,10 @@ pub async fn list<R: Resource>(db: &DatabaseConnection, actor: &Actor, params: &
     actor.require(&R::action("read"))?;
     let (page, size) = filters::paging(params)?;
     let columns: Vec<Column> = STANDARD.iter().chain(R::COLUMNS).copied().collect();
-    let condition = filters::conditions(&columns, params, R::EXTRA, R::SEARCH)?.add(R::filter(params)?);
+    let mut condition = filters::conditions(&columns, params, R::EXTRA, R::SEARCH)?.add(R::filter(params)?);
+    if let Some(name) = R::owner(actor) {
+        condition = condition.add(column::<R::Entity>(name).eq(actor.user));
+    }
     let order = filters::order(&columns, params)?;
     read(db, &actor.tenant, async |txn| {
         let select = of_company::<R::Entity>(&actor.tenant).filter(condition);
@@ -416,7 +444,7 @@ pub async fn count<R: Resource>(db: &DatabaseConnection, actor: &Actor) -> Resul
 pub async fn one<R: Resource>(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<R::View> {
     actor.require(&R::action("read"))?;
     read(db, &actor.tenant, async |txn| {
-        let model = find::<R>(txn, &actor.tenant, id, false).await?.ok_or(Error::NotFound)?;
+        let model = find_visible::<R>(txn, actor, id, false).await?.ok_or(Error::NotFound)?;
         Ok(shown_one::<R>(actor, present_one::<R>(txn, &actor.tenant, &model).await?))
     })
     .await
@@ -431,6 +459,7 @@ pub async fn create<R: Resource>(db: &DatabaseConnection, actor: &Actor, id: Opt
     actor.require(&R::action("create"))?;
     let id = id.unwrap_or_else(Uuid::now_v7);
     let mut tx = Tx::begin(db, actor).await?;
+    R::identify(&mut body, id);
     R::validate(&mut tx, &mut body, None).await?;
     let model = insert::<R>(&mut tx, id, &body).await?;
     R::after_create(&mut tx, &model).await?;
@@ -442,9 +471,10 @@ pub async fn create<R: Resource>(db: &DatabaseConnection, actor: &Actor, id: Opt
 /// Replaces the record of the id, or creates it with the id: `Some` view when created
 pub async fn put<R: Resource>(db: &DatabaseConnection, actor: &Actor, id: Uuid, mut body: R::Body) -> Result<Option<R::View>> {
     let mut tx = Tx::begin(db, actor).await?;
-    let created = match find::<R>(&tx.txn, &actor.tenant, id, true).await? {
+    let created = match find_visible::<R>(&tx.txn, actor, id, true).await? {
         None => {
             actor.require(&R::action("create"))?;
+            R::identify(&mut body, id);
             R::validate(&mut tx, &mut body, None).await?;
             let model = insert::<R>(&mut tx, id, &body).await?;
             R::after_create(&mut tx, &model).await?;
@@ -464,7 +494,7 @@ pub async fn put<R: Resource>(db: &DatabaseConnection, actor: &Actor, id: Uuid, 
 pub async fn delete<R: Resource>(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<()> {
     actor.require(&R::action("delete"))?;
     let mut tx = Tx::begin(db, actor).await?;
-    let model = find::<R>(&tx.txn, &actor.tenant, id, true).await?.ok_or(Error::NotFound)?;
+    let model = find_visible::<R>(&tx.txn, actor, id, true).await?.ok_or(Error::NotFound)?;
     remove::<R>(&mut tx, &model).await?;
     tx.commit().await
 }
@@ -506,6 +536,7 @@ pub async fn restore<R: Resource>(db: &DatabaseConnection, actor: &Actor, id: Uu
     let data = audit::deleted_snapshot(&tx.txn, &actor.tenant, R::ENTITY, id).await?.ok_or(Error::NotFound)?;
     let mut body: R::Body = serde_json::from_value(data.clone()).map_err(|_| Error::NotFound)?;
     R::restore(&mut body, &data);
+    R::identify(&mut body, id);
     R::validate(&mut tx, &mut body, None).await?;
     let model = insert::<R>(&mut tx, id, &body).await?;
     R::after_create(&mut tx, &model).await?;

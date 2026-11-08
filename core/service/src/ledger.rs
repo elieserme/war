@@ -215,7 +215,7 @@ pub async fn installments_of(tx: &Tx<'_>, title: Uuid) -> Result<Vec<financial_i
         .await?)
 }
 
-async fn installment(tx: &Tx<'_>, id: Uuid) -> Result<Option<financial_installment::Model>> {
+pub(crate) async fn installment(tx: &Tx<'_>, id: Uuid) -> Result<Option<financial_installment::Model>> {
     Ok(financial_installment::Entity::find()
         .filter(financial_installment::Column::TenantId.eq(tx.tenant()))
         .filter(financial_installment::Column::Id.eq(id))
@@ -233,6 +233,23 @@ async fn save_installment(tx: &Tx<'_>, m: financial_installment::Model) -> Resul
     crud::stamp(&mut active, false, tx.actor);
     active.update(&tx.txn).await?;
     Ok(())
+}
+
+/// The card fee of the installment, posted apart
+pub(crate) async fn set_fee(tx: &Tx<'_>, id: Uuid, fee: Decimal) -> Result<()> {
+    let row = installment(tx, id).await?.ok_or(Error::NotFound)?;
+    let mut active = row.into_active_model();
+    active.fee_amount = Set(scale(fee, 2));
+    crud::stamp(&mut active, false, tx.actor);
+    active.update(&tx.txn).await?;
+    Ok(())
+}
+
+/// The settlements and fees of the installment not reversed yet, locked
+pub(crate) async fn open_entries(tx: &Tx<'_>, installment: Uuid) -> Result<Vec<Transaction>> {
+    Ok(Transaction::find_by_statement(stmt(&format!("select {TRANSACTION_COLUMNS} from financial_transaction where tenant_id = $1 \
+        and installment_id = $2 and reversed_at is null and kind in ('settlement', 'fee') order by id for update"),
+        vec![tx.tenant().into(), installment.into()])).all(&tx.txn).await?)
 }
 
 /// The title with its status following its installments
