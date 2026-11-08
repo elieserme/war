@@ -421,7 +421,7 @@ impl Resource for Warehouses {
     /// Never the default, nor one with stock; one with movements is kept by the FKs (409)
     async fn before_delete(tx: &mut Tx<'_>, w: &warehouse::Model) -> Result<()> {
         if w.is_default {
-            return Err(Error::Conflict("default_warehouse", "O depósito padrão da loja não pode ser excluído."));
+            return Err(Error::Conflict("default_warehouse", "O depósito padrão da loja não pode ser excluído.".into()));
         }
         let stocked = stock_balance::Entity::find()
             .filter(stock_balance::Column::TenantId.eq(tx.tenant()))
@@ -430,7 +430,7 @@ impl Resource for Warehouses {
             .count(&tx.txn)
             .await?;
         if stocked > 0 {
-            return Err(Error::Conflict("warehouse_not_empty", "O depósito ainda tem saldo de estoque."));
+            return Err(Error::Conflict("warehouse_not_empty", "O depósito ainda tem saldo de estoque.".into()));
         }
         Ok(())
     }

@@ -320,7 +320,7 @@ async fn require_other_owner(db: &impl ConnectionTrait, tenant: &str) -> Result<
         .count(db)
         .await?;
     if owners <= 1 {
-        return Err(Error::Conflict("last_owner", "A empresa precisa de ao menos um proprietário ativo."));
+        return Err(Error::Conflict("last_owner", "A empresa precisa de ao menos um proprietário ativo.".into()));
     }
     Ok(())
 }
@@ -518,7 +518,7 @@ pub async fn restore(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result
     let tenant = actor.tenant.as_str();
     let txn = tenant::begin(db, tenant).await?;
     if find(&txn, tenant, id, false).await?.is_some() {
-        return Err(Error::Conflict("conflict", "O registro já existe."));
+        return Err(Error::Conflict("conflict", "O registro já existe.".into()));
     }
     let data = audit::deleted_snapshot(&txn, tenant, ENTITY, id).await?.ok_or(Error::NotFound)?;
     let mut m = Membership::from_snapshot(&data).ok_or(Error::NotFound)?;
@@ -528,7 +528,7 @@ pub async fn restore(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result
         .count(&txn)
         .await?;
     if member > 0 {
-        return Err(Error::Conflict("restore_conflict", "O usuário já faz parte da empresa."));
+        return Err(Error::Conflict("restore_conflict", "O usuário já faz parte da empresa.".into()));
     }
     m.roles = existing_roles(&txn, tenant, &m.roles.iter().map(|r| r.id).collect::<Vec<_>>()).await?;
     m.store_ids = existing_stores(&txn, tenant, &m.store_ids).await?;

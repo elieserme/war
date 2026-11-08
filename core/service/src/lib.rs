@@ -24,6 +24,8 @@ pub mod registers;
 pub mod roles;
 pub mod rules;
 pub mod security;
+pub mod stock;
+pub mod stock_documents;
 pub mod seeder;
 pub mod tenant;
 

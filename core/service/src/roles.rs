@@ -81,7 +81,7 @@ impl Resource for Roles {
         let code = body.code.clone().unwrap_or_default();
         if let Some(existing) = existing {
             if existing.code == catalog::OWNER {
-                return Err(Error::Conflict("conflict", "O perfil owner não pode ser alterado."));
+                return Err(Error::Conflict("conflict", "O perfil owner não pode ser alterado.".into()));
             }
             if existing.is_system && existing.code != code {
                 return Err(Error::invalid("code", "O código de um perfil de sistema não pode ser alterado."));
@@ -106,7 +106,7 @@ impl Resource for Roles {
 
     async fn before_delete(_: &mut Tx<'_>, model: &role::Model) -> Result<()> {
         if model.is_system {
-            return Err(Error::Conflict("cannot_delete", "Perfis de sistema não podem ser excluídos."));
+            return Err(Error::Conflict("cannot_delete", "Perfis de sistema não podem ser excluídos.".into()));
         }
         Ok(())
     }

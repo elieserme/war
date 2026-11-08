@@ -161,6 +161,12 @@ impl From<service::error::Error> for AppError {
             E::Conflicted => AppError::Conflict,
             E::InvalidReference(field) => Problem::invalid_reference(field).into(),
             E::Conflict(code, detail) => Problem::conflict(code, detail).into(),
+            E::Shortage(errors) => {
+                let mut p = Problem::new(StatusCode::CONFLICT, "insufficient_stock", "Estoque insuficiente",
+                    "Um ou mais itens não têm saldo disponível.");
+                p.errors = Some(errors);
+                p.into()
+            }
             E::Status(status, code, title, detail) => {
                 Problem::new(StatusCode::from_u16(status).unwrap_or(StatusCode::BAD_REQUEST), code, title, detail).into()
             }

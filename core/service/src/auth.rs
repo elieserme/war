@@ -331,10 +331,10 @@ impl Auth {
         }
         errors.check()?;
         if company::Entity::find_by_id(cnpj.clone()).one(&self.db).await?.is_some() {
-            return Err(Error::Conflict("company_already_registered", "Empresa já cadastrada."));
+            return Err(Error::Conflict("company_already_registered", "Empresa já cadastrada.".into()));
         }
         if custom_user::Entity::find().filter(custom_user::Column::Email.eq(&email)).one(&self.db).await?.is_some() {
-            return Err(Error::Conflict("email_already_registered", "E-mail já cadastrado."));
+            return Err(Error::Conflict("email_already_registered", "E-mail já cadastrado.".into()));
         }
         let hash = self.passwords.hash(&user.password).await;
         let user_id = Uuid::now_v7();
@@ -746,7 +746,7 @@ impl Auth {
                     .one(&self.db)
                     .await?;
                 if member.is_some() {
-                    return Err(Error::Conflict("duplicate", "Você já faz parte desta empresa."));
+                    return Err(Error::Conflict("duplicate", "Você já faz parte desta empresa.".into()));
                 }
                 user.id
             }

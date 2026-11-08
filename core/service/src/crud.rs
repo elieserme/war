@@ -85,6 +85,8 @@ pub trait Resource: Send + Sync + 'static {
     const PERMISSION: &'static str;
     /// For modules without `.trash` in the catalog (roles use `roles.delete`)
     const TRASH_PERMISSION: Option<&'static str> = None;
+    /// One permission for every action, the trash too (`stock.transfer`)
+    const GUARD: Option<&'static str> = None;
     /// The fields the filters and the sort may name, besides the id and the stamps
     const COLUMNS: &'static [Column];
     /// The columns of `?q=`
@@ -142,12 +144,22 @@ pub trait Resource: Send + Sync + 'static {
         async { Ok(()) }
     }
 
+    /// What a restore keeps of the deleted record that a body does not carry (the number and
+    /// the status of a document)
+    fn restore(_body: &mut Self::Body, _snapshot: &serde_json::Value) {}
+
     fn action(action: &str) -> String {
-        format!("{}.{action}", Self::PERMISSION)
+        match Self::GUARD {
+            Some(guard) => guard.to_string(),
+            None => format!("{}.{action}", Self::PERMISSION),
+        }
     }
 
     fn trash_permission() -> String {
-        Self::TRASH_PERMISSION.map_or_else(|| Self::action("trash"), str::to_string)
+        match (Self::GUARD, Self::TRASH_PERMISSION) {
+            (None, Some(trash)) => trash.to_string(),
+            _ => Self::action("trash"),
+        }
     }
 }
 
@@ -202,7 +214,7 @@ async fn present_one<R: Resource>(txn: &DatabaseTransaction, tenant: &str, model
     present::<R>(txn, tenant, std::slice::from_ref(model)).await?.pop().ok_or(Error::NotFound)
 }
 
-fn stamp<A: ActiveModelTrait>(active: &mut A, created: bool, actor: &Actor) {
+pub(crate) fn stamp<A: ActiveModelTrait>(active: &mut A, created: bool, actor: &Actor) {
     let c = column::<A::Entity>;
     let now: Value = Some(clock::now()).into();
     let by: Value = Some(actor.user).into();
@@ -237,19 +249,66 @@ pub async fn modify<R: Resource>(tx: &mut Tx<'_>, existing: &R::Model, change: i
     let before = json(&present_one::<R>(&tx.txn, tx.tenant(), existing).await?)?;
     let mut active = existing.clone().into_active_model();
     change(&mut active);
+    if let Some(body) = body {
+        R::write_children(tx, id, body).await?;
+    }
+    finish::<R>(tx, existing, before, active).await
+}
+
+/// Writes the changed record (when a column changed) and its history (when the record with
+/// its children changed since `before`)
+async fn finish<R: Resource>(tx: &mut Tx<'_>, existing: &R::Model, before: serde_json::Value, mut active: R::Active) -> Result<R::Model> {
     let model = active.clone().try_into_model()?;
     if changed::<R>(&model, existing) {
         stamp(&mut active, false, tx.actor);
         R::Entity::update(active).exec(&tx.txn).await?;
     }
-    if let Some(body) = body {
-        R::write_children(tx, id, body).await?;
-    }
     let after = json(&present_one::<R>(&tx.txn, tx.tenant(), &model).await?)?;
     if after != before {
-        tx.audit(R::ENTITY, id, RevType::Update, after).await?;
+        tx.audit(R::ENTITY, id_of(existing), RevType::Update, after).await?;
     }
     Ok(model)
+}
+
+/// An action on a document (complete, cancel): the permission, the document locked, `work`
+/// changing it (and its children) in the transaction; answers it as changed
+pub async fn act<R: Resource>(db: &DatabaseConnection, actor: &Actor, permission: &str, id: Uuid,
+    work: impl AsyncFnOnce(&mut Tx<'_>, &R::Model) -> Result<R::Active>) -> Result<R::View> {
+    actor.require(permission)?;
+    let mut tx = Tx::begin(db, actor).await?;
+    let existing = find::<R>(&tx.txn, &actor.tenant, id, true).await?.ok_or(Error::NotFound)?;
+    let before = json(&present_one::<R>(&tx.txn, tx.tenant(), &existing).await?)?;
+    let active = work(&mut tx, &existing).await?;
+    let model = finish::<R>(&mut tx, &existing, before, active).await?;
+    let view = answer::<R>(&tx, &model).await?;
+    tx.commit().await?;
+    Ok(view)
+}
+
+/// The next number of the sequence of the company and its code: (1, "TRF-000001")
+pub async fn next_number(tx: &Tx<'_>, key: &str) -> Result<(i64, String)> {
+    let row = tx.txn.query_one_raw(sea_orm::Statement::from_sql_and_values(sea_orm::DbBackend::Postgres,
+        "update document_sequence set next_value = next_value + 1 where tenant_id = $1 and key = $2 \
+         returning next_value - 1, prefix, padding",
+        [tx.tenant().into(), key.into()])).await?
+        .ok_or_else(|| Error::Internal(format!("no document sequence {key}")))?;
+    let number: i64 = row.try_get_by_index(0)?;
+    let prefix: String = row.try_get_by_index(1)?;
+    let padding: i16 = row.try_get_by_index(2)?;
+    Ok((number, format!("{prefix}{number:0width$}", width = padding.max(0) as usize)))
+}
+
+/// 409 invalid_status of an action not allowed in the status
+pub fn invalid_status(status: &str, action: &str) -> Error {
+    Error::Conflict("invalid_status", format!("Não é possível {action} um documento em {status}."))
+}
+
+/// 409 unless the stored document is in one of the statuses that may be changed
+pub fn require_editable(status: &str, editable: &[&str]) -> Result<()> {
+    if editable.contains(&status) {
+        return Ok(());
+    }
+    Err(Error::Conflict("invalid_status", format!("Um documento em {status} não pode ser alterado nem excluído.")))
 }
 
 /// Whether a column (besides the stamps) changed: a field hidden from the view (an image)
@@ -438,7 +497,8 @@ pub async fn restore<R: Resource>(db: &DatabaseConnection, actor: &Actor, id: Uu
         return Err(Error::Conflicted);
     }
     let data = audit::deleted_snapshot(&tx.txn, &actor.tenant, R::ENTITY, id).await?.ok_or(Error::NotFound)?;
-    let mut body: R::Body = serde_json::from_value(data).map_err(|_| Error::NotFound)?;
+    let mut body: R::Body = serde_json::from_value(data.clone()).map_err(|_| Error::NotFound)?;
+    R::restore(&mut body, &data);
     R::validate(&mut tx, &mut body, None).await?;
     let model = insert::<R>(&mut tx, id, &body).await?;
     R::after_create(&mut tx, &model).await?;

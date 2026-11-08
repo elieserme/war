@@ -12,3 +12,9 @@ pub fn now() -> Instant {
 pub fn today() -> NaiveDate {
     (Utc::now() + chrono::Duration::hours(-3)).date_naive()
 }
+
+/// The start of the day in São Paulo
+pub fn start_of_day(day: NaiveDate) -> Instant {
+    let offset = FixedOffset::west_opt(3 * 3600).expect("offset");
+    day.and_hms_opt(0, 0, 0).expect("midnight").and_local_timezone(offset).single().expect("instant")
+}

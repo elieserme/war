@@ -225,6 +225,34 @@ pub fn paging(params: &[(String, String)]) -> Result<(u64, u64)> {
     Ok((page as u64, size as u64))
 }
 
+fn filled<'a>(params: &'a [(String, String)], name: &str) -> Option<&'a str> {
+    params.iter().find(|(k, v)| k == name && !v.trim().is_empty()).map(|(_, v)| v.as_str())
+}
+
+/// A UUID parameter; 400 when it is not one
+pub fn uuid_param(params: &[(String, String)], name: &str) -> Result<Option<uuid::Uuid>> {
+    filled(params, name)
+        .map(|v| uuid::Uuid::parse_str(v.trim()).map_err(|_| Error::BadRequest(format!("Valor inválido no filtro '{name}'."))))
+        .transpose()
+}
+
+/// A yyyy-MM-dd parameter; 400 when it is not one
+pub fn date_param(params: &[(String, String)], name: &str) -> Result<Option<chrono::NaiveDate>> {
+    filled(params, name)
+        .map(|v| chrono::NaiveDate::parse_from_str(v, "%Y-%m-%d").map_err(|_| Error::BadRequest(format!("Valor inválido no filtro '{name}'."))))
+        .transpose()
+}
+
+/// A text parameter, none when blank
+pub fn text_param(params: &[(String, String)], name: &str) -> Option<String> {
+    filled(params, name).map(str::to_string)
+}
+
+/// A parameter true in any case
+pub fn flag(params: &[(String, String)], name: &str) -> bool {
+    params.iter().any(|(k, v)| k == name && v.eq_ignore_ascii_case("true"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

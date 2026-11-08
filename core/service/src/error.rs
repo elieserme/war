@@ -25,7 +25,10 @@ pub enum Error {
     #[error("422 invalid_reference {0}")]
     InvalidReference(&'static str),
     #[error("409 {0}: {1}")]
-    Conflict(&'static str, &'static str),
+    Conflict(&'static str, String),
+    /// 409 insufficient_stock, with the lines without stock
+    #[error("409 insufficient_stock: {0:?}")]
+    Shortage(BTreeMap<String, Vec<String>>),
     /// Another problem: status, code, title and detail (413 and 415 of an upload)
     #[error("{0} {1}: {3}")]
     Status(u16, &'static str, &'static str, String),

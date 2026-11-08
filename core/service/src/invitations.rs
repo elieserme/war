@@ -119,14 +119,14 @@ impl Auth {
             .count(&txn)
             .await?;
         if member > 0 {
-            return Err(Error::Conflict("duplicate", "Este e-mail já faz parte da empresa."));
+            return Err(Error::Conflict("duplicate", "Este e-mail já faz parte da empresa.".into()));
         }
         let pending = invitation::Entity::find()
             .filter(invitation::Column::CompanyId.eq(tenant))
             .filter(invitation::Column::Email.eq(&email))
             .filter(invitation::Column::Status.eq("pending"));
         if pending.clone().filter(invitation::Column::ExpiresAt.gt(clock::now())).count(&txn).await? > 0 {
-            return Err(Error::Conflict("duplicate", "Já existe um convite pendente para este e-mail."));
+            return Err(Error::Conflict("duplicate", "Já existe um convite pendente para este e-mail.".into()));
         }
         // A pending one that expired gives way to the new one (one pending per e-mail)
         invitation::Entity::update_many()
@@ -169,8 +169,8 @@ impl Auth {
         let invitation = view(find(&txn, tenant, id).await?);
         match invitation.status.as_str() {
             "pending" | "expired" => {}
-            "accepted" => return Err(Error::Conflict("conflict", "Este convite já foi aceito.")),
-            _ => return Err(Error::Conflict("conflict", "Este convite já foi revogado.")),
+            "accepted" => return Err(Error::Conflict("conflict", "Este convite já foi aceito.".into())),
+            _ => return Err(Error::Conflict("conflict", "Este convite já foi revogado.".into())),
         }
         self.send(&txn, tenant, id, &invitation.email, invitation.name.as_deref()).await?;
         let invitation = find(&txn, tenant, id).await?;
@@ -183,7 +183,7 @@ impl Auth {
         let tenant = actor.tenant.as_str();
         let txn = tenant::begin(&self.db, tenant).await?;
         if find(&txn, tenant, id).await?.status == "accepted" {
-            return Err(Error::Conflict("conflict", "Este convite já foi aceito."));
+            return Err(Error::Conflict("conflict", "Este convite já foi aceito.".into()));
         }
         invitation::Entity::update_many()
             .col_expr(invitation::Column::Status, Expr::value("revoked"))

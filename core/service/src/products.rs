@@ -206,19 +206,12 @@ fn text(d: Option<Decimal>, scale: u32) -> Option<String> {
 }
 
 /// " and category_id in (the category and every one below it)"
-fn in_category(category: Uuid) -> Condition {
+pub(crate) fn in_category(category: Uuid) -> Condition {
     Condition::all().add(Expr::cust_with_values(
         "category_id in (with recursive tree (id) as (select id from product_category where id = $1 \
          union select c.id from product_category c join tree t on c.parent_id = t.id) select id from tree)",
         [category],
     ))
-}
-
-fn uuid_param(params: &[(String, String)], name: &str) -> Result<Option<Uuid>> {
-    match params.iter().find(|(k, v)| k == name && !v.trim().is_empty()) {
-        None => Ok(None),
-        Some((_, v)) => Uuid::parse_str(v.trim()).map(Some).map_err(|_| Error::BadRequest(format!("Valor inválido no filtro '{name}'."))),
-    }
 }
 
 impl Resource for Products {
@@ -302,12 +295,11 @@ impl Resource for Products {
 
     fn filter(params: &[(String, String)]) -> Result<Condition> {
         let mut all = Condition::all();
-        if let Some(category) = uuid_param(params, "categoryId")? {
+        if let Some(category) = crate::filters::uuid_param(params, "categoryId")? {
             all = all.add(in_category(category));
         }
-        let flag = params.iter().any(|(k, v)| k == "lowStock" && v.eq_ignore_ascii_case("true"));
-        if flag {
-            let store = uuid_param(params, "storeId")?;
+        if crate::filters::flag(params, "lowStock") {
+            let store = crate::filters::uuid_param(params, "storeId")?;
             let of_store = if store.is_some() {
                 " and b.warehouse_id in (select w.id from warehouse w where w.store_id = $1)"
             } else {
