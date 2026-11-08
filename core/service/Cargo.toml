@@ -1,0 +1,18 @@
+[package]
+name = "service"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+entity = { path = "../entity" }
+sea-orm = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+rust_decimal = { workspace = true }
+moka = { workspace = true }
+tokio = { workspace = true }

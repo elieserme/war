@@ -1,0 +1,124 @@
+//! The database and the keys of a test: a fresh database of the PostgreSQL of
+//! `TEST_DATABASE_ADMIN_URL` (a superuser; default the compose database of core/), owned by
+//! `decisao_core_owner`, which migrates it at the start of the API, and the API on
+//! `decisao_core_tester`, granted the rows only: neither is a superuser, so the row level
+//! security holds for both.
+#![allow(dead_code)]
+
+use std::path::PathBuf;
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use api::settings::Settings;
+use rsa::pkcs8::{EncodePrivateKey, EncodePublicKey, LineEnding};
+use sea_orm::{ConnectionTrait, Database, DatabaseConnection};
+
+static NEXT: AtomicU32 = AtomicU32::new(0);
+static KEYS: OnceLock<PathBuf> = OnceLock::new();
+
+pub const OWNER: &str = "decisao_core_owner";
+pub const APP: &str = "decisao_core_tester";
+
+pub struct TestDb {
+    pub admin_url: String,
+    pub owner_url: String,
+    pub app_url: String,
+}
+
+fn admin_base() -> String {
+    std::env::var("TEST_DATABASE_ADMIN_URL").unwrap_or_else(|_| "postgres://postgres:postgres@localhost:5435/postgres".into())
+}
+
+fn with(base: &str, user: &str, password: &str, database: &str) -> String {
+    let mut url = url::Url::parse(base).expect("admin url");
+    url.set_username(user).unwrap();
+    url.set_password(Some(password)).unwrap();
+    url.set_path(database);
+    url.to_string()
+}
+
+/// The RSA keys of the tests, made once per run
+fn keys() -> &'static PathBuf {
+    KEYS.get_or_init(|| {
+        let dir = std::env::temp_dir().join(format!("decisao-core-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let key = rsa::RsaPrivateKey::new(&mut rsa::rand_core::OsRng, 2048).unwrap();
+        std::fs::write(dir.join("jwt-private.pem"), key.to_pkcs8_pem(LineEnding::LF).unwrap().as_bytes()).unwrap();
+        std::fs::write(dir.join("jwt-public.pem"), key.to_public_key().to_public_key_pem(LineEnding::LF).unwrap()).unwrap();
+        dir
+    })
+}
+
+pub async fn admin(url: &str) -> DatabaseConnection {
+    Database::connect(url).await.expect("admin connection")
+}
+
+impl TestDb {
+    pub async fn new() -> TestDb {
+        let base = admin_base();
+        let name = format!("decisao_core_test_{}_{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
+        let root = admin(&base).await;
+        for role in [OWNER, APP] {
+            // Concurrent tests may create it at the same time: the second one fails harmlessly
+            let _ = root
+                .execute_unprepared(&format!(
+                    "do $$ begin if not exists (select 1 from pg_roles where rolname = '{role}') then create role {role} login password 'decisao'; end if; end $$"
+                ))
+                .await;
+        }
+        root.execute_unprepared(&format!("drop database if exists {name} with (force)")).await.unwrap();
+        root.execute_unprepared(&format!("create database {name} owner {OWNER}")).await.unwrap();
+        root.close().await.ok();
+        let admin_url = with(&base, url::Url::parse(&base).unwrap().username(), url::Url::parse(&base).unwrap().password().unwrap_or(""), &name);
+        let db = admin(&admin_url).await;
+        db.execute_unprepared("create extension if not exists unaccent with schema public; create extension if not exists pg_trgm with schema public")
+            .await
+            .unwrap();
+        db.close().await.ok();
+        TestDb { owner_url: with(&base, OWNER, "decisao", &name), app_url: with(&base, APP, "decisao", &name), admin_url }
+    }
+
+    pub fn settings(&self) -> Settings {
+        let keys = keys();
+        Settings {
+            database_url: self.app_url.clone(),
+            database_migration_url: self.owner_url.clone(),
+            database_max_connections: 5,
+            database_acquisition_timeout: std::time::Duration::from_secs(5),
+            migrate_at_start: true,
+            web_url: "http://localhost:5174".into(),
+            admin_url: "http://localhost:5173".into(),
+            cors_enabled: false,
+            max_body_bytes: 11_534_336,
+            jwt_issuer: "https://decisao.net/issuer".into(),
+            jwt_audience: "decisao-clients".into(),
+            jwt_private_key_location: keys.join("jwt-private.pem").display().to_string(),
+            jwt_public_key_location: keys.join("jwt-public.pem").display().to_string(),
+            jwt_access_ttl_seconds: 900,
+            port: 0,
+            log_level: "warn".into(),
+        }
+    }
+}
+
+/// An API of its own on a fresh database, on a free port of the loopback
+pub struct TestApi {
+    pub db: TestDb,
+    pub base: String,
+    pub http: reqwest::Client,
+}
+
+impl TestApi {
+    pub async fn start() -> TestApi {
+        let db = TestDb::new().await;
+        let app = api::build(db.settings()).await.expect("api");
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        TestApi { db, base, http: reqwest::Client::new() }
+    }
+
+    pub fn url(&self, path: &str) -> String {
+        format!("{}{path}", self.base)
+    }
+}

@@ -1,0 +1,155 @@
+//! The foundation: health, the errors as problem+json with the request id, the row level
+//! security of the company tables (ISO 27001 A.8.3) and the access tokens.
+
+mod common;
+
+use api::auth::jwt::{Grant, Jwt, Refusal};
+use common::{TestApi, TestDb};
+use sea_orm::{ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement, TransactionTrait};
+use uuid::Uuid;
+
+#[tokio::test]
+async fn health_answers_live_and_ready() {
+    let api = TestApi::start().await;
+    let ready: serde_json::Value = api.http.get(api.url("/health/ready")).send().await.unwrap().json().await.unwrap();
+    assert_eq!(ready["status"], "UP");
+    let live = api.http.get(api.url("/health/live")).send().await.unwrap();
+    assert_eq!(live.status(), 200);
+}
+
+#[tokio::test]
+async fn an_unknown_route_is_a_problem_with_the_request_id() {
+    let api = TestApi::start().await;
+    let reply = api.http.get(api.url("/v1/nothing")).header("x-request-id", "abc-123").send().await.unwrap();
+    assert_eq!(reply.status(), 404);
+    assert_eq!(reply.headers()["x-request-id"], "abc-123");
+    assert!(reply.headers()["content-type"].to_str().unwrap().starts_with("application/problem+json"));
+    let body: serde_json::Value = reply.json().await.unwrap();
+    assert_eq!(body["code"], "not_found");
+    assert_eq!(body["type"], "https://decisao.net/errors/not_found");
+    assert_eq!(body["requestId"], "abc-123");
+    // An unsafe request id is replaced
+    let reply = api.http.get(api.url("/v1/nothing")).header("x-request-id", "no spaces!").send().await.unwrap();
+    let id = reply.headers()["x-request-id"].to_str().unwrap().to_string();
+    assert_ne!(id, "no spaces!");
+    assert_eq!(reply.json::<serde_json::Value>().await.unwrap()["requestId"], id.as_str());
+    // A wrong method is a problem too
+    let reply = api.http.post(api.url("/health/live")).send().await.unwrap();
+    assert_eq!(reply.status(), 405);
+    assert_eq!(reply.json::<serde_json::Value>().await.unwrap()["code"], "method_not_allowed");
+}
+
+async fn scalar_i64(db: &DatabaseConnection, sql: &str) -> i64 {
+    let row = db.query_one_raw(Statement::from_string(DbBackend::Postgres, sql)).await.unwrap().unwrap();
+    row.try_get_by_index::<i64>(0).unwrap()
+}
+
+#[tokio::test]
+async fn every_company_table_has_its_forced_policy() {
+    let api = TestApi::start().await;
+    let admin = Database::connect(&api.db.admin_url).await.unwrap();
+    let unprotected = scalar_i64(&admin, "
+        select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'public' and c.relkind = 'r'
+            and exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'tenant_id' and not a.attisdropped)
+            and not (c.relrowsecurity and c.relforcerowsecurity
+                and exists (select 1 from pg_policy p where p.polrelid = c.oid and p.polname = 'tenant_isolation'))").await;
+    assert_eq!(unprotected, 0);
+    let protected = scalar_i64(&admin, "
+        select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'public' and c.relkind = 'r' and c.relrowsecurity").await;
+    assert_eq!(protected as usize, migration::TENANT_TABLES.len());
+}
+
+#[tokio::test]
+async fn the_role_of_the_api_is_subject_to_it() {
+    let api = TestApi::start().await;
+    let db = Database::connect(&api.db.app_url).await.unwrap();
+    assert_eq!(api::db::row_security_problem(&db).await.unwrap(), None);
+    // Rows only: it owns no table, so it cannot turn the policies off
+    assert_eq!(scalar_i64(&db, "select count(*) from pg_tables where schemaname = 'public' and tableowner = current_user").await, 0);
+    assert!(db.execute_unprepared("alter table color disable row level security").await.is_err());
+}
+
+async fn company(db: &DatabaseConnection, id: &str) {
+    db.execute_unprepared(&format!(
+        "insert into company (id, legal_name, trade_name, tax_regime, terms_version, status, inactivity_warnings) values ('{id}', 'L {id}', 'T {id}', 'mei', '1', 'active', 0)"
+    ))
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn a_company_transaction_sees_and_writes_only_its_rows() {
+    let test = TestDb::new().await;
+    api::db::migrate(&test.settings()).await.unwrap();
+    let db = Database::connect(&test.app_url).await.unwrap();
+    let (a, b) = ("11222333000181", "11444777000161");
+    company(&db, a).await;
+    company(&db, b).await;
+    for (tenant, name) in [(a, "AZUL"), (b, "VERDE")] {
+        let txn = service::tenant::begin(&db, tenant).await.unwrap();
+        txn.execute_unprepared(&format!("insert into color (tenant_id, id, name) values ('{tenant}', '{}', '{name}')", Uuid::now_v7()))
+            .await
+            .unwrap();
+        txn.commit().await.unwrap();
+    }
+    // Without a company, the company tables are empty
+    assert_eq!(scalar_i64(&db, "select count(*) from color").await, 0);
+
+    let txn = service::tenant::begin(&db, a).await.unwrap();
+    let count = |sql: &'static str| {
+        let txn = &txn;
+        async move {
+            txn.query_one_raw(Statement::from_string(DbBackend::Postgres, sql)).await.unwrap().unwrap().try_get_by_index::<i64>(0).unwrap()
+        }
+    };
+    // No tenant_id in the SQL: the policy filters
+    assert_eq!(count("select count(*) from color").await, 1);
+    assert_eq!(count("select count(*) from color where name = 'VERDE'").await, 0);
+    assert_eq!(txn.execute_unprepared("update color set name = 'X' where name = 'VERDE'").await.unwrap().rows_affected(), 0);
+    txn.commit().await.unwrap();
+
+    // A row is not written to another company
+    let txn = service::tenant::begin(&db, a).await.unwrap();
+    let insert = txn
+        .execute_unprepared(&format!("insert into color (tenant_id, id, name) values ('{b}', '{}', 'X')", Uuid::now_v7()))
+        .await;
+    assert!(insert.unwrap_err().to_string().contains("row-level security"));
+    txn.rollback().await.unwrap();
+
+    // The setting ends with the transaction: the connection goes back to the pool without it
+    let txn = db.begin().await.unwrap();
+    let left = txn
+        .query_one_raw(Statement::from_string(DbBackend::Postgres, "select coalesce(current_setting('app.tenant_id', true), '')"))
+        .await
+        .unwrap()
+        .unwrap()
+        .try_get_by_index::<String>(0)
+        .unwrap();
+    assert_eq!(left, "");
+    txn.commit().await.unwrap();
+}
+
+#[tokio::test]
+async fn access_tokens_are_checked() {
+    let settings = TestDb::new().await.settings();
+    let jwt = Jwt::new(&settings).unwrap();
+    let (user, membership, session) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+    let roles = vec!["owner".to_string()];
+    let grant = Grant { user, email: "maria@e2e.test", roles: &roles, company: "11222333000181", membership, session };
+    let (token, _) = jwt.issue(&grant).unwrap();
+    let claims = jwt.verify(&token).await.unwrap();
+    assert_eq!((claims.sub, claims.tid.as_str(), claims.mid, claims.sid), (user, "11222333000181", Some(membership), Some(session)));
+    assert_eq!(claims.groups, roles);
+    // Twice: from the cache
+    assert_eq!(jwt.verify(&token).await.unwrap().jti, claims.jti);
+    let mut tampered = token.clone();
+    tampered.insert(tampered.len() - 5, 'x');
+    assert_eq!(jwt.verify(&tampered).await.unwrap_err(), Refusal::Invalid);
+    let expired = Jwt::new(&api::settings::Settings { jwt_access_ttl_seconds: 0, ..settings.clone() }).unwrap();
+    let (old, _) = expired.issue(&grant).unwrap();
+    // Within the leeway of 60 s it still passes; a token of another key never does
+    assert!(jwt.verify(&old).await.is_ok());
+    assert_eq!(jwt.verify("a.b.c").await.unwrap_err(), Refusal::Invalid);
+}
