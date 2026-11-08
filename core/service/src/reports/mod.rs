@@ -668,7 +668,7 @@ pub async fn emit(db: &DatabaseConnection, actor: &Actor, reports: &Reports, id:
     let format = format_of(param(params, "format"), accept)?;
     let values = values(report, params)?;
     let clock = std::time::Instant::now();
-    let txn = tenant::begin(db, &actor.tenant).await?;
+    let txn = tenant::read(db, &actor.tenant).await?;
     let mut context = Context { txn: &txn, actor, values, filters: Vec::new(), names: HashMap::new() };
     let data = catalog::run(report, &mut context).await?;
     if data.rows.len() > reports.max_rows {

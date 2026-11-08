@@ -102,9 +102,8 @@ impl Accesses {
         let key = (company.to_string(), membership);
         self.cache
             .try_get_with(key, async {
-                let txn = crate::tenant::begin(db, company).await?;
+                let txn = crate::tenant::read(db, company).await?;
                 let access = read(&txn, company, membership).await?;
-                txn.commit().await?;
                 Ok::<_, DbErr>(access)
             })
             .await

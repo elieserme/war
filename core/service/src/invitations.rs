@@ -101,6 +101,7 @@ impl Auth {
         actor.require("users.invite")?;
         let email = normalize_email(&request.email);
         let tenant = actor.tenant.as_str();
+        let _slot = actor.writes.take(tenant).await?;
         let txn = tenant::begin(&self.db, tenant).await?;
         let roles = memberships::roles(&txn, tenant, &request.role_ids, "roleIds").await?;
         if roles.iter().any(|r| r.code == catalog::OWNER) && !actor.access.owner {
@@ -165,6 +166,7 @@ impl Auth {
     pub async fn resend(&self, actor: &Actor, id: Uuid) -> Result<InvitationView> {
         actor.require("users.invite")?;
         let tenant = actor.tenant.as_str();
+        let _slot = actor.writes.take(tenant).await?;
         let txn = tenant::begin(&self.db, tenant).await?;
         let invitation = view(find(&txn, tenant, id).await?);
         match invitation.status.as_str() {
@@ -181,6 +183,7 @@ impl Auth {
     pub async fn revoke(&self, actor: &Actor, id: Uuid) -> Result<()> {
         actor.require("users.invite")?;
         let tenant = actor.tenant.as_str();
+        let _slot = actor.writes.take(tenant).await?;
         let txn = tenant::begin(&self.db, tenant).await?;
         if find(&txn, tenant, id).await?.status == "accepted" {
             return Err(Error::Conflict("conflict", "Este convite já foi aceito.".into()));

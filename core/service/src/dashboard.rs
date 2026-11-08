@@ -218,7 +218,7 @@ fn start(actor: &Actor, params: &[(String, String)]) -> Result<Option<Uuid>> {
 pub async fn summary(db: &DatabaseConnection, actor: &Actor, params: &[(String, String)]) -> Result<Summary> {
     let store = start(actor, params)?;
     let current = period_of(params, "today")?;
-    let txn = tenant::begin(db, &actor.tenant).await?;
+    let txn = tenant::read(db, &actor.tenant).await?;
     let tenant = actor.tenant.as_str();
     let now = figures(&txn, actor, current, store).await?;
     let before = figures(&txn, actor, current.previous(), store).await?;
@@ -233,7 +233,6 @@ pub async fn summary(db: &DatabaseConnection, actor: &Actor, params: &[(String, 
         low_stock: low_stock(&txn, tenant, store).await?, top_products: top(&txn, actor, current, store).await?,
         sales: SalesFigures { current: now, previous: before, total_change_percent: change },
     };
-    txn.commit().await?;
     Ok(summary)
 }
 
@@ -276,9 +275,8 @@ pub async fn sales_chart(db: &DatabaseConnection, actor: &Actor, params: &[(Stri
         day = next(day, by);
     }
     let (sql, values) = sales(actor, "select o.completed_at, o.total from sales_order o", current, store);
-    let txn = tenant::begin(db, &actor.tenant).await?;
+    let txn = tenant::read(db, &actor.tenant).await?;
     let rows = txn.query_all_raw(stmt(&sql, values)).await?;
-    txn.commit().await?;
     for row in rows {
         let at: Instant = row.try_get_by_index(0)?;
         let local = (at.with_timezone(&chrono::Utc) - Duration::hours(3)).date_naive();

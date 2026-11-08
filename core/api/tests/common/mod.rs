@@ -134,6 +134,7 @@ impl TestDb {
             report_max_rows: 20_000,
             report_timeout_seconds: 60,
             report_max_concurrent: 2,
+            tenant_write_max_concurrent: 4,
             external_lookups_enabled: false,
             brasilapi_url: String::new(),
             viacep_url: String::new(),

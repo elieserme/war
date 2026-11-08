@@ -398,7 +398,7 @@ impl Resource for Partners {
 pub async fn lookup(db: &DatabaseConnection, actor: &Actor, raw: Option<&str>) -> Result<PartnerView> {
     actor.require(&Partners::action("read"))?;
     let document = raw.and_then(documents::document).ok_or_else(|| Error::invalid("document", "Informe o documento."))?;
-    let txn = tenant::begin(db, &actor.tenant).await?;
+    let txn = tenant::read(db, &actor.tenant).await?;
     let found = partner::Entity::find()
         .filter(partner::Column::TenantId.eq(&actor.tenant))
         .filter(partner::Column::Document.eq(document))
@@ -406,7 +406,6 @@ pub async fn lookup(db: &DatabaseConnection, actor: &Actor, raw: Option<&str>) -
         .await?
         .ok_or(Error::NotFound)?;
     let view = crud::present::<Partners>(&txn, &actor.tenant, &[found]).await?.pop().ok_or(Error::NotFound)?;
-    txn.commit().await?;
     Ok(view)
 }
 
@@ -444,7 +443,7 @@ struct Totals {
 pub async fn summary(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<Summary> {
     use sea_orm::FromQueryResult;
     actor.require(&Partners::action("read"))?;
-    let txn = tenant::begin(db, &actor.tenant).await?;
+    let txn = tenant::read(db, &actor.tenant).await?;
     if !crud::exists::<Partners>(&txn, &actor.tenant, id).await? {
         return Err(Error::NotFound);
     }
@@ -465,7 +464,6 @@ pub async fn summary(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result
         .one(&txn)
         .await?
         .ok_or(Error::NotFound)?;
-    txn.commit().await?;
     let money = |d: Option<Decimal>| crate::json::scaled(d.unwrap_or_default(), 2);
     Ok(Summary {
         partner_id: id, total_sold: money(t.sold), sales_count: t.sales, last_sale_at: t.last_sale,

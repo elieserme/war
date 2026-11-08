@@ -354,7 +354,7 @@ impl Resource for FinancialCategories {
 /// Every category, as a tree ordered by code and name
 pub async fn category_tree(db: &DatabaseConnection, actor: &Actor) -> Result<Vec<TreeNode<FinancialCategoryView>>> {
     actor.require(&FinancialCategories::action("read"))?;
-    let txn = tenant::begin(db, &actor.tenant).await?;
+    let txn = tenant::read(db, &actor.tenant).await?;
     let models = financial_category::Entity::find()
         .filter(financial_category::Column::TenantId.eq(&actor.tenant))
         .order_by_asc(Expr::cust("code is null"))
@@ -363,7 +363,6 @@ pub async fn category_tree(db: &DatabaseConnection, actor: &Actor) -> Result<Vec
         .order_by_asc(financial_category::Column::Id)
         .all(&txn)
         .await?;
-    txn.commit().await?;
     let nodes: Vec<_> = models.iter().map(|m| (m.id, m.parent_id, FinancialCategories::view(m))).collect();
     Ok(tree(&nodes))
 }

@@ -21,4 +21,5 @@ pub struct AppState {
     pub images: Images,
     pub reports: Reports,
     pub lookups: service::lookups::Lookups,
+    pub writes: service::tenant::WriteSlots,
 }

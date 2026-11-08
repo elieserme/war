@@ -660,10 +660,9 @@ pub async fn list_installments(db: &DatabaseConnection, actor: &Actor, params: &
     let mut sel = Query::new(&actor.tenant, &format!("{INSTALLMENT_COLUMNS}{INSTALLMENTS_FROM}"));
     filter(&mut sel);
     sel.push(" order by i.due_date, t.number, i.installment_number").and(" limit ?", size as i64).and(" offset ?", (page * size) as i64);
-    let txn = tenant::begin(db, &actor.tenant).await?;
+    let txn = tenant::read(db, &actor.tenant).await?;
     let total = count_of(&txn, &count).await?;
     let rows = AgendaRow::find_by_statement(stmt(&sel.sql, sel.values.clone())).all(&txn).await?;
-    txn.commit().await?;
     Ok((rows.into_iter().map(AgendaView::from).collect(), total, page, size))
 }
 
@@ -675,9 +674,8 @@ async fn installment_view(db: &impl ConnectionTrait, tenant: &str, id: Uuid) -> 
 
 pub async fn one_installment(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<AgendaView> {
     actor.require("financial_titles.read")?;
-    let txn = tenant::begin(db, &actor.tenant).await?;
+    let txn = tenant::read(db, &actor.tenant).await?;
     let view = installment_view(&txn, &actor.tenant, id).await?;
-    txn.commit().await?;
     Ok(view)
 }
 
@@ -776,12 +774,11 @@ pub async fn settle_batch(db: &DatabaseConnection, actor: &Actor, b: SettleBatch
         settle_installment(&mut tx, item.installment_id.unwrap_or_default(), &s, &format!("items[{i}].")).await?;
     }
     tx.commit().await?;
-    let txn = tenant::begin(db, &actor.tenant).await?;
+    let txn = tenant::read(db, &actor.tenant).await?;
     let mut views = Vec::with_capacity(items.len());
     for item in &items {
         views.push(installment_view(&txn, &actor.tenant, item.installment_id.unwrap_or_default()).await?);
     }
-    txn.commit().await?;
     Ok(views)
 }
 
@@ -826,18 +823,16 @@ pub async fn list_transactions(db: &DatabaseConnection, actor: &Actor, params: &
     let mut sel = Query::new(&actor.tenant, &format!("select {TRANSACTION_COLUMNS}"));
     filter(&mut sel);
     sel.push(" order by transaction_date desc, id desc").and(" limit ?", size as i64).and(" offset ?", (page * size) as i64);
-    let txn = tenant::begin(db, &actor.tenant).await?;
+    let txn = tenant::read(db, &actor.tenant).await?;
     let total = count_of(&txn, &count).await?;
     let rows = Transaction::find_by_statement(stmt(&sel.sql, sel.values.clone())).all(&txn).await?;
-    txn.commit().await?;
     Ok((rows.iter().map(Transaction::view).collect(), total, page, size))
 }
 
 pub async fn one_transaction(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<TransactionView> {
     actor.require("financial_transactions.read")?;
-    let txn = tenant::begin(db, &actor.tenant).await?;
+    let txn = tenant::read(db, &actor.tenant).await?;
     let t = transaction(&txn, &actor.tenant, id).await?;
-    txn.commit().await?;
     Ok(t.view())
 }
 
@@ -945,7 +940,7 @@ pub async fn statement(db: &DatabaseConnection, actor: &Actor, id: Uuid, params:
     actor.require("financial_transactions.read")?;
     let to = date_to.unwrap_or_else(clock::today);
     let from = date_from.unwrap_or(to - chrono::Duration::days(29));
-    let txn = tenant::begin(db, &actor.tenant).await?;
+    let txn = tenant::read(db, &actor.tenant).await?;
     let account = crud::find::<Accounts>(&txn, &actor.tenant, id, false).await?.ok_or(Error::NotFound)?;
     if from > to {
         return Err(Error::invalid("dateFrom", "A data inicial deve ser até a final."));
@@ -956,7 +951,6 @@ pub async fn statement(db: &DatabaseConnection, actor: &Actor, id: Uuid, params:
     let list = Transaction::find_by_statement(stmt(&format!("select {TRANSACTION_COLUMNS} from financial_transaction \
         where tenant_id = $1 and account_id = $2 and transaction_date >= $3 and transaction_date <= $4 order by transaction_date, id"),
         vec![actor.tenant.clone().into(), id.into(), from.into(), to.into()])).all(&txn).await?;
-    txn.commit().await?;
     let credits: Decimal = list.iter().filter(|t| t.direction == CREDIT).map(|t| t.amount).sum();
     let debits: Decimal = list.iter().filter(|t| t.direction != CREDIT).map(|t| t.amount).sum();
     let opening = scale(account.opening_balance + before.unwrap_or_default(), 2);

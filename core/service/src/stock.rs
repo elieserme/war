@@ -588,9 +588,8 @@ pub async fn list_balances(db: &DatabaseConnection, actor: &Actor, params: &[(St
     actor.require("stock.read")?;
     let (page, size) = filters::paging(params)?;
     let f = balance_filter(params)?;
-    let txn = tenant::begin(db, &actor.tenant).await?;
+    let txn = tenant::read(db, &actor.tenant).await?;
     let (items, total) = balances(&txn, &actor.tenant, &f, Some((page, size)), actor.access.can(VIEW_COST)).await?;
-    txn.commit().await?;
     Ok((items, total, page, size))
 }
 
@@ -609,9 +608,8 @@ pub async fn list_movements(db: &DatabaseConnection, actor: &Actor, params: &[(S
         to: filters::date_param(params, "dateTo")?,
         ids: None,
     };
-    let txn = tenant::begin(db, &actor.tenant).await?;
+    let txn = tenant::read(db, &actor.tenant).await?;
     let (items, total) = movements(&txn, &actor.tenant, &f, Some((page, size)), actor.access.can(VIEW_COST)).await?;
-    txn.commit().await?;
     Ok((items, total, page, size))
 }
 
@@ -622,11 +620,10 @@ async fn require_product(txn: &impl ConnectionTrait, tenant: &str, id: Uuid) -> 
 /// The balance of the product in each warehouse
 pub async fn product_stock(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<Vec<BalanceView>> {
     actor.require("stock.read")?;
-    let txn = tenant::begin(db, &actor.tenant).await?;
+    let txn = tenant::read(db, &actor.tenant).await?;
     require_product(&txn, &actor.tenant, id).await?;
     let f = BalanceFilter { product: Some(id), ..Default::default() };
     let (items, _) = balances(&txn, &actor.tenant, &f, None, actor.access.can(VIEW_COST)).await?;
-    txn.commit().await?;
     Ok(items)
 }
 
@@ -642,10 +639,9 @@ pub async fn product_movements(db: &DatabaseConnection, actor: &Actor, id: Uuid,
         to: filters::date_param(params, "dateTo")?,
         ..Default::default()
     };
-    let txn = tenant::begin(db, &actor.tenant).await?;
+    let txn = tenant::read(db, &actor.tenant).await?;
     require_product(&txn, &actor.tenant, id).await?;
     let (items, total) = movements(&txn, &actor.tenant, &f, Some((page, size)), actor.access.can(VIEW_COST)).await?;
-    txn.commit().await?;
     Ok((items, total, page, size))
 }
 
@@ -654,10 +650,9 @@ async fn views(db: &DatabaseConnection, actor: &Actor, ids: Vec<Uuid>) -> Result
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let txn = tenant::begin(db, &actor.tenant).await?;
+    let txn = tenant::read(db, &actor.tenant).await?;
     let f = MovementFilter { ids: Some(ids.clone()), ..Default::default() };
     let (mut items, _) = movements(&txn, &actor.tenant, &f, None, actor.access.can(VIEW_COST)).await?;
-    txn.commit().await?;
     let mut ordered = Vec::with_capacity(ids.len());
     for id in ids {
         if let Some(n) = items.iter().position(|m| m.id == id) {

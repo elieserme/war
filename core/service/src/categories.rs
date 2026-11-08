@@ -201,7 +201,7 @@ pub fn tree<T: Clone>(nodes: &[(Uuid, Option<Uuid>, T)]) -> Vec<TreeNode<T>> {
 /// Every category, as a tree ordered by sortOrder and name
 pub async fn category_tree(db: &DatabaseConnection, actor: &Actor) -> Result<Vec<TreeNode<CategoryView>>> {
     actor.require(&Categories::action("read"))?;
-    let txn = tenant::begin(db, &actor.tenant).await?;
+    let txn = tenant::read(db, &actor.tenant).await?;
     let models = product_category::Entity::find()
         .filter(product_category::Column::TenantId.eq(&actor.tenant))
         .order_by_asc(product_category::Column::SortOrder)
@@ -209,7 +209,6 @@ pub async fn category_tree(db: &DatabaseConnection, actor: &Actor) -> Result<Vec
         .order_by_asc(product_category::Column::Id)
         .all(&txn)
         .await?;
-    txn.commit().await?;
     let nodes: Vec<_> = models
         .iter()
         .map(|m| {

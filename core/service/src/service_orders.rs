@@ -1227,7 +1227,7 @@ pub async fn board(db: &DatabaseConnection, actor: &Actor) -> Result<Vec<BoardCo
         values.push(actor.user.into());
         " and (o.technician_id = $2 or o.attendant_id = $2)".into()
     };
-    let txn = tenant::begin(db, &actor.tenant).await?;
+    let txn = tenant::read(db, &actor.tenant).await?;
     let counts = txn.query_all_raw(stmt(&format!("select o.status, count(*) from service_order o where o.tenant_id = $1{mine} group by o.status"),
         values.clone())).await?;
     let cards = Card::find_by_statement(stmt(&format!("select * from (select o.id, o.code, o.priority, o.customer_id, p.name as customer_name, \
@@ -1235,7 +1235,6 @@ pub async fn board(db: &DatabaseConnection, actor: &Actor) -> Result<Vec<BoardCo
         order by o.promised_at is null, o.promised_at, o.number) as position from service_order o \
         left join partner p on p.tenant_id = o.tenant_id and p.id = o.customer_id where o.tenant_id = $1{mine}) ranked \
         where position <= 50 order by promised_at is null, promised_at, number"), values)).all(&txn).await?;
-    txn.commit().await?;
     let mut columns: Vec<BoardColumn> = BOARD.iter().map(|s| BoardColumn { status: s, count: 0, orders: Vec::new() }).collect();
     for row in counts {
         let status: String = row.try_get_by_index(0)?;
@@ -1268,7 +1267,7 @@ pub struct Printed {
 /// The data of the printed order (entry and delivery)
 pub async fn print(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<Printed> {
     actor.require(&ServiceOrders::action("read"))?;
-    let txn = tenant::begin(db, &actor.tenant).await?;
+    let txn = tenant::read(db, &actor.tenant).await?;
     let order = crud::find_visible::<ServiceOrders>(&txn, actor, id, false).await?.ok_or(Error::NotFound)?;
     let customer = txn.query_one_raw(stmt("select name, document, email, phone from partner where tenant_id = $1 and id = $2",
         vec![actor.tenant.clone().into(), order.customer_id.into()])).await?;
@@ -1286,7 +1285,6 @@ pub async fn print(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<P
         ServiceOrders::show(v, actor);
     }
     ServiceOrders::decorate(&txn, actor, &mut views).await?;
-    txn.commit().await?;
     let view = views.pop().ok_or(Error::NotFound)?;
     Ok(Printed { company, store, customer, order: view, total_in_words: sales::in_words(order.total) })
 }

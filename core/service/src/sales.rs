@@ -1239,7 +1239,7 @@ pub struct Printed {
 /// in words, ready for the layout
 pub async fn print(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<Printed> {
     actor.require("sales.read")?;
-    let txn = tenant::begin(db, &actor.tenant).await?;
+    let txn = tenant::read(db, &actor.tenant).await?;
     let sale = crud::find_visible::<SalesOrders>(&txn, actor, id, false).await?.ok_or(Error::NotFound)?;
     let company = company_party(&txn, &actor.tenant).await?;
     let store = store_party(&txn, &actor.tenant, sale.store_id).await?;
@@ -1252,7 +1252,6 @@ pub async fn print(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<P
             received_amount: p.received_amount.map(|d| scaled(d, 2)) });
     }
     let mut views = crud::present::<SalesOrders>(&txn, &actor.tenant, std::slice::from_ref(&sale)).await?;
-    txn.commit().await?;
     let mut order = views.pop().ok_or(Error::NotFound)?;
     SalesOrders::show(&mut order, actor);
     Ok(Printed { company, store, customer, order, payments, total_in_words: in_words(sale.total) })

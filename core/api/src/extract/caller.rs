@@ -45,7 +45,7 @@ impl Caller {
     /// permissions the rules check)
     pub async fn actor(&self, state: &AppState) -> Result<Actor, AppError> {
         let access = self.access(state).await?;
-        Ok(Actor { tenant: self.company()?.to_string(), user: self.claims.sub, access, images: state.images.clone() })
+        Ok(Actor { tenant: self.company()?.to_string(), user: self.claims.sub, access, images: state.images.clone(), writes: state.writes.clone() })
     }
 
     pub async fn access(&self, state: &AppState) -> Result<Access, AppError> {

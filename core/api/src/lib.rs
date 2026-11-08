@@ -100,7 +100,8 @@ pub async fn state(settings: Settings) -> Result<AppState, String> {
         enabled: settings.external_lookups_enabled, brasil_api: settings.brasilapi_url.clone(),
         via_cep: settings.viacep_url.clone(), ibge: settings.ibge_url.clone(),
     });
-    Ok(AppState { db, settings: Arc::new(settings), jwt, accesses, auth, images, reports, lookups })
+    let writes = service::tenant::WriteSlots::new(settings.tenant_write_max_concurrent, settings.database_acquisition_timeout);
+    Ok(AppState { db, settings: Arc::new(settings), jwt, accesses, auth, images, reports, lookups, writes })
 }
 
 async fn shutdown() {

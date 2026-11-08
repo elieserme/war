@@ -364,10 +364,9 @@ pub async fn views(db: &impl ConnectionTrait, list: Vec<Membership>) -> Result<V
 }
 
 async fn answer(db: &DatabaseConnection, tenant: &str, id: Uuid) -> Result<MemberView> {
-    let txn = tenant::begin(db, tenant).await?;
+    let txn = tenant::read(db, tenant).await?;
     let m = find(&txn, tenant, id, false).await?.ok_or(Error::NotFound)?;
     let view = views(&txn, vec![m]).await?.pop().ok_or(Error::NotFound)?;
-    txn.commit().await?;
     Ok(view)
 }
 
@@ -375,7 +374,7 @@ async fn answer(db: &DatabaseConnection, tenant: &str, id: Uuid) -> Result<Membe
 pub async fn page(db: &DatabaseConnection, actor: &Actor, params: &[(String, String)]) -> Result<(Vec<MemberView>, u64, u64, u64)> {
     actor.require("users.read")?;
     let (page, size) = filters::paging(params)?;
-    let txn = tenant::begin(db, &actor.tenant).await?;
+    let txn = tenant::read(db, &actor.tenant).await?;
     let select = membership::Entity::find().filter(membership::Column::TenantId.eq(&actor.tenant));
     let total = select.clone().count(&txn).await?;
     let rows = select
@@ -386,7 +385,6 @@ pub async fn page(db: &DatabaseConnection, actor: &Actor, params: &[(String, Str
         .all(&txn)
         .await?;
     let list = views(&txn, fill(&txn, &actor.tenant, rows).await?).await?;
-    txn.commit().await?;
     Ok((list, total, page, size))
 }
 
@@ -432,6 +430,7 @@ async fn write(txn: &DatabaseTransaction, trail: &mut Trail, tenant: &str, actor
 pub async fn update(db: &DatabaseConnection, actor: &Actor, id: Uuid, request: MemberUpdate) -> Result<MemberView> {
     actor.require("users.update")?;
     let tenant = actor.tenant.as_str();
+    let _slot = actor.writes.take(tenant).await?;
     let txn = tenant::begin(db, tenant).await?;
     let before = find(&txn, tenant, id, true).await?.ok_or(Error::NotFound)?;
     let roles = roles(&txn, tenant, &request.role_ids, "roleIds").await?;
@@ -474,6 +473,7 @@ pub async fn update(db: &DatabaseConnection, actor: &Actor, id: Uuid, request: M
 pub async fn remove(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<()> {
     actor.require("users.delete")?;
     let tenant = actor.tenant.as_str();
+    let _slot = actor.writes.take(tenant).await?;
     let txn = tenant::begin(db, tenant).await?;
     let m = find(&txn, tenant, id, true).await?.ok_or(Error::NotFound)?;
     if m.active_owner() {
@@ -495,17 +495,15 @@ pub async fn remove(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<
 pub async fn trash(db: &DatabaseConnection, actor: &Actor, params: &[(String, String)]) -> Result<(Vec<Revision<serde_json::Value>>, u64, u64, u64)> {
     actor.require("users.delete")?;
     let (page, size) = filters::paging(params)?;
-    let txn = tenant::begin(db, &actor.tenant).await?;
+    let txn = tenant::read(db, &actor.tenant).await?;
     let (rows, total) = audit::trash(&txn, &actor.tenant, ENTITY, page, size).await?;
-    txn.commit().await?;
     Ok((rows.into_iter().map(audit::RevisionRow::raw).collect(), total, page, size))
 }
 
 pub async fn revisions(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<Vec<Revision<serde_json::Value>>> {
     actor.require("users.audit")?;
-    let txn = tenant::begin(db, &actor.tenant).await?;
+    let txn = tenant::read(db, &actor.tenant).await?;
     let rows = audit::revisions(&txn, &actor.tenant, ENTITY, id).await?;
-    txn.commit().await?;
     if rows.is_empty() {
         return Err(Error::NotFound);
     }
@@ -516,6 +514,7 @@ pub async fn revisions(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Resu
 pub async fn restore(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<MemberView> {
     actor.require("users.delete")?;
     let tenant = actor.tenant.as_str();
+    let _slot = actor.writes.take(tenant).await?;
     let txn = tenant::begin(db, tenant).await?;
     if find(&txn, tenant, id, false).await?.is_some() {
         return Err(Error::Conflict("conflict", "O registro já existe.".into()));

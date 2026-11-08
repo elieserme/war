@@ -466,16 +466,14 @@ async fn gallery_models(db: &impl sea_orm::ConnectionTrait, tenant: &str, produc
 }
 
 async fn require_product(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<()> {
-    let txn = tenant::begin(db, &actor.tenant).await?;
+    let txn = tenant::read(db, &actor.tenant).await?;
     let found = crud::exists::<Products>(&txn, &actor.tenant, id).await?;
-    txn.commit().await?;
     if found { Ok(()) } else { Err(Error::NotFound) }
 }
 
 async fn gallery_views(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<Vec<ImageView>> {
-    let txn = tenant::begin(db, &actor.tenant).await?;
+    let txn = tenant::read(db, &actor.tenant).await?;
     let models = gallery_models(&txn, &actor.tenant, id, false).await?;
-    txn.commit().await?;
     Ok(crud::shown::<ProductImages>(actor, models.iter().map(ProductImages::view).collect()))
 }
 
@@ -486,7 +484,7 @@ pub async fn lookup(db: &DatabaseConnection, actor: &Actor, raw: Option<&str>) -
     if code.is_empty() {
         return Err(Error::invalid("code", "Informe o código de barras ou o SKU."));
     }
-    let txn = tenant::begin(db, &actor.tenant).await?;
+    let txn = tenant::read(db, &actor.tenant).await?;
     let found = product::Entity::find()
         .filter(product::Column::TenantId.eq(&actor.tenant))
         .filter(Condition::any().add(product::Column::Barcode.eq(code)).add(product::Column::Sku.eq(code.to_uppercase())))
@@ -496,7 +494,6 @@ pub async fn lookup(db: &DatabaseConnection, actor: &Actor, raw: Option<&str>) -
         .await?
         .ok_or(Error::NotFound)?;
     let view = crud::present::<Products>(&txn, &actor.tenant, &[found]).await?;
-    txn.commit().await?;
     crud::shown::<Products>(actor, view).pop().ok_or(Error::NotFound)
 }
 

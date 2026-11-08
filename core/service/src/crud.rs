@@ -36,6 +36,8 @@ pub struct Actor {
     pub user: Uuid,
     pub access: Access,
     pub images: Images,
+    /// The write slots of the companies (TENANT_WRITE_MAX_CONCURRENT)
+    pub writes: tenant::WriteSlots,
 }
 
 impl Actor {
@@ -49,11 +51,15 @@ pub struct Tx<'a> {
     pub txn: DatabaseTransaction,
     pub actor: &'a Actor,
     pub trail: Trail,
+    /// The write slot of the company, held until the transaction ends
+    _slot: tenant::Slot,
 }
 
 impl<'a> Tx<'a> {
     pub async fn begin(db: &DatabaseConnection, actor: &'a Actor) -> Result<Tx<'a>> {
-        Ok(Tx { txn: tenant::begin(db, &actor.tenant).await?, actor, trail: Trail::new(&actor.tenant, Some(actor.user)) })
+        // The slot first: a write waiting for one holds no connection
+        let slot = actor.writes.take(&actor.tenant).await?;
+        Ok(Tx { txn: tenant::begin(db, &actor.tenant).await?, actor, trail: Trail::new(&actor.tenant, Some(actor.user)), _slot: slot })
     }
 
     pub async fn commit(self) -> Result<()> {
@@ -412,11 +418,10 @@ pub async fn delete_row<R: Resource>(tx: &mut Tx<'_>, model: &R::Model) -> Resul
 }
 
 /// A read in the company (a transaction, for the setting of the row level security)
+/// A read of the company: the transaction is dropped, not committed (`tenant::read`)
 async fn read<T>(db: &DatabaseConnection, tenant: &str, work: impl AsyncFnOnce(&DatabaseTransaction) -> Result<T>) -> Result<T> {
-    let txn = tenant::begin(db, tenant).await?;
-    let value = work(&txn).await?;
-    txn.commit().await?;
-    Ok(value)
+    let txn = tenant::read(db, tenant).await?;
+    work(&txn).await
 }
 
 /// A page of the records that pass the filters of the parameters, and how many pass

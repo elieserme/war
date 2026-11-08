@@ -85,6 +85,10 @@ pub struct Settings {
     #[serde(default = "defaults::four")]
     pub report_max_concurrent: usize,
 
+    /// The write transactions of a company at once (02 §3.2)
+    #[serde(default = "defaults::write_slots")]
+    pub tenant_write_max_concurrent: usize,
+
     /// The lookups of CEP, CNPJ, cities and banks; off, they answer 503
     #[serde(default = "defaults::yes")]
     pub external_lookups_enabled: bool,
@@ -202,6 +206,7 @@ mod defaults {
     pub fn ibge_url() -> String { "https://servicodados.ibge.gov.br".into() }
     pub fn smtp_port() -> u16 { 1025 }
     pub fn inactive_days() -> i64 { 90 }
+    pub fn write_slots() -> usize { 4 }
     pub fn report_timeout() -> u64 { 60 }
     pub fn port() -> u16 { 8080 }
     pub fn storage_backend() -> String { "s3".into() }
