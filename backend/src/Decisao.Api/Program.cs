@@ -108,6 +108,7 @@ else
 builder.Services.AddSingleton<TenantStampInterceptor>();
 builder.Services.AddSingleton<AuditInterceptor>();
 builder.Services.AddSingleton<TenantSqlGuard>();
+builder.Services.AddSingleton<TenantSession>();
 // A pool of contexts with options built once (singleton interceptors): building the options
 // and a new context per request was over a tenth of the CPU of a simple GET
 var connectionString = settings.ConnectionString();
@@ -119,6 +120,8 @@ builder.Services.AddPooledDbContextFactory<AppDbContext>((services, options) =>
     {
         options.AddInterceptors(services.GetRequiredService<TenantSqlGuard>());
     }
+    // After the guard, which checks the statements as EF wrote them
+    options.AddInterceptors(services.GetRequiredService<TenantSession>());
 });
 builder.Services.AddScoped(AppDbContext.Rent);
 if (settings.CorsEnabled)
@@ -155,12 +158,16 @@ app.Services.GetRequiredService<Decisao.Api.Common.Mail.IMailer>();
 
 if (settings.MigrateAtStart)
 {
-    await using var scope = app.Services.CreateAsyncScope();
-    await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
+    await DatabaseSetup.Migrate(settings);
 }
 await using (var scope = app.Services.CreateAsyncScope())
 {
-    await PermissionSync.Run(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    if (await DatabaseSetup.RowSecurityProblem(db) is { } problem)
+    {
+        app.Logger.LogWarning("Tenant isolation: {Problem}", problem);
+    }
+    await PermissionSync.Run(db);
 }
 
 app.UseRequestIds();

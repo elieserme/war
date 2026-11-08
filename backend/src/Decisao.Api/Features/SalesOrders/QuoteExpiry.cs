@@ -6,7 +6,8 @@ namespace Decisao.Api.Features.SalesOrders;
 
 /// <summary>
 /// The quotes past their validity become expired (04 §11.3), every hour, in every company. A
-/// direct update: it makes no revision, as a job of the system.
+/// direct update: it makes no revision, as a job of the system. One company at a time, as
+/// the row level security only shows the rows of the company of the session.
 /// </summary>
 public static class QuoteExpiry
 {
@@ -24,10 +25,24 @@ public static class QuoteExpiry
         // As the day ends in São Paulo
         var today = Clock.Today();
         var now = Clock.Now();
-        var expired = await db.Database.ExecuteSqlAsync($"""
-            -- all-tenants
-            update sales_order set status = 'expired', updated_at = {now} where status = 'quote' and valid_until < {today}
-            """, ct);
+        var companies = await db.Companies.AsNoTracking().OrderBy(c => c.Id).Select(c => c.Id).ToListAsync(ct);
+        var previous = (db.Tenant.TenantId, db.Tenant.ActorId);
+        var expired = 0;
+        try
+        {
+            foreach (var company in companies)
+            {
+                db.Tenant.Set(company, null);
+                expired += await db.Database.ExecuteSqlAsync($"""
+                    update sales_order set status = 'expired', updated_at = {now}
+                    where tenant_id = {company} and status = 'quote' and valid_until < {today}
+                    """, ct);
+            }
+        }
+        finally
+        {
+            db.Tenant.Set(previous.TenantId, previous.ActorId);
+        }
         await tx.CommitAsync(ct);
         return expired;
     }

@@ -372,6 +372,7 @@ public sealed partial class DemoSeed
         var micros = shift.Ticks / 10;
         await using var connection = await db.OpenConnectionAsync(ct);
         await using var tx = await connection.BeginTransactionAsync(ct);
+        await InTenant(connection, tx);
         foreach (var table in tables ?? columns.Keys.Order(StringComparer.Ordinal).ToArray())
         {
             if (!columns.TryGetValue(table, out var list))
@@ -413,11 +414,23 @@ public sealed partial class DemoSeed
     /// <summary>The last movement of each balance, now in the past</summary>
     private async Task Finish()
     {
-        await using var command = db.CreateCommand("""
+        await using var connection = await db.OpenConnectionAsync(ct);
+        await using var tx = await connection.BeginTransactionAsync(ct);
+        await InTenant(connection, tx);
+        await using var command = new NpgsqlCommand("""
             update stock_balance b set last_movement_at = m.at
             from (select product_id, warehouse_id, max(occurred_at) as at from stock_movement where tenant_id = $1 group by 1, 2) m
             where b.tenant_id = $1 and b.product_id = m.product_id and b.warehouse_id = m.warehouse_id
-            """);
+            """, connection, tx);
+        command.Parameters.Add(new NpgsqlParameter { Value = tenant });
+        await command.ExecuteNonQueryAsync(ct);
+        await tx.CommitAsync(ct);
+    }
+
+    /// <summary>The company of the demo on the transaction, for the row level security of its tables</summary>
+    private async Task InTenant(NpgsqlConnection connection, NpgsqlTransaction tx)
+    {
+        await using var command = new NpgsqlCommand("select set_config('app.tenant_id', $1, true)", connection, tx);
         command.Parameters.Add(new NpgsqlParameter { Value = tenant });
         await command.ExecuteNonQueryAsync(ct);
     }
