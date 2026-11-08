@@ -113,6 +113,37 @@ impl Storage {
         }
     }
 
+    /// Deletes every file under the prefix (the files of a deleted company); answers how many
+    pub async fn delete_prefix(&self, prefix: &str) -> Result<usize> {
+        let keys: Vec<String> = match self {
+            Storage::Memory(m) => m.lock().expect("storage").keys().filter(|k| k.starts_with(prefix)).cloned().collect(),
+            Storage::S3 { bucket, credentials, http, .. } => {
+                let mut keys = Vec::new();
+                let mut token: Option<String> = None;
+                loop {
+                    let mut action = bucket.list_objects_v2(credentials.as_deref());
+                    action.with_prefix(prefix);
+                    if let Some(t) = &token {
+                        action.with_continuation_token(t.clone());
+                    }
+                    let response = Self::send(http.get(action.sign(SIGN_TTL))).await?;
+                    let text = response.text().await.map_err(|e| Error::Internal(format!("storage: {e}")))?;
+                    let page = rusty_s3::actions::ListObjectsV2::parse_response(&text).map_err(|e| Error::Internal(format!("storage: {e}")))?;
+                    keys.extend(page.contents.into_iter().map(|c| c.key));
+                    match page.next_continuation_token {
+                        Some(t) => token = Some(t),
+                        None => break,
+                    }
+                }
+                keys
+            }
+        };
+        for key in &keys {
+            self.delete(key).await?;
+        }
+        Ok(keys.len())
+    }
+
     /// The URL of a key: under S3_PUBLIC_BASE_URL when set, else presigned for the TTL
     pub fn url(&self, key: &str, ttl: Duration) -> String {
         match self {
@@ -213,6 +244,11 @@ impl Images {
 
     pub fn url(&self, key: Option<&str>) -> Option<String> {
         key.map(|k| self.storage.url(k, self.presign_ttl))
+    }
+
+    /// Deletes every file under the prefix; answers how many
+    pub async fn delete_prefix(&self, prefix: &str) -> Result<usize> {
+        self.storage.delete_prefix(prefix).await
     }
 
     /// The bytes of a file of the storage; none when it is not there

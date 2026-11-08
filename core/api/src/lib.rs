@@ -44,14 +44,33 @@ pub fn main() {
 
 async fn serve(settings: Settings) -> Result<(), String> {
     let port = settings.port;
-    let app = build(settings).await?;
+    let mailer = settings.mailer()?;
+    let state = state(settings).await?;
+    let jobs = service::jobs::Jobs {
+        db: state.db.clone(), mailer, images: state.images.clone(), accesses: state.accesses.clone(),
+        inactive_days: state.settings.tenant_inactive_days, retention: state.settings.tenant_retention_enabled,
+        web_url: state.settings.web_url.clone(),
+    }
+    .start();
+    let app = routes::router(state);
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await.map_err(|e| format!("port {port}: {e}"))?;
     tracing::info!("listening on 0.0.0.0:{port}");
-    axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).with_graceful_shutdown(shutdown()).await.map_err(|e| e.to_string())
+    let served = axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).with_graceful_shutdown(shutdown())
+        .await.map_err(|e| e.to_string());
+    for job in jobs {
+        job.abort();
+    }
+    served
 }
 
-/// The application of these settings: migrated (with `MIGRATE_AT_START`), connected, routed
+/// The application of these settings: migrated (with `MIGRATE_AT_START`), connected, routed;
+/// without the jobs, which the binary starts
 pub async fn build(settings: Settings) -> Result<Router, String> {
+    Ok(routes::router(state(settings).await?))
+}
+
+/// What the handlers share, of these settings: migrated (with `MIGRATE_AT_START`), connected
+pub async fn state(settings: Settings) -> Result<AppState, String> {
     if settings.migrate_at_start {
         db::migrate(&settings).await.map_err(|e| format!("migrations: {e}"))?;
     }
@@ -76,8 +95,7 @@ pub async fn build(settings: Settings) -> Result<Router, String> {
     let images = settings.images()?;
     let reports = service::reports::Reports::new(settings.report_max_rows, settings.report_max_concurrent,
         std::time::Duration::from_secs(settings.report_timeout_seconds));
-    let state = AppState { db, settings: Arc::new(settings), jwt, accesses, auth, images, reports };
-    Ok(routes::router(state))
+    Ok(AppState { db, settings: Arc::new(settings), jwt, accesses, auth, images, reports })
 }
 
 async fn shutdown() {

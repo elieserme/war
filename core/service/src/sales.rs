@@ -8,7 +8,7 @@ use entity::{sales_order, sales_order_item, sales_order_payment};
 use rust_decimal::{Decimal, RoundingStrategy};
 use sea_orm::ActiveValue::Set;
 use sea_orm::{ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait, DatabaseConnection, DatabaseTransaction, EntityTrait,
-    FromQueryResult, IntoActiveModel, QueryFilter, QueryOrder};
+    FromQueryResult, IntoActiveModel, QueryFilter, QueryOrder, TransactionTrait};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use validator::{Validate, ValidationError};
@@ -1352,12 +1352,27 @@ fn hundreds_of(value: i64) -> String {
     parts.join(" e ")
 }
 
-/// Makes the quotes past their validity expired (04 §11.3), as the day ends in São Paulo; a
-/// job of the system, without revisions
-pub async fn expire_quotes(db: &DatabaseConnection) -> Result<u64> {
-    let result = db.execute_raw(stmt("update sales_order set status = 'expired', updated_at = now() where status = 'quote' \
-        and valid_until < (now() at time zone 'America/Sao_Paulo')::date", vec![])).await?;
-    Ok(result.rows_affected())
+/// The advisory lock of the expiry, as the Go API
+pub const EXPIRY_LOCK: i64 = 1_101;
+
+/// Makes the quotes past their validity expired (04 §11.3), as the day ends in São Paulo,
+/// company by company (the row level security shows one at a time); a job of the system,
+/// without revisions. None when another replica runs it
+pub async fn expire_quotes(db: &DatabaseConnection) -> Result<Option<u64>> {
+    let txn = db.begin().await?;
+    if !crate::mail::try_lock(&txn, EXPIRY_LOCK).await? {
+        return Ok(None);
+    }
+    let companies = txn.query_all_raw(stmt("select id from company order by id", vec![])).await?;
+    let mut expired = 0;
+    for company in companies {
+        let id: String = company.try_get_by_index(0)?;
+        tenant::enter(&txn, &id).await?;
+        expired += txn.execute_raw(stmt("update sales_order set status = 'expired', updated_at = now() where tenant_id = $1 \
+            and status = 'quote' and valid_until < (now() at time zone 'America/Sao_Paulo')::date", vec![id.into()])).await?.rows_affected();
+    }
+    txn.commit().await?;
+    Ok(Some(expired))
 }
 
 #[cfg(test)]

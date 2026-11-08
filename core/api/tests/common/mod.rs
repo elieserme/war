@@ -54,6 +54,25 @@ pub async fn admin(url: &str) -> DatabaseConnection {
     Database::connect(url).await.expect("admin connection")
 }
 
+/// Drops the databases of test runs whose process is gone (once per run), so they do not
+/// pile up in the PostgreSQL of the tests
+async fn drop_stale(root: &DatabaseConnection) {
+    static DONE: AtomicU32 = AtomicU32::new(0);
+    if DONE.fetch_add(1, Ordering::Relaxed) > 0 {
+        return;
+    }
+    let Ok(rows) = root.query_all_raw(sea_orm::Statement::from_string(sea_orm::DbBackend::Postgres,
+        "select datname from pg_database where datname like 'decisao\\_core\\_test\\_%'")).await else { return };
+    for row in rows {
+        let Ok(name) = row.try_get_by_index::<String>(0) else { continue };
+        let Some(pid) = name.trim_start_matches("decisao_core_test_").split('_').next() else { continue };
+        if std::path::Path::new(&format!("/proc/{pid}")).exists() {
+            continue;
+        }
+        let _ = root.execute_unprepared(&format!("drop database if exists {name} with (force)")).await;
+    }
+}
+
 impl TestDb {
     pub async fn new() -> TestDb {
         let base = admin_base();
@@ -67,6 +86,7 @@ impl TestDb {
                 ))
                 .await;
         }
+        drop_stale(&root).await;
         root.execute_unprepared(&format!("drop database if exists {name} with (force)")).await.unwrap();
         root.execute_unprepared(&format!("create database {name} owner {OWNER}")).await.unwrap();
         root.close().await.ok();
@@ -114,6 +134,15 @@ impl TestDb {
             report_max_rows: 20_000,
             report_timeout_seconds: 60,
             report_max_concurrent: 2,
+            mail_from: "decisao.net <nao-responda@decisao.net>".into(),
+            smtp_host: "localhost".into(),
+            smtp_port: 1025,
+            smtp_username: String::new(),
+            smtp_password: String::new(),
+            smtp_tls: false,
+            mail_mock: true,
+            tenant_inactive_days: 90,
+            tenant_retention_enabled: false,
             port: 0,
             log_level: "warn".into(),
         }

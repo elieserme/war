@@ -18,6 +18,7 @@ pub mod images;
 pub mod filters;
 pub mod finance;
 pub mod invitations;
+pub mod jobs;
 pub mod json;
 pub mod jwt;
 pub mod ledger;

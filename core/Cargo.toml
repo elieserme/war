@@ -42,6 +42,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 validator = { version = "0.20", features = ["derive"] }
 pdf-writer = "0.15"
 miniz_oxide = "0.8"
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls-tls", "hostname"] }
 
 [dependencies]
 api = { path = "api" }

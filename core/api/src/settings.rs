@@ -85,6 +85,30 @@ pub struct Settings {
     #[serde(default = "defaults::four")]
     pub report_max_concurrent: usize,
 
+    /// The sender of the e-mails
+    #[serde(default = "defaults::mail_from")]
+    pub mail_from: String,
+    #[serde(default = "defaults::smtp_host")]
+    pub smtp_host: String,
+    #[serde(default = "defaults::smtp_port")]
+    pub smtp_port: u16,
+    #[serde(default)]
+    pub smtp_username: String,
+    #[serde(default)]
+    pub smtp_password: String,
+    /// STARTTLS
+    #[serde(default)]
+    pub smtp_tls: bool,
+    /// The e-mails kept in memory and logged, not sent (tests and development)
+    #[serde(default)]
+    pub mail_mock: bool,
+    /// The days without access after which a company is deleted (at least 15: the warnings
+    /// go 14 and 7 days before)
+    #[serde(default = "defaults::inactive_days")]
+    pub tenant_inactive_days: i64,
+    #[serde(default = "defaults::yes")]
+    pub tenant_retention_enabled: bool,
+
     #[serde(default = "defaults::port")]
     pub port: u16,
     #[serde(default = "defaults::log_level")]
@@ -93,7 +117,11 @@ pub struct Settings {
 
 impl Settings {
     pub fn from_env() -> Result<Self, String> {
-        envy::from_env::<Settings>().map_err(|e| e.to_string())
+        let settings = envy::from_env::<Settings>().map_err(|e| e.to_string())?;
+        if settings.tenant_inactive_days < 15 {
+            return Err("TENANT_INACTIVE_DAYS must be at least 15 (the warnings go 14 and 7 days before)".into());
+        }
+        Ok(settings)
     }
 
     /// The storage of the files (STORAGE_BACKEND): S3 keys fall back to AWS_ACCESS_KEY_ID and
@@ -119,6 +147,16 @@ impl Settings {
         };
         Ok(Images::new(storage, self.image_max_concurrent, self.max_upload_bytes,
             std::time::Duration::from_secs(self.s3_presign_ttl_seconds)))
+    }
+
+    /// Who sends the e-mails: SMTP, or the mock with MAIL_MOCK
+    pub fn mailer(&self) -> Result<service::mail::Mailer, String> {
+        use service::mail::{Mailer, SmtpSettings};
+        if self.mail_mock {
+            return Ok(Mailer::mock());
+        }
+        Mailer::smtp(&SmtpSettings { host: self.smtp_host.clone(), port: self.smtp_port, username: self.smtp_username.clone(),
+            password: self.smtp_password.clone(), tls: self.smtp_tls, from: self.mail_from.clone() })
     }
 
     /// The URL of the migrations: `DATABASE_MIGRATION_URL`, or `DATABASE_URL`
@@ -147,6 +185,10 @@ mod defaults {
     pub fn reset_ttl() -> i64 { 30 }
     pub fn four() -> usize { 4 }
     pub fn report_rows() -> usize { 20_000 }
+    pub fn mail_from() -> String { "decisao.net <nao-responda@decisao.net>".into() }
+    pub fn smtp_host() -> String { "localhost".into() }
+    pub fn smtp_port() -> u16 { 1025 }
+    pub fn inactive_days() -> i64 { 90 }
     pub fn report_timeout() -> u64 { 60 }
     pub fn port() -> u16 { 8080 }
     pub fn storage_backend() -> String { "s3".into() }
