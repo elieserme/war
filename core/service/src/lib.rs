@@ -12,6 +12,7 @@ pub mod clock;
 pub mod documents;
 pub mod enums;
 pub mod crud;
+pub mod dashboard;
 pub mod error;
 pub mod images;
 pub mod filters;
