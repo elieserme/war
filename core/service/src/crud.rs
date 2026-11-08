@@ -14,7 +14,7 @@ use std::future::Future;
 use std::str::FromStr;
 
 use sea_orm::{
-    ActiveModelBehavior, ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, DatabaseTransaction, EntityTrait,
+    ActiveModelBehavior, ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait, DatabaseConnection, DatabaseTransaction, EntityTrait,
     FromQueryResult, IntoActiveModel, ModelTrait, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Select, TryIntoModel, Value,
 };
 use serde::Serialize;
@@ -24,15 +24,18 @@ use uuid::Uuid;
 use crate::access::Access;
 use crate::audit::{self, RevType, Revision, Trail};
 use crate::error::{Error, Result};
+use crate::images::Images;
 use crate::filters::{self, Column, STANDARD};
 use crate::{clock, tenant};
 
-/// Who writes: the company, the user and what the user may do there
-#[derive(Debug, Clone)]
+/// Who writes: the company, the user and what the user may do there (and the images, whose
+/// URLs the answers carry)
+#[derive(Clone)]
 pub struct Actor {
     pub tenant: String,
     pub user: Uuid,
     pub access: Access,
+    pub images: Images,
 }
 
 impl Actor {
@@ -89,8 +92,20 @@ pub trait Resource: Send + Sync + 'static {
     /// A write changes what the memberships may do (the roles)
     const CHANGES_ACCESS: bool = false;
 
+    /// Query parameters of the resource's own (`lowStock`), which `filter` reads
+    const EXTRA: &'static [&'static str] = &[];
+
     /// The record without its children
     fn view(model: &Self::Model) -> Self::View;
+
+    /// The view as the caller sees it, unlike the history: the fields the caller may not read
+    /// hidden, the URLs of the images
+    fn show(_view: &mut Self::View, _actor: &Actor) {}
+
+    /// The condition of the parameters of `EXTRA`
+    fn filter(_params: &[(String, String)]) -> Result<Condition> {
+        Ok(Condition::all())
+    }
 
     /// What the setters did to the body before its rules (upper case, a CNPJ without
     /// punctuation)
@@ -223,7 +238,7 @@ pub async fn modify<R: Resource>(tx: &mut Tx<'_>, existing: &R::Model, change: i
     let mut active = existing.clone().into_active_model();
     change(&mut active);
     let model = active.clone().try_into_model()?;
-    if json(&R::view(&model))? != json(&R::view(existing))? {
+    if changed::<R>(&model, existing) {
         stamp(&mut active, false, tx.actor);
         R::Entity::update(active).exec(&tx.txn).await?;
     }
@@ -235,6 +250,48 @@ pub async fn modify<R: Resource>(tx: &mut Tx<'_>, existing: &R::Model, change: i
         tx.audit(R::ENTITY, id, RevType::Update, after).await?;
     }
     Ok(model)
+}
+
+/// Whether a column (besides the stamps) changed: a field hidden from the view (an image)
+/// is written too
+fn changed<R: Resource>(model: &R::Model, existing: &R::Model) -> bool {
+    use sea_orm::Iterable;
+    <R::Entity as EntityTrait>::Column::iter().any(|c| model.get(c) != existing.get(c))
+}
+
+/// The views as the caller sees them
+pub fn shown<R: Resource>(actor: &Actor, mut views: Vec<R::View>) -> Vec<R::View> {
+    for v in &mut views {
+        R::show(v, actor);
+    }
+    views
+}
+
+fn shown_one<R: Resource>(actor: &Actor, mut view: R::View) -> R::View {
+    R::show(&mut view, actor);
+    view
+}
+
+/// Replaces the image of a record (`image_path`; none removes it), in `{tenant}/{folder}/{id}`:
+/// the file is uploaded before the transaction and the old one deleted after it
+pub async fn replace_image<R: Resource>(db: &DatabaseConnection, actor: &Actor, folder: &str, id: Uuid, data: Option<Vec<u8>>) -> Result<()> {
+    actor.require(&R::action("update"))?;
+    if !read(db, &actor.tenant, async |txn| exists::<R>(txn, &actor.tenant, id).await).await? {
+        return Err(Error::NotFound);
+    }
+    let field = column::<R::Entity>("image_path");
+    actor.images.replace(&format!("{}/{folder}/{id}", actor.tenant), data, async |key: Option<String>| {
+        let mut tx = Tx::begin(db, actor).await?;
+        let existing = find::<R>(&tx.txn, &actor.tenant, id, true).await?.ok_or(Error::NotFound)?;
+        let previous = match existing.get(field) {
+            Value::String(Some(p)) => Some(p.to_string()),
+            _ => None,
+        };
+        modify::<R>(&mut tx, &existing, |a| a.set(field, key.clone().into()), None).await?;
+        tx.commit().await?;
+        Ok((previous, ()))
+    })
+    .await
 }
 
 /// Deletes the record after its `before_delete` (its children go with it, by the hook or the
@@ -269,7 +326,7 @@ pub async fn list<R: Resource>(db: &DatabaseConnection, actor: &Actor, params: &
     actor.require(&R::action("read"))?;
     let (page, size) = filters::paging(params)?;
     let columns: Vec<Column> = STANDARD.iter().chain(R::COLUMNS).copied().collect();
-    let condition = filters::conditions(&columns, params, &[], R::SEARCH)?;
+    let condition = filters::conditions(&columns, params, R::EXTRA, R::SEARCH)?.add(R::filter(params)?);
     let order = filters::order(&columns, params)?;
     read(db, &actor.tenant, async |txn| {
         let select = of_company::<R::Entity>(&actor.tenant).filter(condition);
@@ -279,7 +336,7 @@ pub async fn list<R: Resource>(db: &DatabaseConnection, actor: &Actor, params: &
             sorted = sorted.order_by(expr, o);
         }
         let models = sorted.offset(page * size).limit(size).all(txn).await?;
-        Ok((present::<R>(txn, &actor.tenant, &models).await?, total, page, size))
+        Ok((shown::<R>(actor, present::<R>(txn, &actor.tenant, &models).await?), total, page, size))
     })
     .await
 }
@@ -294,13 +351,14 @@ pub async fn one<R: Resource>(db: &DatabaseConnection, actor: &Actor, id: Uuid) 
     actor.require(&R::action("read"))?;
     read(db, &actor.tenant, async |txn| {
         let model = find::<R>(txn, &actor.tenant, id, false).await?.ok_or(Error::NotFound)?;
-        present_one::<R>(txn, &actor.tenant, &model).await
+        Ok(shown_one::<R>(actor, present_one::<R>(txn, &actor.tenant, &model).await?))
     })
     .await
 }
 
-async fn answer<R: Resource>(tx: &Tx<'_>, model: &R::Model) -> Result<R::View> {
-    present_one::<R>(&tx.txn, tx.tenant(), model).await
+/// The record as the caller of the transaction sees it
+pub async fn answer<R: Resource>(tx: &Tx<'_>, model: &R::Model) -> Result<R::View> {
+    Ok(shown_one::<R>(tx.actor, present_one::<R>(&tx.txn, tx.tenant(), model).await?))
 }
 
 pub async fn create<R: Resource>(db: &DatabaseConnection, actor: &Actor, id: Option<Uuid>, mut body: R::Body) -> Result<(Uuid, R::View)> {

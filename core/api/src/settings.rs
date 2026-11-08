@@ -51,6 +51,30 @@ pub struct Settings {
     #[serde(default = "defaults::four")]
     pub password_hash_max_concurrent: usize,
 
+    /// s3 (any S3 compatible service) or memory (the tests)
+    #[serde(default = "defaults::storage_backend")]
+    pub storage_backend: String,
+    #[serde(default = "defaults::bucket")]
+    pub s3_bucket: String,
+    #[serde(default)]
+    pub s3_public_base_url: String,
+    #[serde(default = "defaults::s3_endpoint")]
+    pub s3_endpoint: String,
+    #[serde(default = "defaults::region")]
+    pub s3_region: String,
+    #[serde(default)]
+    pub s3_access_key_id: String,
+    #[serde(default)]
+    pub s3_secret_access_key: String,
+    #[serde(default = "defaults::yes")]
+    pub s3_force_path_style: bool,
+    #[serde(default = "defaults::presign_ttl")]
+    pub s3_presign_ttl_seconds: u64,
+    #[serde(default = "defaults::max_upload")]
+    pub max_upload_bytes: usize,
+    #[serde(default = "defaults::four")]
+    pub image_max_concurrent: usize,
+
     #[serde(default = "defaults::port")]
     pub port: u16,
     #[serde(default = "defaults::log_level")]
@@ -60,6 +84,31 @@ pub struct Settings {
 impl Settings {
     pub fn from_env() -> Result<Self, String> {
         envy::from_env::<Settings>().map_err(|e| e.to_string())
+    }
+
+    /// The storage of the files (STORAGE_BACKEND): S3 keys fall back to AWS_ACCESS_KEY_ID and
+    /// AWS_SECRET_ACCESS_KEY, as in the other APIs
+    pub fn images(&self) -> Result<service::images::Images, String> {
+        use service::images::{Images, S3Settings, Storage};
+        let storage = match self.storage_backend.as_str() {
+            "memory" => Storage::memory(),
+            "s3" => {
+                let aws = |name: &str| std::env::var(name).unwrap_or_default();
+                let or = |value: &str, name: &str| if value.is_empty() { aws(name) } else { value.to_string() };
+                Storage::s3(&S3Settings {
+                    endpoint: self.s3_endpoint.clone(),
+                    bucket: self.s3_bucket.clone(),
+                    region: self.s3_region.clone(),
+                    access_key_id: or(&self.s3_access_key_id, "AWS_ACCESS_KEY_ID"),
+                    secret_access_key: or(&self.s3_secret_access_key, "AWS_SECRET_ACCESS_KEY"),
+                    force_path_style: self.s3_force_path_style,
+                    public_base_url: self.s3_public_base_url.clone(),
+                })?
+            }
+            other => return Err(format!("STORAGE_BACKEND: {other:?} is not s3 or memory")),
+        };
+        Ok(Images::new(storage, self.image_max_concurrent, self.max_upload_bytes,
+            std::time::Duration::from_secs(self.s3_presign_ttl_seconds)))
     }
 
     /// The URL of the migrations: `DATABASE_MIGRATION_URL`, or `DATABASE_URL`
@@ -88,6 +137,12 @@ mod defaults {
     pub fn reset_ttl() -> i64 { 30 }
     pub fn four() -> usize { 4 }
     pub fn port() -> u16 { 8080 }
+    pub fn storage_backend() -> String { "s3".into() }
+    pub fn bucket() -> String { "erp-files".into() }
+    pub fn s3_endpoint() -> String { "http://localhost:9000".into() }
+    pub fn region() -> String { "us-east-1".into() }
+    pub fn presign_ttl() -> u64 { 3600 }
+    pub fn max_upload() -> usize { 10_485_760 }
     pub fn log_level() -> String { "info".into() }
 }
 

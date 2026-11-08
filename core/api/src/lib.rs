@@ -73,7 +73,8 @@ pub async fn build(settings: Settings) -> Result<Router, String> {
         reset_ttl_minutes: settings.password_reset_ttl_minutes,
         web_url: settings.web_url.clone(),
     };
-    let state = AppState { db, settings: Arc::new(settings), jwt, accesses, auth };
+    let images = settings.images()?;
+    let state = AppState { db, settings: Arc::new(settings), jwt, accesses, auth, images };
     Ok(routes::router(state))
 }
 

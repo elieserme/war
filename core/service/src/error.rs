@@ -26,6 +26,12 @@ pub enum Error {
     InvalidReference(&'static str),
     #[error("409 {0}: {1}")]
     Conflict(&'static str, &'static str),
+    /// Another problem: status, code, title and detail (413 and 415 of an upload)
+    #[error("{0} {1}: {3}")]
+    Status(u16, &'static str, &'static str, String),
+    /// A failure of something else than the database (the storage), logged as a 500
+    #[error("internal: {0}")]
+    Internal(String),
     #[error(transparent)]
     Db(#[from] DbErr),
 }

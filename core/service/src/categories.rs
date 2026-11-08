@@ -1,5 +1,5 @@
-//! Product categories in a tree of at most 3 levels (03 §5), with a slug and an image. The
-//! image (PUT/DELETE /{id}/image) comes with the storage; until then the URLs are null.
+//! Product categories in a tree of at most 3 levels (03 §5), with a slug and an image (set by
+//! PUT/DELETE /{id}/image, kept hidden; the answers carry its URLs).
 
 use std::collections::HashSet;
 
@@ -54,6 +54,8 @@ pub struct CategoryView {
     pub active: bool,
     pub image_url: Option<String>,
     pub image_thumb_url: Option<String>,
+    #[serde(skip)]
+    pub image_path: Option<String>,
 }
 
 /// The letters without accents, the rest as it is
@@ -113,10 +115,16 @@ impl Resource for Categories {
     ];
     const SEARCH: &'static [&'static str] = &["name", "slug"];
 
+    fn show(v: &mut CategoryView, actor: &Actor) {
+        v.image_url = actor.images.url(v.image_path.as_deref());
+        v.image_thumb_url = actor.images.thumbnail_url(v.image_path.as_deref());
+    }
+
     fn view(m: &product_category::Model) -> CategoryView {
         CategoryView {
             id: m.id, parent_id: m.parent_id, name: m.name.clone(), slug: m.slug.clone(), description: m.description.clone(),
             sort_order: m.sort_order, active: m.active, image_url: None, image_thumb_url: None,
+            image_path: m.image_path.clone(),
         }
     }
 
@@ -202,7 +210,14 @@ pub async fn category_tree(db: &DatabaseConnection, actor: &Actor) -> Result<Vec
         .all(&txn)
         .await?;
     txn.commit().await?;
-    let nodes: Vec<_> = models.iter().map(|m| (m.id, m.parent_id, Categories::view(m))).collect();
+    let nodes: Vec<_> = models
+        .iter()
+        .map(|m| {
+            let mut view = Categories::view(m);
+            Categories::show(&mut view, actor);
+            (m.id, m.parent_id, view)
+        })
+        .collect();
     Ok(tree(&nodes))
 }
 

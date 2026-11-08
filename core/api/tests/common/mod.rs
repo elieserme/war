@@ -100,6 +100,17 @@ impl TestDb {
             invite_ttl_hours: 72,
             password_reset_ttl_minutes: 30,
             password_hash_max_concurrent: 4,
+            storage_backend: "memory".into(),
+            s3_bucket: "erp-files".into(),
+            s3_public_base_url: String::new(),
+            s3_endpoint: "http://localhost:9000".into(),
+            s3_region: "us-east-1".into(),
+            s3_access_key_id: String::new(),
+            s3_secret_access_key: String::new(),
+            s3_force_path_style: true,
+            s3_presign_ttl_seconds: 3600,
+            max_upload_bytes: 10_485_760,
+            image_max_concurrent: 2,
             port: 0,
             log_level: "warn".into(),
         }
@@ -166,6 +177,23 @@ impl TestApi {
             .expect("an e-mail");
         let link: String = row.try_get_by_index(0).unwrap();
         link.split("token=").nth(1).unwrap().to_string()
+    }
+
+    /// A multipart form: the file in `file`, and the other fields
+    pub async fn upload(&self, method: reqwest::Method, path: &str, file: Vec<u8>, fields: &[(&str, &str)], token: Option<&str>) -> Reply {
+        let mut form = reqwest::multipart::Form::new().part("file", reqwest::multipart::Part::bytes(file).file_name("image"));
+        for (k, v) in fields {
+            form = form.text(k.to_string(), v.to_string());
+        }
+        let mut request = self.http.request(method, self.url(path)).multipart(form);
+        if let Some(token) = token {
+            request = request.bearer_auth(token);
+        }
+        let reply = request.send().await.unwrap();
+        let status = reply.status().as_u16();
+        let headers = reply.headers().clone();
+        let text = reply.text().await.unwrap();
+        Reply { status, headers, body: serde_json::from_str(&text).unwrap_or(Value::Null) }
     }
 
     pub async fn get(&self, path: &str, token: Option<&str>) -> Reply {

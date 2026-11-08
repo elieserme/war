@@ -28,7 +28,7 @@ pub struct Problem {
 }
 
 impl Problem {
-    fn new(status: StatusCode, code: &'static str, title: &'static str, detail: impl Into<String>) -> Self {
+    pub fn new(status: StatusCode, code: &'static str, title: &'static str, detail: impl Into<String>) -> Self {
         Self { status, code, title, detail: detail.into(), errors: None }
     }
 
@@ -161,6 +161,10 @@ impl From<service::error::Error> for AppError {
             E::Conflicted => AppError::Conflict,
             E::InvalidReference(field) => Problem::invalid_reference(field).into(),
             E::Conflict(code, detail) => Problem::conflict(code, detail).into(),
+            E::Status(status, code, title, detail) => {
+                Problem::new(StatusCode::from_u16(status).unwrap_or(StatusCode::BAD_REQUEST), code, title, detail).into()
+            }
+            E::Internal(e) => AppError::Internal(e),
             E::Db(e) => e.into(),
         }
     }

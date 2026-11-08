@@ -1,8 +1,10 @@
 pub mod caller;
 pub mod origin;
+pub mod upload;
 
 pub use caller::{Caller, MaybeCaller};
 pub use origin::Origin;
+pub use upload::Upload;
 
 use uuid::Uuid;
 

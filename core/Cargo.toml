@@ -11,7 +11,7 @@ publish = false
 members = [".", "api", "service", "entity", "migration"]
 
 [workspace.dependencies]
-axum = { version = "0.8.9", features = ["macros"] }
+axum = { version = "0.8.9", features = ["macros", "multipart"] }
 tower = "0.5"
 tower-http = { version = "0.6", features = ["trace", "cors", "request-id", "limit", "compression-gzip", "catch-panic", "propagate-header", "util"] }
 tokio = { version = "1", features = ["full"] }
@@ -37,6 +37,8 @@ rand = "0.9"
 sha2 = "0.10"
 base64 = "0.22"
 serde_path_to_error = "0.1"
+rusty-s3 = "0.11"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 validator = { version = "0.20", features = ["derive"] }
 
 [dependencies]

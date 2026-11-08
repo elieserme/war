@@ -4,6 +4,7 @@
 
 mod auth;
 mod health;
+mod products;
 mod registers;
 mod users;
 pub mod middleware;
@@ -27,8 +28,10 @@ pub fn router(state: AppState) -> Router {
         .merge(auth::routes())
         .merge(users::routes())
         .merge(registers::routes())
+        .merge(products::routes())
         .fallback(|| async { Problem::of_status(axum::http::StatusCode::NOT_FOUND) })
         .with_state(state)
+        .layer(axum::extract::DefaultBodyLimit::disable())
         .layer(RequestBodyLimitLayer::new(settings.max_body_bytes));
     if settings.cors_enabled {
         let origins = [settings.admin_url.parse(), settings.web_url.parse()].into_iter().flatten().collect::<Vec<_>>();
