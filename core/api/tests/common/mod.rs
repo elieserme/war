@@ -134,6 +134,10 @@ impl TestDb {
             report_max_rows: 20_000,
             report_timeout_seconds: 60,
             report_max_concurrent: 2,
+            external_lookups_enabled: false,
+            brasilapi_url: String::new(),
+            viacep_url: String::new(),
+            ibge_url: String::new(),
             mail_from: "decisao.net <nao-responda@decisao.net>".into(),
             smtp_host: "localhost".into(),
             smtp_port: 1025,
@@ -158,8 +162,15 @@ pub struct TestApi {
 
 impl TestApi {
     pub async fn start() -> TestApi {
+        TestApi::start_with(|_| {}).await
+    }
+
+    /// An API with settings of its own
+    pub async fn start_with(change: impl FnOnce(&mut Settings)) -> TestApi {
         let db = TestDb::new().await;
-        let app = api::build(db.settings()).await.expect("api");
+        let mut settings = db.settings();
+        change(&mut settings);
+        let app = api::build(settings).await.expect("api");
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).await.unwrap() });

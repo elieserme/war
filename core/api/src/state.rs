@@ -20,4 +20,5 @@ pub struct AppState {
     pub auth: Auth,
     pub images: Images,
     pub reports: Reports,
+    pub lookups: service::lookups::Lookups,
 }

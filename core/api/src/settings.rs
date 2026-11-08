@@ -85,6 +85,16 @@ pub struct Settings {
     #[serde(default = "defaults::four")]
     pub report_max_concurrent: usize,
 
+    /// The lookups of CEP, CNPJ, cities and banks; off, they answer 503
+    #[serde(default = "defaults::yes")]
+    pub external_lookups_enabled: bool,
+    #[serde(default = "defaults::brasilapi_url")]
+    pub brasilapi_url: String,
+    #[serde(default = "defaults::viacep_url")]
+    pub viacep_url: String,
+    #[serde(default = "defaults::ibge_url")]
+    pub ibge_url: String,
+
     /// The sender of the e-mails
     #[serde(default = "defaults::mail_from")]
     pub mail_from: String,
@@ -187,6 +197,9 @@ mod defaults {
     pub fn report_rows() -> usize { 20_000 }
     pub fn mail_from() -> String { "decisao.net <nao-responda@decisao.net>".into() }
     pub fn smtp_host() -> String { "localhost".into() }
+    pub fn brasilapi_url() -> String { "https://brasilapi.com.br/api".into() }
+    pub fn viacep_url() -> String { "https://viacep.com.br".into() }
+    pub fn ibge_url() -> String { "https://servicodados.ibge.gov.br".into() }
     pub fn smtp_port() -> u16 { 1025 }
     pub fn inactive_days() -> i64 { 90 }
     pub fn report_timeout() -> u64 { 60 }

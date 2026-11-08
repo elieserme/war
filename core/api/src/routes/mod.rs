@@ -14,6 +14,7 @@ mod sales;
 mod service_orders;
 mod stock;
 mod users;
+mod utils;
 pub mod middleware;
 
 use axum::Router;
@@ -43,6 +44,7 @@ pub fn router(state: AppState) -> Router {
         .merge(reports::routes())
         .merge(sales::routes())
         .merge(service_orders::routes())
+        .merge(utils::routes())
         .fallback(|| async { Problem::of_status(axum::http::StatusCode::NOT_FOUND) })
         .with_state(state)
         .layer(axum::extract::DefaultBodyLimit::disable())

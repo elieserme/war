@@ -95,7 +95,11 @@ pub async fn state(settings: Settings) -> Result<AppState, String> {
     let images = settings.images()?;
     let reports = service::reports::Reports::new(settings.report_max_rows, settings.report_max_concurrent,
         std::time::Duration::from_secs(settings.report_timeout_seconds));
-    Ok(AppState { db, settings: Arc::new(settings), jwt, accesses, auth, images, reports })
+    let lookups = service::lookups::Lookups::new(service::lookups::LookupSettings {
+        enabled: settings.external_lookups_enabled, brasil_api: settings.brasilapi_url.clone(),
+        via_cep: settings.viacep_url.clone(), ibge: settings.ibge_url.clone(),
+    });
+    Ok(AppState { db, settings: Arc::new(settings), jwt, accesses, auth, images, reports, lookups })
 }
 
 async fn shutdown() {
