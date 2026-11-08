@@ -3,6 +3,7 @@
 //! empty error answers as problem+json).
 
 mod auth;
+mod finance;
 mod health;
 mod products;
 mod registers;
@@ -31,6 +32,7 @@ pub fn router(state: AppState) -> Router {
         .merge(registers::routes())
         .merge(products::routes())
         .merge(stock::routes())
+        .merge(finance::routes())
         .fallback(|| async { Problem::of_status(axum::http::StatusCode::NOT_FOUND) })
         .with_state(state)
         .layer(axum::extract::DefaultBodyLimit::disable())

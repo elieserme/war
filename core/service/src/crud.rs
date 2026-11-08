@@ -277,12 +277,19 @@ pub async fn act<R: Resource>(db: &DatabaseConnection, actor: &Actor, permission
     actor.require(permission)?;
     let mut tx = Tx::begin(db, actor).await?;
     let existing = find::<R>(&tx.txn, &actor.tenant, id, true).await?.ok_or(Error::NotFound)?;
-    let before = json(&present_one::<R>(&tx.txn, tx.tenant(), &existing).await?)?;
-    let active = work(&mut tx, &existing).await?;
-    let model = finish::<R>(&mut tx, &existing, before, active).await?;
+    let model = edit::<R>(&mut tx, &existing, work).await?;
     let view = answer::<R>(&tx, &model).await?;
     tx.commit().await?;
     Ok(view)
+}
+
+/// The stored record (locked by the caller) changed by `work`, which may change its children
+/// too, in the transaction: written with its history as `modify` does
+pub async fn edit<R: Resource>(tx: &mut Tx<'_>, existing: &R::Model,
+    work: impl AsyncFnOnce(&mut Tx<'_>, &R::Model) -> Result<R::Active>) -> Result<R::Model> {
+    let before = json(&present_one::<R>(&tx.txn, tx.tenant(), existing).await?)?;
+    let active = work(tx, existing).await?;
+    finish::<R>(tx, existing, before, active).await
 }
 
 /// The next number of the sequence of the company and its code: (1, "TRF-000001")
