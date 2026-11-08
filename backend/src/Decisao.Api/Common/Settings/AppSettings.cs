@@ -251,6 +251,9 @@ public sealed class AppSettings
         // Npgsql prepares the repeated statements by itself, as pgx does
         builder.MaxAutoPrepare = 256;
         builder.AutoPrepareMinUsages = 2;
+        // The session of a connection of the pool is reset before its next use: the tenant of
+        // the row level security never passes to another request (TenantSession)
+        builder.NoResetOnClose = false;
         return builder.ConnectionString;
     }
 }

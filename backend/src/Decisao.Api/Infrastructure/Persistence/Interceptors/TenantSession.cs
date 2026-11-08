@@ -8,15 +8,17 @@ namespace Decisao.Api.Infrastructure.Persistence.Interceptors;
 /// The company of the connection, for the row level security of the company tables: their
 /// policies only show and accept the rows whose tenant_id is the setting app.tenant_id of
 /// the session, so a statement that misses its filter (raw SQL, a bug) still sees nothing of
-/// another company. The first statement after the connection is opened, or after the tenant
-/// of the context changes, goes with a SET of the tenant in front of it, in the same round
-/// trip (a save sends the SET on its own first, as EF counts the rows of each statement of
-/// its batch); without a tenant the setting is '' and the company tables are empty.
+/// another company. Before the first statement with a tenant on a connection, or after the
+/// tenant of the context changes, a SET of its own; the statements of EF go as EF wrote
+/// them (the same text, so the same prepared statement).
 /// </summary>
 /// <remarks>
-/// A SET inside a transaction that rolls back (or a batch that fails) is undone, so then the
-/// setting is taken as unknown and sent again with the next statement. Added after the
-/// TenantSqlGuard, which checks the statement as EF wrote it.
+/// A connection just opened has no tenant: a new one never had it, and Npgsql resets the
+/// session of one of the pool (RESET ALL / DISCARD ALL) before its first statement, so with
+/// no tenant nothing is sent. The request opens the connection once it knows its company
+/// (<see cref="Common.Security.Authenticator"/>), so it is one SET a request. A SET inside a
+/// transaction that rolls back (or a statement that fails) is undone, so then the setting is
+/// taken as unknown and sent again. Added after the TenantSqlGuard.
 /// </remarks>
 public sealed class TenantSession : DbCommandInterceptor, IDbConnectionInterceptor, IDbTransactionInterceptor
 {
@@ -37,36 +39,23 @@ public sealed class TenantSession : DbCommandInterceptor, IDbConnectionIntercept
             }
         }
         db.SessionTenant = tenant;
-        return $"set app.tenant_id = '{tenant}';\n";
+        return $"set app.tenant_id = '{tenant}'";
     }
 
-    private static void Prefix(DbCommand command, CommandEventData data)
+    private static void Before(DbCommand command, CommandEventData data)
     {
-        if (data.Context is not AppDbContext db || Pending(db) is not { } set)
+        if (data.Context is AppDbContext db && Pending(db) is { } set)
         {
-            return;
+            Run(db, command, set);
         }
-        if (data.CommandSource != CommandSource.SaveChanges)
-        {
-            command.CommandText = set + command.CommandText;
-            return;
-        }
-        // EF reads the rows of each statement of a save batch: the SET goes on its own
-        Run(db, command, set);
     }
 
-    private static async ValueTask PrefixAsync(DbCommand command, CommandEventData data, CancellationToken ct)
+    private static async ValueTask BeforeAsync(DbCommand command, CommandEventData data, CancellationToken ct)
     {
-        if (data.Context is not AppDbContext db || Pending(db) is not { } set)
+        if (data.Context is AppDbContext db && Pending(db) is { } set)
         {
-            return;
+            await RunAsync(db, command.Connection!, command.Transaction, set, ct);
         }
-        if (data.CommandSource != CommandSource.SaveChanges)
-        {
-            command.CommandText = set + command.CommandText;
-            return;
-        }
-        await RunAsync(db, command.Connection!, command.Transaction, set, ct);
     }
 
     private static void Run(AppDbContext db, DbCommand command, string set)
@@ -124,42 +113,42 @@ public sealed class TenantSession : DbCommandInterceptor, IDbConnectionIntercept
     public override InterceptionResult<DbDataReader> ReaderExecuting(DbCommand command, CommandEventData eventData,
         InterceptionResult<DbDataReader> result)
     {
-        Prefix(command, eventData);
+        Before(command, eventData);
         return result;
     }
 
     public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
         CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
     {
-        await PrefixAsync(command, eventData, cancellationToken);
+        await BeforeAsync(command, eventData, cancellationToken);
         return result;
     }
 
     public override InterceptionResult<int> NonQueryExecuting(DbCommand command, CommandEventData eventData,
         InterceptionResult<int> result)
     {
-        Prefix(command, eventData);
+        Before(command, eventData);
         return result;
     }
 
     public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command,
         CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
     {
-        await PrefixAsync(command, eventData, cancellationToken);
+        await BeforeAsync(command, eventData, cancellationToken);
         return result;
     }
 
     public override InterceptionResult<object> ScalarExecuting(DbCommand command, CommandEventData eventData,
         InterceptionResult<object> result)
     {
-        Prefix(command, eventData);
+        Before(command, eventData);
         return result;
     }
 
     public override async ValueTask<InterceptionResult<object>> ScalarExecutingAsync(DbCommand command,
         CommandEventData eventData, InterceptionResult<object> result, CancellationToken cancellationToken = default)
     {
-        await PrefixAsync(command, eventData, cancellationToken);
+        await BeforeAsync(command, eventData, cancellationToken);
         return result;
     }
 
@@ -172,14 +161,22 @@ public sealed class TenantSession : DbCommandInterceptor, IDbConnectionIntercept
         return Task.CompletedTask;
     }
 
-    // A connection of the pool may carry the setting of its last use (or none): sent again
+    // Npgsql resets the session of a connection of the pool: no tenant
+    private static void Opened(DbContext? context)
+    {
+        if (context is AppDbContext db)
+        {
+            db.SessionTenant = "";
+        }
+    }
+
     void IDbConnectionInterceptor.ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData) =>
-        Forget(eventData.Context);
+        Opened(eventData.Context);
 
     Task IDbConnectionInterceptor.ConnectionOpenedAsync(DbConnection connection, ConnectionEndEventData eventData,
         CancellationToken cancellationToken)
     {
-        Forget(eventData.Context);
+        Opened(eventData.Context);
         return Task.CompletedTask;
     }
 
