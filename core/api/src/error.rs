@@ -53,6 +53,9 @@ impl Problem {
         p.errors = Some(errors);
         p
     }
+    pub fn unsupported_media_type() -> Self {
+        Self::of_status(StatusCode::UNSUPPORTED_MEDIA_TYPE)
+    }
     pub fn unavailable() -> Self {
         Self::new(StatusCode::SERVICE_UNAVAILABLE, "service_unavailable", "Serviço indisponível",
             "A API está ocupada; tente de novo em instantes.")
@@ -138,6 +141,20 @@ pub type AppResult<T> = Result<T, AppError>;
 
 impl From<Problem> for AppError {
     fn from(p: Problem) -> Self { AppError::Problem(p) }
+}
+
+impl From<service::error::Error> for AppError {
+    fn from(e: service::error::Error) -> Self {
+        use service::error::Error as E;
+        match e {
+            E::Invalid(errors) => Problem::validation(errors).into(),
+            E::Unauthorized(code, detail) => Problem::unauthorized(code, detail).into(),
+            E::Forbidden(code, detail) => Problem::forbidden(code, detail).into(),
+            E::NotFound => Problem::not_found().into(),
+            E::Conflict(code, detail) => Problem::conflict(code, detail).into(),
+            E::Db(e) => e.into(),
+        }
+    }
 }
 
 impl From<DbErr> for AppError {

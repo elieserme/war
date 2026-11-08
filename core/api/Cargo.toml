@@ -24,7 +24,10 @@ jsonwebtoken = { workspace = true }
 moka = { workspace = true }
 envy = { workspace = true }
 url = { workspace = true }
+validator = { workspace = true }
+serde_path_to_error = { workspace = true }
 
 [dev-dependencies]
 reqwest = { workspace = true }
 rsa = { workspace = true }
+uuid = { workspace = true }

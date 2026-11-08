@@ -2,6 +2,7 @@
 //! and the layers of docs/02-api.md §3 (request id, panics → 500, CORS, body limit, the
 //! empty error answers as problem+json).
 
+mod auth;
 mod health;
 pub mod middleware;
 
@@ -21,6 +22,7 @@ pub fn router(state: AppState) -> Router {
         .route("/health", get(health::ready))
         .route("/health/live", get(health::live))
         .route("/health/ready", get(health::ready))
+        .merge(auth::routes())
         .fallback(|| async { Problem::of_status(axum::http::StatusCode::NOT_FOUND) })
         .with_state(state)
         .layer(RequestBodyLimitLayer::new(settings.max_body_bytes));

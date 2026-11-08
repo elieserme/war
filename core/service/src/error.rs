@@ -1,0 +1,56 @@
+//! What the rules fail with; the HTTP layer answers each as its problem+json (§8.2)
+
+use std::collections::BTreeMap;
+
+use sea_orm::DbErr;
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// 422 validation_error, with the messages of each field
+    #[error("invalid: {0:?}")]
+    Invalid(BTreeMap<String, Vec<String>>),
+    #[error("401 {0}: {1}")]
+    Unauthorized(&'static str, &'static str),
+    #[error("403 {0}: {1}")]
+    Forbidden(&'static str, String),
+    #[error("404")]
+    NotFound,
+    #[error("409 {0}: {1}")]
+    Conflict(&'static str, &'static str),
+    #[error(transparent)]
+    Db(#[from] DbErr),
+}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+impl Error {
+    pub fn invalid(field: &str, message: impl Into<String>) -> Self {
+        Error::Invalid(BTreeMap::from([(field.to_string(), vec![message.into()])]))
+    }
+
+    pub fn inactive() -> Self {
+        Error::Forbidden("membership_inactive", "O acesso a esta empresa está suspenso.".into())
+    }
+
+    pub fn invalid_credentials() -> Self {
+        Error::Unauthorized("invalid_credentials", "E-mail ou senha inválidos.")
+    }
+
+    pub fn invalid_refresh() -> Self {
+        Error::Unauthorized("token_invalid", "Sessão inválida. Entre de novo.")
+    }
+}
+
+/// The errors of several fields, checked together
+#[derive(Default)]
+pub struct Fields(BTreeMap<String, Vec<String>>);
+
+impl Fields {
+    pub fn add(&mut self, field: &str, message: impl Into<String>) {
+        self.0.entry(field.to_string()).or_default().push(message.into());
+    }
+
+    pub fn check(self) -> Result<()> {
+        if self.0.is_empty() { Ok(()) } else { Err(Error::Invalid(self.0)) }
+    }
+}

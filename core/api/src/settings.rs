@@ -42,6 +42,15 @@ pub struct Settings {
     #[serde(default = "defaults::access_ttl")]
     pub jwt_access_ttl_seconds: u64,
 
+    #[serde(default = "defaults::refresh_ttl")]
+    pub refresh_token_ttl_days: i64,
+    #[serde(default = "defaults::invite_ttl")]
+    pub invite_ttl_hours: i64,
+    #[serde(default = "defaults::reset_ttl")]
+    pub password_reset_ttl_minutes: i64,
+    #[serde(default = "defaults::four")]
+    pub password_hash_max_concurrent: usize,
+
     #[serde(default = "defaults::port")]
     pub port: u16,
     #[serde(default = "defaults::log_level")]
@@ -74,6 +83,10 @@ mod defaults {
     pub fn private_key() -> String { "/run/secrets/jwt-private.pem".into() }
     pub fn public_key() -> String { "/run/secrets/jwt-public.pem".into() }
     pub fn access_ttl() -> u64 { 900 }
+    pub fn refresh_ttl() -> i64 { 30 }
+    pub fn invite_ttl() -> i64 { 72 }
+    pub fn reset_ttl() -> i64 { 30 }
+    pub fn four() -> usize { 4 }
     pub fn port() -> u16 { 8080 }
     pub fn log_level() -> String { "info".into() }
 }

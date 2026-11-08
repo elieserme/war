@@ -31,6 +31,13 @@ envy = "0.4"
 url = "2"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 rsa = "0.9"
+argon2 = "0.5"
+bcrypt = "0.19"
+rand = "0.9"
+sha2 = "0.10"
+base64 = "0.22"
+serde_path_to_error = "0.1"
+validator = { version = "0.20", features = ["derive"] }
 
 [dependencies]
 api = { path = "api" }

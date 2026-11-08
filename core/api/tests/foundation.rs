@@ -3,7 +3,7 @@
 
 mod common;
 
-use api::auth::jwt::{Grant, Jwt, Refusal};
+use service::jwt::{Grant, Jwt, Refusal};
 use common::{TestApi, TestDb};
 use sea_orm::{ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use uuid::Uuid;
@@ -134,7 +134,7 @@ async fn a_company_transaction_sees_and_writes_only_its_rows() {
 #[tokio::test]
 async fn access_tokens_are_checked() {
     let settings = TestDb::new().await.settings();
-    let jwt = Jwt::new(&settings).unwrap();
+    let jwt = jwt_of(&settings);
     let (user, membership, session) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
     let roles = vec!["owner".to_string()];
     let grant = Grant { user, email: "maria@e2e.test", roles: &roles, company: "11222333000181", membership, session };
@@ -147,9 +147,13 @@ async fn access_tokens_are_checked() {
     let mut tampered = token.clone();
     tampered.insert(tampered.len() - 5, 'x');
     assert_eq!(jwt.verify(&tampered).await.unwrap_err(), Refusal::Invalid);
-    let expired = Jwt::new(&api::settings::Settings { jwt_access_ttl_seconds: 0, ..settings.clone() }).unwrap();
+    let expired = jwt_of(&api::settings::Settings { jwt_access_ttl_seconds: 0, ..settings.clone() });
     let (old, _) = expired.issue(&grant).unwrap();
     // Within the leeway of 60 s it still passes; a token of another key never does
     assert!(jwt.verify(&old).await.is_ok());
     assert_eq!(jwt.verify("a.b.c").await.unwrap_err(), Refusal::Invalid);
+}
+
+fn jwt_of(s: &api::settings::Settings) -> Jwt {
+    Jwt::new(&s.jwt_issuer, &s.jwt_audience, &s.jwt_public_key_location, &s.jwt_private_key_location, s.jwt_access_ttl_seconds).unwrap()
 }

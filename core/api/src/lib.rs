@@ -1,7 +1,7 @@
 //! The HTTP layer of the Rust API: axum, the settings, the errors and the routes. The
 //! business rules are in `service`, the entities in `entity`, the migrations in `migration`.
 
-pub mod auth;
+pub mod body;
 pub mod db;
 pub mod error;
 pub mod extract;
@@ -14,7 +14,10 @@ use std::sync::Arc;
 use axum::Router;
 use tracing_subscriber::EnvFilter;
 
-use crate::auth::jwt::Jwt;
+use service::access::Accesses;
+use service::auth::Auth;
+use service::jwt::Jwt;
+use service::security::Passwords;
 use crate::settings::Settings;
 use crate::state::AppState;
 
@@ -42,7 +45,7 @@ async fn serve(settings: Settings) -> Result<(), String> {
     let app = build(settings).await?;
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await.map_err(|e| format!("port {port}: {e}"))?;
     tracing::info!("listening on 0.0.0.0:{port}");
-    axum::serve(listener, app).with_graceful_shutdown(shutdown()).await.map_err(|e| e.to_string())
+    axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).with_graceful_shutdown(shutdown()).await.map_err(|e| e.to_string())
 }
 
 /// The application of these settings: migrated (with `MIGRATE_AT_START`), connected, routed
@@ -54,8 +57,21 @@ pub async fn build(settings: Settings) -> Result<Router, String> {
     if let Some(problem) = db::row_security_problem(&db).await.map_err(|e| format!("database: {e}"))? {
         tracing::warn!("tenant isolation: {problem}");
     }
-    let jwt = Jwt::new(&settings)?;
-    let state = AppState { db, settings: Arc::new(settings), jwt: Arc::new(jwt) };
+    service::seeder::sync_permissions(&db).await.map_err(|e| format!("permissions: {e}"))?;
+    let jwt = Arc::new(Jwt::new(&settings.jwt_issuer, &settings.jwt_audience, &settings.jwt_public_key_location,
+        &settings.jwt_private_key_location, settings.jwt_access_ttl_seconds)?);
+    let accesses = Accesses::default();
+    let auth = Auth {
+        db: db.clone(),
+        jwt: jwt.clone(),
+        passwords: Passwords::new(settings.password_hash_max_concurrent),
+        accesses: accesses.clone(),
+        refresh_ttl_days: settings.refresh_token_ttl_days,
+        invite_ttl_hours: settings.invite_ttl_hours,
+        reset_ttl_minutes: settings.password_reset_ttl_minutes,
+        web_url: settings.web_url.clone(),
+    };
+    let state = AppState { db, settings: Arc::new(settings), jwt, accesses, auth };
     Ok(routes::router(state))
 }
 

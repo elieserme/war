@@ -12,7 +12,6 @@ use moka::Expiry;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::settings::Settings;
 
 const LEEWAY: u64 = 60;
 const VERIFIED_MAX: u64 = 20_000;
@@ -87,27 +86,24 @@ pub struct Grant<'a> {
 }
 
 impl Jwt {
-    pub fn new(settings: &Settings) -> Result<Self, String> {
-        let public = std::fs::read(&settings.jwt_public_key_location)
-            .map_err(|e| format!("JWT public key {}: {e}", settings.jwt_public_key_location))?;
-        let decoding = DecodingKey::from_rsa_pem(&public)
-            .map_err(|e| format!("JWT public key {}: {e}", settings.jwt_public_key_location))?;
-        // The private key only where tokens are issued
-        let encoding = match std::fs::read(&settings.jwt_private_key_location) {
-            Ok(pem) => Some(EncodingKey::from_rsa_pem(&pem)
-                .map_err(|e| format!("JWT private key {}: {e}", settings.jwt_private_key_location))?),
+    /// The keys of these files (the private one only where tokens are issued)
+    pub fn new(issuer: &str, audience: &str, public_key: &str, private_key: &str, ttl_seconds: u64) -> Result<Self, String> {
+        let public = std::fs::read(public_key).map_err(|e| format!("JWT public key {public_key}: {e}"))?;
+        let decoding = DecodingKey::from_rsa_pem(&public).map_err(|e| format!("JWT public key {public_key}: {e}"))?;
+        let encoding = match std::fs::read(private_key) {
+            Ok(pem) => Some(EncodingKey::from_rsa_pem(&pem).map_err(|e| format!("JWT private key {private_key}: {e}"))?),
             Err(_) => None,
         };
         let mut validation = Validation::new(Algorithm::RS256);
-        validation.set_issuer(&[&settings.jwt_issuer]);
-        validation.set_audience(&[&settings.jwt_audience]);
+        validation.set_issuer(&[issuer]);
+        validation.set_audience(&[audience]);
         validation.set_required_spec_claims(&["exp", "iss", "aud", "sub"]);
         validation.leeway = LEEWAY;
         validation.validate_nbf = true;
         Ok(Self {
-            issuer: settings.jwt_issuer.clone(),
-            audience: settings.jwt_audience.clone(),
-            ttl: settings.jwt_access_ttl_seconds,
+            issuer: issuer.to_string(),
+            audience: audience.to_string(),
+            ttl: ttl_seconds,
             decoding,
             encoding,
             validation,

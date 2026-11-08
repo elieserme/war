@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use api::settings::Settings;
 use rsa::pkcs8::{EncodePrivateKey, EncodePublicKey, LineEnding};
 use sea_orm::{ConnectionTrait, Database, DatabaseConnection};
+use serde_json::{Value, json};
 
 static NEXT: AtomicU32 = AtomicU32::new(0);
 static KEYS: OnceLock<PathBuf> = OnceLock::new();
@@ -95,6 +96,10 @@ impl TestDb {
             jwt_private_key_location: keys.join("jwt-private.pem").display().to_string(),
             jwt_public_key_location: keys.join("jwt-public.pem").display().to_string(),
             jwt_access_ttl_seconds: 900,
+            refresh_token_ttl_days: 30,
+            invite_ttl_hours: 72,
+            password_reset_ttl_minutes: 30,
+            password_hash_max_concurrent: 4,
             port: 0,
             log_level: "warn".into(),
         }
@@ -114,11 +119,54 @@ impl TestApi {
         let app = api::build(db.settings()).await.expect("api");
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
-        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        tokio::spawn(async move { axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).await.unwrap() });
         TestApi { db, base, http: reqwest::Client::new() }
     }
 
     pub fn url(&self, path: &str) -> String {
         format!("{}{path}", self.base)
+    }
+
+    pub async fn send(&self, method: reqwest::Method, path: &str, body: Option<Value>, token: Option<&str>) -> Reply {
+        let mut request = self.http.request(method, self.url(path));
+        if let Some(body) = body {
+            request = request.json(&body);
+        }
+        if let Some(token) = token {
+            request = request.bearer_auth(token);
+        }
+        let reply = request.send().await.unwrap();
+        let status = reply.status().as_u16();
+        let text = reply.text().await.unwrap();
+        Reply { status, body: serde_json::from_str(&text).unwrap_or(Value::Null) }
+    }
+
+    pub async fn post(&self, path: &str, body: Value, token: Option<&str>) -> Reply {
+        self.send(reqwest::Method::POST, path, Some(body), token).await
+    }
+
+    pub async fn get(&self, path: &str, token: Option<&str>) -> Reply {
+        self.send(reqwest::Method::GET, path, None, token).await
+    }
+
+    /// A new company with its owner; answers the AuthResponse
+    pub async fn sign_up(&self, trade_name: &str, cnpj: &str, email: &str) -> Value {
+        self.post("/v1/auth/signup", json!({
+            "user": { "name": "Maria", "email": email, "password": "senha-forte-1", "acceptTerms": true },
+            "company": { "cnpj": cnpj, "legalName": format!("{trade_name} Ltda"), "tradeName": trade_name },
+        }), None).await.expect(201)
+    }
+}
+
+pub struct Reply {
+    pub status: u16,
+    pub body: Value,
+}
+
+impl Reply {
+    #[track_caller]
+    pub fn expect(self, status: u16) -> Value {
+        assert_eq!(self.status, status, "body: {}", self.body);
+        self.body
     }
 }

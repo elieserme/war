@@ -7,7 +7,9 @@ use axum::http::header::AUTHORIZATION;
 use axum::http::request::Parts;
 use sea_orm::{DatabaseTransaction, DbErr};
 
-use crate::auth::jwt::Claims;
+use service::access::Access;
+use service::auth::Session;
+use service::jwt::Claims;
 use crate::error::{AppError, Problem};
 use crate::state::AppState;
 
@@ -17,12 +19,38 @@ pub struct Caller {
 }
 
 impl Caller {
-    /// The company of the token; 403 for a token without one
+    /// The company of the token; 401 for a token without one
     pub fn company(&self) -> Result<&str, Problem> {
         if self.claims.tid.is_empty() {
-            return Err(Problem::forbidden("membership_inactive", "Sem empresa ativa."));
+            return Err(Problem::unauthorized("unauthorized", "Autenticação necessária."));
         }
         Ok(&self.claims.tid)
+    }
+
+    /// The session of the flows of auth
+    pub fn session(&self) -> Session {
+        Session { user: self.claims.sub, company: self.claims.tid.clone(), membership: self.claims.mid, session: self.claims.sid }
+    }
+
+    /// The access of the membership (cached 60 s): 403 membership_inactive for a suspended
+    /// one, 403 forbidden without the permission; the owner passes all
+    pub async fn require(&self, state: &AppState, permission: &str) -> Result<Access, AppError> {
+        let access = self.access(state).await?;
+        if !access.active {
+            return Err(Problem::forbidden("membership_inactive", "O acesso a esta empresa está suspenso.").into());
+        }
+        if !access.permissions.contains(permission) {
+            return Err(Problem::forbidden("forbidden", format!("Permissão necessária: {permission}")).into());
+        }
+        Ok(access)
+    }
+
+    pub async fn access(&self, state: &AppState) -> Result<Access, AppError> {
+        let company = self.company()?;
+        let Some(membership) = self.claims.mid else {
+            return Ok(Access::default());
+        };
+        Ok(state.accesses.load(&state.db, company, membership).await?)
     }
 
     /// A transaction in the company of the caller (row level security on it)
@@ -32,13 +60,7 @@ impl Caller {
     }
 }
 
-/// `[0-9A-Z]{12}[0-9]{2}`: a CNPJ (or the alphanumeric CNPJ) without punctuation
-pub fn is_tenant_id(id: &str) -> bool {
-    let b = id.as_bytes();
-    b.len() == 14
-        && b[..12].iter().all(|c| c.is_ascii_digit() || c.is_ascii_uppercase())
-        && b[12..].iter().all(u8::is_ascii_digit)
-}
+pub use service::documents::is_tenant_id;
 
 fn bearer(parts: &Parts) -> Option<&str> {
     let header = parts.headers.get(AUTHORIZATION)?.to_str().ok()?;
