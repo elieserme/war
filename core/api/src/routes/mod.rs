@@ -9,6 +9,7 @@ mod products;
 mod purchases;
 mod registers;
 mod dashboard;
+pub mod docs;
 mod reports;
 mod sales;
 mod service_orders;
@@ -16,6 +17,7 @@ mod stock;
 mod users;
 mod utils;
 pub mod middleware;
+pub use docs::DOCUMENT;
 
 use axum::Router;
 use axum::http::{Method, header};
@@ -24,7 +26,6 @@ use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::limit::RequestBodyLimitLayer;
 
-use crate::error::Problem;
 use crate::state::AppState;
 
 pub fn router(state: AppState) -> Router {
@@ -45,7 +46,8 @@ pub fn router(state: AppState) -> Router {
         .merge(sales::routes())
         .merge(service_orders::routes())
         .merge(utils::routes())
-        .fallback(|| async { Problem::of_status(axum::http::StatusCode::NOT_FOUND) })
+        .merge(docs::routes())
+        .fallback(docs::not_found)
         .with_state(state)
         .layer(axum::extract::DefaultBodyLimit::disable())
         .layer(RequestBodyLimitLayer::new(settings.max_body_bytes));

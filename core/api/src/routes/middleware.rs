@@ -45,7 +45,8 @@ pub async fn problems(request: Request, next: Next) -> Response {
         .headers()
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| v.starts_with("application/problem+json"));
+        // The page of the 404 of the routing, for a browser
+        .is_some_and(|v| v.starts_with("application/problem+json") || status == StatusCode::NOT_FOUND && v.starts_with("text/html"));
     if is_problem { response } else { Problem::of_status(status).into_response() }
 }
 

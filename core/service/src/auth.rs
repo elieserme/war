@@ -39,6 +39,7 @@ pub struct Auth {
     pub invite_ttl_hours: i64,
     pub reset_ttl_minutes: i64,
     pub web_url: String,
+    pub images: crate::images::Images,
 }
 
 /// Where a request comes from, kept with its session
@@ -174,17 +175,19 @@ pub struct Session {
     pub session: Option<Uuid>,
 }
 
-pub fn user_view(u: &custom_user::Model) -> UserView {
+pub fn user_view(images: &crate::images::Images, u: &custom_user::Model) -> UserView {
+    let avatar = u.avatar_path.as_deref();
     UserView {
         id: u.id, name: u.name.clone(), email: u.email.clone(), phone: u.phone.clone(), locale: u.locale.clone(),
-        avatar_url: None, avatar_thumb_url: None,
+        avatar_url: images.url(avatar), avatar_thumb_url: images.thumbnail_url(avatar),
     }
 }
 
-pub fn company_view(c: &company::Model) -> CompanyView {
+pub fn company_view(images: &crate::images::Images, c: &company::Model) -> CompanyView {
+    let logo = c.logo_path.as_deref();
     CompanyView {
         id: c.id.clone(), cnpj: c.id.clone(), legal_name: c.legal_name.clone(), trade_name: c.trade_name.clone(),
-        logo_url: None, logo_thumb_url: None,
+        logo_url: images.url(logo), logo_thumb_url: images.thumbnail_url(logo),
     }
 }
 
@@ -301,8 +304,8 @@ impl Auth {
             access_token_expires_at: access_expires,
             refresh_token: refresh,
             refresh_token_expires_at: refresh_expires,
-            user: user_view(&user),
-            company: company_view(&row),
+            user: user_view(&self.images, &user),
+            company: company_view(&self.images, &row),
             permissions: access.visible_permissions(),
             roles: access.roles,
             companies: active_companies(txn, user.id).await?,
@@ -529,13 +532,47 @@ impl Auth {
         let user = custom_user::Entity::find_by_id(caller.user).one(&self.db).await?.ok_or(Error::NotFound)?;
         let row = company::Entity::find_by_id(caller.company.clone()).one(&self.db).await?.ok_or_else(Error::inactive)?;
         Ok(MeResponse {
-            user: user_view(&user),
-            company: company_view(&row),
+            user: user_view(&self.images, &user),
+            company: company_view(&self.images, &row),
             permissions: access.visible_permissions(),
             roles: access.roles,
             stores: access.stores,
             companies: active_companies(&self.db, user.id).await?,
         })
+    }
+
+    /// Replaces (or with none removes) the avatar of the user, kept in users/{userId}/avatar:
+    /// the user is global, so the key has no company prefix
+    pub async fn replace_avatar(&self, caller: &Session, data: Option<Vec<u8>>) -> Result<()> {
+        let user = caller.user;
+        self.images.replace(&format!("users/{user}/avatar"), data, async |key| {
+            let txn = self.db.begin().await?;
+            let found = lock_user(&txn, user).await?;
+            let previous = found.avatar_path.clone();
+            let mut u = found.into_active_model();
+            u.avatar_path = Set(key);
+            u.updated_at = Set(Some(clock::now()));
+            u.update(&txn).await?;
+            txn.commit().await?;
+            Ok((previous, ()))
+        }).await
+    }
+
+    /// Replaces (or with none removes) the logo of the company of the caller, kept in
+    /// {companyId}/company/logo; answers the company
+    pub async fn replace_logo(&self, caller: &Session, data: Option<Vec<u8>>) -> Result<CompanyView> {
+        let id = caller.company.clone();
+        self.images.replace(&format!("{id}/company/logo"), data, async |key| {
+            let txn = self.db.begin().await?;
+            let found = company::Entity::find_by_id(id.clone()).lock_exclusive().one(&txn).await?.ok_or(Error::NotFound)?;
+            let previous = found.logo_path.clone();
+            let mut c = found.into_active_model();
+            c.logo_path = Set(key);
+            c.updated_at = Set(Some(clock::now()));
+            let saved = c.update(&txn).await?;
+            txn.commit().await?;
+            Ok((previous, company_view(&self.images, &saved)))
+        }).await
     }
 
     /// The name, phone and locale of the user (a locale left out is kept)

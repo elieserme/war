@@ -82,6 +82,7 @@ pub async fn state(settings: Settings) -> Result<AppState, String> {
     let jwt = Arc::new(Jwt::new(&settings.jwt_issuer, &settings.jwt_audience, &settings.jwt_public_key_location,
         &settings.jwt_private_key_location, settings.jwt_access_ttl_seconds)?);
     let accesses = Accesses::default();
+    let images = settings.images()?;
     let auth = Auth {
         db: db.clone(),
         jwt: jwt.clone(),
@@ -91,8 +92,8 @@ pub async fn state(settings: Settings) -> Result<AppState, String> {
         invite_ttl_hours: settings.invite_ttl_hours,
         reset_ttl_minutes: settings.password_reset_ttl_minutes,
         web_url: settings.web_url.clone(),
+        images: images.clone(),
     };
-    let images = settings.images()?;
     let reports = service::reports::Reports::new(settings.report_max_rows, settings.report_max_concurrent,
         std::time::Duration::from_secs(settings.report_timeout_seconds));
     let lookups = service::lookups::Lookups::new(service::lookups::LookupSettings {

@@ -6,7 +6,7 @@ use axum::Router;
 use axum::extract::{ConnectInfo, Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, post, put};
 use serde::{Deserialize, Serialize};
 use service::auth::{Client, SignUpAddress, SignUpCompany, SignUpUser};
 use uuid::Uuid;
@@ -14,7 +14,7 @@ use validator::Validate;
 
 use crate::body::{Body, OptionalBody, not_blank};
 use crate::error::AppResult;
-use crate::extract::{Caller, MaybeCaller};
+use crate::extract::{Caller, MaybeCaller, Upload};
 use crate::state::AppState;
 
 pub fn routes() -> Router<AppState> {
@@ -25,6 +25,8 @@ pub fn routes() -> Router<AppState> {
         .route("/v1/auth/signout", post(sign_out))
         .route("/v1/auth/switch-tenant", post(switch_tenant))
         .route("/v1/auth/me", get(me).put(update_me))
+        .route("/v1/auth/me/avatar", put(put_avatar).delete(delete_avatar))
+        .route("/v1/companies/current/logo", put(put_logo).delete(delete_logo))
         .route("/v1/auth/sessions", get(sessions))
         .route("/v1/auth/sessions/{family_id}", delete(end_session))
         .route("/v1/auth/change-password", post(change_password))
@@ -216,6 +218,27 @@ struct SwitchTenantRequest {
 async fn switch_tenant(State(state): State<AppState>, caller: Caller, headers: HeaderMap, p: Peer, Body(r): Body<SwitchTenantRequest>)
     -> AppResult<impl IntoResponse> {
     Ok(Json(state.auth.switch_tenant(&caller.session(), &r.tenant_id.unwrap_or_default(), &client(&headers, peer(p))).await?))
+}
+
+async fn put_avatar(State(state): State<AppState>, caller: Caller, upload: Upload) -> AppResult<impl IntoResponse> {
+    state.auth.replace_avatar(&caller.session(), Some(upload.file)).await?;
+    Ok(Json(state.auth.me(&caller.session()).await?))
+}
+
+async fn delete_avatar(State(state): State<AppState>, caller: Caller) -> AppResult<StatusCode> {
+    state.auth.replace_avatar(&caller.session(), None).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn put_logo(State(state): State<AppState>, caller: Caller, upload: Upload) -> AppResult<impl IntoResponse> {
+    caller.require(&state, "company.update").await?;
+    Ok(Json(state.auth.replace_logo(&caller.session(), Some(upload.file)).await?))
+}
+
+async fn delete_logo(State(state): State<AppState>, caller: Caller) -> AppResult<StatusCode> {
+    caller.require(&state, "company.update").await?;
+    state.auth.replace_logo(&caller.session(), None).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn me(State(state): State<AppState>, caller: Caller) -> AppResult<impl IntoResponse> {
