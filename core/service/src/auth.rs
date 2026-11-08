@@ -73,6 +73,7 @@ pub struct CompanyView {
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = CompanyAccess)]
 #[serde(rename_all = "camelCase")]
 pub struct CompanyChoice {
     pub tenant_id: String,

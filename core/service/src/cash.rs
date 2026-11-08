@@ -44,6 +44,7 @@ pub struct CashSessionBody {
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = CashSession)]
 #[serde(rename_all = "camelCase")]
 pub struct CashSessionView {
     pub id: Uuid,
@@ -161,6 +162,7 @@ pub async fn one(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<Cas
 }
 
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = OpenCash)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenRequest {
     pub store_id: Option<Uuid>,
@@ -235,6 +237,7 @@ async fn lock_own_open(tx: &Tx<'_>, id: Uuid) -> Result<cash_session::Model> {
 }
 
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = CashMove)]
 pub struct MoveRequest {
     pub amount: Option<Decimal>,
     pub description: Option<String>,
@@ -276,7 +279,7 @@ pub struct MethodTotal {
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
-#[schema(as = CashSessionSummary)]
+#[schema(as = CashSummary)]
 #[serde(rename_all = "camelCase")]
 pub struct Summary {
     pub id: Uuid,
@@ -341,6 +344,7 @@ pub async fn summary(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result
 }
 
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = CloseCash)]
 #[serde(rename_all = "camelCase")]
 pub struct CloseRequest {
     pub closing_amount_declared: Option<Decimal>,

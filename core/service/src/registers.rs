@@ -190,6 +190,7 @@ pub struct BrandModelBody {
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = BrandModel)]
 pub struct BrandModelView {
     pub id: Uuid,
     pub name: String,

@@ -468,7 +468,7 @@ pub async fn send_order(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Res
 }
 
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
-#[schema(as = PurchaseCancelRequest)]
+#[schema(as = CancelRequest)]
 pub struct CancelRequest {
     pub reason: Option<String>,
 }

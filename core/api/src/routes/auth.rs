@@ -5,7 +5,6 @@ use axum::Json;
 use axum::extract::{ConnectInfo, Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
-use axum::routing::{delete, get, post, put};
 use serde::{Deserialize, Serialize};
 use service::auth::{Client, SignUpAddress, SignUpCompany, SignUpUser};
 use uuid::Uuid;
@@ -16,24 +15,25 @@ use crate::error::AppResult;
 use crate::extract::{Caller, MaybeCaller, Upload};
 use crate::state::AppState;
 use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
-        .route("/v1/auth/signup", post(sign_up))
-        .route("/v1/auth/signin", post(sign_in))
-        .route("/v1/auth/refresh", post(refresh))
-        .route("/v1/auth/signout", post(sign_out))
-        .route("/v1/auth/switch-tenant", post(switch_tenant))
-        .route("/v1/auth/me", get(me).put(update_me))
-        .route("/v1/auth/me/avatar", put(put_avatar).delete(delete_avatar))
-        .route("/v1/companies/current/logo", put(put_logo).delete(delete_logo))
-        .route("/v1/auth/sessions", get(sessions))
-        .route("/v1/auth/sessions/{family_id}", delete(end_session))
-        .route("/v1/auth/change-password", post(change_password))
-        .route("/v1/auth/recover-password", post(recover_password))
-        .route("/v1/auth/reset-password", post(reset_password))
-        .route("/v1/auth/invitations/{token}", get(invitation))
-        .route("/v1/auth/invitations/{token}/accept", post(accept_invitation))
+        .routes(routes!(sign_up))
+        .routes(routes!(sign_in))
+        .routes(routes!(refresh))
+        .routes(routes!(sign_out))
+        .routes(routes!(switch_tenant))
+        .routes(routes!(me, update_me))
+        .routes(routes!(put_avatar, delete_avatar))
+        .routes(routes!(put_logo, delete_logo))
+        .routes(routes!(sessions))
+        .routes(routes!(end_session))
+        .routes(routes!(change_password))
+        .routes(routes!(recover_password))
+        .routes(routes!(reset_password))
+        .routes(routes!(invitation))
+        .routes(routes!(accept_invitation))
 }
 
 /// The first X-Forwarded-For (or the connection) and the User-Agent
@@ -134,6 +134,19 @@ struct AddressBody {
     state: Option<String>,
 }
 
+#[utoipa::path(
+    post,
+    path = "/v1/auth/signup",
+    tag = "Auth",
+    summary = "Cadastra a empresa e o proprietário",
+    request_body = SignUpRequest,
+    responses(
+        (status = 201, description = "Criado", body = service::auth::AuthResponse),
+        (status = 409, description = "Já cadastrado", body = crate::openapi::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "Dados inválidos", body = crate::openapi::Problem, content_type = "application/problem+json")
+    ),
+    security(())
+)]
 async fn sign_up(State(state): State<AppState>, headers: HeaderMap, p: Peer, Body(r): Body<SignUpRequest>) -> AppResult<impl IntoResponse> {
     let (u, c) = (r.user.unwrap_or_else(|| unreachable!()), r.company.unwrap_or_else(|| unreachable!()));
     let a = c.address.unwrap_or(AddressBody {
@@ -178,6 +191,19 @@ struct SignInRequest {
     tenant_id: Option<String>,
 }
 
+#[utoipa::path(
+    post,
+    path = "/v1/auth/signin",
+    tag = "Auth",
+    summary = "Entra com e-mail e senha",
+    request_body = SignInRequest,
+    responses(
+        (status = 200, description = "OK", body = service::auth::AuthResponse),
+        (status = 401, description = "Credenciais inválidas", body = crate::openapi::Problem, content_type = "application/problem+json"),
+        (status = 403, description = "Sem acesso", body = crate::openapi::Problem, content_type = "application/problem+json")
+    ),
+    security(())
+)]
 async fn sign_in(State(state): State<AppState>, headers: HeaderMap, p: Peer, Body(r): Body<SignInRequest>) -> AppResult<impl IntoResponse> {
     let response = state
         .auth
@@ -193,6 +219,18 @@ struct RefreshRequest {
     refresh_token: Option<String>,
 }
 
+#[utoipa::path(
+    post,
+    path = "/v1/auth/refresh",
+    tag = "Auth",
+    summary = "Troca o refresh token",
+    request_body = RefreshRequest,
+    responses(
+        (status = 200, description = "OK", body = service::auth::AuthResponse),
+        (status = 401, description = "Sessão inválida", body = crate::openapi::Problem, content_type = "application/problem+json")
+    ),
+    security(())
+)]
 async fn refresh(State(state): State<AppState>, headers: HeaderMap, p: Peer, Body(r): Body<RefreshRequest>) -> AppResult<impl IntoResponse> {
     Ok(Json(state.auth.refresh(&r.refresh_token.unwrap_or_default(), &client(&headers, peer(p))).await?))
 }
@@ -204,6 +242,18 @@ struct SignOutRequest {
     all_devices: Option<bool>,
 }
 
+#[utoipa::path(
+    post,
+    path = "/v1/auth/signout",
+    tag = "Auth",
+    summary = "Sai (desta sessão ou de todas)",
+    request_body = SignOutRequest,
+    responses(
+        (status = 204, description = "Feito"),
+        crate::openapi::Guarded
+    ),
+    security(("Bearer" = []))
+)]
 async fn sign_out(State(state): State<AppState>, caller: Caller, OptionalBody(r): OptionalBody<SignOutRequest>) -> AppResult<impl IntoResponse> {
     state.auth.sign_out(&caller.session(), r.refresh_token.as_deref(), r.all_devices == Some(true)).await?;
     Ok(StatusCode::NO_CONTENT)
@@ -216,32 +266,101 @@ struct SwitchTenantRequest {
     tenant_id: Option<String>,
 }
 
+#[utoipa::path(
+    post,
+    path = "/v1/auth/switch-tenant",
+    tag = "Auth",
+    summary = "Troca de empresa",
+    request_body = SwitchTenantRequest,
+    responses(
+        (status = 200, description = "OK", body = service::auth::AuthResponse),
+        crate::openapi::Guarded
+    ),
+    security(("Bearer" = []))
+)]
 async fn switch_tenant(State(state): State<AppState>, caller: Caller, headers: HeaderMap, p: Peer, Body(r): Body<SwitchTenantRequest>)
     -> AppResult<impl IntoResponse> {
     Ok(Json(state.auth.switch_tenant(&caller.session(), &r.tenant_id.unwrap_or_default(), &client(&headers, peer(p))).await?))
 }
 
+#[utoipa::path(
+    put,
+    path = "/v1/auth/me/avatar",
+    tag = "Auth",
+    summary = "Envia a foto",
+    request_body(content = crate::openapi::FileUpload, content_type = "multipart/form-data"),
+    responses(
+        (status = 200, description = "OK", body = service::auth::MeResponse),
+        crate::openapi::Guarded
+    ),
+    security(("Bearer" = []))
+)]
 async fn put_avatar(State(state): State<AppState>, caller: Caller, upload: Upload) -> AppResult<impl IntoResponse> {
     state.auth.replace_avatar(&caller.session(), Some(upload.file)).await?;
     Ok(Json(state.auth.me(&caller.session()).await?))
 }
 
+#[utoipa::path(
+    delete,
+    path = "/v1/auth/me/avatar",
+    tag = "Auth",
+    summary = "Remove a foto",
+    responses(
+        (status = 204, description = "Feito"),
+        crate::openapi::Guarded
+    ),
+    security(("Bearer" = []))
+)]
 async fn delete_avatar(State(state): State<AppState>, caller: Caller) -> AppResult<StatusCode> {
     state.auth.replace_avatar(&caller.session(), None).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[utoipa::path(
+    put,
+    path = "/v1/companies/current/logo",
+    tag = "Companies",
+    summary = "Envia o logo (company.update)",
+    request_body(content = crate::openapi::FileUpload, content_type = "multipart/form-data"),
+    responses(
+        (status = 200, description = "OK", body = service::auth::CompanyView),
+        crate::openapi::Guarded
+    ),
+    security(("Bearer" = []))
+)]
 async fn put_logo(State(state): State<AppState>, caller: Caller, upload: Upload) -> AppResult<impl IntoResponse> {
     caller.require(&state, "company.update").await?;
     Ok(Json(state.auth.replace_logo(&caller.session(), Some(upload.file)).await?))
 }
 
+#[utoipa::path(
+    delete,
+    path = "/v1/companies/current/logo",
+    tag = "Companies",
+    summary = "Remove o logo (company.update)",
+    responses(
+        (status = 204, description = "Feito"),
+        crate::openapi::Guarded
+    ),
+    security(("Bearer" = []))
+)]
 async fn delete_logo(State(state): State<AppState>, caller: Caller) -> AppResult<StatusCode> {
     caller.require(&state, "company.update").await?;
     state.auth.replace_logo(&caller.session(), None).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[utoipa::path(
+    get,
+    path = "/v1/auth/me",
+    tag = "Auth",
+    summary = "O usuário e a empresa atuais",
+    responses(
+        (status = 200, description = "OK", body = service::auth::MeResponse),
+        crate::openapi::Guarded
+    ),
+    security(("Bearer" = []))
+)]
 async fn me(State(state): State<AppState>, caller: Caller) -> AppResult<impl IntoResponse> {
     caller.company()?;
     Ok(Json(state.auth.me(&caller.session()).await?))
@@ -258,15 +377,51 @@ struct UpdateMeRequest {
     locale: Option<String>,
 }
 
+#[utoipa::path(
+    put,
+    path = "/v1/auth/me",
+    tag = "Auth",
+    summary = "Altera o perfil",
+    request_body = UpdateMeRequest,
+    responses(
+        (status = 200, description = "OK", body = service::auth::MeResponse),
+        crate::openapi::Guarded
+    ),
+    security(("Bearer" = []))
+)]
 async fn update_me(State(state): State<AppState>, caller: Caller, Body(r): Body<UpdateMeRequest>) -> AppResult<impl IntoResponse> {
     caller.company()?;
     Ok(Json(state.auth.update_me(&caller.session(), r.name.unwrap_or_default(), r.phone, r.locale).await?))
 }
 
+#[utoipa::path(
+    get,
+    path = "/v1/auth/sessions",
+    tag = "Auth",
+    summary = "As sessões abertas",
+    responses(
+        (status = 200, description = "OK", body = [service::auth::SessionView]),
+        crate::openapi::Guarded
+    ),
+    security(("Bearer" = []))
+)]
 async fn sessions(State(state): State<AppState>, caller: Caller) -> AppResult<impl IntoResponse> {
     Ok(Json(state.auth.sessions(&caller.session()).await?))
 }
 
+#[utoipa::path(
+    delete,
+    path = "/v1/auth/sessions/{familyId}",
+    tag = "Auth",
+    summary = "Encerra uma sessão",
+    params(("familyId" = uuid::Uuid, Path)),
+    responses(
+        (status = 204, description = "Feito"),
+        (status = 404, description = "Não encontrada", body = crate::openapi::Problem, content_type = "application/problem+json"),
+        crate::openapi::Guarded
+    ),
+    security(("Bearer" = []))
+)]
 async fn end_session(State(state): State<AppState>, caller: Caller, Path(family): Path<String>) -> AppResult<impl IntoResponse> {
     let family = crate::extract::path_id(&family)?;
     state.auth.end_session(&caller.session(), family).await?;
@@ -282,6 +437,19 @@ struct ChangePasswordRequest {
     new_password: Option<String>,
 }
 
+#[utoipa::path(
+    post,
+    path = "/v1/auth/change-password",
+    tag = "Auth",
+    summary = "Troca a senha",
+    request_body = ChangePasswordRequest,
+    responses(
+        (status = 204, description = "Feito"),
+        (status = 422, description = "Senha inválida", body = crate::openapi::Problem, content_type = "application/problem+json"),
+        crate::openapi::Guarded
+    ),
+    security(("Bearer" = []))
+)]
 async fn change_password(State(state): State<AppState>, caller: Caller, Body(r): Body<ChangePasswordRequest>) -> AppResult<impl IntoResponse> {
     state
         .auth
@@ -297,6 +465,17 @@ struct RecoverPasswordRequest {
     email: Option<String>,
 }
 
+#[utoipa::path(
+    post,
+    path = "/v1/auth/recover-password",
+    tag = "Auth",
+    summary = "Envia o link de nova senha",
+    request_body = RecoverPasswordRequest,
+    responses(
+        (status = 202, description = "Aceito")
+    ),
+    security(())
+)]
 async fn recover_password(State(state): State<AppState>, headers: HeaderMap, p: Peer, Body(r): Body<RecoverPasswordRequest>)
     -> AppResult<impl IntoResponse> {
     state.auth.recover_password(&r.email.unwrap_or_default(), &client(&headers, peer(p))).await?;
@@ -312,11 +491,35 @@ struct ResetPasswordRequest {
     new_password: Option<String>,
 }
 
+#[utoipa::path(
+    post,
+    path = "/v1/auth/reset-password",
+    tag = "Auth",
+    summary = "Define a senha pelo link",
+    request_body = ResetPasswordRequest,
+    responses(
+        (status = 204, description = "Feito"),
+        (status = 422, description = "Link inválido", body = crate::openapi::Problem, content_type = "application/problem+json")
+    ),
+    security(())
+)]
 async fn reset_password(State(state): State<AppState>, Body(r): Body<ResetPasswordRequest>) -> AppResult<impl IntoResponse> {
     state.auth.reset_password(&r.token.unwrap_or_default(), &r.new_password.unwrap_or_default()).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[utoipa::path(
+    get,
+    path = "/v1/auth/invitations/{token}",
+    tag = "Auth",
+    summary = "O convite do link",
+    params(("token" = String, Path)),
+    responses(
+        (status = 200, description = "OK", body = service::auth::InvitationView),
+        (status = 404, description = "Não encontrado", body = crate::openapi::Problem, content_type = "application/problem+json")
+    ),
+    security(())
+)]
 async fn invitation(State(state): State<AppState>, Path(token): Path<String>) -> AppResult<impl IntoResponse> {
     Ok(Json(state.auth.invitation(&token).await?))
 }
@@ -328,6 +531,19 @@ struct AcceptInvitationRequest {
     password: Option<String>,
 }
 
+#[utoipa::path(
+    post,
+    path = "/v1/auth/invitations/{token}/accept",
+    tag = "Auth",
+    summary = "Aceita o convite",
+    params(("token" = String, Path)),
+    request_body = AcceptInvitationRequest,
+    responses(
+        (status = 200, description = "OK", body = service::auth::AuthResponse),
+        (status = 404, description = "Não encontrado", body = crate::openapi::Problem, content_type = "application/problem+json")
+    ),
+    security(())
+)]
 async fn accept_invitation(State(state): State<AppState>, MaybeCaller(caller): MaybeCaller, headers: HeaderMap, p: Peer,
     Path(token): Path<String>, OptionalBody(r): OptionalBody<AcceptInvitationRequest>) -> AppResult<impl IntoResponse> {
     let signed_in: Option<Uuid> = caller.map(|c| c.claims.sub);

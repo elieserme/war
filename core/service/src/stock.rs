@@ -398,6 +398,7 @@ struct BalanceRow {
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = StockBalance)]
 #[serde(rename_all = "camelCase")]
 pub struct BalanceView {
     pub product_id: Uuid,
@@ -519,6 +520,7 @@ struct MovementRow {
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = StockMovement)]
 #[serde(rename_all = "camelCase")]
 pub struct MovementView {
     pub id: Uuid,
@@ -763,6 +765,7 @@ impl Adjustment {
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = StockAdjusted)]
 pub struct Adjusted {
     pub id: Uuid,
     pub movements: Vec<MovementView>,

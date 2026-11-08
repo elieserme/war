@@ -62,6 +62,13 @@ fn served() -> BTreeSet<String> {
     let crud = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/crud.rs")).unwrap();
     for entry in std::fs::read_dir(dir).unwrap() {
         let source = std::fs::read_to_string(entry.unwrap().path()).unwrap();
+        // `routes!(handler)` serves the method and path of the `#[utoipa::path]` of the handler
+        for attr in source.split("#[utoipa::path(").skip(1) {
+            let mut words = attr.trim_start().splitn(2, ',');
+            let method = words.next().unwrap().trim();
+            let path = words.next().unwrap().split("path = \"").nth(1).unwrap().split('"').next().unwrap();
+            routes.insert(format!("{method} {}", shape(path)));
+        }
         for line in source.lines() {
             for rest in line.split(".route(\"").skip(1) {
                 let (path, handlers) = rest.split_once('"').unwrap();
@@ -211,11 +218,32 @@ async fn each_resource_answers_the_properties_of_its_schema() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// The document describes no route that the contract does not have
+/// The document describes the routes of the contract, no more and no less: a route served
+/// with a plain `.route()` instead of `routes!` (so without its `#[utoipa::path]`) is missing
 #[test]
-fn the_document_keeps_to_the_contract() {
+fn the_document_is_the_contract() {
     let (generated, contract) = (routes_of(&document()), routes_of(&contract()));
     let invented: Vec<_> = generated.difference(&contract).collect();
+    let missing: Vec<_> = contract.difference(&generated).collect();
     assert!(invented.is_empty(), "documented, not in the contract: {invented:#?}");
-    assert!(generated.len() >= 198, "{} routes documented", generated.len());
+    assert!(missing.is_empty(), "in the contract, not documented: {missing:#?}");
+}
+
+/// Every schema of the contract is in the document (the generated one also has the bodies
+/// apart from the records), and every reference has its schema
+#[test]
+fn the_schemas_of_the_contract() {
+    let (doc, contract) = (document(), contract());
+    let schemas = doc["components"]["schemas"].as_object().unwrap();
+    let missing: Vec<_> =
+        contract["components"]["schemas"].as_object().unwrap().keys().filter(|n| !schemas.contains_key(*n)).collect();
+    assert!(missing.is_empty(), "schemas of the contract not in the document: {missing:?}");
+    let text = doc.to_string();
+    let dangling: BTreeSet<&str> = text
+        .split("\"#/components/schemas/")
+        .skip(1)
+        .filter_map(|r| r.split('"').next())
+        .filter(|name| !schemas.contains_key(*name))
+        .collect();
+    assert!(dangling.is_empty(), "references without a schema: {dangling:?}");
 }

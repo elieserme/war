@@ -976,7 +976,7 @@ pub async fn confirm(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result
 /// The body of a completion: the payments given replace the sale's (without a body, `given`
 /// is false)
 #[derive(Debug, Default, Deserialize, Validate, utoipa::ToSchema)]
-#[schema(as = SalesOrderCompleteRequest)]
+#[schema(as = SalesPayments)]
 #[serde(rename_all = "camelCase")]
 pub struct CompleteRequest {
     #[serde(skip_deserializing, default = "given")]
@@ -1030,7 +1030,7 @@ pub async fn complete_sale(db: &DatabaseConnection, actor: &Actor, id: Uuid, req
 }
 
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
-#[schema(as = SalesOrderCancelRequest)]
+#[schema(as = CancelRequest)]
 pub struct CancelRequest {
     pub reason: Option<String>,
 }
@@ -1228,7 +1228,7 @@ pub async fn customer_party(db: &impl ConnectionTrait, tenant: &str, partner: Op
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
-#[schema(as = SalesOrderPrintPayment)]
+#[schema(as = SalesPrintPayment)]
 #[serde(rename_all = "camelCase")]
 pub struct PrintedPayment {
     pub method: Option<String>,
@@ -1238,7 +1238,7 @@ pub struct PrintedPayment {
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
-#[schema(as = SalesOrderPrint)]
+#[schema(as = SalesPrint)]
 #[serde(rename_all = "camelCase")]
 pub struct Printed {
     pub company: Option<Party>,

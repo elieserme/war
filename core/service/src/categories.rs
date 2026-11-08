@@ -177,7 +177,7 @@ impl Resource for Categories {
     }
 }
 
-#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[derive(Debug, Serialize)]
 pub struct TreeNode<T> {
     pub data: T,
     pub children: Vec<TreeNode<T>>,

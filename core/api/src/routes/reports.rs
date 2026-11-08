@@ -4,7 +4,6 @@
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
 use axum::Json;
 use service::error::Error;
 use service::reports::{self, Emitted};
@@ -13,16 +12,37 @@ use crate::error::AppResult;
 use crate::extract::{Caller, Origin};
 use crate::state::AppState;
 use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 pub fn routes() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new().route("/v1/reports", get(list)).route("/v1/reports/{id}", get(emit))
+    OpenApiRouter::new().routes(routes!(list)).routes(routes!(emit))
 }
 
+#[utoipa::path(
+    get,
+    path = "/v1/reports",
+    tag = "Reports",
+    summary = "Os relatórios que o usuário pode emitir",
+    responses(
+        (status = 200, description = "O catálogo", body = [crate::openapi::ReportEntry]),
+        crate::openapi::Guarded
+    ),
+    security(("Bearer" = []))
+)]
 async fn list(State(state): State<AppState>, caller: Caller) -> AppResult<Response> {
     let actor = caller.actor(&state).await?;
     Ok(Json(reports::list(&actor)).into_response())
 }
 
+#[utoipa::path(
+    get,
+    path = "/v1/reports/{id}",
+    tag = "Reports",
+    summary = "Emite o relatório em JSON, CSV ou PDF",
+    params(("format" = Option<String>, Query, description = "json (padrão), csv ou pdf; sem ele, vale o Accept"), ("id" = uuid::Uuid, Path)),
+    responses((status = 200, description = "O relatório; os demais parâmetros de consulta são os filtros do catálogo", content((crate::openapi::ReportResult = "application/json"), (String = "text/csv"), (String = "application/pdf"))), (status = 403, description = "Sem a permissão", body = crate::openapi::Problem, content_type = "application/problem+json"), (status = 404, description = "Relatório não encontrado", body = crate::openapi::Problem, content_type = "application/problem+json"), (status = 422, description = "Parâmetros inválidos ou relatório muito grande", body = crate::openapi::Problem, content_type = "application/problem+json"), (status = 503, description = "Muitos PDFs sendo gerados", body = crate::openapi::Problem, content_type = "application/problem+json"), (status = 401, description = "Autenticação necessária", body = crate::openapi::Problem, content_type = "application/problem+json")),
+    security(("Bearer" = []))
+)]
 async fn emit(State(state): State<AppState>, caller: Caller, origin: Origin, headers: HeaderMap, Path(id): Path<String>)
     -> AppResult<Response> {
     let actor = caller.actor(&state).await?;

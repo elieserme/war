@@ -582,6 +582,7 @@ pub async fn order_images(db: &DatabaseConnection, actor: &Actor, id: Uuid, orde
 
 /// percent is price × (1 + value/100); fixed is price + value (value may be negative)
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = BulkPriceRequest)]
 #[serde(rename_all = "camelCase")]
 pub struct BulkPrice {
     pub product_ids: Option<Vec<Uuid>>,
@@ -591,6 +592,7 @@ pub struct BulkPrice {
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = BulkPriceUpdated)]
 pub struct Updated {
     pub updated: usize,
 }

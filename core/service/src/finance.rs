@@ -776,7 +776,7 @@ impl Resource for Titles {
 }
 
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
-#[schema(as = FinancialTitleCancelRequest)]
+#[schema(as = CancelRequest)]
 pub struct CancelRequest {
     pub reason: Option<String>,
 }

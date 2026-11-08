@@ -4,7 +4,6 @@
 
 use axum::extract::{Path, State};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
 use axum::Json;
 use service::categories::{self, Categories};
 use service::partners::{self, Partners};
@@ -16,6 +15,7 @@ use crate::error::AppResult;
 use crate::extract::{Caller, Origin, path_id};
 use crate::state::AppState;
 use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -24,22 +24,49 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .merge(crud::routes::<Brands>("/v1/brands"))
         .merge(crud::routes::<Colors>("/v1/colors"))
         .merge(crud::routes::<Warehouses>("/v1/warehouses"))
-        .route("/v1/product-categories/tree", get(category_tree))
+        .routes(routes!(category_tree))
         .merge(crud::routes::<Categories>("/v1/product-categories"))
         .merge(crud::routes::<PaymentMethods>("/v1/payment-methods"))
         .merge(crud::routes::<PaymentTerms>("/v1/payment-terms"))
-        .route("/v1/partners/lookup", get(partner_lookup))
-        .route("/v1/partners/{id}/summary", get(partner_summary))
+        .routes(routes!(partner_lookup))
+        .routes(routes!(partner_summary))
         .merge(crud::routes::<Partners>("/v1/partners"))
 }
 
 /// The partner of a CPF or CNPJ (`?document=`), with or without punctuation
+#[utoipa::path(
+    get,
+    path = "/v1/partners/lookup",
+    tag = "Partners",
+    summary = "O parceiro do CPF ou CNPJ (partners.read)",
+    params(("document" = Option<String>, Query, description = "Com ou sem pontuação")),
+    responses(
+        (status = 200, description = "O parceiro", body = service::partners::PartnerView),
+        (status = 404, description = "Não encontrado", body = crate::openapi::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "Sem documento", body = crate::openapi::Problem, content_type = "application/problem+json"),
+        crate::openapi::Guarded
+    ),
+    security(("Bearer" = []))
+)]
 async fn partner_lookup(State(state): State<AppState>, caller: Caller, origin: Origin) -> AppResult<Response> {
     let actor = caller.actor(&state).await?;
     let document = origin.params.iter().find(|(k, _)| k == "document").map(|(_, v)| v.as_str());
     Ok(Json(partners::lookup(&state.db, &actor, document).await?).into_response())
 }
 
+#[utoipa::path(
+    get,
+    path = "/v1/partners/{id}/summary",
+    tag = "Partners",
+    summary = "Vendas, compras, contas em aberto e OS do parceiro (partners.read)",
+    params(("id" = uuid::Uuid, Path)),
+    responses(
+        (status = 200, description = "O resumo", body = service::partners::Summary),
+        (status = 404, description = "Não encontrado", body = crate::openapi::Problem, content_type = "application/problem+json"),
+        crate::openapi::Guarded
+    ),
+    security(("Bearer" = []))
+)]
 async fn partner_summary(State(state): State<AppState>, caller: Caller, Path(id): Path<String>) -> AppResult<Response> {
     let id = path_id(&id)?;
     let actor = caller.actor(&state).await?;
@@ -47,6 +74,17 @@ async fn partner_summary(State(state): State<AppState>, caller: Caller, Path(id)
 }
 
 /// Every category, as a tree ordered by sortOrder and name
+#[utoipa::path(
+    get,
+    path = "/v1/product-categories/tree",
+    tag = "ProductCategorys",
+    summary = "A árvore das categorias (categories.read)",
+    responses(
+        (status = 200, description = "As raízes, com os filhos", body = [crate::openapi::CategoryNode]),
+        crate::openapi::Guarded
+    ),
+    security(("Bearer" = []))
+)]
 async fn category_tree(State(state): State<AppState>, caller: Caller) -> AppResult<Response> {
     let actor = caller.actor(&state).await?;
     Ok(Json(categories::category_tree(&state.db, &actor).await?).into_response())

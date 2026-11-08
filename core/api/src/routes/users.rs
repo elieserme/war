@@ -6,7 +6,6 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, post};
 use rust_decimal::Decimal;
 use serde::Deserialize;
 use service::invitations::Invite;
@@ -21,26 +20,49 @@ use crate::extract::{Caller, Origin, path_id};
 use crate::page::Paged;
 use crate::state::AppState;
 use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
-        .route("/v1/users", get(list))
-        .route("/v1/users/trash", get(trash))
-        .route("/v1/users/invitations", get(invitations).post(invite))
-        .route("/v1/users/invitations/{id}/resend", post(resend))
-        .route("/v1/users/invitations/{id}", delete(revoke))
-        .route("/v1/users/{id}", get(one).put(update).delete(remove))
-        .route("/v1/users/{id}/restore", post(restore))
-        .route("/v1/users/{id}/revisions", get(revisions))
+        .routes(routes!(list))
+        .routes(routes!(trash))
+        .routes(routes!(invitations, invite))
+        .routes(routes!(resend))
+        .routes(routes!(revoke))
+        .routes(routes!(one, update, remove))
+        .routes(routes!(restore))
+        .routes(routes!(revisions))
         .merge(crate::crud::routes::<Roles>("/v1/roles"))
-        .route("/v1/permissions", get(permissions))
+        .routes(routes!(permissions))
 }
 
+#[utoipa::path(
+    get,
+    path = "/v1/users",
+    tag = "Users",
+    summary = "Lista os membros (users.read)",
+    params(crate::openapi::PageParams),
+    responses((status = 200, description = "Uma página; X-Total-Count tem o total e Link as outras páginas", body = [service::memberships::MemberView], headers(("X-Total-Count" = u64), ("Link" = String))), (status = 401, description = "Autenticação necessária", body = crate::openapi::Problem, content_type = "application/problem+json"), (status = 403, description = "Sem a permissão", body = crate::openapi::Problem, content_type = "application/problem+json")),
+    security(("Bearer" = []))
+)]
 async fn list(State(state): State<AppState>, caller: Caller, origin: Origin) -> AppResult<Response> {
     let actor = caller.actor(&state).await?;
     Ok(Paged::of(memberships::page(&state.db, &actor, &origin.params).await?, origin).into_response())
 }
 
+#[utoipa::path(
+    get,
+    path = "/v1/users/{id}",
+    tag = "Users",
+    summary = "Um membro (users.read)",
+    params(("id" = uuid::Uuid, Path)),
+    responses(
+        (status = 200, description = "OK", body = service::memberships::MemberView),
+        (status = 404, description = "Não encontrado", body = crate::openapi::Problem, content_type = "application/problem+json"),
+        crate::openapi::Guarded
+    ),
+    security(("Bearer" = []))
+)]
 async fn one(State(state): State<AppState>, caller: Caller, Path(id): Path<String>) -> AppResult<Response> {
     let id = path_id(&id)?;
     let actor = caller.actor(&state).await?;
@@ -70,6 +92,7 @@ fn percent(value: &Decimal) -> Result<(), ValidationError> {
 }
 
 #[derive(Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = MemberUpdate)]
 #[serde(rename_all = "camelCase")]
 struct UpdateRequest {
     #[validate(required(message = "não deve ser nulo"))]
@@ -84,6 +107,20 @@ struct UpdateRequest {
     default_store_id: Option<Uuid>,
 }
 
+#[utoipa::path(
+    put,
+    path = "/v1/users/{id}",
+    tag = "Users",
+    summary = "Altera perfis, lojas e situação (users.update)",
+    params(("id" = uuid::Uuid, Path)),
+    request_body = UpdateRequest,
+    responses(
+        (status = 200, description = "OK", body = service::memberships::MemberView),
+        (status = 404, description = "Não encontrado", body = crate::openapi::Problem, content_type = "application/problem+json"),
+        crate::openapi::Guarded
+    ),
+    security(("Bearer" = []))
+)]
 async fn update(State(state): State<AppState>, caller: Caller, Path(id): Path<String>, Body(r): Body<UpdateRequest>)
     -> AppResult<Response> {
     let id = path_id(&id)?;
@@ -101,6 +138,20 @@ async fn update(State(state): State<AppState>, caller: Caller, Path(id): Path<St
     Ok(Json(view).into_response())
 }
 
+#[utoipa::path(
+    delete,
+    path = "/v1/users/{id}",
+    tag = "Users",
+    summary = "Remove da empresa (users.delete)",
+    params(("id" = uuid::Uuid, Path)),
+    responses(
+        (status = 204, description = "Feito"),
+        (status = 404, description = "Não encontrado", body = crate::openapi::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "Último proprietário", body = crate::openapi::Problem, content_type = "application/problem+json"),
+        crate::openapi::Guarded
+    ),
+    security(("Bearer" = []))
+)]
 async fn remove(State(state): State<AppState>, caller: Caller, Path(id): Path<String>) -> AppResult<Response> {
     let id = path_id(&id)?;
     let actor = caller.actor(&state).await?;
@@ -109,11 +160,33 @@ async fn remove(State(state): State<AppState>, caller: Caller, Path(id): Path<St
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
+#[utoipa::path(
+    get,
+    path = "/v1/users/trash",
+    tag = "Users",
+    summary = "Lixeira (users.delete)",
+    params(crate::openapi::PageParams),
+    responses((status = 200, description = "Uma página; X-Total-Count tem o total e Link as outras páginas", body = [crate::openapi::MembershipRevision], headers(("X-Total-Count" = u64), ("Link" = String))), (status = 401, description = "Autenticação necessária", body = crate::openapi::Problem, content_type = "application/problem+json"), (status = 403, description = "Sem a permissão", body = crate::openapi::Problem, content_type = "application/problem+json")),
+    security(("Bearer" = []))
+)]
 async fn trash(State(state): State<AppState>, caller: Caller, origin: Origin) -> AppResult<Response> {
     let actor = caller.actor(&state).await?;
     Ok(Paged::of(memberships::trash(&state.db, &actor, &origin.params).await?, origin).into_response())
 }
 
+#[utoipa::path(
+    post,
+    path = "/v1/users/{id}/restore",
+    tag = "Users",
+    summary = "Restaura (users.delete)",
+    params(("id" = uuid::Uuid, Path)),
+    responses(
+        (status = 200, description = "OK", body = service::memberships::MemberView),
+        (status = 404, description = "Não encontrado", body = crate::openapi::Problem, content_type = "application/problem+json"),
+        crate::openapi::Guarded
+    ),
+    security(("Bearer" = []))
+)]
 async fn restore(State(state): State<AppState>, caller: Caller, Path(id): Path<String>) -> AppResult<Response> {
     let id = path_id(&id)?;
     let actor = caller.actor(&state).await?;
@@ -122,12 +195,35 @@ async fn restore(State(state): State<AppState>, caller: Caller, Path(id): Path<S
     Ok(Json(view).into_response())
 }
 
+#[utoipa::path(
+    get,
+    path = "/v1/users/{id}/revisions",
+    tag = "Users",
+    summary = "Histórico (users.audit)",
+    params(("id" = uuid::Uuid, Path)),
+    responses(
+        (status = 200, description = "OK", body = [crate::openapi::MembershipRevision]),
+        crate::openapi::Guarded
+    ),
+    security(("Bearer" = []))
+)]
 async fn revisions(State(state): State<AppState>, caller: Caller, Path(id): Path<String>) -> AppResult<Response> {
     let id = path_id(&id)?;
     let actor = caller.actor(&state).await?;
     Ok(Json(memberships::revisions(&state.db, &actor, id).await?).into_response())
 }
 
+#[utoipa::path(
+    get,
+    path = "/v1/users/invitations",
+    tag = "Invitations",
+    summary = "Os convites (users.read)",
+    responses(
+        (status = 200, description = "OK", body = [service::invitations::InvitationView]),
+        crate::openapi::Guarded
+    ),
+    security(("Bearer" = []))
+)]
 async fn invitations(State(state): State<AppState>, caller: Caller) -> AppResult<Response> {
     let actor = caller.actor(&state).await?;
     Ok(Json(state.auth.invitations(&actor).await?).into_response())
@@ -143,6 +239,7 @@ fn not_empty(ids: &[Uuid]) -> Result<(), ValidationError> {
 }
 
 #[derive(Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = InvitationRequest)]
 #[serde(rename_all = "camelCase")]
 struct InviteRequest {
     #[validate(required(message = "não deve estar em branco"), custom(function = "not_blank"),
@@ -155,6 +252,19 @@ struct InviteRequest {
     store_ids: Option<Vec<Uuid>>,
 }
 
+#[utoipa::path(
+    post,
+    path = "/v1/users/invitations",
+    tag = "Invitations",
+    summary = "Convida (users.invite)",
+    request_body = InviteRequest,
+    responses(
+        (status = 201, description = "Criado", body = service::invitations::InvitationView),
+        (status = 409, description = "Já convidado", body = crate::openapi::Problem, content_type = "application/problem+json"),
+        crate::openapi::Guarded
+    ),
+    security(("Bearer" = []))
+)]
 async fn invite(State(state): State<AppState>, caller: Caller, Body(r): Body<InviteRequest>) -> AppResult<Response> {
     let actor = caller.actor(&state).await?;
     let view = state
@@ -169,12 +279,38 @@ async fn invite(State(state): State<AppState>, caller: Caller, Body(r): Body<Inv
     Ok((StatusCode::CREATED, Json(view)).into_response())
 }
 
+#[utoipa::path(
+    post,
+    path = "/v1/users/invitations/{id}/resend",
+    tag = "Invitations",
+    summary = "Reenvia (users.invite)",
+    params(("id" = uuid::Uuid, Path)),
+    responses(
+        (status = 200, description = "OK", body = service::invitations::InvitationView),
+        (status = 404, description = "Não encontrado", body = crate::openapi::Problem, content_type = "application/problem+json"),
+        crate::openapi::Guarded
+    ),
+    security(("Bearer" = []))
+)]
 async fn resend(State(state): State<AppState>, caller: Caller, Path(id): Path<String>) -> AppResult<Response> {
     let id = path_id(&id)?;
     let actor = caller.actor(&state).await?;
     Ok(Json(state.auth.resend(&actor, id).await?).into_response())
 }
 
+#[utoipa::path(
+    delete,
+    path = "/v1/users/invitations/{id}",
+    tag = "Invitations",
+    summary = "Revoga (users.invite)",
+    params(("id" = uuid::Uuid, Path)),
+    responses(
+        (status = 204, description = "Feito"),
+        (status = 404, description = "Não encontrado", body = crate::openapi::Problem, content_type = "application/problem+json"),
+        crate::openapi::Guarded
+    ),
+    security(("Bearer" = []))
+)]
 async fn revoke(State(state): State<AppState>, caller: Caller, Path(id): Path<String>) -> AppResult<Response> {
     let id = path_id(&id)?;
     let actor = caller.actor(&state).await?;
@@ -183,6 +319,17 @@ async fn revoke(State(state): State<AppState>, caller: Caller, Path(id): Path<St
 }
 
 /// The catalog by module, for the role editor
+#[utoipa::path(
+    get,
+    path = "/v1/permissions",
+    tag = "Permissions",
+    summary = "O catálogo de permissões (roles.read)",
+    responses(
+        (status = 200, description = "OK", body = [service::roles::ModuleView]),
+        crate::openapi::Guarded
+    ),
+    security(("Bearer" = []))
+)]
 async fn permissions(State(state): State<AppState>, caller: Caller) -> AppResult<Response> {
     caller.require(&state, "roles.read").await?;
     Ok(Json(roles::permissions_by_module()).into_response())

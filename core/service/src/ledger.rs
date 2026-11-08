@@ -75,6 +75,7 @@ const TRANSACTION_COLUMNS: &str = "id, created_at, created_by, account_id, direc
     discount_amount, transfer_id, cash_session_id, kind, reversal_of, reversed_at, reconciled, balance_after";
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = FinancialTransaction)]
 #[serde(rename_all = "camelCase")]
 pub struct TransactionView {
     pub id: Uuid,
@@ -554,6 +555,7 @@ struct AgendaRow {
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = FinancialInstallmentView)]
 #[serde(rename_all = "camelCase")]
 pub struct AgendaView {
     pub id: Uuid,
@@ -693,6 +695,7 @@ fn check_amounts(errs: &mut Errors, prefix: &str, amount: Option<Decimal>, other
 }
 
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = Settle)]
 #[serde(rename_all = "camelCase")]
 pub struct SettleRequest {
     pub account_id: Option<Uuid>,
@@ -839,6 +842,7 @@ pub async fn one_transaction(db: &DatabaseConnection, actor: &Actor, id: Uuid) -
 }
 
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = FinancialEntry)]
 #[serde(rename_all = "camelCase")]
 pub struct Entry {
     pub account_id: Option<Uuid>,

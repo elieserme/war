@@ -3,7 +3,6 @@
 
 use axum::extract::{Path, State};
 use axum::response::{IntoResponse, Response};
-use axum::routing::post;
 use axum::Json;
 use service::purchases::{self, CancelRequest, Orders, Receipts};
 
@@ -14,19 +13,34 @@ use crate::extract::{Caller, Origin, path_id};
 use crate::page::created;
 use crate::state::AppState;
 use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
-        .route("/v1/purchase-orders/{id}/send", post(send))
-        .route("/v1/purchase-orders/{id}/cancel", post(cancel_order))
-        .route("/v1/purchase-orders/{id}/receive", post(receive))
+        .routes(routes!(send))
+        .routes(routes!(cancel_order))
+        .routes(routes!(receive))
         .merge(crud::routes::<Orders>("/v1/purchase-orders"))
-        .route("/v1/purchase-receipts/{id}/confirm", post(confirm))
-        .route("/v1/purchase-receipts/{id}/cancel", post(cancel_receipt))
+        .routes(routes!(confirm))
+        .routes(routes!(cancel_receipt))
         .merge(crud::routes::<Receipts>("/v1/purchase-receipts"))
 }
 
 /// draft → sent
+#[utoipa::path(
+    post,
+    path = "/v1/purchase-orders/{id}/send",
+    tag = "PurchaseOrders",
+    summary = "Envia o rascunho (purchase_orders.approve)",
+    params(("id" = uuid::Uuid, Path)),
+    responses(
+        (status = 200, description = "O documento", body = service::purchases::OrderView),
+        (status = 404, description = "Não encontrado", body = crate::openapi::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "Status inválido", body = crate::openapi::Problem, content_type = "application/problem+json"),
+        crate::openapi::Guarded
+    ),
+    security(("Bearer" = []))
+)]
 async fn send(State(state): State<AppState>, caller: Caller, Path(id): Path<String>) -> AppResult<Response> {
     let id = path_id(&id)?;
     let actor = caller.actor(&state).await?;
@@ -34,6 +48,21 @@ async fn send(State(state): State<AppState>, caller: Caller, Path(id): Path<Stri
 }
 
 /// Only a draft or sent order
+#[utoipa::path(
+    post,
+    path = "/v1/purchase-orders/{id}/cancel",
+    tag = "PurchaseOrders",
+    summary = "Cancela sem recebimentos (purchase_orders.approve)",
+    params(("id" = uuid::Uuid, Path)),
+    request_body = service::purchases::CancelRequest,
+    responses(
+        (status = 200, description = "O documento", body = service::purchases::OrderView),
+        (status = 404, description = "Não encontrado", body = crate::openapi::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "Status inválido", body = crate::openapi::Problem, content_type = "application/problem+json"),
+        crate::openapi::Guarded
+    ),
+    security(("Bearer" = []))
+)]
 async fn cancel_order(State(state): State<AppState>, caller: Caller, Path(id): Path<String>, Body(request): Body<CancelRequest>) -> AppResult<Response> {
     let id = path_id(&id)?;
     let actor = caller.actor(&state).await?;
@@ -41,6 +70,20 @@ async fn cancel_order(State(state): State<AppState>, caller: Caller, Path(id): P
 }
 
 /// A draft receipt of what is still to be received (201, at its own URL)
+#[utoipa::path(
+    post,
+    path = "/v1/purchase-orders/{id}/receive",
+    tag = "PurchaseOrders",
+    summary = "Rascunho de recebimento do que falta (purchase_receipts.create)",
+    params(("id" = uuid::Uuid, Path)),
+    responses(
+        (status = 201, description = "O recebimento", body = service::purchases::ReceiptView),
+        (status = 404, description = "Não encontrado", body = crate::openapi::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "Status inválido", body = crate::openapi::Problem, content_type = "application/problem+json"),
+        crate::openapi::Guarded
+    ),
+    security(("Bearer" = []))
+)]
 async fn receive(State(state): State<AppState>, caller: Caller, origin: Origin, Path(id): Path<String>) -> AppResult<Response> {
     let id = path_id(&id)?;
     let actor = caller.actor(&state).await?;
@@ -49,6 +92,20 @@ async fn receive(State(state): State<AppState>, caller: Caller, origin: Origin, 
 }
 
 /// Moves the stock in, the costs, the order and the payable: draft → confirmed
+#[utoipa::path(
+    post,
+    path = "/v1/purchase-receipts/{id}/confirm",
+    tag = "PurchaseReceipts",
+    summary = "Confirma: estoque, custos, pedido e conta a pagar (purchase_receipts.confirm)",
+    params(("id" = uuid::Uuid, Path)),
+    responses(
+        (status = 200, description = "O documento", body = service::purchases::ReceiptView),
+        (status = 404, description = "Não encontrado", body = crate::openapi::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "Status inválido", body = crate::openapi::Problem, content_type = "application/problem+json"),
+        crate::openapi::Guarded
+    ),
+    security(("Bearer" = []))
+)]
 async fn confirm(State(state): State<AppState>, caller: Caller, Path(id): Path<String>) -> AppResult<Response> {
     let id = path_id(&id)?;
     let actor = caller.actor(&state).await?;
@@ -56,6 +113,20 @@ async fn confirm(State(state): State<AppState>, caller: Caller, Path(id): Path<S
 }
 
 /// A confirmed receipt takes its goods back out and its payable is cancelled
+#[utoipa::path(
+    post,
+    path = "/v1/purchase-receipts/{id}/cancel",
+    tag = "PurchaseReceipts",
+    summary = "Cancela, estornando o confirmado (purchase_receipts.confirm)",
+    params(("id" = uuid::Uuid, Path)),
+    responses(
+        (status = 200, description = "O documento", body = service::purchases::ReceiptView),
+        (status = 404, description = "Não encontrado", body = crate::openapi::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "Status inválido", body = crate::openapi::Problem, content_type = "application/problem+json"),
+        crate::openapi::Guarded
+    ),
+    security(("Bearer" = []))
+)]
 async fn cancel_receipt(State(state): State<AppState>, caller: Caller, Path(id): Path<String>) -> AppResult<Response> {
     let id = path_id(&id)?;
     let actor = caller.actor(&state).await?;

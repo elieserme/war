@@ -20,7 +20,6 @@ pub mod middleware;
 
 use axum::Router;
 use axum::http::{Method, header};
-use axum::routing::get;
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::limit::RequestBodyLimitLayer;
@@ -31,9 +30,9 @@ use utoipa_axum::router::OpenApiRouter;
 /// Every route of the API with its document, without the state
 fn tree() -> OpenApiRouter<AppState> {
     OpenApiRouter::with_openapi(crate::openapi::base())
-        .route("/health", get(health::ready))
-        .route("/health/live", get(health::live))
-        .route("/health/ready", get(health::ready))
+        .routes(utoipa_axum::routes!(health::health))
+        .routes(utoipa_axum::routes!(health::live))
+        .routes(utoipa_axum::routes!(health::ready))
         .merge(auth::routes())
         .merge(users::routes())
         .merge(registers::routes())

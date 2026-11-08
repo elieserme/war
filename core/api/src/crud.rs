@@ -29,7 +29,7 @@ pub fn routes<R: Resource>(path: &str) -> OpenApiRouter<AppState> {
     let api = router.get_openapi_mut();
     openapi::register::<R::View>(api);
     openapi::register::<R::Body>(api);
-    openapi::crud(api, path, &<R::View as utoipa::ToSchema>::name(), &<R::Body as utoipa::ToSchema>::name(), R::PERMISSION);
+    openapi::crud(api, path, &<R::View as utoipa::ToSchema>::name(), &<R::Body as utoipa::ToSchema>::name(), R::action);
     router
 }
 

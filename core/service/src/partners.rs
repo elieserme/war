@@ -88,7 +88,7 @@ pub struct AddressBody {
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
-#[schema(as = PartnerAddress)]
+#[schema(as = PartnerAddresse)]
 #[serde(rename_all = "camelCase")]
 pub struct AddressView {
     pub id: Uuid,

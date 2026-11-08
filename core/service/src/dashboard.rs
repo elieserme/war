@@ -78,6 +78,7 @@ fn sales(actor: &Actor, select: &str, p: Period, store: Option<Uuid>) -> (String
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = DashboardFigures)]
 #[serde(rename_all = "camelCase")]
 pub struct Figures {
     pub count: i64,
@@ -254,6 +255,7 @@ fn next(day: NaiveDate, by: &str) -> NaiveDate {
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = SalesChartPoint)]
 pub struct Point {
     pub date: NaiveDate,
     pub count: i64,

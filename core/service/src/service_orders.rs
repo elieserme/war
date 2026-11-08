@@ -255,7 +255,7 @@ pub struct OrderBody {
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
-#[schema(as = ServiceOrderHistory)]
+#[schema(as = ServiceOrderStatusHistory)]
 #[serde(rename_all = "camelCase")]
 pub struct HistoryView {
     pub id: Uuid,
@@ -821,6 +821,7 @@ impl Resource for ServiceOrders {
 
 /// The items of the order replaced, with the checks of a PUT
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = ServiceOrderItems)]
 pub struct ItemsRequest {
     #[validate(custom(function = "at_most_500"), nested)]
     pub items: Option<Vec<ItemBody>>,
@@ -828,6 +829,7 @@ pub struct ItemsRequest {
 
 /// The equipments of the order replaced
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = ServiceOrderEquipments)]
 pub struct EquipmentsRequest {
     #[validate(custom(function = "at_most_50"), nested)]
     pub equipments: Option<Vec<EquipmentBody>>,
@@ -873,6 +875,7 @@ pub async fn replace_equipments(db: &DatabaseConnection, actor: &Actor, id: Uuid
 }
 
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = ServiceOrderAssign)]
 #[serde(rename_all = "camelCase")]
 pub struct AssignRequest {
     pub technician_id: Option<Uuid>,
@@ -907,6 +910,7 @@ async fn return_parts(tx: &mut Tx<'_>, order: &service_order::Model) -> Result<(
 }
 
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = ServiceOrderStatus)]
 pub struct StatusRequest {
     pub status: Option<String>,
     pub notes: Option<String>,
@@ -960,6 +964,7 @@ pub async fn move_status(db: &DatabaseConnection, actor: &Actor, id: Uuid, r: St
 }
 
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = ServiceOrderApproval)]
 #[serde(rename_all = "camelCase")]
 pub struct ApprovalRequest {
     pub approved: Option<bool>,
@@ -1003,7 +1008,7 @@ pub async fn approval(db: &DatabaseConnection, actor: &Actor, id: Uuid, r: Appro
 }
 
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
-#[schema(as = ServiceOrderCompleteRequest)]
+#[schema(as = ServiceOrderComplete)]
 #[serde(rename_all = "camelCase")]
 pub struct CompleteRequest {
     #[validate(length(max = 5000, message = "tamanho deve ser entre 0 e 5000"))]
@@ -1061,6 +1066,7 @@ pub async fn complete(db: &DatabaseConnection, actor: &Actor, id: Uuid, r: Compl
 }
 
 #[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = ServiceOrderDeliver)]
 #[serde(rename_all = "camelCase")]
 pub struct DeliverRequest {
     pub payment_term_id: Option<Uuid>,
@@ -1214,6 +1220,7 @@ struct Card {
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = ServiceOrderCard)]
 #[serde(rename_all = "camelCase")]
 pub struct CardView {
     pub id: Uuid,
@@ -1230,6 +1237,7 @@ pub struct CardView {
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = ServiceOrderColumn)]
 pub struct BoardColumn {
     pub status: &'static str,
     pub count: i64,
