@@ -41,6 +41,24 @@ fn digit(b: &[u8], length: usize) -> u8 {
     if rest >= 2 { (11 - rest) as u8 } else { 0 }
 }
 
+pub fn is_valid_cpf(cpf: &str) -> bool {
+    let b = cpf.as_bytes();
+    if b.len() != 11 || b.iter().all(|c| *c == b[0]) || !b.iter().all(u8::is_ascii_digit) {
+        return false;
+    }
+    let digit = |length: usize| {
+        let sum: u32 = b[..length].iter().enumerate().map(|(i, c)| (c - b'0') as u32 * (length + 1 - i) as u32).sum();
+        let rest = sum * 10 % 11;
+        if rest == 10 { 0 } else { rest as u8 }
+    };
+    digit(9) == b[9] - b'0' && digit(10) == b[10] - b'0'
+}
+
+/// A document without punctuation (letters kept, in upper case); blank is none
+pub fn document(text: &str) -> Option<String> {
+    if text.trim().is_empty() { None } else { Some(normalize_cnpj(text)) }
+}
+
 /// A CNPJ with its two check digits, from the 12 first characters
 pub fn with_digits(base12: &str) -> String {
     let mut value = base12.to_ascii_uppercase();
@@ -64,5 +82,7 @@ mod tests {
         assert_eq!(with_digits("112223330001"), "11222333000181");
         let alpha = with_digits("12ABC34501DE");
         assert!(is_valid_cnpj(&alpha) && is_tenant_id(&alpha));
+        assert!(is_valid_cpf("52998224725"));
+        assert!(!is_valid_cpf("52998224724"));
     }
 }

@@ -60,3 +60,86 @@ pub fn trim_upper(text: &mut Option<String>) {
         *t = t.trim().to_uppercase();
     }
 }
+
+/// At most `integer` digits before the point and `fraction` after (Bean Validation `@Digits`)
+pub fn digits(value: &rust_decimal::Decimal, integer: u32, fraction: u32) -> Result<(), ValidationError> {
+    let d = value.normalize();
+    let text = d.abs().trunc().to_string();
+    let whole = if text == "0" { 0 } else { text.len() as u32 };
+    if whole > integer || d.scale() > fraction {
+        return Err(error("digits", format!("valor numérico fora do limite (<{integer} dígitos>.<{fraction} dígitos> esperados)")));
+    }
+    Ok(())
+}
+
+/// A decimal of a percent of 0 to 100 with 4 places (the fees)
+pub fn percent(value: &rust_decimal::Decimal) -> Result<(), ValidationError> {
+    between(value, rust_decimal::Decimal::ZERO, rust_decimal::Decimal::ONE_HUNDRED)?;
+    digits(value, 3, 4)
+}
+
+pub fn blank_null(text: &mut Option<String>) {
+    *text = text.take().map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
+}
+
+/// Each text of a list not blank and at most `max` characters; the error names the element
+/// (`tags[1].<list element>`, by the `suffix` the HTTP layer appends to the path)
+pub fn elements(list: &[String], max: usize) -> Result<(), ValidationError> {
+    for (i, text) in list.iter().enumerate() {
+        let message = if text.trim().is_empty() {
+            BLANK.to_string()
+        } else if text.chars().count() > max {
+            format!("tamanho deve ser entre 0 e {max}")
+        } else {
+            continue;
+        };
+        let mut e = error("element", message);
+        e.add_param("suffix".into(), &format!("[{i}].<list element>"));
+        return Err(e);
+    }
+    Ok(())
+}
+
+/// A list of at most `max` items
+pub fn at_most<T>(list: &[T], max: usize) -> Result<(), ValidationError> {
+    if list.len() > max {
+        return Err(error("length", format!("tamanho deve ser entre 0 e {max}")));
+    }
+    Ok(())
+}
+
+/// A day before today (in São Paulo)
+pub fn past(day: &chrono::NaiveDate) -> Result<(), ValidationError> {
+    if *day >= crate::clock::today() {
+        return Err(error("past", "deve ser uma data passada"));
+    }
+    Ok(())
+}
+
+/// One of the values of the pattern `a|b|c`, with the message of the pattern
+pub fn one_of(value: &str, options: &str) -> Result<(), ValidationError> {
+    if options.split('|').any(|o| o == value) {
+        return Ok(());
+    }
+    Err(error("pattern", format!("deve corresponder a \"{options}\"")))
+}
+
+/// Lower case, without spaces; blank is none
+pub fn email(text: &mut Option<String>) {
+    *text = text.take().map(|t| t.trim().to_lowercase()).filter(|t| !t.is_empty());
+}
+
+/// A plain e-mail check, as the Go and .NET APIs do it
+pub fn is_email(text: &str) -> bool {
+    let Some(at) = text.rfind('@') else { return false };
+    let (local, domain) = (&text[..at], &text[at + 1..]);
+    let atext = |c: char| c.is_ascii_alphanumeric() || "!#$%&'*+/=?^_`{|}~-".contains(c);
+    let label = |l: &str| {
+        !l.is_empty() && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') && !l.starts_with('-') && !l.ends_with('-')
+    };
+    !local.is_empty() && !domain.is_empty() && local.split('.').all(|p| !p.is_empty() && p.chars().all(atext)) && domain.split('.').all(label)
+}
+
+pub fn email_shape(text: &str) -> Result<(), ValidationError> {
+    if is_email(text) { Ok(()) } else { Err(error("email", EMAIL)) }
+}

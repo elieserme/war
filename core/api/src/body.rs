@@ -184,9 +184,13 @@ fn walk(errors: &ValidationErrors, prefix: &str, out: &mut BTreeMap<String, Vec<
         let path = if prefix.is_empty() { camel(field) } else { format!("{prefix}.{}", camel(field)) };
         match kind {
             ValidationErrorsKind::Field(list) => {
-                let messages = out.entry(path).or_default();
                 for e in list {
-                    messages.push(e.message.as_deref().unwrap_or("inválido").to_string());
+                    // A rule of the elements of a list names the element (`tags[1].<list element>`)
+                    let at = match e.params.get("suffix").and_then(|v| v.as_str()) {
+                        Some(suffix) => format!("{path}{suffix}"),
+                        None => path.clone(),
+                    };
+                    out.entry(at).or_default().push(e.message.as_deref().unwrap_or("inválido").to_string());
                 }
             }
             ValidationErrorsKind::Struct(inner) => walk(inner, &path, out),
