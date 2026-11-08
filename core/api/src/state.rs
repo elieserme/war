@@ -5,11 +5,12 @@ use service::access::Accesses;
 use service::auth::Auth;
 use service::images::Images;
 use service::jwt::Jwt;
+use service::reports::Reports;
 
 use crate::settings::Settings;
 
 /// What every handler shares: the pool, the settings, the tokens, the access cache, the
-/// auth flows and the images
+/// auth flows, the images and the limits of the reports
 #[derive(Clone)]
 pub struct AppState {
     pub db: DatabaseConnection,
@@ -18,4 +19,5 @@ pub struct AppState {
     pub accesses: Accesses,
     pub auth: Auth,
     pub images: Images,
+    pub reports: Reports,
 }

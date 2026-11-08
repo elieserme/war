@@ -111,6 +111,9 @@ impl TestDb {
             s3_presign_ttl_seconds: 3600,
             max_upload_bytes: 10_485_760,
             image_max_concurrent: 2,
+            report_max_rows: 20_000,
+            report_timeout_seconds: 60,
+            report_max_concurrent: 2,
             port: 0,
             log_level: "warn".into(),
         }

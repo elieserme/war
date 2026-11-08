@@ -75,6 +75,16 @@ pub struct Settings {
     #[serde(default = "defaults::four")]
     pub image_max_concurrent: usize,
 
+    /// The most rows a report emits (422 report_too_large above it)
+    #[serde(default = "defaults::report_rows")]
+    pub report_max_rows: usize,
+    /// How long a PDF waits for its turn (503 after it)
+    #[serde(default = "defaults::report_timeout")]
+    pub report_timeout_seconds: u64,
+    /// The PDFs rendered at once
+    #[serde(default = "defaults::four")]
+    pub report_max_concurrent: usize,
+
     #[serde(default = "defaults::port")]
     pub port: u16,
     #[serde(default = "defaults::log_level")]
@@ -136,6 +146,8 @@ mod defaults {
     pub fn invite_ttl() -> i64 { 72 }
     pub fn reset_ttl() -> i64 { 30 }
     pub fn four() -> usize { 4 }
+    pub fn report_rows() -> usize { 20_000 }
+    pub fn report_timeout() -> u64 { 60 }
     pub fn port() -> u16 { 8080 }
     pub fn storage_backend() -> String { "s3".into() }
     pub fn bucket() -> String { "erp-files".into() }

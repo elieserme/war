@@ -74,7 +74,9 @@ pub async fn build(settings: Settings) -> Result<Router, String> {
         web_url: settings.web_url.clone(),
     };
     let images = settings.images()?;
-    let state = AppState { db, settings: Arc::new(settings), jwt, accesses, auth, images };
+    let reports = service::reports::Reports::new(settings.report_max_rows, settings.report_max_concurrent,
+        std::time::Duration::from_secs(settings.report_timeout_seconds));
+    let state = AppState { db, settings: Arc::new(settings), jwt, accesses, auth, images, reports };
     Ok(routes::router(state))
 }
 

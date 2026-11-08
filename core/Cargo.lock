@@ -2494,6 +2494,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "pdf-writer"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f5e456864a7a304047bff84977dc6fb162bd956475d40ba50b2dcecaada7f753"
+dependencies = [
+ "bitflags",
+ "itoa",
+ "memchr",
+ "ryu",
+]
+
+[[package]]
 name = "pem"
 version = "3.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3357,7 +3369,9 @@ dependencies = [
  "entity",
  "image",
  "jsonwebtoken",
+ "miniz_oxide 0.8.9",
  "moka",
+ "pdf-writer",
  "rand 0.9.5",
  "reqwest",
  "rust_decimal",

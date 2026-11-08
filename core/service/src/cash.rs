@@ -298,7 +298,7 @@ struct MethodRow {
 
 /// expected = opening + cash sales + supplies − withdrawals (04 §11.6): the cash sales are
 /// posted net of the change, and their reversals count against them
-async fn summary_of(db: &impl ConnectionTrait, tenant: &str, session: &cash_session::Model) -> Result<(Summary, Decimal)> {
+pub(crate) async fn summary_of(db: &impl ConnectionTrait, tenant: &str, session: &cash_session::Model) -> Result<(Summary, Decimal)> {
     let rows = db.query_all_raw(stmt("select kind, direction, amount from financial_transaction where tenant_id = $1 \
         and cash_session_id = $2 and account_id = $3 and kind <> 'cash_opening'",
         vec![tenant.into(), session.id.into(), session.financial_account_id.into()])).await?;

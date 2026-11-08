@@ -215,6 +215,11 @@ impl Images {
         key.map(|k| self.storage.url(k, self.presign_ttl))
     }
 
+    /// The bytes of a file of the storage; none when it is not there
+    pub async fn read(&self, key: &str) -> Result<Option<Vec<u8>>> {
+        self.storage.read(key).await
+    }
+
     pub fn thumbnail_url(&self, key: Option<&str>) -> Option<String> {
         key.map(|k| self.storage.url(&thumbnail_key(k), self.presign_ttl))
     }

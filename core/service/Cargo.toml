@@ -27,3 +27,5 @@ rusty-s3 = { workspace = true }
 image = { workspace = true }
 reqwest = { workspace = true }
 url = { workspace = true }
+pdf-writer = { workspace = true }
+miniz_oxide = { workspace = true }
