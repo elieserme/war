@@ -3,13 +3,12 @@
 
 use entity::role;
 use sea_orm::ActiveValue::Set;
-use sea_orm::DatabaseTransaction;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use validator::Validate;
 
 use crate::catalog;
-use crate::crud::{Actor, Resource};
+use crate::crud::{Resource, Tx};
 use crate::error::{Error, Result};
 use crate::filters::{Column, Kind, col};
 
@@ -69,16 +68,16 @@ impl Resource for Roles {
         }
     }
 
-    fn fill(body: RoleBody, active: &mut role::ActiveModel, existing: Option<&role::Model>) {
-        active.code = Set(body.code.unwrap_or_default());
-        active.name = Set(body.name.unwrap_or_default());
-        active.description = Set(body.description);
+    fn fill(body: &RoleBody, active: &mut role::ActiveModel, existing: Option<&role::Model>) {
+        active.code = Set(body.code.clone().unwrap_or_default());
+        active.name = Set(body.name.clone().unwrap_or_default());
+        active.description = Set(body.description.clone());
         // Set only by the seed
         active.is_system = Set(existing.is_some_and(|e| e.is_system));
-        active.permission_codes = Set(body.permission_codes.unwrap_or_default());
+        active.permission_codes = Set(body.permission_codes.clone().unwrap_or_default());
     }
 
-    async fn validate(_: &DatabaseTransaction, _: &Actor, body: &mut RoleBody, existing: Option<&role::Model>) -> Result<()> {
+    async fn validate(_: &mut Tx<'_>, body: &mut RoleBody, existing: Option<&role::Model>) -> Result<()> {
         let code = body.code.clone().unwrap_or_default();
         if let Some(existing) = existing {
             if existing.code == catalog::OWNER {
@@ -105,7 +104,7 @@ impl Resource for Roles {
         Ok(())
     }
 
-    async fn before_delete(_: &DatabaseTransaction, model: &role::Model) -> Result<()> {
+    async fn before_delete(_: &mut Tx<'_>, model: &role::Model) -> Result<()> {
         if model.is_system {
             return Err(Error::Conflict("cannot_delete", "Perfis de sistema não podem ser excluídos."));
         }

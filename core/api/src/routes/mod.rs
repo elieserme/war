@@ -4,6 +4,7 @@
 
 mod auth;
 mod health;
+mod registers;
 mod users;
 pub mod middleware;
 
@@ -25,6 +26,7 @@ pub fn router(state: AppState) -> Router {
         .route("/health/ready", get(health::ready))
         .merge(auth::routes())
         .merge(users::routes())
+        .merge(registers::routes())
         .fallback(|| async { Problem::of_status(axum::http::StatusCode::NOT_FOUND) })
         .with_state(state)
         .layer(RequestBodyLimitLayer::new(settings.max_body_bytes));

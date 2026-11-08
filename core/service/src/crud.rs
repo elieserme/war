@@ -4,7 +4,12 @@
 //! record, create, the PUT that creates or replaces, delete to the trash, the history and the
 //! restore. Every query names the company of the caller (the leading column of the keys)
 //! besides the row level security, and every write keeps its history in the same transaction.
+//!
+//! Children edited with the parent (the models of a brand) are a `Child`: `sync_children`
+//! deletes the rows that left, updates the changed ones and inserts the new ones, in that
+//! order, so a new row may take the unique value of one that left in the same PUT.
 
+use std::collections::HashMap;
 use std::future::Future;
 use std::str::FromStr;
 
@@ -36,13 +41,39 @@ impl Actor {
     }
 }
 
+/// A write of a company: the transaction, who writes and its history
+pub struct Tx<'a> {
+    pub txn: DatabaseTransaction,
+    pub actor: &'a Actor,
+    pub trail: Trail,
+}
+
+impl<'a> Tx<'a> {
+    pub async fn begin(db: &DatabaseConnection, actor: &'a Actor) -> Result<Tx<'a>> {
+        Ok(Tx { txn: tenant::begin(db, &actor.tenant).await?, actor, trail: Trail::new(&actor.tenant, Some(actor.user)) })
+    }
+
+    pub async fn commit(self) -> Result<()> {
+        Ok(self.txn.commit().await?)
+    }
+
+    pub fn tenant(&self) -> &str {
+        &self.actor.tenant
+    }
+
+    async fn audit(&mut self, entity: &str, id: Uuid, rev: RevType, data: serde_json::Value) -> Result<()> {
+        Ok(self.trail.record(&self.txn, entity, id, rev, data).await?)
+    }
+}
+
+/// What a resource is made of; each register implements it
 pub trait Resource: Send + Sync + 'static {
     type Entity: EntityTrait<Model = Self::Model, ActiveModel = Self::Active>;
     type Model: ModelTrait<Entity = Self::Entity> + FromQueryResult + IntoActiveModel<Self::Active> + Clone + Send + Sync;
     type Active: ActiveModelTrait<Entity = Self::Entity> + ActiveModelBehavior + TryIntoModel<Self::Model> + Send + Sync;
     /// The body of POST and PUT (its rules checked before the permission)
     type Body: DeserializeOwned + validator::Validate + Send + Sync + 'static;
-    /// The record as answered, and as the history keeps it
+    /// The record as answered, and as the history keeps it (with its children)
     type View: Serialize + Send + Sync + 'static;
 
     /// The type in the history (`audit_record.entity_type`)
@@ -58,20 +89,41 @@ pub trait Resource: Send + Sync + 'static {
     /// A write changes what the memberships may do (the roles)
     const CHANGES_ACCESS: bool = false;
 
+    /// The record without its children
     fn view(model: &Self::Model) -> Self::View;
+
+    /// What the setters did to the body before its rules (upper case, a CNPJ without
+    /// punctuation)
+    fn normalize(_body: &mut Self::Body) {}
 
     /// The fields of the body over the record; on a PUT, `existing` is the stored one, whose
     /// fields kept by the API (read only) stay
-    fn fill(body: Self::Body, active: &mut Self::Active, existing: Option<&Self::Model>);
+    fn fill(body: &Self::Body, active: &mut Self::Active, existing: Option<&Self::Model>);
 
     /// The rules that need the database, in the transaction, before the write
-    fn validate<'a>(_txn: &'a DatabaseTransaction, _actor: &'a Actor, _body: &'a mut Self::Body,
-        _existing: Option<&'a Self::Model>) -> impl Future<Output = Result<()>> + Send + 'a {
+    fn validate<'a>(_tx: &'a mut Tx<'_>, _body: &'a mut Self::Body, _existing: Option<&'a Self::Model>)
+        -> impl Future<Output = Result<()>> + Send + 'a {
         async { Ok(()) }
     }
 
-    /// The blocks of a delete (409 cannot_delete)
-    fn before_delete<'a>(_txn: &'a DatabaseTransaction, _model: &'a Self::Model) -> impl Future<Output = Result<()>> + Send + 'a {
+    /// After a create or a restore, in the transaction
+    fn after_create<'a>(_tx: &'a mut Tx<'_>, _model: &'a Self::Model) -> impl Future<Output = Result<()>> + Send + 'a {
+        async { Ok(()) }
+    }
+
+    /// The blocks of a delete (409 cannot_delete), and what goes with the record
+    fn before_delete<'a>(_tx: &'a mut Tx<'_>, _model: &'a Self::Model) -> impl Future<Output = Result<()>> + Send + 'a {
+        async { Ok(()) }
+    }
+
+    /// The children of the views (`sync_children` writes them)
+    fn load_children<'a>(_txn: &'a DatabaseTransaction, _tenant: &'a str, _views: &'a mut [Self::View])
+        -> impl Future<Output = Result<()>> + Send + 'a {
+        async { Ok(()) }
+    }
+
+    /// The children of the body over the stored ones of the parent
+    fn write_children<'a>(_tx: &'a mut Tx<'_>, _parent: Uuid, _body: &'a Self::Body) -> impl Future<Output = Result<()>> + Send + 'a {
         async { Ok(()) }
     }
 
@@ -84,16 +136,23 @@ pub trait Resource: Send + Sync + 'static {
     }
 }
 
-fn column<E: EntityTrait>(name: &str) -> E::Column {
+pub fn column<E: EntityTrait>(name: &str) -> E::Column {
     E::Column::from_str(name).ok().unwrap_or_else(|| panic!("{} has no column {name}", E::default().table_name()))
 }
 
-fn of_company<R: Resource>(tenant: &str) -> Select<R::Entity> {
-    R::Entity::find().filter(column::<R::Entity>("tenant_id").eq(tenant))
+fn of_company<E: EntityTrait>(tenant: &str) -> Select<E> {
+    E::find().filter(column::<E>("tenant_id").eq(tenant))
 }
 
-fn snapshot<R: Resource>(model: &R::Model) -> Result<serde_json::Value> {
-    serde_json::to_value(R::view(model)).map_err(|e| Error::Db(sea_orm::DbErr::Custom(e.to_string())))
+fn json<T: Serialize>(value: &T) -> Result<serde_json::Value> {
+    serde_json::to_value(value).map_err(|e| Error::Db(sea_orm::DbErr::Custom(e.to_string())))
+}
+
+fn id_of<M: ModelTrait>(model: &M) -> Uuid {
+    match model.get(column::<M::Entity>("id")) {
+        Value::Uuid(Some(id)) => id,
+        _ => Uuid::nil(),
+    }
 }
 
 /// `Invalid UUID version: expected version 7, got version 4`: an id must be a v7
@@ -106,11 +165,95 @@ pub fn check_v7(id: Uuid) -> std::result::Result<(), String> {
 }
 
 pub async fn find<R: Resource>(db: &impl ConnectionTrait, tenant: &str, id: Uuid, lock: bool) -> Result<Option<R::Model>> {
-    let mut select = of_company::<R>(tenant).filter(column::<R::Entity>("id").eq(id));
+    let mut select = of_company::<R::Entity>(tenant).filter(column::<R::Entity>("id").eq(id));
     if lock {
         select = select.lock_exclusive();
     }
     Ok(select.one(db).await?)
+}
+
+pub async fn exists<R: Resource>(db: &impl ConnectionTrait, tenant: &str, id: Uuid) -> Result<bool> {
+    Ok(of_company::<R::Entity>(tenant).filter(column::<R::Entity>("id").eq(id)).count(db).await? > 0)
+}
+
+/// The records as answered, with their children
+pub async fn present<R: Resource>(txn: &DatabaseTransaction, tenant: &str, models: &[R::Model]) -> Result<Vec<R::View>> {
+    let mut views: Vec<R::View> = models.iter().map(R::view).collect();
+    R::load_children(txn, tenant, &mut views).await?;
+    Ok(views)
+}
+
+async fn present_one<R: Resource>(txn: &DatabaseTransaction, tenant: &str, model: &R::Model) -> Result<R::View> {
+    present::<R>(txn, tenant, std::slice::from_ref(model)).await?.pop().ok_or(Error::NotFound)
+}
+
+fn stamp<A: ActiveModelTrait>(active: &mut A, created: bool, actor: &Actor) {
+    let c = column::<A::Entity>;
+    let now: Value = Some(clock::now()).into();
+    let by: Value = Some(actor.user).into();
+    if created {
+        active.set(c("created_at"), now.clone());
+        active.set(c("created_by"), by.clone());
+    }
+    active.set(c("updated_at"), now);
+    active.set(c("updated_by"), by);
+}
+
+/// Adds the record with the id (its children, its history); answers it
+pub async fn insert<R: Resource>(tx: &mut Tx<'_>, id: Uuid, body: &R::Body) -> Result<R::Model> {
+    let mut active = <R::Active as ActiveModelTrait>::default();
+    R::fill(body, &mut active, None);
+    active.set(column::<R::Entity>("tenant_id"), tx.tenant().to_string().into());
+    active.set(column::<R::Entity>("id"), id.into());
+    stamp(&mut active, true, tx.actor);
+    let model = active.clone().try_into_model()?;
+    R::Entity::insert(active).exec_without_returning(&tx.txn).await?;
+    R::write_children(tx, id, body).await?;
+    let snapshot = json(&present_one::<R>(&tx.txn, tx.tenant(), &model).await?)?;
+    tx.audit(R::ENTITY, id, RevType::Create, snapshot).await?;
+    Ok(model)
+}
+
+/// The stored record changed by `change`: an update of the row only when a field changed,
+/// and of the history only when the record (with its children) changed
+pub async fn modify<R: Resource>(tx: &mut Tx<'_>, existing: &R::Model, change: impl FnOnce(&mut R::Active),
+    body: Option<&R::Body>) -> Result<R::Model> {
+    let id = id_of(existing);
+    let before = json(&present_one::<R>(&tx.txn, tx.tenant(), existing).await?)?;
+    let mut active = existing.clone().into_active_model();
+    change(&mut active);
+    let model = active.clone().try_into_model()?;
+    if json(&R::view(&model))? != json(&R::view(existing))? {
+        stamp(&mut active, false, tx.actor);
+        R::Entity::update(active).exec(&tx.txn).await?;
+    }
+    if let Some(body) = body {
+        R::write_children(tx, id, body).await?;
+    }
+    let after = json(&present_one::<R>(&tx.txn, tx.tenant(), &model).await?)?;
+    if after != before {
+        tx.audit(R::ENTITY, id, RevType::Update, after).await?;
+    }
+    Ok(model)
+}
+
+/// Deletes the record after its `before_delete` (its children go with it, by the hook or the
+/// cascade) with its history
+pub async fn remove<R: Resource>(tx: &mut Tx<'_>, model: &R::Model) -> Result<()> {
+    R::before_delete(tx, model).await?;
+    delete_row::<R>(tx, model).await
+}
+
+/// Deletes the record without its hook (what goes with another record), with its history
+pub async fn delete_row<R: Resource>(tx: &mut Tx<'_>, model: &R::Model) -> Result<()> {
+    let id = id_of(model);
+    let snapshot = json(&present_one::<R>(&tx.txn, tx.tenant(), model).await?)?;
+    R::Entity::delete_many()
+        .filter(column::<R::Entity>("tenant_id").eq(tx.tenant()))
+        .filter(column::<R::Entity>("id").eq(id))
+        .exec(&tx.txn)
+        .await?;
+    tx.audit(R::ENTITY, id, RevType::Delete, snapshot).await
 }
 
 /// A read in the company (a transaction, for the setting of the row level security)
@@ -129,14 +272,14 @@ pub async fn list<R: Resource>(db: &DatabaseConnection, actor: &Actor, params: &
     let condition = filters::conditions(&columns, params, &[], R::SEARCH)?;
     let order = filters::order(&columns, params)?;
     read(db, &actor.tenant, async |txn| {
-        let select = of_company::<R>(&actor.tenant).filter(condition);
+        let select = of_company::<R::Entity>(&actor.tenant).filter(condition);
         let total = select.clone().count(txn).await?;
         let mut sorted = select;
         for (expr, o) in order {
             sorted = sorted.order_by(expr, o);
         }
         let models = sorted.offset(page * size).limit(size).all(txn).await?;
-        Ok((models.iter().map(R::view).collect(), total, page, size))
+        Ok((present::<R>(txn, &actor.tenant, &models).await?, total, page, size))
     })
     .await
 }
@@ -144,101 +287,62 @@ pub async fn list<R: Resource>(db: &DatabaseConnection, actor: &Actor, params: &
 /// How many records there are, without filters
 pub async fn count<R: Resource>(db: &DatabaseConnection, actor: &Actor) -> Result<u64> {
     actor.require(&R::action("read"))?;
-    read(db, &actor.tenant, async |txn| Ok(of_company::<R>(&actor.tenant).count(txn).await?)).await
+    read(db, &actor.tenant, async |txn| Ok(of_company::<R::Entity>(&actor.tenant).count(txn).await?)).await
 }
 
 pub async fn one<R: Resource>(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<R::View> {
     actor.require(&R::action("read"))?;
-    let model = read(db, &actor.tenant, async |txn| find::<R>(txn, &actor.tenant, id, false).await).await?;
-    model.as_ref().map(R::view).ok_or(Error::NotFound)
+    read(db, &actor.tenant, async |txn| {
+        let model = find::<R>(txn, &actor.tenant, id, false).await?.ok_or(Error::NotFound)?;
+        present_one::<R>(txn, &actor.tenant, &model).await
+    })
+    .await
 }
 
-async fn insert<R: Resource>(txn: &DatabaseTransaction, actor: &Actor, trail: &mut Trail, id: Uuid, body: R::Body) -> Result<R::Model> {
-    let mut active = <R::Active as ActiveModelTrait>::default();
-    R::fill(body, &mut active, None);
-    let now: Value = Some(clock::now()).into();
-    let by: Value = Some(actor.user).into();
-    let c = column::<R::Entity>;
-    active.set(c("tenant_id"), actor.tenant.clone().into());
-    active.set(c("id"), id.into());
-    active.set(c("created_at"), now.clone());
-    active.set(c("created_by"), by.clone());
-    active.set(c("updated_at"), now);
-    active.set(c("updated_by"), by);
-    let model = active.clone().try_into_model()?;
-    R::Entity::insert(active).exec_without_returning(txn).await?;
-    trail.record(txn, R::ENTITY, id, RevType::Create, snapshot::<R>(&model)?).await?;
-    Ok(model)
-}
-
-/// The stored record replaced by the body; an update (and its history) only when it changed
-async fn write<R: Resource>(txn: &DatabaseTransaction, actor: &Actor, trail: &mut Trail, existing: &R::Model, body: R::Body) -> Result<R::Model> {
-    let mut active = existing.clone().into_active_model();
-    R::fill(body, &mut active, Some(existing));
-    let model = active.clone().try_into_model()?;
-    let after = snapshot::<R>(&model)?;
-    if after == snapshot::<R>(existing)? {
-        return Ok(model);
-    }
-    let c = column::<R::Entity>;
-    active.set(c("updated_at"), Some(clock::now()).into());
-    active.set(c("updated_by"), Some(actor.user).into());
-    let id = model.get(c("id"));
-    R::Entity::update(active).exec(txn).await?;
-    let id = match id {
-        Value::Uuid(Some(id)) => id,
-        _ => return Err(Error::NotFound),
-    };
-    trail.record(txn, R::ENTITY, id, RevType::Update, after).await?;
-    Ok(model)
+async fn answer<R: Resource>(tx: &Tx<'_>, model: &R::Model) -> Result<R::View> {
+    present_one::<R>(&tx.txn, tx.tenant(), model).await
 }
 
 pub async fn create<R: Resource>(db: &DatabaseConnection, actor: &Actor, id: Option<Uuid>, mut body: R::Body) -> Result<(Uuid, R::View)> {
     actor.require(&R::action("create"))?;
     let id = id.unwrap_or_else(Uuid::now_v7);
-    let txn = tenant::begin(db, &actor.tenant).await?;
-    R::validate(&txn, actor, &mut body, None).await?;
-    let mut trail = Trail::new(&actor.tenant, Some(actor.user));
-    let model = insert::<R>(&txn, actor, &mut trail, id, body).await?;
-    txn.commit().await?;
-    Ok((id, R::view(&model)))
+    let mut tx = Tx::begin(db, actor).await?;
+    R::validate(&mut tx, &mut body, None).await?;
+    let model = insert::<R>(&mut tx, id, &body).await?;
+    R::after_create(&mut tx, &model).await?;
+    let view = answer::<R>(&tx, &model).await?;
+    tx.commit().await?;
+    Ok((id, view))
 }
 
 /// Replaces the record of the id, or creates it with the id: `Some` view when created
 pub async fn put<R: Resource>(db: &DatabaseConnection, actor: &Actor, id: Uuid, mut body: R::Body) -> Result<Option<R::View>> {
-    let txn = tenant::begin(db, &actor.tenant).await?;
-    let mut trail = Trail::new(&actor.tenant, Some(actor.user));
-    let created = match find::<R>(&txn, &actor.tenant, id, true).await? {
+    let mut tx = Tx::begin(db, actor).await?;
+    let created = match find::<R>(&tx.txn, &actor.tenant, id, true).await? {
         None => {
             actor.require(&R::action("create"))?;
-            R::validate(&txn, actor, &mut body, None).await?;
-            Some(R::view(&insert::<R>(&txn, actor, &mut trail, id, body).await?))
+            R::validate(&mut tx, &mut body, None).await?;
+            let model = insert::<R>(&mut tx, id, &body).await?;
+            R::after_create(&mut tx, &model).await?;
+            Some(answer::<R>(&tx, &model).await?)
         }
         Some(existing) => {
             actor.require(&R::action("update"))?;
-            R::validate(&txn, actor, &mut body, Some(&existing)).await?;
-            write::<R>(&txn, actor, &mut trail, &existing, body).await?;
+            R::validate(&mut tx, &mut body, Some(&existing)).await?;
+            modify::<R>(&mut tx, &existing, |a| R::fill(&body, a, Some(&existing)), Some(&body)).await?;
             None
         }
     };
-    txn.commit().await?;
+    tx.commit().await?;
     Ok(created)
 }
 
 pub async fn delete<R: Resource>(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<()> {
     actor.require(&R::action("delete"))?;
-    let txn = tenant::begin(db, &actor.tenant).await?;
-    let model = find::<R>(&txn, &actor.tenant, id, true).await?.ok_or(Error::NotFound)?;
-    R::before_delete(&txn, &model).await?;
-    R::Entity::delete_many()
-        .filter(column::<R::Entity>("tenant_id").eq(&actor.tenant))
-        .filter(column::<R::Entity>("id").eq(id))
-        .exec(&txn)
-        .await?;
-    let mut trail = Trail::new(&actor.tenant, Some(actor.user));
-    trail.record(&txn, R::ENTITY, id, RevType::Delete, snapshot::<R>(&model)?).await?;
-    txn.commit().await?;
-    Ok(())
+    let mut tx = Tx::begin(db, actor).await?;
+    let model = find::<R>(&tx.txn, &actor.tenant, id, true).await?.ok_or(Error::NotFound)?;
+    remove::<R>(&mut tx, &model).await?;
+    tx.commit().await
 }
 
 /// The history of the record, the oldest first: `[]` for a record without one (the seed),
@@ -247,7 +351,7 @@ pub async fn revisions<R: Resource>(db: &DatabaseConnection, actor: &Actor, id: 
     actor.require(&R::action("audit"))?;
     read(db, &actor.tenant, async |txn| {
         let rows = audit::revisions(txn, &actor.tenant, R::ENTITY, id).await?;
-        if rows.is_empty() && find::<R>(txn, &actor.tenant, id, false).await?.is_none() {
+        if rows.is_empty() && !exists::<R>(txn, &actor.tenant, id).await? {
             return Err(Error::NotFound);
         }
         Ok(rows.into_iter().map(audit::RevisionRow::raw).collect())
@@ -267,18 +371,95 @@ pub async fn trash<R: Resource>(db: &DatabaseConnection, actor: &Actor, params: 
     .await
 }
 
-/// The record again with its id, as it was deleted: 409 without a body when it exists
+/// The record again with its id (and its children), as it was deleted: 409 without a body
+/// when it exists
 pub async fn restore<R: Resource>(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<R::View> {
     actor.require(&R::trash_permission())?;
-    let txn = tenant::begin(db, &actor.tenant).await?;
-    if find::<R>(&txn, &actor.tenant, id, false).await?.is_some() {
+    let mut tx = Tx::begin(db, actor).await?;
+    if exists::<R>(&tx.txn, &actor.tenant, id).await? {
         return Err(Error::Conflicted);
     }
-    let data = audit::deleted_snapshot(&txn, &actor.tenant, R::ENTITY, id).await?.ok_or(Error::NotFound)?;
+    let data = audit::deleted_snapshot(&tx.txn, &actor.tenant, R::ENTITY, id).await?.ok_or(Error::NotFound)?;
     let mut body: R::Body = serde_json::from_value(data).map_err(|_| Error::NotFound)?;
-    R::validate(&txn, actor, &mut body, None).await?;
-    let mut trail = Trail::new(&actor.tenant, Some(actor.user));
-    let model = insert::<R>(&txn, actor, &mut trail, id, body).await?;
-    txn.commit().await?;
-    Ok(R::view(&model))
+    R::validate(&mut tx, &mut body, None).await?;
+    let model = insert::<R>(&mut tx, id, &body).await?;
+    R::after_create(&mut tx, &model).await?;
+    let view = answer::<R>(&tx, &model).await?;
+    tx.commit().await?;
+    Ok(view)
+}
+
+/// A collection edited with its parent (the models of a brand), in the body and the view
+pub trait Child: Send + Sync + 'static {
+    type Entity: EntityTrait<Model = Self::Model, ActiveModel = Self::Active>;
+    type Model: ModelTrait<Entity = Self::Entity> + FromQueryResult + IntoActiveModel<Self::Active> + Clone + Send + Sync;
+    type Active: ActiveModelTrait<Entity = Self::Entity> + ActiveModelBehavior + TryIntoModel<Self::Model> + Send + Sync;
+    type Body: Send + Sync;
+    type View: Serialize + Send + Sync;
+
+    /// The column of the parent's id
+    const PARENT: &'static str;
+
+    fn id(body: &Self::Body) -> Option<Uuid>;
+    fn fill(body: &Self::Body, active: &mut Self::Active);
+    fn view(model: &Self::Model) -> Self::View;
+}
+
+/// The children of the parents, each list by id
+pub async fn children_of<C: Child>(db: &impl ConnectionTrait, tenant: &str, parents: &[Uuid]) -> Result<HashMap<Uuid, Vec<C::View>>> {
+    let parent = column::<C::Entity>(C::PARENT);
+    let rows = of_company::<C::Entity>(tenant)
+        .filter(parent.is_in(parents.to_vec()))
+        .order_by_asc(column::<C::Entity>("id"))
+        .all(db)
+        .await?;
+    let mut by: HashMap<Uuid, Vec<C::View>> = HashMap::new();
+    for row in rows {
+        if let Value::Uuid(Some(p)) = row.get(parent) {
+            by.entry(p).or_default().push(C::view(&row));
+        }
+    }
+    Ok(by)
+}
+
+/// The rows of the body over the stored children of the parent: the ones that left are
+/// deleted, the changed ones updated, the new ones (without a stored id) inserted
+pub async fn sync_children<C: Child>(tx: &mut Tx<'_>, parent: Uuid, rows: &[C::Body]) -> Result<()> {
+    let parent_column = column::<C::Entity>(C::PARENT);
+    let id = column::<C::Entity>("id");
+    let stored = of_company::<C::Entity>(tx.tenant()).filter(parent_column.eq(parent)).all(&tx.txn).await?;
+    let kept: Vec<Uuid> = rows.iter().filter_map(C::id).collect();
+    let removed: Vec<Uuid> = stored.iter().map(id_of).filter(|s| !kept.contains(s)).collect();
+    if !removed.is_empty() {
+        C::Entity::delete_many()
+            .filter(column::<C::Entity>("tenant_id").eq(tx.tenant()))
+            .filter(id.is_in(removed))
+            .exec(&tx.txn)
+            .await?;
+    }
+    let mut fresh = Vec::new();
+    for row in rows {
+        match C::id(row).and_then(|i| stored.iter().find(|s| id_of(*s) == i)) {
+            None => fresh.push(row),
+            Some(existing) => {
+                let mut active = existing.clone().into_active_model();
+                C::fill(row, &mut active);
+                let model = active.clone().try_into_model()?;
+                if json(&C::view(&model))? != json(&C::view(existing))? {
+                    stamp(&mut active, false, tx.actor);
+                    C::Entity::update(active).exec(&tx.txn).await?;
+                }
+            }
+        }
+    }
+    for row in fresh {
+        let mut active = <C::Active as ActiveModelTrait>::default();
+        C::fill(row, &mut active);
+        active.set(column::<C::Entity>("tenant_id"), tx.tenant().to_string().into());
+        active.set(id, C::id(row).unwrap_or_else(Uuid::now_v7).into());
+        active.set(parent_column, parent.into());
+        stamp(&mut active, true, tx.actor);
+        C::Entity::insert(active).exec_without_returning(&tx.txn).await?;
+    }
+    Ok(())
 }

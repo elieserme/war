@@ -9,19 +9,17 @@ use axum::body::Bytes;
 use axum::extract::{FromRequest, Request};
 use axum::http::header::CONTENT_TYPE;
 use serde::de::DeserializeOwned;
-use validator::{Validate, ValidationError, ValidationErrors, ValidationErrorsKind};
+use validator::{Validate, ValidationErrors, ValidationErrorsKind};
 
 use crate::error::{AppError, Problem};
 
-pub const NULL: &str = "não deve ser nulo";
-pub const BLANK: &str = "não deve estar em branco";
-pub const EMAIL: &str = "deve ser um endereço de e-mail bem formado";
 
 /// A JSON body, checked by its rules
 pub struct Body<T>(pub T);
 
 /// The body of a record (POST and PUT of the CRUD): the record, and the id it may bring (a
-/// UUID; that it is a v7 is checked by the route)
+/// UUID; that it is a v7 is checked by the route). Its rules are checked by the route, after
+/// the resource normalizes it (upper case, a CNPJ without punctuation).
 pub struct RecordBody<T> {
     pub id: Option<uuid::Uuid>,
     pub body: T,
@@ -31,6 +29,17 @@ pub struct RecordBody<T> {
 pub struct OptionalBody<T>(pub T);
 
 fn parse<T: DeserializeOwned + Validate>(bytes: &[u8]) -> Result<T, AppError> {
+    let value: T = deserialize(bytes)?;
+    validate(&value)?;
+    Ok(value)
+}
+
+/// The rules of the body: 422 with the messages of each field
+pub fn validate<T: Validate>(value: &T) -> Result<(), AppError> {
+    value.validate().map_err(|e| Problem::validation(flatten(&e)).into())
+}
+
+fn deserialize<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, AppError> {
     let mut de = serde_json::Deserializer::from_slice(bytes);
     let value: T = serde_path_to_error::deserialize(&mut de).map_err(|e| {
         let path = e.path().to_string();
@@ -48,7 +57,6 @@ fn parse<T: DeserializeOwned + Validate>(bytes: &[u8]) -> Result<T, AppError> {
         Problem::bad_request(format!("JSON inválido: {}", first_line(&text)))
     })?;
     de.end().map_err(|e| Problem::bad_request(format!("JSON inválido: {}", first_line(&e.to_string()))))?;
-    value.validate().map_err(|e| Problem::validation(flatten(&e)))?;
     Ok(value)
 }
 
@@ -116,7 +124,7 @@ impl<S: Send + Sync, T: DeserializeOwned + Validate + Default> FromRequest<S> fo
     }
 }
 
-impl<S: Send + Sync, T: DeserializeOwned + Validate> FromRequest<S> for RecordBody<T> {
+impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for RecordBody<T> {
     type Rejection = AppError;
 
     async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
@@ -135,7 +143,7 @@ impl<S: Send + Sync, T: DeserializeOwned + Validate> FromRequest<S> for RecordBo
             Some(v) => Some(v.as_str().and_then(|s| uuid::Uuid::parse_str(s).ok())
                 .ok_or_else(|| Problem::bad_request("JSON inválido: o valor de 'id' deve ser um UUID."))?),
         };
-        let body = parse::<T>(&bytes)?;
+        let body = deserialize::<T>(&bytes)?;
         Ok(RecordBody { id, body })
     }
 }
@@ -191,15 +199,7 @@ fn walk(errors: &ValidationErrors, prefix: &str, out: &mut BTreeMap<String, Vec<
     }
 }
 
-/// Not empty nor only spaces (a missing value is the `required` rule, with the same message)
-pub fn not_blank(value: &str) -> Result<(), ValidationError> {
-    if value.trim().is_empty() {
-        let mut e = ValidationError::new("not_blank");
-        e.message = Some(BLANK.into());
-        return Err(e);
-    }
-    Ok(())
-}
+pub use service::rules::not_blank;
 
 #[cfg(test)]
 mod tests {

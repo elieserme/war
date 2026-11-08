@@ -10,7 +10,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use service::crud::{self, Resource, check_v7};
 
-use crate::body::RecordBody;
+use crate::body::{RecordBody, validate};
 use crate::error::{AppResult, Problem};
 use crate::extract::{Caller, Origin, path_id};
 use crate::page::{Paged, created};
@@ -49,13 +49,21 @@ async fn one<R: Resource>(State(state): State<AppState>, caller: Caller, Path(id
     Ok(Json(crud::one::<R>(&state.db, &actor, id).await?).into_response())
 }
 
+/// The body as the resource normalizes it, checked by its rules
+fn checked<R: Resource>(mut body: R::Body) -> AppResult<R::Body> {
+    R::normalize(&mut body);
+    validate(&body)?;
+    Ok(body)
+}
+
 async fn create<R: Resource>(State(state): State<AppState>, caller: Caller, origin: Origin, record: RecordBody<R::Body>)
     -> AppResult<Response> {
+    let body = checked::<R>(record.body)?;
     if let Some(id) = record.id {
         check_v7(id).map_err(|m| Problem::bad_request(format!("JSON inválido: {m}")))?;
     }
     let actor = caller.actor(&state).await?;
-    let (id, view) = crud::create::<R>(&state.db, &actor, record.id, record.body).await?;
+    let (id, view) = crud::create::<R>(&state.db, &actor, record.id, body).await?;
     changed::<R>(&state);
     Ok(created(view, &format!("{}/{id}", origin.url().trim_end_matches('/'))))
 }
@@ -64,8 +72,9 @@ async fn put<R: Resource>(State(state): State<AppState>, caller: Caller, origin:
     record: RecordBody<R::Body>) -> AppResult<Response> {
     let id = path_id(&id)?;
     check_v7(id).map_err(Problem::bad_request)?;
+    let body = checked::<R>(record.body)?;
     let actor = caller.actor(&state).await?;
-    let made = crud::put::<R>(&state.db, &actor, id, record.body).await?;
+    let made = crud::put::<R>(&state.db, &actor, id, body).await?;
     changed::<R>(&state);
     Ok(match made {
         Some(view) => created(view, &origin.url()),
