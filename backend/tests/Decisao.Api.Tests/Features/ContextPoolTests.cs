@@ -22,16 +22,19 @@ public sealed class ContextPoolTests(ApiFixture fixture)
             first.Attach(new Color { Id = Guid.NewGuid(), Name = "x" });
             Assert.Equal("11222333000181", first.CurrentTenantId);
         }
-        await using (var scope = fixture.Api.Services.CreateAsyncScope())
+        // Other requests share the pool: any context rented is clean, and the used one comes back
+        var reused = false;
+        for (var i = 0; i < 100 && !reused; i++)
         {
-            var second = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            // The same context of the pool, with the state of the new scope
-            Assert.Same(first, second);
-            Assert.Equal("", second.CurrentTenantId);
-            Assert.Same(scope.ServiceProvider.GetRequiredService<TenantContext>(), second.Tenant);
-            Assert.Same(scope.ServiceProvider.GetRequiredService<AuditTrail>(), second.Audit);
-            Assert.NotSame(firstAudit, second.Audit);
-            Assert.Empty(second.ChangeTracker.Entries());
+            await using var scope = fixture.Api.Services.CreateAsyncScope();
+            var next = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            Assert.Equal("", next.CurrentTenantId);
+            Assert.Same(scope.ServiceProvider.GetRequiredService<TenantContext>(), next.Tenant);
+            Assert.Same(scope.ServiceProvider.GetRequiredService<AuditTrail>(), next.Audit);
+            Assert.NotSame(firstAudit, next.Audit);
+            Assert.Empty(next.ChangeTracker.Entries());
+            reused = ReferenceEquals(first, next);
         }
+        Assert.True(reused, "the context did not come back to the pool");
     }
 }

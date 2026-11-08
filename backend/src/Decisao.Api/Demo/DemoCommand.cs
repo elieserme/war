@@ -14,11 +14,10 @@ public static class DemoCommand
 {
     public const string Name = "seed-demo";
 
-    /// <summary>The settings of the command: no jobs, and no API_DOMAIN (the seed calls 127.0.0.1)</summary>
+    /// <summary>The settings of the command: no jobs</summary>
     public static void PrepareEnvironment()
     {
         Environment.SetEnvironmentVariable("JOBS_ENABLED", "false");
-        Environment.SetEnvironmentVariable("API_DOMAIN", null);
     }
 
     public static async Task<int> Run(WebApplication app, DemoOptions options, AppSettings settings)

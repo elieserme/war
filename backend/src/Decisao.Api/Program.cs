@@ -165,7 +165,6 @@ await using (var scope = app.Services.CreateAsyncScope())
 
 app.UseRequestIds();
 app.UseMiddleware<ErrorHandling>();
-app.UseHostCheck(settings);
 if (settings.TlsCertFile.Length > 0)
 {
     app.Use((context, next) =>
@@ -174,7 +173,6 @@ if (settings.TlsCertFile.Length > 0)
         return next(context);
     });
 }
-app.UseMiddleware<GzipResponses>();
 app.UseStatusAnswers();
 if (settings.CorsEnabled)
 {

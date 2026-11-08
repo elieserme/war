@@ -65,7 +65,6 @@ public sealed class AppSettings
     public int Port { get; init; }
     public string TlsCertFile { get; init; } = "";
     public string TlsKeyFile { get; init; } = "";
-    public IReadOnlyList<string> ApiDomains { get; init; } = [];
     public string LogLevel { get; init; } = "info";
 
     /// <summary>Refuses any statement on a company table without tenant_id (tests and dev)</summary>
@@ -103,22 +102,6 @@ public sealed class AppSettings
 
         var acquisition = ParseDuration(Text("DATABASE_ACQUISITION_TIMEOUT", "5S"))
             ?? throw new InvalidOperationException("DATABASE_ACQUISITION_TIMEOUT must be a duration such as 5S");
-
-        var domains = new List<string>();
-        foreach (var raw in (get("API_DOMAIN") ?? "").Split(','))
-        {
-            var domain = raw.Trim().ToLowerInvariant().TrimEnd('.');
-            if (domain.Length == 0)
-            {
-                continue;
-            }
-            if (domain.IndexOfAny(['/', ':', '@', ' ']) >= 0)
-            {
-                throw new InvalidOperationException(
-                    $"API_DOMAIN takes host names only (api.example.com), without scheme, port or path: \"{domain}\"");
-            }
-            domains.Add(domain);
-        }
 
         var settings = new AppSettings
         {
@@ -171,7 +154,6 @@ public sealed class AppSettings
             Port = (int)Number("PORT", 8080),
             TlsCertFile = (get("TLS_CERT_FILE") ?? "").Trim(),
             TlsKeyFile = (get("TLS_KEY_FILE") ?? "").Trim(),
-            ApiDomains = domains,
             LogLevel = Text("LOG_LEVEL", "info").Trim().ToLowerInvariant(),
             TenantSqlCheck = Flag("TENANT_SQL_CHECK", false),
         };
