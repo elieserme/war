@@ -1008,7 +1008,7 @@ func ExpireQuotes(ctx context.Context, db *core.DB) (int64, error) {
 	if err := tx.QueryRow(ctx, "select pg_try_advisory_xact_lock($1)", ExpiryLock).Scan(&locked); err != nil || !locked {
 		return 0, core.DBErr(err)
 	}
-	rows, err := tx.Query(ctx, "select id from public.company where schema_version > 0 order by id")
+	rows, err := tx.Query(ctx, "select id from public.company order by id")
 	if err != nil {
 		return 0, core.DBErr(err)
 	}
@@ -1024,12 +1024,12 @@ func ExpireQuotes(ctx context.Context, db *core.DB) (int64, error) {
 	rows.Close()
 	var expired int64
 	for _, company := range companies {
-		schema, err := core.SchemaOf(company)
-		if err != nil {
-			continue
+		// The rows of the company (row level security), until the next one
+		if _, err := tx.Exec(ctx, "select set_config('app.tenant_id', $1, true)", company); err != nil {
+			return expired, core.DBErr(err)
 		}
 		// As the day ends in São Paulo
-		tag, err := tx.Exec(ctx, `update "`+schema+`".sales_order set status = 'expired', updated_at = now()
+		tag, err := tx.Exec(ctx, `update sales_order set status = 'expired', updated_at = now()
 			where status = 'quote' and valid_until < (now() at time zone 'America/Sao_Paulo')::date`)
 		if err != nil {
 			return expired, core.DBErr(err)

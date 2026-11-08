@@ -1,7 +1,8 @@
 package e2e_test
 
-// Each company in its own schema (t_<cnpj>): the company tables have no tenant_id, and a
-// company never reads or writes the rows of another one
+// The companies share the tables, each row with its tenant_id: the row level security of
+// db/migrations keeps a company from reading or writing the rows of another one, also past
+// the API, and the role of the API cannot turn it off
 
 import (
 	"errors"
@@ -11,31 +12,78 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"decisao/internal/core"
-	"decisao/internal/tenancy"
+	"decisao/internal/testdb"
 )
 
-func tablesOf(t *testing.T, schemaName string) []string {
-	t.Helper()
-	var out []string
-	for _, row := range query(t, "", "select table_name::text as name from information_schema.tables where table_schema = $1", schemaName) {
-		out = append(out, row["name"].(string))
+// Every table with tenant_id has its policy, forced, and is owned by the owner of the
+// database, never by the role of the API, which is neither a superuser nor BYPASSRLS
+func TestEveryCompanyTableHasRowLevelSecurity(t *testing.T) {
+	tables := query(t, "", `select c.relname::text as name, c.relrowsecurity as enabled, c.relforcerowsecurity as forced,
+			pg_get_userbyid(c.relowner)::text as owner,
+			exists (select 1 from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname
+				and p.policyname = 'tenant_isolation') as policy
+		from pg_class c join pg_namespace n on n.oid = c.relnamespace
+		where n.nspname = 'public' and c.relkind = 'r'
+			and exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'tenant_id' and not a.attisdropped)`)
+	truth(t, len(tables) >= 46, "only ", len(tables), " company tables")
+	var names []string
+	for _, row := range tables {
+		names = append(names, row["name"].(string))
+		truth(t, row["enabled"].(bool) && row["forced"].(bool) && row["policy"].(bool), row["name"], " without its forced policy")
+		eq(t, row["owner"].(string), testdb.Owner, row["name"])
 	}
-	return out
+	for _, table := range []string{"product", "sales_order", "stock_balance", "role", "membership", "audit_record"} {
+		truth(t, slices.Contains(names, table), table, " without tenant_id")
+	}
+	// The global tables have none
+	for _, table := range []string{"company", "custom_user", "user_company", "refresh_token", "invitation", "email_outbox", "permission"} {
+		truth(t, !slices.Contains(names, table), table, " with tenant_id")
+	}
+	role := query(t, "", "select rolsuper, rolbypassrls from pg_roles where rolname = $1", testdb.App)[0]
+	truth(t, !role["rolsuper"].(bool) && !role["rolbypassrls"].(bool), "the role of the API passes the row level security")
 }
 
-// The signup makes the schema of the company at the last migration; public keeps only the
-// global tables
-func TestEachCompanyHasItsOwnSchema(t *testing.T) {
+// Past the API, as its role: a session sees the rows of its app.tenant_id alone, none
+// without it, and writes none for another company
+func TestTheDatabaseKeepsEachCompanyToItsRows(t *testing.T) {
 	api := start(t)
-	a := api.signup("Loja A")
-	eq(t, int(scalar[int32](t, "", "select schema_version from public.company where id = $1", a.CompanyID)), tenancy.Version())
-	tables := tablesOf(t, schema(a.CompanyID))
-	truth(t, len(tables) >= 30, "only ", len(tables), " tables")
-	eq(t, scalar[int64](t, "", "select count(*) from information_schema.columns where table_schema = 'public' and column_name = 'tenant_id'"), int64(0))
-	public := tablesOf(t, "public")
-	for _, table := range []string{"product", "sales_order", "stock_balance", "role"} {
-		truth(t, !slices.Contains(public, table), table, " in public")
+	a, b := api.signup("Loja A"), api.signup("Loja B")
+	api.create(a, "/v1/colors", M{"name": "Cor de A"})
+	count := "select count(*) from color where name = 'COR DE A'"
+	eq(t, scalar[int64](t, a.CompanyID, count), int64(1))
+	eq(t, scalar[int64](t, b.CompanyID, count), int64(0))
+	// Without a company (app.tenant_id empty): no row of any company
+	ctx := t.Context()
+	tx, err := shared.admin.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
 	}
+	defer tx.Rollback(ctx)
+	asCompany(t, tx, "")
+	var n int64
+	if err := tx.QueryRow(ctx, "select count(*) from color").Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	eq(t, n, int64(0))
+	// B writing a row of A: refused by the policy
+	tx2, err := shared.admin.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx2.Rollback(ctx)
+	asCompany(t, tx2, b.CompanyID)
+	_, err = tx2.Exec(ctx, "insert into color (tenant_id, id, name) values ($1, $2, 'INTRUSA')", a.CompanyID, core.NewID())
+	var pgErr *pgconn.PgError
+	truth(t, errors.As(err, &pgErr) && pgErr.Code == "42501", "a row level security violation: ", err)
+	// Nor can the role of the API turn it off
+	tx3, err := shared.admin.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx3.Rollback(ctx)
+	asCompany(t, tx3, b.CompanyID)
+	_, err = tx3.Exec(ctx, "alter table color no force row level security")
+	truth(t, errors.As(err, &pgErr) && pgErr.Code == "42501", "the API altered a table: ", err)
 }
 
 func TestTheDatabaseRefusesAReferenceToAnotherCompany(t *testing.T) {
@@ -45,14 +93,14 @@ func TestTheDatabaseRefusesAReferenceToAnotherCompany(t *testing.T) {
 	warehouseB := s(t, api.get("/v1/warehouses", b).Expect(200), "[0].id")
 	// Through the API: the store is not found in B
 	api.post("/v1/warehouses", M{"storeId": storeA, "code": "X1", "name": "X"}, b).Invalid("storeId")
-	// Past the API too: the schema of B has no store of A
+	// Past the API too: the foreign key is by company (tenant_id, store_id)
 	ctx := t.Context()
 	tx, err := shared.admin.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	tx.Exec(ctx, "set local search_path to "+schema(b.CompanyID))
+	asCompany(t, tx, b.CompanyID)
 	_, err = tx.Exec(ctx, "update warehouse set store_id = $1 where id = $2", storeA, warehouseB)
 	var pgErr *pgconn.PgError
 	truth(t, errors.As(err, &pgErr) && pgErr.Code == "23503", "a foreign key violation: ", err)
@@ -89,8 +137,8 @@ func TestACompanyNeverSeesTheRowsOfAnother(t *testing.T) {
 }
 
 // One connection alternating two companies with the same SQL: from the second read on, the
-// SET of the path goes in one pipeline with a statement prepared for the other company, and
-// each read still sees only its own company (core.DB.Read)
+// SET of app.tenant_id goes in one pipeline with a statement prepared for the other company,
+// and each read still sees only its own company (core.DB.Read)
 func TestOneConnectionAlternatingCompaniesReadsEachOne(t *testing.T) {
 	api := start(t, "DATABASE_MAX_CONNECTIONS", "1")
 	a, b := api.signup("Loja A"), api.signup("Loja B")

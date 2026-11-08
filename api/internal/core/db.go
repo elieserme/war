@@ -27,8 +27,8 @@ type Querier interface {
 type DB struct {
 	Pool           *pgxpool.Pool
 	AcquireTimeout time.Duration
-	// The session search_path of each connection (on)
-	paths sync.Map
+	// The session app.tenant_id of each connection (on)
+	tenants sync.Map
 }
 
 // Connect opens the pool, with UUIDs as google/uuid and numerics as shopspring/decimal
@@ -48,7 +48,7 @@ func Connect(ctx context.Context, s *Settings) (*DB, error) {
 		return nil
 	}
 	db := &DB{AcquireTimeout: s.DatabaseAcquisitionTimeout}
-	config.BeforeClose = func(c *pgx.Conn) { db.paths.Delete(c) }
+	config.BeforeClose = func(c *pgx.Conn) { db.tenants.Delete(c) }
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		return nil, err
@@ -73,103 +73,86 @@ func (d *DB) Acquire(ctx context.Context) (*pgxpool.Conn, error) {
 
 var cnpjShape = regexp.MustCompile(`^[0-9A-Z]{12}[0-9]{2}$`)
 
-// SchemaOf is the schema of a company: t_ and its CNPJ in lower case
-func SchemaOf(company string) (string, error) {
+// CheckTenant fails for what is not the id of a company (a CNPJ, digits and capital
+// letters): the id goes into the SQL of BEGIN (beginOptions)
+func CheckTenant(company string) error {
 	if !cnpjShape.MatchString(company) {
-		return "", Internalf("not a company id: %q", company)
+		return Internalf("not a company id: %q", company)
 	}
-	return "t_" + strings.ToLower(company), nil
+	return nil
 }
 
-// SearchPath is the search_path of the tables of a company (its schema, then the global
-// tables), or of the global tables alone
-func SearchPath(company string) (string, error) {
-	if company == "" {
-		return "public", nil
-	}
-	schema, err := SchemaOf(company)
-	if err != nil {
-		return "", err
-	}
-	return schema + ", public", nil
-}
-
-// beginOptions opens a transaction that already sees the tables of the company: BEGIN and
-// SET LOCAL search_path in one round trip (the schema is checked by SchemaOf)
+// beginOptions opens a transaction that already sees the rows of the company (row level
+// security on app.tenant_id, db/migrations): BEGIN and SET LOCAL in one round trip, the
+// company checked by CheckTenant. The global tables: app.tenant_id empty, no company row
+// visible.
 func beginOptions(company string) (pgx.TxOptions, error) {
 	if company == "" {
-		return pgx.TxOptions{BeginQuery: "begin; set local search_path to public"}, nil
+		return pgx.TxOptions{BeginQuery: "begin; set local app.tenant_id = ''"}, nil
 	}
-	schema, err := SchemaOf(company)
-	if err != nil {
+	if err := CheckTenant(company); err != nil {
 		return pgx.TxOptions{}, err
 	}
-	return pgx.TxOptions{BeginQuery: `begin; set local search_path to "` + schema + `", public`}, nil
+	return pgx.TxOptions{BeginQuery: "begin; set local app.tenant_id = '" + company + "'"}, nil
 }
 
-// on takes a connection for the tables of the company (or the global tables). Each
-// connection remembers its session search_path, so SET runs only when the company changes,
+// on takes a connection for the rows of the company (or the global tables alone). Each
+// connection remembers its session app.tenant_id, so it is set only when the company changes,
 // and then it does not cost a round trip of its own: it goes to the server in one pipeline
 // with the first statement (pathConn). A read is then its own queries alone, without
 // BEGIN, SET and COMMIT. The write transactions use SET LOCAL, which falls back to this
-// path at their end.
+// setting at their end.
 func (d *DB) on(ctx context.Context, company string) (*pathConn, error) {
-	path := "public"
 	if company != "" {
-		schema, err := SchemaOf(company)
-		if err != nil {
+		if err := CheckTenant(company); err != nil {
 			return nil, err
 		}
-		path = `"` + schema + `", public`
 	}
 	conn, err := d.Acquire(ctx)
 	if err != nil {
 		return nil, err
 	}
-	c := &pathConn{db: d, conn: conn, path: path}
-	if current, ok := d.paths.Load(conn.Conn()); !ok || current.(string) != path {
+	c := &pathConn{db: d, conn: conn, tenant: company}
+	if current, ok := d.tenants.Load(conn.Conn()); !ok || current.(string) != company {
 		c.pending = true
 	}
 	return c, nil
 }
 
-// pathConn is a connection of the pool that owes its search_path: the SET goes in one
-// pipeline (pgx.Batch) with the first statement, and the connection remembers the path once
-// the SET has run
+// pathConn is a connection of the pool that owes its app.tenant_id: the SET goes in one
+// pipeline (pgx.Batch) with the first statement, and the connection remembers the company
+// once the SET has run
 type pathConn struct {
 	db      *DB
 	conn    *pgxpool.Conn
-	path    string
+	tenant  string
 	pending bool
 }
 
 // batch sends the SET and the statement in one round trip and answers the results, the SET
-// already read, for the caller to read the statement and close. It only works for a
-// statement the connection has prepared before (with another path: PostgreSQL plans it again
-// for the new one), as pgx prepares the new ones first, in a round trip of their own, while
-// the path is still the old one. Then the batch fails before the SET runs, and batch sets the
-// path in a round trip of its own, as before, and answers nil results: the caller runs the
-// statement by itself, which prepares it for the next time.
+// already read, for the caller to read the statement and close. When the batch fails before
+// the SET runs (pgx prepares a new statement first, in a round trip of its own), batch sets
+// the company in a round trip of its own and answers nil results: the caller runs the
+// statement by itself.
 func (c *pathConn) batch(ctx context.Context, sql string, args []any) (pgx.BatchResults, error) {
 	raw := c.conn.Conn()
 	b := &pgx.Batch{}
-	// One text for every company, with the path as a parameter: prepared once per
-	// connection, where "set search_path to <schema>" would take a statement of the cache
-	// of pgx for each company
-	b.Queue("select set_config('search_path', $1, false)", c.path)
+	// One text for every company, with the company as a parameter: prepared once per
+	// connection
+	b.Queue("select set_config('app.tenant_id', $1, false)", c.tenant)
 	b.Queue(sql, args...)
 	results := c.conn.SendBatch(ctx, b)
 	c.pending = false
 	if _, err := results.Exec(); err == nil {
-		c.db.paths.Store(raw, c.path)
+		c.db.tenants.Store(raw, c.tenant)
 		return results, nil
 	}
 	results.Close()
-	c.db.paths.Delete(raw)
-	if _, err := c.conn.Exec(ctx, "set search_path to "+c.path); err != nil {
+	c.db.tenants.Delete(raw)
+	if _, err := c.conn.Exec(ctx, "select set_config('app.tenant_id', $1, false)", c.tenant); err != nil {
 		return nil, DBErr(err)
 	}
-	c.db.paths.Store(raw, c.path)
+	c.db.tenants.Store(raw, c.tenant)
 	return nil, nil
 }
 
@@ -269,7 +252,7 @@ func (r *batchRow) Scan(dest ...any) error {
 	return r.rows.Err()
 }
 
-// Read runs fn on a connection that sees the tables of the company (search_path set for
+// Read runs fn on a connection that sees the rows of the company (app.tenant_id set for
 // it), its statements each in its own snapshot
 func (d *DB) Read(ctx context.Context, company string, fn func(q Querier) error) error {
 	conn, err := d.on(ctx, company)

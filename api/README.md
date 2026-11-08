@@ -1,8 +1,10 @@
 # decisao.net API
 
 A API do ERP, em Go com echo, pgx/v5 (pgxpool), sqlc, shopspring/decimal e
-go-playground/validator, sobre PostgreSQL 18. Cada empresa tem o seu schema PostgreSQL
-(`t_<cnpj>`), e uma empresa sem uso por 90 dias é avisada e excluída. Especificação:
+go-playground/validator, sobre PostgreSQL 18. As empresas dividem as tabelas de `public`, cada
+linha com o seu `tenant_id` (o CNPJ), sob row level security: uma conexão vê só as linhas do
+seu `app.tenant_id`. Uma empresa sem uso por 90 dias é avisada e excluída. O schema evolui por
+migrations versionadas do [Atlas](https://atlasgo.io) (`atlas.hcl`). Especificação:
 `../docs/02-api.md` e `../docs/04-endpoints-e-regras.md`. As APIs anteriores (Quarkus,
 ASP.NET Core, Rust) estão em `../docs/DEPRECATED.md`.
 
@@ -10,12 +12,12 @@ ASP.NET Core, Rust) estão em `../docs/DEPRECATED.md`.
 
 | Caminho | Conteúdo |
 |---------|----------|
-| `cmd/decisao` | o comando: settings, pool, migrations, jobs e o servidor HTTP; `seed-demo`; o GC (`gc.go`) e os perfis de benchmark (`pprof.go`, só com `-tags pprof`) |
-| `db/migrations/public` | tabelas globais (`0002_tenancy.sql`: schema, último acesso, avisos, `company_deletion`) |
-| `db/migrations/tenant` | tabelas de uma empresa, aplicadas em cada schema |
+| `cmd/decisao` | o comando: settings, pool, catálogo de permissões, jobs e o servidor HTTP; `seed-demo`; o GC (`gc.go`) e os perfis de benchmark (`pprof.go`, só com `-tags pprof`) |
+| `atlas.hcl`, `db/migrations` | as migrations do Atlas (`atlas.sum` é o hash do diretório): tabelas globais e das empresas, as políticas de row level security |
 | `db/queries` | consultas fixas, geradas pelo sqlc em `internal/dbq` |
-| `internal/core` | contrato HTTP, problem+json, JSON ordenado (`json.go`, `jsonfast.go`), decimais, ids v7, validação, CRUD genérico (`resource.go`), filtros, histórico, imagens, storage, e-mail, o pool e o `search_path` (`db.go`) |
-| `internal/tenancy` | migrations por schema e a retenção (`retention.go`) |
+| `internal/core` | contrato HTTP, problem+json, JSON ordenado (`json.go`, `jsonfast.go`), decimais, ids v7, validação, CRUD genérico (`resource.go`), filtros, histórico, imagens, storage, e-mail, o pool e o `app.tenant_id` de cada conexão (`db.go`) |
+| `internal/tenancy` | a retenção das empresas inativas (`retention.go`) |
+| `internal/testdb` | o banco dos testes como o de produção: os papéis, as permissões e as migrations |
 | `internal/auth`, `users`, `registers`, `util` | autenticação, usuários, convites, perfis, cadastros e utils |
 | `internal/stock`, `purchases`, `sales`, `finance`, `serviceorders` | estoque, compras, vendas e caixa, financeiro, OS |
 | `internal/dashboard`, `reports` | painel e relatórios (CSV e PDF, `pdf.go`) |
@@ -32,15 +34,21 @@ Com Docker (PostgreSQL 18, a API com storage em memória e e-mail no log, e o pg
 mkdir -p dev/jwt
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out dev/jwt/jwt-private.pem
 openssl rsa -in dev/jwt/jwt-private.pem -pubout -out dev/jwt/jwt-public.pem
-docker compose up --build        # API em http://localhost:8080, docs em /docs
+docker compose up --build        # migrate (Atlas), depois a API em http://localhost:8080, docs em /docs
                                  # pgAdmin em http://localhost:5050 (sem login, banco já registrado)
 ```
 
-Sem Docker para a API (com o banco e o storage do compose, `docker compose up -d database storage
-storage-init`, ou outros com o papel e o database de `docker/init.sql`), com o Go de `mise.toml`:
+Dois papéis, nenhum superusuário nem `BYPASSRLS` (`docker/init.sql`): `decisao` é o dono do banco
+e roda as migrations; `decisao_app` é o da API, só com as linhas (`select`, `insert`, `update`,
+`delete`), e por isso a row level security sempre vale para ela. A API não muda o schema: o
+serviço `migrate` dos composes aplica as migrations com o Atlas da própria imagem antes de ela
+subir.
+
+Sem Docker para a API (com o banco e o storage do compose, `docker compose up -d migrate storage
+storage-init`, ou outros com os papéis e o database de `docker/init.sql`), com o Go de `mise.toml`:
 
 ```sh
-export DATABASE_URL=postgres://decisao:decisao@localhost:5432/decisao
+export DATABASE_URL=postgres://decisao_app:decisao@localhost:5432/decisao
 export JWT_PRIVATE_KEY_LOCATION=$PWD/dev/jwt/jwt-private.pem JWT_PUBLIC_KEY_LOCATION=$PWD/dev/jwt/jwt-public.pem
 export STORAGE_BACKEND=s3 S3_ENDPOINT=http://localhost:9000 S3_BUCKET=erp-files
 export S3_ACCESS_KEY_ID=rustfsadmin S3_SECRET_ACCESS_KEY=rustfsadmin S3_PUBLIC_BASE_URL=http://localhost:9000/erp-files
@@ -69,6 +77,22 @@ go run ./cmd/decisao seed-demo --trade-name "Loja Demo"
 docker compose -f docker-compose.prod.yml run --rm api seed-demo     # no servidor
 ```
 
+Uma mudança no banco é uma migration nova em `db/migrations`, aplicada pelo dono (o Atlas pela
+imagem do Docker, sem instalar; `--env local` aponta para o banco do compose e usa um
+PostgreSQL 18 descartável no Docker para calcular diferenças):
+
+```sh
+atlas="docker run --rm --network host -v $PWD:/w -w /w -v /var/run/docker.sock:/var/run/docker.sock arigaio/atlas:1.3.5-community"
+$atlas migrate new nome_da_mudanca --env local    # escreva o SQL no arquivo novo, depois:
+$atlas migrate hash --env local                   # atlas.sum de novo (o CI confere)
+$atlas migrate apply --env local
+```
+
+Uma tabela nova de empresa leva `tenant_id varchar(14) not null default current_setting('app.tenant_id')
+references company (id) on delete cascade`, chaves e chaves estrangeiras começando por `tenant_id`, e
+a política `tenant_isolation` forçada como as de `db/migrations` (o teste
+`TestEveryCompanyTableHasRowLevelSecurity` cobra).
+
 O contrato é `internal/docs/openapi.json`: uma mudança de rota ou de campo se escreve nele, e o
 `contract_test.go` confere que ele e as rotas servidas andam juntos.
 
@@ -80,8 +104,8 @@ docker run --rm -v "$PWD:/src" -w /src sqlc/sqlc:1.30.0 generate
 
 ## Testes
 
-`go test ./...`: a integração por HTTP de todos os recursos (`internal/e2e`), schemas,
-retenção, contrato OpenAPI (rotas e campos), JSON, expiração de orçamentos, relatórios e a
+`go test ./...`: a integração por HTTP de todos os recursos (`internal/e2e`), o isolamento das
+empresas pela row level security (a API com o papel de produção, `internal/testdb`), retenção, contrato OpenAPI (rotas e campos), JSON, expiração de orçamentos, relatórios e a
 empresa de demonstração sobre um PostgreSQL embutido (binários em
 `~/.cache/embedded-postgres-go`; só Linux: no Windows, rode no WSL).
 
@@ -91,8 +115,10 @@ roda antes de publicar a imagem, e os comandos para rodar à mão estão no cabe
 
 ## Produção
 
-`docker-compose.prod.yml` (projeto `decisao-go`) sobe o PostgreSQL 18 e a imagem que o CI
-(`../.github/workflows/api.yml`) publica da `main` como `<DOCKER_USER>/api:latest`.
+`docker-compose.prod.yml` (projeto `decisao-go`) sobe o PostgreSQL 18, as migrations da imagem
+(serviço `migrate`, com o dono `DB_USERNAME`) e a imagem que o CI
+(`../.github/workflows/api.yml`) publica da `main` como `<DOCKER_USER>/api:latest`, com o papel
+`DB_APP_USERNAME` (`DB_APP_PASSWORD` no `.env`).
 
 `API_DOMAIN` é obrigatório no `.env`: o nome pelo qual a API é chamada (`api.decisao.net`;
 vários separados por vírgula). Outro `Host` recebe `403 forbidden_host`, fora os `/health*`.

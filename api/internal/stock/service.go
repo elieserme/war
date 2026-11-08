@@ -118,7 +118,7 @@ func RequireWarehouse(tx *core.Tx, id *uuid.UUID, field string) error {
 // LockBalance is the balance row, created when missing and locked until the commit
 func LockBalance(tx *core.Tx, product, warehouse uuid.UUID) (*Balance, error) {
 	if err := tx.X(`insert into stock_balance (id, product_id, warehouse_id, quantity, reserved_quantity, average_cost, updated_at)
-		values ($1, $2, $3, 0, 0, 0, now()) on conflict (product_id, warehouse_id) do nothing`,
+		values ($1, $2, $3, 0, 0, 0, now()) on conflict (tenant_id, product_id, warehouse_id) do nothing`,
 		core.NewID(), product, warehouse); err != nil {
 		return nil, err
 	}

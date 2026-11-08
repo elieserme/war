@@ -54,10 +54,8 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	if settings.MigrateAtStart {
-		if err := server.Migrate(ctx, app); err != nil {
-			return err
-		}
+	if err := server.Sync(ctx, app); err != nil {
+		return err
 	}
 	if settings.JobsEnabled {
 		server.Jobs(ctx, app)

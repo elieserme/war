@@ -1,4 +1,4 @@
--- The rows every new company starts with (02 §11), in its schema, without history
+-- The rows every new company starts with (02 §11), as the company (its tenant_id), without history
 
 -- name: SeedRole :exec
 insert into role (id, created_at, created_by, updated_at, updated_by, code, name, description, is_system, permission_codes)

@@ -37,10 +37,8 @@ func seedDemo(args []string) error {
 	if err != nil {
 		return err
 	}
-	if settings.MigrateAtStart {
-		if err := server.Migrate(ctx, app); err != nil {
-			return err
-		}
+	if err := server.Sync(ctx, app); err != nil {
+		return err
 	}
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

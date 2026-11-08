@@ -21,19 +21,24 @@ import (
 
 	embeddedpostgres "github.com/fergusstrange/embedded-postgres"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"decisao/internal/core"
 	"decisao/internal/sales"
 	"decisao/internal/server"
 	"decisao/internal/tenancy"
+	"decisao/internal/testdb"
 )
 
-// The schema of each company and the retention of the inactive ones, on an embedded
-// PostgreSQL (the binaries cached in ~/.cache/embedded-postgres-go)
+// The rows of each company and the retention of the inactive ones, on an embedded
+// PostgreSQL (the binaries cached in ~/.cache/embedded-postgres-go): the API as the role of
+// production (internal/testdb), the SQL of the tests as the superuser (admin)
 
 var (
-	app *core.App
-	api http.Handler
+	app   *core.App
+	api   http.Handler
+	admin *pgxpool.Pool
 )
 
 func freePort() uint32 {
@@ -77,8 +82,17 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	private, public := keys(dir)
+	ctx := context.Background()
+	superuser := fmt.Sprintf("postgres://postgres:postgres@localhost:%d/postgres", port)
+	_, appURL, err := testdb.Prepare(ctx, superuser, "decisao_tenancy")
+	if err != nil {
+		panic(err)
+	}
+	if admin, err = pgxpool.New(ctx, fmt.Sprintf("postgres://postgres:postgres@localhost:%d/decisao_tenancy", port)); err != nil {
+		panic(err)
+	}
 	env := map[string]string{
-		"DATABASE_URL":             fmt.Sprintf("postgres://postgres:postgres@localhost:%d/postgres", port),
+		"DATABASE_URL":             appURL,
 		"JWT_PRIVATE_KEY_LOCATION": private,
 		"JWT_PUBLIC_KEY_LOCATION":  public,
 		"STORAGE_BACKEND":          "memory",
@@ -89,7 +103,6 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(err)
 	}
-	ctx := context.Background()
 	db, err := core.Connect(ctx, settings)
 	if err != nil {
 		panic(err)
@@ -97,12 +110,13 @@ func TestMain(m *testing.M) {
 	if app, err = server.Build(settings, db); err != nil {
 		panic(err)
 	}
-	if err := server.Migrate(ctx, app); err != nil {
+	if err := server.Sync(ctx, app); err != nil {
 		panic(err)
 	}
 	api = server.Echo(app)
 	code := m.Run()
 	db.Pool.Close()
+	admin.Close()
 	pg.Stop()
 	os.RemoveAll(dir)
 	os.Exit(code)
@@ -167,10 +181,11 @@ func signup(t *testing.T, name string) company {
 	return company{id: body["company"].(map[string]any)["id"].(string), email: email, token: body["accessToken"].(string)}
 }
 
+// scalar and exec run the SQL as the superuser: every company, the global tables
 func scalar[T any](t *testing.T, sql string, args ...any) T {
 	t.Helper()
 	var v T
-	if err := app.DB.Pool.QueryRow(context.Background(), sql, args...).Scan(&v); err != nil {
+	if err := admin.QueryRow(context.Background(), sql, args...).Scan(&v); err != nil {
 		t.Fatalf("%s: %v", sql, err)
 	}
 	return v
@@ -178,39 +193,75 @@ func scalar[T any](t *testing.T, sql string, args ...any) T {
 
 func exec(t *testing.T, sql string, args ...any) {
 	t.Helper()
-	if _, err := app.DB.Pool.Exec(context.Background(), sql, args...); err != nil {
+	if _, err := admin.Exec(context.Background(), sql, args...); err != nil {
 		t.Fatalf("%s: %v", sql, err)
 	}
 }
 
-func schemaExists(t *testing.T, c company) bool {
-	return scalar[bool](t, "select exists (select 1 from pg_namespace where nspname = $1)", "t_"+strings.ToLower(c.id))
+// in runs fn as the API for the company: its role and its app.tenant_id, so the row level
+// security holds and an insert takes the tenant_id of the company
+func in(t *testing.T, company string, fn func(tx pgx.Tx) error) {
+	t.Helper()
+	ctx := context.Background()
+	err := pgx.BeginFunc(ctx, admin, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "set local role "+testdb.App); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "select set_config('app.tenant_id', $1, true)", company); err != nil {
+			return err
+		}
+		return fn(tx)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
-func TestTheSignupMakesTheSchemaOfTheCompany(t *testing.T) {
-	c := signup(t, "Loja Esquema")
-	if !schemaExists(t, c) {
-		t.Fatal("no schema")
+func scalarIn[T any](t *testing.T, company, sql string, args ...any) T {
+	t.Helper()
+	var v T
+	in(t, company, func(tx pgx.Tx) error { return tx.QueryRow(context.Background(), sql, args...).Scan(&v) })
+	return v
+}
+
+func execIn(t *testing.T, company, sql string, args ...any) {
+	t.Helper()
+	in(t, company, func(tx pgx.Tx) error { _, err := tx.Exec(context.Background(), sql, args...); return err })
+}
+
+// rowsOf counts the rows of the company in its tables
+func rowsOf(t *testing.T, c company) int64 {
+	return scalar[int64](t, `select (select count(*) from role where tenant_id = $1) + (select count(*) from store where tenant_id = $1)
+		+ (select count(*) from warehouse where tenant_id = $1) + (select count(*) from audit_record where tenant_id = $1)
+		+ (select count(*) from membership where tenant_id = $1) + (select count(*) from document_sequence where tenant_id = $1)`, c.id)
+}
+
+// companyExists: the company and its rows
+func companyExists(t *testing.T, c company) bool {
+	return scalar[bool](t, "select exists (select 1 from public.company where id = $1)", c.id) && rowsOf(t, c) > 0
+}
+
+func TestTheSignupSeedsTheRowsOfTheCompany(t *testing.T) {
+	c := signup(t, "Loja Semeada")
+	if !companyExists(t, c) {
+		t.Fatal("no rows")
 	}
-	schema := "t_" + strings.ToLower(c.id)
-	if v := scalar[int32](t, "select schema_version from public.company where id = $1", c.id); int(v) != tenancy.Version() {
-		t.Fatalf("schema_version %d, want %d", v, tenancy.Version())
-	}
-	if n := scalar[int64](t, "select count(*) from "+schema+".role where is_system"); n != 7 {
+	if n := scalarIn[int64](t, c.id, "select count(*) from role where is_system"); n != 7 {
 		t.Fatalf("%d system roles", n)
 	}
-	// No company table in public: every company row is in its schema
-	if scalar[bool](t, "select exists (select 1 from pg_tables where schemaname = 'public' and tablename = 'product')") {
-		t.Fatal("a company table in public")
+	// Another company sees none of them
+	other := signup(t, "Loja Vizinha")
+	if n := scalarIn[int64](t, other.id, "select count(*) from role where tenant_id = $1", c.id); n != 0 {
+		t.Fatalf("%d roles of another company", n)
 	}
 	if scalar[*time.Time](t, "select last_access_at from public.company where id = $1", c.id) == nil {
 		t.Fatal("no last access")
 	}
 }
 
-func TestMigratingAgainChangesNothing(t *testing.T) {
-	c := signup(t, "Loja Migrada")
-	if err := server.Migrate(context.Background(), app); err != nil {
+func TestSyncingAgainChangesNothing(t *testing.T) {
+	c := signup(t, "Loja Sincronizada")
+	if err := server.Sync(context.Background(), app); err != nil {
 		t.Fatal(err)
 	}
 	if status, _ := call(t, "GET", "/v1/units", nil, c.token); status != 200 {
@@ -260,16 +311,16 @@ func TestAnInactiveCompanyIsWarnedTwiceThenDeleted(t *testing.T) {
 	// A week later: the second warning; never deleted before it
 	later := now.Add(7 * 24 * time.Hour)
 	tenancy.Retain(ctx, app, later)
-	if warnings(t, c) != 2 || warned(t, c) != 2 || !schemaExists(t, c) {
+	if warnings(t, c) != 2 || warned(t, c) != 2 || !companyExists(t, c) {
 		t.Fatalf("warnings %d, e-mails %d", warnings(t, c), warned(t, c))
 	}
-	// Day 91: deleted, schema, memberships, sessions, files and all; the user stays
+	// Day 91: deleted, every row of it, memberships, sessions, files and all; the user stays
 	_, deleted, err := tenancy.Retain(ctx, app, later.Add(7*24*time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if deleted < 1 || schemaExists(t, c) {
-		t.Fatalf("deleted %d, schema %v", deleted, schemaExists(t, c))
+	if deleted < 1 || rowsOf(t, c) != 0 {
+		t.Fatalf("deleted %d, rows left %d", deleted, rowsOf(t, c))
 	}
 	if scalar[bool](t, "select exists (select 1 from public.company where id = $1)", c.id) {
 		t.Fatal("the company stayed")
@@ -316,7 +367,7 @@ func TestASigninCancelsTheCountdown(t *testing.T) {
 	}
 	// Even two weeks later (still well within 90 days of the signin) nothing happens
 	tenancy.Retain(ctx, app, now.Add(14*24*time.Hour))
-	if warnings(t, c) != 0 || !schemaExists(t, c) {
+	if warnings(t, c) != 0 || !companyExists(t, c) {
 		t.Fatal("warned after the signin")
 	}
 }
@@ -346,34 +397,34 @@ func TestAWarnedCompanyWithoutTheSecondWarningIsKept(t *testing.T) {
 	now := core.Now()
 	tenancy.Retain(ctx, app, now)
 	tenancy.Retain(ctx, app, now.Add(time.Hour))
-	if warnings(t, c) != 1 || !schemaExists(t, c) {
+	if warnings(t, c) != 1 || !companyExists(t, c) {
 		t.Fatalf("warnings %d", warnings(t, c))
 	}
 	// The second warning a week after the first, the deletion a week after that
 	tenancy.Retain(ctx, app, now.Add(7*24*time.Hour))
-	if warnings(t, c) != 2 || !schemaExists(t, c) {
+	if warnings(t, c) != 2 || !companyExists(t, c) {
 		t.Fatalf("warnings %d", warnings(t, c))
 	}
 	tenancy.Retain(ctx, app, now.Add(14*24*time.Hour))
-	if schemaExists(t, c) {
+	if companyExists(t, c) {
 		t.Fatal("kept after both warnings")
 	}
 }
 
-// The quotes past their validity expire in the schema of every company (sales.ExpireQuotes)
+// The quotes past their validity expire in every company (sales.ExpireQuotes)
 func TestQuotesPastTheirValidityExpire(t *testing.T) {
 	ctx := context.Background()
-	schemas := []string{}
+	companies := []string{}
 	for _, name := range []string{"Loja Orçamento A", "Loja Orçamento B"} {
-		schema := "t_" + strings.ToLower(signup(t, name).id)
-		store := scalar[uuid.UUID](t, "select id from "+schema+".store order by id limit 1")
-		warehouse := scalar[uuid.UUID](t, "select id from "+schema+".warehouse where store_id = $1 limit 1", store)
+		company := signup(t, name).id
+		store := scalarIn[uuid.UUID](t, company, "select id from store order by id limit 1")
+		warehouse := scalarIn[uuid.UUID](t, company, "select id from warehouse where store_id = $1 limit 1", store)
 		for n, valid := range []string{"2026-01-16", "2999-01-01"} {
-			exec(t, "insert into "+schema+`.sales_order (id, number, code, status, store_id, warehouse_id, issue_date, valid_until)
+			execIn(t, company, `insert into sales_order (id, number, code, status, store_id, warehouse_id, issue_date, valid_until)
 				values ($1, $2, $3, 'quote', $4, $5, '2026-01-01', $6)`,
 				uuid.New(), n+1, fmt.Sprintf("PV-%06d", n+1), store, warehouse, valid)
 		}
-		schemas = append(schemas, schema)
+		companies = append(companies, company)
 	}
 	expired, err := sales.ExpireQuotes(ctx, app.DB)
 	if err != nil {
@@ -382,21 +433,20 @@ func TestQuotesPastTheirValidityExpire(t *testing.T) {
 	if expired < 2 {
 		t.Fatalf("%d expired", expired)
 	}
-	for _, schema := range schemas {
-		if n := scalar[int64](t, "select count(*) from "+schema+".sales_order where status = 'expired'"); n != 1 {
-			t.Fatalf("%d expired in %s", n, schema)
+	for _, company := range companies {
+		if n := scalarIn[int64](t, company, "select count(*) from sales_order where status = 'expired'"); n != 1 {
+			t.Fatalf("%d expired in %s", n, company)
 		}
-		if n := scalar[int64](t, "select count(*) from "+schema+".sales_order where status = 'quote'"); n != 1 {
-			t.Fatalf("%d quotes left in %s", n, schema)
+		if n := scalarIn[int64](t, company, "select count(*) from sales_order where status = 'quote'"); n != 1 {
+			t.Fatalf("%d quotes left in %s", n, company)
 		}
 	}
 }
 
 func TestTheSearchIgnoresCaseAndAccents(t *testing.T) {
 	c := signup(t, "Loja Busca")
-	schema := "t_" + strings.ToLower(c.id)
 	for _, name := range []string{"João da Silva", "Promoção 50% Off", "Maria Souza"} {
-		exec(t, "insert into "+schema+".partner (id, person_type, name) values ($1, 'individual', $2)", uuid.New(), name)
+		execIn(t, c.id, "insert into partner (id, person_type, name) values ($1, 'individual', $2)", uuid.New(), name)
 	}
 	names := func(q string) []string {
 		t.Helper()

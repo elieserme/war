@@ -13,7 +13,7 @@ import (
 	"decisao/internal/demo"
 )
 
-// The demonstration company (seed-demo, 08 §4), in the schema of the company
+// The demonstration company (seed-demo, 08 §4), in the rows of the company
 func TestTheDemoCompanyHas90DaysOfOperation(t *testing.T) {
 	if testing.Short() {
 		t.Skip("the seed makes a whole company")
@@ -47,9 +47,8 @@ func TestTheDemoCompanyHas90DaysOfOperation(t *testing.T) {
 			t.Errorf("%s: %d, want %d", name, got, want)
 		}
 	}
-	schema, _ := core.SchemaOf(company)
 	count := func(sql string) int64 {
-		return scalar[int64](t, strings.ReplaceAll(sql, "@", `"`+schema+`".`))
+		return scalarIn[int64](t, company, strings.ReplaceAll(sql, "@", ""))
 	}
 	if got := count("select count(*) from @warehouse"); got != 3 {
 		t.Error("warehouses", got)
@@ -90,7 +89,7 @@ func TestTheDemoCompanyHas90DaysOfOperation(t *testing.T) {
 		t.Error("no open installment")
 	}
 	if got := count("select count(distinct status) from @service_order"); got < 4 {
-		t.Error("service order statuses", got, outcome.Counts, scalar[string](t, "select string_agg(status || '=' || n, ',') from (select status, count(*) n from \""+schema+"\".service_order group by 1) s"))
+		t.Error("service order statuses", got, outcome.Counts, scalarIn[string](t, company, "select string_agg(status || '=' || n, ',') from (select status, count(*) n from service_order group by 1) s"))
 	}
 
 	// The same company is not made twice

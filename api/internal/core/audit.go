@@ -76,7 +76,7 @@ func (w *WriteSlots) Take(ctx context.Context, company string) (func(), error) {
 	}
 }
 
-// Tx is a write transaction of a company (Tenant, its schema in the search_path) or of the
+// Tx is a write transaction of a company (Tenant, its app.tenant_id: its rows) or of the
 // global tables (Tenant ""), with the history of what it changes: one revision per
 // transaction
 type Tx struct {
@@ -175,7 +175,7 @@ func (t *Tx) Audit(entity string, id uuid.UUID, rev RevType, data any) error {
 	}
 	return t.X(`insert into audit_record (revision_id, entity_type, entity_id, rev_type, data)
 		values ($1, $2, $3, $4, $5)
-		on conflict (revision_id, entity_type, entity_id) do update set data = excluded.data,
+		on conflict (tenant_id, revision_id, entity_type, entity_id) do update set data = excluded.data,
 		    rev_type = case when audit_record.rev_type = 0 and excluded.rev_type <> 2 then 0 else excluded.rev_type end`,
 		*t.revision, entity, id, int16(rev), string(Marshal(data)))
 }

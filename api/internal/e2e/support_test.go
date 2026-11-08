@@ -38,6 +38,7 @@ import (
 
 	"decisao/internal/core"
 	"decisao/internal/server"
+	"decisao/internal/testdb"
 )
 
 const password = "Senha@E2e2026"
@@ -115,25 +116,12 @@ func run(m *testing.M) int {
 		defer pg.Stop()
 		adminURL = fmt.Sprintf("postgres://postgres:postgres@localhost:%d/postgres", port)
 	}
-	// The role and the database of the run: the API is not a superuser, as in production
+	// The roles and the database of the run, as in production: the migrations by the owner, the
+	// API as a role granted the rows only (internal/testdb)
 	database := fmt.Sprintf("decisao_e2e_%d", os.Getpid())
-	root, err := pgx.Connect(ctx, adminURL)
-	if err != nil {
+	if _, shared.appURL, err = testdb.Prepare(ctx, adminURL, database); err != nil {
 		panic(err)
 	}
-	var exists bool
-	root.QueryRow(ctx, "select exists (select 1 from pg_roles where rolname = 'decisao_app')").Scan(&exists)
-	if !exists {
-		if _, err := root.Exec(ctx, "create role decisao_app login password 'decisao'"); err != nil {
-			panic(err)
-		}
-	}
-	root.Exec(ctx, "drop database if exists "+database)
-	if _, err := root.Exec(ctx, "create database "+database+" owner decisao_app"); err != nil {
-		panic(err)
-	}
-	root.Close(ctx)
-	shared.appURL = withDatabase(adminURL, database, "decisao_app", "decisao")
 	shared.private, shared.public = writeKeys(dir)
 	shared.admin, err = pgxpool.New(ctx, withDatabase(adminURL, database, "", ""))
 	if err != nil {
@@ -152,7 +140,7 @@ func run(m *testing.M) int {
 	if err != nil {
 		panic(err)
 	}
-	if err := server.Migrate(ctx, app); err != nil {
+	if err := server.Sync(ctx, app); err != nil {
 		panic(err)
 	}
 	db.Pool.Close()
@@ -700,11 +688,21 @@ func (a *API) store(session *Session) string {
 	return s(a.t, a.get("/v1/stores?sort=createdAt", session).Expect(200), "[0].id")
 }
 
-// schema is the schema of the company
-func schema(company string) string { return "t_" + strings.ToLower(company) }
+// asCompany makes the transaction of the superuser one of the API for the company: its role
+// (granted the rows only, so the row level security holds) and its app.tenant_id
+func asCompany(t *testing.T, tx pgx.Tx, company string) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := tx.Exec(ctx, "set local role "+testdb.App); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, "select set_config('app.tenant_id', $1, true)", company); err != nil {
+		t.Fatal(err)
+	}
+}
 
-// query runs SQL as the superuser with the schema of the company (then public) in the
-// search_path, and answers the rows as maps
+// query runs SQL as the superuser, or as the API for the company (asCompany), and answers
+// the rows as maps
 func query(t *testing.T, company, sql string, args ...any) []map[string]any {
 	t.Helper()
 	ctx := context.Background()
@@ -714,9 +712,7 @@ func query(t *testing.T, company, sql string, args ...any) []map[string]any {
 	}
 	defer tx.Rollback(ctx)
 	if company != "" {
-		if _, err := tx.Exec(ctx, "set local search_path to "+schema(company)+", public"); err != nil {
-			t.Fatal(err)
-		}
+		asCompany(t, tx, company)
 	}
 	rows, err := tx.Query(ctx, sql, args...)
 	if err != nil {
@@ -729,7 +725,7 @@ func query(t *testing.T, company, sql string, args ...any) []map[string]any {
 	return out
 }
 
-// scalar is the single value of the SQL in the schema of the company
+// scalar is the single value of the SQL, as the superuser or as the API for the company
 func scalar[T any](t *testing.T, company, sql string, args ...any) T {
 	t.Helper()
 	ctx := context.Background()
@@ -739,9 +735,7 @@ func scalar[T any](t *testing.T, company, sql string, args ...any) T {
 	}
 	defer tx.Rollback(ctx)
 	if company != "" {
-		if _, err := tx.Exec(ctx, "set local search_path to "+schema(company)+", public"); err != nil {
-			t.Fatal(err)
-		}
+		asCompany(t, tx, company)
 	}
 	var v T
 	if err := tx.QueryRow(ctx, sql, args...).Scan(&v); err != nil {
@@ -750,7 +744,7 @@ func scalar[T any](t *testing.T, company, sql string, args ...any) T {
 	return v
 }
 
-// exec runs SQL as the superuser in the schema of the company
+// exec runs SQL as the superuser, or as the API for the company
 func exec(t *testing.T, company, sql string, args ...any) {
 	t.Helper()
 	ctx := context.Background()
@@ -760,9 +754,7 @@ func exec(t *testing.T, company, sql string, args ...any) {
 	}
 	defer tx.Rollback(ctx)
 	if company != "" {
-		if _, err := tx.Exec(ctx, "set local search_path to "+schema(company)+", public"); err != nil {
-			t.Fatal(err)
-		}
+		asCompany(t, tx, company)
 	}
 	if _, err := tx.Exec(ctx, sql, args...); err != nil {
 		t.Fatalf("%s: %v", sql, err)
