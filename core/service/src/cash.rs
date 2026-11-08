@@ -91,8 +91,8 @@ impl Resource for CashSessions {
         }
     }
 
-    fn owner(actor: &Actor) -> Option<&'static str> {
-        (!actor.access.can(READ_ALL)).then_some("operator_id")
+    fn owner(actor: &Actor) -> Option<&'static [&'static str]> {
+        (!actor.access.can(READ_ALL)).then_some(&["operator_id"])
     }
 
     fn fill(b: &CashSessionBody, a: &mut cash_session::ActiveModel, _: Option<&cash_session::Model>) {

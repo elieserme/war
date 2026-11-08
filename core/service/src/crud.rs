@@ -144,10 +144,17 @@ pub trait Resource: Send + Sync + 'static {
         async { Ok(()) }
     }
 
-    /// The column of the user a caller who may not see every record is limited to (the seller
-    /// of a sale): the list has only theirs, and the others are 404
-    fn owner(_actor: &Actor) -> Option<&'static str> {
+    /// The columns of the user a caller who may not see every record is limited to (the
+    /// seller of a sale): the list has only the records with the caller in one of them, and
+    /// the others are 404
+    fn owner(_actor: &Actor) -> Option<&'static [&'static str]> {
         None
+    }
+
+    /// What the answers carry besides the record (not its history): read in the transaction
+    fn decorate<'a>(_txn: &'a DatabaseTransaction, _actor: &'a Actor, _views: &'a mut [Self::View])
+        -> impl Future<Output = Result<()>> + Send + 'a {
+        async { Ok(()) }
     }
 
     /// The id of a record about to be created, before its rules
@@ -211,7 +218,7 @@ pub async fn find<R: Resource>(db: &impl ConnectionTrait, tenant: &str, id: Uuid
 /// 404 when the record is another user's and the caller sees only their own
 pub fn visible<R: Resource>(actor: &Actor, model: &R::Model) -> Result<()> {
     match R::owner(actor) {
-        Some(name) if model.get(column::<R::Entity>(name)) != Value::Uuid(Some(actor.user)) => Err(Error::NotFound),
+        Some(names) if !names.iter().any(|n| model.get(column::<R::Entity>(n)) == Value::Uuid(Some(actor.user))) => Err(Error::NotFound),
         _ => Ok(()),
     }
 }
@@ -418,8 +425,8 @@ pub async fn list<R: Resource>(db: &DatabaseConnection, actor: &Actor, params: &
     let (page, size) = filters::paging(params)?;
     let columns: Vec<Column> = STANDARD.iter().chain(R::COLUMNS).copied().collect();
     let mut condition = filters::conditions(&columns, params, R::EXTRA, R::SEARCH)?.add(R::filter(params)?);
-    if let Some(name) = R::owner(actor) {
-        condition = condition.add(column::<R::Entity>(name).eq(actor.user));
+    if let Some(names) = R::owner(actor) {
+        condition = condition.add(names.iter().fold(Condition::any(), |any, n| any.add(column::<R::Entity>(n).eq(actor.user))));
     }
     let order = filters::order(&columns, params)?;
     read(db, &actor.tenant, async |txn| {
@@ -430,7 +437,9 @@ pub async fn list<R: Resource>(db: &DatabaseConnection, actor: &Actor, params: &
             sorted = sorted.order_by(expr, o);
         }
         let models = sorted.offset(page * size).limit(size).all(txn).await?;
-        Ok((shown::<R>(actor, present::<R>(txn, &actor.tenant, &models).await?), total, page, size))
+        let mut views = shown::<R>(actor, present::<R>(txn, &actor.tenant, &models).await?);
+        R::decorate(txn, actor, &mut views).await?;
+        Ok((views, total, page, size))
     })
     .await
 }
@@ -445,14 +454,18 @@ pub async fn one<R: Resource>(db: &DatabaseConnection, actor: &Actor, id: Uuid) 
     actor.require(&R::action("read"))?;
     read(db, &actor.tenant, async |txn| {
         let model = find_visible::<R>(txn, actor, id, false).await?.ok_or(Error::NotFound)?;
-        Ok(shown_one::<R>(actor, present_one::<R>(txn, &actor.tenant, &model).await?))
+        let mut view = shown_one::<R>(actor, present_one::<R>(txn, &actor.tenant, &model).await?);
+        R::decorate(txn, actor, std::slice::from_mut(&mut view)).await?;
+        Ok(view)
     })
     .await
 }
 
 /// The record as the caller of the transaction sees it
 pub async fn answer<R: Resource>(tx: &Tx<'_>, model: &R::Model) -> Result<R::View> {
-    Ok(shown_one::<R>(tx.actor, present_one::<R>(&tx.txn, tx.tenant(), model).await?))
+    let mut view = shown_one::<R>(tx.actor, present_one::<R>(&tx.txn, tx.tenant(), model).await?);
+    R::decorate(&tx.txn, tx.actor, std::slice::from_mut(&mut view)).await?;
+    Ok(view)
 }
 
 pub async fn create<R: Resource>(db: &DatabaseConnection, actor: &Actor, id: Option<Uuid>, mut body: R::Body) -> Result<(Uuid, R::View)> {

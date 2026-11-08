@@ -30,6 +30,7 @@ pub mod roles;
 pub mod sales;
 pub mod rules;
 pub mod security;
+pub mod service_orders;
 pub mod stock;
 pub mod stock_documents;
 pub mod seeder;

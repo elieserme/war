@@ -9,6 +9,7 @@ mod products;
 mod purchases;
 mod registers;
 mod sales;
+mod service_orders;
 mod stock;
 mod users;
 pub mod middleware;
@@ -37,6 +38,7 @@ pub fn router(state: AppState) -> Router {
         .merge(finance::routes())
         .merge(purchases::routes())
         .merge(sales::routes())
+        .merge(service_orders::routes())
         .fallback(|| async { Problem::of_status(axum::http::StatusCode::NOT_FOUND) })
         .with_state(state)
         .layer(axum::extract::DefaultBodyLimit::disable())

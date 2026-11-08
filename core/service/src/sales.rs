@@ -157,7 +157,7 @@ pub struct PaymentBody {
 }
 
 impl PaymentBody {
-    fn payment(&self) -> Payment {
+    pub fn payment(&self) -> Payment {
         Payment { method: self.payment_method_id, amount: self.amount.unwrap_or_default(), installments: self.installments.unwrap_or(1),
             received: self.received_amount, first_due_date: self.first_due_date }
     }
@@ -467,8 +467,8 @@ impl Resource for SalesOrders {
         }
     }
 
-    fn owner(actor: &Actor) -> Option<&'static str> {
-        (!actor.access.can(VIEW_ALL)).then_some("seller_id")
+    fn owner(actor: &Actor) -> Option<&'static [&'static str]> {
+        (!actor.access.can(VIEW_ALL)).then_some(&["seller_id"])
     }
 
     fn filter(params: &[(String, String)]) -> Result<Condition> {
