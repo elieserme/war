@@ -21,6 +21,7 @@ pub mod mail;
 pub mod partners;
 pub mod payments;
 pub mod products;
+pub mod purchases;
 pub mod memberships;
 pub mod registers;
 pub mod roles;

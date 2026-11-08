@@ -35,7 +35,7 @@ pub struct Kept {
 }
 
 impl Kept {
-    fn of(snapshot: &serde_json::Value, at: [&str; 2]) -> Self {
+    pub(crate) fn of(snapshot: &serde_json::Value, at: [&str; 2]) -> Self {
         let instant = |name: &str| snapshot[name].as_str().and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok());
         Kept {
             number: snapshot["number"].as_i64(),
@@ -47,7 +47,7 @@ impl Kept {
 
     /// A new document takes the next number of its sequence, in its first status; a restored
     /// one keeps them
-    async fn number(&mut self, tx: &Tx<'_>, key: &str, status: &str) -> Result<()> {
+    pub(crate) async fn number(&mut self, tx: &Tx<'_>, key: &str, status: &str) -> Result<()> {
         if self.number.is_some() {
             return Ok(());
         }
