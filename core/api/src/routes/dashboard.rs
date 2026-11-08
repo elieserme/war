@@ -3,15 +3,16 @@
 use axum::extract::State;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use axum::{Json, Router};
+use axum::Json;
 use service::dashboard;
 
 use crate::error::AppResult;
 use crate::extract::{Caller, Origin};
 use crate::state::AppState;
+use utoipa_axum::router::OpenApiRouter;
 
-pub fn routes() -> Router<AppState> {
-    Router::new().route("/v1/dashboard/summary", get(summary)).route("/v1/dashboard/sales-chart", get(sales_chart))
+pub fn routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new().route("/v1/dashboard/summary", get(summary)).route("/v1/dashboard/sales-chart", get(sales_chart))
 }
 
 async fn summary(State(state): State<AppState>, caller: Caller, origin: Origin) -> AppResult<Response> {

@@ -5,7 +5,7 @@
 use axum::extract::{Path, State};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
-use axum::{Json, Router};
+use axum::Json;
 use service::sales::CancelRequest;
 use service::service_orders::{self, ApprovalRequest, AssignRequest, CompleteRequest, DeliverRequest, EquipmentsRequest, ItemsRequest,
     ServiceOrders, StatusRequest};
@@ -15,9 +15,10 @@ use crate::crud;
 use crate::error::AppResult;
 use crate::extract::{Caller, Upload, path_id};
 use crate::state::AppState;
+use utoipa_axum::router::OpenApiRouter;
 
-pub fn routes() -> Router<AppState> {
-    Router::new()
+pub fn routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
         .route("/v1/service-orders/board", get(board))
         .route("/v1/service-orders/{id}/items", put(items))
         .route("/v1/service-orders/{id}/equipments", put(equipments))

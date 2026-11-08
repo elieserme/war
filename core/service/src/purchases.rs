@@ -151,7 +151,8 @@ fn blank(v: &Option<String>) -> bool {
 pub struct Orders;
 pub struct OrderItems;
 
-#[derive(Debug, Clone, Deserialize, Serialize, Validate)]
+#[derive(Debug, Clone, Deserialize, Serialize, Validate, utoipa::ToSchema)]
+#[schema(as = PurchaseOrderItemBody)]
 #[serde(rename_all = "camelCase")]
 pub struct OrderItemBody {
     pub id: Option<Uuid>,
@@ -175,7 +176,8 @@ pub struct OrderItemBody {
     pub total: Decimal,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = PurchaseOrderItem)]
 #[serde(rename_all = "camelCase")]
 pub struct OrderItemView {
     pub id: Uuid,
@@ -192,7 +194,8 @@ pub struct OrderItemView {
     pub total: String,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = PurchaseOrderBody)]
 #[serde(rename_all = "camelCase")]
 pub struct OrderBody {
     #[validate(required(message = "não deve ser nulo"))]
@@ -224,7 +227,8 @@ pub struct OrderBody {
     pub sums: Sums,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = PurchaseOrder)]
 #[serde(rename_all = "camelCase")]
 pub struct OrderView {
     pub id: Uuid,
@@ -247,8 +251,10 @@ pub struct OrderView {
     pub notes: Option<String>,
     pub internal_notes: Option<String>,
     #[serde(with = "crate::json::instant::option")]
+    #[schema(value_type = Option<String>, format = DateTime)]
     pub sent_at: Option<Instant>,
     #[serde(with = "crate::json::instant::option")]
+    #[schema(value_type = Option<String>, format = DateTime)]
     pub cancelled_at: Option<Instant>,
     pub cancel_reason: Option<String>,
     pub items: Vec<OrderItemView>,
@@ -461,7 +467,8 @@ pub async fn send_order(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Res
     .await
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = PurchaseCancelRequest)]
 pub struct CancelRequest {
     pub reason: Option<String>,
 }
@@ -538,7 +545,8 @@ pub async fn receive_order(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> 
 pub struct Receipts;
 pub struct ReceiptItems;
 
-#[derive(Debug, Clone, Deserialize, Serialize, Validate)]
+#[derive(Debug, Clone, Deserialize, Serialize, Validate, utoipa::ToSchema)]
+#[schema(as = PurchaseReceiptItemBody)]
 #[serde(rename_all = "camelCase")]
 pub struct ReceiptItemBody {
     pub id: Option<Uuid>,
@@ -564,7 +572,8 @@ pub struct ReceiptItemBody {
     pub apportioned: Decimal,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = PurchaseReceiptItem)]
 #[serde(rename_all = "camelCase")]
 pub struct ReceiptItemView {
     pub id: Uuid,
@@ -581,7 +590,8 @@ pub struct ReceiptItemView {
     pub new_sale_price: Option<String>,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = PurchaseReceiptBody)]
 #[serde(rename_all = "camelCase")]
 pub struct ReceiptBody {
     /// null: a receipt without an order
@@ -619,7 +629,8 @@ pub struct ReceiptBody {
     pub sums: Sums,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = PurchaseReceipt)]
 #[serde(rename_all = "camelCase")]
 pub struct ReceiptView {
     pub id: Uuid,
@@ -636,6 +647,7 @@ pub struct ReceiptView {
     pub invoice_key: Option<String>,
     pub invoice_date: Option<NaiveDate>,
     #[serde(with = "crate::json::instant::option")]
+    #[schema(value_type = Option<String>, format = DateTime)]
     pub received_at: Option<Instant>,
     pub subtotal: String,
     pub discount_amount: String,

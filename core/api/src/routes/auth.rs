@@ -2,7 +2,6 @@
 //! the passwords and the invitations (docs/02-api.md §5.4). The rules are in `service::auth`.
 
 use axum::Json;
-use axum::Router;
 use axum::extract::{ConnectInfo, Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
@@ -16,9 +15,10 @@ use crate::body::{Body, OptionalBody, not_blank};
 use crate::error::AppResult;
 use crate::extract::{Caller, MaybeCaller, Upload};
 use crate::state::AppState;
+use utoipa_axum::router::OpenApiRouter;
 
-pub fn routes() -> Router<AppState> {
-    Router::new()
+pub fn routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
         .route("/v1/auth/signup", post(sign_up))
         .route("/v1/auth/signin", post(sign_in))
         .route("/v1/auth/refresh", post(refresh))
@@ -69,7 +69,7 @@ fn peer(p: Peer) -> Option<std::net::SocketAddr> {
     p.0
 }
 
-#[derive(Deserialize, Validate)]
+#[derive(Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct SignUpRequest {
     #[validate(required(message = "não deve ser nulo"), nested)]
@@ -78,7 +78,7 @@ struct SignUpRequest {
     company: Option<SignUpCompanyBody>,
 }
 
-#[derive(Deserialize, Serialize, Validate)]
+#[derive(Deserialize, Serialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct SignUpUserBody {
     #[validate(required(message = "não deve estar em branco"), custom(function = "not_blank"), length(max = 255, message = "tamanho deve ser entre 0 e 255"))]
@@ -92,7 +92,7 @@ struct SignUpUserBody {
     accept_terms: Option<bool>,
 }
 
-#[derive(Deserialize, Serialize, Validate)]
+#[derive(Deserialize, Serialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct SignUpCompanyBody {
     #[validate(required(message = "não deve estar em branco"), custom(function = "not_blank"))]
@@ -112,7 +112,8 @@ struct SignUpCompanyBody {
     address: Option<AddressBody>,
 }
 
-#[derive(Deserialize, Serialize, Validate)]
+#[derive(Deserialize, Serialize, Validate, utoipa::ToSchema)]
+#[schema(as = SignUpAddressBody)]
 #[serde(rename_all = "camelCase")]
 struct AddressBody {
     #[validate(length(max = 8, message = "tamanho deve ser entre 0 e 8"))]
@@ -167,7 +168,7 @@ async fn sign_up(State(state): State<AppState>, headers: HeaderMap, p: Peer, Bod
     Ok((StatusCode::CREATED, Json(response)))
 }
 
-#[derive(Deserialize, Validate)]
+#[derive(Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct SignInRequest {
     #[validate(required(message = "não deve estar em branco"), custom(function = "not_blank"))]
@@ -185,7 +186,7 @@ async fn sign_in(State(state): State<AppState>, headers: HeaderMap, p: Peer, Bod
     Ok(Json(response))
 }
 
-#[derive(Deserialize, Validate)]
+#[derive(Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct RefreshRequest {
     #[validate(required(message = "não deve estar em branco"), custom(function = "not_blank"))]
@@ -196,7 +197,7 @@ async fn refresh(State(state): State<AppState>, headers: HeaderMap, p: Peer, Bod
     Ok(Json(state.auth.refresh(&r.refresh_token.unwrap_or_default(), &client(&headers, peer(p))).await?))
 }
 
-#[derive(Deserialize, Validate, Default)]
+#[derive(Deserialize, Validate, Default, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct SignOutRequest {
     refresh_token: Option<String>,
@@ -208,7 +209,7 @@ async fn sign_out(State(state): State<AppState>, caller: Caller, OptionalBody(r)
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Deserialize, Validate)]
+#[derive(Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct SwitchTenantRequest {
     #[validate(required(message = "não deve estar em branco"), custom(function = "not_blank"))]
@@ -246,7 +247,7 @@ async fn me(State(state): State<AppState>, caller: Caller) -> AppResult<impl Int
     Ok(Json(state.auth.me(&caller.session()).await?))
 }
 
-#[derive(Deserialize, Validate)]
+#[derive(Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct UpdateMeRequest {
     #[validate(required(message = "não deve estar em branco"), custom(function = "not_blank"), length(max = 255, message = "tamanho deve ser entre 0 e 255"))]
@@ -272,7 +273,7 @@ async fn end_session(State(state): State<AppState>, caller: Caller, Path(family)
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Deserialize, Validate)]
+#[derive(Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct ChangePasswordRequest {
     #[validate(required(message = "não deve ser nulo"))]
@@ -289,7 +290,7 @@ async fn change_password(State(state): State<AppState>, caller: Caller, Body(r):
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Deserialize, Validate)]
+#[derive(Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct RecoverPasswordRequest {
     #[validate(required(message = "não deve estar em branco"), custom(function = "not_blank"), email(message = "deve ser um endereço de e-mail bem formado"))]
@@ -302,7 +303,7 @@ async fn recover_password(State(state): State<AppState>, headers: HeaderMap, p: 
     Ok(StatusCode::ACCEPTED)
 }
 
-#[derive(Deserialize, Validate)]
+#[derive(Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct ResetPasswordRequest {
     #[validate(required(message = "não deve estar em branco"), custom(function = "not_blank"))]
@@ -320,7 +321,7 @@ async fn invitation(State(state): State<AppState>, Path(token): Path<String>) ->
     Ok(Json(state.auth.invitation(&token).await?))
 }
 
-#[derive(Deserialize, Validate, Default)]
+#[derive(Deserialize, Validate, Default, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct AcceptInvitationRequest {
     name: Option<String>,

@@ -85,7 +85,7 @@ pub struct RevisionRow {
     pub data: serde_json::Value,
 }
 
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Revision<T> {
     pub revision: i64,

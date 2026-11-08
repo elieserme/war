@@ -5,16 +5,17 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use axum::{Json, Router};
+use axum::Json;
 use service::error::Error;
 use service::reports::{self, Emitted};
 
 use crate::error::AppResult;
 use crate::extract::{Caller, Origin};
 use crate::state::AppState;
+use utoipa_axum::router::OpenApiRouter;
 
-pub fn routes() -> Router<AppState> {
-    Router::new().route("/v1/reports", get(list)).route("/v1/reports/{id}", get(emit))
+pub fn routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new().route("/v1/reports", get(list)).route("/v1/reports/{id}", get(emit))
 }
 
 async fn list(State(state): State<AppState>, caller: Caller) -> AppResult<Response> {

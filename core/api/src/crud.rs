@@ -3,7 +3,6 @@
 //! then the path and the body (400, 422), then the permission (403).
 
 use axum::Json;
-use axum::Router;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -14,16 +13,24 @@ use crate::body::{RecordBody, validate};
 use crate::error::{AppResult, Problem};
 use crate::extract::{Caller, Origin, path_id};
 use crate::page::{Paged, created};
+use crate::openapi;
 use crate::state::AppState;
+use utoipa_axum::router::OpenApiRouter;
 
-pub fn routes<R: Resource>(path: &str) -> Router<AppState> {
-    Router::new()
+/// The routes of the resource at `path`, with their document
+pub fn routes<R: Resource>(path: &str) -> OpenApiRouter<AppState> {
+    let mut router = OpenApiRouter::new()
         .route(path, get(list::<R>).post(create::<R>))
         .route(&format!("{path}/count"), get(count::<R>))
         .route(&format!("{path}/trash"), get(trash::<R>))
         .route(&format!("{path}/{{id}}"), get(one::<R>).put(put::<R>).delete(remove::<R>))
         .route(&format!("{path}/{{id}}/revisions"), get(revisions::<R>))
-        .route(&format!("{path}/{{id}}/restore"), post(restore::<R>))
+        .route(&format!("{path}/{{id}}/restore"), post(restore::<R>));
+    let api = router.get_openapi_mut();
+    openapi::register::<R::View>(api);
+    openapi::register::<R::Body>(api);
+    openapi::crud(api, path, &<R::View as utoipa::ToSchema>::name(), &<R::Body as utoipa::ToSchema>::name(), R::PERMISSION);
+    router
 }
 
 fn changed<R: Resource>(state: &AppState) {

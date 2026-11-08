@@ -97,7 +97,8 @@ async fn check_items(tx: &Tx<'_>, products: &[Option<Uuid>], document: &str) -> 
 pub struct Transfers;
 pub struct TransferItems;
 
-#[derive(Debug, Deserialize, Serialize, Validate)]
+#[derive(Debug, Deserialize, Serialize, Validate, utoipa::ToSchema)]
+#[schema(as = StockTransferItemBody)]
 #[serde(rename_all = "camelCase")]
 pub struct TransferItemBody {
     pub id: Option<Uuid>,
@@ -107,7 +108,8 @@ pub struct TransferItemBody {
     pub quantity: Option<Decimal>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = StockTransferItem)]
 #[serde(rename_all = "camelCase")]
 pub struct TransferItemView {
     pub id: Uuid,
@@ -115,7 +117,8 @@ pub struct TransferItemView {
     pub quantity: String,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = StockTransferBody)]
 #[serde(rename_all = "camelCase")]
 pub struct TransferBody {
     #[validate(required(message = "não deve ser nulo"))]
@@ -131,7 +134,8 @@ pub struct TransferBody {
     pub kept: Kept,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = StockTransfer)]
 #[serde(rename_all = "camelCase")]
 pub struct TransferView {
     pub id: Uuid,
@@ -143,6 +147,7 @@ pub struct TransferView {
     /// draft, completed or cancelled
     pub status: String,
     #[serde(with = "crate::json::instant::option")]
+    #[schema(value_type = Option<String>, format = DateTime)]
     pub completed_at: Option<Instant>,
     pub notes: Option<String>,
     pub items: Vec<TransferItemView>,
@@ -304,7 +309,8 @@ pub async fn cancel_transfer(db: &DatabaseConnection, actor: &Actor, id: Uuid) -
 pub struct Inventories;
 pub struct InventoryItems;
 
-#[derive(Debug, Deserialize, Serialize, Validate)]
+#[derive(Debug, Deserialize, Serialize, Validate, utoipa::ToSchema)]
+#[schema(as = InventoryCountItemBody)]
 #[serde(rename_all = "camelCase")]
 pub struct InventoryItemBody {
     pub id: Option<Uuid>,
@@ -312,7 +318,8 @@ pub struct InventoryItemBody {
     pub product_id: Option<Uuid>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = InventoryCountItem)]
 #[serde(rename_all = "camelCase")]
 pub struct InventoryItemView {
     pub id: Uuid,
@@ -322,12 +329,14 @@ pub struct InventoryItemView {
     pub counted_quantity: Option<String>,
     pub counted_by: Option<Uuid>,
     #[serde(with = "crate::json::instant::option")]
+    #[schema(value_type = Option<String>, format = DateTime)]
     pub counted_at: Option<Instant>,
     /// counted - expected; null while not counted
     pub difference: Option<String>,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = InventoryCountBody)]
 #[serde(rename_all = "camelCase")]
 pub struct InventoryBody {
     #[validate(required(message = "não deve ser nulo"))]
@@ -347,7 +356,8 @@ pub struct InventoryBody {
     pub kept: Kept,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = InventoryCount)]
 #[serde(rename_all = "camelCase")]
 pub struct InventoryView {
     pub id: Uuid,
@@ -360,8 +370,10 @@ pub struct InventoryView {
     /// open, counting, closed or cancelled
     pub status: String,
     #[serde(with = "crate::json::instant::option")]
+    #[schema(value_type = Option<String>, format = DateTime)]
     pub started_at: Option<Instant>,
     #[serde(with = "crate::json::instant::option")]
+    #[schema(value_type = Option<String>, format = DateTime)]
     pub closed_at: Option<Instant>,
     pub notes: Option<String>,
     pub items: Vec<InventoryItemView>,
@@ -605,14 +617,14 @@ pub async fn start_count(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Re
     .await
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CountLine {
     pub product_id: Option<Uuid>,
     pub counted_quantity: Option<Decimal>,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Counts {
     pub items: Option<Vec<Option<CountLine>>>,

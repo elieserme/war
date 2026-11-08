@@ -14,7 +14,7 @@ use crate::filters::{Column, Kind, col};
 
 pub struct Roles;
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RoleBody {
     pub code: Option<String>,
@@ -25,7 +25,7 @@ pub struct RoleBody {
     pub permission_codes: Option<Vec<String>>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RoleView {
     pub id: Uuid,
@@ -112,13 +112,13 @@ impl Resource for Roles {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct PermissionView {
     pub code: &'static str,
     pub description: &'static str,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct ModuleView {
     pub module: &'static str,
     pub permissions: Vec<PermissionView>,

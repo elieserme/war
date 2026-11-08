@@ -3,7 +3,6 @@
 //! `service::invitations` and `service::roles`.
 
 use axum::Json;
-use axum::Router;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -21,9 +20,10 @@ use crate::error::AppResult;
 use crate::extract::{Caller, Origin, path_id};
 use crate::page::Paged;
 use crate::state::AppState;
+use utoipa_axum::router::OpenApiRouter;
 
-pub fn routes() -> Router<AppState> {
-    Router::new()
+pub fn routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
         .route("/v1/users", get(list))
         .route("/v1/users/trash", get(trash))
         .route("/v1/users/invitations", get(invitations).post(invite))
@@ -69,7 +69,7 @@ fn percent(value: &Decimal) -> Result<(), ValidationError> {
     Err(e)
 }
 
-#[derive(Deserialize, Validate)]
+#[derive(Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct UpdateRequest {
     #[validate(required(message = "não deve ser nulo"))]
@@ -142,7 +142,7 @@ fn not_empty(ids: &[Uuid]) -> Result<(), ValidationError> {
     Ok(())
 }
 
-#[derive(Deserialize, Validate)]
+#[derive(Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct InviteRequest {
     #[validate(required(message = "não deve estar em branco"), custom(function = "not_blank"),

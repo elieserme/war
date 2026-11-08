@@ -4,7 +4,7 @@
 use axum::extract::{Path, State};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
-use axum::{Json, Router};
+use axum::Json;
 use service::purchases::{self, CancelRequest, Orders, Receipts};
 
 use crate::body::Body;
@@ -13,9 +13,10 @@ use crate::error::AppResult;
 use crate::extract::{Caller, Origin, path_id};
 use crate::page::created;
 use crate::state::AppState;
+use utoipa_axum::router::OpenApiRouter;
 
-pub fn routes() -> Router<AppState> {
-    Router::new()
+pub fn routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
         .route("/v1/purchase-orders/{id}/send", post(send))
         .route("/v1/purchase-orders/{id}/cancel", post(cancel_order))
         .route("/v1/purchase-orders/{id}/receive", post(receive))

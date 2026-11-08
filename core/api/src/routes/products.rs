@@ -5,7 +5,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
-use axum::{Json, Router};
+use axum::Json;
 use service::categories::Categories;
 use service::crud as service_crud;
 use service::products::{self, BulkPrice, ImageOrder, Products};
@@ -16,9 +16,10 @@ use crate::error::AppResult;
 use crate::extract::{Caller, Origin, Upload, path_id};
 use crate::page::created;
 use crate::state::AppState;
+use utoipa_axum::router::OpenApiRouter;
 
-pub fn routes() -> Router<AppState> {
-    Router::new()
+pub fn routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
         .route("/v1/products/lookup", get(lookup))
         .route("/v1/products/bulk-price", post(bulk_price))
         .route("/v1/products/{id}/image", put(product_image).delete(remove_product_image))

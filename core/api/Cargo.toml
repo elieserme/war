@@ -5,6 +5,8 @@ edition = "2024"
 publish = false
 
 [dependencies]
+utoipa = { workspace = true }
+utoipa-axum = { workspace = true }
 entity = { path = "../entity" }
 migration = { path = "../migration" }
 service = { path = "../service" }

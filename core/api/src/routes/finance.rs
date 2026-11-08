@@ -5,7 +5,7 @@
 use axum::extract::{Path, State};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use axum::{Json, Router};
+use axum::Json;
 use service::finance::{self, Accounts, CancelRequest, CostCenters, FinancialCategories, FinancialTransfers, Titles};
 use service::ledger::{self, Entry, ReverseRequest, SettleBatch, SettleRequest};
 
@@ -15,9 +15,10 @@ use crate::error::AppResult;
 use crate::extract::{Caller, Origin, path_id};
 use crate::page::{Paged, created};
 use crate::state::AppState;
+use utoipa_axum::router::OpenApiRouter;
 
-pub fn routes() -> Router<AppState> {
-    Router::new()
+pub fn routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
         .merge(crud::routes::<CostCenters>("/v1/cost-centers"))
         .route("/v1/financial-accounts/{id}/statement", get(statement))
         .merge(crud::routes::<Accounts>("/v1/financial-accounts"))

@@ -6,7 +6,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
-use axum::{Json, Router};
+use axum::Json;
 use service::stock::{self, Adjustment};
 use service::stock_documents::{self as documents, Counts, Inventories, Transfers};
 
@@ -16,9 +16,10 @@ use crate::error::AppResult;
 use crate::extract::{Caller, Origin, path_id};
 use crate::page::Paged;
 use crate::state::AppState;
+use utoipa_axum::router::OpenApiRouter;
 
-pub fn routes() -> Router<AppState> {
-    Router::new()
+pub fn routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
         .route("/v1/stock/balances", get(balances))
         .route("/v1/stock/movements", get(movements))
         .route("/v1/stock/adjustments", post(adjust))

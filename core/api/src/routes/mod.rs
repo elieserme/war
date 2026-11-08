@@ -17,7 +17,6 @@ mod stock;
 mod users;
 mod utils;
 pub mod middleware;
-pub use docs::DOCUMENT;
 
 use axum::Router;
 use axum::http::{Method, header};
@@ -27,10 +26,11 @@ use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::limit::RequestBodyLimitLayer;
 
 use crate::state::AppState;
+use utoipa_axum::router::OpenApiRouter;
 
-pub fn router(state: AppState) -> Router {
-    let settings = state.settings.clone();
-    let mut app = Router::new()
+/// Every route of the API with its document, without the state
+fn tree() -> OpenApiRouter<AppState> {
+    OpenApiRouter::with_openapi(crate::openapi::base())
         .route("/health", get(health::ready))
         .route("/health/live", get(health::live))
         .route("/health/ready", get(health::ready))
@@ -46,7 +46,18 @@ pub fn router(state: AppState) -> Router {
         .merge(sales::routes())
         .merge(service_orders::routes())
         .merge(utils::routes())
-        .merge(docs::routes())
+}
+
+/// The OpenAPI document of the routes (02 §15)
+pub fn openapi() -> utoipa::openapi::OpenApi {
+    tree().into_openapi()
+}
+
+pub fn router(state: AppState) -> Router {
+    let settings = state.settings.clone();
+    let (routes, api) = tree().split_for_parts();
+    let mut app = routes
+        .merge(docs::routes(crate::openapi::to_json(&api)))
         .fallback(docs::not_found)
         .with_state(state)
         .layer(axum::extract::DefaultBodyLimit::disable())

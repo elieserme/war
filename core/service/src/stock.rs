@@ -397,7 +397,7 @@ struct BalanceRow {
     last_movement_at: Option<Instant>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct BalanceView {
     pub product_id: Uuid,
@@ -413,6 +413,7 @@ pub struct BalanceView {
     pub average_cost: Option<String>,
     pub min_stock: String,
     #[serde(with = "crate::json::instant::option")]
+    #[schema(value_type = Option<String>, format = DateTime)]
     pub last_movement_at: Option<Instant>,
 }
 
@@ -517,7 +518,7 @@ struct MovementRow {
     created_by: Option<Uuid>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct MovementView {
     pub id: Uuid,
@@ -538,6 +539,7 @@ pub struct MovementView {
     pub reversal_of: Option<Uuid>,
     pub notes: Option<String>,
     #[serde(with = "crate::json::instant")]
+    #[schema(value_type = String, format = DateTime)]
     pub occurred_at: Instant,
     pub created_by: Option<Uuid>,
 }
@@ -664,7 +666,7 @@ async fn views(db: &DatabaseConnection, actor: &Actor, ids: Vec<Uuid>) -> Result
 
 // ---- Adjustments ----
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AdjustmentItem {
     pub product_id: Option<Uuid>,
@@ -675,7 +677,7 @@ pub struct AdjustmentItem {
     pub notes: Option<String>,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Adjustment {
     pub warehouse_id: Option<Uuid>,
@@ -760,7 +762,7 @@ impl Adjustment {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct Adjusted {
     pub id: Uuid,
     pub movements: Vec<MovementView>,

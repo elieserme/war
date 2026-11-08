@@ -81,9 +81,9 @@ pub trait Resource: Send + Sync + 'static {
     type Model: ModelTrait<Entity = Self::Entity> + FromQueryResult + IntoActiveModel<Self::Active> + Clone + Send + Sync;
     type Active: ActiveModelTrait<Entity = Self::Entity> + ActiveModelBehavior + TryIntoModel<Self::Model> + Send + Sync;
     /// The body of POST and PUT (its rules checked before the permission)
-    type Body: DeserializeOwned + validator::Validate + Send + Sync + 'static;
+    type Body: DeserializeOwned + validator::Validate + utoipa::ToSchema + Send + Sync + 'static;
     /// The record as answered, and as the history keeps it (with its children)
-    type View: Serialize + Send + Sync + 'static;
+    type View: Serialize + utoipa::ToSchema + Send + Sync + 'static;
 
     /// The type in the history (`audit_record.entity_type`)
     const ENTITY: &'static str;

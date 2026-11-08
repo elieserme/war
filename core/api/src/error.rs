@@ -94,7 +94,7 @@ impl Problem {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct Body<'a> {
     #[serde(rename = "type")]

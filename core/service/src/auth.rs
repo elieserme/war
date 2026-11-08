@@ -49,7 +49,7 @@ pub struct Client {
     pub user_agent: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UserView {
     pub id: Uuid,
@@ -61,7 +61,7 @@ pub struct UserView {
     pub avatar_thumb_url: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CompanyView {
     pub id: String,
@@ -72,7 +72,7 @@ pub struct CompanyView {
     pub logo_thumb_url: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CompanyChoice {
     pub tenant_id: String,
@@ -82,14 +82,16 @@ pub struct CompanyChoice {
 }
 
 /// The tokens of a session with the user, the company and what the user may do there
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AuthResponse {
     pub access_token: String,
     #[serde(with = "crate::json::instant")]
+    #[schema(value_type = String, format = DateTime)]
     pub access_token_expires_at: Instant,
     pub refresh_token: String,
     #[serde(with = "crate::json::instant")]
+    #[schema(value_type = String, format = DateTime)]
     pub refresh_token_expires_at: Instant,
     pub user: UserView,
     pub company: CompanyView,
@@ -98,7 +100,7 @@ pub struct AuthResponse {
     pub companies: Vec<CompanyChoice>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct MeResponse {
     pub user: UserView,
@@ -109,30 +111,35 @@ pub struct MeResponse {
     pub companies: Vec<CompanyChoice>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionView {
     pub family_id: Uuid,
     pub company_id: String,
     pub company_name: Option<String>,
     #[serde(with = "crate::json::instant")]
+    #[schema(value_type = String, format = DateTime)]
     pub started_at: Instant,
     #[serde(with = "crate::json::instant")]
+    #[schema(value_type = String, format = DateTime)]
     pub last_used_at: Instant,
     #[serde(with = "crate::json::instant")]
+    #[schema(value_type = String, format = DateTime)]
     pub expires_at: Instant,
     pub user_agent: Option<String>,
     pub ip: Option<String>,
     pub current: bool,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = InvitationPreview)]
 #[serde(rename_all = "camelCase")]
 pub struct InvitationView {
     pub company_name: String,
     pub email: String,
     pub has_account: bool,
     #[serde(with = "crate::json::instant")]
+    #[schema(value_type = String, format = DateTime)]
     pub expires_at: Instant,
 }
 

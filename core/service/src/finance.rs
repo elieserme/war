@@ -77,7 +77,7 @@ pub(crate) async fn require<R: Resource>(tx: &Tx<'_>, id: Option<Uuid>, field: &
 
 pub struct CostCenters;
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CostCenterBody {
     #[validate(length(max = 50, message = "tamanho deve ser entre 0 e 50"))]
@@ -87,7 +87,7 @@ pub struct CostCenterBody {
     pub active: Option<bool>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct CostCenterView {
     pub id: Uuid,
     pub code: Option<String>,
@@ -126,7 +126,8 @@ impl Resource for CostCenters {
 
 pub struct Accounts;
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = FinancialAccountBody)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountBody {
     #[validate(required(message = "não deve estar em branco"), custom(function = "not_blank"), length(max = 255, message = "tamanho deve ser entre 0 e 255"))]
@@ -154,7 +155,8 @@ pub struct AccountBody {
     pub active: Option<bool>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = FinancialAccount)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountView {
     pub id: Uuid,
@@ -251,7 +253,7 @@ impl Resource for Accounts {
 
 pub struct FinancialCategories;
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct FinancialCategoryBody {
     /// The API checks it exists and has the same kind
@@ -268,7 +270,7 @@ pub struct FinancialCategoryBody {
     pub active: Option<bool>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct FinancialCategoryView {
     pub id: Uuid,
@@ -386,7 +388,8 @@ pub async fn require_category(tx: &Tx<'_>, id: Option<Uuid>, kind: Option<&str>,
 pub struct Titles;
 pub struct Installments;
 
-#[derive(Debug, Clone, Deserialize, Serialize, Validate)]
+#[derive(Debug, Clone, Deserialize, Serialize, Validate, utoipa::ToSchema)]
+#[schema(as = FinancialTitleInstallmentBody)]
 #[serde(rename_all = "camelCase")]
 pub struct InstallmentBody {
     pub id: Option<Uuid>,
@@ -416,7 +419,8 @@ impl InstallmentBody {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = FinancialTitleInstallment)]
 #[serde(rename_all = "camelCase")]
 pub struct InstallmentView {
     pub id: Uuid,
@@ -453,7 +457,8 @@ pub struct TitleKept {
     pub cancel_reason: Option<String>,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = FinancialTitleBody)]
 #[serde(rename_all = "camelCase")]
 pub struct TitleBody {
     #[validate(required(message = "não deve ser nulo"), custom(function = "check_title_kind"))]
@@ -484,7 +489,8 @@ pub struct TitleBody {
     pub kept: TitleKept,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = FinancialTitle)]
 #[serde(rename_all = "camelCase")]
 pub struct TitleView {
     pub id: Uuid,
@@ -509,6 +515,7 @@ pub struct TitleView {
     pub source_id: Option<Uuid>,
     pub notes: Option<String>,
     #[serde(with = "crate::json::instant::option")]
+    #[schema(value_type = Option<String>, format = DateTime)]
     pub cancelled_at: Option<Instant>,
     pub cancel_reason: Option<String>,
     pub installments: Vec<InstallmentView>,
@@ -768,7 +775,8 @@ impl Resource for Titles {
     }
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = FinancialTitleCancelRequest)]
 pub struct CancelRequest {
     pub reason: Option<String>,
 }
@@ -798,7 +806,7 @@ pub async fn cancel_title(db: &DatabaseConnection, actor: &Actor, id: Uuid, requ
 
 pub struct FinancialTransfers;
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct FinancialTransferBody {
     #[validate(required(message = "não deve ser nulo"))]
@@ -812,7 +820,7 @@ pub struct FinancialTransferBody {
     pub description: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct FinancialTransferView {
     pub id: Uuid,

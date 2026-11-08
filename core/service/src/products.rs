@@ -79,7 +79,7 @@ fn check_tags(list: &[String]) -> std::result::Result<(), ValidationError> {
     rules::elements(list, 50)
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ProductBody {
     #[validate(required(message = "não deve ser nulo"), custom(function = "check_kind"))]
@@ -104,7 +104,9 @@ pub struct ProductBody {
     pub sale_price: Option<Decimal>,
     #[validate(custom(function = "check_price"))]
     pub promo_price: Option<Decimal>,
+    #[schema(value_type = Option<String>, format = DateTime)]
     pub promo_starts_at: Option<Instant>,
+    #[schema(value_type = Option<String>, format = DateTime)]
     pub promo_ends_at: Option<Instant>,
     #[validate(custom(function = "check_markup"))]
     pub markup_percent: Option<Decimal>,
@@ -148,7 +150,7 @@ pub struct ProductBody {
     pub active: Option<bool>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ProductView {
     pub id: Uuid,
@@ -165,8 +167,10 @@ pub struct ProductView {
     pub sale_price: String,
     pub promo_price: Option<String>,
     #[serde(with = "crate::json::instant::option")]
+    #[schema(value_type = Option<String>, format = DateTime)]
     pub promo_starts_at: Option<Instant>,
     #[serde(with = "crate::json::instant::option")]
+    #[schema(value_type = Option<String>, format = DateTime)]
     pub promo_ends_at: Option<Instant>,
     pub markup_percent: Option<String>,
     pub controls_stock: bool,
@@ -400,7 +404,8 @@ impl Resource for Products {
 }
 
 /// An image of the gallery of a product (the main image is the product's image_path)
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = ProductImageBody)]
 #[serde(rename_all = "camelCase")]
 pub struct ImageBody {
     pub product_id: Uuid,
@@ -412,7 +417,8 @@ pub struct ImageBody {
     pub sort_order: i32,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = ProductImage)]
 #[serde(rename_all = "camelCase")]
 pub struct ImageView {
     pub id: Uuid,
@@ -545,7 +551,7 @@ pub async fn remove_image(db: &DatabaseConnection, actor: &Actor, id: Uuid, imag
     .await
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ImageOrder {
     pub image_ids: Option<Vec<Uuid>>,
@@ -575,7 +581,7 @@ pub async fn order_images(db: &DatabaseConnection, actor: &Actor, id: Uuid, orde
 }
 
 /// percent is price × (1 + value/100); fixed is price + value (value may be negative)
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct BulkPrice {
     pub product_ids: Option<Vec<Uuid>>,
@@ -584,7 +590,7 @@ pub struct BulkPrice {
     pub value: Option<Decimal>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct Updated {
     pub updated: usize,
 }

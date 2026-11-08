@@ -77,7 +77,7 @@ fn sales(actor: &Actor, select: &str, p: Period, store: Option<Uuid>) -> (String
     (sql, values)
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Figures {
     pub count: i64,
@@ -96,7 +96,7 @@ async fn figures(txn: &DatabaseTransaction, actor: &Actor, p: Period, store: Opt
     Ok(Figures { count, total: scaled(total, 2), average_ticket: scaled(average, 2), amount: total })
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct StatusCount {
     pub status: &'static str,
     pub count: i64,
@@ -124,7 +124,7 @@ async fn service_orders(txn: &DatabaseTransaction, actor: &Actor, store: Option<
     Ok(Some(OPEN_ORDERS.iter().map(|s| StatusCount { status: s, count: counts.get(*s).copied().unwrap_or(0) }).collect()))
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct Due {
     pub today: String,
     pub overdue: String,
@@ -140,7 +140,7 @@ async fn due(txn: &DatabaseTransaction, tenant: &str, kind: &str) -> Result<Due>
     Ok(Due { today: scaled(scale(row.try_get_by_index(0)?, 2), 2), overdue: scaled(scale(row.try_get_by_index(1)?, 2), 2) })
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct Balance {
     pub id: Uuid,
     pub name: String,
@@ -165,7 +165,7 @@ async fn low_stock(txn: &DatabaseTransaction, tenant: &str, store: Option<Uuid>)
     Ok(row.try_get_by_index(0)?)
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TopProduct {
     pub product_id: Uuid,
@@ -185,7 +185,7 @@ async fn top(txn: &DatabaseTransaction, actor: &Actor, p: Period, store: Option<
         quantity: scaled(r.try_get_by_index(3)?, 4), total: scaled(r.try_get_by_index(4)?, 2) })).collect()
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SalesFigures {
     pub current: Figures,
@@ -193,7 +193,8 @@ pub struct SalesFigures {
     pub total_change_percent: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = DashboardSummary)]
 #[serde(rename_all = "camelCase")]
 pub struct Summary {
     pub date_from: NaiveDate,
@@ -252,7 +253,7 @@ fn next(day: NaiveDate, by: &str) -> NaiveDate {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct Point {
     pub date: NaiveDate,
     pub count: i64,

@@ -5,7 +5,7 @@
 use axum::extract::{Path, State};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use axum::{Json, Router};
+use axum::Json;
 use service::categories::{self, Categories};
 use service::partners::{self, Partners};
 use service::payments::{PaymentMethods, PaymentTerms};
@@ -15,9 +15,10 @@ use crate::crud;
 use crate::error::AppResult;
 use crate::extract::{Caller, Origin, path_id};
 use crate::state::AppState;
+use utoipa_axum::router::OpenApiRouter;
 
-pub fn routes() -> Router<AppState> {
-    Router::new()
+pub fn routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
         .merge(crud::routes::<Stores>("/v1/stores"))
         .merge(crud::routes::<Units>("/v1/units"))
         .merge(crud::routes::<Brands>("/v1/brands"))

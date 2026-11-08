@@ -25,7 +25,7 @@ use crate::{catalog, filters, tenant};
 
 pub const ENTITY: &str = "Membership";
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, utoipa::ToSchema)]
 pub struct RoleRef {
     pub id: Uuid,
     #[serde(default)]
@@ -50,7 +50,7 @@ pub struct Membership {
     pub store_ids: Vec<Uuid>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UserRef {
     pub id: Uuid,
@@ -58,7 +58,7 @@ pub struct UserRef {
     pub email: String,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct MemberView {
     pub id: Uuid,

@@ -74,11 +74,12 @@ const TRANSACTION_COLUMNS: &str = "id, created_at, created_by, account_id, direc
     category_id, cost_center_id, partner_id, installment_id, principal_amount, interest_amount, fine_amount, \
     discount_amount, transfer_id, cash_session_id, kind, reversal_of, reversed_at, reconciled, balance_after";
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TransactionView {
     pub id: Uuid,
     #[serde(with = "crate::json::instant")]
+    #[schema(value_type = String, format = DateTime)]
     pub created_at: Instant,
     pub created_by: Option<Uuid>,
     pub account_id: Uuid,
@@ -99,6 +100,7 @@ pub struct TransactionView {
     pub kind: String,
     pub reversal_of: Option<Uuid>,
     #[serde(with = "crate::json::instant::option")]
+    #[schema(value_type = Option<String>, format = DateTime)]
     pub reversed_at: Option<Instant>,
     pub reconciled: bool,
     pub balance_after: String,
@@ -551,7 +553,7 @@ struct AgendaRow {
     source_id: Option<Uuid>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AgendaView {
     pub id: Uuid,
@@ -690,7 +692,7 @@ fn check_amounts(errs: &mut Errors, prefix: &str, amount: Option<Decimal>, other
     }
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SettleRequest {
     pub account_id: Option<Uuid>,
@@ -718,7 +720,7 @@ pub async fn settle_one(db: &DatabaseConnection, actor: &Actor, id: Uuid, r: Set
     one_installment(db, actor, id).await
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct BatchItem {
     pub installment_id: Option<Uuid>,
@@ -729,7 +731,7 @@ pub struct BatchItem {
 }
 
 /// Every item in the same account, method and date; all or none
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SettleBatch {
     pub account_id: Option<Uuid>,
@@ -836,7 +838,7 @@ pub async fn one_transaction(db: &DatabaseConnection, actor: &Actor, id: Uuid) -
     Ok(t.view())
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Entry {
     pub account_id: Option<Uuid>,
@@ -894,7 +896,7 @@ pub async fn create_transaction(db: &DatabaseConnection, actor: &Actor, e: Entry
     Ok(posted.view())
 }
 
-#[derive(Debug, Default, Deserialize, Validate)]
+#[derive(Debug, Default, Deserialize, Validate, utoipa::ToSchema)]
 pub struct ReverseRequest {
     #[validate(length(max = 255, message = "tamanho deve ser entre 0 e 255"))]
     pub description: Option<String>,
@@ -918,7 +920,7 @@ pub async fn reverse_transaction(db: &DatabaseConnection, actor: &Actor, id: Uui
     Ok(reversal.view())
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Statement {
     pub account_id: Uuid,

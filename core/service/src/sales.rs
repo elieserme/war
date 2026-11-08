@@ -95,7 +95,8 @@ pub struct SalesOrders;
 pub struct Items;
 pub struct Payments;
 
-#[derive(Debug, Clone, Deserialize, Serialize, Validate)]
+#[derive(Debug, Clone, Deserialize, Serialize, Validate, utoipa::ToSchema)]
+#[schema(as = SalesOrderItemBody)]
 #[serde(rename_all = "camelCase")]
 pub struct ItemBody {
     pub id: Option<Uuid>,
@@ -130,7 +131,8 @@ pub struct ItemBody {
     pub unit_cost: Decimal,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize, Validate)]
+#[derive(Debug, Clone, Deserialize, Serialize, Validate, utoipa::ToSchema)]
+#[schema(as = SalesOrderPaymentBody)]
 #[serde(rename_all = "camelCase")]
 pub struct PaymentBody {
     pub id: Option<Uuid>,
@@ -181,7 +183,8 @@ pub struct SaleKept {
     pub change_amount: Decimal,
 }
 
-#[derive(Debug, Clone, Deserialize, Validate)]
+#[derive(Debug, Clone, Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = SalesOrderBody)]
 #[serde(rename_all = "camelCase")]
 pub struct SaleBody {
     #[validate(custom(function = "check_channel"))]
@@ -235,7 +238,8 @@ pub struct SaleBody {
     pub kept: SaleKept,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = SalesOrderItem)]
 #[serde(rename_all = "camelCase")]
 pub struct ItemView {
     pub id: Uuid,
@@ -257,7 +261,8 @@ pub struct ItemView {
     pub notes: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = SalesOrderPayment)]
 #[serde(rename_all = "camelCase")]
 pub struct PaymentView {
     pub id: Uuid,
@@ -272,7 +277,8 @@ pub struct PaymentView {
     pub notes: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = SalesOrder)]
 #[serde(rename_all = "camelCase")]
 pub struct SaleView {
     pub id: Uuid,
@@ -313,10 +319,13 @@ pub struct SaleView {
     pub internal_notes: Option<String>,
     pub approved_discount_by: Option<Uuid>,
     #[serde(with = "crate::json::instant::option")]
+    #[schema(value_type = Option<String>, format = DateTime)]
     pub confirmed_at: Option<Instant>,
     #[serde(with = "crate::json::instant::option")]
+    #[schema(value_type = Option<String>, format = DateTime)]
     pub completed_at: Option<Instant>,
     #[serde(with = "crate::json::instant::option")]
+    #[schema(value_type = Option<String>, format = DateTime)]
     pub cancelled_at: Option<Instant>,
     pub cancel_reason: Option<String>,
     pub items: Vec<ItemView>,
@@ -966,7 +975,8 @@ pub async fn confirm(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result
 
 /// The body of a completion: the payments given replace the sale's (without a body, `given`
 /// is false)
-#[derive(Debug, Default, Deserialize, Validate)]
+#[derive(Debug, Default, Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = SalesOrderCompleteRequest)]
 #[serde(rename_all = "camelCase")]
 pub struct CompleteRequest {
     #[serde(skip_deserializing, default = "given")]
@@ -1019,7 +1029,8 @@ pub async fn complete_sale(db: &DatabaseConnection, actor: &Actor, id: Uuid, req
     .await
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = SalesOrderCancelRequest)]
 pub struct CancelRequest {
     pub reason: Option<String>,
 }
@@ -1155,7 +1166,8 @@ pub async fn calculate(db: &DatabaseConnection, actor: &Actor, mut body: SaleBod
 
 // ---- The printed sale ----
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = PrintParty)]
 pub struct Party {
     pub name: String,
     pub document: Option<String>,
@@ -1215,7 +1227,8 @@ pub async fn customer_party(db: &impl ConnectionTrait, tenant: &str, partner: Op
     })
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = SalesOrderPrintPayment)]
 #[serde(rename_all = "camelCase")]
 pub struct PrintedPayment {
     pub method: Option<String>,
@@ -1224,7 +1237,8 @@ pub struct PrintedPayment {
     pub received_amount: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = SalesOrderPrint)]
 #[serde(rename_all = "camelCase")]
 pub struct Printed {
     pub company: Option<Party>,

@@ -59,7 +59,8 @@ fn check_country(v: &str) -> std::result::Result<(), ValidationError> {
     if v.len() == 2 && v.bytes().all(|b| b.is_ascii_uppercase()) { Ok(()) } else { Err(rules::error("pattern", "deve corresponder a \"[A-Z]{2}\"")) }
 }
 
-#[derive(Debug, Deserialize, Serialize, Validate)]
+#[derive(Debug, Deserialize, Serialize, Validate, utoipa::ToSchema)]
+#[schema(as = PartnerAddressBody)]
 #[serde(rename_all = "camelCase")]
 pub struct AddressBody {
     pub id: Option<Uuid>,
@@ -86,7 +87,8 @@ pub struct AddressBody {
     pub is_default: Option<bool>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = PartnerAddress)]
 #[serde(rename_all = "camelCase")]
 pub struct AddressView {
     pub id: Uuid,
@@ -103,7 +105,8 @@ pub struct AddressView {
     pub is_default: bool,
 }
 
-#[derive(Debug, Deserialize, Serialize, Validate)]
+#[derive(Debug, Deserialize, Serialize, Validate, utoipa::ToSchema)]
+#[schema(as = PartnerContactBody)]
 #[serde(rename_all = "camelCase")]
 pub struct ContactBody {
     pub id: Option<Uuid>,
@@ -119,7 +122,8 @@ pub struct ContactBody {
     pub notes: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = PartnerContact)]
 pub struct ContactView {
     pub id: Uuid,
     pub name: String,
@@ -129,7 +133,7 @@ pub struct ContactView {
     pub notes: Option<String>,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PartnerBody {
     #[validate(length(max = 50, message = "tamanho deve ser entre 0 e 50"))]
@@ -179,7 +183,7 @@ pub struct PartnerBody {
     pub contacts: Vec<ContactBody>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PartnerView {
     pub id: Uuid,
@@ -409,13 +413,15 @@ pub async fn lookup(db: &DatabaseConnection, actor: &Actor, raw: Option<&str>) -
     Ok(view)
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = PartnerSummary)]
 #[serde(rename_all = "camelCase")]
 pub struct Summary {
     pub partner_id: Uuid,
     pub total_sold: String,
     pub sales_count: i64,
     #[serde(with = "crate::json::instant::option")]
+    #[schema(value_type = Option<String>, format = DateTime)]
     pub last_sale_at: Option<crate::clock::Instant>,
     pub total_purchased: String,
     pub receipts_count: i64,

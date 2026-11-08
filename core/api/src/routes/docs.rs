@@ -1,17 +1,15 @@
-//! The OpenAPI document (/openapi/v1.json) and the Scalar page that reads it (/docs), public
-//! (02 §15). The document is the contract of the API, written by hand: a change of a route or
-//! of a field is written in openapi.json too, and tests/contract.rs checks it against the
-//! routes. Also the page of the 404 of the routing, for a browser (02 §8.2).
+//! The OpenAPI document (/openapi/v1.json, generated from the code by utoipa: `crate::openapi`)
+//! and the Scalar page that reads it (/docs), public (02 §15). Also the page of the 404 of the
+//! routing, for a browser (02 §8.2).
 
-use axum::Router;
 use axum::http::{HeaderMap, Method, StatusCode, Uri, header};
 use axum::response::{Html, IntoResponse, Response};
+use axum::Router;
 use axum::routing::get;
 
 use crate::error::Problem;
 use crate::state::AppState;
 
-pub const DOCUMENT: &[u8] = include_bytes!("../docs/openapi.json");
 const NOT_FOUND: &str = include_str!("../docs/notfound.html");
 
 const SCALAR: &str = r#"<!doctype html>
@@ -28,9 +26,11 @@ const SCALAR: &str = r#"<!doctype html>
 </html>
 "#;
 
-pub fn routes() -> Router<AppState> {
+/// The document (generated at the start, `crate::openapi`) and its page
+pub fn routes(document: Vec<u8>) -> Router<AppState> {
+    let document = axum::body::Bytes::from(document);
     Router::new()
-        .route("/openapi/v1.json", get(|| async { ([(header::CONTENT_TYPE, "application/json")], DOCUMENT) }))
+        .route("/openapi/v1.json", get(move || async move { ([(header::CONTENT_TYPE, "application/json")], document) }))
         .route("/docs", get(|| async { Html(SCALAR) }))
         .route("/docs/", get(|| async { Html(SCALAR) }))
 }

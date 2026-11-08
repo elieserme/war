@@ -18,7 +18,7 @@ use crate::memberships;
 use crate::security::{self, normalize_email};
 use crate::{catalog, mail, tenant};
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct InvitationView {
     pub id: Uuid,
@@ -28,10 +28,13 @@ pub struct InvitationView {
     pub store_ids: Vec<Uuid>,
     pub status: String,
     #[serde(with = "crate::json::instant")]
+    #[schema(value_type = String, format = DateTime)]
     pub expires_at: Instant,
     #[serde(with = "crate::json::instant")]
+    #[schema(value_type = String, format = DateTime)]
     pub created_at: Instant,
     #[serde(with = "crate::json::instant::option")]
+    #[schema(value_type = Option<String>, format = DateTime)]
     pub accepted_at: Option<Instant>,
 }
 

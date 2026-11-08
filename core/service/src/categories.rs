@@ -27,7 +27,8 @@ fn slug_shape(value: &str) -> std::result::Result<(), ValidationError> {
     if ok { Ok(()) } else { Err(rules::error("pattern", "Use letras minúsculas, números e hífens.")) }
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = ProductCategoryBody)]
 #[serde(rename_all = "camelCase")]
 pub struct CategoryBody {
     pub parent_id: Option<Uuid>,
@@ -42,7 +43,8 @@ pub struct CategoryBody {
     pub active: Option<bool>,
 }
 
-#[derive(Debug, Serialize, Clone)]
+#[derive(Debug, Serialize, Clone, utoipa::ToSchema)]
+#[schema(as = ProductCategory)]
 #[serde(rename_all = "camelCase")]
 pub struct CategoryView {
     pub id: Uuid,
@@ -175,7 +177,7 @@ impl Resource for Categories {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct TreeNode<T> {
     pub data: T,
     pub children: Vec<TreeNode<T>>,

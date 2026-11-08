@@ -4,16 +4,17 @@
 use axum::extract::{Path, State};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use axum::{Json, Router};
+use axum::Json;
 use service::documents::{STATES, is_valid_cnpj, normalize_cnpj};
 use service::error::Error;
 
 use crate::error::AppResult;
 use crate::extract::{Caller, Origin};
 use crate::state::AppState;
+use utoipa_axum::router::OpenApiRouter;
 
-pub fn routes() -> Router<AppState> {
-    Router::new()
+pub fn routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
         .route("/v1/utils/cep/{cep}", get(cep))
         .route("/v1/utils/cnpj/{cnpj}", get(cnpj))
         .route("/v1/utils/ibge/cities", get(cities))

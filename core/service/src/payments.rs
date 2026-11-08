@@ -37,7 +37,7 @@ fn installment_count(v: i16) -> std::result::Result<(), ValidationError> {
     rules::between(&v, 1, 48)
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PaymentMethodBody {
     #[validate(required(message = "não deve estar em branco"), custom(function = "not_blank"), length(max = 255, message = "tamanho deve ser entre 0 e 255"))]
@@ -63,7 +63,7 @@ pub struct PaymentMethodBody {
     pub active: Option<bool>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PaymentMethodView {
     pub id: Uuid,
@@ -139,7 +139,8 @@ impl Resource for PaymentMethods {
 pub struct PaymentTerms;
 
 /// An installment of a term as sent: the days and percent are numbers or strings
-#[derive(Debug, Clone, Deserialize, Serialize, Validate)]
+#[derive(Debug, Clone, Deserialize, Serialize, Validate, utoipa::ToSchema)]
+#[schema(as = PaymentTermInstallmentBody)]
 pub struct InstallmentBody {
     #[validate(required(message = "não deve ser nulo"), custom(function = "due_days"))]
     pub days: Option<Value>,
@@ -189,7 +190,7 @@ fn installment_list(list: &[InstallmentBody]) -> std::result::Result<(), Validat
     Ok(())
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PaymentTermBody {
     /// '30/60/90'
@@ -202,7 +203,7 @@ pub struct PaymentTermBody {
     pub active: Option<bool>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct PaymentTermView {
     pub id: Uuid,
     pub name: String,

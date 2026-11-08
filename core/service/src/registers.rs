@@ -19,7 +19,7 @@ use crate::rules::{self, not_blank, upper, trim_upper};
 
 pub struct Stores;
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct StoreBody {
     #[validate(required(message = "não deve estar em branco"), custom(function = "not_blank"), length(max = 255, message = "tamanho deve ser entre 0 e 255"))]
@@ -28,7 +28,7 @@ pub struct StoreBody {
     pub cnpj: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct StoreView {
     pub id: Uuid,
@@ -123,7 +123,7 @@ fn decimal_places(value: i16) -> std::result::Result<(), validator::ValidationEr
     rules::between(&value, 0, 4)
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UnitBody {
     /// 'UN', 'KG': kept in upper case
@@ -136,7 +136,7 @@ pub struct UnitBody {
     pub decimals: Option<i16>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UnitView {
     pub id: Uuid,
@@ -181,7 +181,7 @@ impl Resource for Units {
 pub struct Brands;
 pub struct BrandModels;
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct BrandModelBody {
     pub id: Option<Uuid>,
@@ -189,13 +189,13 @@ pub struct BrandModelBody {
     pub name: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct BrandModelView {
     pub id: Uuid,
     pub name: String,
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct BrandBody {
     #[validate(required(message = "não deve estar em branco"), custom(function = "not_blank"), length(max = 255, message = "tamanho deve ser entre 0 e 255"))]
@@ -205,7 +205,7 @@ pub struct BrandBody {
     pub models: Vec<BrandModelBody>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct BrandView {
     pub id: Uuid,
     pub name: String,
@@ -278,7 +278,7 @@ impl Resource for Brands {
 
 pub struct Colors;
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ColorBody {
     #[validate(required(message = "não deve estar em branco"), custom(function = "not_blank"), length(max = 255, message = "tamanho deve ser entre 0 e 255"))]
@@ -287,7 +287,7 @@ pub struct ColorBody {
     pub rgb: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct ColorView {
     pub id: Uuid,
     pub name: String,
@@ -323,7 +323,7 @@ impl Resource for Colors {
 
 pub struct Warehouses;
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct WarehouseBody {
     #[validate(required(message = "não deve ser nulo"))]
@@ -340,7 +340,7 @@ pub struct WarehouseBody {
     pub active: Option<bool>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct WarehouseView {
     pub id: Uuid,

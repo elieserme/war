@@ -98,7 +98,8 @@ pub struct ServiceOrders;
 pub struct Equipments;
 pub struct Items;
 
-#[derive(Debug, Clone, Deserialize, Serialize, Validate)]
+#[derive(Debug, Clone, Deserialize, Serialize, Validate, utoipa::ToSchema)]
+#[schema(as = ServiceOrderEquipmentBody)]
 #[serde(rename_all = "camelCase")]
 pub struct EquipmentBody {
     pub id: Option<Uuid>,
@@ -123,7 +124,8 @@ pub struct EquipmentBody {
     pub notes: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = ServiceOrderEquipment)]
 #[serde(rename_all = "camelCase")]
 pub struct EquipmentView {
     pub id: Uuid,
@@ -139,7 +141,8 @@ pub struct EquipmentView {
 }
 
 /// A part (product) or a service; services are products of kind service
-#[derive(Debug, Clone, Deserialize, Serialize, Validate)]
+#[derive(Debug, Clone, Deserialize, Serialize, Validate, utoipa::ToSchema)]
+#[schema(as = ServiceOrderItemBody)]
 #[serde(rename_all = "camelCase")]
 pub struct ItemBody {
     pub id: Option<Uuid>,
@@ -163,7 +166,8 @@ pub struct ItemBody {
     pub total: Decimal,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = ServiceOrderItem)]
 #[serde(rename_all = "camelCase")]
 pub struct ItemView {
     pub id: Uuid,
@@ -195,7 +199,8 @@ pub struct OrderKept {
     pub total: Decimal,
 }
 
-#[derive(Debug, Clone, Deserialize, Validate)]
+#[derive(Debug, Clone, Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = ServiceOrderBody)]
 #[serde(rename_all = "camelCase")]
 pub struct OrderBody {
     #[validate(custom(function = "check_priority"))]
@@ -217,6 +222,7 @@ pub struct OrderBody {
     #[validate(custom(function = "check_location"))]
     pub service_location: Option<String>,
     pub service_address: Option<serde_json::Value>,
+    #[schema(value_type = Option<String>, format = DateTime)]
     pub promised_at: Option<Instant>,
     /// What the customer reported
     #[validate(required(message = "não deve estar em branco"), custom(function = "not_blank"), length(max = 5000, message = "tamanho deve ser entre 0 e 5000"))]
@@ -248,11 +254,13 @@ pub struct OrderBody {
     pub kept: OrderKept,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = ServiceOrderHistory)]
 #[serde(rename_all = "camelCase")]
 pub struct HistoryView {
     pub id: Uuid,
     #[serde(with = "crate::json::instant")]
+    #[schema(value_type = String, format = DateTime)]
     pub created_at: Instant,
     pub created_by: Option<Uuid>,
     pub service_order_id: Uuid,
@@ -260,10 +268,12 @@ pub struct HistoryView {
     pub to_status: String,
     pub notes: Option<String>,
     #[serde(with = "crate::json::instant")]
+    #[schema(value_type = String, format = DateTime)]
     pub changed_at: Instant,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = ServiceOrder)]
 #[serde(rename_all = "camelCase")]
 pub struct OrderView {
     pub id: Uuid,
@@ -282,16 +292,22 @@ pub struct OrderView {
     pub service_location: String,
     pub service_address: Option<serde_json::Value>,
     #[serde(with = "crate::json::instant")]
+    #[schema(value_type = String, format = DateTime)]
     pub opened_at: Instant,
     #[serde(with = "crate::json::instant::option")]
+    #[schema(value_type = Option<String>, format = DateTime)]
     pub promised_at: Option<Instant>,
     #[serde(with = "crate::json::instant::option")]
+    #[schema(value_type = Option<String>, format = DateTime)]
     pub started_at: Option<Instant>,
     #[serde(with = "crate::json::instant::option")]
+    #[schema(value_type = Option<String>, format = DateTime)]
     pub completed_at: Option<Instant>,
     #[serde(with = "crate::json::instant::option")]
+    #[schema(value_type = Option<String>, format = DateTime)]
     pub delivered_at: Option<Instant>,
     #[serde(with = "crate::json::instant::option")]
+    #[schema(value_type = Option<String>, format = DateTime)]
     pub cancelled_at: Option<Instant>,
     pub cancel_reason: Option<String>,
     pub reported_issue: String,
@@ -302,6 +318,7 @@ pub struct OrderView {
     /// pending (awaiting the customer), approved or rejected
     pub approval_status: Option<String>,
     #[serde(with = "crate::json::instant::option")]
+    #[schema(value_type = Option<String>, format = DateTime)]
     pub approved_at: Option<Instant>,
     pub approved_by_name: Option<String>,
     /// presencial, whatsapp, telefone, email
@@ -803,14 +820,14 @@ impl Resource for ServiceOrders {
 // ---- Actions ----
 
 /// The items of the order replaced, with the checks of a PUT
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct ItemsRequest {
     #[validate(custom(function = "at_most_500"), nested)]
     pub items: Option<Vec<ItemBody>>,
 }
 
 /// The equipments of the order replaced
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct EquipmentsRequest {
     #[validate(custom(function = "at_most_50"), nested)]
     pub equipments: Option<Vec<EquipmentBody>>,
@@ -855,7 +872,7 @@ pub async fn replace_equipments(db: &DatabaseConnection, actor: &Actor, id: Uuid
     .await
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AssignRequest {
     pub technician_id: Option<Uuid>,
@@ -889,7 +906,7 @@ async fn return_parts(tx: &mut Tx<'_>, order: &service_order::Model) -> Result<(
     Ok(())
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct StatusRequest {
     pub status: Option<String>,
     pub notes: Option<String>,
@@ -942,7 +959,7 @@ pub async fn move_status(db: &DatabaseConnection, actor: &Actor, id: Uuid, r: St
     .await
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ApprovalRequest {
     pub approved: Option<bool>,
@@ -985,7 +1002,8 @@ pub async fn approval(db: &DatabaseConnection, actor: &Actor, id: Uuid, r: Appro
     .await
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
+#[schema(as = ServiceOrderCompleteRequest)]
 #[serde(rename_all = "camelCase")]
 pub struct CompleteRequest {
     #[validate(length(max = 5000, message = "tamanho deve ser entre 0 e 5000"))]
@@ -1042,7 +1060,7 @@ pub async fn complete(db: &DatabaseConnection, actor: &Actor, id: Uuid, r: Compl
     .await
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DeliverRequest {
     pub payment_term_id: Option<Uuid>,
@@ -1195,7 +1213,7 @@ struct Card {
     total: Decimal,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CardView {
     pub id: Uuid,
@@ -1205,12 +1223,13 @@ pub struct CardView {
     pub customer_name: Option<String>,
     pub technician_id: Option<Uuid>,
     #[serde(with = "crate::json::instant::option")]
+    #[schema(value_type = Option<String>, format = DateTime)]
     pub promised_at: Option<Instant>,
     pub overdue: bool,
     pub total: String,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct BoardColumn {
     pub status: &'static str,
     pub count: i64,
@@ -1254,7 +1273,8 @@ pub async fn board(db: &DatabaseConnection, actor: &Actor) -> Result<Vec<BoardCo
     Ok(columns)
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = ServiceOrderPrint)]
 #[serde(rename_all = "camelCase")]
 pub struct Printed {
     pub company: Option<Party>,

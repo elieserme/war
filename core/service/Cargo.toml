@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+utoipa = { workspace = true }
 entity = { path = "../entity" }
 sea-orm = { workspace = true }
 serde = { workspace = true }

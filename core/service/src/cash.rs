@@ -28,7 +28,7 @@ pub const READ_ALL: &str = "cash_sessions.read_all";
 pub struct CashSessions;
 
 /// What the actions write
-#[derive(Debug, Default, Deserialize, Validate)]
+#[derive(Debug, Default, Deserialize, Validate, utoipa::ToSchema)]
 pub struct CashSessionBody {
     #[serde(skip)]
     pub store_id: Uuid,
@@ -37,12 +37,13 @@ pub struct CashSessionBody {
     #[serde(skip)]
     pub operator_id: Uuid,
     #[serde(skip)]
+    #[schema(value_type = Option<String>, format = DateTime)]
     pub opened_at: Option<Instant>,
     #[serde(skip)]
     pub opening_amount: Decimal,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CashSessionView {
     pub id: Uuid,
@@ -53,9 +54,11 @@ pub struct CashSessionView {
     /// open or closed
     pub status: String,
     #[serde(with = "crate::json::instant")]
+    #[schema(value_type = String, format = DateTime)]
     pub opened_at: Instant,
     pub opening_amount: String,
     #[serde(with = "crate::json::instant::option")]
+    #[schema(value_type = Option<String>, format = DateTime)]
     pub closed_at: Option<Instant>,
     pub closing_amount_declared: Option<String>,
     pub closing_amount_expected: Option<String>,
@@ -157,7 +160,7 @@ pub async fn one(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<Cas
     found.as_ref().map(CashSessions::view).ok_or(Error::NotFound)
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenRequest {
     pub store_id: Option<Uuid>,
@@ -231,7 +234,7 @@ async fn lock_own_open(tx: &Tx<'_>, id: Uuid) -> Result<cash_session::Model> {
     Ok(session)
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 pub struct MoveRequest {
     pub amount: Option<Decimal>,
     pub description: Option<String>,
@@ -263,7 +266,7 @@ pub async fn move_cash(db: &DatabaseConnection, actor: &Actor, id: Uuid, supply:
     Ok(posted.view())
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct MethodTotal {
     pub payment_method_id: Uuid,
@@ -272,7 +275,8 @@ pub struct MethodTotal {
     pub amount: String,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[schema(as = CashSessionSummary)]
 #[serde(rename_all = "camelCase")]
 pub struct Summary {
     pub id: Uuid,
@@ -336,7 +340,7 @@ pub async fn summary(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result
     Ok(summary)
 }
 
-#[derive(Debug, Deserialize, Validate)]
+#[derive(Debug, Deserialize, Validate, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CloseRequest {
     pub closing_amount_declared: Option<Decimal>,
