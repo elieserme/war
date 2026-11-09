@@ -315,7 +315,9 @@ func ChildRef(api huma.API, spec *Spec, child *Child) *huma.Schema {
 
 // RevisionSchema is the schema of a revision of the records of the schema record (a
 // reference), registered as <name>Revision
-func RevisionSchema(api huma.API, record *huma.Schema) *huma.Schema { return revisionSchema(api, record) }
+func RevisionSchema(api huma.API, record *huma.Schema) *huma.Schema {
+	return revisionSchema(api, record)
+}
 
 // revisionSchema is a revision of a record: the record in data
 func revisionSchema(api huma.API, record *huma.Schema) *huma.Schema {

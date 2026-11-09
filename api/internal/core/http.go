@@ -5,13 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"net/url"
 	"reflect"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -100,49 +98,6 @@ func ErrorHandler(c *echo.Context, err error) {
 type Body struct {
 	Value   any
 	Present bool
-}
-
-// ReadBody reads the JSON body as the Java API did: 415 for another content type, 413 above
-// the limit, 400 when it does not parse
-func ReadBody(c *echo.Context) (Body, error) {
-	data, err := io.ReadAll(c.Request().Body)
-	if err != nil {
-		var httpErr *echo.HTTPError
-		if errors.As(err, &httpErr) && httpErr.Code == 413 {
-			return Body{}, TooLarge()
-		}
-		return Body{}, BadRequest(err.Error())
-	}
-	if strings.TrimSpace(string(data)) == "" {
-		return Body{}, nil
-	}
-	kind := strings.ToLower(c.Request().Header.Get(echo.HeaderContentType))
-	if kind != "" && !strings.HasPrefix(kind, "application/json") && !strings.Contains(kind, "+json") {
-		return Body{}, UnsupportedMediaType()
-	}
-	v, err := Decode(data)
-	if err != nil {
-		return Body{}, BadRequest("JSON inválido: " + err.Error())
-	}
-	return Body{Value: v, Present: v != nil}, nil
-}
-
-// Required is the body, or 422 naming it as the parameter of the Java API
-func (b Body) Required(name string) (any, error) {
-	if !b.Present {
-		return nil, Invalid(name, "não deve ser nulo")
-	}
-	return b.Value, nil
-}
-
-// Parse reads the body into dst (a struct with json tags): 422 when it is absent, 400 when
-// a value is of another type
-func (b Body) Parse(name string, dst any) error {
-	v, err := b.Required(name)
-	if err != nil {
-		return err
-	}
-	return Into(v, dst)
 }
 
 // ParseOptional reads the body into dst when there is one
@@ -301,34 +256,6 @@ func (o Origin) Flag(name string) bool {
 	return strings.EqualFold(v, "true")
 }
 
-// Paging is page (from 0) and size (20) of a list; 400 when they are not numbers or out of
-// range
-func Paging(o Origin) (int64, int64, error) {
-	read := func(name string, fallback int64) (int64, error) {
-		text, ok := o.Param(name)
-		if !ok || text == "" {
-			return fallback, nil
-		}
-		n, err := strconv.ParseInt(text, 10, 32)
-		if err != nil {
-			return 0, BadRequest("page ou size inválido.")
-		}
-		return n, nil
-	}
-	page, err := read("page", 0)
-	if err != nil {
-		return 0, 0, err
-	}
-	size, err := read("size", 20)
-	if err != nil {
-		return 0, 0, err
-	}
-	if page < 0 || size < 1 {
-		return 0, 0, BadRequest("page ou size inválido.")
-	}
-	return page, size, nil
-}
-
 // escape is Uri.EscapeDataString: everything but the unreserved characters
 func escape(text string) string {
 	var b strings.Builder
@@ -379,37 +306,10 @@ func PageLinks(o Origin, page, size, total int64) string {
 	return strings.Join(links, ", ")
 }
 
-func Page(c *echo.Context, o Origin, items []any, page, size, total int64) error {
-	header := c.Response().Header()
-	header.Set("Link", PageLinks(o, page, size, total))
-	header.Set("X-Total-Count", strconv.FormatInt(total, 10))
-	if items == nil {
-		items = []any{}
+// Required is the body, or 422 naming it
+func (b Body) Required(name string) (any, error) {
+	if !b.Present {
+		return nil, Invalid(name, "não deve ser nulo")
 	}
-	return OK(c, items)
+	return b.Value, nil
 }
-
-// PathID is an id of the path; 400 when it is not a UUID
-func PathID(c *echo.Context, name string) (uuid.UUID, error) {
-	id, err := uuid.Parse(c.Param(name))
-	if err != nil {
-		return uuid.UUID{}, BadRequest("Parâmetro inválido no caminho.")
-	}
-	return id, nil
-}
-
-func JSONStatus(c *echo.Context, status int, v any) error {
-	if list, ok := v.([]any); ok && list == nil {
-		v = []any{}
-	}
-	return c.Blob(status, "application/json", Marshal(v))
-}
-
-func OK(c *echo.Context, v any) error { return JSONStatus(c, http.StatusOK, v) }
-
-func Created(c *echo.Context, v any, location string) error {
-	c.Response().Header().Set("Location", location)
-	return JSONStatus(c, http.StatusCreated, v)
-}
-
-func NoContent(c *echo.Context) error { return c.NoContent(http.StatusNoContent) }

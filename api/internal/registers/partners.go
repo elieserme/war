@@ -178,7 +178,9 @@ func partnerRoutes(app *core.App, api huma.API) {
 		})
 	huma.Register(api, core.Op(http.MethodGet, base+"/{id}/summary", "summary-partners", "Partners",
 		"O que a empresa fez com o parceiro", read, core.Answers(http.StatusNotFound)),
-		func(ctx context.Context, in *core.ID) (*core.Out[PartnerSummary], error) { return summary(ctx, app, in.ID) })
+		func(ctx context.Context, in *core.ID) (*core.Out[PartnerSummary], error) {
+			return summary(ctx, app, in.ID)
+		})
 	core.Routes(app, api, base, &Partner)
 }
 

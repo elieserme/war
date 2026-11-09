@@ -71,7 +71,7 @@ api/
     ├── dashboard/                 # 04 §12.1
     ├── reports/                   # catálogo, consultas, CSV e o gerador de PDF (§17)
     ├── util/                      # /v1/utils (CEP, CNPJ, municípios) e /v1/enums
-    ├── docs/                      # o documento do huma (+ legacy.json das rotas ainda no echo) e o Scalar (§15)
+    ├── docs/                      # o documento gerado pelo huma e o Scalar (§15)
     ├── dbq/                       # código gerado pelo sqlc
     └── demo/                      # seed-demo (08 §4)
 ```
@@ -642,7 +642,7 @@ E-mails são gravados em `email_outbox` na transação de negócio (`core.Enqueu
 Implementado (arquivo 09): `go test ./...` em `api/`, sobre um PostgreSQL 18 embarcado (`fergusstrange/embedded-postgres`, binários em `~/.cache/embedded-postgres-go`), com o storage em memória, o e-mail no log e os jobs desligados. O CI roda os mesmos testes, com `gofmt -l` e `go vet ./...`.
 
 - **Multi-tenant** (`internal/tenancy/tenancy_test.go`, `internal/e2e/tenancy_test.go`): o signup grava as linhas da empresa e outra empresa não as vê; sincronizar o catálogo de novo não muda nada; toda tabela de empresa tem a política forçada, e o banco recusa, mesmo sem a API, ler ou gravar as linhas de outra empresa e uma FK para elas; a busca usa os índices trigram sob a política e ignora maiúsculas e acentos; orçamentos vencidos expiram; a retenção avisa duas vezes e exclui a empresa inativa, e um signin ou um refresh zeram a contagem.
-- **Contrato** (`internal/tenancy/contract_test.go`): toda rota do `openapi.json` é servida e vice-versa, cada recurso tem os campos do seu `Spec`, e o documento e o Scalar são servidos (§15).
+- **Contrato** (`internal/tenancy/contract_test.go`): toda rota do documento servido é servida e vice-versa, cada recurso tem os campos do seu `Spec`, e o documento e o Scalar são servidos (§15).
 - **Integração por HTTP** (`internal/e2e`): a API num servidor HTTP real (`httptest.NewServer`), com pool próprio por teste e o papel `decisao_app` de produção (`internal/testdb`), e stubs da BrasilAPI, ViaCEP e IBGE. Cobre auth (signup, signin, refresh rotativo, sessões, senhas, bloqueio), convites, membros e perfis, problem+json, o CRUD genérico (filtros, paginação, lixeira, revisões, filhos), cadastros e o seed, parceiros, produtos e imagens, estoque (custo médio, transferências, inventário e 20 saídas concorrentes), compras, vendas e caixa (inclusive 20 vendas paralelas com numeração sem buracos), financeiro, OS, os 16 relatórios em JSON, CSV e PDF (o texto do PDF é lido de volta), o dashboard e os jobs de e-mail. Portados da suíte da API Rust arquivada ([DEPRECATED.md](DEPRECATED.md)).
 - **Unitários:** JSON (`core/jsonfast_test.go`), formato das imagens (`core/images_test.go`), página do 404 e problem+json (`core/notfound_test.go`), relatórios e PDF (`reports/reports_test.go`), valor por extenso (`sales/print_test.go`), HTTPS, HTTP/2, h2c e a releitura do certificado (`server/listen_test.go`), e a empresa de demonstração (`demo/demo_test.go`, `tenancy/demo_test.go`).
 - **Isolamento gerado pelo OpenAPI** (`internal/e2e/isolation_test.go`): cada rota com parâmetro de caminho, chamada pela empresa B com os ids da empresa A, responde `404`, e as listas de B não mostram nada de A (09 §5.2).
@@ -657,9 +657,12 @@ A API publica o contrato **OpenAPI 3.1** gerado pelo **huma** a partir dos tipos
 ### 15.1 O documento
 
 - **Gerado do código:** cada operação é registrada no huma (`huma.Get`, `huma.Post`, ..., `huma.Register`) com um input e um output tipados; parâmetros (`path`, `query`, `header`), corpo, respostas, restrições (`pattern`, `minimum`, `enum`, `maxLength`) e exemplos saem das tags das structs. Uma rota nova entra no documento ao ser registrada: não há o que esquecer.
-- **Migração em andamento:** as rotas que ainda estão no echo mantêm a descrição escrita à mão em `internal/docs/legacy.json`; o documento servido é o do huma completado por ele (só os caminhos e schemas que o huma não tem). Ao migrar um módulo, os caminhos dele saem do `legacy.json`; quando não sobrar nenhum, o arquivo sai e o huma passa a servir o documento sozinho. Já migrados: health, `/v1/utils/*`, `/v1/enums` e o CRUD genérico dos 22 cadastros do `core.Spec` (§8.1); as rotas próprias de cada módulo (ações, imagens, relatórios, auth) ainda estão no echo.
+- **Todas as rotas no huma:** nenhuma parte do documento é escrita à mão. O que o huma não deriva sozinho vem do código: o schema do registro de cada `Spec` (§8.1) e dos seus filhos, o corpo das ações que recebem um pedaço de registro (`core.Accepts`), o multipart dos uploads (`core.RegisterUpload`) e as três respostas do relatório (JSON, CSV, PDF). As respostas que não são registros de um `Spec` são structs tipadas (`InstallmentView`, `MovementView`, `CashSummary`, `AuthResponse`, ...).
+- **Peças comuns** (`internal/core/humaio.go`): `core.ID` (o id do caminho), `core.PageParams` (página e tamanho), as saídas `Out`, `PageOf`, `CreatedOf` e `Raw` (um registro já escrito por `Marshal`), `core.Act` e `Action.Done` para as ações sobre um documento (trava, confere que o usuário o vê, grava e responde), `DocumentAction` para as ações sem corpo, `CancelInput` para os cancelamentos com motivo, e os schemas de decimal (texto ou número), dia (`date`) e UUID.
+- **Query estrita:** uma operação só aceita os parâmetros de query que declara (`422` com `query.<nome>`), menos a lista de um `Spec`, que confere os filtros por campo ela mesma (§8.1), e a emissão de um relatório, cujos parâmetros vêm do catálogo.
+- **Corpo:** um corpo com campo não esperado é `422` (`campo não esperado`); uma ação sem corpo não lê o que vier, e um corpo opcional (signout, conclusão da venda, aceite do convite) pode faltar, mas não ser `null`.
 - O documento tem `servers: [{ "url": "/" }]` (a Scalar chama a API na mesma origem em que foi aberta) e o esquema de segurança `bearer` (JWT). A permissão de uma operação do huma aparece na descrição dela.
-- `internal/tenancy/contract_test.go` confere que toda rota do documento servido é servida e vice-versa, e que os campos de cada recurso são os do seu `Spec`.
+- `internal/tenancy/contract_test.go` confere que toda rota do documento servido é servida e vice-versa, que os campos de cada recurso são os do seu `Spec`, e que o documento é inteiro: toda referência aponta para um schema que existe e todo `type` é um tipo JSON.
 
 ### 15.2 Endpoints de documentação
 

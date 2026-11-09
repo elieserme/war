@@ -64,8 +64,10 @@ abandonadas (APIs Quarkus, ASP.NET Core e Rust, frontend Metronic, PgBouncer) es
   pela API (`/openapi/v1.json`), sem arquivo no repositório. Os erros de todas as rotas são o modelo
   RFC 9457 do huma: o código no fim do `type`, o request id em `instance`, os campos em `errors` com
   `location`. As mensagens de validação do huma estão em pt-BR. A sessão e a permissão são um
-  middleware da operação, antes da validação do corpo. A migração é por módulo; as rotas ainda no echo
-  descrevem-se em `internal/docs/legacy.json`, mesclado ao documento do huma.
+  middleware da operação, antes da validação do corpo. Todas as rotas estão no huma: o
+  `legacy.json` da migração saiu. Contrato mudado com isso: um parâmetro de query não declarado e um
+  campo não esperado no corpo são `422`; um corpo opcional falta, não vem `null`; as respostas que não
+  são registros de um `Spec` são structs tipadas.
 - **Rate limit na CDN, não na API** (02 §8.3): as regras ficam na CDN na frente do servidor, que já
   conhece o IP real do cliente e conta as requisições de todas as réplicas juntas. A API não tem rate
   limit próprio nem headers `RateLimit-*`; o bloqueio progressivo de conta (02 §5.2) continua na API.

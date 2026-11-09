@@ -94,7 +94,7 @@ erp/
   - `src/shared/`: validadores (CPF, CNPJ alfanumérico, CEP, GTIN); no frontend também formatadores (BRL, datas), máscaras, schemas zod e labels pt-BR;
   - o cliente HTTP com refresh de token: `src/api/client.ts` no frontend e `src/dataProvider.ts` no admin.
 - O código de `src/shared/` é duplicado entre os clientes e deve manter os **mesmos casos de teste** (§5.3). Ao alterar um validador, alterar nos três.
-- **Previsto:** script `npm run gen:api` em cada cliente, que lê o contrato servido pela API em `/openapi/v1.json` (ver [02-api.md §15](02-api.md#15-openapi-e-scalar-ui)) e gera `src/api/schema.d.ts` com `openapi-typescript`. O CI de cada cliente roda quando `api/internal/docs/openapi.json` muda e falha se o arquivo gerado estiver desatualizado.
+- **Previsto:** script `npm run gen:api` em cada cliente, que lê o contrato servido pela API em `/openapi/v1.json` (ver [02-api.md §15](02-api.md#15-openapi-e-scalar-ui)) e gera `src/api/schema.d.ts` com `openapi-typescript`. O CI de cada cliente lê o documento de uma API de pé e falha se o arquivo gerado estiver desatualizado.
 
 ## 4. Stack e versões
 

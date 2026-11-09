@@ -124,9 +124,9 @@ type DueAmounts struct {
 
 // AccountBalance is the balance of an active account
 type AccountBalance struct {
-	ID      uuid.UUID `json:"id"`
-	Name    string    `json:"name"`
-	Kind    string    `json:"kind"`
+	ID             uuid.UUID `json:"id"`
+	Name           string    `json:"name"`
+	Kind           string    `json:"kind"`
 	AccountBalance string    `json:"balance"`
 }
 
@@ -247,20 +247,20 @@ type handlers struct{ app *core.App }
 type SalesComparison struct {
 	Current            SalesFigures `json:"current"`
 	Previous           SalesFigures `json:"previous"`
-	TotalChangePercent *string `json:"totalChangePercent" doc:"Nulo sem vendas no período anterior"`
+	TotalChangePercent *string      `json:"totalChangePercent" doc:"Nulo sem vendas no período anterior"`
 }
 
 // DashboardSummary is the dashboard
 type DashboardSummary struct {
-	DateFrom      string        `json:"dateFrom" format:"date"`
-	DateTo        string        `json:"dateTo" format:"date"`
-	SalesComparison         SalesComparison         `json:"sales"`
-	ServiceOrders []ServiceOrderCount `json:"serviceOrders" nullable:"true" doc:"Nulo sem service_orders.read"`
-	Receivable    *DueAmounts          `json:"receivable" doc:"Nulo sem financial_titles.read"`
-	Payable       *DueAmounts          `json:"payable" doc:"Nulo sem financial_titles.read"`
-	Accounts      []AccountBalance     `json:"accounts" nullable:"true" doc:"Nulo sem financial_accounts.read"`
-	LowStock      int64         `json:"lowStock" doc:"Os produtos abaixo do mínimo"`
-	TopProducts   []TopProduct  `json:"topProducts"`
+	DateFrom        string              `json:"dateFrom" format:"date"`
+	DateTo          string              `json:"dateTo" format:"date"`
+	SalesComparison SalesComparison     `json:"sales"`
+	ServiceOrders   []ServiceOrderCount `json:"serviceOrders" nullable:"true" doc:"Nulo sem service_orders.read"`
+	Receivable      *DueAmounts         `json:"receivable" doc:"Nulo sem financial_titles.read"`
+	Payable         *DueAmounts         `json:"payable" doc:"Nulo sem financial_titles.read"`
+	Accounts        []AccountBalance    `json:"accounts" nullable:"true" doc:"Nulo sem financial_accounts.read"`
+	LowStock        int64               `json:"lowStock" doc:"Os produtos abaixo do mínimo"`
+	TopProducts     []TopProduct        `json:"topProducts"`
 }
 
 func (h handlers) summary(ctx context.Context, in *Period) (*core.Out[DashboardSummary], error) {

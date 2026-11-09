@@ -722,14 +722,14 @@ type handlers struct {
 
 // ReportEntry is a report of the catalog
 type ReportEntry struct {
-	ID          string       `json:"id"`
-	Title       string       `json:"title"`
-	Description string       `json:"description"`
-	Permission  *string      `json:"permission" doc:"Nulo para o fechamento de caixa: o operador do caixa, ou cash_sessions.read_all"`
-	Orientation string       `json:"orientation" enum:"portrait,landscape" doc:"Do PDF"`
+	ID          string         `json:"id"`
+	Title       string         `json:"title"`
+	Description string         `json:"description"`
+	Permission  *string        `json:"permission" doc:"Nulo para o fechamento de caixa: o operador do caixa, ou cash_sessions.read_all"`
+	Orientation string         `json:"orientation" enum:"portrait,landscape" doc:"Do PDF"`
 	Params      []ReportParam  `json:"params"`
 	Columns     []ReportColumn `json:"columns"`
-	Formats     []string     `json:"formats"`
+	Formats     []string       `json:"formats"`
 }
 
 func (h *handlers) list(ctx context.Context, _ *struct{}) (*core.Out[[]ReportEntry], error) {
@@ -936,7 +936,7 @@ type ReportResult struct {
 	Report      string         `json:"report"`
 	Title       string         `json:"title"`
 	Filters     []string       `json:"filters"`
-	Columns     []ReportColumn   `json:"columns"`
+	Columns     []ReportColumn `json:"columns"`
 	Rows        []*core.Object `json:"rows"`
 	Totals      *core.Object   `json:"totals"`
 	Notes       []string       `json:"notes"`

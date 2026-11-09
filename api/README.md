@@ -21,7 +21,7 @@ ASP.NET Core, Rust) estão em `../docs/DEPRECATED.md`.
 | `internal/auth`, `users`, `registers`, `util` | autenticação, usuários, convites, perfis, cadastros e utils |
 | `internal/stock`, `purchases`, `sales`, `finance`, `serviceorders` | estoque, compras, vendas e caixa, financeiro, OS |
 | `internal/dashboard`, `reports` | painel e relatórios (CSV e PDF, `pdf.go`) |
-| `internal/docs` | o documento do huma em `/openapi/v1.json` (com o `legacy.json` das rotas ainda no echo) e o Scalar em `/docs` |
+| `internal/docs` | o documento gerado pelo huma em `/openapi/v1.json` e o Scalar em `/docs` |
 | `internal/demo` | `seed-demo`: a empresa de demonstração |
 | `internal/server` | montagem do echo, middlewares, health e jobs |
 | `Dockerfile`, `docker-compose.yml`, `docker-compose.prod.yml`, `docker/` | a imagem, o compose de dev e o de produção (`../docs/01-visao-geral.md` §6) |
@@ -97,9 +97,8 @@ a política `tenant_isolation` forçada como as de `db/migrations` (o teste
 `TestEveryCompanyTableHasRowLevelSecurity` cobra).
 
 O contrato é o OpenAPI que o huma gera dos tipos Go das operações, servido em `/openapi/v1.json`
-(02 §15). Enquanto houver rotas no echo, a descrição delas fica em `internal/docs/legacy.json`, e ao
-migrar um módulo os caminhos dele saem dali; o `contract_test.go` confere que o documento servido e as
-rotas andam juntos.
+(02 §15); nada dele é escrito à mão. O `contract_test.go` confere que o documento servido e as rotas
+andam juntos e que o documento é inteiro.
 
 Depois de mudar `db/queries` ou as migrations:
 

@@ -104,10 +104,10 @@ func Echo(app *core.App) *echo.Echo {
 			(r.URL.Query().Get("format") == "pdf" || strings.Contains(r.Header.Get("Accept"), "application/pdf"))
 	}}))
 	e.Use(middleware.BodyLimit(s.MaxBodyBytes))
-	// The operations of huma; the rest of the routes are still echo's (02 §15)
+	// Every operation is huma's (02 §15); echo serves the document, the 404 and the middlewares
 	api := core.NewAPI(e)
 	v1 := core.Group(app, api)
-	auth.Routes(app, e)
+	auth.Routes(app, v1)
 	users.Routes(app, v1)
 	registers.Routes(app, v1)
 	stock.Routes(app, v1)

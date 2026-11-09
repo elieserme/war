@@ -2,8 +2,6 @@ package core
 
 import (
 	"fmt"
-
-	"github.com/labstack/echo/v5"
 )
 
 // What the documents of the company add to a resource: a number of their sequence
@@ -69,53 +67,3 @@ type Action struct {
 
 // Status is the status of the document
 func (a *Action) Status() string { s, _ := a.Record.Text("status"); return s }
-
-// BeginAction reads the id of the path, checks the permission and locks the document; the
-// caller defers Close on the transaction
-func BeginAction(app *App, c *echo.Context, spec *Spec, permission string) (*Action, error) {
-	caller, err := app.Authenticate(c)
-	if err != nil {
-		return nil, err
-	}
-	id, err := PathID(c, "id")
-	if err != nil {
-		return nil, err
-	}
-	if err := caller.Require(permission); err != nil {
-		return nil, err
-	}
-	tenant, err := caller.Company()
-	if err != nil {
-		return nil, err
-	}
-	tx, err := Begin(c.Request().Context(), app, tenant, caller.UserID)
-	if err != nil {
-		return nil, err
-	}
-	existing, err := Find(tx.Ctx(), tx, spec, id, true)
-	if err == nil && existing == nil {
-		err = NotFound()
-	}
-	if err != nil {
-		tx.Close()
-		return nil, err
-	}
-	return &Action{Caller: caller, Tx: tx, Existing: existing, Record: existing.Clone()}, nil
-}
-
-// Finish stores the changed document, commits, and answers it as it ends
-func (a *Action) Finish(app *App, c *echo.Context) error {
-	spec := a.Existing.Spec
-	if err := Write(a.Tx, a.Existing, a.Record); err != nil {
-		return err
-	}
-	if err := a.Tx.Commit(); err != nil {
-		return err
-	}
-	spec.Hooks.AfterWrite(app)
-	view, err := Answer(c.Request().Context(), app, a.Caller, spec, a.Existing.Id())
-	if err != nil {
-		return err
-	}
-	return OK(c, view)
-}

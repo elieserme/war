@@ -12,6 +12,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 
@@ -58,7 +59,8 @@ func Group(app *App, api huma.API) *huma.Group {
 	g.UseMiddleware(func(ctx huma.Context, next func(huma.Context)) {
 		op := ctx.Operation()
 		ctx = huma.WithValue(ctx, originKey{}, OriginOf(humaecho.Unwrap(ctx)))
-		if len(op.Security) == 0 {
+		// No session, or an optional one (an empty requirement) the handler reads itself
+		if len(op.Security) == 0 || slices.ContainsFunc(op.Security, func(r map[string][]string) bool { return len(r) == 0 }) {
 			next(ctx)
 			return
 		}

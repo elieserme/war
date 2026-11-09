@@ -339,16 +339,25 @@ func (in *CancelInput) Reason() (string, error) {
 	return strings.TrimSpace(in.Body.Reason), errs.Check()
 }
 
+// Request is the HTTP request of an operation, for what huma does not read: where it comes
+// from (the client of a session) or an optional session
+type Request struct {
+	request *echo.Context
+}
+
+func (r *Request) Resolve(ctx huma.Context) []error {
+	r.request = humaecho.Unwrap(ctx)
+	return nil
+}
+
+// Echo is the echo context of the request
+func (r *Request) Echo() *echo.Context { return r.request }
+
 // Uploaded is the multipart body of an upload (the file field "file" and the other fields),
 // read by the handler with File: the upload limits (MAX_UPLOAD_BYTES, the body limit) answer
 // as they do on every route
 type Uploaded struct {
-	request *echo.Context
-}
-
-func (u *Uploaded) Resolve(ctx huma.Context) []error {
-	u.request = humaecho.Unwrap(ctx)
-	return nil
+	Request
 }
 
 // File is the file and the other fields of the form
