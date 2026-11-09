@@ -9,7 +9,7 @@ Cada fase termina com testes passando, OpenAPI atualizado (`api/internal/docs/op
 | Fase | Entregas | Depende de |
 |------|----------|------------|
 | **F0 — Fundação** | Estrutura do repositório (`01-visao-geral.md` §3), docker-compose (postgres 18 e a API), CI, esqueleto da API em Go com echo (settings por variáveis de ambiente, logs, erros problem+json, compressão, CORS, request id, health em `/health`, OpenAPI em `/openapi/v1.json` + Scalar UI em `/docs` (dev e produção)), infraestrutura de testes da API (`go test` com PostgreSQL embarcado e a API em `httptest`, workflow `api.yml` — `09-testes-automatizados-api.md` §3 e §8) | — |
-| **F1 — Núcleo da API** | Migrations SQL embarcadas (`public` e por empresa), `core.Spec` e o CRUD genérico, multi-tenant com um schema por empresa (`t_<cnpj>`, `search_path` por conexão), histórico (`Tx`, `audit_revision`/`audit_record`, revisões, lixeira e restauração genéricas), filtros e paginação, numeração, storage S3 + imagens, outbox de e-mail | F0 |
+| **F1 — Núcleo da API** | Migrations SQL do Atlas, `core.Spec` e o CRUD genérico, multi-tenant com `tenant_id` e row level security (`app.tenant_id` por conexão), histórico (`Tx`, `audit_revision`/`audit_record`, revisões, lixeira e restauração genéricas), filtros e paginação, numeração, storage S3 + imagens, outbox de e-mail | F0 |
 | **F2 — Identidade** | Signup com seed do tenant, signin, refresh rotativo, signout, recuperar/redefinir/trocar senha, me, switch-tenant, convites, usuários, roles/permissões, empresa, lojas | F1 |
 | **F3 — Admin** | refine com auth (só admin/owner), dataProvider, access control, empresa, lojas, usuários/convites, roles, lixeira global, auditoria | F2 |
 | **F4 — Cadastros** | API + admin: parceiros, unidades, marcas, categorias (imagem), produtos (imagem, galeria), formas e condições de pagamento, contas financeiras, plano de contas, centros de custo, utils CEP/CNPJ. **Na API, feitos:** todos os cadastros com seed do tenant (02 §11) ; `/utils/*` e `/enums` (04 §13); **faltam:** as telas do admin (o resumo do parceiro entrou na F7) | F2, F3 |
@@ -23,7 +23,7 @@ Cada fase termina com testes passando, OpenAPI atualizado (`api/internal/docs/op
 ## 2. Definition of Done (toda funcionalidade)
 
 - [ ] Endpoint documentado no OpenAPI conforme `02-api.md` §15.1 (tag e resumo do endpoint) e visível na Scalar UI.
-- [ ] Tabela numa migration SQL do schema da empresa (`api/internal/tenancy/migrations`); nenhum SQL qualifica o schema da empresa (vale o `search_path`); teste de isolamento entre duas empresas (inclusive lixeira, revisões e relatórios).
+- [ ] Tabela numa migration do Atlas (`api/db/migrations`, com `atlas migrate hash`), com `tenant_id`, chaves e FKs começando por ele e a política `tenant_isolation` forçada (02 §18.1); nenhum SQL da API filtra por `tenant_id` (vale a política); teste de isolamento entre duas empresas (inclusive lixeira, revisões e relatórios).
 - [ ] Permissão verificada; teste de 403.
 - [ ] Entidade com `core.Spec` (histórico em `audit_record`); exclusão, lixeira, restauração (com conflito) e histórico funcionando para o recurso.
 - [ ] Validações com mensagens pt-BR; teste de 422.
@@ -49,7 +49,7 @@ Cada fase termina com testes passando, OpenAPI atualizado (`api/internal/docs/op
 | Signup com dados do usuário e da empresa | Um único `POST /auth/signup` cria empresa, owner e seed |
 | Demais usuários por convite | Não existe criação direta de usuário em tenant existente fora do fluxo de convite |
 | API versionada v1 | Todas as rotas sob `/v1` (a versão fica só no caminho, sem header `X-API-Version`) |
-| Multi-tenant com schema por empresa | Todas as empresas no mesmo banco, cada uma no seu schema `t_<cnpj>`, escolhido pelo `tid` do token; teste automatizado garante que nenhum endpoint (inclusive lixeira, revisões e relatórios) vaza dados entre empresas e que a numeração dos documentos é por empresa |
+| Multi-tenant com row level security | Todas as empresas nas mesmas tabelas, cada linha com o seu `tenant_id`, e o PostgreSQL só mostra as da empresa do `tid` do token; teste automatizado garante que nenhum endpoint (inclusive lixeira, revisões e relatórios) vaza dados entre empresas e que a numeração dos documentos é por empresa |
 | Revisões e lixeira | Para cada recurso: `DELETE` → some da lista e aparece em `/trash`; `/restore` volta com o mesmo id; `/revisions` mostra create/update/delete/restore com campos alterados e usuário |
 | Relatórios em PDF | Todo relatório do catálogo (`04` §12.2) baixa em PDF direto da API (`format=pdf`), gerado pela própria API, com cabeçalho da empresa, filtros, paginação e acentuação correta; os valores do PDF batem com o JSON (`09` §4, passo 8) |
 | Admin refine + MUI, só role admin | Usuário `seller` não entra no admin; `admin`/`owner` entram |
@@ -88,7 +88,7 @@ Use sempre o prefixo:
 | Fase | Prompt |
 |------|--------|
 | F0 | "Implemente a Fase F0 do `08-roadmap-e-aceite.md` conforme `01-visao-geral.md` e `02-api.md` §1–4, §8.2 e §16. Inclua testes dos validadores com CNPJ numérico e alfanumérico e o `go test` no CI." |
-| F1 | "Implemente a Fase F1: migrations SQL do `03-modelo-de-dados.md`, o `core.Spec` e multi-tenant com schema por empresa, histórico com lixeira/restauração/revisões genéricas (`02-api.md` §6–7), o CRUD genérico com filtros e paginação (§8.1), storage (§9) e numeração (§10). Crie um recurso de exemplo (`units`) com um `Spec`, com testes de isolamento entre empresas." |
+| F1 | "Implemente a Fase F1: migrations SQL do `03-modelo-de-dados.md`, o `core.Spec` e multi-tenant com row level security, histórico com lixeira/restauração/revisões genéricas (`02-api.md` §6–7), o CRUD genérico com filtros e paginação (§8.1), storage (§9) e numeração (§10). Crie um recurso de exemplo (`units`) com um `Spec`, com testes de isolamento entre empresas." |
 | F2 | "Implemente a Fase F2 conforme `02-api.md` §5 e §11 e `04-endpoints-e-regras.md` §2–4." |
 | F3 | "Crie `admin` conforme `05-admin-refine.md`, cobrindo empresa, lojas, usuários, convites, roles, lixeira e auditoria." |
 | F4 | "Implemente os cadastros da Fase F4 na API (`04` §5 e §8–10 para formas/condições/contas/plano de contas) e as telas no admin." |
