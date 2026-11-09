@@ -104,6 +104,7 @@ impl TestDb {
         Settings {
             database_url: self.app_url.clone(),
             database_migration_url: self.owner_url.clone(),
+            database_admin_url: self.admin_url.clone(),
             database_max_connections: 5,
             database_acquisition_timeout: std::time::Duration::from_secs(5),
             migrate_at_start: true,

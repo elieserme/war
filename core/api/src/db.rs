@@ -1,6 +1,8 @@
 //! The database at the start: the pool, the migrations (as the owner of
-//! `DATABASE_MIGRATION_URL` when given, then the rows granted to the role of `DATABASE_URL`),
-//! and the check that the role of the API is subject to the row level security.
+//! `DATABASE_MIGRATION_URL` when given, then the rows granted to the role of `DATABASE_URL`,
+//! then migration::PRIVILEGED as the superuser of `DATABASE_ADMIN_URL` when given), and the
+//! checks that the role of the API is subject to the row level security and that the
+//! searches can use their indexes under it.
 
 use migration::{Migrator, MigratorTrait};
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend, DbErr, FromQueryResult, Statement};
@@ -21,6 +23,11 @@ pub async fn connect(settings: &Settings) -> Result<DatabaseConnection, DbErr> {
 pub async fn migrate(settings: &Settings) -> Result<(), DbErr> {
     let owner = Database::connect(ConnectOptions::new(settings.migration_url()).max_connections(1).sqlx_logging(false).to_owned()).await?;
     Migrator::up(&owner, None).await?;
+    if !settings.database_admin_url.trim().is_empty() {
+        let admin = Database::connect(ConnectOptions::new(&settings.database_admin_url).max_connections(1).sqlx_logging(false).to_owned()).await?;
+        admin.execute_unprepared(&format!("begin; {} commit;", migration::PRIVILEGED)).await?;
+        admin.close().await?;
+    }
     if settings.database_migration_url.trim().is_empty() {
         return owner.close().await;
     }
@@ -73,6 +80,26 @@ pub async fn row_security_problem(db: &DatabaseConnection) -> Result<Option<Stri
         let what = if role.is_super { "a superuser" } else { "BYPASSRLS" };
         format!("the database role {} is {what}: the row level security does not apply to it", role.name)
     }))
+}
+
+#[derive(FromQueryResult)]
+struct Function {
+    name: String,
+}
+
+/// The functions of the searches that are not leakproof (migration/src/privileged.sql not
+/// applied): under the row level security, the searches cannot use their indexes
+pub async fn leaky_search_functions(db: &DatabaseConnection) -> Result<Vec<String>, DbErr> {
+    let list = migration::LEAKPROOF_FUNCTIONS.iter().map(|f| format!("'{f}'::regprocedure")).collect::<Vec<_>>().join(", ");
+    Ok(Function::find_by_statement(Statement::from_string(
+        DbBackend::Postgres,
+        format!("select p.oid::regprocedure::text as name from pg_proc p where p.oid in ({list}) and not p.proleakproof order by 1"),
+    ))
+    .all(db)
+    .await?
+    .into_iter()
+    .map(|f| f.name)
+    .collect())
 }
 
 fn quote(identifier: &str) -> String {

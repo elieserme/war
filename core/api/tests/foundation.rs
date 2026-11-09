@@ -4,7 +4,7 @@
 mod common;
 
 use service::jwt::{Grant, Jwt, Refusal};
-use common::{TestApi, TestDb};
+use common::{TestApi, TestDb, admin};
 use sea_orm::{ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use uuid::Uuid;
 
@@ -156,4 +156,50 @@ async fn access_tokens_are_checked() {
 
 fn jwt_of(s: &api::settings::Settings) -> Jwt {
     Jwt::new(&s.jwt_issuer, &s.jwt_audience, &s.jwt_public_key_location, &s.jwt_private_key_location, s.jwt_access_ttl_seconds).unwrap()
+}
+
+/// The searches (?q=) use the trigram indexes under the row level security: search_text and
+/// LIKE are leakproof (migration/src/privileged.sql, applied by DATABASE_ADMIN_URL).
+/// Otherwise PostgreSQL applies the policy first and the search row by row.
+#[tokio::test]
+async fn the_searches_use_their_indexes_under_it() {
+    let api = TestApi::start().await;
+    let auth = api.sign_up("Loja A", "11.222.333/0001-81", "busca@loja.com").await;
+    let token = auth["accessToken"].as_str().unwrap().to_string();
+    let app = Database::connect(&api.db.app_url).await.unwrap();
+    assert_eq!(api::db::leaky_search_functions(&app).await.unwrap(), Vec::<String>::new());
+    let tenant = "11222333000181";
+    let units = api.get("/v1/units", Some(&token)).await.expect(200);
+    let unit = units[0]["id"].as_str().unwrap();
+    api.post("/v1/products", serde_json::json!({ "sku": "SM-1", "name": "Smartphone", "unitId": unit }), Some(&token)).await.expect(201);
+    // Enough products for the planner to weigh an index: copies of it, none a smartphone
+    let txn = app.begin().await.unwrap();
+    txn.execute_unprepared(&format!("select set_config('app.tenant_id', '{tenant}', true)")).await.unwrap();
+    txn.execute_unprepared(
+        "create temp table copies on commit drop as select p.* from product p, generate_series(1, 5000) where p.sku = 'SM-1';
+         update copies c set id = gen_random_uuid(), sku = 'B-' || r.n, name = 'Bolsa ' || r.n
+            from (select ctid, row_number() over () as n from copies) r where c.ctid = r.ctid;
+         insert into product select * from copies;",
+    )
+    .await
+    .unwrap();
+    txn.commit().await.unwrap();
+    // The statistics by the superuser: only the owner analyzes
+    admin(&api.db.admin_url).await.execute_unprepared("analyze product").await.unwrap();
+    let txn = app.begin().await.unwrap();
+    txn.execute_unprepared(&format!("select set_config('app.tenant_id', '{tenant}', true)")).await.unwrap();
+    txn.execute_unprepared("set local enable_seqscan = off").await.unwrap();
+    let plan = txn
+        .query_all_raw(Statement::from_string(DbBackend::Postgres,
+            "explain (costs off) select id from product where public.search_text(name) like public.search_text('%smart%') escape '!'"))
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| row.try_get_by_index::<String>(0).unwrap())
+        .collect::<Vec<_>>()
+        .join("\n");
+    txn.rollback().await.unwrap();
+    assert!(plan.contains("ix_product_search_name"), "the search without its index:\n{plan}");
+    let found = api.get("/v1/products?q=smart", Some(&token)).await.expect(200);
+    assert_eq!(found.as_array().unwrap().len(), 1);
 }

@@ -79,6 +79,11 @@ pub async fn state(settings: Settings) -> Result<AppState, String> {
     if let Some(problem) = db::row_security_problem(&db).await.map_err(|e| format!("database: {e}"))? {
         tracing::warn!("tenant isolation: {problem}");
     }
+    let leaky = db::leaky_search_functions(&db).await.map_err(|e| format!("database: {e}"))?;
+    if !leaky.is_empty() {
+        tracing::warn!("searches: {} not leakproof, so ?q= reads every row of the company instead of the trigram \
+            indexes; set DATABASE_ADMIN_URL to a superuser to apply migration/src/privileged.sql", leaky.join(", "));
+    }
     service::seeder::sync_permissions(&db).await.map_err(|e| format!("permissions: {e}"))?;
     let jwt = Arc::new(Jwt::new(&settings.jwt_issuer, &settings.jwt_audience, &settings.jwt_public_key_location,
         &settings.jwt_private_key_location, settings.jwt_access_ttl_seconds)?);

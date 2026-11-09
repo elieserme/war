@@ -15,6 +15,11 @@ pub struct Settings {
     /// security off.
     #[serde(default)]
     pub database_migration_url: String,
+    /// A superuser, for what the owner may not do after the migrations at start
+    /// (migration/src/privileged.sql: the searches on their indexes under the row level
+    /// security); empty: not applied, and the start warns while it is missing
+    #[serde(default)]
+    pub database_admin_url: String,
     #[serde(default = "defaults::max_connections")]
     pub database_max_connections: u32,
     #[serde(default = "defaults::acquisition", deserialize_with = "duration")]

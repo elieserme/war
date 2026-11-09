@@ -22,8 +22,12 @@ Every company table has a forced policy `tenant_id = current_setting('app.tenant
 A unit of work of a company is a transaction that sets it for itself
 (`service::tenant::begin`), so a pooled connection never carries it to another request. The
 API runs as a role granted the rows only (`DATABASE_URL`); the migrations run as the owner
-(`DATABASE_MIGRATION_URL`), which then grants the rows. The start warns when the role of the
-API is a superuser or `BYPASSRLS`.
+(`DATABASE_MIGRATION_URL`), which then grants the rows. Then, with `DATABASE_ADMIN_URL` (a
+superuser), the start applies `migration/src/privileged.sql`, what the owner may not do: the
+`LEAKPROOF` of `search_text` and `LIKE`, without which the searches (`?q=`) cannot use their
+trigram indexes under the row level security. It is idempotent, so a start puts back what a
+restore drops. The start warns when the role of the API is a superuser or `BYPASSRLS`, and
+when those functions are not leakproof.
 
 ## Running
 
@@ -33,6 +37,7 @@ mkdir -p dev/jwt && openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048
   && openssl rsa -in dev/jwt/jwt-private.pem -pubout -out dev/jwt/jwt-public.pem
 DATABASE_URL=postgres://decisao_core_app:decisao@localhost:5435/decisao_core \
 DATABASE_MIGRATION_URL=postgres://decisao_core:decisao@localhost:5435/decisao_core \
+DATABASE_ADMIN_URL=postgres://postgres:postgres@localhost:5435/decisao_core \
 JWT_PRIVATE_KEY_LOCATION=dev/jwt/jwt-private.pem JWT_PUBLIC_KEY_LOCATION=dev/jwt/jwt-public.pem \
 cargo run --release
 ```
