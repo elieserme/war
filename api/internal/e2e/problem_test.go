@@ -94,7 +94,7 @@ func TestBadRequests(t *testing.T) {
 	body = api.post("/v1/colors", M{"id": v4, "name": "x"}, o).Problem(400, "bad_request")
 	truth(t, strings.Contains(s(t, body, "detail"), "version 7"), jsonOf(body))
 	// A missing body
-	api.send("POST", "/v1/colors", nil, o.Access).Invalid("entity")
+	api.send("POST", "/v1/colors", nil, o.Access).Invalid("body")
 }
 
 func TestWrongMethodOrType(t *testing.T) {

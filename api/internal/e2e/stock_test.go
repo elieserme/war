@@ -101,7 +101,7 @@ func TestAnExitNeedsStock(t *testing.T) {
 	adjust(api, o, warehouse, "initial", M{"productId": p, "quantity": "2"})
 	problem := api.post("/v1/stock/adjustments", M{"warehouseId": warehouse, "reason": "loss",
 		"items": A{M{"productId": p, "quantity": "3"}}}, o).Problem(409, "insufficient_stock")
-	eqJSON(t, at(problem, "errors").(map[string]any)["items[0]"], `["P1: disponível 2, necessário 3."]`)
+	eqList(t, fieldErrors(t, problem)["items[0]"], "P1: disponível 2, necessário 3.")
 	// loss only goes out
 	api.post("/v1/stock/adjustments", M{"warehouseId": warehouse, "reason": "loss",
 		"items": A{M{"productId": p, "direction": "in", "quantity": "1"}}}, o).Invalid("items[0].direction")

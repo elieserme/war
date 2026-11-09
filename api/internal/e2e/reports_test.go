@@ -174,7 +174,7 @@ func TestTheParametersAreChecked(t *testing.T) {
 	api := start(t)
 	o := api.signup("Loja A")
 	wrong := api.get("/v1/reports/price-list?kind=nada", o).Expect(422)
-	_, ok := obj(t, at(wrong, "errors"))["kind"].([]any)
+	_, ok := fieldErrors(t, wrong)["kind"]
 	truth(t, ok, jsonOf(wrong))
 	for _, path := range []string{"/v1/reports/price-list?categoryId=x", "/v1/reports/price-list?format=xls"} {
 		api.get(path, o).Expect(422)
@@ -256,12 +256,12 @@ func TestThePeriodIsLimited(t *testing.T) {
 	o := api.signup("Loja A")
 	for _, path := range []string{"/v1/reports/sales?dateFrom=2026-01-01", "/v1/reports/sales?dateFrom=2025-01-01&dateTo=2026-01-02"} {
 		wrong := api.get(path, o).Expect(422)
-		_, ok := obj(t, at(wrong, "errors"))["dateTo"].([]any)
+		_, ok := fieldErrors(t, wrong)["dateTo"]
 		truth(t, ok, path, ": ", jsonOf(wrong))
 	}
 	api.get("/v1/reports/sales?dateFrom=2026-02-01&dateTo=2026-01-01", o).Expect(422)
 	wrong := api.get("/v1/reports/dre", o).Expect(422)
-	_, ok := obj(t, at(wrong, "errors"))["month"].([]any)
+	_, ok := fieldErrors(t, wrong)["month"]
 	truth(t, ok, jsonOf(wrong))
 	eq(t, s(t, report(api, o, "/v1/reports/sales?dateFrom=2026-01-01&dateTo=2026-01-31"), "filters[0]"), "Período: 01/01/2026 a 31/01/2026")
 }

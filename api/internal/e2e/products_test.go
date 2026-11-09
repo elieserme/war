@@ -24,7 +24,7 @@ func TestCategoriesFormATreeOfThreeLevels(t *testing.T) {
 	engine := api.create(o, "/v1/product-categories", M{"name": "Motor", "parentId": parts})
 	filters := api.create(o, "/v1/product-categories", M{"name": "Filtros", "parentId": engine})
 	body := api.post("/v1/product-categories", M{"name": "Óleo", "parentId": filters}, o).Problem(422, "validation_error")
-	eq(t, s(t, body, "errors.parentId[0]"), "Máximo de 3 níveis.")
+	eqList(t, fieldErrors(t, body)["parentId"], "Máximo de 3 níveis.")
 	// A category is never under itself or one of its children
 	api.put("/v1/product-categories/"+parts, M{"name": "Peças e Acessórios", "parentId": filters}, o).Invalid("parentId")
 	api.post("/v1/product-categories", M{"name": "X", "parentId": uuidV7()}, o).Invalid("parentId")

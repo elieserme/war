@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -75,70 +74,26 @@ func Domain(domains []string) echo.MiddlewareFunc {
 	}
 }
 
-// ErrorHandler writes every failure as application/problem+json (02 §8.2), with the request
-// id: the problems of the handlers, the conflicts of the database (409 without a body) and
-// the answers of the routing (404, 405, 413); the 404 of the routing asked by a browser is a
-// page (notfound.html)
+// ErrorHandler writes the failures of the routes of echo (the routing: 404, 405, 413 of the
+// body limit; the middleware) in the same RFC 9457 model as huma's operations (ErrorModel);
+// the 404 of the routing asked by a browser is a page (notfound.html)
 func ErrorHandler(c *echo.Context, err error) {
 	if r, unwrapErr := echo.UnwrapResponse(c.Response()); unwrapErr == nil && r.Committed {
 		return
 	}
-	id, _ := c.Get("requestId").(string)
-	request := c.Request()
-	var problem *Problem
-	var internal *Internal
-	// The answers of echo itself (404 and 405 of the routing, 413 of the body limit): v5 has
-	// them as sentinels that only carry a status
-	status := echo.StatusCode(err)
-	switch {
-	case errors.Is(err, ErrConflict):
-		c.NoContent(http.StatusConflict)
+	if echo.StatusCode(err) == http.StatusNotFound && wantsPage(c.Request()) {
+		id, _ := c.Get("requestId").(string)
+		writeNotFoundPage(c, id)
 		return
-	case errors.As(err, &problem):
-	case status != 0:
-		// A browser on an address the API does not have: the page of the 404
-		if status == http.StatusNotFound && wantsPage(request) {
-			writeNotFoundPage(c, id)
-			return
-		}
-		if problem = OfStatus(status); problem == nil {
-			if status >= 500 {
-				slog.Error("unexpected failure", "requestId", id, "method", request.Method,
-					"path", request.URL.Path, "error", err)
-				problem = InternalProblem()
-			} else {
-				message := http.StatusText(status)
-				if httpErr := (*echo.HTTPError)(nil); errors.As(err, &httpErr) {
-					message = httpErr.Message
-				}
-				problem = BadRequest(message)
-			}
-		}
-	default:
-		if !errors.As(err, &internal) {
-			internal = &Internal{Cause: err}
-		}
-		slog.Error("unexpected failure", "requestId", id, "method", request.Method,
-			"path", request.URL.Path, "error", internal.Cause)
-		problem = InternalProblem()
 	}
-	if problem.Status >= 500 && internal == nil {
-		slog.Warn(problem.Detail, "requestId", id, "method", request.Method, "path", request.URL.Path,
-			"status", problem.Status)
-	}
-	body := Obj("type", errorType+problem.Code, "title", problem.Title, "status", problem.Status,
-		"code", problem.Code, "detail", problem.Detail)
-	if problem.Errors != nil {
-		body.Set("errors", problem.Errors)
-	}
-	body.Set("requestId", id)
+	model := ErrorModel(c, err)
 	header := c.Response().Header()
 	header.Set(echo.HeaderContentType, "application/problem+json")
-	if problem.Status == 503 {
+	if model.Status == http.StatusServiceUnavailable {
 		header.Set("Retry-After", "1")
 	}
-	c.Response().WriteHeader(problem.Status)
-	c.Response().Write(Marshal(body))
+	c.Response().WriteHeader(model.Status)
+	c.Response().Write(Marshal(model))
 }
 
 // Body is the JSON body of a request: Present false when it is empty or null

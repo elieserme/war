@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
 
@@ -113,9 +114,12 @@ func Echo(app *core.App) *echo.Echo {
 	serviceorders.Routes(app, e)
 	reports.Routes(app, e)
 	dashboard.Routes(app, e)
-	docs.Routes(e)
-	util.Routes(app, util.NewLookups(s), e)
-	health(app, e)
+	// The operations of huma; the rest of the routes are still echo's (02 §15)
+	api := core.NewAPI(e)
+	v1 := core.Group(app, api)
+	util.Routes(util.NewLookups(s), v1)
+	health(app, v1)
+	docs.Routes(e, api)
 	return e
 }
 
@@ -150,25 +154,48 @@ func requests(next echo.HandlerFunc) echo.HandlerFunc {
 	}
 }
 
+// Check is a check of the health of the API
+type Check struct {
+	Name   string `json:"name" example:"Database connections health check"`
+	Status string `json:"status" enum:"UP,DOWN"`
+}
+
+// Health is the answer of the health checks
+type Health struct {
+	Status string  `json:"status" enum:"UP,DOWN"`
+	Checks []Check `json:"checks"`
+}
+
+type healthOutput struct {
+	Status int
+	Body   Health
+}
+
 // health: live always answers UP; ready (and the whole /health) also asks the database
-func health(app *core.App, e *echo.Echo) {
-	live := func(c *echo.Context) error {
-		return core.OK(c, core.Obj("status", "UP", "checks", []any{}))
-	}
-	ready := func(c *echo.Context) error {
-		ctx, cancel := context.WithTimeout(c.Request().Context(), 5*time.Second)
+func health(app *core.App, api huma.API) {
+	ready := func(ctx context.Context, _ *struct{}) (*healthOutput, error) {
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
-		_, err := app.DB.Pool.Exec(ctx, "select 1")
 		status, code := "UP", http.StatusOK
-		if err != nil {
+		if _, err := app.DB.Pool.Exec(ctx, "select 1"); err != nil {
 			status, code = "DOWN", http.StatusServiceUnavailable
 		}
-		return core.JSONStatus(c, code, core.Obj("status", status,
-			"checks", []any{core.Obj("name", "Database connections health check", "status", status)}))
+		return &healthOutput{Status: code, Body: Health{Status: status,
+			Checks: []Check{{Name: "Database connections health check", Status: status}}}}, nil
 	}
-	e.GET("/health", ready)
-	e.GET("/health/live", live)
-	e.GET("/health/ready", ready)
+	doc := func(id, summary string) func(*huma.Operation) {
+		return func(o *huma.Operation) {
+			o.OperationID, o.Summary, o.Tags = id, summary, []string{"Saúde"}
+			o.Responses = map[string]*huma.Response{"503": {Description: "O banco não respondeu"}}
+		}
+	}
+	huma.Get(api, "/health", ready, doc("health", "Saúde da API e do banco"))
+	huma.Get(api, "/health/ready", ready, doc("health-ready", "Pronta: a API e o banco respondem"))
+	huma.Get(api, "/health/live", func(context.Context, *struct{}) (*healthOutput, error) {
+		return &healthOutput{Status: http.StatusOK, Body: Health{Status: "UP", Checks: []Check{}}}, nil
+	}, func(o *huma.Operation) {
+		o.OperationID, o.Summary, o.Tags = "health-live", "Viva: o processo responde", []string{"Saúde"}
+	})
 }
 
 // Jobs are the background jobs of every replica: the e-mail outbox every 10 s, the cleanup

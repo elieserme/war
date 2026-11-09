@@ -125,54 +125,102 @@ func text(v any) *string {
 	return nil
 }
 
-func blank(v *string) any {
+// blank is the text trimmed, nil when empty
+func blank(v *string) *string {
 	if v == nil {
 		return nil
 	}
 	if t := strings.TrimSpace(*v); t != "" {
-		return t
+		return &t
 	}
 	return nil
 }
 
-func digits(v *string) any {
+// digits is the digits of the text, nil when it has none
+func digits(v *string) *string {
 	if v == nil {
 		return nil
 	}
 	if d, ok := core.OnlyDigits(*v); ok && d != "" {
-		return d
+		return &d
 	}
 	return nil
 }
 
-func orNil(v *string) any {
-	if v == nil {
-		return nil
-	}
-	return *v
+// Address is a CEP looked up
+type Address struct {
+	ZipCode      *string `json:"zipCode" doc:"CEP, só os dígitos" example:"01310100"`
+	Street       *string `json:"street" example:"Avenida Paulista"`
+	District     *string `json:"district" example:"Bela Vista"`
+	City         *string `json:"city" example:"São Paulo"`
+	CityIbgeCode *string `json:"cityIbgeCode" doc:"Código IBGE do município" example:"3550308"`
+	State        *string `json:"state" doc:"UF" example:"SP"`
+}
+
+// Company is a CNPJ looked up
+type Company struct {
+	CNPJ      *string        `json:"cnpj" example:"19131243000197"`
+	LegalName *string        `json:"legalName" doc:"Razão social"`
+	TradeName *string        `json:"tradeName" doc:"Nome fantasia"`
+	Status    *string        `json:"status" doc:"Situação cadastral" example:"ATIVA"`
+	OpenedAt  *string        `json:"openedAt" doc:"Início da atividade" example:"2013-10-03"`
+	CNAE      *CNAE          `json:"cnae" doc:"Atividade principal"`
+	Email     *string        `json:"email"`
+	Phone     *string        `json:"phone" doc:"Só os dígitos"`
+	Address   CompanyAddress `json:"address"`
+}
+
+type CNAE struct {
+	Code        string  `json:"code" example:"9430800"`
+	Description *string `json:"description"`
+}
+
+type CompanyAddress struct {
+	ZipCode      *string `json:"zipCode"`
+	Street       *string `json:"street"`
+	Number       *string `json:"number"`
+	Complement   *string `json:"complement"`
+	District     *string `json:"district"`
+	City         *string `json:"city"`
+	CityIbgeCode *string `json:"cityIbgeCode"`
+	State        *string `json:"state"`
+}
+
+// City is a city of a state in IBGE
+type City struct {
+	IbgeCode string  `json:"ibgeCode" example:"3550308"`
+	Name     *string `json:"name" example:"São Paulo"`
+}
+
+// Bank is a bank with a COMPE code
+type Bank struct {
+	Code     string  `json:"code" doc:"Código COMPE, 3 dígitos" example:"001"`
+	Name     *string `json:"name"`
+	FullName *string `json:"fullName"`
+	ISPB     *string `json:"ispb"`
 }
 
 // CEP looks in BrasilAPI first; in ViaCEP when BrasilAPI fails for another reason than an
 // unknown CEP
-func (l *Lookups) CEP(ctx context.Context, cep string) (any, error) {
+func (l *Lookups) CEP(ctx context.Context, cep string) (*Address, error) {
 	if found, ok := l.ceps.get(cep); ok {
-		return found, nil
+		return found.(*Address), nil
 	}
 	if err := l.requireEnabled(); err != nil {
 		return nil, err
 	}
 	var brasil map[string]any
-	var address *core.Object
+	var address *Address
 	err := l.get(ctx, fmt.Sprintf("%s/cep/v2/%s", l.brasilAPI, cep), &brasil)
 	switch {
 	case err == nil:
 		s := func(key string) *string { return text(brasil[key]) }
-		var ibge any
+		var ibge *string
 		if i, ok := brasil["ibge"].(map[string]any); ok {
 			ibge = blank(text(i["city"]))
 		}
-		address = core.Obj("zipCode", digits(s("cep")), "street", blank(s("street")), "district", blank(s("neighborhood")),
-			"city", blank(s("city")), "cityIbgeCode", ibge, "state", orNil(s("state")))
+		address = &Address{ZipCode: digits(s("cep")), Street: blank(s("street")), District: blank(s("neighborhood")),
+			City: blank(s("city")), CityIbgeCode: ibge, State: s("state")}
 	case err == errNotFound:
 		return nil, core.NotFoundBecause("CEP não encontrado.")
 	default:
@@ -185,22 +233,22 @@ func (l *Lookups) CEP(ctx context.Context, cep string) (any, error) {
 			return nil, core.NotFoundBecause("CEP não encontrado.")
 		}
 		s := func(key string) *string {
-			v, _ := via[key].(string)
-			if _, ok := via[key].(string); !ok {
+			v, ok := via[key].(string)
+			if !ok {
 				return nil
 			}
 			return &v
 		}
-		address = core.Obj("zipCode", digits(s("cep")), "street", blank(s("logradouro")), "district", blank(s("bairro")),
-			"city", blank(s("localidade")), "cityIbgeCode", blank(s("ibge")), "state", orNil(s("uf")))
+		address = &Address{ZipCode: digits(s("cep")), Street: blank(s("logradouro")), District: blank(s("bairro")),
+			City: blank(s("localidade")), CityIbgeCode: blank(s("ibge")), State: s("uf")}
 	}
 	l.ceps.put(cep, address)
 	return address, nil
 }
 
-func (l *Lookups) CNPJ(ctx context.Context, cnpj string) (any, error) {
+func (l *Lookups) CNPJ(ctx context.Context, cnpj string) (*Company, error) {
 	if found, ok := l.cnpjs.get(cnpj); ok {
-		return found, nil
+		return found.(*Company), nil
 	}
 	if err := l.requireEnabled(); err != nil {
 		return nil, err
@@ -216,26 +264,26 @@ func (l *Lookups) CNPJ(ctx context.Context, cnpj string) (any, error) {
 		joined := *kind + " " + *street
 		street = &joined
 	}
-	var cnae any
+	var cnae *CNAE
 	if n, ok := found["cnae_fiscal"].(json.Number); ok {
 		if code, err := n.Int64(); err == nil {
-			cnae = core.Obj("code", fmt.Sprintf("%07d", code), "description", blank(s("cnae_fiscal_descricao")))
+			cnae = &CNAE{Code: fmt.Sprintf("%07d", code), Description: blank(s("cnae_fiscal_descricao"))}
 		}
 	}
-	data := core.Obj("cnpj", orNil(s("cnpj")), "legalName", blank(s("razao_social")), "tradeName", blank(s("nome_fantasia")),
-		"status", blank(s("descricao_situacao_cadastral")), "openedAt", orNil(s("data_inicio_atividade")), "cnae", cnae,
-		"email", blank(s("email")), "phone", digits(s("ddd_telefone_1")),
-		"address", core.Obj("zipCode", digits(s("cep")), "street", blank(street), "number", blank(s("numero")),
-			"complement", blank(s("complemento")), "district", blank(s("bairro")), "city", blank(s("municipio")),
-			"cityIbgeCode", orNil(s("codigo_municipio_ibge")), "state", orNil(s("uf"))))
+	data := &Company{CNPJ: s("cnpj"), LegalName: blank(s("razao_social")), TradeName: blank(s("nome_fantasia")),
+		Status: blank(s("descricao_situacao_cadastral")), OpenedAt: s("data_inicio_atividade"), CNAE: cnae,
+		Email: blank(s("email")), Phone: digits(s("ddd_telefone_1")),
+		Address: CompanyAddress{ZipCode: digits(s("cep")), Street: blank(street), Number: blank(s("numero")),
+			Complement: blank(s("complemento")), District: blank(s("bairro")), City: blank(s("municipio")),
+			CityIbgeCode: s("codigo_municipio_ibge"), State: s("uf")}}
 	l.cnpjs.put(cnpj, data)
 	return data, nil
 }
 
-func (l *Lookups) Cities(ctx context.Context, state string) (any, error) {
+func (l *Lookups) Cities(ctx context.Context, state string) ([]City, error) {
 	key := "cities:" + state
 	if found, ok := l.lists.get(key); ok {
-		return found, nil
+		return found.([]City), nil
 	}
 	if err := l.requireEnabled(); err != nil {
 		return nil, err
@@ -261,18 +309,18 @@ func (l *Lookups) Cities(ctx context.Context, state string) (any, error) {
 		}
 		return name(a) < name(b)
 	})
-	list := []any{}
+	list := []City{}
 	for _, c := range cities {
-		list = append(list, core.Obj("ibgeCode", c.ID.String(), "name", orNil(c.Nome)))
+		list = append(list, City{IbgeCode: c.ID.String(), Name: c.Nome})
 	}
 	l.lists.put(key, list)
 	return list, nil
 }
 
 // Banks are only the banks with a COMPE code, by code
-func (l *Lookups) Banks(ctx context.Context) (any, error) {
+func (l *Lookups) Banks(ctx context.Context) ([]Bank, error) {
 	if found, ok := l.lists.get("banks"); ok {
-		return found, nil
+		return found.([]Bank), nil
 	}
 	if err := l.requireEnabled(); err != nil {
 		return nil, err
@@ -286,11 +334,7 @@ func (l *Lookups) Banks(ctx context.Context) (any, error) {
 	if err := l.get(ctx, l.brasilAPI+"/banks/v1", &banks); err != nil {
 		return nil, fail(err, "Lista de bancos indisponível.")
 	}
-	type coded struct {
-		code                 string
-		name, fullName, ispb *string
-	}
-	var list []coded
+	list := []Bank{}
 	for _, b := range banks {
 		if b.Code == nil {
 			continue
@@ -299,13 +343,9 @@ func (l *Lookups) Banks(ctx context.Context) (any, error) {
 		if err != nil {
 			continue
 		}
-		list = append(list, coded{fmt.Sprintf("%03d", n), b.Name, b.FullName, b.ISPB})
+		list = append(list, Bank{Code: fmt.Sprintf("%03d", n), Name: b.Name, FullName: b.FullName, ISPB: b.ISPB})
 	}
-	sort.SliceStable(list, func(i, j int) bool { return list[i].code < list[j].code })
-	out := []any{}
-	for _, b := range list {
-		out = append(out, core.Obj("code", b.code, "name", orNil(b.name), "fullName", orNil(b.fullName), "ispb", orNil(b.ispb)))
-	}
-	l.lists.put("banks", out)
-	return out, nil
+	sort.SliceStable(list, func(i, j int) bool { return list[i].Code < list[j].Code })
+	l.lists.put("banks", list)
+	return list, nil
 }

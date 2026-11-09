@@ -103,9 +103,7 @@ func TestTheMainJourney(t *testing.T) {
 		"categoryId": categoryID, "salePrice": "89.90"})
 	serviceC := api.create(o, "/v1/products", M{"kind": "service", "sku": "SERV-001", "name": "Instalação", "unitId": unitID,
 		"salePrice": "50.00", "controlsStock": false})
-	duplicate := api.post("/v1/products", M{"sku": "CABO-001", "name": "Outro", "unitId": unitID, "salePrice": "1"}, o)
-	duplicate.Expect(409)
-	eq(t, len(duplicate.Body), 0)
+	api.post("/v1/products", M{"sku": "CABO-001", "name": "Outro", "unitId": unitID, "salePrice": "1"}, o).Problem(409, "conflict")
 	productImage := api.send("PUT", "/v1/products/"+productA+"/image", upload("a.png"), o.Access).Expect(200)
 	truth(t, isText(productImage, "imageUrl"), "the image of A")
 	eq(t, s(t, api.get("/v1/products/lookup?code="+barcode, o).Expect(200), "id"), productA)
@@ -325,10 +323,8 @@ func TestTheMainJourney(t *testing.T) {
 	eq(t, s(t, last, "data.salePrice"), "31.90")
 	eq(t, s(t, first, "userId"), o.UserID)
 	eq(t, s(t, last, "userId"), o.UserID)
-	// The balance refers to A: a conflict of the database, without a body
-	inUse := api.delete("/v1/products/"+productA, o)
-	inUse.Expect(409)
-	eq(t, len(inUse.Body), 0)
+	// The balance refers to A: a conflict of the database
+	api.delete("/v1/products/"+productA, o).Problem(409, "conflict")
 	api.delete("/v1/products/"+serviceC, o).Expect(204)
 	truth(t, !slices.Contains(all(t, api.get("/v1/products?size=50", o).Expect(200), "id"), serviceC), "C left the list")
 	trashed := find(t, api.get("/v1/products/trash", o).Expect(200), "data.id", serviceC)
@@ -342,10 +338,8 @@ func TestTheMainJourney(t *testing.T) {
 	eq(t, record["sku"], any("SERV-001"))
 	eq(t, record["user_id"], any(o.UserID))
 	newC := api.create(o, "/v1/products", M{"kind": "service", "sku": "SERV-001", "name": "Instalação nova", "unitId": unitID, "salePrice": "60.00"})
-	// The SKU is taken by the new product: a conflict without a body
-	taken := api.action("/v1/products/"+serviceC+"/restore", o)
-	taken.Expect(409)
-	eq(t, len(taken.Body), 0)
+	// The SKU is taken by the new product: a conflict of the database
+	api.action("/v1/products/"+serviceC+"/restore", o).Problem(409, "conflict")
 	api.delete("/v1/products/"+newC, o).Expect(204)
 	eq(t, s(t, api.action("/v1/products/"+serviceC+"/restore", o).Expect(200), "id"), serviceC)
 	types := all(t, api.get("/v1/products/"+serviceC+"/revisions", o).Expect(200), "type")

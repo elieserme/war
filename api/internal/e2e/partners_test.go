@@ -69,7 +69,7 @@ func TestPartnersAreValidated(t *testing.T) {
 	api.post("/v1/partners", M{"personType": "pessoa", "name": "Maria"}, o).Invalid("personType")
 	body := api.post("/v1/partners", M{"personType": "individual", "name": "Maria",
 		"addresses": A{M{"street": "Rua", "city": "X", "state": "XX"}}}, o).Expect(422)
-	eqJSON(t, at(body, "errors").(map[string]any)["addresses[0].state"], `["UF inválida."]`)
+	eqList(t, fieldErrors(t, body)["addresses[0].state"], "UF inválida.")
 	api.post("/v1/partners", M{"personType": "individual", "name": "Maria", "addresses": A{
 		M{"street": "Rua", "city": "X", "state": "SP", "isDefault": true},
 		M{"street": "Rua", "city": "Y", "state": "SP", "isDefault": true},
@@ -105,7 +105,7 @@ func TestPaymentTermsAddToAHundredPercent(t *testing.T) {
 	eqJSON(t, at(term, "installments"), `[{"days": 15, "percent": "50"}, {"days": 30, "percent": "50"}]`)
 	body := api.post("/v1/payment-terms", M{"name": "X", "installments": A{M{"days": 15, "percent": "50"}, M{"days": 30, "percent": "40"}}}, o).
 		Problem(422, "validation_error")
-	eq(t, s(t, at(body, "errors").(map[string]any)["installments"], "[0]"), "A soma dos percentuais deve ser 100 (hoje 90).")
+	eqList(t, fieldErrors(t, body)["installments"], "A soma dos percentuais deve ser 100 (hoje 90).")
 	api.post("/v1/payment-terms", M{"name": "X", "installments": A{M{"days": 30, "percent": "50"}, M{"days": 15, "percent": "50"}}}, o).Invalid("installments[1].days")
 	api.post("/v1/payment-terms", M{"name": "X", "installments": A{}}, o).Invalid("installments")
 	api.post("/v1/payment-terms", M{"name": "X", "installments": A{M{"days": 30, "percent": "0"}}}, o).Invalid("installments[0].percent")

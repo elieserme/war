@@ -3,6 +3,7 @@ package tenancy_test
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"regexp"
 	"slices"
 	"strings"
@@ -11,7 +12,6 @@ import (
 	"github.com/labstack/echo/v5"
 
 	"decisao/internal/core"
-	"decisao/internal/docs"
 	"decisao/internal/finance"
 	"decisao/internal/purchases"
 	"decisao/internal/registers"
@@ -33,10 +33,15 @@ type document struct {
 	} `json:"components"`
 }
 
+// contract is the document the API serves: huma's, completed by docs/legacy.json for the
+// routes still on echo
 func contract(t *testing.T) document {
+	request := httptest.NewRequest(http.MethodGet, "/openapi/v1.json", nil)
+	recorder := httptest.NewRecorder()
+	api.ServeHTTP(recorder, request)
 	var doc document
-	if err := json.Unmarshal(docs.Document, &doc); err != nil {
-		t.Fatal(err)
+	if err := json.Unmarshal(recorder.Body.Bytes(), &doc); err != nil {
+		t.Fatal(recorder.Code, err)
 	}
 	return doc
 }
@@ -118,7 +123,7 @@ func TestEachResourceHasTheFieldsOfItsSpec(t *testing.T) {
 
 func TestTheDocumentAndItsPageAreServed(t *testing.T) {
 	status, body := call(t, http.MethodGet, "/openapi/v1.json", nil, "")
-	if status != 200 || body["openapi"] != "3.1.1" {
+	if status != 200 || body["openapi"] != "3.1.0" {
 		t.Fatalf("%d %v", status, body["openapi"])
 	}
 }

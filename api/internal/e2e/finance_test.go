@@ -84,7 +84,7 @@ func TestSettlementsPayTheInstallmentsAndMoveTheAccount(t *testing.T) {
 	eq(t, s(t, api.get("/v1/financial-titles/"+id, o).Expect(200), "status"), "partial")
 	// More than what is left is refused; the rest, with a discount, pays it
 	problem := api.post(path, M{"accountId": bank, "amount": "61"}, o).Expect(422)
-	eqJSON(t, obj(t, at(problem, "errors"))["amount"], `["O valor deve ser maior que zero e até 60."]`)
+	eqList(t, fieldErrors(t, problem)["amount"], "O valor deve ser maior que zero e até 60.")
 	api.post(path, M{"accountId": bank, "paidAt": future}, o).Invalid("paidAt")
 	api.post(path, M{"amount": "1"}, o).Invalid("accountId")
 	settled := api.post("/v1/financial-installments/settle-batch", M{"accountId": bank, "items": A{
