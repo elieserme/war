@@ -13,6 +13,11 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// Privileged is what a superuser applies after the migrations (privileged.sql)
+//
+//go:embed privileged.sql
+var Privileged string
+
 // Migrations are migrations/*.sql, in the order of their names (a version, then the name)
 //
 //go:embed migrations/*.sql

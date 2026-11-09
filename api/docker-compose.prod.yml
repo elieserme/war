@@ -41,15 +41,18 @@ services:
       timeout: 3s
       retries: 20
 
-  # The migrations of the image (db/migrations) by its Atlas, as the owner of the database;
-  # the API starts after them. A run with nothing new applies nothing.
+  # The migrations of the image (db/migrations) by its Atlas, as the owner of the database,
+  # then db/privileged.sql as the superuser (what the owner may not do; idempotent); the API
+  # starts after them. A run with nothing new applies nothing.
   migrate:
     image: ${API_IMAGE:?set API_IMAGE in .env}
     depends_on:
       database:
         condition: service_healthy
-    entrypoint: ["atlas", "migrate", "apply", "--dir", "file:///migrations",
-      "--url", "postgres://${DB_USERNAME:-decisao}:${DB_PASSWORD}@database:5432/${DB_NAME:-decisao}?sslmode=disable"]
+    environment:
+      OWNER_URL: postgres://${DB_USERNAME:-decisao}:${DB_PASSWORD}@database:5432/${DB_NAME:-decisao}?sslmode=disable
+      DATABASE_ADMIN_URL: host=database port=5432 dbname=${DB_NAME:-decisao} user=postgres password=${POSTGRES_PASSWORD} sslmode=disable
+    entrypoint: ["sh", "-c", "atlas migrate apply --dir file:///migrations --url \"$$OWNER_URL\" && decisao privileged"]
 
   api:
     build: .

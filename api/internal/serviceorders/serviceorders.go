@@ -456,11 +456,49 @@ func (orderHooks) Present(app *core.App, caller *core.Caller, record *core.Recor
 		promised = &at
 	}
 	view.Set("overdue", overdue(promised, status(record)))
-	entries := []any{}
+	entries, ok := record.Preloaded.([]any)
+	if !ok {
+		histories, err := statusHistories(app, caller, []uuid.UUID{record.Id()})
+		if err != nil {
+			return err
+		}
+		entries = histories[record.Id()]
+	}
+	if entries == nil {
+		entries = []any{}
+	}
+	view.Set("history", entries)
+	return nil
+}
+
+// Preload is the status history of a page of orders in one query (core.Preloader)
+func (orderHooks) Preload(app *core.App, caller *core.Caller, records []*core.Record) error {
+	ids := make([]uuid.UUID, len(records))
+	for i, r := range records {
+		ids[i] = r.Id()
+	}
+	histories, err := statusHistories(app, caller, ids)
+	if err != nil {
+		return err
+	}
+	for _, r := range records {
+		entries := histories[r.Id()]
+		if entries == nil {
+			entries = []any{}
+		}
+		r.Preloaded = entries
+	}
+	return nil
+}
+
+// statusHistories are the status changes of the orders, each in the order they happened
+func statusHistories(app *core.App, caller *core.Caller, orders []uuid.UUID) (map[uuid.UUID][]any, error) {
+	histories := map[uuid.UUID][]any{}
 	ctx := context.Background()
 	err := app.DB.Read(ctx, caller.CompanyID, func(q core.Querier) error {
 		rows, err := q.Query(ctx, `select id, created_at, created_by, service_order_id, from_status, to_status, notes,
-			changed_at from service_order_status_history where service_order_id = $1 order by changed_at, id`, record.Id())
+			changed_at from service_order_status_history where service_order_id = any($1)
+			order by service_order_id, changed_at, id`, orders)
 		if err != nil {
 			return core.DBErr(err)
 		}
@@ -478,17 +516,13 @@ func (orderHooks) Present(app *core.App, caller *core.Caller, record *core.Recor
 			if by != nil {
 				createdBy = *by
 			}
-			entries = append(entries, core.Obj("id", id, "createdAt", core.Instant(created), "createdBy", createdBy,
-				"serviceOrderId", order, "fromStatus", optionalText(from), "toStatus", to, "notes", optionalText(notes),
-				"changedAt", core.Instant(changed)))
+			histories[order] = append(histories[order], core.Obj("id", id, "createdAt", core.Instant(created),
+				"createdBy", createdBy, "serviceOrderId", order, "fromStatus", optionalText(from), "toStatus", to,
+				"notes", optionalText(notes), "changedAt", core.Instant(changed)))
 		}
 		return core.DBErr(rows.Err())
 	})
-	if err != nil {
-		return err
-	}
-	view.Set("history", entries)
-	return nil
+	return histories, err
 }
 
 func optionalText(s *string) any {

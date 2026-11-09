@@ -42,7 +42,10 @@ Dois papéis, nenhum superusuário nem `BYPASSRLS` (`docker/init.sql`): `decisao
 e roda as migrations; `decisao_app` é o da API, só com as linhas (`select`, `insert`, `update`,
 `delete`), e por isso a row level security sempre vale para ela. A API não muda o schema: o
 serviço `migrate` dos composes aplica as migrations com o Atlas da própria imagem antes de ela
-subir.
+subir e, em seguida, `decisao privileged` aplica `db/privileged.sql` como superusuário
+(`DATABASE_ADMIN_URL`): o que o dono não pode fazer, hoje o `LEAKPROOF` de `search_text` e do
+`LIKE`, sem o qual as buscas (`?q=`) não usam os índices trigram sob a row level security. É
+idempotente e roda a cada deploy, refazendo o que um restore perde.
 
 Sem Docker para a API (com o banco e o storage do compose, `docker compose up -d migrate storage
 storage-init`, ou outros com os papéis e o database de `docker/init.sql`), com o Go de `mise.toml`:

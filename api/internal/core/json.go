@@ -16,34 +16,78 @@ import (
 // column ("1234.50"), taken as strings or numbers; instants as Java writes them
 // (2026-10-25T02:28:28.486282Z).
 
-// Object is a JSON object that keeps the order of its keys
+// Object is a JSON object that keeps the order of its keys: the keys and values side by side,
+// a key found by a scan, as most have a few dozen keys at most; past linearKeys, by an index
+// made on the first lookup that needs it
 type Object struct {
 	keys   []string
-	values map[string]any
+	values []any
+	index  map[string]int
 }
 
-func NewObject() *Object { return &Object{values: map[string]any{}} }
+const linearKeys = 64
+
+func NewObject() *Object { return &Object{} }
+
+// NewObjectSize is an object with room for size keys
+func NewObjectSize(size int) *Object {
+	return &Object{keys: make([]string, 0, size), values: make([]any, 0, size)}
+}
 
 // Obj builds an object from key, value pairs
 func Obj(pairs ...any) *Object {
-	o := NewObject()
+	o := NewObjectSize(len(pairs) / 2)
 	for i := 0; i+1 < len(pairs); i += 2 {
 		o.Set(pairs[i].(string), pairs[i+1])
 	}
 	return o
 }
 
-func (o *Object) Set(key string, value any) *Object {
-	if _, ok := o.values[key]; !ok {
-		o.keys = append(o.keys, key)
+// find is the position of the key, -1 when it is not there
+func (o *Object) find(key string) int {
+	if o.index == nil && len(o.keys) > linearKeys {
+		o.index = make(map[string]int, len(o.keys))
+		for i, k := range o.keys {
+			o.index[k] = i
+		}
 	}
-	o.values[key] = value
+	if o.index != nil {
+		if i, ok := o.index[key]; ok {
+			return i
+		}
+		return -1
+	}
+	for i, k := range o.keys {
+		if k == key {
+			return i
+		}
+	}
+	return -1
+}
+
+func (o *Object) Set(key string, value any) *Object {
+	if i := o.find(key); i >= 0 {
+		o.values[i] = value
+		return o
+	}
+	return o.add(key, value)
+}
+
+// add appends a key the object does not have, without looking for it
+func (o *Object) add(key string, value any) *Object {
+	if o.index != nil {
+		o.index[key] = len(o.keys)
+	}
+	o.keys = append(o.keys, key)
+	o.values = append(o.values, value)
 	return o
 }
 
 func (o *Object) Get(key string) (any, bool) {
-	v, ok := o.values[key]
-	return v, ok
+	if i := o.find(key); i >= 0 {
+		return o.values[i], true
+	}
+	return nil, false
 }
 
 func (o *Object) Keys() []string { return o.keys }

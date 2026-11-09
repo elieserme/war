@@ -40,6 +40,13 @@ type Hooks interface {
 	Filter(origin Origin, q *Query) error
 }
 
+// Preloader is Hooks whose Present reads from the database: Preload reads it for a whole
+// page in one query (into Record.Preloaded) before the Present of each record, instead of a
+// query per record. Present still reads it alone for a record outside a page.
+type Preloader interface {
+	Preload(app *App, caller *Caller, records []*Record) error
+}
+
 type NoHooks struct{}
 
 func (NoHooks) Validate(*Tx, *Caller, *Record, *Record) error { return nil }
@@ -69,6 +76,33 @@ type Spec struct {
 	// Parameters of Hooks.Filter, skipped by the generic filters
 	Extra []string
 	Hooks Hooks
+}
+
+// checkNames panics on a JSON name used twice in the record or in a child: Record.json adds
+// them without a lookup
+func (s *Spec) checkNames() {
+	unique := func(where string, names []string) {
+		seen := map[string]bool{"id": true}
+		for _, name := range names {
+			if seen[name] {
+				panic(fmt.Sprintf("%s: the name %q twice", where, name))
+			}
+			seen[name] = true
+		}
+	}
+	var names []string
+	for _, f := range s.Fields {
+		names = append(names, f.Name)
+	}
+	for _, c := range s.Children {
+		names = append(names, c.Name)
+		var fields []string
+		for _, f := range c.Fields {
+			fields = append(fields, f.Name)
+		}
+		unique(s.Table+"."+c.Name, fields)
+	}
+	unique(s.Table, names)
 }
 
 func (s *Spec) Action(action string) string {
@@ -122,17 +156,17 @@ func readRecords(ctx context.Context, q Querier, spec *Spec, query *Query) ([]*R
 	}
 	defer rows.Close()
 	var records []*Record
+	var id uuid.UUID
+	targets := scanTargets(spec.Fields, &id)
 	for rows.Next() {
-		var id uuid.UUID
-		targets := []any{&id}
-		for _, f := range spec.Fields {
-			targets = append(targets, scanTarget(f.Kind))
-		}
+		rescan(targets)
 		if err := rows.Scan(targets...); err != nil {
 			return nil, DBErr(err)
 		}
-		r := EmptyRecord(spec)
-		r.ID = &id
+		// Every value is read below: no default to compute first (EmptyRecord)
+		r := &Record{Spec: spec, ID: new(uuid.UUID), Values: make([]any, len(spec.Fields)),
+			Children: make([][]ChildRecord, len(spec.Children))}
+		*r.ID = id
 		for i, f := range spec.Fields {
 			if r.Values[i], err = scanned(f.Kind, targets[i+1]); err != nil {
 				return nil, Internalf("%s.%s: %v", spec.Table, f.Column, err)
@@ -199,17 +233,16 @@ func LoadChildren(ctx context.Context, q Querier, records []*Record) error {
 		if err != nil {
 			return DBErr(err)
 		}
+		var id, parent uuid.UUID
+		targets := scanTargets(child.Fields, &id, &parent)
 		for rows.Next() {
-			var id, parent uuid.UUID
-			targets := []any{&id, &parent}
-			for _, f := range child.Fields {
-				targets = append(targets, scanTarget(f.Kind))
-			}
+			rescan(targets)
 			if err := rows.Scan(targets...); err != nil {
 				rows.Close()
 				return DBErr(err)
 			}
-			row := ChildRecord{ID: &id}
+			row := ChildRecord{ID: new(uuid.UUID), Values: make([]any, 0, len(child.Fields))}
+			*row.ID = id
 			for i, f := range child.Fields {
 				v, err := scanned(f.Kind, targets[i+2])
 				if err != nil {
@@ -414,6 +447,13 @@ func Present(app *App, caller *Caller, record *Record) (*Object, error) {
 }
 
 func presentAll(app *App, caller *Caller, records []*Record) ([]any, error) {
+	if len(records) > 0 {
+		if preloader, ok := records[0].Spec.Hooks.(Preloader); ok {
+			if err := preloader.Preload(app, caller, records); err != nil {
+				return nil, err
+			}
+		}
+	}
 	items := make([]any, 0, len(records))
 	for _, r := range records {
 		v, err := Present(app, caller, r)
@@ -522,6 +562,7 @@ func ReplaceImage(ctx context.Context, app *App, caller *Caller, spec *Spec, fie
 
 // Routes adds the CRUD of spec under the group
 func Routes(app *App, g *echo.Group, spec *Spec) {
+	spec.checkNames()
 	r := &resource{app: app, spec: spec}
 	g.GET("", r.list)
 	g.POST("", r.create)

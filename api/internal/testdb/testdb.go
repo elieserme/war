@@ -1,7 +1,7 @@
 // Package testdb makes the database of a test run as production has it: the roles of
 // docker/init.sql (decisao, the owner, which migrates; decisao_app, the API, granted the
-// rows only, so the row level security always holds for it), the database, and the
-// migrations of db/migrations applied by the owner.
+// rows only, so the row level security always holds for it), the database, the
+// migrations of db/migrations applied by the owner and db/privileged.sql by the superuser.
 package testdb
 
 import (
@@ -66,16 +66,28 @@ func Prepare(ctx context.Context, adminURL, database string) (ownerURL, appURL s
 	if err := db.Apply(ctx, owner); err != nil {
 		return "", "", err
 	}
+	// What only a superuser does, on the new database (decisao privileged)
+	privileged, err := pgx.Connect(ctx, withDatabase(adminURL, database, ""))
+	if err != nil {
+		return "", "", err
+	}
+	defer privileged.Close(ctx)
+	if _, err := privileged.Exec(ctx, db.Privileged); err != nil {
+		return "", "", err
+	}
 	return ownerURL, appURL, nil
 }
 
-// withDatabase is the URL to the database as the role
+// withDatabase is the URL to the database as the role, or as the user of raw when role is
+// empty
 func withDatabase(raw, database, role string) string {
 	u, err := url.Parse(raw)
 	if err != nil {
 		panic(err)
 	}
 	u.Path = "/" + database
-	u.User = url.UserPassword(role, password)
+	if role != "" {
+		u.User = url.UserPassword(role, password)
+	}
 	return u.String()
 }

@@ -101,7 +101,7 @@ func (o *Object) appendJSON(b []byte) ([]byte, error) {
 		b = appendString(b, k)
 		b = append(b, ':')
 		var err error
-		if b, err = appendValue(b, o.values[k]); err != nil {
+		if b, err = appendValue(b, o.values[i]); err != nil {
 			return nil, err
 		}
 	}

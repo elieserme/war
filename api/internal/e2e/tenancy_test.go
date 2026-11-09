@@ -7,8 +7,10 @@ package e2e_test
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"decisao/internal/core"
@@ -190,4 +192,55 @@ func TestOneConnectionAlternatingCompaniesReadsEachOne(t *testing.T) {
 	truth(t, err != nil, "an error for a missing table")
 	eqList(t, names(b.CompanyID), "COR SÓ DE B")
 	eqList(t, names(a.CompanyID), "COR SÓ DE A")
+}
+
+// The searches (?q=) use the trigram indexes under the row level security: search_text and
+// LIKE are leakproof (db/privileged.sql). Otherwise PostgreSQL applies the policy first and
+// the search row by row, reading every row of the company.
+func TestTheSearchesUseTheirIndexesUnderRowLevelSecurity(t *testing.T) {
+	for _, row := range query(t, "", `select p.oid::regprocedure::text as name, p.proleakproof as leakproof from pg_proc p
+		where p.oid in ('public.search_text(text)'::regprocedure, 'pg_catalog.textlike(text, text)'::regprocedure)`) {
+		truth(t, row["leakproof"].(bool), row["name"], " is not leakproof")
+	}
+	api := start(t)
+	a := api.signup("Loja A")
+	body := product(api, a, "SM-1", "10.00")
+	body["name"] = "Smartphone"
+	api.create(a, "/v1/products", body)
+	ctx := t.Context()
+	tx, err := shared.admin.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	asCompany(t, tx, a.CompanyID)
+	// Enough products for the planner to weigh an index; none of them a smartphone
+	if _, err := tx.Exec(ctx, `insert into product (id, sku, name, unit_id)
+		select gen_random_uuid(), 'B-' || g, 'Bolsa ' || g, unit_id from product, generate_series(1, 5000) g`); err != nil {
+		t.Fatal(err)
+	}
+	// The statistics by the superuser (only the owner analyzes), then the API again
+	if _, err := tx.Exec(ctx, "reset role; analyze product"); err != nil {
+		t.Fatal(err)
+	}
+	asCompany(t, tx, a.CompanyID)
+	var plan strings.Builder
+	// By the simple protocol: the plan of the statement, without the parameter
+	rows, err := tx.Query(ctx, `explain (costs off) select id from product
+		where public.search_text(name) like public.search_text('%smart%') escape '!'`, pgx.QueryExecModeSimpleProtocol)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var line string
+		if err := rows.Scan(&line); err != nil {
+			t.Fatal(err)
+		}
+		plan.WriteString(line + "\n")
+	}
+	if rows.Close(); rows.Err() != nil {
+		t.Fatal(rows.Err())
+	}
+	truth(t, strings.Contains(plan.String(), "ix_product_search_name"), "the search without its index:\n", plan.String())
+	eq(t, len(arr(t, api.get("/v1/products?q=smart", a).Expect(200))), 1)
 }

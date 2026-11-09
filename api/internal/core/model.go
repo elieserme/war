@@ -535,6 +535,8 @@ type Record struct {
 	Children [][]ChildRecord
 	// The JSON body it came from, for what the hooks read and the record does not keep
 	Body map[string]any
+	// What Preloader.Preload read for the Present of the record, when it was in a page
+	Preloaded any
 }
 
 func EmptyRecord(spec *Spec) *Record {
@@ -726,26 +728,28 @@ func idJSON(id *uuid.UUID) any {
 	return id.String()
 }
 
+// json is the record as JSON. The names of the fields and children are unique (a Spec), so
+// they are added without a lookup; the room left is for what Present adds.
 func (r *Record) json(include func(Field) bool) *Object {
-	o := NewObject().Set("id", idJSON(r.ID))
+	o := NewObjectSize(1+len(r.Spec.Fields)+len(r.Spec.Children)+8).add("id", idJSON(r.ID))
 	for i, field := range r.Spec.Fields {
 		if include(field) {
-			o.Set(field.Name, field.ToJSON(r.Values[i]))
+			o.add(field.Name, field.ToJSON(r.Values[i]))
 		}
 	}
 	for c := range r.Spec.Children {
 		child := &r.Spec.Children[c]
-		items := []any{}
+		items := make([]any, 0, len(r.Children[c]))
 		for _, row := range r.Children[c] {
-			item := NewObject().Set("id", idJSON(row.ID))
+			item := NewObjectSize(1+len(child.Fields)).add("id", idJSON(row.ID))
 			for i, field := range child.Fields {
 				if include(field) {
-					item.Set(field.Name, field.ToJSON(row.Values[i]))
+					item.add(field.Name, field.ToJSON(row.Values[i]))
 				}
 			}
 			items = append(items, item)
 		}
-		o.Set(child.Name, items)
+		o.add(child.Name, items)
 	}
 	return o
 }
