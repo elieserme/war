@@ -178,12 +178,12 @@ func partnerRoutes(app *core.App, api huma.API) {
 		})
 	huma.Register(api, core.Op(http.MethodGet, base+"/{id}/summary", "summary-partners", "Partners",
 		"O que a empresa fez com o parceiro", read, core.Answers(http.StatusNotFound)),
-		func(ctx context.Context, in *core.ID) (*core.Out[Summary], error) { return summary(ctx, app, in.ID) })
+		func(ctx context.Context, in *core.ID) (*core.Out[PartnerSummary], error) { return summary(ctx, app, in.ID) })
 	core.Routes(app, api, base, &Partner)
 }
 
-// Summary is what the company did with a partner
-type Summary struct {
+// PartnerSummary is what the company did with a partner
+type PartnerSummary struct {
 	PartnerID         uuid.UUID `json:"partnerId"`
 	TotalSold         string    `json:"totalSold" doc:"As vendas concluídas, com 2 casas"`
 	SalesCount        int64     `json:"salesCount"`
@@ -206,12 +206,12 @@ func money(d *decimal.Decimal) string {
 // summary is what the company did with the partner (04 §5): completed sales, confirmed
 // receipts, what is still to receive and pay (and how much of it is overdue), and the
 // service orders not yet delivered
-func summary(ctx context.Context, app *core.App, id uuid.UUID) (*core.Out[Summary], error) {
+func summary(ctx context.Context, app *core.App, id uuid.UUID) (*core.Out[PartnerSummary], error) {
 	tenant, err := core.CallerOf(ctx).Company()
 	if err != nil {
 		return nil, err
 	}
-	var response Summary
+	var response PartnerSummary
 	err = app.DB.Read(ctx, tenant, func(q core.Querier) error {
 		found, err := core.Exists(ctx, q, &Partner, id)
 		if err != nil {
@@ -243,7 +243,7 @@ func summary(ctx context.Context, app *core.App, id uuid.UUID) (*core.Out[Summar
 			and status not in ('delivered', 'cancelled')`, id).Scan(&services); err != nil {
 			return core.DBErr(err)
 		}
-		response = Summary{PartnerID: id, TotalSold: money(sold), SalesCount: sales, TotalPurchased: money(purchased),
+		response = PartnerSummary{PartnerID: id, TotalSold: money(sold), SalesCount: sales, TotalPurchased: money(purchased),
 			ReceiptsCount: receipts, OpenReceivable: money(receivable), OverdueReceivable: money(overdue),
 			OpenPayable: money(payable), OpenServiceOrders: services}
 		if lastSale != nil {

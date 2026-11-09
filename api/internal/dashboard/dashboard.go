@@ -7,11 +7,11 @@ package dashboard
 
 import (
 	"context"
-	"slices"
+	"net/http"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -27,11 +27,19 @@ func (p period) previous() period {
 	return period{from: p.from.AddDate(0, 0, -days), to: p.from.AddDate(0, 0, -1)}
 }
 
-func periodOf(o core.Origin, fallback string) (period, error) {
+// Period is the period of the query: today, 7d, 30d, month or custom (dateFrom and dateTo)
+type Period struct {
+	Period   string `query:"period" enum:"today,7d,30d,month,custom" doc:"custom com dateFrom e dateTo, até 366 dias"`
+	DateFrom string `query:"dateFrom" format:"date"`
+	DateTo   string `query:"dateTo" format:"date"`
+	StoreID  string `query:"storeId" format:"uuid" doc:"Só a loja"`
+}
+
+func periodOf(in Period, fallback string) (period, error) {
 	today := core.Today()
 	since := func(days int) period { return period{from: today.AddDate(0, 0, -days), to: today} }
-	name, ok := o.Param("period")
-	if !ok {
+	name := in.Period
+	if name == "" {
 		name = fallback
 	}
 	switch name {
@@ -43,29 +51,19 @@ func periodOf(o core.Origin, fallback string) (period, error) {
 		return since(29), nil
 	case "month":
 		return period{from: today.AddDate(0, 0, 1-today.Day()), to: today}, nil
-	case "custom":
-		date := func(name string) (time.Time, error) {
-			text, _ := o.Param(name)
-			d, ok := core.ParseDate(text)
-			if !ok {
-				return d, core.Invalid(name, "Informe a data (AAAA-MM-DD).")
-			}
-			return d, nil
-		}
-		from, err := date("dateFrom")
-		if err != nil {
-			return period{}, err
-		}
-		to, err := date("dateTo")
-		if err != nil {
-			return period{}, err
-		}
-		if to.Before(from) || to.Sub(from).Hours()/24 >= 366 {
-			return period{}, core.Invalid("dateTo", "Período inválido (até 366 dias).")
-		}
-		return period{from, to}, nil
 	}
-	return period{}, core.Invalid("period", "Use today, 7d, 30d, month ou custom.")
+	// custom
+	from, to := core.QueryDate(in.DateFrom), core.QueryDate(in.DateTo)
+	if from == nil {
+		return period{}, core.Invalid("query.dateFrom", "Informe a data (AAAA-MM-DD).")
+	}
+	if to == nil {
+		return period{}, core.Invalid("query.dateTo", "Informe a data (AAAA-MM-DD).")
+	}
+	if to.Before(*from) || to.Sub(*from).Hours()/24 >= 366 {
+		return period{}, core.Invalid("query.dateTo", "Período inválido (até 366 dias).")
+	}
+	return period{*from, *to}, nil
 }
 
 // sales is the completed sales of the period: in the store; without sales.view_all, the
@@ -97,15 +95,51 @@ func figuresOf(ctx context.Context, q core.Querier, caller *core.Caller, p perio
 	return f, nil
 }
 
-func (f figures) json() *core.Object {
+// SalesFigures are the completed sales of a period
+type SalesFigures struct {
+	Count         int64  `json:"count"`
+	Total         string `json:"total" doc:"Com 2 casas"`
+	AverageTicket string `json:"averageTicket"`
+}
+
+func (f figures) json() SalesFigures {
 	average := decimal.Zero
 	if f.count > 0 {
 		average = f.total.DivRound(decimal.NewFromInt(f.count), 2)
 	}
-	return core.Obj("count", f.count, "total", core.Scaled(f.total, 2), "averageTicket", core.Scaled(average, 2))
+	return SalesFigures{Count: f.count, Total: core.Scaled(f.total, 2), AverageTicket: core.Scaled(average, 2)}
 }
 
-func serviceOrders(ctx context.Context, q core.Querier, caller *core.Caller, store *uuid.UUID) (any, error) {
+// ServiceOrderCount is how many service orders are in a status
+type ServiceOrderCount struct {
+	Status string `json:"status"`
+	Count  int64  `json:"count"`
+}
+
+// DueAmounts is what is due today and what is overdue
+type DueAmounts struct {
+	Today   string `json:"today"`
+	Overdue string `json:"overdue"`
+}
+
+// AccountBalance is the balance of an active account
+type AccountBalance struct {
+	ID      uuid.UUID `json:"id"`
+	Name    string    `json:"name"`
+	Kind    string    `json:"kind"`
+	AccountBalance string    `json:"balance"`
+}
+
+// TopProduct is a product among the 5 that sold the most in the period
+type TopProduct struct {
+	ProductID uuid.UUID `json:"productId"`
+	SKU       string    `json:"sku"`
+	Name      string    `json:"name"`
+	Quantity  string    `json:"quantity" doc:"Com 4 casas"`
+	Total     string    `json:"total" doc:"Líquido do desconto rateado"`
+}
+
+func serviceOrders(ctx context.Context, q core.Querier, caller *core.Caller, store *uuid.UUID) ([]ServiceOrderCount, error) {
 	if !caller.Can("service_orders.read") {
 		return nil, nil
 	}
@@ -134,15 +168,15 @@ func serviceOrders(ctx context.Context, q core.Querier, caller *core.Caller, sto
 	if err := rows.Err(); err != nil {
 		return nil, core.DBErr(err)
 	}
-	out := []any{}
+	out := []ServiceOrderCount{}
 	for _, s := range openOrders {
-		out = append(out, core.Obj("status", s, "count", counts[s]))
+		out = append(out, ServiceOrderCount{Status: s, Count: counts[s]})
 	}
 	return out, nil
 }
 
 // due is what is due today and what is overdue, of the open installments of the kind
-func due(ctx context.Context, q core.Querier, kind string) (any, error) {
+func due(ctx context.Context, q core.Querier, kind string) (*DueAmounts, error) {
 	var today, overdue decimal.Decimal
 	err := q.QueryRow(ctx, `select coalesce(sum(i.amount - i.paid_amount) filter (where i.due_date = $2), 0),
 			coalesce(sum(i.amount - i.paid_amount) filter (where i.due_date < $2), 0)
@@ -151,25 +185,25 @@ func due(ctx context.Context, q core.Querier, kind string) (any, error) {
 	if err != nil {
 		return nil, core.DBErr(err)
 	}
-	return core.Obj("today", core.Scaled(today.Round(2), 2), "overdue", core.Scaled(overdue.Round(2), 2)), nil
+	return &DueAmounts{Today: core.Scaled(today.Round(2), 2), Overdue: core.Scaled(overdue.Round(2), 2)}, nil
 }
 
-func accounts(ctx context.Context, q core.Querier, store *uuid.UUID) (any, error) {
+func accounts(ctx context.Context, q core.Querier, store *uuid.UUID) ([]AccountBalance, error) {
 	rows, err := q.Query(ctx, `select id, name, kind, current_balance from financial_account
 		where active and ($1::uuid is null or store_id = $1 or store_id is null) order by name`, store)
 	if err != nil {
 		return nil, core.DBErr(err)
 	}
 	defer rows.Close()
-	out := []any{}
+	out := []AccountBalance{}
 	for rows.Next() {
-		var id uuid.UUID
-		var name, kind string
+		var b AccountBalance
 		var balance decimal.Decimal
-		if err := rows.Scan(&id, &name, &kind, &balance); err != nil {
+		if err := rows.Scan(&b.ID, &b.Name, &b.Kind, &balance); err != nil {
 			return nil, core.DBErr(err)
 		}
-		out = append(out, core.Obj("id", id, "name", name, "kind", kind, "balance", core.Scaled(balance, 2)))
+		b.AccountBalance = core.Scaled(balance, 2)
+		out = append(out, b)
 	}
 	return out, core.DBErr(rows.Err())
 }
@@ -185,7 +219,7 @@ func lowStock(ctx context.Context, q core.Querier, store *uuid.UUID) (int64, err
 	return n, core.DBErr(err)
 }
 
-func top(ctx context.Context, q core.Querier, caller *core.Caller, p period, store *uuid.UUID) (any, error) {
+func top(ctx context.Context, q core.Querier, caller *core.Caller, p period, store *uuid.UUID) ([]TopProduct, error) {
 	query := sales(caller, `select p.id, p.sku, p.name, sum(i.quantity), sum(i.total - i.apportioned_discount)
 		from sales_order o join sales_order_item i on i.sales_order_id = o.id join product p on p.id = i.product_id`, p, store)
 	query.Push(" group by p.id, p.sku, p.name order by 5 desc, p.name limit 5")
@@ -194,49 +228,53 @@ func top(ctx context.Context, q core.Querier, caller *core.Caller, p period, sto
 		return nil, core.DBErr(err)
 	}
 	defer rows.Close()
-	out := []any{}
+	out := []TopProduct{}
 	for rows.Next() {
-		var id uuid.UUID
-		var sku, name string
+		var t TopProduct
 		var quantity, total decimal.Decimal
-		if err := rows.Scan(&id, &sku, &name, &quantity, &total); err != nil {
+		if err := rows.Scan(&t.ProductID, &t.SKU, &t.Name, &quantity, &total); err != nil {
 			return nil, core.DBErr(err)
 		}
-		out = append(out, core.Obj("productId", id, "sku", sku, "name", name, "quantity", core.Scaled(quantity, 4),
-			"total", core.Scaled(total, 2)))
+		t.Quantity, t.Total = core.Scaled(quantity, 4), core.Scaled(total, 2)
+		out = append(out, t)
 	}
 	return out, core.DBErr(rows.Err())
 }
 
 type handlers struct{ app *core.App }
 
-func (h handlers) start(c *echo.Context) (*core.Caller, string, *uuid.UUID, error) {
-	caller, err := h.app.Authenticate(c)
-	if err != nil {
-		return nil, "", nil, err
-	}
-	if err := caller.Require("dashboard.read"); err != nil {
-		return nil, "", nil, err
-	}
-	store, err := core.OriginOf(c).UUIDParam("storeId")
-	if err != nil {
-		return nil, "", nil, err
-	}
-	tenant, err := caller.Company()
-	return caller, tenant, store, err
+// SalesComparison is the sales of the period against the previous one of the same length
+type SalesComparison struct {
+	Current            SalesFigures `json:"current"`
+	Previous           SalesFigures `json:"previous"`
+	TotalChangePercent *string `json:"totalChangePercent" doc:"Nulo sem vendas no período anterior"`
 }
 
-func (h handlers) summary(c *echo.Context) error {
-	ctx := c.Request().Context()
-	caller, tenant, store, err := h.start(c)
+// DashboardSummary is the dashboard
+type DashboardSummary struct {
+	DateFrom      string        `json:"dateFrom" format:"date"`
+	DateTo        string        `json:"dateTo" format:"date"`
+	SalesComparison         SalesComparison         `json:"sales"`
+	ServiceOrders []ServiceOrderCount `json:"serviceOrders" nullable:"true" doc:"Nulo sem service_orders.read"`
+	Receivable    *DueAmounts          `json:"receivable" doc:"Nulo sem financial_titles.read"`
+	Payable       *DueAmounts          `json:"payable" doc:"Nulo sem financial_titles.read"`
+	Accounts      []AccountBalance     `json:"accounts" nullable:"true" doc:"Nulo sem financial_accounts.read"`
+	LowStock      int64         `json:"lowStock" doc:"Os produtos abaixo do mínimo"`
+	TopProducts   []TopProduct  `json:"topProducts"`
+}
+
+func (h handlers) summary(ctx context.Context, in *Period) (*core.Out[DashboardSummary], error) {
+	caller := core.CallerOf(ctx)
+	tenant, err := caller.Company()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	current, err := periodOf(core.OriginOf(c), "today")
+	store := core.QueryUUID(in.StoreID)
+	current, err := periodOf(*in, "today")
 	if err != nil {
-		return err
+		return nil, err
 	}
-	var out *core.Object
+	out := DashboardSummary{DateFrom: core.FormatDate(current.from), DateTo: core.FormatDate(current.to)}
 	err = h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
 		now, err := figuresOf(ctx, q, caller, current, store)
 		if err != nil {
@@ -246,46 +284,37 @@ func (h handlers) summary(c *echo.Context) error {
 		if err != nil {
 			return err
 		}
-		var change any
+		out.SalesComparison = SalesComparison{Current: now.json(), Previous: before.json()}
 		if !before.total.IsZero() {
-			change = core.Scaled(now.total.Sub(before.total).Shift(2).DivRound(before.total, 2), 2)
+			change := core.Scaled(now.total.Sub(before.total).Shift(2).DivRound(before.total, 2), 2)
+			out.SalesComparison.TotalChangePercent = &change
 		}
-		var receivable, payable, balances any
 		if caller.Can("financial_titles.read") {
-			if receivable, err = due(ctx, q, "receivable"); err != nil {
+			if out.Receivable, err = due(ctx, q, "receivable"); err != nil {
 				return err
 			}
-			if payable, err = due(ctx, q, "payable"); err != nil {
+			if out.Payable, err = due(ctx, q, "payable"); err != nil {
 				return err
 			}
 		}
 		if caller.Can("financial_accounts.read") {
-			if balances, err = accounts(ctx, q, store); err != nil {
+			if out.Accounts, err = accounts(ctx, q, store); err != nil {
 				return err
 			}
 		}
-		orders, err := serviceOrders(ctx, q, caller, store)
-		if err != nil {
+		if out.ServiceOrders, err = serviceOrders(ctx, q, caller, store); err != nil {
 			return err
 		}
-		low, err := lowStock(ctx, q, store)
-		if err != nil {
+		if out.LowStock, err = lowStock(ctx, q, store); err != nil {
 			return err
 		}
-		products, err := top(ctx, q, caller, current, store)
-		if err != nil {
-			return err
-		}
-		out = core.Obj("dateFrom", core.FormatDate(current.from), "dateTo", core.FormatDate(current.to),
-			"sales", core.Obj("current", now.json(), "previous", before.json(), "totalChangePercent", change),
-			"serviceOrders", orders, "receivable", receivable, "payable", payable, "accounts", balances,
-			"lowStock", low, "topProducts", products)
-		return nil
+		out.TopProducts, err = top(ctx, q, caller, current, store)
+		return err
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return core.OK(c, out)
+	return core.Typed(out), nil
 }
 
 func bucket(day time.Time, by string) time.Time {
@@ -310,24 +339,30 @@ func next(day time.Time, by string) time.Time {
 
 var saoPaulo = time.FixedZone("BRT", -3*3600)
 
-func (h handlers) salesChart(c *echo.Context) error {
-	ctx := c.Request().Context()
-	caller, tenant, store, err := h.start(c)
+type chartInput struct {
+	Period
+	GroupBy string `query:"groupBy" enum:"day,week,month" default:"day"`
+}
+
+// SalesPoint is the completed sales of a day, a week (from Monday) or a month
+type SalesPoint struct {
+	Date  string `json:"date" format:"date"`
+	Count int64  `json:"count"`
+	Total string `json:"total"`
+}
+
+func (h handlers) salesChart(ctx context.Context, in *chartInput) (*core.Out[[]SalesPoint], error) {
+	caller := core.CallerOf(ctx)
+	tenant, err := caller.Company()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	o := core.OriginOf(c)
-	current, err := periodOf(o, "30d")
+	store := core.QueryUUID(in.StoreID)
+	current, err := periodOf(in.Period, "30d")
 	if err != nil {
-		return err
+		return nil, err
 	}
-	by, ok := o.Param("groupBy")
-	if !ok {
-		by = "day"
-	}
-	if !slices.Contains([]string{"day", "week", "month"}, by) {
-		return core.Invalid("groupBy", "Use day, week ou month.")
-	}
+	by := in.GroupBy
 	// Every bucket of the period, also the ones without sales
 	var days []time.Time
 	counts := map[time.Time]int64{}
@@ -359,18 +394,22 @@ func (h handlers) salesChart(c *echo.Context) error {
 		return core.DBErr(rows.Err())
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
-	points := []any{}
+	points := []SalesPoint{}
 	for _, day := range days {
-		points = append(points, core.Obj("date", core.FormatDate(day), "count", counts[day],
-			"total", core.Scaled(totals[day].Round(2), 2)))
+		points = append(points, SalesPoint{Date: core.FormatDate(day), Count: counts[day],
+			Total: core.Scaled(totals[day].Round(2), 2)})
 	}
-	return core.OK(c, points)
+	return core.Typed(points), nil
 }
 
-func Routes(app *core.App, e *echo.Echo) {
+func Routes(app *core.App, api huma.API) {
 	h := handlers{app: app}
-	e.GET("/v1/dashboard/summary", h.summary)
-	e.GET("/v1/dashboard/sales-chart", h.salesChart)
+	read := core.Auth("dashboard.read")
+	huma.Register(api, core.Op(http.MethodGet, "/v1/dashboard/summary", "summary-dashboard", "Dashboard",
+		"As vendas do período contra o anterior, as OS, o vencido, os saldos, o estoque baixo e os mais vendidos",
+		read), h.summary)
+	huma.Register(api, core.Op(http.MethodGet, "/v1/dashboard/sales-chart", "sales-chart-dashboard", "Dashboard",
+		"As vendas no tempo, por dia, semana ou mês (30d por padrão)", read), h.salesChart)
 }
