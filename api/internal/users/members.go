@@ -62,10 +62,17 @@ func uuidJSON(id *uuid.UUID) any {
 	return id.String()
 }
 
-func roleViews(roles []RoleRef) []any {
-	list := []any{}
+// RoleView is a role of a member
+type RoleView struct {
+	ID   uuid.UUID `json:"id"`
+	Code string    `json:"code"`
+	Name string    `json:"name"`
+}
+
+func roleViews(roles []RoleRef) []RoleView {
+	list := []RoleView{}
 	for _, r := range roles {
-		list = append(list, core.Obj("id", r.ID.String(), "code", r.Code, "name", r.Name))
+		list = append(list, RoleView{ID: r.ID, Code: r.Code, Name: r.Name})
 	}
 	return list
 }

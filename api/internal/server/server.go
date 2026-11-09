@@ -108,7 +108,7 @@ func Echo(app *core.App) *echo.Echo {
 	api := core.NewAPI(e)
 	v1 := core.Group(app, api)
 	auth.Routes(app, e)
-	users.Routes(app, e, v1)
+	users.Routes(app, v1)
 	registers.Routes(app, v1)
 	stock.Routes(app, v1)
 	finance.Routes(app, v1)

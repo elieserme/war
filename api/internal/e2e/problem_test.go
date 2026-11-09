@@ -82,7 +82,7 @@ func TestBadRequests(t *testing.T) {
 	o := api.signup("Loja A")
 	// The id of the path is a UUID, checked by its schema
 	api.get("/v1/colors/abc", o).Invalid("id")
-	api.get("/v1/users/abc", o).Problem(400, "bad_request")
+	api.get("/v1/users/abc", o).Invalid("id")
 	truth(t, strings.Contains(s(t, api.get("/v1/colors?sort=nope", o).Problem(400, "bad_request"), "detail"), "nope"))
 	truth(t, strings.Contains(s(t, api.get("/v1/colors?nope=1", o).Problem(400, "bad_request"), "detail"), "nope"))
 	api.get("/v1/colors?page=-1", o).Invalid("page")

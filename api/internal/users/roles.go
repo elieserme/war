@@ -1,11 +1,10 @@
 package users
 
 import (
+	"context"
 	"slices"
 	"sort"
 	"strings"
-
-	"github.com/labstack/echo/v5"
 
 	"decisao/internal/auth/catalog"
 	"decisao/internal/core"
@@ -82,14 +81,19 @@ func (roleHooks) BeforeDelete(_ *core.Tx, record *core.Record) error {
 func (roleHooks) AfterWrite(app *core.App) { app.Accesses.Invalidate() }
 
 // permissions is the catalog by module, for the role editor
-func (h *handlers) permissions(c *echo.Context) error {
-	caller, err := h.app.Authenticate(c)
-	if err != nil {
-		return err
-	}
-	if err := caller.Require("roles.read"); err != nil {
-		return err
-	}
+// PermissionModule is the permissions of a module of the catalog
+type PermissionModule struct {
+	Module      string       `json:"module"`
+	Permissions []Permission `json:"permissions"`
+}
+
+// Permission is a permission of the catalog
+type Permission struct {
+	Code        string `json:"code"`
+	Description string `json:"description"`
+}
+
+func (h *handlers) permissions(context.Context, *struct{}) (*core.Out[[]PermissionModule], error) {
 	list := slices.Clone(catalog.Permissions)
 	sort.Slice(list, func(i, j int) bool {
 		if list[i].Module != list[j].Module {
@@ -97,21 +101,13 @@ func (h *handlers) permissions(c *echo.Context) error {
 		}
 		return list[i].Code < list[j].Code
 	})
-	modules := []any{}
-	var current string
-	var items []any
-	flush := func() {
-		if items != nil {
-			modules = append(modules, core.Obj("module", current, "permissions", items))
-		}
-	}
+	modules := []PermissionModule{}
 	for _, p := range list {
-		if p.Module != current || items == nil {
-			flush()
-			current, items = p.Module, []any{}
+		if len(modules) == 0 || modules[len(modules)-1].Module != p.Module {
+			modules = append(modules, PermissionModule{Module: p.Module, Permissions: []Permission{}})
 		}
-		items = append(items, core.Obj("code", p.Code, "description", p.Description))
+		last := &modules[len(modules)-1]
+		last.Permissions = append(last.Permissions, Permission{Code: p.Code, Description: p.Description})
 	}
-	flush()
-	return core.OK(c, modules)
+	return core.Typed(modules), nil
 }
