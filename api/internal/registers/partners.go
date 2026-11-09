@@ -1,11 +1,13 @@
 package registers
 
 import (
+	"context"
+	"net/http"
 	"slices"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
-	"github.com/labstack/echo/v5"
+	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -136,47 +138,62 @@ func (partnerHooks) Present(_ *core.App, _ *core.Caller, _ *core.Record, view *c
 	return nil
 }
 
-func partnerRoutes(app *core.App, e *echo.Echo, api huma.API) {
-	g := e.Group("/v1/partners")
-	// The partner of a CPF or CNPJ, with or without punctuation
-	g.GET("/lookup", func(c *echo.Context) error {
-		ctx := c.Request().Context()
-		caller, err := app.Authenticate(c)
-		if err != nil {
-			return err
-		}
-		if err := caller.Require(Partner.Action("read")); err != nil {
-			return err
-		}
-		raw, _ := core.OriginOf(c).Param("document")
-		digits, ok := core.Digits(raw)
-		if !ok {
-			return core.Invalid("document", "Informe o documento.")
-		}
-		tenant, err := caller.Company()
-		if err != nil {
-			return err
-		}
-		var found []*core.Record
-		if err := app.DB.Read(ctx, tenant, func(q core.Querier) error {
-			found, err = core.Records(ctx, q, &Partner, func(q *core.Query) {
-				q.Push(" and document = ").Bind(digits).Push(" limit 1")
-			})
-			return err
-		}); err != nil {
-			return err
-		}
-		if len(found) == 0 {
-			return core.NotFound()
-		}
-		view, err := core.Present(app, caller, found[0])
-		if err != nil {
-			return err
-		}
-		return core.OK(c, view)
-	})
-	g.GET("/:id/summary", func(c *echo.Context) error { return summary(app, c) })
-	core.Routes(app, api, "/v1/partners", &Partner)
+type lookupInput struct {
+	Document string `query:"document" required:"true" minLength:"1" doc:"O CPF ou o CNPJ, com ou sem pontuação"`
+}
+
+func partnerRoutes(app *core.App, api huma.API) {
+	const base = "/v1/partners"
+	read := core.Auth(Partner.Action("read"))
+	huma.Register(api, core.Op(http.MethodGet, base+"/lookup", "lookup-partners", "Partners",
+		"O parceiro de um CPF ou CNPJ", read, core.Answers(http.StatusNotFound),
+		core.Responds(http.StatusOK, core.Ref(api, &Partner))),
+		func(ctx context.Context, in *lookupInput) (*core.Raw, error) {
+			digits, ok := core.Digits(in.Document)
+			if !ok {
+				return nil, core.Invalid("query.document", "Informe o documento.")
+			}
+			caller := core.CallerOf(ctx)
+			tenant, err := caller.Company()
+			if err != nil {
+				return nil, err
+			}
+			var found []*core.Record
+			if err := app.DB.Read(ctx, tenant, func(q core.Querier) error {
+				found, err = core.Records(ctx, q, &Partner, func(q *core.Query) {
+					q.Push(" and document = ").Bind(digits).Push(" limit 1")
+				})
+				return err
+			}); err != nil {
+				return nil, err
+			}
+			if len(found) == 0 {
+				return nil, core.NotFound()
+			}
+			view, err := core.Present(app, caller, found[0])
+			if err != nil {
+				return nil, err
+			}
+			return core.Reply(view), nil
+		})
+	huma.Register(api, core.Op(http.MethodGet, base+"/{id}/summary", "summary-partners", "Partners",
+		"O que a empresa fez com o parceiro", read, core.Answers(http.StatusNotFound)),
+		func(ctx context.Context, in *core.ID) (*core.Out[Summary], error) { return summary(ctx, app, in.ID) })
+	core.Routes(app, api, base, &Partner)
+}
+
+// Summary is what the company did with a partner
+type Summary struct {
+	PartnerID         uuid.UUID `json:"partnerId"`
+	TotalSold         string    `json:"totalSold" doc:"As vendas concluídas, com 2 casas"`
+	SalesCount        int64     `json:"salesCount"`
+	LastSaleAt        *string   `json:"lastSaleAt" format:"date-time"`
+	TotalPurchased    string    `json:"totalPurchased" doc:"Os recebimentos confirmados"`
+	ReceiptsCount     int64     `json:"receiptsCount"`
+	OpenReceivable    string    `json:"openReceivable" doc:"O que falta receber"`
+	OverdueReceivable string    `json:"overdueReceivable" doc:"Do que falta receber, o vencido"`
+	OpenPayable       string    `json:"openPayable" doc:"O que falta pagar"`
+	OpenServiceOrders int64     `json:"openServiceOrders" doc:"As OS ainda não entregues"`
 }
 
 func money(d *decimal.Decimal) string {
@@ -189,24 +206,12 @@ func money(d *decimal.Decimal) string {
 // summary is what the company did with the partner (04 §5): completed sales, confirmed
 // receipts, what is still to receive and pay (and how much of it is overdue), and the
 // service orders not yet delivered
-func summary(app *core.App, c *echo.Context) error {
-	ctx := c.Request().Context()
-	caller, err := app.Authenticate(c)
+func summary(ctx context.Context, app *core.App, id uuid.UUID) (*core.Out[Summary], error) {
+	tenant, err := core.CallerOf(ctx).Company()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	id, err := core.PathID(c, "id")
-	if err != nil {
-		return err
-	}
-	if err := caller.Require(Partner.Action("read")); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
-	if err != nil {
-		return err
-	}
-	var response *core.Object
+	var response Summary
 	err = app.DB.Read(ctx, tenant, func(q core.Querier) error {
 		found, err := core.Exists(ctx, q, &Partner, id)
 		if err != nil {
@@ -238,14 +243,17 @@ func summary(app *core.App, c *echo.Context) error {
 			and status not in ('delivered', 'cancelled')`, id).Scan(&services); err != nil {
 			return core.DBErr(err)
 		}
-		response = core.Obj("partnerId", id.String(), "totalSold", money(sold), "salesCount", sales,
-			"lastSaleAt", core.InstantPtr(lastSale), "totalPurchased", money(purchased), "receiptsCount", receipts,
-			"openReceivable", money(receivable), "overdueReceivable", money(overdue), "openPayable", money(payable),
-			"openServiceOrders", services)
+		response = Summary{PartnerID: id, TotalSold: money(sold), SalesCount: sales, TotalPurchased: money(purchased),
+			ReceiptsCount: receipts, OpenReceivable: money(receivable), OverdueReceivable: money(overdue),
+			OpenPayable: money(payable), OpenServiceOrders: services}
+		if lastSale != nil {
+			at := core.Instant(*lastSale)
+			response.LastSaleAt = &at
+		}
 		return nil
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return core.OK(c, response)
+	return core.Typed(response), nil
 }

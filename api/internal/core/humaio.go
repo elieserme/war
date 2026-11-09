@@ -13,7 +13,9 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/google/uuid"
+	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
 )
 
@@ -330,4 +332,76 @@ func (in *CancelInput) Reason() (string, error) {
 	var errs Errors
 	Check(&errs, "reason", in.Body.Reason, []Rule{NotBlank})
 	return strings.TrimSpace(in.Body.Reason), errs.Check()
+}
+
+// Uploaded is the multipart body of an upload (the file field "file" and the other fields),
+// read by the handler with File: the upload limits (MAX_UPLOAD_BYTES, the body limit) answer
+// as they do on every route
+type Uploaded struct {
+	request *echo.Context
+}
+
+func (u *Uploaded) Resolve(ctx huma.Context) []error {
+	u.request = humaecho.Unwrap(ctx)
+	return nil
+}
+
+// File is the file and the other fields of the form
+func (u *Uploaded) File() ([]byte, map[string]string, error) { return Upload(u.request) }
+
+// UploadInput is an upload to the record of the id of the path
+type UploadInput struct {
+	ID
+	Uploaded
+}
+
+// RegisterUpload registers an operation that reads an upload (Uploaded) and documents its
+// multipart body: the image in file and the text fields named. The body is documented after
+// the registration, so huma leaves it to the handler.
+func RegisterUpload[I, O any](api huma.API, op huma.Operation, handler func(context.Context, *I) (*O, error), fields ...string) {
+	op.Errors = append(op.Errors, http.StatusRequestEntityTooLarge, http.StatusUnsupportedMediaType)
+	huma.Register(api, op, handler)
+	schema := &huma.Schema{Type: "object", Required: []string{"file"}, Properties: map[string]*huma.Schema{
+		"file": {Type: "string", ContentEncoding: "binary", Description: "A imagem (JPEG, PNG, WebP ou GIF)"},
+	}}
+	for _, name := range fields {
+		schema.Properties[name] = &huma.Schema{Type: "string"}
+	}
+	item := api.OpenAPI().Paths[op.Path]
+	for _, registered := range []*huma.Operation{item.Post, item.Put} {
+		if registered != nil && registered.OperationID == op.OperationID {
+			registered.RequestBody = &huma.RequestBody{Required: true,
+				Content: map[string]*huma.MediaType{"multipart/form-data": {Schema: schema}}}
+		}
+	}
+}
+
+// ImageRoutes registers PUT and DELETE base/{id}/image: the image of the records of spec in
+// field, stored under folder
+func ImageRoutes(api huma.API, app *App, spec *Spec, base, field, folder string) {
+	key := strings.ReplaceAll(strings.TrimPrefix(base, "/v1/"), "/", "-")
+	tag := tagOf(strings.TrimPrefix(base, "/v1/"))
+	permission := spec.Action("update")
+	RegisterUpload(api, Op(http.MethodPut, base+"/{id}/image", "put-image-"+key, tag, "Troca a imagem",
+		Auth(permission), Answers(http.StatusNotFound), Responds(http.StatusOK, Ref(api, spec))),
+		func(ctx context.Context, in *UploadInput) (*Raw, error) {
+			data, _, err := in.File()
+			if err != nil {
+				return nil, err
+			}
+			caller := CallerOf(ctx)
+			if err := ReplaceImage(ctx, app, caller, spec, field, folder, in.ID.ID, data); err != nil {
+				return nil, err
+			}
+			view, err := Answer(ctx, app, caller, spec, in.ID.ID)
+			if err != nil {
+				return nil, err
+			}
+			return Reply(view), nil
+		})
+	huma.Register(api, Op(http.MethodDelete, base+"/{id}/image", "delete-image-"+key, tag, "Remove a imagem",
+		Auth(permission), Answers(http.StatusNotFound), func(op *huma.Operation) { op.DefaultStatus = http.StatusNoContent }),
+		func(ctx context.Context, in *ID) (*struct{}, error) {
+			return nil, ReplaceImage(ctx, app, CallerOf(ctx), spec, field, folder, in.ID, nil)
+		})
 }
