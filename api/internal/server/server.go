@@ -110,7 +110,7 @@ func Echo(app *core.App) *echo.Echo {
 	auth.Routes(app, e)
 	users.Routes(app, e, v1)
 	registers.Routes(app, e, v1)
-	stock.Routes(app, e, v1)
+	stock.Routes(app, v1)
 	finance.Routes(app, v1)
 	purchases.Routes(app, e, v1)
 	sales.Routes(app, e, v1)

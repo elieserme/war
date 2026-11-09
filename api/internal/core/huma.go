@@ -17,6 +17,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
+	"github.com/danielgtaylor/huma/v2/validation"
 	"github.com/labstack/echo/v5"
 )
 
@@ -49,6 +50,9 @@ func Group(app *App, api huma.API) *huma.Group {
 	g.UseModifier(func(op *huma.Operation, next func(*huma.Operation)) {
 		op.MaxBodyBytes = -1
 		op.BodyReadTimeout = -1
+		// A query parameter the operation does not declare is a 422; a list of a Spec takes
+		// the filters by field and checks them itself
+		op.RejectUnknownQueryParameters = op.Metadata[freeQuery] == nil
 		next(op)
 	})
 	g.UseMiddleware(func(ctx huma.Context, next func(huma.Context)) {
@@ -73,7 +77,10 @@ func Group(app *App, api huma.API) *huma.Group {
 	return g
 }
 
-const permissionKey = "permission"
+const (
+	permissionKey = "permission"
+	freeQuery     = "freeQuery"
+)
 
 type callerKey struct{}
 
@@ -215,6 +222,13 @@ func init() {
 			}
 			if name, ok := strings.CutSuffix(detail.Message, requiredSuffix); ok && !strings.Contains(name, " ") {
 				detail.Location, detail.Message, detail.Value = detail.Location+"."+name, "é obrigatório", nil
+			}
+			// The object of a field not expected is the whole body: the location says it
+			switch detail.Message {
+			case validation.MsgUnexpectedProperty:
+				detail.Value = nil
+			case "unknown query parameter":
+				detail.Message = "parâmetro não esperado"
 			}
 		}
 		code := humaCodes[m.Status]

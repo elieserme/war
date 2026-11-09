@@ -86,6 +86,8 @@ func TestBadRequests(t *testing.T) {
 	truth(t, strings.Contains(s(t, api.get("/v1/colors?sort=nope", o).Problem(400, "bad_request"), "detail"), "nope"))
 	truth(t, strings.Contains(s(t, api.get("/v1/colors?nope=1", o).Problem(400, "bad_request"), "detail"), "nope"))
 	api.get("/v1/colors?page=-1", o).Invalid("page")
+	// An operation takes only the query parameters it declares
+	api.get("/v1/stock/balances?nope=1", o).Invalid("nope")
 	truth(t, strings.Contains(s(t, api.send("POST", "/v1/colors", rawJSON("{bad json"), o.Access).Problem(400, "bad_request"), "detail"), "JSON"))
 	// A value of another type is checked by the schema
 	api.send("POST", "/v1/colors", rawJSON(`{"name": [1]}`), o.Access).Invalid("name")

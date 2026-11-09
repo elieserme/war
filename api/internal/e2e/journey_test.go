@@ -254,7 +254,7 @@ func TestTheMainJourney(t *testing.T) {
 	eq(t, s(t, closed, "difference"), "0.00")
 
 	step(t, "Passo 8 — Conferência do estoque")
-	balances := api.get("/v1/stock/balances?warehouseId="+warehouseID+"&nonZero=true&sort=sku", o).Expect(200)
+	balances := api.get("/v1/stock/balances?warehouseId="+warehouseID+"&nonZero=true", o).Expect(200)
 	eqList(t, all(t, balances, "productId"), productA, productB)
 	eqList(t, all(t, balances, "quantity"), "17.0000", "4.0000")
 	movements := func(product string) []string {

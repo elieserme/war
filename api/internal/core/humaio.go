@@ -284,3 +284,35 @@ func QueryDate(text string) *time.Time {
 	}
 	return &t
 }
+
+// ActionOp is the operation of an action on the documents of spec at base (/v1/sales-orders):
+// method base/{id}/name, answering the document
+func ActionOp(api huma.API, spec *Spec, method, base, name, summary, permission string, options ...func(*huma.Operation)) huma.Operation {
+	key := strings.ReplaceAll(strings.TrimPrefix(base, "/v1/"), "/", "-")
+	options = append([]func(*huma.Operation){Auth(permission), Answers(http.StatusNotFound, http.StatusConflict),
+		Responds(http.StatusOK, Ref(api, spec))}, options...)
+	return Op(method, base+"/{id}/"+name, name+"-"+key, tagOf(strings.TrimPrefix(base, "/v1/")), summary, options...)
+}
+
+// OnDocument is the handler of an action without a body: do changes the document locked in
+// the transaction of a, which is then written and answered
+func OnDocument(app *App, spec *Spec, do func(ctx context.Context, a *Action) error) func(context.Context, *ID) (*Raw, error) {
+	return func(ctx context.Context, in *ID) (*Raw, error) {
+		a, err := Act(ctx, app, spec, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		defer a.Tx.Close()
+		if err := do(ctx, a); err != nil {
+			return nil, err
+		}
+		return a.Done(ctx, app)
+	}
+}
+
+// DocumentAction registers POST base/{id}/name, an action without a body on the documents of
+// spec
+func DocumentAction(api huma.API, app *App, spec *Spec, base, name, summary, permission string,
+	do func(ctx context.Context, a *Action) error) {
+	huma.Register(api, ActionOp(api, spec, http.MethodPost, base, name, summary, permission), OnDocument(app, spec, do))
+}

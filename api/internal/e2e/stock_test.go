@@ -88,7 +88,7 @@ func TestEntriesKeepTheWeightedAverageCost(t *testing.T) {
 	types := all(t, api.get("/v1/products/"+p+"/revisions", o).Expect(200), "type")
 	eqList(t, types[:2], "create", "update")
 	api.get("/v1/products/"+uuidV7()+"/stock", o).Problem(404, "not_found")
-	api.get("/v1/stock/movements?dateFrom=ontem", o).Problem(400, "bad_request")
+	api.get("/v1/stock/movements?dateFrom=ontem", o).Invalid("dateFrom")
 	today := time.Now().UTC().Format("2006-01-02")
 	eq(t, size(t, api.get("/v1/stock/movements?productId="+p+"&dateFrom=2020-01-01&dateTo="+today, o).Expect(200)), 4)
 }

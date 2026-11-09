@@ -147,7 +147,12 @@ func (r *resource) register(api huma.API, path string) {
 		Auth(permission)(&o)
 		return o
 	}
-	huma.Register(api, op("list", http.MethodGet, "", "Lista", spec.Action("read"), 200, nil, list),
+	listing := op("list", http.MethodGet, "", "Lista", spec.Action("read"), 200, nil, list)
+	if listing.Metadata == nil {
+		listing.Metadata = map[string]any{}
+	}
+	listing.Metadata[freeQuery] = true
+	huma.Register(api, listing,
 		func(ctx context.Context, in *listInput) (*pageOutput, error) {
 			items, total, err := r.list(ctx, CallerOf(ctx), in.origin, in.Page, in.Size)
 			if err != nil {
