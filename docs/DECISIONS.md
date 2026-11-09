@@ -20,19 +20,31 @@ abandonadas (APIs Quarkus, ASP.NET Core e Rust, frontend Metronic, PgBouncer) es
 - **Go com echo, pgx/v5 (`pgxpool`), sqlc, shopspring/decimal e go-playground/validator**, em vez
   de um framework com ORM. O CRUD genérico (`internal/core/resource.go`) atende os cadastros, e as
   consultas fixas são SQL escrito à mão, geradas pelo sqlc em `internal/dbq`.
-- **Um schema PostgreSQL por empresa** (`t_<cnpj>`, 02 §6), sem `tenant_id` nas tabelas. As leituras
-  não abrem transação e cada conexão do pool lembra o seu `search_path`, então o caminho só muda
-  quando a empresa muda, e então vai num pipeline com o primeiro comando da leitura
-  (`set_config` com o caminho como parâmetro; num comando que a conexão ainda não preparou, um `SET`
-  numa ida própria); as escritas abrem a transação com `begin; set local search_path` numa ida
-  só. O PostgreSQL replaneja os prepared statements quando o caminho muda.
+- **As empresas nas mesmas tabelas, sob row level security** (02 §6), em vez de um schema por
+  empresa: `tenant_id` em cada tabela de empresa (o default é o `app.tenant_id` da conexão), chaves
+  e FKs começando por ele, e a política `tenant_isolation` forçada. O isolamento fica no banco, e
+  não só no SQL da API; as migrations rodam uma vez, e não uma vez por empresa; e um prepared
+  statement serve a todas as empresas. A API conecta como `decisao_app`, sem DDL nem `BYPASSRLS`.
+  Custou de 10% a 20% nas leituras no benchmark, e as escritas ficaram iguais.
+- **O `app.tenant_id` como o `search_path` antes:** as leituras não abrem transação e cada conexão
+  do pool lembra o seu, que só muda quando a empresa muda, e então vai num pipeline com o primeiro
+  comando da leitura (num comando que a conexão ainda não preparou, numa ida própria); as escritas
+  abrem a transação com `begin; set local app.tenant_id` numa ida só.
+- **Migrations pelo Atlas** (02 §18.1), um diretório versionado escrito à mão, aplicado pelo serviço
+  `migrate` como o dono antes de a API subir, em vez de migrations embutidas aplicadas no start
+  (`MIGRATE_AT_START`). A edição community do Atlas não compara políticas, então ele não gera o SQL.
+- **`decisao privileged`, um passo à parte como superusuário**, para o `LEAKPROOF` de `search_text`
+  e `textlike`, sem o qual as buscas `?q=` não usam os índices sob a política (de 367 para 1.440
+  req/s na busca de produtos). O Atlas não roda como superusuário: as tabelas seriam do `postgres`,
+  as permissões padrão do dono não valeriam para elas, e todo deploy teria o privilégio inteiro. O
+  passo é idempotente e refaz o que um restore perde.
 - **Um pool só para todas as empresas** (`DATABASE_MAX_CONNECTIONS`, padrão 20): o total de conexões
   no PostgreSQL não cresce com o número de empresas, por isso a API não usa um pooler na frente.
 - **Exclusão das empresas sem uso:** sem nenhum acesso por 90 dias (`TENANT_INACTIVE_DAYS`), a
-  empresa recebe dois avisos por e-mail (14 e 7 dias antes) e é excluída (`drop schema`, as linhas
-  globais dela e os arquivos); os usuários ficam.
+  empresa recebe dois avisos por e-mail (14 e 7 dias antes) e é excluída (a linha de `company`, que
+  leva as das tabelas de empresa pelas FKs em cascata, as linhas globais dela e os arquivos); os usuários ficam.
 - **`PUT` com o id de um registro de outra empresa** cria um registro novo (`201`), pois os ids são
-  únicos por schema.
+  únicos por empresa (as chaves começam por `tenant_id`).
 - **Desempenho:** JSON escrito direto num buffer (`internal/core/jsonfast.go`), leituras sem
   transação, cache das assinaturas JWT válidas e `GOGC=200` com limite de memória
   (`cmd/decisao/gc.go`).
@@ -91,9 +103,9 @@ abandonadas (APIs Quarkus, ASP.NET Core e Rust, frontend Metronic, PgBouncer) es
   do e-mail. E-mail desconhecido também calcula um hash, para o tempo de resposta não revelar contas.
 - **Bloqueio** depois de 5 senhas erradas, por 15 min (`401 account_locked`).
 - **Vínculos na empresa:** `membership` (com `membership_role` e `membership_store`) e
-  `role`/`role_permission` ficam no schema da empresa e entram no histórico como os demais cadastros.
+  `role`/`role_permission` são tabelas de empresa e entram no histórico como os demais cadastros.
   `public.user_company` é um índice global dos vínculos, para o signin listar as empresas do usuário
-  sem abrir cada schema.
+  sem passar pelas tabelas de cada empresa.
 - **Convites globais** em `invitation` (`public`), porque o link é aberto sem token e sem empresa. Só
   um proprietário convida ou promove outro proprietário, e a empresa nunca fica sem proprietário
   ativo (`409 last_owner`).
@@ -287,7 +299,7 @@ abandonadas (APIs Quarkus, ASP.NET Core e Rust, frontend Metronic, PgBouncer) es
 ## Desempenho e usabilidade
 
 - **Busca sem acento com `public.search_text(v) = lower(unaccent(v))`**
-  (`db/migrations/public/0003_search.sql`), dos dois lados do `like`, e índices GIN trigram nas colunas
+  (no baseline, `db/migrations`), dos dois lados do `like`, e índices GIN trigram nas colunas
   pesquisadas das tabelas grandes (02 §8.1, 03 §1). A ordem importa: o banco usa ctype `C`, onde o
   `lower()` não muda letras acentuadas. Função própria, em vez de `ILIKE` com `f_unaccent`, porque o
   índice precisa da mesma expressão do `where`.

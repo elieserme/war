@@ -2,13 +2,13 @@
 
 ## 0. Convenções deste arquivo
 
-- **Um schema por empresa** (arquivo 02 §6): as tabelas de empresa ficam no schema `t_<cnpj>` da empresa, **sem coluna de tenant**; as chaves únicas e as FKs valem dentro do schema. As tabelas globais ficam em `public`.
-- **Migrations SQL** escritas à mão e embutidas no binário: `api/db/migrations/public` (`0001_global.sql`, `0002_tenancy.sql`, `0003_search.sql`) e `api/db/migrations/tenant` (`0001_core.sql` … `0008_search.sql`), aplicadas em cada schema (`company.schema_version`, 02 §18.1). Migration já aplicada nunca é editada: mudança = nova migration com o próximo número.
+- **Tudo em `public`, com row level security** (arquivo 02 §6): cada tabela de empresa tem `tenant_id VARCHAR(14) NOT NULL DEFAULT current_setting('app.tenant_id')`, com FK para `company(id)` `ON DELETE CASCADE`, e a política `tenant_isolation` forçada. As chaves primárias, as únicas e as FKs começam por `tenant_id`. O DDL abaixo omite o `tenant_id`, que toda tabela de empresa tem.
+- **Migrations do Atlas** escritas à mão: `api/db/migrations` (o baseline `20261108000000_baseline.sql` e as seguintes) e o `atlas.sum`, aplicadas pelo serviço `migrate` (02 §18.1); o que só um superusuário faz fica em `api/db/privileged.sql`. Migration já aplicada nunca é editada: mudança = nova migration.
 - O DDL abaixo é a **especificação** das tabelas; o DDL exato, com o nome real das colunas, índices e constraints, é o das migrations (convenção `pk_<tabela>`, `fk_<tabela>_<coluna>`, `ix_<tabela>_<colunas>`, `uq_<tabela>_<colunas>`, `ck_<tabela>_<coluna>`).
-- **Tabelas globais** (em `public`): `company`, `custom_user`, `permission`, `user_company`, `refresh_token`, `password_reset_token`, `invitation`, `email_outbox`, `company_deletion` e `schema_migrations` (§2 e §11).
-- **FKs:** ligam tabelas do mesmo schema, então o banco recusa uma referência ao registro de outra empresa. As referências a `custom_user` (`created_by`, `seller_id`, `membership.user_id`...) não têm FK, porque o usuário é global (02 §6.1).
+- **Tabelas globais** (em `public`): `company`, `custom_user`, `permission`, `user_company`, `refresh_token`, `password_reset_token`, `invitation`, `email_outbox` e `company_deletion` (§2 e §11), sem `tenant_id` nem política.
+- **FKs:** são compostas, `(tenant_id, <coluna>)`, então o banco recusa uma referência ao registro de outra empresa. As referências a `custom_user` (`created_by`, `seller_id`, `membership.user_id`...) não têm FK, porque o usuário é global (02 §6.1).
 - **Enums e faixas:** a coluna é `VARCHAR` com o `CHECK` dos valores do DDL abaixo, declarado nas migrations com o nome `ck_<tabela>_<coluna>`; os valores e labels de `GET /v1/enums` são os de `api/internal/util/enums.go`, que precisam acompanhar os `CHECK`.
-- **Histórico:** todo o histórico fica em `audit_revision` e `audit_record`, no schema de cada empresa (§12).
+- **Histórico:** todo o histórico fica em `audit_revision` e `audit_record`, tabelas de empresa (§12).
 - **Nomes:** as tabelas já implementadas usam o nome no singular (`company`, `custom_user`, `role`, `membership`, `store`, `brand`, `color` e, desde a F4, `partner`, `partner_address`, `partner_contact`, `unit`, `product_category`, `product`, `product_image`, `payment_term`, `payment_method`, `financial_account`, `financial_category`, `cost_center` e, desde a F5, `document_sequence`, `warehouse`, `stock_balance`, `stock_movement`, `stock_transfer(_item)`, `inventory_count(_item)`, `purchase_order(_item)`, `purchase_receipt(_item)` e, desde a F6, `cash_session`, `sales_order(_item, _payment)`, `financial_title`, `financial_installment`, `financial_transfer`, `financial_transaction` e, desde a F7, `service_order`, `service_order_equipment`, `service_order_item`, `service_order_status_history`). As tabelas ainda não implementadas aparecem abaixo com o nome planejado, no plural, e passam ao singular quando forem criadas.
 - **Cadastros da F4**: seguem as colunas das §4, §5, §8 e §10, com estas diferenças da implementação:
   - `TEXT` vira `VARCHAR` com o tamanho validado pela API (nomes 255, códigos 10–60, observações 5.000);
@@ -51,7 +51,7 @@ updated_by  UUID,
 
 ## 1. Extensões e funções utilitárias
 
-Na API Go, `api/db/migrations/public/0003_search.sql`:
+Na API Go, no baseline (`api/db/migrations/20261108000000_baseline.sql`):
 
 ```sql
 create extension if not exists unaccent with schema public;
@@ -64,7 +64,14 @@ create or replace function public.search_text(value text) returns text
     as $$ select lower(public.unaccent('public.unaccent'::regdictionary, value)) $$;
 ```
 
-E `tenant/0008_search.sql`, em cada schema de empresa, um índice GIN trigram por coluna pesquisada das tabelas grandes (`ix_<tabela>_search_<coluna>`, `using gin (public.search_text(coluna) public.gin_trgm_ops)`):
+E `api/db/privileged.sql`, aplicado como superusuário depois das migrations (02 §18.1), porque a busca roda sob a política e o PostgreSQL só usa o índice de uma condição `LEAKPROOF`:
+
+```sql
+alter function public.search_text(text) leakproof;
+alter function pg_catalog.textlike(text, text) leakproof;
+```
+
+No baseline também, um índice GIN trigram por coluna pesquisada das tabelas grandes (`ix_<tabela>_search_<coluna>`, `using gin (public.search_text(coluna) public.gin_trgm_ops)`):
 
 | Tabela | Colunas |
 |--------|---------|
@@ -84,7 +91,7 @@ Tabelas já implementadas (migration `Initial`).
 **Globais (em `public`):**
 
 ```sql
--- Empresa = tenant. O id é o CNPJ (ou CPF) sem máscara e dá o nome do schema da empresa (t_<cnpj>).
+-- Empresa = tenant. O id é o CNPJ (ou CPF) sem máscara, o tenant_id das tabelas de empresa.
 CREATE TABLE company (
   id                 VARCHAR(14) PRIMARY KEY,           -- CNPJ alfanumérico ou CPF, validado pela API
   legal_name         VARCHAR(255) NOT NULL,             -- razão social
@@ -200,7 +207,7 @@ CREATE TABLE invitation (
 CREATE UNIQUE INDEX invitation_uni_pending ON invitation (company_id, email) WHERE status = 'pending';
 ```
 
-**De cada empresa (no schema `t_<cnpj>`):**
+**De cada empresa (com `tenant_id` e a política, §0):**
 
 ```sql
 CREATE TABLE role (
@@ -982,7 +989,7 @@ CREATE INDEX idx_email_outbox_pending ON email_outbox (send_after) WHERE status 
 
 ## 12. Histórico (`audit_revision` e `audit_record`)
 
-Duas tabelas, no schema de cada empresa, guardam o histórico de todas as entidades auditadas dela. Quem grava é o `Tx` da requisição (`core/audit.go`), na mesma transação da alteração (arquivo 02 §7.2).
+Duas tabelas de empresa (com `tenant_id`) guardam o histórico de todas as entidades auditadas dela. Quem grava é o `Tx` da requisição (`core/audit.go`), na mesma transação da alteração (arquivo 02 §7.2).
 
 ```sql
 CREATE TABLE audit_revision (                            -- uma linha por transação que alterou entidades auditadas
@@ -1014,17 +1021,20 @@ CREATE INDEX ON audit_record (entity_type, rev_type);                 -- lixeira
 
 ## 13. Usuários e permissões do banco
 
-A API usa **um único usuário do banco**, dono do database e **sem superusuário** (`api/docker/init.sql` em dev, `api/docker/init-prod.sh` em produção; a connection string vem de `DATABASE_URL`). Ele roda as migrations e as requisições, e, como dono do database, cria o schema de cada empresa nova no signup (02 §18.1).
+Dois papéis, nenhum superusuário nem `BYPASSRLS` (`api/docker/init.sql` em dev, `api/docker/init-prod.sh` em produção):
+
+- **`decisao`** (`DB_USERNAME`): dono do database e das tabelas, roda as migrations do Atlas (02 §18.1). Com `force row level security`, nem ele vê as linhas de outra empresa.
+- **`decisao_app`** (`DB_APP_USERNAME`): o da API (`DATABASE_URL`), com `SELECT/INSERT/UPDATE/DELETE` nas tabelas e uso das sequências, pelas permissões padrão do dono (`alter default privileges`). Sem DDL, não altera tabelas nem desliga a política.
+- O superusuário `postgres` só roda `decisao privileged` (`db/privileged.sql`) no deploy.
 
 - Imutabilidade (`stock_movement`, `financial_transaction`, `service_order_status_history`, `audit_revision` e `audit_record` só recebem `INSERT`) é garantida pelo código, não por `REVOKE`.
-- Separar um usuário de runtime sem DDL é simples agora: rodar as migrations com outro usuário (um job de deploy com a própria API e `MIGRATE_AT_START=true`) e subir a API com `MIGRATE_AT_START=false` e um usuário só com `SELECT/INSERT/UPDATE/DELETE`. Ainda não é feito.
 
 ## 14. Diagrama de relacionamentos (resumo)
 
 ```
 globais: company(id) 1─N user_company N─1 custom_user · company 1─N invitation / refresh_token
          permission (catálogo)
-de empresa (no schema t_<cnpj> de cada uma)
+de empresa (tenant_id, row level security)
    ├─ membership (user_id → custom_user) 1─N membership_role N─1 role (permission_codes → permission.code)
    ├─ stores 1─N warehouses 1─N stock_balances N─1 products
    ├─ partners 1─N partner_addresses / partner_contacts
@@ -1038,5 +1048,5 @@ de empresa (no schema t_<cnpj> de cada uma)
    ├─ cash_sessions 1─N financial_transactions
    └─ attachments (polimórfico)
 
-audit_revision 1─N audit_record (todas as entidades auditadas, no schema de cada empresa)
+audit_revision 1─N audit_record (todas as entidades auditadas, por empresa)
 ```

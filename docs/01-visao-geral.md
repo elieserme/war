@@ -60,7 +60,7 @@ Princípios:
 1. **API única** para os três clientes; nenhum cliente acessa banco ou storage diretamente (exceto download via URL pública/assinada gerada pela API).
 2. **Contrato OpenAPI gerado pela API** (`/openapi/v1.json`) descreve as rotas; os clientes declaram os próprios tipos (arquivo 02 §15.3).
 3. **Stateless:** a API não guarda sessão em memória; pode escalar horizontalmente.
-4. **Isolamento de tenant:** um schema PostgreSQL por empresa (`t_<cnpj>`), escolhido pelo `search_path` de cada transação; o tenant é o id da empresa (o CNPJ), vindo do token (arquivo 02 §6.1, §18).
+4. **Isolamento de tenant:** as empresas nas mesmas tabelas, cada linha com o seu `tenant_id`, sob row level security do PostgreSQL: a conexão leva o `app.tenant_id` da empresa do token, e o banco só mostra e só aceita as linhas dela; o tenant é o id da empresa (o CNPJ) (arquivo 02 §6.1, §18).
 5. **Contexto da requisição:** o acesso ao banco, ao storage e aos serviços externos recebe o `context.Context` da requisição e é cancelado com ela ([02-api.md §3.2](02-api.md#32-modelo-de-execução)).
 
 ## 3. Estrutura do repositório
@@ -69,7 +69,7 @@ O repositório **não é um monorepo com workspaces**: cada pasta na raiz é um 
 
 ```
 erp/
-├── api/                     # API em Go (echo, pgx, sqlc), um schema PostgreSQL por empresa; 02 §6
+├── api/                     # API em Go (echo, pgx, sqlc), empresas sob row level security, migrations do Atlas; 02 §6
 │   ├── cmd/decisao/         # o binário: servidor, jobs e seed-demo
 │   ├── internal/            # core (CRUD genérico, JSON, JWT...), tenancy e os módulos
 │   ├── db/                  # migrations (public e tenant) e consultas do sqlc (03)
@@ -106,9 +106,9 @@ Usar a **versão estável mais recente** de cada item na data de geração, resp
 | Framework | echo (CORS, gzip, limite do corpo e captura de panics pelos middlewares), binário estático na imagem `debian:trixie-slim` | v4 |
 | Modelo de execução | goroutines do `net/http`; o contexto da requisição cancela as consultas | — |
 | Persistência | pgx/v5 (`pgxpool`) com PostgreSQL, SQL escrito à mão e consultas fixas do sqlc (`api/db/queries`); CRUD genérico pelos `Spec` (`internal/core/model.go` + `resource.go`); decimais `shopspring/decimal`; validação `go-playground/validator` | pgx 5 |
-| Multi-tenant | Um schema PostgreSQL por empresa (`t_<cnpj>`), escolhido pelo `search_path` (02 §6) | — |
+| Multi-tenant | `tenant_id` nas tabelas de empresa e row level security forçada, pelo `app.tenant_id` da conexão (02 §6) | — |
 | Auditoria e lixeira | Histórico da API (`audit_revision` + `audit_record`, gravado pela transação da requisição, `internal/core/audit.go`) | — |
-| Migrações | Arquivos SQL em `api/db/migrations/` (`public` e `tenant`, embutidos no binário), aplicados no start | — |
+| Migrações | Diretório versionado do Atlas em `api/db/migrations/`, aplicado pelo serviço `migrate` antes da API (02 §18.1) | Atlas |
 | Autenticação | JWT RS256 (`golang-jwt`); senhas Argon2id (`x/crypto/argon2`), bcrypt antigo aceito | estável mais recente |
 | OpenAPI | Documento embutido (`api/internal/docs/openapi.json`) + Scalar UI (dev e produção) | — |
 | Banco | PostgreSQL | 18 (tem `uuidv7()` nativo) |
@@ -139,7 +139,7 @@ Usar a **versão estável mais recente** de cada item na data de geração, resp
 | Conceito | Banco | Go | JSON |
 |----------|-------|----|------|
 | ID | `UUID` (v7) | `uuid.UUID` (google/uuid; `core.NewID()`, v7) | string |
-| Tenant | o schema `t_<cnpj>` da empresa; `company.id` é `VARCHAR(14)` (CNPJ ou CPF) | `string` (claim `tid` do token) | não vai no corpo (vem do token) |
+| Tenant | `tenant_id VARCHAR(14)` nas tabelas de empresa, FK para `company.id` (CNPJ ou CPF) | `string` (claim `tid` do token) | não vai no corpo (vem do token) |
 | Dinheiro | `NUMERIC(15,2)` | `decimal.Decimal` (shopspring, escala 2) | string `"1234.50"` (`core.Scaled`) |
 | Quantidade | `NUMERIC(15,4)` | `decimal.Decimal` (escala 4) | string `"2.5000"` |
 | Percentual | `NUMERIC(7,4)` | `decimal.Decimal` (escala 4) | string `"12.5000"` (= 12,5%) |
@@ -162,18 +162,18 @@ Usar a **versão estável mais recente** de cada item na data de geração, resp
 
 ### 5.4 Qualidade
 
-- Go: `go test ./...` (schemas, retenção, contrato OpenAPI, relatórios, empresa de demonstração) sobre um PostgreSQL embarcado, `gofmt` e `go vet`, conferidos no CI (09).
+- Go: `go test ./...` (row level security, retenção, contrato OpenAPI, relatórios, empresa de demonstração) sobre um PostgreSQL embarcado, `gofmt` e `go vet`, conferidos no CI (09).
 - TS: ESLint + Prettier, `tsc --noEmit`, testes com Vitest (web/admin) e Jest (mobile).
 - Commits no padrão Conventional Commits.
 - CI (GitHub Actions, `.github/workflows/`, um workflow por projeto, em push na `main` filtrado pela pasta, e manual):
-  - `api.yml` (push na `main` e PRs que alteram `api/**`): `gofmt -l`, `go vet ./...`, `go test ./...` (com os binários do PostgreSQL embarcado em cache) e o build da imagem do `api/Dockerfile` (`linux/arm64`). Em push na `main`, a imagem vai para o Docker Hub como `<DOCKER_USER>/api:latest` e `:<sha>` (secrets `DOCKER_USER` e `DOCKER_TOKEN`), a tag que o servidor usa no `docker-compose.prod.yml` (`API_IMAGE`); um PR só faz o build.
+  - `api.yml` (push na `main` e PRs que alteram `api/**`): `gofmt -l`, `go vet ./...`, `atlas migrate validate`, `go test ./...` (com os binários do PostgreSQL embarcado em cache) e o build da imagem do `api/Dockerfile` (`linux/arm64`). Em push na `main`, a imagem vai para o Docker Hub como `<DOCKER_USER>/api:latest` e `:<sha>` (secrets `DOCKER_USER` e `DOCKER_TOKEN`), a tag que o servidor usa no `docker-compose.prod.yml` (`API_IMAGE`); um PR só faz o build.
   - `admin.yml` e `frontend.yml`: `npm install` e `npm run build` com `VITE_API_URL` dos secrets, e deploy no Cloudflare Pages. Não rodam lint, typecheck nem testes.
   - `website.yml`: build do Hugo e deploy no Cloudflare Pages.
   - **Previstos:** lint, typecheck e testes nos clientes, e a verificação do contrato OpenAPI.
 
 ## 6. Infraestrutura local
 
-**Em dev**, a API precisa de um PostgreSQL 16+ e de um par de chaves RSA para o JWT. `api/docker-compose.yml` sobe três serviços: o PostgreSQL 18 com o papel `decisao` de `docker/init.sql`, a API com storage em memória e e-mail no log, e o pgAdmin 4 em modo desktop (sem login, só no loopback), com o banco já registrado e a senha do `decisao` num pgpass (`docker/pgadmin/servers.json`). O pgAdmin é só de dev: o compose de produção não o tem.
+**Em dev**, a API precisa de um PostgreSQL 16+ e de um par de chaves RSA para o JWT. `api/docker-compose.yml` sobe o PostgreSQL 18 com os papéis `decisao` (dono) e `decisao_app` (o da API) de `docker/init.sql`, o `migrate` (Atlas e `decisao privileged`, 02 §18.1), a API com storage em memória e e-mail no log, e o pgAdmin 4 em modo desktop (sem login, só no loopback), com o banco já registrado e a senha do `decisao` num pgpass (`docker/pgadmin/servers.json`). O pgAdmin é só de dev: o compose de produção não o tem.
 
 ```shell
 cd api
@@ -183,9 +183,9 @@ openssl rsa -in dev/jwt/jwt-private.pem -pubout -out dev/jwt/jwt-public.pem
 docker compose up --build                 # API em http://localhost:8080, pgAdmin em http://localhost:5050
 ```
 
-Sem Docker para a API, com o banco do compose ou outro: `go run ./cmd/decisao` com `DATABASE_URL`, `JWT_*_KEY_LOCATION`, as `S3_*` do RustFS do compose e `MAIL_MOCK=true` (api/README.md). As migrations rodam no start.
+Sem Docker para a API, com o banco do compose ou outro: `atlas migrate apply` como o dono e `decisao privileged` como superusuário, e depois `go run ./cmd/decisao` com `DATABASE_URL` (o `decisao_app`), `JWT_*_KEY_LOCATION`, as `S3_*` do RustFS do compose e `MAIL_MOCK=true` (api/README.md). A API não migra.
 
-**Em produção**, `api/docker-compose.prod.yml` (projeto `decisao-go`) sobe só dois serviços: o PostgreSQL 18 e a API. Não há HAProxy, segunda instância, pgAdmin nem autoheal. O HTTPS, sempre com HTTP/2 (02 §18.4), fica de um destes dois jeitos:
+**Em produção**, `api/docker-compose.prod.yml` (projeto `decisao-go`) sobe três serviços: o PostgreSQL 18, o `migrate` e a API. Não há HAProxy, segunda instância, pgAdmin nem autoheal. O HTTPS, sempre com HTTP/2 (02 §18.4), fica de um destes dois jeitos:
 
 - **na própria API:** `TLS_CERT_FILE` e `TLS_KEY_FILE` no `.env`, apontando para os PEM em `TLS_DIR` (montado em `/run/secrets/tls`), e `API_PORT=443`. O certificado renovado vale sem reiniciar;
 - **num proxy ou CDN na frente**, que termina o TLS e encaminha para a porta `API_PORT` (padrão `8081`) em HTTP/1.1 ou h2c: as duas variáveis ficam vazias.
@@ -203,10 +203,11 @@ docker compose -f docker-compose.prod.yml run --rm api seed-demo   # opcional: e
 
 | Serviço | Imagem | Detalhes |
 |---------|--------|----------|
-| `database` | `postgres:18` | Volume `pgdata`; porta só em `127.0.0.1` (`DB_PORT`, padrão `5433`; backup, `psql`); `docker/init-prod.sh` cria, no primeiro start, o papel `DB_USERNAME` (sem superusuário) dono do database `DB_NAME` |
+| `database` | `postgres:18` | Volume `pgdata`; porta só em `127.0.0.1` (`DB_PORT`, padrão `5433`; backup, `psql`); `docker/init-prod.sh` cria, no primeiro start, o papel `DB_USERNAME` (dono do database `DB_NAME`, roda as migrations) e o `DB_APP_USERNAME` (o da API, só com as linhas), nenhum superusuário |
+| `migrate` | `API_IMAGE` | roda uma vez a cada `up`: `atlas migrate apply` como `DB_USERNAME` e `decisao privileged` como o superusuário `postgres` (02 §18.1); a API espera ele terminar |
 | `api` | `API_IMAGE` (`<DOCKER_USER>/api:latest`, publicada pelo `api.yml`; ou construída do `Dockerfile` com `--build`) | `mem_limit: 512m`, `restart: unless-stopped`, `stop_grace_period: 30s` (o SIGTERM termina as requisições em andamento), `STORAGE_BACKEND=s3`, `CORS_ENABLED=true`, chaves do JWT montadas de `JWT_DIR` em `/run/secrets/jwt`, logs `json-file` com rotação |
 
-- O `.env` (fora do git e da imagem) traz `POSTGRES_PASSWORD`, `DB_PASSWORD`, `API_DOMAIN`, `WEB_URL`, `ADMIN_URL`, `S3_*` e `SMTP_*`; o compose recusa subir sem os obrigatórios. O modelo é `api/.env.prod.example`.
+- O `.env` (fora do git e da imagem) traz `POSTGRES_PASSWORD`, `DB_PASSWORD`, `DB_APP_USERNAME`, `DB_APP_PASSWORD`, `API_DOMAIN`, `WEB_URL`, `ADMIN_URL`, `S3_*` e `SMTP_*`; o compose recusa subir sem os obrigatórios. O modelo é `api/.env.prod.example`.
 - **`API_DOMAIN` (obrigatório desde o PR #9):** o nome pelo qual a API é chamada, por exemplo `api.decisao.net` (vários separados por vírgula, sem `https://`, porta nem caminho). A API responde `403 forbidden_host` a qualquer outro `Host` (02 §3), menos os `/health*`. Antes do primeiro deploy com essa versão:
   1. acrescente `API_DOMAIN=<domínio da API>` ao `.env` do servidor; sem ela, `docker compose up` para com `set API_DOMAIN in .env`;
   2. confira que o nome é o mesmo do `VITE_API_URL` do admin e do frontend e do certificado TLS;
@@ -222,8 +223,9 @@ docker compose -f docker-compose.prod.yml run --rm api seed-demo   # opcional: e
 
   (`--standalone` usa a porta 80 só durante a emissão; com a API na 443, a renovação do certbot funciona sem pará-la.) O `tls/`, como o `jwt/`, fica fora do git e da imagem.
 - O storage em produção é um S3 externo (AWS, R2, B2, MinIO...; variáveis `S3_*`, 02 §4, com `S3_ENDPOINT` sempre informado); o compose de produção não sobe RustFS nem Mailpit.
-- As migrations rodam no start da API (`MIGRATE_AT_START=true`): as de `public` e depois as de cada schema de empresa atrasado; em seguida o catálogo de permissões é sincronizado com o código. O signup cria o schema da empresa nova com as migrations de tenant.
-- O banco usa **um usuário**, o dono do database, que roda as migrations e as requisições (arquivo 03 §13).
+- As migrations rodam no serviço `migrate`, antes da API; na partida, a API só sincroniza o catálogo de permissões com o código.
+- O banco usa **dois papéis**: o dono, que roda as migrations, e o da API, só com `select`, `insert`, `update` e `delete`, que não desliga a row level security (arquivo 03 §13).
+- **Migração de um banco de schema por empresa (antes do PR #16):** o baseline do Atlas exige um banco vazio, e não há conversão dos dados. Um deploy dessa versão sobre um volume antigo precisa de um volume novo (o `init-prod.sh` só roda no primeiro start) e de `DB_APP_USERNAME` e `DB_APP_PASSWORD` no `.env`.
 - 512 MB por instância é o teto (`mem_limit`); a API usa o limite do container para o GC (`GOMEMLIMIT` a 80%) e fica bem abaixo dele.
 
 ### Portas padrão de desenvolvimento

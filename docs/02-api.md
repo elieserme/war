@@ -33,23 +33,25 @@ api/
 ├── mise.toml                      # versão do Go (a mesma do CI e do Dockerfile)
 ├── sqlc.yaml                      # gerador das consultas fixas
 ├── Dockerfile                     # imagem de produção (§16)
-├── docker-compose.yml             # dev: PostgreSQL 18, RustFS, a API e o pgAdmin
-├── docker-compose.prod.yml        # produção: PostgreSQL 18 e a API, S3 externo (01 §6)
-├── docker/                        # init.sql (dev), init-prod.sh (produção), pgadmin/
+├── atlas.hcl                      # Atlas: o diretório das migrations e o banco de dev (§18.1)
+├── docker-compose.yml             # dev: PostgreSQL 18, RustFS, migrate, a API e o pgAdmin
+├── docker-compose.prod.yml        # produção: PostgreSQL 18, migrate e a API, S3 externo (01 §6)
+├── docker/                        # init.sql (dev), init-prod.sh (produção): os papéis (§6.1); pgadmin/
 ├── dev/jwt/                       # par de chaves RS256 só de dev (fora do git; produção usa secrets, §4)
 ├── cmd/decisao/
-│   ├── main.go                    # settings, migrations, jobs, servidor (desligamento gracioso)
+│   ├── main.go                    # settings, catálogo de permissões, jobs, servidor (desligamento gracioso)
+│   ├── privileged.go              # decisao privileged: db/privileged.sql como superusuário (§18.1)
 │   ├── seed.go                    # seed-demo (08 §4)
 │   ├── gc.go                      # GOGC e GOMEMLIMIT
 │   └── pprof.go                   # perfis de benchmark (só com -tags pprof)
 ├── db/
-│   ├── embed.go                   # migrations embutidas no binário
-│   ├── migrations/public/         # tabelas globais (§6)
-│   ├── migrations/tenant/         # tabelas de uma empresa, aplicadas em cada schema (§6)
+│   ├── embed.go                   # migrations e privileged.sql embutidos (os testes os aplicam)
+│   ├── migrations/                # as do Atlas: o baseline e as seguintes, com o atlas.sum (§18.1)
+│   ├── privileged.sql             # o que só um superusuário faz, depois das migrations (§18.1)
 │   └── queries/                   # consultas fixas, geradas pelo sqlc em internal/dbq/
 └── internal/
     ├── core/                      # base de todos os módulos:
-    │                              #   db (pool, search_path, Read/Begin, §6), settings (§4)
+    │                              #   db (pool, app.tenant_id, Read/Begin, §6), settings (§4)
     │                              #   model (Spec, Field, Record, §7.1), resource (CRUD, lixeira, revisões, §8.1)
     │                              #   document (numeração e status, §10), audit (Tx e histórico, §7.2)
     │                              #   access (Caller, Accesses, §5), security (JWT, senhas, tokens opacos)
@@ -57,7 +59,8 @@ api/
     │                              #   problem (§8.2), notfound (página do 404), storage e images (§9)
     │                              #   documents (CNPJ, CPF, GTIN, CEP, UF), mail (outbox, §12)
     ├── server/                    # montagem do echo, middlewares, health e jobs
-    ├── tenancy/                   # migrations por schema e retenção das empresas (§18)
+    ├── tenancy/                   # retenção das empresas (§18.2)
+    ├── testdb/                    # o banco dos testes como o de produção: papéis, migrations (09 §3.1)
     ├── auth/                      # signup, signin, refresh, convites, empresa atual; catalog (permissões), seeder (§11)
     ├── users/                     # membros, convites, perfis e permissões
     ├── registers/                 # cadastros (cores, marcas, lojas, unidades, categorias, produtos, parceiros, pagamentos)
@@ -81,8 +84,8 @@ Cada módulo segue um de dois padrões:
 **Documento com fluxo** (vendas, compras, OS, títulos, transferências, inventários): o `Spec` do documento com os filhos, os ganchos de `Hooks` e as rotas das ações (`complete`, `cancel`, ...), que usam `core/document.go` (número da sequência, status editável, documento travado na transação) e os services de estoque e financeiro (`stock/service.go`, `finance/service.go`) na mesma transação.
 
 Regras:
-- Toda escrita roda num `Tx` (`core/audit.go`): a transação no schema da empresa (`core/db.go`), a empresa, o usuário e a revisão do histórico. Regras que envolvem várias entidades recebem o mesmo `Tx`.
-- O isolamento entre empresas é o schema (§6.1): a conexão usa o `search_path` da empresa do token, e o SQL não tem `tenant_id`.
+- Toda escrita roda num `Tx` (`core/audit.go`): a transação da empresa (`core/db.go`), a empresa, o usuário e a revisão do histórico. Regras que envolvem várias entidades recebem o mesmo `Tx`.
+- O isolamento entre empresas é a row level security (§6.1): a conexão leva o `app.tenant_id` da empresa do token, e o PostgreSQL só mostra e só aceita as linhas dela. O SQL da API não filtra por `tenant_id`.
 - Handlers não contêm regra de negócio além da leitura do corpo e da permissão; delegam para o CRUD genérico, os ganchos ou o service.
 
 ## 3. Configuração HTTP: CORS, compressão e middlewares
@@ -125,7 +128,7 @@ O servidor é o `net/http` do Go: cada requisição roda na sua goroutine, e o `
 - **Trabalho de CPU** (redimensionar imagem, gerar PDF, hash de senha) roda com vagas limitadas (`IMAGE_MAX_CONCURRENT`, `REPORT_MAX_CONCURRENT`, `PASSWORD_HASH_MAX_CONCURRENT`), para não ocupar todos os núcleos nem a memória (cada hash Argon2id usa 19 MiB, §5.2).
 - **Concorrência limitada pelo pool de conexões:** um pool só (`pgxpool`) para todas as empresas, com até `DATABASE_MAX_CONNECTIONS` conexões (padrão 20). Requisições a mais esperam uma conexão; passado `DATABASE_ACQUISITION_TIMEOUT` (padrão 5 s), a resposta é `503 service_unavailable` com `Retry-After: 1`.
 - **Escritas por empresa:** cada transação de uma empresa pega antes uma das `TENANT_WRITE_MAX_CONCURRENT` vagas da empresa (padrão 4), sem conexão (`core.WriteSlots`). As escritas de uma empresa já se enfileiram nas linhas que travam até o commit (as sequências dos documentos, os saldos das contas); com as vagas, a fila fica na API e não no pool, e uma rajada de uma empresa não tira as conexões das outras nem das leituras. A espera vai até `DATABASE_ACQUISITION_TIMEOUT` e depois responde `503 service_unavailable`. As transações globais (sem empresa) não usam vagas.
-- **Prepared statements:** o pgx prepara e guarda em cache, por conexão, cada consulta executada. O PostgreSQL replaneja um prepared statement quando o `search_path` da conexão muda (§6.1).
+- **Prepared statements:** o pgx prepara e guarda em cache, por conexão, cada consulta executada. As tabelas são as mesmas para todas as empresas, então o mesmo prepared statement serve a todas; a empresa entra pela política (§6.1).
 - **Jobs:** goroutines com um intervalo cada (`server.Jobs`, §12).
 
 ## 4. Configuração (variáveis de ambiente)
@@ -133,10 +136,10 @@ O servidor é o `net/http` do Go: cada requisição roda na sua goroutine, e o `
 A API lê variáveis de ambiente pela struct `Settings` (`core/settings.go`). Não há perfis: dev e teste mudam só as variáveis. Não há leitura de `.env` nem arquivo de configuração. Um valor inválido (número, booleano ou duração) impede a API de subir, com o nome da variável na mensagem.
 
 ```dotenv
-DATABASE_URL=postgres://decisao:decisao@localhost:5432/decisao   # ou na forma Host=...;Port=...;Database=...;Username=...;Password=...
+DATABASE_URL=postgres://decisao_app:decisao@localhost:5432/decisao   # o papel só com as linhas (§6.1); ou Host=...;Port=...;Database=...;Username=...;Password=...
 DATABASE_MAX_CONNECTIONS=20                 # o pool único, de todas as empresas (§3.2, §6.1)
 DATABASE_ACQUISITION_TIMEOUT=5S             # espera por conexão do pool antes de 503 (5S, 500MS, 2M, 1H)
-MIGRATE_AT_START=true                       # aplica as migrations na inicialização (§6)
+# DATABASE_ADMIN_URL: um superusuário, só do comando decisao privileged (§18.1); a API não a lê
 
 WEB_URL=http://localhost:5174               # links de e-mail (convite, reset) e origem do CORS
 ADMIN_URL=http://localhost:5173             # origem do CORS, com WEB_URL (§3)
@@ -223,7 +226,7 @@ Emissão e validação pela struct `Jwt` (`core/security.go`), com a chave priva
 }
 ```
 
-- **Permissões não vão no token** (para não inflar e para refletir mudanças rápido). O `Accesses` (`core/access.go`) carrega o `Access` da membership (perfis, permissões e lojas, lidos no schema da empresa) e o guarda num cache `moka` por 60 s, invalidado nesta instância ao alterar roles/permissões. O handler verifica a **permissão** com `caller.require(&state, "products.read").await?`. O membro com a role `owner` passa em todas.
+- **Permissões não vão no token** (para não inflar e para refletir mudanças rápido). O `Accesses` (`core/access.go`) carrega o `Access` da membership (perfis, permissões e lojas, lidos nas tabelas da empresa) e o guarda num cache `moka` por 60 s, invalidado nesta instância ao alterar roles/permissões. O handler verifica a **permissão** com `caller.require(&state, "products.read").await?`. O membro com a role `owner` passa em todas.
 - O `require` também confere (pelo mesmo cache) que a membership `mid` continua `active` e a empresa não está suspensa; senão responde `403 membership_inactive`.
 - **Rotação de refresh:** cada `POST /auth/refresh` revoga o token usado e emite outro na mesma `family_id`. Se um token **já revogado** for reapresentado (reuso), **revogar toda a família** (possível roubo) e retornar 401.
 - Signout revoga a família atual. "Sair de todos os dispositivos" revoga todas as famílias do usuário.
@@ -275,29 +278,31 @@ O painel admin chama `GET /auth/me` após o login e só permite acesso se `roles
 
 ## 6. Multi-tenant
 
-### 6.1 Regra: um schema por empresa
+### 6.1 Regra: as empresas nas mesmas tabelas, sob row level security
 
 - O tenant é o **id da empresa**: o CNPJ (ou CPF) sem máscara, até 14 caracteres alfanuméricos (`company.id`, já preparado para o CNPJ alfanumérico). O claim `tid` do token leva esse id.
-- **Tabelas globais** em `public` (`api/db/migrations/public`): `company`, `custom_user`, `permission`, `user_company`, `refresh_token`, `password_reset_token`, `invitation`, `email_outbox`, `company_deletion`, `schema_migrations`. As **tabelas de empresa** ficam no schema `t_<cnpj em minúsculas>` (`api/db/migrations/tenant`), sem `tenant_id`; o SQL é o mesmo para todas as empresas, e o histórico (`audit_revision`, `audit_record`) é de cada schema.
-- **Escolha do schema** (`internal/core/db.go`): `core.SchemaOf` confere o id (`[0-9A-Z]{12}[0-9]{2}`) antes de ele virar o caminho, e um pool só (`pgxpool`) atende todas as empresas:
-  - uma **escrita** abre a transação com `begin; set local search_path to "<schema>", public`, numa ida só ao banco;
-  - uma **leitura** não abre transação: cada conexão do pool lembra o seu `search_path` de sessão, e o caminho só muda quando a empresa muda. Quando muda, não custa uma ida ao banco própria: `select set_config('search_path', $1, false)` vai num pipeline do pgx (`pgx.Batch`) junto com o primeiro comando da leitura (`pathConn`, `core/db.go`). O texto é o mesmo para toda empresa, então ocupa um só lugar no cache de prepared statements de cada conexão. O pipeline só serve para um comando que a conexão já preparou; no primeiro uso de um comando numa conexão, o pgx o prepararia antes do `set_config`, ainda no schema anterior, e a API faz o `SET` numa ida própria, como antes. Com 40 empresas ativas, isso rendeu cerca de 11% a mais no GET de um produto (8,7 mil para 9,6 mil req/s, 64 conexões, 4 CPUs); com uma empresa, nada muda, porque não há troca de caminho. Cada comando da leitura vê o seu próprio snapshot (a contagem e a página de uma listagem podem ver momentos diferentes). O `SET LOCAL` das escritas volta a esse caminho no fim da transação;
-  - as consultas das tabelas globais (`DB.Global`) usam o caminho `public` da mesma forma;
+- **Tudo em `public`.** As **tabelas globais** (`company`, `custom_user`, `permission`, `user_company`, `refresh_token`, `password_reset_token`, `invitation`, `email_outbox`, `company_deletion`) não têm empresa. As **tabelas de empresa** (46, do `role` ao `audit_record`) têm `tenant_id varchar(14) not null default current_setting('app.tenant_id')`, com FK para `company(id)` `on delete cascade`. O SQL é o mesmo para todas as empresas, e um `insert` da API não informa o `tenant_id`: o default é a empresa da conexão.
+- **A política `tenant_isolation`** (`using` e `with check` `tenant_id = current_setting('app.tenant_id', true)`), forçada (`force row level security`) em cada tabela de empresa: uma sessão só lê, altera e grava as linhas do seu `app.tenant_id`, inclusive o dono das tabelas. Sem `app.tenant_id` (as transações globais), nenhuma linha de empresa aparece. Um superusuário, um papel `BYPASSRLS` e as cascatas das FKs não passam pela política.
+- **Dois papéis no banco**, nenhum superusuário nem `BYPASSRLS` (`api/docker/init.sql`, `init-prod.sh`; 03 §13): `decisao`, dono do database e das tabelas, que roda as migrations; e `decisao_app`, o da API (`DATABASE_URL`), só com `select`, `insert`, `update` e `delete` (as permissões padrão do dono). Sem DDL, a API não consegue desligar a política.
+- **A empresa da conexão** (`internal/core/db.go`): `core.CheckTenant` confere o id (`[0-9A-Z]{12}[0-9]{2}`) antes de ele entrar no SQL, e um pool só (`pgxpool`) atende todas as empresas:
+  - uma **escrita** abre a transação com `begin; set local app.tenant_id = '<cnpj>'`, numa ida só ao banco;
+  - uma **leitura** não abre transação: cada conexão do pool lembra o `app.tenant_id` de sessão, que só muda quando a empresa muda. Quando muda, não custa uma ida ao banco própria: `select set_config('app.tenant_id', $1, false)` vai num pipeline do pgx (`pgx.Batch`) junto com o primeiro comando da leitura (`pathConn`). O pipeline só serve para um comando que a conexão já preparou; no primeiro uso de um comando numa conexão, a API faz o `set_config` numa ida própria. Cada comando da leitura vê o seu próprio snapshot (a contagem e a página de uma listagem podem ver momentos diferentes). O `SET LOCAL` das escritas volta ao valor de sessão no fim da transação;
+  - as consultas das tabelas globais (`DB.Global`) usam o `app.tenant_id` vazio da mesma forma;
   - o total de conexões no PostgreSQL é o do pool (`DATABASE_MAX_CONNECTIONS`), qualquer que seja o número de empresas.
-- Um registro de outra empresa não existe no schema da requisição: responde `404`, como um inexistente.
-- **Chaves únicas e ids são por schema:** duas empresas podem ter a cor `RED`, e um `PUT /v1/colors/{id}` da empresa B com o id de um registro da A cria outro registro em B (`201`). A linha de A não muda.
+- Um registro de outra empresa não existe para a requisição: responde `404`, como um inexistente.
+- **Chaves e ids são por empresa:** as chaves primárias e únicas começam por `tenant_id`, então duas empresas podem ter a cor `RED`, e um `PUT /v1/colors/{id}` da empresa B com o id de um registro da A cria outro registro em B (`201`). A linha de A não muda.
 - **Referências entre entidades** são serializadas como id (`"categoryId": "..."`). Há duas barreiras contra o id de um registro de outra empresa:
-  - **na API:** o gancho `Validate` do resource confere cada referência no schema da empresa (`internal/registers/products.go`: `Categoria não encontrada.` → `422 validation_error` no campo; membros e convites: `422 invalid_reference`). O mesmo vale para ids recebidos nos corpos das ações;
-  - **no banco:** as FKs ligam tabelas do mesmo schema, e uma referência que escape da API é recusada pelo PostgreSQL (`23503`) e responde `409` sem corpo (§8.2).
-- `membership.user_id` não tem FK para `public.custom_user` (criá-la trava `custom_user` até o commit do signup, e signups simultâneos entram em deadlock); `public.user_company` guarda essa referência com FK.
-- **Sem RLS:** o isolamento é o schema; nenhuma política de row level security no PostgreSQL. `internal/tenancy/tenancy_test.go` garante que uma empresa não vê as linhas de outra.
-- **Migrations:** arquivos SQL embutidos no binário, aplicados no start (§18.1).
-- O usuário do banco **não é superusuário** (`api/docker/init.sql`, `init-prod.sh`): é o dono do database, e por isso pode criar os schemas das empresas.
-- Jobs que percorrem empresas (§12) abrem uma transação no schema de cada uma.
+  - **na API:** o gancho `Validate` do resource confere cada referência na empresa (`internal/registers/products.go`: `Categoria não encontrada.` → `422 validation_error` no campo; membros e convites: `422 invalid_reference`). O mesmo vale para ids recebidos nos corpos das ações;
+  - **no banco:** as FKs são compostas, `(tenant_id, <coluna>)`, então uma referência que escape da API é recusada pelo PostgreSQL (`23503`) e responde `409` sem corpo (§8.2).
+- `membership.user_id` não tem FK para `custom_user` (criá-la trava `custom_user` até o commit do signup, e signups simultâneos entram em deadlock); `user_company` guarda essa referência com FK.
+- **Buscas sob a política:** o PostgreSQL só usa um índice para uma condição antes da política se as funções dela forem `LEAKPROOF`. `db/privileged.sql` marca `search_text` e o `LIKE` (`textlike`), e sem isso a busca `?q=` lê todas as linhas da empresa (§8.1, §18.1).
+- **Migrations:** um diretório do Atlas, aplicado antes da API subir (§18.1).
+- `internal/e2e/tenancy_test.go` garante que toda tabela com `tenant_id` tem a política forçada, que uma sessão não lê nem grava as linhas de outra empresa mesmo sem passar pela API, e que o papel da API não desliga a política.
+- Jobs que percorrem empresas (§12) definem o `app.tenant_id` de cada uma na transação.
 
 ### 6.2 Fluxos sem token
 
-Signup, signin, aceite de convite, switch-tenant e reset de senha começam sem empresa no contexto e leem as tabelas globais. Para ler ou gravar dados de uma empresa (`membership`, `role`, o seed), o service passa a empresa que acabou de resolver (o CNPJ do signup, a empresa do convite) ao SQL e ao `Tx`. Como é o mesmo banco, tudo cabe **numa transação só**: uma falha desfaz a empresa, o usuário e o seed juntos, sem compensação. As empresas de um usuário são listadas pela tabela global `user_company`.
+Signup, signin, aceite de convite, switch-tenant e reset de senha começam sem empresa no contexto e leem as tabelas globais. Para ler ou gravar dados de uma empresa (`membership`, `role`, o seed), o service passa a empresa que acabou de resolver (o CNPJ do signup, a empresa do convite) ao `Tx`, que define o `app.tenant_id` dela. Como é o mesmo banco, tudo cabe **numa transação só**: uma falha desfaz a empresa, o usuário e o seed juntos, sem compensação. As empresas de um usuário são listadas pela tabela global `user_company`.
 
 - **Signup:** responde `409` se a empresa ou o e-mail já existem; grava empresa, usuário, vínculo e seed (§11) na mesma transação.
 
@@ -351,7 +356,7 @@ Toda entidade de negócio com `Spec` é auditada. Exceções: tabelas imutáveis
 
 - O `data` é o JSON do registro sem os carimbos de auditoria e com os campos ocultos que não são de auditoria (caminhos de imagem). Campos sensíveis (`password_hash`, `token_hash`) nunca entram.
 - Várias gravações do mesmo registro na mesma transação ficam num único `audit_record` (um create seguido de update continua create).
-- As duas tabelas ficam no schema de cada empresa (§6.1). Índice `(entity_type, rev_type)` para a lixeira; o histórico de um registro é lido por `(entity_type, entity_id)`.
+- As duas tabelas são de empresa, com `tenant_id` (§6.1). Índice `(tenant_id, entity_type, rev_type)` para a lixeira; o histórico de um registro é lido por `(tenant_id, entity_type, entity_id)`.
 - A revisão não guarda nome do usuário, request id nem IP.
 
 **Histórico de um registro** — `GET /{r}/{id}/revisions` (permissão `{p}.audit`), **mais antigo primeiro**, sem paginação; `404` se o id nunca existiu na empresa; `[]` para um registro que existe sem histórico (os do seed do signup, gravados sem auditoria, §11):
@@ -392,7 +397,7 @@ Toda entidade de negócio com `Spec` é auditada. Exceções: tabelas imutáveis
   - loja com depósitos; depósito com saldo.
 - Uma exclusão barrada por FK do banco responde **`409` sem corpo** (§8.2).
 - Filhos (ex.: `sales_order_items`) são excluídos junto com o pai (`on delete cascade` nas migrations e `children` do `Spec`), na mesma transação e, portanto, na **mesma revisão** (o `audit_record` do pai traz os filhos).
-- **Lixeira:** `GET /{r}/trash` (permissão `{p}.trash`) lista os registros cuja última revisão é de exclusão (o `audit_record` mais recente de cada id tem `rev_type = 2`), no schema da empresa, da exclusão mais recente para a mais antiga. Cada item tem o mesmo formato do histórico (§7.2): `revision`, `timestamp` (momento da exclusão), `userId` (quem excluiu), `type: "delete"` e `data` (o registro como foi excluído). Paginação como nas listas (`page`, `size`, `X-Total-Count`, `Link`).
+- **Lixeira:** `GET /{r}/trash` (permissão `{p}.trash`) lista os registros cuja última revisão é de exclusão (o `audit_record` mais recente de cada id tem `rev_type = 2`), da empresa, da exclusão mais recente para a mais antiga. Cada item tem o mesmo formato do histórico (§7.2): `revision`, `timestamp` (momento da exclusão), `userId` (quem excluiu), `type: "delete"` e `data` (o registro como foi excluído). Paginação como nas listas (`page`, `size`, `X-Total-Count`, `Link`).
 - **Restaurar:** `POST /{r}/{id}/restore` (permissão `{p}.trash`) recria a entidade **com o mesmo id** a partir do `data` da revisão de exclusão, junto com os filhos excluídos na mesma revisão. O `Tx` grava uma revisão de criação, que o histórico devolve como `create` (§7.2). Se o registro já existe (não foi excluído ou já foi restaurado) → **`409` sem corpo**. Se violar unicidade (ex.: outro produto com o mesmo SKU) ou uma referência obrigatória não existir mais → **`409` sem corpo** (violação de constraint, §8.2). Na restauração de um membro (`POST /users/{id}/restore`), as respostas de conflito saem em problem+json: o vínculo que não foi excluído (ou já foi restaurado) responde `409 conflict` ("O registro já existe."), e o usuário que já voltou à empresa por outro vínculo responde `409 restore_conflict`.
 - O histórico e a lixeira são genéricos (`core/audit.go` lê o `audit_record` pelo `entity` do `Spec`); o CRUD genérico expõe `trash` e `restore` em todo cadastro.
 - Arquivos no S3 de registros excluídos **são mantidos** até a limpeza (§9.5), para a restauração recuperar as imagens.
@@ -450,7 +455,7 @@ Campos booleanos, UUID, numéricos e de data (`DateKind`, `InstantKind`) aceitam
 **Busca `q`:** nos resources com `search` no `Spec`, `?q=texto` procura o texto (contém) em qualquer desses campos, combinado com os demais filtros, **sem diferenciar maiúsculas nem acentos**: "joao", "JOÃO" e "Joáo" encontram "João". Toda busca `q` passa por `filters::search`/`search_expr` (`core/filters.rs`; na API Go, `core.PushSearch`): os resources genéricos, as OS (código, contato, defeito, cliente e equipamentos), as parcelas e os saldos de estoque. Os filtros por campo (`contains`, `eq` etc.) continuam só sem maiúsculas (`lower()`), como na Go.
 
 - A comparação é `public.search_text(campo) like public.search_text('%texto%') escape '!'`, com `search_text(v) = lower(unaccent(v))` (03 §1). O acento sai antes do `lower()`: no ctype `C` do banco, o `lower()` só muda letras ASCII, e "ÁUREA" não acharia "Áurea".
-- A comparação usa `public.search_text` nos dois lados e `like` com escape `!`. A função e as extensões `unaccent` e `pg_trgm` vêm da migration `public/0003_search.sql`.
+- A comparação usa `public.search_text` nos dois lados e `like` com escape `!`. A função e as extensões `unaccent` e `pg_trgm` vêm do baseline (`db/migrations`), e o `LEAKPROOF` que deixa a busca usar os índices sob a política vem de `db/privileged.sql` (§6.1, §18.1).
 - `%` e `_` digitados são texto, não curinga (`core.SearchPattern` os escapa com `!`).
 - As colunas pesquisadas das tabelas grandes têm índice GIN trigram sobre `search_text` (migration `tenant/0008_search.sql`, sobre a expressão `public.search_text(coluna)` com a classe `public.gin_trgm_ops`), então o `like '%x%'` usa o índice: numa tabela de 200 mil linhas, a contagem filtrada levou 0,6 ms. Um texto com menos de 3 caracteres não aproveita o índice.
 - Teste: `TestTheSearchIgnoresCaseAndAccents` (`internal/tenancy/tenancy_test.go`).
@@ -582,14 +587,14 @@ Job diário compara objetos do bucket com caminhos referenciados no banco (por p
 
 ## 10. Numeração de documentos
 
-- Tabela `document_sequence (key, prefix, next_value, padding)` no schema da empresa, chave `key` (`core.NextNumber(tx, key)`, `core/document.go`). Chaves: `sales_order`, `sales_quote`, `purchase_order`, `purchase_receipt`, `service_order`, `financial_title`, `stock_transfer`, `inventory_count`.
+- Tabela `document_sequence (key, prefix, next_value, padding)` de cada empresa, chave `(tenant_id, key)` (`core.NextNumber(tx, key)`, `core/document.go`). Chaves: `sales_order`, `sales_quote`, `purchase_order`, `purchase_receipt`, `service_order`, `financial_title`, `stock_transfer`, `inventory_count`.
 - Obtém o número dentro da mesma transação com um único `update document_sequence set next_value = next_value + 1 where key = … returning …`: o lock de linha do `UPDATE` evita duplicidade, e cada empresa tem a própria sequência (a primeira venda de toda empresa é `PV-000001`).
 - Formato exibido: `prefix + zero-padding` (ex.: `OS-000123`). Coluna `number` guarda o inteiro; `code` guarda o formatado.
 - Configurável por tenant em Configurações (prefixo e próximo número, nunca menor que o último usado).
 
 ## 11. Seed do tenant (no signup)
 
-O `seeder` (`internal/auth/seeder.go`) grava, na transação do signup, sem histórico e no schema da empresa nova (criado pelas migrations de tenant na mesma transação, §6.1), os itens abaixo (os de sistema com `is_system = true`, que não podem ser excluídos). Na API Quarkus, o mesmo seed vinha das migrations Flyway de cada schema. Os itens marcados **(previsto)** dependem de tabelas ainda não criadas:
+O `seeder` (`internal/auth/seeder.go`) grava, na transação do signup, sem histórico e com o `app.tenant_id` da empresa nova (§6.1), os itens abaixo (os de sistema com `is_system = true`, que não podem ser excluídos). Na API Quarkus, o mesmo seed vinha das migrations Flyway de cada schema. Os itens marcados **(previsto)** dependem de tabelas ainda não criadas:
 
 - Roles de sistema: `owner`, `admin`, `manager`, `seller`, `technician`, `stock_keeper`, `finance` com as permissões padrão (arquivo 04).
 - Loja `MATRIZ` com o CNPJ da empresa (quando o id tem 14 caracteres) e depósito `Principal` (`D01`, `is_default = true`). `is_headquarters` e os demais dados da loja seguem previstos.
@@ -603,14 +608,14 @@ O `seeder` (`internal/auth/seeder.go`) grava, na transação do signup, sem hist
 
 ## 12. Tarefas em segundo plano
 
-`server.Jobs` (`internal/server/server.go`) sobe uma goroutine por job, cada uma com o seu intervalo: e-mails a cada 10 s; limpeza, expiração de orçamentos e retenção das empresas (§18.2) a cada hora. Uma falha vai para o log (`warn`) e não para o laço. Com várias réplicas, todas rodam os laços; cada execução pega `pg_try_advisory_xact_lock(<id do job>)` e sai se não conseguir (`core.SendLock` = 1001, `core.CleanupLock` = 1002, `core.RetentionLock` = 1003, `sales.ExpiryLock` = 1101). Jobs por empresa passam por cada schema (`set local search_path`). `JOBS_ENABLED=false` desliga todos (testes, que chamam os jobs direto).
+`server.Jobs` (`internal/server/server.go`) sobe uma goroutine por job, cada uma com o seu intervalo: e-mails a cada 10 s; limpeza, expiração de orçamentos e retenção das empresas (§18.2) a cada hora. Uma falha vai para o log (`warn`) e não para o laço. Com várias réplicas, todas rodam os laços; cada execução pega `pg_try_advisory_xact_lock(<id do job>)` e sai se não conseguir (`core.SendLock` = 1001, `core.CleanupLock` = 1002, `core.RetentionLock` = 1003, `sales.ExpiryLock` = 1101). Jobs por empresa passam por cada uma (`set_config('app.tenant_id', ...)` na transação). `JOBS_ENABLED=false` desliga todos (testes, que chamam os jobs direto).
 
 | Job | Frequência | Ação |
 |-----|-----------|------|
 | Envio de e-mails (`core.SendPending`) | 10 s | envia o `email_outbox` pendente, 20 por vez; uma falha é tentada de novo depois de 1, 2, 3 e 4 min, e na 5ª vira `failed` |
 | Limpeza de tokens (`core.Cleanup`) | 1 h | apaga refresh/reset/convites expirados há mais de 7 dias |
 | Parcelas vencidas | — | **não existe:** a parcela vencida não muda de status; `overdue` é calculado na leitura (`overdue: true`, filtro `overdue=true`) |
-| Expiração de orçamentos (`sales.ExpireQuotes`) | 1 h | orçamentos com `valid_until` antes de hoje → `expired`, schema por schema (`company.schema_version > 0`), por `UPDATE` direto (sem revisão) |
+| Expiração de orçamentos (`sales.ExpireQuotes`) | 1 h | orçamentos com `valid_until` antes de hoje → `expired`, empresa por empresa, por `UPDATE` direto (sem revisão) |
 | Arquivos órfãos | diário | **previsto** (§9.5) |
 
 E-mails são gravados em `email_outbox` na transação de negócio (`core.Enqueue`) e enviados pelo job com o `net/smtp` (`SMTPMailer`; com `MAIL_MOCK=true`, o `MockMailer` só registra no log; as linhas são tomadas com `FOR UPDATE SKIP LOCKED`). O outbox é commitado junto com o negócio, o que garante o envio mesmo se o SMTP falhar no momento.
@@ -627,9 +632,9 @@ E-mails são gravados em `email_outbox` na transação de negócio (`core.Enqueu
 
 Implementado (arquivo 09): `go test ./...` em `api/`, sobre um PostgreSQL 18 embarcado (`fergusstrange/embedded-postgres`, binários em `~/.cache/embedded-postgres-go`), com o storage em memória, o e-mail no log e os jobs desligados. O CI roda os mesmos testes, com `gofmt -l` e `go vet ./...`.
 
-- **Multi-tenant** (`internal/tenancy/tenancy_test.go`): o signup cria o schema da empresa na última versão; migrar de novo não muda nada; a busca ignora maiúsculas e acentos; orçamentos vencidos expiram; a retenção avisa duas vezes e exclui a empresa inativa, e um signin ou um refresh zeram a contagem.
+- **Multi-tenant** (`internal/tenancy/tenancy_test.go`, `internal/e2e/tenancy_test.go`): o signup grava as linhas da empresa e outra empresa não as vê; sincronizar o catálogo de novo não muda nada; toda tabela de empresa tem a política forçada, e o banco recusa, mesmo sem a API, ler ou gravar as linhas de outra empresa e uma FK para elas; a busca usa os índices trigram sob a política e ignora maiúsculas e acentos; orçamentos vencidos expiram; a retenção avisa duas vezes e exclui a empresa inativa, e um signin ou um refresh zeram a contagem.
 - **Contrato** (`internal/tenancy/contract_test.go`): toda rota do `openapi.json` é servida e vice-versa, cada recurso tem os campos do seu `Spec`, e o documento e o Scalar são servidos (§15).
-- **Integração por HTTP** (`internal/e2e`, 131 testes): a API num servidor HTTP real (`httptest.NewServer`), com pool próprio por teste e um usuário do banco que não é superusuário, e stubs da BrasilAPI, ViaCEP e IBGE. Cobre auth (signup, signin, refresh rotativo, sessões, senhas, bloqueio), convites, membros e perfis, problem+json, o CRUD genérico (filtros, paginação, lixeira, revisões, filhos), cadastros e o seed, parceiros, produtos e imagens, estoque (custo médio, transferências, inventário e 20 saídas concorrentes), compras, vendas e caixa (inclusive 20 vendas paralelas com numeração sem buracos), financeiro, OS, os 16 relatórios em JSON, CSV e PDF (o texto do PDF é lido de volta), o dashboard e os jobs de e-mail. Portados da suíte da API Rust arquivada ([DEPRECATED.md](DEPRECATED.md)).
+- **Integração por HTTP** (`internal/e2e`): a API num servidor HTTP real (`httptest.NewServer`), com pool próprio por teste e o papel `decisao_app` de produção (`internal/testdb`), e stubs da BrasilAPI, ViaCEP e IBGE. Cobre auth (signup, signin, refresh rotativo, sessões, senhas, bloqueio), convites, membros e perfis, problem+json, o CRUD genérico (filtros, paginação, lixeira, revisões, filhos), cadastros e o seed, parceiros, produtos e imagens, estoque (custo médio, transferências, inventário e 20 saídas concorrentes), compras, vendas e caixa (inclusive 20 vendas paralelas com numeração sem buracos), financeiro, OS, os 16 relatórios em JSON, CSV e PDF (o texto do PDF é lido de volta), o dashboard e os jobs de e-mail. Portados da suíte da API Rust arquivada ([DEPRECATED.md](DEPRECATED.md)).
 - **Unitários:** JSON (`core/jsonfast_test.go`), formato das imagens (`core/images_test.go`), página do 404 e problem+json (`core/notfound_test.go`), relatórios e PDF (`reports/reports_test.go`), valor por extenso (`sales/print_test.go`), HTTPS, HTTP/2, h2c e a releitura do certificado (`server/listen_test.go`), e a empresa de demonstração (`demo/demo_test.go`, `tenancy/demo_test.go`).
 - **Isolamento gerado pelo OpenAPI** (`internal/e2e/isolation_test.go`): cada rota com parâmetro de caminho, chamada pela empresa B com os ids da empresa A, responde `404`, e as listas de B não mostram nada de A (09 §5.2).
 - **Ponta a ponta** (`internal/e2e/journey_test.go`): a jornada completa do arquivo 09 §4 num teste só, com os valores esperados de lá.
@@ -682,14 +687,14 @@ Os relatórios do arquivo 04 §12.2 são emitidos pela API em JSON, CSV ou **PDF
 ```
 GET /reports/abc-curve?dateFrom=2026-07-01&dateTo=2026-09-30&criterion=revenue&format=pdf
   → internal/reports/reports.go valida parâmetros e permissão
-  → a consulta do relatório (internal/reports/catalog.go)   # SQL no schema da empresa → linhas + totais
+  → a consulta do relatório (internal/reports/catalog.go)   # SQL da empresa (app.tenant_id) → linhas + totais
   → format=json → JSON | format=csv → CSV | format=pdf → o renderizador de pdf.go (relatório, linhas, totais, cabeçalho)
 ```
 
 - Cada relatório é uma entrada do catálogo (`internal/reports/catalog.go`) com: `id`, título, descrição, nome do arquivo, permissão, orientação, parâmetros e colunas (que alimentam o catálogo `GET /reports`) e a consulta. O catálogo segue a ordem do arquivo 04 §12.2.
 - **Colunas:** cada uma tem chave, rótulo (CSV, telas e PDF), tipo (`text`, `money`, `quantity`, `percent`, `integer`, `date`, `datetime`) e se é somada (subtotal por grupo e total). Sem `products.view_cost`, as colunas de custo e margem saem do JSON, do CSV e do PDF. Relatórios agrupados trazem a chave `group` em cada linha.
 - **A consulta é a mesma para os três formatos**: o PDF mostra exatamente as linhas e os totais do JSON.
-- **Isolamento:** as consultas são SQL escrito à mão, executadas numa leitura no schema da empresa do token (§6.1); as condições `tenant_id = $1` que vieram do modelo antigo viram `true` (`tenantCondition`). O renderizador só recebe as linhas prontas; não acessa o banco.
+- **Isolamento:** as consultas são SQL escrito à mão, executadas numa leitura com o `app.tenant_id` da empresa do token, e a política só deixa ver as linhas dela (§6.1); as condições `tenant_id = $1` que vieram do modelo antigo viram `true` (`tenantCondition`). O renderizador só recebe as linhas prontas; não acessa o banco.
 - Valores calculados (totais, % da curva ABC, classes) são calculados em Go e passados prontos; o renderizador só formata e soma por grupo.
 
 ### 17.2 Layout
@@ -726,11 +731,16 @@ GET /reports/abc-curve?dateFrom=2026-07-01&dateTo=2026-09-30&criterion=revenue&f
 
 ### 18.1 Migrations
 
-- Arquivos SQL em `api/db/migrations/public` (tabelas globais) e `api/db/migrations/tenant` (tabelas de uma empresa), embutidos no binário (`db/embed.go`) e aplicados no start (`MIGRATE_AT_START=true`, `internal/tenancy/migrate.go`), sob o advisory lock `1000`, para réplicas que sobem juntas se revezarem.
-- As de `public` têm o histórico em `public.schema_migrations`. As de tenant rodam numa transação por empresa, no schema dela, e `company.schema_version` guarda quantas o schema já tem: a partida só abre os schemas atrasados.
-- O signup cria o schema com todas as migrations de tenant, na mesma transação da empresa (§6.2). O nome do schema passa antes por `core.SchemaOf`.
-- Em seguida a API sincroniza o catálogo de permissões com o código (`internal/auth/catalog`).
-- Depois de mudar `db/queries` ou as migrations, o código do sqlc é gerado de novo (`api/README.md`).
+- **Um diretório versionado do [Atlas](https://atlasgo.io)** (`api/atlas.hcl`, `api/db/migrations`): o baseline `20261108000000_baseline.sql` (as tabelas globais e as de empresa, as extensões `pg_trgm` e `unaccent`, a `search_text` e as 46 políticas) e as migrations seguintes, cada uma um arquivo SQL. O `atlas.sum` é o hash do diretório: uma migration editada ou nova sem `atlas migrate hash` é recusada pelo Atlas e pelo CI (`atlas migrate validate`). O Atlas guarda o que aplicou no schema `atlas_schema_revisions`.
+- **A API não migra.** O serviço `migrate` dos composes usa a própria imagem da API (que traz o Atlas e as migrations em `/migrations`) e roda, antes de a API subir:
+  1. `atlas migrate apply`, como o dono do database (`decisao`), que aplica só o que falta;
+  2. `decisao privileged`, que aplica `db/privileged.sql` como o superusuário de `DATABASE_ADMIN_URL`: o que o dono não pode fazer, hoje o `LEAKPROOF` de `search_text` e `textlike` (§6.1). É idempotente e roda a cada deploy, então refaz o que um restore perde (o `pg_dump` não leva o `LEAKPROOF` de uma função do `pg_catalog`).
+- A API só sobe depois do `migrate` (`service_completed_successfully`) e, na partida, sincroniza o catálogo de permissões com o código (`internal/auth/catalog`).
+- **Uma mudança no banco** é uma migration nova, escrita à mão (`atlas migrate new <nome>`, depois `atlas migrate hash`; os comandos estão no `api/README.md`). A edição community do Atlas não compara políticas nem funções, então o SQL não é gerado por diferença. Migration aplicada nunca é editada.
+- **Uma tabela nova de empresa** leva `tenant_id varchar(14) not null default current_setting('app.tenant_id') references company (id) on delete cascade`, chave primária, únicas e FKs começando por `tenant_id` e a política `tenant_isolation` forçada, como as do baseline. O teste `TestEveryCompanyTableHasRowLevelSecurity` recusa uma tabela com `tenant_id` sem ela.
+- O signup não cria nada no schema: grava a empresa e o seed nas tabelas (§6.2, §11).
+- Os testes aplicam as migrations e o `privileged.sql` direto (`db.Apply`, `internal/testdb`), num banco novo por execução (09 §3.1).
+- Depois de mudar `db/queries` ou as migrations, o código do sqlc é gerado de novo (`api/README.md`); o sqlc lê o schema de `db/migrations`.
 
 ### 18.2 Exclusão de empresa inativa
 
@@ -738,12 +748,12 @@ Uma empresa que ninguém usa por `TENANT_INACTIVE_DAYS` (90, mínimo 15) dias é
 
 - O job (de hora em hora, advisory lock `1003`, desligado com `TENANT_RETENTION_ENABLED=false`) avisa os proprietários ativos por e-mail (`company_inactive`) **14 e 7 dias antes** (dias 76 e 83). Qualquer uso zera a contagem.
 - Cada passo espera 7 dias após o aviso anterior: com o job parado, nenhuma empresa é excluída sem os dois avisos.
-- A exclusão **não tem volta**: `drop schema … cascade`, as linhas da empresa em `refresh_token`, `user_company`, `invitation` e os e-mails pendentes, o registro em `company`, e depois os arquivos sob `{cnpj}/` no storage. Os usuários ficam, mesmo os que não têm outra empresa. Cada exclusão fica em `public.company_deletion`.
+- A exclusão **não tem volta**: as linhas da empresa em `refresh_token`, `user_company`, `invitation` e os e-mails pendentes, o registro em `company` (as FKs `on delete cascade` levam todas as linhas das tabelas de empresa), e depois os arquivos sob `{cnpj}/` no storage. Os usuários ficam, mesmo os que não têm outra empresa. Cada exclusão fica em `public.company_deletion`.
 
 ### 18.3 Jobs, `seed-demo` e desempenho
 
-- **Jobs:** os de §12, cada um percorrendo os schemas das empresas; a expiração de orçamentos usa o advisory lock `1101`, a retenção o `1003`.
-- **`seed-demo`:** `decisao seed-demo [opções]` (no compose de produção, `docker compose -f docker-compose.prod.yml run --rm api seed-demo`), com as opções e o resultado do arquivo 08 §4; as datas das operações são movidas no schema da empresa. 5 das 40 OS caem na última semana, para o quadro de OS ter sempre trabalho em andamento.
+- **Jobs:** os de §12, cada um percorrendo as empresas; a expiração de orçamentos usa o advisory lock `1101`, a retenção o `1003`.
+- **`seed-demo`:** `decisao seed-demo [opções]` (no compose de produção, `docker compose -f docker-compose.prod.yml run --rm api seed-demo`), com as opções e o resultado do arquivo 08 §4; as datas das operações são movidas nas linhas da empresa. 5 das 40 OS caem na última semana, para o quadro de OS ter sempre trabalho em andamento.
 - **Desempenho** (benchmark de 2026-11-01, 1 CPU e 1 GB, cargas de leitura, relatórios e mistas): listas e consultas ~610 req/s, relatórios ~320 req/s, dashboard ~105 req/s, com pico de memória de ~210–270 MiB sob signin (Argon2id) e carga mista, longe do limite de 512 MB. Para isso:
   - o JSON é escrito direto num buffer (`internal/core/jsonfast.go`), com o mesmo resultado do `encoding/json`;
   - as leituras não abrem transação (§6.1), e a escrita abre a sua numa ida só ao banco;

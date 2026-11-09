@@ -32,7 +32,8 @@ Para recuperar a API Rust: `git checkout 851cfc9b -- backend`.
 
 | O quê | Motivo |
 |-------|--------|
-| PgBouncer na API Go | A API Go usa um só pool (`DATABASE_MAX_CONNECTIONS`) com o `search_path` por conexão; no benchmark o PgBouncer piorou o throughput de 16% a 35%. Nunca foi adicionado. |
+| Um schema PostgreSQL por empresa na API Go | Até o PR #16 (`f9bf20d3`), cada empresa tinha o schema `t_<cnpj>`, escolhido pelo `search_path`, com migrations embutidas aplicadas no start (`MIGRATE_AT_START`) e `company.schema_version`. Trocado por `tenant_id` e row level security, migrado pelo Atlas (02 §6, §18.1): o isolamento no banco e uma migration por mudança, e não uma por empresa. Os dados não foram convertidos. |
+| PgBouncer na API Go | A API Go usa um só pool (`DATABASE_MAX_CONNECTIONS`) com o `search_path` (hoje o `app.tenant_id`) por conexão; no benchmark o PgBouncer piorou o throughput de 16% a 35%. Nunca foi adicionado. |
 
 ## 3. Frontend e site anteriores
 
