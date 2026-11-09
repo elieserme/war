@@ -28,6 +28,7 @@ const Bearer = "bearer"
 // of the bodies.
 func NewAPI(e *echo.Echo) huma.API {
 	config := huma.DefaultConfig("decisao.net API", "1")
+	aliases(config.Components.Schemas)
 	config.Info.Description = "API do ERP decisao.net. Erros em application/problem+json (RFC 9457): " +
 		"o código do erro é o fim de type (https://decisao.net/errors/<código>) e instance é o id da requisição."
 	config.Servers = []*huma.Server{{URL: "/"}}
@@ -52,6 +53,7 @@ func Group(app *App, api huma.API) *huma.Group {
 	})
 	g.UseMiddleware(func(ctx huma.Context, next func(huma.Context)) {
 		op := ctx.Operation()
+		ctx = huma.WithValue(ctx, originKey{}, OriginOf(humaecho.Unwrap(ctx)))
 		if len(op.Security) == 0 {
 			next(ctx)
 			return

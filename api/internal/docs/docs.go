@@ -10,6 +10,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"sync"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -52,8 +53,7 @@ func Document(api huma.API) ([]byte, error) {
 		components = map[string]any{}
 		doc["components"] = components
 	}
-	oldComponents, _ := old["components"].(map[string]any)
-	merge(components, oldComponents, "schemas")
+	merge(components, map[string]any{"schemas": used(old)}, "schemas")
 	// The tags of both, the ones of huma first
 	seen := map[string]bool{}
 	var tags []any
@@ -70,6 +70,35 @@ func Document(api huma.API) ([]byte, error) {
 		doc["tags"] = tags
 	}
 	return json.Marshal(doc)
+}
+
+// used is the schemas of legacy.json its paths reach
+func used(old map[string]any) map[string]any {
+	components, _ := old["components"].(map[string]any)
+	schemas, _ := components["schemas"].(map[string]any)
+	out := map[string]any{}
+	var walk func(v any)
+	walk = func(v any) {
+		switch v := v.(type) {
+		case map[string]any:
+			if ref, ok := v["$ref"].(string); ok {
+				name := strings.TrimPrefix(ref, "#/components/schemas/")
+				if schema, ok := schemas[name]; ok && out[name] == nil {
+					out[name] = schema
+					walk(schema)
+				}
+			}
+			for _, item := range v {
+				walk(item)
+			}
+		case []any:
+			for _, item := range v {
+				walk(item)
+			}
+		}
+	}
+	walk(old["paths"])
+	return out
 }
 
 // merge adds to into[key] the entries of from[key] it does not have; for the paths, the

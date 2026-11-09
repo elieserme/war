@@ -7,13 +7,13 @@ package finance
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -557,31 +557,12 @@ func (transferHooks) BeforeDelete(tx *core.Tx, record *core.Record) error {
 
 type handlers struct{ app *core.App }
 
-// start authenticates, reads the id of the path when named and checks the permission
-func (h handlers) start(c *echo.Context, permission string, path bool) (*core.Caller, string, uuid.UUID, error) {
-	caller, err := h.app.Authenticate(c)
-	if err != nil {
-		return nil, "", uuid.UUID{}, err
-	}
-	var id uuid.UUID
-	if path {
-		if id, err = core.PathID(c, "id"); err != nil {
-			return nil, "", id, err
-		}
-	}
-	if err := caller.Require(permission); err != nil {
-		return nil, "", id, err
-	}
-	tenant, err := caller.Company()
-	return caller, tenant, id, err
-}
-
 // categoryTree is every category, as a tree ordered by code and name
-func (h handlers) categoryTree(c *echo.Context) error {
-	ctx := c.Request().Context()
-	caller, tenant, _, err := h.start(c, Category.Action("read"), false)
+func (h handlers) categoryTree(ctx context.Context, _ *struct{}) (*core.Raw, error) {
+	caller := core.CallerOf(ctx)
+	tenant, err := caller.Company()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var records []*core.Record
 	if err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
@@ -590,64 +571,78 @@ func (h handlers) categoryTree(c *echo.Context) error {
 		})
 		return err
 	}); err != nil {
-		return err
+		return nil, err
 	}
 	var nodes []registers.TreeNode
 	for _, r := range records {
 		view, err := core.Present(h.app, caller, r)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		nodes = append(nodes, registers.TreeNode{ID: r.Id(), Parent: uuidOf(r, "parentId"), Data: view})
 	}
-	return core.OK(c, registers.Tree(nodes))
+	return core.Reply(registers.Tree(nodes)), nil
 }
 
-type cancelRequest struct {
-	Reason *string `json:"reason"`
+type cancelInput struct {
+	core.ID
+	Body struct {
+		Reason string `json:"reason" maxLength:"1000" doc:"O motivo do cancelamento"`
+	}
 }
 
-func readReason(c *echo.Context) (string, error) {
-	body, err := core.ReadBody(c)
-	if err != nil {
-		return "", err
-	}
-	var r cancelRequest
-	if err := body.Parse("cancel", &r); err != nil {
-		return "", err
-	}
+// Reason is the reason of a cancellation, not blank
+func Reason(text string) (string, error) {
 	var errs core.Errors
-	core.Check(&errs, "reason", orNil(r.Reason), []core.Rule{core.NotBlank, core.Max(1000)})
-	if err := errs.Check(); err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(*r.Reason), nil
+	core.Check(&errs, "reason", text, []core.Rule{core.NotBlank})
+	return strings.TrimSpace(text), errs.Check()
 }
 
 // cancelTitle cancels a manual title, only without settlements (reverse them first)
-func (h handlers) cancelTitle(c *echo.Context) error {
-	if _, err := h.app.Authenticate(c); err != nil {
-		return err
-	}
-	reason, err := readReason(c)
+func (h handlers) cancelTitle(ctx context.Context, in *cancelInput) (*core.Raw, error) {
+	reason, err := Reason(in.Body.Reason)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	a, err := core.BeginAction(h.app, c, &Title, "financial_titles.cancel")
+	a, err := core.Act(ctx, h.app, &Title, in.ID.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer a.Tx.Close()
 	if status := a.Status(); status == "cancelled" {
-		return core.InvalidStatus(status, "cancelar")
+		return nil, core.InvalidStatus(status, "cancelar")
 	}
 	if source, _ := a.Record.Text("sourceType"); source != "manual" {
-		return fromDocument(a.Record)
+		return nil, fromDocument(a.Record)
 	}
 	if err := Cancel(a.Record, &reason, a.Tx.Now); err != nil {
-		return err
+		return nil, err
 	}
-	return a.Finish(h.app, c)
+	return a.Done(ctx, h.app)
+}
+
+// InstallmentView is an installment in the agenda of receivables and payables
+type InstallmentView struct {
+	ID                uuid.UUID  `json:"id"`
+	TitleID           uuid.UUID  `json:"titleId"`
+	TitleCode         string     `json:"titleCode"`
+	Kind              string     `json:"kind" enum:"receivable,payable"`
+	Description       string     `json:"description"`
+	PartnerID         *uuid.UUID `json:"partnerId" nullable:"true"`
+	PartnerName       *string    `json:"partnerName" nullable:"true"`
+	CategoryID        uuid.UUID  `json:"categoryId"`
+	InstallmentNumber int16      `json:"installmentNumber"`
+	InstallmentsCount int16      `json:"installmentsCount"`
+	DueDate           string     `json:"dueDate" format:"date"`
+	Amount            string     `json:"amount" doc:"Com 2 casas"`
+	PaidAmount        string     `json:"paidAmount" doc:"O principal baixado, com 2 casas"`
+	Remaining         string     `json:"remaining" doc:"O que falta do principal, com 2 casas"`
+	Status            string     `json:"status" enum:"open,partial,paid,cancelled"`
+	Overdue           bool       `json:"overdue" doc:"Vencida e em aberto"`
+	PaidAt            *string    `json:"paidAt" format:"date" nullable:"true"`
+	PaymentMethodID   *uuid.UUID `json:"paymentMethodId" nullable:"true"`
+	SourceType        string     `json:"sourceType" enum:"manual,sales_order,purchase_receipt,service_order"`
+	SourceID          *uuid.UUID `json:"sourceId" nullable:"true"`
 }
 
 // The installments as an agenda of receivables and payables
@@ -658,96 +653,77 @@ const installmentColumns = `select i.id, t.id, t.code, t.kind, t.description, t.
 	i.installment_number, i.installments_count, i.due_date, i.amount, i.paid_amount, i.status, i.paid_at,
 	i.payment_method_id, t.source_type, t.source_id`
 
-func installmentViews(ctx context.Context, q core.Querier, query *core.Query) ([]any, error) {
+func installmentViews(ctx context.Context, q core.Querier, query *core.Query) ([]InstallmentView, error) {
 	rows, err := q.Query(ctx, query.SQL(), query.Args...)
 	if err != nil {
 		return nil, core.DBErr(err)
 	}
 	defer rows.Close()
-	list := []any{}
+	list := []InstallmentView{}
 	for rows.Next() {
-		var id, title, category uuid.UUID
-		var code, kind, description, status, source string
-		var partner, method, sourceID *uuid.UUID
-		var partnerName *string
-		var number, count int16
+		var i InstallmentView
 		var due time.Time
 		var paidAt *time.Time
 		var amount, paid decimal.Decimal
-		if err := rows.Scan(&id, &title, &code, &kind, &description, &partner, &partnerName, &category, &number, &count,
-			&due, &amount, &paid, &status, &paidAt, &method, &source, &sourceID); err != nil {
+		if err := rows.Scan(&i.ID, &i.TitleID, &i.TitleCode, &i.Kind, &i.Description, &i.PartnerID, &i.PartnerName,
+			&i.CategoryID, &i.InstallmentNumber, &i.InstallmentsCount, &due, &amount, &paid, &i.Status, &paidAt,
+			&i.PaymentMethodID, &i.SourceType, &i.SourceID); err != nil {
 			return nil, core.DBErr(err)
 		}
-		var paidAtText any
 		if paidAt != nil {
-			paidAtText = core.FormatDate(*paidAt)
+			at := core.FormatDate(*paidAt)
+			i.PaidAt = &at
 		}
-		open := status == "open" || status == "partial"
-		list = append(list, core.Obj("id", id, "titleId", title, "titleCode", code, "kind", kind,
-			"description", description, "partnerId", partner, "partnerName", partnerName, "categoryId", category,
-			"installmentNumber", number, "installmentsCount", count, "dueDate", core.FormatDate(due),
-			"amount", core.Scaled(amount, 2), "paidAmount", core.Scaled(paid, 2),
-			"remaining", core.Scaled(amount.Sub(paid), 2), "status", status,
-			"overdue", open && due.Before(core.Today()), "paidAt", paidAtText, "paymentMethodId", method,
-			"sourceType", source, "sourceId", sourceID))
+		open := i.Status == "open" || i.Status == "partial"
+		i.DueDate, i.Overdue = core.FormatDate(due), open && due.Before(core.Today())
+		i.Amount, i.PaidAmount = core.Scaled(amount, 2), core.Scaled(paid, 2)
+		i.Remaining = core.Scaled(amount.Sub(paid), 2)
+		list = append(list, i)
 	}
 	return list, core.DBErr(rows.Err())
 }
 
-func (h handlers) installmentView(ctx context.Context, tenant string, id uuid.UUID) (any, error) {
-	var list []any
+func (h handlers) installmentView(ctx context.Context, tenant string, id uuid.UUID) (InstallmentView, error) {
+	var list []InstallmentView
 	err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
 		var err error
 		list, err = installmentViews(ctx, q, core.NewQuery(installmentColumns+installmentsFrom+" and i.id = ").Bind(id))
 		return err
 	})
 	if err != nil {
-		return nil, err
+		return InstallmentView{}, err
 	}
 	if len(list) == 0 {
-		return nil, core.NotFound()
+		return InstallmentView{}, core.NotFound()
 	}
 	return list[0], nil
 }
 
-func textParam(o core.Origin, name string) string {
-	v, _ := o.Param(name)
-	return v
+type installmentsInput struct {
+	core.PageParams
+	Kind       string `query:"kind" enum:"receivable,payable"`
+	Status     string `query:"status" enum:"open,partial,paid,cancelled"`
+	SourceType string `query:"sourceType" enum:"manual,sales_order,purchase_receipt,service_order"`
+	PartnerID  string `query:"partnerId" format:"uuid"`
+	CategoryID string `query:"categoryId" format:"uuid"`
+	DueFrom    string `query:"dueFrom" format:"date" doc:"Vencimento a partir do dia"`
+	DueTo      string `query:"dueTo" format:"date" doc:"Vencimento até o dia"`
+	Q          string `query:"q" doc:"Busca no código e na descrição do título e no nome do parceiro"`
+	Overdue    bool   `query:"overdue" doc:"Só as vencidas em aberto"`
 }
 
 // listInstallments is the installments by due date
-func (h handlers) listInstallments(c *echo.Context) error {
-	ctx := c.Request().Context()
-	_, tenant, _, err := h.start(c, "financial_titles.read", false)
+func (h handlers) listInstallments(ctx context.Context, in *installmentsInput) (*core.PageOf[InstallmentView], error) {
+	tenant, err := core.CallerOf(ctx).Company()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	o := core.OriginOf(c)
-	page, size, err := core.Paging(o)
-	if err != nil {
-		return err
-	}
-	partner, err := o.UUIDParam("partnerId")
-	if err != nil {
-		return err
-	}
-	category, err := o.UUIDParam("categoryId")
-	if err != nil {
-		return err
-	}
-	from, err := o.DateParam("dueFrom")
-	if err != nil {
-		return err
-	}
-	to, err := o.DateParam("dueTo")
-	if err != nil {
-		return err
-	}
-	overdue := o.Flag("overdue")
+	partner, category := core.QueryUUID(in.PartnerID), core.QueryUUID(in.CategoryID)
+	from, to := core.QueryDate(in.DueFrom), core.QueryDate(in.DueTo)
 	filter := func(q *core.Query) {
-		for _, f := range []struct{ column, name string }{{"t.kind", "kind"}, {"i.status", "status"}, {"t.source_type", "sourceType"}} {
-			if v := textParam(o, f.name); v != "" {
-				q.Push(" and " + f.column + " = ").Bind(v)
+		for _, f := range []struct{ column, value string }{{"t.kind", in.Kind}, {"i.status", in.Status}, {"t.source_type", in.SourceType}} {
+			if f.value != "" {
+				q.Push(" and " + f.column + " = ").Bind(f.value)
 			}
 		}
 		if partner != nil {
@@ -762,11 +738,11 @@ func (h handlers) listInstallments(c *echo.Context) error {
 		if to != nil {
 			q.Push(" and i.due_date <= ").Bind(*to)
 		}
-		if text := strings.TrimSpace(textParam(o, "q")); text != "" {
+		if text := strings.TrimSpace(in.Q); text != "" {
 			q.Push(" and ")
 			core.PushSearch(q, core.SearchPattern(text), "t.code", "t.description", "p.name")
 		}
-		if overdue {
+		if in.Overdue {
 			q.Push(" and i.due_date < ").Bind(core.Today()).Push(" and i.status in ('open', 'partial')")
 		}
 	}
@@ -774,9 +750,10 @@ func (h handlers) listInstallments(c *echo.Context) error {
 	filter(count)
 	sel := core.NewQuery(installmentColumns + installmentsFrom)
 	filter(sel)
-	sel.Push(" order by i.due_date, t.number, i.installment_number limit ").Bind(size).Push(" offset ").Bind(page * size)
+	sel.Push(" order by i.due_date, t.number, i.installment_number")
+	in.Window(sel)
 	var total int64
-	var items []any
+	var items []InstallmentView
 	if err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
 		if err := q.QueryRow(ctx, count.SQL(), count.Args...).Scan(&total); err != nil {
 			return core.DBErr(err)
@@ -785,48 +762,55 @@ func (h handlers) listInstallments(c *echo.Context) error {
 		items, err = installmentViews(ctx, q, sel)
 		return err
 	}); err != nil {
-		return err
+		return nil, err
 	}
-	return core.Page(c, o, items, page, size, total)
+	return core.NewPage(ctx, in.PageParams, items, total), nil
 }
 
-func (h handlers) oneInstallment(c *echo.Context) error {
-	_, tenant, id, err := h.start(c, "financial_titles.read", true)
+func (h handlers) oneInstallment(ctx context.Context, in *core.ID) (*core.Out[InstallmentView], error) {
+	tenant, err := core.CallerOf(ctx).Company()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	view, err := h.installmentView(c.Request().Context(), tenant, id)
+	view, err := h.installmentView(ctx, tenant, in.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return core.OK(c, view)
+	return core.Typed(view), nil
 }
 
-type settleRequest struct {
-	AccountID       *uuid.UUID       `json:"accountId"`
-	PaymentMethodID *uuid.UUID       `json:"paymentMethodId"`
-	PaidAt          *core.Day        `json:"paidAt"`
-	Amount          *decimal.Decimal `json:"amount"`
-	Interest        *decimal.Decimal `json:"interest"`
-	Fine            *decimal.Decimal `json:"fine"`
-	Discount        *decimal.Decimal `json:"discount"`
+// Amounts are what a settlement pays of an installment
+type Amounts struct {
+	Amount   *decimal.Decimal `json:"amount,omitempty" doc:"O principal baixado; o que falta quando não dado" nullable:"true"`
+	Interest *decimal.Decimal `json:"interest,omitempty" doc:"Juros" nullable:"true"`
+	Fine     *decimal.Decimal `json:"fine,omitempty" doc:"Multa" nullable:"true"`
+	Discount *decimal.Decimal `json:"discount,omitempty" doc:"Desconto, que quita o principal sem entrar na conta" nullable:"true"`
 }
 
-func checkAmounts(errs *core.Errors, prefix string, amount, interest, fine, discount *decimal.Decimal) {
-	core.Check(errs, prefix+"amount", orNil(amount), []core.Rule{core.DecimalMin("0", false), core.DigitsRule(13, 2)})
+func (a Amounts) check(errs *core.Errors, prefix string) {
+	core.Check(errs, prefix+"amount", orNil(a.Amount), []core.Rule{core.DecimalMin("0", false), core.DigitsRule(13, 2)})
 	for _, other := range []struct {
 		name  string
 		value *decimal.Decimal
-	}{{"interest", interest}, {"fine", fine}, {"discount", discount}} {
+	}{{"interest", a.Interest}, {"fine", a.Fine}, {"discount", a.Discount}} {
 		core.Check(errs, prefix+other.name, orNil(other.value), []core.Rule{core.DecimalMin("0", true), core.DigitsRule(13, 2)})
 	}
 }
 
-func dayPtr(d *core.Day) *time.Time {
-	if d == nil {
-		return nil
+// Payment is where and when a settlement is paid
+type Payment struct {
+	AccountID       uuid.UUID  `json:"accountId" doc:"A conta financeira que recebe ou paga"`
+	PaymentMethodID *uuid.UUID `json:"paymentMethodId,omitempty" nullable:"true"`
+	PaidAt          *core.Day  `json:"paidAt,omitempty" nullable:"true" doc:"O dia do pagamento; hoje quando não dado"`
+}
+
+func (p Payment) settlement(a Amounts) Settlement {
+	var at *time.Time
+	if p.PaidAt != nil {
+		at = &p.PaidAt.Time
 	}
-	return &d.Time
+	return Settlement{Account: &p.AccountID, PaymentMethod: p.PaymentMethodID, PaidAt: at, Amount: a.Amount,
+		Interest: a.Interest, Fine: a.Fine, Discount: a.Discount}
 }
 
 // settleInstallment settles the installment in the transaction; field prefixes the errors of
@@ -851,126 +835,73 @@ func settleInstallment(tx *core.Tx, id uuid.UUID, s Settlement, field string) er
 	return core.Write(tx, existing, title)
 }
 
-func (h handlers) settleOne(c *echo.Context) error {
-	ctx := c.Request().Context()
-	caller, err := h.app.Authenticate(c)
-	if err != nil {
-		return err
+type settleInput struct {
+	core.ID
+	Body struct {
+		Payment
+		Amounts
 	}
-	id, err := core.PathID(c, "id")
-	if err != nil {
-		return err
-	}
-	body, err := core.ReadBody(c)
-	if err != nil {
-		return err
-	}
-	var r settleRequest
-	if err := body.Parse("settle", &r); err != nil {
-		return err
-	}
+}
+
+func (h handlers) settleOne(ctx context.Context, in *settleInput) (*core.Out[InstallmentView], error) {
 	var errs core.Errors
-	if r.AccountID == nil {
-		errs.Add("accountId", "não deve ser nulo")
-	}
-	checkAmounts(&errs, "", r.Amount, r.Interest, r.Fine, r.Discount)
+	in.Body.Amounts.check(&errs, "")
 	if err := errs.Check(); err != nil {
-		return err
+		return nil, err
 	}
-	if err := caller.Require("financial_titles.settle"); err != nil {
-		return err
-	}
+	caller := core.CallerOf(ctx)
 	tenant, err := caller.Company()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	tx, err := core.Begin(ctx, h.app, tenant, caller.UserID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer tx.Close()
-	s := Settlement{Account: r.AccountID, PaymentMethod: r.PaymentMethodID, PaidAt: dayPtr(r.PaidAt), Amount: r.Amount,
-		Interest: r.Interest, Fine: r.Fine, Discount: r.Discount}
-	if err := settleInstallment(tx, id, s, ""); err != nil {
-		return err
+	if err := settleInstallment(tx, in.ID.ID, in.Body.settlement(in.Body.Amounts), ""); err != nil {
+		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
-		return err
+		return nil, err
 	}
-	view, err := h.installmentView(ctx, tenant, id)
+	view, err := h.installmentView(ctx, tenant, in.ID.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return core.OK(c, view)
+	return core.Typed(view), nil
 }
 
 type batchItem struct {
-	InstallmentID *uuid.UUID       `json:"installmentId"`
-	Amount        *decimal.Decimal `json:"amount"`
-	Interest      *decimal.Decimal `json:"interest"`
-	Fine          *decimal.Decimal `json:"fine"`
-	Discount      *decimal.Decimal `json:"discount"`
+	InstallmentID uuid.UUID `json:"installmentId"`
+	Amounts
 }
 
 // Every item in the same account, method and date; all or none
-type settleBatch struct {
-	AccountID       *uuid.UUID    `json:"accountId"`
-	PaymentMethodID *uuid.UUID    `json:"paymentMethodId"`
-	PaidAt          *core.Day     `json:"paidAt"`
-	Items           *[]*batchItem `json:"items"`
+type batchInput struct {
+	Body struct {
+		Payment
+		Items []batchItem `json:"items" minItems:"1" maxItems:"200" nullable:"false"`
+	}
 }
 
-func (h handlers) settleBatch(c *echo.Context) error {
-	ctx := c.Request().Context()
-	caller, err := h.app.Authenticate(c)
-	if err != nil {
-		return err
-	}
-	body, err := core.ReadBody(c)
-	if err != nil {
-		return err
-	}
-	var b settleBatch
-	if err := body.Parse("batch", &b); err != nil {
-		return err
-	}
+func (h handlers) settleBatch(ctx context.Context, in *batchInput) (*core.Out[[]InstallmentView], error) {
+	items := in.Body.Items
 	var errs core.Errors
-	if b.AccountID == nil {
-		errs.Add("accountId", "não deve ser nulo")
-	}
-	switch {
-	case b.Items == nil || len(*b.Items) == 0:
-		errs.Add("items", "não deve estar vazio")
-	case len(*b.Items) > 200:
-		errs.Add("items", "tamanho deve ser entre 0 e 200")
-	}
-	if b.Items != nil {
-		for i, item := range *b.Items {
-			path := fmt.Sprintf("items[%d]", i)
-			if item == nil {
-				errs.Add(path, "não deve ser nulo")
-				continue
-			}
-			if item.InstallmentID == nil {
-				errs.Add(path+".installmentId", "não deve ser nulo")
-			}
-			checkAmounts(&errs, path+".", item.Amount, item.Interest, item.Fine, item.Discount)
-		}
+	for i, item := range items {
+		item.check(&errs, fmt.Sprintf("items[%d].", i))
 	}
 	if err := errs.Check(); err != nil {
-		return err
+		return nil, err
 	}
-	if err := caller.Require("financial_titles.settle"); err != nil {
-		return err
-	}
+	caller := core.CallerOf(ctx)
 	tenant, err := caller.Company()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	items := *b.Items
 	tx, err := core.Begin(ctx, h.app, tenant, caller.UserID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer tx.Close()
 	// Locks in id order, as the stock does
@@ -983,27 +914,25 @@ func (h handlers) settleBatch(c *echo.Context) error {
 	})
 	for _, i := range order {
 		item := items[i]
-		s := Settlement{Account: b.AccountID, PaymentMethod: b.PaymentMethodID, PaidAt: dayPtr(b.PaidAt),
-			Amount: item.Amount, Interest: item.Interest, Fine: item.Fine, Discount: item.Discount}
-		if err := settleInstallment(tx, *item.InstallmentID, s, fmt.Sprintf("items[%d].", i)); err != nil {
-			return err
+		if err := settleInstallment(tx, item.InstallmentID, in.Body.settlement(item.Amounts), fmt.Sprintf("items[%d].", i)); err != nil {
+			return nil, err
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		return err
+		return nil, err
 	}
-	views := []any{}
+	views := []InstallmentView{}
 	for _, item := range items {
-		view, err := h.installmentView(ctx, tenant, *item.InstallmentID)
+		view, err := h.installmentView(ctx, tenant, item.InstallmentID)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		views = append(views, view)
 	}
-	return core.OK(c, views)
+	return core.Typed(views), nil
 }
 
-func (h handlers) transaction(ctx context.Context, tenant string, id uuid.UUID) (*Transaction, error) {
+func (h handlers) transaction(ctx context.Context, tenant string, id uuid.UUID) (TransactionView, error) {
 	var found []Transaction
 	err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
 		rows, err := q.Query(ctx, "select "+TransactionColumns+" from financial_transaction where id = $1", id)
@@ -1014,40 +943,33 @@ func (h handlers) transaction(ctx context.Context, tenant string, id uuid.UUID) 
 		return err
 	})
 	if err != nil {
-		return nil, err
+		return TransactionView{}, err
 	}
 	if len(found) == 0 {
-		return nil, core.NotFound()
+		return TransactionView{}, core.NotFound()
 	}
-	return &found[0], nil
+	return found[0].View(), nil
+}
+
+type transactionsInput struct {
+	core.PageParams
+	AccountID     string `query:"accountId" format:"uuid"`
+	CategoryID    string `query:"categoryId" format:"uuid"`
+	CashSessionID string `query:"cashSessionId" format:"uuid"`
+	Direction     string `query:"direction" enum:"credit,debit"`
+	Kind          string `query:"kind" doc:"O tipo do lançamento (manual, settlement, transfer, ...)"`
+	DateFrom      string `query:"dateFrom" format:"date"`
+	DateTo        string `query:"dateTo" format:"date"`
 }
 
 // listTransactions is the entries, newest first
-func (h handlers) listTransactions(c *echo.Context) error {
-	ctx := c.Request().Context()
-	_, tenant, _, err := h.start(c, "financial_transactions.read", false)
+func (h handlers) listTransactions(ctx context.Context, in *transactionsInput) (*core.PageOf[TransactionView], error) {
+	tenant, err := core.CallerOf(ctx).Company()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	o := core.OriginOf(c)
-	page, size, err := core.Paging(o)
-	if err != nil {
-		return err
-	}
-	var params [3]*uuid.UUID
-	for i, name := range []string{"accountId", "categoryId", "cashSessionId"} {
-		if params[i], err = o.UUIDParam(name); err != nil {
-			return err
-		}
-	}
-	from, err := o.DateParam("dateFrom")
-	if err != nil {
-		return err
-	}
-	to, err := o.DateParam("dateTo")
-	if err != nil {
-		return err
-	}
+	params := []*uuid.UUID{core.QueryUUID(in.AccountID), core.QueryUUID(in.CategoryID), core.QueryUUID(in.CashSessionID)}
+	from, to := core.QueryDate(in.DateFrom), core.QueryDate(in.DateTo)
 	filter := func(q *core.Query) {
 		q.Push(" from financial_transaction where true")
 		for i, column := range []string{"account_id", "category_id", "cash_session_id"} {
@@ -1055,9 +977,9 @@ func (h handlers) listTransactions(c *echo.Context) error {
 				q.Push(" and " + column + " = ").Bind(*params[i])
 			}
 		}
-		for _, name := range []string{"direction", "kind"} {
-			if v := textParam(o, name); v != "" {
-				q.Push(" and " + name + " = ").Bind(v)
+		for _, f := range []struct{ column, value string }{{"direction", in.Direction}, {"kind", in.Kind}} {
+			if f.value != "" {
+				q.Push(" and " + f.column + " = ").Bind(f.value)
 			}
 		}
 		if from != nil {
@@ -1071,7 +993,8 @@ func (h handlers) listTransactions(c *echo.Context) error {
 	filter(count)
 	sel := core.NewQuery("select " + TransactionColumns)
 	filter(sel)
-	sel.Push(" order by transaction_date desc, id desc limit ").Bind(size).Push(" offset ").Bind(page * size)
+	sel.Push(" order by transaction_date desc, id desc")
+	in.Window(sel)
 	var total int64
 	var list []Transaction
 	if err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
@@ -1085,227 +1008,182 @@ func (h handlers) listTransactions(c *echo.Context) error {
 		list, err = ScanTransactions(rows)
 		return err
 	}); err != nil {
-		return err
+		return nil, err
 	}
-	items := make([]any, len(list))
-	for i := range list {
-		items[i] = list[i].JSON()
-	}
-	return core.Page(c, o, items, page, size, total)
+	return core.NewPage(ctx, in.PageParams, Views(list), total), nil
 }
 
-func (h handlers) oneTransaction(c *echo.Context) error {
-	_, tenant, id, err := h.start(c, "financial_transactions.read", true)
+func (h handlers) oneTransaction(ctx context.Context, in *core.ID) (*core.Out[TransactionView], error) {
+	tenant, err := core.CallerOf(ctx).Company()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	t, err := h.transaction(c.Request().Context(), tenant, id)
+	t, err := h.transaction(ctx, tenant, in.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return core.OK(c, t.JSON())
+	return core.Typed(t), nil
 }
 
-type entry struct {
-	AccountID       *uuid.UUID       `json:"accountId"`
-	Direction       *string          `json:"direction"`
-	Amount          *decimal.Decimal `json:"amount"`
-	TransactionDate *core.Day        `json:"transactionDate"`
-	Description     *string          `json:"description"`
-	CategoryID      *uuid.UUID       `json:"categoryId"`
-	CostCenterID    *uuid.UUID       `json:"costCenterId"`
-	PartnerID       *uuid.UUID       `json:"partnerId"`
+type entryInput struct {
+	Body struct {
+		AccountID       uuid.UUID       `json:"accountId"`
+		Direction       string          `json:"direction" enum:"credit,debit" doc:"credit é uma receita, debit uma despesa"`
+		Amount          decimal.Decimal `json:"amount"`
+		TransactionDate *core.Day       `json:"transactionDate,omitempty" nullable:"true" doc:"Hoje quando não dado; não pode ser futuro"`
+		Description     string          `json:"description" maxLength:"255"`
+		CategoryID      uuid.UUID       `json:"categoryId" doc:"Uma categoria de receita (credit) ou de despesa (debit)"`
+		CostCenterID    *uuid.UUID      `json:"costCenterId,omitempty" nullable:"true"`
+		PartnerID       *uuid.UUID      `json:"partnerId,omitempty" nullable:"true"`
+	}
 }
 
 // createTransaction is an income or expense paid on the spot
-func (h handlers) createTransaction(c *echo.Context) error {
-	ctx := c.Request().Context()
-	caller, err := h.app.Authenticate(c)
-	if err != nil {
-		return err
-	}
-	body, err := core.ReadBody(c)
-	if err != nil {
-		return err
-	}
-	var e entry
-	if err := body.Parse("entry", &e); err != nil {
-		return err
-	}
+func (h handlers) createTransaction(ctx context.Context, in *entryInput) (*core.CreatedOf[TransactionView], error) {
+	e := in.Body
 	var errs core.Errors
-	if e.AccountID == nil {
-		errs.Add("accountId", "não deve ser nulo")
-	}
-	core.Check(&errs, "direction", orNil(e.Direction), []core.Rule{core.NotNull, core.Pattern("credit|debit")})
-	core.Check(&errs, "amount", orNil(e.Amount), moneyRules)
-	core.Check(&errs, "description", orNil(e.Description), []core.Rule{core.NotBlank, core.Max(255)})
-	if e.CategoryID == nil {
-		errs.Add("categoryId", "não deve ser nulo")
-	}
+	core.Check(&errs, "amount", e.Amount, moneyRules)
+	core.Check(&errs, "description", e.Description, []core.Rule{core.NotBlank})
 	if err := errs.Check(); err != nil {
-		return err
+		return nil, err
 	}
-	if err := caller.Require("financial_transactions.create"); err != nil {
-		return err
-	}
+	caller := core.CallerOf(ctx)
 	tenant, err := caller.Company()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	tx, err := core.Begin(ctx, h.app, tenant, caller.UserID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer tx.Close()
-	if err := RequireAccount(tx, e.AccountID, "accountId"); err != nil {
-		return err
+	if err := RequireAccount(tx, &e.AccountID, "accountId"); err != nil {
+		return nil, err
 	}
-	credit := *e.Direction == Credit
 	kind, direction := "expense", Debit
-	if credit {
+	if e.Direction == Credit {
 		kind, direction = "income", Credit
 	}
-	if err := RequireCategory(tx, e.CategoryID, kind, "categoryId"); err != nil {
-		return err
+	if err := RequireCategory(tx, &e.CategoryID, kind, "categoryId"); err != nil {
+		return nil, err
 	}
 	if err := require(tx, &CostCenter, e.CostCenterID, "costCenterId", "Centro de custo não encontrado."); err != nil {
-		return err
+		return nil, err
 	}
 	if err := require(tx, &registers.Partner, e.PartnerID, "partnerId", "Parceiro não encontrado."); err != nil {
-		return err
+		return nil, err
 	}
 	if e.TransactionDate != nil && e.TransactionDate.After(core.Today()) {
-		return core.Invalid("transactionDate", "A data não pode ser futura.")
+		return nil, core.Invalid("transactionDate", "A data não pode ser futura.")
 	}
-	t := NewTransaction(*e.AccountID, direction, *e.Amount, "manual", strings.TrimSpace(*e.Description))
+	t := NewTransaction(e.AccountID, direction, e.Amount, "manual", strings.TrimSpace(e.Description))
 	if e.TransactionDate != nil {
 		t.TransactionDate = e.TransactionDate.Time
 	}
-	t.CategoryID, t.CostCenterID, t.PartnerID = e.CategoryID, e.CostCenterID, e.PartnerID
+	category := e.CategoryID
+	t.CategoryID, t.CostCenterID, t.PartnerID = &category, e.CostCenterID, e.PartnerID
 	posted, err := Post(tx, t)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
-		return err
+		return nil, err
 	}
 	found, err := h.transaction(ctx, tenant, posted.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return core.Created(c, found.JSON(), strings.TrimRight(core.OriginOf(c).URL(), "/")+"/"+posted.ID.String())
+	return core.NewCreated(ctx, found, posted.ID), nil
 }
 
-type reverseRequest struct {
-	Description *string `json:"description"`
+type reverseInput struct {
+	core.ID
+	Body *struct {
+		Description *string `json:"description,omitempty" nullable:"true" maxLength:"255" doc:"A descrição do estorno"`
+	} `required:"false"`
 }
 
 var cashKinds = []string{"transfer", "cash_opening", "cash_withdrawal", "cash_supply", "cash_closing_adjustment"}
 
 // reverseTransaction: transfers are reversed by deleting them, and the cash session by its
 // own actions
-func (h handlers) reverseTransaction(c *echo.Context) error {
-	ctx := c.Request().Context()
-	caller, err := h.app.Authenticate(c)
-	if err != nil {
-		return err
-	}
-	id, err := core.PathID(c, "id")
-	if err != nil {
-		return err
-	}
-	body, err := core.ReadBody(c)
-	if err != nil {
-		return err
-	}
-	var r reverseRequest
-	if err := body.ParseOptional(&r); err != nil {
-		return err
-	}
-	var errs core.Errors
-	core.Check(&errs, "description", orNil(r.Description), []core.Rule{core.Max(255)})
-	if err := errs.Check(); err != nil {
-		return err
-	}
-	if err := caller.Require("financial_transactions.reverse"); err != nil {
-		return err
-	}
+func (h handlers) reverseTransaction(ctx context.Context, in *reverseInput) (*core.Out[TransactionView], error) {
+	caller := core.CallerOf(ctx)
 	tenant, err := caller.Company()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	tx, err := core.Begin(ctx, h.app, tenant, caller.UserID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer tx.Close()
-	original, err := LockTransaction(tx, id)
+	original, err := LockTransaction(tx, in.ID.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if original == nil {
-		return core.NotFound()
+		return nil, core.NotFound()
 	}
 	if slices.Contains(cashKinds, original.Kind) {
 		message := "Lançamentos do caixa não são estornados aqui."
 		if original.Kind == "transfer" {
 			message = "Exclua a transferência para estorná-la."
 		}
-		return core.Conflict("not_reversible", message)
+		return nil, core.Conflict("not_reversible", message)
 	}
 	description := ""
-	if r.Description != nil {
-		description = strings.TrimSpace(*r.Description)
+	if in.Body != nil && in.Body.Description != nil {
+		description = strings.TrimSpace(*in.Body.Description)
 	}
 	reversal, err := Reverse(tx, original, description)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
-		return err
+		return nil, err
 	}
 	found, err := h.transaction(ctx, tenant, reversal.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return core.OK(c, found.JSON())
+	return core.Typed(found), nil
+}
+
+// Statement is the statement of an account in the days
+type Statement struct {
+	AccountID      uuid.UUID         `json:"accountId"`
+	Name           string            `json:"name"`
+	DateFrom       string            `json:"dateFrom" format:"date"`
+	DateTo         string            `json:"dateTo" format:"date"`
+	OpeningBalance string            `json:"openingBalance" doc:"O saldo antes do primeiro dia, com 2 casas"`
+	Credits        string            `json:"credits"`
+	Debits         string            `json:"debits"`
+	ClosingBalance string            `json:"closingBalance" doc:"O saldo ao fim do último dia, com 2 casas"`
+	Transactions   []TransactionView `json:"transactions"`
+}
+
+type statementInput struct {
+	core.ID
+	DateFrom string `query:"dateFrom" format:"date" doc:"O primeiro dia; 29 dias antes do último quando não dado"`
+	DateTo   string `query:"dateTo" format:"date" doc:"O último dia; hoje quando não dado"`
 }
 
 // statement is the statement of the days (the last 30 by default): the balance before them,
 // the entries by date and the balance at the end
-func (h handlers) statement(c *echo.Context) error {
-	ctx := c.Request().Context()
-	caller, err := h.app.Authenticate(c)
+func (h handlers) statement(ctx context.Context, in *statementInput) (*core.Out[Statement], error) {
+	tenant, err := core.CallerOf(ctx).Company()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	id, err := core.PathID(c, "id")
-	if err != nil {
-		return err
-	}
-	o := core.OriginOf(c)
-	dateFrom, err := o.DateParam("dateFrom")
-	if err != nil {
-		return err
-	}
-	dateTo, err := o.DateParam("dateTo")
-	if err != nil {
-		return err
-	}
-	if err := caller.Require("financial_transactions.read"); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
-	if err != nil {
-		return err
-	}
+	id := in.ID.ID
 	to := core.Today()
-	if dateTo != nil {
-		to = *dateTo
+	if d := core.QueryDate(in.DateTo); d != nil {
+		to = *d
 	}
 	from := to.AddDate(0, 0, -29)
-	if dateFrom != nil {
-		from = *dateFrom
+	if d := core.QueryDate(in.DateFrom); d != nil {
+		from = *d
 	}
 	var account *core.Record
 	var before decimal.NullDecimal
@@ -1319,7 +1197,7 @@ func (h handlers) statement(c *echo.Context) error {
 			return core.NotFound()
 		}
 		if from.After(to) {
-			return core.Invalid("dateFrom", "A data inicial deve ser até a final.")
+			return core.Invalid("query.dateFrom", "A data inicial deve ser até a final.")
 		}
 		if err := q.QueryRow(ctx, `select sum(case when direction = 'credit' then amount else -amount end)
 			from financial_transaction where account_id = $1 and transaction_date < $2`, id, from).Scan(&before); err != nil {
@@ -1334,47 +1212,60 @@ func (h handlers) statement(c *echo.Context) error {
 		return err
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	credits, debits := decimal.Zero, decimal.Zero
-	items := []any{}
 	for i := range list {
 		if list[i].Direction == Credit {
 			credits = credits.Add(list[i].Amount)
 		} else {
 			debits = debits.Add(list[i].Amount)
 		}
-		items = append(items, list[i].JSON())
 	}
 	opening := scale(decimalOf(account, "openingBalance").Add(before.Decimal), 2)
 	name, _ := account.Text("name")
-	return core.OK(c, core.Obj("accountId", id, "name", name, "dateFrom", core.FormatDate(from),
-		"dateTo", core.FormatDate(to), "openingBalance", core.Scaled(opening, 2), "credits", core.Scaled(credits, 2),
-		"debits", core.Scaled(debits, 2), "closingBalance", core.Scaled(opening.Add(credits).Sub(debits), 2),
-		"transactions", items))
+	return core.Typed(Statement{AccountID: id, Name: name, DateFrom: core.FormatDate(from), DateTo: core.FormatDate(to),
+		OpeningBalance: core.Scaled(opening, 2), Credits: core.Scaled(credits, 2), Debits: core.Scaled(debits, 2),
+		ClosingBalance: core.Scaled(opening.Add(credits).Sub(debits), 2), Transactions: Views(list)}), nil
 }
 
-func Routes(app *core.App, e *echo.Echo, api huma.API) {
+func Routes(app *core.App, api huma.API) {
 	h := handlers{app: app}
 	core.Routes(app, api, "/v1/cost-centers", &CostCenter)
-	accounts := e.Group("/v1/financial-accounts")
-	accounts.GET("/:id/statement", h.statement)
 	core.Routes(app, api, "/v1/financial-accounts", &Account)
-	categories := e.Group("/v1/financial-categories")
-	categories.GET("/tree", h.categoryTree)
+	huma.Register(api, core.Op(http.MethodGet, "/v1/financial-accounts/{id}/statement", "statement-financial-accounts",
+		"FinancialAccounts", "Extrato da conta nos dias", core.Auth("financial_transactions.read"),
+		core.Answers(http.StatusNotFound)), h.statement)
 	core.Routes(app, api, "/v1/financial-categories", &Category)
-	titles := e.Group("/v1/financial-titles")
-	titles.POST("/:id/cancel", h.cancelTitle)
+	huma.Register(api, core.Op(http.MethodGet, "/v1/financial-categories/tree", "tree-financial-categories",
+		"FinancialCategories", "As categorias em árvore, por código e nome", core.Auth(Category.Action("read")),
+		core.Responds(http.StatusOK, core.ListOf(registers.TreeSchema(api, core.Ref(api, &Category))))), h.categoryTree)
 	core.Routes(app, api, "/v1/financial-titles", &Title)
-	installments := e.Group("/v1/financial-installments")
-	installments.GET("", h.listInstallments)
-	installments.POST("/settle-batch", h.settleBatch)
-	installments.GET("/:id", h.oneInstallment)
-	installments.POST("/:id/settle", h.settleOne)
-	transactions := e.Group("/v1/financial-transactions")
-	transactions.GET("", h.listTransactions)
-	transactions.POST("", h.createTransaction)
-	transactions.GET("/:id", h.oneTransaction)
-	transactions.POST("/:id/reverse", h.reverseTransaction)
+	huma.Register(api, core.Op(http.MethodPost, "/v1/financial-titles/{id}/cancel", "cancel-financial-titles",
+		"FinancialTitles", "Cancela um título manual sem baixas", core.Auth("financial_titles.cancel"),
+		core.Answers(http.StatusNotFound, http.StatusConflict), core.Responds(http.StatusOK, core.Ref(api, &Title))),
+		h.cancelTitle)
+	tag := "FinancialInstallments"
+	huma.Register(api, core.Op(http.MethodGet, "/v1/financial-installments", "list-financial-installments", tag,
+		"A agenda de parcelas a receber e a pagar, por vencimento", core.Auth("financial_titles.read")), h.listInstallments)
+	huma.Register(api, core.Op(http.MethodPost, "/v1/financial-installments/settle-batch", "settle-batch-financial-installments",
+		tag, "Baixa várias parcelas na mesma conta e dia: todas ou nenhuma", core.Auth("financial_titles.settle"),
+		core.Answers(http.StatusConflict)), h.settleBatch)
+	huma.Register(api, core.Op(http.MethodGet, "/v1/financial-installments/{id}", "get-financial-installments", tag,
+		"Uma parcela", core.Auth("financial_titles.read"), core.Answers(http.StatusNotFound)), h.oneInstallment)
+	huma.Register(api, core.Op(http.MethodPost, "/v1/financial-installments/{id}/settle", "settle-financial-installments", tag,
+		"Baixa a parcela, inteira ou em parte", core.Auth("financial_titles.settle"),
+		core.Answers(http.StatusNotFound, http.StatusConflict)), h.settleOne)
+	tag = "FinancialTransactions"
+	huma.Register(api, core.Op(http.MethodGet, "/v1/financial-transactions", "list-financial-transactions", tag,
+		"Os lançamentos, dos mais novos", core.Auth("financial_transactions.read")), h.listTransactions)
+	huma.Register(api, core.Op(http.MethodPost, "/v1/financial-transactions", "create-financial-transactions", tag,
+		"Lança uma receita ou despesa paga na hora", core.Auth("financial_transactions.create"),
+		func(op *huma.Operation) { op.DefaultStatus = http.StatusCreated }), h.createTransaction)
+	huma.Register(api, core.Op(http.MethodGet, "/v1/financial-transactions/{id}", "get-financial-transactions", tag,
+		"Um lançamento", core.Auth("financial_transactions.read"), core.Answers(http.StatusNotFound)), h.oneTransaction)
+	huma.Register(api, core.Op(http.MethodPost, "/v1/financial-transactions/{id}/reverse", "reverse-financial-transactions", tag,
+		"Estorna o lançamento com um lançamento oposto", core.Auth("financial_transactions.reverse"),
+		core.Answers(http.StatusNotFound, http.StatusConflict)), h.reverseTransaction)
 	core.Routes(app, api, "/v1/financial-transfers", &Transfer)
 }

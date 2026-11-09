@@ -127,3 +127,52 @@ func TestTheDocumentAndItsPageAreServed(t *testing.T) {
 		t.Fatalf("%d %v", status, body["openapi"])
 	}
 }
+
+// Every reference of the document is to a schema it has, and every type is a JSON type
+func TestTheDocumentIsWhole(t *testing.T) {
+	request := httptest.NewRequest(http.MethodGet, "/openapi/v1.json", nil)
+	recorder := httptest.NewRecorder()
+	api.ServeHTTP(recorder, request)
+	var doc map[string]any
+	if err := json.Unmarshal(recorder.Body.Bytes(), &doc); err != nil {
+		t.Fatal(err)
+	}
+	schemas := doc["components"].(map[string]any)["schemas"].(map[string]any)
+	types := []string{"string", "number", "integer", "boolean", "array", "object", "null"}
+	var walk func(at string, v any)
+	walk = func(at string, v any) {
+		switch v := v.(type) {
+		case map[string]any:
+			if ref, ok := v["$ref"].(string); ok {
+				if _, found := schemas[strings.TrimPrefix(ref, "#/components/schemas/")]; !found {
+					t.Errorf("%s: %s is not in the document", at, ref)
+				}
+			}
+			// A property named type is a schema, and a security scheme has a type of its own
+			if kind, ok := v["type"]; ok && !strings.HasPrefix(at, "/components/securitySchemes") {
+				if _, isSchema := kind.(map[string]any); isSchema {
+					kind = "object"
+				}
+				list, isList := kind.([]any)
+				if !isList {
+					list = []any{kind}
+				}
+				for _, k := range list {
+					if name, _ := k.(string); !slices.Contains(types, name) {
+						t.Errorf("%s: type %v", at, kind)
+					}
+				}
+			}
+			for key, item := range v {
+				if key != "examples" && key != "example" && key != "default" {
+					walk(at+"/"+key, item)
+				}
+			}
+		case []any:
+			for _, item := range v {
+				walk(at, item)
+			}
+		}
+	}
+	walk("", doc)
+}

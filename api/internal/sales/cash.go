@@ -409,7 +409,7 @@ func (h cash) move(direction, kind, label string) echo.HandlerFunc {
 		if err := tx.Commit(); err != nil {
 			return err
 		}
-		return core.OK(c, posted.JSON())
+		return core.OK(c, posted.View())
 	}
 }
 

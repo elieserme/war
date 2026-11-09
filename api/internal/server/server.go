@@ -111,7 +111,7 @@ func Echo(app *core.App) *echo.Echo {
 	users.Routes(app, e, v1)
 	registers.Routes(app, e, v1)
 	stock.Routes(app, e, v1)
-	finance.Routes(app, e, v1)
+	finance.Routes(app, v1)
 	purchases.Routes(app, e, v1)
 	sales.Routes(app, e, v1)
 	serviceorders.Routes(app, e, v1)
@@ -119,6 +119,7 @@ func Echo(app *core.App) *echo.Echo {
 	dashboard.Routes(app, e)
 	util.Routes(util.NewLookups(s), v1)
 	health(app, v1)
+	core.Seal(api)
 	docs.Routes(e, api)
 	return e
 }

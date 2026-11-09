@@ -1,9 +1,14 @@
 package core
 
-import "github.com/danielgtaylor/huma/v2/validation"
+import (
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/validation"
+)
 
 // The messages of the validation of huma in pt-BR: the screens show them next to the fields
 func init() {
+	// A list is answered as [] and taken as a list: null only where the schema says so
+	huma.DefaultArrayNullable = false
 	validation.MsgUnexpectedProperty = "campo não esperado"
 	validation.MsgExpectedRFC3339DateTime = "deve ser data e hora RFC 3339 (2026-11-09T14:30:00Z)"
 	validation.MsgExpectedRFC1123DateTime = "deve ser data e hora RFC 1123"

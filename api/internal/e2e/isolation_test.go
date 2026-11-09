@@ -123,7 +123,7 @@ func bodyFor(method, path string) any {
 	case "complete", "deliver":
 		return M{"solution": "Isolamento", "payments": A{}}
 	}
-	return rawJSON("null")
+	return nil
 }
 
 func TestIsolationOfEveryRouteOfTheOpenAPI(t *testing.T) {

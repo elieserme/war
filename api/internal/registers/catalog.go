@@ -433,3 +433,17 @@ func Tree(list []TreeNode) []any {
 	}
 	return buildTree(nodes, nil)
 }
+
+// TreeSchema is the schema of a node of a tree of records of data (a reference): the record
+// in data and the nodes under it in children
+func TreeSchema(api huma.API, data *huma.Schema) *huma.Schema {
+	name := strings.TrimPrefix(data.Ref, "#/components/schemas/") + "Node"
+	ref := &huma.Schema{Ref: "#/components/schemas/" + name}
+	node := &huma.Schema{Type: "object", Required: []string{"data", "children"}, Properties: map[string]*huma.Schema{
+		"data":     data,
+		"children": {Type: "array", Items: ref},
+	}}
+	node.PrecomputeMessages()
+	api.OpenAPI().Components.Schemas.Map()[name] = node
+	return ref
+}

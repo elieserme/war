@@ -814,10 +814,10 @@ func fileForm(data []byte, name, contentType string, fields ...string) form {
 	return form{contentType: w.FormDataContentType(), data: buf.Bytes()}
 }
 
-// action posts to an action route (complete, cancel, restore, ...) with a null body
+// action posts to an action route (complete, cancel, restore, ...) without a body
 func (a *API) action(path string, session *Session) *Reply {
 	a.t.Helper()
-	return a.send("POST", path, rawJSON("null"), token(session))
+	return a.send("POST", path, nil, token(session))
 }
 
 // size is the length of the array

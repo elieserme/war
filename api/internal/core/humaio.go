@@ -1,0 +1,286 @@
+package core
+
+// The pieces of the operations of the modules: the inputs every one reads (the id of the path,
+// the page), the outputs (a record of a Spec, a page, a created resource), the schemas of the
+// types huma cannot derive (decimal, day, UUID) and the action on a document.
+
+import (
+	"context"
+	"net/http"
+	"reflect"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
+)
+
+type decimalSchema struct{}
+
+func (decimalSchema) Schema(huma.Registry) *huma.Schema {
+	return &huma.Schema{AnyOf: []*huma.Schema{{Type: "string"}, {Type: "number"}},
+		Description: "Decimal, como texto (\"1234.50\"); um número também é aceito"}
+}
+
+type uuidSchema struct{}
+
+func (uuidSchema) Schema(huma.Registry) *huma.Schema {
+	return &huma.Schema{Type: "string", Format: "uuid"}
+}
+
+// Schema: a day is a yyyy-mm-dd
+func (Day) Schema(huma.Registry) *huma.Schema { return &huma.Schema{Type: "string", Format: "date"} }
+
+// aliases registers the schemas of the types of other packages (decimal, UUID); a pointer
+// to one is nullable by its tag (nullable:"true"), as huma derives the schema of the type
+func aliases(r huma.Registry) {
+	r.RegisterTypeAlias(reflect.TypeOf(decimal.Decimal{}), reflect.TypeOf(decimalSchema{}))
+	r.RegisterTypeAlias(reflect.TypeOf(uuid.UUID{}), reflect.TypeOf(uuidSchema{}))
+}
+
+// Seal runs once every operation is registered: a nullable schema of no type (a JSON value,
+// the anyOf of a decimal) says null without a type list, which cannot have an empty type
+func Seal(api huma.API) {
+	seen := map[*huma.Schema]bool{}
+	var walk func(s *huma.Schema)
+	walk = func(s *huma.Schema) {
+		if s == nil || seen[s] {
+			return
+		}
+		seen[s] = true
+		if s.Nullable && s.Type == "" {
+			// A schema of no type takes null already; an anyOf takes it as one of its forms
+			s.Nullable = false
+			if len(s.AnyOf) > 0 {
+				s.AnyOf = append(s.AnyOf, &huma.Schema{Type: "null"})
+			}
+		}
+		walk(s.Items)
+		walk(s.Not)
+		for _, list := range [][]*huma.Schema{s.AnyOf, s.OneOf, s.AllOf} {
+			for _, item := range list {
+				walk(item)
+			}
+		}
+		for _, property := range s.Properties {
+			walk(property)
+		}
+		if extra, ok := s.AdditionalProperties.(*huma.Schema); ok {
+			walk(extra)
+		}
+	}
+	for _, s := range api.OpenAPI().Components.Schemas.Map() {
+		walk(s)
+	}
+	for _, path := range api.OpenAPI().Paths {
+		for _, op := range []*huma.Operation{path.Get, path.Post, path.Put, path.Patch, path.Delete} {
+			if op == nil {
+				continue
+			}
+			for _, p := range op.Parameters {
+				walk(p.Schema)
+			}
+			if op.RequestBody != nil {
+				for _, media := range op.RequestBody.Content {
+					walk(media.Schema)
+				}
+			}
+		}
+	}
+}
+
+type originKey struct{}
+
+// OriginFrom is the address of the request of an operation
+func OriginFrom(ctx context.Context) Origin {
+	o, _ := ctx.Value(originKey{}).(Origin)
+	return o
+}
+
+// ID is the id of the path
+type ID struct {
+	ID uuid.UUID `path:"id" doc:"O id do registro"`
+}
+
+// PageParams is the page of a list
+type PageParams struct {
+	Page int64 `query:"page" minimum:"0" default:"0" doc:"Página, a partir de 0"`
+	Size int64 `query:"size" minimum:"1" default:"20" doc:"Itens por página"`
+}
+
+// Window is the limit and offset of the page in a query
+func (p PageParams) Window(q *Query) {
+	q.Push(" limit ").Bind(p.Size).Push(" offset ").Bind(p.Page * p.Size)
+}
+
+// Raw is a body already written as the API writes it (Marshal): the records of a Spec,
+// whose schema Responds gives
+type Raw struct {
+	ContentType string `header:"Content-Type"`
+	Body        []byte
+}
+
+// Reply is v as the body of the answer
+func Reply(v any) *Raw { return &Raw{ContentType: jsonType, Body: Marshal(v)} }
+
+// Out is a typed answer
+type Out[T any] struct{ Body T }
+
+// Typed is v as the typed answer
+func Typed[T any](v T) *Out[T] { return &Out[T]{Body: v} }
+
+// PageOf is a page of a list, with the links of the pages and the total
+type PageOf[T any] struct {
+	Link       string `header:"Link" doc:"As páginas first, last, previous e next (RFC 8288)"`
+	TotalCount string `header:"X-Total-Count" doc:"O total de registros dos filtros"`
+	Body       []T
+}
+
+// NewPage is the page of items of the request of ctx
+func NewPage[T any](ctx context.Context, p PageParams, items []T, total int64) *PageOf[T] {
+	if items == nil {
+		items = []T{}
+	}
+	return &PageOf[T]{Link: PageLinks(OriginFrom(ctx), p.Page, p.Size, total),
+		TotalCount: strconv.FormatInt(total, 10), Body: items}
+}
+
+// RecordPage is a page of records of a Spec, as JSON
+type RecordPage struct {
+	ContentType string `header:"Content-Type"`
+	Link        string `header:"Link" doc:"As páginas first, last, previous e next (RFC 8288)"`
+	TotalCount  string `header:"X-Total-Count" doc:"O total de registros dos filtros"`
+	Body        []byte
+}
+
+// NewRecordPage is the page of records of the request of ctx
+func NewRecordPage(ctx context.Context, p PageParams, items []any, total int64) *RecordPage {
+	out := page(OriginFrom(ctx), items, p.Page, p.Size, total)
+	return &RecordPage{ContentType: out.ContentType, Link: out.Link, TotalCount: out.TotalCount, Body: out.Body}
+}
+
+// CreatedOf is a resource created (201), at Location
+type CreatedOf[T any] struct {
+	Location string `header:"Location" doc:"O endereço do recurso criado"`
+	Body     T
+}
+
+// NewCreated is v created with id under the address of the request of ctx
+func NewCreated[T any](ctx context.Context, v T, id uuid.UUID) *CreatedOf[T] {
+	return &CreatedOf[T]{Location: strings.TrimRight(OriginFrom(ctx).URL(), "/") + "/" + id.String(), Body: v}
+}
+
+// CreatedJSON is a record of a Spec created (201), at Location
+type CreatedJSON struct {
+	ContentType string `header:"Content-Type"`
+	Location    string `header:"Location" doc:"O endereço do recurso criado"`
+	Body        []byte
+}
+
+// NewCreatedJSON is v created at location
+func NewCreatedJSON(v any, location string) *CreatedJSON {
+	return &CreatedJSON{ContentType: jsonType, Location: location, Body: Marshal(v)}
+}
+
+// Ref is the reference of the schema of a record of spec, registered in api
+func Ref(api huma.API, spec *Spec) *huma.Schema {
+	if _, ok := api.OpenAPI().Components.Schemas.Map()[spec.Entity]; !ok {
+		return SpecSchema(api, spec)
+	}
+	return &huma.Schema{Ref: "#/components/schemas/" + spec.Entity}
+}
+
+// Responds documents the body of an answer written as JSON (a record or a list of records)
+func Responds(status int, schema *huma.Schema) func(op *huma.Operation) {
+	return func(op *huma.Operation) {
+		if op.Responses == nil {
+			op.Responses = map[string]*huma.Response{}
+		}
+		op.Responses[strconv.Itoa(status)] = &huma.Response{Description: http.StatusText(status),
+			Content: map[string]*huma.MediaType{jsonType: {Schema: schema}}}
+		if op.DefaultStatus == 0 {
+			op.DefaultStatus = status
+		}
+	}
+}
+
+// ListOf is a list of schema
+func ListOf(schema *huma.Schema) *huma.Schema { return &huma.Schema{Type: "array", Items: schema} }
+
+// Op is an operation of the API: the id, the tag and the summary, with the options (Auth,
+// Answers, Responds)
+func Op(method, path, id, tag, summary string, options ...func(*huma.Operation)) huma.Operation {
+	op := huma.Operation{OperationID: id, Method: method, Path: path, Summary: summary, Tags: []string{tag}}
+	for _, option := range options {
+		option(&op)
+	}
+	return op
+}
+
+// Act checks the permission and locks the document of id for an action; the caller defers
+// Close on the transaction
+func Act(ctx context.Context, app *App, spec *Spec, id uuid.UUID) (*Action, error) {
+	caller := CallerOf(ctx)
+	tenant, err := caller.Company()
+	if err != nil {
+		return nil, err
+	}
+	tx, err := Begin(ctx, app, tenant, caller.UserID)
+	if err != nil {
+		return nil, err
+	}
+	existing, err := Find(tx.Ctx(), tx, spec, id, true)
+	if err == nil && existing == nil {
+		err = NotFound()
+	}
+	if err != nil {
+		tx.Close()
+		return nil, err
+	}
+	return &Action{Caller: caller, Tx: tx, Existing: existing, Record: existing.Clone()}, nil
+}
+
+// Done writes the document, commits and answers it as it is read
+func (a *Action) Done(ctx context.Context, app *App) (*Raw, error) {
+	spec := a.Existing.Spec
+	if err := Write(a.Tx, a.Existing, a.Record); err != nil {
+		return nil, err
+	}
+	if err := a.Tx.Commit(); err != nil {
+		return nil, err
+	}
+	spec.Hooks.AfterWrite(app)
+	view, err := Answer(ctx, app, a.Caller, spec, a.Existing.Id())
+	if err != nil {
+		return nil, err
+	}
+	return Reply(view), nil
+}
+
+// QueryUUID is a UUID of the query, already checked by its schema (format uuid); nil when
+// not given
+func QueryUUID(text string) *uuid.UUID {
+	if text == "" {
+		return nil
+	}
+	id, err := uuid.Parse(text)
+	if err != nil {
+		return nil
+	}
+	return &id
+}
+
+// QueryDate is a day of the query, already checked by its schema (format date); nil when not
+// given
+func QueryDate(text string) *time.Time {
+	if text == "" {
+		return nil
+	}
+	t, ok := ParseDate(text)
+	if !ok {
+		return nil
+	}
+	return &t
+}
