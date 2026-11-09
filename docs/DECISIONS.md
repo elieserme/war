@@ -59,11 +59,15 @@ abandonadas (APIs Quarkus, ASP.NET Core e Rust, frontend Metronic, PgBouncer) es
   o registro com o mesmo id. Por isso a unicidade de negócio é `UNIQUE` comum.
 - **`audit_revision.id` é BIGINT** (`identity`), a única chave não UUID do modelo além do id da
   empresa: o número da revisão é sequencial (03 §12).
-- **`openapi.json` escrito à mão** (`internal/docs/`): uma mudança de rota ou de campo entra nele, e
-  `internal/tenancy/contract_test.go` confere que ele e as rotas servidas andam juntos.
-
-## Rate limit e documentação (02 §8.3, §15)
-
+- **huma sobre o echo v5** (02 §8.2, §15): as operações são registradas no huma com input e output
+  tipados, que lê, valida e documenta parâmetros e corpo; o OpenAPI é gerado do código e só servido
+  pela API (`/openapi/v1.json`), sem arquivo no repositório. Os erros de todas as rotas são o modelo
+  RFC 9457 do huma: o código no fim do `type`, o request id em `instance`, os campos em `errors` com
+  `location`. As mensagens de validação do huma estão em pt-BR. A sessão e a permissão são um
+  middleware da operação, antes da validação do corpo. Todas as rotas estão no huma: o
+  `legacy.json` da migração saiu. Contrato mudado com isso: um parâmetro de query não declarado e um
+  campo não esperado no corpo são `422`; um corpo opcional falta, não vem `null`; as respostas que não
+  são registros de um `Spec` são structs tipadas.
 - **Rate limit na CDN, não na API** (02 §8.3): as regras ficam na CDN na frente do servidor, que já
   conhece o IP real do cliente e conta as requisições de todas as réplicas juntas. A API não tem rate
   limit próprio nem headers `RateLimit-*`; o bloqueio progressivo de conta (02 §5.2) continua na API.
@@ -82,8 +86,9 @@ abandonadas (APIs Quarkus, ASP.NET Core e Rust, frontend Metronic, PgBouncer) es
   `campo:operador=valor` (`eq`, `ne`, `contains`, `ncontains`, `startswith`, `endswith`, `in`, `null`,
   `nnull`, e `gt`, `gte`, `lt`, `lte` para números e datas), com a busca `q` nos campos de busca de
   cada recurso. O total vem em `X-Total-Count` e as páginas em `Link` (`first`, `last`, `previous`,
-  `next`), expostos por CORS. `/count` ignora filtros. Campo ou operador inválido responde `400`.
-- **Violação de restrição do banco responde `409` sem corpo** (SQLSTATE 23*, `core.DBErr`); os conflitos
+  `next`), expostos por CORS. `/count` ignora filtros. Campo ou operador inválido responde `400`;
+  `page` negativo ou `size` < 1 responde `422` (o huma valida os parâmetros declarados).
+- **Violação de restrição do banco responde `409 conflict`** (SQLSTATE 23*, `core.DBErr`), com um `detail` genérico; os conflitos
   de regra (`last_owner`, `invalid_status`, `insufficient_stock`) saem em problem+json.
 - **problem+json** (02 §8.2): `type`, `title`, `status`, `code`, `detail` e `errors` por campo.
   Validação responde `422 validation_error`.

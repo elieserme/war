@@ -18,7 +18,7 @@ import (
 	"time"
 
 	"github.com/disintegration/imaging"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	_ "golang.org/x/image/webp"
 )
 
@@ -246,7 +246,7 @@ func ThumbnailKey(key string) string {
 
 // Upload is the file of a multipart upload (field "file") and the other fields of the form
 // (an altText): 415 for another content type, 422 without the file
-func Upload(c echo.Context) ([]byte, map[string]string, error) {
+func Upload(c *echo.Context) ([]byte, map[string]string, error) {
 	kind := strings.ToLower(c.Request().Header.Get(echo.HeaderContentType))
 	if !strings.HasPrefix(kind, "multipart/form-data") {
 		return nil, nil, UnsupportedMediaType()

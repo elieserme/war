@@ -39,13 +39,12 @@ func TestPutCreatesWhenTheIDIsNew(t *testing.T) {
 	eq(t, s(t, api.get("/v1/colors/"+id, o).Expect(200), "name"), "GREEN")
 }
 
-func TestADuplicateNameIsAConflictWithoutBody(t *testing.T) {
+// A unique value of the database repeated is the problem conflict
+func TestADuplicateNameIsAConflict(t *testing.T) {
 	api := start(t)
 	o := api.signup("Loja A")
 	api.post("/v1/colors", M{"name": "red", "rgb": "#f00"}, o).Expect(201)
-	reply := api.post("/v1/colors", M{"name": "red", "rgb": "#e00"}, o)
-	reply.Expect(409)
-	eq(t, len(reply.Body), 0)
+	api.post("/v1/colors", M{"name": "red", "rgb": "#e00"}, o).Problem(409, "conflict")
 }
 
 func TestListFiltersSortsPagesAndCounts(t *testing.T) {
@@ -124,10 +123,8 @@ func TestDeletedRecordsGoToTheTrashAndComeBack(t *testing.T) {
 	eq(t, s(t, api.send("POST", "/v1/stores/"+id+"/restore", rawJSON("null"), o.Access).Expect(200), "name"), "FILIAL CENTRO")
 	api.get("/v1/stores/"+id, o).Expect(200)
 	truth(t, !slices.Contains(all(t, api.get("/v1/stores/trash", o).Expect(200), "data.id"), id), "out of the trash")
-	// Restoring a record that exists is a conflict without body
-	reply := api.send("POST", "/v1/stores/"+id+"/restore", nil, o.Access)
-	reply.Expect(409)
-	eq(t, len(reply.Body), 0)
+	// Restoring a record that exists is a conflict
+	api.send("POST", "/v1/stores/"+id+"/restore", nil, o.Access).Problem(409, "conflict")
 	eqList(t, all(t, api.get("/v1/stores/"+id+"/revisions", o).Expect(200), "type"), "create", "update", "delete", "create")
 	// The head office of the signup has no history (the seed is not audited); an unknown id is 404
 	matriz := s(t, api.get("/v1/stores?name=MATRIZ", o).Expect(200), "[0].id")

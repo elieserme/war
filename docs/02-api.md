@@ -1,6 +1,6 @@
-# 02 — API (Go, echo)
+# 02 — API (Go, echo e huma)
 
-A API fica em `api/` (Go, echo, pgx/v5 com `pgxpool`, sqlc, shopspring/decimal, go-playground/validator, PostgreSQL 18), desde 2026-11-01. **Cada empresa tem o seu schema PostgreSQL**, e uma empresa sem uso por 90 dias é avisada e excluída (§18). As APIs anteriores (Quarkus, ASP.NET Core, Rust) estão em [DEPRECATED.md](DEPRECATED.md).
+A API fica em `api/` (Go, echo v5 com huma v2, pgx/v5 com `pgxpool`, sqlc, shopspring/decimal, go-playground/validator, PostgreSQL 18), desde 2026-11-01. **Cada empresa tem o seu schema PostgreSQL**, e uma empresa sem uso por 90 dias é avisada e excluída (§18). As APIs anteriores (Quarkus, ASP.NET Core, Rust) estão em [DEPRECATED.md](DEPRECATED.md).
 
 ## 1. Dependências (`api/go.mod`)
 
@@ -8,7 +8,8 @@ Um módulo só, `decisao`, com o binário em `cmd/decisao` (lê as settings, apl
 
 | Módulo | Uso |
 |--------|-----|
-| `github.com/labstack/echo/v4` | Roteamento, middlewares (CORS, gzip, limite do corpo, recuperação de panic → `500`) |
+| `github.com/labstack/echo/v5` | Roteamento, middlewares (CORS, gzip, limite do corpo, recuperação de panic → `500`) |
+| `github.com/danielgtaylor/huma/v2` (com `adapters/humaecho`) | Operações tipadas sobre o echo: leitura e validação de parâmetros e corpo, erros RFC 9457 e o OpenAPI gerado (§8.2, §15) |
 | `github.com/jackc/pgx/v5` (`pgxpool`), `pgx-shopspring-decimal`, `pgx-google-uuid` | Pool, SQL escrito à mão, `numeric` como `decimal.Decimal` e `uuid` como `uuid.UUID` |
 | sqlc (gerador, `sqlc.yaml`) | Código Go das consultas fixas de `db/queries/` (`internal/dbq/`) |
 | `github.com/shopspring/decimal` | Dinheiro, quantidades e percentuais |
@@ -70,7 +71,7 @@ api/
     ├── dashboard/                 # 04 §12.1
     ├── reports/                   # catálogo, consultas, CSV e o gerador de PDF (§17)
     ├── util/                      # /v1/utils (CEP, CNPJ, municípios) e /v1/enums
-    ├── docs/                      # openapi.json embutido e o Scalar (§15)
+    ├── docs/                      # o documento gerado pelo huma e o Scalar (§15)
     ├── dbq/                       # código gerado pelo sqlc
     └── demo/                      # seed-demo (08 §4)
 ```
@@ -124,7 +125,7 @@ e.Use(middleware.BodyLimit(...))              // 413 acima de MAX_BODY_BYTES
 
 O servidor é o `net/http` do Go: cada requisição roda na sua goroutine, e o `context` da requisição vai até o banco, o storage, o SMTP e os serviços externos, que a cancelam quando o cliente desiste.
 
-- **Handlers:** funções do echo que devolvem `error`; os erros viram problem+json no `core.ErrorHandler` (§8.2). Banco pelo pgx (SQL escrito à mão ou as consultas do sqlc), storage pelo `minio-go`, SMTP pelo `net/smtp`.
+- **Handlers:** operações do huma (`func(ctx, *Input) (*Output, error)`, §15) ou, nos módulos ainda não migrados, funções do echo que devolvem `error`; os erros saem no modelo do huma (§8.2). Banco pelo pgx (SQL escrito à mão ou as consultas do sqlc), storage pelo `minio-go`, SMTP pelo `net/smtp`.
 - **Trabalho de CPU** (redimensionar imagem, gerar PDF, hash de senha) roda com vagas limitadas (`IMAGE_MAX_CONCURRENT`, `REPORT_MAX_CONCURRENT`, `PASSWORD_HASH_MAX_CONCURRENT`), para não ocupar todos os núcleos nem a memória (cada hash Argon2id usa 19 MiB, §5.2).
 - **Concorrência limitada pelo pool de conexões:** um pool só (`pgxpool`) para todas as empresas, com até `DATABASE_MAX_CONNECTIONS` conexões (padrão 20). Requisições a mais esperam uma conexão; passado `DATABASE_ACQUISITION_TIMEOUT` (padrão 5 s), a resposta é `503 service_unavailable` com `Retry-After: 1`.
 - **Escritas por empresa:** cada transação de uma empresa pega antes uma das `TENANT_WRITE_MAX_CONCURRENT` vagas da empresa (padrão 4), sem conexão (`core.WriteSlots`). As escritas de uma empresa já se enfileiram nas linhas que travam até o commit (as sequências dos documentos, os saldos das contas); com as vagas, a fila fica na API e não no pool, e uma rajada de uma empresa não tira as conexões das outras nem das leituras. A espera vai até `DATABASE_ACQUISITION_TIMEOUT` e depois responde `503 service_unavailable`. As transações globais (sem empresa) não usam vagas.
@@ -395,7 +396,7 @@ Toda entidade de negócio com `Spec` é auditada. Exceções: tabelas imutáveis
   - parceiro com títulos financeiros em aberto;
   - documentos já concluídos (venda concluída, recebimento confirmado, título pago) — esses devem ser **cancelados/estornados**, não excluídos;
   - loja com depósitos; depósito com saldo.
-- Uma exclusão barrada por FK do banco responde **`409` sem corpo** (§8.2).
+- Uma exclusão barrada por FK do banco responde **`409 conflict`** (§8.2).
 - Filhos (ex.: `sales_order_items`) são excluídos junto com o pai (`on delete cascade` nas migrations e `children` do `Spec`), na mesma transação e, portanto, na **mesma revisão** (o `audit_record` do pai traz os filhos).
 - **Lixeira:** `GET /{r}/trash` (permissão `{p}.trash`) lista os registros cuja última revisão é de exclusão (o `audit_record` mais recente de cada id tem `rev_type = 2`), da empresa, da exclusão mais recente para a mais antiga. Cada item tem o mesmo formato do histórico (§7.2): `revision`, `timestamp` (momento da exclusão), `userId` (quem excluiu), `type: "delete"` e `data` (o registro como foi excluído). Paginação como nas listas (`page`, `size`, `X-Total-Count`, `Link`).
 - **Restaurar:** `POST /{r}/{id}/restore` (permissão `{p}.trash`) recria a entidade **com o mesmo id** a partir do `data` da revisão de exclusão, junto com os filhos excluídos na mesma revisão. O `Tx` grava uma revisão de criação, que o histórico devolve como `create` (§7.2). Se o registro já existe (não foi excluído ou já foi restaurado) → **`409` sem corpo**. Se violar unicidade (ex.: outro produto com o mesmo SKU) ou uma referência obrigatória não existir mais → **`409` sem corpo** (violação de constraint, §8.2). Na restauração de um membro (`POST /users/{id}/restore`), as respostas de conflito saem em problem+json: o vínculo que não foi excluído (ou já foi restaurado) responde `409 conflict` ("O registro já existe."), e o usuário que já voltou à empresa por outro vínculo responde `409 restore_conflict`.
@@ -417,15 +418,20 @@ Toda entidade de negócio com `Spec` é auditada. Exceções: tabelas imutáveis
 
 ### 8.1 Endpoints CRUD (`Spec` + `core.Routes`) e listagem
 
-Cada cadastro é um `core.Spec` (§7.1) com a tabela, o prefixo das permissões e os campos; `core.Routes` (`core/resource.go`) monta as rotas no grupo do caminho:
+Cada cadastro é um `core.Spec` (§7.1) com a tabela, o prefixo das permissões e os campos; `core.Routes` (`core/resource.go`, `core/crud.go`) registra as nove operações no huma, no caminho dado:
 
 ```go
-func Routes(app *core.App, e *echo.Echo) {
-	core.Routes(app, e.Group("/v1/stores"), &Store)
-	core.Routes(app, e.Group("/v1/colors"), &Color)
-	catalogRoutes(app, e) // produtos: CRUD + rotas a mais (imagem, galeria) no mesmo prefixo
+func Routes(app *core.App, e *echo.Echo, api huma.API) {
+	core.Routes(app, api, "/v1/stores", &Store)
+	core.Routes(app, api, "/v1/colors", &Color)
+	catalogRoutes(app, e, api) // produtos: CRUD + rotas a mais (imagem, galeria) no mesmo prefixo
 }
 ```
+
+- **O schema do registro é gerado do `Spec`** (`core.SpecSchema`) e registrado pelo `Entity` (`Color`; os filhos como `Entity` + o nome no singular, `BrandModel`): tipos dos `Field` (`Text` → string, `UUID` → string uuid, `Decimal` → string ou número, `DateKind` → date, `InstantKind` → date-time, listas → array), `required` para quem tem `NotNull`/`NotBlank`/`NotEmpty` e não tem valor padrão, `minLength`/`maxLength` das regras `Size`/`Max`, `minimum`/`maximum` dos inteiros, `readOnly` dos campos `ReadOnly`/`Derived`, `nullable` de quem aceita nulo; os campos `Hidden` ficam fora. Propriedades do corpo que não são colunas, lidas pelos ganchos (`record.Body`), se declaram em `Spec.Body` e saem como `writeOnly` (`paymentTermId` e `firstDueDate` do título, `complete` da venda). O schema aceita propriedades a mais (`additionalProperties: true`): o cliente pode devolver o que leu.
+- **O huma valida o corpo por esse schema** (422 com `location` do campo) antes do handler; as regras que o schema não diz (padrões com mensagem própria, decimais mínimos, referências na empresa, regras entre campos) continuam em `ReadRecord` e nos ganchos. `page` (≥ 0), `size` (≥ 1) e o id do caminho (UUID) também são validados pelo huma (422 em `query.page`, `path.id`); um id que não é v7 num `PUT` ou num corpo responde `400`.
+- **A permissão** de cada operação é do middleware da sessão (`core.Auth`), antes do corpo; a do `PUT` fica no handler, porque depende de o registro existir (`{p}.update` ou `{p}.create`).
+- **A resposta** é o registro como `core.Marshal` o escreve (o mesmo JSON de antes), e o documento declara o schema dela.
 
 Ganchos opcionais (interface `Hooks`; `core.NoHooks` traz os padrões): `Validate(tx, caller, record, existing)` (regras antes de gravar, na transação, como conferir as referências na empresa, §6.1), `Check(record, errs)` (regras do corpo que os campos não dizem, conferidas junto com eles), `AfterCreate` (na transação, depois de criar ou restaurar), `BeforeDelete` (bloqueios, §7.3), `AfterWrite` (depois do commit), `Present` (URLs das imagens; esconde campos na resposta, como o custo do produto), `Owner` (registros visíveis só ao dono: as vendas do vendedor, as OS do técnico; os demais saem da lista e respondem `404`) e `Filter` (filtros próprios dos parâmetros de `Extra`, como o `categoryId` com subcategorias de `/products`). No `Spec`: `TrashPermission` (para módulos sem `.trash` no catálogo: os perfis usam `roles.delete` na lixeira e na restauração, e os membros, que não usam o CRUD genérico, usam `users.delete`), `Guard` (uma permissão para todas as ações, como `stock.transfer` nas transferências) e `Search` (campos do `q`). Os documentos com fluxo usam também `core/document.go`: número da sequência, status editável (`core.RequireEditable`) e as ações (`core.BeginAction`/`Finish`) com o documento travado.
 
@@ -462,52 +468,55 @@ Campos booleanos, UUID, numéricos e de data (`DateKind`, `InstantKind`) aceitam
 
 - **Não há `/search`, `ids` nem `/export`:** as telas de listagem usam o próprio `GET /{r}` com filtros, `q` e `X-Total-Count`.
 - **Não há `PATCH`** e não há envelope: item é o objeto, lista é o array.
-- Campo de `sort` ou de filtro inexistente (ou, no filtro, uma coleção/array) e operador inválido → `400`.
+- Campo de `sort` ou de filtro inexistente (ou, no filtro, uma coleção/array) e operador inválido → `400` (os filtros por campo são lidos da URL pelo `Resolve` do input, não declarados um a um).
 - O JSON da entidade é o contrato (camelCase, os nomes dos campos do `Spec`): campos de auditoria ficam fora (§7.1); referências são ids (`categoryId`); campos mantidos pela API são somente leitura (`Mode::ReadOnly`: `averageCost`, `isSystem`; `Mode::Derived`: `currentBalance`), e caminhos de imagem são `Mode::Hidden`, expostos como `imageUrl`/`imageThumbUrl`. Campos condicionados a permissão (`costPrice`, `averageCost`) voltam `null` para quem não tem `products.view_cost` (gancho `present`), e no `PUT` dessa pessoa o custo gravado é mantido.
-- As escritas rodam numa transação própria (`Tx`); uma violação de constraint responde `409` (§8.2).
+- As escritas rodam numa transação própria (`Tx`); uma violação de constraint responde `409 conflict` (§8.2).
 - Filhos editados junto com o pai (ex.: `addresses[]` do parceiro) são os `children` do `Spec` e vêm no mesmo JSON: o `PUT` altera os que têm id, cria os sem id e remove os que não vieram. A ordem é exclusões, alterações e depois inclusões, para que um filho novo possa usar o valor único (o nome de um modelo) de um que saiu ou foi renomeado na mesma requisição.
 - **Documentos com fluxo** (vendas, compras, OS, títulos, transferências, inventários) usam o CRUD genérico com `core/document.go` ou endpoints próprios com as **mesmas convenções**: `GET /{r}` (com filtros, `page`/`size`/`sort` e `X-Total-Count`), `GET /{r}/{id}`, `POST`, `PUT`, `DELETE`, `trash`, `restore`, `revisions` e as ações `POST /{r}/{id}/{acao}`.
 
 ### 8.2 Erros (`application/problem+json`, RFC 9457)
 
-Os handlers devolvem um `error` (`core/problem.go`): um `*Problem`, o `409` sem corpo (`core.ErrConflict`) ou uma falha interna (`core.Internalf`). O `core.ErrorHandler` do echo escreve o corpo, e também converte as respostas vazias do roteamento (404, 405, 406, 413, 415), no formato:
+Toda falha, de uma operação do huma ou de uma rota que ainda está no echo, sai no **modelo de erro do huma** (`huma.ErrorModel`, RFC 9457). Os handlers devolvem um `error` (`core/problem.go`): um `*Problem`, o conflito do banco (`core.ErrConflict`) ou uma falha interna (`core.Internalf`); `core.ErrorModel` (`core/huma.go`) o converte, e tanto o `huma.NewErrorWithContext` (operações do huma) quanto o `core.ErrorHandler` do echo (roteamento: 404, 405, 413) escrevem o mesmo corpo:
 
 ```json
 {
   "type": "https://decisao.net/errors/validation_error",
   "title": "Dados inválidos",
   "status": 422,
-  "code": "validation_error",
   "detail": "Um ou mais campos são inválidos.",
-  "errors": { "document": ["CNPJ inválido"], "items[0].quantity": ["Deve ser maior que zero"] },
-  "requestId": "6a1f..."
+  "instance": "6a1f...",
+  "errors": [
+    { "location": "body.document", "message": "CNPJ inválido." },
+    { "location": "body.items[0].quantity", "message": "deve ser maior que 0", "value": "0" }
+  ]
 }
 ```
 
-| HTTP | `code` | Quando |
+- **O código do erro é o fim do `type`** (`https://decisao.net/errors/<código>`): os clientes decidem por ele. Não há campo `code`.
+- **`instance` é o request id**, o mesmo valor do header `X-Request-Id` (§3).
+- **`errors` é a lista do huma**, com `location` (`body.<caminho>`, `query.<nome>`, `path.<nome>`, `header.<nome>`, ou `body` para o corpo inteiro), `message` e, quando o huma conhece, `value`. A validação do schema é do huma (mensagens em pt-BR, `core/humamessages.go`); as regras que o schema não expressa ficam no `Resolve` do input (o mecanismo do huma) ou no handler, com a mensagem delas.
+
+| HTTP | Código (fim do `type`) | Quando |
 |------|--------|--------|
-| 400 | `bad_request` | JSON malformado ou com tipo errado, id que não é UUID v7, parâmetro inválido no caminho (`/colors/abc`), filtro, ordenação ou paginação inválidos (`detail` diz qual) |
+| 400 | `bad_request` | JSON malformado ou com tipo errado, id que não é UUID v7, filtro, ordenação ou paginação inválidos (`detail` diz qual) |
 | 401 | `unauthorized`, `token_expired`, `token_invalid`, `invalid_credentials`, `account_locked` | Auth |
 | 403 | `forbidden`, `membership_inactive` | Sem permissão (`detail` informa a permissão) |
 | 404 | `not_found` | Inexistente no tenant (nunca revelar que existe em outro tenant) ou rota inexistente |
 | 405 | `method_not_allowed` | Método não aceito na rota |
 | 406 | `not_acceptable` | `Accept` que a rota não produz |
-| 409 | `conflict`, `duplicate`, `cannot_delete`, `restore_conflict`, `last_owner`, `company_already_registered`, `email_already_registered` (e, nos módulos de negócio, `invalid_status_transition`, `insufficient_stock`, `cash_session_closed`) | Regras verificadas no código. **Violação de constraint do banco e restauração de registro que já existe respondem `409` sem corpo** (abaixo) |
+| 409 | `conflict` (violação de constraint do banco, restauração de registro que já existe), `duplicate`, `cannot_delete`, `restore_conflict`, `last_owner`, `company_already_registered`, `email_already_registered` (e, nos módulos de negócio, `invalid_status`, `insufficient_stock`, `cash_session_required`) | Regras verificadas no código |
 | 413 | `payload_too_large` | Upload |
 | 415 | `unsupported_media_type` | Tipo de arquivo, ou `Content-Type` que a rota não aceita |
 | 422 | `validation_error`, `invalid_reference`, `report_too_large` | Validação |
 | 500 | `internal_error` | Sem detalhes internos; logado com o request id |
 | 503 | `service_unavailable` | Pool de conexões esgotado, ou vagas de escrita da empresa ocupadas (§3.2), por mais de `DATABASE_ACQUISITION_TIMEOUT` (`Retry-After: 1`) |
 
-Mapeamentos (`core/problem.go`):
-- Todo problem+json leva `requestId`, o mesmo valor do header `X-Request-Id` (§3).
-- `core.NewProblem(status, code, title, detail)` (e `core.Validation`, `core.Invalid`, `core.Conflict`, `core.Forbidden`, ...) → problem+json como declarado.
-- Validação (§7.1) → `422 validation_error` (caminho da propriedade em `errors`).
-- Falha de autenticação → `401` (`unauthorized`, `token_expired`, `token_invalid`); falta de permissão → `403 forbidden`.
-- Erro do banco de constraint (SQLSTATE `23…`: unicidade `23505`, FK `23503`, check `23514`, mapeado por `core.DBErr`) → **`409` sem corpo** (`core.ErrConflict`). O cliente não recebe o campo em conflito.
-- `POST /{r}/{id}/restore` de um registro que já existe → **`409` sem corpo** (`core.ErrConflict`).
-- Corpo JSON malformado ou com tipo errado → `400 bad_request`, com o campo e o motivo no `detail`; `Content-Type` que não é JSON → `415`; corpo acima do limite → `413 payload_too_large`.
-- Respostas sem corpo de rota inexistente, método não aceito ou tipo não aceito (404, 405, 406, 413, 415) → problem+json pelo `core.ErrorHandler`. Um id do caminho que não é UUID responde `400 bad_request`.
+Mapeamentos (`core/problem.go`, `core/huma.go`):
+- `core.NewProblem(status, code, title, detail)` (e `core.Validation`, `core.Invalid`, `core.Conflict`, `core.Forbidden`, ...) → o modelo com `type` do código. Os campos de `core.Invalid` sem prefixo são do corpo (`body.<campo>`); um parâmetro de consulta ou do caminho se escreve com o prefixo (`query.state`, `path.cnpj`). No `Resolve` de um input do huma, `core.FieldError(location, message, value)`.
+- Falha de autenticação → `401`; falta de permissão → `403 forbidden`. Nas operações do huma, a sessão e a permissão são verificadas por um middleware (`core.Auth(permissão)` na operação) **antes** da leitura e da validação do corpo, então um pedido sem sessão recebe `401` mesmo com o corpo inválido.
+- Erro do banco de constraint (SQLSTATE `23…`: unicidade `23505`, FK `23503`, check `23514`, mapeado por `core.DBErr`) → **`409 conflict`** (`core.ErrConflict`), com o `detail` genérico; o cliente não recebe o campo em conflito.
+- `POST /{r}/{id}/restore` de um registro que já existe → **`409 conflict`**.
+- Corpo JSON malformado ou com tipo errado → `400 bad_request`; `Content-Type` que não é JSON → `415`; corpo acima do limite → `413 payload_too_large`.
 - **Página HTML do 404:** um `GET` ou `HEAD` a uma **rota inexistente** com `Accept` contendo `text/html` (um navegador) recebe a página do 404, embutida no binário (`internal/core/notfound.html`, `core/notfound.go`): o endereço (escapado), links para `/docs` e `/health` e o request id, em tema claro ou escuro, com `Cache-Control: no-store`. Os clientes da API (`Accept: application/json` ou sem `Accept`), os outros métodos e o `404` de um registro inexistente numa rota que existe continuam com o problem+json. Teste: `internal/core/notfound_test.go`.
 - Tempo esgotado na espera por conexão do pool (`DATABASE_ACQUISITION_TIMEOUT`) → `503 service_unavailable` com `Retry-After: 1` (`core.Unavailable`).
 - Qualquer outra falha (`core.Internalf`, ou um panic pego pelo middleware `recovered`) → `500 internal_error`, logada com o request id e a causa; a causa não vai para o cliente.
@@ -633,7 +642,7 @@ E-mails são gravados em `email_outbox` na transação de negócio (`core.Enqueu
 Implementado (arquivo 09): `go test ./...` em `api/`, sobre um PostgreSQL 18 embarcado (`fergusstrange/embedded-postgres`, binários em `~/.cache/embedded-postgres-go`), com o storage em memória, o e-mail no log e os jobs desligados. O CI roda os mesmos testes, com `gofmt -l` e `go vet ./...`.
 
 - **Multi-tenant** (`internal/tenancy/tenancy_test.go`, `internal/e2e/tenancy_test.go`): o signup grava as linhas da empresa e outra empresa não as vê; sincronizar o catálogo de novo não muda nada; toda tabela de empresa tem a política forçada, e o banco recusa, mesmo sem a API, ler ou gravar as linhas de outra empresa e uma FK para elas; a busca usa os índices trigram sob a política e ignora maiúsculas e acentos; orçamentos vencidos expiram; a retenção avisa duas vezes e exclui a empresa inativa, e um signin ou um refresh zeram a contagem.
-- **Contrato** (`internal/tenancy/contract_test.go`): toda rota do `openapi.json` é servida e vice-versa, cada recurso tem os campos do seu `Spec`, e o documento e o Scalar são servidos (§15).
+- **Contrato** (`internal/tenancy/contract_test.go`): toda rota do documento servido é servida e vice-versa, cada recurso tem os campos do seu `Spec`, e o documento e o Scalar são servidos (§15).
 - **Integração por HTTP** (`internal/e2e`): a API num servidor HTTP real (`httptest.NewServer`), com pool próprio por teste e o papel `decisao_app` de produção (`internal/testdb`), e stubs da BrasilAPI, ViaCEP e IBGE. Cobre auth (signup, signin, refresh rotativo, sessões, senhas, bloqueio), convites, membros e perfis, problem+json, o CRUD genérico (filtros, paginação, lixeira, revisões, filhos), cadastros e o seed, parceiros, produtos e imagens, estoque (custo médio, transferências, inventário e 20 saídas concorrentes), compras, vendas e caixa (inclusive 20 vendas paralelas com numeração sem buracos), financeiro, OS, os 16 relatórios em JSON, CSV e PDF (o texto do PDF é lido de volta), o dashboard e os jobs de e-mail. Portados da suíte da API Rust arquivada ([DEPRECATED.md](DEPRECATED.md)).
 - **Unitários:** JSON (`core/jsonfast_test.go`), formato das imagens (`core/images_test.go`), página do 404 e problem+json (`core/notfound_test.go`), relatórios e PDF (`reports/reports_test.go`), valor por extenso (`sales/print_test.go`), HTTPS, HTTP/2, h2c e a releitura do certificado (`server/listen_test.go`), e a empresa de demonstração (`demo/demo_test.go`, `tenancy/demo_test.go`).
 - **Isolamento gerado pelo OpenAPI** (`internal/e2e/isolation_test.go`): cada rota com parâmetro de caminho, chamada pela empresa B com os ids da empresa A, responde `404`, e as listas de B não mostram nada de A (09 §5.2).
@@ -643,13 +652,17 @@ Implementado (arquivo 09): `go test ./...` em `api/`, sobre um PostgreSQL 18 emb
 
 ## 15. OpenAPI e Scalar UI
 
-A API publica um contrato **OpenAPI** escrito à mão (`internal/docs/openapi.json`, embutido no binário) e a **Scalar UI**, em dev e em produção, para explorar e testar os endpoints. **Não há Swagger UI.**
+A API publica o contrato **OpenAPI 3.1** gerado pelo **huma** a partir dos tipos Go das operações e a **Scalar UI**, em dev e em produção, para explorar e testar os endpoints. O documento não fica no repositório: só a API o serve.
 
 ### 15.1 O documento
 
-- `api/internal/docs/openapi.json` é o contrato: uma mudança de rota ou de campo se escreve nele. Cada grupo tem uma tag; o CRUD usa o `Entity` do `Spec` (`Color`, `Product`).
-- O documento tem `servers: [{ "url": "/" }]` (a Scalar chama a API na mesma origem em que foi aberta) e o esquema de segurança `Bearer` (JWT). Não há `x-permission`: as permissões exigidas aparecem só no arquivo 04.
-- `internal/tenancy/contract_test.go` confere que toda rota documentada é servida e vice-versa, e que os campos de cada recurso são os do seu `Spec`.
+- **Gerado do código:** cada operação é registrada no huma (`huma.Get`, `huma.Post`, ..., `huma.Register`) com um input e um output tipados; parâmetros (`path`, `query`, `header`), corpo, respostas, restrições (`pattern`, `minimum`, `enum`, `maxLength`) e exemplos saem das tags das structs. Uma rota nova entra no documento ao ser registrada: não há o que esquecer.
+- **Todas as rotas no huma:** nenhuma parte do documento é escrita à mão. O que o huma não deriva sozinho vem do código: o schema do registro de cada `Spec` (§8.1) e dos seus filhos, o corpo das ações que recebem um pedaço de registro (`core.Accepts`), o multipart dos uploads (`core.RegisterUpload`) e as três respostas do relatório (JSON, CSV, PDF). As respostas que não são registros de um `Spec` são structs tipadas (`InstallmentView`, `MovementView`, `CashSummary`, `AuthResponse`, ...).
+- **Peças comuns** (`internal/core/humaio.go`): `core.ID` (o id do caminho), `core.PageParams` (página e tamanho), as saídas `Out`, `PageOf`, `CreatedOf` e `Raw` (um registro já escrito por `Marshal`), `core.Act` e `Action.Done` para as ações sobre um documento (trava, confere que o usuário o vê, grava e responde), `DocumentAction` para as ações sem corpo, `CancelInput` para os cancelamentos com motivo, e os schemas de decimal (texto ou número), dia (`date`) e UUID.
+- **Query estrita:** uma operação só aceita os parâmetros de query que declara (`422` com `query.<nome>`), menos a lista de um `Spec`, que confere os filtros por campo ela mesma (§8.1), e a emissão de um relatório, cujos parâmetros vêm do catálogo.
+- **Corpo:** um corpo com campo não esperado é `422` (`campo não esperado`); uma ação sem corpo não lê o que vier, e um corpo opcional (signout, conclusão da venda, aceite do convite) pode faltar, mas não ser `null`.
+- O documento tem `servers: [{ "url": "/" }]` (a Scalar chama a API na mesma origem em que foi aberta) e o esquema de segurança `bearer` (JWT). A permissão de uma operação do huma aparece na descrição dela.
+- `internal/tenancy/contract_test.go` confere que toda rota do documento servido é servida e vice-versa, que os campos de cada recurso são os do seu `Spec`, e que o documento é inteiro: toda referência aponta para um schema que existe e todo `type` é um tipo JSON.
 
 ### 15.2 Endpoints de documentação
 
@@ -663,7 +676,7 @@ A API publica um contrato **OpenAPI** escrito à mão (`internal/docs/openapi.js
 
 ### 15.3 Contrato fora da API
 
-- O contrato é versionado no repositório (`api/internal/docs/openapi.json`); **previsto**: o `npm run gen:api` dos clientes a partir desse arquivo, e o CI conferir mudanças incompatíveis.
+- O contrato não é versionado no repositório: ele é o que a API serve em `/openapi/v1.json`. **Previsto**: o `npm run gen:api` dos clientes a partir dessa URL, e o CI conferir mudanças incompatíveis.
 - As respostas não são validadas contra o contrato.
 - Os clientes não geram tipos a partir do contrato: o admin declara os tipos à mão (`admin/src/session.ts`, `admin/src/models.ts`).
 

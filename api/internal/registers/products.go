@@ -3,12 +3,13 @@ package registers
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -260,38 +261,20 @@ func (p products) galleryOf(ctx context.Context, caller *core.Caller, tenant str
 	return list, nil
 }
 
-// start authenticates, reads the id of the path (when named) and checks the permission
-func (p products) start(c echo.Context, action string, path ...string) (*core.Caller, string, []uuid.UUID, error) {
-	caller, err := p.app.Authenticate(c)
-	if err != nil {
-		return nil, "", nil, err
-	}
-	var ids []uuid.UUID
-	for _, name := range path {
-		id, err := core.PathID(c, name)
-		if err != nil {
-			return nil, "", nil, err
-		}
-		ids = append(ids, id)
-	}
-	if err := caller.Require(Product.Action(action)); err != nil {
-		return nil, "", nil, err
-	}
-	tenant, err := caller.Company()
-	return caller, tenant, ids, err
+type codeInput struct {
+	Code string `query:"code" required:"true" minLength:"1" doc:"O código de barras ou o SKU"`
 }
 
 // lookup is the product of a barcode or SKU (POS and scanner)
-func (p products) lookup(c echo.Context) error {
-	ctx := c.Request().Context()
-	caller, tenant, _, err := p.start(c, "read")
-	if err != nil {
-		return err
-	}
-	raw, _ := core.OriginOf(c).Param("code")
-	code := strings.TrimSpace(raw)
+func (p products) lookup(ctx context.Context, in *codeInput) (*core.Raw, error) {
+	code := strings.TrimSpace(in.Code)
 	if code == "" {
-		return core.Invalid("code", "Informe o código de barras ou o SKU.")
+		return nil, core.Invalid("query.code", "Informe o código de barras ou o SKU.")
+	}
+	caller := core.CallerOf(ctx)
+	tenant, err := caller.Company()
+	if err != nil {
+		return nil, err
 	}
 	var found []*core.Record
 	if err := p.app.DB.Read(ctx, tenant, func(q core.Querier) error {
@@ -301,93 +284,49 @@ func (p products) lookup(c echo.Context) error {
 		})
 		return err
 	}); err != nil {
-		return err
+		return nil, err
 	}
 	if len(found) == 0 {
-		return core.NotFound()
+		return nil, core.NotFound()
 	}
 	view, err := core.Present(p.app, caller, found[0])
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return core.OK(c, view)
-}
-
-func (p products) image(remove bool) echo.HandlerFunc {
-	return func(c echo.Context) error {
-		ctx := c.Request().Context()
-		caller, err := p.app.Authenticate(c)
-		if err != nil {
-			return err
-		}
-		var data []byte
-		if !remove {
-			if data, _, err = core.Upload(c); err != nil {
-				return err
-			}
-		}
-		id, err := core.PathID(c, "id")
-		if err != nil {
-			return err
-		}
-		if err := caller.Require(Product.Action("update")); err != nil {
-			return err
-		}
-		if err := core.ReplaceImage(ctx, p.app, caller, &Product, "imagePath", "products", id, data); err != nil {
-			return err
-		}
-		if remove {
-			return core.NoContent(c)
-		}
-		view, err := core.Answer(ctx, p.app, caller, &Product, id)
-		if err != nil {
-			return err
-		}
-		return core.OK(c, view)
-	}
+	return core.Reply(view), nil
 }
 
 // gallery is the gallery of the product, in order
-func (p products) gallery(c echo.Context) error {
-	ctx := c.Request().Context()
-	caller, tenant, ids, err := p.start(c, "read", "id")
+func (p products) gallery(ctx context.Context, in *core.ID) (*core.Raw, error) {
+	caller := core.CallerOf(ctx)
+	tenant, err := caller.Company()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if err := p.requireProduct(ctx, tenant, ids[0]); err != nil {
-		return err
+	if err := p.requireProduct(ctx, tenant, in.ID); err != nil {
+		return nil, err
 	}
-	list, err := p.galleryOf(ctx, caller, tenant, ids[0])
+	list, err := p.galleryOf(ctx, caller, tenant, in.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return core.OK(c, list)
+	return core.Reply(list), nil
 }
 
 // addImage adds the image in the file field to the end of the gallery
-func (p products) addImage(c echo.Context) error {
-	ctx := c.Request().Context()
-	caller, err := p.app.Authenticate(c)
+func (p products) addImage(ctx context.Context, in *core.UploadInput) (*core.CreatedJSON, error) {
+	data, fields, err := in.File()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	data, fields, err := core.Upload(c)
-	if err != nil {
-		return err
-	}
-	id, err := core.PathID(c, "id")
-	if err != nil {
-		return err
-	}
-	if err := caller.Require(Product.Action("update")); err != nil {
-		return err
-	}
+	id := in.ID.ID
+	caller := core.CallerOf(ctx)
 	tenant, err := caller.Company()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := p.requireProduct(ctx, tenant, id); err != nil {
-		return err
+		return nil, err
 	}
 	var altText any
 	if t := strings.TrimSpace(fields["altText"]); t != "" {
@@ -396,7 +335,7 @@ func (p products) addImage(c echo.Context) error {
 	var errs core.Errors
 	core.Check(&errs, "altText", altText, []core.Rule{core.Max(255)})
 	if err := errs.Check(); err != nil {
-		return err
+		return nil, err
 	}
 	imageID := core.NewID()
 	err = p.app.Images.Replace(ctx, fmt.Sprintf("%s/products/%s/gallery", tenant, id), data, func(key *string) (*string, error) {
@@ -429,23 +368,28 @@ func (p products) addImage(c echo.Context) error {
 		return nil, tx.Commit()
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	view, err := core.Answer(ctx, p.app, caller, &Image, imageID)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return core.Created(c, view, strings.TrimRight(core.OriginOf(c).URL(), "/")+"/"+imageID.String())
+	return core.NewCreatedJSON(view, strings.TrimRight(core.OriginFrom(ctx).URL(), "/")+"/"+imageID.String()), nil
 }
 
-func (p products) removeImage(c echo.Context) error {
-	ctx := c.Request().Context()
-	caller, tenant, ids, err := p.start(c, "update", "id", "imageId")
+type imageInput struct {
+	core.ID
+	ImageID uuid.UUID `path:"imageId" doc:"O id da imagem"`
+}
+
+func (p products) removeImage(ctx context.Context, in *imageInput) (*struct{}, error) {
+	caller := core.CallerOf(ctx)
+	tenant, err := caller.Company()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	id, imageID := ids[0], ids[1]
-	err = p.app.Images.Replace(ctx, "", nil, func(*string) (*string, error) {
+	id, imageID := in.ID.ID, in.ImageID
+	return nil, p.app.Images.Replace(ctx, "", nil, func(*string) (*string, error) {
 		tx, err := core.Begin(ctx, p.app, tenant, caller.UserID)
 		if err != nil {
 			return nil, err
@@ -470,60 +414,37 @@ func (p products) removeImage(c echo.Context) error {
 		}
 		return path, tx.Commit()
 	})
-	if err != nil {
-		return err
-	}
-	return core.NoContent(c)
 }
 
-type imageOrder struct {
-	ImageIDs *[]uuid.UUID `json:"imageIds"`
+type orderInput struct {
+	core.ID
+	Body struct {
+		ImageIDs []uuid.UUID `json:"imageIds" doc:"Todas as imagens da galeria, uma vez cada, na ordem"`
+	}
 }
 
 // orderImages orders the gallery by the given image ids (all of them)
-func (p products) orderImages(c echo.Context) error {
-	ctx := c.Request().Context()
-	caller, err := p.app.Authenticate(c)
-	if err != nil {
-		return err
-	}
-	id, err := core.PathID(c, "id")
-	if err != nil {
-		return err
-	}
-	body, err := core.ReadBody(c)
-	if err != nil {
-		return err
-	}
-	var order imageOrder
-	if err := body.Parse("order", &order); err != nil {
-		return err
-	}
-	if order.ImageIDs == nil {
-		return core.Invalid("imageIds", "não deve ser nulo")
-	}
-	wanted := *order.ImageIDs
-	if err := caller.Require(Product.Action("update")); err != nil {
-		return err
-	}
+func (p products) orderImages(ctx context.Context, in *orderInput) (*core.Raw, error) {
+	id, wanted := in.ID.ID, in.Body.ImageIDs
+	caller := core.CallerOf(ctx)
 	tenant, err := caller.Company()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// The product of another company, or none, is a 404 as in the other routes of the gallery
 	if err := p.requireProduct(ctx, tenant, id); err != nil {
-		return err
+		return nil, err
 	}
 	tx, err := core.Begin(ctx, p.app, tenant, caller.UserID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer tx.Close()
 	images, err := core.Records(ctx, tx, &Image, func(q *core.Query) {
 		q.Push(" and product_id = ").Bind(id).Push(" for update")
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	current := []uuid.UUID{}
 	for _, image := range images {
@@ -534,88 +455,69 @@ func (p products) orderImages(c echo.Context) error {
 	slices.SortFunc(current, compare)
 	slices.SortFunc(given, compare)
 	if !slices.Equal(current, given) {
-		return core.Invalid("imageIds", "Informe todas as imagens da galeria, uma vez cada.")
+		return nil, core.Invalid("imageIds", "Informe todas as imagens da galeria, uma vez cada.")
 	}
 	for _, image := range images {
 		changed := image.Clone()
 		changed.Set("sortOrder", int64(max(slices.Index(wanted, image.Id()), 0)))
 		if err := core.Update(tx, image, changed); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		return err
+		return nil, err
 	}
 	list, err := p.galleryOf(ctx, caller, tenant, id)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return core.OK(c, list)
+	return core.Reply(list), nil
 }
 
-// bulkPriceRequest: percent is price × (1 + value/100); fixed is price + value (value may be
+// bulkPriceInput: percent is price × (1 + value/100); fixed is price + value (value may be
 // negative)
-type bulkPriceRequest struct {
-	ProductIDs *[]uuid.UUID     `json:"productIds"`
-	CategoryID *uuid.UUID       `json:"categoryId"`
-	Mode       *string          `json:"mode"`
-	Value      *decimal.Decimal `json:"value"`
+type bulkPriceInput struct {
+	Body struct {
+		ProductIDs []uuid.UUID     `json:"productIds,omitempty" doc:"Os produtos; ou categoryId"`
+		CategoryID *uuid.UUID      `json:"categoryId,omitempty" nullable:"true" doc:"Os produtos da categoria e das de baixo; ou productIds"`
+		Mode       string          `json:"mode" enum:"percent,fixed" doc:"percent: preço × (1 + value/100); fixed: preço + value"`
+		Value      decimal.Decimal `json:"value" doc:"Pode ser negativo"`
+	}
+}
+
+// Updated is how many records an operation changed
+type Updated struct {
+	Updated int `json:"updated"`
 }
 
 // bulkPrice changes the sale price of the given products or of a category
-func (p products) bulkPrice(c echo.Context) error {
-	ctx := c.Request().Context()
-	caller, err := p.app.Authenticate(c)
-	if err != nil {
-		return err
-	}
-	body, err := core.ReadBody(c)
-	if err != nil {
-		return err
-	}
-	var request bulkPriceRequest
-	if err := body.Parse("request", &request); err != nil {
-		return err
-	}
-	var errs core.Errors
-	var mode any
-	if request.Mode != nil {
-		mode = *request.Mode
-	}
-	core.Check(&errs, "mode", mode, []core.Rule{core.NotNull, core.Pattern("percent|fixed")})
-	if request.Value == nil {
-		errs.Add("value", "não deve ser nulo")
-	}
-	if err := errs.Check(); err != nil {
-		return err
-	}
-	if err := caller.Require(Product.Action("update")); err != nil {
-		return err
-	}
-	byIDs := request.ProductIDs != nil && len(*request.ProductIDs) > 0
+func (p products) bulkPrice(ctx context.Context, in *bulkPriceInput) (*core.Out[Updated], error) {
+	request := in.Body
+	byIDs := len(request.ProductIDs) > 0
 	if byIDs == (request.CategoryID != nil) {
-		return core.Invalid("productIds", "Informe productIds ou categoryId.")
+		return nil, core.Invalid("productIds", "Informe productIds ou categoryId.")
 	}
-	percent, value := *request.Mode == "percent", *request.Value
+	percent, value := request.Mode == "percent", request.Value
+	caller := core.CallerOf(ctx)
 	tenant, err := caller.Company()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	tx, err := core.Begin(ctx, p.app, tenant, caller.UserID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer tx.Close()
 	list, err := core.Records(ctx, tx, &Product, func(q *core.Query) {
 		if byIDs {
-			q.Push(" and id = any(").Bind(*request.ProductIDs).Push(")")
+			q.Push(" and id = any(").Bind(request.ProductIDs).Push(")")
 		} else {
 			inCategory(q, *request.CategoryID)
 		}
 		q.Push(" order by sku for update")
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for _, product := range list {
 		price, _ := product.DecimalOf("salePrice")
@@ -627,31 +529,44 @@ func (p products) bulkPrice(c echo.Context) error {
 		}
 		if next.IsNegative() {
 			sku, _ := product.Text("sku")
-			return core.Invalid("value", fmt.Sprintf("O preço de %s ficaria negativo.", sku))
+			return nil, core.Invalid("value", fmt.Sprintf("O preço de %s ficaria negativo.", sku))
 		}
 		changed := product.Clone()
 		// Half away from zero
 		changed.Set("salePrice", next.Round(2))
 		if err := core.Update(tx, product, changed); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		return err
+		return nil, err
 	}
-	return core.OK(c, core.Obj("updated", len(list)))
+	return core.Typed(Updated{Updated: len(list)}), nil
 }
 
-func productRoutes(app *core.App, e *echo.Echo) {
+func productRoutes(app *core.App, api huma.API) {
 	p := products{app: app}
-	g := e.Group("/v1/products")
-	g.GET("/lookup", p.lookup)
-	g.POST("/bulk-price", p.bulkPrice)
-	g.PUT("/:id/image", p.image(false))
-	g.DELETE("/:id/image", p.image(true))
-	g.GET("/:id/images", p.gallery)
-	g.POST("/:id/images", p.addImage)
-	g.PUT("/:id/images/order", p.orderImages)
-	g.DELETE("/:id/images/:imageId", p.removeImage)
-	core.Routes(app, g, &Product)
+	const base = "/v1/products"
+	const tag = "Products"
+	update := core.Auth(Product.Action("update"))
+	huma.Register(api, core.Op(http.MethodGet, base+"/lookup", "lookup-products", tag,
+		"O produto de um código de barras ou SKU (PDV e leitor)", core.Auth(Product.Action("read")),
+		core.Answers(http.StatusNotFound), core.Responds(http.StatusOK, core.Ref(api, &Product))), p.lookup)
+	huma.Register(api, core.Op(http.MethodPost, base+"/bulk-price", "bulk-price-products", tag,
+		"Muda o preço de venda dos produtos dados ou de uma categoria", update), p.bulkPrice)
+	core.ImageRoutes(api, app, &Product, base, "imagePath", "products")
+	image := core.Ref(api, &Image)
+	huma.Register(api, core.Op(http.MethodGet, base+"/{id}/images", "list-images-products", tag,
+		"A galeria do produto, em ordem", core.Auth(Product.Action("read")), core.Answers(http.StatusNotFound),
+		core.Responds(http.StatusOK, core.ListOf(image))), p.gallery)
+	core.RegisterUpload(api, core.Op(http.MethodPost, base+"/{id}/images", "add-images-products", tag,
+		"Põe a imagem do campo file no fim da galeria", update, core.Answers(http.StatusNotFound),
+		core.Responds(http.StatusCreated, image)), p.addImage, "altText")
+	huma.Register(api, core.Op(http.MethodPut, base+"/{id}/images/order", "order-images-products", tag,
+		"Ordena a galeria pelos ids das imagens (todas)", update, core.Answers(http.StatusNotFound),
+		core.Responds(http.StatusOK, core.ListOf(image))), p.orderImages)
+	huma.Register(api, core.Op(http.MethodDelete, base+"/{id}/images/{imageId}", "delete-images-products", tag,
+		"Remove a imagem da galeria", update, core.Answers(http.StatusNotFound),
+		func(op *huma.Operation) { op.DefaultStatus = http.StatusNoContent }), p.removeImage)
+	core.Routes(app, api, base, &Product)
 }

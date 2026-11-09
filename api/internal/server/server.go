@@ -9,12 +9,12 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
-	"github.com/labstack/echo/v4"
-	"github.com/labstack/echo/v4/middleware"
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v5/middleware"
 
 	"decisao/internal/auth"
 	"decisao/internal/core"
@@ -78,9 +78,7 @@ var exposed = []string{"Link", "X-Total-Count", "X-Request-Id", "Content-Disposi
 // Echo is the HTTP API
 func Echo(app *core.App) *echo.Echo {
 	s := app.Settings
-	e := echo.New()
-	e.HideBanner, e.HidePort = true, true
-	e.HTTPErrorHandler = core.ErrorHandler
+	e := echo.NewWithConfig(echo.Config{Logger: slog.Default(), HTTPErrorHandler: core.ErrorHandler})
 	e.Use(requests, core.RequestID, recovered, core.Domain(s.APIDomains))
 	if s.TLSCertFile != "" {
 		e.Use(hsts)
@@ -100,31 +98,35 @@ func Echo(app *core.App) *echo.Echo {
 	// A PDF is compressed already (02 §17.3): the reports asked as PDF go as they are. Level 1
 	// (BestSpeed): the default 6 cost up to a quarter of the CPU of a read and ~1 MB per writer.
 	// From 1 KiB: below it the Huffman tables of each response cost more than the bytes saved
-	e.Use(middleware.GzipWithConfig(middleware.GzipConfig{Level: gzip.BestSpeed, MinLength: 1024, Skipper: func(c echo.Context) bool {
+	e.Use(middleware.GzipWithConfig(middleware.GzipConfig{Level: gzip.BestSpeed, MinLength: 1024, Skipper: func(c *echo.Context) bool {
 		r := c.Request()
 		return strings.HasPrefix(r.URL.Path, "/v1/reports/") &&
 			(r.URL.Query().Get("format") == "pdf" || strings.Contains(r.Header.Get("Accept"), "application/pdf"))
 	}}))
-	e.Use(middleware.BodyLimit(strconv.FormatInt(s.MaxBodyBytes, 10) + "B"))
-	auth.Routes(app, e)
-	users.Routes(app, e)
-	registers.Routes(app, e)
-	stock.Routes(app, e)
-	finance.Routes(app, e)
-	purchases.Routes(app, e)
-	sales.Routes(app, e)
-	serviceorders.Routes(app, e)
-	reports.Routes(app, e)
-	dashboard.Routes(app, e)
-	docs.Routes(e)
-	util.Routes(app, util.NewLookups(s), e)
-	health(app, e)
+	e.Use(middleware.BodyLimit(s.MaxBodyBytes))
+	// Every operation is huma's (02 §15); echo serves the document, the 404 and the middlewares
+	api := core.NewAPI(e)
+	v1 := core.Group(app, api)
+	auth.Routes(app, v1)
+	users.Routes(app, v1)
+	registers.Routes(app, v1)
+	stock.Routes(app, v1)
+	finance.Routes(app, v1)
+	purchases.Routes(app, v1)
+	sales.Routes(app, v1)
+	serviceorders.Routes(app, v1)
+	reports.Routes(app, v1)
+	dashboard.Routes(app, v1)
+	util.Routes(util.NewLookups(s), v1)
+	health(app, v1)
+	core.Seal(api)
+	docs.Routes(e, api)
 	return e
 }
 
 // recovered answers a panic as 500, with its request id
 func recovered(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c echo.Context) (err error) {
+	return func(c *echo.Context) (err error) {
 		defer func() {
 			if r := recover(); r != nil {
 				err = core.Internalf("panic: %v", r)
@@ -136,38 +138,65 @@ func recovered(next echo.HandlerFunc) echo.HandlerFunc {
 
 // requests logs each request with its status and time
 func requests(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c echo.Context) error {
+	return func(c *echo.Context) error {
 		start := time.Now()
 		err := next(c)
 		if err != nil {
-			c.Error(err)
+			core.ErrorHandler(c, err)
 		}
 		r := c.Request()
-		slog.Debug("request", "method", r.Method, "path", r.URL.Path, "status", c.Response().Status,
+		status := 0
+		if response, unwrapErr := echo.UnwrapResponse(c.Response()); unwrapErr == nil {
+			status = response.Status
+		}
+		slog.Debug("request", "method", r.Method, "path", r.URL.Path, "status", status,
 			"ms", time.Since(start).Milliseconds(), "requestId", c.Response().Header().Get("X-Request-Id"))
 		return nil
 	}
 }
 
+// Check is a check of the health of the API
+type Check struct {
+	Name   string `json:"name" example:"Database connections health check"`
+	Status string `json:"status" enum:"UP,DOWN"`
+}
+
+// Health is the answer of the health checks
+type Health struct {
+	Status string  `json:"status" enum:"UP,DOWN"`
+	Checks []Check `json:"checks"`
+}
+
+type healthOutput struct {
+	Status int
+	Body   Health
+}
+
 // health: live always answers UP; ready (and the whole /health) also asks the database
-func health(app *core.App, e *echo.Echo) {
-	live := func(c echo.Context) error {
-		return core.OK(c, core.Obj("status", "UP", "checks", []any{}))
-	}
-	ready := func(c echo.Context) error {
-		ctx, cancel := context.WithTimeout(c.Request().Context(), 5*time.Second)
+func health(app *core.App, api huma.API) {
+	ready := func(ctx context.Context, _ *struct{}) (*healthOutput, error) {
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
-		_, err := app.DB.Pool.Exec(ctx, "select 1")
 		status, code := "UP", http.StatusOK
-		if err != nil {
+		if _, err := app.DB.Pool.Exec(ctx, "select 1"); err != nil {
 			status, code = "DOWN", http.StatusServiceUnavailable
 		}
-		return core.JSONStatus(c, code, core.Obj("status", status,
-			"checks", []any{core.Obj("name", "Database connections health check", "status", status)}))
+		return &healthOutput{Status: code, Body: Health{Status: status,
+			Checks: []Check{{Name: "Database connections health check", Status: status}}}}, nil
 	}
-	e.GET("/health", ready)
-	e.GET("/health/live", live)
-	e.GET("/health/ready", ready)
+	doc := func(id, summary string) func(*huma.Operation) {
+		return func(o *huma.Operation) {
+			o.OperationID, o.Summary, o.Tags = id, summary, []string{"Saúde"}
+			o.Responses = map[string]*huma.Response{"503": {Description: "O banco não respondeu"}}
+		}
+	}
+	huma.Get(api, "/health", ready, doc("health", "Saúde da API e do banco"))
+	huma.Get(api, "/health/ready", ready, doc("health-ready", "Pronta: a API e o banco respondem"))
+	huma.Get(api, "/health/live", func(context.Context, *struct{}) (*healthOutput, error) {
+		return &healthOutput{Status: http.StatusOK, Body: Health{Status: "UP", Checks: []Check{}}}, nil
+	}, func(o *huma.Operation) {
+		o.OperationID, o.Summary, o.Tags = "health-live", "Viva: o processo responde", []string{"Saúde"}
+	})
 }
 
 // Jobs are the background jobs of every replica: the e-mail outbox every 10 s, the cleanup

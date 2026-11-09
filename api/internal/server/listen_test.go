@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 
 	"decisao/internal/core"
 )
@@ -69,9 +69,9 @@ func start(t *testing.T, settings *core.Settings) string {
 	if settings.TLSCertFile != "" {
 		e.Use(hsts)
 	}
-	e.GET("/ping", func(c echo.Context) error { return c.String(http.StatusOK, c.Request().Proto) })
+	e.GET("/ping", func(c *echo.Context) error { return c.String(http.StatusOK, c.Request().Proto) })
 	// The scheme of the Location and Link headers
-	e.GET("/origin", func(c echo.Context) error { return c.String(http.StatusOK, core.OriginOf(c).Scheme) })
+	e.GET("/origin", func(c *echo.Context) error { return c.String(http.StatusOK, core.OriginOf(c).Scheme) })
 	server, err := HTTPServer(settings, e)
 	if err != nil {
 		t.Fatal(err)

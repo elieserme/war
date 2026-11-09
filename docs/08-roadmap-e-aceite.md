@@ -4,7 +4,7 @@
 
 A API é a de `api/` (Go, echo), com as fases F0 a F7 e F10 da API feitas. As implementações anteriores, abandonadas, estão indexadas em [DEPRECATED.md](DEPRECATED.md). Os testes da API estão no `09-testes-automatizados-api.md`.
 
-Cada fase termina com testes passando, OpenAPI atualizado (`api/internal/docs/openapi.json`, conferido pelo `tenancy/contract_test.go`) e `docs/DECISIONS.md` atualizado.
+Cada fase termina com testes passando, OpenAPI gerado pelo huma (servido em `/openapi/v1.json`, conferido pelo `tenancy/contract_test.go`) e `docs/DECISIONS.md` atualizado.
 
 | Fase | Entregas | Depende de |
 |------|----------|------------|

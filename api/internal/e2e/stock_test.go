@@ -88,7 +88,7 @@ func TestEntriesKeepTheWeightedAverageCost(t *testing.T) {
 	types := all(t, api.get("/v1/products/"+p+"/revisions", o).Expect(200), "type")
 	eqList(t, types[:2], "create", "update")
 	api.get("/v1/products/"+uuidV7()+"/stock", o).Problem(404, "not_found")
-	api.get("/v1/stock/movements?dateFrom=ontem", o).Problem(400, "bad_request")
+	api.get("/v1/stock/movements?dateFrom=ontem", o).Invalid("dateFrom")
 	today := time.Now().UTC().Format("2006-01-02")
 	eq(t, size(t, api.get("/v1/stock/movements?productId="+p+"&dateFrom=2020-01-01&dateTo="+today, o).Expect(200)), 4)
 }
@@ -101,7 +101,7 @@ func TestAnExitNeedsStock(t *testing.T) {
 	adjust(api, o, warehouse, "initial", M{"productId": p, "quantity": "2"})
 	problem := api.post("/v1/stock/adjustments", M{"warehouseId": warehouse, "reason": "loss",
 		"items": A{M{"productId": p, "quantity": "3"}}}, o).Problem(409, "insufficient_stock")
-	eqJSON(t, at(problem, "errors").(map[string]any)["items[0]"], `["P1: disponível 2, necessário 3."]`)
+	eqList(t, fieldErrors(t, problem)["items[0]"], "P1: disponível 2, necessário 3.")
 	// loss only goes out
 	api.post("/v1/stock/adjustments", M{"warehouseId": warehouse, "reason": "loss",
 		"items": A{M{"productId": p, "direction": "in", "quantity": "1"}}}, o).Invalid("items[0].direction")

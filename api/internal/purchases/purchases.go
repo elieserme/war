@@ -7,11 +7,13 @@
 package purchases
 
 import (
+	"context"
 	"fmt"
+	"net/http"
 	"strings"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -382,82 +384,57 @@ func (orderHooks) BeforeDelete(_ *core.Tx, record *core.Record) error {
 type handlers struct{ app *core.App }
 
 // send is draft -> sent
-func (h handlers) send(c echo.Context) error {
-	a, err := core.BeginAction(h.app, c, &Order, "purchase_orders.approve")
-	if err != nil {
-		return err
-	}
-	defer a.Tx.Close()
+func (h handlers) send(_ context.Context, a *core.Action) error {
 	if status := a.Status(); status != "draft" {
 		return core.InvalidStatus(status, "enviar")
 	}
 	a.Record.Set("status", "sent")
 	a.Record.Set("sentAt", a.Tx.Now)
-	return a.Finish(h.app, c)
-}
-
-type cancelRequest struct {
-	Reason *string `json:"reason"`
+	return nil
 }
 
 // cancelOrder: only without confirmed receipts; its draft receipts can no longer be confirmed
-func (h handlers) cancelOrder(c echo.Context) error {
-	if _, err := h.app.Authenticate(c); err != nil {
-		return err
-	}
-	body, err := core.ReadBody(c)
+func (h handlers) cancelOrder(ctx context.Context, in *core.CancelInput) (*core.Raw, error) {
+	reason, err := in.Reason()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	var r cancelRequest
-	if err := body.Parse("cancel", &r); err != nil {
-		return err
-	}
-	var errs core.Errors
-	var reason any
-	if r.Reason != nil {
-		reason = *r.Reason
-	}
-	core.Check(&errs, "reason", reason, []core.Rule{core.NotBlank, core.Max(1000)})
-	if err := errs.Check(); err != nil {
-		return err
-	}
-	a, err := core.BeginAction(h.app, c, &Order, "purchase_orders.approve")
+	a, err := core.Act(ctx, h.app, &Order, in.ID.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer a.Tx.Close()
 	if status := a.Status(); status != "draft" && status != "sent" {
-		return core.InvalidStatus(status, "cancelar")
+		return nil, core.InvalidStatus(status, "cancelar")
 	}
 	a.Record.Set("status", "cancelled")
 	a.Record.Set("cancelledAt", a.Tx.Now)
-	a.Record.Set("cancelReason", strings.TrimSpace(*r.Reason))
-	return a.Finish(h.app, c)
+	a.Record.Set("cancelReason", reason)
+	return a.Done(ctx, h.app)
 }
 
 // receive makes a draft receipt of what is still to be received, in the order's warehouse;
 // the freight and other costs of the order come with the first receipt
-func (h handlers) receive(c echo.Context) error {
-	a, err := core.BeginAction(h.app, c, &Order, "purchase_receipts.create")
+func (h handlers) receive(ctx context.Context, in *core.ID) (*core.CreatedJSON, error) {
+	a, err := core.Act(ctx, h.app, &Order, in.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer a.Tx.Close()
 	if status := a.Status(); status != "sent" && status != "partially_received" {
-		return core.InvalidStatus(status, "receber")
+		return nil, core.InvalidStatus(status, "receber")
 	}
 	order, tx := a.Record, a.Tx
 	var confirmed bool
 	if err := tx.Row("select exists (select 1 from purchase_receipt where purchase_order_id = $1 and status = 'confirmed')",
 		order.Id()).Scan(&confirmed); err != nil {
-		return core.DBErr(err)
+		return nil, core.DBErr(err)
 	}
 	receipt := core.EmptyRecord(&Receipt)
 	id := core.NewID()
 	receipt.ID = &id
 	if _, err := core.Number(tx, receipt, "purchase_receipt"); err != nil {
-		return err
+		return nil, err
 	}
 	receipt.Set("purchaseOrderId", order.Id())
 	for _, name := range []string{"supplierId", "warehouseId", "paymentTermId"} {
@@ -492,19 +469,19 @@ func (h handlers) receive(c echo.Context) error {
 		receipt.Children[0] = append(receipt.Children[0], row)
 	}
 	if err := receiptTotals(receipt); err != nil {
-		return err
+		return nil, err
 	}
 	if err := core.Insert(tx, receipt); err != nil {
-		return err
+		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
-		return err
+		return nil, err
 	}
-	view, err := core.Answer(c.Request().Context(), h.app, a.Caller, &Receipt, id)
+	view, err := core.Answer(ctx, h.app, a.Caller, &Receipt, id)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return core.Created(c, view, core.OriginOf(c).Base()+"/v1/purchase-receipts/"+id.String())
+	return core.NewCreatedJSON(view, core.OriginFrom(ctx).Base()+"/v1/purchase-receipts/"+id.String()), nil
 }
 
 type receiptHooks struct{ core.NoHooks }
@@ -641,12 +618,7 @@ func receiveQuantities(order, receipt *core.Record, sign int64) error {
 }
 
 // confirm moves the stock in, the costs and the order: draft -> confirmed
-func (h handlers) confirm(c echo.Context) error {
-	a, err := core.BeginAction(h.app, c, &Receipt, "purchase_receipts.confirm")
-	if err != nil {
-		return err
-	}
-	defer a.Tx.Close()
+func (h handlers) confirm(_ context.Context, a *core.Action) error {
 	if status := a.Status(); status != "draft" {
 		return core.InvalidStatus(status, "confirmar")
 	}
@@ -710,7 +682,7 @@ func (h handlers) confirm(c echo.Context) error {
 	}
 	receipt.Set("status", "confirmed")
 	receipt.Set("receivedAt", tx.Now)
-	return a.Finish(h.app, c)
+	return nil
 }
 
 // payable is the payable of the receipt (04 §11.5): installments by the term from the
@@ -769,12 +741,7 @@ func payable(tx *core.Tx, receipt *core.Record) error {
 
 // cancelReceipt: a confirmed receipt takes its goods back out (409 insufficient_stock when
 // they were used)
-func (h handlers) cancelReceipt(c echo.Context) error {
-	a, err := core.BeginAction(h.app, c, &Receipt, "purchase_receipts.confirm")
-	if err != nil {
-		return err
-	}
-	defer a.Tx.Close()
+func (h handlers) cancelReceipt(_ context.Context, a *core.Action) error {
 	receipt, tx := a.Record, a.Tx
 	switch status := a.Status(); status {
 	case "confirmed":
@@ -826,18 +793,28 @@ func (h handlers) cancelReceipt(c echo.Context) error {
 		return core.InvalidStatus(status, "cancelar")
 	}
 	receipt.Set("status", "cancelled")
-	return a.Finish(h.app, c)
+	return nil
 }
 
-func Routes(app *core.App, e *echo.Echo) {
+func Routes(app *core.App, api huma.API) {
 	h := handlers{app: app}
-	orders := e.Group("/v1/purchase-orders")
-	orders.POST("/:id/send", h.send)
-	orders.POST("/:id/cancel", h.cancelOrder)
-	orders.POST("/:id/receive", h.receive)
-	core.Routes(app, orders, &Order)
-	receipts := e.Group("/v1/purchase-receipts")
-	receipts.POST("/:id/confirm", h.confirm)
-	receipts.POST("/:id/cancel", h.cancelReceipt)
-	core.Routes(app, receipts, &Receipt)
+	const orders, receipts = "/v1/purchase-orders", "/v1/purchase-receipts"
+	core.Routes(app, api, orders, &Order)
+	core.DocumentAction(api, app, &Order, orders, "send", "Envia ao fornecedor: rascunho -> enviado",
+		"purchase_orders.approve", h.send)
+	huma.Register(api, core.ActionOp(api, &Order, http.MethodPost, orders, "cancel",
+		"Cancela, sem recebimentos confirmados", "purchase_orders.approve"), h.cancelOrder)
+	huma.Register(api, core.ActionOp(api, &Order, http.MethodPost, orders, "receive",
+		"Gera o recebimento em rascunho do que falta receber", "purchase_receipts.create",
+		core.Responds(http.StatusCreated, core.Ref(api, &Receipt)), func(op *huma.Operation) {
+			delete(op.Responses, "200")
+			op.DefaultStatus = http.StatusCreated
+		}), h.receive)
+	core.Routes(app, api, receipts, &Receipt)
+	core.DocumentAction(api, app, &Receipt, receipts, "confirm",
+		"Confirma: entra no estoque, atualiza os custos e o pedido, gera o contas a pagar",
+		"purchase_receipts.confirm", h.confirm)
+	core.DocumentAction(api, app, &Receipt, receipts, "cancel",
+		"Cancela: um confirmado tira as mercadorias e cancela o contas a pagar", "purchase_receipts.confirm",
+		h.cancelReceipt)
 }

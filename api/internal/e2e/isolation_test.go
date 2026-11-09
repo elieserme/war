@@ -61,7 +61,7 @@ func fixtures(t *testing.T, api *API, o *Session) map[string]string {
 	seller := api.member(o, "seller")
 	add("/v1/users", api.memberID(o, seller.Email))
 	api.invite(o, email("convidado"), "seller")
-	add("/v1/users/invitations", s(t, api.get("/v1/users/invitations?status=pending", o).Expect(200), "[0].id"))
+	add("/v1/users/invitations", s(t, api.get("/v1/users/invitations", o).Expect(200), "[0].id"))
 	add("/v1/auth/sessions", s(t, api.get("/v1/auth/sessions", o).Expect(200), "[0].familyId"))
 	sup := supplier(api, o)
 	warehouse := s(t, api.get("/v1/warehouses?isDefault=true&storeId="+api.store(o), o).Expect(200), "[0].id")
@@ -120,10 +120,15 @@ func bodyFor(method, path string) any {
 		return M{"amount": "1"}
 	case "settle":
 		return M{"accountId": uuidV7()}
-	case "complete", "deliver":
-		return M{"solution": "Isolamento", "payments": A{}}
+	case "complete":
+		if strings.HasPrefix(path, "/v1/service-orders/") {
+			return M{"solution": "Isolamento"}
+		}
+		return M{"payments": A{}}
+	case "deliver":
+		return M{"payments": A{}}
 	}
-	return rawJSON("null")
+	return nil
 }
 
 func TestIsolationOfEveryRouteOfTheOpenAPI(t *testing.T) {

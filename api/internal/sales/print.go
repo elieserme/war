@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 
@@ -14,18 +15,16 @@ import (
 // The data of a printed document (04 §8): company, store, customer, items, payments and the
 // total in words, ready for the layout.
 
-func party(name, document, email, phone, address any) *core.Object {
-	return core.Obj("name", name, "document", document, "email", email, "phone", phone, "address", address)
+// Party is the company, the store or the customer of a printed document
+type Party struct {
+	Name     string  `json:"name"`
+	Document *string `json:"document" doc:"CNPJ ou CPF, só os dígitos"`
+	Email    *string `json:"email"`
+	Phone    *string `json:"phone"`
+	Address  *string `json:"address" doc:"Numa linha: rua, número — bairro — cidade/UF"`
 }
 
-func orNil(s *string) any {
-	if s == nil {
-		return nil
-	}
-	return *s
-}
-
-func CompanyParty(ctx context.Context, q core.Querier, company string) (any, error) {
+func CompanyParty(ctx context.Context, q core.Querier, company string) (*Party, error) {
 	var id, name string
 	var email, phone, street, number, district, city, state *string
 	err := q.QueryRow(ctx, "select id, legal_name, email, phone, street, number, district, city, state from public.company where id = $1",
@@ -36,10 +35,11 @@ func CompanyParty(ctx context.Context, q core.Querier, company string) (any, err
 	if err != nil {
 		return nil, core.DBErr(err)
 	}
-	return party(name, id, orNil(email), orNil(phone), address(street, number, district, city, state)), nil
+	return &Party{Name: name, Document: &id, Email: email, Phone: phone,
+		Address: address(street, number, district, city, state)}, nil
 }
 
-func StoreParty(ctx context.Context, q core.Querier, store *uuid.UUID) (any, error) {
+func StoreParty(ctx context.Context, q core.Querier, store *uuid.UUID) (*Party, error) {
 	if store == nil {
 		return nil, nil
 	}
@@ -52,11 +52,11 @@ func StoreParty(ctx context.Context, q core.Querier, store *uuid.UUID) (any, err
 	if err != nil {
 		return nil, core.DBErr(err)
 	}
-	return party(name, orNil(cnpj), nil, nil, nil), nil
+	return &Party{Name: name, Document: cnpj}, nil
 }
 
 // Contact is the partner's e-mail and phone, for the customer of the document
-func Contact(ctx context.Context, q core.Querier, partner *uuid.UUID) (any, any, error) {
+func Contact(ctx context.Context, q core.Querier, partner *uuid.UUID) (*string, *string, error) {
 	if partner == nil {
 		return nil, nil, nil
 	}
@@ -68,21 +68,21 @@ func Contact(ctx context.Context, q core.Querier, partner *uuid.UUID) (any, any,
 	if err != nil {
 		return nil, nil, core.DBErr(err)
 	}
-	return orNil(email), orNil(phone), nil
+	return email, phone, nil
 }
 
-func Customer(name, document string, email, phone any) *core.Object {
+func Customer(name, document string, email, phone *string) Party {
 	if name == "" {
 		name = "Consumidor final"
 	}
-	var doc any
+	customer := Party{Name: name, Email: email, Phone: phone}
 	if document != "" {
-		doc = document
+		customer.Document = &document
 	}
-	return party(name, doc, email, phone, nil)
+	return customer
 }
 
-func address(street, number, district, city, state *string) any {
+func address(street, number, district, city, state *string) *string {
 	var parts []string
 	if street != nil {
 		if number != nil {
@@ -104,7 +104,20 @@ func address(street, number, district, city, state *string) any {
 	if len(parts) == 0 {
 		return nil
 	}
-	return strings.Join(parts, " — ")
+	line := strings.Join(parts, " — ")
+	return &line
+}
+
+// PrintSchema is the schema of the data of a printed document: company, store, customer, the
+// document under name (its record) and what else is given
+func PrintSchema(api huma.API, name string, document *huma.Schema, others map[string]*huma.Schema) *huma.Schema {
+	party := core.SchemaOf(api, Party{})
+	nullable := &huma.Schema{AnyOf: []*huma.Schema{party, {Type: "null"}}}
+	properties := map[string]*huma.Schema{"company": nullable, "store": nullable, "customer": party, name: document}
+	for key, schema := range others {
+		properties[key] = schema
+	}
+	return core.ObjectSchema(properties)
 }
 
 var (

@@ -18,7 +18,7 @@ func TestTheCEPIsLookedUpWithAFallback(t *testing.T) {
 	eq(t, s(t, cep, "zipCode"), "99999999")
 	eq(t, s(t, cep, "city"), "Curitiba")
 	api.get("/v1/utils/cep/00000000", nil).Problem(404, "not_found")
-	eq(t, s(t, api.get("/v1/utils/cep/123", nil).Expect(422), "errors.cep[0]"), "CEP deve ter 8 dígitos.")
+	eqList(t, fieldErrors(t, api.get("/v1/utils/cep/123", nil).Expect(422))["cep"], "deve ser um CEP de 8 dígitos")
 }
 
 func TestTheCNPJIsLookedUpAndCached(t *testing.T) {

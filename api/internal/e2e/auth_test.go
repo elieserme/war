@@ -40,7 +40,7 @@ func TestSignupRefusesInvalidDataAndExistingCompanyOrEmail(t *testing.T) {
 		"user":    M{"name": "X", "email": "bad", "password": "short", "acceptTerms": false},
 		"company": M{"cnpj": "11111111111111", "legalName": "X", "tradeName": "X"},
 	}, nil).Problem(422, "validation_error")
-	_, ok := at(body, "errors").(map[string]any)["user.email"].([]any)
+	_, ok := fieldErrors(t, body)["user.email"]
 	truth(t, ok, jsonOf(body))
 	owner := api.signup("Loja A")
 	api.post("/v1/auth/signup", signupBody(email("outra"), owner.CompanyID, "Outra"), nil).

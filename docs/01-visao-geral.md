@@ -94,7 +94,7 @@ erp/
   - `src/shared/`: validadores (CPF, CNPJ alfanumérico, CEP, GTIN); no frontend também formatadores (BRL, datas), máscaras, schemas zod e labels pt-BR;
   - o cliente HTTP com refresh de token: `src/api/client.ts` no frontend e `src/dataProvider.ts` no admin.
 - O código de `src/shared/` é duplicado entre os clientes e deve manter os **mesmos casos de teste** (§5.3). Ao alterar um validador, alterar nos três.
-- **Previsto:** script `npm run gen:api` em cada cliente, que lê o contrato commitado `api/internal/docs/openapi.json` (ver [02-api.md §15](02-api.md#15-openapi-e-scalar-ui)) e gera `src/api/schema.d.ts` com `openapi-typescript`. O CI de cada cliente roda quando `api/internal/docs/openapi.json` muda e falha se o arquivo gerado estiver desatualizado.
+- **Previsto:** script `npm run gen:api` em cada cliente, que lê o contrato servido pela API em `/openapi/v1.json` (ver [02-api.md §15](02-api.md#15-openapi-e-scalar-ui)) e gera `src/api/schema.d.ts` com `openapi-typescript`. O CI de cada cliente lê o documento de uma API de pé e falha se o arquivo gerado estiver desatualizado.
 
 ## 4. Stack e versões
 
@@ -103,14 +103,14 @@ Usar a **versão estável mais recente** de cada item na data de geração, resp
 | Camada | Tecnologia | Versão mínima |
 |--------|-----------|---------------|
 | Linguagem API | Go (versão fixada em `api/mise.toml` e no `go.mod`) | 1.27 |
-| Framework | echo (CORS, gzip, limite do corpo e captura de panics pelos middlewares), binário estático na imagem `debian:trixie-slim` | v4 |
+| Framework | echo (CORS, gzip, limite do corpo e captura de panics pelos middlewares) com as operações do huma (input e output tipados, validação, erros RFC 9457, OpenAPI gerado), binário estático na imagem `debian:trixie-slim` | echo v5, huma v2 |
 | Modelo de execução | goroutines do `net/http`; o contexto da requisição cancela as consultas | — |
 | Persistência | pgx/v5 (`pgxpool`) com PostgreSQL, SQL escrito à mão e consultas fixas do sqlc (`api/db/queries`); CRUD genérico pelos `Spec` (`internal/core/model.go` + `resource.go`); decimais `shopspring/decimal`; validação `go-playground/validator` | pgx 5 |
 | Multi-tenant | `tenant_id` nas tabelas de empresa e row level security forçada, pelo `app.tenant_id` da conexão (02 §6) | — |
 | Auditoria e lixeira | Histórico da API (`audit_revision` + `audit_record`, gravado pela transação da requisição, `internal/core/audit.go`) | — |
 | Migrações | Diretório versionado do Atlas em `api/db/migrations/`, aplicado pelo serviço `migrate` antes da API (02 §18.1) | Atlas |
 | Autenticação | JWT RS256 (`golang-jwt`); senhas Argon2id (`x/crypto/argon2`), bcrypt antigo aceito | estável mais recente |
-| OpenAPI | Documento embutido (`api/internal/docs/openapi.json`) + Scalar UI (dev e produção) | — |
+| OpenAPI | Gerado pelo huma a partir dos tipos Go das operações e servido em `/openapi/v1.json` + Scalar UI (dev e produção) | huma v2 |
 | Banco | PostgreSQL | 18 (tem `uuidv7()` nativo) |
 | Storage | `minio-go` (S3 compatível, URLs pré-assinadas) | v7 |
 | Imagens | `disintegration/imaging` e `x/image/webp` (JPEG, PNG, WebP) | — |

@@ -117,26 +117,65 @@ func (t *Transaction) Signed() decimal.Decimal {
 	return t.Amount.Neg()
 }
 
-func money(d *decimal.Decimal) any {
+func money(d *decimal.Decimal) *string {
 	if d == nil {
 		return nil
 	}
-	return core.Scaled(*d, 2)
+	text := core.Scaled(*d, 2)
+	return &text
 }
 
-func (t *Transaction) JSON() *core.Object {
-	var reversed any
+// TransactionView is an entry of an account as the API answers it
+type TransactionView struct {
+	ID              uuid.UUID  `json:"id"`
+	CreatedAt       string     `json:"createdAt" format:"date-time"`
+	CreatedBy       *uuid.UUID `json:"createdBy" nullable:"true"`
+	AccountID       uuid.UUID  `json:"accountId"`
+	Direction       string     `json:"direction" enum:"credit,debit"`
+	Amount          string     `json:"amount" doc:"Com 2 casas"`
+	TransactionDate string     `json:"transactionDate" format:"date"`
+	Description     string     `json:"description"`
+	CategoryID      *uuid.UUID `json:"categoryId" nullable:"true"`
+	CostCenterID    *uuid.UUID `json:"costCenterId" nullable:"true"`
+	PartnerID       *uuid.UUID `json:"partnerId" nullable:"true"`
+	InstallmentID   *uuid.UUID `json:"installmentId" doc:"A parcela da baixa" nullable:"true"`
+	PrincipalAmount *string    `json:"principalAmount" doc:"Da baixa: o principal" nullable:"true"`
+	InterestAmount  *string    `json:"interestAmount" doc:"Da baixa: os juros" nullable:"true"`
+	FineAmount      *string    `json:"fineAmount" doc:"Da baixa: a multa" nullable:"true"`
+	DiscountAmount  *string    `json:"discountAmount" doc:"Da baixa: o desconto" nullable:"true"`
+	TransferID      *uuid.UUID `json:"transferId" nullable:"true"`
+	CashSessionID   *uuid.UUID `json:"cashSessionId" nullable:"true"`
+	Kind            string     `json:"kind"`
+	ReversalOf      *uuid.UUID `json:"reversalOf" doc:"O lançamento que este estorna" nullable:"true"`
+	ReversedAt      *string    `json:"reversedAt" format:"date-time" doc:"Quando foi estornado" nullable:"true"`
+	Reconciled      bool       `json:"reconciled"`
+	BalanceAfter    string     `json:"balanceAfter" doc:"O saldo da conta depois do lançamento"`
+}
+
+// View is the entry as the API answers it
+func (t *Transaction) View() TransactionView {
+	var reversed *string
 	if t.ReversedAt != nil {
-		reversed = core.Instant(*t.ReversedAt)
+		at := core.Instant(*t.ReversedAt)
+		reversed = &at
 	}
-	return core.Obj("id", t.ID, "createdAt", core.Instant(t.CreatedAt), "createdBy", t.CreatedBy,
-		"accountId", t.AccountID, "direction", t.Direction, "amount", core.Scaled(t.Amount, 2),
-		"transactionDate", core.FormatDate(t.TransactionDate), "description", t.Description,
-		"categoryId", t.CategoryID, "costCenterId", t.CostCenterID, "partnerId", t.PartnerID,
-		"installmentId", t.InstallmentID, "principalAmount", money(t.Principal), "interestAmount", money(t.Interest),
-		"fineAmount", money(t.Fine), "discountAmount", money(t.Discount), "transferId", t.TransferID,
-		"cashSessionId", t.CashSessionID, "kind", t.Kind, "reversalOf", t.ReversalOf, "reversedAt", reversed,
-		"reconciled", t.Reconciled, "balanceAfter", core.Scaled(t.BalanceAfter, 2))
+	return TransactionView{ID: t.ID, CreatedAt: core.Instant(t.CreatedAt), CreatedBy: t.CreatedBy,
+		AccountID: t.AccountID, Direction: t.Direction, Amount: core.Scaled(t.Amount, 2),
+		TransactionDate: core.FormatDate(t.TransactionDate), Description: t.Description, CategoryID: t.CategoryID,
+		CostCenterID: t.CostCenterID, PartnerID: t.PartnerID, InstallmentID: t.InstallmentID,
+		PrincipalAmount: money(t.Principal), InterestAmount: money(t.Interest), FineAmount: money(t.Fine),
+		DiscountAmount: money(t.Discount), TransferID: t.TransferID, CashSessionID: t.CashSessionID, Kind: t.Kind,
+		ReversalOf: t.ReversalOf, ReversedAt: reversed, Reconciled: t.Reconciled,
+		BalanceAfter: core.Scaled(t.BalanceAfter, 2)}
+}
+
+// Views is the entries as the API answers them
+func Views(list []Transaction) []TransactionView {
+	views := make([]TransactionView, len(list))
+	for i := range list {
+		views[i] = list[i].View()
+	}
+	return views
 }
 
 // RequireAccount is 422 on field unless the account exists and is active
