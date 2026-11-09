@@ -1,6 +1,6 @@
 //! The router: every route with the prefix of its version (`/v1/...`), the health checks,
-//! and the layers of docs/02-api.md §3 (request id, panics → 500, CORS, body limit, the
-//! empty error answers as problem+json).
+//! and the layers of docs/02-api.md §3 (request id, panics → 500, gzip, CORS, body limit,
+//! the empty error answers as problem+json).
 
 mod auth;
 mod finance;
@@ -21,6 +21,8 @@ pub mod middleware;
 use axum::Router;
 use axum::http::{Method, header};
 use tower_http::catch_panic::CatchPanicLayer;
+use tower_http::compression::predicate::{NotForContentType, Predicate, SizeAbove};
+use tower_http::compression::{CompressionLayer, CompressionLevel};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::limit::RequestBodyLimitLayer;
 
@@ -79,6 +81,27 @@ pub fn router(state: AppState) -> Router {
         );
     }
     app.layer(axum::middleware::from_fn(middleware::problems))
+        .layer(compression())
         .layer(CatchPanicLayer::custom(middleware::panicked))
         .layer(axum::middleware::from_fn(middleware::request_id))
+}
+
+/// gzip when the client asks for it, as the Go API (02 §3): the fastest level, since the
+/// default one costs a good part of the CPU of a read; from 1 KiB, since below it the
+/// Huffman tables cost more than the bytes saved; never a PDF or an image, which are
+/// compressed already
+fn compression() -> CompressionLayer<impl Predicate> {
+    CompressionLayer::new()
+        .gzip(true)
+        .no_br()
+        .no_deflate()
+        .no_zstd()
+        .quality(CompressionLevel::Fastest)
+        .compress_when(
+            SizeAbove::new(1024)
+                .and(NotForContentType::const_new("application/pdf"))
+                .and(NotForContentType::IMAGES)
+                .and(NotForContentType::SSE)
+                .and(NotForContentType::GRPC),
+        )
 }

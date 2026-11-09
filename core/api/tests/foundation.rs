@@ -17,6 +17,21 @@ async fn health_answers_live_and_ready() {
     assert_eq!(live.status(), 200);
 }
 
+// gzip when asked, from 1 KiB (02 §3)
+#[tokio::test]
+async fn the_answers_from_one_kib_are_gzipped_when_asked() {
+    let api = TestApi::start().await;
+    let big = api.http.get(api.url("/openapi/v1.json")).header("accept-encoding", "gzip").send().await.unwrap();
+    assert_eq!(big.status(), 200);
+    assert_eq!(big.headers()["content-encoding"], "gzip");
+    assert!(big.bytes().await.unwrap().starts_with(&[0x1f, 0x8b]));
+    // Not asked, or below 1 KiB: as it is
+    let plain = api.http.get(api.url("/openapi/v1.json")).send().await.unwrap();
+    assert!(plain.headers().get("content-encoding").is_none());
+    let small = api.http.get(api.url("/health/live")).header("accept-encoding", "gzip").send().await.unwrap();
+    assert!(small.headers().get("content-encoding").is_none());
+}
+
 #[tokio::test]
 async fn an_unknown_route_is_a_problem_with_the_request_id() {
     let api = TestApi::start().await;

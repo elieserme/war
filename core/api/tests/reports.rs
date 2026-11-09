@@ -97,8 +97,12 @@ async fn reports_in_json_csv_and_pdf() {
     assert_eq!(pdf.headers()["content-disposition"].to_str().unwrap(), format!("attachment; filename=\"curva-abc-{day}-a-{day}.pdf\""));
     let bytes = pdf.bytes().await.unwrap();
     assert!(bytes.starts_with(b"%PDF-"));
-    let pdf = api.http.get(api.url("/v1/reports/stock-position?format=pdf")).bearer_auth(&owner).send().await.unwrap();
+    let pdf = api.http.get(api.url("/v1/reports/stock-position?format=pdf")).bearer_auth(&owner)
+        .header("accept-encoding", "gzip").send().await.unwrap();
     assert_eq!(pdf.status(), 200);
+    // A PDF is compressed already: never gzipped
+    assert!(pdf.headers().get("content-encoding").is_none());
+    assert!(pdf.bytes().await.unwrap().starts_with(b"%PDF-"));
 
     // Stock: the position, the kardex, below the minimum
     let position = api.get("/v1/reports/stock-position", t).await.expect(200);
