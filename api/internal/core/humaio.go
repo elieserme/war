@@ -316,3 +316,18 @@ func DocumentAction(api huma.API, app *App, spec *Spec, base, name, summary, per
 	do func(ctx context.Context, a *Action) error) {
 	huma.Register(api, ActionOp(api, spec, http.MethodPost, base, name, summary, permission), OnDocument(app, spec, do))
 }
+
+// CancelInput is the cancel of a document, with its reason
+type CancelInput struct {
+	ID
+	Body struct {
+		Reason string `json:"reason" maxLength:"1000" doc:"O motivo do cancelamento"`
+	}
+}
+
+// Reason is the reason, not blank
+func (in *CancelInput) Reason() (string, error) {
+	var errs Errors
+	Check(&errs, "reason", in.Body.Reason, []Rule{NotBlank})
+	return strings.TrimSpace(in.Body.Reason), errs.Check()
+}

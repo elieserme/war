@@ -584,23 +584,9 @@ func (h handlers) categoryTree(ctx context.Context, _ *struct{}) (*core.Raw, err
 	return core.Reply(registers.Tree(nodes)), nil
 }
 
-type cancelInput struct {
-	core.ID
-	Body struct {
-		Reason string `json:"reason" maxLength:"1000" doc:"O motivo do cancelamento"`
-	}
-}
-
-// Reason is the reason of a cancellation, not blank
-func Reason(text string) (string, error) {
-	var errs core.Errors
-	core.Check(&errs, "reason", text, []core.Rule{core.NotBlank})
-	return strings.TrimSpace(text), errs.Check()
-}
-
 // cancelTitle cancels a manual title, only without settlements (reverse them first)
-func (h handlers) cancelTitle(ctx context.Context, in *cancelInput) (*core.Raw, error) {
-	reason, err := Reason(in.Body.Reason)
+func (h handlers) cancelTitle(ctx context.Context, in *core.CancelInput) (*core.Raw, error) {
+	reason, err := in.Reason()
 	if err != nil {
 		return nil, err
 	}
