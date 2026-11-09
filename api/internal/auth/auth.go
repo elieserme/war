@@ -20,7 +20,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 
 	"decisao/internal/core"
 	"decisao/internal/dbq"
@@ -63,7 +63,7 @@ func Routes(app *core.App, e *echo.Echo) {
 // client is where a request comes from, kept with its session
 type client struct{ ip, userAgent *string }
 
-func clientOf(c echo.Context) client {
+func clientOf(c *echo.Context) client {
 	var cl client
 	r := c.Request()
 	ip := ""
@@ -142,7 +142,7 @@ func invalidRefresh() error {
 }
 
 // global is a transaction of the global tables
-func (h *handlers) global(c echo.Context, actor uuid.UUID) (*core.Tx, error) {
+func (h *handlers) global(c *echo.Context, actor uuid.UUID) (*core.Tx, error) {
 	return core.Begin(c.Request().Context(), h.app, "", actor)
 }
 
@@ -312,7 +312,7 @@ func (r *signupRequest) check() error {
 	return e.Check()
 }
 
-func (h *handlers) signup(c echo.Context) error {
+func (h *handlers) signup(c *echo.Context) error {
 	ctx := c.Request().Context()
 	body, err := core.ReadBody(c)
 	if err != nil {
@@ -418,7 +418,7 @@ func (h *handlers) signup(c echo.Context) error {
 }
 
 // issueFor issues the tokens of the user in a new global transaction
-func (h *handlers) issueFor(c echo.Context, userID uuid.UUID, company string, family *uuid.UUID) (*core.Object, error) {
+func (h *handlers) issueFor(c *echo.Context, userID uuid.UUID, company string, family *uuid.UUID) (*core.Object, error) {
 	tx, err := h.global(c, userID)
 	if err != nil {
 		return nil, err
@@ -441,7 +441,7 @@ type signinRequest struct {
 	TenantID *string `json:"tenantId"`
 }
 
-func (h *handlers) signin(c echo.Context) error {
+func (h *handlers) signin(c *echo.Context) error {
 	ctx := c.Request().Context()
 	body, err := core.ReadBody(c)
 	if err != nil {
@@ -557,7 +557,7 @@ type refreshRequest struct {
 	RefreshToken *string `json:"refreshToken"`
 }
 
-func (h *handlers) refresh(c echo.Context) error {
+func (h *handlers) refresh(c *echo.Context) error {
 	ctx := c.Request().Context()
 	body, err := core.ReadBody(c)
 	if err != nil {
@@ -623,7 +623,7 @@ type signoutRequest struct {
 	AllDevices   *bool   `json:"allDevices"`
 }
 
-func (h *handlers) signout(c echo.Context) error {
+func (h *handlers) signout(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
@@ -670,7 +670,7 @@ func (h *handlers) signout(c echo.Context) error {
 	return core.NoContent(c)
 }
 
-func (h *handlers) sessions(c echo.Context) error {
+func (h *handlers) sessions(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
@@ -693,7 +693,7 @@ func (h *handlers) sessions(c echo.Context) error {
 	return core.OK(c, list)
 }
 
-func (h *handlers) endSession(c echo.Context) error {
+func (h *handlers) endSession(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
@@ -729,7 +729,7 @@ type switchRequest struct {
 	TenantID *string `json:"tenantId"`
 }
 
-func (h *handlers) switchTenant(c echo.Context) error {
+func (h *handlers) switchTenant(c *echo.Context) error {
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -790,7 +790,7 @@ type changePasswordRequest struct {
 	NewPassword     *string `json:"newPassword"`
 }
 
-func (h *handlers) changePassword(c echo.Context) error {
+func (h *handlers) changePassword(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
@@ -844,7 +844,7 @@ type recoverRequest struct {
 
 // recoverPassword is always accepted, so the answer does not tell whether the e-mail has an
 // account
-func (h *handlers) recoverPassword(c echo.Context) error {
+func (h *handlers) recoverPassword(c *echo.Context) error {
 	ctx := c.Request().Context()
 	body, err := core.ReadBody(c)
 	if err != nil {
@@ -896,7 +896,7 @@ type resetPasswordRequest struct {
 }
 
 // resetPassword ends every session: whoever had the old password is signed out
-func (h *handlers) resetPassword(c echo.Context) error {
+func (h *handlers) resetPassword(c *echo.Context) error {
 	ctx := c.Request().Context()
 	body, err := core.ReadBody(c)
 	if err != nil {
@@ -950,7 +950,7 @@ func (h *handlers) resetPassword(c echo.Context) error {
 
 // ---- profile
 
-func (h *handlers) meResponse(c echo.Context, caller *core.Caller) (*core.Object, error) {
+func (h *handlers) meResponse(c *echo.Context, caller *core.Caller) (*core.Object, error) {
 	ctx := c.Request().Context()
 	company, err := caller.Company()
 	if err != nil {
@@ -992,7 +992,7 @@ func (h *handlers) meResponse(c echo.Context, caller *core.Caller) (*core.Object
 	return response, err
 }
 
-func (h *handlers) me(c echo.Context) error {
+func (h *handlers) me(c *echo.Context) error {
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -1010,7 +1010,7 @@ type updateMeRequest struct {
 	Locale *string `json:"locale"`
 }
 
-func (h *handlers) updateMe(c echo.Context) error {
+func (h *handlers) updateMe(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
@@ -1046,7 +1046,7 @@ func (h *handlers) updateMe(c echo.Context) error {
 
 // replaceAvatar keeps the avatar in users/{userId}/avatar: the user is global, so the key
 // has no company prefix
-func (h *handlers) replaceAvatar(c echo.Context, userID uuid.UUID, data []byte) error {
+func (h *handlers) replaceAvatar(c *echo.Context, userID uuid.UUID, data []byte) error {
 	ctx := c.Request().Context()
 	return h.app.Images.Replace(ctx, "users/"+userID.String()+"/avatar", data, func(key *string) (*string, error) {
 		tx, err := h.global(c, userID)
@@ -1066,7 +1066,7 @@ func (h *handlers) replaceAvatar(c echo.Context, userID uuid.UUID, data []byte) 
 	})
 }
 
-func (h *handlers) putAvatar(c echo.Context) error {
+func (h *handlers) putAvatar(c *echo.Context) error {
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -1088,7 +1088,7 @@ func (h *handlers) putAvatar(c echo.Context) error {
 	return core.OK(c, response)
 }
 
-func (h *handlers) deleteAvatar(c echo.Context) error {
+func (h *handlers) deleteAvatar(c *echo.Context) error {
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -1101,7 +1101,7 @@ func (h *handlers) deleteAvatar(c echo.Context) error {
 
 // replaceLogo keeps the logo in {companyId}/company/logo; the company lives in the global
 // tables
-func (h *handlers) replaceLogo(c echo.Context, company string, data []byte) error {
+func (h *handlers) replaceLogo(c *echo.Context, company string, data []byte) error {
 	ctx := c.Request().Context()
 	return h.app.Images.Replace(ctx, company+"/company/logo", data, func(key *string) (*string, error) {
 		tx, err := h.global(c, uuid.Nil)
@@ -1121,7 +1121,7 @@ func (h *handlers) replaceLogo(c echo.Context, company string, data []byte) erro
 	})
 }
 
-func (h *handlers) putLogo(c echo.Context) error {
+func (h *handlers) putLogo(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
@@ -1157,7 +1157,7 @@ func (h *handlers) putLogo(c echo.Context) error {
 	return core.OK(c, h.companyView(&row))
 }
 
-func (h *handlers) deleteLogo(c echo.Context) error {
+func (h *handlers) deleteLogo(c *echo.Context) error {
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -1177,7 +1177,7 @@ func (h *handlers) deleteLogo(c echo.Context) error {
 
 // ---- invitations (the public side; /v1/users/invitations creates them)
 
-func (h *handlers) pending(c echo.Context, db core.Querier) (*dbq.PendingInvitationRow, error) {
+func (h *handlers) pending(c *echo.Context, db core.Querier) (*dbq.PendingInvitationRow, error) {
 	row, err := dbq.New(db).PendingInvitation(c.Request().Context(), core.OpaqueHash(c.Param("token")))
 	if core.IsNoRows(err) {
 		return nil, core.NotFound()
@@ -1188,7 +1188,7 @@ func (h *handlers) pending(c echo.Context, db core.Querier) (*dbq.PendingInvitat
 	return &row, nil
 }
 
-func (h *handlers) invitation(c echo.Context) error {
+func (h *handlers) invitation(c *echo.Context) error {
 	ctx := c.Request().Context()
 	var response *core.Object
 	err := h.app.DB.Global(ctx, func(db core.Querier) error {
@@ -1225,7 +1225,7 @@ type acceptRequest struct {
 
 // accept: without an account, name and password create one. With an account, the caller
 // must be signed in as that user or give its password.
-func (h *handlers) accept(c echo.Context) error {
+func (h *handlers) accept(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := h.app.MaybeAuthenticate(c)
 	if err != nil {

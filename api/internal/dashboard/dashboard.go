@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -210,7 +210,7 @@ func top(ctx context.Context, q core.Querier, caller *core.Caller, p period, sto
 
 type handlers struct{ app *core.App }
 
-func (h handlers) start(c echo.Context) (*core.Caller, string, *uuid.UUID, error) {
+func (h handlers) start(c *echo.Context) (*core.Caller, string, *uuid.UUID, error) {
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return nil, "", nil, err
@@ -226,7 +226,7 @@ func (h handlers) start(c echo.Context) (*core.Caller, string, *uuid.UUID, error
 	return caller, tenant, store, err
 }
 
-func (h handlers) summary(c echo.Context) error {
+func (h handlers) summary(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, tenant, store, err := h.start(c)
 	if err != nil {
@@ -310,7 +310,7 @@ func next(day time.Time, by string) time.Time {
 
 var saoPaulo = time.FixedZone("BRT", -3*3600)
 
-func (h handlers) salesChart(c echo.Context) error {
+func (h handlers) salesChart(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, tenant, store, err := h.start(c)
 	if err != nil {

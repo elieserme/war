@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -133,7 +133,7 @@ type documents struct{ app *core.App }
 
 // complete moves the stock out of the origin at its average cost and into the destination
 // with that cost: draft -> completed
-func (d documents) complete(c echo.Context) error {
+func (d documents) complete(c *echo.Context) error {
 	a, err := core.BeginAction(d.app, c, &Transfer, transferGuard)
 	if err != nil {
 		return err
@@ -174,7 +174,7 @@ func (d documents) complete(c echo.Context) error {
 
 // cancel is draft -> cancelled (transfers), open or counting -> cancelled (counts)
 func (d documents) cancel(spec *core.Spec, guard string, from ...string) echo.HandlerFunc {
-	return func(c echo.Context) error {
+	return func(c *echo.Context) error {
 		a, err := core.BeginAction(d.app, c, spec, guard)
 		if err != nil {
 			return err
@@ -347,7 +347,7 @@ func expectedOf(balances map[uuid.UUID]decimal.Decimal, product uuid.UUID) decim
 }
 
 // start takes the snapshot of the balances: open -> counting
-func (d documents) start(c echo.Context) error {
+func (d documents) start(c *echo.Context) error {
 	a, err := core.BeginAction(d.app, c, &Inventory, inventoryGuard)
 	if err != nil {
 		return err
@@ -450,7 +450,7 @@ func (k *counts) check() error {
 
 // countItems records the counts; a product out of the snapshot (found on the shelf) joins the
 // count with its current balance
-func (d documents) countItems(c echo.Context) error {
+func (d documents) countItems(c *echo.Context) error {
 	// The body is checked first, before the action
 	if _, err := d.app.Authenticate(c); err != nil {
 		return err
@@ -519,7 +519,7 @@ func (d documents) countItems(c echo.Context) error {
 }
 
 // close adjusts the differences: counting -> closed; items not counted are left as they are
-func (d documents) close(c echo.Context) error {
+func (d documents) close(c *echo.Context) error {
 	a, err := core.BeginAction(d.app, c, &Inventory, inventoryGuard)
 	if err != nil {
 		return err

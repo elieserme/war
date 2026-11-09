@@ -6,14 +6,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 )
 
 func answer(t *testing.T, method, path, accept string) *httptest.ResponseRecorder {
 	t.Helper()
 	e := echo.New()
 	e.HTTPErrorHandler = ErrorHandler
-	e.GET("/known", func(c echo.Context) error { return NotFound() })
+	e.GET("/known", func(c *echo.Context) error { return NotFound() })
 	request := httptest.NewRequest(method, path, nil)
 	if accept != "" {
 		request.Header.Set("Accept", accept)

@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -640,7 +640,7 @@ func hideCost(view *core.Object) {
 type handlers struct{ app *core.App }
 
 // begin is an action on a sale the caller can see
-func (h handlers) begin(c echo.Context, permission string) (*core.Action, error) {
+func (h handlers) begin(c *echo.Context, permission string) (*core.Action, error) {
 	a, err := core.BeginAction(h.app, c, &Order, permission)
 	if err != nil {
 		return nil, err
@@ -653,7 +653,7 @@ func (h handlers) begin(c echo.Context, permission string) (*core.Action, error)
 }
 
 // quote is draft -> quote
-func (h handlers) quote(c echo.Context) error {
+func (h handlers) quote(c *echo.Context) error {
 	a, err := h.begin(c, "sales.update")
 	if err != nil {
 		return err
@@ -670,7 +670,7 @@ func (h handlers) quote(c echo.Context) error {
 }
 
 // confirm is draft or quote -> confirmed, reserving the stock
-func (h handlers) confirm(c echo.Context) error {
+func (h handlers) confirm(c *echo.Context) error {
 	a, err := h.begin(c, "sales.update")
 	if err != nil {
 		return err
@@ -711,7 +711,7 @@ func ReplacingRows(child *core.Child, value any, present bool) ([]core.ChildReco
 }
 
 // completeOrder: the payments given replace the sale's; without them, the sale's are used
-func (h handlers) completeOrder(c echo.Context) error {
+func (h handlers) completeOrder(c *echo.Context) error {
 	if _, err := h.app.Authenticate(c); err != nil {
 		return err
 	}
@@ -749,7 +749,7 @@ type cancelRequest struct {
 }
 
 // ReadReason is the reason of a cancel body: NotBlank, at most 1000
-func ReadReason(c echo.Context) (string, error) {
+func ReadReason(c *echo.Context) (string, error) {
 	body, err := core.ReadBody(c)
 	if err != nil {
 		return "", err
@@ -771,7 +771,7 @@ func ReadReason(c echo.Context) (string, error) {
 }
 
 // cancel is -> cancelled, undoing the reservation or the completion
-func (h handlers) cancel(c echo.Context) error {
+func (h handlers) cancel(c *echo.Context) error {
 	if _, err := h.app.Authenticate(c); err != nil {
 		return err
 	}
@@ -804,7 +804,7 @@ func (h handlers) cancel(c echo.Context) error {
 }
 
 // duplicate is a new draft with the items at the current prices
-func (h handlers) duplicate(c echo.Context) error {
+func (h handlers) duplicate(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
@@ -877,7 +877,7 @@ func (h handlers) duplicate(c echo.Context) error {
 }
 
 // calculate is the cart of the POS: the totals of the sale, nothing saved
-func (h handlers) calculate(c echo.Context) error {
+func (h handlers) calculate(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
@@ -915,7 +915,7 @@ func (h handlers) calculate(c echo.Context) error {
 }
 
 // printOrder is the data of the printed sale
-func (h handlers) printOrder(c echo.Context) error {
+func (h handlers) printOrder(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {

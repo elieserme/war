@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -553,7 +553,7 @@ func (transferHooks) BeforeDelete(tx *core.Tx, record *core.Record) error {
 type handlers struct{ app *core.App }
 
 // start authenticates, reads the id of the path when named and checks the permission
-func (h handlers) start(c echo.Context, permission string, path bool) (*core.Caller, string, uuid.UUID, error) {
+func (h handlers) start(c *echo.Context, permission string, path bool) (*core.Caller, string, uuid.UUID, error) {
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return nil, "", uuid.UUID{}, err
@@ -572,7 +572,7 @@ func (h handlers) start(c echo.Context, permission string, path bool) (*core.Cal
 }
 
 // categoryTree is every category, as a tree ordered by code and name
-func (h handlers) categoryTree(c echo.Context) error {
+func (h handlers) categoryTree(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, tenant, _, err := h.start(c, Category.Action("read"), false)
 	if err != nil {
@@ -602,7 +602,7 @@ type cancelRequest struct {
 	Reason *string `json:"reason"`
 }
 
-func readReason(c echo.Context) (string, error) {
+func readReason(c *echo.Context) (string, error) {
 	body, err := core.ReadBody(c)
 	if err != nil {
 		return "", err
@@ -620,7 +620,7 @@ func readReason(c echo.Context) (string, error) {
 }
 
 // cancelTitle cancels a manual title, only without settlements (reverse them first)
-func (h handlers) cancelTitle(c echo.Context) error {
+func (h handlers) cancelTitle(c *echo.Context) error {
 	if _, err := h.app.Authenticate(c); err != nil {
 		return err
 	}
@@ -711,7 +711,7 @@ func textParam(o core.Origin, name string) string {
 }
 
 // listInstallments is the installments by due date
-func (h handlers) listInstallments(c echo.Context) error {
+func (h handlers) listInstallments(c *echo.Context) error {
 	ctx := c.Request().Context()
 	_, tenant, _, err := h.start(c, "financial_titles.read", false)
 	if err != nil {
@@ -785,7 +785,7 @@ func (h handlers) listInstallments(c echo.Context) error {
 	return core.Page(c, o, items, page, size, total)
 }
 
-func (h handlers) oneInstallment(c echo.Context) error {
+func (h handlers) oneInstallment(c *echo.Context) error {
 	_, tenant, id, err := h.start(c, "financial_titles.read", true)
 	if err != nil {
 		return err
@@ -846,7 +846,7 @@ func settleInstallment(tx *core.Tx, id uuid.UUID, s Settlement, field string) er
 	return core.Write(tx, existing, title)
 }
 
-func (h handlers) settleOne(c echo.Context) error {
+func (h handlers) settleOne(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
@@ -915,7 +915,7 @@ type settleBatch struct {
 	Items           *[]*batchItem `json:"items"`
 }
 
-func (h handlers) settleBatch(c echo.Context) error {
+func (h handlers) settleBatch(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
@@ -1018,7 +1018,7 @@ func (h handlers) transaction(ctx context.Context, tenant string, id uuid.UUID) 
 }
 
 // listTransactions is the entries, newest first
-func (h handlers) listTransactions(c echo.Context) error {
+func (h handlers) listTransactions(c *echo.Context) error {
 	ctx := c.Request().Context()
 	_, tenant, _, err := h.start(c, "financial_transactions.read", false)
 	if err != nil {
@@ -1089,7 +1089,7 @@ func (h handlers) listTransactions(c echo.Context) error {
 	return core.Page(c, o, items, page, size, total)
 }
 
-func (h handlers) oneTransaction(c echo.Context) error {
+func (h handlers) oneTransaction(c *echo.Context) error {
 	_, tenant, id, err := h.start(c, "financial_transactions.read", true)
 	if err != nil {
 		return err
@@ -1113,7 +1113,7 @@ type entry struct {
 }
 
 // createTransaction is an income or expense paid on the spot
-func (h handlers) createTransaction(c echo.Context) error {
+func (h handlers) createTransaction(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
@@ -1199,7 +1199,7 @@ var cashKinds = []string{"transfer", "cash_opening", "cash_withdrawal", "cash_su
 
 // reverseTransaction: transfers are reversed by deleting them, and the cash session by its
 // own actions
-func (h handlers) reverseTransaction(c echo.Context) error {
+func (h handlers) reverseTransaction(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
@@ -1268,7 +1268,7 @@ func (h handlers) reverseTransaction(c echo.Context) error {
 
 // statement is the statement of the days (the last 30 by default): the balance before them,
 // the entries by date and the balance at the end
-func (h handlers) statement(c echo.Context) error {
+func (h handlers) statement(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {

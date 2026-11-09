@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 )
 
 // The CRUD of a record of the company: GET /, GET /count, GET /{id}, POST /, PUT /{id}
@@ -580,7 +580,7 @@ type resource struct {
 	spec *Spec
 }
 
-func (r *resource) list(c echo.Context) error {
+func (r *resource) list(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := r.app.Authenticate(c)
 	if err != nil {
@@ -657,7 +657,7 @@ func (r *resource) list(c echo.Context) error {
 	return Page(c, origin, items, page, size, total)
 }
 
-func (r *resource) count(c echo.Context) error {
+func (r *resource) count(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := r.app.Authenticate(c)
 	if err != nil {
@@ -680,7 +680,7 @@ func (r *resource) count(c echo.Context) error {
 	return OK(c, total)
 }
 
-func (r *resource) one(c echo.Context) error {
+func (r *resource) one(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := r.app.Authenticate(c)
 	if err != nil {
@@ -724,7 +724,7 @@ func checkID(record *Record) error {
 	return nil
 }
 
-func (r *resource) create(c echo.Context) error {
+func (r *resource) create(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := r.app.Authenticate(c)
 	if err != nil {
@@ -774,7 +774,7 @@ func (r *resource) create(c echo.Context) error {
 	return Created(c, view, strings.TrimRight(OriginOf(c).URL(), "/")+"/"+record.Id().String())
 }
 
-func (r *resource) put(c echo.Context) error {
+func (r *resource) put(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := r.app.Authenticate(c)
 	if err != nil {
@@ -854,7 +854,7 @@ func (r *resource) put(c echo.Context) error {
 	return Created(c, view, OriginOf(c).URL())
 }
 
-func (r *resource) remove(c echo.Context) error {
+func (r *resource) remove(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := r.app.Authenticate(c)
 	if err != nil {
@@ -900,7 +900,7 @@ func (r *resource) remove(c echo.Context) error {
 	return NoContent(c)
 }
 
-func (r *resource) revisions(c echo.Context) error {
+func (r *resource) revisions(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := r.app.Authenticate(c)
 	if err != nil {
@@ -947,7 +947,7 @@ func (r *resource) revisions(c echo.Context) error {
 	return OK(c, items)
 }
 
-func (r *resource) trashList(c echo.Context) error {
+func (r *resource) trashList(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := r.app.Authenticate(c)
 	if err != nil {
@@ -985,7 +985,7 @@ func (r *resource) trashList(c echo.Context) error {
 	return Page(c, origin, items, page, size, total)
 }
 
-func (r *resource) restore(c echo.Context) error {
+func (r *resource) restore(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := r.app.Authenticate(c)
 	if err != nil {

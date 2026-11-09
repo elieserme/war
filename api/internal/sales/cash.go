@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -73,7 +73,7 @@ func (h cash) presentAll(caller *core.Caller, records []*core.Record) ([]any, er
 }
 
 // list is the sessions, newest first
-func (h cash) list(c echo.Context) error {
+func (h cash) list(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
@@ -124,7 +124,7 @@ func (h cash) list(c echo.Context) error {
 }
 
 // current is the open session of the user in the store
-func (h cash) current(c echo.Context) error {
+func (h cash) current(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
@@ -183,7 +183,7 @@ func (h cash) session(ctx context.Context, caller *core.Caller, id uuid.UUID) (*
 	return found, nil
 }
 
-func (h cash) answer(c echo.Context, caller *core.Caller, id uuid.UUID, created bool) error {
+func (h cash) answer(c *echo.Context, caller *core.Caller, id uuid.UUID, created bool) error {
 	session, err := h.session(c.Request().Context(), caller, id)
 	if err != nil {
 		return err
@@ -198,7 +198,7 @@ func (h cash) answer(c echo.Context, caller *core.Caller, id uuid.UUID, created 
 	return core.OK(c, view)
 }
 
-func (h cash) one(c echo.Context) error {
+func (h cash) one(c *echo.Context) error {
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -225,7 +225,7 @@ func decimalOrNil(d *decimal.Decimal) any {
 	return *d
 }
 
-func (h cash) open(c echo.Context) error {
+func (h cash) open(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
@@ -353,7 +353,7 @@ type moveRequest struct {
 }
 
 func (h cash) move(direction, kind, label string) echo.HandlerFunc {
-	return func(c echo.Context) error {
+	return func(c *echo.Context) error {
 		ctx := c.Request().Context()
 		caller, err := h.app.Authenticate(c)
 		if err != nil {
@@ -480,7 +480,7 @@ func SummaryOf(ctx context.Context, q core.Querier, session *core.Record) (*core
 }
 
 // summary is the totals by payment method and the cash expected
-func (h cash) summary(c echo.Context) error {
+func (h cash) summary(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
@@ -513,7 +513,7 @@ type closeRequest struct {
 	Notes                 *string          `json:"notes"`
 }
 
-func (h cash) close(c echo.Context) error {
+func (h cash) close(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {

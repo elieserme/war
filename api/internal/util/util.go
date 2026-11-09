@@ -5,7 +5,7 @@ package util
 import (
 	"strings"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 
 	"decisao/internal/core"
 )
@@ -38,7 +38,7 @@ func All() *core.Object {
 }
 
 func Routes(app *core.App, lookups *Lookups, e *echo.Echo) {
-	e.GET("/v1/utils/cep/:cep", func(c echo.Context) error {
+	e.GET("/v1/utils/cep/:cep", func(c *echo.Context) error {
 		d, ok := core.Digits(c.Param("cep"))
 		if !ok || !core.IsValidZipCode(d) {
 			return core.Invalid("cep", "CEP deve ter 8 dígitos.")
@@ -49,7 +49,7 @@ func Routes(app *core.App, lookups *Lookups, e *echo.Echo) {
 		}
 		return core.OK(c, found)
 	})
-	e.GET("/v1/utils/cnpj/:cnpj", func(c echo.Context) error {
+	e.GET("/v1/utils/cnpj/:cnpj", func(c *echo.Context) error {
 		value := core.NormalizeCNPJ(c.Param("cnpj"))
 		if !core.IsValidCNPJ(value) {
 			return core.Invalid("cnpj", "CNPJ inválido.")
@@ -60,7 +60,7 @@ func Routes(app *core.App, lookups *Lookups, e *echo.Echo) {
 		}
 		return core.OK(c, found)
 	})
-	e.GET("/v1/utils/ibge/cities", func(c echo.Context) error {
+	e.GET("/v1/utils/ibge/cities", func(c *echo.Context) error {
 		if _, err := app.Authenticate(c); err != nil {
 			return err
 		}
@@ -75,7 +75,7 @@ func Routes(app *core.App, lookups *Lookups, e *echo.Echo) {
 		}
 		return core.OK(c, found)
 	})
-	e.GET("/v1/utils/banks", func(c echo.Context) error {
+	e.GET("/v1/utils/banks", func(c *echo.Context) error {
 		if _, err := app.Authenticate(c); err != nil {
 			return err
 		}
@@ -85,7 +85,7 @@ func Routes(app *core.App, lookups *Lookups, e *echo.Echo) {
 		}
 		return core.OK(c, found)
 	})
-	e.GET("/v1/enums", func(c echo.Context) error {
+	e.GET("/v1/enums", func(c *echo.Context) error {
 		if _, err := app.Authenticate(c); err != nil {
 			return err
 		}

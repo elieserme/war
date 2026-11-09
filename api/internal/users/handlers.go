@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -69,7 +69,7 @@ func views(ctx context.Context, db core.Querier, list []Membership) ([]any, erro
 }
 
 // answer is the membership as stored after a write
-func (h *handlers) answer(c echo.Context, tenant string, id uuid.UUID) error {
+func (h *handlers) answer(c *echo.Context, tenant string, id uuid.UUID) error {
 	ctx := c.Request().Context()
 	var item any
 	err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
@@ -92,7 +92,7 @@ func (h *handlers) answer(c echo.Context, tenant string, id uuid.UUID) error {
 	return core.OK(c, item)
 }
 
-func (h *handlers) start(c echo.Context, permission string) (*core.Caller, string, error) {
+func (h *handlers) start(c *echo.Context, permission string) (*core.Caller, string, error) {
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return nil, "", err
@@ -104,7 +104,7 @@ func (h *handlers) start(c echo.Context, permission string) (*core.Caller, strin
 	return caller, tenant, err
 }
 
-func (h *handlers) list(c echo.Context) error {
+func (h *handlers) list(c *echo.Context) error {
 	ctx := c.Request().Context()
 	_, tenant, err := h.start(c, "users.read")
 	if err != nil {
@@ -132,7 +132,7 @@ func (h *handlers) list(c echo.Context) error {
 	return core.Page(c, origin, items, page, size, total)
 }
 
-func (h *handlers) one(c echo.Context) error {
+func (h *handlers) one(c *echo.Context) error {
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -198,7 +198,7 @@ func hasOwner(roles []RoleRef) bool {
 	return slices.ContainsFunc(roles, func(r RoleRef) bool { return r.Code == core.OwnerRole })
 }
 
-func (h *handlers) update(c echo.Context) error {
+func (h *handlers) update(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
@@ -291,7 +291,7 @@ func (h *handlers) update(c echo.Context) error {
 	return h.answer(c, tenant, id)
 }
 
-func (h *handlers) remove(c echo.Context) error {
+func (h *handlers) remove(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
@@ -335,7 +335,7 @@ func (h *handlers) remove(c echo.Context) error {
 	return core.NoContent(c)
 }
 
-func (h *handlers) trash(c echo.Context) error {
+func (h *handlers) trash(c *echo.Context) error {
 	ctx := c.Request().Context()
 	_, tenant, err := h.start(c, "users.delete")
 	if err != nil {
@@ -361,7 +361,7 @@ func (h *handlers) trash(c echo.Context) error {
 	return core.Page(c, origin, items, page, size, total)
 }
 
-func (h *handlers) restore(c echo.Context) error {
+func (h *handlers) restore(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
@@ -432,7 +432,7 @@ func (h *handlers) restore(c echo.Context) error {
 	return h.answer(c, tenant, id)
 }
 
-func (h *handlers) revisions(c echo.Context) error {
+func (h *handlers) revisions(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
@@ -512,7 +512,7 @@ func findInvitation(tx *core.Tx, id uuid.UUID) (*invitation, error) {
 		Status: r.Status, ExpiresAt: r.ExpiresAt, Created: r.CreatedAt, AcceptedAt: r.AcceptedAt}, nil
 }
 
-func (h *handlers) invitations(c echo.Context) error {
+func (h *handlers) invitations(c *echo.Context) error {
 	ctx := c.Request().Context()
 	_, tenant, err := h.start(c, "users.read")
 	if err != nil {
@@ -565,7 +565,7 @@ func send(tx *core.Tx, id uuid.UUID, email string, name *string) error {
 	return core.Enqueue(tx, tx.Tenant, email, "invite", payload)
 }
 
-func (h *handlers) invite(c echo.Context) error {
+func (h *handlers) invite(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
@@ -650,7 +650,7 @@ func (h *handlers) invite(c echo.Context) error {
 	return core.JSONStatus(c, 201, inv.view())
 }
 
-func (h *handlers) resend(c echo.Context) error {
+func (h *handlers) resend(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
@@ -695,7 +695,7 @@ func (h *handlers) resend(c echo.Context) error {
 	return core.OK(c, inv.view())
 }
 
-func (h *handlers) revoke(c echo.Context) error {
+func (h *handlers) revoke(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {

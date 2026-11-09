@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -229,7 +229,7 @@ func text(o core.Origin, name string) string {
 }
 
 // start authenticates and checks the permission: the caller and the company
-func (h handlers) start(c echo.Context, permission string) (*core.Caller, string, error) {
+func (h handlers) start(c *echo.Context, permission string) (*core.Caller, string, error) {
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return nil, "", err
@@ -265,7 +265,7 @@ func (u *uuidParams) date(name string) *time.Time {
 }
 
 // listBalances is the balance of each product in each warehouse, by product name
-func (h handlers) listBalances(c echo.Context) error {
+func (h handlers) listBalances(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, tenant, err := h.start(c, "stock.read")
 	if err != nil {
@@ -294,7 +294,7 @@ func (h handlers) listBalances(c echo.Context) error {
 }
 
 // listMovements is the stock movements, newest first
-func (h handlers) listMovements(c echo.Context) error {
+func (h handlers) listMovements(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, tenant, err := h.start(c, "stock.read")
 	if err != nil {
@@ -335,7 +335,7 @@ func (h handlers) requireProduct(ctx context.Context, q core.Querier, id uuid.UU
 }
 
 // productStock is the balance of the product in each warehouse
-func (h handlers) productStock(c echo.Context) error {
+func (h handlers) productStock(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
@@ -366,7 +366,7 @@ func (h handlers) productStock(c echo.Context) error {
 }
 
 // productMovements is the kardex: the movements of the product, newest first
-func (h handlers) productMovements(c echo.Context) error {
+func (h handlers) productMovements(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
@@ -466,7 +466,7 @@ func (a *adjustment) check() error {
 // adjust is a manual adjustment: newQuantity moves the difference to the current balance;
 // otherwise direction and quantity (loss and internal_use only go out, initial only in). The
 // movements share the id of the adjustment as sourceId (sourceType manual).
-func (h handlers) adjust(c echo.Context) error {
+func (h handlers) adjust(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
@@ -612,7 +612,7 @@ func adjustOne(tx *core.Tx, reason string, warehouse uuid.UUID, item *adjustment
 }
 
 // reverse reverses a manual movement with the opposite one (reason reversal), once
-func (h handlers) reverse(c echo.Context) error {
+func (h handlers) reverse(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {

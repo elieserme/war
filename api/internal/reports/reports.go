@@ -16,7 +16,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -707,7 +707,7 @@ type handlers struct {
 	permits chan struct{}
 }
 
-func (h *handlers) list(c echo.Context) error {
+func (h *handlers) list(c *echo.Context) error {
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -883,7 +883,7 @@ func (h *handlers) render(report *Report, data *Data, totals []Total, header *He
 
 // download is curva-abc-2026-07-01-a-2026-09-30.pdf: the period, the month or the day of
 // emission (02 §17.3)
-func download(c echo.Context, body []byte, contentType string, report *Report, ctx *Context, extension string) error {
+func download(c *echo.Context, body []byte, contentType string, report *Report, ctx *Context, extension string) error {
 	var suffix string
 	from, to, month := ctx.date("dateFrom"), ctx.date("dateTo"), ctx.date("month")
 	switch {
@@ -900,7 +900,7 @@ func download(c echo.Context, body []byte, contentType string, report *Report, c
 	return c.Blob(200, contentType, body)
 }
 
-func (h *handlers) emit(c echo.Context) error {
+func (h *handlers) emit(c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {

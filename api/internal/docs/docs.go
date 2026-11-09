@@ -8,7 +8,7 @@ import (
 	_ "embed"
 	"net/http"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 )
 
 //go:embed openapi.json
@@ -29,10 +29,10 @@ const scalar = `<!doctype html>
 `
 
 func Routes(e *echo.Echo) {
-	e.GET("/openapi/v1.json", func(c echo.Context) error {
+	e.GET("/openapi/v1.json", func(c *echo.Context) error {
 		return c.Blob(http.StatusOK, "application/json", Document)
 	})
-	page := func(c echo.Context) error { return c.HTML(http.StatusOK, scalar) }
+	page := func(c *echo.Context) error { return c.HTML(http.StatusOK, scalar) }
 	e.GET("/docs", page)
 	e.GET("/docs/", page)
 }

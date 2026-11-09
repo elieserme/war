@@ -3,7 +3,7 @@ package core
 import (
 	"fmt"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 )
 
 // What the documents of the company add to a resource: a number of their sequence
@@ -72,7 +72,7 @@ func (a *Action) Status() string { s, _ := a.Record.Text("status"); return s }
 
 // BeginAction reads the id of the path, checks the permission and locks the document; the
 // caller defers Close on the transaction
-func BeginAction(app *App, c echo.Context, spec *Spec, permission string) (*Action, error) {
+func BeginAction(app *App, c *echo.Context, spec *Spec, permission string) (*Action, error) {
 	caller, err := app.Authenticate(c)
 	if err != nil {
 		return nil, err
@@ -104,7 +104,7 @@ func BeginAction(app *App, c echo.Context, spec *Spec, permission string) (*Acti
 }
 
 // Finish stores the changed document, commits, and answers it as it ends
-func (a *Action) Finish(app *App, c echo.Context) error {
+func (a *Action) Finish(app *App, c *echo.Context) error {
 	spec := a.Existing.Spec
 	if err := Write(a.Tx, a.Existing, a.Record); err != nil {
 		return err

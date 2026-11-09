@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 
 	"decisao/internal/core"
 	"decisao/internal/docs"
@@ -46,7 +46,7 @@ var param = regexp.MustCompile(`:(\w+)`)
 func TestEveryDocumentedRouteIsServedAndBack(t *testing.T) {
 	doc := contract(t)
 	served := map[string]bool{}
-	for _, r := range api.(*echo.Echo).Routes() {
+	for _, r := range api.(*echo.Echo).Router().Routes() {
 		if r.Method == "echo_route_not_found" {
 			continue
 		}

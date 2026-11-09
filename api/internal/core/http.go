@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
 )
 
@@ -32,7 +32,7 @@ func AsProblem(err error, target **Problem) bool { return errors.As(err, target)
 // The request then runs to its end even if the client goes away (its context is not
 // cancelled), as a query cut halfway would close its connection.
 func RequestID(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c echo.Context) error {
+	return func(c *echo.Context) error {
 		id := c.Request().Header.Get("X-Request-Id")
 		if !safeID.MatchString(id) {
 			id = uuid.NewString()
@@ -58,7 +58,7 @@ func Domain(domains []string) echo.MiddlewareFunc {
 		if len(allowed) == 0 {
 			return next
 		}
-		return func(c echo.Context) error {
+		return func(c *echo.Context) error {
 			r := c.Request()
 			if r.URL.Path == "/health" || strings.HasPrefix(r.URL.Path, "/health/") {
 				return next(c)
@@ -79,33 +79,39 @@ func Domain(domains []string) echo.MiddlewareFunc {
 // id: the problems of the handlers, the conflicts of the database (409 without a body) and
 // the answers of the routing (404, 405, 413); the 404 of the routing asked by a browser is a
 // page (notfound.html)
-func ErrorHandler(err error, c echo.Context) {
-	if c.Response().Committed {
+func ErrorHandler(c *echo.Context, err error) {
+	if r, unwrapErr := echo.UnwrapResponse(c.Response()); unwrapErr == nil && r.Committed {
 		return
 	}
 	id, _ := c.Get("requestId").(string)
 	request := c.Request()
 	var problem *Problem
-	var httpErr *echo.HTTPError
 	var internal *Internal
+	// The answers of echo itself (404 and 405 of the routing, 413 of the body limit): v5 has
+	// them as sentinels that only carry a status
+	status := echo.StatusCode(err)
 	switch {
 	case errors.Is(err, ErrConflict):
 		c.NoContent(http.StatusConflict)
 		return
 	case errors.As(err, &problem):
-	case errors.As(err, &httpErr):
+	case status != 0:
 		// A browser on an address the API does not have: the page of the 404
-		if httpErr.Code == http.StatusNotFound && wantsPage(request) {
+		if status == http.StatusNotFound && wantsPage(request) {
 			writeNotFoundPage(c, id)
 			return
 		}
-		if problem = OfStatus(httpErr.Code); problem == nil {
-			if httpErr.Code >= 500 {
+		if problem = OfStatus(status); problem == nil {
+			if status >= 500 {
 				slog.Error("unexpected failure", "requestId", id, "method", request.Method,
 					"path", request.URL.Path, "error", err)
 				problem = InternalProblem()
 			} else {
-				problem = BadRequest(fmt.Sprint(httpErr.Message))
+				message := http.StatusText(status)
+				if httpErr := (*echo.HTTPError)(nil); errors.As(err, &httpErr) {
+					message = httpErr.Message
+				}
+				problem = BadRequest(message)
 			}
 		}
 	default:
@@ -143,7 +149,7 @@ type Body struct {
 
 // ReadBody reads the JSON body as the Java API did: 415 for another content type, 413 above
 // the limit, 400 when it does not parse
-func ReadBody(c echo.Context) (Body, error) {
+func ReadBody(c *echo.Context) (Body, error) {
 	data, err := io.ReadAll(c.Request().Body)
 	if err != nil {
 		var httpErr *echo.HTTPError
@@ -246,7 +252,7 @@ type Origin struct {
 	Params [][2]string
 }
 
-func OriginOf(c echo.Context) Origin {
+func OriginOf(c *echo.Context) Origin {
 	r := c.Request()
 	header := func(name string) string {
 		v, _, _ := strings.Cut(r.Header.Get(name), ",")
@@ -405,7 +411,7 @@ func link(o Origin, page, size int64, rel string) string {
 
 // Page answers a page of a list: X-Total-Count with the number of matching rows, and Link
 // with the first, last, previous and next pages
-func Page(c echo.Context, o Origin, items []any, page, size, total int64) error {
+func Page(c *echo.Context, o Origin, items []any, page, size, total int64) error {
 	last := max((total-1)/size, 0)
 	links := []string{link(o, 0, size, "first"), link(o, last, size, "last")}
 	if page > 0 {
@@ -424,7 +430,7 @@ func Page(c echo.Context, o Origin, items []any, page, size, total int64) error 
 }
 
 // PathID is an id of the path; 400 when it is not a UUID
-func PathID(c echo.Context, name string) (uuid.UUID, error) {
+func PathID(c *echo.Context, name string) (uuid.UUID, error) {
 	id, err := uuid.Parse(c.Param(name))
 	if err != nil {
 		return uuid.UUID{}, BadRequest("Parâmetro inválido no caminho.")
@@ -432,18 +438,18 @@ func PathID(c echo.Context, name string) (uuid.UUID, error) {
 	return id, nil
 }
 
-func JSONStatus(c echo.Context, status int, v any) error {
+func JSONStatus(c *echo.Context, status int, v any) error {
 	if list, ok := v.([]any); ok && list == nil {
 		v = []any{}
 	}
 	return c.Blob(status, "application/json", Marshal(v))
 }
 
-func OK(c echo.Context, v any) error { return JSONStatus(c, http.StatusOK, v) }
+func OK(c *echo.Context, v any) error { return JSONStatus(c, http.StatusOK, v) }
 
-func Created(c echo.Context, v any, location string) error {
+func Created(c *echo.Context, v any, location string) error {
 	c.Response().Header().Set("Location", location)
 	return JSONStatus(c, http.StatusCreated, v)
 }
 
-func NoContent(c echo.Context) error { return c.NoContent(http.StatusNoContent) }
+func NoContent(c *echo.Context) error { return c.NoContent(http.StatusNoContent) }

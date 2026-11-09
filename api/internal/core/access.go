@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -208,7 +208,7 @@ func (c *Caller) Can(permission string) bool {
 	return c.access.Active && c.access.Permissions[permission]
 }
 
-func bearer(c echo.Context) string {
+func bearer(c *echo.Context) string {
 	header := c.Request().Header.Get("Authorization")
 	if len(header) < 7 || !strings.EqualFold(header[:7], "bearer ") {
 		return ""
@@ -217,7 +217,7 @@ func bearer(c echo.Context) string {
 }
 
 // Authenticate is the caller of a request with a valid token, else 401
-func (a *App) Authenticate(c echo.Context) (*Caller, error) {
+func (a *App) Authenticate(c *echo.Context) (*Caller, error) {
 	token := bearer(c)
 	if token == "" {
 		return nil, Unauthorized("unauthorized", "Autenticação necessária.")
@@ -244,7 +244,7 @@ func (a *App) Authenticate(c echo.Context) (*Caller, error) {
 }
 
 // MaybeAuthenticate is the caller when the request has a valid token
-func (a *App) MaybeAuthenticate(c echo.Context) (*Caller, error) {
+func (a *App) MaybeAuthenticate(c *echo.Context) (*Caller, error) {
 	if bearer(c) == "" {
 		return nil, nil
 	}

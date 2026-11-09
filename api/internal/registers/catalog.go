@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -188,7 +188,7 @@ func buildTree(nodes []node, parent *uuid.UUID) []any {
 func catalogRoutes(app *core.App, e *echo.Echo) {
 	g := e.Group("/v1/product-categories")
 	// Every category, as a tree ordered by sortOrder and name
-	g.GET("/tree", func(c echo.Context) error {
+	g.GET("/tree", func(c *echo.Context) error {
 		ctx := c.Request().Context()
 		caller, err := app.Authenticate(c)
 		if err != nil {
@@ -223,7 +223,7 @@ func catalogRoutes(app *core.App, e *echo.Echo) {
 		return core.OK(c, buildTree(nodes, nil))
 	})
 	image := func(remove bool) echo.HandlerFunc {
-		return func(c echo.Context) error {
+		return func(c *echo.Context) error {
 			ctx := c.Request().Context()
 			caller, err := app.Authenticate(c)
 			if err != nil {

@@ -4,7 +4,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -138,7 +138,7 @@ func (partnerHooks) Present(_ *core.App, _ *core.Caller, _ *core.Record, view *c
 func partnerRoutes(app *core.App, e *echo.Echo) {
 	g := e.Group("/v1/partners")
 	// The partner of a CPF or CNPJ, with or without punctuation
-	g.GET("/lookup", func(c echo.Context) error {
+	g.GET("/lookup", func(c *echo.Context) error {
 		ctx := c.Request().Context()
 		caller, err := app.Authenticate(c)
 		if err != nil {
@@ -174,7 +174,7 @@ func partnerRoutes(app *core.App, e *echo.Echo) {
 		}
 		return core.OK(c, view)
 	})
-	g.GET("/:id/summary", func(c echo.Context) error { return summary(app, c) })
+	g.GET("/:id/summary", func(c *echo.Context) error { return summary(app, c) })
 	core.Routes(app, g, &Partner)
 }
 
@@ -188,7 +188,7 @@ func money(d *decimal.Decimal) string {
 // summary is what the company did with the partner (04 §5): completed sales, confirmed
 // receipts, what is still to receive and pay (and how much of it is overdue), and the
 // service orders not yet delivered
-func summary(app *core.App, c echo.Context) error {
+func summary(app *core.App, c *echo.Context) error {
 	ctx := c.Request().Context()
 	caller, err := app.Authenticate(c)
 	if err != nil {

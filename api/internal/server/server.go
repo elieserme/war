@@ -9,12 +9,11 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
-	"github.com/labstack/echo/v4"
-	"github.com/labstack/echo/v4/middleware"
+	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v5/middleware"
 
 	"decisao/internal/auth"
 	"decisao/internal/core"
@@ -78,9 +77,7 @@ var exposed = []string{"Link", "X-Total-Count", "X-Request-Id", "Content-Disposi
 // Echo is the HTTP API
 func Echo(app *core.App) *echo.Echo {
 	s := app.Settings
-	e := echo.New()
-	e.HideBanner, e.HidePort = true, true
-	e.HTTPErrorHandler = core.ErrorHandler
+	e := echo.NewWithConfig(echo.Config{Logger: slog.Default(), HTTPErrorHandler: core.ErrorHandler})
 	e.Use(requests, core.RequestID, recovered, core.Domain(s.APIDomains))
 	if s.TLSCertFile != "" {
 		e.Use(hsts)
@@ -100,12 +97,12 @@ func Echo(app *core.App) *echo.Echo {
 	// A PDF is compressed already (02 §17.3): the reports asked as PDF go as they are. Level 1
 	// (BestSpeed): the default 6 cost up to a quarter of the CPU of a read and ~1 MB per writer.
 	// From 1 KiB: below it the Huffman tables of each response cost more than the bytes saved
-	e.Use(middleware.GzipWithConfig(middleware.GzipConfig{Level: gzip.BestSpeed, MinLength: 1024, Skipper: func(c echo.Context) bool {
+	e.Use(middleware.GzipWithConfig(middleware.GzipConfig{Level: gzip.BestSpeed, MinLength: 1024, Skipper: func(c *echo.Context) bool {
 		r := c.Request()
 		return strings.HasPrefix(r.URL.Path, "/v1/reports/") &&
 			(r.URL.Query().Get("format") == "pdf" || strings.Contains(r.Header.Get("Accept"), "application/pdf"))
 	}}))
-	e.Use(middleware.BodyLimit(strconv.FormatInt(s.MaxBodyBytes, 10) + "B"))
+	e.Use(middleware.BodyLimit(s.MaxBodyBytes))
 	auth.Routes(app, e)
 	users.Routes(app, e)
 	registers.Routes(app, e)
@@ -124,7 +121,7 @@ func Echo(app *core.App) *echo.Echo {
 
 // recovered answers a panic as 500, with its request id
 func recovered(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c echo.Context) (err error) {
+	return func(c *echo.Context) (err error) {
 		defer func() {
 			if r := recover(); r != nil {
 				err = core.Internalf("panic: %v", r)
@@ -136,14 +133,18 @@ func recovered(next echo.HandlerFunc) echo.HandlerFunc {
 
 // requests logs each request with its status and time
 func requests(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c echo.Context) error {
+	return func(c *echo.Context) error {
 		start := time.Now()
 		err := next(c)
 		if err != nil {
-			c.Error(err)
+			core.ErrorHandler(c, err)
 		}
 		r := c.Request()
-		slog.Debug("request", "method", r.Method, "path", r.URL.Path, "status", c.Response().Status,
+		status := 0
+		if response, unwrapErr := echo.UnwrapResponse(c.Response()); unwrapErr == nil {
+			status = response.Status
+		}
+		slog.Debug("request", "method", r.Method, "path", r.URL.Path, "status", status,
 			"ms", time.Since(start).Milliseconds(), "requestId", c.Response().Header().Get("X-Request-Id"))
 		return nil
 	}
@@ -151,10 +152,10 @@ func requests(next echo.HandlerFunc) echo.HandlerFunc {
 
 // health: live always answers UP; ready (and the whole /health) also asks the database
 func health(app *core.App, e *echo.Echo) {
-	live := func(c echo.Context) error {
+	live := func(c *echo.Context) error {
 		return core.OK(c, core.Obj("status", "UP", "checks", []any{}))
 	}
-	ready := func(c echo.Context) error {
+	ready := func(c *echo.Context) error {
 		ctx, cancel := context.WithTimeout(c.Request().Context(), 5*time.Second)
 		defer cancel()
 		_, err := app.DB.Pool.Exec(ctx, "select 1")

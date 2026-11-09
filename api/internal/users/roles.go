@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 
 	"decisao/internal/auth/catalog"
 	"decisao/internal/core"
@@ -82,7 +82,7 @@ func (roleHooks) BeforeDelete(_ *core.Tx, record *core.Record) error {
 func (roleHooks) AfterWrite(app *core.App) { app.Accesses.Invalidate() }
 
 // permissions is the catalog by module, for the role editor
-func (h *handlers) permissions(c echo.Context) error {
+func (h *handlers) permissions(c *echo.Context) error {
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
