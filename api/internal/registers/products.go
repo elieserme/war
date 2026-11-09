@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
@@ -642,7 +643,7 @@ func (p products) bulkPrice(c *echo.Context) error {
 	return core.OK(c, core.Obj("updated", len(list)))
 }
 
-func productRoutes(app *core.App, e *echo.Echo) {
+func productRoutes(app *core.App, e *echo.Echo, api huma.API) {
 	p := products{app: app}
 	g := e.Group("/v1/products")
 	g.GET("/lookup", p.lookup)
@@ -653,5 +654,5 @@ func productRoutes(app *core.App, e *echo.Echo) {
 	g.POST("/:id/images", p.addImage)
 	g.PUT("/:id/images/order", p.orderImages)
 	g.DELETE("/:id/images/:imageId", p.removeImage)
-	core.Routes(app, g, &Product)
+	core.Routes(app, api, "/v1/products", &Product)
 }

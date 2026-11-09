@@ -181,6 +181,9 @@ func Location(field string) string {
 	return "body." + field
 }
 
+// requiredSuffix ends the message of a required property (validation.MsgExpectedRequiredProperty)
+const requiredSuffix = " é obrigatório"
+
 // The codes of the errors of huma itself, by status
 var humaCodes = map[int]string{400: "bad_request", 404: "not_found", 406: "not_acceptable", 413: "payload_too_large",
 	415: "unsupported_media_type", 422: "validation_error", 500: "internal_error"}
@@ -202,6 +205,16 @@ func init() {
 		}
 		// The errors of huma: the request does not match the operation
 		m := defaultError(status, message, errs...).(*huma.ErrorModel)
+		// A required property huma reports at its object: at the property itself, so a form
+		// shows it next to the field
+		for _, detail := range m.Errors {
+			if detail == nil {
+				continue
+			}
+			if name, ok := strings.CutSuffix(detail.Message, requiredSuffix); ok && !strings.Contains(name, " ") {
+				detail.Location, detail.Message, detail.Value = detail.Location+"."+name, "é obrigatório", nil
+			}
+		}
 		code := humaCodes[m.Status]
 		if code == "" {
 			code = strings.ReplaceAll(strings.ToLower(http.StatusText(m.Status)), " ", "_")
@@ -210,10 +223,19 @@ func init() {
 		m.Type, m.Instance = errorType+code, id
 		if p := OfStatus(m.Status); p != nil && m.Status != 422 {
 			m.Title = p.Title
-		} else if m.Status == 422 {
+		}
+		switch {
+		case m.Status == 422:
 			m.Title, m.Detail = "Dados inválidos", "Um ou mais campos são inválidos."
-		} else if m.Status == 400 {
-			m.Title = "Requisição inválida"
+		case m.Status == 400 && message == "request body is required":
+			m.Title, m.Detail = "Requisição inválida", "O corpo da requisição é obrigatório."
+		case m.Status == 400:
+			m.Title, m.Detail = "Requisição inválida", "JSON inválido."
+			if len(m.Errors) > 0 && m.Errors[0] != nil {
+				m.Detail = "JSON inválido: " + m.Errors[0].Message
+			}
+		case m.Status == 415:
+			m.Detail = "Envie o corpo como application/json."
 		}
 		return m
 	}

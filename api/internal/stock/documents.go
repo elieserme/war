@@ -3,6 +3,7 @@ package stock
 import (
 	"fmt"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
@@ -193,11 +194,11 @@ func (d documents) cancel(spec *core.Spec, guard string, from ...string) echo.Ha
 	}
 }
 
-func transferRoutes(app *core.App, g *echo.Group) {
+func transferRoutes(app *core.App, g *echo.Group, api huma.API) {
 	d := documents{app: app}
 	g.POST("/:id/complete", d.complete)
 	g.POST("/:id/cancel", d.cancel(&Transfer, transferGuard, "draft"))
-	core.Routes(app, g, &Transfer)
+	core.Routes(app, api, "/v1/stock/transfers", &Transfer)
 }
 
 // Inventory is the count of a warehouse: open, counting (after the snapshot of the balances),
@@ -562,11 +563,11 @@ func (d documents) close(c *echo.Context) error {
 	return a.Finish(d.app, c)
 }
 
-func inventoryRoutes(app *core.App, g *echo.Group) {
+func inventoryRoutes(app *core.App, g *echo.Group, api huma.API) {
 	d := documents{app: app}
 	g.POST("/:id/start", d.start)
 	g.PUT("/:id/items", d.countItems)
 	g.POST("/:id/close", d.close)
 	g.POST("/:id/cancel", d.cancel(&Inventory, inventoryGuard, "open", "counting"))
-	core.Routes(app, g, &Inventory)
+	core.Routes(app, api, "/v1/inventory-counts", &Inventory)
 }

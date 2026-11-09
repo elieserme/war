@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
@@ -185,7 +186,7 @@ func buildTree(nodes []node, parent *uuid.UUID) []any {
 	return out
 }
 
-func catalogRoutes(app *core.App, e *echo.Echo) {
+func catalogRoutes(app *core.App, e *echo.Echo, api huma.API) {
 	g := e.Group("/v1/product-categories")
 	// Every category, as a tree ordered by sortOrder and name
 	g.GET("/tree", func(c *echo.Context) error {
@@ -257,9 +258,9 @@ func catalogRoutes(app *core.App, e *echo.Echo) {
 	}
 	g.PUT("/:id/image", image(false))
 	g.DELETE("/:id/image", image(true))
-	core.Routes(app, g, &Category)
-	core.Routes(app, e.Group("/v1/payment-methods"), &PaymentMethod)
-	core.Routes(app, e.Group("/v1/payment-terms"), &PaymentTerm)
+	core.Routes(app, api, "/v1/product-categories", &Category)
+	core.Routes(app, api, "/v1/payment-methods", &PaymentMethod)
+	core.Routes(app, api, "/v1/payment-terms", &PaymentTerm)
 }
 
 var PaymentMethod = core.Spec{

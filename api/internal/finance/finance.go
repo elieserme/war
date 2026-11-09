@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
@@ -185,6 +186,10 @@ var Title = core.Spec{
 	Entity:     "FinancialTitle",
 	Table:      "financial_title",
 	Permission: "financial_titles",
+	Body: []core.BodyField{
+		{Name: "paymentTermId", Kind: core.UUID, Doc: "Divide o total pela condição"},
+		{Name: "firstDueDate", Kind: core.DateKind, Doc: "Primeiro vencimento da condição"},
+	},
 	Fields: []core.Field{
 		core.F("number", "number", core.BigInt).In(core.ReadOnly),
 		// TIT-000001
@@ -1349,18 +1354,18 @@ func (h handlers) statement(c *echo.Context) error {
 		"transactions", items))
 }
 
-func Routes(app *core.App, e *echo.Echo) {
+func Routes(app *core.App, e *echo.Echo, api huma.API) {
 	h := handlers{app: app}
-	core.Routes(app, e.Group("/v1/cost-centers"), &CostCenter)
+	core.Routes(app, api, "/v1/cost-centers", &CostCenter)
 	accounts := e.Group("/v1/financial-accounts")
 	accounts.GET("/:id/statement", h.statement)
-	core.Routes(app, accounts, &Account)
+	core.Routes(app, api, "/v1/financial-accounts", &Account)
 	categories := e.Group("/v1/financial-categories")
 	categories.GET("/tree", h.categoryTree)
-	core.Routes(app, categories, &Category)
+	core.Routes(app, api, "/v1/financial-categories", &Category)
 	titles := e.Group("/v1/financial-titles")
 	titles.POST("/:id/cancel", h.cancelTitle)
-	core.Routes(app, titles, &Title)
+	core.Routes(app, api, "/v1/financial-titles", &Title)
 	installments := e.Group("/v1/financial-installments")
 	installments.GET("", h.listInstallments)
 	installments.POST("/settle-batch", h.settleBatch)
@@ -1371,5 +1376,5 @@ func Routes(app *core.App, e *echo.Echo) {
 	transactions.POST("", h.createTransaction)
 	transactions.GET("/:id", h.oneTransaction)
 	transactions.POST("/:id/reverse", h.reverseTransaction)
-	core.Routes(app, e.Group("/v1/financial-transfers"), &Transfer)
+	core.Routes(app, api, "/v1/financial-transfers", &Transfer)
 }

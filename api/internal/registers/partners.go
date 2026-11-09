@@ -4,6 +4,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
 
@@ -135,7 +136,7 @@ func (partnerHooks) Present(_ *core.App, _ *core.Caller, _ *core.Record, view *c
 	return nil
 }
 
-func partnerRoutes(app *core.App, e *echo.Echo) {
+func partnerRoutes(app *core.App, e *echo.Echo, api huma.API) {
 	g := e.Group("/v1/partners")
 	// The partner of a CPF or CNPJ, with or without punctuation
 	g.GET("/lookup", func(c *echo.Context) error {
@@ -175,7 +176,7 @@ func partnerRoutes(app *core.App, e *echo.Echo) {
 		return core.OK(c, view)
 	})
 	g.GET("/:id/summary", func(c *echo.Context) error { return summary(app, c) })
-	core.Routes(app, g, &Partner)
+	core.Routes(app, api, "/v1/partners", &Partner)
 }
 
 func money(d *decimal.Decimal) string {

@@ -366,7 +366,8 @@ func link(o Origin, page, size int64, rel string) string {
 
 // Page answers a page of a list: X-Total-Count with the number of matching rows, and Link
 // with the first, last, previous and next pages
-func Page(c *echo.Context, o Origin, items []any, page, size, total int64) error {
+// PageLinks is the Link header of a page: first, last, previous and next
+func PageLinks(o Origin, page, size, total int64) string {
 	last := max((total-1)/size, 0)
 	links := []string{link(o, 0, size, "first"), link(o, last, size, "last")}
 	if page > 0 {
@@ -375,8 +376,12 @@ func Page(c *echo.Context, o Origin, items []any, page, size, total int64) error
 	if page < last {
 		links = append(links, link(o, page+1, size, "next"))
 	}
+	return strings.Join(links, ", ")
+}
+
+func Page(c *echo.Context, o Origin, items []any, page, size, total int64) error {
 	header := c.Response().Header()
-	header.Set("Link", strings.Join(links, ", "))
+	header.Set("Link", PageLinks(o, page, size, total))
 	header.Set("X-Total-Count", strconv.FormatInt(total, 10))
 	if items == nil {
 		items = []any{}

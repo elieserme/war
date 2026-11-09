@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
@@ -829,15 +830,15 @@ func (h handlers) cancelReceipt(c *echo.Context) error {
 	return a.Finish(h.app, c)
 }
 
-func Routes(app *core.App, e *echo.Echo) {
+func Routes(app *core.App, e *echo.Echo, api huma.API) {
 	h := handlers{app: app}
 	orders := e.Group("/v1/purchase-orders")
 	orders.POST("/:id/send", h.send)
 	orders.POST("/:id/cancel", h.cancelOrder)
 	orders.POST("/:id/receive", h.receive)
-	core.Routes(app, orders, &Order)
+	core.Routes(app, api, "/v1/purchase-orders", &Order)
 	receipts := e.Group("/v1/purchase-receipts")
 	receipts.POST("/:id/confirm", h.confirm)
 	receipts.POST("/:id/cancel", h.cancelReceipt)
-	core.Routes(app, receipts, &Receipt)
+	core.Routes(app, api, "/v1/purchase-receipts", &Receipt)
 }

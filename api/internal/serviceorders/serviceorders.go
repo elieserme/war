@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
@@ -1338,7 +1339,7 @@ func (h handlers) printOrder(c *echo.Context) error {
 		"totalInWords", sales.InWords(amount(order, "total"))))
 }
 
-func Routes(app *core.App, e *echo.Echo) {
+func Routes(app *core.App, e *echo.Echo, api huma.API) {
 	h := handlers{app: app}
 	g := e.Group("/v1/service-orders")
 	g.GET("/board", h.board)
@@ -1352,5 +1353,5 @@ func Routes(app *core.App, e *echo.Echo) {
 	g.POST("/:id/cancel", h.cancelOrder)
 	g.PUT("/:id/signature", h.signature)
 	g.GET("/:id/print", h.printOrder)
-	core.Routes(app, g, &Order)
+	core.Routes(app, api, "/v1/service-orders", &Order)
 }

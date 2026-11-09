@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 
@@ -232,13 +233,13 @@ func (warehouseHooks) BeforeDelete(tx *core.Tx, record *core.Record) error {
 }
 
 // Routes adds the registers
-func Routes(app *core.App, e *echo.Echo) {
-	core.Routes(app, e.Group("/v1/stores"), &Store)
-	core.Routes(app, e.Group("/v1/units"), &Unit)
-	core.Routes(app, e.Group("/v1/brands"), &Brand)
-	core.Routes(app, e.Group("/v1/colors"), &Color)
-	core.Routes(app, e.Group("/v1/warehouses"), &Warehouse)
-	catalogRoutes(app, e)
-	partnerRoutes(app, e)
-	productRoutes(app, e)
+func Routes(app *core.App, e *echo.Echo, api huma.API) {
+	core.Routes(app, api, "/v1/stores", &Store)
+	core.Routes(app, api, "/v1/units", &Unit)
+	core.Routes(app, api, "/v1/brands", &Brand)
+	core.Routes(app, api, "/v1/colors", &Color)
+	core.Routes(app, api, "/v1/warehouses", &Warehouse)
+	catalogRoutes(app, e, api)
+	partnerRoutes(app, e, api)
+	productRoutes(app, e, api)
 }

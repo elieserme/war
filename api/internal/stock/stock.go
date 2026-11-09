@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
@@ -688,15 +689,15 @@ func (h handlers) reverse(c *echo.Context) error {
 }
 
 // Routes mounts /v1/stock, the transfers, the inventory counts and the stock of a product
-func Routes(app *core.App, e *echo.Echo) {
+func Routes(app *core.App, e *echo.Echo, api huma.API) {
 	h := handlers{app: app}
 	g := e.Group("/v1/stock")
 	g.GET("/balances", h.listBalances)
 	g.GET("/movements", h.listMovements)
 	g.POST("/adjustments", h.adjust)
 	g.POST("/movements/:id/reverse", h.reverse)
-	transferRoutes(app, e.Group("/v1/stock/transfers"))
-	inventoryRoutes(app, e.Group("/v1/inventory-counts"))
+	transferRoutes(app, e.Group("/v1/stock/transfers"), api)
+	inventoryRoutes(app, e.Group("/v1/inventory-counts"), api)
 	e.GET("/v1/products/:id/stock", h.productStock)
 	e.GET("/v1/products/:id/movements", h.productMovements)
 }

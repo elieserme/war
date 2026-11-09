@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
@@ -17,7 +18,7 @@ import (
 type handlers struct{ app *core.App }
 
 // Routes adds /v1/users, /v1/roles and /v1/permissions
-func Routes(app *core.App, e *echo.Echo) {
+func Routes(app *core.App, e *echo.Echo, api huma.API) {
 	h := &handlers{app: app}
 	g := e.Group("/v1/users")
 	g.GET("", h.list)
@@ -31,7 +32,7 @@ func Routes(app *core.App, e *echo.Echo) {
 	g.DELETE("/:id", h.remove)
 	g.POST("/:id/restore", h.restore)
 	g.GET("/:id/revisions", h.revisions)
-	core.Routes(app, e.Group("/v1/roles"), &RoleSpec)
+	core.Routes(app, api, "/v1/roles", &RoleSpec)
 	e.GET("/v1/permissions", h.permissions)
 }
 

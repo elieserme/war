@@ -55,7 +55,7 @@ func TestATitleIsSplitByTheTermWithTheCentsInTheFirst(t *testing.T) {
 		"installments": A{M{"dueDate": "2026-11-10", "amount": "90"}}}, o).Invalid("installments")
 	api.post("/v1/financial-titles", M{"kind": "receivable", "description": "Luz", "categoryId": luz, "totalAmount": "100"}, o).Invalid("categoryId")
 	api.post("/v1/financial-titles", M{"kind": "payable", "description": "Luz", "categoryId": luz, "totalAmount": "100", "paymentTermId": uuidV7()}, o).Invalid("paymentTermId")
-	api.post("/v1/financial-titles", M{"kind": "payable", "description": "Luz", "categoryId": luz, "totalAmount": "100", "paymentTermId": "x"}, o).Problem(400, "bad_request")
+	api.post("/v1/financial-titles", M{"kind": "payable", "description": "Luz", "categoryId": luz, "totalAmount": "100", "paymentTermId": "x"}, o).Invalid("paymentTermId")
 	api.post("/v1/financial-titles", M{"kind": "payable", "description": "Luz", "categoryId": luz, "totalAmount": "100", "partnerId": uuidV7()}, o).Invalid("partnerId")
 	eqList(t, all(t, api.get("/v1/financial-titles?dueFrom=2026-12-31&dueTo=2026-12-31", o).Expect(200), "id"), id)
 	eqJSON(t, api.get("/v1/financial-titles?dueFrom=2030-01-01", o).Expect(200), `[]`)

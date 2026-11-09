@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
@@ -42,6 +43,7 @@ var Order = core.Spec{
 	Entity:     "SalesOrder",
 	Table:      "sales_order",
 	Permission: "sales",
+	Body:       []core.BodyField{{Name: "complete", Kind: core.Bool, Doc: "No POST: conclui a venda com os pagamentos"}},
 	Fields: []core.Field{
 		core.F("number", "number", core.BigInt).In(core.ReadOnly),
 		// PV-000001
@@ -1039,7 +1041,7 @@ func ExpireQuotes(ctx context.Context, db *core.DB) (int64, error) {
 	return expired, core.DBErr(tx.Commit(ctx))
 }
 
-func Routes(app *core.App, e *echo.Echo) {
+func Routes(app *core.App, e *echo.Echo, api huma.API) {
 	h := handlers{app: app}
 	g := e.Group("/v1/sales-orders")
 	g.POST("/calculate", h.calculate)
@@ -1049,6 +1051,6 @@ func Routes(app *core.App, e *echo.Echo) {
 	g.POST("/:id/cancel", h.cancel)
 	g.POST("/:id/duplicate", h.duplicate)
 	g.GET("/:id/print", h.printOrder)
-	core.Routes(app, g, &Order)
+	core.Routes(app, api, "/v1/sales-orders", &Order)
 	cashRoutes(app, e.Group("/v1/cash-sessions"))
 }

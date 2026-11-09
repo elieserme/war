@@ -84,7 +84,8 @@ abandonadas (APIs Quarkus, ASP.NET Core e Rust, frontend Metronic, PgBouncer) es
   `campo:operador=valor` (`eq`, `ne`, `contains`, `ncontains`, `startswith`, `endswith`, `in`, `null`,
   `nnull`, e `gt`, `gte`, `lt`, `lte` para números e datas), com a busca `q` nos campos de busca de
   cada recurso. O total vem em `X-Total-Count` e as páginas em `Link` (`first`, `last`, `previous`,
-  `next`), expostos por CORS. `/count` ignora filtros. Campo ou operador inválido responde `400`.
+  `next`), expostos por CORS. `/count` ignora filtros. Campo ou operador inválido responde `400`;
+  `page` negativo ou `size` < 1 responde `422` (o huma valida os parâmetros declarados).
 - **Violação de restrição do banco responde `409 conflict`** (SQLSTATE 23*, `core.DBErr`), com um `detail` genérico; os conflitos
   de regra (`last_owner`, `invalid_status`, `insufficient_stock`) saem em problem+json.
 - **problem+json** (02 §8.2): `type`, `title`, `status`, `code`, `detail` e `errors` por campo.

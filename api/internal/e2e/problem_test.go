@@ -80,13 +80,15 @@ func TestABrowserGetsThePageOfThe404(t *testing.T) {
 func TestBadRequests(t *testing.T) {
 	api := start(t)
 	o := api.signup("Loja A")
-	api.get("/v1/colors/abc", o).Problem(400, "bad_request")
+	// The id of the path is a UUID, checked by its schema
+	api.get("/v1/colors/abc", o).Invalid("id")
 	api.get("/v1/users/abc", o).Problem(400, "bad_request")
 	truth(t, strings.Contains(s(t, api.get("/v1/colors?sort=nope", o).Problem(400, "bad_request"), "detail"), "nope"))
 	truth(t, strings.Contains(s(t, api.get("/v1/colors?nope=1", o).Problem(400, "bad_request"), "detail"), "nope"))
-	api.get("/v1/colors?page=-1", o).Problem(400, "bad_request")
+	api.get("/v1/colors?page=-1", o).Invalid("page")
 	truth(t, strings.Contains(s(t, api.send("POST", "/v1/colors", rawJSON("{bad json"), o.Access).Problem(400, "bad_request"), "detail"), "JSON"))
-	api.send("POST", "/v1/colors", rawJSON(`{"name": [1]}`), o.Access).Problem(400, "bad_request")
+	// A value of another type is checked by the schema
+	api.send("POST", "/v1/colors", rawJSON(`{"name": [1]}`), o.Access).Invalid("name")
 	// Only UUID v7 ids are taken
 	v4 := uuid.NewString()
 	body := api.send("PUT", "/v1/colors/"+v4, rawJSON(`{"name": "x"}`), o.Access).Problem(400, "bad_request")
@@ -94,7 +96,7 @@ func TestBadRequests(t *testing.T) {
 	body = api.post("/v1/colors", M{"id": v4, "name": "x"}, o).Problem(400, "bad_request")
 	truth(t, strings.Contains(s(t, body, "detail"), "version 7"), jsonOf(body))
 	// A missing body
-	api.send("POST", "/v1/colors", nil, o.Access).Invalid("body")
+	api.send("POST", "/v1/colors", nil, o.Access).Problem(400, "bad_request")
 }
 
 func TestWrongMethodOrType(t *testing.T) {

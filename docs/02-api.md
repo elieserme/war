@@ -418,15 +418,20 @@ Toda entidade de negócio com `Spec` é auditada. Exceções: tabelas imutáveis
 
 ### 8.1 Endpoints CRUD (`Spec` + `core.Routes`) e listagem
 
-Cada cadastro é um `core.Spec` (§7.1) com a tabela, o prefixo das permissões e os campos; `core.Routes` (`core/resource.go`) monta as rotas no grupo do caminho:
+Cada cadastro é um `core.Spec` (§7.1) com a tabela, o prefixo das permissões e os campos; `core.Routes` (`core/resource.go`, `core/crud.go`) registra as nove operações no huma, no caminho dado:
 
 ```go
-func Routes(app *core.App, e *echo.Echo) {
-	core.Routes(app, e.Group("/v1/stores"), &Store)
-	core.Routes(app, e.Group("/v1/colors"), &Color)
-	catalogRoutes(app, e) // produtos: CRUD + rotas a mais (imagem, galeria) no mesmo prefixo
+func Routes(app *core.App, e *echo.Echo, api huma.API) {
+	core.Routes(app, api, "/v1/stores", &Store)
+	core.Routes(app, api, "/v1/colors", &Color)
+	catalogRoutes(app, e, api) // produtos: CRUD + rotas a mais (imagem, galeria) no mesmo prefixo
 }
 ```
+
+- **O schema do registro é gerado do `Spec`** (`core.SpecSchema`) e registrado pelo `Entity` (`Color`; os filhos como `Entity` + o nome no singular, `BrandModel`): tipos dos `Field` (`Text` → string, `UUID` → string uuid, `Decimal` → string ou número, `DateKind` → date, `InstantKind` → date-time, listas → array), `required` para quem tem `NotNull`/`NotBlank`/`NotEmpty` e não tem valor padrão, `minLength`/`maxLength` das regras `Size`/`Max`, `minimum`/`maximum` dos inteiros, `readOnly` dos campos `ReadOnly`/`Derived`, `nullable` de quem aceita nulo; os campos `Hidden` ficam fora. Propriedades do corpo que não são colunas, lidas pelos ganchos (`record.Body`), se declaram em `Spec.Body` e saem como `writeOnly` (`paymentTermId` e `firstDueDate` do título, `complete` da venda). O schema aceita propriedades a mais (`additionalProperties: true`): o cliente pode devolver o que leu.
+- **O huma valida o corpo por esse schema** (422 com `location` do campo) antes do handler; as regras que o schema não diz (padrões com mensagem própria, decimais mínimos, referências na empresa, regras entre campos) continuam em `ReadRecord` e nos ganchos. `page` (≥ 0), `size` (≥ 1) e o id do caminho (UUID) também são validados pelo huma (422 em `query.page`, `path.id`); um id que não é v7 num `PUT` ou num corpo responde `400`.
+- **A permissão** de cada operação é do middleware da sessão (`core.Auth`), antes do corpo; a do `PUT` fica no handler, porque depende de o registro existir (`{p}.update` ou `{p}.create`).
+- **A resposta** é o registro como `core.Marshal` o escreve (o mesmo JSON de antes), e o documento declara o schema dela.
 
 Ganchos opcionais (interface `Hooks`; `core.NoHooks` traz os padrões): `Validate(tx, caller, record, existing)` (regras antes de gravar, na transação, como conferir as referências na empresa, §6.1), `Check(record, errs)` (regras do corpo que os campos não dizem, conferidas junto com eles), `AfterCreate` (na transação, depois de criar ou restaurar), `BeforeDelete` (bloqueios, §7.3), `AfterWrite` (depois do commit), `Present` (URLs das imagens; esconde campos na resposta, como o custo do produto), `Owner` (registros visíveis só ao dono: as vendas do vendedor, as OS do técnico; os demais saem da lista e respondem `404`) e `Filter` (filtros próprios dos parâmetros de `Extra`, como o `categoryId` com subcategorias de `/products`). No `Spec`: `TrashPermission` (para módulos sem `.trash` no catálogo: os perfis usam `roles.delete` na lixeira e na restauração, e os membros, que não usam o CRUD genérico, usam `users.delete`), `Guard` (uma permissão para todas as ações, como `stock.transfer` nas transferências) e `Search` (campos do `q`). Os documentos com fluxo usam também `core/document.go`: número da sequência, status editável (`core.RequireEditable`) e as ações (`core.BeginAction`/`Finish`) com o documento travado.
 
@@ -463,9 +468,9 @@ Campos booleanos, UUID, numéricos e de data (`DateKind`, `InstantKind`) aceitam
 
 - **Não há `/search`, `ids` nem `/export`:** as telas de listagem usam o próprio `GET /{r}` com filtros, `q` e `X-Total-Count`.
 - **Não há `PATCH`** e não há envelope: item é o objeto, lista é o array.
-- Campo de `sort` ou de filtro inexistente (ou, no filtro, uma coleção/array) e operador inválido → `400`.
+- Campo de `sort` ou de filtro inexistente (ou, no filtro, uma coleção/array) e operador inválido → `400` (os filtros por campo são lidos da URL pelo `Resolve` do input, não declarados um a um).
 - O JSON da entidade é o contrato (camelCase, os nomes dos campos do `Spec`): campos de auditoria ficam fora (§7.1); referências são ids (`categoryId`); campos mantidos pela API são somente leitura (`Mode::ReadOnly`: `averageCost`, `isSystem`; `Mode::Derived`: `currentBalance`), e caminhos de imagem são `Mode::Hidden`, expostos como `imageUrl`/`imageThumbUrl`. Campos condicionados a permissão (`costPrice`, `averageCost`) voltam `null` para quem não tem `products.view_cost` (gancho `present`), e no `PUT` dessa pessoa o custo gravado é mantido.
-- As escritas rodam numa transação própria (`Tx`); uma violação de constraint responde `409` (§8.2).
+- As escritas rodam numa transação própria (`Tx`); uma violação de constraint responde `409 conflict` (§8.2).
 - Filhos editados junto com o pai (ex.: `addresses[]` do parceiro) são os `children` do `Spec` e vêm no mesmo JSON: o `PUT` altera os que têm id, cria os sem id e remove os que não vieram. A ordem é exclusões, alterações e depois inclusões, para que um filho novo possa usar o valor único (o nome de um modelo) de um que saiu ou foi renomeado na mesma requisição.
 - **Documentos com fluxo** (vendas, compras, OS, títulos, transferências, inventários) usam o CRUD genérico com `core/document.go` ou endpoints próprios com as **mesmas convenções**: `GET /{r}` (com filtros, `page`/`size`/`sort` e `X-Total-Count`), `GET /{r}/{id}`, `POST`, `PUT`, `DELETE`, `trash`, `restore`, `revisions` e as ações `POST /{r}/{id}/{acao}`.
 
@@ -652,7 +657,7 @@ A API publica o contrato **OpenAPI 3.1** gerado pelo **huma** a partir dos tipos
 ### 15.1 O documento
 
 - **Gerado do código:** cada operação é registrada no huma (`huma.Get`, `huma.Post`, ..., `huma.Register`) com um input e um output tipados; parâmetros (`path`, `query`, `header`), corpo, respostas, restrições (`pattern`, `minimum`, `enum`, `maxLength`) e exemplos saem das tags das structs. Uma rota nova entra no documento ao ser registrada: não há o que esquecer.
-- **Migração em andamento:** as rotas que ainda estão no echo mantêm a descrição escrita à mão em `internal/docs/legacy.json`; o documento servido é o do huma completado por ele (só os caminhos e schemas que o huma não tem). Ao migrar um módulo, os caminhos dele saem do `legacy.json`; quando não sobrar nenhum, o arquivo sai e o huma passa a servir o documento sozinho. Já migrados: health, `/v1/utils/*` e `/v1/enums`.
+- **Migração em andamento:** as rotas que ainda estão no echo mantêm a descrição escrita à mão em `internal/docs/legacy.json`; o documento servido é o do huma completado por ele (só os caminhos e schemas que o huma não tem). Ao migrar um módulo, os caminhos dele saem do `legacy.json`; quando não sobrar nenhum, o arquivo sai e o huma passa a servir o documento sozinho. Já migrados: health, `/v1/utils/*`, `/v1/enums` e o CRUD genérico dos 22 cadastros do `core.Spec` (§8.1); as rotas próprias de cada módulo (ações, imagens, relatórios, auth) ainda estão no echo.
 - O documento tem `servers: [{ "url": "/" }]` (a Scalar chama a API na mesma origem em que foi aberta) e o esquema de segurança `bearer` (JWT). A permissão de uma operação do huma aparece na descrição dela.
 - `internal/tenancy/contract_test.go` confere que toda rota do documento servido é servida e vice-versa, e que os campos de cada recurso são os do seu `Spec`.
 
