@@ -10,6 +10,7 @@
 #   mkdir -p jwt && openssl genrsa -out jwt/private.pem 2048 && openssl rsa -in jwt/private.pem -pubout -out jwt/public.pem
 #   sudo chown -R 1654 jwt                                              # the user app of the image reads them
 #   docker compose -f docker-compose.prod.yml pull api && docker compose -f docker-compose.prod.yml up -d   # the image of the CI
+#   (up migrates first: the migrate service applies the migrations of the image with Atlas)
 #   (or up -d --build, to build it here)
 #   docker compose -f docker-compose.prod.yml run --rm api seed-demo     # a demonstration company (optional)
 name: decisao-go
@@ -23,6 +24,8 @@ services:
       DB_NAME: ${DB_NAME:-decisao}
       DB_USERNAME: ${DB_USERNAME:-decisao}
       DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      DB_APP_USERNAME: ${DB_APP_USERNAME:-decisao_app}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?set DB_APP_PASSWORD in .env}
       TZ: America/Sao_Paulo
     volumes:
       # Run only on the first start, with an empty volume
@@ -38,18 +41,32 @@ services:
       timeout: 3s
       retries: 20
 
+  # The migrations of the image (db/migrations) by its Atlas, as the owner of the database,
+  # then db/privileged.sql as the superuser (what the owner may not do; idempotent); the API
+  # starts after them. A run with nothing new applies nothing.
+  migrate:
+    image: ${API_IMAGE:?set API_IMAGE in .env}
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      OWNER_URL: postgres://${DB_USERNAME:-decisao}:${DB_PASSWORD}@database:5432/${DB_NAME:-decisao}?sslmode=disable
+      DATABASE_ADMIN_URL: host=database port=5432 dbname=${DB_NAME:-decisao} user=postgres password=${POSTGRES_PASSWORD} sslmode=disable
+    entrypoint: ["sh", "-c", "atlas migrate apply --dir file:///migrations --url \"$$OWNER_URL\" && decisao privileged"]
+
   api:
     build: .
     image: ${API_IMAGE:?set API_IMAGE in .env}
     restart: unless-stopped
     depends_on:
-      database:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     mem_limit: 512m
     # SIGTERM drains the requests in flight
     stop_grace_period: 30s
     environment:
-      DATABASE_URL: Host=database;Port=5432;Database=${DB_NAME:-decisao};Username=${DB_USERNAME:-decisao};Password=${DB_PASSWORD}
+      # The role granted the rows only (docker/init-prod.sh): the row level security holds for it
+      DATABASE_URL: Host=database;Port=5432;Database=${DB_NAME:-decisao};Username=${DB_APP_USERNAME:-decisao_app};Password=${DB_APP_PASSWORD}
       DATABASE_MAX_CONNECTIONS: ${DATABASE_MAX_CONNECTIONS:-20}
       JWT_PRIVATE_KEY_LOCATION: /run/secrets/jwt/private.pem
       JWT_PUBLIC_KEY_LOCATION: /run/secrets/jwt/public.pem

@@ -1,4 +1,5 @@
-// The decisao.net API in Go on echo, with one PostgreSQL schema per company
+// The decisao.net API in Go on echo; the companies share the tables of PostgreSQL under row
+// level security
 package main
 
 import (
@@ -32,6 +33,13 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "privileged" {
+		if err := privileged(); err != nil {
+			fmt.Fprintln(os.Stderr, "privileged:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -54,10 +62,8 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	if settings.MigrateAtStart {
-		if err := server.Migrate(ctx, app); err != nil {
-			return err
-		}
+	if err := server.Sync(ctx, app); err != nil {
+		return err
 	}
 	if settings.JobsEnabled {
 		server.Jobs(ctx, app)

@@ -1,7 +1,7 @@
 // Package reports is the reports (04 §12.2, 02 §17): the catalog of what the user may emit,
-// and each report in JSON, CSV or PDF from the same query. The queries run in the schema of
-// the company: their "tenant_id = $1" conditions, from the model with a tenant_id in every
-// table, become true (tenantCondition).
+// and each report in JSON, CSV or PDF from the same query. The queries run as the company
+// (app.tenant_id): the row level security keeps them to its rows, so their "tenant_id = $1"
+// conditions become true (tenantCondition).
 package reports
 
 import (

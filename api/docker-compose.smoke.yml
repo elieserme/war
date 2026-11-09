@@ -62,17 +62,29 @@ services:
     ports:
       - "127.0.0.1:${SMOKE_MAIL_PORT:-18025}:8025"
 
-  api:
+  # The migrations of the image under test, by its Atlas, as the owner of the database, then
+  # db/privileged.sql as the superuser
+  migrate:
     image: ${SMOKE_IMAGE:?set SMOKE_IMAGE to the image under test}
     depends_on:
       database:
         condition: service_healthy
+    environment:
+      OWNER_URL: postgres://decisao:decisao@database:5432/decisao?sslmode=disable
+      DATABASE_ADMIN_URL: postgres://postgres:postgres@database:5432/decisao?sslmode=disable
+    entrypoint: ["sh", "-c", "atlas migrate apply --dir file:///migrations --url \"$$OWNER_URL\" && decisao privileged"]
+
+  api:
+    image: ${SMOKE_IMAGE:?set SMOKE_IMAGE to the image under test}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
       storage-init:
         condition: service_completed_successfully
       mail:
         condition: service_started
     environment:
-      DATABASE_URL: postgres://decisao:decisao@database:5432/decisao
+      DATABASE_URL: postgres://decisao_app:decisao@database:5432/decisao
       JWT_PRIVATE_KEY_LOCATION: /run/secrets/jwt/private.pem
       JWT_PUBLIC_KEY_LOCATION: /run/secrets/jwt/public.pem
       # Called by the test as localhost; by 127.0.0.1 it answers 403 (02 §3)

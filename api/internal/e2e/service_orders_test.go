@@ -97,6 +97,14 @@ func TestAnOrderGoesFromOpenToDelivered(t *testing.T) {
 	summary := partnerSummary(api, o, c)
 	eq(t, s(t, summary, "openServiceOrders"), "0")
 	eq(t, s(t, summary, "openReceivable"), "0.00")
+	// In a list too, each order with its own history (read for the whole page at once)
+	other := api.create(o, "/v1/service-orders", serviceOrder(api, o, c, A{M{"productId": p, "quantity": "1"}}))
+	histories := map[string][]string{}
+	for _, each := range arr(t, api.get("/v1/service-orders", o).Expect(200)) {
+		histories[s(t, each, "id")] = all(t, at(each, "history"), "toStatus")
+	}
+	eqList(t, histories[id], "open", "diagnosing", "awaiting_approval", "approved", "in_progress", "completed", "delivered")
+	eqList(t, histories[other], "open")
 }
 
 func TestARejectedQuoteIsCompletedWithTheDiagnosis(t *testing.T) {

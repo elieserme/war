@@ -1,4 +1,4 @@
--- The memberships of a company (its schema), their global index and the invitations
+-- The memberships of a company (its rows), their global index and the invitations
 
 -- name: MembershipByID :one
 select id, user_id, status, is_owner, job_title, commission_percent, default_store_id, joined_at

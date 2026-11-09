@@ -1,8 +1,8 @@
 // Package auth is the authentication and the account (02 §5.4, 04 §3). Access tokens are JWTs
 // of 15 min with the company (tid), the membership (mid) and the session (sid); refresh
 // tokens are opaque and rotate. The company rows (the seed and the owner membership at
-// signup, the new member when accepting) are written in the schema of that company, in the
-// same transaction as the global rows.
+// signup, the new member when accepting) are written as that company (app.tenant_id, so
+// they take its tenant_id), in the same transaction as the global rows.
 //
 // Every time tokens are issued the company is marked as in use (company.last_access_at),
 // which resets the countdown of its deletion for inactivity (tenancy/retention.go).
@@ -24,7 +24,6 @@ import (
 
 	"decisao/internal/core"
 	"decisao/internal/dbq"
-	"decisao/internal/tenancy"
 	"decisao/internal/users"
 )
 
@@ -166,12 +165,12 @@ func (h *handlers) issue(tx *core.Tx, u *user, company string, family *uuid.UUID
 	if err != nil {
 		return nil, uuid.Nil, core.DBErr(err)
 	}
-	// The tables of the company, for its access; the global tables stay visible after it
-	path, err := core.SearchPath(company)
-	if err != nil {
+	// The rows of the company, for its access (row level security); the global tables stay
+	// visible with it
+	if err := core.CheckTenant(company); err != nil {
 		return nil, uuid.Nil, err
 	}
-	if err := tx.X("select set_config('search_path', $1, true)", path); err != nil {
+	if err := tx.X("select set_config('app.tenant_id', $1, true)", company); err != nil {
 		return nil, uuid.Nil, err
 	}
 	access, err := core.ReadAccess(ctx, tx, company, membership)
@@ -383,22 +382,18 @@ func (h *handlers) signup(c echo.Context) error {
 		companyEmail = new(string)
 		*companyEmail = core.NormalizeEmail(*company.Email)
 	}
-	schema, _ := core.SchemaOf(cnpj)
 	if err := q.InsertCompany(ctx, dbq.InsertCompanyParams{ID: cnpj, Now: &tx.Now, LegalName: deref(company.LegalName),
 		TradeName: deref(company.TradeName), TaxRegime: taxRegime, StateRegistration: company.StateRegistration,
 		Email: companyEmail, Phone: company.Phone, ZipCode: address.ZipCode, Street: address.Street,
 		Number: address.Number, Complement: address.Complement, District: address.District, City: address.City,
-		CityIbgeCode: address.CityIbgeCode, State: address.State, TermsVersion: ptr(termsVersion),
-		SchemaName: &schema, SchemaVersion: 0}); err != nil {
+		CityIbgeCode: address.CityIbgeCode, State: address.State, TermsVersion: ptr(termsVersion)}); err != nil {
 		return core.DBErr(err)
 	}
 	if err := q.InsertUser(ctx, dbq.InsertUserParams{ID: userID, Now: &tx.Now, Name: deref(u.Name), Email: email,
 		PasswordHash: hash, Phone: u.Phone, TermsAcceptedAt: &tx.Now}); err != nil {
 		return core.DBErr(err)
 	}
-	if err := tenancy.Create(tx); err != nil {
-		return err
-	}
+	// The transaction is of the new company (app.tenant_id): its rows take its id
 	tx.Auditing = false
 	owner, err := Seed(tx, cnpj)
 	if err != nil {
@@ -763,7 +758,7 @@ func (h *handlers) switchTenant(c echo.Context) error {
 	}
 	tenant := *request.TenantID
 	// Not the shape of a CNPJ: no such company
-	if _, err := core.SchemaOf(tenant); err != nil {
+	if err := core.CheckTenant(tenant); err != nil {
 		return inactive()
 	}
 	response, _, err := h.issue(tx, &u, tenant, nil, clientOf(c))

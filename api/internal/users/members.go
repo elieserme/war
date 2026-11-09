@@ -114,7 +114,7 @@ func fill(ctx context.Context, q *dbq.Queries, list []Membership) error {
 	return nil
 }
 
-// Find is the membership of the company (the schema of q), nil when there is none
+// Find is the membership of the company (the one of q), nil when there is none
 func Find(ctx context.Context, db core.Querier, id uuid.UUID, lock bool) (*Membership, error) {
 	q := dbq.New(db)
 	var row dbq.MembershipByIDRow

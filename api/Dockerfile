@@ -16,6 +16,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 1654 --no-create-home app
 COPY --from=build /decisao /usr/local/bin/decisao
+# The migrations and Atlas, which applies them (the migrate service of the compose files,
+# with decisao privileged after it): an image carries the schema it was built for
+COPY --from=arigaio/atlas:1.3.5-community /atlas /usr/local/bin/atlas
+COPY db/migrations /migrations
 ENV PORT=8080 \
     TZ=America/Sao_Paulo
 EXPOSE 8080

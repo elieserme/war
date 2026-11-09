@@ -14,7 +14,6 @@ type Settings struct {
 	DatabaseURL                string
 	DatabaseMaxConnections     int32
 	DatabaseAcquisitionTimeout time.Duration
-	MigrateAtStart             bool
 	JWTPrivateKeyLocation      string
 	JWTPublicKeyLocation       string
 	JWTIssuer                  string
@@ -110,7 +109,6 @@ func SettingsFrom(get func(string) string) (*Settings, error) {
 		DatabaseURL:                text("DATABASE_URL", "postgres://decisao:decisao@localhost:5432/decisao"),
 		DatabaseMaxConnections:     int32(number("DATABASE_MAX_CONNECTIONS", 20)),
 		DatabaseAcquisitionTimeout: acquisition,
-		MigrateAtStart:             flag("MIGRATE_AT_START", true),
 		JWTPrivateKeyLocation:      text("JWT_PRIVATE_KEY_LOCATION", "/run/secrets/jwt-private.pem"),
 		JWTPublicKeyLocation:       text("JWT_PUBLIC_KEY_LOCATION", "/run/secrets/jwt-public.pem"),
 		JWTIssuer:                  text("JWT_ISSUER", "https://decisao.net/issuer"),

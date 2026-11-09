@@ -230,15 +230,12 @@ func (a *App) Authenticate(c echo.Context) (*Caller, error) {
 		MembershipID: claims.MembershipID, SessionID: claims.SessionID}
 	caller.access = &Access{Permissions: map[string]bool{}}
 	if caller.CompanyID != "" && caller.MembershipID != nil {
-		if _, err := SchemaOf(caller.CompanyID); err != nil {
+		if err := CheckTenant(caller.CompanyID); err != nil {
 			return nil, Unauthorized("token_invalid", "Token de acesso inválido ou expirado.")
 		}
+		// A deleted company has no rows: no access
 		access, err := a.Accesses.Load(c.Request().Context(), a.DB, caller.CompanyID, *caller.MembershipID)
 		if err != nil {
-			// The schema of a deleted company is gone
-			if strings.Contains(err.Error(), "does not exist") {
-				return caller, nil
-			}
 			return nil, err
 		}
 		caller.access = access

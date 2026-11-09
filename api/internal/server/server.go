@@ -63,12 +63,10 @@ func Build(s *core.Settings, db *core.DB) (*core.App, error) {
 		WriteSlots: core.NewWriteSlots(s.TenantWriteMaxConcurrent, s.DatabaseAcquisitionTimeout)}, nil
 }
 
-// Migrate brings the global tables and every schema to the newest migrations, then the
-// catalog of permissions in step with the code
-func Migrate(ctx context.Context, app *core.App) error {
-	if err := tenancy.Migrate(ctx, app.DB); err != nil {
-		return fmt.Errorf("migrations: %w", err)
-	}
+// Sync brings the catalog of permissions in step with the code, at every start. The schema
+// is not the API's to change: Atlas migrates it (db/migrations, atlas.hcl) before the API
+// starts, as the owner of the database.
+func Sync(ctx context.Context, app *core.App) error {
 	if err := auth.SyncPermissions(ctx, app); err != nil {
 		return fmt.Errorf("permissions: %w", err)
 	}
