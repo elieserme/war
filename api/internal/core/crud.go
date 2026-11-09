@@ -286,9 +286,9 @@ func SpecSchema(api huma.API, spec *Spec) *huma.Schema {
 		s.WriteOnly, s.Description = true, f.Doc
 		object.Properties[f.Name] = s
 	}
-	for _, child := range spec.Children {
-		singular := strings.TrimSuffix(child.Name, "s")
-		name := spec.Entity + strings.ToUpper(singular[:1]) + singular[1:]
+	for i := range spec.Children {
+		child := &spec.Children[i]
+		name := childName(spec, child)
 		childSchema := recordSchema(child.Fields)
 		childSchema.PrecomputeMessages()
 		registry.Map()[name] = childSchema
@@ -299,6 +299,18 @@ func SpecSchema(api huma.API, spec *Spec) *huma.Schema {
 	object.PrecomputeMessages()
 	registry.Map()[spec.Entity] = object
 	return &huma.Schema{Ref: "#/components/schemas/" + spec.Entity}
+}
+
+// childName is the name of the schema of a child of spec: ServiceOrderItem
+func childName(spec *Spec, child *Child) string {
+	singular := strings.TrimSuffix(child.Name, "s")
+	return spec.Entity + strings.ToUpper(singular[:1]) + singular[1:]
+}
+
+// ChildRef is the reference of the schema of the rows of a child of spec, registered in api
+func ChildRef(api huma.API, spec *Spec, child *Child) *huma.Schema {
+	Ref(api, spec)
+	return &huma.Schema{Ref: "#/components/schemas/" + childName(spec, child)}
 }
 
 // revisionSchema is a revision of a record: the record in data

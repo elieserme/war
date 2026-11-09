@@ -8,6 +8,7 @@ import (
 	"context"
 	"net/http"
 	"reflect"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -221,8 +222,8 @@ func Op(method, path, id, tag, summary string, options ...func(*huma.Operation))
 	return op
 }
 
-// Act checks the permission and locks the document of id for an action; the caller defers
-// Close on the transaction
+// Act locks the document of id for an action (the permission is the operation's); the caller
+// defers Close on the transaction
 func Act(ctx context.Context, app *App, spec *Spec, id uuid.UUID) (*Action, error) {
 	caller := CallerOf(ctx)
 	tenant, err := caller.Company()
@@ -236,6 +237,10 @@ func Act(ctx context.Context, app *App, spec *Spec, id uuid.UUID) (*Action, erro
 	existing, err := Find(tx.Ctx(), tx, spec, id, true)
 	if err == nil && existing == nil {
 		err = NotFound()
+	}
+	if err == nil {
+		// A document of someone else, for whoever sees only their own, is not found
+		err = RequireVisible(app, caller, existing)
 	}
 	if err != nil {
 		tx.Close()
@@ -367,13 +372,26 @@ func RegisterUpload[I, O any](api huma.API, op huma.Operation, handler func(cont
 	for _, name := range fields {
 		schema.Properties[name] = &huma.Schema{Type: "string"}
 	}
+	registered(api, op).RequestBody = &huma.RequestBody{Required: true,
+		Content: map[string]*huma.MediaType{"multipart/form-data": {Schema: schema}}}
+}
+
+// registered is the operation as registered in api (the one huma's handler reads)
+func registered(api huma.API, op huma.Operation) *huma.Operation {
 	item := api.OpenAPI().Paths[op.Path]
-	for _, registered := range []*huma.Operation{item.Post, item.Put} {
-		if registered != nil && registered.OperationID == op.OperationID {
-			registered.RequestBody = &huma.RequestBody{Required: true,
-				Content: map[string]*huma.MediaType{"multipart/form-data": {Schema: schema}}}
+	for _, each := range []*huma.Operation{item.Get, item.Post, item.Put, item.Patch, item.Delete} {
+		if each != nil && each.OperationID == op.OperationID {
+			return each
 		}
 	}
+	panic("not registered: " + op.OperationID)
+}
+
+// RegisterOptional registers an operation whose body (a RecordBody) may be absent: huma takes
+// a raw body as required, so it is made optional once registered
+func RegisterOptional[I, O any](api huma.API, op huma.Operation, handler func(context.Context, *I) (*O, error)) {
+	huma.Register(api, op, handler)
+	registered(api, op).RequestBody.Required = false
 }
 
 // ImageRoutes registers PUT and DELETE base/{id}/image: the image of the records of spec in
@@ -404,4 +422,47 @@ func ImageRoutes(api huma.API, app *App, spec *Spec, base, field, folder string)
 		func(ctx context.Context, in *ID) (*struct{}, error) {
 			return nil, ReplaceImage(ctx, app, CallerOf(ctx), spec, field, folder, in.ID, nil)
 		})
+}
+
+// RecordBody is a body that is a record of a Spec (or a piece of one): the operation documents
+// its schema (Accepts), huma checks it, and Record reads it as the CRUD does
+type RecordBody struct {
+	Body    map[string]any
+	RawBody []byte
+}
+
+// Value is the body as decoded by the API (numbers as written)
+func (b *RecordBody) Value() (Body, error) { return body(b.RawBody) }
+
+// Record is the body as a record of spec
+func (b *RecordBody) Record(spec *Spec) (*Record, error) {
+	value, err := body(b.RawBody)
+	if err != nil {
+		return nil, err
+	}
+	return ReadRecord(spec, value)
+}
+
+// Accepts documents the body of a RecordBody: required, or not
+func Accepts(schema *huma.Schema, required bool) func(op *huma.Operation) {
+	return func(op *huma.Operation) {
+		op.RequestBody = &huma.RequestBody{Required: required,
+			Content: map[string]*huma.MediaType{jsonType: {Schema: schema}}}
+	}
+}
+
+// ObjectSchema is the schema of an object of the given properties, all required
+func ObjectSchema(properties map[string]*huma.Schema) *huma.Schema {
+	s := &huma.Schema{Type: "object", Properties: properties}
+	for name := range properties {
+		s.Required = append(s.Required, name)
+	}
+	sort.Strings(s.Required)
+	s.PrecomputeMessages()
+	return s
+}
+
+// SchemaOf is the schema (a reference, for a struct) of the type of v in api
+func SchemaOf(api huma.API, v any) *huma.Schema {
+	return api.OpenAPI().Components.Schemas.Schema(reflect.TypeOf(v), true, "")
 }

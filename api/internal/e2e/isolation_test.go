@@ -120,8 +120,13 @@ func bodyFor(method, path string) any {
 		return M{"amount": "1"}
 	case "settle":
 		return M{"accountId": uuidV7()}
-	case "complete", "deliver":
-		return M{"solution": "Isolamento", "payments": A{}}
+	case "complete":
+		if strings.HasPrefix(path, "/v1/service-orders/") {
+			return M{"solution": "Isolamento"}
+		}
+		return M{"payments": A{}}
+	case "deliver":
+		return M{"payments": A{}}
 	}
 	return nil
 }
