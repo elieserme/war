@@ -1,0 +1,22 @@
+#!/bin/sh
+# Pre-commit hook for the Go API.
+# Runs gofmt and go vet on staged/committed Go files before each commit.
+# Install: cp .git/hooks/pre-commit .git/hooks/pre-commit  (already here)
+#   or: ln -s ../../.githooks/pre-commit .git/hooks/pre-commit
+set -e
+
+cd "$(git rev-parse --show-toplevel)/api" || exit 1
+
+echo "Running gofmt check..."
+if gofmt -l . | grep -v '^$'; then
+  echo "ERROR: gofmt found formatting issues. Run 'gofmt -w .' in api/ to fix."
+  exit 1
+fi
+
+echo "Running go vet..."
+if ! go vet ./...; then
+  echo "ERROR: go vet found issues."
+  exit 1
+fi
+
+echo "All pre-commit checks passed."
