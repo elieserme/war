@@ -120,7 +120,7 @@ func Echo(app *core.App) *echo.Echo {
 	util.Routes(util.NewLookups(s), v1)
 	health(app, v1)
 	core.Seal(api)
-	docs.Routes(e, api)
+	docs.Register(e, api)
 	return e
 }
 
