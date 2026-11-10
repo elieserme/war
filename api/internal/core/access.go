@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v5"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -208,8 +208,8 @@ func (c *Caller) Can(permission string) bool {
 	return c.access.Active && c.access.Permissions[permission]
 }
 
-func bearer(c *echo.Context) string {
-	header := c.Request().Header.Get("Authorization")
+func bearer(c fiber.Ctx) string {
+	header := c.Get("Authorization")
 	if len(header) < 7 || !strings.EqualFold(header[:7], "bearer ") {
 		return ""
 	}
@@ -217,7 +217,7 @@ func bearer(c *echo.Context) string {
 }
 
 // Authenticate is the caller of a request with a valid token, else 401
-func (a *App) Authenticate(c *echo.Context) (*Caller, error) {
+func (a *App) Authenticate(c fiber.Ctx) (*Caller, error) {
 	token := bearer(c)
 	if token == "" {
 		return nil, Unauthorized("unauthorized", "Autenticação necessária.")
@@ -234,7 +234,7 @@ func (a *App) Authenticate(c *echo.Context) (*Caller, error) {
 			return nil, Unauthorized("token_invalid", "Token de acesso inválido ou expirado.")
 		}
 		// A deleted company has no rows: no access
-		access, err := a.Accesses.Load(c.Request().Context(), a.DB, caller.CompanyID, *caller.MembershipID)
+		access, err := a.Accesses.Load(c.Context(), a.DB, caller.CompanyID, *caller.MembershipID)
 		if err != nil {
 			return nil, err
 		}
@@ -244,7 +244,7 @@ func (a *App) Authenticate(c *echo.Context) (*Caller, error) {
 }
 
 // MaybeAuthenticate is the caller when the request has a valid token
-func (a *App) MaybeAuthenticate(c *echo.Context) (*Caller, error) {
+func (a *App) MaybeAuthenticate(c fiber.Ctx) (*Caller, error) {
 	if bearer(c) == "" {
 		return nil, nil
 	}

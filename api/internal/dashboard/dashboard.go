@@ -10,8 +10,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -210,7 +210,7 @@ func top(ctx context.Context, q core.Querier, caller *core.Caller, p period, sto
 
 type handlers struct{ app *core.App }
 
-func (h handlers) start(c *echo.Context) (*core.Caller, string, *uuid.UUID, error) {
+func (h handlers) start(c fiber.Ctx) (*core.Caller, string, *uuid.UUID, error) {
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return nil, "", nil, err
@@ -226,8 +226,8 @@ func (h handlers) start(c *echo.Context) (*core.Caller, string, *uuid.UUID, erro
 	return caller, tenant, store, err
 }
 
-func (h handlers) summary(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h handlers) summary(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, tenant, store, err := h.start(c)
 	if err != nil {
 		return err
@@ -310,8 +310,8 @@ func next(day time.Time, by string) time.Time {
 
 var saoPaulo = time.FixedZone("BRT", -3*3600)
 
-func (h handlers) salesChart(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h handlers) salesChart(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, tenant, store, err := h.start(c)
 	if err != nil {
 		return err
@@ -369,8 +369,8 @@ func (h handlers) salesChart(c *echo.Context) error {
 	return core.OK(c, points)
 }
 
-func Routes(app *core.App, e *echo.Echo) {
+func Routes(app *core.App, e *fiber.App) {
 	h := handlers{app: app}
-	e.GET("/v1/dashboard/summary", h.summary)
-	e.GET("/v1/dashboard/sales-chart", h.salesChart)
+	e.Get("/v1/dashboard/summary", h.summary)
+	e.Get("/v1/dashboard/sales-chart", h.salesChart)
 }

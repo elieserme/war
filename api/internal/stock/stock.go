@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -229,7 +229,7 @@ func text(o core.Origin, name string) string {
 }
 
 // start authenticates and checks the permission: the caller and the company
-func (h handlers) start(c *echo.Context, permission string) (*core.Caller, string, error) {
+func (h handlers) start(c fiber.Ctx, permission string) (*core.Caller, string, error) {
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return nil, "", err
@@ -265,8 +265,8 @@ func (u *uuidParams) date(name string) *time.Time {
 }
 
 // listBalances is the balance of each product in each warehouse, by product name
-func (h handlers) listBalances(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h handlers) listBalances(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, tenant, err := h.start(c, "stock.read")
 	if err != nil {
 		return err
@@ -294,8 +294,8 @@ func (h handlers) listBalances(c *echo.Context) error {
 }
 
 // listMovements is the stock movements, newest first
-func (h handlers) listMovements(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h handlers) listMovements(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, tenant, err := h.start(c, "stock.read")
 	if err != nil {
 		return err
@@ -335,8 +335,8 @@ func (h handlers) requireProduct(ctx context.Context, q core.Querier, id uuid.UU
 }
 
 // productStock is the balance of the product in each warehouse
-func (h handlers) productStock(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h handlers) productStock(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -366,8 +366,8 @@ func (h handlers) productStock(c *echo.Context) error {
 }
 
 // productMovements is the kardex: the movements of the product, newest first
-func (h handlers) productMovements(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h handlers) productMovements(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -466,8 +466,8 @@ func (a *adjustment) check() error {
 // adjust is a manual adjustment: newQuantity moves the difference to the current balance;
 // otherwise direction and quantity (loss and internal_use only go out, initial only in). The
 // movements share the id of the adjustment as sourceId (sourceType manual).
-func (h handlers) adjust(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h handlers) adjust(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -612,8 +612,8 @@ func adjustOne(tx *core.Tx, reason string, warehouse uuid.UUID, item *adjustment
 }
 
 // reverse reverses a manual movement with the opposite one (reason reversal), once
-func (h handlers) reverse(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h handlers) reverse(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -688,15 +688,15 @@ func (h handlers) reverse(c *echo.Context) error {
 }
 
 // Routes mounts /v1/stock, the transfers, the inventory counts and the stock of a product
-func Routes(app *core.App, e *echo.Echo) {
+func Routes(app *core.App, e *fiber.App) {
 	h := handlers{app: app}
 	g := e.Group("/v1/stock")
-	g.GET("/balances", h.listBalances)
-	g.GET("/movements", h.listMovements)
-	g.POST("/adjustments", h.adjust)
-	g.POST("/movements/:id/reverse", h.reverse)
+	g.Get("/balances", h.listBalances)
+	g.Get("/movements", h.listMovements)
+	g.Post("/adjustments", h.adjust)
+	g.Post("/movements/:id/reverse", h.reverse)
 	transferRoutes(app, e.Group("/v1/stock/transfers"))
 	inventoryRoutes(app, e.Group("/v1/inventory-counts"))
-	e.GET("/v1/products/:id/stock", h.productStock)
-	e.GET("/v1/products/:id/movements", h.productMovements)
+	e.Get("/v1/products/:id/stock", h.productStock)
+	e.Get("/v1/products/:id/movements", h.productMovements)
 }

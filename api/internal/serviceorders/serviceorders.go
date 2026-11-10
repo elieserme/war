@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -572,7 +572,7 @@ func (orderHooks) Filter(origin core.Origin, q *core.Query) error {
 type handlers struct{ app *core.App }
 
 // begin is an action on an order the caller can see
-func (h handlers) begin(c *echo.Context, permission string) (*core.Action, error) {
+func (h handlers) begin(c fiber.Ctx, permission string) (*core.Action, error) {
 	a, err := core.BeginAction(h.app, c, &Order, permission)
 	if err != nil {
 		return nil, err
@@ -585,7 +585,7 @@ func (h handlers) begin(c *echo.Context, permission string) (*core.Action, error
 }
 
 // replace changes a part of the order with the checks of a PUT
-func (h handlers) replace(c *echo.Context, child int) error {
+func (h handlers) replace(c fiber.Ctx, child int) error {
 	if _, err := h.app.Authenticate(c); err != nil {
 		return err
 	}
@@ -632,7 +632,7 @@ type assignRequest struct {
 	TechnicianID *uuid.UUID `json:"technicianId"`
 }
 
-func (h handlers) assign(c *echo.Context) error {
+func (h handlers) assign(c fiber.Ctx) error {
 	if _, err := h.app.Authenticate(c); err != nil {
 		return err
 	}
@@ -694,7 +694,7 @@ type statusRequest struct {
 // moveStatus is the transitions of 04 §11.4 that need no data: into in_progress the parts
 // are reserved (and startedAt set the first time); reopening a completed order brings its
 // parts back to the stock and needs service_orders.complete; cancelled is /cancel
-func (h handlers) moveStatus(c *echo.Context) error {
+func (h handlers) moveStatus(c fiber.Ctx) error {
 	if _, err := h.app.Authenticate(c); err != nil {
 		return err
 	}
@@ -768,7 +768,7 @@ type approvalRequest struct {
 }
 
 // approval is the customer's answer to the quote
-func (h handlers) approval(c *echo.Context) error {
+func (h handlers) approval(c fiber.Ctx) error {
 	if _, err := h.app.Authenticate(c); err != nil {
 		return err
 	}
@@ -831,7 +831,7 @@ type completeRequest struct {
 }
 
 // complete takes the parts out of the stock: -> completed
-func (h handlers) complete(c *echo.Context) error {
+func (h handlers) complete(c fiber.Ctx) error {
 	if _, err := h.app.Authenticate(c); err != nil {
 		return err
 	}
@@ -993,8 +993,8 @@ type deliverRequest struct {
 
 var dataURL = regexp.MustCompile("^data:image/[a-z]+;base64,")
 
-func (h handlers) deliver(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h handlers) deliver(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -1081,7 +1081,7 @@ func (h handlers) deliver(c *echo.Context) error {
 	return core.OK(c, view)
 }
 
-func (h handlers) cancelOrder(c *echo.Context) error {
+func (h handlers) cancelOrder(c fiber.Ctx) error {
 	if _, err := h.app.Authenticate(c); err != nil {
 		return err
 	}
@@ -1093,7 +1093,7 @@ func (h handlers) cancelOrder(c *echo.Context) error {
 }
 
 // cancel is any status before delivered -> cancelled
-func (h handlers) cancel(c *echo.Context, reason string) error {
+func (h handlers) cancel(c fiber.Ctx, reason string) error {
 	a, err := h.begin(c, "service_orders.cancel")
 	if err != nil {
 		return err
@@ -1122,8 +1122,8 @@ func (h handlers) cancel(c *echo.Context, reason string) error {
 }
 
 // signature is the PNG of the customer's or the technician's signature
-func (h handlers) signature(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h handlers) signature(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -1191,8 +1191,8 @@ func (h handlers) signature(c *echo.Context) error {
 }
 
 // board is the open orders by status, with the counts
-func (h handlers) board(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h handlers) board(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -1276,8 +1276,8 @@ func (h handlers) board(c *echo.Context) error {
 }
 
 // printOrder is the data of the printed order (entry and delivery)
-func (h handlers) printOrder(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h handlers) printOrder(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -1338,19 +1338,19 @@ func (h handlers) printOrder(c *echo.Context) error {
 		"totalInWords", sales.InWords(amount(order, "total"))))
 }
 
-func Routes(app *core.App, e *echo.Echo) {
+func Routes(app *core.App, e *fiber.App) {
 	h := handlers{app: app}
 	g := e.Group("/v1/service-orders")
-	g.GET("/board", h.board)
-	g.PUT("/:id/items", func(c *echo.Context) error { return h.replace(c, 1) })
-	g.PUT("/:id/equipments", func(c *echo.Context) error { return h.replace(c, 0) })
-	g.POST("/:id/assign", h.assign)
-	g.POST("/:id/status", h.moveStatus)
-	g.POST("/:id/approval", h.approval)
-	g.POST("/:id/complete", h.complete)
-	g.POST("/:id/deliver", h.deliver)
-	g.POST("/:id/cancel", h.cancelOrder)
-	g.PUT("/:id/signature", h.signature)
-	g.GET("/:id/print", h.printOrder)
+	g.Get("/board", h.board)
+	g.Put("/:id/items", func(c fiber.Ctx) error { return h.replace(c, 1) })
+	g.Put("/:id/equipments", func(c fiber.Ctx) error { return h.replace(c, 0) })
+	g.Post("/:id/assign", h.assign)
+	g.Post("/:id/status", h.moveStatus)
+	g.Post("/:id/approval", h.approval)
+	g.Post("/:id/complete", h.complete)
+	g.Post("/:id/deliver", h.deliver)
+	g.Post("/:id/cancel", h.cancelOrder)
+	g.Put("/:id/signature", h.signature)
+	g.Get("/:id/print", h.printOrder)
 	core.Routes(app, g, &Order)
 }

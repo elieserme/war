@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -17,22 +17,22 @@ import (
 type handlers struct{ app *core.App }
 
 // Routes adds /v1/users, /v1/roles and /v1/permissions
-func Routes(app *core.App, e *echo.Echo) {
+func Routes(app *core.App, e *fiber.App) {
 	h := &handlers{app: app}
 	g := e.Group("/v1/users")
-	g.GET("", h.list)
-	g.GET("/trash", h.trash)
-	g.GET("/invitations", h.invitations)
-	g.POST("/invitations", h.invite)
-	g.POST("/invitations/:id/resend", h.resend)
-	g.DELETE("/invitations/:id", h.revoke)
-	g.GET("/:id", h.one)
-	g.PUT("/:id", h.update)
-	g.DELETE("/:id", h.remove)
-	g.POST("/:id/restore", h.restore)
-	g.GET("/:id/revisions", h.revisions)
+	g.Get("", h.list)
+	g.Get("/trash", h.trash)
+	g.Get("/invitations", h.invitations)
+	g.Post("/invitations", h.invite)
+	g.Post("/invitations/:id/resend", h.resend)
+	g.Delete("/invitations/:id", h.revoke)
+	g.Get("/:id", h.one)
+	g.Put("/:id", h.update)
+	g.Delete("/:id", h.remove)
+	g.Post("/:id/restore", h.restore)
+	g.Get("/:id/revisions", h.revisions)
 	core.Routes(app, e.Group("/v1/roles"), &RoleSpec)
-	e.GET("/v1/permissions", h.permissions)
+	e.Get("/v1/permissions", h.permissions)
 }
 
 // ---- memberships
@@ -69,8 +69,8 @@ func views(ctx context.Context, db core.Querier, list []Membership) ([]any, erro
 }
 
 // answer is the membership as stored after a write
-func (h *handlers) answer(c *echo.Context, tenant string, id uuid.UUID) error {
-	ctx := c.Request().Context()
+func (h *handlers) answer(c fiber.Ctx, tenant string, id uuid.UUID) error {
+	ctx := c.Context()
 	var item any
 	err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
 		m, err := Find(ctx, q, id, false)
@@ -92,7 +92,7 @@ func (h *handlers) answer(c *echo.Context, tenant string, id uuid.UUID) error {
 	return core.OK(c, item)
 }
 
-func (h *handlers) start(c *echo.Context, permission string) (*core.Caller, string, error) {
+func (h *handlers) start(c fiber.Ctx, permission string) (*core.Caller, string, error) {
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return nil, "", err
@@ -104,8 +104,8 @@ func (h *handlers) start(c *echo.Context, permission string) (*core.Caller, stri
 	return caller, tenant, err
 }
 
-func (h *handlers) list(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h *handlers) list(c fiber.Ctx) error {
+	ctx := c.Context()
 	_, tenant, err := h.start(c, "users.read")
 	if err != nil {
 		return err
@@ -132,7 +132,7 @@ func (h *handlers) list(c *echo.Context) error {
 	return core.Page(c, origin, items, page, size, total)
 }
 
-func (h *handlers) one(c *echo.Context) error {
+func (h *handlers) one(c fiber.Ctx) error {
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -198,8 +198,8 @@ func hasOwner(roles []RoleRef) bool {
 	return slices.ContainsFunc(roles, func(r RoleRef) bool { return r.Code == core.OwnerRole })
 }
 
-func (h *handlers) update(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h *handlers) update(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -291,8 +291,8 @@ func (h *handlers) update(c *echo.Context) error {
 	return h.answer(c, tenant, id)
 }
 
-func (h *handlers) remove(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h *handlers) remove(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -335,8 +335,8 @@ func (h *handlers) remove(c *echo.Context) error {
 	return core.NoContent(c)
 }
 
-func (h *handlers) trash(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h *handlers) trash(c fiber.Ctx) error {
+	ctx := c.Context()
 	_, tenant, err := h.start(c, "users.delete")
 	if err != nil {
 		return err
@@ -361,8 +361,8 @@ func (h *handlers) trash(c *echo.Context) error {
 	return core.Page(c, origin, items, page, size, total)
 }
 
-func (h *handlers) restore(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h *handlers) restore(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -432,8 +432,8 @@ func (h *handlers) restore(c *echo.Context) error {
 	return h.answer(c, tenant, id)
 }
 
-func (h *handlers) revisions(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h *handlers) revisions(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -512,8 +512,8 @@ func findInvitation(tx *core.Tx, id uuid.UUID) (*invitation, error) {
 		Status: r.Status, ExpiresAt: r.ExpiresAt, Created: r.CreatedAt, AcceptedAt: r.AcceptedAt}, nil
 }
 
-func (h *handlers) invitations(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h *handlers) invitations(c fiber.Ctx) error {
+	ctx := c.Context()
 	_, tenant, err := h.start(c, "users.read")
 	if err != nil {
 		return err
@@ -565,8 +565,8 @@ func send(tx *core.Tx, id uuid.UUID, email string, name *string) error {
 	return core.Enqueue(tx, tx.Tenant, email, "invite", payload)
 }
 
-func (h *handlers) invite(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h *handlers) invite(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -650,8 +650,8 @@ func (h *handlers) invite(c *echo.Context) error {
 	return core.JSONStatus(c, 201, inv.view())
 }
 
-func (h *handlers) resend(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h *handlers) resend(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -695,8 +695,8 @@ func (h *handlers) resend(c *echo.Context) error {
 	return core.OK(c, inv.view())
 }
 
-func (h *handlers) revoke(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h *handlers) revoke(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err

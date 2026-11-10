@@ -6,9 +6,8 @@ package docs
 
 import (
 	_ "embed"
-	"net/http"
 
-	"github.com/labstack/echo/v5"
+	"github.com/gofiber/fiber/v3"
 )
 
 //go:embed openapi.json
@@ -28,11 +27,12 @@ const scalar = `<!doctype html>
 </html>
 `
 
-func Routes(e *echo.Echo) {
-	e.GET("/openapi/v1.json", func(c *echo.Context) error {
-		return c.Blob(http.StatusOK, "application/json", Document)
+func Routes(e *fiber.App) {
+	e.Get("/openapi/v1.json", func(c fiber.Ctx) error {
+		c.Response().Header.SetContentType("application/json")
+		return c.Send(Document)
 	})
-	page := func(c *echo.Context) error { return c.HTML(http.StatusOK, scalar) }
-	e.GET("/docs", page)
-	e.GET("/docs/", page)
+	page := func(c fiber.Ctx) error { return c.Type(".html").SendString(scalar) }
+	e.Get("/docs", page)
+	e.Get("/docs/", page)
 }

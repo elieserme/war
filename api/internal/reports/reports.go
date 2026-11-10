@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -707,7 +707,7 @@ type handlers struct {
 	permits chan struct{}
 }
 
-func (h *handlers) list(c *echo.Context) error {
+func (h *handlers) list(c fiber.Ctx) error {
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -883,7 +883,7 @@ func (h *handlers) render(report *Report, data *Data, totals []Total, header *He
 
 // download is curva-abc-2026-07-01-a-2026-09-30.pdf: the period, the month or the day of
 // emission (02 §17.3)
-func download(c *echo.Context, body []byte, contentType string, report *Report, ctx *Context, extension string) error {
+func download(c fiber.Ctx, body []byte, contentType string, report *Report, ctx *Context, extension string) error {
 	var suffix string
 	from, to, month := ctx.date("dateFrom"), ctx.date("dateTo"), ctx.date("month")
 	switch {
@@ -894,14 +894,14 @@ func download(c *echo.Context, body []byte, contentType string, report *Report, 
 	default:
 		suffix = core.FormatDate(core.Today())
 	}
-	header := c.Response().Header()
-	header.Set(echo.HeaderContentDisposition, fmt.Sprintf(`attachment; filename="%s-%s.%s"`, report.FileName, suffix, extension))
-	header.Set("Cache-Control", "no-store")
-	return c.Blob(200, contentType, body)
+	c.Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s-%s.%s"`, report.FileName, suffix, extension))
+	c.Set("Cache-Control", "no-store")
+	c.Response().Header.SetContentType(contentType)
+	return c.Send(body)
 }
 
-func (h *handlers) emit(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h *handlers) emit(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -912,7 +912,7 @@ func (h *handlers) emit(c *echo.Context) error {
 	}
 	var report *Report
 	for _, r := range All() {
-		if r.ID == c.Param("id") {
+		if r.ID == c.Params("id") {
 			report = r
 		}
 	}
@@ -928,7 +928,7 @@ func (h *handlers) emit(c *echo.Context) error {
 	}
 	o := core.OriginOf(c)
 	given, present := o.Param("format")
-	format, err := formatOf(given, present, c.Request().Header.Get("Accept"))
+	format, err := formatOf(given, present, c.Get("Accept"))
 	if err != nil {
 		return err
 	}
@@ -969,7 +969,7 @@ func (h *handlers) emit(c *echo.Context) error {
 		}
 		body, err := h.render(report, data, totals, header)
 		if err != nil {
-			c.Response().Header().Set("Retry-After", "1")
+			c.Set("Retry-After", "1")
 			return err
 		}
 		return download(c, body, "application/pdf", report, context, "pdf")
@@ -994,8 +994,8 @@ func (h *handlers) emit(c *echo.Context) error {
 		"rows", rows, "totals", totalsJSON, "notes", notes, "generatedAt", core.Instant(core.Now())))
 }
 
-func Routes(app *core.App, e *echo.Echo) {
+func Routes(app *core.App, e *fiber.App) {
 	h := &handlers{app: app, permits: make(chan struct{}, max(app.Settings.ReportMaxConcurrent, 1))}
-	e.GET("/v1/reports", h.list)
-	e.GET("/v1/reports/:id", h.emit)
+	e.Get("/v1/reports", h.list)
+	e.Get("/v1/reports/:id", h.emit)
 }

@@ -1,19 +1,20 @@
-// The decisao.net API in Go on echo; the companies share the tables of PostgreSQL under row
+// The decisao.net API in Go on fiber; the companies share the tables of PostgreSQL under row
 // level security
 package main
 
 import (
 	"context"
-	"errors"
+	"crypto/tls"
 	"fmt"
 	"log/slog"
 	"net"
-	"net/http"
 	"os"
 	"os/signal"
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/gofiber/fiber/v3"
 
 	"decisao/internal/core"
 	"decisao/internal/server"
@@ -68,30 +69,24 @@ func run() error {
 	if settings.JobsEnabled {
 		server.Jobs(ctx, app)
 	}
-	e := server.Echo(app)
-	httpServer, err := server.HTTPServer(settings, e)
-	if err != nil {
-		return err
-	}
-	listener, err := net.Listen("tcp", httpServer.Addr)
+	e := server.App(app)
+	listener, err := net.Listen("tcp", fmt.Sprintf(":%d", settings.Port))
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
-	failed := make(chan error, 1)
-	go func() {
-		slog.Info("Listening", "port", settings.Port, "tls", httpServer.TLSConfig != nil)
-		if err := server.Serve(httpServer, listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			failed <- err
+	defer listener.Close()
+	var tlsConfig *tls.Config
+	if settings.TLSCertFile != "" {
+		if tlsConfig, err = server.TLSConfig(settings); err != nil {
+			return err
 		}
-	}()
-	select {
-	case err := <-failed:
-		return fmt.Errorf("listen: %w", err)
-	case <-ctx.Done():
+		listener = tls.NewListener(listener, tlsConfig)
 	}
+	slog.Info("Listening", "port", settings.Port, "tls", tlsConfig != nil)
 	// Ctrl+C, or the SIGTERM of docker stop: the requests in flight finish first
-	slog.Info("Stopping")
-	shutdown, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	return httpServer.Shutdown(shutdown)
+	return e.Listener(listener, fiber.ListenConfig{
+		GracefulContext:       ctx,
+		ShutdownTimeout:       30 * time.Second,
+		DisableStartupMessage: true,
+	})
 }

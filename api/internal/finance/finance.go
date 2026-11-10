@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -553,7 +553,7 @@ func (transferHooks) BeforeDelete(tx *core.Tx, record *core.Record) error {
 type handlers struct{ app *core.App }
 
 // start authenticates, reads the id of the path when named and checks the permission
-func (h handlers) start(c *echo.Context, permission string, path bool) (*core.Caller, string, uuid.UUID, error) {
+func (h handlers) start(c fiber.Ctx, permission string, path bool) (*core.Caller, string, uuid.UUID, error) {
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return nil, "", uuid.UUID{}, err
@@ -572,8 +572,8 @@ func (h handlers) start(c *echo.Context, permission string, path bool) (*core.Ca
 }
 
 // categoryTree is every category, as a tree ordered by code and name
-func (h handlers) categoryTree(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h handlers) categoryTree(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, tenant, _, err := h.start(c, Category.Action("read"), false)
 	if err != nil {
 		return err
@@ -602,7 +602,7 @@ type cancelRequest struct {
 	Reason *string `json:"reason"`
 }
 
-func readReason(c *echo.Context) (string, error) {
+func readReason(c fiber.Ctx) (string, error) {
 	body, err := core.ReadBody(c)
 	if err != nil {
 		return "", err
@@ -620,7 +620,7 @@ func readReason(c *echo.Context) (string, error) {
 }
 
 // cancelTitle cancels a manual title, only without settlements (reverse them first)
-func (h handlers) cancelTitle(c *echo.Context) error {
+func (h handlers) cancelTitle(c fiber.Ctx) error {
 	if _, err := h.app.Authenticate(c); err != nil {
 		return err
 	}
@@ -711,8 +711,8 @@ func textParam(o core.Origin, name string) string {
 }
 
 // listInstallments is the installments by due date
-func (h handlers) listInstallments(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h handlers) listInstallments(c fiber.Ctx) error {
+	ctx := c.Context()
 	_, tenant, _, err := h.start(c, "financial_titles.read", false)
 	if err != nil {
 		return err
@@ -785,12 +785,12 @@ func (h handlers) listInstallments(c *echo.Context) error {
 	return core.Page(c, o, items, page, size, total)
 }
 
-func (h handlers) oneInstallment(c *echo.Context) error {
+func (h handlers) oneInstallment(c fiber.Ctx) error {
 	_, tenant, id, err := h.start(c, "financial_titles.read", true)
 	if err != nil {
 		return err
 	}
-	view, err := h.installmentView(c.Request().Context(), tenant, id)
+	view, err := h.installmentView(c.Context(), tenant, id)
 	if err != nil {
 		return err
 	}
@@ -846,8 +846,8 @@ func settleInstallment(tx *core.Tx, id uuid.UUID, s Settlement, field string) er
 	return core.Write(tx, existing, title)
 }
 
-func (h handlers) settleOne(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h handlers) settleOne(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -915,8 +915,8 @@ type settleBatch struct {
 	Items           *[]*batchItem `json:"items"`
 }
 
-func (h handlers) settleBatch(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h handlers) settleBatch(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -1018,8 +1018,8 @@ func (h handlers) transaction(ctx context.Context, tenant string, id uuid.UUID) 
 }
 
 // listTransactions is the entries, newest first
-func (h handlers) listTransactions(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h handlers) listTransactions(c fiber.Ctx) error {
+	ctx := c.Context()
 	_, tenant, _, err := h.start(c, "financial_transactions.read", false)
 	if err != nil {
 		return err
@@ -1089,12 +1089,12 @@ func (h handlers) listTransactions(c *echo.Context) error {
 	return core.Page(c, o, items, page, size, total)
 }
 
-func (h handlers) oneTransaction(c *echo.Context) error {
+func (h handlers) oneTransaction(c fiber.Ctx) error {
 	_, tenant, id, err := h.start(c, "financial_transactions.read", true)
 	if err != nil {
 		return err
 	}
-	t, err := h.transaction(c.Request().Context(), tenant, id)
+	t, err := h.transaction(c.Context(), tenant, id)
 	if err != nil {
 		return err
 	}
@@ -1113,8 +1113,8 @@ type entry struct {
 }
 
 // createTransaction is an income or expense paid on the spot
-func (h handlers) createTransaction(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h handlers) createTransaction(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -1199,8 +1199,8 @@ var cashKinds = []string{"transfer", "cash_opening", "cash_withdrawal", "cash_su
 
 // reverseTransaction: transfers are reversed by deleting them, and the cash session by its
 // own actions
-func (h handlers) reverseTransaction(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h handlers) reverseTransaction(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -1268,8 +1268,8 @@ func (h handlers) reverseTransaction(c *echo.Context) error {
 
 // statement is the statement of the days (the last 30 by default): the balance before them,
 // the entries by date and the balance at the end
-func (h handlers) statement(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h handlers) statement(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -1349,27 +1349,27 @@ func (h handlers) statement(c *echo.Context) error {
 		"transactions", items))
 }
 
-func Routes(app *core.App, e *echo.Echo) {
+func Routes(app *core.App, e *fiber.App) {
 	h := handlers{app: app}
 	core.Routes(app, e.Group("/v1/cost-centers"), &CostCenter)
 	accounts := e.Group("/v1/financial-accounts")
-	accounts.GET("/:id/statement", h.statement)
+	accounts.Get("/:id/statement", h.statement)
 	core.Routes(app, accounts, &Account)
 	categories := e.Group("/v1/financial-categories")
-	categories.GET("/tree", h.categoryTree)
+	categories.Get("/tree", h.categoryTree)
 	core.Routes(app, categories, &Category)
 	titles := e.Group("/v1/financial-titles")
-	titles.POST("/:id/cancel", h.cancelTitle)
+	titles.Post("/:id/cancel", h.cancelTitle)
 	core.Routes(app, titles, &Title)
 	installments := e.Group("/v1/financial-installments")
-	installments.GET("", h.listInstallments)
-	installments.POST("/settle-batch", h.settleBatch)
-	installments.GET("/:id", h.oneInstallment)
-	installments.POST("/:id/settle", h.settleOne)
+	installments.Get("", h.listInstallments)
+	installments.Post("/settle-batch", h.settleBatch)
+	installments.Get("/:id", h.oneInstallment)
+	installments.Post("/:id/settle", h.settleOne)
 	transactions := e.Group("/v1/financial-transactions")
-	transactions.GET("", h.listTransactions)
-	transactions.POST("", h.createTransaction)
-	transactions.GET("/:id", h.oneTransaction)
-	transactions.POST("/:id/reverse", h.reverseTransaction)
+	transactions.Get("", h.listTransactions)
+	transactions.Post("", h.createTransaction)
+	transactions.Get("/:id", h.oneTransaction)
+	transactions.Post("/:id/reverse", h.reverseTransaction)
 	core.Routes(app, e.Group("/v1/financial-transfers"), &Transfer)
 }

@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/labstack/echo/v5"
+	"github.com/gofiber/fiber/v3"
 
 	"decisao/internal/core"
 )
@@ -62,35 +62,38 @@ func writeCertificate(t *testing.T, dir string, serial int64, modified time.Time
 	return parsed
 }
 
-// start serves a tiny echo (with the middlewares of TLS) by HTTPServer on a free port
+// start serves a tiny fiber app (with the middlewares of TLS) on a free port
 func start(t *testing.T, settings *core.Settings) string {
 	t.Helper()
-	e := echo.New()
+	e := fiber.New(fiber.Config{ErrorHandler: core.ErrorHandler})
 	if settings.TLSCertFile != "" {
 		e.Use(hsts)
 	}
-	e.GET("/ping", func(c *echo.Context) error { return c.String(http.StatusOK, c.Request().Proto) })
+	e.Get("/ping", func(c fiber.Ctx) error { return c.SendString("pong") })
 	// The scheme of the Location and Link headers
-	e.GET("/origin", func(c *echo.Context) error { return c.String(http.StatusOK, core.OriginOf(c).Scheme) })
-	server, err := HTTPServer(settings, e)
-	if err != nil {
-		t.Fatal(err)
-	}
+	e.Get("/origin", func(c fiber.Ctx) error { return c.SendString(core.OriginOf(c).Scheme) })
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	go func() { _ = Serve(server, listener) }()
-	t.Cleanup(func() { _ = server.Shutdown(context.Background()) })
-	return listener.Addr().String()
+	addr := listener.Addr().String()
+	if settings.TLSCertFile != "" {
+		var tlsConfig *tls.Config
+		if tlsConfig, err = TLSConfig(settings); err != nil {
+			t.Fatal(err)
+		}
+		listener = tls.NewListener(listener, tlsConfig)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		_ = e.Listener(listener, fiber.ListenConfig{GracefulContext: ctx, DisableStartupMessage: true})
+	}()
+	t.Cleanup(func() { cancel(); _ = e.Shutdown() })
+	return addr
 }
 
-func client(roots *x509.CertPool, http1, http2, h2c bool) *http.Client {
-	protocols := new(http.Protocols)
-	protocols.SetHTTP1(http1)
-	protocols.SetHTTP2(http2)
-	protocols.SetUnencryptedHTTP2(h2c)
-	return &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{Protocols: protocols,
+func client(roots *x509.CertPool) *http.Client {
+	return &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{
 		DisableKeepAlives: true, TLSClientConfig: &tls.Config{RootCAs: roots}}}
 }
 
@@ -109,59 +112,51 @@ func tlsSettings(dir string) *core.Settings {
 	return &core.Settings{TLSCertFile: filepath.Join(dir, "fullchain.pem"), TLSKeyFile: filepath.Join(dir, "privkey.pem")}
 }
 
-func TestHTTPSWithHTTP2AndHTTP1(t *testing.T) {
+func TestHTTPSWithHTTP1(t *testing.T) {
 	dir := t.TempDir()
 	roots := x509.NewCertPool()
 	roots.AddCert(writeCertificate(t, dir, 1, time.Now()))
 	url := "https://" + start(t, tlsSettings(dir)) + "/ping"
 
-	response, body := get(t, client(roots, true, true, false), url)
-	if response.ProtoMajor != 2 || body != "HTTP/2.0" {
-		t.Fatalf("HTTP/2 by ALPN: client %s, server %s", response.Proto, body)
+	response, body := get(t, client(roots), url)
+	if response.ProtoMajor != 1 || body != "pong" {
+		t.Fatalf("HTTP/1.1 over TLS: client %s", response.Proto)
 	}
 	if hsts := response.Header.Get("Strict-Transport-Security"); hsts != "max-age=31536000" {
 		t.Fatalf("HSTS %q", hsts)
 	}
-	response, body = get(t, client(roots, true, false, false), url)
-	if response.ProtoMajor != 1 || body != "HTTP/1.1" {
-		t.Fatalf("HTTP/1.1 over TLS: client %s, server %s", response.Proto, body)
-	}
-	if _, scheme := get(t, client(roots, true, true, false), strings.Replace(url, "/ping", "/origin", 1)); scheme != "https" {
+	if _, scheme := get(t, client(roots), strings.Replace(url, "/ping", "/origin", 1)); scheme != "https" {
 		t.Fatalf("links over TLS without a proxy: %s", scheme)
 	}
 
 	// TLS 1.1 and older are refused
-	old := client(roots, true, true, false)
+	old := client(roots)
 	old.Transport.(*http.Transport).TLSClientConfig.MaxVersion = tls.VersionTLS11
 	if _, err := old.Get(url); err == nil {
 		t.Fatal("TLS 1.1 accepted")
 	}
 	// Clear text on the TLS port is not served
-	if response, err := client(nil, true, false, false).Get(strings.Replace(url, "https", "http", 1)); err == nil && response.StatusCode == http.StatusOK {
+	if response, err := client(nil).Get(strings.Replace(url, "https", "http", 1)); err == nil && response.StatusCode == http.StatusOK {
 		t.Fatal("clear text served on the TLS port")
 	}
 }
 
-func TestClearTextWithH2C(t *testing.T) {
+func TestClearText(t *testing.T) {
 	url := "http://" + start(t, &core.Settings{}) + "/ping"
-	response, body := get(t, client(nil, false, false, true), url)
-	if response.ProtoMajor != 2 || body != "HTTP/2.0" {
-		t.Fatalf("h2c: client %s, server %s", response.Proto, body)
-	}
-	response, body = get(t, client(nil, true, false, false), url)
-	if response.ProtoMajor != 1 || body != "HTTP/1.1" {
-		t.Fatalf("HTTP/1.1: client %s, server %s", response.Proto, body)
+	response, body := get(t, client(nil), url)
+	if response.ProtoMajor != 1 || body != "pong" {
+		t.Fatalf("HTTP/1.1: client %s", response.Proto)
 	}
 	if hsts := response.Header.Get("Strict-Transport-Security"); hsts != "" {
 		t.Fatalf("HSTS in clear text: %q", hsts)
 	}
-	if _, scheme := get(t, client(nil, true, false, false), strings.Replace(url, "/ping", "/origin", 1)); scheme != "http" {
+	if _, scheme := get(t, client(nil), strings.Replace(url, "/ping", "/origin", 1)); scheme != "http" {
 		t.Fatalf("links in clear text: %s", scheme)
 	}
 	// A proxy in front says the scheme the client used
 	request, _ := http.NewRequest(http.MethodGet, strings.Replace(url, "/ping", "/origin", 1), nil)
 	request.Header.Set("X-Forwarded-Proto", "https")
-	if response, err := client(nil, true, false, false).Do(request); err != nil {
+	if response, err := client(nil).Do(request); err != nil {
 		t.Fatal(err)
 	} else {
 		scheme, _ := io.ReadAll(response.Body)
@@ -206,7 +201,7 @@ func TestCertificateReload(t *testing.T) {
 		t.Fatalf("serial with a broken key %d", got)
 	}
 	// And a broken file at the start fails the start
-	if _, err := HTTPServer(tlsSettings(dir), http.NotFoundHandler()); err == nil {
+	if _, err := TLSConfig(tlsSettings(dir)); err == nil {
 		t.Fatal("started with a broken key")
 	}
 }

@@ -19,8 +19,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v5"
 
 	"decisao/internal/core"
 	"decisao/internal/dbq"
@@ -37,41 +37,40 @@ var taxRegimes = []string{"mei", "simples_nacional", "simples_excesso", "lucro_p
 
 type handlers struct{ app *core.App }
 
-func Routes(app *core.App, e *echo.Echo) {
+func Routes(app *core.App, e *fiber.App) {
 	h := &handlers{app: app}
 	g := e.Group("/v1/auth")
-	g.POST("/signup", h.signup)
-	g.POST("/signin", h.signin)
-	g.POST("/refresh", h.refresh)
-	g.POST("/signout", h.signout)
-	g.POST("/recover-password", h.recoverPassword)
-	g.POST("/reset-password", h.resetPassword)
-	g.POST("/change-password", h.changePassword)
-	g.GET("/me", h.me)
-	g.PUT("/me", h.updateMe)
-	g.PUT("/me/avatar", h.putAvatar)
-	g.DELETE("/me/avatar", h.deleteAvatar)
-	g.POST("/switch-tenant", h.switchTenant)
-	g.GET("/sessions", h.sessions)
-	g.DELETE("/sessions/:familyId", h.endSession)
-	g.GET("/invitations/:token", h.invitation)
-	g.POST("/invitations/:token/accept", h.accept)
-	e.PUT("/v1/companies/current/logo", h.putLogo)
-	e.DELETE("/v1/companies/current/logo", h.deleteLogo)
+	g.Post("/signup", h.signup)
+	g.Post("/signin", h.signin)
+	g.Post("/refresh", h.refresh)
+	g.Post("/signout", h.signout)
+	g.Post("/recover-password", h.recoverPassword)
+	g.Post("/reset-password", h.resetPassword)
+	g.Post("/change-password", h.changePassword)
+	g.Get("/me", h.me)
+	g.Put("/me", h.updateMe)
+	g.Put("/me/avatar", h.putAvatar)
+	g.Delete("/me/avatar", h.deleteAvatar)
+	g.Post("/switch-tenant", h.switchTenant)
+	g.Get("/sessions", h.sessions)
+	g.Delete("/sessions/:familyId", h.endSession)
+	g.Get("/invitations/:token", h.invitation)
+	g.Post("/invitations/:token/accept", h.accept)
+	e.Put("/v1/companies/current/logo", h.putLogo)
+	e.Delete("/v1/companies/current/logo", h.deleteLogo)
 }
 
 // client is where a request comes from, kept with its session
 type client struct{ ip, userAgent *string }
 
-func clientOf(c *echo.Context) client {
+func clientOf(c fiber.Ctx) client {
 	var cl client
-	r := c.Request()
 	ip := ""
-	if forwarded := r.Header.Get("X-Forwarded-For"); forwarded != "" {
+	if forwarded := c.Get("X-Forwarded-For"); forwarded != "" {
 		ip = strings.TrimSpace(strings.Split(forwarded, ",")[0])
 	}
 	if ip == "" {
-		if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		if host, _, err := net.SplitHostPort(c.RequestCtx().RemoteAddr().String()); err == nil {
 			ip = host
 		}
 	}
@@ -79,7 +78,7 @@ func clientOf(c *echo.Context) client {
 		ip = truncate(ip, 45)
 		cl.ip = &ip
 	}
-	if agent := r.Header.Get("User-Agent"); agent != "" {
+	if agent := c.Get("User-Agent"); agent != "" {
 		agent = truncate(agent, 500)
 		cl.userAgent = &agent
 	}
@@ -142,8 +141,8 @@ func invalidRefresh() error {
 }
 
 // global is a transaction of the global tables
-func (h *handlers) global(c *echo.Context, actor uuid.UUID) (*core.Tx, error) {
-	return core.Begin(c.Request().Context(), h.app, "", actor)
+func (h *handlers) global(c fiber.Ctx, actor uuid.UUID) (*core.Tx, error) {
+	return core.Begin(c.Context(), h.app, "", actor)
 }
 
 // issue makes the tokens of the user in the company, in tx; family nil starts a new
@@ -312,8 +311,8 @@ func (r *signupRequest) check() error {
 	return e.Check()
 }
 
-func (h *handlers) signup(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h *handlers) signup(c fiber.Ctx) error {
+	ctx := c.Context()
 	body, err := core.ReadBody(c)
 	if err != nil {
 		return err
@@ -418,7 +417,7 @@ func (h *handlers) signup(c *echo.Context) error {
 }
 
 // issueFor issues the tokens of the user in a new global transaction
-func (h *handlers) issueFor(c *echo.Context, userID uuid.UUID, company string, family *uuid.UUID) (*core.Object, error) {
+func (h *handlers) issueFor(c fiber.Ctx, userID uuid.UUID, company string, family *uuid.UUID) (*core.Object, error) {
 	tx, err := h.global(c, userID)
 	if err != nil {
 		return nil, err
@@ -441,8 +440,8 @@ type signinRequest struct {
 	TenantID *string `json:"tenantId"`
 }
 
-func (h *handlers) signin(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h *handlers) signin(c fiber.Ctx) error {
+	ctx := c.Context()
 	body, err := core.ReadBody(c)
 	if err != nil {
 		return err
@@ -557,8 +556,8 @@ type refreshRequest struct {
 	RefreshToken *string `json:"refreshToken"`
 }
 
-func (h *handlers) refresh(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h *handlers) refresh(c fiber.Ctx) error {
+	ctx := c.Context()
 	body, err := core.ReadBody(c)
 	if err != nil {
 		return err
@@ -623,8 +622,8 @@ type signoutRequest struct {
 	AllDevices   *bool   `json:"allDevices"`
 }
 
-func (h *handlers) signout(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h *handlers) signout(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -670,8 +669,8 @@ func (h *handlers) signout(c *echo.Context) error {
 	return core.NoContent(c)
 }
 
-func (h *handlers) sessions(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h *handlers) sessions(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -693,8 +692,8 @@ func (h *handlers) sessions(c *echo.Context) error {
 	return core.OK(c, list)
 }
 
-func (h *handlers) endSession(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h *handlers) endSession(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -729,7 +728,7 @@ type switchRequest struct {
 	TenantID *string `json:"tenantId"`
 }
 
-func (h *handlers) switchTenant(c *echo.Context) error {
+func (h *handlers) switchTenant(c fiber.Ctx) error {
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -790,8 +789,8 @@ type changePasswordRequest struct {
 	NewPassword     *string `json:"newPassword"`
 }
 
-func (h *handlers) changePassword(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h *handlers) changePassword(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -844,8 +843,8 @@ type recoverRequest struct {
 
 // recoverPassword is always accepted, so the answer does not tell whether the e-mail has an
 // account
-func (h *handlers) recoverPassword(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h *handlers) recoverPassword(c fiber.Ctx) error {
+	ctx := c.Context()
 	body, err := core.ReadBody(c)
 	if err != nil {
 		return err
@@ -887,7 +886,7 @@ func (h *handlers) recoverPassword(c *echo.Context) error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	return c.NoContent(202)
+	return c.Status(202).Send(nil)
 }
 
 type resetPasswordRequest struct {
@@ -896,8 +895,8 @@ type resetPasswordRequest struct {
 }
 
 // resetPassword ends every session: whoever had the old password is signed out
-func (h *handlers) resetPassword(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h *handlers) resetPassword(c fiber.Ctx) error {
+	ctx := c.Context()
 	body, err := core.ReadBody(c)
 	if err != nil {
 		return err
@@ -950,8 +949,8 @@ func (h *handlers) resetPassword(c *echo.Context) error {
 
 // ---- profile
 
-func (h *handlers) meResponse(c *echo.Context, caller *core.Caller) (*core.Object, error) {
-	ctx := c.Request().Context()
+func (h *handlers) meResponse(c fiber.Ctx, caller *core.Caller) (*core.Object, error) {
+	ctx := c.Context()
 	company, err := caller.Company()
 	if err != nil {
 		return nil, err
@@ -992,7 +991,7 @@ func (h *handlers) meResponse(c *echo.Context, caller *core.Caller) (*core.Objec
 	return response, err
 }
 
-func (h *handlers) me(c *echo.Context) error {
+func (h *handlers) me(c fiber.Ctx) error {
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -1010,8 +1009,8 @@ type updateMeRequest struct {
 	Locale *string `json:"locale"`
 }
 
-func (h *handlers) updateMe(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h *handlers) updateMe(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -1046,8 +1045,8 @@ func (h *handlers) updateMe(c *echo.Context) error {
 
 // replaceAvatar keeps the avatar in users/{userId}/avatar: the user is global, so the key
 // has no company prefix
-func (h *handlers) replaceAvatar(c *echo.Context, userID uuid.UUID, data []byte) error {
-	ctx := c.Request().Context()
+func (h *handlers) replaceAvatar(c fiber.Ctx, userID uuid.UUID, data []byte) error {
+	ctx := c.Context()
 	return h.app.Images.Replace(ctx, "users/"+userID.String()+"/avatar", data, func(key *string) (*string, error) {
 		tx, err := h.global(c, userID)
 		if err != nil {
@@ -1066,7 +1065,7 @@ func (h *handlers) replaceAvatar(c *echo.Context, userID uuid.UUID, data []byte)
 	})
 }
 
-func (h *handlers) putAvatar(c *echo.Context) error {
+func (h *handlers) putAvatar(c fiber.Ctx) error {
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -1088,7 +1087,7 @@ func (h *handlers) putAvatar(c *echo.Context) error {
 	return core.OK(c, response)
 }
 
-func (h *handlers) deleteAvatar(c *echo.Context) error {
+func (h *handlers) deleteAvatar(c fiber.Ctx) error {
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -1101,8 +1100,8 @@ func (h *handlers) deleteAvatar(c *echo.Context) error {
 
 // replaceLogo keeps the logo in {companyId}/company/logo; the company lives in the global
 // tables
-func (h *handlers) replaceLogo(c *echo.Context, company string, data []byte) error {
-	ctx := c.Request().Context()
+func (h *handlers) replaceLogo(c fiber.Ctx, company string, data []byte) error {
+	ctx := c.Context()
 	return h.app.Images.Replace(ctx, company+"/company/logo", data, func(key *string) (*string, error) {
 		tx, err := h.global(c, uuid.Nil)
 		if err != nil {
@@ -1121,8 +1120,8 @@ func (h *handlers) replaceLogo(c *echo.Context, company string, data []byte) err
 	})
 }
 
-func (h *handlers) putLogo(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h *handlers) putLogo(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -1157,7 +1156,7 @@ func (h *handlers) putLogo(c *echo.Context) error {
 	return core.OK(c, h.companyView(&row))
 }
 
-func (h *handlers) deleteLogo(c *echo.Context) error {
+func (h *handlers) deleteLogo(c fiber.Ctx) error {
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -1177,8 +1176,8 @@ func (h *handlers) deleteLogo(c *echo.Context) error {
 
 // ---- invitations (the public side; /v1/users/invitations creates them)
 
-func (h *handlers) pending(c *echo.Context, db core.Querier) (*dbq.PendingInvitationRow, error) {
-	row, err := dbq.New(db).PendingInvitation(c.Request().Context(), core.OpaqueHash(c.Param("token")))
+func (h *handlers) pending(c fiber.Ctx, db core.Querier) (*dbq.PendingInvitationRow, error) {
+	row, err := dbq.New(db).PendingInvitation(c.Context(), core.OpaqueHash(c.Params("token")))
 	if core.IsNoRows(err) {
 		return nil, core.NotFound()
 	}
@@ -1188,8 +1187,8 @@ func (h *handlers) pending(c *echo.Context, db core.Querier) (*dbq.PendingInvita
 	return &row, nil
 }
 
-func (h *handlers) invitation(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h *handlers) invitation(c fiber.Ctx) error {
+	ctx := c.Context()
 	var response *core.Object
 	err := h.app.DB.Global(ctx, func(db core.Querier) error {
 		inv, err := h.pending(c, db)
@@ -1225,8 +1224,8 @@ type acceptRequest struct {
 
 // accept: without an account, name and password create one. With an account, the caller
 // must be signed in as that user or give its password.
-func (h *handlers) accept(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h *handlers) accept(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.MaybeAuthenticate(c)
 	if err != nil {
 		return err

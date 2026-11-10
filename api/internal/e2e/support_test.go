@@ -32,6 +32,7 @@ import (
 	"testing"
 
 	embeddedpostgres "github.com/fergusstrange/embedded-postgres"
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -194,12 +195,19 @@ func start(t *testing.T, overrides ...string) *API {
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
-	srv := httptest.NewServer(server.Echo(app))
+	// A real fiber server, so the answers are the ones of production: the 413 of the body
+	// limit, for instance, comes as a problem from fasthttp, not plain text of the adaptor
+	e := server.App(app)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	go func() { _ = e.Listener(listener, fiber.ListenConfig{DisableStartupMessage: true}) }()
 	t.Cleanup(func() {
-		srv.Close()
+		_ = e.Shutdown()
 		db.Pool.Close()
 	})
-	return &API{t: t, base: srv.URL, app: app, http: srv.Client(), cnpjCalls: calls}
+	return &API{t: t, base: "http://" + listener.Addr().String(), app: app, http: &http.Client{}, cnpjCalls: calls}
 }
 
 func writeJSON(w http.ResponseWriter, status int, body string) {

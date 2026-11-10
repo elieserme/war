@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v5"
 
 	"decisao/internal/core"
 )
@@ -232,7 +232,7 @@ func (warehouseHooks) BeforeDelete(tx *core.Tx, record *core.Record) error {
 }
 
 // Routes adds the registers
-func Routes(app *core.App, e *echo.Echo) {
+func Routes(app *core.App, e *fiber.App) {
 	core.Routes(app, e.Group("/v1/stores"), &Store)
 	core.Routes(app, e.Group("/v1/units"), &Unit)
 	core.Routes(app, e.Group("/v1/brands"), &Brand)

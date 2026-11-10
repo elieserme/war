@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -261,7 +261,7 @@ func (p products) galleryOf(ctx context.Context, caller *core.Caller, tenant str
 }
 
 // start authenticates, reads the id of the path (when named) and checks the permission
-func (p products) start(c *echo.Context, action string, path ...string) (*core.Caller, string, []uuid.UUID, error) {
+func (p products) start(c fiber.Ctx, action string, path ...string) (*core.Caller, string, []uuid.UUID, error) {
 	caller, err := p.app.Authenticate(c)
 	if err != nil {
 		return nil, "", nil, err
@@ -282,8 +282,8 @@ func (p products) start(c *echo.Context, action string, path ...string) (*core.C
 }
 
 // lookup is the product of a barcode or SKU (POS and scanner)
-func (p products) lookup(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (p products) lookup(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, tenant, _, err := p.start(c, "read")
 	if err != nil {
 		return err
@@ -313,9 +313,9 @@ func (p products) lookup(c *echo.Context) error {
 	return core.OK(c, view)
 }
 
-func (p products) image(remove bool) echo.HandlerFunc {
-	return func(c *echo.Context) error {
-		ctx := c.Request().Context()
+func (p products) image(remove bool) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		ctx := c.Context()
 		caller, err := p.app.Authenticate(c)
 		if err != nil {
 			return err
@@ -348,8 +348,8 @@ func (p products) image(remove bool) echo.HandlerFunc {
 }
 
 // gallery is the gallery of the product, in order
-func (p products) gallery(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (p products) gallery(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, tenant, ids, err := p.start(c, "read", "id")
 	if err != nil {
 		return err
@@ -365,8 +365,8 @@ func (p products) gallery(c *echo.Context) error {
 }
 
 // addImage adds the image in the file field to the end of the gallery
-func (p products) addImage(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (p products) addImage(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := p.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -438,8 +438,8 @@ func (p products) addImage(c *echo.Context) error {
 	return core.Created(c, view, strings.TrimRight(core.OriginOf(c).URL(), "/")+"/"+imageID.String())
 }
 
-func (p products) removeImage(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (p products) removeImage(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, tenant, ids, err := p.start(c, "update", "id", "imageId")
 	if err != nil {
 		return err
@@ -481,8 +481,8 @@ type imageOrder struct {
 }
 
 // orderImages orders the gallery by the given image ids (all of them)
-func (p products) orderImages(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (p products) orderImages(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := p.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -563,8 +563,8 @@ type bulkPriceRequest struct {
 }
 
 // bulkPrice changes the sale price of the given products or of a category
-func (p products) bulkPrice(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (p products) bulkPrice(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := p.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -642,16 +642,16 @@ func (p products) bulkPrice(c *echo.Context) error {
 	return core.OK(c, core.Obj("updated", len(list)))
 }
 
-func productRoutes(app *core.App, e *echo.Echo) {
+func productRoutes(app *core.App, e *fiber.App) {
 	p := products{app: app}
 	g := e.Group("/v1/products")
-	g.GET("/lookup", p.lookup)
-	g.POST("/bulk-price", p.bulkPrice)
-	g.PUT("/:id/image", p.image(false))
-	g.DELETE("/:id/image", p.image(true))
-	g.GET("/:id/images", p.gallery)
-	g.POST("/:id/images", p.addImage)
-	g.PUT("/:id/images/order", p.orderImages)
-	g.DELETE("/:id/images/:imageId", p.removeImage)
+	g.Get("/lookup", p.lookup)
+	g.Post("/bulk-price", p.bulkPrice)
+	g.Put("/:id/image", p.image(false))
+	g.Delete("/:id/image", p.image(true))
+	g.Get("/:id/images", p.gallery)
+	g.Post("/:id/images", p.addImage)
+	g.Put("/:id/images/order", p.orderImages)
+	g.Delete("/:id/images/:imageId", p.removeImage)
 	core.Routes(app, g, &Product)
 }

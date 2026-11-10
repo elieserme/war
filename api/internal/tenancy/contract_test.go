@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/labstack/echo/v5"
+	"github.com/gofiber/fiber/v3"
 
 	"decisao/internal/core"
 	"decisao/internal/docs"
@@ -46,9 +46,9 @@ var param = regexp.MustCompile(`:(\w+)`)
 func TestEveryDocumentedRouteIsServedAndBack(t *testing.T) {
 	doc := contract(t)
 	served := map[string]bool{}
-	for _, r := range api.(*echo.Echo).Router().Routes() {
-		if r.Method == "echo_route_not_found" {
-			continue
+	for _, r := range fiberAPI.GetRoutes(true) {
+		if r.Method == fiber.MethodHead {
+			continue // auto-registered by fiber for every GET
 		}
 		served[strings.ToLower(r.Method)+" "+param.ReplaceAllString(r.Path, "{$1}")] = true
 	}
@@ -68,7 +68,7 @@ func TestEveryDocumentedRouteIsServedAndBack(t *testing.T) {
 	// Besides the document: the health checks, the document and its page
 	for key := range served {
 		if !documented[key] && !strings.Contains(key, " /q/") && !strings.Contains(key, "/docs") &&
-			!strings.Contains(key, "/openapi/") && key != "head /" && !strings.HasPrefix(key, "options ") {
+			!strings.Contains(key, "/openapi/") && !strings.HasPrefix(key, "options ") {
 			t.Errorf("served, not documented: %s", key)
 		}
 	}

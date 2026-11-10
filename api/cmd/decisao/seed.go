@@ -4,9 +4,10 @@ import (
 	"context"
 	"fmt"
 	"net"
-	"net/http"
 	"sort"
 	"time"
+
+	"github.com/gofiber/fiber/v3"
 
 	"decisao/internal/core"
 	"decisao/internal/demo"
@@ -44,9 +45,9 @@ func seedDemo(args []string) error {
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
-	httpServer := &http.Server{Handler: server.Echo(app), ReadHeaderTimeout: 30 * time.Second}
-	go httpServer.Serve(listener)
-	defer httpServer.Close()
+	e := server.App(app)
+	go func() { _ = e.Listener(listener, fiber.ListenConfig{DisableStartupMessage: true}) }()
+	defer e.Shutdown() //nolint:errcheck // the demo ran; whatever failed stops the seed only
 	core.Held.Store(true)
 	started := time.Now()
 	outcome, err := demo.Run(ctx, "http://"+listener.Addr().String(), db, options, true)

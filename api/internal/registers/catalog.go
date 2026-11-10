@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -185,11 +185,11 @@ func buildTree(nodes []node, parent *uuid.UUID) []any {
 	return out
 }
 
-func catalogRoutes(app *core.App, e *echo.Echo) {
+func catalogRoutes(app *core.App, e *fiber.App) {
 	g := e.Group("/v1/product-categories")
 	// Every category, as a tree ordered by sortOrder and name
-	g.GET("/tree", func(c *echo.Context) error {
-		ctx := c.Request().Context()
+	g.Get("/tree", func(c fiber.Ctx) error {
+		ctx := c.Context()
 		caller, err := app.Authenticate(c)
 		if err != nil {
 			return err
@@ -222,9 +222,9 @@ func catalogRoutes(app *core.App, e *echo.Echo) {
 		}
 		return core.OK(c, buildTree(nodes, nil))
 	})
-	image := func(remove bool) echo.HandlerFunc {
-		return func(c *echo.Context) error {
-			ctx := c.Request().Context()
+	image := func(remove bool) fiber.Handler {
+		return func(c fiber.Ctx) error {
+			ctx := c.Context()
 			caller, err := app.Authenticate(c)
 			if err != nil {
 				return err
@@ -255,8 +255,8 @@ func catalogRoutes(app *core.App, e *echo.Echo) {
 			return core.OK(c, view)
 		}
 	}
-	g.PUT("/:id/image", image(false))
-	g.DELETE("/:id/image", image(true))
+	g.Put("/:id/image", image(false))
+	g.Delete("/:id/image", image(true))
 	core.Routes(app, g, &Category)
 	core.Routes(app, e.Group("/v1/payment-methods"), &PaymentMethod)
 	core.Routes(app, e.Group("/v1/payment-terms"), &PaymentTerm)

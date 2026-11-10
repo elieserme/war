@@ -12,13 +12,13 @@ import (
 	"io"
 	"log/slog"
 	"math"
+	"mime"
 	"mime/multipart"
-	"net/http"
 	"strings"
 	"time"
 
 	"github.com/disintegration/imaging"
-	"github.com/labstack/echo/v5"
+	"github.com/gofiber/fiber/v3"
 	_ "golang.org/x/image/webp"
 )
 
@@ -245,16 +245,18 @@ func ThumbnailKey(key string) string {
 }
 
 // Upload is the file of a multipart upload (field "file") and the other fields of the form
-// (an altText): 415 for another content type, 422 without the file
-func Upload(c *echo.Context) ([]byte, map[string]string, error) {
-	kind := strings.ToLower(c.Request().Header.Get(echo.HeaderContentType))
-	if !strings.HasPrefix(kind, "multipart/form-data") {
+// (an altText): 415 for another content type, 413 above the limit, 422 without the file
+func Upload(c fiber.Ctx) ([]byte, map[string]string, error) {
+	kind := c.Get(HeaderContentType)
+	_, params, err := mime.ParseMediaType(kind)
+	if err != nil || params["boundary"] == "" {
 		return nil, nil, UnsupportedMediaType()
 	}
-	reader, err := c.Request().MultipartReader()
+	data, err := BodyOf(c)
 	if err != nil {
-		return nil, nil, UnsupportedMediaType()
+		return nil, nil, err
 	}
+	reader := multipart.NewReader(bytes.NewReader(data), params["boundary"])
 	var file []byte
 	fields := map[string]string{}
 	for {
@@ -263,31 +265,21 @@ func Upload(c *echo.Context) ([]byte, map[string]string, error) {
 			break
 		}
 		if err != nil {
-			return nil, nil, multipartError(err)
+			return nil, nil, BadRequest(err.Error())
 		}
-		data, err := io.ReadAll(part)
+		content, err := io.ReadAll(part)
 		if err != nil {
-			return nil, nil, multipartError(err)
+			return nil, nil, BadRequest(err.Error())
 		}
 		name := part.FormName()
 		if name == "file" && file == nil {
-			file = data
+			file = content
 		} else if _, ok := fields[name]; !ok {
-			fields[name] = string(data)
+			fields[name] = string(content)
 		}
 	}
 	if file == nil {
 		return nil, nil, Invalid("file", "Envie a imagem no campo file.")
 	}
 	return file, fields, nil
-}
-
-var _ = multipart.ErrMessageTooLarge
-
-func multipartError(err error) error {
-	var httpErr *echo.HTTPError
-	if errors.As(err, &httpErr) && httpErr.Code == http.StatusRequestEntityTooLarge {
-		return TooLarge()
-	}
-	return BadRequest(err.Error())
 }

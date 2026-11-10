@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -73,8 +73,8 @@ func (h cash) presentAll(caller *core.Caller, records []*core.Record) ([]any, er
 }
 
 // list is the sessions, newest first
-func (h cash) list(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h cash) list(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -124,8 +124,8 @@ func (h cash) list(c *echo.Context) error {
 }
 
 // current is the open session of the user in the store
-func (h cash) current(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h cash) current(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -183,8 +183,8 @@ func (h cash) session(ctx context.Context, caller *core.Caller, id uuid.UUID) (*
 	return found, nil
 }
 
-func (h cash) answer(c *echo.Context, caller *core.Caller, id uuid.UUID, created bool) error {
-	session, err := h.session(c.Request().Context(), caller, id)
+func (h cash) answer(c fiber.Ctx, caller *core.Caller, id uuid.UUID, created bool) error {
+	session, err := h.session(c.Context(), caller, id)
 	if err != nil {
 		return err
 	}
@@ -198,7 +198,7 @@ func (h cash) answer(c *echo.Context, caller *core.Caller, id uuid.UUID, created
 	return core.OK(c, view)
 }
 
-func (h cash) one(c *echo.Context) error {
+func (h cash) one(c fiber.Ctx) error {
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -225,8 +225,8 @@ func decimalOrNil(d *decimal.Decimal) any {
 	return *d
 }
 
-func (h cash) open(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h cash) open(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -352,9 +352,9 @@ type moveRequest struct {
 	Description *string          `json:"description"`
 }
 
-func (h cash) move(direction, kind, label string) echo.HandlerFunc {
-	return func(c *echo.Context) error {
-		ctx := c.Request().Context()
+func (h cash) move(direction, kind, label string) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		ctx := c.Context()
 		caller, err := h.app.Authenticate(c)
 		if err != nil {
 			return err
@@ -480,8 +480,8 @@ func SummaryOf(ctx context.Context, q core.Querier, session *core.Record) (*core
 }
 
 // summary is the totals by payment method and the cash expected
-func (h cash) summary(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h cash) summary(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -513,8 +513,8 @@ type closeRequest struct {
 	Notes                 *string          `json:"notes"`
 }
 
-func (h cash) close(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h cash) close(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -589,14 +589,14 @@ func (h cash) close(c *echo.Context) error {
 	return h.answer(c, caller, id, false)
 }
 
-func cashRoutes(app *core.App, g *echo.Group) {
+func cashRoutes(app *core.App, g fiber.Router) {
 	h := cash{app: app}
-	g.GET("", h.list)
-	g.GET("/current", h.current)
-	g.POST("/open", h.open)
-	g.GET("/:id", h.one)
-	g.POST("/:id/withdrawal", h.move(finance.Debit, "cash_withdrawal", "Sangria"))
-	g.POST("/:id/supply", h.move(finance.Credit, "cash_supply", "Suprimento"))
-	g.GET("/:id/summary", h.summary)
-	g.POST("/:id/close", h.close)
+	g.Get("", h.list)
+	g.Get("/current", h.current)
+	g.Post("/open", h.open)
+	g.Get("/:id", h.one)
+	g.Post("/:id/withdrawal", h.move(finance.Debit, "cash_withdrawal", "Sangria"))
+	g.Post("/:id/supply", h.move(finance.Credit, "cash_supply", "Suprimento"))
+	g.Get("/:id/summary", h.summary)
+	g.Post("/:id/close", h.close)
 }

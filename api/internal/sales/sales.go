@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -640,7 +640,7 @@ func hideCost(view *core.Object) {
 type handlers struct{ app *core.App }
 
 // begin is an action on a sale the caller can see
-func (h handlers) begin(c *echo.Context, permission string) (*core.Action, error) {
+func (h handlers) begin(c fiber.Ctx, permission string) (*core.Action, error) {
 	a, err := core.BeginAction(h.app, c, &Order, permission)
 	if err != nil {
 		return nil, err
@@ -653,7 +653,7 @@ func (h handlers) begin(c *echo.Context, permission string) (*core.Action, error
 }
 
 // quote is draft -> quote
-func (h handlers) quote(c *echo.Context) error {
+func (h handlers) quote(c fiber.Ctx) error {
 	a, err := h.begin(c, "sales.update")
 	if err != nil {
 		return err
@@ -670,7 +670,7 @@ func (h handlers) quote(c *echo.Context) error {
 }
 
 // confirm is draft or quote -> confirmed, reserving the stock
-func (h handlers) confirm(c *echo.Context) error {
+func (h handlers) confirm(c fiber.Ctx) error {
 	a, err := h.begin(c, "sales.update")
 	if err != nil {
 		return err
@@ -711,7 +711,7 @@ func ReplacingRows(child *core.Child, value any, present bool) ([]core.ChildReco
 }
 
 // completeOrder: the payments given replace the sale's; without them, the sale's are used
-func (h handlers) completeOrder(c *echo.Context) error {
+func (h handlers) completeOrder(c fiber.Ctx) error {
 	if _, err := h.app.Authenticate(c); err != nil {
 		return err
 	}
@@ -749,7 +749,7 @@ type cancelRequest struct {
 }
 
 // ReadReason is the reason of a cancel body: NotBlank, at most 1000
-func ReadReason(c *echo.Context) (string, error) {
+func ReadReason(c fiber.Ctx) (string, error) {
 	body, err := core.ReadBody(c)
 	if err != nil {
 		return "", err
@@ -771,7 +771,7 @@ func ReadReason(c *echo.Context) (string, error) {
 }
 
 // cancel is -> cancelled, undoing the reservation or the completion
-func (h handlers) cancel(c *echo.Context) error {
+func (h handlers) cancel(c fiber.Ctx) error {
 	if _, err := h.app.Authenticate(c); err != nil {
 		return err
 	}
@@ -804,8 +804,8 @@ func (h handlers) cancel(c *echo.Context) error {
 }
 
 // duplicate is a new draft with the items at the current prices
-func (h handlers) duplicate(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h handlers) duplicate(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -877,8 +877,8 @@ func (h handlers) duplicate(c *echo.Context) error {
 }
 
 // calculate is the cart of the POS: the totals of the sale, nothing saved
-func (h handlers) calculate(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h handlers) calculate(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -915,8 +915,8 @@ func (h handlers) calculate(c *echo.Context) error {
 }
 
 // printOrder is the data of the printed sale
-func (h handlers) printOrder(c *echo.Context) error {
-	ctx := c.Request().Context()
+func (h handlers) printOrder(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -1039,16 +1039,16 @@ func ExpireQuotes(ctx context.Context, db *core.DB) (int64, error) {
 	return expired, core.DBErr(tx.Commit(ctx))
 }
 
-func Routes(app *core.App, e *echo.Echo) {
+func Routes(app *core.App, e *fiber.App) {
 	h := handlers{app: app}
 	g := e.Group("/v1/sales-orders")
-	g.POST("/calculate", h.calculate)
-	g.POST("/:id/quote", h.quote)
-	g.POST("/:id/confirm", h.confirm)
-	g.POST("/:id/complete", h.completeOrder)
-	g.POST("/:id/cancel", h.cancel)
-	g.POST("/:id/duplicate", h.duplicate)
-	g.GET("/:id/print", h.printOrder)
+	g.Post("/calculate", h.calculate)
+	g.Post("/:id/quote", h.quote)
+	g.Post("/:id/confirm", h.confirm)
+	g.Post("/:id/complete", h.completeOrder)
+	g.Post("/:id/cancel", h.cancel)
+	g.Post("/:id/duplicate", h.duplicate)
+	g.Get("/:id/print", h.printOrder)
 	core.Routes(app, g, &Order)
 	cashRoutes(app, e.Group("/v1/cash-sessions"))
 }

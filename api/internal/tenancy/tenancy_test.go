@@ -20,6 +20,8 @@ import (
 	"time"
 
 	embeddedpostgres "github.com/fergusstrange/embedded-postgres"
+	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/middleware/adaptor"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -36,9 +38,10 @@ import (
 // production (internal/testdb), the SQL of the tests as the superuser (admin)
 
 var (
-	app   *core.App
-	api   http.Handler
-	admin *pgxpool.Pool
+	app      *core.App
+	fiberAPI *fiber.App
+	api      http.Handler
+	admin    *pgxpool.Pool
 )
 
 func freePort() uint32 {
@@ -113,7 +116,8 @@ func TestMain(m *testing.M) {
 	if err := server.Sync(ctx, app); err != nil {
 		panic(err)
 	}
-	api = server.Echo(app)
+	fiberAPI = server.App(app)
+	api = adaptor.FiberApp(fiberAPI)
 	code := m.Run()
 	db.Pool.Close()
 	admin.Close()

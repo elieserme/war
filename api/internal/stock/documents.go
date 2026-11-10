@@ -3,8 +3,8 @@ package stock
 import (
 	"fmt"
 
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -133,7 +133,7 @@ type documents struct{ app *core.App }
 
 // complete moves the stock out of the origin at its average cost and into the destination
 // with that cost: draft -> completed
-func (d documents) complete(c *echo.Context) error {
+func (d documents) complete(c fiber.Ctx) error {
 	a, err := core.BeginAction(d.app, c, &Transfer, transferGuard)
 	if err != nil {
 		return err
@@ -173,8 +173,8 @@ func (d documents) complete(c *echo.Context) error {
 }
 
 // cancel is draft -> cancelled (transfers), open or counting -> cancelled (counts)
-func (d documents) cancel(spec *core.Spec, guard string, from ...string) echo.HandlerFunc {
-	return func(c *echo.Context) error {
+func (d documents) cancel(spec *core.Spec, guard string, from ...string) fiber.Handler {
+	return func(c fiber.Ctx) error {
 		a, err := core.BeginAction(d.app, c, spec, guard)
 		if err != nil {
 			return err
@@ -193,10 +193,10 @@ func (d documents) cancel(spec *core.Spec, guard string, from ...string) echo.Ha
 	}
 }
 
-func transferRoutes(app *core.App, g *echo.Group) {
+func transferRoutes(app *core.App, g fiber.Router) {
 	d := documents{app: app}
-	g.POST("/:id/complete", d.complete)
-	g.POST("/:id/cancel", d.cancel(&Transfer, transferGuard, "draft"))
+	g.Post("/:id/complete", d.complete)
+	g.Post("/:id/cancel", d.cancel(&Transfer, transferGuard, "draft"))
 	core.Routes(app, g, &Transfer)
 }
 
@@ -347,7 +347,7 @@ func expectedOf(balances map[uuid.UUID]decimal.Decimal, product uuid.UUID) decim
 }
 
 // start takes the snapshot of the balances: open -> counting
-func (d documents) start(c *echo.Context) error {
+func (d documents) start(c fiber.Ctx) error {
 	a, err := core.BeginAction(d.app, c, &Inventory, inventoryGuard)
 	if err != nil {
 		return err
@@ -450,7 +450,7 @@ func (k *counts) check() error {
 
 // countItems records the counts; a product out of the snapshot (found on the shelf) joins the
 // count with its current balance
-func (d documents) countItems(c *echo.Context) error {
+func (d documents) countItems(c fiber.Ctx) error {
 	// The body is checked first, before the action
 	if _, err := d.app.Authenticate(c); err != nil {
 		return err
@@ -519,7 +519,7 @@ func (d documents) countItems(c *echo.Context) error {
 }
 
 // close adjusts the differences: counting -> closed; items not counted are left as they are
-func (d documents) close(c *echo.Context) error {
+func (d documents) close(c fiber.Ctx) error {
 	a, err := core.BeginAction(d.app, c, &Inventory, inventoryGuard)
 	if err != nil {
 		return err
@@ -562,11 +562,11 @@ func (d documents) close(c *echo.Context) error {
 	return a.Finish(d.app, c)
 }
 
-func inventoryRoutes(app *core.App, g *echo.Group) {
+func inventoryRoutes(app *core.App, g fiber.Router) {
 	d := documents{app: app}
-	g.POST("/:id/start", d.start)
-	g.PUT("/:id/items", d.countItems)
-	g.POST("/:id/close", d.close)
-	g.POST("/:id/cancel", d.cancel(&Inventory, inventoryGuard, "open", "counting"))
+	g.Post("/:id/start", d.start)
+	g.Put("/:id/items", d.countItems)
+	g.Post("/:id/close", d.close)
+	g.Post("/:id/cancel", d.cancel(&Inventory, inventoryGuard, "open", "counting"))
 	core.Routes(app, g, &Inventory)
 }
