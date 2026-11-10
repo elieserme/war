@@ -50,16 +50,18 @@ export interface MeResponse {
   companies: CompanyAccess[];
 }
 
-/** Body of the errors (application/problem+json, 02 §8.2). */
+/** Body of the errors (application/problem+json, 02 §8.2, already normalized in client.ts). */
 export interface Problem {
   type?: string;
   title?: string;
   status?: number;
+  /** The end of `type` (`https://decisao.net/errors/<código>`); the client derives it in problemOf. */
   code?: string;
   detail?: string;
-  /** Errors by field of a 422 (the field path as the key). */
+  /** Errors by field of a 422 (the list of the RFC 9457 is already converted: the key loses the prefix of the origin). */
   errors?: Record<string, string[]>;
-  requestId?: string;
+  /** The request id (the `instance` of the RFC 9457, the same value of the header X-Request-Id). */
+  instance?: string;
 }
 
 export interface Address {

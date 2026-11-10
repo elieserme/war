@@ -19,7 +19,9 @@ describe('client', () => {
     const fetch = vi.fn(async (url: string, init: RequestInit) => {
       if (url.endsWith('/auth/refresh')) return json(200, auth(2));
       const authorization = (init.headers as Record<string, string>).Authorization;
-      return authorization === 'Bearer access-2' ? json(200, { ok: true }) : json(401, { status: 401, code: 'token_expired' });
+      return authorization === 'Bearer access-2'
+        ? json(200, { ok: true })
+        : json(401, { type: 'https://decisao.net/errors/token_expired', title: 'Não autenticado', status: 401, detail: 'Token de acesso inválido ou expirado.' });
     });
     vi.stubGlobal('fetch', fetch);
     expect(await api.get('/auth/me')).toEqual({ ok: true });
@@ -41,10 +43,25 @@ describe('client', () => {
   });
 
   it('throws an ApiError on an error status', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => json(422, { status: 422, errors: [{ field: 'email', message: 'E-mail inválido.' }] })));
+    vi.stubGlobal('fetch', vi.fn(async () =>
+      json(422, {
+        type: 'https://decisao.net/errors/validation_error',
+        title: 'Dados inválidos',
+        status: 422,
+        detail: 'Um ou mais campos são inválidos.',
+        instance: 'req-1',
+        errors: [
+          { location: 'body.email', message: 'E-mail inválido.', value: 'x' },
+          { location: 'body.enderecos[0].rua', message: 'não deve estar em branco' },
+        ],
+      })));
     const error = await api.post('/auth/signin', {}, { auth: false }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ApiError);
     expect((error as ApiError).status).toBe(422);
+    // `code` vem do fim do `type`; `errors` vem como o mapa por campo que os formulários leem
+    expect((error as ApiError).code).toBe('validation_error');
+    expect((error as ApiError).fieldErrors).toEqual({ email: ['E-mail inválido.'], 'enderecos[0].rua': ['não deve estar em branco'] });
+    expect((error as ApiError).problem.instance).toBe('req-1');
   });
 
   it('builds the query without empty values', () => {

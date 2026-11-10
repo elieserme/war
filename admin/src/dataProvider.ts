@@ -17,7 +17,7 @@ import type {
   UpdateParams,
 } from "@refinedev/core";
 import { i18n } from "./i18n";
-import { clearSession, getAccessToken, problemMessage, refreshSession } from "./session";
+import { clearSession, getAccessToken, normalizeProblem, problemMessage, refreshSession } from "./session";
 
 /**
  * Base URL of the API (../api, Go).
@@ -97,12 +97,8 @@ async function send(
     }
 
     // A constraint of the database (a duplicate code, a record in use) answers 409 without a body (02 §8.2)
-    const message =
-      problemMessage(body) ??
-      (response.status === 409 && !text ? i18n.t("errors.conflict") : null) ??
-      (typeof body === "string" ? body.split("\n")[0] : null) ??
-      `${response.status} ${response.statusText}`;
-    const problem = body && typeof body === "object" ? (body as { errors?: Record<string, string[]>; code?: string }) : {};
+    const message = problemMessage(body) ?? (response.status === 409 && !text ? i18n.t("errors.conflict") : null) ?? (typeof body === "string" ? body.split("\n")[0] : null) ?? `${response.status} ${response.statusText}`;
+    const problem = normalizeProblem(body as unknown, response.status);
     // The API names nested fields as "items[0].quantity"
     const fieldErrors = Object.fromEntries(
       Object.entries(problem.errors ?? {}).map(([field, messages]) => [field.replace(/\[(\d+)\]/g, ".$1"), messages]),
