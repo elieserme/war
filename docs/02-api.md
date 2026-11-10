@@ -498,7 +498,8 @@ Toda falha, de uma operação do huma ou de uma rota que ainda está no echo, sa
 
 | HTTP | Código (fim do `type`) | Quando |
 |------|--------|--------|
-| 400 | `bad_request` | JSON malformado ou com tipo errado, id que não é UUID v7, filtro, ordenação ou paginação inválidos (`detail` diz qual) |
+| 400 | `bad_request` | JSON malformado ou com tipo errado, `Content-Type` que não é JSON (415 quando não é JSON, 413 quando acima do limite) |
+| 422 | `validation_error` | Validação: id que não é UUID v7, filtro, ordenação ou paginação inválidos (`detail` diz qual), corpo com campos inválidos |
 | 401 | `unauthorized`, `token_expired`, `token_invalid`, `invalid_credentials`, `account_locked` | Auth |
 | 403 | `forbidden`, `membership_inactive` | Sem permissão (`detail` informa a permissão) |
 | 404 | `not_found` | Inexistente no tenant (nunca revelar que existe em outro tenant) ou rota inexistente |

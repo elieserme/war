@@ -99,10 +99,53 @@ async function send(path: string, options: RequestOptions, token: string | null)
   });
 }
 
+/** The origins the API prefixes the location of a field with (02 §8.2). */
+const FIELD_ORIGINS = ['body', 'query', 'path', 'header'];
+
+/** The problem as the API writes it (RFC 9457), read while it is normalized. Also accepts the shape of the errors of the previous API (object by field), for a front pointed at it. */
+interface RawProblem {
+  type?: string;
+  title?: string;
+  status?: number;
+  detail?: string;
+  instance?: string;
+  requestId?: string;
+  errors?: Array<{ location?: string; message?: string; value?: string }> | Record<string, string[]>;
+}
+
+/** Normalizes the error: `code` is the end of the `type` (there is no field `code`), `errors` is the map the forms read (the key loses the prefix of the origin) and `instance` holds the request id. */
+export function normalizeProblem(raw: unknown, status = 0): Problem {
+  const wire: RawProblem = raw && typeof raw === 'object' ? (raw as RawProblem) : {};
+  const errors: Record<string, string[]> = {};
+  if (Array.isArray(wire.errors)) {
+    for (const item of wire.errors) {
+      const { location = '', message = '' } = item ?? {};
+      const origin = location.slice(0, location.indexOf('.'));
+      const field = FIELD_ORIGINS.includes(origin) ? location.slice(location.indexOf('.') + 1) : location;
+      // The location of the whole body (`body`) does not name a field: the detail says what it is
+      if (field) (errors[field] ??= []).push(message);
+    }
+  } else if (wire.errors && typeof wire.errors === 'object') {
+    for (const [field, messages] of Object.entries(wire.errors)) {
+      errors[field] = Array.isArray(messages) ? messages.map(String) : [String(messages)];
+    }
+  }
+  const type = wire.type ?? '';
+  return {
+    type: type || undefined,
+    title: wire.title,
+    status: wire.status ?? status,
+    code: type ? (type.slice(type.lastIndexOf('/') + 1) || type) : undefined,
+    detail: wire.detail,
+    errors,
+    instance: wire.instance ?? wire.requestId,
+  };
+}
+
 async function problemOf(response: Response): Promise<Problem> {
   try {
     const text = await response.text();
-    return text ? (JSON.parse(text) as Problem) : { status: response.status };
+    return text ? normalizeProblem(JSON.parse(text)) : { status: response.status };
   } catch {
     return { status: response.status };
   }
