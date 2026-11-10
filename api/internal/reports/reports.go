@@ -8,16 +8,15 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -54,17 +53,8 @@ func col(key, label string) Column               { return Column{key, label, Tex
 func typed(key, label string, kind Type) Column  { return Column{key, label, kind, false} }
 func money(key, label string) Column             { return Column{key, label, Money, true} }
 func summed(key, label string, kind Type) Column { return Column{key, label, kind, true} }
-
-// ReportColumn is a column of a report
-type ReportColumn struct {
-	Key   string `json:"key"`
-	Label string `json:"label"`
-	Type  string `json:"type" enum:"text,money,quantity,percent,integer,date,datetime"`
-	Sum   bool   `json:"sum" doc:"Somada nos totais"`
-}
-
-func (c Column) json() ReportColumn {
-	return ReportColumn{Key: c.Key, Label: c.Label, Type: string(c.Kind), Sum: c.Sum}
+func (c Column) json() *core.Object {
+	return core.Obj("key", c.Key, "label", c.Label, "type", string(c.Kind), "sum", c.Sum)
 }
 
 // Kind is the type of a parameter of the catalog
@@ -131,19 +121,16 @@ func (p Param) values() []string {
 	return p.List
 }
 
-// ReportParam is a parameter of a report, given in the query
-type ReportParam struct {
-	Name         string   `json:"name"`
-	Label        string   `json:"label"`
-	Type         string   `json:"type" enum:"date,month,uuid,enum,boolean,decimal"`
-	Required     bool     `json:"required"`
-	DefaultValue *string  `json:"defaultValue"`
-	Values       []string `json:"values" nullable:"true" doc:"Os valores de um enum"`
-}
-
-func (p Param) json() ReportParam {
-	return ReportParam{Name: p.Name, Label: p.Label, Type: string(p.Kind), Required: p.Required,
-		DefaultValue: p.Default, Values: p.values()}
+func (p Param) json() *core.Object {
+	var values, def any
+	if v := p.values(); v != nil {
+		values = v
+	}
+	if p.Default != nil {
+		def = *p.Default
+	}
+	return core.Obj("name", p.Name, "label", p.Label, "type", string(p.Kind), "required", p.Required,
+		"defaultValue", def, "values", values)
 }
 
 // A Cell is a value of a row or of a query: nil, string, int64, decimal.Decimal, core.Date,
@@ -720,55 +707,50 @@ type handlers struct {
 	permits chan struct{}
 }
 
-// ReportEntry is a report of the catalog
-type ReportEntry struct {
-	ID          string         `json:"id"`
-	Title       string         `json:"title"`
-	Description string         `json:"description"`
-	Permission  *string        `json:"permission" doc:"Nulo para o fechamento de caixa: o operador do caixa, ou cash_sessions.read_all"`
-	Orientation string         `json:"orientation" enum:"portrait,landscape" doc:"Do PDF"`
-	Params      []ReportParam  `json:"params"`
-	Columns     []ReportColumn `json:"columns"`
-	Formats     []string       `json:"formats"`
-}
-
-func (h *handlers) list(ctx context.Context, _ *struct{}) (*core.Out[[]ReportEntry], error) {
-	caller := core.CallerOf(ctx)
-	entries := []ReportEntry{}
+func (h *handlers) list(c *echo.Context) error {
+	caller, err := h.app.Authenticate(c)
+	if err != nil {
+		return err
+	}
+	entries := []any{}
 	for _, report := range All() {
 		if !report.allowed(caller) {
 			continue
 		}
-		entry := ReportEntry{ID: report.ID, Title: report.Title, Description: report.Description, Orientation: "portrait",
-			Params: []ReportParam{}, Columns: []ReportColumn{}, Formats: []string{"json", "csv", "pdf"}}
-		if permission, ok := report.permission().(string); ok {
-			entry.Permission = &permission
-		}
-		if report.Landscape {
-			entry.Orientation = "landscape"
-		}
+		params := []any{}
 		for _, p := range report.Params {
-			entry.Params = append(entry.Params, p.json())
+			params = append(params, p.json())
 		}
+		columns := []any{}
 		for _, column := range report.Columns {
-			entry.Columns = append(entry.Columns, column.json())
+			columns = append(columns, column.json())
 		}
-		entries = append(entries, entry)
+		orientation := "portrait"
+		if report.Landscape {
+			orientation = "landscape"
+		}
+		entries = append(entries, core.Obj("id", report.ID, "title", report.Title, "description", report.Description,
+			"permission", report.permission(), "orientation", orientation, "params", params, "columns", columns,
+			"formats", []string{"json", "csv", "pdf"}))
 	}
-	return core.Typed(entries), nil
+	return core.OK(c, entries)
 }
 
-func formatOf(format, accept string) string {
-	if format == "" {
+func formatOf(format string, given bool, accept string) (string, error) {
+	format = strings.TrimSpace(format)
+	if !given || format == "" {
 		switch {
 		case strings.Contains(accept, "application/pdf"):
-			return "pdf"
+			return "pdf", nil
 		case strings.Contains(accept, "text/csv"):
-			return "csv"
+			return "csv", nil
 		}
-		return "json"
+		return "json", nil
 	}
-	return format
+	if format == "json" || format == "csv" || format == "pdf" {
+		return format, nil
+	}
+	return "", core.Invalid("format", "Use json, csv ou pdf.")
 }
 
 // values is the parameters by the catalog: defaults, types, allowed values; a period of
@@ -783,11 +765,11 @@ func values(report *Report, o core.Origin) (map[string]any, error) {
 		}
 		if raw == "" {
 			if param.Required {
-				return nil, core.Invalid("query."+param.Name, "é obrigatório")
+				return nil, core.Invalid(param.Name, "Obrigatório.")
 			}
 			continue
 		}
-		invalid := core.Invalid("query."+param.Name, "Valor inválido.")
+		invalid := core.Invalid(param.Name, "Valor inválido.")
 		switch param.Kind {
 		case DateParam, MonthParam:
 			text := raw
@@ -823,7 +805,7 @@ func values(report *Report, o core.Origin) (map[string]any, error) {
 		case EnumParam:
 			allowed := param.values()
 			if !slices.Contains(allowed, raw) {
-				return nil, core.Invalid("query."+param.Name, "Use "+strings.Join(allowed, ", ")+".")
+				return nil, core.Invalid(param.Name, "Use "+strings.Join(allowed, ", ")+".")
 			}
 			values[param.Name] = raw
 		}
@@ -832,10 +814,10 @@ func values(report *Report, o core.Origin) (map[string]any, error) {
 	to, okTo := values["dateTo"].(time.Time)
 	if okFrom && okTo {
 		if to.Before(from) {
-			return nil, core.Invalid("query.dateTo", "A data final deve ser depois da inicial.")
+			return nil, core.Invalid("dateTo", "A data final deve ser depois da inicial.")
 		}
 		if to.Sub(from).Hours()/24 >= MaxPeriodDays {
-			return nil, core.Invalid("query.dateTo", fmt.Sprintf("O período é de no máximo %d dias.", MaxPeriodDays))
+			return nil, core.Invalid("dateTo", fmt.Sprintf("O período é de no máximo %d dias.", MaxPeriodDays))
 		}
 	}
 	return values, nil
@@ -899,17 +881,9 @@ func (h *handlers) render(report *Report, data *Data, totals []Total, header *He
 	return Render(report, data, totals, header), nil
 }
 
-// emitted is a report in its format: the JSON, or the file to download
-type emitted struct {
-	ContentType        string  `header:"Content-Type"`
-	ContentDisposition *string `header:"Content-Disposition"`
-	CacheControl       *string `header:"Cache-Control"`
-	Body               []byte
-}
-
 // download is curva-abc-2026-07-01-a-2026-09-30.pdf: the period, the month or the day of
 // emission (02 §17.3)
-func download(body []byte, contentType string, report *Report, ctx *Context, extension string) *emitted {
+func download(c *echo.Context, body []byte, contentType string, report *Report, ctx *Context, extension string) error {
 	var suffix string
 	from, to, month := ctx.date("dateFrom"), ctx.date("dateTo"), ctx.date("month")
 	switch {
@@ -920,55 +894,47 @@ func download(body []byte, contentType string, report *Report, ctx *Context, ext
 	default:
 		suffix = core.FormatDate(core.Today())
 	}
-	disposition := fmt.Sprintf(`attachment; filename="%s-%s.%s"`, report.FileName, suffix, extension)
-	noStore := "no-store"
-	return &emitted{ContentType: contentType, ContentDisposition: &disposition, CacheControl: &noStore, Body: body}
+	header := c.Response().Header()
+	header.Set(echo.HeaderContentDisposition, fmt.Sprintf(`attachment; filename="%s-%s.%s"`, report.FileName, suffix, extension))
+	header.Set("Cache-Control", "no-store")
+	return c.Blob(200, contentType, body)
 }
 
-type emitInput struct {
-	ID     string `path:"id" doc:"O id do relatório no catálogo"`
-	Format string `query:"format" enum:"json,csv,pdf" doc:"Sem ele, pelo Accept (application/pdf, text/csv), ou json"`
-	Accept string `header:"Accept"`
-}
-
-// ReportResult is a report in JSON
-type ReportResult struct {
-	Report      string         `json:"report"`
-	Title       string         `json:"title"`
-	Filters     []string       `json:"filters"`
-	Columns     []ReportColumn `json:"columns"`
-	Rows        []*core.Object `json:"rows"`
-	Totals      *core.Object   `json:"totals"`
-	Notes       []string       `json:"notes"`
-	GeneratedAt string         `json:"generatedAt"`
-}
-
-func (h *handlers) emit(ctx context.Context, in *emitInput) (*emitted, error) {
-	caller := core.CallerOf(ctx)
+func (h *handlers) emit(c *echo.Context) error {
+	ctx := c.Request().Context()
+	caller, err := h.app.Authenticate(c)
+	if err != nil {
+		return err
+	}
 	tenant, err := caller.Company()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	var report *Report
 	for _, r := range All() {
-		if r.ID == in.ID {
+		if r.ID == c.Param("id") {
 			report = r
 		}
 	}
 	if report == nil {
-		return nil, core.NotFound()
+		return core.NotFound()
 	}
 	if !report.allowed(caller) {
 		permission := "cash_sessions.open"
 		if !report.Access.CashSession {
 			permission = report.Access.Permission
 		}
-		return nil, core.Forbidden("forbidden", "Permissão necessária: "+permission)
+		return core.Forbidden("forbidden", "Permissão necessária: "+permission)
 	}
-	format := formatOf(in.Format, in.Accept)
-	params, err := values(report, core.OriginFrom(ctx))
+	o := core.OriginOf(c)
+	given, present := o.Param("format")
+	format, err := formatOf(given, present, c.Request().Header.Get("Accept"))
 	if err != nil {
-		return nil, err
+		return err
+	}
+	params, err := values(report, o)
+	if err != nil {
+		return err
 	}
 	clock := time.Now()
 	var data *Data
@@ -981,10 +947,10 @@ func (h *handlers) emit(ctx context.Context, in *emitInput) (*emitted, error) {
 		return err
 	})
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if len(data.Rows) > h.app.Settings.ReportMaxRows {
-		return nil, core.NewProblem(422, "report_too_large", "Relatório muito grande",
+		return core.NewProblem(422, "report_too_large", "Relatório muito grande",
 			fmt.Sprintf("O relatório passa de %d linhas; restrinja os filtros.", h.app.Settings.ReportMaxRows))
 	}
 	filters := filtersOf(context)
@@ -995,66 +961,41 @@ func (h *handlers) emit(ctx context.Context, in *emitInput) (*emitted, error) {
 	}()
 	switch format {
 	case "csv":
-		return download([]byte(csv(report, data)), "text/csv; charset=UTF-8", report, context, "csv"), nil
+		return download(c, []byte(csv(report, data)), "text/csv; charset=UTF-8", report, context, "csv")
 	case "pdf":
 		header, err := h.pdfHeader(ctx, caller, report, filters)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		body, err := h.render(report, data, totals, header)
 		if err != nil {
-			return nil, err
+			c.Response().Header().Set("Retry-After", "1")
+			return err
 		}
-		return download(body, "application/pdf", report, context, "pdf"), nil
+		return download(c, body, "application/pdf", report, context, "pdf")
 	}
-	result := ReportResult{Report: report.ID, Title: report.Title, Filters: filters, Columns: []ReportColumn{},
-		Rows: []*core.Object{}, Totals: core.NewObject(), Notes: data.Notes, GeneratedAt: core.Instant(core.Now())}
+	totalsJSON := core.NewObject()
 	for _, t := range totals {
-		result.Totals.Set(t.Key, cellJSON(t.Value))
+		totalsJSON.Set(t.Key, cellJSON(t.Value))
 	}
+	columns := []any{}
 	for _, column := range data.Columns {
-		result.Columns = append(result.Columns, column.json())
+		columns = append(columns, column.json())
 	}
+	rows := []any{}
 	for _, r := range data.Rows {
-		result.Rows = append(result.Rows, r.json())
+		rows = append(rows, r.json())
 	}
-	if result.Notes == nil {
-		result.Notes = []string{}
+	notes := data.Notes
+	if notes == nil {
+		notes = []string{}
 	}
-	return &emitted{ContentType: "application/json", Body: core.Marshal(result)}, nil
+	return core.OK(c, core.Obj("report", report.ID, "title", report.Title, "filters", filters, "columns", columns,
+		"rows", rows, "totals", totalsJSON, "notes", notes, "generatedAt", core.Instant(core.Now())))
 }
 
-func Routes(app *core.App, api huma.API) {
+func Routes(app *core.App, e *echo.Echo) {
 	h := &handlers{app: app, permits: make(chan struct{}, max(app.Settings.ReportMaxConcurrent, 1))}
-	huma.Register(api, core.Op(http.MethodGet, "/v1/reports", "list-reports", "Reports",
-		"O catálogo: os relatórios que o usuário pode emitir", core.Auth("")), h.list)
-	cell := &huma.Schema{Description: "Texto, número, data, instante, UUID, booleano ou nulo, pelo tipo da coluna"}
-	result := core.ObjectSchema(map[string]*huma.Schema{
-		"report":      {Type: "string"},
-		"title":       {Type: "string"},
-		"filters":     {Type: "array", Items: &huma.Schema{Type: "string"}, Description: "O período primeiro, e o que o relatório acrescenta"},
-		"columns":     core.ListOf(core.SchemaOf(api, ReportColumn{})),
-		"rows":        {Type: "array", Items: &huma.Schema{Type: "object", AdditionalProperties: cell}, Description: "Pela key das colunas"},
-		"totals":      {Type: "object", AdditionalProperties: cell, Description: "As colunas somadas"},
-		"notes":       {Type: "array", Items: &huma.Schema{Type: "string"}},
-		"generatedAt": {Type: "string", Format: "date-time"},
-	})
-	file := func(description string) *huma.Schema {
-		return &huma.Schema{Type: "string", ContentEncoding: "binary", Description: description}
-	}
-	emit := core.Op(http.MethodGet, "/v1/reports/{id}", "emit-reports", "Reports",
-		"Emite o relatório em JSON, CSV ou PDF; os parâmetros do catálogo vão na query", core.Auth(""),
-		core.Answers(http.StatusForbidden, http.StatusNotFound, http.StatusServiceUnavailable),
-		func(op *huma.Operation) {
-			op.Description = "Os parâmetros de cada relatório estão no catálogo (GET /v1/reports); dateFrom e dateTo " +
-				"cobrem no máximo 366 dias. Muitos PDFs ao mesmo tempo: 503 com Retry-After."
-			op.Metadata = map[string]any{"freeQuery": true}
-			op.Responses = map[string]*huma.Response{"200": {Description: "O relatório",
-				Content: map[string]*huma.MediaType{
-					"application/json": {Schema: result},
-					"text/csv":         {Schema: file("CSV")},
-					"application/pdf":  {Schema: file("PDF")},
-				}}}
-		})
-	huma.Register(api, emit, h.emit)
+	e.GET("/v1/reports", h.list)
+	e.GET("/v1/reports/:id", h.emit)
 }

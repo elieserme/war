@@ -27,7 +27,7 @@ func TestTheDocumentHasTheRoutesAndTheirSchemas(t *testing.T) {
 		_, ok := paths[path].(map[string]any)
 		truth(t, ok, "no ", path)
 	}
-	truth(t, at(paths["/v1/auth/signin"], "post.security") == nil, "signin needs no session")
+	eqJSON(t, at(paths["/v1/auth/signin"], "post.security"), `[]`)
 	schemas := at(doc, "components.schemas").(map[string]any)
 	truth(t, at(schemas, "Brand.properties.models") != nil, "Brand.models")
 	eqJSON(t, at(schemas, "FinancialTitle.properties.paymentTermId.writeOnly"), `true`)

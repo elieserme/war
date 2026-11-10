@@ -9,14 +9,13 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
-	"net/http"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
+	"github.com/labstack/echo/v5"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -572,71 +571,95 @@ func (orderHooks) Filter(origin core.Origin, q *core.Query) error {
 
 type handlers struct{ app *core.App }
 
-type replaceInput struct {
-	core.ID
-	core.RecordBody
-}
-
-// replace changes a part of the order with the checks of a PUT
-func (h handlers) replace(child int) func(context.Context, *replaceInput) (*core.Raw, error) {
-	return func(ctx context.Context, in *replaceInput) (*core.Raw, error) {
-		name := Order.Children[child].Name
-		body, err := in.Value()
-		if err != nil {
-			return nil, err
-		}
-		given, _ := body.Value.(map[string]any)
-		list, present := given[name]
-		rows, err := sales.ReplacingRows(&Order.Children[child], list, present)
-		if err != nil {
-			return nil, err
-		}
-		a, err := core.Act(ctx, h.app, &Order, in.ID.ID)
-		if err != nil {
-			return nil, err
-		}
-		defer a.Tx.Close()
-		if s := a.Status(); !slices.Contains(editable, s) {
-			return nil, core.InvalidStatus(s, "alterar")
-		}
-		before := parts(a.Record)
-		a.Record.Children[child] = rows
-		if err := totals(a.Tx, a.Record); err != nil {
-			return nil, err
-		}
-		if a.Record.Bool("stockReserved") {
-			if err := stock.Release(a.Tx, warehouse(a.Record), before); err != nil {
-				return nil, err
-			}
-			if err := stock.Reserve(a.Tx, warehouse(a.Record), parts(a.Record)); err != nil {
-				return nil, err
-			}
-		}
-		return a.Done(ctx, h.app)
-	}
-}
-
-type assignInput struct {
-	core.ID
-	Body struct {
-		TechnicianID uuid.UUID `json:"technicianId" doc:"Um membro ativo da empresa"`
-	}
-}
-
-func (h handlers) assign(ctx context.Context, in *assignInput) (*core.Raw, error) {
-	a, err := core.Act(ctx, h.app, &Order, in.ID.ID)
+// begin is an action on an order the caller can see
+func (h handlers) begin(c *echo.Context, permission string) (*core.Action, error) {
+	a, err := core.BeginAction(h.app, c, &Order, permission)
 	if err != nil {
 		return nil, err
 	}
-	defer a.Tx.Close()
-	if s := a.Status(); s == "delivered" || s == "cancelled" {
-		return nil, core.InvalidStatus(s, "atribuir")
-	}
-	if err := requireMember(a.Tx, in.Body.TechnicianID, "technicianId"); err != nil {
+	if err := core.RequireVisible(h.app, a.Caller, a.Existing); err != nil {
+		a.Tx.Close()
 		return nil, err
 	}
-	a.Record.Set("technicianId", in.Body.TechnicianID)
-	return a.Done(ctx, h.app)
+	return a, nil
+}
+
+// replace changes a part of the order with the checks of a PUT
+func (h handlers) replace(c *echo.Context, child int) error {
+	if _, err := h.app.Authenticate(c); err != nil {
+		return err
+	}
+	name := Order.Children[child].Name
+	body, err := core.ReadBody(c)
+	if err != nil {
+		return err
+	}
+	value, err := body.Required(name)
+	if err != nil {
+		return err
+	}
+	given, _ := value.(map[string]any)
+	list, present := given[name]
+	rows, err := sales.ReplacingRows(&Order.Children[child], list, present)
+	if err != nil {
+		return err
+	}
+	a, err := h.begin(c, "service_orders.update")
+	if err != nil {
+		return err
+	}
+	defer a.Tx.Close()
+	if s := a.Status(); !slices.Contains(editable, s) {
+		return core.InvalidStatus(s, "alterar")
+	}
+	before := parts(a.Record)
+	a.Record.Children[child] = rows
+	if err := totals(a.Tx, a.Record); err != nil {
+		return err
+	}
+	if a.Record.Bool("stockReserved") {
+		if err := stock.Release(a.Tx, warehouse(a.Record), before); err != nil {
+			return err
+		}
+		if err := stock.Reserve(a.Tx, warehouse(a.Record), parts(a.Record)); err != nil {
+			return err
+		}
+	}
+	return a.Finish(h.app, c)
+}
+
+type assignRequest struct {
+	TechnicianID *uuid.UUID `json:"technicianId"`
+}
+
+func (h handlers) assign(c *echo.Context) error {
+	if _, err := h.app.Authenticate(c); err != nil {
+		return err
+	}
+	body, err := core.ReadBody(c)
+	if err != nil {
+		return err
+	}
+	var r assignRequest
+	if err := body.Parse("assign", &r); err != nil {
+		return err
+	}
+	if r.TechnicianID == nil {
+		return core.Invalid("technicianId", "não deve ser nulo")
+	}
+	a, err := core.BeginAction(h.app, c, &Order, "service_orders.assign")
+	if err != nil {
+		return err
+	}
+	defer a.Tx.Close()
+	if s := a.Status(); s == "delivered" || s == "cancelled" {
+		return core.InvalidStatus(s, "atribuir")
+	}
+	if err := requireMember(a.Tx, *r.TechnicianID, "technicianId"); err != nil {
+		return err
+	}
+	a.Record.Set("technicianId", *r.TechnicianID)
+	return a.Finish(h.app, c)
 }
 
 // returnParts: the parts that left the stock come back at the cost they left with
@@ -663,50 +686,57 @@ func returnParts(tx *core.Tx, order *core.Record) error {
 	return nil
 }
 
-type statusInput struct {
-	core.ID
-	Body struct {
-		Status string  `json:"status" enum:"diagnosing,awaiting_approval,in_progress,awaiting_parts,cancelled"`
-		Notes  *string `json:"notes,omitempty" nullable:"true" maxLength:"1000" doc:"Vai para o histórico; o motivo, ao cancelar"`
-	}
+type statusRequest struct {
+	Status *string `json:"status"`
+	Notes  *string `json:"notes"`
 }
 
 // moveStatus is the transitions of 04 §11.4 that need no data: into in_progress the parts
 // are reserved (and startedAt set the first time); reopening a completed order brings its
-// parts back to the stock and needs service_orders.complete; cancelled needs
-// service_orders.cancel
-func (h handlers) moveStatus(ctx context.Context, in *statusInput) (*core.Raw, error) {
-	r := in.Body
-	to := r.Status
-	a, err := core.Act(ctx, h.app, &Order, in.ID.ID)
-	if err != nil {
-		return nil, err
+// parts back to the stock and needs service_orders.complete; cancelled is /cancel
+func (h handlers) moveStatus(c *echo.Context) error {
+	if _, err := h.app.Authenticate(c); err != nil {
+		return err
 	}
-	defer a.Tx.Close()
+	body, err := core.ReadBody(c)
+	if err != nil {
+		return err
+	}
+	var r statusRequest
+	if err := body.Parse("status", &r); err != nil {
+		return err
+	}
+	var errs core.Errors
+	core.Check(&errs, "status", optionalText(r.Status),
+		[]core.Rule{core.NotNull, core.Pattern("diagnosing|awaiting_approval|in_progress|awaiting_parts|cancelled")})
+	core.Check(&errs, "notes", optionalText(r.Notes), []core.Rule{core.Max(1000)})
+	if err := errs.Check(); err != nil {
+		return err
+	}
+	to := *r.Status
 	if to == "cancelled" {
-		if err := a.Caller.Require("service_orders.cancel"); err != nil {
-			return nil, err
-		}
 		reason := "Cancelada"
 		if r.Notes != nil && strings.TrimSpace(*r.Notes) != "" {
 			reason = *r.Notes
 		}
-		if err := cancel(a, reason); err != nil {
-			return nil, err
-		}
-		return a.Done(ctx, h.app)
+		return h.cancel(c, reason)
 	}
+	a, err := h.begin(c, "service_orders.update")
+	if err != nil {
+		return err
+	}
+	defer a.Tx.Close()
 	from := a.Status()
 	if !slices.Contains(transitions(from), to) {
-		return nil, core.Conflict("invalid_transition", fmt.Sprintf("A OS não vai de %s para %s.", from, to))
+		return core.Conflict("invalid_transition", fmt.Sprintf("A OS não vai de %s para %s.", from, to))
 	}
 	order := a.Record
 	if from == "completed" {
 		if err := a.Caller.Require("service_orders.complete"); err != nil {
-			return nil, err
+			return err
 		}
 		if err := returnParts(a.Tx, order); err != nil {
-			return nil, err
+			return err
 		}
 		order.Set("completedAt", nil)
 		order.Set("warrantyUntil", nil)
@@ -717,7 +747,7 @@ func (h handlers) moveStatus(ctx context.Context, in *statusInput) (*core.Raw, e
 		}
 		if !order.Bool("stockReserved") {
 			if err := stock.Reserve(a.Tx, warehouse(order), parts(order)); err != nil {
-				return nil, err
+				return err
 			}
 			order.Set("stockReserved", true)
 		}
@@ -726,34 +756,51 @@ func (h handlers) moveStatus(ctx context.Context, in *statusInput) (*core.Raw, e
 		order.Set("approvalStatus", "pending")
 	}
 	if err := moveTo(a.Tx, order, to, r.Notes); err != nil {
-		return nil, err
+		return err
 	}
-	return a.Done(ctx, h.app)
+	return a.Finish(h.app, c)
 }
 
-type approvalInput struct {
-	core.ID
-	Body struct {
-		Approved       bool    `json:"approved"`
-		ApprovedByName *string `json:"approvedByName,omitempty" nullable:"true" maxLength:"255" doc:"Quem respondeu pelo cliente"`
-		Channel        *string `json:"channel,omitempty" nullable:"true" enum:"presencial,whatsapp,telefone,email"`
-	}
+type approvalRequest struct {
+	Approved       *bool   `json:"approved"`
+	ApprovedByName *string `json:"approvedByName"`
+	Channel        *string `json:"channel"`
 }
 
 // approval is the customer's answer to the quote
-func (h handlers) approval(ctx context.Context, in *approvalInput) (*core.Raw, error) {
-	r := in.Body
-	a, err := core.Act(ctx, h.app, &Order, in.ID.ID)
+func (h handlers) approval(c *echo.Context) error {
+	if _, err := h.app.Authenticate(c); err != nil {
+		return err
+	}
+	body, err := core.ReadBody(c)
 	if err != nil {
-		return nil, err
+		return err
+	}
+	var r approvalRequest
+	if err := body.Parse("approval", &r); err != nil {
+		return err
+	}
+	var errs core.Errors
+	if r.Approved == nil {
+		errs.Add("approved", "não deve ser nulo")
+	}
+	core.Check(&errs, "approvedByName", optionalText(r.ApprovedByName), []core.Rule{core.Max(255)})
+	core.Check(&errs, "channel", optionalText(r.Channel), []core.Rule{core.Pattern("presencial|whatsapp|telefone|email")})
+	if err := errs.Check(); err != nil {
+		return err
+	}
+	a, err := h.begin(c, "service_orders.update")
+	if err != nil {
+		return err
 	}
 	defer a.Tx.Close()
 	current := a.Status()
 	if current != "awaiting_approval" {
-		return nil, core.InvalidStatus(current, "aprovar")
+		return core.InvalidStatus(current, "aprovar")
 	}
 	order := a.Record
-	if r.Approved {
+	approved := *r.Approved
+	if approved {
 		order.Set("approvalStatus", "approved")
 	} else {
 		order.Set("approvalStatus", "rejected")
@@ -762,7 +809,7 @@ func (h handlers) approval(ctx context.Context, in *approvalInput) (*core.Raw, e
 	order.Set("approvedByName", optionalText(r.ApprovedByName))
 	order.Set("approvalChannel", optionalText(r.Channel))
 	// Rejected, it stays waiting: it is completed with what was done (the diagnosis fee)
-	if r.Approved {
+	if approved {
 		by := "cliente"
 		if r.ApprovedByName != nil {
 			by = *r.ApprovedByName
@@ -772,33 +819,51 @@ func (h handlers) approval(ctx context.Context, in *approvalInput) (*core.Raw, e
 		err = history(a.Tx, order.Id(), &current, current, ptr("Orçamento recusado"))
 	}
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return a.Done(ctx, h.app)
+	return a.Finish(h.app, c)
 }
 
-type completeInput struct {
-	core.ID
-	Body struct {
-		Diagnosis    *string `json:"diagnosis,omitempty" nullable:"true" maxLength:"5000"`
-		Solution     *string `json:"solution,omitempty" nullable:"true" maxLength:"5000" doc:"O diagnóstico ou a solução, dados aqui ou já na OS"`
-		WarrantyDays *int64  `json:"warrantyDays,omitempty" nullable:"true" minimum:"0" maximum:"3650"`
-	}
+type completeRequest struct {
+	Diagnosis    *string `json:"diagnosis"`
+	Solution     *string `json:"solution"`
+	WarrantyDays *int64  `json:"warrantyDays"`
 }
 
 // complete takes the parts out of the stock: -> completed
-func (h handlers) complete(ctx context.Context, in *completeInput) (*core.Raw, error) {
-	r := in.Body
-	a, err := core.Act(ctx, h.app, &Order, in.ID.ID)
+func (h handlers) complete(c *echo.Context) error {
+	if _, err := h.app.Authenticate(c); err != nil {
+		return err
+	}
+	body, err := core.ReadBody(c)
 	if err != nil {
-		return nil, err
+		return err
+	}
+	var r completeRequest
+	if err := body.Parse("complete", &r); err != nil {
+		return err
+	}
+	var errs core.Errors
+	core.Check(&errs, "diagnosis", optionalText(r.Diagnosis), []core.Rule{core.Max(5000)})
+	core.Check(&errs, "solution", optionalText(r.Solution), []core.Rule{core.Max(5000)})
+	var days any
+	if r.WarrantyDays != nil {
+		days = *r.WarrantyDays
+	}
+	core.Check(&errs, "warrantyDays", days, []core.Rule{core.Min(0), core.MaxValue(3650)})
+	if err := errs.Check(); err != nil {
+		return err
+	}
+	a, err := h.begin(c, "service_orders.complete")
+	if err != nil {
+		return err
 	}
 	defer a.Tx.Close()
 	order := a.Record
 	current := a.Status()
 	approval, _ := order.Text("approvalStatus")
 	if current != "in_progress" && !(current == "awaiting_approval" && approval == "rejected") {
-		return nil, core.InvalidStatus(current, "concluir")
+		return core.InvalidStatus(current, "concluir")
 	}
 	if r.Diagnosis != nil {
 		order.Set("diagnosis", *r.Diagnosis)
@@ -811,11 +876,11 @@ func (h handlers) complete(ctx context.Context, in *completeInput) (*core.Raw, e
 	}
 	blank := func(name string) bool { t, ok := order.Text(name); return !ok || strings.TrimSpace(t) == "" }
 	if blank("diagnosis") && blank("solution") {
-		return nil, core.Invalid("solution", "Informe o diagnóstico ou a solução.")
+		return core.Invalid("solution", "Informe o diagnóstico ou a solução.")
 	}
 	if order.Bool("stockReserved") {
 		if err := stock.Release(a.Tx, warehouse(order), parts(order)); err != nil {
-			return nil, err
+			return err
 		}
 		order.Set("stockReserved", false)
 	}
@@ -829,7 +894,7 @@ func (h handlers) complete(ctx context.Context, in *completeInput) (*core.Raw, e
 	source := stock.SourceOf("service_order", "service_order", order.Id())
 	moved, err := stock.MoveLines(a.Tx, warehouse(order), stock.Out, source, parts(order), false)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	for n, i := range pieces {
 		row := &order.Children[1][i]
@@ -839,7 +904,7 @@ func (h handlers) complete(ctx context.Context, in *completeInput) (*core.Raw, e
 		} else {
 			err := a.Tx.Row("select average_cost from product where id = $1", row.Get(child, "productId")).Scan(&unitCost)
 			if err != nil && !core.IsNoRows(err) {
-				return nil, core.DBErr(err)
+				return core.DBErr(err)
 			}
 		}
 		row.Set(child, "unitCost", unitCost.Round(4))
@@ -849,9 +914,9 @@ func (h handlers) complete(ctx context.Context, in *completeInput) (*core.Raw, e
 	warranty, _ := order.Get("warrantyDays").(int64)
 	order.Set("warrantyUntil", core.Date{Time: core.Today().AddDate(0, 0, int(max(warranty, 0)))})
 	if err := moveTo(a.Tx, order, "completed", nil); err != nil {
-		return nil, err
+		return err
 	}
-	return a.Done(ctx, h.app)
+	return a.Finish(h.app, c)
 }
 
 // deliverWork delivers a completed order: payments covering the total or a payment term
@@ -919,47 +984,56 @@ func (h handlers) lock(caller *core.Caller, tx *core.Tx, id uuid.UUID) (*core.Re
 	return order, nil
 }
 
-type deliverInput struct {
-	core.ID
-	core.RecordBody
+type deliverRequest struct {
+	PaymentTermID *uuid.UUID `json:"paymentTermId"`
+	// PNG of the customer's signature, in base64
+	Signature *string `json:"signature"`
+	Payments  any     `json:"payments"`
 }
 
 var dataURL = regexp.MustCompile("^data:image/[a-z]+;base64,")
 
-func (h handlers) deliver(ctx context.Context, in *deliverInput) (*core.Raw, error) {
-	body, err := in.Value()
+func (h handlers) deliver(c *echo.Context) error {
+	ctx := c.Request().Context()
+	caller, err := h.app.Authenticate(c)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	given, _ := body.Value.(map[string]any)
-	child := sales.PaymentsChild()
-	rows, err := child.ReadRows(given["payments"])
+	body, err := core.ReadBody(c)
 	if err != nil {
-		return nil, err
+		return err
+	}
+	var r deliverRequest
+	if err := body.Parse("deliver", &r); err != nil {
+		return err
+	}
+	child := sales.PaymentsChild()
+	rows, err := child.ReadRows(r.Payments)
+	if err != nil {
+		return err
 	}
 	var errs core.Errors
 	child.Check(rows, &errs)
 	if err := errs.Check(); err != nil {
-		return nil, err
+		return err
 	}
 	payments := sales.PaymentsOf(rows)
-	var term *uuid.UUID
-	if text, ok := given["paymentTermId"].(string); ok {
-		if id, err := uuid.Parse(text); err == nil {
-			term = &id
-		}
+	id, err := core.PathID(c, "id")
+	if err != nil {
+		return err
 	}
-	id := in.ID.ID
-	caller := core.CallerOf(ctx)
+	if err := caller.Require("service_orders.complete"); err != nil {
+		return err
+	}
 	tenant, err := caller.Company()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	var signature []byte
-	if text, _ := given["signature"].(string); strings.TrimSpace(text) != "" {
-		data := dataURL.ReplaceAllString(strings.TrimSpace(text), "")
+	if r.Signature != nil && strings.TrimSpace(*r.Signature) != "" {
+		data := dataURL.ReplaceAllString(strings.TrimSpace(*r.Signature), "")
 		if signature, err = base64.StdEncoding.DecodeString(data); err != nil {
-			return nil, core.Invalid("signature", "A assinatura deve ser uma imagem PNG em base64.")
+			return core.Invalid("signature", "A assinatura deve ser uma imagem PNG em base64.")
 		}
 	}
 	deliverIn := func(key *string) (*string, error) {
@@ -973,7 +1047,7 @@ func (h handlers) deliver(ctx context.Context, in *deliverInput) (*core.Raw, err
 			return nil, err
 		}
 		order := existing.Clone()
-		if err := deliverWork(tx, order, term, payments); err != nil {
+		if err := deliverWork(tx, order, r.PaymentTermID, payments); err != nil {
 			return nil, err
 		}
 		var previous *string
@@ -998,33 +1072,33 @@ func (h handlers) deliver(ctx context.Context, in *deliverInput) (*core.Raw, err
 		err = h.app.Images.Replace(ctx, fmt.Sprintf("%s/service-orders/%s/signature", tenant, id), signature, deliverIn)
 	}
 	if err != nil {
-		return nil, err
+		return err
 	}
 	view, err := core.Answer(ctx, h.app, caller, &Order, id)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return core.Reply(view), nil
+	return core.OK(c, view)
 }
 
-func (h handlers) cancelOrder(ctx context.Context, in *core.CancelInput) (*core.Raw, error) {
-	reason, err := in.Reason()
+func (h handlers) cancelOrder(c *echo.Context) error {
+	if _, err := h.app.Authenticate(c); err != nil {
+		return err
+	}
+	reason, err := sales.ReadReason(c)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	a, err := core.Act(ctx, h.app, &Order, in.ID.ID)
-	if err != nil {
-		return nil, err
-	}
-	defer a.Tx.Close()
-	if err := cancel(a, reason); err != nil {
-		return nil, err
-	}
-	return a.Done(ctx, h.app)
+	return h.cancel(c, reason)
 }
 
 // cancel is any status before delivered -> cancelled
-func cancel(a *core.Action, reason string) error {
+func (h handlers) cancel(c *echo.Context, reason string) error {
+	a, err := h.begin(c, "service_orders.cancel")
+	if err != nil {
+		return err
+	}
+	defer a.Tx.Close()
 	if s := a.Status(); s == "delivered" || s == "cancelled" {
 		return core.InvalidStatus(s, "cancelar")
 	}
@@ -1041,17 +1115,30 @@ func cancel(a *core.Action, reason string) error {
 	reason = strings.TrimSpace(reason)
 	order.Set("cancelledAt", a.Tx.Now)
 	order.Set("cancelReason", reason)
-	return moveTo(a.Tx, order, "cancelled", &reason)
+	if err := moveTo(a.Tx, order, "cancelled", &reason); err != nil {
+		return err
+	}
+	return a.Finish(h.app, c)
 }
 
 // signature is the PNG of the customer's or the technician's signature
-func (h handlers) signature(ctx context.Context, in *core.UploadInput) (*core.Raw, error) {
-	data, fields, err := in.File()
+func (h handlers) signature(c *echo.Context) error {
+	ctx := c.Request().Context()
+	caller, err := h.app.Authenticate(c)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	id := in.ID.ID
-	caller := core.CallerOf(ctx)
+	data, fields, err := core.Upload(c)
+	if err != nil {
+		return err
+	}
+	id, err := core.PathID(c, "id")
+	if err != nil {
+		return err
+	}
+	if err := caller.Require("service_orders.update"); err != nil {
+		return err
+	}
 	var field string
 	switch fields["kind"] {
 	case "customer":
@@ -1059,11 +1146,11 @@ func (h handlers) signature(ctx context.Context, in *core.UploadInput) (*core.Ra
 	case "technician":
 		field = "technicianSignaturePath"
 	default:
-		return nil, core.Invalid("kind", "Informe customer ou technician.")
+		return core.Invalid("kind", "Informe customer ou technician.")
 	}
 	tenant, err := caller.Company()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	err = h.app.Images.Replace(ctx, fmt.Sprintf("%s/service-orders/%s/signature", tenant, id), data, func(key *string) (*string, error) {
 		tx, err := core.Begin(ctx, h.app, tenant, caller.UserID)
@@ -1094,41 +1181,28 @@ func (h handlers) signature(ctx context.Context, in *core.UploadInput) (*core.Ra
 		return previous, tx.Commit()
 	})
 	if err != nil {
-		return nil, err
+		return err
 	}
 	view, err := core.Answer(ctx, h.app, caller, &Order, id)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return core.Reply(view), nil
-}
-
-// BoardCard is an order on the board
-type BoardCard struct {
-	ID           uuid.UUID  `json:"id"`
-	Code         string     `json:"code"`
-	Priority     string     `json:"priority"`
-	CustomerID   uuid.UUID  `json:"customerId"`
-	CustomerName *string    `json:"customerName"`
-	TechnicianID *uuid.UUID `json:"technicianId" nullable:"true"`
-	PromisedAt   *string    `json:"promisedAt" format:"date-time"`
-	Overdue      bool       `json:"overdue" doc:"Passou da data prometida"`
-	Total        string     `json:"total" doc:"Com 2 casas"`
-}
-
-// BoardColumn is the orders of a status (the first 50 by the promised date) and how many
-type BoardColumn struct {
-	Status string      `json:"status"`
-	Count  int64       `json:"count"`
-	Orders []BoardCard `json:"orders"`
+	return core.OK(c, view)
 }
 
 // board is the open orders by status, with the counts
-func (h handlers) board(ctx context.Context, _ *struct{}) (*core.Out[[]BoardColumn], error) {
-	caller := core.CallerOf(ctx)
+func (h handlers) board(c *echo.Context) error {
+	ctx := c.Request().Context()
+	caller, err := h.app.Authenticate(c)
+	if err != nil {
+		return err
+	}
+	if err := caller.Require(Order.Action("read")); err != nil {
+		return err
+	}
 	tenant, err := caller.Company()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	all := caller.Can(ViewAll)
 	mine := func(q *core.Query) {
@@ -1146,7 +1220,7 @@ func (h handlers) board(ctx context.Context, _ *struct{}) (*core.Out[[]BoardColu
 	mine(cards)
 	cards.Push(") ranked where position <= 50 order by promised_at is null, promised_at, number")
 	byStatus := map[string]int64{}
-	orders := map[string][]BoardCard{}
+	orders := map[string][]any{}
 	err = h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
 		rows, err := q.Query(ctx, counts.SQL(), counts.Args...)
 		if err != nil {
@@ -1167,59 +1241,63 @@ func (h handlers) board(ctx context.Context, _ *struct{}) (*core.Out[[]BoardColu
 		}
 		defer rows.Close()
 		for rows.Next() {
-			var card BoardCard
-			var s string
+			var id, customer uuid.UUID
+			var code, priority, s string
+			var name *string
+			var technician *uuid.UUID
 			var promised *time.Time
 			var total decimal.Decimal
 			var number, position int64
-			if err := rows.Scan(&card.ID, &card.Code, &card.Priority, &card.CustomerID, &card.CustomerName,
-				&card.TechnicianID, &promised, &s, &total, &number, &position); err != nil {
+			if err := rows.Scan(&id, &code, &priority, &customer, &name, &technician, &promised, &s, &total, &number, &position); err != nil {
 				return core.DBErr(err)
 			}
-			if promised != nil {
-				at := core.Instant(*promised)
-				card.PromisedAt = &at
+			var tech any
+			if technician != nil {
+				tech = *technician
 			}
-			card.Overdue, card.Total = overdue(promised, s), core.Scaled(total, 2)
-			orders[s] = append(orders[s], card)
+			orders[s] = append(orders[s], core.Obj("id", id, "code", code, "priority", priority, "customerId", customer,
+				"customerName", optionalText(name), "technicianId", tech, "promisedAt", core.InstantPtr(promised),
+				"overdue", overdue(promised, s), "total", core.Scaled(total, 2)))
 		}
 		return core.DBErr(rows.Err())
 	})
 	if err != nil {
-		return nil, err
+		return err
 	}
-	columns := []BoardColumn{}
+	columns := []any{}
 	for _, s := range board {
 		list := orders[s]
 		if list == nil {
-			list = []BoardCard{}
+			list = []any{}
 		}
-		columns = append(columns, BoardColumn{Status: s, Count: byStatus[s], Orders: list})
+		columns = append(columns, core.Obj("status", s, "count", byStatus[s], "orders", list))
 	}
-	return core.Typed(columns), nil
-}
-
-// Printed is the data of a printed order
-type Printed struct {
-	Company      *sales.Party `json:"company"`
-	Store        *sales.Party `json:"store"`
-	Customer     *sales.Party `json:"customer"`
-	Order        *core.Object `json:"order"`
-	TotalInWords string       `json:"totalInWords"`
+	return core.OK(c, columns)
 }
 
 // printOrder is the data of the printed order (entry and delivery)
-func (h handlers) printOrder(ctx context.Context, in *core.ID) (*core.Raw, error) {
-	caller := core.CallerOf(ctx)
+func (h handlers) printOrder(c *echo.Context) error {
+	ctx := c.Request().Context()
+	caller, err := h.app.Authenticate(c)
+	if err != nil {
+		return err
+	}
+	id, err := core.PathID(c, "id")
+	if err != nil {
+		return err
+	}
+	if err := caller.Require(Order.Action("read")); err != nil {
+		return err
+	}
 	tenant, err := caller.Company()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	var order *core.Record
-	var printed Printed
+	var customer, company, store any
 	err = h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
 		var err error
-		if order, err = core.Find(ctx, q, &Order, in.ID, false); err != nil {
+		if order, err = core.Find(ctx, q, &Order, id, false); err != nil {
 			return err
 		}
 		if order == nil {
@@ -1236,69 +1314,43 @@ func (h handlers) printOrder(ctx context.Context, in *core.ID) (*core.Raw, error
 			return core.DBErr(err)
 		}
 		if err == nil {
+			contact := optionalText(phone)
 			if p, ok := order.Text("contactPhone"); ok {
-				phone = &p
+				contact = p
 			}
-			printed.Customer = &sales.Party{Name: name, Document: document, Email: email, Phone: phone}
+			customer = core.Obj("name", name, "document", optionalText(document), "email", optionalText(email),
+				"phone", contact, "address", nil)
 		}
-		if printed.Company, err = sales.CompanyParty(ctx, q, tenant); err != nil {
+		if company, err = sales.CompanyParty(ctx, q, tenant); err != nil {
 			return err
 		}
-		printed.Store, err = sales.StoreParty(ctx, q, uuidOf(order.Get("storeId")))
+		store, err = sales.StoreParty(ctx, q, uuidOf(order.Get("storeId")))
 		return err
 	})
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if printed.Order, err = core.Present(h.app, caller, order); err != nil {
-		return nil, err
+	view, err := core.Present(h.app, caller, order)
+	if err != nil {
+		return err
 	}
-	printed.TotalInWords = sales.InWords(amount(order, "total"))
-	return core.Reply(printed), nil
+	return core.OK(c, core.Obj("company", company, "store", store, "customer", customer, "order", view,
+		"totalInWords", sales.InWords(amount(order, "total"))))
 }
 
-func Routes(app *core.App, api huma.API) {
+func Routes(app *core.App, e *echo.Echo) {
 	h := handlers{app: app}
-	const base, tag = "/v1/service-orders", "ServiceOrders"
-	order := core.Ref(api, &Order)
-	core.Routes(app, api, base, &Order)
-	huma.Register(api, core.Op(http.MethodGet, base+"/board", "board-service-orders", tag,
-		"As OS abertas por status, com as contagens", core.Auth(Order.Action("read"))), h.board)
-	for i, summary := range []string{"Troca os equipamentos", "Troca os itens (serviços e peças)"} {
-		child := &Order.Children[i]
-		body := &huma.Schema{Type: "object", Required: []string{child.Name}, Properties: map[string]*huma.Schema{
-			child.Name: {Type: "array", Items: core.ChildRef(api, &Order, child)},
-		}}
-		body.PrecomputeMessages()
-		huma.Register(api, core.ActionOp(api, &Order, http.MethodPut, base, child.Name, summary, "service_orders.update",
-			core.Accepts(body, true)), h.replace(i))
-	}
-	huma.Register(api, core.ActionOp(api, &Order, http.MethodPost, base, "assign", "Atribui o técnico",
-		"service_orders.assign"), h.assign)
-	huma.Register(api, core.ActionOp(api, &Order, http.MethodPost, base, "status",
-		"Muda o status (04 §11.4); para cancelled, service_orders.cancel", "service_orders.update"), h.moveStatus)
-	huma.Register(api, core.ActionOp(api, &Order, http.MethodPost, base, "approval",
-		"A resposta do cliente ao orçamento", "service_orders.update"), h.approval)
-	huma.Register(api, core.ActionOp(api, &Order, http.MethodPost, base, "complete",
-		"Conclui: tira as peças do estoque", "service_orders.complete"), h.complete)
-	deliver := &huma.Schema{Type: "object", Properties: map[string]*huma.Schema{
-		"paymentTermId": {Type: "string", Format: "uuid", Nullable: true,
-			Description: "Sem pagamentos: um contas a receber pela condição (a da OS quando não dada)"},
-		"signature": {Type: "string", Nullable: true, Description: "A assinatura do cliente, PNG em base64"},
-		"payments":  {Type: "array", Items: core.ChildRef(api, &sales.Order, sales.PaymentsChild())},
-	}}
-	deliver.PrecomputeMessages()
-	huma.Register(api, core.ActionOp(api, &Order, http.MethodPost, base, "deliver",
-		"Entrega: os pagamentos ou o contas a receber", "service_orders.complete", core.Accepts(deliver, true)), h.deliver)
-	huma.Register(api, core.ActionOp(api, &Order, http.MethodPost, base, "cancel", "Cancela antes da entrega",
-		"service_orders.cancel"), h.cancelOrder)
-	core.RegisterUpload(api, core.ActionOp(api, &Order, http.MethodPut, base, "signature",
-		"A assinatura do cliente ou do técnico (kind)", "service_orders.update"), h.signature, "kind")
-	party := core.SchemaOf(api, sales.Party{})
-	huma.Register(api, core.Op(http.MethodGet, base+"/{id}/print", "print-service-orders", tag,
-		"Os dados da OS impressa (entrada e entrega)", core.Auth(Order.Action("read")), core.Answers(http.StatusNotFound),
-		core.Responds(http.StatusOK, sales.PrintSchema(api, "order", order, map[string]*huma.Schema{
-			"customer":     {AnyOf: []*huma.Schema{party, {Type: "null"}}},
-			"totalInWords": {Type: "string", Description: "O total por extenso"},
-		}))), h.printOrder)
+	g := e.Group("/v1/service-orders")
+	g.GET("/board", h.board)
+	g.PUT("/:id/items", func(c *echo.Context) error { return h.replace(c, 1) })
+	g.PUT("/:id/equipments", func(c *echo.Context) error { return h.replace(c, 0) })
+	g.POST("/:id/assign", h.assign)
+	g.POST("/:id/status", h.moveStatus)
+	g.POST("/:id/approval", h.approval)
+	g.POST("/:id/complete", h.complete)
+	g.POST("/:id/deliver", h.deliver)
+	g.POST("/:id/cancel", h.cancelOrder)
+	g.PUT("/:id/signature", h.signature)
+	g.GET("/:id/print", h.printOrder)
+	core.Routes(app, g, &Order)
 }

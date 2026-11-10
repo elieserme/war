@@ -3,11 +3,7 @@
 
 package util
 
-// Option is a value of an enum with its pt-BR label
-type Option struct {
-	Value string `json:"value" example:"individual"`
-	Label string `json:"label" example:"Pessoa física"`
-}
+type Option struct{ Value, Label string }
 
 type Enum struct {
 	Name    string

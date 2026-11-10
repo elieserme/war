@@ -1,6 +1,6 @@
 # decisao.net API
 
-A API do ERP, em Go com echo v5 e huma v2 (operações tipadas, OpenAPI gerado), pgx/v5 (pgxpool), sqlc, shopspring/decimal e
+A API do ERP, em Go com echo, pgx/v5 (pgxpool), sqlc, shopspring/decimal e
 go-playground/validator, sobre PostgreSQL 18. As empresas dividem as tabelas de `public`, cada
 linha com o seu `tenant_id` (o CNPJ), sob row level security: uma conexão vê só as linhas do
 seu `app.tenant_id`. Uma empresa sem uso por 90 dias é avisada e excluída. O schema evolui por
@@ -21,7 +21,7 @@ ASP.NET Core, Rust) estão em `../docs/DEPRECATED.md`.
 | `internal/auth`, `users`, `registers`, `util` | autenticação, usuários, convites, perfis, cadastros e utils |
 | `internal/stock`, `purchases`, `sales`, `finance`, `serviceorders` | estoque, compras, vendas e caixa, financeiro, OS |
 | `internal/dashboard`, `reports` | painel e relatórios (CSV e PDF, `pdf.go`) |
-| `internal/docs` | o documento gerado pelo huma em `/openapi/v1.json` e o Scalar em `/docs` |
+| `internal/docs` | `openapi.json` embutido, `/openapi/v1.json` e o Scalar em `/docs` |
 | `internal/demo` | `seed-demo`: a empresa de demonstração |
 | `internal/server` | montagem do echo, middlewares, health e jobs |
 | `Dockerfile`, `docker-compose.yml`, `docker-compose.prod.yml`, `docker/` | a imagem, o compose de dev e o de produção (`../docs/01-visao-geral.md` §6) |
@@ -96,9 +96,8 @@ references company (id) on delete cascade`, chaves e chaves estrangeiras começa
 a política `tenant_isolation` forçada como as de `db/migrations` (o teste
 `TestEveryCompanyTableHasRowLevelSecurity` cobra).
 
-O contrato é o OpenAPI que o huma gera dos tipos Go das operações, servido em `/openapi/v1.json`
-(02 §15); nada dele é escrito à mão. O `contract_test.go` confere que o documento servido e as rotas
-andam juntos e que o documento é inteiro.
+O contrato é `internal/docs/openapi.json`: uma mudança de rota ou de campo se escreve nele, e o
+`contract_test.go` confere que ele e as rotas servidas andam juntos.
 
 Depois de mudar `db/queries` ou as migrations:
 

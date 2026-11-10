@@ -318,44 +318,24 @@ func (r *Reply) Problem(status int, code string) any {
 	if got := str(at(body, "status")); got != strconv.Itoa(status) {
 		r.t.Fatalf("status %s in the body: %s", got, r.Text())
 	}
-	if got := codeOf(body); got != code {
+	if got := str(at(body, "code")); got != code {
 		r.t.Fatalf("code %q, want %q: %s", got, code, r.Text())
 	}
 	if _, ok := at(body, "title").(string); !ok {
 		r.t.Fatalf("no title: %s", r.Text())
 	}
-	if got := str(at(body, "instance")); got != r.Header.Get("X-Request-Id") {
-		r.t.Fatalf("instance %q, X-Request-Id %q", got, r.Header.Get("X-Request-Id"))
+	if got := str(at(body, "requestId")); got != r.Header.Get("X-Request-Id") {
+		r.t.Fatalf("requestId %q, header %q", got, r.Header.Get("X-Request-Id"))
 	}
 	return body
 }
 
-// codeOf is the code of an error: the end of its type (https://decisao.net/errors/<code>)
-func codeOf(body any) string {
-	return strings.TrimPrefix(str(at(body, "type")), "https://decisao.net/errors/")
-}
-
-// fieldErrors is the list of errors of a problem by field: the location without body.,
-// query. or path., with the messages of each
-func fieldErrors(t *testing.T, body any) map[string][]string {
-	t.Helper()
-	out := map[string][]string{}
-	list, _ := at(body, "errors").([]any)
-	for _, e := range list {
-		field := str(at(e, "location"))
-		for _, prefix := range []string{"body.", "query.", "path.", "header."} {
-			field = strings.TrimPrefix(field, prefix)
-		}
-		out[field] = append(out[field], str(at(e, "message")))
-	}
-	return out
-}
-
-// Invalid asserts a validation error on the field (the whole body is "body")
+// Invalid asserts a validation error on the field
 func (r *Reply) Invalid(field string) {
 	r.t.Helper()
 	body := r.Problem(422, "validation_error")
-	if _, ok := fieldErrors(r.t, body)[field]; !ok {
+	errors, _ := at(body, "errors").(map[string]any)
+	if _, ok := errors[field].([]any); !ok {
 		r.t.Fatalf("no error on %s: %s", field, r.Text())
 	}
 }
@@ -814,10 +794,10 @@ func fileForm(data []byte, name, contentType string, fields ...string) form {
 	return form{contentType: w.FormDataContentType(), data: buf.Bytes()}
 }
 
-// action posts to an action route (complete, cancel, restore, ...) without a body
+// action posts to an action route (complete, cancel, restore, ...) with a null body
 func (a *API) action(path string, session *Session) *Reply {
 	a.t.Helper()
-	return a.send("POST", path, nil, token(session))
+	return a.send("POST", path, rawJSON("null"), token(session))
 }
 
 // size is the length of the array

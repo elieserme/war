@@ -344,7 +344,7 @@ func TestAnInactiveCompanyIsWarnedTwiceThenDeleted(t *testing.T) {
 		t.Fatalf("units after the deletion: %d", status)
 	}
 	status, body := call(t, "POST", "/v1/auth/signin", map[string]any{"email": c.email, "password": "Senha@E2e2026"}, "")
-	if status != 403 || body["type"] != "https://decisao.net/errors/membership_inactive" {
+	if status != 403 || body["code"] != "membership_inactive" {
 		t.Fatalf("signin: %d %v", status, body)
 	}
 }

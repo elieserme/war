@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
 	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -72,32 +75,119 @@ func Domain(domains []string) echo.MiddlewareFunc {
 	}
 }
 
-// ErrorHandler writes the failures of the routes of echo (the routing: 404, 405, 413 of the
-// body limit; the middleware) in the same RFC 9457 model as huma's operations (ErrorModel);
-// the 404 of the routing asked by a browser is a page (notfound.html)
+// ErrorHandler writes every failure as application/problem+json (02 §8.2), with the request
+// id: the problems of the handlers, the conflicts of the database (409 without a body) and
+// the answers of the routing (404, 405, 413); the 404 of the routing asked by a browser is a
+// page (notfound.html)
 func ErrorHandler(c *echo.Context, err error) {
 	if r, unwrapErr := echo.UnwrapResponse(c.Response()); unwrapErr == nil && r.Committed {
 		return
 	}
-	if echo.StatusCode(err) == http.StatusNotFound && wantsPage(c.Request()) {
-		id, _ := c.Get("requestId").(string)
-		writeNotFoundPage(c, id)
+	id, _ := c.Get("requestId").(string)
+	request := c.Request()
+	var problem *Problem
+	var internal *Internal
+	// The answers of echo itself (404 and 405 of the routing, 413 of the body limit): v5 has
+	// them as sentinels that only carry a status
+	status := echo.StatusCode(err)
+	switch {
+	case errors.Is(err, ErrConflict):
+		c.NoContent(http.StatusConflict)
 		return
+	case errors.As(err, &problem):
+	case status != 0:
+		// A browser on an address the API does not have: the page of the 404
+		if status == http.StatusNotFound && wantsPage(request) {
+			writeNotFoundPage(c, id)
+			return
+		}
+		if problem = OfStatus(status); problem == nil {
+			if status >= 500 {
+				slog.Error("unexpected failure", "requestId", id, "method", request.Method,
+					"path", request.URL.Path, "error", err)
+				problem = InternalProblem()
+			} else {
+				message := http.StatusText(status)
+				if httpErr := (*echo.HTTPError)(nil); errors.As(err, &httpErr) {
+					message = httpErr.Message
+				}
+				problem = BadRequest(message)
+			}
+		}
+	default:
+		if !errors.As(err, &internal) {
+			internal = &Internal{Cause: err}
+		}
+		slog.Error("unexpected failure", "requestId", id, "method", request.Method,
+			"path", request.URL.Path, "error", internal.Cause)
+		problem = InternalProblem()
 	}
-	model := ErrorModel(c, err)
+	if problem.Status >= 500 && internal == nil {
+		slog.Warn(problem.Detail, "requestId", id, "method", request.Method, "path", request.URL.Path,
+			"status", problem.Status)
+	}
+	body := Obj("type", errorType+problem.Code, "title", problem.Title, "status", problem.Status,
+		"code", problem.Code, "detail", problem.Detail)
+	if problem.Errors != nil {
+		body.Set("errors", problem.Errors)
+	}
+	body.Set("requestId", id)
 	header := c.Response().Header()
 	header.Set(echo.HeaderContentType, "application/problem+json")
-	if model.Status == http.StatusServiceUnavailable {
+	if problem.Status == 503 {
 		header.Set("Retry-After", "1")
 	}
-	c.Response().WriteHeader(model.Status)
-	c.Response().Write(Marshal(model))
+	c.Response().WriteHeader(problem.Status)
+	c.Response().Write(Marshal(body))
 }
 
 // Body is the JSON body of a request: Present false when it is empty or null
 type Body struct {
 	Value   any
 	Present bool
+}
+
+// ReadBody reads the JSON body as the Java API did: 415 for another content type, 413 above
+// the limit, 400 when it does not parse
+func ReadBody(c *echo.Context) (Body, error) {
+	data, err := io.ReadAll(c.Request().Body)
+	if err != nil {
+		var httpErr *echo.HTTPError
+		if errors.As(err, &httpErr) && httpErr.Code == 413 {
+			return Body{}, TooLarge()
+		}
+		return Body{}, BadRequest(err.Error())
+	}
+	if strings.TrimSpace(string(data)) == "" {
+		return Body{}, nil
+	}
+	kind := strings.ToLower(c.Request().Header.Get(echo.HeaderContentType))
+	if kind != "" && !strings.HasPrefix(kind, "application/json") && !strings.Contains(kind, "+json") {
+		return Body{}, UnsupportedMediaType()
+	}
+	v, err := Decode(data)
+	if err != nil {
+		return Body{}, BadRequest("JSON inválido: " + err.Error())
+	}
+	return Body{Value: v, Present: v != nil}, nil
+}
+
+// Required is the body, or 422 naming it as the parameter of the Java API
+func (b Body) Required(name string) (any, error) {
+	if !b.Present {
+		return nil, Invalid(name, "não deve ser nulo")
+	}
+	return b.Value, nil
+}
+
+// Parse reads the body into dst (a struct with json tags): 422 when it is absent, 400 when
+// a value is of another type
+func (b Body) Parse(name string, dst any) error {
+	v, err := b.Required(name)
+	if err != nil {
+		return err
+	}
+	return Into(v, dst)
 }
 
 // ParseOptional reads the body into dst when there is one
@@ -256,6 +346,34 @@ func (o Origin) Flag(name string) bool {
 	return strings.EqualFold(v, "true")
 }
 
+// Paging is page (from 0) and size (20) of a list; 400 when they are not numbers or out of
+// range
+func Paging(o Origin) (int64, int64, error) {
+	read := func(name string, fallback int64) (int64, error) {
+		text, ok := o.Param(name)
+		if !ok || text == "" {
+			return fallback, nil
+		}
+		n, err := strconv.ParseInt(text, 10, 32)
+		if err != nil {
+			return 0, BadRequest("page ou size inválido.")
+		}
+		return n, nil
+	}
+	page, err := read("page", 0)
+	if err != nil {
+		return 0, 0, err
+	}
+	size, err := read("size", 20)
+	if err != nil {
+		return 0, 0, err
+	}
+	if page < 0 || size < 1 {
+		return 0, 0, BadRequest("page ou size inválido.")
+	}
+	return page, size, nil
+}
+
 // escape is Uri.EscapeDataString: everything but the unreserved characters
 func escape(text string) string {
 	var b strings.Builder
@@ -293,8 +411,7 @@ func link(o Origin, page, size int64, rel string) string {
 
 // Page answers a page of a list: X-Total-Count with the number of matching rows, and Link
 // with the first, last, previous and next pages
-// PageLinks is the Link header of a page: first, last, previous and next
-func PageLinks(o Origin, page, size, total int64) string {
+func Page(c *echo.Context, o Origin, items []any, page, size, total int64) error {
 	last := max((total-1)/size, 0)
 	links := []string{link(o, 0, size, "first"), link(o, last, size, "last")}
 	if page > 0 {
@@ -303,13 +420,36 @@ func PageLinks(o Origin, page, size, total int64) string {
 	if page < last {
 		links = append(links, link(o, page+1, size, "next"))
 	}
-	return strings.Join(links, ", ")
+	header := c.Response().Header()
+	header.Set("Link", strings.Join(links, ", "))
+	header.Set("X-Total-Count", strconv.FormatInt(total, 10))
+	if items == nil {
+		items = []any{}
+	}
+	return OK(c, items)
 }
 
-// Required is the body, or 422 naming it
-func (b Body) Required(name string) (any, error) {
-	if !b.Present {
-		return nil, Invalid(name, "não deve ser nulo")
+// PathID is an id of the path; 400 when it is not a UUID
+func PathID(c *echo.Context, name string) (uuid.UUID, error) {
+	id, err := uuid.Parse(c.Param(name))
+	if err != nil {
+		return uuid.UUID{}, BadRequest("Parâmetro inválido no caminho.")
 	}
-	return b.Value, nil
+	return id, nil
 }
+
+func JSONStatus(c *echo.Context, status int, v any) error {
+	if list, ok := v.([]any); ok && list == nil {
+		v = []any{}
+	}
+	return c.Blob(status, "application/json", Marshal(v))
+}
+
+func OK(c *echo.Context, v any) error { return JSONStatus(c, http.StatusOK, v) }
+
+func Created(c *echo.Context, v any, location string) error {
+	c.Response().Header().Set("Location", location)
+	return JSONStatus(c, http.StatusCreated, v)
+}
+
+func NoContent(c *echo.Context) error { return c.NoContent(http.StatusNoContent) }
