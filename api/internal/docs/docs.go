@@ -61,7 +61,7 @@ func itoa(n int) string {
 	}
 	digits := make([]byte, 0, 10)
 	for n > 0 {
-		digits = append([]byte{byte('0' + n % 10)}, digits...)
+		digits = append([]byte{byte('0' + n%10)}, digits...)
 		n /= 10
 	}
 	return string(digits)
