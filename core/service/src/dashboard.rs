@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use chrono::{Datelike, Duration, NaiveDate};
 use rust_decimal::Decimal;
-use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseTransaction, Value};
+use sea_orm::{ConnectionTrait, DatabaseConnection, Value};
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -18,7 +18,6 @@ use crate::error::{Error, Result};
 use crate::filters;
 use crate::json::scaled;
 use crate::stock::{scale, stmt};
-use crate::tenant;
 
 const OPEN_ORDERS: [&str; 7] = ["open", "diagnosing", "awaiting_approval", "approved", "in_progress", "awaiting_parts", "completed"];
 
@@ -88,7 +87,7 @@ pub struct Figures {
     amount: Decimal,
 }
 
-async fn figures(txn: &DatabaseTransaction, actor: &Actor, p: Period, store: Option<Uuid>) -> Result<Figures> {
+async fn figures<C: ConnectionTrait + Sync>(txn: &C, actor: &Actor, p: Period, store: Option<Uuid>) -> Result<Figures> {
     let (sql, values) = sales(actor, "select count(*), coalesce(sum(o.total), 0) from sales_order o", p, store);
     let row = txn.query_one_raw(stmt(&sql, values)).await?.ok_or(Error::NotFound)?;
     let count: i64 = row.try_get_by_index(0)?;
@@ -103,7 +102,7 @@ pub struct StatusCount {
     pub count: i64,
 }
 
-async fn service_orders(txn: &DatabaseTransaction, actor: &Actor, store: Option<Uuid>) -> Result<Option<Vec<StatusCount>>> {
+async fn service_orders<C: ConnectionTrait + Sync>(txn: &C, actor: &Actor, store: Option<Uuid>) -> Result<Option<Vec<StatusCount>>> {
     if !actor.access.can("service_orders.read") {
         return Ok(None);
     }
@@ -132,7 +131,7 @@ pub struct Due {
 }
 
 /// What is due today and what is overdue, of the open installments of the kind
-async fn due(txn: &DatabaseTransaction, tenant: &str, kind: &str) -> Result<Due> {
+async fn due<C: ConnectionTrait + Sync>(txn: &C, tenant: &str, kind: &str) -> Result<Due> {
     let row = txn.query_one_raw(stmt("select coalesce(sum(i.amount - i.paid_amount) filter (where i.due_date = $3), 0), \
         coalesce(sum(i.amount - i.paid_amount) filter (where i.due_date < $3), 0) \
         from financial_title t join financial_installment i on i.tenant_id = t.tenant_id and i.title_id = t.id \
@@ -149,7 +148,7 @@ pub struct Balance {
     pub balance: String,
 }
 
-async fn accounts(txn: &DatabaseTransaction, tenant: &str, store: Option<Uuid>) -> Result<Vec<Balance>> {
+async fn accounts<C: ConnectionTrait + Sync>(txn: &C, tenant: &str, store: Option<Uuid>) -> Result<Vec<Balance>> {
     let rows = txn.query_all_raw(stmt("select id, name, kind, current_balance from financial_account where tenant_id = $1 \
         and active and ($2::uuid is null or store_id = $2 or store_id is null) order by name", vec![tenant.into(), store.into()])).await?;
     rows.iter().map(|r| Ok(Balance { id: r.try_get_by_index(0)?, name: r.try_get_by_index(1)?, kind: r.try_get_by_index(2)?,
@@ -157,7 +156,7 @@ async fn accounts(txn: &DatabaseTransaction, tenant: &str, store: Option<Uuid>) 
 }
 
 /// The products whose available quantity (of the store's warehouses) is below the minimum
-async fn low_stock(txn: &DatabaseTransaction, tenant: &str, store: Option<Uuid>) -> Result<i64> {
+async fn low_stock<C: ConnectionTrait + Sync>(txn: &C, tenant: &str, store: Option<Uuid>) -> Result<i64> {
     let row = txn.query_one_raw(stmt("select count(*) from product p where p.tenant_id = $1 and p.active and p.controls_stock \
         and p.kind = 'product' and p.min_stock > 0 and p.min_stock > coalesce((select sum(b.quantity - b.reserved_quantity) \
         from stock_balance b join warehouse w on w.tenant_id = b.tenant_id and w.id = b.warehouse_id \
@@ -176,7 +175,7 @@ pub struct TopProduct {
     pub total: String,
 }
 
-async fn top(txn: &DatabaseTransaction, actor: &Actor, p: Period, store: Option<Uuid>) -> Result<Vec<TopProduct>> {
+async fn top<C: ConnectionTrait + Sync>(txn: &C, actor: &Actor, p: Period, store: Option<Uuid>) -> Result<Vec<TopProduct>> {
     let (mut sql, values) = sales(actor, "select p.id, p.sku, p.name, sum(i.quantity), sum(i.total - i.apportioned_discount) \
         from sales_order o join sales_order_item i on i.tenant_id = o.tenant_id and i.sales_order_id = o.id \
         join product p on p.tenant_id = i.tenant_id and p.id = i.product_id", p, store);
@@ -220,19 +219,19 @@ fn start(actor: &Actor, params: &[(String, String)]) -> Result<Option<Uuid>> {
 pub async fn summary(db: &DatabaseConnection, actor: &Actor, params: &[(String, String)]) -> Result<Summary> {
     let store = start(actor, params)?;
     let current = period_of(params, "today")?;
-    let txn = tenant::read(db, &actor.tenant).await?;
+    let txn = db;
     let tenant = actor.tenant.as_str();
-    let now = figures(&txn, actor, current, store).await?;
-    let before = figures(&txn, actor, current.previous(), store).await?;
+    let now = figures(txn, actor, current, store).await?;
+    let before = figures(txn, actor, current.previous(), store).await?;
     let change = (!before.amount.is_zero()).then(|| scaled(scale((now.amount - before.amount) * Decimal::ONE_HUNDRED / before.amount, 2), 2));
     let titles = actor.access.can("financial_titles.read");
-    let receivable = if titles { Some(due(&txn, tenant, "receivable").await?) } else { None };
-    let payable = if titles { Some(due(&txn, tenant, "payable").await?) } else { None };
-    let accounts = if actor.access.can("financial_accounts.read") { Some(accounts(&txn, tenant, store).await?) } else { None };
+    let receivable = if titles { Some(due(txn, tenant, "receivable").await?) } else { None };
+    let payable = if titles { Some(due(txn, tenant, "payable").await?) } else { None };
+    let accounts = if actor.access.can("financial_accounts.read") { Some(accounts(txn, tenant, store).await?) } else { None };
     let summary = Summary {
         date_from: current.from, date_to: current.to,
-        service_orders: service_orders(&txn, actor, store).await?, receivable, payable, accounts,
-        low_stock: low_stock(&txn, tenant, store).await?, top_products: top(&txn, actor, current, store).await?,
+        service_orders: service_orders(txn, actor, store).await?, receivable, payable, accounts,
+        low_stock: low_stock(txn, tenant, store).await?, top_products: top(txn, actor, current, store).await?,
         sales: SalesFigures { current: now, previous: before, total_change_percent: change },
     };
     Ok(summary)
@@ -278,7 +277,7 @@ pub async fn sales_chart(db: &DatabaseConnection, actor: &Actor, params: &[(Stri
         day = next(day, by);
     }
     let (sql, values) = sales(actor, "select o.completed_at, o.total from sales_order o", current, store);
-    let txn = tenant::read(db, &actor.tenant).await?;
+    let txn = db;
     let rows = txn.query_all_raw(stmt(&sql, values)).await?;
     for row in rows {
         let at: Instant = row.try_get_by_index(0)?;

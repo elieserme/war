@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use entity::{inventory_count, inventory_count_item, stock_transfer, stock_transfer_item};
 use rust_decimal::Decimal;
 use sea_orm::ActiveValue::Set;
-use sea_orm::{ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, DatabaseTransaction, EntityTrait, IntoActiveModel, QueryFilter, QueryOrder};
+use sea_orm::{ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait, IntoActiveModel, QueryFilter, QueryOrder};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use validator::{Validate, ValidationError};
@@ -243,7 +243,7 @@ impl Resource for Transfers {
         crud::require_editable(&m.status, &["draft"])
     }
 
-    async fn load_children(txn: &DatabaseTransaction, tenant: &str, views: &mut [TransferView]) -> Result<()> {
+    async fn load_children<C: ConnectionTrait + Sync>(txn: &C, tenant: &str, views: &mut [TransferView]) -> Result<()> {
         let ids: Vec<Uuid> = views.iter().map(|v| v.id).collect();
         let mut items = crud::children_of::<TransferItems>(txn, tenant, &ids).await?;
         for v in views {
@@ -501,7 +501,7 @@ impl Resource for Inventories {
         crud::require_editable(&m.status, &["open"])
     }
 
-    async fn load_children(txn: &DatabaseTransaction, tenant: &str, views: &mut [InventoryView]) -> Result<()> {
+    async fn load_children<C: ConnectionTrait + Sync>(txn: &C, tenant: &str, views: &mut [InventoryView]) -> Result<()> {
         let ids: Vec<Uuid> = views.iter().map(|v| v.id).collect();
         let mut items = crud::children_of::<InventoryItems>(txn, tenant, &ids).await?;
         for v in views {

@@ -5,7 +5,7 @@
 use chrono::Duration;
 use entity::{company, custom_user, invitation, user_company};
 use sea_orm::sea_query::Expr;
-use sea_orm::{ActiveValue::Set, ColumnTrait, ConnectionTrait, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect};
+use sea_orm::{ActiveValue::Set, ColumnTrait, ConnectionTrait, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, TransactionTrait};
 use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;
@@ -16,7 +16,7 @@ use crate::crud::Actor;
 use crate::error::{Error, Result};
 use crate::memberships;
 use crate::security::{self, normalize_email};
-use crate::{catalog, mail, tenant};
+use crate::{catalog, mail};
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -104,8 +104,7 @@ impl Auth {
         actor.require("users.invite")?;
         let email = normalize_email(&request.email);
         let tenant = actor.tenant.as_str();
-        let _slot = actor.writes.take(tenant).await?;
-        let txn = tenant::begin(&self.db, tenant).await?;
+        let txn = self.db.begin().await?;
         let roles = memberships::roles(&txn, tenant, &request.role_ids, "roleIds").await?;
         if roles.iter().any(|r| r.code == catalog::OWNER) && !actor.access.owner {
             return Err(Error::Forbidden("forbidden", "Só um proprietário pode convidar outro proprietário.".into()));
@@ -169,8 +168,7 @@ impl Auth {
     pub async fn resend(&self, actor: &Actor, id: Uuid) -> Result<InvitationView> {
         actor.require("users.invite")?;
         let tenant = actor.tenant.as_str();
-        let _slot = actor.writes.take(tenant).await?;
-        let txn = tenant::begin(&self.db, tenant).await?;
+        let txn = self.db.begin().await?;
         let invitation = view(find(&txn, tenant, id).await?);
         match invitation.status.as_str() {
             "pending" | "expired" => {}
@@ -186,8 +184,7 @@ impl Auth {
     pub async fn revoke(&self, actor: &Actor, id: Uuid) -> Result<()> {
         actor.require("users.invite")?;
         let tenant = actor.tenant.as_str();
-        let _slot = actor.writes.take(tenant).await?;
-        let txn = tenant::begin(&self.db, tenant).await?;
+        let txn = self.db.begin().await?;
         if find(&txn, tenant, id).await?.status == "accepted" {
             return Err(Error::Conflict("conflict", "Este convite já foi aceito.".into()));
         }

@@ -11,7 +11,7 @@ use rust_decimal::Decimal;
 use sea_orm::sea_query::{Expr, OnConflict};
 use sea_orm::{
     ActiveValue::Set, ColumnTrait, ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbErr, EntityTrait, PaginatorTrait,
-    QueryFilter, QueryOrder, QuerySelect,
+    QueryFilter, QueryOrder, QuerySelect, TransactionTrait,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -21,7 +21,7 @@ use crate::audit::{self, RevType, Revision, Trail};
 use crate::clock::{self, Instant};
 use crate::crud::Actor;
 use crate::error::{Error, Result};
-use crate::{catalog, filters, tenant};
+use crate::{catalog, filters};
 
 pub const ENTITY: &str = "Membership";
 
@@ -364,9 +364,9 @@ pub async fn views(db: &impl ConnectionTrait, list: Vec<Membership>) -> Result<V
 }
 
 async fn answer(db: &DatabaseConnection, tenant: &str, id: Uuid) -> Result<MemberView> {
-    let txn = tenant::read(db, tenant).await?;
-    let m = find(&txn, tenant, id, false).await?.ok_or(Error::NotFound)?;
-    let view = views(&txn, vec![m]).await?.pop().ok_or(Error::NotFound)?;
+    let txn = db;
+    let m = find(txn, tenant, id, false).await?.ok_or(Error::NotFound)?;
+    let view = views(txn, vec![m]).await?.pop().ok_or(Error::NotFound)?;
     Ok(view)
 }
 
@@ -374,17 +374,17 @@ async fn answer(db: &DatabaseConnection, tenant: &str, id: Uuid) -> Result<Membe
 pub async fn page(db: &DatabaseConnection, actor: &Actor, params: &[(String, String)]) -> Result<(Vec<MemberView>, u64, u64, u64)> {
     actor.require("users.read")?;
     let (page, size) = filters::paging(params)?;
-    let txn = tenant::read(db, &actor.tenant).await?;
+    let txn = db;
     let select = membership::Entity::find().filter(membership::Column::TenantId.eq(&actor.tenant));
-    let total = select.clone().count(&txn).await?;
+    let total = select.clone().count(txn).await?;
     let rows = select
         .order_by_asc(membership::Column::JoinedAt)
         .order_by_asc(membership::Column::Id)
         .offset(page * size)
         .limit(size)
-        .all(&txn)
+        .all(txn)
         .await?;
-    let list = views(&txn, fill(&txn, &actor.tenant, rows).await?).await?;
+    let list = views(txn, fill(txn, &actor.tenant, rows).await?).await?;
     Ok((list, total, page, size))
 }
 
@@ -430,8 +430,7 @@ async fn write(txn: &DatabaseTransaction, trail: &mut Trail, tenant: &str, actor
 pub async fn update(db: &DatabaseConnection, actor: &Actor, id: Uuid, request: MemberUpdate) -> Result<MemberView> {
     actor.require("users.update")?;
     let tenant = actor.tenant.as_str();
-    let _slot = actor.writes.take(tenant).await?;
-    let txn = tenant::begin(db, tenant).await?;
+    let txn = db.begin().await?;
     let before = find(&txn, tenant, id, true).await?.ok_or(Error::NotFound)?;
     let roles = roles(&txn, tenant, &request.role_ids, "roleIds").await?;
     let owner_after = roles.iter().any(|r| r.code == catalog::OWNER);
@@ -473,8 +472,7 @@ pub async fn update(db: &DatabaseConnection, actor: &Actor, id: Uuid, request: M
 pub async fn remove(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<()> {
     actor.require("users.delete")?;
     let tenant = actor.tenant.as_str();
-    let _slot = actor.writes.take(tenant).await?;
-    let txn = tenant::begin(db, tenant).await?;
+    let txn = db.begin().await?;
     let m = find(&txn, tenant, id, true).await?.ok_or(Error::NotFound)?;
     if m.active_owner() {
         require_other_owner(&txn, tenant).await?;
@@ -495,14 +493,14 @@ pub async fn remove(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<
 pub async fn trash(db: &DatabaseConnection, actor: &Actor, params: &[(String, String)]) -> Result<(Vec<Revision<serde_json::Value>>, u64, u64, u64)> {
     actor.require("users.delete")?;
     let (page, size) = filters::paging(params)?;
-    let txn = tenant::read(db, &actor.tenant).await?;
+    let txn = db.begin().await?;
     let (rows, total) = audit::trash(&txn, &actor.tenant, ENTITY, page, size).await?;
     Ok((rows.into_iter().map(audit::RevisionRow::raw).collect(), total, page, size))
 }
 
 pub async fn revisions(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<Vec<Revision<serde_json::Value>>> {
     actor.require("users.audit")?;
-    let txn = tenant::read(db, &actor.tenant).await?;
+    let txn = db.begin().await?;
     let rows = audit::revisions(&txn, &actor.tenant, ENTITY, id).await?;
     if rows.is_empty() {
         return Err(Error::NotFound);
@@ -514,8 +512,7 @@ pub async fn revisions(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Resu
 pub async fn restore(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<MemberView> {
     actor.require("users.delete")?;
     let tenant = actor.tenant.as_str();
-    let _slot = actor.writes.take(tenant).await?;
-    let txn = tenant::begin(db, tenant).await?;
+    let txn = db.begin().await?;
     if find(&txn, tenant, id, false).await?.is_some() {
         return Err(Error::Conflict("conflict", "O registro já existe.".into()));
     }

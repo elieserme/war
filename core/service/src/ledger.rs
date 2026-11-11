@@ -9,7 +9,7 @@ use entity::{financial_installment, financial_title};
 use rust_decimal::Decimal;
 use sea_orm::ActiveValue::Set;
 use sea_orm::{ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait, FromQueryResult, IntoActiveModel,
-    QueryFilter, QueryOrder};
+    QueryFilter, QueryOrder, TransactionTrait};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use validator::Validate;
@@ -24,7 +24,6 @@ use crate::partners::Partners;
 use crate::payments::PaymentMethods;
 use crate::rules;
 use crate::stock::{Errors, at_least_zero, scale, stmt};
-use crate::tenant;
 
 /// Codes of the seeded chart of accounts (02 §11)
 pub const SALES_CATEGORY: &str = "1.01";
@@ -664,9 +663,9 @@ pub async fn list_installments(db: &DatabaseConnection, actor: &Actor, params: &
     let mut sel = Query::new(&actor.tenant, &format!("{INSTALLMENT_COLUMNS}{INSTALLMENTS_FROM}"));
     filter(&mut sel);
     sel.push(" order by i.due_date, t.number, i.installment_number").and(" limit ?", size as i64).and(" offset ?", (page * size) as i64);
-    let txn = tenant::read(db, &actor.tenant).await?;
-    let total = count_of(&txn, &count).await?;
-    let rows = AgendaRow::find_by_statement(stmt(&sel.sql, sel.values.clone())).all(&txn).await?;
+    let txn = db;
+    let total = count_of(txn, &count).await?;
+    let rows = AgendaRow::find_by_statement(stmt(&sel.sql, sel.values.clone())).all(txn).await?;
     Ok((rows.into_iter().map(AgendaView::from).collect(), total, page, size))
 }
 
@@ -678,8 +677,8 @@ async fn installment_view(db: &impl ConnectionTrait, tenant: &str, id: Uuid) -> 
 
 pub async fn one_installment(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<AgendaView> {
     actor.require("financial_titles.read")?;
-    let txn = tenant::read(db, &actor.tenant).await?;
-    let view = installment_view(&txn, &actor.tenant, id).await?;
+    let txn = db;
+    let view = installment_view(txn, &actor.tenant, id).await?;
     Ok(view)
 }
 
@@ -779,7 +778,7 @@ pub async fn settle_batch(db: &DatabaseConnection, actor: &Actor, b: SettleBatch
         settle_installment(&mut tx, item.installment_id.unwrap_or_default(), &s, &format!("items[{i}].")).await?;
     }
     tx.commit().await?;
-    let txn = tenant::read(db, &actor.tenant).await?;
+    let txn = db.begin().await?;
     let mut views = Vec::with_capacity(items.len());
     for item in &items {
         views.push(installment_view(&txn, &actor.tenant, item.installment_id.unwrap_or_default()).await?);
@@ -828,16 +827,16 @@ pub async fn list_transactions(db: &DatabaseConnection, actor: &Actor, params: &
     let mut sel = Query::new(&actor.tenant, &format!("select {TRANSACTION_COLUMNS}"));
     filter(&mut sel);
     sel.push(" order by transaction_date desc, id desc").and(" limit ?", size as i64).and(" offset ?", (page * size) as i64);
-    let txn = tenant::read(db, &actor.tenant).await?;
-    let total = count_of(&txn, &count).await?;
-    let rows = Transaction::find_by_statement(stmt(&sel.sql, sel.values.clone())).all(&txn).await?;
+    let txn = db;
+    let total = count_of(txn, &count).await?;
+    let rows = Transaction::find_by_statement(stmt(&sel.sql, sel.values.clone())).all(txn).await?;
     Ok((rows.iter().map(Transaction::view).collect(), total, page, size))
 }
 
 pub async fn one_transaction(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<TransactionView> {
     actor.require("financial_transactions.read")?;
-    let txn = tenant::read(db, &actor.tenant).await?;
-    let t = transaction(&txn, &actor.tenant, id).await?;
+    let txn = db;
+    let t = transaction(txn, &actor.tenant, id).await?;
     Ok(t.view())
 }
 
@@ -946,8 +945,8 @@ pub async fn statement(db: &DatabaseConnection, actor: &Actor, id: Uuid, params:
     actor.require("financial_transactions.read")?;
     let to = date_to.unwrap_or_else(clock::today);
     let from = date_from.unwrap_or(to - chrono::Duration::days(29));
-    let txn = tenant::read(db, &actor.tenant).await?;
-    let account = crud::find::<Accounts>(&txn, &actor.tenant, id, false).await?.ok_or(Error::NotFound)?;
+    let txn = db;
+    let account = crud::find::<Accounts>(txn, &actor.tenant, id, false).await?.ok_or(Error::NotFound)?;
     if from > to {
         return Err(Error::invalid("dateFrom", "A data inicial deve ser até a final."));
     }
@@ -956,7 +955,7 @@ pub async fn statement(db: &DatabaseConnection, actor: &Actor, id: Uuid, params:
         vec![actor.tenant.clone().into(), id.into(), from.into()])).await?.map(|r| r.try_get_by_index(0)).transpose()?.flatten();
     let list = Transaction::find_by_statement(stmt(&format!("select {TRANSACTION_COLUMNS} from financial_transaction \
         where tenant_id = $1 and account_id = $2 and transaction_date >= $3 and transaction_date <= $4 order by transaction_date, id"),
-        vec![actor.tenant.clone().into(), id.into(), from.into(), to.into()])).all(&txn).await?;
+        vec![actor.tenant.clone().into(), id.into(), from.into(), to.into()])).all(txn).await?;
     let credits: Decimal = list.iter().filter(|t| t.direction == CREDIT).map(|t| t.amount).sum();
     let debits: Decimal = list.iter().filter(|t| t.direction != CREDIT).map(|t| t.amount).sum();
     let opening = scale(account.opening_balance + before.unwrap_or_default(), 2);

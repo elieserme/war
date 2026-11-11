@@ -5,19 +5,17 @@
 mod common;
 
 use common::TestApi;
-use sea_orm::{ConnectionTrait, Database, DbBackend, Statement, TransactionTrait};
+use sea_orm::{ConnectionTrait, Database, DbBackend, Statement};
 use serde_json::json;
 
 const A: &str = "11222333000181";
 const B: &str = "11444777000161";
 
-async fn count(url: &str, sql: &str, tenant: Option<&str>) -> i64 {
+/// The count of a query, as the role of the API: every query of a company names its
+/// tenant_id (there is no row level security)
+async fn count(url: &str, sql: &str) -> i64 {
     let db = Database::connect(url).await.unwrap();
-    let txn = db.begin().await.unwrap();
-    if let Some(t) = tenant {
-        txn.execute_unprepared(&format!("select set_config('app.tenant_id', '{t}', true)")).await.unwrap();
-    }
-    let row = txn.query_one_raw(Statement::from_string(DbBackend::Postgres, sql)).await.unwrap().unwrap();
+    let row = db.query_one_raw(Statement::from_string(DbBackend::Postgres, sql)).await.unwrap().unwrap();
     row.try_get_by_index::<i64>(0).unwrap()
 }
 
@@ -37,17 +35,17 @@ async fn signup_seeds_the_company_and_signs_the_owner_in() {
 
     // The seed is in the company, and only there
     let app = &api.db.app_url;
-    assert_eq!(count(app, "select count(*) from role", Some(A)).await, 7);
-    assert_eq!(count(app, "select count(*) from unit", Some(A)).await, 11);
-    assert_eq!(count(app, "select count(*) from payment_method", Some(A)).await, 7);
-    assert_eq!(count(app, "select count(*) from financial_category", Some(A)).await, 19);
-    assert_eq!(count(app, "select count(*) from document_sequence", Some(A)).await, 8);
-    assert_eq!(count(app, "select count(*) from warehouse", Some(A)).await, 1);
-    assert_eq!(count(app, "select count(*) from audit_record where entity_type = 'Membership'", Some(A)).await, 1);
-    assert_eq!(count(app, "select count(*) from role", None).await, 0);
-    assert_eq!(count(app, "select count(*) from role", Some(B)).await, 0);
-    assert_eq!(count(app, "select count(*) from email_outbox where template = 'welcome'", None).await, 1);
-    assert_eq!(count(app, "select count(*) from permission", None).await, 155);
+    assert_eq!(count(app, "select count(*) from role where tenant_id = '11222333000181'").await, 7);
+    assert_eq!(count(app, "select count(*) from unit where tenant_id = '11222333000181'").await, 11);
+    assert_eq!(count(app, "select count(*) from payment_method where tenant_id = '11222333000181'").await, 7);
+    assert_eq!(count(app, "select count(*) from financial_category where tenant_id = '11222333000181'").await, 19);
+    assert_eq!(count(app, "select count(*) from document_sequence where tenant_id = '11222333000181'").await, 8);
+    assert_eq!(count(app, "select count(*) from warehouse where tenant_id = '11222333000181'").await, 1);
+    assert_eq!(count(app, "select count(*) from audit_record where tenant_id = '11222333000181' and entity_type = 'Membership'").await, 1);
+    assert_eq!(count(app, "select count(*) from role where tenant_id = ''").await, 0);
+    assert_eq!(count(app, "select count(*) from role where tenant_id = '11444777000161'").await, 0);
+    assert_eq!(count(app, "select count(*) from email_outbox where template = 'welcome'").await, 1);
+    assert_eq!(count(app, "select count(*) from permission").await, 155);
 
     // The same company or e-mail again
     let again = api.post("/v1/auth/signup", json!({

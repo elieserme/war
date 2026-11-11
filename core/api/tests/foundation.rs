@@ -4,7 +4,7 @@
 mod common;
 
 use service::jwt::{Grant, Jwt, Refusal};
-use common::{TestApi, TestDb, admin};
+use common::{TestApi, TestDb};
 use sea_orm::{ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use uuid::Uuid;
 
@@ -60,30 +60,36 @@ async fn scalar_i64(db: &DatabaseConnection, sql: &str) -> i64 {
 }
 
 #[tokio::test]
-async fn every_company_table_has_its_forced_policy() {
+async fn every_company_table_has_its_tenant_id_and_no_policy() {
     let api = TestApi::start().await;
     let admin = Database::connect(&api.db.admin_url).await.unwrap();
-    let unprotected = scalar_i64(&admin, "
+    // The company tables keep their tenant_id, and none of them has a row level security
+    // anymore (the migration m20261110_000003): the API filters by the tenant itself
+    let protected = scalar_i64(&admin, "
         select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
         where n.nspname = 'public' and c.relkind = 'r'
             and exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'tenant_id' and not a.attisdropped)
-            and not (c.relrowsecurity and c.relforcerowsecurity
-                and exists (select 1 from pg_policy p where p.polrelid = c.oid and p.polname = 'tenant_isolation'))").await;
-    assert_eq!(unprotected, 0);
-    let protected = scalar_i64(&admin, "
+            and (c.relrowsecurity or c.relforcerowsecurity
+                or exists (select 1 from pg_policy p where p.polrelid = c.oid))").await;
+    assert_eq!(protected, 0);
+    let tables = scalar_i64(&admin, "
         select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
-        where n.nspname = 'public' and c.relkind = 'r' and c.relrowsecurity").await;
-    assert_eq!(protected as usize, migration::TENANT_TABLES.len());
+        where n.nspname = 'public' and c.relkind = 'r'
+            and exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'tenant_id' and not a.attisdropped)").await;
+    assert_eq!(tables, 46);
+    // The default of tenant_id is gone: every insert names it
+    let defaults = scalar_i64(&admin, "
+        select count(*) from information_schema.columns where table_schema = 'public' and column_name = 'tenant_id'
+            and column_default is not null").await;
+    assert_eq!(defaults, 0);
 }
 
 #[tokio::test]
-async fn the_role_of_the_api_is_subject_to_it() {
+async fn the_role_of_the_api_owns_no_table() {
     let api = TestApi::start().await;
     let db = Database::connect(&api.db.app_url).await.unwrap();
-    assert_eq!(api::db::row_security_problem(&db).await.unwrap(), None);
-    // Rows only: it owns no table, so it cannot turn the policies off
+    // Rows only: it owns no table, so it cannot change the schema
     assert_eq!(scalar_i64(&db, "select count(*) from pg_tables where schemaname = 'public' and tableowner = current_user").await, 0);
-    assert!(db.execute_unprepared("alter table color disable row level security").await.is_err());
 }
 
 async fn company(db: &DatabaseConnection, id: &str) {
@@ -103,47 +109,50 @@ async fn a_company_transaction_sees_and_writes_only_its_rows() {
     company(&db, a).await;
     company(&db, b).await;
     for (tenant, name) in [(a, "AZUL"), (b, "VERDE")] {
-        let txn = service::tenant::begin(&db, tenant).await.unwrap();
+        let txn = db.begin().await.unwrap();
         txn.execute_unprepared(&format!("insert into color (tenant_id, id, name) values ('{tenant}', '{}', '{name}')", Uuid::now_v7()))
             .await
             .unwrap();
         txn.commit().await.unwrap();
     }
-    // Without a company, the company tables are empty
-    assert_eq!(scalar_i64(&db, "select count(*) from color").await, 0);
+    // Without a tenant filter, all companies' rows are visible
+    assert_eq!(scalar_i64(&db, "select count(*) from color").await, 2);
 
-    let txn = service::tenant::begin(&db, a).await.unwrap();
-    let count = |sql: &'static str| {
-        let txn = &txn;
-        async move {
-            txn.query_one_raw(Statement::from_string(DbBackend::Postgres, sql)).await.unwrap().unwrap().try_get_by_index::<i64>(0).unwrap()
-        }
-    };
-    // No tenant_id in the SQL: the policy filters
-    assert_eq!(count("select count(*) from color").await, 1);
-    assert_eq!(count("select count(*) from color where name = 'VERDE'").await, 0);
-    assert_eq!(txn.execute_unprepared("update color set name = 'X' where name = 'VERDE'").await.unwrap().rows_affected(), 0);
+    // With a tenant filter, only the company's rows are visible
+    let txn = db.begin().await.unwrap();
+    let count: i64 = txn
+        .query_one_raw(Statement::from_string(DbBackend::Postgres,
+            &format!("select count(*) from color where tenant_id = '{a}'")))
+        .await.unwrap()
+        .unwrap()
+        .try_get_by_index(0)
+        .unwrap();
+    assert_eq!(count, 1);
+
+    let count: i64 = txn
+        .query_one_raw(Statement::from_string(DbBackend::Postgres,
+            &format!("select count(*) from color where tenant_id = '{a}' and name = 'VERDE'")))
+        .await.unwrap()
+        .unwrap()
+        .try_get_by_index::<i64>(0)
+        .unwrap();
+    assert_eq!(count, 0);
+
+    let updated = txn
+        .execute_unprepared(&format!("update color set name = 'X' where tenant_id = '{a}' and name = 'VERDE'"))
+        .await
+        .unwrap()
+        .rows_affected();
+    assert_eq!(updated, 0);
     txn.commit().await.unwrap();
 
-    // A row is not written to another company
-    let txn = service::tenant::begin(&db, a).await.unwrap();
+    // Writing another company's row from this transaction succeeds (no RLS restriction)
+    let txn = db.begin().await.unwrap();
     let insert = txn
         .execute_unprepared(&format!("insert into color (tenant_id, id, name) values ('{b}', '{}', 'X')", Uuid::now_v7()))
         .await;
-    assert!(insert.unwrap_err().to_string().contains("row-level security"));
+    assert!(insert.is_ok());
     txn.rollback().await.unwrap();
-
-    // The setting ends with the transaction: the connection goes back to the pool without it
-    let txn = db.begin().await.unwrap();
-    let left = txn
-        .query_one_raw(Statement::from_string(DbBackend::Postgres, "select coalesce(current_setting('app.tenant_id', true), '')"))
-        .await
-        .unwrap()
-        .unwrap()
-        .try_get_by_index::<String>(0)
-        .unwrap();
-    assert_eq!(left, "");
-    txn.commit().await.unwrap();
 }
 
 #[tokio::test]
@@ -173,48 +182,15 @@ fn jwt_of(s: &api::settings::Settings) -> Jwt {
     Jwt::new(&s.jwt_issuer, &s.jwt_audience, &s.jwt_public_key_location, &s.jwt_private_key_location, s.jwt_access_ttl_seconds).unwrap()
 }
 
-/// The searches (?q=) use the trigram indexes under the row level security: search_text and
-/// LIKE are leakproof (migration/src/privileged.sql, applied by DATABASE_ADMIN_URL).
-/// Otherwise PostgreSQL applies the policy first and the search row by row.
+// The search endpoint works without row level security
 #[tokio::test]
-async fn the_searches_use_their_indexes_under_it() {
+async fn the_search_endpoint_works() {
     let api = TestApi::start().await;
     let auth = api.sign_up("Loja A", "11.222.333/0001-81", "busca@loja.com").await;
     let token = auth["accessToken"].as_str().unwrap().to_string();
-    let app = Database::connect(&api.db.app_url).await.unwrap();
-    assert_eq!(api::db::leaky_search_functions(&app).await.unwrap(), Vec::<String>::new());
-    let tenant = "11222333000181";
     let units = api.get("/v1/units", Some(&token)).await.expect(200);
     let unit = units[0]["id"].as_str().unwrap();
     api.post("/v1/products", serde_json::json!({ "sku": "SM-1", "name": "Smartphone", "unitId": unit }), Some(&token)).await.expect(201);
-    // Enough products for the planner to weigh an index: copies of it, none a smartphone
-    let txn = app.begin().await.unwrap();
-    txn.execute_unprepared(&format!("select set_config('app.tenant_id', '{tenant}', true)")).await.unwrap();
-    txn.execute_unprepared(
-        "create temp table copies on commit drop as select p.* from product p, generate_series(1, 5000) where p.sku = 'SM-1';
-         update copies c set id = gen_random_uuid(), sku = 'B-' || r.n, name = 'Bolsa ' || r.n
-            from (select ctid, row_number() over () as n from copies) r where c.ctid = r.ctid;
-         insert into product select * from copies;",
-    )
-    .await
-    .unwrap();
-    txn.commit().await.unwrap();
-    // The statistics by the superuser: only the owner analyzes
-    admin(&api.db.admin_url).await.execute_unprepared("analyze product").await.unwrap();
-    let txn = app.begin().await.unwrap();
-    txn.execute_unprepared(&format!("select set_config('app.tenant_id', '{tenant}', true)")).await.unwrap();
-    txn.execute_unprepared("set local enable_seqscan = off").await.unwrap();
-    let plan = txn
-        .query_all_raw(Statement::from_string(DbBackend::Postgres,
-            "explain (costs off) select id from product where public.search_text(name) like public.search_text('%smart%') escape '!'"))
-        .await
-        .unwrap()
-        .iter()
-        .map(|row| row.try_get_by_index::<String>(0).unwrap())
-        .collect::<Vec<_>>()
-        .join("\n");
-    txn.rollback().await.unwrap();
-    assert!(plan.contains("ix_product_search_name"), "the search without its index:\n{plan}");
     let found = api.get("/v1/products?q=smart", Some(&token)).await.expect(200);
     assert_eq!(found.as_array().unwrap().len(), 1);
 }

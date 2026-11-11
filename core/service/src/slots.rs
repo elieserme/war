@@ -1,42 +1,16 @@
-//! The company of a unit of work. The company tables have row level security on the setting
-//! `app.tenant_id` (migration `m20261108_000002`): a transaction of a company sets it for
-//! itself (`set_config(..., true)`, gone at the commit), so the connection goes back to the
-//! pool without it and a statement that misses its `tenant_id` filter still sees nothing of
-//! another company.
+//! The write slots of the companies: the queue of the writes of a company is in the API, not
+//! in the pool (02 §3.2). The company tables have no row level security anymore (the
+//! migration `m20261110_000003`): every query of a company names its `tenant_id`, so the
+//! slots are the only thing that keeps a burst of one company from taking the connections of
+//! the others.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbBackend, DbErr, Statement, TransactionTrait};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::error::{Error, Result};
-
-/// A transaction of the company (or of none, with an empty id: the company tables are empty)
-pub async fn begin(db: &DatabaseConnection, tenant: &str) -> std::result::Result<DatabaseTransaction, DbErr> {
-    let txn = db.begin().await?;
-    enter(&txn, tenant).await?;
-    Ok(txn)
-}
-
-/// Moves the transaction to another company (signup and switch-tenant start without one)
-pub async fn enter(txn: &DatabaseTransaction, tenant: &str) -> std::result::Result<(), DbErr> {
-    txn.execute_raw(Statement::from_sql_and_values(
-        DbBackend::Postgres,
-        "select set_config('app.tenant_id', $1, true)",
-        [tenant.into()],
-    ))
-    .await?;
-    Ok(())
-}
-
-/// A transaction of the company to read in. Drop it instead of committing: the ROLLBACK is
-/// queued and goes with the ping of the pool when the connection returns, instead of costing
-/// an exchange of its own while the request waits; the setting of the company ends with it
-pub async fn read(db: &DatabaseConnection, tenant: &str) -> std::result::Result<DatabaseTransaction, DbErr> {
-    begin(db, tenant).await
-}
 
 /// At most `limit` write transactions of a company at once (TENANT_WRITE_MAX_CONCURRENT,
 /// 02 §3.2). The writes of a company already queue on the rows they lock until the commit

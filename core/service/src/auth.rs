@@ -22,7 +22,7 @@ use crate::error::{Error, Fields, Result};
 use crate::jwt::{Grant, Jwt};
 use crate::memberships::{self, RoleRef};
 use crate::security::{self, Passwords, normalize_email};
-use crate::{mail, seeder, tenant};
+use crate::{mail, seeder};
 
 const TERMS_VERSION: &str = "1";
 const TAX_REGIMES: [&str; 5] = ["mei", "simples_nacional", "simples_excesso", "lucro_presumido", "lucro_real"];
@@ -270,7 +270,6 @@ impl Auth {
             .await?
             .filter(|c| c.status == "active")
             .ok_or_else(Error::inactive)?;
-        tenant::enter(txn, company_id).await?;
         let access: Access = access::read(txn, company_id, membership).await?;
         if !access.active {
             return Err(Error::inactive());
@@ -402,7 +401,6 @@ impl Auth {
         })
         .exec_without_returning(&txn)
         .await?;
-        tenant::enter(&txn, &cnpj).await?;
         let owner = seeder::seed(&txn, &cnpj).await?;
         let mut trail = Trail::new(&cnpj, Some(user_id));
         memberships::create(&txn, &mut trail, &cnpj, Some(user_id), user_id, vec![owner], vec![], true).await?;
@@ -796,7 +794,7 @@ impl Auth {
                 user.id
             }
         };
-        let txn = tenant::begin(&self.db, &pending.company_id).await?;
+        let txn = self.db.begin().await?;
         let now = clock::now();
         if let Some(hash) = new_user {
             custom_user::Entity::insert(custom_user::ActiveModel {

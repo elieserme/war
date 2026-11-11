@@ -10,7 +10,7 @@ use entity::{service_order, service_order_equipment, service_order_item, service
 use rust_decimal::Decimal;
 use sea_orm::ActiveValue::Set;
 use sea_orm::sea_query::Expr;
-use sea_orm::{ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait, DatabaseConnection, DatabaseTransaction, EntityTrait,
+use sea_orm::{ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait, DatabaseConnection, EntityTrait,
     FromQueryResult, IntoActiveModel, QueryFilter, QueryOrder};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -30,7 +30,6 @@ use crate::registers::Stores;
 use crate::rules::{self, not_blank};
 use crate::sales::{self, CancelRequest, Party, PaymentBody};
 use crate::stock::{self, IN, Line, OUT, Source, scale, stmt};
-use crate::tenant;
 
 pub const VIEW_ALL: &str = "service_orders.view_all";
 const DONE: [&str; 3] = ["completed", "delivered", "cancelled"];
@@ -594,7 +593,7 @@ impl Resource for ServiceOrders {
     }
 
     /// The status history of each order
-    async fn decorate(txn: &DatabaseTransaction, actor: &Actor, views: &mut [OrderView]) -> Result<()> {
+    async fn decorate<C: ConnectionTrait + Sync>(txn: &C, actor: &Actor, views: &mut [OrderView]) -> Result<()> {
         let ids: Vec<Uuid> = views.iter().map(|v| v.id).collect();
         let rows = service_order_status_history::Entity::find()
             .filter(service_order_status_history::Column::TenantId.eq(&actor.tenant))
@@ -799,7 +798,7 @@ impl Resource for ServiceOrders {
         Ok(())
     }
 
-    async fn load_children(txn: &DatabaseTransaction, tenant: &str, views: &mut [OrderView]) -> Result<()> {
+    async fn load_children<C: ConnectionTrait + Sync>(txn: &C, tenant: &str, views: &mut [OrderView]) -> Result<()> {
         let ids: Vec<Uuid> = views.iter().map(|v| v.id).collect();
         let mut equipments = crud::children_of::<Equipments>(txn, tenant, &ids).await?;
         let mut items = crud::children_of::<Items>(txn, tenant, &ids).await?;
@@ -1254,14 +1253,14 @@ pub async fn board(db: &DatabaseConnection, actor: &Actor) -> Result<Vec<BoardCo
         values.push(actor.user.into());
         " and (o.technician_id = $2 or o.attendant_id = $2)".into()
     };
-    let txn = tenant::read(db, &actor.tenant).await?;
+    let txn = db;
     let counts = txn.query_all_raw(stmt(&format!("select o.status, count(*) from service_order o where o.tenant_id = $1{mine} group by o.status"),
         values.clone())).await?;
     let cards = Card::find_by_statement(stmt(&format!("select * from (select o.id, o.code, o.priority, o.customer_id, p.name as customer_name, \
         o.technician_id, o.promised_at, o.status, o.total, o.number, row_number() over (partition by o.status \
         order by o.promised_at is null, o.promised_at, o.number) as position from service_order o \
         left join partner p on p.tenant_id = o.tenant_id and p.id = o.customer_id where o.tenant_id = $1{mine}) ranked \
-        where position <= 50 order by promised_at is null, promised_at, number"), values)).all(&txn).await?;
+        where position <= 50 order by promised_at is null, promised_at, number"), values)).all(txn).await?;
     let mut columns: Vec<BoardColumn> = BOARD.iter().map(|s| BoardColumn { status: s, count: 0, orders: Vec::new() }).collect();
     for row in counts {
         let status: String = row.try_get_by_index(0)?;
@@ -1295,8 +1294,8 @@ pub struct Printed {
 /// The data of the printed order (entry and delivery)
 pub async fn print(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<Printed> {
     actor.require(&ServiceOrders::action("read"))?;
-    let txn = tenant::read(db, &actor.tenant).await?;
-    let order = crud::find_visible::<ServiceOrders>(&txn, actor, id, false).await?.ok_or(Error::NotFound)?;
+    let txn = db;
+    let order = crud::find_visible::<ServiceOrders>(txn, actor, id, false).await?.ok_or(Error::NotFound)?;
     let customer = txn.query_one_raw(stmt("select name, document, email, phone from partner where tenant_id = $1 and id = $2",
         vec![actor.tenant.clone().into(), order.customer_id.into()])).await?;
     let customer = match customer {
@@ -1306,13 +1305,13 @@ pub async fn print(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<P
         }),
         None => None,
     };
-    let company = sales::company_party(&txn, &actor.tenant).await?;
-    let store = sales::store_party(&txn, &actor.tenant, order.store_id).await?;
-    let mut views = crud::present::<ServiceOrders>(&txn, &actor.tenant, std::slice::from_ref(&order)).await?;
+    let company = sales::company_party(txn, &actor.tenant).await?;
+    let store = sales::store_party(txn, &actor.tenant, order.store_id).await?;
+    let mut views = crud::present::<ServiceOrders, _>(txn, &actor.tenant, std::slice::from_ref(&order)).await?;
     for v in &mut views {
         ServiceOrders::show(v, actor);
     }
-    ServiceOrders::decorate(&txn, actor, &mut views).await?;
+    ServiceOrders::decorate(txn, actor, &mut views).await?;
     let view = views.pop().ok_or(Error::NotFound)?;
     Ok(Printed { company, store, customer, order: view, total_in_words: sales::in_words(order.total) })
 }

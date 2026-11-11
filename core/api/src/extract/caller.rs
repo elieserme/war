@@ -5,7 +5,7 @@
 use axum::extract::FromRequestParts;
 use axum::http::header::AUTHORIZATION;
 use axum::http::request::Parts;
-use sea_orm::{DatabaseTransaction, DbErr};
+use sea_orm::{DatabaseTransaction, DbErr, TransactionTrait};
 
 use service::access::Access;
 use service::auth::Session;
@@ -45,7 +45,8 @@ impl Caller {
     /// permissions the rules check)
     pub async fn actor(&self, state: &AppState) -> Result<Actor, AppError> {
         let access = self.access(state).await?;
-        Ok(Actor { tenant: self.company()?.to_string(), user: self.claims.sub, access, images: state.images.clone(), writes: state.writes.clone() })
+        Ok(Actor { tenant: self.company()?.to_string(), user: self.claims.sub, access, images: state.images.clone(),
+            writes: state.writes.clone() })
     }
 
     pub async fn access(&self, state: &AppState) -> Result<Access, AppError> {
@@ -56,10 +57,10 @@ impl Caller {
         Ok(state.accesses.load(&state.db, company, membership).await?)
     }
 
-    /// A transaction in the company of the caller (row level security on it)
+    /// A transaction in the company of the caller
     pub async fn begin(&self, state: &AppState) -> Result<DatabaseTransaction, AppError> {
-        let company = self.company()?;
-        service::tenant::begin(&state.db, company).await.map_err(|e: DbErr| e.into())
+        let _company = self.company()?;
+        state.db.begin().await.map_err(|e: DbErr| e.into())
     }
 }
 

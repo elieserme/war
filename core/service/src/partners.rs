@@ -6,7 +6,7 @@ use chrono::NaiveDate;
 use entity::{partner, partner_address, partner_contact};
 use rust_decimal::Decimal;
 use sea_orm::ActiveValue::Set;
-use sea_orm::{ColumnTrait, DatabaseConnection, DatabaseTransaction, DbBackend, EntityTrait, QueryFilter, Statement};
+use sea_orm::{ColumnTrait, ConnectionTrait, DatabaseConnection, DbBackend, EntityTrait, QueryFilter, Statement};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use validator::{Validate, ValidationError};
@@ -17,7 +17,6 @@ use crate::error::{Error, Result};
 use crate::filters::{Column, Kind, col};
 use crate::payments::PaymentTerms;
 use crate::rules::{self, email, not_blank, trim_upper};
-use crate::tenant;
 
 const STATES: &str = "AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO";
 
@@ -380,7 +379,7 @@ impl Resource for Partners {
     }
 
     /// The default address first
-    async fn load_children(txn: &DatabaseTransaction, tenant: &str, views: &mut [PartnerView]) -> Result<()> {
+    async fn load_children<C: ConnectionTrait + Sync>(txn: &C, tenant: &str, views: &mut [PartnerView]) -> Result<()> {
         let ids: Vec<Uuid> = views.iter().map(|v| v.id).collect();
         let mut addresses = crud::children_of::<Addresses>(txn, tenant, &ids).await?;
         let mut contacts = crud::children_of::<Contacts>(txn, tenant, &ids).await?;
@@ -402,14 +401,14 @@ impl Resource for Partners {
 pub async fn lookup(db: &DatabaseConnection, actor: &Actor, raw: Option<&str>) -> Result<PartnerView> {
     actor.require(&Partners::action("read"))?;
     let document = raw.and_then(documents::document).ok_or_else(|| Error::invalid("document", "Informe o documento."))?;
-    let txn = tenant::read(db, &actor.tenant).await?;
+    let txn = db;
     let found = partner::Entity::find()
         .filter(partner::Column::TenantId.eq(&actor.tenant))
         .filter(partner::Column::Document.eq(document))
-        .one(&txn)
+        .one(txn)
         .await?
         .ok_or(Error::NotFound)?;
-    let view = crud::present::<Partners>(&txn, &actor.tenant, &[found]).await?.pop().ok_or(Error::NotFound)?;
+    let view = crud::present::<Partners, _>(txn, &actor.tenant, &[found]).await?.pop().ok_or(Error::NotFound)?;
     Ok(view)
 }
 
@@ -449,8 +448,8 @@ struct Totals {
 pub async fn summary(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<Summary> {
     use sea_orm::FromQueryResult;
     actor.require(&Partners::action("read"))?;
-    let txn = tenant::read(db, &actor.tenant).await?;
-    if !crud::exists::<Partners>(&txn, &actor.tenant, id).await? {
+    let txn = db;
+    if !crud::exists::<Partners>(txn, &actor.tenant, id).await? {
         return Err(Error::NotFound);
     }
     let t = Totals::find_by_statement(Statement::from_sql_and_values(DbBackend::Postgres, "
@@ -467,7 +466,7 @@ pub async fn summary(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result
              (select count(*) as services from service_order
               where tenant_id = $1 and customer_id = $2 and status not in ('delivered', 'cancelled')) o",
         [actor.tenant.clone().into(), id.into(), crate::clock::today().into()]))
-        .one(&txn)
+        .one(txn)
         .await?
         .ok_or(Error::NotFound)?;
     let money = |d: Option<Decimal>| crate::json::scaled(d.unwrap_or_default(), 2);

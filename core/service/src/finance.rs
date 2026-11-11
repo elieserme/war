@@ -9,7 +9,7 @@ use entity::{cost_center, financial_account, financial_category, financial_insta
 use rust_decimal::Decimal;
 use sea_orm::ActiveValue::Set;
 use sea_orm::sea_query::Expr;
-use sea_orm::{ColumnTrait, Condition, ConnectionTrait, DatabaseConnection, DatabaseTransaction, EntityTrait, QueryFilter, QueryOrder};
+use sea_orm::{ColumnTrait, Condition, ConnectionTrait, DatabaseConnection, EntityTrait, QueryFilter, QueryOrder};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use validator::{Validate, ValidationError};
@@ -25,7 +25,6 @@ use crate::partners::Partners;
 use crate::registers::Stores;
 use crate::rules::{self, not_blank};
 use crate::stock::{scale, stmt};
-use crate::tenant;
 
 pub fn check_money(v: &Decimal) -> std::result::Result<(), ValidationError> {
     if *v <= Decimal::ZERO {
@@ -356,14 +355,14 @@ impl Resource for FinancialCategories {
 /// Every category, as a tree ordered by code and name
 pub async fn category_tree(db: &DatabaseConnection, actor: &Actor) -> Result<Vec<TreeNode<FinancialCategoryView>>> {
     actor.require(&FinancialCategories::action("read"))?;
-    let txn = tenant::read(db, &actor.tenant).await?;
+    let txn = db;
     let models = financial_category::Entity::find()
         .filter(financial_category::Column::TenantId.eq(&actor.tenant))
         .order_by_asc(Expr::cust("code is null"))
         .order_by_asc(financial_category::Column::Code)
         .order_by_asc(financial_category::Column::Name)
         .order_by_asc(financial_category::Column::Id)
-        .all(&txn)
+        .all(txn)
         .await?;
     let nodes: Vec<_> = models.iter().map(|m| (m.id, m.parent_id, FinancialCategories::view(m))).collect();
     Ok(tree(&nodes))
@@ -760,7 +759,7 @@ impl Resource for Titles {
         Ok(())
     }
 
-    async fn load_children(txn: &DatabaseTransaction, tenant: &str, views: &mut [TitleView]) -> Result<()> {
+    async fn load_children<C: ConnectionTrait + Sync>(txn: &C, tenant: &str, views: &mut [TitleView]) -> Result<()> {
         let ids: Vec<Uuid> = views.iter().map(|v| v.id).collect();
         let mut items = crud::children_of::<Installments>(txn, tenant, &ids).await?;
         for v in views {

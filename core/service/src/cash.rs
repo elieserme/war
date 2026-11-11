@@ -21,8 +21,6 @@ use crate::ledger::{self, CREDIT, DEBIT, NewTransaction, TransactionView};
 use crate::registers::Stores;
 use crate::rules;
 use crate::stock::{Errors, at_least_zero, above_zero, scale, stmt};
-use crate::tenant;
-
 pub const READ_ALL: &str = "cash_sessions.read_all";
 
 pub struct CashSessions;
@@ -133,31 +131,31 @@ pub async fn list(db: &DatabaseConnection, actor: &Actor, params: &[(String, Str
     if let Some(o) = operator {
         select = select.filter(cash_session::Column::OperatorId.eq(o));
     }
-    let txn = tenant::read(db, &actor.tenant).await?;
-    let total = select.clone().count(&txn).await?;
+    let txn = db;
+    let total = select.clone().count(txn).await?;
     let rows = select.order_by_desc(cash_session::Column::OpenedAt).order_by_desc(cash_session::Column::Id)
-        .offset(page * size).limit(size).all(&txn).await?;
+        .offset(page * size).limit(size).all(txn).await?;
     Ok((rows.iter().map(CashSessions::view).collect(), total, page, size))
 }
 
 /// The open session of the caller in the store
 pub async fn current(db: &DatabaseConnection, actor: &Actor, params: &[(String, String)]) -> Result<CashSessionView> {
     let Some(store) = filters::uuid_param(params, "storeId")? else { return Err(Error::invalid("storeId", "Informe a loja.")) };
-    let txn = tenant::read(db, &actor.tenant).await?;
+    let txn = db;
     let found = cash_session::Entity::find()
         .filter(cash_session::Column::TenantId.eq(&actor.tenant))
         .filter(cash_session::Column::StoreId.eq(store))
         .filter(cash_session::Column::Status.eq("open"))
         .filter(cash_session::Column::OperatorId.eq(actor.user))
-        .one(&txn)
+        .one(txn)
         .await?;
     found.as_ref().map(CashSessions::view).ok_or(Error::NotFound)
 }
 
 /// The session, 404 when it is another operator's and the caller cannot see them all
 pub async fn one(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<CashSessionView> {
-    let txn = tenant::read(db, &actor.tenant).await?;
-    let found = crud::find_visible::<CashSessions>(&txn, actor, id, false).await?;
+    let txn = db;
+    let found = crud::find_visible::<CashSessions>(txn, actor, id, false).await?;
     found.as_ref().map(CashSessions::view).ok_or(Error::NotFound)
 }
 
@@ -337,9 +335,9 @@ pub(crate) async fn summary_of(db: &impl ConnectionTrait, tenant: &str, session:
 /// The totals by payment method and the cash expected
 pub async fn summary(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<Summary> {
     actor.require("cash_sessions.open")?;
-    let txn = tenant::read(db, &actor.tenant).await?;
-    let session = crud::find_visible::<CashSessions>(&txn, actor, id, false).await?.ok_or(Error::NotFound)?;
-    let (summary, _) = summary_of(&txn, &actor.tenant, &session).await?;
+    let txn = db;
+    let session = crud::find_visible::<CashSessions>(txn, actor, id, false).await?.ok_or(Error::NotFound)?;
+    let (summary, _) = summary_of(txn, &actor.tenant, &session).await?;
     Ok(summary)
 }
 

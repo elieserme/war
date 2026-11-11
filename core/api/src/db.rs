@@ -1,8 +1,8 @@
 //! The database at the start: the pool, the migrations (as the owner of
 //! `DATABASE_MIGRATION_URL` when given, then the rows granted to the role of `DATABASE_URL`,
-//! then migration::PRIVILEGED as the superuser of `DATABASE_ADMIN_URL` when given), and the
-//! checks that the role of the API is subject to the row level security and that the
-//! searches can use their indexes under it.
+//! then migration::PRIVILEGED as the superuser of `DATABASE_ADMIN_URL` when given). There is
+//! no row level security anymore (the migration `m20261110_000003`): the API filters by
+//! `tenant_id` in every query of the company.
 
 use migration::{Migrator, MigratorTrait};
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend, DbErr, FromQueryResult, Statement};
@@ -58,48 +58,6 @@ pub async fn migrate(settings: &Settings) -> Result<(), DbErr> {
 struct Names {
     owner: String,
     schema: String,
-}
-
-#[derive(FromQueryResult)]
-struct Role {
-    name: String,
-    is_super: bool,
-    bypass: bool,
-}
-
-/// The problem of the role of the API with the row level security, or None when it is subject to it
-pub async fn row_security_problem(db: &DatabaseConnection) -> Result<Option<String>, DbErr> {
-    let role = Role::find_by_statement(Statement::from_string(
-        DbBackend::Postgres,
-        "select rolname::text as name, rolsuper as is_super, rolbypassrls as bypass from pg_roles where rolname = current_user",
-    ))
-    .one(db)
-    .await?
-    .ok_or_else(|| DbErr::Custom("no current role".into()))?;
-    Ok((role.is_super || role.bypass).then(|| {
-        let what = if role.is_super { "a superuser" } else { "BYPASSRLS" };
-        format!("the database role {} is {what}: the row level security does not apply to it", role.name)
-    }))
-}
-
-#[derive(FromQueryResult)]
-struct Function {
-    name: String,
-}
-
-/// The functions of the searches that are not leakproof (migration/src/privileged.sql not
-/// applied): under the row level security, the searches cannot use their indexes
-pub async fn leaky_search_functions(db: &DatabaseConnection) -> Result<Vec<String>, DbErr> {
-    let list = migration::LEAKPROOF_FUNCTIONS.iter().map(|f| format!("'{f}'::regprocedure")).collect::<Vec<_>>().join(", ");
-    Ok(Function::find_by_statement(Statement::from_string(
-        DbBackend::Postgres,
-        format!("select p.oid::regprocedure::text as name from pg_proc p where p.oid in ({list}) and not p.proleakproof order by 1"),
-    ))
-    .all(db)
-    .await?
-    .into_iter()
-    .map(|f| f.name)
-    .collect())
 }
 
 fn quote(identifier: &str) -> String {

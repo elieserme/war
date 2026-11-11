@@ -15,7 +15,7 @@ use std::str::FromStr;
 
 use sea_orm::{
     ActiveModelBehavior, ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait, DatabaseConnection, DatabaseTransaction, EntityTrait,
-    FromQueryResult, IntoActiveModel, ModelTrait, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Select, TryIntoModel, Value,
+    FromQueryResult, IntoActiveModel, ModelTrait, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Select, TransactionTrait, TryIntoModel, Value,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -26,7 +26,8 @@ use crate::audit::{self, RevType, Revision, Trail};
 use crate::error::{Error, Result};
 use crate::images::Images;
 use crate::filters::{self, Column, STANDARD};
-use crate::{clock, tenant};
+use crate::clock;
+use crate::slots::{Slot, WriteSlots};
 
 /// Who writes: the company, the user and what the user may do there (and the images, whose
 /// URLs the answers carry)
@@ -37,7 +38,7 @@ pub struct Actor {
     pub access: Access,
     pub images: Images,
     /// The write slots of the companies (TENANT_WRITE_MAX_CONCURRENT)
-    pub writes: tenant::WriteSlots,
+    pub writes: WriteSlots,
 }
 
 impl Actor {
@@ -52,14 +53,14 @@ pub struct Tx<'a> {
     pub actor: &'a Actor,
     pub trail: Trail,
     /// The write slot of the company, held until the transaction ends
-    _slot: tenant::Slot,
+    _slot: Slot,
 }
 
 impl<'a> Tx<'a> {
     pub async fn begin(db: &DatabaseConnection, actor: &'a Actor) -> Result<Tx<'a>> {
         // The slot first: a write waiting for one holds no connection
         let slot = actor.writes.take(&actor.tenant).await?;
-        Ok(Tx { txn: tenant::begin(db, &actor.tenant).await?, actor, trail: Trail::new(&actor.tenant, Some(actor.user)), _slot: slot })
+        Ok(Tx { txn: db.begin().await?, actor, trail: Trail::new(&actor.tenant, Some(actor.user)), _slot: slot })
     }
 
     pub async fn commit(self) -> Result<()> {
@@ -140,7 +141,7 @@ pub trait Resource: Send + Sync + 'static {
     }
 
     /// The children of the views (`sync_children` writes them)
-    fn load_children<'a>(_txn: &'a DatabaseTransaction, _tenant: &'a str, _views: &'a mut [Self::View])
+    fn load_children<'a, C: ConnectionTrait + Sync>(_txn: &'a C, _tenant: &'a str, _views: &'a mut [Self::View])
         -> impl Future<Output = Result<()>> + Send + 'a {
         async { Ok(()) }
     }
@@ -157,8 +158,8 @@ pub trait Resource: Send + Sync + 'static {
         None
     }
 
-    /// What the answers carry besides the record (not its history): read in the transaction
-    fn decorate<'a>(_txn: &'a DatabaseTransaction, _actor: &'a Actor, _views: &'a mut [Self::View])
+    /// What the answers carry besides the record (not its history): read in the connection
+    fn decorate<'a, C: ConnectionTrait + Sync>(_txn: &'a C, _actor: &'a Actor, _views: &'a mut [Self::View])
         -> impl Future<Output = Result<()>> + Send + 'a {
         async { Ok(()) }
     }
@@ -242,14 +243,14 @@ pub async fn exists<R: Resource>(db: &impl ConnectionTrait, tenant: &str, id: Uu
 }
 
 /// The records as answered, with their children
-pub async fn present<R: Resource>(txn: &DatabaseTransaction, tenant: &str, models: &[R::Model]) -> Result<Vec<R::View>> {
+pub async fn present<R: Resource, C: ConnectionTrait + Sync>(txn: &C, tenant: &str, models: &[R::Model]) -> Result<Vec<R::View>> {
     let mut views: Vec<R::View> = models.iter().map(R::view).collect();
     R::load_children(txn, tenant, &mut views).await?;
     Ok(views)
 }
 
-async fn present_one<R: Resource>(txn: &DatabaseTransaction, tenant: &str, model: &R::Model) -> Result<R::View> {
-    present::<R>(txn, tenant, std::slice::from_ref(model)).await?.pop().ok_or(Error::NotFound)
+async fn present_one<R: Resource, C: ConnectionTrait + Sync>(txn: &C, tenant: &str, model: &R::Model) -> Result<R::View> {
+    present::<R, _>(txn, tenant, std::slice::from_ref(model)).await?.pop().ok_or(Error::NotFound)
 }
 
 pub(crate) fn stamp<A: ActiveModelTrait>(active: &mut A, created: bool, actor: &Actor) {
@@ -274,7 +275,7 @@ pub async fn insert<R: Resource>(tx: &mut Tx<'_>, id: Uuid, body: &R::Body) -> R
     let model = active.clone().try_into_model()?;
     R::Entity::insert(active).exec_without_returning(&tx.txn).await?;
     R::write_children(tx, id, body).await?;
-    let snapshot = json(&present_one::<R>(&tx.txn, tx.tenant(), &model).await?)?;
+    let snapshot = json(&present_one::<R, _>(&tx.txn, tx.tenant(), &model).await?)?;
     tx.audit(R::ENTITY, id, RevType::Create, snapshot).await?;
     Ok(model)
 }
@@ -284,7 +285,7 @@ pub async fn insert<R: Resource>(tx: &mut Tx<'_>, id: Uuid, body: &R::Body) -> R
 pub async fn modify<R: Resource>(tx: &mut Tx<'_>, existing: &R::Model, change: impl FnOnce(&mut R::Active),
     body: Option<&R::Body>) -> Result<R::Model> {
     let id = id_of(existing);
-    let before = json(&present_one::<R>(&tx.txn, tx.tenant(), existing).await?)?;
+    let before = json(&present_one::<R, _>(&tx.txn, tx.tenant(), existing).await?)?;
     let mut active = existing.clone().into_active_model();
     change(&mut active);
     if let Some(body) = body {
@@ -301,7 +302,7 @@ async fn finish<R: Resource>(tx: &mut Tx<'_>, existing: &R::Model, before: serde
         stamp(&mut active, false, tx.actor);
         R::Entity::update(active).exec(&tx.txn).await?;
     }
-    let after = json(&present_one::<R>(&tx.txn, tx.tenant(), &model).await?)?;
+    let after = json(&present_one::<R, _>(&tx.txn, tx.tenant(), &model).await?)?;
     if after != before {
         tx.audit(R::ENTITY, id_of(existing), RevType::Update, after).await?;
     }
@@ -325,7 +326,7 @@ pub async fn act<R: Resource>(db: &DatabaseConnection, actor: &Actor, permission
 /// too, in the transaction: written with its history as `modify` does
 pub async fn edit<R: Resource>(tx: &mut Tx<'_>, existing: &R::Model,
     work: impl AsyncFnOnce(&mut Tx<'_>, &R::Model) -> Result<R::Active>) -> Result<R::Model> {
-    let before = json(&present_one::<R>(&tx.txn, tx.tenant(), existing).await?)?;
+    let before = json(&present_one::<R, _>(&tx.txn, tx.tenant(), existing).await?)?;
     let active = work(tx, existing).await?;
     finish::<R>(tx, existing, before, active).await
 }
@@ -408,7 +409,7 @@ pub async fn remove<R: Resource>(tx: &mut Tx<'_>, model: &R::Model) -> Result<()
 /// Deletes the record without its hook (what goes with another record), with its history
 pub async fn delete_row<R: Resource>(tx: &mut Tx<'_>, model: &R::Model) -> Result<()> {
     let id = id_of(model);
-    let snapshot = json(&present_one::<R>(&tx.txn, tx.tenant(), model).await?)?;
+    let snapshot = json(&present_one::<R, _>(&tx.txn, tx.tenant(), model).await?)?;
     R::Entity::delete_many()
         .filter(column::<R::Entity>("tenant_id").eq(tx.tenant()))
         .filter(column::<R::Entity>("id").eq(id))
@@ -417,11 +418,10 @@ pub async fn delete_row<R: Resource>(tx: &mut Tx<'_>, model: &R::Model) -> Resul
     tx.audit(R::ENTITY, id, RevType::Delete, snapshot).await
 }
 
-/// A read in the company (a transaction, for the setting of the row level security)
-/// A read of the company: the transaction is dropped, not committed (`tenant::read`)
-async fn read<T>(db: &DatabaseConnection, tenant: &str, work: impl AsyncFnOnce(&DatabaseTransaction) -> Result<T>) -> Result<T> {
-    let txn = tenant::read(db, tenant).await?;
-    work(&txn).await
+/// A read in the company: the connection of the pool, with no transaction (there is no
+/// setting to scope to the company anymore, 04 §2)
+async fn read<T>(db: &DatabaseConnection, _tenant: &str, work: impl AsyncFnOnce(&DatabaseConnection) -> Result<T>) -> Result<T> {
+    work(db).await
 }
 
 /// A page of the records that pass the filters of the parameters, and how many pass
@@ -442,7 +442,7 @@ pub async fn list<R: Resource>(db: &DatabaseConnection, actor: &Actor, params: &
             sorted = sorted.order_by(expr, o);
         }
         let models = sorted.offset(page * size).limit(size).all(txn).await?;
-        let mut views = shown::<R>(actor, present::<R>(txn, &actor.tenant, &models).await?);
+        let mut views = shown::<R>(actor, present::<R, _>(txn, &actor.tenant, &models).await?);
         R::decorate(txn, actor, &mut views).await?;
         Ok((views, total, page, size))
     })
@@ -459,7 +459,7 @@ pub async fn one<R: Resource>(db: &DatabaseConnection, actor: &Actor, id: Uuid) 
     actor.require(&R::action("read"))?;
     read(db, &actor.tenant, async |txn| {
         let model = find_visible::<R>(txn, actor, id, false).await?.ok_or(Error::NotFound)?;
-        let mut view = shown_one::<R>(actor, present_one::<R>(txn, &actor.tenant, &model).await?);
+        let mut view = shown_one::<R>(actor, present_one::<R, _>(txn, &actor.tenant, &model).await?);
         R::decorate(txn, actor, std::slice::from_mut(&mut view)).await?;
         Ok(view)
     })
@@ -468,7 +468,7 @@ pub async fn one<R: Resource>(db: &DatabaseConnection, actor: &Actor, id: Uuid) 
 
 /// The record as the caller of the transaction sees it
 pub async fn answer<R: Resource>(tx: &Tx<'_>, model: &R::Model) -> Result<R::View> {
-    let mut view = shown_one::<R>(tx.actor, present_one::<R>(&tx.txn, tx.tenant(), model).await?);
+    let mut view = shown_one::<R>(tx.actor, present_one::<R, _>(&tx.txn, tx.tenant(), model).await?);
     R::decorate(&tx.txn, tx.actor, std::slice::from_mut(&mut view)).await?;
     Ok(view)
 }

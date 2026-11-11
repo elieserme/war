@@ -3,7 +3,7 @@
 
 use entity::{brand, brand_model, color, stock_balance, store, unit, warehouse};
 use sea_orm::ActiveValue::Set;
-use sea_orm::{ColumnTrait, DatabaseTransaction, EntityTrait, PaginatorTrait, QueryFilter, QuerySelect};
+use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, PaginatorTrait, QueryFilter, QuerySelect};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use validator::Validate;
@@ -104,7 +104,7 @@ impl Resource for Stores {
 }
 
 /// D01, D02, ...: the first code no warehouse of the company uses
-async fn next_warehouse_code(txn: &DatabaseTransaction, tenant: &str) -> Result<String> {
+async fn next_warehouse_code<C: ConnectionTrait + Sync>(txn: &C, tenant: &str) -> Result<String> {
     let used: Vec<String> = warehouse::Entity::find()
         .filter(warehouse::Column::TenantId.eq(tenant))
         .select_only()
@@ -261,7 +261,7 @@ impl Resource for Brands {
         active.name = Set(body.name.clone().unwrap_or_default());
     }
 
-    async fn load_children(txn: &DatabaseTransaction, tenant: &str, views: &mut [BrandView]) -> Result<()> {
+    async fn load_children<C: ConnectionTrait + Sync>(txn: &C, tenant: &str, views: &mut [BrandView]) -> Result<()> {
         let ids: Vec<Uuid> = views.iter().map(|v| v.id).collect();
         let mut models = crud::children_of::<BrandModels>(txn, tenant, &ids).await?;
         for v in views {

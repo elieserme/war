@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
-use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseTransaction, QueryResult, Statement, TryGetable, Value};
+use sea_orm::{ConnectionTrait, DatabaseConnection, QueryResult, Statement, TryGetable, Value};
 use serde_json::{Value as Json, json};
 use tokio::sync::Semaphore;
 use uuid::Uuid;
@@ -21,7 +21,6 @@ use crate::clock::{self, Instant};
 use crate::crud::Actor;
 use crate::enums;
 use crate::error::{Error, Result};
-use crate::tenant;
 pub use catalog::REPORTS;
 use format::{cell_text, day};
 
@@ -356,9 +355,9 @@ enum Given {
     Dec(Decimal),
 }
 
-/// The validated parameters, the user, the transaction and the filters as text (02 §17.2)
+/// The validated parameters, the user, the connection and the filters as text (02 §17.2)
 pub struct Context<'a> {
-    txn: &'a DatabaseTransaction,
+    txn: &'a DatabaseConnection,
     actor: &'a Actor,
     values: HashMap<&'static str, Given>,
     filters: Vec<String>,
@@ -668,8 +667,7 @@ pub async fn emit(db: &DatabaseConnection, actor: &Actor, reports: &Reports, id:
     let format = format_of(param(params, "format"), accept)?;
     let values = values(report, params)?;
     let clock = std::time::Instant::now();
-    let txn = tenant::read(db, &actor.tenant).await?;
-    let mut context = Context { txn: &txn, actor, values, filters: Vec::new(), names: HashMap::new() };
+    let mut context = Context { txn: db, actor, values, filters: Vec::new(), names: HashMap::new() };
     let data = catalog::run(report, &mut context).await?;
     if data.rows.len() > reports.max_rows {
         return Err(Error::Status(422, "report_too_large", "Relatório muito grande",
@@ -681,7 +679,7 @@ pub async fn emit(db: &DatabaseConnection, actor: &Actor, reports: &Reports, id:
         "csv" => Emitted::File { body: csv(report, &data).into_bytes(), content_type: "text/csv; charset=UTF-8",
             file_name: file_name(report, &context, "csv") },
         "pdf" => {
-            let header = header(&txn, actor, report, &filters).await?;
+            let header = header(db, actor, report, &filters).await?;
             let file_name = file_name(report, &context, "pdf");
             let _permit = tokio::time::timeout(reports.timeout, reports.permits.clone().acquire_owned()).await
                 .map_err(|_| Error::Status(503, "service_unavailable", "Serviço indisponível",
@@ -691,7 +689,6 @@ pub async fn emit(db: &DatabaseConnection, actor: &Actor, reports: &Reports, id:
             let body = tokio::task::spawn_blocking(move || pdf::render(report, &data, &totals, &header)).await
                 .map_err(|e| Error::Internal(e.to_string()))?;
             tracing::info!("Report {} (pdf): {rows} rows in {} ms, tenant {}, user {}", report.id, clock.elapsed().as_millis(), actor.tenant, actor.user);
-            txn.commit().await?;
             return Ok(Emitted::File { body, content_type: "application/pdf", file_name });
         }
         _ => Emitted::Json(json!({
@@ -704,7 +701,6 @@ pub async fn emit(db: &DatabaseConnection, actor: &Actor, reports: &Reports, id:
     };
     tracing::info!("Report {} ({format}): {} rows in {} ms, tenant {}, user {}", report.id, data.rows.len(), clock.elapsed().as_millis(),
         actor.tenant, actor.user);
-    txn.commit().await?;
     Ok(emitted)
 }
 

@@ -9,7 +9,7 @@ use chrono::NaiveDate;
 use entity::{purchase_order, purchase_order_item, purchase_receipt, purchase_receipt_item};
 use rust_decimal::Decimal;
 use sea_orm::ActiveValue::Set;
-use sea_orm::{ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, DatabaseTransaction, EntityTrait, IntoActiveModel,
+use sea_orm::{ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait, IntoActiveModel,
     QueryFilter, QueryOrder, QuerySelect};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -428,7 +428,7 @@ impl Resource for Orders {
         crud::require_editable(&m.status, &["draft"])
     }
 
-    async fn load_children(txn: &DatabaseTransaction, tenant: &str, views: &mut [OrderView]) -> Result<()> {
+    async fn load_children<C: ConnectionTrait + Sync>(txn: &C, tenant: &str, views: &mut [OrderView]) -> Result<()> {
         let ids: Vec<Uuid> = views.iter().map(|v| v.id).collect();
         let mut items = crud::children_of::<OrderItems>(txn, tenant, &ids).await?;
         for v in views {
@@ -841,7 +841,7 @@ impl Resource for Receipts {
         crud::require_editable(&m.status, &["draft"])
     }
 
-    async fn load_children(txn: &DatabaseTransaction, tenant: &str, views: &mut [ReceiptView]) -> Result<()> {
+    async fn load_children<C: ConnectionTrait + Sync>(txn: &C, tenant: &str, views: &mut [ReceiptView]) -> Result<()> {
         let ids: Vec<Uuid> = views.iter().map(|v| v.id).collect();
         let mut items = crud::children_of::<ReceiptItems>(txn, tenant, &ids).await?;
         for v in views {

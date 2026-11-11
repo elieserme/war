@@ -76,14 +76,6 @@ pub async fn state(settings: Settings) -> Result<AppState, String> {
         db::migrate(&settings).await.map_err(|e| format!("migrations: {e}"))?;
     }
     let db = db::connect(&settings).await.map_err(|e| format!("database: {e}"))?;
-    if let Some(problem) = db::row_security_problem(&db).await.map_err(|e| format!("database: {e}"))? {
-        tracing::warn!("tenant isolation: {problem}");
-    }
-    let leaky = db::leaky_search_functions(&db).await.map_err(|e| format!("database: {e}"))?;
-    if !leaky.is_empty() {
-        tracing::warn!("searches: {} not leakproof, so ?q= reads every row of the company instead of the trigram \
-            indexes; set DATABASE_ADMIN_URL to a superuser to apply migration/src/privileged.sql", leaky.join(", "));
-    }
     service::seeder::sync_permissions(&db).await.map_err(|e| format!("permissions: {e}"))?;
     let jwt = Arc::new(Jwt::new(&settings.jwt_issuer, &settings.jwt_audience, &settings.jwt_public_key_location,
         &settings.jwt_private_key_location, settings.jwt_access_ttl_seconds)?);
@@ -106,7 +98,7 @@ pub async fn state(settings: Settings) -> Result<AppState, String> {
         enabled: settings.external_lookups_enabled, brasil_api: settings.brasilapi_url.clone(),
         via_cep: settings.viacep_url.clone(), ibge: settings.ibge_url.clone(),
     });
-    let writes = service::tenant::WriteSlots::new(settings.tenant_write_max_concurrent, settings.database_acquisition_timeout);
+    let writes = service::slots::WriteSlots::new(settings.tenant_write_max_concurrent, settings.database_acquisition_timeout);
     Ok(AppState { db, settings: Arc::new(settings), jwt, accesses, auth, images, reports, lookups, writes })
 }
 

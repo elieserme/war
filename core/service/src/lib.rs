@@ -36,9 +36,9 @@ pub mod sales;
 pub mod rules;
 pub mod security;
 pub mod service_orders;
+pub mod slots;
 pub mod stock;
 pub mod stock_documents;
 pub mod seeder;
-pub mod tenant;
 
 pub use sea_orm;

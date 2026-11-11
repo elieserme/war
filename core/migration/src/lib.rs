@@ -2,14 +2,10 @@ pub use sea_orm_migration::prelude::*;
 
 mod m20261108_000001_create_schema;
 mod m20261108_000002_row_level_security;
-
-pub use m20261108_000002_row_level_security::TENANT_TABLES;
+mod m20261110_000003_drop_row_level_security;
 
 /// What a superuser applies after the migrations (privileged.sql): what the owner may not do
 pub const PRIVILEGED: &str = include_str!("privileged.sql");
-
-/// The functions of the searches that privileged.sql marks leakproof
-pub const LEAKPROOF_FUNCTIONS: [&str; 2] = ["public.search_text(text)", "pg_catalog.textlike(text, text)"];
 
 pub struct Migrator;
 
@@ -19,6 +15,7 @@ impl MigratorTrait for Migrator {
         vec![
             Box::new(m20261108_000001_create_schema::Migration),
             Box::new(m20261108_000002_row_level_security::Migration),
+            Box::new(m20261110_000003_drop_row_level_security::Migration),
         ]
     }
 }

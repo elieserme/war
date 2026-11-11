@@ -7,7 +7,7 @@ use chrono::NaiveDate;
 use entity::{sales_order, sales_order_item, sales_order_payment};
 use rust_decimal::{Decimal, RoundingStrategy};
 use sea_orm::ActiveValue::Set;
-use sea_orm::{ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait, DatabaseConnection, DatabaseTransaction, EntityTrait,
+use sea_orm::{ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait, DatabaseConnection, EntityTrait,
     FromQueryResult, IntoActiveModel, QueryFilter, QueryOrder, TransactionTrait};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -26,7 +26,6 @@ use crate::products::VIEW_COST;
 use crate::registers::Stores;
 use crate::rules;
 use crate::stock::{self, IN, Line, OUT, Source, scale, stmt};
-use crate::tenant;
 
 pub const VIEW_ALL: &str = "sales.view_all";
 /// Until the company settings exist (02 §11)
@@ -658,7 +657,7 @@ impl Resource for SalesOrders {
         Ok(())
     }
 
-    async fn load_children(txn: &DatabaseTransaction, tenant: &str, views: &mut [SaleView]) -> Result<()> {
+    async fn load_children<C: ConnectionTrait + Sync>(txn: &C, tenant: &str, views: &mut [SaleView]) -> Result<()> {
         let ids: Vec<Uuid> = views.iter().map(|v| v.id).collect();
         let mut items = crud::children_of::<Items>(txn, tenant, &ids).await?;
         let mut payments = crud::children_of::<Payments>(txn, tenant, &ids).await?;
@@ -1253,19 +1252,19 @@ pub struct Printed {
 /// in words, ready for the layout
 pub async fn print(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<Printed> {
     actor.require("sales.read")?;
-    let txn = tenant::read(db, &actor.tenant).await?;
-    let sale = crud::find_visible::<SalesOrders>(&txn, actor, id, false).await?.ok_or(Error::NotFound)?;
-    let company = company_party(&txn, &actor.tenant).await?;
-    let store = store_party(&txn, &actor.tenant, sale.store_id).await?;
-    let customer = customer_party(&txn, &actor.tenant, sale.customer_id, sale.customer_name.clone(), sale.customer_document.clone()).await?;
+    let txn = db;
+    let sale = crud::find_visible::<SalesOrders>(txn, actor, id, false).await?.ok_or(Error::NotFound)?;
+    let company = company_party(txn, &actor.tenant).await?;
+    let store = store_party(txn, &actor.tenant, sale.store_id).await?;
+    let customer = customer_party(txn, &actor.tenant, sale.customer_id, sale.customer_name.clone(), sale.customer_document.clone()).await?;
     let mut payments = Vec::new();
-    for p in stored_payments(&txn, &actor.tenant, id).await? {
+    for p in stored_payments(txn, &actor.tenant, id).await? {
         let method = txn.query_one_raw(stmt("select name from payment_method where tenant_id = $1 and id = $2",
             vec![actor.tenant.clone().into(), p.payment_method_id.into()])).await?.map(|r| r.try_get_by_index::<String>(0)).transpose()?;
         payments.push(PrintedPayment { method, amount: scaled(p.amount, 2), installments: p.installments,
             received_amount: p.received_amount.map(|d| scaled(d, 2)) });
     }
-    let mut views = crud::present::<SalesOrders>(&txn, &actor.tenant, std::slice::from_ref(&sale)).await?;
+    let mut views = crud::present::<SalesOrders, _>(txn, &actor.tenant, std::slice::from_ref(&sale)).await?;
     let mut order = views.pop().ok_or(Error::NotFound)?;
     SalesOrders::show(&mut order, actor);
     Ok(Printed { company, store, customer, order, payments, total_in_words: in_words(sale.total) })
@@ -1380,7 +1379,6 @@ pub async fn expire_quotes(db: &DatabaseConnection) -> Result<Option<u64>> {
     let mut expired = 0;
     for company in companies {
         let id: String = company.try_get_by_index(0)?;
-        tenant::enter(&txn, &id).await?;
         expired += txn.execute_raw(stmt("update sales_order set status = 'expired', updated_at = now() where tenant_id = $1 \
             and status = 'quote' and valid_until < (now() at time zone 'America/Sao_Paulo')::date", vec![id.into()])).await?.rows_affected();
     }

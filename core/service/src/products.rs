@@ -20,7 +20,6 @@ use crate::filters::{Column, Kind, col};
 use crate::json::scaled;
 use crate::registers::{Brands, Units};
 use crate::rules::{self, not_blank, trim_upper};
-use crate::tenant;
 
 pub const VIEW_COST: &str = "products.view_cost";
 
@@ -472,14 +471,14 @@ async fn gallery_models(db: &impl sea_orm::ConnectionTrait, tenant: &str, produc
 }
 
 async fn require_product(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<()> {
-    let txn = tenant::read(db, &actor.tenant).await?;
-    let found = crud::exists::<Products>(&txn, &actor.tenant, id).await?;
+    let txn = db;
+    let found = crud::exists::<Products>(txn, &actor.tenant, id).await?;
     if found { Ok(()) } else { Err(Error::NotFound) }
 }
 
 async fn gallery_views(db: &DatabaseConnection, actor: &Actor, id: Uuid) -> Result<Vec<ImageView>> {
-    let txn = tenant::read(db, &actor.tenant).await?;
-    let models = gallery_models(&txn, &actor.tenant, id, false).await?;
+    let txn = db;
+    let models = gallery_models(txn, &actor.tenant, id, false).await?;
     Ok(crud::shown::<ProductImages>(actor, models.iter().map(ProductImages::view).collect()))
 }
 
@@ -490,16 +489,16 @@ pub async fn lookup(db: &DatabaseConnection, actor: &Actor, raw: Option<&str>) -
     if code.is_empty() {
         return Err(Error::invalid("code", "Informe o código de barras ou o SKU."));
     }
-    let txn = tenant::read(db, &actor.tenant).await?;
+    let txn = db;
     let found = product::Entity::find()
         .filter(product::Column::TenantId.eq(&actor.tenant))
         .filter(Condition::any().add(product::Column::Barcode.eq(code)).add(product::Column::Sku.eq(code.to_uppercase())))
         .order_by_asc(Expr::cust("barcode is null"))
         .order_by_asc(product::Column::Barcode)
-        .one(&txn)
+        .one(txn)
         .await?
         .ok_or(Error::NotFound)?;
-    let view = crud::present::<Products>(&txn, &actor.tenant, &[found]).await?;
+    let view = crud::present::<Products, _>(txn, &actor.tenant, &[found]).await?;
     crud::shown::<Products>(actor, view).pop().ok_or(Error::NotFound)
 }
 
