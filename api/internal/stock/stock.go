@@ -44,7 +44,8 @@ func cost(value decimal.Decimal, places int32, withCost bool) any {
 
 const balancesFrom = " from stock_balance b join product p on p.id = b.product_id join warehouse w on w.id = b.warehouse_id where true"
 
-func balanceWhere(q *core.Query, f *BalanceFilter) {
+func balanceWhere(q *core.Query, tenant string, f *BalanceFilter) {
+	q.Push(" and b.tenant_id = ").Bind(tenant)
 	if f.Warehouse != nil {
 		q.Push(" and b.warehouse_id = ").Bind(*f.Warehouse)
 	}
@@ -56,7 +57,7 @@ func balanceWhere(q *core.Query, f *BalanceFilter) {
 	}
 	if f.Category != nil {
 		q.Push(" and p.category_id in ")
-		registers.PushSubcategories(q, *f.Category)
+		registers.PushSubcategories(q, tenant, *f.Category)
 	}
 	if text := trim(f.Q); text != "" {
 		q.Push(" and ")
@@ -80,16 +81,16 @@ func (p *Paged) push(q *core.Query) {
 }
 
 // Balances are the balances of the filter, by product name: the page and the total
-func Balances(ctx context.Context, q core.Querier, f *BalanceFilter, page *Paged, withCost bool) ([]any, int64, error) {
+func Balances(ctx context.Context, q core.Querier, tenant string, f *BalanceFilter, page *Paged, withCost bool) ([]any, int64, error) {
 	count := core.NewQuery("select count(*)" + balancesFrom)
-	balanceWhere(count, f)
+	balanceWhere(count, tenant, f)
 	var total int64
 	if err := q.QueryRow(ctx, count.SQL(), count.Args...).Scan(&total); err != nil {
 		return nil, 0, core.DBErr(err)
 	}
 	sel := core.NewQuery(`select b.product_id, p.sku, p.name, b.warehouse_id, w.code, w.name, w.store_id, b.quantity,
 		b.reserved_quantity, b.average_cost, p.min_stock, b.last_movement_at` + balancesFrom)
-	balanceWhere(sel, f)
+	balanceWhere(sel, tenant, f)
 	sel.Push(" order by p.name, w.code, b.id")
 	page.push(sel)
 	rows, err := q.Query(ctx, sel.SQL(), sel.Args...)
@@ -121,7 +122,8 @@ func Balances(ctx context.Context, q core.Querier, f *BalanceFilter, page *Paged
 
 const movementsFrom = " from stock_movement m join product p on p.id = m.product_id join warehouse w on w.id = m.warehouse_id where true"
 
-func movementWhere(q *core.Query, f *MovementFilter) {
+func movementWhere(q *core.Query, tenant string, f *MovementFilter) {
+	q.Push(" and m.tenant_id = ").Bind(tenant)
 	if f.Product != nil {
 		q.Push(" and m.product_id = ").Bind(*f.Product)
 	}
@@ -149,9 +151,9 @@ func movementWhere(q *core.Query, f *MovementFilter) {
 }
 
 // Movements are the movements of the filter, newest first: the page and the total
-func Movements(ctx context.Context, q core.Querier, f *MovementFilter, page *Paged, withCost bool) ([]any, int64, error) {
+func Movements(ctx context.Context, q core.Querier, tenant string, f *MovementFilter, page *Paged, withCost bool) ([]any, int64, error) {
 	count := core.NewQuery("select count(*)" + movementsFrom)
-	movementWhere(count, f)
+	movementWhere(count, tenant, f)
 	var total int64
 	if err := q.QueryRow(ctx, count.SQL(), count.Args...).Scan(&total); err != nil {
 		return nil, 0, core.DBErr(err)
@@ -159,7 +161,7 @@ func Movements(ctx context.Context, q core.Querier, f *MovementFilter, page *Pag
 	sel := core.NewQuery(`select m.id, m.product_id, p.sku, p.name, m.warehouse_id, w.code, m.direction, m.reason,
 		m.quantity, m.unit_cost, m.total_cost, m.balance_after, m.average_cost_after, m.source_type, m.source_id,
 		m.reversal_of, m.notes, m.occurred_at, m.created_by` + movementsFrom)
-	movementWhere(sel, f)
+	movementWhere(sel, tenant, f)
 	sel.Push(" order by m.occurred_at desc, m.id desc")
 	page.push(sel)
 	rows, err := q.Query(ctx, sel.SQL(), sel.Args...)
@@ -196,14 +198,14 @@ func Movements(ctx context.Context, q core.Querier, f *MovementFilter, page *Pag
 type handlers struct{ app *core.App }
 
 // views are the given movements, in the given order
-func (h handlers) views(ctx context.Context, caller *core.Caller, ids []uuid.UUID) ([]any, error) {
+func (h handlers) views(ctx context.Context, caller *core.Caller, tenant string, ids []uuid.UUID) ([]any, error) {
 	if len(ids) == 0 {
 		return []any{}, nil
 	}
 	var items []any
-	err := h.app.DB.Read(ctx, caller.CompanyID, func(q core.Querier) error {
+	err := h.app.DB.Read(ctx, func(q core.Querier) error {
 		var err error
-		items, _, err = Movements(ctx, q, &MovementFilter{IDs: ids, filterIDs: true}, nil, caller.Can(registers.ViewCost))
+		items, _, err = Movements(ctx, q, tenant, &MovementFilter{IDs: ids, filterIDs: true}, nil, caller.Can(registers.ViewCost))
 		return err
 	})
 	if err != nil {
@@ -284,8 +286,8 @@ func (h handlers) listBalances(c fiber.Ctx) error {
 	}
 	var items []any
 	var total int64
-	if err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
-		items, total, err = Balances(ctx, q, &f, &Paged{page, size}, caller.Can(registers.ViewCost))
+	if err := h.app.DB.Read(ctx, func(q core.Querier) error {
+		items, total, err = Balances(ctx, q, tenant, &f, &Paged{page, size}, caller.Can(registers.ViewCost))
 		return err
 	}); err != nil {
 		return err
@@ -314,8 +316,8 @@ func (h handlers) listMovements(c fiber.Ctx) error {
 	}
 	var items []any
 	var total int64
-	if err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
-		items, total, err = Movements(ctx, q, &f, &Paged{page, size}, caller.Can(registers.ViewCost))
+	if err := h.app.DB.Read(ctx, func(q core.Querier) error {
+		items, total, err = Movements(ctx, q, tenant, &f, &Paged{page, size}, caller.Can(registers.ViewCost))
 		return err
 	}); err != nil {
 		return err
@@ -323,8 +325,8 @@ func (h handlers) listMovements(c fiber.Ctx) error {
 	return core.Page(c, o, items, page, size, total)
 }
 
-func (h handlers) requireProduct(ctx context.Context, q core.Querier, id uuid.UUID) error {
-	found, err := core.Exists(ctx, q, &registers.Product, id)
+func (h handlers) requireProduct(ctx context.Context, q core.Querier, tenant string, id uuid.UUID) error {
+	found, err := core.Exists(ctx, q, &registers.Product, tenant, id)
 	if err != nil {
 		return err
 	}
@@ -353,11 +355,11 @@ func (h handlers) productStock(c fiber.Ctx) error {
 		return err
 	}
 	var items []any
-	if err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
-		if err := h.requireProduct(ctx, q, id); err != nil {
+	if err := h.app.DB.Read(ctx, func(q core.Querier) error {
+		if err := h.requireProduct(ctx, q, tenant, id); err != nil {
 			return err
 		}
-		items, _, err = Balances(ctx, q, &BalanceFilter{Product: &id}, nil, caller.Can(registers.ViewCost))
+		items, _, err = Balances(ctx, q, tenant, &BalanceFilter{Product: &id}, nil, caller.Can(registers.ViewCost))
 		return err
 	}); err != nil {
 		return err
@@ -396,11 +398,11 @@ func (h handlers) productMovements(c fiber.Ctx) error {
 	}
 	var items []any
 	var total int64
-	if err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
-		if err := h.requireProduct(ctx, q, id); err != nil {
+	if err := h.app.DB.Read(ctx, func(q core.Querier) error {
+		if err := h.requireProduct(ctx, q, tenant, id); err != nil {
 			return err
 		}
-		items, total, err = Movements(ctx, q, &f, &Paged{page, size}, caller.Can(registers.ViewCost))
+		items, total, err = Movements(ctx, q, tenant, &f, &Paged{page, size}, caller.Can(registers.ViewCost))
 		return err
 	}); err != nil {
 		return err
@@ -532,7 +534,7 @@ func (h handlers) adjust(c fiber.Ctx) error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	movements, err := h.views(ctx, caller, made)
+	movements, err := h.views(ctx, caller, tx.Tenant, made)
 	if err != nil {
 		return err
 	}
@@ -640,7 +642,7 @@ func (h handlers) reverse(c fiber.Ctx) error {
 	var sourceType *string
 	var source *uuid.UUID
 	err = tx.Row(`select product_id, warehouse_id, direction, reason, quantity, unit_cost, source_type, source_id
-		from stock_movement where id = $1`, id).
+		from stock_movement where tenant_id = $2 and id = $1`, id, tx.Tenant).
 		Scan(&product, &warehouse, &direction, &reason, &quantity, &unitCost, &sourceType, &source)
 	if core.IsNoRows(err) {
 		return core.NotFound()
@@ -653,7 +655,7 @@ func (h handlers) reverse(c fiber.Ctx) error {
 			"Só movimentos manuais podem ser estornados aqui; os de documentos saem com o documento.")
 	}
 	var reversed bool
-	if err := tx.Row("select exists (select 1 from stock_movement where reversal_of = $1)", id).Scan(&reversed); err != nil {
+	if err := tx.Row("select exists (select 1 from stock_movement where tenant_id = $2 and reversal_of = $1)", id, tx.Tenant).Scan(&reversed); err != nil {
 		return core.DBErr(err)
 	}
 	if reversed {
@@ -677,7 +679,7 @@ func (h handlers) reverse(c fiber.Ctx) error {
 	if moved[0] != nil {
 		made = append(made, moved[0].ID)
 	}
-	views, err := h.views(ctx, caller, made)
+	views, err := h.views(ctx, caller, tx.Tenant, made)
 	if err != nil {
 		return err
 	}

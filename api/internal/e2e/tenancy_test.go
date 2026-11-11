@@ -1,8 +1,8 @@
 package e2e_test
 
-// The companies share the tables, each row with its tenant_id: the row level security of
-// db/migrations keeps a company from reading or writing the rows of another one, also past
-// the API, and the role of the API cannot turn it off
+// The companies share the tables, each row with its tenant_id: there is no row level
+// security (db/migrations drops it), so the isolation is in the API, which filters every
+// query of a company by its tenant_id (internal/core, the modules)
 
 import (
 	"errors"
@@ -17,9 +17,9 @@ import (
 	"decisao/internal/testdb"
 )
 
-// Every table with tenant_id has its policy, forced, and is owned by the owner of the
-// database, never by the role of the API, which is neither a superuser nor BYPASSRLS
-func TestEveryCompanyTableHasRowLevelSecurity(t *testing.T) {
+// Every table with tenant_id keeps it, and none of them has a row level security: the
+// company is filtered by the API, not by the database
+func TestEveryCompanyTableHasItsTenantAndNoPolicy(t *testing.T) {
 	tables := query(t, "", `select c.relname::text as name, c.relrowsecurity as enabled, c.relforcerowsecurity as forced,
 			pg_get_userbyid(c.relowner)::text as owner,
 			exists (select 1 from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname
@@ -31,7 +31,7 @@ func TestEveryCompanyTableHasRowLevelSecurity(t *testing.T) {
 	var names []string
 	for _, row := range tables {
 		names = append(names, row["name"].(string))
-		truth(t, row["enabled"].(bool) && row["forced"].(bool) && row["policy"].(bool), row["name"], " without its forced policy")
+		truth(t, !row["enabled"].(bool) && !row["forced"].(bool) && !row["policy"].(bool), row["name"], " with row level security")
 		eq(t, row["owner"].(string), testdb.Owner, row["name"])
 	}
 	for _, table := range []string{"product", "sales_order", "stock_balance", "role", "membership", "audit_record"} {
@@ -42,42 +42,28 @@ func TestEveryCompanyTableHasRowLevelSecurity(t *testing.T) {
 		truth(t, !slices.Contains(names, table), table, " with tenant_id")
 	}
 	role := query(t, "", "select rolsuper, rolbypassrls from pg_roles where rolname = $1", testdb.App)[0]
-	truth(t, !role["rolsuper"].(bool) && !role["rolbypassrls"].(bool), "the role of the API passes the row level security")
+	truth(t, !role["rolsuper"].(bool) && !role["rolbypassrls"].(bool), "the role of the API is a plain role")
 }
 
-// Past the API, as its role: a session sees the rows of its app.tenant_id alone, none
-// without it, and writes none for another company
-func TestTheDatabaseKeepsEachCompanyToItsRows(t *testing.T) {
+// The isolation is in the API: a row of another company, written past the API, is invisible
+// through it (every query of the company filters by its tenant_id)
+func TestTheAPIKeepsEachCompanyToItsRows(t *testing.T) {
 	api := start(t)
 	a, b := api.signup("Loja A"), api.signup("Loja B")
 	api.create(a, "/v1/colors", M{"name": "Cor de A"})
-	count := "select count(*) from color where name = 'COR DE A'"
-	eq(t, scalar[int64](t, a.CompanyID, count), int64(1))
-	eq(t, scalar[int64](t, b.CompanyID, count), int64(0))
-	// Without a company (app.tenant_id empty): no row of any company
+	// The database keeps the rows of every company together: the query that asks for the
+	// tenant_id of A finds the color of A
+	count := "select count(*) from color where tenant_id = $1 and name = 'COR DE A'"
+	eq(t, scalar[int64](t, "", count, a.CompanyID), int64(1))
+	// A row of A written past the API: invisible through the API of B
+	exec(t, "", "insert into color (tenant_id, id, name) values ($1, $2, 'INTRUSA')", a.CompanyID, core.NewID())
+	eqJSON(t, api.get("/v1/colors", b).Expect(200), `[]`)
+	eq(t, api.get("/v1/colors/count", b).Text(), "0")
+	// The role of the API has no row level security to hide it: the filter of the API is
+	// what keeps it away
+	eq(t, scalar[int64](t, "", "select count(*) from color where name = 'INTRUSA'"), int64(1))
+	// Nor can the role of the API turn the tables around
 	ctx := t.Context()
-	tx, err := shared.admin.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer tx.Rollback(ctx)
-	asCompany(t, tx, "")
-	var n int64
-	if err := tx.QueryRow(ctx, "select count(*) from color").Scan(&n); err != nil {
-		t.Fatal(err)
-	}
-	eq(t, n, int64(0))
-	// B writing a row of A: refused by the policy
-	tx2, err := shared.admin.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer tx2.Rollback(ctx)
-	asCompany(t, tx2, b.CompanyID)
-	_, err = tx2.Exec(ctx, "insert into color (tenant_id, id, name) values ($1, $2, 'INTRUSA')", a.CompanyID, core.NewID())
-	var pgErr *pgconn.PgError
-	truth(t, errors.As(err, &pgErr) && pgErr.Code == "42501", "a row level security violation: ", err)
-	// Nor can the role of the API turn it off
 	tx3, err := shared.admin.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -85,6 +71,7 @@ func TestTheDatabaseKeepsEachCompanyToItsRows(t *testing.T) {
 	defer tx3.Rollback(ctx)
 	asCompany(t, tx3, b.CompanyID)
 	_, err = tx3.Exec(ctx, "alter table color no force row level security")
+	var pgErr *pgconn.PgError
 	truth(t, errors.As(err, &pgErr) && pgErr.Code == "42501", "the API altered a table: ", err)
 }
 
@@ -138,9 +125,8 @@ func TestACompanyNeverSeesTheRowsOfAnother(t *testing.T) {
 	api.get("/v1/users/"+memberA, b).Problem(404, "not_found")
 }
 
-// One connection alternating two companies with the same SQL: from the second read on, the
-// SET of app.tenant_id goes in one pipeline with a statement prepared for the other company,
-// and each read still sees only its own company (core.DB.Read)
+// One connection alternating two companies with the same SQL: each read filters by the
+// tenant_id of its company, and sees only its own rows (core.DB.Read)
 func TestOneConnectionAlternatingCompaniesReadsEachOne(t *testing.T) {
 	api := start(t, "DATABASE_MAX_CONNECTIONS", "1")
 	a, b := api.signup("Loja A"), api.signup("Loja B")
@@ -148,8 +134,9 @@ func TestOneConnectionAlternatingCompaniesReadsEachOne(t *testing.T) {
 	api.create(b, "/v1/colors", M{"name": "Cor só de B"})
 	names := func(company string) []string {
 		var out []string
-		err := api.app.DB.Read(t.Context(), company, func(q core.Querier) error {
-			rows, err := q.Query(t.Context(), "select name from color where name like $1 order by name", "COR SÓ%")
+		err := api.app.DB.Read(t.Context(), func(q core.Querier) error {
+			rows, err := q.Query(t.Context(), "select name from color where tenant_id = $1 and name like $2 order by name",
+				company, "COR SÓ%")
 			if err != nil {
 				return err
 			}
@@ -170,8 +157,9 @@ func TestOneConnectionAlternatingCompaniesReadsEachOne(t *testing.T) {
 	}
 	count := func(company string) int64 {
 		var n int64
-		err := api.app.DB.Read(t.Context(), company, func(q core.Querier) error {
-			return q.QueryRow(t.Context(), "select count(*) from color where name like $1", "COR SÓ%").Scan(&n)
+		err := api.app.DB.Read(t.Context(), func(q core.Querier) error {
+			return q.QueryRow(t.Context(), "select count(*) from color where tenant_id = $1 and name like $2",
+				company, "COR SÓ%").Scan(&n)
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -184,8 +172,8 @@ func TestOneConnectionAlternatingCompaniesReadsEachOne(t *testing.T) {
 		eq(t, count(a.CompanyID), int64(1))
 		eq(t, count(b.CompanyID), int64(1))
 	}
-	// A statement that fails after the SET does not leave the connection lost
-	err := api.app.DB.Read(t.Context(), a.CompanyID, func(q core.Querier) error {
+	// A statement that fails does not leave the connection lost
+	err := api.app.DB.Read(t.Context(), func(q core.Querier) error {
 		var n int64
 		return q.QueryRow(t.Context(), "select count(*) from no_such_table").Scan(&n)
 	})
@@ -194,14 +182,8 @@ func TestOneConnectionAlternatingCompaniesReadsEachOne(t *testing.T) {
 	eqList(t, names(a.CompanyID), "COR SÓ DE A")
 }
 
-// The searches (?q=) use the trigram indexes under the row level security: search_text and
-// LIKE are leakproof (db/privileged.sql). Otherwise PostgreSQL applies the policy first and
-// the search row by row, reading every row of the company.
-func TestTheSearchesUseTheirIndexesUnderRowLevelSecurity(t *testing.T) {
-	for _, row := range query(t, "", `select p.oid::regprocedure::text as name, p.proleakproof as leakproof from pg_proc p
-		where p.oid in ('public.search_text(text)'::regprocedure, 'pg_catalog.textlike(text, text)'::regprocedure)`) {
-		truth(t, row["leakproof"].(bool), row["name"], " is not leakproof")
-	}
+// The searches (?q=) use the trigram indexes: the index of the name of the product
+func TestTheSearchesUseTheirIndexes(t *testing.T) {
 	api := start(t)
 	a := api.signup("Loja A")
 	body := product(api, a, "SM-1", "10.00")
@@ -215,8 +197,9 @@ func TestTheSearchesUseTheirIndexesUnderRowLevelSecurity(t *testing.T) {
 	defer tx.Rollback(ctx)
 	asCompany(t, tx, a.CompanyID)
 	// Enough products for the planner to weigh an index; none of them a smartphone
-	if _, err := tx.Exec(ctx, `insert into product (id, sku, name, unit_id)
-		select gen_random_uuid(), 'B-' || g, 'Bolsa ' || g, unit_id from product, generate_series(1, 5000) g`); err != nil {
+	if _, err := tx.Exec(ctx, `insert into product (tenant_id, id, sku, name, unit_id)
+		select $1, gen_random_uuid(), 'B-' || g, 'Bolsa ' || g, p.unit_id
+		from product p, generate_series(1, 5000) g where p.tenant_id = $2`, a.CompanyID, a.CompanyID); err != nil {
 		t.Fatal(err)
 	}
 	// The statistics by the superuser (only the owner analyzes), then the API again

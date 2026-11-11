@@ -78,7 +78,7 @@ func (a *Accesses) Load(ctx context.Context, db *DB, company string, membership 
 	}
 	v, err, _ := a.flight.Do(key, func() (any, error) {
 		var access *Access
-		err := db.Read(context.WithoutCancel(ctx), company, func(q Querier) error {
+		err := db.Read(context.WithoutCancel(ctx), func(q Querier) error {
 			var err error
 			access, err = ReadAccess(ctx, q, company, membership)
 			return err
@@ -110,7 +110,7 @@ func (a *Accesses) Invalidate() {
 func ReadAccess(ctx context.Context, q Querier, company string, membership uuid.UUID) (*Access, error) {
 	var active bool
 	err := q.QueryRow(ctx, `select m.status = 'active' and c.status = 'active' from membership m, public.company c
-		where m.id = $1 and c.id = $2`, membership, company).Scan(&active)
+		where m.tenant_id = $2 and m.id = $1 and c.id = $2`, membership, company).Scan(&active)
 	if IsNoRows(err) {
 		return &Access{Permissions: map[string]bool{}}, nil
 	}
@@ -118,7 +118,7 @@ func ReadAccess(ctx context.Context, q Querier, company string, membership uuid.
 		return nil, DBErr(err)
 	}
 	roles, err := strings1(ctx, q, `select r.code from membership_role mr join role r on r.id = mr.role_id
-		where mr.membership_id = $1 order by r.code`, membership)
+		where mr.tenant_id = $2 and mr.membership_id = $1 order by r.code`, membership, company)
 	if err != nil {
 		return nil, err
 	}
@@ -128,7 +128,7 @@ func ReadAccess(ctx context.Context, q Querier, company string, membership uuid.
 		permissions, err = strings1(ctx, q, "select code from public.permission")
 	} else {
 		permissions, err = strings1(ctx, q, `select distinct unnest(r.permission_codes) from membership_role mr
-			join role r on r.id = mr.role_id where mr.membership_id = $1`, membership)
+			join role r on r.id = mr.role_id where mr.tenant_id = $2 and mr.membership_id = $1`, membership, company)
 	}
 	if err != nil {
 		return nil, err
@@ -137,7 +137,7 @@ func ReadAccess(ctx context.Context, q Querier, company string, membership uuid.
 	for _, p := range permissions {
 		access.Permissions[p] = true
 	}
-	rows, err := q.Query(ctx, "select store_id from membership_store where membership_id = $1 order by store_id", membership)
+	rows, err := q.Query(ctx, "select store_id from membership_store where tenant_id = $2 and membership_id = $1 order by store_id", membership, company)
 	if err != nil {
 		return nil, DBErr(err)
 	}
@@ -208,12 +208,15 @@ func (c *Caller) Can(permission string) bool {
 	return c.access.Active && c.access.Permissions[permission]
 }
 
+// bearer is the token of the request. Fiber gives the header as a string over the buffer of
+// the connection, which the next request overwrites: the text is copied, because the cache
+// of the verified tokens keeps it as its key.
 func bearer(c fiber.Ctx) string {
 	header := c.Get("Authorization")
 	if len(header) < 7 || !strings.EqualFold(header[:7], "bearer ") {
 		return ""
 	}
-	return strings.TrimSpace(header[7:])
+	return strings.Clone(strings.TrimSpace(header[7:]))
 }
 
 // Authenticate is the caller of a request with a valid token, else 401

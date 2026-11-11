@@ -1,14 +1,13 @@
 // Package reports is the reports (04 §12.2, 02 §17): the catalog of what the user may emit,
 // and each report in JSON, CSV or PDF from the same query. The queries run as the company
-// (app.tenant_id): the row level security keeps them to its rows, so their "tenant_id = $1"
-// conditions become true (tenantCondition).
+// (its tenant_id): every query of the company names its tenant_id, so the "tenant_id = $1" of
+// the templates binds the company as the first argument.
 package reports
 
 import (
 	"context"
 	"fmt"
 	"log/slog"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -291,23 +290,25 @@ func (r *Report) allowed(caller *core.Caller) bool {
 	return caller.Can(r.Access.Permission)
 }
 
-var tenantCondition = regexp.MustCompile(`(\w+\.)?tenant_id = \$1\b`)
-
 // Sql is the SQL of a report; the conditions are added only when their value is given
-// (with "?" for it)
+// (with "?" for it). The "tenant_id = $1" of the template binds the company as its first
+// argument: what follows is numbered from it
 type Sql struct {
 	text strings.Builder
 	args []any
 }
 
-func newSQL(text string) *Sql {
+func newSQL(tenant, text string) *Sql {
 	s := &Sql{}
-	s.text.WriteString(tenantCondition.ReplaceAllString(text, "true"))
+	s.text.WriteString(text)
+	if strings.Contains(text, "tenant_id = $1") || strings.Contains(text, "tenant_id=$1") {
+		s.args = append(s.args, tenant)
+	}
 	return s
 }
 
 func (s *Sql) push(text string) *Sql {
-	s.text.WriteString(tenantCondition.ReplaceAllString(text, "true"))
+	s.text.WriteString(text)
 	return s
 }
 
@@ -441,7 +442,7 @@ func (c *Context) fieldOf(table, param, field string) (*string, error) {
 	if id == nil {
 		return nil, nil
 	}
-	sql := newSQL("select " + field + " from " + table + " where id = ")
+	sql := newSQL(c.tenant, "select "+field+" from "+table+" where tenant_id = $1 and id = ")
 	sql.value(*id)
 	rows, err := c.rows(sql)
 	if err != nil {
@@ -515,8 +516,8 @@ func (c *Context) scalar(sql *Sql) (any, error) {
 
 // withSubcategories is the category and its subcategories
 func (c *Context) withSubcategories(id uuid.UUID) ([]uuid.UUID, error) {
-	sql := newSQL("with recursive tree (id) as (select id from product_category where id = ")
-	sql.value(id).push(" union select c.id from product_category c join tree t on c.parent_id = t.id) select id from tree")
+	sql := newSQL(c.tenant, "with recursive tree (id) as (select id from product_category where tenant_id = $1 and id = ")
+	sql.value(id).push(" union select c.id from product_category c join tree t on c.parent_id = t.id where c.tenant_id = $1) select id from tree")
 	rows, err := c.rows(sql)
 	if err != nil {
 		return nil, err
@@ -939,7 +940,7 @@ func (h *handlers) emit(c fiber.Ctx) error {
 	clock := time.Now()
 	var data *Data
 	var context *Context
-	err = h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
+	err = h.app.DB.Read(ctx, func(q core.Querier) error {
 		context = &Context{ctx: ctx, app: h.app, caller: caller, tenant: tenant, q: q, values: params,
 			names: map[uuid.UUID]string{}}
 		var err error

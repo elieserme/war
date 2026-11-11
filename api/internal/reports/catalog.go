@@ -274,7 +274,7 @@ func priceList(c *Context) (*Data, error) {
 			c.filter("Tipo", shown("produtos"))
 		}
 	}
-	sql := newSQL(`select c.name, p.sku, p.barcode, p.name, u.code, p.sale_price,
+	sql := newSQL(c.tenant, `select c.name, p.sku, p.barcode, p.name, u.code, p.sale_price,
 		case when p.promo_price is not null and (p.promo_starts_at is null or p.promo_starts_at <= now())
 			and (p.promo_ends_at is null or p.promo_ends_at > now()) then p.promo_price else p.sale_price end,
 		p.kind, p.average_cost, p.id
@@ -350,7 +350,7 @@ func priceList(c *Context) (*Data, error) {
 
 // available is physical less reserved, in the warehouses of the store (or all)
 func available(c *Context, store *uuid.UUID) (map[uuid.UUID]decimal.Decimal, error) {
-	sql := newSQL(`select b.product_id, sum(b.quantity - b.reserved_quantity) from stock_balance b
+	sql := newSQL(c.tenant, `select b.product_id, sum(b.quantity - b.reserved_quantity) from stock_balance b
 		join warehouse w on w.id = b.warehouse_id where b.tenant_id = $1`)
 	sql.and("w.store_id = ?", store).push(" group by b.product_id")
 	rows, err := c.rows(sql)
@@ -382,7 +382,7 @@ func stockPosition(c *Context) (*Data, error) {
 	if c.flag("belowMin") {
 		c.filter("Situação", shown("abaixo do mínimo"))
 	}
-	sql := newSQL(`select p.sku, p.name, u.code, w.name, b.quantity, b.reserved_quantity, p.min_stock, p.location
+	sql := newSQL(c.tenant, `select p.sku, p.name, u.code, w.name, b.quantity, b.reserved_quantity, p.min_stock, p.location
 		from stock_balance b join product p on p.id = b.product_id join warehouse w on w.id = b.warehouse_id
 		left join unit u on u.id = p.unit_id where b.tenant_id = $1`)
 	cats, err := categories(c)
@@ -421,7 +421,7 @@ func stockValuation(c *Context) (*Data, error) {
 	}
 	c.filter("Categoria", category)
 	// The cost of each warehouse's balance, so a product in two warehouses has their mean
-	sql := newSQL(`select c.name, p.sku, p.name, u.code, sum(b.quantity), sum(b.quantity * b.average_cost)
+	sql := newSQL(c.tenant, `select c.name, p.sku, p.name, u.code, sum(b.quantity), sum(b.quantity * b.average_cost)
 		from stock_balance b join product p on p.id = b.product_id
 		left join product_category c on c.id = p.category_id left join unit u on u.id = p.unit_id
 		where b.tenant_id = $1 and b.quantity > 0`)
@@ -465,7 +465,7 @@ func stockMovements(c *Context) (*Data, error) {
 	cost := c.can(viewCost)
 	// 0 product, 1 warehouse, 2 direction, 3 reason, 4 quantity, 5 balance, 6 cost,
 	// 7 source type, 8 source, 9 notes, 10 at, 11-13 names
-	sql := newSQL(`select m.product_id, m.warehouse_id, m.direction, m.reason, m.quantity, m.balance_after,
+	sql := newSQL(c.tenant, `select m.product_id, m.warehouse_id, m.direction, m.reason, m.quantity, m.balance_after,
 		m.average_cost_after, m.source_type, m.source_id, m.notes, m.occurred_at, p.sku, p.name, w.name
 		from stock_movement m join product p on p.id = m.product_id join warehouse w on w.id = m.warehouse_id
 		where m.tenant_id = $1`)
@@ -489,7 +489,7 @@ func stockMovements(c *Context) (*Data, error) {
 		if len(ids) == 0 {
 			continue
 		}
-		query := newSQL("select id, code from " + table + " where tenant_id = $1 and id = any(")
+		query := newSQL(c.tenant, "select id, code from "+table+" where tenant_id = $1 and id = any(")
 		query.value(ids).push(")")
 		rows, err := c.rows(query)
 		if err != nil {
@@ -503,7 +503,7 @@ func stockMovements(c *Context) (*Data, error) {
 			}
 		}
 	}
-	before := newSQL(`select distinct on (product_id, warehouse_id) product_id, warehouse_id, balance_after
+	before := newSQL(c.tenant, `select distinct on (product_id, warehouse_id) product_id, warehouse_id, balance_after
 		from stock_movement where tenant_id = $1`)
 	before.and("occurred_at < ?", c.start()).and("product_id = ?", c.uuid("productId")).
 		and("warehouse_id = ?", c.uuid("warehouseId")).
@@ -579,7 +579,7 @@ func lowStock(c *Context) (*Data, error) {
 	}
 	c.filter("Depósito", warehouse)
 	// Products without a balance have nothing available
-	sql := newSQL(`select p.sku, p.name, u.code, p.min_stock, p.max_stock, coalesce((select sum(b.quantity - b.reserved_quantity)
+	sql := newSQL(c.tenant, `select p.sku, p.name, u.code, p.min_stock, p.max_stock, coalesce((select sum(b.quantity - b.reserved_quantity)
 		from stock_balance b where b.tenant_id = $1 and b.product_id = p.id`)
 	sql.and("b.warehouse_id = ?", c.uuid("warehouseId")).push(`), 0) from product p left join unit u on u.id = p.unit_id
 		where p.tenant_id = $1 and p.active and p.controls_stock and p.kind = 'product' and p.min_stock > 0 order by p.name`)
@@ -606,7 +606,7 @@ func lowStock(c *Context) (*Data, error) {
 // countSheet is the items of an inventory with a blank space for the quantity counted by
 // hand. The expected quantity is not printed, so the count is blind
 func countSheet(c *Context) (*Data, error) {
-	sql := newSQL(`select c.id, c.code, w.name from inventory_count c left join warehouse w on w.id = c.warehouse_id
+	sql := newSQL(c.tenant, `select c.id, c.code, w.name from inventory_count c left join warehouse w on w.id = c.warehouse_id
 		where c.tenant_id = $1 and c.id = `)
 	sql.value(*c.uuid("countId"))
 	found, err := c.rows(sql)
@@ -623,7 +623,7 @@ func countSheet(c *Context) (*Data, error) {
 	if s, ok := str(count[2]); ok {
 		c.filter("Depósito", &s)
 	}
-	items := newSQL(`select p.sku, p.barcode, p.name, u.code, p.location from inventory_count_item i
+	items := newSQL(c.tenant, `select p.sku, p.barcode, p.name, u.code, p.location from inventory_count_item i
 		join product p on p.id = i.product_id left join unit u on u.id = p.unit_id
 		where i.tenant_id = $1 and i.inventory_count_id = `)
 	items.value(count[0]).push(" order by p.location nulls last, p.name")
@@ -699,7 +699,7 @@ func abcCurve(c *Context) (*Data, error) {
 	if err != nil {
 		return nil, err
 	}
-	sql := newSQL(`select p.id, p.sku, p.name, sum(i.quantity), sum(i.total - i.apportioned_discount),
+	sql := newSQL(c.tenant, `select p.id, p.sku, p.name, sum(i.quantity), sum(i.total - i.apportioned_discount),
 		sum(i.total - i.apportioned_discount - i.quantity * i.unit_cost) from sales_order o
 		join sales_order_item i on i.sales_order_id = o.id join product p on p.id = i.product_id
 		where o.tenant_id = $1 and o.status = 'completed'`)
@@ -716,7 +716,7 @@ func abcCurve(c *Context) (*Data, error) {
 		products = append(products, sold{each[1], each[2], dec(each[3]), dec(each[4]), dec(each[5]).Round(2)})
 	}
 	if c.flag("includeZero") {
-		others := newSQL("select p.id, p.sku, p.name from product p where p.tenant_id = $1 and p.active")
+		others := newSQL(c.tenant, "select p.id, p.sku, p.name from product p where p.tenant_id = $1 and p.active")
 		others.and("p.category_id = any(?)", cats)
 		list, err := c.rows(others)
 		if err != nil {
@@ -841,7 +841,7 @@ func salesReport(c *Context) (*Data, error) {
 		if groupBy == "product" {
 			key = "p.id, p.sku || ' — ' || p.name"
 		}
-		sql := newSQL("select " + key + `, count(distinct o.id), sum(i.quantity), sum(i.total - i.apportioned_discount),
+		sql := newSQL(c.tenant, "select "+key+`, count(distinct o.id), sum(i.quantity), sum(i.total - i.apportioned_discount),
 			sum(i.quantity * i.unit_cost) from sales_order o join sales_order_item i on i.sales_order_id = o.id
 			join product p on p.id = i.product_id left join product_category c on c.id = p.category_id
 			where o.tenant_id = $1 and o.status = 'completed'`)
@@ -857,7 +857,7 @@ func salesReport(c *Context) (*Data, error) {
 				total: dec(each[4]), cost: &spent})
 		}
 	case "payment_method":
-		sql := newSQL(`select m.id, m.name, count(distinct o.id), sum(pay.amount) from sales_order o
+		sql := newSQL(c.tenant, `select m.id, m.name, count(distinct o.id), sum(pay.amount) from sales_order o
 			join sales_order_payment pay on pay.sales_order_id = o.id
 			join payment_method m on m.id = pay.payment_method_id
 			where o.tenant_id = $1 and o.status = 'completed'`)
@@ -871,7 +871,7 @@ func salesReport(c *Context) (*Data, error) {
 			lines = append(lines, &line{label: CellText(each[1]), count: integer(each[2]), total: dec(each[3])})
 		}
 	default:
-		sql := newSQL(`select o.completed_at, o.seller_id, o.customer_name, o.total, o.total_cost
+		sql := newSQL(c.tenant, `select o.completed_at, o.seller_id, o.customer_name, o.total, o.total_cost
 			from sales_order o where o.tenant_id = $1 and o.status = 'completed'`)
 		completedSales(c, sql)
 		found, err := c.rows(sql)
@@ -975,7 +975,7 @@ func salesOrders(c *Context) (*Data, error) {
 		id := c.userID()
 		sellerID = &id
 	}
-	sql := newSQL(`select o.id, o.code, o.issue_date, o.customer_name, o.seller_id, o.status, o.discount_amount, o.total
+	sql := newSQL(c.tenant, `select o.id, o.code, o.issue_date, o.customer_name, o.seller_id, o.status, o.discount_amount, o.total
 		from sales_order o where o.tenant_id = $1`)
 	sql.and("o.issue_date >= ?", c.date("dateFrom")).and("o.issue_date <= ?", c.date("dateTo")).
 		and("o.status = ?", c.string("status")).and("o.seller_id = ?", sellerID).
@@ -987,7 +987,7 @@ func salesOrders(c *Context) (*Data, error) {
 	}
 	methods := map[uuid.UUID][]string{}
 	if len(orders) > 0 {
-		payments := newSQL(`select p.sales_order_id, m.name from sales_order_payment p join payment_method m
+		payments := newSQL(c.tenant, `select p.sales_order_id, m.name from sales_order_payment p join payment_method m
 			on m.id = p.payment_method_id where p.tenant_id = $1 and p.sales_order_id = any(`)
 		ids := []uuid.UUID{}
 		for _, o := range orders {
@@ -1061,7 +1061,7 @@ func commissions(c *Context) (*Data, error) {
 		return nil, err
 	}
 	c.filter("Pessoa", name)
-	members, err := c.rows(newSQL("select user_id, commission_percent from membership where tenant_id = $1"))
+	members, err := c.rows(newSQL(c.tenant, "select user_id, commission_percent from membership where tenant_id = $1"))
 	if err != nil {
 		return nil, err
 	}
@@ -1087,7 +1087,7 @@ func commissions(c *Context) (*Data, error) {
 		lines = append(lines, e)
 		return e, nil
 	}
-	salesSQL := newSQL(`select o.seller_id, o.id, i.total - i.apportioned_discount, i.commission_percent
+	salesSQL := newSQL(c.tenant, `select o.seller_id, o.id, i.total - i.apportioned_discount, i.commission_percent
 		from sales_order o join sales_order_item i on i.sales_order_id = o.id
 		where o.tenant_id = $1 and o.status = 'completed' and o.seller_id is not null`)
 	salesSQL.and("o.completed_at >= ?", c.start()).and("o.completed_at < ?", c.end()).and("o.seller_id = ?", person)
@@ -1107,7 +1107,7 @@ func commissions(c *Context) (*Data, error) {
 		}
 		e.add(uuidOf(each[1]), dec(each[2]), percent)
 	}
-	services := newSQL(`select coalesce(i.technician_id, o.technician_id), o.id, i.total from service_order o
+	services := newSQL(c.tenant, `select coalesce(i.technician_id, o.technician_id), o.id, i.total from service_order o
 		join service_order_item i on i.service_order_id = o.id where o.tenant_id = $1
 		and o.status = 'delivered' and i.kind = 'service' and coalesce(i.technician_id, o.technician_id) is not null`)
 	services.and("o.delivered_at >= ?", c.start()).and("o.delivered_at < ?", c.end()).
@@ -1164,7 +1164,7 @@ func serviceOrders(c *Context) (*Data, error) {
 		id := c.userID()
 		technician = &id
 	}
-	sql := newSQL("select o.status, o.total, o.opened_at, o.completed_at from service_order o where o.tenant_id = $1")
+	sql := newSQL(c.tenant, "select o.status, o.total, o.opened_at, o.completed_at from service_order o where o.tenant_id = $1")
 	sql.and("o.opened_at >= ?", c.start()).and("o.opened_at < ?", c.end()).and("o.technician_id = ?", technician)
 	statuses := enumValues("serviceOrderStatus")
 	counts := make([]int64, len(statuses))
@@ -1226,7 +1226,7 @@ func financialTitles(c *Context) (*Data, error) {
 		return nil, err
 	}
 	c.filter("Parceiro", partner)
-	sql := newSQL(`select i.status, i.due_date, p.name, t.code, i.installment_number, i.installments_count,
+	sql := newSQL(c.tenant, `select i.status, i.due_date, p.name, t.code, i.installment_number, i.installments_count,
 		t.document_number, t.description, i.amount, i.paid_amount from financial_title t
 		join financial_installment i on i.title_id = t.id left join partner p on p.id = t.partner_id
 		where t.tenant_id = $1`)
@@ -1277,14 +1277,14 @@ func cashFlow(c *Context) (*Data, error) {
 		c.filter("Modo", shown("realizado"))
 	}
 	from, to := orToday(c.date("dateFrom")), orToday(c.date("dateTo"))
-	accounts := newSQL("select coalesce(sum(a.opening_balance), 0) from financial_account a where a.tenant_id = $1")
+	accounts := newSQL(c.tenant, "select coalesce(sum(a.opening_balance), 0) from financial_account a where a.tenant_id = $1")
 	accounts.and("a.id = ?", account)
 	value, err := c.scalar(accounts)
 	if err != nil {
 		return nil, err
 	}
 	opening := dec(value)
-	before := newSQL(`select coalesce(sum(case when t.direction = 'credit' then t.amount else -t.amount end), 0)
+	before := newSQL(c.tenant, `select coalesce(sum(case when t.direction = 'credit' then t.amount else -t.amount end), 0)
 		from financial_transaction t where t.tenant_id = $1`)
 	transactions(before, account)
 	before.and("t.transaction_date < ?", from)
@@ -1302,7 +1302,7 @@ func cashFlow(c *Context) (*Data, error) {
 		f.in = f.in.Add(in)
 		f.out = f.out.Add(out)
 	}
-	period := newSQL(`select t.transaction_date, sum(case when t.direction = 'credit' then t.amount else 0 end),
+	period := newSQL(c.tenant, `select t.transaction_date, sum(case when t.direction = 'credit' then t.amount else 0 end),
 		sum(case when t.direction = 'debit' then t.amount else 0 end) from financial_transaction t
 		where t.tenant_id = $1`)
 	transactions(period, account)
@@ -1322,7 +1322,7 @@ func cashFlow(c *Context) (*Data, error) {
 		if today.After(start) {
 			start = today
 		}
-		open := newSQL(`select i.due_date, t.kind, sum(i.amount - i.paid_amount) from financial_title t
+		open := newSQL(c.tenant, `select i.due_date, t.kind, sum(i.amount - i.paid_amount) from financial_title t
 			join financial_installment i on i.title_id = t.id where t.tenant_id = $1
 			and i.status in ('open', 'partial')`)
 		open.and("i.due_date >= ?", start).and("i.due_date <= ?", to).push(" group by i.due_date, t.kind")
@@ -1399,14 +1399,14 @@ func dre(c *Context) (*Data, error) {
 	if month != nil {
 		c.filter("Mês", shown(month.Format("01/2006")))
 	}
-	categories, err := c.rows(newSQL(`select id, code, name, kind, dre_group from financial_category
+	categories, err := c.rows(newSQL(c.tenant, `select id, code, name, kind, dre_group from financial_category
 		where tenant_id = $1 and parent_id is not null order by code`))
 	if err != nil {
 		return nil, err
 	}
 	// The amount of each category, positive in its own sense (income in, expense out)
 	amounts := map[uuid.UUID]decimal.Decimal{}
-	titles := newSQL(`select category_id, sum(total_amount) from financial_title where tenant_id = $1
+	titles := newSQL(c.tenant, `select category_id, sum(total_amount) from financial_title where tenant_id = $1
 		and status <> 'cancelled' and coalesce(competence_date, issue_date) between `)
 	titles.value(*from).push(" and ").value(*to).push(" group by category_id")
 	found, err := c.rows(titles)
@@ -1418,7 +1418,7 @@ func dre(c *Context) (*Data, error) {
 			amounts[*id] = amounts[*id].Add(dec(each[1]))
 		}
 	}
-	moves := newSQL(`select t.category_id, c.kind, sum(case when t.direction = 'credit' then t.amount else -t.amount end)
+	moves := newSQL(c.tenant, `select t.category_id, c.kind, sum(case when t.direction = 'credit' then t.amount else -t.amount end)
 		from financial_transaction t join financial_category c on c.id = t.category_id
 		where t.tenant_id = $1 and t.kind <> 'settlement'
 		and not exists (select 1 from financial_transaction r where r.id = t.reversal_of and r.kind = 'settlement')
@@ -1497,7 +1497,7 @@ func aging(c *Context) (*Data, error) {
 	today := core.Today()
 	c.filter("Tipo", label("financialTitleKind", &kind))
 	c.filter("Posição em", shown(day(today)))
-	sql := newSQL(`select coalesce(p.name, 'Sem parceiro'), i.due_date, i.amount - i.paid_amount from financial_title t
+	sql := newSQL(c.tenant, `select coalesce(p.name, 'Sem parceiro'), i.due_date, i.amount - i.paid_amount from financial_title t
 		join financial_installment i on i.title_id = t.id left join partner p on p.id = t.partner_id
 		where t.tenant_id = $1 and i.status in ('open', 'partial') and t.kind = `)
 	sql.value(kind).push(" and i.due_date < ").value(today)
@@ -1547,7 +1547,7 @@ func aging(c *Context) (*Data, error) {
 // cash_sessions.read_all
 func cashSession(c *Context) (*Data, error) {
 	id := *c.uuid("sessionId")
-	session, err := core.Find(c.ctx, c.q, &sales.CashSession, id, false)
+	session, err := core.Find(c.ctx, c.q, &sales.CashSession, c.tenant, id, false)
 	if err != nil {
 		return nil, err
 	}
@@ -1559,7 +1559,7 @@ func cashSession(c *Context) (*Data, error) {
 	if session == nil {
 		return nil, core.NotFound()
 	}
-	summary, _, methods, err := sales.SummaryOf(c.ctx, c.q, session)
+	summary, _, methods, err := sales.SummaryOf(c.ctx, c.q, c.tenant, session)
 	if err != nil {
 		return nil, err
 	}

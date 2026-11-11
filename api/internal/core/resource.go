@@ -36,8 +36,9 @@ type Hooks interface {
 	Present(app *App, caller *Caller, record *Record, view *Object) error
 	// The fields of the users a record belongs to, when the caller sees only those of theirs
 	Owner(app *App, caller *Caller) []string
-	// Conditions of the list from parameters the generic filters do not know (Spec.Extra)
-	Filter(origin Origin, q *Query) error
+	// Conditions of the list from parameters the generic filters do not know (Spec.Extra);
+	// the tenant of the caller, for the conditions that query other tables of the company
+	Filter(tenant string, origin Origin, q *Query) error
 }
 
 // Preloader is Hooks whose Present reads from the database: Preload reads it for a whole
@@ -56,7 +57,7 @@ func (NoHooks) BeforeDelete(*Tx, *Record) error               { return nil }
 func (NoHooks) AfterWrite(*App)                               {}
 func (NoHooks) Present(*App, *Caller, *Record, *Object) error { return nil }
 func (NoHooks) Owner(*App, *Caller) []string                  { return nil }
-func (NoHooks) Filter(Origin, *Query) error                   { return nil }
+func (NoHooks) Filter(string, Origin, *Query) error           { return nil }
 
 // Spec is a record of the company and its endpoints
 type Spec struct {
@@ -179,8 +180,8 @@ func readRecords(ctx context.Context, q Querier, spec *Spec, query *Query) ([]*R
 
 // Records are the records of the company the conditions pushed by build select (" and ..."
 // and an " order by"), with their children
-func Records(ctx context.Context, q Querier, spec *Spec, build func(*Query)) ([]*Record, error) {
-	query := NewQuery(spec.selectSQL() + " where true")
+func Records(ctx context.Context, q Querier, spec *Spec, tenant string, build func(*Query)) ([]*Record, error) {
+	query := NewQuery(spec.selectSQL() + " where tenant_id = ").Bind(tenant)
 	if build != nil {
 		build(query)
 	}
@@ -188,12 +189,13 @@ func Records(ctx context.Context, q Querier, spec *Spec, build func(*Query)) ([]
 	if err != nil {
 		return nil, err
 	}
-	return records, LoadChildren(ctx, q, records)
+	return records, LoadChildren(ctx, q, tenant, records)
 }
 
-// Find is the record with this id, with its children; lock holds it until the commit
-func Find(ctx context.Context, q Querier, spec *Spec, id uuid.UUID, lock bool) (*Record, error) {
-	query := NewQuery(spec.selectSQL() + " where id = ").Bind(id)
+// Find is the record of the company with this id, with its children; lock holds it until the
+// commit
+func Find(ctx context.Context, q Querier, spec *Spec, tenant string, id uuid.UUID, lock bool) (*Record, error) {
+	query := NewQuery(spec.selectSQL() + " where tenant_id = ").Bind(tenant).Push(" and id = ").Bind(id)
 	if lock {
 		query.Push(" for update")
 	}
@@ -201,17 +203,17 @@ func Find(ctx context.Context, q Querier, spec *Spec, id uuid.UUID, lock bool) (
 	if err != nil || len(records) == 0 {
 		return nil, err
 	}
-	return records[0], LoadChildren(ctx, q, records)
+	return records[0], LoadChildren(ctx, q, tenant, records)
 }
 
-func Exists(ctx context.Context, q Querier, spec *Spec, id uuid.UUID) (bool, error) {
+func Exists(ctx context.Context, q Querier, spec *Spec, tenant string, id uuid.UUID) (bool, error) {
 	var found bool
-	err := q.QueryRow(ctx, fmt.Sprintf("select exists (select 1 from %s where id = $1)", spec.Table), id).Scan(&found)
+	err := q.QueryRow(ctx, fmt.Sprintf("select exists (select 1 from %s where tenant_id = $1 and id = $2)", spec.Table), tenant, id).Scan(&found)
 	return found, DBErr(err)
 }
 
 // LoadChildren reads the children of the records, in the order of their Child
-func LoadChildren(ctx context.Context, q Querier, records []*Record) error {
+func LoadChildren(ctx context.Context, q Querier, tenant string, records []*Record) error {
 	if len(records) == 0 {
 		return nil
 	}
@@ -228,8 +230,8 @@ func LoadChildren(ctx context.Context, q Querier, records []*Record) error {
 		for _, f := range child.Fields {
 			columns = append(columns, f.Column)
 		}
-		rows, err := q.Query(ctx, fmt.Sprintf("select %s from %s where %s = any($1) order by %s",
-			strings.Join(columns, ", "), child.Table, child.ParentColumn, child.Order), ids)
+		rows, err := q.Query(ctx, fmt.Sprintf("select %s from %s where tenant_id = $1 and %s = any($2) order by %s",
+			strings.Join(columns, ", "), child.Table, child.ParentColumn, child.Order), tenant, ids)
 		if err != nil {
 			return DBErr(err)
 		}
@@ -264,12 +266,15 @@ func LoadChildren(ctx context.Context, q Querier, records []*Record) error {
 }
 
 func insertQuery(tx *Tx, table string, extra []string, fields []Field) *Query {
-	columns := append([]string{"id"}, extra...)
+	columns := append([]string{"tenant_id", "id"}, extra...)
 	columns = append(columns, "created_at", "created_by", "updated_at", "updated_by")
 	for _, f := range fields {
 		columns = append(columns, f.Column)
 	}
-	return NewQuery(fmt.Sprintf("insert into %s (%s) values (", table, strings.Join(columns, ", ")))
+	// The tenant first: every insert of the company names its tenant_id (no row level
+	// security, no column default)
+	return NewQuery(fmt.Sprintf("insert into %s (%s) values (", table, strings.Join(columns, ", "))).
+		Bind(tx.Tenant).Push(", ")
 }
 
 func pushStamps(q *Query, tx *Tx) {
@@ -365,7 +370,8 @@ func Write(tx *Tx, existing, record *Record) error {
 	id := existing.Id()
 	record.ID = existing.ID
 	if !equalValues(record.Values, existing.Values) {
-		q := updateQuery(tx, spec.Table, spec.Fields, record.Values).Push(" where id = ").Bind(id)
+		q := updateQuery(tx, spec.Table, spec.Fields, record.Values).
+			Push(" where tenant_id = ").Bind(tx.Tenant).Push(" and id = ").Bind(id)
 		if err := tx.X(q.SQL(), q.Args...); err != nil {
 			return err
 		}
@@ -387,7 +393,7 @@ func Write(tx *Tx, existing, record *Record) error {
 			}
 		}
 		if len(removed) > 0 {
-			if err := tx.X("delete from "+child.Table+" where id = any($1)", removed); err != nil {
+			if err := tx.X("delete from "+child.Table+" where tenant_id = $1 and id = any($2)", tx.Tenant, removed); err != nil {
 				return err
 			}
 		}
@@ -403,7 +409,8 @@ func Write(tx *Tx, existing, record *Record) error {
 			case found == nil:
 				fresh = append(fresh, n)
 			case !equalValues(found.Values, row.Values):
-				q := updateQuery(tx, child.Table, child.Fields, row.Values).Push(" where id = ").Bind(*row.ID)
+				q := updateQuery(tx, child.Table, child.Fields, row.Values).
+					Push(" where tenant_id = ").Bind(tx.Tenant).Push(" and id = ").Bind(*row.ID)
 				if err := tx.X(q.SQL(), q.Args...); err != nil {
 					return err
 				}
@@ -427,11 +434,11 @@ func Write(tx *Tx, existing, record *Record) error {
 func Delete(tx *Tx, record *Record) error {
 	spec := record.Spec
 	for _, child := range spec.Children {
-		if err := tx.X(fmt.Sprintf("delete from %s where %s = $1", child.Table, child.ParentColumn), record.Id()); err != nil {
+		if err := tx.X(fmt.Sprintf("delete from %s where tenant_id = $1 and %s = $2", child.Table, child.ParentColumn), tx.Tenant, record.Id()); err != nil {
 			return err
 		}
 	}
-	if err := tx.X("delete from "+spec.Table+" where id = $1", record.Id()); err != nil {
+	if err := tx.X("delete from "+spec.Table+" where tenant_id = $1 and id = $2", tx.Tenant, record.Id()); err != nil {
 		return err
 	}
 	return tx.Audit(spec.Entity, record.Id(), RevDelete, record.Snapshot())
@@ -498,10 +505,14 @@ func RequireVisible(app *App, caller *Caller, record *Record) error {
 
 // Answer is the record after a write, as answered
 func Answer(ctx context.Context, app *App, caller *Caller, spec *Spec, id uuid.UUID) (*Object, error) {
+	tenant, err := caller.Company()
+	if err != nil {
+		return nil, err
+	}
 	var record *Record
-	err := app.DB.Read(ctx, caller.CompanyID, func(q Querier) error {
+	err = app.DB.Read(ctx, func(q Querier) error {
 		var err error
-		record, err = Find(ctx, q, spec, id, false)
+		record, err = Find(ctx, q, spec, tenant, id, false)
 		return err
 	})
 	if err != nil {
@@ -521,8 +532,8 @@ func ReplaceImage(ctx context.Context, app *App, caller *Caller, spec *Spec, fie
 		return err
 	}
 	found := false
-	if err := app.DB.Read(ctx, tenant, func(q Querier) error {
-		found, err = Exists(ctx, q, spec, id)
+	if err := app.DB.Read(ctx, func(q Querier) error {
+		found, err = Exists(ctx, q, spec, tenant, id)
 		return err
 	}); err != nil {
 		return err
@@ -536,7 +547,7 @@ func ReplaceImage(ctx context.Context, app *App, caller *Caller, spec *Spec, fie
 			return nil, err
 		}
 		defer tx.Close()
-		existing, err := Find(ctx, tx, spec, id, true)
+		existing, err := Find(ctx, tx, spec, tenant, id, true)
 		if err != nil {
 			return nil, err
 		}
@@ -606,7 +617,7 @@ func (r *resource) list(c fiber.Ctx) error {
 	}
 	owner := spec.Hooks.Owner(r.app, caller)
 	filter := func(q *Query) error {
-		q.Push(" where true")
+		q.Push(" where tenant_id = ").Bind(tenant)
 		if owner != nil {
 			q.Push(" and (")
 			for i, name := range owner {
@@ -620,7 +631,7 @@ func (r *resource) list(c fiber.Ctx) error {
 		if err := ApplyFilters(q, columns, origin.Params, spec.Extra, search); err != nil {
 			return err
 		}
-		return spec.Hooks.Filter(origin, q)
+		return spec.Hooks.Filter(tenant, origin, q)
 	}
 	count := NewQuery("select count(*) from " + spec.Table)
 	if err := filter(count); err != nil {
@@ -637,7 +648,7 @@ func (r *resource) list(c fiber.Ctx) error {
 	sel.Push(order).Push(" limit ").Bind(size).Push(" offset ").Bind(page * size)
 	var total int64
 	var records []*Record
-	err = r.app.DB.Read(ctx, tenant, func(q Querier) error {
+	err = r.app.DB.Read(ctx, func(q Querier) error {
 		if err := q.QueryRow(ctx, count.SQL(), count.Args...).Scan(&total); err != nil {
 			return DBErr(err)
 		}
@@ -645,7 +656,7 @@ func (r *resource) list(c fiber.Ctx) error {
 		if records, err = readRecords(ctx, q, spec, sel); err != nil {
 			return err
 		}
-		return LoadChildren(ctx, q, records)
+		return LoadChildren(ctx, q, tenant, records)
 	})
 	if err != nil {
 		return err
@@ -671,8 +682,8 @@ func (r *resource) count(c fiber.Ctx) error {
 		return err
 	}
 	var total int64
-	err = r.app.DB.Read(ctx, tenant, func(q Querier) error {
-		return DBErr(q.QueryRow(ctx, "select count(*) from "+r.spec.Table).Scan(&total))
+	err = r.app.DB.Read(ctx, func(q Querier) error {
+		return DBErr(q.QueryRow(ctx, "select count(*) from "+r.spec.Table+" where tenant_id = $1", tenant).Scan(&total))
 	})
 	if err != nil {
 		return err
@@ -698,8 +709,8 @@ func (r *resource) one(c fiber.Ctx) error {
 		return err
 	}
 	var record *Record
-	if err := r.app.DB.Read(ctx, tenant, func(q Querier) error {
-		record, err = Find(ctx, q, r.spec, id, false)
+	if err := r.app.DB.Read(ctx, func(q Querier) error {
+		record, err = Find(ctx, q, r.spec, tenant, id, false)
 		return err
 	}); err != nil {
 		return err
@@ -806,7 +817,7 @@ func (r *resource) put(c fiber.Ctx) error {
 		return err
 	}
 	defer tx.Close()
-	existing, err := Find(ctx, tx, spec, id, true)
+	existing, err := Find(ctx, tx, spec, tenant, id, true)
 	if err != nil {
 		return err
 	}
@@ -877,7 +888,7 @@ func (r *resource) remove(c fiber.Ctx) error {
 		return err
 	}
 	defer tx.Close()
-	record, err := Find(ctx, tx, spec, id, true)
+	record, err := Find(ctx, tx, spec, tenant, id, true)
 	if err != nil {
 		return err
 	}
@@ -920,14 +931,14 @@ func (r *resource) revisions(c fiber.Ctx) error {
 	}
 	var revisions []Revision
 	exists := false
-	if err := r.app.DB.Read(ctx, tenant, func(q Querier) error {
-		if revisions, err = Revisions(ctx, q, spec.Entity, id); err != nil {
+	if err := r.app.DB.Read(ctx, func(q Querier) error {
+		if revisions, err = Revisions(ctx, q, tenant, spec.Entity, id); err != nil {
 			return err
 		}
 		// A record made without history (the seed of the signup) has none yet; 404 is for an
 		// id that never existed in the company
 		if len(revisions) == 0 {
-			exists, err = Exists(ctx, q, spec, id)
+			exists, err = Exists(ctx, q, spec, tenant, id)
 		}
 		return err
 	}); err != nil {
@@ -968,8 +979,8 @@ func (r *resource) trashList(c fiber.Ctx) error {
 	}
 	var revisions []Revision
 	var total int64
-	if err := r.app.DB.Read(ctx, tenant, func(q Querier) error {
-		revisions, total, err = Trash(ctx, q, spec.Entity, page, size)
+	if err := r.app.DB.Read(ctx, func(q Querier) error {
+		revisions, total, err = Trash(ctx, q, tenant, spec.Entity, page, size)
 		return err
 	}); err != nil {
 		return err
@@ -1008,12 +1019,12 @@ func (r *resource) restore(c fiber.Ctx) error {
 		return err
 	}
 	defer tx.Close()
-	if found, err := Exists(ctx, tx, spec, id); err != nil {
+	if found, err := Exists(ctx, tx, spec, tenant, id); err != nil {
 		return err
 	} else if found {
 		return ErrConflict
 	}
-	snapshot, found, err := DeletedSnapshot(ctx, tx, spec.Entity, id)
+	snapshot, found, err := DeletedSnapshot(ctx, tx, tenant, spec.Entity, id)
 	if err != nil {
 		return err
 	}

@@ -16,8 +16,8 @@ func NextNumber(tx *Tx, key string) (int64, string, error) {
 	var number int64
 	var prefix string
 	var padding int16
-	err := tx.Row("update document_sequence set next_value = next_value + 1 where key = $1 "+
-		"returning next_value - 1, prefix, padding", key).Scan(&number, &prefix, &padding)
+	err := tx.Row("update document_sequence set next_value = next_value + 1 where tenant_id = $2 and key = $1 "+
+		"returning next_value - 1, prefix, padding", key, tx.Tenant).Scan(&number, &prefix, &padding)
 	if IsNoRows(err) {
 		return 0, "", Internalf("no document sequence %s", key)
 	}
@@ -92,7 +92,7 @@ func BeginAction(app *App, c fiber.Ctx, spec *Spec, permission string) (*Action,
 	if err != nil {
 		return nil, err
 	}
-	existing, err := Find(tx.Ctx(), tx, spec, id, true)
+	existing, err := Find(tx.Ctx(), tx, spec, tenant, id, true)
 	if err == nil && existing == nil {
 		err = NotFound()
 	}

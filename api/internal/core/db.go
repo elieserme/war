@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -28,8 +27,6 @@ type Querier interface {
 type DB struct {
 	Pool           *pgxpool.Pool
 	AcquireTimeout time.Duration
-	// The session app.tenant_id of each connection (on)
-	tenants sync.Map
 }
 
 // Connect opens the pool, with UUIDs as google/uuid and numerics as shopspring/decimal
@@ -49,7 +46,6 @@ func Connect(ctx context.Context, s *Settings) (*DB, error) {
 		return nil
 	}
 	db := &DB{AcquireTimeout: s.DatabaseAcquisitionTimeout}
-	config.BeforeClose = func(c *pgx.Conn) { db.tenants.Delete(c) }
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		return nil, err
@@ -75,7 +71,8 @@ func (d *DB) Acquire(ctx context.Context) (*pgxpool.Conn, error) {
 var cnpjShape = regexp.MustCompile(`^[0-9A-Z]{12}[0-9]{2}$`)
 
 // CheckTenant fails for what is not the id of a company (a CNPJ, digits and capital
-// letters): the id goes into the SQL of BEGIN (beginOptions)
+// letters): the id goes into the write slots and into every query of the company as a
+// parameter, and an invalid one would only answer empty lists
 func CheckTenant(company string) error {
 	if !cnpjShape.MatchString(company) {
 		return Internalf("not a company id: %q", company)
@@ -83,190 +80,20 @@ func CheckTenant(company string) error {
 	return nil
 }
 
-// beginOptions opens a transaction that already sees the rows of the company (row level
-// security on app.tenant_id, db/migrations): BEGIN and SET LOCAL in one round trip, the
-// company checked by CheckTenant. The global tables: app.tenant_id empty, no company row
-// visible.
-func beginOptions(company string) (pgx.TxOptions, error) {
-	if company == "" {
-		return pgx.TxOptions{BeginQuery: "begin; set local app.tenant_id = ''"}, nil
-	}
-	if err := CheckTenant(company); err != nil {
-		return pgx.TxOptions{}, err
-	}
-	return pgx.TxOptions{BeginQuery: "begin; set local app.tenant_id = '" + company + "'"}, nil
-}
-
-// on takes a connection for the rows of the company (or the global tables alone). Each
-// connection remembers its session app.tenant_id, so it is set only when the company changes,
-// and then it does not cost a round trip of its own: it goes to the server in one pipeline
-// with the first statement (pathConn). A read is then its own queries alone, without
-// BEGIN, SET and COMMIT. The write transactions use SET LOCAL, which falls back to this
-// setting at their end.
-func (d *DB) on(ctx context.Context, company string) (*pathConn, error) {
-	if company != "" {
-		if err := CheckTenant(company); err != nil {
-			return nil, err
-		}
-	}
+// Read runs fn on a connection of the pool. Every query of the company carries its
+// tenant_id filter itself (no row level security), so Read takes no company.
+func (d *DB) Read(ctx context.Context, fn func(q Querier) error) error {
 	conn, err := d.Acquire(ctx)
 	if err != nil {
-		return nil, err
-	}
-	c := &pathConn{db: d, conn: conn, tenant: company}
-	if current, ok := d.tenants.Load(conn.Conn()); !ok || current.(string) != company {
-		c.pending = true
-	}
-	return c, nil
-}
-
-// pathConn is a connection of the pool that owes its app.tenant_id: the SET goes in one
-// pipeline (pgx.Batch) with the first statement, and the connection remembers the company
-// once the SET has run
-type pathConn struct {
-	db      *DB
-	conn    *pgxpool.Conn
-	tenant  string
-	pending bool
-}
-
-// batch sends the SET and the statement in one round trip and answers the results, the SET
-// already read, for the caller to read the statement and close. When the batch fails before
-// the SET runs (pgx prepares a new statement first, in a round trip of its own), batch sets
-// the company in a round trip of its own and answers nil results: the caller runs the
-// statement by itself.
-func (c *pathConn) batch(ctx context.Context, sql string, args []any) (pgx.BatchResults, error) {
-	raw := c.conn.Conn()
-	b := &pgx.Batch{}
-	// One text for every company, with the company as a parameter: prepared once per
-	// connection
-	b.Queue("select set_config('app.tenant_id', $1, false)", c.tenant)
-	b.Queue(sql, args...)
-	results := c.conn.SendBatch(ctx, b)
-	c.pending = false
-	if _, err := results.Exec(); err == nil {
-		c.db.tenants.Store(raw, c.tenant)
-		return results, nil
-	}
-	results.Close()
-	c.db.tenants.Delete(raw)
-	if _, err := c.conn.Exec(ctx, "select set_config('app.tenant_id', $1, false)", c.tenant); err != nil {
-		return nil, DBErr(err)
-	}
-	c.db.tenants.Store(raw, c.tenant)
-	return nil, nil
-}
-
-func (c *pathConn) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
-	if !c.pending {
-		return c.conn.Exec(ctx, sql, args...)
-	}
-	results, err := c.batch(ctx, sql, args)
-	if err != nil {
-		return pgconn.CommandTag{}, err
-	}
-	if results == nil {
-		return c.conn.Exec(ctx, sql, args...)
-	}
-	tag, err := results.Exec()
-	if closeErr := results.Close(); err == nil {
-		err = closeErr
-	}
-	return tag, err
-}
-
-func (c *pathConn) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
-	if !c.pending {
-		return c.conn.Query(ctx, sql, args...)
-	}
-	results, err := c.batch(ctx, sql, args)
-	if err != nil {
-		return nil, err
-	}
-	if results == nil {
-		return c.conn.Query(ctx, sql, args...)
-	}
-	rows, err := results.Query()
-	if err != nil {
-		results.Close()
-		return nil, err
-	}
-	return &batchRows{Rows: rows, results: results}, nil
-}
-
-func (c *pathConn) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
-	if !c.pending {
-		return c.conn.QueryRow(ctx, sql, args...)
-	}
-	rows, err := c.Query(ctx, sql, args...)
-	return &batchRow{rows: rows, err: err}
-}
-
-func (c *pathConn) release() { c.conn.Release() }
-
-// batchRows are the rows of the statement of a pipeline: closing them closes the pipeline
-type batchRows struct {
-	pgx.Rows
-	results pgx.BatchResults
-	closed  bool
-}
-
-func (r *batchRows) Close() {
-	if r.closed {
-		return
-	}
-	r.closed = true
-	r.Rows.Close()
-	r.results.Close()
-}
-
-func (r *batchRows) Next() bool {
-	if r.Rows.Next() {
-		return true
-	}
-	r.Close()
-	return false
-}
-
-// batchRow is QueryRow over the rows of a pipeline, as pgx answers it: ErrNoRows without a
-// row, only the first row otherwise
-type batchRow struct {
-	rows pgx.Rows
-	err  error
-}
-
-func (r *batchRow) Scan(dest ...any) error {
-	if r.err != nil {
-		return r.err
-	}
-	defer r.rows.Close()
-	if !r.rows.Next() {
-		if err := r.rows.Err(); err != nil {
-			return err
-		}
-		return pgx.ErrNoRows
-	}
-	if err := r.rows.Scan(dest...); err != nil {
 		return err
 	}
-	r.rows.Close()
-	return r.rows.Err()
-}
-
-// Read runs fn on a connection that sees the rows of the company (app.tenant_id set for
-// it), its statements each in its own snapshot
-func (d *DB) Read(ctx context.Context, company string, fn func(q Querier) error) error {
-	conn, err := d.on(ctx, company)
-	if err != nil {
-		return err
-	}
-	defer conn.release()
+	defer conn.Release()
 	return fn(conn)
 }
 
-// Global runs fn on a connection of the global tables
+// Global is Read: the global tables and the company tables are only a filter apart
 func (d *DB) Global(ctx context.Context, fn func(q Querier) error) error {
-	return d.Read(ctx, "", fn)
+	return d.Read(ctx, fn)
 }
 
 // Query is SQL built in pieces, with its arguments as $1, $2, ...

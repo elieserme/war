@@ -155,7 +155,7 @@ func requireSupplier(tx *core.Tx, id *uuid.UUID) error {
 	var found *core.Record
 	if id != nil {
 		var err error
-		if found, err = core.Find(tx.Ctx(), tx, &registers.Partner, *id, false); err != nil {
+		if found, err = core.Find(tx.Ctx(), tx, &registers.Partner, tx.Tenant, *id, false); err != nil {
 			return err
 		}
 	}
@@ -175,7 +175,7 @@ func productName(tx *core.Tx, id *uuid.UUID, index int) (string, error) {
 		return "", core.Invalid(field, "Produto não encontrado.")
 	}
 	var name string
-	err := tx.Row("select name from product where id = $1", *id).Scan(&name)
+	err := tx.Row("select name from product where tenant_id = $2 and id = $1", *id, tx.Tenant).Scan(&name)
 	if core.IsNoRows(err) {
 		return "", core.Invalid(field, "Produto não encontrado.")
 	}
@@ -186,7 +186,7 @@ func requireTerm(tx *core.Tx, id *uuid.UUID) error {
 	if id == nil {
 		return nil
 	}
-	found, err := core.Exists(tx.Ctx(), tx, &registers.PaymentTerm, *id)
+	found, err := core.Exists(tx.Ctx(), tx, &registers.PaymentTerm, tx.Tenant, *id)
 	if err != nil {
 		return err
 	}
@@ -321,7 +321,7 @@ func (orderHooks) Validate(tx *core.Tx, _ *core.Caller, record, existing *core.R
 		return err
 	}
 	store := *uuidOf(record.Get("storeId"))
-	found, err := core.Exists(tx.Ctx(), tx, &registers.Store, store)
+	found, err := core.Exists(tx.Ctx(), tx, &registers.Store, tx.Tenant, store)
 	if err != nil {
 		return err
 	}
@@ -330,7 +330,7 @@ func (orderHooks) Validate(tx *core.Tx, _ *core.Caller, record, existing *core.R
 	}
 	if record.Get("warehouseId") == nil {
 		var warehouse uuid.UUID
-		err := tx.Row("select id from warehouse where store_id = $1 and is_default order by id limit 1", store).Scan(&warehouse)
+		err := tx.Row("select id from warehouse where tenant_id = $2 and store_id = $1 and is_default order by id limit 1", store, tx.Tenant).Scan(&warehouse)
 		if core.IsNoRows(err) {
 			return core.Invalid("warehouseId", "A loja não tem depósito padrão.")
 		}
@@ -344,7 +344,7 @@ func (orderHooks) Validate(tx *core.Tx, _ *core.Caller, record, existing *core.R
 		return err
 	}
 	var ofStore bool
-	if err := tx.Row("select exists (select 1 from warehouse where id = $1 and store_id = $2)", *warehouse, store).
+	if err := tx.Row("select exists (select 1 from warehouse where tenant_id = $3 and id = $1 and store_id = $2)", *warehouse, store, tx.Tenant).
 		Scan(&ofStore); err != nil {
 		return core.DBErr(err)
 	}
@@ -449,8 +449,8 @@ func (h handlers) receive(c fiber.Ctx) error {
 	}
 	order, tx := a.Record, a.Tx
 	var confirmed bool
-	if err := tx.Row("select exists (select 1 from purchase_receipt where purchase_order_id = $1 and status = 'confirmed')",
-		order.Id()).Scan(&confirmed); err != nil {
+	if err := tx.Row("select exists (select 1 from purchase_receipt where tenant_id = $2 and purchase_order_id = $1 and status = 'confirmed')",
+		order.Id(), tx.Tenant).Scan(&confirmed); err != nil {
 		return core.DBErr(err)
 	}
 	receipt := core.EmptyRecord(&Receipt)
@@ -524,7 +524,7 @@ func (receiptHooks) Validate(tx *core.Tx, _ *core.Caller, record, existing *core
 		return err
 	}
 	if category := uuidOf(record.Get("financialCategoryId")); category != nil {
-		found, err := core.Find(tx.Ctx(), tx, &finance.Category, *category, false)
+		found, err := core.Find(tx.Ctx(), tx, &finance.Category, tx.Tenant, *category, false)
 		if err != nil {
 			return err
 		}
@@ -539,7 +539,7 @@ func (receiptHooks) Validate(tx *core.Tx, _ *core.Caller, record, existing *core
 	var order *core.Record
 	if id := uuidOf(record.Get("purchaseOrderId")); id != nil {
 		var err error
-		if order, err = core.Find(tx.Ctx(), tx, &Order, *id, false); err != nil {
+		if order, err = core.Find(tx.Ctx(), tx, &Order, tx.Tenant, *id, false); err != nil {
 			return err
 		}
 		if order == nil {
@@ -592,7 +592,7 @@ func lockOrder(tx *core.Tx, receipt *core.Record) (*core.Record, *core.Record, e
 	if id == nil {
 		return nil, nil, nil
 	}
-	order, err := core.Find(tx.Ctx(), tx, &Order, *id, true)
+	order, err := core.Find(tx.Ctx(), tx, &Order, tx.Tenant, *id, true)
 	if err != nil || order == nil {
 		return nil, nil, err
 	}
@@ -684,7 +684,7 @@ func (h handlers) confirm(c fiber.Ctx) error {
 		line := stock.NewLine(product, &quantity)
 		line.UnitCost = &cost
 		lines = append(lines, line)
-		existing, err := core.Find(tx.Ctx(), tx, &registers.Product, product, true)
+		existing, err := core.Find(tx.Ctx(), tx, &registers.Product, tx.Tenant, product, true)
 		if err != nil {
 			return err
 		}
@@ -755,7 +755,7 @@ func payable(tx *core.Tx, receipt *core.Record) error {
 	}
 	var store *uuid.UUID
 	var storeID uuid.UUID
-	err := tx.Row("select store_id from warehouse where id = $1", receipt.Get("warehouseId")).Scan(&storeID)
+	err := tx.Row("select store_id from warehouse where tenant_id = $2 and id = $1", receipt.Get("warehouseId"), tx.Tenant).Scan(&storeID)
 	if err == nil {
 		store = &storeID
 	} else if !core.IsNoRows(err) {
@@ -806,7 +806,7 @@ func (h handlers) cancelReceipt(c fiber.Ctx) error {
 			return err
 		}
 		// The payable goes with it, unless something was paid (reverse it first)
-		titles, err := core.Records(tx.Ctx(), tx, &finance.Title, func(q *core.Query) {
+		titles, err := core.Records(tx.Ctx(), tx, &finance.Title, tx.Tenant, func(q *core.Query) {
 			q.Push(" and source_type = 'purchase_receipt' and source_id = ").Bind(receipt.Id()).Push(" order by id for update")
 		})
 		if err != nil {

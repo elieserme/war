@@ -1,7 +1,7 @@
 // Package testdb makes the database of a test run as production has it: the roles of
 // docker/init.sql (decisao, the owner, which migrates; decisao_app, the API, granted the
-// rows only, so the row level security always holds for it), the database, the
-// migrations of db/migrations applied by the owner and db/privileged.sql by the superuser.
+// rows only, never the DDL), the database, the migrations of db/migrations applied by the
+// owner and db/privileged.sql by the superuser.
 package testdb
 
 import (
@@ -23,7 +23,7 @@ const (
 
 // Grants are what the owner gives the role of the API on what it creates in public from
 // then on (docker/init.sql, docker/init-prod.sh): the rows of the tables, the sequences.
-// Never the DDL, the ownership or BYPASSRLS.
+// Never the DDL nor the ownership.
 const Grants = `alter default privileges for role %[1]s in schema public
     grant select, insert, update, delete on tables to %[2]s;
 alter default privileges for role %[1]s in schema public

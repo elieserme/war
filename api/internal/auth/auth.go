@@ -1,7 +1,7 @@
 // Package auth is the authentication and the account (02 §5.4, 04 §3). Access tokens are JWTs
 // of 15 min with the company (tid), the membership (mid) and the session (sid); refresh
 // tokens are opaque and rotate. The company rows (the seed and the owner membership at
-// signup, the new member when accepting) are written as that company (app.tenant_id, so
+// signup, the new member when accepting) are written as that company (its tenant_id, so
 // they take its tenant_id), in the same transaction as the global rows.
 //
 // Every time tokens are issued the company is marked as in use (company.last_access_at),
@@ -85,9 +85,11 @@ func clientOf(c fiber.Ctx) client {
 	return cl
 }
 
+// truncate cuts the text to n characters: a copy, as fiber gives the headers as strings
+// over the buffer of the connection
 func truncate(s string, n int) string {
 	if utf8.RuneCountInString(s) <= n {
-		return s
+		return strings.Clone(s)
 	}
 	return string([]rune(s)[:n])
 }
@@ -164,12 +166,9 @@ func (h *handlers) issue(tx *core.Tx, u *user, company string, family *uuid.UUID
 	if err != nil {
 		return nil, uuid.Nil, core.DBErr(err)
 	}
-	// The rows of the company, for its access (row level security); the global tables stay
-	// visible with it
+	// The rows of the company, for its access (every query of the company names its
+	// tenant_id)
 	if err := core.CheckTenant(company); err != nil {
-		return nil, uuid.Nil, err
-	}
-	if err := tx.X("select set_config('app.tenant_id', $1, true)", company); err != nil {
 		return nil, uuid.Nil, err
 	}
 	access, err := core.ReadAccess(ctx, tx, company, membership)
@@ -392,7 +391,7 @@ func (h *handlers) signup(c fiber.Ctx) error {
 		PasswordHash: hash, Phone: u.Phone, TermsAcceptedAt: &tx.Now}); err != nil {
 		return core.DBErr(err)
 	}
-	// The transaction is of the new company (app.tenant_id): its rows take its id
+	// The transaction is of the new company: its rows take its id
 	tx.Auditing = false
 	owner, err := Seed(tx, cnpj)
 	if err != nil {
@@ -1318,11 +1317,11 @@ func (h *handlers) accept(c fiber.Ctx) error {
 		ID: inv.ID}); err != nil {
 		return core.DBErr(err)
 	}
-	roles, err := users.ExistingRoles(ctx, tx, inv.RoleIds)
+	roles, err := users.ExistingRoles(ctx, tx, inv.CompanyID, inv.RoleIds)
 	if err != nil {
 		return err
 	}
-	stores, err := users.ExistingStores(ctx, tx, inv.StoreIds)
+	stores, err := users.ExistingStores(ctx, tx, inv.CompanyID, inv.StoreIds)
 	if err != nil {
 		return err
 	}

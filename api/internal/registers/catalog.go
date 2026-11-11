@@ -74,7 +74,7 @@ type jsonNumber = json.Number
 
 func parentOf(tx *core.Tx, id uuid.UUID) (*uuid.UUID, error) {
 	var parent *uuid.UUID
-	err := tx.Row("select parent_id from product_category where id = $1", id).Scan(&parent)
+	err := tx.Row("select parent_id from product_category where tenant_id = $2 and id = $1", id, tx.Tenant).Scan(&parent)
 	if core.IsNoRows(err) {
 		return nil, nil
 	}
@@ -85,10 +85,11 @@ func parentOf(tx *core.Tx, id uuid.UUID) (*uuid.UUID, error) {
 func height(tx *core.Tx, id uuid.UUID) (int, error) {
 	var levels *int32
 	err := tx.Row(`with recursive below (id, level) as (
-			select id, 1 from product_category where id = $1
+			select id, 1 from product_category where tenant_id = $2 and id = $1
 			union all
-			select c.id, b.level + 1 from product_category c join below b on c.parent_id = b.id where b.level < 50
-		) select max(level) from below`, id).Scan(&levels)
+			select c.id, b.level + 1 from product_category c join below b on c.parent_id = b.id
+			where b.level < 50 and c.tenant_id = $2
+		) select max(level) from below`, id, tx.Tenant).Scan(&levels)
 	if err != nil {
 		return 0, core.DBErr(err)
 	}
@@ -99,9 +100,11 @@ func height(tx *core.Tx, id uuid.UUID) (int, error) {
 }
 
 // PushSubcategories pushes "(the ids of the category and of every category below it)"
-func PushSubcategories(q *core.Query, category uuid.UUID) {
-	q.Push("(with recursive tree (id) as (select id from product_category where id = ").Bind(category).
-		Push(" union select c.id from product_category c join tree t on c.parent_id = t.id) select id from tree)")
+func PushSubcategories(q *core.Query, tenant string, category uuid.UUID) {
+	q.Push("(with recursive tree (id) as (select id from product_category where tenant_id = ").Bind(tenant).
+		Push(" and id = ").Bind(category).
+		Push(" union select c.id from product_category c join tree t on c.parent_id = t.id where c.tenant_id = ").
+		Bind(tenant).Push(") select id from tree)")
 }
 
 type categoryHooks struct{ core.NoHooks }
@@ -115,7 +118,7 @@ func (categoryHooks) Validate(tx *core.Tx, _ *core.Caller, record, existing *cor
 	if !ok {
 		return nil
 	}
-	found, err := core.Exists(tx.Ctx(), tx, &Category, parent)
+	found, err := core.Exists(tx.Ctx(), tx, &Category, tx.Tenant, parent)
 	if err != nil {
 		return err
 	}
@@ -202,8 +205,8 @@ func catalogRoutes(app *core.App, e *fiber.App) {
 			return err
 		}
 		var records []*core.Record
-		if err := app.DB.Read(ctx, tenant, func(q core.Querier) error {
-			records, err = core.Records(ctx, q, &Category, func(q *core.Query) { q.Push(" order by sort_order, name, id") })
+		if err := app.DB.Read(ctx, func(q core.Querier) error {
+			records, err = core.Records(ctx, q, &Category, tenant, func(q *core.Query) { q.Push(" order by sort_order, name, id") })
 			return err
 		}); err != nil {
 			return err
@@ -298,7 +301,7 @@ func (paymentMethodHooks) Validate(tx *core.Tx, _ *core.Caller, record, _ *core.
 		return nil
 	}
 	var found bool
-	if err := tx.Row("select exists (select 1 from financial_account where id = $1)", account).Scan(&found); err != nil {
+	if err := tx.Row("select exists (select 1 from financial_account where tenant_id = $2 and id = $1)", account, tx.Tenant).Scan(&found); err != nil {
 		return core.DBErr(err)
 	}
 	if !found {

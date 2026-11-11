@@ -99,16 +99,16 @@ func (h cash) list(c fiber.Ctx) error {
 			return err
 		}
 	}
-	count := core.NewQuery("select count(*) from cash_session where true")
+	count := core.NewQuery("select count(*) from cash_session where tenant_id = ").Bind(tenant)
 	conditions(count, store, status, operator)
 	var total int64
 	var records []*core.Record
-	if err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
+	if err := h.app.DB.Read(ctx, func(q core.Querier) error {
 		if err := q.QueryRow(ctx, count.SQL(), count.Args...).Scan(&total); err != nil {
 			return core.DBErr(err)
 		}
 		var err error
-		records, err = core.Records(ctx, q, &CashSession, func(q *core.Query) {
+		records, err = core.Records(ctx, q, &CashSession, tenant, func(q *core.Query) {
 			conditions(q, store, status, operator)
 			q.Push(" order by opened_at desc, id desc limit ").Bind(size).Push(" offset ").Bind(page * size)
 		})
@@ -142,9 +142,9 @@ func (h cash) current(c fiber.Ctx) error {
 		return core.Invalid("storeId", "Informe a loja.")
 	}
 	var found []*core.Record
-	if err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
+	if err := h.app.DB.Read(ctx, func(q core.Querier) error {
 		var err error
-		found, err = core.Records(ctx, q, &CashSession, func(q *core.Query) { conditions(q, store, "open", &caller.UserID) })
+		found, err = core.Records(ctx, q, &CashSession, tenant, func(q *core.Query) { conditions(q, store, "open", &caller.UserID) })
 		return err
 	}); err != nil {
 		return err
@@ -167,9 +167,9 @@ func (h cash) session(ctx context.Context, caller *core.Caller, id uuid.UUID) (*
 		return nil, err
 	}
 	var found *core.Record
-	if err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
+	if err := h.app.DB.Read(ctx, func(q core.Querier) error {
 		var err error
-		found, err = core.Find(ctx, q, &CashSession, id, false)
+		found, err = core.Find(ctx, q, &CashSession, tenant, id, false)
 		return err
 	}); err != nil {
 		return nil, err
@@ -263,7 +263,7 @@ func (h cash) open(c fiber.Ctx) error {
 	}
 	defer tx.Close()
 	store := *r.StoreID
-	found, err := core.Exists(ctx, tx, &registers.Store, store)
+	found, err := core.Exists(ctx, tx, &registers.Store, tx.Tenant, store)
 	if err != nil {
 		return err
 	}
@@ -275,15 +275,15 @@ func (h cash) open(c fiber.Ctx) error {
 	}
 	account := *r.FinancialAccountID
 	var kind string
-	if err := tx.Row("select kind from financial_account where id = $1", account).Scan(&kind); err != nil {
+	if err := tx.Row("select kind from financial_account where tenant_id = $2 and id = $1", account, tx.Tenant).Scan(&kind); err != nil {
 		return core.DBErr(err)
 	}
 	if kind != "cash" {
 		return core.Invalid("financialAccountId", "Informe uma conta do tipo caixa.")
 	}
 	var already bool
-	if err := tx.Row("select exists (select 1 from cash_session where operator_id = $1 and store_id = $2 and status = 'open')",
-		caller.UserID, store).Scan(&already); err != nil {
+	if err := tx.Row("select exists (select 1 from cash_session where tenant_id = $3 and operator_id = $1 and store_id = $2 and status = 'open')",
+		caller.UserID, store, tx.Tenant).Scan(&already); err != nil {
 		return core.DBErr(err)
 	}
 	if already {
@@ -331,7 +331,7 @@ func (h cash) open(c fiber.Ctx) error {
 // lockOwnOpen is the user's own open session, locked (the operator closes their cash;
 // read_all may close any)
 func (h cash) lockOwnOpen(caller *core.Caller, tx *core.Tx, id uuid.UUID) (*core.Record, error) {
-	session, err := core.Find(tx.Ctx(), tx, &CashSession, id, true)
+	session, err := core.Find(tx.Ctx(), tx, &CashSession, tx.Tenant, id, true)
 	if err != nil {
 		return nil, err
 	}
@@ -415,9 +415,9 @@ func (h cash) move(direction, kind, label string) fiber.Handler {
 
 // SummaryOf: expected = opening + cash sales + supplies − withdrawals (04 §11.6): the cash
 // sales are posted net of the change, and their reversals count against them
-func SummaryOf(ctx context.Context, q core.Querier, session *core.Record) (*core.Object, decimal.Decimal, []any, error) {
-	rows, err := q.Query(ctx, `select kind, direction, amount from financial_transaction where cash_session_id = $1
-		and account_id = $2 and kind <> 'cash_opening'`, session.Id(), session.Get("financialAccountId"))
+func SummaryOf(ctx context.Context, q core.Querier, tenant string, session *core.Record) (*core.Object, decimal.Decimal, []any, error) {
+	rows, err := q.Query(ctx, `select kind, direction, amount from financial_transaction where tenant_id = $3
+		and cash_session_id = $1 and account_id = $2 and kind <> 'cash_opening'`, session.Id(), session.Get("financialAccountId"), tenant)
 	if err != nil {
 		return nil, decimal.Zero, nil, core.DBErr(err)
 	}
@@ -449,8 +449,8 @@ func SummaryOf(ctx context.Context, q core.Querier, session *core.Record) (*core
 	methodRows, err := q.Query(ctx, `select m.id, m.name, m.kind, sum(p.amount) from sales_order o
 		join sales_order_payment p on p.sales_order_id = o.id
 		join payment_method m on m.id = p.payment_method_id
-		where o.cash_session_id = $1 and o.status = 'completed'
-		group by m.id, m.name, m.kind, m.sort_order order by m.sort_order, m.name`, session.Id())
+		where o.tenant_id = $2 and o.cash_session_id = $1 and o.status = 'completed'
+		group by m.id, m.name, m.kind, m.sort_order order by m.sort_order, m.name`, session.Id(), tenant)
 	if err != nil {
 		return nil, decimal.Zero, nil, core.DBErr(err)
 	}
@@ -493,14 +493,18 @@ func (h cash) summary(c fiber.Ctx) error {
 	if err := caller.Require("cash_sessions.open"); err != nil {
 		return err
 	}
+	tenant, err := caller.Company()
+	if err != nil {
+		return err
+	}
 	session, err := h.session(ctx, caller, id)
 	if err != nil {
 		return err
 	}
 	var summary *core.Object
-	if err := h.app.DB.Read(ctx, caller.CompanyID, func(q core.Querier) error {
+	if err := h.app.DB.Read(ctx, func(q core.Querier) error {
 		var err error
-		summary, _, _, err = SummaryOf(ctx, q, session)
+		summary, _, _, err = SummaryOf(ctx, q, tenant, session)
 		return err
 	}); err != nil {
 		return err
@@ -554,7 +558,7 @@ func (h cash) close(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	_, expected, methods, err := SummaryOf(ctx, tx, stored)
+	_, expected, methods, err := SummaryOf(ctx, tx, tx.Tenant, stored)
 	if err != nil {
 		return err
 	}

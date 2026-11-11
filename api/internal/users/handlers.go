@@ -72,8 +72,8 @@ func views(ctx context.Context, db core.Querier, list []Membership) ([]any, erro
 func (h *handlers) answer(c fiber.Ctx, tenant string, id uuid.UUID) error {
 	ctx := c.Context()
 	var item any
-	err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
-		m, err := Find(ctx, q, id, false)
+	err := h.app.DB.Read(ctx, func(q core.Querier) error {
+		m, err := Find(ctx, q, tenant, id, false)
 		if err != nil {
 			return err
 		}
@@ -117,8 +117,8 @@ func (h *handlers) list(c fiber.Ctx) error {
 	}
 	var items []any
 	var total int64
-	err = h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
-		list, n, err := Page(ctx, q, page, size)
+	err = h.app.DB.Read(ctx, func(q core.Querier) error {
+		list, n, err := Page(ctx, q, tenant, page, size)
 		if err != nil {
 			return err
 		}
@@ -232,14 +232,14 @@ func (h *handlers) update(c fiber.Ctx) error {
 		return err
 	}
 	defer tx.Close()
-	before, err := Find(ctx, tx, id, true)
+	before, err := Find(ctx, tx, tenant, id, true)
 	if err != nil {
 		return err
 	}
 	if before == nil {
 		return core.NotFound()
 	}
-	roles, err := Roles(ctx, tx, orEmpty(request.RoleIDs), "roleIds")
+	roles, err := Roles(ctx, tx, tenant, orEmpty(request.RoleIDs), "roleIds")
 	if err != nil {
 		return err
 	}
@@ -247,12 +247,12 @@ func (h *handlers) update(c fiber.Ctx) error {
 	if before.HasRole(core.OwnerRole) != ownerAfter && !callerOwner {
 		return core.Forbidden("forbidden", "Só um proprietário pode dar ou tirar o perfil owner.")
 	}
-	stores, err := Stores(ctx, tx, orEmpty(request.StoreIDs), "storeIds")
+	stores, err := Stores(ctx, tx, tenant, orEmpty(request.StoreIDs), "storeIds")
 	if err != nil {
 		return err
 	}
 	if s := request.DefaultStoreID; s != nil {
-		found, err := ExistingStores(ctx, tx, []uuid.UUID{*s})
+		found, err := ExistingStores(ctx, tx, tenant, []uuid.UUID{*s})
 		if err != nil {
 			return err
 		}
@@ -313,7 +313,7 @@ func (h *handlers) remove(c fiber.Ctx) error {
 		return err
 	}
 	defer tx.Close()
-	m, err := Find(ctx, tx, id, true)
+	m, err := Find(ctx, tx, tenant, id, true)
 	if err != nil {
 		return err
 	}
@@ -348,8 +348,8 @@ func (h *handlers) trash(c fiber.Ctx) error {
 	}
 	var revisions []core.Revision
 	var total int64
-	if err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
-		revisions, total, err = core.Trash(ctx, q, Entity, page, size)
+	if err := h.app.DB.Read(ctx, func(q core.Querier) error {
+		revisions, total, err = core.Trash(ctx, q, tenant, Entity, page, size)
 		return err
 	}); err != nil {
 		return err
@@ -383,12 +383,12 @@ func (h *handlers) restore(c fiber.Ctx) error {
 		return err
 	}
 	defer tx.Close()
-	if existing, err := Find(ctx, tx, id, false); err != nil {
+	if existing, err := Find(ctx, tx, tenant, id, false); err != nil {
 		return err
 	} else if existing != nil {
 		return core.Conflict("conflict", "O registro já existe.")
 	}
-	snapshot, found, err := core.DeletedSnapshot(ctx, tx, Entity, id)
+	snapshot, found, err := core.DeletedSnapshot(ctx, tx, tenant, Entity, id)
 	if err != nil {
 		return err
 	}
@@ -399,7 +399,7 @@ func (h *handlers) restore(c fiber.Ctx) error {
 	if m == nil {
 		return core.NotFound()
 	}
-	member, err := dbq.New(tx).UserIsMember(ctx, m.UserID)
+	member, err := dbq.New(tx).UserIsMember(ctx, dbq.UserIsMemberParams{TenantID: tenant, UserID: m.UserID})
 	if err != nil {
 		return core.DBErr(err)
 	}
@@ -407,14 +407,14 @@ func (h *handlers) restore(c fiber.Ctx) error {
 		return core.Conflict("restore_conflict", "O usuário já faz parte da empresa.")
 	}
 	// The roles and stores of the snapshot that still exist
-	if m.Roles, err = ExistingRoles(ctx, tx, roleIDs(m.Roles)); err != nil {
+	if m.Roles, err = ExistingRoles(ctx, tx, tenant, roleIDs(m.Roles)); err != nil {
 		return err
 	}
-	if m.StoreIDs, err = ExistingStores(ctx, tx, m.StoreIDs); err != nil {
+	if m.StoreIDs, err = ExistingStores(ctx, tx, tenant, m.StoreIDs); err != nil {
 		return err
 	}
 	if s := m.DefaultStoreID; s != nil && !slices.Contains(m.StoreIDs, *s) {
-		found, err := ExistingStores(ctx, tx, []uuid.UUID{*s})
+		found, err := ExistingStores(ctx, tx, tenant, []uuid.UUID{*s})
 		if err != nil {
 			return err
 		}
@@ -450,8 +450,8 @@ func (h *handlers) revisions(c fiber.Ctx) error {
 		return err
 	}
 	var revisions []core.Revision
-	if err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
-		revisions, err = core.Revisions(ctx, q, Entity, id)
+	if err := h.app.DB.Read(ctx, func(q core.Querier) error {
+		revisions, err = core.Revisions(ctx, q, tenant, Entity, id)
 		return err
 	}); err != nil {
 		return err
@@ -602,14 +602,14 @@ func (h *handlers) invite(c fiber.Ctx) error {
 		return err
 	}
 	defer tx.Close()
-	roles, err := Roles(ctx, tx, orEmpty(request.RoleIDs), "roleIds")
+	roles, err := Roles(ctx, tx, tenant, orEmpty(request.RoleIDs), "roleIds")
 	if err != nil {
 		return err
 	}
 	if hasOwner(roles) && !callerOwner {
 		return core.Forbidden("forbidden", "Só um proprietário pode convidar outro proprietário.")
 	}
-	stores, err := Stores(ctx, tx, orEmpty(request.StoreIDs), "storeIds")
+	stores, err := Stores(ctx, tx, tenant, orEmpty(request.StoreIDs), "storeIds")
 	if err != nil {
 		return err
 	}

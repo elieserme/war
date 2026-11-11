@@ -1,43 +1,43 @@
 -- The rows every new company starts with (02 §11), as the company (its tenant_id), without history
 
 -- name: SeedRole :exec
-insert into role (id, created_at, created_by, updated_at, updated_by, code, name, description, is_system, permission_codes)
-values (@id, @now, @actor, @now, @actor, @code, @name, @description, true, @permission_codes);
+insert into role (tenant_id, id, created_at, created_by, updated_at, updated_by, code, name, description, is_system, permission_codes)
+values (@tenant_id, @id, @now, @actor, @now, @actor, @code, @name, @description, true, @permission_codes);
 
 -- name: SeedUnit :exec
-insert into unit (id, created_at, created_by, updated_at, updated_by, code, description, decimals)
-values (@id, @now, @actor, @now, @actor, @code, @description, @decimals);
+insert into unit (tenant_id, id, created_at, created_by, updated_at, updated_by, code, description, decimals)
+values (@tenant_id, @id, @now, @actor, @now, @actor, @code, @description, @decimals);
 
 -- name: SeedAccount :exec
-insert into financial_account (id, created_at, created_by, updated_at, updated_by, name, kind, opening_balance,
+insert into financial_account (tenant_id, id, created_at, created_by, updated_at, updated_by, name, kind, opening_balance,
     opening_date, current_balance)
-values (@id, @now, @actor, @now, @actor, @name, @kind, 0.00, @opening_date, 0.00);
+values (@tenant_id, @id, @now, @actor, @now, @actor, @name, @kind, 0.00, @opening_date, 0.00);
 
 -- name: SeedPaymentMethod :exec
-insert into payment_method (id, created_at, created_by, updated_at, updated_by, name, kind, financial_account_id,
+insert into payment_method (tenant_id, id, created_at, created_by, updated_at, updated_by, name, kind, financial_account_id,
     fee_percent, days_to_settle, max_installments, generates_receivable, allows_change, available_in_pos, sort_order, active)
-values (@id, @now, @actor, @now, @actor, @name, @kind, @financial_account_id, 0.0000, @days_to_settle, @max_installments,
+values (@tenant_id, @id, @now, @actor, @now, @actor, @name, @kind, @financial_account_id, 0.0000, @days_to_settle, @max_installments,
     @generates_receivable, @allows_change, true, @sort_order, true);
 
 -- name: SeedPaymentTerm :exec
-insert into payment_term (id, created_at, created_by, updated_at, updated_by, name, installments, active)
-values (@id, @now, @actor, @now, @actor, @name, @installments, true);
+insert into payment_term (tenant_id, id, created_at, created_by, updated_at, updated_by, name, installments, active)
+values (@tenant_id, @id, @now, @actor, @now, @actor, @name, @installments, true);
 
 -- name: SeedCategory :exec
-insert into financial_category (id, created_at, created_by, updated_at, updated_by, parent_id, code, name, kind,
+insert into financial_category (tenant_id, id, created_at, created_by, updated_at, updated_by, parent_id, code, name, kind,
     dre_group, is_system, active)
-values (@id, @now, @actor, @now, @actor, @parent_id, @code, @name, @kind, @dre_group, true, true);
+values (@tenant_id, @id, @now, @actor, @now, @actor, @parent_id, @code, @name, @kind, @dre_group, true, true);
 
 -- name: SeedSequence :exec
-insert into document_sequence (key, prefix, padding, next_value) values ($1, $2, 6, 1);
+insert into document_sequence (tenant_id, key, prefix, padding, next_value) values ($1, $2, $3, 6, 1);
 
 -- name: SeedStore :exec
-insert into store (id, created_at, created_by, updated_at, updated_by, name, cnpj)
-values (@id, @now, @actor, @now, @actor, 'MATRIZ', @cnpj);
+insert into store (tenant_id, id, created_at, created_by, updated_at, updated_by, name, cnpj)
+values (@tenant_id, @id, @now, @actor, @now, @actor, 'MATRIZ', @cnpj);
 
 -- name: SeedWarehouse :exec
-insert into warehouse (id, created_at, created_by, updated_at, updated_by, store_id, code, name, is_default, allow_sale, active)
-values (@id, @now, @actor, @now, @actor, @store_id, 'D01', 'Principal', true, true, true);
+insert into warehouse (tenant_id, id, created_at, created_by, updated_at, updated_by, store_id, code, name, is_default, allow_sale, active)
+values (@tenant_id, @id, @now, @actor, @now, @actor, @store_id, 'D01', 'Principal', true, true, true);
 
 -- The permission catalog, kept in step with the code at every start
 

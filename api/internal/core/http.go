@@ -32,7 +32,9 @@ func AsProblem(err error, target **Problem) bool { return errors.As(err, target)
 // cancelled), as a query cut halfway would close its connection. Fiber's Context() is
 // already a context that is never cancelled, and it is the one every handler reads.
 func RequestID(c fiber.Ctx) error {
-	id := c.Get("X-Request-Id")
+	// Fiber gives the header as a string over the buffer of the connection: the id is
+	// copied, as it is kept in the locals of the request and in the logs
+	id := strings.Clone(c.Get("X-Request-Id"))
 	if !safeID.MatchString(id) {
 		id = uuid.NewString()
 	}
@@ -274,9 +276,9 @@ func OriginOf(c fiber.Ctx) Origin {
 	r := c.Request()
 	header := func(name string) string {
 		v, _, _ := strings.Cut(c.Get(name), ",")
-		return strings.TrimSpace(v)
+		return strings.Clone(strings.TrimSpace(v))
 	}
-	o := Origin{Scheme: header("X-Forwarded-Proto"), Host: header("X-Forwarded-Host"), Path: c.Path()}
+	o := Origin{Scheme: header("X-Forwarded-Proto"), Host: header("X-Forwarded-Host"), Path: strings.Clone(c.Path())}
 	if o.Scheme == "" {
 		// Without a proxy in front, the scheme of the connection (the API serving TLS itself)
 		o.Scheme = "http"

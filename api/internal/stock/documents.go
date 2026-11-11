@@ -268,7 +268,7 @@ func (inventoryHooks) Validate(tx *core.Tx, _ *core.Caller, record, existing *co
 		found := false
 		if category := uuidPtr(record.Get("categoryId")); category != nil {
 			var err error
-			if found, err = core.Exists(tx.Ctx(), tx, &registers.Category, *category); err != nil {
+			if found, err = core.Exists(tx.Ctx(), tx, &registers.Category, tx.Tenant, *category); err != nil {
 				return err
 			}
 		}
@@ -322,7 +322,7 @@ func (inventoryHooks) Present(_ *core.App, _ *core.Caller, _ *core.Record, view 
 
 // warehouseBalances is the quantity of each product in the warehouse
 func warehouseBalances(tx *core.Tx, warehouse uuid.UUID) (map[uuid.UUID]decimal.Decimal, error) {
-	rows, err := tx.Query(tx.Ctx(), "select product_id, quantity from stock_balance where warehouse_id = $1", warehouse)
+	rows, err := tx.Query(tx.Ctx(), "select product_id, quantity from stock_balance where tenant_id = $2 and warehouse_id = $1", warehouse, tx.Tenant)
 	if err != nil {
 		return nil, core.DBErr(err)
 	}
@@ -371,10 +371,10 @@ func (d documents) start(c fiber.Ctx) error {
 			}
 		}
 	} else {
-		q := core.NewQuery("select id from product where controls_stock and active")
+		q := core.NewQuery("select id from product where tenant_id = ").Bind(tx.Tenant).Push(" and controls_stock and active")
 		if scope == "category" {
 			q.Push(" and category_id in ")
-			registers.PushSubcategories(q, uuidOf(count.Get("categoryId")))
+			registers.PushSubcategories(q, tx.Tenant, uuidOf(count.Get("categoryId")))
 		}
 		q.Push(" order by name")
 		rows, err := tx.Query(tx.Ctx(), q.SQL(), q.Args...)

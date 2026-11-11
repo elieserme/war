@@ -257,7 +257,7 @@ func Complete(tx *core.Tx, order *core.Record, wasConfirmed bool) error {
 		if m != nil {
 			unitCost = m.UnitCost
 		} else {
-			err := tx.Row("select average_cost from product where id = $1", row.Get(child, "productId")).Scan(&unitCost)
+			err := tx.Row("select average_cost from product where tenant_id = $2 and id = $1", row.Get(child, "productId"), tx.Tenant).Scan(&unitCost)
 			if err != nil && !core.IsNoRows(err) {
 				return core.DBErr(err)
 			}
@@ -341,7 +341,7 @@ func Compute(tx *core.Tx, order *core.Record) error {
 		}
 		var p soldProduct
 		err := tx.Row(`select p.sku, p.name, p.active, p.allow_fraction, u.code, p.sale_price, p.promo_price,
-			p.promo_starts_at, p.promo_ends_at from product p left join unit u on u.id = p.unit_id where p.id = $1`, *id).
+			p.promo_starts_at, p.promo_ends_at from product p left join unit u on u.id = p.unit_id where p.tenant_id = $2 and p.id = $1`, *id, tx.Tenant).
 			Scan(&p.sku, &p.name, &p.active, &p.allowFraction, &p.unitCode, &p.salePrice, &p.promoPrice, &p.promoStarts, &p.promoEnds)
 		if core.IsNoRows(err) {
 			return core.Invalid(field+".productId", "Produto não encontrado.")
@@ -485,7 +485,7 @@ func (orderHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing *c
 		record.Children[0][i].Set(items(), "unitCost", decimal.New(0, -4))
 	}
 	store := *uuidOf(record.Get("storeId"))
-	found, err := core.Exists(tx.Ctx(), tx, &registers.Store, store)
+	found, err := core.Exists(tx.Ctx(), tx, &registers.Store, tx.Tenant, store)
 	if err != nil {
 		return err
 	}
@@ -494,7 +494,7 @@ func (orderHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing *c
 	}
 	if record.Get("warehouseId") == nil {
 		var id uuid.UUID
-		err := tx.Row("select id from warehouse where store_id = $1 and is_default order by id limit 1", store).Scan(&id)
+		err := tx.Row("select id from warehouse where tenant_id = $2 and store_id = $1 and is_default order by id limit 1", store, tx.Tenant).Scan(&id)
 		if core.IsNoRows(err) {
 			return core.Invalid("warehouseId", "A loja não tem depósito padrão.")
 		}
@@ -508,7 +508,7 @@ func (orderHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing *c
 	}
 	var ofStore uuid.UUID
 	var allowSale bool
-	if err := tx.Row("select store_id, allow_sale from warehouse where id = $1", record.Get("warehouseId")).
+	if err := tx.Row("select store_id, allow_sale from warehouse where tenant_id = $2 and id = $1", record.Get("warehouseId"), tx.Tenant).
 		Scan(&ofStore, &allowSale); err != nil {
 		return core.DBErr(err)
 	}
@@ -522,7 +522,7 @@ func (orderHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing *c
 		var name string
 		var document *string
 		var isCustomer, active bool
-		err := tx.Row("select name, document, is_customer, active from partner where id = $1", *customer).
+		err := tx.Row("select name, document, is_customer, active from partner where tenant_id = $2 and id = $1", *customer, tx.Tenant).
 			Scan(&name, &document, &isCustomer, &active)
 		if err != nil && !core.IsNoRows(err) {
 			return core.DBErr(err)
@@ -538,7 +538,7 @@ func (orderHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing *c
 		}
 	}
 	if term := uuidOf(record.Get("paymentTermId")); term != nil {
-		found, err := core.Exists(tx.Ctx(), tx, &registers.PaymentTerm, *term)
+		found, err := core.Exists(tx.Ctx(), tx, &registers.PaymentTerm, tx.Tenant, *term)
 		if err != nil {
 			return err
 		}
@@ -608,7 +608,7 @@ func (orderHooks) Owner(_ *core.App, caller *core.Caller) []string {
 	return []string{"sellerId"}
 }
 
-func (orderHooks) Filter(origin core.Origin, q *core.Query) error {
+func (orderHooks) Filter(_ string, origin core.Origin, q *core.Query) error {
 	from, err := origin.DateParam("dateFrom")
 	if err != nil {
 		return err
@@ -826,7 +826,7 @@ func (h handlers) duplicate(c fiber.Ctx) error {
 		return err
 	}
 	defer tx.Close()
-	original, err := core.Find(ctx, tx, &Order, id, false)
+	original, err := core.Find(ctx, tx, &Order, tx.Tenant, id, false)
 	if err != nil {
 		return err
 	}
@@ -935,9 +935,9 @@ func (h handlers) printOrder(c fiber.Ctx) error {
 	var order *core.Record
 	var company, store, customer any
 	payments := []any{}
-	err = h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
+	err = h.app.DB.Read(ctx, func(q core.Querier) error {
 		var err error
-		if order, err = core.Find(ctx, q, &Order, id, false); err != nil {
+		if order, err = core.Find(ctx, q, &Order, tenant, id, false); err != nil {
 			return err
 		}
 		if order == nil {
@@ -949,10 +949,10 @@ func (h handlers) printOrder(c fiber.Ctx) error {
 		if company, err = CompanyParty(ctx, q, tenant); err != nil {
 			return err
 		}
-		if store, err = StoreParty(ctx, q, uuidOf(order.Get("storeId"))); err != nil {
+		if store, err = StoreParty(ctx, q, tenant, uuidOf(order.Get("storeId"))); err != nil {
 			return err
 		}
-		email, phone, err := Contact(ctx, q, uuidOf(order.Get("customerId")))
+		email, phone, err := Contact(ctx, q, tenant, uuidOf(order.Get("customerId")))
 		if err != nil {
 			return err
 		}
@@ -962,7 +962,7 @@ func (h handlers) printOrder(c fiber.Ctx) error {
 		child := PaymentsChild()
 		for _, row := range order.Children[1] {
 			var method *string
-			err := q.QueryRow(ctx, "select name from payment_method where id = $1", row.Get(child, "paymentMethodId")).Scan(&method)
+			err := q.QueryRow(ctx, "select name from payment_method where tenant_id = $2 and id = $1", row.Get(child, "paymentMethodId"), tenant).Scan(&method)
 			if err != nil && !core.IsNoRows(err) {
 				return core.DBErr(err)
 			}
@@ -1024,13 +1024,10 @@ func ExpireQuotes(ctx context.Context, db *core.DB) (int64, error) {
 	rows.Close()
 	var expired int64
 	for _, company := range companies {
-		// The rows of the company (row level security), until the next one
-		if _, err := tx.Exec(ctx, "select set_config('app.tenant_id', $1, true)", company); err != nil {
-			return expired, core.DBErr(err)
-		}
 		// As the day ends in São Paulo
 		tag, err := tx.Exec(ctx, `update sales_order set status = 'expired', updated_at = now()
-			where status = 'quote' and valid_until < (now() at time zone 'America/Sao_Paulo')::date`)
+			where tenant_id = $1 and status = 'quote' and valid_until < (now() at time zone 'America/Sao_Paulo')::date`,
+			company)
 		if err != nil {
 			return expired, core.DBErr(err)
 		}

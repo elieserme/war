@@ -90,7 +90,7 @@ func Seed(tx *core.Tx, company string) (users.RoleRef, error) {
 	var owner users.RoleRef
 	for _, r := range catalog.Roles {
 		id := core.NewID()
-		if err := q.SeedRole(ctx, dbq.SeedRoleParams{ID: id, Now: now, Actor: actor, Code: r.Code, Name: r.Name,
+		if err := q.SeedRole(ctx, dbq.SeedRoleParams{TenantID: company, ID: id, Now: now, Actor: actor, Code: r.Code, Name: r.Name,
 			Description: ptr(r.Description), PermissionCodes: append([]string{}, r.Permissions...)}); err != nil {
 			return owner, core.DBErr(err)
 		}
@@ -99,7 +99,7 @@ func Seed(tx *core.Tx, company string) (users.RoleRef, error) {
 		}
 	}
 	for _, u := range units {
-		if err := q.SeedUnit(ctx, dbq.SeedUnitParams{ID: core.NewID(), Now: now, Actor: actor, Code: u.code,
+		if err := q.SeedUnit(ctx, dbq.SeedUnitParams{TenantID: company, ID: core.NewID(), Now: now, Actor: actor, Code: u.code,
 			Description: u.description, Decimals: u.decimals}); err != nil {
 			return owner, core.DBErr(err)
 		}
@@ -107,7 +107,7 @@ func Seed(tx *core.Tx, company string) (users.RoleRef, error) {
 	accounts := map[string]uuid.UUID{}
 	for _, a := range [][2]string{{"Caixa da loja", "cash"}, {"Conta bancária", "checking"}, {"Cartões a receber", "card_receivables"}} {
 		id := core.NewID()
-		if err := q.SeedAccount(ctx, dbq.SeedAccountParams{ID: id, Now: now, Actor: actor, Name: a[0], Kind: a[1],
+		if err := q.SeedAccount(ctx, dbq.SeedAccountParams{TenantID: company, ID: id, Now: now, Actor: actor, Name: a[0], Kind: a[1],
 			OpeningDate: core.Today()}); err != nil {
 			return owner, core.DBErr(err)
 		}
@@ -123,7 +123,7 @@ func Seed(tx *core.Tx, company string) (users.RoleRef, error) {
 		case "debit_card", "credit_card":
 			account = ptr(accounts["card_receivables"])
 		}
-		if err := q.SeedPaymentMethod(ctx, dbq.SeedPaymentMethodParams{ID: core.NewID(), Now: now, Actor: actor,
+		if err := q.SeedPaymentMethod(ctx, dbq.SeedPaymentMethodParams{TenantID: company, ID: core.NewID(), Now: now, Actor: actor,
 			Name: m.name, Kind: m.kind, FinancialAccountID: account, DaysToSettle: m.days, MaxInstallments: m.installments,
 			GeneratesReceivable: m.receivable, AllowsChange: m.kind == "cash", SortOrder: int32(i + 1)}); err != nil {
 			return owner, core.DBErr(err)
@@ -134,7 +134,7 @@ func Seed(tx *core.Tx, company string) (users.RoleRef, error) {
 		for _, each := range t.installments {
 			list = append(list, core.Obj("days", each.days, "percent", each.percent))
 		}
-		if err := q.SeedPaymentTerm(ctx, dbq.SeedPaymentTermParams{ID: core.NewID(), Now: now, Actor: actor,
+		if err := q.SeedPaymentTerm(ctx, dbq.SeedPaymentTermParams{TenantID: company, ID: core.NewID(), Now: now, Actor: actor,
 			Name: t.name, Installments: core.Marshal(list)}); err != nil {
 			return owner, core.DBErr(err)
 		}
@@ -146,7 +146,7 @@ func Seed(tx *core.Tx, company string) (users.RoleRef, error) {
 	roots := map[string]root{}
 	for _, r := range [][3]string{{"1", "Receitas", "income"}, {"2", "Despesas", "expense"}} {
 		id := core.NewID()
-		if err := q.SeedCategory(ctx, dbq.SeedCategoryParams{ID: id, Now: now, Actor: actor, Code: ptr(r[0]),
+		if err := q.SeedCategory(ctx, dbq.SeedCategoryParams{TenantID: company, ID: id, Now: now, Actor: actor, Code: ptr(r[0]),
 			Name: r[1], Kind: r[2]}); err != nil {
 			return owner, core.DBErr(err)
 		}
@@ -154,13 +154,13 @@ func Seed(tx *core.Tx, company string) (users.RoleRef, error) {
 	}
 	for _, c := range categories {
 		parent := roots[c[0]]
-		if err := q.SeedCategory(ctx, dbq.SeedCategoryParams{ID: core.NewID(), Now: now, Actor: actor,
+		if err := q.SeedCategory(ctx, dbq.SeedCategoryParams{TenantID: company, ID: core.NewID(), Now: now, Actor: actor,
 			ParentID: ptr(parent.id), Code: ptr(c[1]), Name: c[2], Kind: parent.kind, DreGroup: ptr(c[3])}); err != nil {
 			return owner, core.DBErr(err)
 		}
 	}
 	for _, s := range sequences {
-		if err := q.SeedSequence(ctx, dbq.SeedSequenceParams{Key: s[0], Prefix: s[1]}); err != nil {
+		if err := q.SeedSequence(ctx, dbq.SeedSequenceParams{TenantID: company, Key: s[0], Prefix: s[1]}); err != nil {
 			return owner, core.DBErr(err)
 		}
 	}
@@ -169,10 +169,10 @@ func Seed(tx *core.Tx, company string) (users.RoleRef, error) {
 	if len(company) == 14 {
 		cnpj = &company
 	}
-	if err := q.SeedStore(ctx, dbq.SeedStoreParams{ID: store, Now: now, Actor: actor, Cnpj: cnpj}); err != nil {
+	if err := q.SeedStore(ctx, dbq.SeedStoreParams{TenantID: company, ID: store, Now: now, Actor: actor, Cnpj: cnpj}); err != nil {
 		return owner, core.DBErr(err)
 	}
-	if err := q.SeedWarehouse(ctx, dbq.SeedWarehouseParams{ID: core.NewID(), Now: now, Actor: actor, StoreID: store}); err != nil {
+	if err := q.SeedWarehouse(ctx, dbq.SeedWarehouseParams{TenantID: company, ID: core.NewID(), Now: now, Actor: actor, StoreID: store}); err != nil {
 		return owner, core.DBErr(err)
 	}
 	return owner, nil

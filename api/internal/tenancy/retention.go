@@ -1,6 +1,6 @@
 // Package tenancy is the retention of the companies: one nobody uses for
 // TENANT_INACTIVE_DAYS is warned, then deleted with every row of it. The companies share the
-// tables of public, each row with its tenant_id, under row level security (db/migrations).
+// tables of public, each row with its tenant_id (the company of the row, 04 §2).
 package tenancy
 
 import (

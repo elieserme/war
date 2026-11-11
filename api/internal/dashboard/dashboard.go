@@ -70,8 +70,9 @@ func periodOf(o core.Origin, fallback string) (period, error) {
 
 // sales is the completed sales of the period: in the store; without sales.view_all, the
 // user's
-func sales(caller *core.Caller, sel string, p period, store *uuid.UUID) *core.Query {
-	q := core.NewQuery(sel + " where o.status = 'completed' and o.completed_at >= ")
+func sales(tenant string, caller *core.Caller, sel string, p period, store *uuid.UUID) *core.Query {
+	q := core.NewQuery(sel + " where o.tenant_id = ").Bind(tenant).
+		Push(" and o.status = 'completed' and o.completed_at >= ")
 	q.Bind(core.StartOfDay(p.from)).Push(" and o.completed_at < ").Bind(core.StartOfDay(p.to.AddDate(0, 0, 1)))
 	if store != nil {
 		q.Push(" and o.store_id = ").Bind(*store)
@@ -87,8 +88,8 @@ type figures struct {
 	total decimal.Decimal
 }
 
-func figuresOf(ctx context.Context, q core.Querier, caller *core.Caller, p period, store *uuid.UUID) (figures, error) {
-	query := sales(caller, "select count(*), coalesce(sum(o.total), 0) from sales_order o", p, store)
+func figuresOf(ctx context.Context, q core.Querier, caller *core.Caller, tenant string, p period, store *uuid.UUID) (figures, error) {
+	query := sales(tenant, caller, "select count(*), coalesce(sum(o.total), 0) from sales_order o", p, store)
 	var f figures
 	if err := q.QueryRow(ctx, query.SQL(), query.Args...).Scan(&f.count, &f.total); err != nil {
 		return f, core.DBErr(err)
@@ -105,11 +106,12 @@ func (f figures) json() *core.Object {
 	return core.Obj("count", f.count, "total", core.Scaled(f.total, 2), "averageTicket", core.Scaled(average, 2))
 }
 
-func serviceOrders(ctx context.Context, q core.Querier, caller *core.Caller, store *uuid.UUID) (any, error) {
+func serviceOrders(ctx context.Context, q core.Querier, caller *core.Caller, tenant string, store *uuid.UUID) (any, error) {
 	if !caller.Can("service_orders.read") {
 		return nil, nil
 	}
-	query := core.NewQuery("select status, count(*) from service_order where status = any(").Bind(openOrders).Push(")")
+	query := core.NewQuery("select status, count(*) from service_order where tenant_id = ").Bind(tenant).
+		Push(" and status = any(").Bind(openOrders).Push(")")
 	if store != nil {
 		query.Push(" and store_id = ").Bind(*store)
 	}
@@ -142,21 +144,22 @@ func serviceOrders(ctx context.Context, q core.Querier, caller *core.Caller, sto
 }
 
 // due is what is due today and what is overdue, of the open installments of the kind
-func due(ctx context.Context, q core.Querier, kind string) (any, error) {
+func due(ctx context.Context, q core.Querier, tenant, kind string) (any, error) {
 	var today, overdue decimal.Decimal
-	err := q.QueryRow(ctx, `select coalesce(sum(i.amount - i.paid_amount) filter (where i.due_date = $2), 0),
-			coalesce(sum(i.amount - i.paid_amount) filter (where i.due_date < $2), 0)
+	err := q.QueryRow(ctx, `select coalesce(sum(i.amount - i.paid_amount) filter (where i.due_date = $3), 0),
+			coalesce(sum(i.amount - i.paid_amount) filter (where i.due_date < $3), 0)
 		from financial_title t join financial_installment i on i.title_id = t.id
-		where t.kind = $1 and i.status in ('open', 'partial') and i.due_date <= $2`, kind, core.Today()).Scan(&today, &overdue)
+		where t.tenant_id = $1 and t.kind = $2 and i.status in ('open', 'partial') and i.due_date <= $3`,
+		tenant, kind, core.Today()).Scan(&today, &overdue)
 	if err != nil {
 		return nil, core.DBErr(err)
 	}
 	return core.Obj("today", core.Scaled(today.Round(2), 2), "overdue", core.Scaled(overdue.Round(2), 2)), nil
 }
 
-func accounts(ctx context.Context, q core.Querier, store *uuid.UUID) (any, error) {
+func accounts(ctx context.Context, q core.Querier, tenant string, store *uuid.UUID) (any, error) {
 	rows, err := q.Query(ctx, `select id, name, kind, current_balance from financial_account
-		where active and ($1::uuid is null or store_id = $1 or store_id is null) order by name`, store)
+		where tenant_id = $1 and active and ($2::uuid is null or store_id = $2 or store_id is null) order by name`, tenant, store)
 	if err != nil {
 		return nil, core.DBErr(err)
 	}
@@ -176,17 +179,18 @@ func accounts(ctx context.Context, q core.Querier, store *uuid.UUID) (any, error
 
 // lowStock is the products whose available quantity (of the store's warehouses) is below
 // the minimum
-func lowStock(ctx context.Context, q core.Querier, store *uuid.UUID) (int64, error) {
+func lowStock(ctx context.Context, q core.Querier, tenant string, store *uuid.UUID) (int64, error) {
 	var n int64
-	err := q.QueryRow(ctx, `select count(*) from product p where p.active and p.controls_stock
+	err := q.QueryRow(ctx, `select count(*) from product p where p.tenant_id = $1 and p.active and p.controls_stock
 		and p.kind = 'product' and p.min_stock > 0 and p.min_stock > coalesce((select sum(b.quantity - b.reserved_quantity)
 		from stock_balance b join warehouse w on w.id = b.warehouse_id
-		where b.product_id = p.id and ($1::uuid is null or w.store_id = $1)), 0)`, store).Scan(&n)
+		where b.tenant_id = $1 and b.product_id = p.id and ($2::uuid is null or w.store_id = $2)), 0)`,
+		tenant, store).Scan(&n)
 	return n, core.DBErr(err)
 }
 
-func top(ctx context.Context, q core.Querier, caller *core.Caller, p period, store *uuid.UUID) (any, error) {
-	query := sales(caller, `select p.id, p.sku, p.name, sum(i.quantity), sum(i.total - i.apportioned_discount)
+func top(ctx context.Context, q core.Querier, caller *core.Caller, tenant string, p period, store *uuid.UUID) (any, error) {
+	query := sales(tenant, caller, `select p.id, p.sku, p.name, sum(i.quantity), sum(i.total - i.apportioned_discount)
 		from sales_order o join sales_order_item i on i.sales_order_id = o.id join product p on p.id = i.product_id`, p, store)
 	query.Push(" group by p.id, p.sku, p.name order by 5 desc, p.name limit 5")
 	rows, err := q.Query(ctx, query.SQL(), query.Args...)
@@ -237,12 +241,12 @@ func (h handlers) summary(c fiber.Ctx) error {
 		return err
 	}
 	var out *core.Object
-	err = h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
-		now, err := figuresOf(ctx, q, caller, current, store)
+	err = h.app.DB.Read(ctx, func(q core.Querier) error {
+		now, err := figuresOf(ctx, q, caller, tenant, current, store)
 		if err != nil {
 			return err
 		}
-		before, err := figuresOf(ctx, q, caller, current.previous(), store)
+		before, err := figuresOf(ctx, q, caller, tenant, current.previous(), store)
 		if err != nil {
 			return err
 		}
@@ -252,27 +256,27 @@ func (h handlers) summary(c fiber.Ctx) error {
 		}
 		var receivable, payable, balances any
 		if caller.Can("financial_titles.read") {
-			if receivable, err = due(ctx, q, "receivable"); err != nil {
+			if receivable, err = due(ctx, q, tenant, "receivable"); err != nil {
 				return err
 			}
-			if payable, err = due(ctx, q, "payable"); err != nil {
+			if payable, err = due(ctx, q, tenant, "payable"); err != nil {
 				return err
 			}
 		}
 		if caller.Can("financial_accounts.read") {
-			if balances, err = accounts(ctx, q, store); err != nil {
+			if balances, err = accounts(ctx, q, tenant, store); err != nil {
 				return err
 			}
 		}
-		orders, err := serviceOrders(ctx, q, caller, store)
+		orders, err := serviceOrders(ctx, q, caller, tenant, store)
 		if err != nil {
 			return err
 		}
-		low, err := lowStock(ctx, q, store)
+		low, err := lowStock(ctx, q, tenant, store)
 		if err != nil {
 			return err
 		}
-		products, err := top(ctx, q, caller, current, store)
+		products, err := top(ctx, q, caller, tenant, current, store)
 		if err != nil {
 			return err
 		}
@@ -336,8 +340,8 @@ func (h handlers) salesChart(c fiber.Ctx) error {
 		days = append(days, day)
 		totals[day] = decimal.Zero
 	}
-	query := sales(caller, "select o.completed_at, o.total from sales_order o", current, store)
-	err = h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
+	query := sales(tenant, caller, "select o.completed_at, o.total from sales_order o", current, store)
+	err = h.app.DB.Read(ctx, func(q core.Querier) error {
 		rows, err := q.Query(ctx, query.SQL(), query.Args...)
 		if err != nil {
 			return core.DBErr(err)

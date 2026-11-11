@@ -202,16 +202,13 @@ func exec(t *testing.T, sql string, args ...any) {
 	}
 }
 
-// in runs fn as the API for the company: its role and its app.tenant_id, so the row level
-// security holds and an insert takes the tenant_id of the company
+// in runs fn as the API: its role (granted the rows only). The company of the SQL is named
+// by its tenant_id, in the query itself (there is no row level security)
 func in(t *testing.T, company string, fn func(tx pgx.Tx) error) {
 	t.Helper()
 	ctx := context.Background()
 	err := pgx.BeginFunc(ctx, admin, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "set local role "+testdb.App); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, "select set_config('app.tenant_id', $1, true)", company); err != nil {
 			return err
 		}
 		return fn(tx)
@@ -250,13 +247,17 @@ func TestTheSignupSeedsTheRowsOfTheCompany(t *testing.T) {
 	if !companyExists(t, c) {
 		t.Fatal("no rows")
 	}
-	if n := scalarIn[int64](t, c.id, "select count(*) from role where is_system"); n != 7 {
+	if n := scalarIn[int64](t, c.id, "select count(*) from role where tenant_id = $1 and is_system", c.id); n != 7 {
 		t.Fatalf("%d system roles", n)
 	}
-	// Another company sees none of them
+	// Another company has its own seed: the same codes, other ids
 	other := signup(t, "Loja Vizinha")
-	if n := scalarIn[int64](t, other.id, "select count(*) from role where tenant_id = $1", c.id); n != 0 {
-		t.Fatalf("%d roles of another company", n)
+	if n := scalarIn[int64](t, other.id, "select count(*) from role where tenant_id = $1 and is_system", other.id); n != 7 {
+		t.Fatalf("%d system roles of another company", n)
+	}
+	if n := scalar[int64](t, `select count(*) from role a join role b on b.id = a.id
+		where a.tenant_id = $1 and b.tenant_id = $2`, c.id, other.id); n != 0 {
+		t.Fatalf("%d roles of a company in another", n)
 	}
 	if scalar[*time.Time](t, "select last_access_at from public.company where id = $1", c.id) == nil {
 		t.Fatal("no last access")
@@ -421,12 +422,12 @@ func TestQuotesPastTheirValidityExpire(t *testing.T) {
 	companies := []string{}
 	for _, name := range []string{"Loja Orçamento A", "Loja Orçamento B"} {
 		company := signup(t, name).id
-		store := scalarIn[uuid.UUID](t, company, "select id from store order by id limit 1")
-		warehouse := scalarIn[uuid.UUID](t, company, "select id from warehouse where store_id = $1 limit 1", store)
+		store := scalarIn[uuid.UUID](t, company, "select id from store where tenant_id = $1 order by id limit 1", company)
+		warehouse := scalarIn[uuid.UUID](t, company, "select id from warehouse where tenant_id = $1 and store_id = $2 limit 1", company, store)
 		for n, valid := range []string{"2026-01-16", "2999-01-01"} {
-			execIn(t, company, `insert into sales_order (id, number, code, status, store_id, warehouse_id, issue_date, valid_until)
-				values ($1, $2, $3, 'quote', $4, $5, '2026-01-01', $6)`,
-				uuid.New(), n+1, fmt.Sprintf("PV-%06d", n+1), store, warehouse, valid)
+			execIn(t, company, `insert into sales_order (tenant_id, id, number, code, status, store_id, warehouse_id, issue_date, valid_until)
+				values ($1, $2, $3, $4, 'quote', $5, $6, '2026-01-01', $7)`,
+				company, uuid.New(), n+1, fmt.Sprintf("PV-%06d", n+1), store, warehouse, valid)
 		}
 		companies = append(companies, company)
 	}
@@ -438,10 +439,10 @@ func TestQuotesPastTheirValidityExpire(t *testing.T) {
 		t.Fatalf("%d expired", expired)
 	}
 	for _, company := range companies {
-		if n := scalarIn[int64](t, company, "select count(*) from sales_order where status = 'expired'"); n != 1 {
+		if n := scalarIn[int64](t, company, "select count(*) from sales_order where tenant_id = $1 and status = 'expired'", company); n != 1 {
 			t.Fatalf("%d expired in %s", n, company)
 		}
-		if n := scalarIn[int64](t, company, "select count(*) from sales_order where status = 'quote'"); n != 1 {
+		if n := scalarIn[int64](t, company, "select count(*) from sales_order where tenant_id = $1 and status = 'quote'", company); n != 1 {
 			t.Fatalf("%d quotes left in %s", n, company)
 		}
 	}
@@ -450,7 +451,8 @@ func TestQuotesPastTheirValidityExpire(t *testing.T) {
 func TestTheSearchIgnoresCaseAndAccents(t *testing.T) {
 	c := signup(t, "Loja Busca")
 	for _, name := range []string{"João da Silva", "Promoção 50% Off", "Maria Souza"} {
-		execIn(t, c.id, "insert into partner (id, person_type, name) values ($1, 'individual', $2)", uuid.New(), name)
+		execIn(t, c.id, "insert into partner (tenant_id, id, person_type, name) values ($1, $2, 'individual', $3)",
+			c.id, uuid.New(), name)
 	}
 	names := func(q string) []string {
 		t.Helper()

@@ -22,12 +22,13 @@ func (q *Queries) DeleteOtherPermissions(ctx context.Context, codes []string) er
 }
 
 const seedAccount = `-- name: SeedAccount :exec
-insert into financial_account (id, created_at, created_by, updated_at, updated_by, name, kind, opening_balance,
+insert into financial_account (tenant_id, id, created_at, created_by, updated_at, updated_by, name, kind, opening_balance,
     opening_date, current_balance)
-values ($1, $2, $3, $2, $3, $4, $5, 0.00, $6, 0.00)
+values ($1, $2, $3, $4, $3, $4, $5, $6, 0.00, $7, 0.00)
 `
 
 type SeedAccountParams struct {
+	TenantID    string
 	ID          uuid.UUID
 	Now         *time.Time
 	Actor       *uuid.UUID
@@ -38,6 +39,7 @@ type SeedAccountParams struct {
 
 func (q *Queries) SeedAccount(ctx context.Context, arg SeedAccountParams) error {
 	_, err := q.db.Exec(ctx, seedAccount,
+		arg.TenantID,
 		arg.ID,
 		arg.Now,
 		arg.Actor,
@@ -49,12 +51,13 @@ func (q *Queries) SeedAccount(ctx context.Context, arg SeedAccountParams) error 
 }
 
 const seedCategory = `-- name: SeedCategory :exec
-insert into financial_category (id, created_at, created_by, updated_at, updated_by, parent_id, code, name, kind,
+insert into financial_category (tenant_id, id, created_at, created_by, updated_at, updated_by, parent_id, code, name, kind,
     dre_group, is_system, active)
-values ($1, $2, $3, $2, $3, $4, $5, $6, $7, $8, true, true)
+values ($1, $2, $3, $4, $3, $4, $5, $6, $7, $8, $9, true, true)
 `
 
 type SeedCategoryParams struct {
+	TenantID string
 	ID       uuid.UUID
 	Now      *time.Time
 	Actor    *uuid.UUID
@@ -67,6 +70,7 @@ type SeedCategoryParams struct {
 
 func (q *Queries) SeedCategory(ctx context.Context, arg SeedCategoryParams) error {
 	_, err := q.db.Exec(ctx, seedCategory,
+		arg.TenantID,
 		arg.ID,
 		arg.Now,
 		arg.Actor,
@@ -80,13 +84,14 @@ func (q *Queries) SeedCategory(ctx context.Context, arg SeedCategoryParams) erro
 }
 
 const seedPaymentMethod = `-- name: SeedPaymentMethod :exec
-insert into payment_method (id, created_at, created_by, updated_at, updated_by, name, kind, financial_account_id,
+insert into payment_method (tenant_id, id, created_at, created_by, updated_at, updated_by, name, kind, financial_account_id,
     fee_percent, days_to_settle, max_installments, generates_receivable, allows_change, available_in_pos, sort_order, active)
-values ($1, $2, $3, $2, $3, $4, $5, $6, 0.0000, $7, $8,
-    $9, $10, true, $11, true)
+values ($1, $2, $3, $4, $3, $4, $5, $6, $7, 0.0000, $8, $9,
+    $10, $11, true, $12, true)
 `
 
 type SeedPaymentMethodParams struct {
+	TenantID            string
 	ID                  uuid.UUID
 	Now                 *time.Time
 	Actor               *uuid.UUID
@@ -102,6 +107,7 @@ type SeedPaymentMethodParams struct {
 
 func (q *Queries) SeedPaymentMethod(ctx context.Context, arg SeedPaymentMethodParams) error {
 	_, err := q.db.Exec(ctx, seedPaymentMethod,
+		arg.TenantID,
 		arg.ID,
 		arg.Now,
 		arg.Actor,
@@ -118,11 +124,12 @@ func (q *Queries) SeedPaymentMethod(ctx context.Context, arg SeedPaymentMethodPa
 }
 
 const seedPaymentTerm = `-- name: SeedPaymentTerm :exec
-insert into payment_term (id, created_at, created_by, updated_at, updated_by, name, installments, active)
-values ($1, $2, $3, $2, $3, $4, $5, true)
+insert into payment_term (tenant_id, id, created_at, created_by, updated_at, updated_by, name, installments, active)
+values ($1, $2, $3, $4, $3, $4, $5, $6, true)
 `
 
 type SeedPaymentTermParams struct {
+	TenantID     string
 	ID           uuid.UUID
 	Now          *time.Time
 	Actor        *uuid.UUID
@@ -132,6 +139,7 @@ type SeedPaymentTermParams struct {
 
 func (q *Queries) SeedPaymentTerm(ctx context.Context, arg SeedPaymentTermParams) error {
 	_, err := q.db.Exec(ctx, seedPaymentTerm,
+		arg.TenantID,
 		arg.ID,
 		arg.Now,
 		arg.Actor,
@@ -143,11 +151,12 @@ func (q *Queries) SeedPaymentTerm(ctx context.Context, arg SeedPaymentTermParams
 
 const seedRole = `-- name: SeedRole :exec
 
-insert into role (id, created_at, created_by, updated_at, updated_by, code, name, description, is_system, permission_codes)
-values ($1, $2, $3, $2, $3, $4, $5, $6, true, $7)
+insert into role (tenant_id, id, created_at, created_by, updated_at, updated_by, code, name, description, is_system, permission_codes)
+values ($1, $2, $3, $4, $3, $4, $5, $6, $7, true, $8)
 `
 
 type SeedRoleParams struct {
+	TenantID        string
 	ID              uuid.UUID
 	Now             *time.Time
 	Actor           *uuid.UUID
@@ -157,9 +166,10 @@ type SeedRoleParams struct {
 	PermissionCodes []string
 }
 
-// The rows every new company starts with (02 §11), in its schema, without history
+// The rows every new company starts with (02 §11), as the company (its tenant_id), without history
 func (q *Queries) SeedRole(ctx context.Context, arg SeedRoleParams) error {
 	_, err := q.db.Exec(ctx, seedRole,
+		arg.TenantID,
 		arg.ID,
 		arg.Now,
 		arg.Actor,
@@ -172,33 +182,36 @@ func (q *Queries) SeedRole(ctx context.Context, arg SeedRoleParams) error {
 }
 
 const seedSequence = `-- name: SeedSequence :exec
-insert into document_sequence (key, prefix, padding, next_value) values ($1, $2, 6, 1)
+insert into document_sequence (tenant_id, key, prefix, padding, next_value) values ($1, $2, $3, 6, 1)
 `
 
 type SeedSequenceParams struct {
-	Key    string
-	Prefix string
+	TenantID string
+	Key      string
+	Prefix   string
 }
 
 func (q *Queries) SeedSequence(ctx context.Context, arg SeedSequenceParams) error {
-	_, err := q.db.Exec(ctx, seedSequence, arg.Key, arg.Prefix)
+	_, err := q.db.Exec(ctx, seedSequence, arg.TenantID, arg.Key, arg.Prefix)
 	return err
 }
 
 const seedStore = `-- name: SeedStore :exec
-insert into store (id, created_at, created_by, updated_at, updated_by, name, cnpj)
-values ($1, $2, $3, $2, $3, 'MATRIZ', $4)
+insert into store (tenant_id, id, created_at, created_by, updated_at, updated_by, name, cnpj)
+values ($1, $2, $3, $4, $3, $4, 'MATRIZ', $5)
 `
 
 type SeedStoreParams struct {
-	ID    uuid.UUID
-	Now   *time.Time
-	Actor *uuid.UUID
-	Cnpj  *string
+	TenantID string
+	ID       uuid.UUID
+	Now      *time.Time
+	Actor    *uuid.UUID
+	Cnpj     *string
 }
 
 func (q *Queries) SeedStore(ctx context.Context, arg SeedStoreParams) error {
 	_, err := q.db.Exec(ctx, seedStore,
+		arg.TenantID,
 		arg.ID,
 		arg.Now,
 		arg.Actor,
@@ -208,11 +221,12 @@ func (q *Queries) SeedStore(ctx context.Context, arg SeedStoreParams) error {
 }
 
 const seedUnit = `-- name: SeedUnit :exec
-insert into unit (id, created_at, created_by, updated_at, updated_by, code, description, decimals)
-values ($1, $2, $3, $2, $3, $4, $5, $6)
+insert into unit (tenant_id, id, created_at, created_by, updated_at, updated_by, code, description, decimals)
+values ($1, $2, $3, $4, $3, $4, $5, $6, $7)
 `
 
 type SeedUnitParams struct {
+	TenantID    string
 	ID          uuid.UUID
 	Now         *time.Time
 	Actor       *uuid.UUID
@@ -223,6 +237,7 @@ type SeedUnitParams struct {
 
 func (q *Queries) SeedUnit(ctx context.Context, arg SeedUnitParams) error {
 	_, err := q.db.Exec(ctx, seedUnit,
+		arg.TenantID,
 		arg.ID,
 		arg.Now,
 		arg.Actor,
@@ -234,19 +249,21 @@ func (q *Queries) SeedUnit(ctx context.Context, arg SeedUnitParams) error {
 }
 
 const seedWarehouse = `-- name: SeedWarehouse :exec
-insert into warehouse (id, created_at, created_by, updated_at, updated_by, store_id, code, name, is_default, allow_sale, active)
-values ($1, $2, $3, $2, $3, $4, 'D01', 'Principal', true, true, true)
+insert into warehouse (tenant_id, id, created_at, created_by, updated_at, updated_by, store_id, code, name, is_default, allow_sale, active)
+values ($1, $2, $3, $4, $3, $4, $5, 'D01', 'Principal', true, true, true)
 `
 
 type SeedWarehouseParams struct {
-	ID      uuid.UUID
-	Now     *time.Time
-	Actor   *uuid.UUID
-	StoreID uuid.UUID
+	TenantID string
+	ID       uuid.UUID
+	Now      *time.Time
+	Actor    *uuid.UUID
+	StoreID  uuid.UUID
 }
 
 func (q *Queries) SeedWarehouse(ctx context.Context, arg SeedWarehouseParams) error {
 	_, err := q.db.Exec(ctx, seedWarehouse,
+		arg.TenantID,
 		arg.ID,
 		arg.Now,
 		arg.Actor,

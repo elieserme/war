@@ -1,7 +1,7 @@
 # The fixed queries of the API (db/queries), checked against the migrations and generated
 # into internal/dbq. The lists with filters, sorting and paging of the generic CRUD are built
 # at run time (internal/core/resource.go). The company tables are in public with the global
-# ones: a connection of a company sees its rows alone (row level security on app.tenant_id).
+# ones: the queries of a company name its tenant_id (there is no row level security).
 #
 #   docker run --rm -v "$PWD:/src" -w /src sqlc/sqlc:1.30.0 generate
 version: "2"

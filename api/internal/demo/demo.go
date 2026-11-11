@@ -1236,25 +1236,17 @@ func (s *seed) finish() error {
 	defer tx.Rollback(context.WithoutCancel(s.ctx))
 	// The last movement of each balance, now in the past
 	if _, err := tx.Exec(s.ctx, `update stock_balance b set last_movement_at = m.at
-		from (select product_id, warehouse_id, max(occurred_at) as at from stock_movement group by 1, 2) m
-		where b.product_id = m.product_id and b.warehouse_id = m.warehouse_id`); err != nil {
+		from (select product_id, warehouse_id, max(occurred_at) as at from stock_movement where tenant_id = $1 group by 1, 2) m
+		where b.tenant_id = $1 and b.product_id = m.product_id and b.warehouse_id = m.warehouse_id`, s.tenant); err != nil {
 		return err
 	}
 	return tx.Commit(s.ctx)
 }
 
-// begin opens a transaction that sees the rows of the company of the demo (row level
-// security): set for the transaction alone, never for the session of a connection of the pool
+// begin opens a transaction: the rows of the company of the demo are filtered by their
+// tenant_id, in every query
 func (s *seed) begin() (pgx.Tx, error) {
-	tx, err := s.db.Pool.Begin(s.ctx)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := tx.Exec(s.ctx, "select set_config('app.tenant_id', $1, true)", s.tenant); err != nil {
-		tx.Rollback(context.WithoutCancel(s.ctx))
-		return nil, err
-	}
-	return tx, nil
+	return s.db.Pool.Begin(s.ctx)
 }
 
 // deleteMail: the welcome and invitation e-mails of the demo users are never sent: held,
@@ -1334,11 +1326,14 @@ func (s *seed) moved(since, when time.Time, tables []string) error {
 				set = append(set, fmt.Sprintf("%s = %s - $2 * interval '1 microsecond'", c.name, c.name))
 			}
 		}
-		sql := fmt.Sprintf("update %s set %s where created_at >= $1", table, strings.Join(set, ", "))
+		tenantAt := 3
 		args := []any{since, micros}
 		if dated {
+			tenantAt = 4
 			args = append(args, days)
 		}
+		args = append(args, s.tenant)
+		sql := fmt.Sprintf("update %s set %s where created_at >= $1 and tenant_id = $%d", table, strings.Join(set, ", "), tenantAt)
 		if _, err := tx.Exec(s.ctx, sql, args...); err != nil {
 			return fmt.Errorf("Moving %s: %w", table, err)
 		}

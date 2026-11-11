@@ -696,15 +696,13 @@ func (a *API) store(session *Session) string {
 	return s(a.t, a.get("/v1/stores?sort=createdAt", session).Expect(200), "[0].id")
 }
 
-// asCompany makes the transaction of the superuser one of the API for the company: its role
-// (granted the rows only, so the row level security holds) and its app.tenant_id
+// asCompany makes the transaction of the superuser one of the API: its role (granted the
+// rows only, the DDL and the ownership never). The company of the SQL is named by its
+// tenant_id, in the query itself (there is no row level security)
 func asCompany(t *testing.T, tx pgx.Tx, company string) {
 	t.Helper()
 	ctx := context.Background()
 	if _, err := tx.Exec(ctx, "set local role "+testdb.App); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := tx.Exec(ctx, "select set_config('app.tenant_id', $1, true)", company); err != nil {
 		t.Fatal(err)
 	}
 }

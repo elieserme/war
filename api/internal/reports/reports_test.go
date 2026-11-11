@@ -34,12 +34,12 @@ func TestValuesAreFormattedAsInBrazil(t *testing.T) {
 
 func TestConditionsAreAddedOnlyWithAValue(t *testing.T) {
 	var none *uuid.UUID
-	sql := newSQL("select 1 from t where tenant_id = $1")
+	sql := newSQL("T", "select 1 from t where tenant_id = $1")
 	sql.and("a = ?", uuid.Nil).and("b = ?", none).when(true, "c").and("d >= ?", "x")
-	if got := sql.text.String(); got != "select 1 from t where true and a = $1 and c and d >= $2" {
+	if got := sql.text.String(); got != "select 1 from t where tenant_id = $1 and a = $2 and c and d >= $3" {
 		t.Fatal(got)
 	}
-	if len(sql.args) != 2 {
+	if len(sql.args) != 3 {
 		t.Fatal(sql.args)
 	}
 }

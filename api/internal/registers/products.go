@@ -82,15 +82,15 @@ var Product = core.Spec{
 }
 
 // inCategory pushes " and category_id in (the category and every one below it)"
-func inCategory(q *core.Query, category uuid.UUID) {
+func inCategory(q *core.Query, tenant string, category uuid.UUID) {
 	q.Push(" and category_id in ")
-	PushSubcategories(q, category)
+	PushSubcategories(q, tenant, category)
 }
 
 type productHooks struct{ core.NoHooks }
 
 func exists(tx *core.Tx, spec *core.Spec, id uuid.UUID) (bool, error) {
-	return core.Exists(tx.Ctx(), tx, spec, id)
+	return core.Exists(tx.Ctx(), tx, spec, tx.Tenant, id)
 }
 
 func (productHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing *core.Record) error {
@@ -149,7 +149,7 @@ func (productHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing 
 
 // The gallery goes with the product; its files stay for a restore (02 §9.5)
 func (productHooks) BeforeDelete(tx *core.Tx, product *core.Record) error {
-	gallery, err := core.Records(tx.Ctx(), tx, &Image, func(q *core.Query) {
+	gallery, err := core.Records(tx.Ctx(), tx, &Image, tx.Tenant, func(q *core.Query) {
 		q.Push(" and product_id = ").Bind(product.Id())
 	})
 	if err != nil {
@@ -176,22 +176,24 @@ func (productHooks) Present(app *core.App, caller *core.Caller, record *core.Rec
 
 // categoryId includes the subcategories; lowStock compares the stock (of the warehouses of
 // storeId) to minStock
-func (productHooks) Filter(origin core.Origin, q *core.Query) error {
+func (productHooks) Filter(tenant string, origin core.Origin, q *core.Query) error {
 	category, err := origin.UUIDParam("categoryId")
 	if err != nil {
 		return err
 	}
 	if category != nil {
-		inCategory(q, *category)
+		inCategory(q, tenant, *category)
 	}
 	if origin.Flag("lowStock") {
 		store, err := origin.UUIDParam("storeId")
 		if err != nil {
 			return err
 		}
-		q.Push(" and controls_stock and coalesce((select sum(b.quantity) from stock_balance b where b.product_id = product.id")
+		q.Push(" and controls_stock and coalesce((select sum(b.quantity) from stock_balance b where b.tenant_id = ").Bind(tenant).
+			Push(" and b.product_id = product.id")
 		if store != nil {
-			q.Push(" and b.warehouse_id in (select w.id from warehouse w where w.store_id = ").Bind(*store).Push(")")
+			q.Push(" and b.warehouse_id in (select w.id from warehouse w where w.tenant_id = ").Bind(tenant).
+				Push(" and w.store_id = ").Bind(*store).Push(")")
 		}
 		q.Push("), 0) < min_stock")
 	}
@@ -225,9 +227,9 @@ type products struct{ app *core.App }
 
 func (p products) requireProduct(ctx context.Context, tenant string, id uuid.UUID) error {
 	found := false
-	if err := p.app.DB.Read(ctx, tenant, func(q core.Querier) error {
+	if err := p.app.DB.Read(ctx, func(q core.Querier) error {
 		var err error
-		found, err = core.Exists(ctx, q, &Product, id)
+		found, err = core.Exists(ctx, q, &Product, tenant, id)
 		return err
 	}); err != nil {
 		return err
@@ -240,9 +242,9 @@ func (p products) requireProduct(ctx context.Context, tenant string, id uuid.UUI
 
 func (p products) galleryOf(ctx context.Context, caller *core.Caller, tenant string, id uuid.UUID) ([]any, error) {
 	var images []*core.Record
-	if err := p.app.DB.Read(ctx, tenant, func(q core.Querier) error {
+	if err := p.app.DB.Read(ctx, func(q core.Querier) error {
 		var err error
-		images, err = core.Records(ctx, q, &Image, func(q *core.Query) {
+		images, err = core.Records(ctx, q, &Image, tenant, func(q *core.Query) {
 			q.Push(" and product_id = ").Bind(id).Push(" order by sort_order, id")
 		})
 		return err
@@ -294,8 +296,8 @@ func (p products) lookup(c fiber.Ctx) error {
 		return core.Invalid("code", "Informe o código de barras ou o SKU.")
 	}
 	var found []*core.Record
-	if err := p.app.DB.Read(ctx, tenant, func(q core.Querier) error {
-		found, err = core.Records(ctx, q, &Product, func(q *core.Query) {
+	if err := p.app.DB.Read(ctx, func(q core.Querier) error {
+		found, err = core.Records(ctx, q, &Product, tenant, func(q *core.Query) {
 			q.Push(" and (barcode = ").Bind(code).Push(" or sku = ").Bind(strings.ToUpper(code)).
 				Push(") order by barcode is null, barcode limit 1")
 		})
@@ -406,7 +408,7 @@ func (p products) addImage(c fiber.Ctx) error {
 		}
 		defer tx.Close()
 		var last *int32
-		if err := tx.Row("select max(sort_order) from product_image where product_id = $1", id).Scan(&last); err != nil {
+		if err := tx.Row("select max(sort_order) from product_image where tenant_id = $2 and product_id = $1", id, tx.Tenant).Scan(&last); err != nil {
 			return nil, core.DBErr(err)
 		}
 		image := core.EmptyRecord(&Image)
@@ -451,7 +453,7 @@ func (p products) removeImage(c fiber.Ctx) error {
 			return nil, err
 		}
 		defer tx.Close()
-		image, err := core.Find(ctx, tx, &Image, imageID, true)
+		image, err := core.Find(ctx, tx, &Image, tenant, imageID, true)
 		if err != nil {
 			return nil, err
 		}
@@ -519,7 +521,7 @@ func (p products) orderImages(c fiber.Ctx) error {
 		return err
 	}
 	defer tx.Close()
-	images, err := core.Records(ctx, tx, &Image, func(q *core.Query) {
+	images, err := core.Records(ctx, tx, &Image, tenant, func(q *core.Query) {
 		q.Push(" and product_id = ").Bind(id).Push(" for update")
 	})
 	if err != nil {
@@ -606,11 +608,11 @@ func (p products) bulkPrice(c fiber.Ctx) error {
 		return err
 	}
 	defer tx.Close()
-	list, err := core.Records(ctx, tx, &Product, func(q *core.Query) {
+	list, err := core.Records(ctx, tx, &Product, tenant, func(q *core.Query) {
 		if byIDs {
 			q.Push(" and id = any(").Bind(*request.ProductIDs).Push(")")
 		} else {
-			inCategory(q, *request.CategoryID)
+			inCategory(q, tenant, *request.CategoryID)
 		}
 		q.Push(" order by sku for update")
 	})

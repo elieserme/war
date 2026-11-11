@@ -39,13 +39,13 @@ func CompanyParty(ctx context.Context, q core.Querier, company string) (any, err
 	return party(name, id, orNil(email), orNil(phone), address(street, number, district, city, state)), nil
 }
 
-func StoreParty(ctx context.Context, q core.Querier, store *uuid.UUID) (any, error) {
+func StoreParty(ctx context.Context, q core.Querier, tenant string, store *uuid.UUID) (any, error) {
 	if store == nil {
 		return nil, nil
 	}
 	var name string
 	var cnpj *string
-	err := q.QueryRow(ctx, "select name, cnpj from store where id = $1", *store).Scan(&name, &cnpj)
+	err := q.QueryRow(ctx, "select name, cnpj from store where tenant_id = $2 and id = $1", *store, tenant).Scan(&name, &cnpj)
 	if core.IsNoRows(err) {
 		return nil, nil
 	}
@@ -56,12 +56,12 @@ func StoreParty(ctx context.Context, q core.Querier, store *uuid.UUID) (any, err
 }
 
 // Contact is the partner's e-mail and phone, for the customer of the document
-func Contact(ctx context.Context, q core.Querier, partner *uuid.UUID) (any, any, error) {
+func Contact(ctx context.Context, q core.Querier, tenant string, partner *uuid.UUID) (any, any, error) {
 	if partner == nil {
 		return nil, nil, nil
 	}
 	var email, phone *string
-	err := q.QueryRow(ctx, "select email, phone from partner where id = $1", *partner).Scan(&email, &phone)
+	err := q.QueryRow(ctx, "select email, phone from partner where tenant_id = $2 and id = $1", *partner, tenant).Scan(&email, &phone)
 	if core.IsNoRows(err) {
 		return nil, nil, nil
 	}

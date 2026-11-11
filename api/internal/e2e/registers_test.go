@@ -24,14 +24,14 @@ func TestTheSignupSeedsTheCompany(t *testing.T) {
 	eq(t, s(t, warehouses, "[0].storeId"), s(t, stores, "[0].id"))
 	// Each company in its own schema
 	c := o.CompanyID
-	eq(t, count(t, c, "select count(*) from payment_method"), int64(7))
-	eq(t, count(t, c, "select count(*) from payment_term"), int64(4))
-	eq(t, count(t, c, "select count(*) from financial_account"), int64(3))
-	eq(t, count(t, c, "select count(*) from financial_category"), int64(19))
-	eq(t, count(t, c, "select count(*) from document_sequence"), int64(8))
-	eq(t, count(t, c, "select count(*) from role where is_system"), int64(7))
+	eq(t, count(t, c, "select count(*) from payment_method where tenant_id = $1", c), int64(7))
+	eq(t, count(t, c, "select count(*) from payment_term where tenant_id = $1", c), int64(4))
+	eq(t, count(t, c, "select count(*) from financial_account where tenant_id = $1", c), int64(3))
+	eq(t, count(t, c, "select count(*) from financial_category where tenant_id = $1", c), int64(19))
+	eq(t, count(t, c, "select count(*) from document_sequence where tenant_id = $1", c), int64(8))
+	eq(t, count(t, c, "select count(*) from role where tenant_id = $1 and is_system", c), int64(7))
 	eq(t, scalar[string](t, c, `select a.name from payment_method m join financial_account a on a.id = m.financial_account_id
-		where m.kind = 'cash' and m.allows_change limit 1`), "Caixa da loja")
+		where m.tenant_id = $1 and m.kind = 'cash' and m.allows_change limit 1`, c), "Caixa da loja")
 }
 
 func TestUnitsKeepTheirCodeInUpperCase(t *testing.T) {
