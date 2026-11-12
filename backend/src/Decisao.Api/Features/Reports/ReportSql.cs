@@ -91,12 +91,9 @@ public sealed class SqlReader(AppDbContext db, bool check) : IAsyncDisposable
             TenantSqlGuard.Verify(sql.Text);
         }
         await db.Database.OpenConnectionAsync(ct);
-        var connection = db.Database.GetDbConnection();
-        var transaction = (NpgsqlTransaction?)tx?.GetDbTransaction();
-        await TenantSession.Apply(db, connection, transaction, ct);
-        await using var command = (NpgsqlCommand)connection.CreateCommand();
+        await using var command = (NpgsqlCommand)db.Database.GetDbConnection().CreateCommand();
         command.CommandText = sql.Text;
-        command.Transaction = transaction;
+        command.Transaction = (NpgsqlTransaction?)tx?.GetDbTransaction();
         foreach (var arg in sql.Args)
         {
             command.Parameters.Add(new NpgsqlParameter { Value = arg });

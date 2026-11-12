@@ -9,9 +9,7 @@ namespace Decisao.Api.Infrastructure.Persistence;
 /// The database of the API: global tables (companies, users, tokens) and the company tables,
 /// all in one schema with tenant_id leading their keys (tenant by discriminator). Every
 /// company table has a query filter on the tenant of the request; a query that must cross
-/// companies (jobs, the signin) says so with IgnoreQueryFilters. Under the filters, the
-/// database keeps the same rule: row level security on the company tables, on the tenant of
-/// the session (<see cref="Interceptors.TenantSession"/>).
+/// companies (jobs, the signin) says so with IgnoreQueryFilters.
 /// </summary>
 /// <remarks>
 /// The contexts are pooled: each request rents one and gets its own tenant and audit trail
@@ -27,19 +25,12 @@ public sealed partial class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public TenantContext Tenant { get; private set; } = new();
 
-    /// <summary>
-    /// The app.tenant_id of the session of the open connection, as TenantSession last set it
-    /// (null: unknown, set again with the next statement)
-    /// </summary>
-    internal string? SessionTenant { get; set; }
-
     /// <summary>A context of the pool for the scope (the request), with its tenant and audit</summary>
     public static AppDbContext Rent(IServiceProvider services)
     {
         var db = services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContext();
         db.Tenant = services.GetRequiredService<TenantContext>();
         db.Audit = services.GetRequiredService<AuditTrail>();
-        db.SessionTenant = null;
         return db;
     }
 

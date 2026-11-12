@@ -8,9 +8,7 @@ namespace Decisao.Api.Tests.Infrastructure;
 /// <summary>
 /// The database and the keys of a test run, as the e2e of the Go API: a PostgreSQL of
 /// TEST_DATABASE_ADMIN_URL (a superuser URL) when set, else a container of Testcontainers;
-/// a fresh database owned by decisao_owner, which migrates it at the start of the API
-/// (DATABASE_MIGRATION_URL), and the API on decisao_app, granted the rows only: neither is a
-/// superuser, so the row level security holds for both.
+/// a fresh database owned by a role that is not a superuser, migrated by the API at start.
 /// </summary>
 public sealed class ApiFixture : IAsyncLifetime
 {
@@ -18,11 +16,7 @@ public sealed class ApiFixture : IAsyncLifetime
     private PostgreSqlContainer? container;
     private string directory = "";
 
-    /// <summary>The role of the API: reads and writes rows, under the row level security</summary>
     public string AppUrl { get; private set; } = "";
-
-    /// <summary>The owner of the tables, which migrates</summary>
-    public string OwnerUrl { get; private set; } = "";
     public string AdminUrl { get; private set; } = "";
     public TestApi Api { get; private set; } = null!;
 
@@ -46,12 +40,9 @@ public sealed class ApiFixture : IAsyncLifetime
         await using (var root = new NpgsqlConnection(admin))
         {
             await root.OpenAsync();
-            foreach (var role in new[] { "decisao_owner", "decisao_app" })
-            {
-                await Exec(root, $"do $$ begin if not exists (select 1 from pg_roles where rolname = '{role}') then create role {role} login password 'decisao'; end if; end $$");
-            }
+            await Exec(root, "do $$ begin if not exists (select 1 from pg_roles where rolname = 'decisao_app') then create role decisao_app login password 'decisao'; end if; end $$");
             await Exec(root, $"drop database if exists {database} with (force)");
-            await Exec(root, $"create database {database} owner decisao_owner");
+            await Exec(root, $"create database {database} owner decisao_app");
         }
         var builder = new NpgsqlConnectionStringBuilder(admin) { Database = database };
         AdminUrl = builder.ConnectionString;
@@ -61,10 +52,8 @@ public sealed class ApiFixture : IAsyncLifetime
             await db.OpenAsync();
             await Exec(db, "create extension if not exists unaccent with schema public; create extension if not exists pg_trgm with schema public");
         }
-        builder.Username = "decisao_owner";
-        builder.Password = "decisao";
-        OwnerUrl = builder.ConnectionString;
         builder.Username = "decisao_app";
+        builder.Password = "decisao";
         AppUrl = builder.ConnectionString;
         directory = Directory.CreateTempSubdirectory("decisao-test-").FullName;
         using var rsa = RSA.Create(2048);
@@ -77,7 +66,6 @@ public sealed class ApiFixture : IAsyncLifetime
     public Dictionary<string, string> BaseEnvironment() => new()
     {
         ["DATABASE_URL"] = AppUrl,
-        ["DATABASE_MIGRATION_URL"] = OwnerUrl,
         ["DATABASE_MAX_CONNECTIONS"] = "5",
         ["JWT_PRIVATE_KEY_LOCATION"] = Path.Combine(directory, "jwt-private.pem"),
         ["JWT_PUBLIC_KEY_LOCATION"] = Path.Combine(directory, "jwt-public.pem"),

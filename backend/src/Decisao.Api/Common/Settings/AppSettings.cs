@@ -11,13 +11,6 @@ namespace Decisao.Api.Common.Settings;
 public sealed class AppSettings
 {
     public string DatabaseUrl { get; init; } = "";
-
-    /// <summary>
-    /// The owner of the tables, for the migrations at start (DATABASE_MIGRATION_URL); empty:
-    /// DATABASE_URL migrates. With it, the API runs as a role that only reads and writes the
-    /// rows (granted after the migrations), so it cannot turn the row level security off.
-    /// </summary>
-    public string DatabaseMigrationUrl { get; init; } = "";
     public int DatabaseMaxConnections { get; init; }
     public TimeSpan DatabaseAcquisitionTimeout { get; init; }
     public bool MigrateAtStart { get; init; }
@@ -115,7 +108,6 @@ public sealed class AppSettings
             DatabaseUrl = Text("DATABASE_URL", "postgres://decisao:decisao@localhost:5432/decisao"),
             DatabaseMaxConnections = (int)Number("DATABASE_MAX_CONNECTIONS", 20),
             DatabaseAcquisitionTimeout = acquisition,
-            DatabaseMigrationUrl = Text("DATABASE_MIGRATION_URL", ""),
             MigrateAtStart = Flag("MIGRATE_AT_START", true),
             JwtPrivateKeyLocation = Text("JWT_PRIVATE_KEY_LOCATION", "/run/secrets/jwt-private.pem"),
             JwtPublicKeyLocation = Text("JWT_PUBLIC_KEY_LOCATION", "/run/secrets/jwt-public.pem"),
@@ -210,15 +202,9 @@ public sealed class AppSettings
     /// The Npgsql connection string of DATABASE_URL, given as a postgres:// URL or as
     /// Host=...;Port=...;Database=...;Username=...;Password=..., with the pool of the settings
     /// </summary>
-    public string ConnectionString() => ConnectionString(DatabaseUrl);
-
-    /// <summary>The connection string of the migrations: DATABASE_MIGRATION_URL, or DATABASE_URL</summary>
-    public string MigrationConnectionString() =>
-        ConnectionString(DatabaseMigrationUrl.Trim().Length > 0 ? DatabaseMigrationUrl : DatabaseUrl);
-
-    private string ConnectionString(string databaseUrl)
+    public string ConnectionString()
     {
-        var url = databaseUrl.Trim();
+        var url = DatabaseUrl.Trim();
         var builder = new NpgsqlConnectionStringBuilder();
         if (url.StartsWith("postgres://", StringComparison.Ordinal) || url.StartsWith("postgresql://", StringComparison.Ordinal))
         {
@@ -251,9 +237,6 @@ public sealed class AppSettings
         // Npgsql prepares the repeated statements by itself, as pgx does
         builder.MaxAutoPrepare = 256;
         builder.AutoPrepareMinUsages = 2;
-        // The session of a connection of the pool is reset before its next use: the tenant of
-        // the row level security never passes to another request (TenantSession)
-        builder.NoResetOnClose = false;
         return builder.ConnectionString;
     }
 }
