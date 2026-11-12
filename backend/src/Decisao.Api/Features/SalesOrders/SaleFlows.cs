@@ -1,0 +1,201 @@
+using Decisao.Api.Common;
+using Decisao.Api.Common.Problems;
+using Decisao.Api.Domain.Entities;
+using Decisao.Api.Features.Finance;
+using Decisao.Api.Features.Sales;
+using Decisao.Api.Features.Stock;
+using Decisao.Api.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace Decisao.Api.Features.SalesOrders;
+
+/// <summary>What a sale does to the stock and the money (04 §11.1, §11.3)</summary>
+public sealed class SaleFlows(AppDbContext db, StockService stock, Charges charges)
+{
+    /// <summary>Until the company settings exist (02 §11)</summary>
+    public const int QuoteValidityDays = 15;
+
+    public const int CancelWindowDays = 7;
+    public const decimal MaxDiscountPercentWithoutApproval = 10m;
+
+    public static decimal Round(decimal d, int places = 2) => Math.Round(d, places, MidpointRounding.AwayFromZero);
+
+    private static decimal PercentOf(decimal value, decimal percent) => Round(value * percent / 100);
+
+    public static List<StockLine> Lines(SalesOrder order) =>
+        order.Items.OrderBy(i => i.Line).Select(i => new StockLine(i.ProductId, i.Quantity)).ToList();
+
+    public Task Reserve(SalesOrder order) => stock.Reserve(order.WarehouseId, Lines(order));
+
+    public Task Release(SalesOrder order) => stock.Release(order.WarehouseId, Lines(order));
+
+    public static List<Payment> PaymentsOf(SalesOrder order) => order.Payments
+        .Select(p => new Payment(p.PaymentMethodId, p.Amount, p.Installments, p.ReceivedAmount, p.FirstDueDate)).ToList();
+
+    private static Charge ChargeOf(SalesOrder order) => new("sales_order", order.Id, "Venda " + order.Code, order.CustomerId,
+        order.StoreId, order.IssueDate, order.PaymentTermId, order.Total, Ledger.SalesCategory);
+
+    public static void QuoteExpired(SalesOrder order)
+    {
+        if (order is { Status: "quote", ValidUntil: { } valid } && valid < Clock.Today())
+        {
+            throw Problem.Conflict("quote_expired", $"O orçamento venceu em {valid:dd/MM/yyyy}.").ToException();
+        }
+    }
+
+    /// <summary>
+    /// Completes the sale with its payments: the stock goes out at the average cost, and each
+    /// payment becomes a receivable of the sale
+    /// </summary>
+    public async Task Complete(SalesOrder order, bool wasConfirmed)
+    {
+        QuoteExpired(order);
+        var charge = ChargeOf(order);
+        var payments = PaymentsOf(order);
+        var check = await charges.CheckPayments(charge, payments);
+        order.ChangeAmount = check.Change;
+        order.CashSessionId = check.Session?.Id;
+        if (wasConfirmed)
+        {
+            await Release(order);
+        }
+        var rows = order.Items.OrderBy(i => i.Line).ToList();
+        var moved = await stock.MoveLines(order.WarehouseId, StockService.Out, StockSource.Of("sale", "sales_order", order.Id), Lines(order),
+            false);
+        decimal totalCost = 0;
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var unitCost = moved[i]?.UnitCost
+                ?? await db.Products.Where(p => p.Id == rows[i].ProductId).Select(p => p.AverageCost).FirstOrDefaultAsync();
+            totalCost += rows[i].Quantity * unitCost;
+            rows[i].UnitCost = Round(unitCost, 4);
+        }
+        order.TotalCost = Round(totalCost);
+        await charges.Collect(charge, payments, check);
+        order.PaidAmount = Round(order.Total);
+        order.Status = "completed";
+        order.CompletedAt = Clock.Now();
+    }
+
+    /// <summary>
+    /// Cancels a completed sale within the window: the goods come back at the cost they left
+    /// with, the money paid at once is reversed and the titles are cancelled
+    /// </summary>
+    public async Task CancelCompleted(SalesOrder order)
+    {
+        if (order.CompletedAt is { } completed && completed.AddDays(CancelWindowDays) < Clock.Now())
+        {
+            throw Problem.Conflict("cancel_window", $"A venda só pode ser cancelada até {CancelWindowDays} dias depois de concluída.")
+                .ToException();
+        }
+        await charges.Undo("sales_order", order.Id, "Cancelamento da venda " + order.Code);
+        var back = order.Items.OrderBy(i => i.Line).Select(i => new StockLine(i.ProductId, i.Quantity, i.UnitCost)).ToList();
+        await stock.MoveLines(order.WarehouseId, StockService.In, StockSource.Of("sale_return", "sales_order", order.Id), back, false);
+    }
+
+    /// <summary>
+    /// The totals of a sale (04 §11.1), always by the server: item total = round2(quantity ×
+    /// unit price) − discount (the percent gives the discount); the general discount (percent
+    /// of the items' total, or an amount) is apportioned between the items by their totals, the
+    /// last taking the cents; total = subtotal − discounts + freight + other. Fills the snapshot
+    /// of each product (description, unit, current price); prices are the ones given (null:
+    /// the current price).
+    /// </summary>
+    public async Task Compute(SalesOrder order, IReadOnlyList<decimal?> prices)
+    {
+        decimal subtotal = 0, itemsDiscount = 0, itemsTotal = 0;
+        var now = Clock.Now();
+        for (var i = 0; i < order.Items.Count; i++)
+        {
+            var field = $"items[{i}]";
+            var row = order.Items[i];
+            var p = await db.Products.Where(x => x.Id == row.ProductId)
+                .Select(x => new
+                {
+                    x.Sku, x.Name, x.Active, x.AllowFraction, x.SalePrice, x.PromoPrice, x.PromoStartsAt, x.PromoEndsAt,
+                    Unit = db.Units.Where(u => u.Id == x.UnitId).Select(u => u.Code).FirstOrDefault(),
+                }).FirstOrDefaultAsync()
+                ?? throw Problem.Invalid(field + ".productId", "Produto não encontrado.").ToException();
+            if (!p.Active)
+            {
+                throw Problem.Invalid(field + ".productId", p.Sku + " está inativo.").ToException();
+            }
+            if (!p.AllowFraction && row.Quantity != decimal.Truncate(row.Quantity))
+            {
+                throw Problem.Invalid(field + ".quantity", p.Sku + " não é vendido fracionado.").ToException();
+            }
+            row.Line = (short)(i + 1);
+            row.Description = string.IsNullOrWhiteSpace(row.Description) ? p.Name : row.Description.Trim();
+            row.UnitCode = p.Unit;
+            // The promotional price while it runs, else the sale price
+            var current = p.PromoPrice is { } promo && (p.PromoStartsAt is null || p.PromoStartsAt <= now)
+                && (p.PromoEndsAt is null || p.PromoEndsAt > now) ? promo : p.SalePrice;
+            row.UnitPrice = Round(i < prices.Count && prices[i] is { } given ? given : current);
+            var gross = Round(row.Quantity * row.UnitPrice);
+            decimal discount;
+            if (row.DiscountPercent > 0)
+            {
+                discount = PercentOf(gross, row.DiscountPercent);
+            }
+            else
+            {
+                row.DiscountPercent = 0.0000m;
+                discount = Round(row.DiscountAmount);
+            }
+            row.DiscountAmount = discount;
+            if (discount > gross)
+            {
+                throw Problem.Invalid(field + ".discountAmount", "O desconto não pode ser maior que o valor do item.").ToException();
+            }
+            row.Total = Round(gross - discount);
+            subtotal += gross;
+            itemsDiscount += discount;
+            itemsTotal += row.Total;
+        }
+        decimal general;
+        if (order.DiscountPercent > 0)
+        {
+            general = PercentOf(itemsTotal, order.DiscountPercent);
+        }
+        else
+        {
+            order.DiscountPercent = 0.0000m;
+            general = Round(order.GeneralDiscountAmount);
+        }
+        order.GeneralDiscountAmount = general;
+        if (general > itemsTotal)
+        {
+            throw Problem.Invalid("generalDiscountAmount", "O desconto não pode ser maior que os itens.").ToException();
+        }
+        // The general discount by the totals of the items; the last one takes the cents
+        decimal given_ = 0;
+        for (var i = 0; i < order.Items.Count; i++)
+        {
+            var share = i == order.Items.Count - 1 ? general - given_
+                : itemsTotal == 0 ? 0 : Round(general * order.Items[i].Total / itemsTotal);
+            given_ += share;
+            order.Items[i].ApportionedDiscount = Round(share);
+        }
+        var discountAll = itemsDiscount + general;
+        order.Subtotal = Round(subtotal);
+        order.DiscountAmount = Round(discountAll);
+        order.Total = Round(subtotal - discountAll + order.FreightAmount + order.OtherAmount);
+    }
+
+    /// <summary>A discount above the limit needs sales.discount_override (04 §11.1); who grants it is recorded</summary>
+    public static void ApproveDiscount(Common.Security.Caller caller, SalesOrder order)
+    {
+        var percent = order.Subtotal == 0 ? 0 : Math.Round(order.DiscountAmount * 100 / order.Subtotal, 4, MidpointRounding.ToEven);
+        if (percent <= MaxDiscountPercentWithoutApproval)
+        {
+            order.ApprovedDiscountBy = null;
+            return;
+        }
+        if (!caller.Can("sales.discount_override"))
+        {
+            throw Problem.Forbidden("discount_requires_approval",
+                $"Desconto acima de {Ledger.Plain(MaxDiscountPercentWithoutApproval)}% exige aprovação.").ToException();
+        }
+        order.ApprovedDiscountBy = caller.UserId;
+    }
+}

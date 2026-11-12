@@ -1,0 +1,212 @@
+using Decisao.Api.Common.Http;
+using Decisao.Api.Common.Json;
+using Decisao.Api.Common.Security;
+using Decisao.Api.Common.Settings;
+using Decisao.Api.Demo;
+using Decisao.Api.Infrastructure.Persistence;
+using Decisao.Api.Infrastructure.Persistence.Interceptors;
+using Decisao.Api.Features.Auth.Shared;
+using Decisao.Api.Infrastructure.Storage;
+using FastEndpoints;
+using FastEndpoints.Swagger;
+using Scalar.AspNetCore;
+using Microsoft.EntityFrameworkCore;
+
+// seed-demo [options]: the demonstration company, made through this API on the loopback
+var seedDemo = args.Length > 0 && args[0] == DemoCommand.Name;
+DemoOptions? demoOptions = null;
+if (seedDemo)
+{
+    try
+    {
+        demoOptions = DemoOptions.Parse(args[1..]);
+    }
+    catch (ArgumentException e)
+    {
+        Console.Error.WriteLine($"{DemoCommand.Name}: {e.Message}");
+        Environment.ExitCode = 1;
+        return;
+    }
+    DemoCommand.PrepareEnvironment();
+}
+var settings = AppSettings.FromEnvironment();
+var builder = WebApplication.CreateBuilder(seedDemo ? [] : args);
+
+builder.Logging.SetMinimumLevel(settings.LogLevel switch
+{
+    "debug" => LogLevel.Debug,
+    "warn" => LogLevel.Warning,
+    "error" => LogLevel.Error,
+    _ => LogLevel.Information,
+});
+builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
+builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.Warning);
+
+builder.WebHost.ConfigureKestrel(kestrel =>
+{
+    kestrel.AddServerHeader = false;
+    kestrel.Limits.MaxRequestBodySize = settings.MaxBodyBytes;
+    if (seedDemo)
+    {
+        kestrel.Listen(System.Net.IPAddress.Loopback, 0);
+        return;
+    }
+    kestrel.ListenAnyIP(settings.Port, listen =>
+    {
+        if (settings.TlsCertFile.Length > 0)
+        {
+            listen.Protocols = Microsoft.AspNetCore.Server.Kestrel.Core.HttpProtocols.Http1AndHttp2;
+            listen.UseHttps(System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPemFile(
+                settings.TlsCertFile, settings.TlsKeyFile));
+        }
+    });
+});
+
+builder.Services.AddSingleton(settings);
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<JwtTokens>();
+builder.Services.AddSingleton<Passwords>();
+builder.Services.AddSingleton<AccessCache>();
+builder.Services.AddSingleton<WriteSlots>();
+builder.Services.AddSingleton<Decisao.Api.Features.Reports.ReportSlots>();
+builder.Services.AddScoped<TenantContext>();
+builder.Services.AddScoped<AuditTrail>();
+builder.Services.AddScoped<Authenticator>();
+builder.Services.AddScoped<Writes>();
+builder.Services.AddScoped<Decisao.Api.Infrastructure.Jobs.Retention>();
+builder.Services.AddSingleton<ImageUrls>();
+builder.Services.AddSingleton<Images>();
+builder.Services.AddSingleton<Decisao.Api.Features.Utils.Lookups>();
+if (settings.MailMock)
+{
+    builder.Services.AddSingleton<Decisao.Api.Common.Mail.IMailer, Decisao.Api.Common.Mail.MockMailer>();
+}
+else
+{
+    builder.Services.AddSingleton<Decisao.Api.Common.Mail.IMailer, Decisao.Api.Common.Mail.SmtpMailer>();
+}
+if (settings.JobsEnabled)
+{
+    builder.Services.AddHostedService<Decisao.Api.Infrastructure.Jobs.JobRunner>();
+}
+builder.Services.AddSingleton<TokenIssuer>();
+builder.Services.AddScoped<Decisao.Api.Features.Auth.Me.Profiles>();
+builder.Services.AddScoped<Decisao.Api.Features.Finance.Ledger>();
+builder.Services.AddScoped<Decisao.Api.Features.Stock.StockService>();
+builder.Services.AddScoped<Decisao.Api.Features.Purchases.PurchaseFlows>();
+builder.Services.AddScoped<Decisao.Api.Features.Sales.Charges>();
+builder.Services.AddScoped<Decisao.Api.Features.SalesOrders.SaleFlows>();
+builder.Services.AddScoped<Decisao.Api.Features.ServiceOrders.ServiceOrderFlows>();
+if (settings.StorageBackend == "memory")
+{
+    builder.Services.AddSingleton<IObjectStorage, MemoryStorage>();
+}
+else
+{
+    builder.Services.AddSingleton<IObjectStorage, S3Storage>();
+}
+builder.Services.AddSingleton<TenantStampInterceptor>();
+builder.Services.AddSingleton<AuditInterceptor>();
+builder.Services.AddSingleton<TenantSqlGuard>();
+builder.Services.AddSingleton<TenantSession>();
+// A pool of contexts with options built once (singleton interceptors): building the options
+// and a new context per request was over a tenth of the CPU of a simple GET
+var connectionString = settings.ConnectionString();
+builder.Services.AddPooledDbContextFactory<AppDbContext>((services, options) =>
+{
+    DesignTimeDbContextFactory.Configure(options, connectionString);
+    options.AddInterceptors(services.GetRequiredService<TenantStampInterceptor>(), services.GetRequiredService<AuditInterceptor>());
+    if (settings.TenantSqlCheck)
+    {
+        options.AddInterceptors(services.GetRequiredService<TenantSqlGuard>());
+    }
+    // After the guard, which checks the statements as EF wrote them
+    options.AddInterceptors(services.GetRequiredService<TenantSession>());
+});
+builder.Services.AddScoped(AppDbContext.Rent);
+if (settings.CorsEnabled)
+{
+    builder.Services.AddCors(cors => cors.AddDefaultPolicy(policy => policy
+        .WithOrigins(settings.AdminUrl, settings.WebUrl)
+        .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
+        .AllowAnyHeader()
+        .AllowCredentials()
+        .WithExposedHeaders("Link", "X-Total-Count", "X-Request-Id", "Content-Disposition", "Retry-After")));
+}
+builder.Services.AddFastEndpoints();
+// The OpenAPI document is generated from the endpoints: /openapi/v1.json, read by Scalar at /docs
+builder.Services.SwaggerDocument(openApi =>
+{
+    openApi.ShortSchemaNames = true;
+    openApi.EnableJWTBearerAuth = false;
+    openApi.AutoTagPathSegmentIndex = 2;
+    openApi.SerializerSettings = options => JsonConventions.Configure(options);
+    openApi.DocumentSettings = document =>
+    {
+        document.DocumentName = "v1";
+        document.Title = "decisao.net API";
+        document.Version = "v1";
+        OpenApiConventions.MapJsonNodes(document.SchemaSettings);
+        document.DocumentProcessors.Add(new OpenApiConventions());
+    };
+});
+
+var app = builder.Build();
+ImageUrls.Current = app.Services.GetRequiredService<ImageUrls>();
+// A bad MAIL_FROM stops the start, not the first e-mail
+app.Services.GetRequiredService<Decisao.Api.Common.Mail.IMailer>();
+
+if (settings.MigrateAtStart)
+{
+    await DatabaseSetup.Migrate(settings);
+}
+await using (var scope = app.Services.CreateAsyncScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    if (await DatabaseSetup.RowSecurityProblem(db) is { } problem)
+    {
+        app.Logger.LogWarning("Tenant isolation: {Problem}", problem);
+    }
+    await PermissionSync.Run(db);
+}
+
+app.UseRequestIds();
+app.UseMiddleware<ErrorHandling>();
+if (settings.TlsCertFile.Length > 0)
+{
+    app.Use((context, next) =>
+    {
+        context.Response.Headers.StrictTransportSecurity = "max-age=31536000";
+        return next(context);
+    });
+}
+app.UseStatusAnswers();
+if (settings.CorsEnabled)
+{
+    app.UseCors();
+}
+app.UseMiddleware<BodyLimit>();
+app.UseRouting();
+app.UseMiddleware<JsonBodies>();
+app.UseFastEndpoints(config =>
+{
+    JsonConventions.Configure(config.Serializer.Options);
+    config.Errors.StatusCode = 422;
+    config.Errors.ContentType = "application/problem+json";
+    config.Errors.ResponseBuilder = ValidationProblems.Build;
+    config.Binding.JsonExceptionTransformer = ValidationProblems.JsonFailure;
+    config.Endpoints.RoutePrefix = null;
+});
+app.MapGet("/openapi/v1.json", OpenApiConventions.Serve).ExcludeFromDescription();
+app.MapScalarApiReference("/docs", scalar => scalar
+    .WithTitle("decisao.net API")
+    .WithOpenApiRoutePattern("/openapi/{documentName}.json"));
+
+if (seedDemo)
+{
+    Environment.ExitCode = await DemoCommand.Run(app, demoOptions!, settings);
+    return;
+}
+app.Run();
+
+public partial class Program;

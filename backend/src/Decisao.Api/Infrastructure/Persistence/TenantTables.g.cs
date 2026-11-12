@@ -1,0 +1,56 @@
+// Generated from the Go API migrations: the company tables (with tenant_id).
+
+namespace Decisao.Api.Infrastructure.Persistence;
+
+public static partial class TenantTables
+{
+    public static readonly string[] Names =
+    [
+        "audit_revision",
+        "audit_record",
+        "document_sequence",
+        "role",
+        "store",
+        "membership",
+        "membership_role",
+        "membership_store",
+        "unit",
+        "brand",
+        "brand_model",
+        "color",
+        "warehouse",
+        "financial_account",
+        "payment_method",
+        "payment_term",
+        "financial_category",
+        "product_category",
+        "partner",
+        "partner_address",
+        "partner_contact",
+        "product",
+        "product_image",
+        "stock_balance",
+        "stock_movement",
+        "stock_transfer",
+        "stock_transfer_item",
+        "inventory_count",
+        "inventory_count_item",
+        "cost_center",
+        "financial_title",
+        "financial_installment",
+        "financial_transaction",
+        "financial_transfer",
+        "purchase_order",
+        "purchase_order_item",
+        "purchase_receipt",
+        "purchase_receipt_item",
+        "cash_session",
+        "sales_order",
+        "sales_order_item",
+        "sales_order_payment",
+        "service_order",
+        "service_order_equipment",
+        "service_order_item",
+        "service_order_status_history",
+    ];
+}

@@ -1,0 +1,40 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+
+namespace Decisao.Api.Infrastructure.Storage;
+
+/// <summary>STORAGE_BACKEND=memory: the objects in the process (tests and dev without MinIO)</summary>
+public sealed class MemoryStorage : IObjectStorage
+{
+    public ConcurrentDictionary<string, byte[]> Objects { get; } = new(StringComparer.Ordinal);
+
+    public Task Put(string key, byte[] data, string contentType, string cacheControl, CancellationToken ct = default)
+    {
+        Objects[key] = data;
+        return Task.CompletedTask;
+    }
+
+    public Task Delete(string key, CancellationToken ct = default)
+    {
+        Objects.TryRemove(key, out _);
+        return Task.CompletedTask;
+    }
+
+    public Task<int> DeletePrefix(string prefix, CancellationToken ct = default)
+    {
+        var n = 0;
+        foreach (var key in Objects.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)))
+        {
+            n += Objects.TryRemove(key, out _) ? 1 : 0;
+        }
+        return Task.FromResult(n);
+    }
+
+    public string PresignedGet(string key, TimeSpan ttl) =>
+        $"memory://{key}?ttl={((long)ttl.TotalSeconds).ToString(CultureInfo.InvariantCulture)}";
+
+    public string? PublicUrl(string key) => null;
+
+    public Task<byte[]?> Read(string key, CancellationToken ct = default) =>
+        Task.FromResult(Objects.TryGetValue(key, out var data) ? data : null);
+}
