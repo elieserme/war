@@ -46,3 +46,33 @@ Caveats: the Go API runs with row level security on (extra work per query that t
 at `b4d4b05b` does not do), and signin dominates the CPU of both. The JSON bodies differ
 slightly in bytes where the payloads differ in composition. Raw data in
 `results/results-go-net-r{1,2,3}.jsonl` and `results/results-net-go-r{1,2,3}.jsonl`.
+
+## The optimizations that came out of it
+
+Three changes in `backend/` (2026-11-12), each measured on the same machine:
+
+1. **The Argon2id on the native libsodium** (`Sodium.Core`, `crypto_pwhash`, ARGON2ID13). The
+   managed Konscious library took 130.4 ms per hash of m=19456,t=2,p=1 against 36.4 ms of the
+   Go x/crypto one and 19.0 ms of libsodium — and the bytes are the same of the reference
+   implementations (probed against x/crypto). The PHC string does not change, so the stored
+   passwords keep working; a hash with p != 1 (never written by this API) does not verify.
+2. **The sales chart groups in SQL** (`group by o.completed_at`): instead of pulling every
+   order of the period and aggregating in memory, the database returns one row per instant.
+3. **Split queries tried and rejected**: configured globally, the lists with two collections
+   got slower on the page size of twenty rows (partners 605 → 415 req/s, sales 478 → 250 in an
+   A/B of three alternating rounds: one query per collection costs more round trips than the
+   join of the small collections saves). Out it goes; only the service orders keep their own
+   `AsSplitQuery`.
+
+After them, the solid numbers (medians of the fresh rounds): the signin from 446 ms to 80 ms
+p50, its CPU from 229.9 s to 53.5 s per 1000 requests (4.3× less) and its RSS peak from 619 MB
+to 300 MB. The CPU of every endpoint fell with the smaller working set; the req/s of the
+fresh rounds are not comparable to the ones above because the machine drifted between the
+runs (the Go control moved as much, ±20%). The chart change keeps the answer identical while
+reading one row per instant instead of every order; its effect is inside the noise of this
+machine.
+
+The signin stays behind the Go one (24 req/s) now because of the commit of the write (one
+fsync of the WAL per signin in this Docker Desktop disk), not of the hash. Raw data in
+`results/results-opt-go-r{1,2}.jsonl` and `results/results-opt-net-r{1,2}.jsonl`; the A/B of
+the split query in `results/results-ab-{split,nosplit}-r{1,2,3}.jsonl`.

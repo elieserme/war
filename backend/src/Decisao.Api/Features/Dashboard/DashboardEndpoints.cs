@@ -236,13 +236,16 @@ public sealed class DashboardSalesChart(AppDbContext db, AppSettings settings) :
         await using (var reader = new SqlReader(db, settings.TenantSqlCheck))
         {
             await reader.Begin(ct);
-            foreach (var r in await reader.Rows(Dashboards.Sales(reader, caller, "select o.completed_at, o.total from sales_order o", current, store), ct))
+            var sql = Dashboards.Sales(reader, caller,
+                "select o.completed_at, count(*), coalesce(sum(o.total), 0) from sales_order o", current, store)
+                .Push(" group by o.completed_at");
+            foreach (var r in await reader.Rows(sql, ct))
             {
                 var day = Bucket(DateOnly.FromDateTime(((DateTime)r[0]!).AddHours(-3)), by);
                 if (totals.ContainsKey(day))
                 {
-                    counts[day]++;
-                    totals[day] += Cells.Dec(r[1]);
+                    counts[day] += Cells.Long(r[1]);
+                    totals[day] += Cells.Dec(r[2]);
                 }
             }
         }
