@@ -2,12 +2,14 @@ package core
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/labstack/echo/v4"
 	"golang.org/x/sync/singleflight"
 )
@@ -235,8 +237,9 @@ func (a *App) Authenticate(c echo.Context) (*Caller, error) {
 		}
 		access, err := a.Accesses.Load(c.Request().Context(), a.DB, caller.CompanyID, *caller.MembershipID)
 		if err != nil {
-			// The schema of a deleted company is gone
-			if strings.Contains(err.Error(), "does not exist") {
+			// The schema of a deleted company is gone: its tables are undefined (42P01) or the
+			// schema itself is (3F000). By SQLSTATE, as the message is in the server's language.
+			if pgErr := (*pgconn.PgError)(nil); errors.As(err, &pgErr) && (pgErr.Code == "42P01" || pgErr.Code == "3F000") {
 				return caller, nil
 			}
 			return nil, err

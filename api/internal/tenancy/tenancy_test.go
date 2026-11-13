@@ -67,6 +67,9 @@ func TestMain(m *testing.M) {
 	port := freePort()
 	pg := embeddedpostgres.NewDatabase(embeddedpostgres.DefaultConfig().
 		Version(embeddedpostgres.PostgresVersion("18.6.0")).
+		// UTF-8 under the C locale on every OS: on Windows initdb otherwise takes the code page of
+		// the machine (WIN1252), where the accents of the search do not round-trip
+		Encoding("UTF8").Locale("C").
 		Port(port).
 		CachePath(filepath.Join(home, ".cache", "embedded-postgres-go") + "/").
 		RuntimePath(filepath.Join(dir, "runtime")).
