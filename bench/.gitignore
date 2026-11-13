@@ -1,0 +1,7 @@
+# The binary of the tool (built with: cd load2 && mise exec -- go build -o load2 .)
+load2/load2
+load2/load2.exe
+
+# The binaries and the publish of the Go vs ASP.NET benchmark (Windows)
+api-go.exe
+publish-net/
