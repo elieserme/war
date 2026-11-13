@@ -1,6 +1,3 @@
-// Package tenancy is the retention of the companies: one nobody uses for
-// TENANT_INACTIVE_DAYS is warned, then deleted with every row of it. The companies share the
-// tables of public, each row with its tenant_id, under row level security (db/migrations).
 package tenancy
 
 import (
@@ -137,12 +134,12 @@ func warn(ctx context.Context, app *core.App, c inactive, now time.Time) error {
 	return tx.Commit()
 }
 
-// DeleteCompany removes the company, unless it was used meanwhile: every record of it (the
-// rows with its tenant_id go with the company, by the cascades of their foreign keys), its
-// sessions, memberships, invitations and pending e-mails, then its files. Its users stay. It
-// cannot be undone.
+// DeleteCompany removes the company, unless it was used meanwhile: its schema (every
+// record), its sessions, memberships, invitations and pending e-mails, then its files. Its
+// users stay. It cannot be undone.
 func DeleteCompany(ctx context.Context, app *core.App, company string, now time.Time) error {
-	if err := core.CheckTenant(company); err != nil {
+	schema, err := core.SchemaOf(company)
+	if err != nil {
 		return err
 	}
 	tx, err := core.Begin(ctx, app, "", [16]byte{})
@@ -181,6 +178,9 @@ func DeleteCompany(ctx context.Context, app *core.App, company string, now time.
 		if err := tx.X(sql, company); err != nil {
 			return err
 		}
+	}
+	if err := tx.X("drop schema if exists " + pgx.Identifier{schema}.Sanitize() + " cascade"); err != nil {
+		return err
 	}
 	if err := tx.X("delete from public.company where id = $1", company); err != nil {
 		return err

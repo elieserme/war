@@ -13,7 +13,6 @@ import (
 )
 
 type AuditRecord struct {
-	TenantID   string
 	RevisionID int64
 	EntityType string
 	EntityID   uuid.UUID
@@ -22,36 +21,36 @@ type AuditRecord struct {
 }
 
 type AuditRevision struct {
-	TenantID  string
 	ID        int64
 	Timestamp int64
 	UserID    *uuid.UUID
 }
 
 type Brand struct {
-	TenantID  string
 	ID        uuid.UUID
-	Name      string
 	CreatedAt *time.Time
 	CreatedBy *uuid.UUID
 	UpdatedAt *time.Time
 	UpdatedBy *uuid.UUID
+	Name      string
 }
 
 type BrandModel struct {
-	TenantID  string
 	ID        uuid.UUID
-	BrandID   uuid.UUID
-	Name      string
 	CreatedAt *time.Time
 	CreatedBy *uuid.UUID
 	UpdatedAt *time.Time
 	UpdatedBy *uuid.UUID
+	BrandID   uuid.UUID
+	Name      string
 }
 
 type CashSession struct {
-	TenantID              string
 	ID                    uuid.UUID
+	CreatedAt             *time.Time
+	CreatedBy             *uuid.UUID
+	UpdatedAt             *time.Time
+	UpdatedBy             *uuid.UUID
 	StoreID               uuid.UUID
 	FinancialAccountID    uuid.UUID
 	OperatorID            uuid.UUID
@@ -64,21 +63,16 @@ type CashSession struct {
 	Difference            decimal.NullDecimal
 	ClosingSummary        []byte
 	Notes                 *string
-	CreatedAt             *time.Time
-	CreatedBy             *uuid.UUID
-	UpdatedAt             *time.Time
-	UpdatedBy             *uuid.UUID
 }
 
 type Color struct {
-	TenantID  string
 	ID        uuid.UUID
-	Name      string
-	Rgb       *string
 	CreatedAt *time.Time
 	CreatedBy *uuid.UUID
 	UpdatedAt *time.Time
 	UpdatedBy *uuid.UUID
+	Name      string
+	Rgb       *string
 }
 
 type Company struct {
@@ -104,34 +98,38 @@ type Company struct {
 	Status             string
 	TermsVersion       *string
 	LogoPath           *string
+	SchemaName         *string
 	LastAccessAt       *time.Time
 	InactivityWarnings int16
-	InactivityWarnedAt *time.Time
+	SchemaVersion      int32
 }
 
 type CompanyDeletion struct {
 	CompanyID    string
-	DeletedAt    time.Time
 	TradeName    string
 	LastAccessAt *time.Time
+	DeletedAt    time.Time
 	UsersLeft    int32
 	FilesDeleted int32
 }
 
 type CostCenter struct {
-	TenantID  string
 	ID        uuid.UUID
-	Code      *string
-	Name      string
-	Active    bool
 	CreatedAt *time.Time
 	CreatedBy *uuid.UUID
 	UpdatedAt *time.Time
 	UpdatedBy *uuid.UUID
+	Code      *string
+	Name      string
+	Active    bool
 }
 
 type CustomUser struct {
 	ID                uuid.UUID
+	CreatedAt         *time.Time
+	CreatedBy         *uuid.UUID
+	UpdatedAt         *time.Time
+	UpdatedBy         *uuid.UUID
 	Name              string
 	Email             string
 	PasswordHash      string
@@ -144,14 +142,9 @@ type CustomUser struct {
 	LastTenantID      *string
 	FailedLoginCount  int32
 	LockedUntil       *time.Time
-	CreatedAt         *time.Time
-	CreatedBy         *uuid.UUID
-	UpdatedAt         *time.Time
-	UpdatedBy         *uuid.UUID
 }
 
 type DocumentSequence struct {
-	TenantID  string
 	Key       string
 	Prefix    string
 	Padding   int16
@@ -173,8 +166,11 @@ type EmailOutbox struct {
 }
 
 type FinancialAccount struct {
-	TenantID       string
 	ID             uuid.UUID
+	CreatedAt      *time.Time
+	CreatedBy      *uuid.UUID
+	UpdatedAt      *time.Time
+	UpdatedBy      *uuid.UUID
 	Name           string
 	Kind           string
 	StoreID        *uuid.UUID
@@ -188,15 +184,14 @@ type FinancialAccount struct {
 	CurrentBalance decimal.Decimal
 	Color          *string
 	Active         bool
-	CreatedAt      *time.Time
-	CreatedBy      *uuid.UUID
-	UpdatedAt      *time.Time
-	UpdatedBy      *uuid.UUID
 }
 
 type FinancialCategory struct {
-	TenantID  string
 	ID        uuid.UUID
+	CreatedAt *time.Time
+	CreatedBy *uuid.UUID
+	UpdatedAt *time.Time
+	UpdatedBy *uuid.UUID
 	ParentID  *uuid.UUID
 	Code      *string
 	Name      string
@@ -204,15 +199,14 @@ type FinancialCategory struct {
 	DreGroup  *string
 	IsSystem  bool
 	Active    bool
-	CreatedAt *time.Time
-	CreatedBy *uuid.UUID
-	UpdatedAt *time.Time
-	UpdatedBy *uuid.UUID
 }
 
 type FinancialInstallment struct {
-	TenantID          string
 	ID                uuid.UUID
+	CreatedAt         *time.Time
+	CreatedBy         *uuid.UUID
+	UpdatedAt         *time.Time
+	UpdatedBy         *uuid.UUID
 	TitleID           uuid.UUID
 	InstallmentNumber int16
 	InstallmentsCount int16
@@ -228,15 +222,14 @@ type FinancialInstallment struct {
 	PaidAt            pgtype.Date
 	BarCode           *string
 	PixCopyPaste      *string
-	CreatedAt         *time.Time
-	CreatedBy         *uuid.UUID
-	UpdatedAt         *time.Time
-	UpdatedBy         *uuid.UUID
 }
 
 type FinancialTitle struct {
-	TenantID       string
 	ID             uuid.UUID
+	CreatedAt      *time.Time
+	CreatedBy      *uuid.UUID
+	UpdatedAt      *time.Time
+	UpdatedBy      *uuid.UUID
 	Number         int64
 	Code           string
 	Kind           string
@@ -256,14 +249,9 @@ type FinancialTitle struct {
 	Notes          *string
 	CancelledAt    *time.Time
 	CancelReason   *string
-	CreatedAt      *time.Time
-	CreatedBy      *uuid.UUID
-	UpdatedAt      *time.Time
-	UpdatedBy      *uuid.UUID
 }
 
 type FinancialTransaction struct {
-	TenantID        string
 	ID              uuid.UUID
 	CreatedAt       time.Time
 	CreatedBy       *uuid.UUID
@@ -290,22 +278,24 @@ type FinancialTransaction struct {
 }
 
 type FinancialTransfer struct {
-	TenantID      string
 	ID            uuid.UUID
+	CreatedAt     *time.Time
+	CreatedBy     *uuid.UUID
+	UpdatedAt     *time.Time
+	UpdatedBy     *uuid.UUID
 	FromAccountID uuid.UUID
 	ToAccountID   uuid.UUID
 	Amount        decimal.Decimal
 	TransferDate  time.Time
 	Description   *string
-	CreatedAt     *time.Time
-	CreatedBy     *uuid.UUID
-	UpdatedAt     *time.Time
-	UpdatedBy     *uuid.UUID
 }
 
 type InventoryCount struct {
-	TenantID    string
 	ID          uuid.UUID
+	CreatedAt   *time.Time
+	CreatedBy   *uuid.UUID
+	UpdatedAt   *time.Time
+	UpdatedBy   *uuid.UUID
 	Number      int64
 	Code        string
 	WarehouseID uuid.UUID
@@ -315,25 +305,20 @@ type InventoryCount struct {
 	StartedAt   *time.Time
 	ClosedAt    *time.Time
 	Notes       *string
-	CreatedAt   *time.Time
-	CreatedBy   *uuid.UUID
-	UpdatedAt   *time.Time
-	UpdatedBy   *uuid.UUID
 }
 
 type InventoryCountItem struct {
-	TenantID         string
 	ID               uuid.UUID
+	CreatedAt        *time.Time
+	CreatedBy        *uuid.UUID
+	UpdatedAt        *time.Time
+	UpdatedBy        *uuid.UUID
 	InventoryCountID uuid.UUID
 	ProductID        uuid.UUID
 	ExpectedQuantity decimal.NullDecimal
 	CountedQuantity  decimal.NullDecimal
 	CountedBy        *uuid.UUID
 	CountedAt        *time.Time
-	CreatedAt        *time.Time
-	CreatedBy        *uuid.UUID
-	UpdatedAt        *time.Time
-	UpdatedBy        *uuid.UUID
 }
 
 type Invitation struct {
@@ -353,8 +338,11 @@ type Invitation struct {
 }
 
 type Membership struct {
-	TenantID          string
 	ID                uuid.UUID
+	CreatedAt         *time.Time
+	CreatedBy         *uuid.UUID
+	UpdatedAt         *time.Time
+	UpdatedBy         *uuid.UUID
 	UserID            uuid.UUID
 	Status            string
 	IsOwner           bool
@@ -362,27 +350,24 @@ type Membership struct {
 	CommissionPercent decimal.Decimal
 	DefaultStoreID    *uuid.UUID
 	JoinedAt          time.Time
-	CreatedAt         *time.Time
-	CreatedBy         *uuid.UUID
-	UpdatedAt         *time.Time
-	UpdatedBy         *uuid.UUID
 }
 
 type MembershipRole struct {
-	TenantID     string
 	MembershipID uuid.UUID
 	RoleID       uuid.UUID
 }
 
 type MembershipStore struct {
-	TenantID     string
 	MembershipID uuid.UUID
 	StoreID      uuid.UUID
 }
 
 type Partner struct {
-	TenantID              string
 	ID                    uuid.UUID
+	CreatedAt             *time.Time
+	CreatedBy             *uuid.UUID
+	UpdatedAt             *time.Time
+	UpdatedBy             *uuid.UUID
 	Code                  *string
 	PersonType            string
 	Document              *string
@@ -403,15 +388,14 @@ type Partner struct {
 	Notes                 *string
 	Tags                  []string
 	Active                bool
-	CreatedAt             *time.Time
-	CreatedBy             *uuid.UUID
-	UpdatedAt             *time.Time
-	UpdatedBy             *uuid.UUID
 }
 
 type PartnerAddress struct {
-	TenantID     string
 	ID           uuid.UUID
+	CreatedAt    *time.Time
+	CreatedBy    *uuid.UUID
+	UpdatedAt    *time.Time
+	UpdatedBy    *uuid.UUID
 	PartnerID    uuid.UUID
 	Kind         string
 	ZipCode      *string
@@ -424,25 +408,20 @@ type PartnerAddress struct {
 	State        string
 	Country      string
 	IsDefault    bool
-	CreatedAt    *time.Time
-	CreatedBy    *uuid.UUID
-	UpdatedAt    *time.Time
-	UpdatedBy    *uuid.UUID
 }
 
 type PartnerContact struct {
-	TenantID  string
 	ID        uuid.UUID
+	CreatedAt *time.Time
+	CreatedBy *uuid.UUID
+	UpdatedAt *time.Time
+	UpdatedBy *uuid.UUID
 	PartnerID uuid.UUID
 	Name      string
 	Role      *string
 	Email     *string
 	Phone     *string
 	Notes     *string
-	CreatedAt *time.Time
-	CreatedBy *uuid.UUID
-	UpdatedAt *time.Time
-	UpdatedBy *uuid.UUID
 }
 
 type PasswordResetToken struct {
@@ -456,8 +435,11 @@ type PasswordResetToken struct {
 }
 
 type PaymentMethod struct {
-	TenantID            string
 	ID                  uuid.UUID
+	CreatedAt           *time.Time
+	CreatedBy           *uuid.UUID
+	UpdatedAt           *time.Time
+	UpdatedBy           *uuid.UUID
 	Name                string
 	Kind                string
 	FinancialAccountID  *uuid.UUID
@@ -469,22 +451,17 @@ type PaymentMethod struct {
 	AvailableInPos      bool
 	SortOrder           int32
 	Active              bool
-	CreatedAt           *time.Time
-	CreatedBy           *uuid.UUID
-	UpdatedAt           *time.Time
-	UpdatedBy           *uuid.UUID
 }
 
 type PaymentTerm struct {
-	TenantID     string
 	ID           uuid.UUID
-	Name         string
-	Installments []byte
-	Active       bool
 	CreatedAt    *time.Time
 	CreatedBy    *uuid.UUID
 	UpdatedAt    *time.Time
 	UpdatedBy    *uuid.UUID
+	Name         string
+	Installments []byte
+	Active       bool
 }
 
 type Permission struct {
@@ -494,8 +471,11 @@ type Permission struct {
 }
 
 type Product struct {
-	TenantID      string
 	ID            uuid.UUID
+	CreatedAt     *time.Time
+	CreatedBy     *uuid.UUID
+	UpdatedAt     *time.Time
+	UpdatedBy     *uuid.UUID
 	Kind          string
 	Sku           string
 	Barcode       *string
@@ -530,15 +510,14 @@ type Product struct {
 	AllowFraction bool
 	Tags          []string
 	Active        bool
-	CreatedAt     *time.Time
-	CreatedBy     *uuid.UUID
-	UpdatedAt     *time.Time
-	UpdatedBy     *uuid.UUID
 }
 
 type ProductCategory struct {
-	TenantID    string
 	ID          uuid.UUID
+	CreatedAt   *time.Time
+	CreatedBy   *uuid.UUID
+	UpdatedAt   *time.Time
+	UpdatedBy   *uuid.UUID
 	ParentID    *uuid.UUID
 	Name        string
 	Slug        string
@@ -546,28 +525,26 @@ type ProductCategory struct {
 	ImagePath   *string
 	SortOrder   int32
 	Active      bool
-	CreatedAt   *time.Time
-	CreatedBy   *uuid.UUID
-	UpdatedAt   *time.Time
-	UpdatedBy   *uuid.UUID
 }
 
 type ProductImage struct {
-	TenantID  string
 	ID        uuid.UUID
-	ProductID uuid.UUID
-	Path      *string
-	AltText   *string
-	SortOrder int32
 	CreatedAt *time.Time
 	CreatedBy *uuid.UUID
 	UpdatedAt *time.Time
 	UpdatedBy *uuid.UUID
+	ProductID uuid.UUID
+	Path      *string
+	AltText   *string
+	SortOrder int32
 }
 
 type PurchaseOrder struct {
-	TenantID       string
 	ID             uuid.UUID
+	CreatedAt      *time.Time
+	CreatedBy      *uuid.UUID
+	UpdatedAt      *time.Time
+	UpdatedBy      *uuid.UUID
 	Number         int64
 	Code           string
 	SupplierID     uuid.UUID
@@ -587,15 +564,14 @@ type PurchaseOrder struct {
 	SentAt         *time.Time
 	CancelledAt    *time.Time
 	CancelReason   *string
-	CreatedAt      *time.Time
-	CreatedBy      *uuid.UUID
-	UpdatedAt      *time.Time
-	UpdatedBy      *uuid.UUID
 }
 
 type PurchaseOrderItem struct {
-	TenantID         string
 	ID               uuid.UUID
+	CreatedAt        *time.Time
+	CreatedBy        *uuid.UUID
+	UpdatedAt        *time.Time
+	UpdatedBy        *uuid.UUID
 	PurchaseOrderID  uuid.UUID
 	Line             int16
 	ProductID        uuid.UUID
@@ -606,15 +582,14 @@ type PurchaseOrderItem struct {
 	UnitCost         decimal.Decimal
 	DiscountAmount   decimal.Decimal
 	Total            decimal.Decimal
-	CreatedAt        *time.Time
-	CreatedBy        *uuid.UUID
-	UpdatedAt        *time.Time
-	UpdatedBy        *uuid.UUID
 }
 
 type PurchaseReceipt struct {
-	TenantID            string
 	ID                  uuid.UUID
+	CreatedAt           *time.Time
+	CreatedBy           *uuid.UUID
+	UpdatedAt           *time.Time
+	UpdatedBy           *uuid.UUID
 	Number              int64
 	Code                string
 	PurchaseOrderID     *uuid.UUID
@@ -635,15 +610,14 @@ type PurchaseReceipt struct {
 	PaymentTermID       *uuid.UUID
 	FinancialCategoryID *uuid.UUID
 	Notes               *string
+}
+
+type PurchaseReceiptItem struct {
+	ID                  uuid.UUID
 	CreatedAt           *time.Time
 	CreatedBy           *uuid.UUID
 	UpdatedAt           *time.Time
 	UpdatedBy           *uuid.UUID
-}
-
-type PurchaseReceiptItem struct {
-	TenantID            string
-	ID                  uuid.UUID
 	ReceiptID           uuid.UUID
 	PurchaseOrderItemID *uuid.UUID
 	ProductID           uuid.UUID
@@ -655,10 +629,6 @@ type PurchaseReceiptItem struct {
 	Total               decimal.Decimal
 	UpdateSalePrice     bool
 	NewSalePrice        decimal.NullDecimal
-	CreatedAt           *time.Time
-	CreatedBy           *uuid.UUID
-	UpdatedAt           *time.Time
-	UpdatedBy           *uuid.UUID
 }
 
 type RefreshToken struct {
@@ -676,22 +646,24 @@ type RefreshToken struct {
 }
 
 type Role struct {
-	TenantID        string
 	ID              uuid.UUID
+	CreatedAt       *time.Time
+	CreatedBy       *uuid.UUID
+	UpdatedAt       *time.Time
+	UpdatedBy       *uuid.UUID
 	Code            string
 	Name            string
 	Description     *string
 	IsSystem        bool
 	PermissionCodes []string
-	CreatedAt       *time.Time
-	CreatedBy       *uuid.UUID
-	UpdatedAt       *time.Time
-	UpdatedBy       *uuid.UUID
 }
 
 type SalesOrder struct {
-	TenantID              string
 	ID                    uuid.UUID
+	CreatedAt             *time.Time
+	CreatedBy             *uuid.UUID
+	UpdatedAt             *time.Time
+	UpdatedBy             *uuid.UUID
 	Number                int64
 	Code                  string
 	Channel               string
@@ -726,15 +698,14 @@ type SalesOrder struct {
 	CompletedAt           *time.Time
 	CancelledAt           *time.Time
 	CancelReason          *string
-	CreatedAt             *time.Time
-	CreatedBy             *uuid.UUID
-	UpdatedAt             *time.Time
-	UpdatedBy             *uuid.UUID
 }
 
 type SalesOrderItem struct {
-	TenantID            string
 	ID                  uuid.UUID
+	CreatedAt           *time.Time
+	CreatedBy           *uuid.UUID
+	UpdatedAt           *time.Time
+	UpdatedBy           *uuid.UUID
 	SalesOrderID        uuid.UUID
 	Line                int16
 	ProductID           uuid.UUID
@@ -749,15 +720,14 @@ type SalesOrderItem struct {
 	UnitCost            decimal.Decimal
 	CommissionPercent   decimal.Decimal
 	Notes               *string
-	CreatedAt           *time.Time
-	CreatedBy           *uuid.UUID
-	UpdatedAt           *time.Time
-	UpdatedBy           *uuid.UUID
 }
 
 type SalesOrderPayment struct {
-	TenantID          string
 	ID                uuid.UUID
+	CreatedAt         *time.Time
+	CreatedBy         *uuid.UUID
+	UpdatedAt         *time.Time
+	UpdatedBy         *uuid.UUID
 	SalesOrderID      uuid.UUID
 	PaymentMethodID   uuid.UUID
 	Amount            decimal.Decimal
@@ -768,15 +738,14 @@ type SalesOrderPayment struct {
 	PixTxid           *string
 	FirstDueDate      pgtype.Date
 	Notes             *string
-	CreatedAt         *time.Time
-	CreatedBy         *uuid.UUID
-	UpdatedAt         *time.Time
-	UpdatedBy         *uuid.UUID
 }
 
 type ServiceOrder struct {
-	TenantID                string
 	ID                      uuid.UUID
+	CreatedAt               *time.Time
+	CreatedBy               *uuid.UUID
+	UpdatedAt               *time.Time
+	UpdatedBy               *uuid.UUID
 	Number                  int64
 	Code                    string
 	Status                  string
@@ -819,15 +788,14 @@ type ServiceOrder struct {
 	TechnicianSignaturePath *string
 	SalesOrderID            *uuid.UUID
 	PaymentTermID           *uuid.UUID
-	CreatedAt               *time.Time
-	CreatedBy               *uuid.UUID
-	UpdatedAt               *time.Time
-	UpdatedBy               *uuid.UUID
 }
 
 type ServiceOrderEquipment struct {
-	TenantID       string
 	ID             uuid.UUID
+	CreatedAt      *time.Time
+	CreatedBy      *uuid.UUID
+	UpdatedAt      *time.Time
+	UpdatedBy      *uuid.UUID
 	ServiceOrderID uuid.UUID
 	EquipmentType  string
 	Brand          *string
@@ -838,15 +806,14 @@ type ServiceOrderEquipment struct {
 	Condition      *string
 	PasswordHint   *string
 	Notes          *string
+}
+
+type ServiceOrderItem struct {
+	ID             uuid.UUID
 	CreatedAt      *time.Time
 	CreatedBy      *uuid.UUID
 	UpdatedAt      *time.Time
 	UpdatedBy      *uuid.UUID
-}
-
-type ServiceOrderItem struct {
-	TenantID       string
-	ID             uuid.UUID
 	ServiceOrderID uuid.UUID
 	Line           int16
 	Kind           string
@@ -859,14 +826,9 @@ type ServiceOrderItem struct {
 	UnitCost       decimal.Decimal
 	TechnicianID   *uuid.UUID
 	StockApplied   bool
-	CreatedAt      *time.Time
-	CreatedBy      *uuid.UUID
-	UpdatedAt      *time.Time
-	UpdatedBy      *uuid.UUID
 }
 
 type ServiceOrderStatusHistory struct {
-	TenantID       string
 	ID             uuid.UUID
 	CreatedAt      time.Time
 	CreatedBy      *uuid.UUID
@@ -878,7 +840,6 @@ type ServiceOrderStatusHistory struct {
 }
 
 type StockBalance struct {
-	TenantID         string
 	ID               uuid.UUID
 	ProductID        uuid.UUID
 	WarehouseID      uuid.UUID
@@ -890,7 +851,6 @@ type StockBalance struct {
 }
 
 type StockMovement struct {
-	TenantID         string
 	ID               uuid.UUID
 	CreatedAt        time.Time
 	CreatedBy        *uuid.UUID
@@ -911,8 +871,11 @@ type StockMovement struct {
 }
 
 type StockTransfer struct {
-	TenantID        string
 	ID              uuid.UUID
+	CreatedAt       *time.Time
+	CreatedBy       *uuid.UUID
+	UpdatedAt       *time.Time
+	UpdatedBy       *uuid.UUID
 	Number          int64
 	Code            string
 	FromWarehouseID uuid.UUID
@@ -920,45 +883,38 @@ type StockTransfer struct {
 	Status          string
 	CompletedAt     *time.Time
 	Notes           *string
-	CreatedAt       *time.Time
-	CreatedBy       *uuid.UUID
-	UpdatedAt       *time.Time
-	UpdatedBy       *uuid.UUID
 }
 
 type StockTransferItem struct {
-	TenantID   string
 	ID         uuid.UUID
-	TransferID uuid.UUID
-	ProductID  uuid.UUID
-	Quantity   decimal.Decimal
 	CreatedAt  *time.Time
 	CreatedBy  *uuid.UUID
 	UpdatedAt  *time.Time
 	UpdatedBy  *uuid.UUID
+	TransferID uuid.UUID
+	ProductID  uuid.UUID
+	Quantity   decimal.Decimal
 }
 
 type Store struct {
-	TenantID  string
 	ID        uuid.UUID
-	Name      string
-	Cnpj      *string
 	CreatedAt *time.Time
 	CreatedBy *uuid.UUID
 	UpdatedAt *time.Time
 	UpdatedBy *uuid.UUID
+	Name      string
+	Cnpj      *string
 }
 
 type Unit struct {
-	TenantID    string
 	ID          uuid.UUID
-	Code        string
-	Description string
-	Decimals    int16
 	CreatedAt   *time.Time
 	CreatedBy   *uuid.UUID
 	UpdatedAt   *time.Time
 	UpdatedBy   *uuid.UUID
+	Code        string
+	Description string
+	Decimals    int16
 }
 
 type UserCompany struct {
@@ -970,16 +926,15 @@ type UserCompany struct {
 }
 
 type Warehouse struct {
-	TenantID  string
 	ID        uuid.UUID
+	CreatedAt *time.Time
+	CreatedBy *uuid.UUID
+	UpdatedAt *time.Time
+	UpdatedBy *uuid.UUID
 	StoreID   uuid.UUID
 	Code      string
 	Name      string
 	IsDefault bool
 	AllowSale bool
 	Active    bool
-	CreatedAt *time.Time
-	CreatedBy *uuid.UUID
-	UpdatedAt *time.Time
-	UpdatedBy *uuid.UUID
 }

@@ -3,7 +3,7 @@
 #   mkdir -p dev/jwt
 #   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out dev/jwt/jwt-private.pem
 #   openssl rsa -in dev/jwt/jwt-private.pem -pubout -out dev/jwt/jwt-public.pem
-#   docker compose up --build        # migrate (Atlas), then the API on http://localhost:8080, docs on /docs
+#   docker compose up --build        # API on http://localhost:8080, docs on /docs
 #                                    # pgAdmin on http://localhost:5050 (no login, dev only)
 #                                    # RustFS: S3 on :9000, console on http://localhost:9001
 #
@@ -59,30 +59,15 @@ services:
         $$s3 head-bucket --bucket erp-files 2>/dev/null || $$s3 create-bucket --bucket erp-files
         $$s3 put-bucket-policy --bucket erp-files --policy '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["*"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::erp-files/*"]}]}'
 
-  # The migrations of db/migrations by Atlas (in the image of the API), as the owner of the
-  # database, then db/privileged.sql as the superuser; the API starts after them
-  migrate:
+  api:
     build: .
-    image: decisao-api:dev
     depends_on:
       database:
         condition: service_healthy
-    environment:
-      OWNER_URL: postgres://decisao:decisao@database:5432/decisao?sslmode=disable
-      DATABASE_ADMIN_URL: postgres://postgres:postgres@database:5432/decisao?sslmode=disable
-    entrypoint: ["sh", "-c", "atlas migrate apply --dir file:///migrations --url \"$$OWNER_URL\" && decisao privileged"]
-
-  api:
-    build: .
-    image: decisao-api:dev
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
       storage-init:
         condition: service_completed_successfully
     environment:
-      # The role granted the rows only (docker/init.sql)
-      DATABASE_URL: postgres://decisao_app:decisao@database:5432/decisao
+      DATABASE_URL: postgres://decisao:decisao@database:5432/decisao
       JWT_PRIVATE_KEY_LOCATION: /run/secrets/jwt-private.pem
       JWT_PUBLIC_KEY_LOCATION: /run/secrets/jwt-public.pem
       STORAGE_BACKEND: s3

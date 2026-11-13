@@ -1,13 +1,10 @@
 package stock
 
 import (
-	"context"
 	"fmt"
-	"net/http"
-	"slices"
 
-	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
+	"github.com/labstack/echo/v4"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -136,7 +133,12 @@ type documents struct{ app *core.App }
 
 // complete moves the stock out of the origin at its average cost and into the destination
 // with that cost: draft -> completed
-func complete(_ context.Context, a *core.Action) error {
+func (d documents) complete(c echo.Context) error {
+	a, err := core.BeginAction(d.app, c, &Transfer, transferGuard)
+	if err != nil {
+		return err
+	}
+	defer a.Tx.Close()
 	if status := a.Status(); status != "draft" {
 		return core.InvalidStatus(status, "concluir")
 	}
@@ -167,26 +169,35 @@ func complete(_ context.Context, a *core.Action) error {
 	}
 	transfer.Set("status", "completed")
 	transfer.Set("completedAt", tx.Now)
-	return nil
+	return a.Finish(d.app, c)
 }
 
 // cancel is draft -> cancelled (transfers), open or counting -> cancelled (counts)
-func cancel(from ...string) func(context.Context, *core.Action) error {
-	return func(_ context.Context, a *core.Action) error {
-		if status := a.Status(); !slices.Contains(from, status) {
+func (d documents) cancel(spec *core.Spec, guard string, from ...string) echo.HandlerFunc {
+	return func(c echo.Context) error {
+		a, err := core.BeginAction(d.app, c, spec, guard)
+		if err != nil {
+			return err
+		}
+		defer a.Tx.Close()
+		status := a.Status()
+		allowed := false
+		for _, s := range from {
+			allowed = allowed || s == status
+		}
+		if !allowed {
 			return core.InvalidStatus(status, "cancelar")
 		}
 		a.Record.Set("status", "cancelled")
-		return nil
+		return a.Finish(d.app, c)
 	}
 }
 
-func transferRoutes(app *core.App, api huma.API) {
-	const base = "/v1/stock/transfers"
-	core.Routes(app, api, base, &Transfer)
-	core.DocumentAction(api, app, &Transfer, base, "complete",
-		"Conclui: sai da origem pelo custo médio e entra no destino com esse custo", transferGuard, complete)
-	core.DocumentAction(api, app, &Transfer, base, "cancel", "Cancela um rascunho", transferGuard, cancel("draft"))
+func transferRoutes(app *core.App, g *echo.Group) {
+	d := documents{app: app}
+	g.POST("/:id/complete", d.complete)
+	g.POST("/:id/cancel", d.cancel(&Transfer, transferGuard, "draft"))
+	core.Routes(app, g, &Transfer)
 }
 
 // Inventory is the count of a warehouse: open, counting (after the snapshot of the balances),
@@ -336,7 +347,12 @@ func expectedOf(balances map[uuid.UUID]decimal.Decimal, product uuid.UUID) decim
 }
 
 // start takes the snapshot of the balances: open -> counting
-func start(_ context.Context, a *core.Action) error {
+func (d documents) start(c echo.Context) error {
+	a, err := core.BeginAction(d.app, c, &Inventory, inventoryGuard)
+	if err != nil {
+		return err
+	}
+	defer a.Tx.Close()
 	if status := a.Status(); status != "open" {
 		return core.InvalidStatus(status, "iniciar")
 	}
@@ -398,43 +414,71 @@ func start(_ context.Context, a *core.Action) error {
 	count.Children[0] = items
 	count.Set("status", "counting")
 	count.Set("startedAt", tx.Now)
-	return nil
+	return a.Finish(d.app, c)
 }
 
-type countsInput struct {
-	core.ID
-	Body struct {
-		Items []struct {
-			ProductID       uuid.UUID       `json:"productId"`
-			CountedQuantity decimal.Decimal `json:"countedQuantity" doc:"A quantidade contada, 0 ou mais"`
-		} `json:"items" minItems:"1" doc:"As contagens; um produto fora da foto entra com o saldo atual"`
+type countLine struct {
+	ProductID       *uuid.UUID       `json:"productId"`
+	CountedQuantity *decimal.Decimal `json:"countedQuantity"`
+}
+
+type counts struct {
+	Items *[]*countLine `json:"items"`
+}
+
+func (k *counts) check() error {
+	var errs core.Errors
+	if k.Items == nil || len(*k.Items) == 0 {
+		errs.Add("items", "não deve estar vazio")
 	}
+	if k.Items != nil {
+		for i, line := range *k.Items {
+			path := fmt.Sprintf("items[%d]", i)
+			if line == nil {
+				errs.Add(path, "não deve ser nulo")
+				continue
+			}
+			if line.ProductID == nil {
+				errs.Add(path+".productId", "não deve ser nulo")
+			}
+			core.Check(&errs, path+".countedQuantity", orNil(line.CountedQuantity),
+				[]core.Rule{core.NotNull, core.DecimalMin("0", true)})
+		}
+	}
+	return errs.Check()
 }
 
 // countItems records the counts; a product out of the snapshot (found on the shelf) joins the
 // count with its current balance
-func (d documents) countItems(ctx context.Context, in *countsInput) (*core.Raw, error) {
-	var errs core.Errors
-	for i, line := range in.Body.Items {
-		core.Check(&errs, fmt.Sprintf("items[%d].countedQuantity", i), line.CountedQuantity,
-			[]core.Rule{core.DecimalMin("0", true)})
+func (d documents) countItems(c echo.Context) error {
+	// The body is checked first, before the action
+	if _, err := d.app.Authenticate(c); err != nil {
+		return err
 	}
-	if err := errs.Check(); err != nil {
-		return nil, err
-	}
-	a, err := core.Act(ctx, d.app, &Inventory, in.ID.ID)
+	body, err := core.ReadBody(c)
 	if err != nil {
-		return nil, err
+		return err
+	}
+	var k counts
+	if err := body.Parse("counts", &k); err != nil {
+		return err
+	}
+	if err := k.check(); err != nil {
+		return err
+	}
+	a, err := core.BeginAction(d.app, c, &Inventory, inventoryGuard)
+	if err != nil {
+		return err
 	}
 	defer a.Tx.Close()
 	if status := a.Status(); status != "counting" {
-		return nil, core.InvalidStatus(status, "contar")
+		return core.InvalidStatus(status, "contar")
 	}
 	count, tx := a.Record, a.Tx
 	child := &Inventory.Children[0]
 	warehouse := uuidOf(count.Get("warehouseId"))
-	for i, line := range in.Body.Items {
-		product := line.ProductID
+	for i, line := range *k.Items {
+		product := *line.ProductID
 		position := -1
 		for n, row := range count.Children[0] {
 			if uuidOf(row.Get(child, "productId")) == product {
@@ -446,17 +490,17 @@ func (d documents) countItems(ctx context.Context, in *countsInput) (*core.Raw, 
 			field := fmt.Sprintf("items[%d].productId", i)
 			found, err := Product(tx, product)
 			if err != nil {
-				return nil, err
+				return err
 			}
 			if found == nil {
-				return nil, core.Invalid(field, "Produto não encontrado.")
+				return core.Invalid(field, "Produto não encontrado.")
 			}
 			if !found.ControlsStock {
-				return nil, core.Invalid(field, found.SKU+" não controla estoque.")
+				return core.Invalid(field, found.SKU+" não controla estoque.")
 			}
 			balances, err := warehouseBalances(tx, warehouse)
 			if err != nil {
-				return nil, err
+				return err
 			}
 			item := child.Row()
 			id := core.NewID()
@@ -467,15 +511,20 @@ func (d documents) countItems(ctx context.Context, in *countsInput) (*core.Raw, 
 			position = len(count.Children[0]) - 1
 		}
 		item := &count.Children[0][position]
-		item.Set(child, "countedQuantity", line.CountedQuantity)
+		item.Set(child, "countedQuantity", *line.CountedQuantity)
 		item.Set(child, "countedBy", a.Caller.UserID)
 		item.Set(child, "countedAt", tx.Now)
 	}
-	return a.Done(ctx, d.app)
+	return a.Finish(d.app, c)
 }
 
 // close adjusts the differences: counting -> closed; items not counted are left as they are
-func closeCount(_ context.Context, a *core.Action) error {
+func (d documents) close(c echo.Context) error {
+	a, err := core.BeginAction(d.app, c, &Inventory, inventoryGuard)
+	if err != nil {
+		return err
+	}
+	defer a.Tx.Close()
 	if status := a.Status(); status != "counting" {
 		return core.InvalidStatus(status, "fechar")
 	}
@@ -510,18 +559,14 @@ func closeCount(_ context.Context, a *core.Action) error {
 	}
 	count.Set("status", "closed")
 	count.Set("closedAt", tx.Now)
-	return nil
+	return a.Finish(d.app, c)
 }
 
-func inventoryRoutes(app *core.App, api huma.API) {
-	const base = "/v1/inventory-counts"
+func inventoryRoutes(app *core.App, g *echo.Group) {
 	d := documents{app: app}
-	core.Routes(app, api, base, &Inventory)
-	core.DocumentAction(api, app, &Inventory, base, "start", "Inicia: tira a foto dos saldos", inventoryGuard, start)
-	huma.Register(api, core.ActionOp(api, &Inventory, http.MethodPut, base, "items", "Registra as contagens",
-		inventoryGuard), d.countItems)
-	core.DocumentAction(api, app, &Inventory, base, "close",
-		"Fecha: ajusta as diferenças das contagens; o que não foi contado fica como está", inventoryGuard, closeCount)
-	core.DocumentAction(api, app, &Inventory, base, "cancel", "Cancela uma contagem aberta ou em contagem",
-		inventoryGuard, cancel("open", "counting"))
+	g.POST("/:id/start", d.start)
+	g.PUT("/:id/items", d.countItems)
+	g.POST("/:id/close", d.close)
+	g.POST("/:id/cancel", d.cancel(&Inventory, inventoryGuard, "open", "counting"))
+	core.Routes(app, g, &Inventory)
 }

@@ -1,54 +1,11 @@
-// Package db holds the SQL of the API: the migrations (one directory, managed by Atlas:
-// atlas.hcl) and the queries sqlc generates from.
+// Package db holds the SQL of the API: the migrations of the global tables (public), the
+// migrations of the schema of each company (tenant), and the queries sqlc generates from.
 package db
 
-import (
-	"context"
-	"embed"
-	"fmt"
-	"io/fs"
-	"sort"
-	"strings"
+import "embed"
 
-	"github.com/jackc/pgx/v5"
-)
-
-// Privileged is what a superuser applies after the migrations (privileged.sql)
+// Migrations are migrations/public/*.sql and migrations/tenant/*.sql, applied in the order
+// of their names
 //
-//go:embed privileged.sql
-var Privileged string
-
-// Migrations are migrations/*.sql, in the order of their names (a version, then the name)
-//
-//go:embed migrations/*.sql
+//go:embed migrations/public/*.sql migrations/tenant/*.sql
 var Migrations embed.FS
-
-// Apply runs every migration on an empty database, each in its own transaction, as its
-// owner. It is for the tests, which make a database per run: a real database is migrated
-// by Atlas (atlas migrate apply), which records what it applied in atlas_schema_revisions.
-func Apply(ctx context.Context, conn *pgx.Conn) error {
-	entries, err := fs.ReadDir(Migrations, "migrations")
-	if err != nil {
-		return err
-	}
-	var names []string
-	for _, e := range entries {
-		if strings.HasSuffix(e.Name(), ".sql") {
-			names = append(names, e.Name())
-		}
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		sql, err := fs.ReadFile(Migrations, "migrations/"+name)
-		if err != nil {
-			return err
-		}
-		if err := pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
-			_, err := tx.Exec(ctx, string(sql))
-			return err
-		}); err != nil {
-			return fmt.Errorf("migration %s: %w", name, err)
-		}
-	}
-	return nil
-}

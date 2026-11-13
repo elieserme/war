@@ -494,20 +494,15 @@ const membershipStores = `-- name: MembershipStores :many
 select membership_id, store_id from membership_store where membership_id = any($1::uuid[]) order by store_id
 `
 
-type MembershipStoresRow struct {
-	MembershipID uuid.UUID
-	StoreID      uuid.UUID
-}
-
-func (q *Queries) MembershipStores(ctx context.Context, ids []uuid.UUID) ([]MembershipStoresRow, error) {
+func (q *Queries) MembershipStores(ctx context.Context, ids []uuid.UUID) ([]MembershipStore, error) {
 	rows, err := q.db.Query(ctx, membershipStores, ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []MembershipStoresRow
+	var items []MembershipStore
 	for rows.Next() {
-		var i MembershipStoresRow
+		var i MembershipStore
 		if err := rows.Scan(&i.MembershipID, &i.StoreID); err != nil {
 			return nil, err
 		}

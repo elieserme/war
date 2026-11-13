@@ -138,9 +138,10 @@ func (q *Queries) CompanyExists(ctx context.Context, id string) (bool, error) {
 
 const insertCompany = `-- name: InsertCompany :exec
 insert into company (id, created_at, updated_at, legal_name, trade_name, tax_regime, state_registration, email, phone,
-    zip_code, street, number, complement, district, city, city_ibge_code, state, terms_version, last_access_at)
+    zip_code, street, number, complement, district, city, city_ibge_code, state, terms_version, schema_name,
+    last_access_at, schema_version)
 values ($1, $2, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-    $11, $12, $13, $14, $15, $16, $17, $2)
+    $11, $12, $13, $14, $15, $16, $17, $18, $2, $19)
 `
 
 type InsertCompanyParams struct {
@@ -161,6 +162,8 @@ type InsertCompanyParams struct {
 	CityIbgeCode      *string
 	State             *string
 	TermsVersion      *string
+	SchemaName        *string
+	SchemaVersion     int32
 }
 
 func (q *Queries) InsertCompany(ctx context.Context, arg InsertCompanyParams) error {
@@ -182,6 +185,8 @@ func (q *Queries) InsertCompany(ctx context.Context, arg InsertCompanyParams) er
 		arg.CityIbgeCode,
 		arg.State,
 		arg.TermsVersion,
+		arg.SchemaName,
+		arg.SchemaVersion,
 	)
 	return err
 }

@@ -62,17 +62,10 @@ func uuidJSON(id *uuid.UUID) any {
 	return id.String()
 }
 
-// RoleView is a role of a member
-type RoleView struct {
-	ID   uuid.UUID `json:"id"`
-	Code string    `json:"code"`
-	Name string    `json:"name"`
-}
-
-func roleViews(roles []RoleRef) []RoleView {
-	list := []RoleView{}
+func roleViews(roles []RoleRef) []any {
+	list := []any{}
 	for _, r := range roles {
-		list = append(list, RoleView{ID: r.ID, Code: r.Code, Name: r.Name})
+		list = append(list, core.Obj("id", r.ID.String(), "code", r.Code, "name", r.Name))
 	}
 	return list
 }
@@ -121,7 +114,7 @@ func fill(ctx context.Context, q *dbq.Queries, list []Membership) error {
 	return nil
 }
 
-// Find is the membership of the company (the one of q), nil when there is none
+// Find is the membership of the company (the schema of q), nil when there is none
 func Find(ctx context.Context, db core.Querier, id uuid.UUID, lock bool) (*Membership, error) {
 	q := dbq.New(db)
 	var row dbq.MembershipByIDRow

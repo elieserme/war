@@ -24,7 +24,7 @@ func TestCategoriesFormATreeOfThreeLevels(t *testing.T) {
 	engine := api.create(o, "/v1/product-categories", M{"name": "Motor", "parentId": parts})
 	filters := api.create(o, "/v1/product-categories", M{"name": "Filtros", "parentId": engine})
 	body := api.post("/v1/product-categories", M{"name": "Óleo", "parentId": filters}, o).Problem(422, "validation_error")
-	eqList(t, fieldErrors(t, body)["parentId"], "Máximo de 3 níveis.")
+	eq(t, s(t, body, "errors.parentId[0]"), "Máximo de 3 níveis.")
 	// A category is never under itself or one of its children
 	api.put("/v1/product-categories/"+parts, M{"name": "Peças e Acessórios", "parentId": filters}, o).Invalid("parentId")
 	api.post("/v1/product-categories", M{"name": "X", "parentId": uuidV7()}, o).Invalid("parentId")
@@ -197,15 +197,14 @@ func TestAProductOfAnotherCompanyIsNeverReferenced(t *testing.T) {
 	body := api.get("/v1/products/"+productB, b).Expect(200).(map[string]any)
 	body["categoryId"] = category
 	api.put("/v1/products/"+productB, body, b).Invalid("categoryId")
-	// Past the API too: the foreign key is by company (tenant_id, category_id), so a category
-	// of A is no category of B
+	// Past the API too: the schema of B has no category of A
 	ctx := t.Context()
 	tx, err := shared.admin.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	asCompany(t, tx, b.CompanyID)
+	tx.Exec(ctx, "set local search_path to "+schema(b.CompanyID))
 	_, err = tx.Exec(ctx, "update product set category_id = $1 where id = $2", category, productB)
 	var pgErr *pgconn.PgError
 	truth(t, errors.As(err, &pgErr) && pgErr.Code == "23503", "a foreign key violation: ", err)

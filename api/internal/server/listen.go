@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v4"
 
 	"decisao/internal/core"
 )
@@ -134,7 +134,7 @@ func (c *certificates) get(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 // hsts asks the browsers to keep to HTTPS for a year (only when the API itself serves TLS;
 // behind a proxy, the proxy sends it)
 func hsts(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c *echo.Context) error {
+	return func(c echo.Context) error {
 		if c.Request().TLS != nil {
 			c.Response().Header().Set("Strict-Transport-Security", "max-age=31536000")
 		}

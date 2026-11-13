@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
+	"github.com/labstack/echo/v4"
 )
 
 // The CRUD of a record of the company: GET /, GET /count, GET /{id}, POST /, PUT /{id}
@@ -15,10 +15,9 @@ import (
 // Every endpoint checks a permission (04 §1): {p}.read for the reads, {p}.create, {p}.update
 // and {p}.delete for the writes (a PUT that creates needs .create), {p}.trash for the trash
 // and the restore, and {p}.audit for the revisions. The body is checked before the
-// permission of a PUT, which depends on whether the record exists; the other permissions are
-// checked by the middleware of the session (core.Auth), before the body.
+// permission, as Bean Validation runs first in the Java API.
 //
-// Writes run in their own transaction; a constraint violation answers 409 conflict,
+// Writes run in their own transaction; a constraint violation answers 409 without a body,
 // and AfterWrite runs once the change is committed. Children are kept with their record: a
 // PUT updates those with an id, creates those without one and deletes those missing.
 
@@ -39,13 +38,6 @@ type Hooks interface {
 	Owner(app *App, caller *Caller) []string
 	// Conditions of the list from parameters the generic filters do not know (Spec.Extra)
 	Filter(origin Origin, q *Query) error
-}
-
-// Preloader is Hooks whose Present reads from the database: Preload reads it for a whole
-// page in one query (into Record.Preloaded) before the Present of each record, instead of a
-// query per record. Present still reads it alone for a record outside a page.
-type Preloader interface {
-	Preload(app *App, caller *Caller, records []*Record) error
 }
 
 type NoHooks struct{}
@@ -76,37 +68,7 @@ type Spec struct {
 	Search []string
 	// Parameters of Hooks.Filter, skipped by the generic filters
 	Extra []string
-	// Properties of the body that are not columns, read by the hooks (record.Body): only in the
-	// document, write only (Name, Kind and Doc)
-	Body  []BodyField
 	Hooks Hooks
-}
-
-// checkNames panics on a JSON name used twice in the record or in a child: Record.json adds
-// them without a lookup
-func (s *Spec) checkNames() {
-	unique := func(where string, names []string) {
-		seen := map[string]bool{"id": true}
-		for _, name := range names {
-			if seen[name] {
-				panic(fmt.Sprintf("%s: the name %q twice", where, name))
-			}
-			seen[name] = true
-		}
-	}
-	var names []string
-	for _, f := range s.Fields {
-		names = append(names, f.Name)
-	}
-	for _, c := range s.Children {
-		names = append(names, c.Name)
-		var fields []string
-		for _, f := range c.Fields {
-			fields = append(fields, f.Name)
-		}
-		unique(s.Table+"."+c.Name, fields)
-	}
-	unique(s.Table, names)
 }
 
 func (s *Spec) Action(action string) string {
@@ -160,17 +122,17 @@ func readRecords(ctx context.Context, q Querier, spec *Spec, query *Query) ([]*R
 	}
 	defer rows.Close()
 	var records []*Record
-	var id uuid.UUID
-	targets := scanTargets(spec.Fields, &id)
 	for rows.Next() {
-		rescan(targets)
+		var id uuid.UUID
+		targets := []any{&id}
+		for _, f := range spec.Fields {
+			targets = append(targets, scanTarget(f.Kind))
+		}
 		if err := rows.Scan(targets...); err != nil {
 			return nil, DBErr(err)
 		}
-		// Every value is read below: no default to compute first (EmptyRecord)
-		r := &Record{Spec: spec, ID: new(uuid.UUID), Values: make([]any, len(spec.Fields)),
-			Children: make([][]ChildRecord, len(spec.Children))}
-		*r.ID = id
+		r := EmptyRecord(spec)
+		r.ID = &id
 		for i, f := range spec.Fields {
 			if r.Values[i], err = scanned(f.Kind, targets[i+1]); err != nil {
 				return nil, Internalf("%s.%s: %v", spec.Table, f.Column, err)
@@ -237,16 +199,17 @@ func LoadChildren(ctx context.Context, q Querier, records []*Record) error {
 		if err != nil {
 			return DBErr(err)
 		}
-		var id, parent uuid.UUID
-		targets := scanTargets(child.Fields, &id, &parent)
 		for rows.Next() {
-			rescan(targets)
+			var id, parent uuid.UUID
+			targets := []any{&id, &parent}
+			for _, f := range child.Fields {
+				targets = append(targets, scanTarget(f.Kind))
+			}
 			if err := rows.Scan(targets...); err != nil {
 				rows.Close()
 				return DBErr(err)
 			}
-			row := ChildRecord{ID: new(uuid.UUID), Values: make([]any, 0, len(child.Fields))}
-			*row.ID = id
+			row := ChildRecord{ID: &id}
 			for i, f := range child.Fields {
 				v, err := scanned(f.Kind, targets[i+2])
 				if err != nil {
@@ -451,13 +414,6 @@ func Present(app *App, caller *Caller, record *Record) (*Object, error) {
 }
 
 func presentAll(app *App, caller *Caller, records []*Record) ([]any, error) {
-	if len(records) > 0 {
-		if preloader, ok := records[0].Spec.Hooks.(Preloader); ok {
-			if err := preloader.Preload(app, caller, records); err != nil {
-				return nil, err
-			}
-		}
-	}
 	items := make([]any, 0, len(records))
 	for _, r := range records {
 		v, err := Present(app, caller, r)
@@ -564,12 +520,18 @@ func ReplaceImage(ctx context.Context, app *App, caller *Caller, spec *Spec, fie
 	})
 }
 
-// Routes registers the CRUD of spec at path (/v1/colors) as huma operations, with the
-// schema of the record generated from its fields (crud.go)
-func Routes(app *App, api huma.API, path string, spec *Spec) {
-	spec.checkNames()
+// Routes adds the CRUD of spec under the group
+func Routes(app *App, g *echo.Group, spec *Spec) {
 	r := &resource{app: app, spec: spec}
-	r.register(api, path)
+	g.GET("", r.list)
+	g.POST("", r.create)
+	g.GET("/count", r.count)
+	g.GET("/trash", r.trashList)
+	g.GET("/:id", r.one)
+	g.PUT("/:id", r.put)
+	g.DELETE("/:id", r.remove)
+	g.GET("/:id/revisions", r.revisions)
+	g.POST("/:id/restore", r.restore)
 }
 
 type resource struct {
@@ -577,11 +539,24 @@ type resource struct {
 	spec *Spec
 }
 
-func (r *resource) list(ctx context.Context, caller *Caller, origin Origin, page, size int64) ([]any, int64, error) {
+func (r *resource) list(c echo.Context) error {
+	ctx := c.Request().Context()
+	caller, err := r.app.Authenticate(c)
+	if err != nil {
+		return err
+	}
 	spec := r.spec
+	if err := caller.Require(spec.Action("read")); err != nil {
+		return err
+	}
+	origin := OriginOf(c)
+	page, size, err := Paging(origin)
+	if err != nil {
+		return err
+	}
 	tenant, err := caller.Company()
 	if err != nil {
-		return nil, 0, err
+		return err
 	}
 	columns := spec.Columns()
 	var search []string
@@ -608,15 +583,15 @@ func (r *resource) list(ctx context.Context, caller *Caller, origin Origin, page
 	}
 	count := NewQuery("select count(*) from " + spec.Table)
 	if err := filter(count); err != nil {
-		return nil, 0, err
+		return err
 	}
 	order, err := OrderBy(columns, origin.Params, "id")
 	if err != nil {
-		return nil, 0, err
+		return err
 	}
 	sel := NewQuery(spec.selectSQL())
 	if err := filter(sel); err != nil {
-		return nil, 0, err
+		return err
 	}
 	sel.Push(order).Push(" limit ").Bind(size).Push(" offset ").Bind(page * size)
 	var total int64
@@ -632,43 +607,73 @@ func (r *resource) list(ctx context.Context, caller *Caller, origin Origin, page
 		return LoadChildren(ctx, q, records)
 	})
 	if err != nil {
-		return nil, 0, err
+		return err
 	}
 	items, err := presentAll(r.app, caller, records)
-	return items, total, err
+	if err != nil {
+		return err
+	}
+	return Page(c, origin, items, page, size, total)
 }
 
-func (r *resource) count(ctx context.Context, caller *Caller) (int64, error) {
+func (r *resource) count(c echo.Context) error {
+	ctx := c.Request().Context()
+	caller, err := r.app.Authenticate(c)
+	if err != nil {
+		return err
+	}
+	if err := caller.Require(r.spec.Action("read")); err != nil {
+		return err
+	}
 	tenant, err := caller.Company()
 	if err != nil {
-		return 0, err
+		return err
 	}
 	var total int64
 	err = r.app.DB.Read(ctx, tenant, func(q Querier) error {
 		return DBErr(q.QueryRow(ctx, "select count(*) from "+r.spec.Table).Scan(&total))
 	})
-	return total, err
+	if err != nil {
+		return err
+	}
+	return OK(c, total)
 }
 
-func (r *resource) one(ctx context.Context, caller *Caller, id uuid.UUID) (any, error) {
+func (r *resource) one(c echo.Context) error {
+	ctx := c.Request().Context()
+	caller, err := r.app.Authenticate(c)
+	if err != nil {
+		return err
+	}
+	id, err := PathID(c, "id")
+	if err != nil {
+		return err
+	}
+	if err := caller.Require(r.spec.Action("read")); err != nil {
+		return err
+	}
 	tenant, err := caller.Company()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	var record *Record
 	if err := r.app.DB.Read(ctx, tenant, func(q Querier) error {
 		record, err = Find(ctx, q, r.spec, id, false)
 		return err
 	}); err != nil {
-		return nil, err
+		return err
 	}
 	if record == nil {
-		return nil, NotFound()
+		return NotFound()
 	}
 	if err := RequireVisible(r.app, caller, record); err != nil {
-		return nil, err
+		return err
 	}
-	return Present(r.app, caller, record)
+	view, err := Present(r.app, caller, record)
+	if err != nil {
+		return err
+	}
+	return OK(c, view)
 }
 
 func checkID(record *Record) error {
@@ -678,110 +683,150 @@ func checkID(record *Record) error {
 	return nil
 }
 
-// create inserts the record of the body; answers its view and its id
-func (r *resource) create(ctx context.Context, caller *Caller, body Body) (any, uuid.UUID, error) {
+func (r *resource) create(c echo.Context) error {
+	ctx := c.Request().Context()
+	caller, err := r.app.Authenticate(c)
+	if err != nil {
+		return err
+	}
+	body, err := ReadBody(c)
+	if err != nil {
+		return err
+	}
 	spec := r.spec
 	record, err := ReadRecord(spec, body)
 	if err != nil {
-		return nil, uuid.UUID{}, err
+		return err
 	}
 	if err := checkID(record); err != nil {
-		return nil, uuid.UUID{}, err
+		return err
+	}
+	if err := caller.Require(spec.Action("create")); err != nil {
+		return err
 	}
 	tenant, err := caller.Company()
 	if err != nil {
-		return nil, uuid.UUID{}, err
+		return err
 	}
 	tx, err := Begin(ctx, r.app, tenant, caller.UserID)
 	if err != nil {
-		return nil, uuid.UUID{}, err
+		return err
 	}
 	defer tx.Close()
 	if err := spec.Hooks.Validate(tx, caller, record, nil); err != nil {
-		return nil, uuid.UUID{}, err
+		return err
 	}
 	if err := Insert(tx, record); err != nil {
-		return nil, uuid.UUID{}, err
+		return err
 	}
 	if err := spec.Hooks.AfterCreate(tx, record); err != nil {
-		return nil, uuid.UUID{}, err
+		return err
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, uuid.UUID{}, err
+		return err
 	}
 	spec.Hooks.AfterWrite(r.app)
 	view, err := Answer(ctx, r.app, caller, spec, record.Id())
-	return view, record.Id(), err
+	if err != nil {
+		return err
+	}
+	return Created(c, view, strings.TrimRight(OriginOf(c).URL(), "/")+"/"+record.Id().String())
 }
 
-// put updates the record with the id, or creates it with that id: the view of a created one,
-// nil for an update
-func (r *resource) put(ctx context.Context, caller *Caller, id uuid.UUID, body Body) (any, bool, error) {
+func (r *resource) put(c echo.Context) error {
+	ctx := c.Request().Context()
+	caller, err := r.app.Authenticate(c)
+	if err != nil {
+		return err
+	}
+	id, err := PathID(c, "id")
+	if err != nil {
+		return err
+	}
 	if !IsV7(id) {
-		return nil, false, BadRequest(NotV7Message(id))
+		return BadRequest(NotV7Message(id))
+	}
+	body, err := ReadBody(c)
+	if err != nil {
+		return err
 	}
 	spec := r.spec
 	record, err := ReadRecord(spec, body)
 	if err != nil {
-		return nil, false, err
+		return err
 	}
 	record.ID = &id
 	tenant, err := caller.Company()
 	if err != nil {
-		return nil, false, err
+		return err
 	}
 	tx, err := Begin(ctx, r.app, tenant, caller.UserID)
 	if err != nil {
-		return nil, false, err
+		return err
 	}
 	defer tx.Close()
 	existing, err := Find(ctx, tx, spec, id, true)
 	if err != nil {
-		return nil, false, err
+		return err
 	}
 	created := existing == nil
 	if created {
 		if err := caller.Require(spec.Action("create")); err != nil {
-			return nil, false, err
+			return err
 		}
 		if err := spec.Hooks.Validate(tx, caller, record, nil); err != nil {
-			return nil, false, err
+			return err
 		}
 		if err := Insert(tx, record); err != nil {
-			return nil, false, err
+			return err
 		}
 		if err := spec.Hooks.AfterCreate(tx, record); err != nil {
-			return nil, false, err
+			return err
 		}
 	} else {
 		if err := caller.Require(spec.Action("update")); err != nil {
-			return nil, false, err
+			return err
 		}
 		if err := RequireVisible(r.app, caller, existing); err != nil {
-			return nil, false, err
+			return err
 		}
 		// Kept before validate, which may set what the API keeps (a total, a number)
 		Keep(existing, record)
 		if err := spec.Hooks.Validate(tx, caller, record, existing); err != nil {
-			return nil, false, err
+			return err
 		}
 		if err := Write(tx, existing, record); err != nil {
-			return nil, false, err
+			return err
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, false, err
+		return err
 	}
 	spec.Hooks.AfterWrite(r.app)
 	if !created {
-		return nil, false, nil
+		return NoContent(c)
 	}
 	view, err := Answer(ctx, r.app, caller, spec, id)
-	return view, true, err
+	if err != nil {
+		return err
+	}
+	return Created(c, view, OriginOf(c).URL())
 }
 
-func (r *resource) remove(ctx context.Context, caller *Caller, id uuid.UUID) error {
+func (r *resource) remove(c echo.Context) error {
+	ctx := c.Request().Context()
+	caller, err := r.app.Authenticate(c)
+	if err != nil {
+		return err
+	}
+	id, err := PathID(c, "id")
+	if err != nil {
+		return err
+	}
 	spec := r.spec
+	if err := caller.Require(spec.Action("delete")); err != nil {
+		return err
+	}
 	tenant, err := caller.Company()
 	if err != nil {
 		return err
@@ -811,14 +856,26 @@ func (r *resource) remove(ctx context.Context, caller *Caller, id uuid.UUID) err
 		return err
 	}
 	spec.Hooks.AfterWrite(r.app)
-	return nil
+	return NoContent(c)
 }
 
-func (r *resource) revisions(ctx context.Context, caller *Caller, id uuid.UUID) ([]any, error) {
+func (r *resource) revisions(c echo.Context) error {
+	ctx := c.Request().Context()
+	caller, err := r.app.Authenticate(c)
+	if err != nil {
+		return err
+	}
+	id, err := PathID(c, "id")
+	if err != nil {
+		return err
+	}
 	spec := r.spec
+	if err := caller.Require(spec.Action("audit")); err != nil {
+		return err
+	}
 	tenant, err := caller.Company()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	var revisions []Revision
 	exists := false
@@ -833,27 +890,40 @@ func (r *resource) revisions(ctx context.Context, caller *Caller, id uuid.UUID) 
 		}
 		return err
 	}); err != nil {
-		return nil, err
+		return err
 	}
 	if len(revisions) == 0 && !exists {
-		return nil, NotFound()
+		return NotFound()
 	}
 	items := []any{}
 	for _, rev := range revisions {
 		view, err := Present(r.app, caller, RecordFromSnapshot(spec, rev.Data))
 		if err != nil {
-			return nil, err
+			return err
 		}
 		items = append(items, rev.JSON(view))
 	}
-	return items, nil
+	return OK(c, items)
 }
 
-func (r *resource) trashList(ctx context.Context, caller *Caller, page, size int64) ([]any, int64, error) {
+func (r *resource) trashList(c echo.Context) error {
+	ctx := c.Request().Context()
+	caller, err := r.app.Authenticate(c)
+	if err != nil {
+		return err
+	}
 	spec := r.spec
+	if err := caller.Require(spec.trash()); err != nil {
+		return err
+	}
+	origin := OriginOf(c)
+	page, size, err := Paging(origin)
+	if err != nil {
+		return err
+	}
 	tenant, err := caller.Company()
 	if err != nil {
-		return nil, 0, err
+		return err
 	}
 	var revisions []Revision
 	var total int64
@@ -861,56 +931,72 @@ func (r *resource) trashList(ctx context.Context, caller *Caller, page, size int
 		revisions, total, err = Trash(ctx, q, spec.Entity, page, size)
 		return err
 	}); err != nil {
-		return nil, 0, err
+		return err
 	}
 	items := []any{}
 	for _, rev := range revisions {
 		view, err := Present(r.app, caller, RecordFromSnapshot(spec, rev.Data))
 		if err != nil {
-			return nil, 0, err
+			return err
 		}
 		items = append(items, rev.JSON(view))
 	}
-	return items, total, nil
+	return Page(c, origin, items, page, size, total)
 }
 
-func (r *resource) restore(ctx context.Context, caller *Caller, id uuid.UUID) (any, error) {
+func (r *resource) restore(c echo.Context) error {
+	ctx := c.Request().Context()
+	caller, err := r.app.Authenticate(c)
+	if err != nil {
+		return err
+	}
+	id, err := PathID(c, "id")
+	if err != nil {
+		return err
+	}
 	spec := r.spec
+	if err := caller.Require(spec.trash()); err != nil {
+		return err
+	}
 	tenant, err := caller.Company()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	tx, err := Begin(ctx, r.app, tenant, caller.UserID)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer tx.Close()
 	if found, err := Exists(ctx, tx, spec, id); err != nil {
-		return nil, err
+		return err
 	} else if found {
-		return nil, ErrConflict
+		return ErrConflict
 	}
 	snapshot, found, err := DeletedSnapshot(ctx, tx, spec.Entity, id)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if !found {
-		return nil, NotFound()
+		return NotFound()
 	}
 	record := RecordFromSnapshot(spec, snapshot)
 	record.ID = &id
 	if err := spec.Hooks.Validate(tx, caller, record, nil); err != nil {
-		return nil, err
+		return err
 	}
 	if err := Insert(tx, record); err != nil {
-		return nil, err
+		return err
 	}
 	if err := spec.Hooks.AfterCreate(tx, record); err != nil {
-		return nil, err
+		return err
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, err
+		return err
 	}
 	spec.Hooks.AfterWrite(r.app)
-	return Answer(ctx, r.app, caller, spec, id)
+	view, err := Answer(ctx, r.app, caller, spec, id)
+	if err != nil {
+		return err
+	}
+	return OK(c, view)
 }

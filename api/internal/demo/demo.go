@@ -1,7 +1,7 @@
 // Package demo is seed-demo (08 §4): a fictitious company with 90 days of operation, made
 // through the endpoints of the API, so every rule applies (stock, average cost, numbering,
 // cash, receivables and payables). Each operation runs at its moment of the past: after it,
-// the dates of the rows it created (the rows of the company) are moved back to that
+// the dates of the rows it created (in the schema of the company) are moved back to that
 // moment. It only adds a new company; it never touches another one, so it can run in
 // production. The e-mails it causes (welcome, invitations) are held (core.Held, set by the
 // command) and deleted from the outbox at the end, never sent.
@@ -29,7 +29,6 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -190,6 +189,7 @@ type seed struct {
 	emails  []string
 	today   time.Time
 	tenant  string
+	schema  string
 	// ---- what the seed made
 	password                                           string
 	users                                              map[string]*User
@@ -309,6 +309,9 @@ func (s *seed) setup(cnpj string) error {
 		return err
 	}
 	if s.tenant, err = str(signup, "company.id"); err != nil {
+		return err
+	}
+	if s.schema, err = core.SchemaOf(s.tenant); err != nil {
 		return err
 	}
 	if err := s.loadColumns(); err != nil {
@@ -1229,32 +1232,11 @@ func (s *seed) settle() error {
 }
 
 func (s *seed) finish() error {
-	tx, err := s.begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback(context.WithoutCancel(s.ctx))
 	// The last movement of each balance, now in the past
-	if _, err := tx.Exec(s.ctx, `update stock_balance b set last_movement_at = m.at
-		from (select product_id, warehouse_id, max(occurred_at) as at from stock_movement group by 1, 2) m
-		where b.product_id = m.product_id and b.warehouse_id = m.warehouse_id`); err != nil {
-		return err
-	}
-	return tx.Commit(s.ctx)
-}
-
-// begin opens a transaction that sees the rows of the company of the demo (row level
-// security): set for the transaction alone, never for the session of a connection of the pool
-func (s *seed) begin() (pgx.Tx, error) {
-	tx, err := s.db.Pool.Begin(s.ctx)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := tx.Exec(s.ctx, "select set_config('app.tenant_id', $1, true)", s.tenant); err != nil {
-		tx.Rollback(context.WithoutCancel(s.ctx))
-		return nil, err
-	}
-	return tx, nil
+	_, err := s.db.Pool.Exec(s.ctx, fmt.Sprintf(`update %[1]s.stock_balance b set last_movement_at = m.at
+		from (select product_id, warehouse_id, max(occurred_at) as at from %[1]s.stock_movement group by 1, 2) m
+		where b.product_id = m.product_id and b.warehouse_id = m.warehouse_id`, quoted(s.schema)))
+	return err
 }
 
 // deleteMail: the welcome and invitation e-mails of the demo users are never sent: held,
@@ -1267,18 +1249,16 @@ func (s *seed) deleteMail() error {
 	return err
 }
 
-// ---- moving an operation to its moment
+func quoted(schema string) string { return `"` + schema + `"` }
 
-// loadColumns: the dates of the tables of a company (those with tenant_id) that have
-// created_at
+// ---- moving an operation to its moment
 func (s *seed) loadColumns() error {
 	rows, err := s.db.Pool.Query(s.ctx, `select c.table_name::text, c.column_name::text, c.data_type = 'date'
 		from information_schema.columns c
-		where c.table_schema = 'public' and c.data_type in ('date', 'timestamp with time zone')
-			and exists (select 1 from information_schema.columns t where t.table_schema = 'public' and t.table_name = c.table_name and t.column_name = 'created_at')
-			and exists (select 1 from information_schema.columns t where t.table_schema = 'public' and t.table_name = c.table_name and t.column_name = 'tenant_id')
+		where c.table_schema = $1 and c.data_type in ('date', 'timestamp with time zone')
+			and exists (select 1 from information_schema.columns t where t.table_schema = $1 and t.table_name = c.table_name and t.column_name = 'created_at')
 			and c.table_name not like 'audit%'
-		order by 1, 2`)
+		order by 1, 2`, s.schema)
 	if err != nil {
 		return err
 	}
@@ -1314,7 +1294,7 @@ func (s *seed) moved(since, when time.Time, tables []string) error {
 		}
 		sort.Strings(tables)
 	}
-	tx, err := s.begin()
+	tx, err := s.db.Pool.Begin(s.ctx)
 	if err != nil {
 		return err
 	}
@@ -1334,7 +1314,7 @@ func (s *seed) moved(since, when time.Time, tables []string) error {
 				set = append(set, fmt.Sprintf("%s = %s - $2 * interval '1 microsecond'", c.name, c.name))
 			}
 		}
-		sql := fmt.Sprintf("update %s set %s where created_at >= $1", table, strings.Join(set, ", "))
+		sql := fmt.Sprintf("update %s.%s set %s where created_at >= $1", quoted(s.schema), table, strings.Join(set, ", "))
 		args := []any{since, micros}
 		if dated {
 			args = append(args, days)

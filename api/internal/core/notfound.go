@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v4"
 )
 
 //go:embed notfound.html
@@ -26,7 +26,7 @@ func wantsPage(request *http.Request) bool {
 
 // writeNotFoundPage answers the 404 of the routing as an HTML page: the address, the links
 // to the documentation and to the health, and the request id
-func writeNotFoundPage(c *echo.Context, requestID string) {
+func writeNotFoundPage(c echo.Context, requestID string) {
 	var page bytes.Buffer
 	notFoundPage.Execute(&page, map[string]string{"Path": c.Request().URL.Path, "RequestID": requestID})
 	header := c.Response().Header()

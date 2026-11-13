@@ -38,7 +38,6 @@ import (
 
 	"decisao/internal/core"
 	"decisao/internal/server"
-	"decisao/internal/testdb"
 )
 
 const password = "Senha@E2e2026"
@@ -116,12 +115,25 @@ func run(m *testing.M) int {
 		defer pg.Stop()
 		adminURL = fmt.Sprintf("postgres://postgres:postgres@localhost:%d/postgres", port)
 	}
-	// The roles and the database of the run, as in production: the migrations by the owner, the
-	// API as a role granted the rows only (internal/testdb)
+	// The role and the database of the run: the API is not a superuser, as in production
 	database := fmt.Sprintf("decisao_e2e_%d", os.Getpid())
-	if _, shared.appURL, err = testdb.Prepare(ctx, adminURL, database); err != nil {
+	root, err := pgx.Connect(ctx, adminURL)
+	if err != nil {
 		panic(err)
 	}
+	var exists bool
+	root.QueryRow(ctx, "select exists (select 1 from pg_roles where rolname = 'decisao_app')").Scan(&exists)
+	if !exists {
+		if _, err := root.Exec(ctx, "create role decisao_app login password 'decisao'"); err != nil {
+			panic(err)
+		}
+	}
+	root.Exec(ctx, "drop database if exists "+database)
+	if _, err := root.Exec(ctx, "create database "+database+" owner decisao_app"); err != nil {
+		panic(err)
+	}
+	root.Close(ctx)
+	shared.appURL = withDatabase(adminURL, database, "decisao_app", "decisao")
 	shared.private, shared.public = writeKeys(dir)
 	shared.admin, err = pgxpool.New(ctx, withDatabase(adminURL, database, "", ""))
 	if err != nil {
@@ -140,7 +152,7 @@ func run(m *testing.M) int {
 	if err != nil {
 		panic(err)
 	}
-	if err := server.Sync(ctx, app); err != nil {
+	if err := server.Migrate(ctx, app); err != nil {
 		panic(err)
 	}
 	db.Pool.Close()
@@ -318,44 +330,24 @@ func (r *Reply) Problem(status int, code string) any {
 	if got := str(at(body, "status")); got != strconv.Itoa(status) {
 		r.t.Fatalf("status %s in the body: %s", got, r.Text())
 	}
-	if got := codeOf(body); got != code {
+	if got := str(at(body, "code")); got != code {
 		r.t.Fatalf("code %q, want %q: %s", got, code, r.Text())
 	}
 	if _, ok := at(body, "title").(string); !ok {
 		r.t.Fatalf("no title: %s", r.Text())
 	}
-	if got := str(at(body, "instance")); got != r.Header.Get("X-Request-Id") {
-		r.t.Fatalf("instance %q, X-Request-Id %q", got, r.Header.Get("X-Request-Id"))
+	if got := str(at(body, "requestId")); got != r.Header.Get("X-Request-Id") {
+		r.t.Fatalf("requestId %q, header %q", got, r.Header.Get("X-Request-Id"))
 	}
 	return body
 }
 
-// codeOf is the code of an error: the end of its type (https://decisao.net/errors/<code>)
-func codeOf(body any) string {
-	return strings.TrimPrefix(str(at(body, "type")), "https://decisao.net/errors/")
-}
-
-// fieldErrors is the list of errors of a problem by field: the location without body.,
-// query. or path., with the messages of each
-func fieldErrors(t *testing.T, body any) map[string][]string {
-	t.Helper()
-	out := map[string][]string{}
-	list, _ := at(body, "errors").([]any)
-	for _, e := range list {
-		field := str(at(e, "location"))
-		for _, prefix := range []string{"body.", "query.", "path.", "header."} {
-			field = strings.TrimPrefix(field, prefix)
-		}
-		out[field] = append(out[field], str(at(e, "message")))
-	}
-	return out
-}
-
-// Invalid asserts a validation error on the field (the whole body is "body")
+// Invalid asserts a validation error on the field
 func (r *Reply) Invalid(field string) {
 	r.t.Helper()
 	body := r.Problem(422, "validation_error")
-	if _, ok := fieldErrors(r.t, body)[field]; !ok {
+	errors, _ := at(body, "errors").(map[string]any)
+	if _, ok := errors[field].([]any); !ok {
 		r.t.Fatalf("no error on %s: %s", field, r.Text())
 	}
 }
@@ -708,21 +700,11 @@ func (a *API) store(session *Session) string {
 	return s(a.t, a.get("/v1/stores?sort=createdAt", session).Expect(200), "[0].id")
 }
 
-// asCompany makes the transaction of the superuser one of the API for the company: its role
-// (granted the rows only, so the row level security holds) and its app.tenant_id
-func asCompany(t *testing.T, tx pgx.Tx, company string) {
-	t.Helper()
-	ctx := context.Background()
-	if _, err := tx.Exec(ctx, "set local role "+testdb.App); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := tx.Exec(ctx, "select set_config('app.tenant_id', $1, true)", company); err != nil {
-		t.Fatal(err)
-	}
-}
+// schema is the schema of the company
+func schema(company string) string { return "t_" + strings.ToLower(company) }
 
-// query runs SQL as the superuser, or as the API for the company (asCompany), and answers
-// the rows as maps
+// query runs SQL as the superuser with the schema of the company (then public) in the
+// search_path, and answers the rows as maps
 func query(t *testing.T, company, sql string, args ...any) []map[string]any {
 	t.Helper()
 	ctx := context.Background()
@@ -732,7 +714,9 @@ func query(t *testing.T, company, sql string, args ...any) []map[string]any {
 	}
 	defer tx.Rollback(ctx)
 	if company != "" {
-		asCompany(t, tx, company)
+		if _, err := tx.Exec(ctx, "set local search_path to "+schema(company)+", public"); err != nil {
+			t.Fatal(err)
+		}
 	}
 	rows, err := tx.Query(ctx, sql, args...)
 	if err != nil {
@@ -745,7 +729,7 @@ func query(t *testing.T, company, sql string, args ...any) []map[string]any {
 	return out
 }
 
-// scalar is the single value of the SQL, as the superuser or as the API for the company
+// scalar is the single value of the SQL in the schema of the company
 func scalar[T any](t *testing.T, company, sql string, args ...any) T {
 	t.Helper()
 	ctx := context.Background()
@@ -755,7 +739,9 @@ func scalar[T any](t *testing.T, company, sql string, args ...any) T {
 	}
 	defer tx.Rollback(ctx)
 	if company != "" {
-		asCompany(t, tx, company)
+		if _, err := tx.Exec(ctx, "set local search_path to "+schema(company)+", public"); err != nil {
+			t.Fatal(err)
+		}
 	}
 	var v T
 	if err := tx.QueryRow(ctx, sql, args...).Scan(&v); err != nil {
@@ -764,7 +750,7 @@ func scalar[T any](t *testing.T, company, sql string, args ...any) T {
 	return v
 }
 
-// exec runs SQL as the superuser, or as the API for the company
+// exec runs SQL as the superuser in the schema of the company
 func exec(t *testing.T, company, sql string, args ...any) {
 	t.Helper()
 	ctx := context.Background()
@@ -774,7 +760,9 @@ func exec(t *testing.T, company, sql string, args ...any) {
 	}
 	defer tx.Rollback(ctx)
 	if company != "" {
-		asCompany(t, tx, company)
+		if _, err := tx.Exec(ctx, "set local search_path to "+schema(company)+", public"); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if _, err := tx.Exec(ctx, sql, args...); err != nil {
 		t.Fatalf("%s: %v", sql, err)
@@ -814,10 +802,10 @@ func fileForm(data []byte, name, contentType string, fields ...string) form {
 	return form{contentType: w.FormDataContentType(), data: buf.Bytes()}
 }
 
-// action posts to an action route (complete, cancel, restore, ...) without a body
+// action posts to an action route (complete, cancel, restore, ...) with a null body
 func (a *API) action(path string, session *Session) *Reply {
 	a.t.Helper()
-	return a.send("POST", path, nil, token(session))
+	return a.send("POST", path, rawJSON("null"), token(session))
 }
 
 // size is the length of the array

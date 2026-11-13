@@ -1559,7 +1559,7 @@ func cashSession(c *Context) (*Data, error) {
 	if session == nil {
 		return nil, core.NotFound()
 	}
-	summary, _, err := sales.SummaryOf(c.ctx, c.q, session)
+	summary, _, methods, err := sales.SummaryOf(c.ctx, c.q, session)
 	if err != nil {
 		return nil, err
 	}
@@ -1575,20 +1575,26 @@ func cashSession(c *Context) (*Data, error) {
 		closed = CellText(at)
 	}
 	c.filter("Fechado em", &closed)
-	amount := func(text string) decimal.Decimal {
+	amount := func(key string) decimal.Decimal {
+		v, _ := summary.Get(key)
+		text, _ := v.(string)
 		d, _ := decimal.NewFromString(text)
 		return d
 	}
 	var rows []*Row
-	for _, m := range summary.Methods {
-		rows = append(rows, row("method", m.Name, "amount", amount(m.Amount)))
+	for _, each := range methods {
+		m := each.(*core.Object)
+		name, _ := m.Get("name")
+		value, _ := m.Get("amount")
+		d, _ := decimal.NewFromString(value.(string))
+		rows = append(rows, row("method", name, "amount", d))
 	}
 	notes := []string{
-		"Abertura: " + brl(amount(summary.OpeningAmount)),
-		"Vendas em dinheiro: " + brl(amount(summary.CashSales)),
-		"Suprimentos: " + brl(amount(summary.Supplies)),
-		"Sangrias: " + brl(amount(summary.Withdrawals)),
-		"Esperado em dinheiro: " + brl(amount(summary.Expected)),
+		"Abertura: " + brl(amount("openingAmount")),
+		"Vendas em dinheiro: " + brl(amount("cashSales")),
+		"Suprimentos: " + brl(amount("supplies")),
+		"Sangrias: " + brl(amount("withdrawals")),
+		"Esperado em dinheiro: " + brl(amount("expected")),
 	}
 	if declared, ok := session.Get("closingAmountDeclared").(decimal.Decimal); ok {
 		notes = append(notes, "Declarado: "+brl(declared))

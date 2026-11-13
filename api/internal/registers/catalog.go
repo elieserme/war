@@ -1,15 +1,13 @@
 package registers
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"strconv"
 	"strings"
 
-	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
+	"github.com/labstack/echo/v4"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -187,42 +185,81 @@ func buildTree(nodes []node, parent *uuid.UUID) []any {
 	return out
 }
 
-func catalogRoutes(app *core.App, api huma.API) {
-	const base = "/v1/product-categories"
-	core.Routes(app, api, base, &Category)
-	huma.Register(api, core.Op(http.MethodGet, base+"/tree", "tree-product-categories", "ProductCategories",
-		"As categorias em árvore, por ordem e nome", core.Auth(Category.Action("read")),
-		core.Responds(http.StatusOK, core.ListOf(TreeSchema(api, core.Ref(api, &Category))))),
-		func(ctx context.Context, _ *struct{}) (*core.Raw, error) {
-			caller := core.CallerOf(ctx)
-			tenant, err := caller.Company()
+func catalogRoutes(app *core.App, e *echo.Echo) {
+	g := e.Group("/v1/product-categories")
+	// Every category, as a tree ordered by sortOrder and name
+	g.GET("/tree", func(c echo.Context) error {
+		ctx := c.Request().Context()
+		caller, err := app.Authenticate(c)
+		if err != nil {
+			return err
+		}
+		if err := caller.Require(Category.Action("read")); err != nil {
+			return err
+		}
+		tenant, err := caller.Company()
+		if err != nil {
+			return err
+		}
+		var records []*core.Record
+		if err := app.DB.Read(ctx, tenant, func(q core.Querier) error {
+			records, err = core.Records(ctx, q, &Category, func(q *core.Query) { q.Push(" order by sort_order, name, id") })
+			return err
+		}); err != nil {
+			return err
+		}
+		var nodes []node
+		for _, r := range records {
+			view, err := core.Present(app, caller, r)
 			if err != nil {
-				return nil, err
-			}
-			var records []*core.Record
-			if err := app.DB.Read(ctx, tenant, func(q core.Querier) error {
-				records, err = core.Records(ctx, q, &Category, func(q *core.Query) { q.Push(" order by sort_order, name, id") })
 				return err
-			}); err != nil {
-				return nil, err
 			}
-			var nodes []node
-			for _, r := range records {
-				view, err := core.Present(app, caller, r)
-				if err != nil {
-					return nil, err
-				}
-				var parent *uuid.UUID
-				if p, ok := r.UUIDOf("parentId"); ok {
-					parent = &p
-				}
-				nodes = append(nodes, node{id: r.Id(), parent: parent, data: view})
+			var parent *uuid.UUID
+			if p, ok := r.UUIDOf("parentId"); ok {
+				parent = &p
 			}
-			return core.Reply(buildTree(nodes, nil)), nil
-		})
-	core.ImageRoutes(api, app, &Category, base, "imagePath", "categories")
-	core.Routes(app, api, "/v1/payment-methods", &PaymentMethod)
-	core.Routes(app, api, "/v1/payment-terms", &PaymentTerm)
+			nodes = append(nodes, node{id: r.Id(), parent: parent, data: view})
+		}
+		return core.OK(c, buildTree(nodes, nil))
+	})
+	image := func(remove bool) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			ctx := c.Request().Context()
+			caller, err := app.Authenticate(c)
+			if err != nil {
+				return err
+			}
+			var data []byte
+			if !remove {
+				if data, _, err = core.Upload(c); err != nil {
+					return err
+				}
+			}
+			id, err := core.PathID(c, "id")
+			if err != nil {
+				return err
+			}
+			if err := caller.Require(Category.Action("update")); err != nil {
+				return err
+			}
+			if err := core.ReplaceImage(ctx, app, caller, &Category, "imagePath", "categories", id, data); err != nil {
+				return err
+			}
+			if remove {
+				return core.NoContent(c)
+			}
+			view, err := core.Answer(ctx, app, caller, &Category, id)
+			if err != nil {
+				return err
+			}
+			return core.OK(c, view)
+		}
+	}
+	g.PUT("/:id/image", image(false))
+	g.DELETE("/:id/image", image(true))
+	core.Routes(app, g, &Category)
+	core.Routes(app, e.Group("/v1/payment-methods"), &PaymentMethod)
+	core.Routes(app, e.Group("/v1/payment-terms"), &PaymentTerm)
 }
 
 var PaymentMethod = core.Spec{
@@ -394,18 +431,4 @@ func Tree(list []TreeNode) []any {
 		nodes[i] = node{id: n.ID, parent: n.Parent, data: n.Data}
 	}
 	return buildTree(nodes, nil)
-}
-
-// TreeSchema is the schema of a node of a tree of records of data (a reference): the record
-// in data and the nodes under it in children
-func TreeSchema(api huma.API, data *huma.Schema) *huma.Schema {
-	name := strings.TrimPrefix(data.Ref, "#/components/schemas/") + "Node"
-	ref := &huma.Schema{Ref: "#/components/schemas/" + name}
-	node := &huma.Schema{Type: "object", Required: []string{"data", "children"}, Properties: map[string]*huma.Schema{
-		"data":     data,
-		"children": {Type: "array", Items: ref},
-	}}
-	node.PrecomputeMessages()
-	api.OpenAPI().Components.Schemas.Map()[name] = node
-	return ref
 }
