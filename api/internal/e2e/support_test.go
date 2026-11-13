@@ -209,12 +209,18 @@ func start(t *testing.T, overrides ...string) *API {
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
-	srv := httptest.NewServer(server.Echo(app))
+	// The real server: fiber on fasthttp, on a port of the loopback
+	listener, err := server.Listen(settings, "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	api := server.Fiber(app)
+	go server.Serve(api, listener)
 	t.Cleanup(func() {
-		srv.Close()
+		api.Shutdown()
 		db.Pool.Close()
 	})
-	return &API{t: t, base: srv.URL, app: app, http: srv.Client(), cnpjCalls: calls}
+	return &API{t: t, base: "http://" + listener.Addr().String(), app: app, http: &http.Client{}, cnpjCalls: calls}
 }
 
 func writeJSON(w http.ResponseWriter, status int, body string) {

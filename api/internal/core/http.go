@@ -1,11 +1,9 @@
 package core
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -16,8 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
 	"github.com/shopspring/decimal"
 )
 
@@ -27,98 +25,98 @@ var safeID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 
 func AsProblem(err error, target **Problem) bool { return errors.As(err, target) }
 
+const requestIDKey = "requestId"
+
 // RequestID gives every request an id (02 §3): the client's X-Request-Id when it is a safe
 // token, otherwise a new UUID, answered in the X-Request-Id header and in every problem.
-// The request then runs to its end even if the client goes away (its context is not
-// cancelled), as a query cut halfway would close its connection.
-func RequestID(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c echo.Context) error {
-		id := c.Request().Header.Get("X-Request-Id")
-		if !safeID.MatchString(id) {
-			id = uuid.NewString()
-		}
-		c.Set("requestId", id)
-		c.Response().Header().Set("X-Request-Id", id)
-		request := c.Request()
-		c.SetRequest(request.WithContext(context.WithoutCancel(request.Context())))
-		return next(c)
+// The request runs to its end even if the client goes away: the context of a fiber request
+// (c.Context()) is never cancelled, as a query cut halfway would close its connection.
+func RequestID(c fiber.Ctx) error {
+	id := c.Get("X-Request-Id")
+	if !safeID.MatchString(id) {
+		id = uuid.NewString()
 	}
+	c.Locals(requestIDKey, id)
+	c.Set("X-Request-Id", id)
+	return c.Next()
+}
+
+// RequestIDOf is the id of the request; one is made for a request refused before the
+// middlewares (a body above the limit)
+func RequestIDOf(c fiber.Ctx) string {
+	if id, _ := c.Locals(requestIDKey).(string); id != "" {
+		return id
+	}
+	id := uuid.NewString()
+	c.Locals(requestIDKey, id)
+	c.Set("X-Request-Id", id)
+	return id
 }
 
 // Domain refuses with 403 a request whose Host is none of the domains (API_DOMAIN), so the
 // API answers only by its own name, not by the IP of the server nor a name pointed at it by
 // someone else. The health checks are open: the healthcheck of the container calls localhost.
 // Without domains, any host passes.
-func Domain(domains []string) echo.MiddlewareFunc {
+func Domain(domains []string) fiber.Handler {
 	allowed := make(map[string]bool, len(domains))
 	for _, d := range domains {
 		allowed[d] = true
 	}
-	return func(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c fiber.Ctx) error {
 		if len(allowed) == 0 {
-			return next
+			return c.Next()
 		}
-		return func(c echo.Context) error {
-			r := c.Request()
-			if r.URL.Path == "/health" || strings.HasPrefix(r.URL.Path, "/health/") {
-				return next(c)
-			}
-			host := r.Host
-			if h, _, err := net.SplitHostPort(host); err == nil {
-				host = h
-			}
-			if !allowed[strings.TrimSuffix(strings.ToLower(host), ".")] {
-				return Forbidden("forbidden_host", "Domínio não permitido.")
-			}
-			return next(c)
+		path := c.Path()
+		if path == "/health" || strings.HasPrefix(path, "/health/") {
+			return c.Next()
 		}
+		host := string(c.Request().Host())
+		if h, _, err := net.SplitHostPort(host); err == nil {
+			host = h
+		}
+		if !allowed[strings.TrimSuffix(strings.ToLower(host), ".")] {
+			return Forbidden("forbidden_host", "Domínio não permitido.")
+		}
+		return c.Next()
 	}
 }
 
 // ErrorHandler writes every failure as application/problem+json (02 §8.2), with the request
 // id: the problems of the handlers, the conflicts of the database (409 without a body) and
-// the answers of the routing (404, 405, 413); the 404 of the routing asked by a browser is a
-// page (notfound.html)
-func ErrorHandler(err error, c echo.Context) {
-	if c.Response().Committed {
-		return
-	}
-	id, _ := c.Get("requestId").(string)
-	request := c.Request()
+// the answers of the routing and of the server (404, 405, 413); the 404 of the routing asked
+// by a browser is a page (notfound.html)
+func ErrorHandler(c fiber.Ctx, err error) error {
+	id := RequestIDOf(c)
+	method, path := c.Method(), c.Path()
 	var problem *Problem
-	var httpErr *echo.HTTPError
+	var fiberErr *fiber.Error
 	var internal *Internal
 	switch {
 	case errors.Is(err, ErrConflict):
-		c.NoContent(http.StatusConflict)
-		return
+		return Status(c, http.StatusConflict)
 	case errors.As(err, &problem):
-	case errors.As(err, &httpErr):
+	case errors.As(err, &fiberErr):
 		// A browser on an address the API does not have: the page of the 404
-		if httpErr.Code == http.StatusNotFound && wantsPage(request) {
-			writeNotFoundPage(c, id)
-			return
+		if fiberErr.Code == http.StatusNotFound && wantsPage(c) {
+			return writeNotFoundPage(c, id)
 		}
-		if problem = OfStatus(httpErr.Code); problem == nil {
-			if httpErr.Code >= 500 {
-				slog.Error("unexpected failure", "requestId", id, "method", request.Method,
-					"path", request.URL.Path, "error", err)
+		if problem = OfStatus(fiberErr.Code); problem == nil {
+			if fiberErr.Code >= 500 {
+				slog.Error("unexpected failure", "requestId", id, "method", method, "path", path, "error", err)
 				problem = InternalProblem()
 			} else {
-				problem = BadRequest(fmt.Sprint(httpErr.Message))
+				problem = BadRequest(fiberErr.Message)
 			}
 		}
 	default:
 		if !errors.As(err, &internal) {
 			internal = &Internal{Cause: err}
 		}
-		slog.Error("unexpected failure", "requestId", id, "method", request.Method,
-			"path", request.URL.Path, "error", internal.Cause)
+		slog.Error("unexpected failure", "requestId", id, "method", method, "path", path, "error", internal.Cause)
 		problem = InternalProblem()
 	}
 	if problem.Status >= 500 && internal == nil {
-		slog.Warn(problem.Detail, "requestId", id, "method", request.Method, "path", request.URL.Path,
-			"status", problem.Status)
+		slog.Warn(problem.Detail, "requestId", id, "method", method, "path", path, "status", problem.Status)
 	}
 	body := Obj("type", errorType+problem.Code, "title", problem.Title, "status", problem.Status,
 		"code", problem.Code, "detail", problem.Detail)
@@ -126,13 +124,10 @@ func ErrorHandler(err error, c echo.Context) {
 		body.Set("errors", problem.Errors)
 	}
 	body.Set("requestId", id)
-	header := c.Response().Header()
-	header.Set(echo.HeaderContentType, "application/problem+json")
 	if problem.Status == 503 {
-		header.Set("Retry-After", "1")
+		c.Set("Retry-After", "1")
 	}
-	c.Response().WriteHeader(problem.Status)
-	c.Response().Write(Marshal(body))
+	return Blob(c, problem.Status, "application/problem+json", Marshal(body))
 }
 
 // Body is the JSON body of a request: Present false when it is empty or null
@@ -141,21 +136,14 @@ type Body struct {
 	Present bool
 }
 
-// ReadBody reads the JSON body as the Java API did: 415 for another content type, 413 above
-// the limit, 400 when it does not parse
-func ReadBody(c echo.Context) (Body, error) {
-	data, err := io.ReadAll(c.Request().Body)
-	if err != nil {
-		var httpErr *echo.HTTPError
-		if errors.As(err, &httpErr) && httpErr.Code == 413 {
-			return Body{}, TooLarge()
-		}
-		return Body{}, BadRequest(err.Error())
-	}
+// ReadBody reads the JSON body as the Java API did: 415 for another content type, 400 when
+// it does not parse (a body above the limit is refused by the server with 413 before)
+func ReadBody(c fiber.Ctx) (Body, error) {
+	data := c.Body()
 	if strings.TrimSpace(string(data)) == "" {
 		return Body{}, nil
 	}
-	kind := strings.ToLower(c.Request().Header.Get(echo.HeaderContentType))
+	kind := strings.ToLower(c.Get(fiber.HeaderContentType))
 	if kind != "" && !strings.HasPrefix(kind, "application/json") && !strings.Contains(kind, "+json") {
 		return Body{}, UnsupportedMediaType()
 	}
@@ -246,27 +234,26 @@ type Origin struct {
 	Params [][2]string
 }
 
-func OriginOf(c echo.Context) Origin {
-	r := c.Request()
+func OriginOf(c fiber.Ctx) Origin {
 	header := func(name string) string {
-		v, _, _ := strings.Cut(r.Header.Get(name), ",")
+		v, _, _ := strings.Cut(c.Get(name), ",")
 		return strings.TrimSpace(v)
 	}
-	o := Origin{Scheme: header("X-Forwarded-Proto"), Host: header("X-Forwarded-Host"), Path: r.URL.Path}
+	o := Origin{Scheme: header("X-Forwarded-Proto"), Host: header("X-Forwarded-Host"), Path: c.Path()}
 	if o.Scheme == "" {
 		// Without a proxy in front, the scheme of the connection (the API serving TLS itself)
 		o.Scheme = "http"
-		if r.TLS != nil {
+		if c.RequestCtx().IsTLS() {
 			o.Scheme = "https"
 		}
 	}
 	if o.Host == "" {
-		o.Host = r.Host
+		o.Host = string(c.Request().Host())
 	}
 	if o.Host == "" {
 		o.Host = "localhost"
 	}
-	for _, part := range strings.Split(r.URL.RawQuery, "&") {
+	for _, part := range strings.Split(string(c.Request().URI().QueryString()), "&") {
 		if part == "" {
 			continue
 		}
@@ -405,7 +392,7 @@ func link(o Origin, page, size int64, rel string) string {
 
 // Page answers a page of a list: X-Total-Count with the number of matching rows, and Link
 // with the first, last, previous and next pages
-func Page(c echo.Context, o Origin, items []any, page, size, total int64) error {
+func Page(c fiber.Ctx, o Origin, items []any, page, size, total int64) error {
 	last := max((total-1)/size, 0)
 	links := []string{link(o, 0, size, "first"), link(o, last, size, "last")}
 	if page > 0 {
@@ -414,9 +401,8 @@ func Page(c echo.Context, o Origin, items []any, page, size, total int64) error 
 	if page < last {
 		links = append(links, link(o, page+1, size, "next"))
 	}
-	header := c.Response().Header()
-	header.Set("Link", strings.Join(links, ", "))
-	header.Set("X-Total-Count", strconv.FormatInt(total, 10))
+	c.Set("Link", strings.Join(links, ", "))
+	c.Set("X-Total-Count", strconv.FormatInt(total, 10))
 	if items == nil {
 		items = []any{}
 	}
@@ -424,26 +410,40 @@ func Page(c echo.Context, o Origin, items []any, page, size, total int64) error 
 }
 
 // PathID is an id of the path; 400 when it is not a UUID
-func PathID(c echo.Context, name string) (uuid.UUID, error) {
-	id, err := uuid.Parse(c.Param(name))
+func PathID(c fiber.Ctx, name string) (uuid.UUID, error) {
+	id, err := uuid.Parse(c.Params(name))
 	if err != nil {
 		return uuid.UUID{}, BadRequest("Parâmetro inválido no caminho.")
 	}
 	return id, nil
 }
 
-func JSONStatus(c echo.Context, status int, v any) error {
+// Blob answers body with the status and content type
+func Blob(c fiber.Ctx, status int, contentType string, body []byte) error {
+	c.Set(fiber.HeaderContentType, contentType)
+	return c.Status(status).Send(body)
+}
+
+func JSONStatus(c fiber.Ctx, status int, v any) error {
 	if list, ok := v.([]any); ok && list == nil {
 		v = []any{}
 	}
-	return c.Blob(status, "application/json", Marshal(v))
+	return Blob(c, status, "application/json", Marshal(v))
 }
 
-func OK(c echo.Context, v any) error { return JSONStatus(c, http.StatusOK, v) }
+func OK(c fiber.Ctx, v any) error { return JSONStatus(c, http.StatusOK, v) }
 
-func Created(c echo.Context, v any, location string) error {
-	c.Response().Header().Set("Location", location)
+func Created(c fiber.Ctx, v any, location string) error {
+	c.Set("Location", location)
 	return JSONStatus(c, http.StatusCreated, v)
 }
 
-func NoContent(c echo.Context) error { return c.NoContent(http.StatusNoContent) }
+func NoContent(c fiber.Ctx) error { return Status(c, http.StatusNoContent) }
+
+// Status answers the status without a body (fiber's SendStatus writes the text of the status
+// as the body)
+func Status(c fiber.Ctx, status int) error {
+	c.Response().ResetBody()
+	c.Status(status)
+	return nil
+}

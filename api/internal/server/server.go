@@ -1,10 +1,9 @@
-// Package server builds the API: the services of App, the routes of every module on echo,
+// Package server builds the API: the services of App, the routes of every module on fiber,
 // the middleware of the contract (request id, problems, CORS, compression, body limit) and
 // the background jobs.
 package server
 
 import (
-	"compress/gzip"
 	"context"
 	"fmt"
 	"log/slog"
@@ -13,8 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/labstack/echo/v4"
-	"github.com/labstack/echo/v4/middleware"
+	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/middleware/cors"
+	"github.com/valyala/fasthttp"
 
 	"decisao/internal/auth"
 	"decisao/internal/core"
@@ -77,15 +77,28 @@ func Migrate(ctx context.Context, app *core.App) error {
 
 var exposed = []string{"Link", "X-Total-Count", "X-Request-Id", "Content-Disposition", "Retry-After"}
 
-// Echo is the HTTP API
-func Echo(app *core.App) *echo.Echo {
+// Fiber is the HTTP API
+func Fiber(app *core.App) *fiber.App {
 	s := app.Settings
-	e := echo.New()
-	e.HideBanner, e.HidePort = true, true
-	e.HTTPErrorHandler = core.ErrorHandler
-	e.Use(requests, core.RequestID, recovered, core.Domain(s.APIDomains))
+	f := fiber.New(fiber.Config{
+		ErrorHandler: core.ErrorHandler,
+		// Above it the server answers 413 before reading the rest
+		BodyLimit: int(s.MaxBodyBytes),
+		// The values of a request (params, headers) are copies, not views of a buffer fasthttp
+		// reuses for the next request: safe to keep past the handler
+		Immutable: true,
+		// As echo was: /v1/units/ is not /v1/units, and the paths keep their case
+		StrictRouting: true, CaseSensitive: true,
+		// The uploads are read by core.Upload from the raw body
+		DisablePreParseMultipartForm: true,
+		// The whole request (headers and a body up to MAX_BODY_BYTES) within a minute; a
+		// connection waits for its next request up to two
+		ReadTimeout: time.Minute, IdleTimeout: 2 * time.Minute,
+	})
+	// compressed is outermost, so it sees the body the error handler wrote
+	f.Use(compressed, requests, core.RequestID, recovered, core.Domain(s.APIDomains))
 	if s.TLSCertFile != "" {
-		e.Use(hsts)
+		f.Use(hsts)
 	}
 	if s.CORSEnabled {
 		var origins []string
@@ -94,70 +107,104 @@ func Echo(app *core.App) *echo.Echo {
 				origins = append(origins, url)
 			}
 		}
-		e.Use(middleware.CORSWithConfig(middleware.CORSConfig{AllowOrigins: origins,
-			AllowMethods: []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch,
-				http.MethodDelete, http.MethodOptions},
-			AllowCredentials: true, ExposeHeaders: exposed}))
+		// Without origins no browser is let in (fiber would take none as any origin)
+		if len(origins) > 0 {
+			f.Use(cors.New(cors.Config{AllowOrigins: origins,
+				AllowMethods: []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch,
+					http.MethodDelete, http.MethodOptions},
+				AllowCredentials: true, ExposeHeaders: exposed}))
+		}
 	}
-	// A PDF is compressed already (02 §17.3): the reports asked as PDF go as they are. Level 1
-	// (BestSpeed): the default 6 cost up to a quarter of the CPU of a read and ~1 MB per writer.
-	// From 1 KiB: below it the Huffman tables of each response cost more than the bytes saved
-	e.Use(middleware.GzipWithConfig(middleware.GzipConfig{Level: gzip.BestSpeed, MinLength: 1024, Skipper: func(c echo.Context) bool {
-		r := c.Request()
-		return strings.HasPrefix(r.URL.Path, "/v1/reports/") &&
-			(r.URL.Query().Get("format") == "pdf" || strings.Contains(r.Header.Get("Accept"), "application/pdf"))
-	}}))
-	e.Use(middleware.BodyLimit(strconv.FormatInt(s.MaxBodyBytes, 10) + "B"))
-	auth.Routes(app, e)
-	users.Routes(app, e)
-	registers.Routes(app, e)
-	stock.Routes(app, e)
-	finance.Routes(app, e)
-	purchases.Routes(app, e)
-	sales.Routes(app, e)
-	serviceorders.Routes(app, e)
-	reports.Routes(app, e)
-	dashboard.Routes(app, e)
-	docs.Routes(e)
-	util.Routes(app, util.NewLookups(s), e)
-	health(app, e)
-	return e
+	r := core.NewRouter()
+	auth.Routes(app, r)
+	users.Routes(app, r)
+	registers.Routes(app, r)
+	stock.Routes(app, r)
+	finance.Routes(app, r)
+	purchases.Routes(app, r)
+	sales.Routes(app, r)
+	serviceorders.Routes(app, r)
+	reports.Routes(app, r)
+	dashboard.Routes(app, r)
+	docs.Routes(r)
+	util.Routes(app, util.NewLookups(s), r)
+	health(app, r)
+	r.Mount(f)
+	return f
 }
 
 // recovered answers a panic as 500, with its request id
-func recovered(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c echo.Context) (err error) {
-		defer func() {
-			if r := recover(); r != nil {
-				err = core.Internalf("panic: %v", r)
-			}
-		}()
-		return next(c)
-	}
+func recovered(c fiber.Ctx) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = core.Internalf("panic: %v", r)
+		}
+	}()
+	return c.Next()
 }
 
-// requests logs each request with its status and time
-func requests(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c echo.Context) error {
-		start := time.Now()
-		err := next(c)
-		if err != nil {
-			c.Error(err)
-		}
-		r := c.Request()
-		slog.Debug("request", "method", r.Method, "path", r.URL.Path, "status", c.Response().Status,
-			"ms", time.Since(start).Milliseconds(), "requestId", c.Response().Header().Get("X-Request-Id"))
+// requests writes the failure of each request (core.ErrorHandler) and logs it with its
+// status and time
+func requests(c fiber.Ctx) error {
+	start := time.Now()
+	if err := c.Next(); err != nil {
+		_ = core.ErrorHandler(c, err)
+	}
+	slog.Debug("request", "method", c.Method(), "path", c.Path(), "status", c.Response().StatusCode(),
+		"ms", time.Since(start).Milliseconds(), "requestId", c.GetRespHeader("X-Request-Id"))
+	return nil
+}
+
+// compressed gzips the answers of 1 KiB and more to the clients that take gzip. A PDF is
+// compressed already (02 §17.3): the reports asked as PDF go as they are. Level 1
+// (BestSpeed): the default 6 cost up to a quarter of the CPU of a read and ~1 MB per writer.
+// From 1 KiB: below it the Huffman tables of each response cost more than the bytes saved.
+func compressed(c fiber.Ctx) error {
+	if err := c.Next(); err != nil {
+		return err
+	}
+	if strings.HasPrefix(c.Path(), "/v1/reports/") &&
+		(c.Query("format") == "pdf" || strings.Contains(c.Get(fiber.HeaderAccept), "application/pdf")) {
 		return nil
 	}
+	response := c.Response()
+	body := response.Body()
+	if len(body) < 1024 || len(response.Header.ContentEncoding()) > 0 {
+		return nil
+	}
+	c.Vary(fiber.HeaderAcceptEncoding)
+	if !acceptsGzip(c.Get(fiber.HeaderAcceptEncoding)) {
+		return nil
+	}
+	response.SetBodyRaw(fasthttp.AppendGzipBytesLevel(nil, body, fasthttp.CompressBestSpeed))
+	response.Header.SetContentEncoding("gzip")
+	return nil
+}
+
+// acceptsGzip is an Accept-Encoding that takes gzip (or any encoding) with a weight above 0
+func acceptsGzip(header string) bool {
+	for _, part := range strings.Split(header, ",") {
+		name, params, _ := strings.Cut(strings.TrimSpace(part), ";")
+		if name = strings.ToLower(strings.TrimSpace(name)); name != "gzip" && name != "*" {
+			continue
+		}
+		if q, ok := strings.CutPrefix(strings.ReplaceAll(params, " ", ""), "q="); ok {
+			if weight, err := strconv.ParseFloat(q, 64); err == nil && weight == 0 {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 // health: live always answers UP; ready (and the whole /health) also asks the database
-func health(app *core.App, e *echo.Echo) {
-	live := func(c echo.Context) error {
+func health(app *core.App, r *core.Router) {
+	live := func(c fiber.Ctx) error {
 		return core.OK(c, core.Obj("status", "UP", "checks", []any{}))
 	}
-	ready := func(c echo.Context) error {
-		ctx, cancel := context.WithTimeout(c.Request().Context(), 5*time.Second)
+	ready := func(c fiber.Ctx) error {
+		ctx, cancel := context.WithTimeout(c.Context(), 5*time.Second)
 		defer cancel()
 		_, err := app.DB.Pool.Exec(ctx, "select 1")
 		status, code := "UP", http.StatusOK
@@ -167,9 +214,9 @@ func health(app *core.App, e *echo.Echo) {
 		return core.JSONStatus(c, code, core.Obj("status", status,
 			"checks", []any{core.Obj("name", "Database connections health check", "status", status)}))
 	}
-	e.GET("/health", ready)
-	e.GET("/health/live", live)
-	e.GET("/health/ready", ready)
+	r.GET("/health", ready)
+	r.GET("/health/live", live)
+	r.GET("/health/ready", ready)
 }
 
 // Jobs are the background jobs of every replica: the e-mail outbox every 10 s, the cleanup

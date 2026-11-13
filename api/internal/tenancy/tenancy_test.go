@@ -20,6 +20,8 @@ import (
 	"time"
 
 	embeddedpostgres "github.com/fergusstrange/embedded-postgres"
+	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/middleware/adaptor"
 	"github.com/google/uuid"
 
 	"decisao/internal/core"
@@ -32,7 +34,9 @@ import (
 // PostgreSQL (the binaries cached in ~/.cache/embedded-postgres-go)
 
 var (
-	app *core.App
+	app      *core.App
+	fiberApp *fiber.App
+	// The API in process, by fiber's net/http adaptor
 	api http.Handler
 )
 
@@ -103,7 +107,8 @@ func TestMain(m *testing.M) {
 	if err := server.Migrate(ctx, app); err != nil {
 		panic(err)
 	}
-	api = server.Echo(app)
+	fiberApp = server.Fiber(app)
+	api = adaptor.FiberApp(fiberApp)
 	code := m.Run()
 	db.Pool.Close()
 	pg.Stop()

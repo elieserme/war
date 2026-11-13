@@ -1,25 +1,34 @@
 package core
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
-	"github.com/labstack/echo/v4"
+	"github.com/gofiber/fiber/v3"
 )
 
 func answer(t *testing.T, method, path, accept string) *httptest.ResponseRecorder {
 	t.Helper()
-	e := echo.New()
-	e.HTTPErrorHandler = ErrorHandler
-	e.GET("/known", func(c echo.Context) error { return NotFound() })
+	app := fiber.New(fiber.Config{ErrorHandler: ErrorHandler, StrictRouting: true, CaseSensitive: true})
+	app.Get("/known", func(c fiber.Ctx) error { return NotFound() })
 	request := httptest.NewRequest(method, path, nil)
 	if accept != "" {
 		request.Header.Set("Accept", accept)
 	}
+	response, err := app.Test(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
 	recorder := httptest.NewRecorder()
-	e.ServeHTTP(recorder, request)
+	for name, values := range response.Header {
+		recorder.Header()[name] = values
+	}
+	recorder.WriteHeader(response.StatusCode)
+	io.Copy(recorder, response.Body)
 	return recorder
 }
 

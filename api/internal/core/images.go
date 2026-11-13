@@ -12,13 +12,13 @@ import (
 	"io"
 	"log/slog"
 	"math"
+	"mime"
 	"mime/multipart"
-	"net/http"
 	"strings"
 	"time"
 
 	"github.com/disintegration/imaging"
-	"github.com/labstack/echo/v4"
+	"github.com/gofiber/fiber/v3"
 	_ "golang.org/x/image/webp"
 )
 
@@ -246,15 +246,13 @@ func ThumbnailKey(key string) string {
 
 // Upload is the file of a multipart upload (field "file") and the other fields of the form
 // (an altText): 415 for another content type, 422 without the file
-func Upload(c echo.Context) ([]byte, map[string]string, error) {
-	kind := strings.ToLower(c.Request().Header.Get(echo.HeaderContentType))
-	if !strings.HasPrefix(kind, "multipart/form-data") {
+func Upload(c fiber.Ctx) ([]byte, map[string]string, error) {
+	kind, params, err := mime.ParseMediaType(c.Get(fiber.HeaderContentType))
+	if err != nil || kind != "multipart/form-data" || params["boundary"] == "" {
 		return nil, nil, UnsupportedMediaType()
 	}
-	reader, err := c.Request().MultipartReader()
-	if err != nil {
-		return nil, nil, UnsupportedMediaType()
-	}
+	// The body is whole in memory (the server read it under the limit); its parts are copied
+	reader := multipart.NewReader(bytes.NewReader(c.Body()), params["boundary"])
 	var file []byte
 	fields := map[string]string{}
 	for {
@@ -282,11 +280,8 @@ func Upload(c echo.Context) ([]byte, map[string]string, error) {
 	return file, fields, nil
 }
 
-var _ = multipart.ErrMessageTooLarge
-
 func multipartError(err error) error {
-	var httpErr *echo.HTTPError
-	if errors.As(err, &httpErr) && httpErr.Code == http.StatusRequestEntityTooLarge {
+	if errors.Is(err, multipart.ErrMessageTooLarge) {
 		return TooLarge()
 	}
 	return BadRequest(err.Error())

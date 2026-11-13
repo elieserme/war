@@ -1,13 +1,10 @@
-// The decisao.net API in Go on echo, with one PostgreSQL schema per company
+// The decisao.net API in Go on fiber, with one PostgreSQL schema per company
 package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
-	"net"
-	"net/http"
 	"os"
 	"os/signal"
 	"strings"
@@ -62,19 +59,15 @@ func run() error {
 	if settings.JobsEnabled {
 		server.Jobs(ctx, app)
 	}
-	e := server.Echo(app)
-	httpServer, err := server.HTTPServer(settings, e)
+	api := server.Fiber(app)
+	listener, err := server.Listen(settings, "")
 	if err != nil {
 		return err
 	}
-	listener, err := net.Listen("tcp", httpServer.Addr)
-	if err != nil {
-		return fmt.Errorf("listen: %w", err)
-	}
 	failed := make(chan error, 1)
 	go func() {
-		slog.Info("Listening", "port", settings.Port, "tls", httpServer.TLSConfig != nil)
-		if err := server.Serve(httpServer, listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		slog.Info("Listening", "port", settings.Port, "tls", settings.TLSCertFile != "")
+		if err := server.Serve(api, listener); err != nil {
 			failed <- err
 		}
 	}()
@@ -87,5 +80,5 @@ func run() error {
 	slog.Info("Stopping")
 	shutdown, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	return httpServer.Shutdown(shutdown)
+	return api.ShutdownWithContext(shutdown)
 }

@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -19,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/labstack/echo/v4"
+	"github.com/gofiber/fiber/v3"
 
 	"decisao/internal/core"
 )
@@ -62,26 +61,23 @@ func writeCertificate(t *testing.T, dir string, serial int64, modified time.Time
 	return parsed
 }
 
-// start serves a tiny echo (with the middlewares of TLS) by HTTPServer on a free port
+// start serves a tiny fiber app (with the middlewares of TLS) by Listen and Serve on a free
+// port
 func start(t *testing.T, settings *core.Settings) string {
 	t.Helper()
-	e := echo.New()
+	f := fiber.New()
 	if settings.TLSCertFile != "" {
-		e.Use(hsts)
+		f.Use(hsts)
 	}
-	e.GET("/ping", func(c echo.Context) error { return c.String(http.StatusOK, c.Request().Proto) })
+	f.Get("/ping", func(c fiber.Ctx) error { return c.SendString(string(c.Request().Header.Protocol())) })
 	// The scheme of the Location and Link headers
-	e.GET("/origin", func(c echo.Context) error { return c.String(http.StatusOK, core.OriginOf(c).Scheme) })
-	server, err := HTTPServer(settings, e)
+	f.Get("/origin", func(c fiber.Ctx) error { return c.SendString(core.OriginOf(c).Scheme) })
+	listener, err := Listen(settings, "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	go func() { _ = Serve(server, listener) }()
-	t.Cleanup(func() { _ = server.Shutdown(context.Background()) })
+	go func() { _ = Serve(f, listener) }()
+	t.Cleanup(func() { _ = f.Shutdown() })
 	return listener.Addr().String()
 }
 
@@ -109,15 +105,16 @@ func tlsSettings(dir string) *core.Settings {
 	return &core.Settings{TLSCertFile: filepath.Join(dir, "fullchain.pem"), TLSKeyFile: filepath.Join(dir, "privkey.pem")}
 }
 
-func TestHTTPSWithHTTP2AndHTTP1(t *testing.T) {
+// HTTPS on HTTP/1.1: fasthttp has no HTTP/2, so a client that offers it by ALPN gets 1.1
+func TestHTTPSOnHTTP1(t *testing.T) {
 	dir := t.TempDir()
 	roots := x509.NewCertPool()
 	roots.AddCert(writeCertificate(t, dir, 1, time.Now()))
 	url := "https://" + start(t, tlsSettings(dir)) + "/ping"
 
 	response, body := get(t, client(roots, true, true, false), url)
-	if response.ProtoMajor != 2 || body != "HTTP/2.0" {
-		t.Fatalf("HTTP/2 by ALPN: client %s, server %s", response.Proto, body)
+	if response.ProtoMajor != 1 || body != "HTTP/1.1" {
+		t.Fatalf("HTTP/1.1 when the client offers HTTP/2: client %s, server %s", response.Proto, body)
 	}
 	if hsts := response.Header.Get("Strict-Transport-Security"); hsts != "max-age=31536000" {
 		t.Fatalf("HSTS %q", hsts)
@@ -142,13 +139,16 @@ func TestHTTPSWithHTTP2AndHTTP1(t *testing.T) {
 	}
 }
 
-func TestClearTextWithH2C(t *testing.T) {
+func TestClearTextOnHTTP1(t *testing.T) {
 	url := "http://" + start(t, &core.Settings{}) + "/ping"
-	response, body := get(t, client(nil, false, false, true), url)
-	if response.ProtoMajor != 2 || body != "HTTP/2.0" {
-		t.Fatalf("h2c: client %s, server %s", response.Proto, body)
+	// No h2c: a client with HTTP/2 prior knowledge is not answered in HTTP/2
+	if response, err := client(nil, false, false, true).Get(url); err == nil {
+		response.Body.Close()
+		if response.ProtoMajor == 2 {
+			t.Fatal("h2c served")
+		}
 	}
-	response, body = get(t, client(nil, true, false, false), url)
+	response, body := get(t, client(nil, true, false, false), url)
 	if response.ProtoMajor != 1 || body != "HTTP/1.1" {
 		t.Fatalf("HTTP/1.1: client %s, server %s", response.Proto, body)
 	}
@@ -206,7 +206,8 @@ func TestCertificateReload(t *testing.T) {
 		t.Fatalf("serial with a broken key %d", got)
 	}
 	// And a broken file at the start fails the start
-	if _, err := HTTPServer(tlsSettings(dir), http.NotFoundHandler()); err == nil {
+	if listener, err := Listen(tlsSettings(dir), "127.0.0.1:0"); err == nil {
+		listener.Close()
 		t.Fatal("started with a broken key")
 	}
 }

@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
 )
 
 // The CRUD of a record of the company: GET /, GET /count, GET /{id}, POST /, PUT /{id}
@@ -521,7 +521,7 @@ func ReplaceImage(ctx context.Context, app *App, caller *Caller, spec *Spec, fie
 }
 
 // Routes adds the CRUD of spec under the group
-func Routes(app *App, g *echo.Group, spec *Spec) {
+func Routes(app *App, g *Router, spec *Spec) {
 	r := &resource{app: app, spec: spec}
 	g.GET("", r.list)
 	g.POST("", r.create)
@@ -539,8 +539,8 @@ type resource struct {
 	spec *Spec
 }
 
-func (r *resource) list(c echo.Context) error {
-	ctx := c.Request().Context()
+func (r *resource) list(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := r.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -616,8 +616,8 @@ func (r *resource) list(c echo.Context) error {
 	return Page(c, origin, items, page, size, total)
 }
 
-func (r *resource) count(c echo.Context) error {
-	ctx := c.Request().Context()
+func (r *resource) count(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := r.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -639,8 +639,8 @@ func (r *resource) count(c echo.Context) error {
 	return OK(c, total)
 }
 
-func (r *resource) one(c echo.Context) error {
-	ctx := c.Request().Context()
+func (r *resource) one(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := r.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -683,8 +683,8 @@ func checkID(record *Record) error {
 	return nil
 }
 
-func (r *resource) create(c echo.Context) error {
-	ctx := c.Request().Context()
+func (r *resource) create(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := r.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -733,8 +733,8 @@ func (r *resource) create(c echo.Context) error {
 	return Created(c, view, strings.TrimRight(OriginOf(c).URL(), "/")+"/"+record.Id().String())
 }
 
-func (r *resource) put(c echo.Context) error {
-	ctx := c.Request().Context()
+func (r *resource) put(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := r.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -813,8 +813,8 @@ func (r *resource) put(c echo.Context) error {
 	return Created(c, view, OriginOf(c).URL())
 }
 
-func (r *resource) remove(c echo.Context) error {
-	ctx := c.Request().Context()
+func (r *resource) remove(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := r.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -859,8 +859,8 @@ func (r *resource) remove(c echo.Context) error {
 	return NoContent(c)
 }
 
-func (r *resource) revisions(c echo.Context) error {
-	ctx := c.Request().Context()
+func (r *resource) revisions(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := r.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -906,8 +906,8 @@ func (r *resource) revisions(c echo.Context) error {
 	return OK(c, items)
 }
 
-func (r *resource) trashList(c echo.Context) error {
-	ctx := c.Request().Context()
+func (r *resource) trashList(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := r.app.Authenticate(c)
 	if err != nil {
 		return err
@@ -944,8 +944,8 @@ func (r *resource) trashList(c echo.Context) error {
 	return Page(c, origin, items, page, size, total)
 }
 
-func (r *resource) restore(c echo.Context) error {
-	ctx := c.Request().Context()
+func (r *resource) restore(c fiber.Ctx) error {
+	ctx := c.Context()
 	caller, err := r.app.Authenticate(c)
 	if err != nil {
 		return err

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net"
-	"net/http"
 	"sort"
 	"time"
 
@@ -46,9 +45,9 @@ func seedDemo(args []string) error {
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
-	httpServer := &http.Server{Handler: server.Echo(app), ReadHeaderTimeout: 30 * time.Second}
-	go httpServer.Serve(listener)
-	defer httpServer.Close()
+	api := server.Fiber(app)
+	go server.Serve(api, listener)
+	defer api.Shutdown()
 	core.Held.Store(true)
 	started := time.Now()
 	outcome, err := demo.Run(ctx, "http://"+listener.Addr().String(), db, options, true)

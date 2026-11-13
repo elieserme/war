@@ -1,6 +1,6 @@
 # decisao.net API
 
-A API do ERP, em Go com echo, pgx/v5 (pgxpool), sqlc, shopspring/decimal e
+A API do ERP, em Go com fiber v3 (fasthttp), pgx/v5 (pgxpool), sqlc, shopspring/decimal e
 go-playground/validator, sobre PostgreSQL 18. Cada empresa tem o seu schema PostgreSQL
 (`t_<cnpj>`), e uma empresa sem uso por 90 dias é avisada e excluída. Especificação:
 `../docs/02-api.md` e `../docs/04-endpoints-e-regras.md`. As APIs anteriores (Quarkus,
@@ -21,7 +21,7 @@ ASP.NET Core, Rust) estão em `../docs/DEPRECATED.md`.
 | `internal/dashboard`, `reports` | painel e relatórios (CSV e PDF, `pdf.go`) |
 | `internal/docs` | `openapi.json` embutido, `/openapi/v1.json` e o Scalar em `/docs` |
 | `internal/demo` | `seed-demo`: a empresa de demonstração |
-| `internal/server` | montagem do echo, middlewares, health e jobs |
+| `internal/server` | montagem do fiber (rotas por `core.Router`), middlewares, listener, health e jobs |
 | `Dockerfile`, `docker-compose.yml`, `docker-compose.prod.yml`, `docker/` | a imagem, o compose de dev e o de produção (`../docs/01-visao-geral.md` §6) |
 
 ## Rodar
@@ -55,7 +55,7 @@ As variáveis de ambiente são as de `../docs/02-api.md` §4, entre elas:
 | `TENANT_INACTIVE_DAYS` | `90` | dias sem uso até a exclusão (mínimo 15; avisos 14 e 7 dias antes) |
 | `TENANT_RETENTION_ENABLED` | `true` | liga o job de retenção (com `JOBS_ENABLED`) |
 | `LOG_LEVEL` | `info` | `debug` registra cada requisição |
-| `TLS_CERT_FILE`, `TLS_KEY_FILE` | vazias | os PEM da cadeia e da chave: HTTPS com HTTP/2 na própria API, relidos quando mudam; vazias, texto puro com HTTP/1.1 e h2c (`../docs/02-api.md` §18.4) |
+| `TLS_CERT_FILE`, `TLS_KEY_FILE` | vazias | os PEM da cadeia e da chave: HTTPS (HTTP/1.1) na própria API, relidos quando mudam; vazias, texto puro HTTP/1.1 (sem HTTP/2: o fasthttp não tem) (`../docs/02-api.md` §18.4) |
 | `GOGC`, `GOMEMLIMIT` | `200`, 80% do container | o GC do Go (`cmd/decisao/gc.go`) |
 
 O admin (`../admin`, `npm run dev`) usa esta API em `http://localhost:8080` pelo proxy do Vite.

@@ -8,7 +8,6 @@ import (
 	"slices"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
 
 	"decisao/internal/core"
 )
@@ -232,7 +231,7 @@ func (warehouseHooks) BeforeDelete(tx *core.Tx, record *core.Record) error {
 }
 
 // Routes adds the registers
-func Routes(app *core.App, e *echo.Echo) {
+func Routes(app *core.App, e *core.Router) {
 	core.Routes(app, e.Group("/v1/stores"), &Store)
 	core.Routes(app, e.Group("/v1/units"), &Unit)
 	core.Routes(app, e.Group("/v1/brands"), &Brand)

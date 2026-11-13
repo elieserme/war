@@ -59,8 +59,8 @@ type Settings struct {
 	TenantInactiveDays    int
 	TenantRetentionEnable bool
 	Port                  int
-	// HTTPS with HTTP/2 when both are set (the PEM files of the certificate chain and its key);
-	// otherwise clear text, which also takes HTTP/2 without TLS (h2c) from a proxy in front
+	// HTTPS (HTTP/1.1) when both are set (the PEM files of the certificate chain and its key);
+	// otherwise clear text HTTP/1.1, for a proxy in front that terminates TLS
 	TLSCertFile string
 	TLSKeyFile  string
 	// The hosts the API answers for (API_DOMAIN, comma-separated, lower case, without the

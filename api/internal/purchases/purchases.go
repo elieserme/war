@@ -10,8 +10,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -382,7 +382,7 @@ func (orderHooks) BeforeDelete(_ *core.Tx, record *core.Record) error {
 type handlers struct{ app *core.App }
 
 // send is draft -> sent
-func (h handlers) send(c echo.Context) error {
+func (h handlers) send(c fiber.Ctx) error {
 	a, err := core.BeginAction(h.app, c, &Order, "purchase_orders.approve")
 	if err != nil {
 		return err
@@ -401,7 +401,7 @@ type cancelRequest struct {
 }
 
 // cancelOrder: only without confirmed receipts; its draft receipts can no longer be confirmed
-func (h handlers) cancelOrder(c echo.Context) error {
+func (h handlers) cancelOrder(c fiber.Ctx) error {
 	if _, err := h.app.Authenticate(c); err != nil {
 		return err
 	}
@@ -438,7 +438,7 @@ func (h handlers) cancelOrder(c echo.Context) error {
 
 // receive makes a draft receipt of what is still to be received, in the order's warehouse;
 // the freight and other costs of the order come with the first receipt
-func (h handlers) receive(c echo.Context) error {
+func (h handlers) receive(c fiber.Ctx) error {
 	a, err := core.BeginAction(h.app, c, &Order, "purchase_receipts.create")
 	if err != nil {
 		return err
@@ -500,7 +500,7 @@ func (h handlers) receive(c echo.Context) error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	view, err := core.Answer(c.Request().Context(), h.app, a.Caller, &Receipt, id)
+	view, err := core.Answer(c.Context(), h.app, a.Caller, &Receipt, id)
 	if err != nil {
 		return err
 	}
@@ -641,7 +641,7 @@ func receiveQuantities(order, receipt *core.Record, sign int64) error {
 }
 
 // confirm moves the stock in, the costs and the order: draft -> confirmed
-func (h handlers) confirm(c echo.Context) error {
+func (h handlers) confirm(c fiber.Ctx) error {
 	a, err := core.BeginAction(h.app, c, &Receipt, "purchase_receipts.confirm")
 	if err != nil {
 		return err
@@ -769,7 +769,7 @@ func payable(tx *core.Tx, receipt *core.Record) error {
 
 // cancelReceipt: a confirmed receipt takes its goods back out (409 insufficient_stock when
 // they were used)
-func (h handlers) cancelReceipt(c echo.Context) error {
+func (h handlers) cancelReceipt(c fiber.Ctx) error {
 	a, err := core.BeginAction(h.app, c, &Receipt, "purchase_receipts.confirm")
 	if err != nil {
 		return err
@@ -829,7 +829,7 @@ func (h handlers) cancelReceipt(c echo.Context) error {
 	return a.Finish(h.app, c)
 }
 
-func Routes(app *core.App, e *echo.Echo) {
+func Routes(app *core.App, e *core.Router) {
 	h := handlers{app: app}
 	orders := e.Group("/v1/purchase-orders")
 	orders.POST("/:id/send", h.send)

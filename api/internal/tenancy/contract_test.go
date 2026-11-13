@@ -8,8 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/labstack/echo/v4"
-
 	"decisao/internal/core"
 	"decisao/internal/docs"
 	"decisao/internal/finance"
@@ -46,8 +44,9 @@ var param = regexp.MustCompile(`:(\w+)`)
 func TestEveryDocumentedRouteIsServedAndBack(t *testing.T) {
 	doc := contract(t)
 	served := map[string]bool{}
-	for _, r := range api.(*echo.Echo).Routes() {
-		if r.Method == "echo_route_not_found" {
+	for _, r := range fiberApp.GetRoutes(true) {
+		// fiber answers HEAD on every GET by itself
+		if r.Method == http.MethodHead {
 			continue
 		}
 		served[strings.ToLower(r.Method)+" "+param.ReplaceAllString(r.Path, "{$1}")] = true
