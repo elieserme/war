@@ -9,7 +9,7 @@ const cleanGlobals = Object.fromEntries(
 );
 
 export default tseslint.config(
-  { ignores: ['dist'] },
+  { ignores: ['dist', 'src/api/openapi.ts'] },
   {
     extends: [...tseslint.configs.recommended],
     files: ['**/*.{ts,tsx}'],

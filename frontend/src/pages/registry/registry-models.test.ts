@@ -152,7 +152,7 @@ describe('product model', () => {
 
 describe('categories', () => {
   const node = (id: string, children: CategoryNode[] = []): CategoryNode => ({
-    data: { id, parentId: null, name: id.toUpperCase(), slug: id, description: null, sortOrder: 0, active: true },
+    data: { id, parentId: null, name: id.toUpperCase(), slug: id, description: null, sortOrder: 0, active: true, imageUrl: null, imageThumbUrl: null },
     children,
   });
   const tree = [node('a', [node('b', [node('c')]), node('d')]), node('e')];

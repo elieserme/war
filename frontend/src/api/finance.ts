@@ -9,169 +9,33 @@ import { STALE } from '@/providers/query-provider';
 import { decimalText, parseDecimal, toNumber } from '@/shared/format';
 import { api } from './client';
 import { usePartnerNames } from './stock';
+import type { Schema } from './types';
 
-export type TitleKind = 'receivable' | 'payable';
-export type TitleStatus = 'open' | 'partial' | 'paid' | 'cancelled';
-export type Direction = 'credit' | 'debit';
+export type TitleKind = Schema<'FinancialTitle'>['kind'];
+export type TitleStatus = Schema<'FinancialTitle'>['status'];
+export type Direction = Schema<'FinancialTransaction'>['direction'];
 
-export interface TitleInstallment {
-  id?: string;
-  installmentNumber?: number;
-  installmentsCount?: number;
-  dueDate: string;
-  amount: string;
-  paidAmount?: string;
-  interestAmount?: string;
-  fineAmount?: string;
-  discountAmount?: string;
-  status?: TitleStatus;
-  paymentMethodId?: string | null;
-  paidAt?: string | null;
-}
+export type TitleInstallment = Schema<'FinancialTitleInstallment'>;
 
-export interface FinancialTitle {
-  id: string;
-  code: string;
-  kind: TitleKind;
-  partnerId: string | null;
-  description: string;
-  categoryId: string;
-  costCenterId: string | null;
-  storeId: string | null;
-  issueDate: string;
-  competenceDate: string | null;
-  totalAmount: string;
-  paidAmount: string;
-  status: TitleStatus;
-  documentNumber: string | null;
-  sourceType: string | null;
-  sourceId: string | null;
-  notes: string | null;
-  cancelledAt: string | null;
-  cancelReason: string | null;
-  installments: TitleInstallment[];
-}
+export type FinancialTitle = Schema<'FinancialTitle'>;
 
-export interface InstallmentView {
-  id: string;
-  titleId: string;
-  titleCode: string;
-  kind: TitleKind;
-  description: string;
-  partnerId: string | null;
-  partnerName: string | null;
-  categoryId: string;
-  installmentNumber: number;
-  installmentsCount: number;
-  dueDate: string;
-  amount: string;
-  paidAmount: string;
-  remaining: string;
-  status: TitleStatus;
-  overdue: boolean;
-  paidAt: string | null;
-  paymentMethodId: string | null;
-  sourceType: string | null;
-  sourceId: string | null;
-}
+export type InstallmentView = Schema<'FinancialInstallmentView'>;
 
-export interface Account {
-  id: string;
-  name: string;
-  kind: string;
-  storeId: string | null;
-  bankName: string | null;
-  agency: string | null;
-  accountNumber: string | null;
-  currentBalance: string;
-  color: string | null;
-  active: boolean;
-}
+export type Account = Schema<'FinancialAccount'>;
 
-export interface Transaction {
-  id: string;
-  accountId: string;
-  direction: Direction;
-  amount: string;
-  balanceAfter?: string | null;
-  transactionDate: string;
-  description: string | null;
-  kind: string;
-  categoryId: string | null;
-  partnerId: string | null;
-  installmentId: string | null;
-  transferId: string | null;
-  cashSessionId: string | null;
-  reversalOf: string | null;
-  reversedAt: string | null;
-  createdAt: string;
-  createdBy: string | null;
-}
+export type Transaction = Schema<'FinancialTransaction'>;
 
-export interface Statement {
-  accountId: string;
-  name: string;
-  dateFrom: string;
-  dateTo: string;
-  openingBalance: string;
-  credits: string;
-  debits: string;
-  closingBalance: string;
-  transactions: Transaction[];
-}
+export type Statement = Schema<'Statement'>;
 
-export interface Category {
-  id: string;
-  parentId: string | null;
-  code: string | null;
-  name: string;
-  kind: 'income' | 'expense';
-  active: boolean;
-}
+export type Category = Schema<'FinancialCategory'>;
 
-export interface Transfer {
-  id: string;
-  fromAccountId: string;
-  toAccountId: string;
-  amount: string;
-  transferDate: string;
-  description: string | null;
-  createdAt?: string;
-}
+export type Transfer = Schema<'FinancialTransfer'>;
 
-export interface MethodTotal {
-  paymentMethodId: string;
-  name: string;
-  kind: string;
-  amount: string;
-}
+export type MethodTotal = Schema<'MethodTotal'>;
 
-export interface CashSessionView {
-  id: string;
-  storeId: string;
-  financialAccountId: string;
-  operatorId: string;
-  status: 'open' | 'closed';
-  openedAt: string;
-  openingAmount: string;
-  closedAt: string | null;
-  closingAmountDeclared: string | null;
-  closingAmountExpected: string | null;
-  difference: string | null;
-  closingSummary: MethodTotal[] | null;
-  notes: string | null;
-}
+export type CashSessionView = Schema<'CashSession'>;
 
-export interface CashSummary {
-  id: string;
-  status: 'open' | 'closed';
-  openingAmount: string;
-  cashSales: string;
-  supplies: string;
-  withdrawals: string;
-  expected: string;
-  methods: MethodTotal[];
-}
+export type CashSummary = Schema<'CashSummary'>;
 
 export const TITLE_KIND: Record<TitleKind, string> = { receivable: 'A receber', payable: 'A pagar' };
 export const TITLE_STATUS: Record<TitleStatus, string> = { open: 'Em aberto', partial: 'Pago em parte', paid: 'Pago', cancelled: 'Cancelado' };

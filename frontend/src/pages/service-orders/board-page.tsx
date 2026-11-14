@@ -22,7 +22,10 @@ import { UserAvatar } from '@/components/erp/user-avatar';
 import { PageToolbar } from '@/layouts/app/components/page-header';
 import { ApprovalDialog, CompleteDialog } from './service-order-dialogs';
 
-type Columns = Record<string, BoardCard[]>;
+/** A card with the column it is in (the API answers the cards by column). */
+type Placed = BoardCard & { status: ServiceOrderStatus };
+
+type Columns = Record<string, Placed[]>;
 
 const toColumns = (board: BoardColumn[]): Columns =>
   Object.fromEntries(BOARD_STATUSES.map((status) => [status, (board.find((column) => column.status === status)?.orders ?? []).map((card) => ({ ...card, status }))]));

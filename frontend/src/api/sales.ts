@@ -7,9 +7,10 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/auth/auth-context';
 import { STALE } from '@/providers/query-provider';
 import { api } from './client';
+import type { Schema } from './types';
 
-export type SalesStatus = 'draft' | 'quote' | 'confirmed' | 'completed' | 'cancelled' | 'expired';
-export type Channel = 'counter' | 'pos' | 'mobile' | 'phone' | 'online' | 'field';
+export type SalesStatus = Schema<'SalesOrder'>['status'];
+export type Channel = Schema<'SalesOrder'>['channel'];
 
 export const SALES_STATUS: Record<SalesStatus, string> = {
   draft: 'Rascunho',
@@ -32,135 +33,28 @@ export const CHANNELS: Record<Channel, string> = {
 /** The statuses whose order can still be changed (sales.go editable). */
 export const EDITABLE: SalesStatus[] = ['draft', 'quote', 'confirmed'];
 
-export interface SalesItem {
-  id?: string | null;
-  line?: number;
-  productId: string;
-  description?: string | null;
-  unitCode?: string | null;
-  quantity: string;
-  unitPrice?: string | null;
-  discountPercent?: string | null;
-  discountAmount?: string | null;
-  apportionedDiscount?: string;
-  total?: string;
-  unitCost?: string;
-  commissionPercent?: string | null;
-  notes?: string | null;
-}
+/** An item as sent (POST, PUT, /calculate); as answered it is SalesOrder['items'][number]. */
+export type SalesItem = Schema<'SalesOrderItemInput'>;
 
-export interface SalesPayment {
-  id?: string | null;
-  paymentMethodId: string;
-  amount: string;
-  installments: number;
-  receivedAmount?: string | null;
-  authorizationCode?: string | null;
-  cardBrand?: string | null;
-  pixTxid?: string | null;
-  firstDueDate?: string | null;
-  notes?: string | null;
-}
+/** A payment as sent (complete, deliver). */
+export type SalesPayment = Schema<'SalesOrderPaymentInput'>;
 
-export interface SalesOrder {
-  id: string | null;
-  number: number | null;
-  code: string | null;
-  channel: Channel;
-  status: SalesStatus;
-  customerId: string | null;
-  customerName: string | null;
-  customerDocument: string | null;
-  storeId: string;
-  warehouseId: string | null;
-  sellerId: string | null;
-  cashSessionId: string | null;
-  serviceOrderId: string | null;
-  issueDate: string | null;
-  validUntil: string | null;
-  deliveryDate: string | null;
-  paymentTermId: string | null;
-  subtotal: string;
-  discountPercent: string;
-  generalDiscountAmount: string;
-  discountAmount: string;
-  freightAmount: string;
-  otherAmount: string;
-  total: string;
-  totalCost?: string;
-  paidAmount: string;
-  changeAmount: string;
-  notes: string | null;
-  internalNotes: string | null;
-  approvedDiscountBy: string | null;
-  confirmedAt: string | null;
-  completedAt: string | null;
-  cancelledAt: string | null;
-  cancelReason: string | null;
-  items: SalesItem[];
-  payments: SalesPayment[];
-}
+export type SalesOrder = Schema<'SalesOrder'>;
 
-export type PaymentKind = 'cash' | 'pix' | 'debit_card' | 'credit_card' | 'bank_slip' | 'bank_transfer' | 'store_credit' | 'voucher' | 'other';
+export type PaymentKind = Schema<'PaymentMethod'>['kind'];
 
-export interface PaymentMethod {
-  id: string;
-  name: string;
-  kind: PaymentKind;
-  maxInstallments: number;
-  generatesReceivable: boolean;
-  allowsChange: boolean;
-  availableInPos: boolean;
-  sortOrder: number;
-  active: boolean;
-}
+export type PaymentMethod = Schema<'PaymentMethod'>;
 
-export interface PaymentTerm {
-  id: string;
-  name: string;
-  installments: { days: number; percent: string }[];
-  active: boolean;
-}
+export type PaymentTerm = Schema<'PaymentTerm'>;
 
-export interface CashSession {
-  id: string;
-  storeId: string;
-  financialAccountId: string;
-  operatorId: string;
-  status: 'open' | 'closed';
-  openedAt: string;
-  openingAmount: string;
-  closedAt: string | null;
-  closingAmountDeclared: string | null;
-  closingAmountExpected: string | null;
-  difference: string | null;
-}
+export type CashSession = Schema<'CashSession'>;
 
-export interface FinancialAccount {
-  id: string;
-  name: string;
-  kind: string;
-  storeId: string | null;
-  active: boolean;
-}
+export type FinancialAccount = Schema<'FinancialAccount'>;
 
 /** GET /sales-orders/{id}/print */
-export interface SalesPrint {
-  company: PrintParty;
-  store: PrintParty;
-  customer: PrintParty | null;
-  order: SalesOrder;
-  payments: { method: string; amount: string; installments: number; receivedAmount: string | null }[];
-  totalInWords: string;
-}
+export type SalesPrint = Schema<'SalesPrint'>;
 
-export interface PrintParty {
-  name: string;
-  document: string | null;
-  email: string | null;
-  phone: string | null;
-  address: string | null;
-}
+export type PrintParty = NonNullable<Schema<'SalesPrint'>['customer']>;
 
 function useList<T>(resource: string, query: Record<string, string | number> = {}) {
   const { company } = useAuth();

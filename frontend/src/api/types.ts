@@ -1,164 +1,48 @@
-/** Types of the API (its OpenAPI document, GET /openapi/v1.json; 04-endpoints-e-regras.md). */
+/**
+ * Types of the API, from its OpenAPI document (openapi.ts, generated from GET /openapi/v1.json by
+ * `npm run gen:api`; 02-api.md §15). The answers of the API are checked against that document by
+ * its tests, so a property of an answer is never absent and is null only where the type says so.
+ */
+import type { components, paths } from './openapi';
 
-export interface UserView {
-  id: string;
-  name: string;
-  email: string;
-  phone?: string | null;
-  locale?: string | null;
-  avatarUrl: string | null;
-  avatarThumbUrl: string | null;
+/** A schema of the document: an answer (`Schema<'Color'>`) or a body (`Schema<'ColorInput'>`). */
+export type Schema<Name extends keyof components['schemas']> = components['schemas'][Name];
+
+/** The JSON answered by a route with 200 (`Answer<'/v1/enums', 'get'>`). */
+export type Answer<Path extends keyof paths, Method extends keyof paths[Path]> = paths[Path][Method] extends {
+  responses: { 200: { content: { 'application/json': infer T } } };
 }
+  ? T
+  : never;
 
-export interface CompanyView {
-  /** The id of the company is its CNPJ (or CPF) without the mask: the tenant. */
-  id: string;
-  cnpj: string;
-  legalName: string;
-  tradeName: string;
-  logoUrl: string | null;
-  logoThumbUrl: string | null;
-}
+export type UserView = Schema<'UserView'>;
+export type CompanyView = Schema<'CompanyView'>;
+export type CompanyAccess = Schema<'CompanyAccess'>;
+export type AuthResponse = Schema<'AuthResponse'>;
+export type MeResponse = Schema<'MeResponse'>;
+export type InvitationPreview = Schema<'InvitationPreview'>;
+export type SessionView = Schema<'SessionView'>;
+export type SignUpRequest = Schema<'SignUpRequest'>;
+export type CnpjLookup = Schema<'CnpjLookup'>;
+export type Store = Schema<'Store'>;
+export type DashboardFigures = Schema<'DashboardFigures'>;
+export type DashboardSummary = Schema<'DashboardSummary'>;
 
-export interface CompanyAccess {
-  tenantId: string;
-  cnpj: string;
-  tradeName: string;
-  roles: string[];
-}
+export type TaxRegime = NonNullable<NonNullable<SignUpRequest['company']>['taxRegime']>;
+export type Address = NonNullable<NonNullable<SignUpRequest['company']>['address']>;
 
-export interface AuthResponse {
-  accessToken: string;
-  accessTokenExpiresAt: string;
-  refreshToken: string;
-  refreshTokenExpiresAt: string;
-  user: UserView;
-  company: CompanyView;
-  roles: string[];
-  /** ["*"] for the owner. */
-  permissions: string[];
-  companies: CompanyAccess[];
-}
+export type Enums = Answer<'/v1/enums', 'get'>;
+export type EnumValue = Enums[string][number];
+export type SalesChartPoint = Answer<'/v1/dashboard/sales-chart', 'get'>[number];
 
-export interface MeResponse {
-  user: UserView;
-  company: CompanyView;
-  roles: string[];
-  permissions: string[];
-  /** The stores of the membership; empty = every store. */
-  stores: string[];
-  companies: CompanyAccess[];
-}
-
-/** Body of the errors (application/problem+json, 02 §8.2, already normalized in client.ts). */
-export interface Problem {
-  type?: string;
-  title?: string;
-  status?: number;
-  /** The end of `type` (`https://decisao.net/errors/<código>`); the client derives it in problemOf. */
-  code?: string;
-  detail?: string;
-  /** Errors by field of a 422 (the list of the RFC 9457 is already converted: the key loses the prefix of the origin). */
-  errors?: Record<string, string[]>;
-  /** The request id (the `instance` of the RFC 9457, the same value of the header X-Request-Id). */
-  instance?: string;
-}
-
-export interface Address {
-  zipCode: string;
-  street: string;
-  number?: string;
-  complement?: string;
-  district: string;
-  city: string;
-  cityIbgeCode: string;
-  state: string;
-}
-
-export type TaxRegime = 'mei' | 'simples_nacional' | 'simples_excesso' | 'lucro_presumido' | 'lucro_real';
-
-export interface SignUpRequest {
-  user: { name: string; email: string; password: string; phone?: string; acceptTerms: boolean };
-  company: {
-    cnpj: string;
-    legalName: string;
-    tradeName: string;
-    taxRegime: TaxRegime;
-    stateRegistration?: string;
-    email?: string;
-    phone?: string;
-    address: Address;
-  };
-}
-
-export interface CnpjLookup {
-  cnpj: string;
-  legalName: string;
-  tradeName: string | null;
-  status: string | null;
-  email: string | null;
-  phone: string | null;
-  address: Partial<Address> | null;
-}
-
-export interface InvitationPreview {
-  companyName: string;
-  email: string;
-  hasAccount: boolean;
-  expiresAt: string;
-}
-
-export interface SessionView {
-  familyId: string;
-  companyId: string;
-  companyName: string;
-  startedAt: string;
-  lastUsedAt: string;
-  expiresAt: string;
-  userAgent: string;
-  ip: string;
-  current: boolean;
-}
-
-export interface EnumValue {
-  value: string;
-  label: string;
-}
-
-export type Enums = Record<string, EnumValue[]>;
+/**
+ * An error of the API (application/problem+json, 02 §8.2), as client.ts reads it: `code` is what to
+ * decide on, `errors` the messages of a 422 by field.
+ */
+export type Problem = Partial<Schema<'Problem'>> & { status: number };
 
 /** Money and quantities travel as decimal strings ("12.50"). */
 export type Decimal = string;
-
-export interface DashboardFigures {
-  count: number;
-  total: Decimal;
-  averageTicket: Decimal;
-}
-
-export interface DashboardSummary {
-  dateFrom: string;
-  dateTo: string;
-  sales: { current: DashboardFigures; previous: DashboardFigures; totalChangePercent: Decimal | null };
-  serviceOrders: { status: string; count: number }[] | null;
-  receivable: { today: Decimal; overdue: Decimal } | null;
-  payable: { today: Decimal; overdue: Decimal } | null;
-  accounts: { id: string; name: string; kind: string; balance: Decimal }[] | null;
-  lowStock: number;
-  topProducts: { productId: string; sku: string; name: string; quantity: Decimal; total: Decimal }[];
-}
-
-export interface SalesChartPoint {
-  date: string;
-  count: number;
-  total: Decimal;
-}
-
-export interface Store {
-  id: string;
-  name: string;
-  cnpj?: string | null;
-}
 
 export type DashboardPeriod = 'today' | '7d' | '30d' | 'month' | 'custom';
 

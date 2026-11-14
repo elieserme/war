@@ -5,53 +5,24 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/auth/auth-context';
-import { formatBoolean, formatDate, formatDateTime, formatInteger, formatMoney, formatPercent, formatQuantity, today } from '@/shared/format';
+import { formatDate, formatDateTime, formatInteger, formatMoney, formatPercent, formatQuantity, today } from '@/shared/format';
 import { api, rawRequest } from './client';
 import { SALES_STATUS } from './sales';
 import { MOVEMENT_REASON } from './stock';
+import type { Schema } from './types';
 
-export type ParamType = 'uuid' | 'date' | 'month' | 'enum' | 'boolean' | 'decimal' | 'text';
-export type ColumnType = 'text' | 'integer' | 'quantity' | 'money' | 'percent' | 'date' | 'datetime' | 'boolean';
+export type ParamType = Schema<'ReportParam'>['type'];
+export type ColumnType = Schema<'ReportColumn'>['type'];
 
-export interface ReportParam {
-  name: string;
-  label: string;
-  type: ParamType;
-  required: boolean;
-  defaultValue: string | null;
-  values: string[] | null;
-}
+export type ReportParam = Schema<'ReportParam'>;
 
-export interface ReportColumn {
-  key: string;
-  label: string;
-  type: ColumnType;
-  sum: boolean;
-}
+export type ReportColumn = Schema<'ReportColumn'>;
 
-export interface ReportEntry {
-  id: string;
-  title: string;
-  description: string;
-  permission: string;
-  orientation: 'portrait' | 'landscape';
-  params: ReportParam[];
-  columns: ReportColumn[];
-  formats: string[];
-}
+export type ReportEntry = Schema<'ReportEntry'>;
 
 export type ReportRow = Record<string, unknown> & { group?: string };
 
-export interface ReportResult {
-  report: string;
-  title: string;
-  filters: string[];
-  columns: ReportColumn[];
-  rows: ReportRow[];
-  totals: Record<string, unknown> | null;
-  notes: string[];
-  generatedAt: string;
-}
+export type ReportResult = Schema<'ReportResult'>;
 
 /** The sections of the list of reports, in the order of the catalog. */
 export const REPORT_SECTIONS: { title: string; ids: string[] }[] = [
@@ -132,8 +103,6 @@ export function formatCell(type: ColumnType, value: unknown): string {
       return formatDate(value);
     case 'datetime':
       return formatDateTime(value);
-    case 'boolean':
-      return formatBoolean(value);
     default:
       return value == null || value === '' ? '—' : String(value);
   }

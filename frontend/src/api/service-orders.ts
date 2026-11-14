@@ -4,20 +4,11 @@
  * completion dialogs for the moves that need them (api/internal/serviceorders transitions).
  */
 import { SERVICE_ORDER_STATUS } from '@/shared/labels';
-import type { PrintParty, SalesPayment } from './sales';
+import type { Schema } from './types';
 
-export type ServiceOrderStatus =
-  | 'open'
-  | 'diagnosing'
-  | 'awaiting_approval'
-  | 'approved'
-  | 'in_progress'
-  | 'awaiting_parts'
-  | 'completed'
-  | 'delivered'
-  | 'cancelled';
-export type Priority = 'low' | 'normal' | 'high' | 'urgent';
-export type ServiceLocation = 'in_store' | 'on_site' | 'remote';
+export type ServiceOrderStatus = Schema<'ServiceOrder'>['status'];
+export type Priority = Schema<'ServiceOrder'>['priority'];
+export type ServiceLocation = Schema<'ServiceOrder'>['serviceLocation'];
 
 export const STATUS_LABEL = SERVICE_ORDER_STATUS as Record<ServiceOrderStatus, string>;
 
@@ -53,122 +44,22 @@ export const BOARD_STATUSES: ServiceOrderStatus[] = ['open', 'diagnosing', 'awai
 /** The statuses whose data can still change (PUT). */
 export const EDITABLE: ServiceOrderStatus[] = ['open', 'diagnosing', 'awaiting_approval', 'approved', 'in_progress', 'awaiting_parts'];
 
-export interface ServiceOrderEquipment {
-  id?: string | null;
-  equipmentType: string;
-  brand?: string | null;
-  model?: string | null;
-  serialNumber?: string | null;
-  imei?: string | null;
-  accessories?: string | null;
-  condition?: string | null;
-  passwordHint?: string | null;
-  notes?: string | null;
-}
+export type ServiceOrderEquipment = Schema<'ServiceOrderEquipment'>;
 
-export interface ServiceOrderItem {
-  id?: string | null;
-  line?: number;
-  kind?: 'product' | 'service';
-  productId: string;
-  description?: string | null;
-  quantity: string;
-  unitPrice?: string | null;
-  discountAmount?: string | null;
-  total?: string;
-  technicianId?: string | null;
-  stockApplied?: boolean;
-}
+export type ServiceOrderItem = Schema<'ServiceOrderItem'>;
 
-export interface StatusChange {
-  id: string;
-  createdBy: string | null;
-  fromStatus: ServiceOrderStatus | null;
-  toStatus: ServiceOrderStatus;
-  notes: string | null;
-  changedAt: string;
-}
+export type StatusChange = Schema<'ServiceOrderStatusHistory'>;
 
-export interface ServiceOrder {
-  id: string;
-  number: number;
-  code: string;
-  status: ServiceOrderStatus;
-  priority: Priority;
-  customerId: string;
-  contactName: string | null;
-  contactPhone: string | null;
-  storeId: string;
-  technicianId: string | null;
-  attendantId: string | null;
-  serviceLocation: ServiceLocation;
-  openedAt: string;
-  promisedAt: string | null;
-  startedAt: string | null;
-  completedAt: string | null;
-  deliveredAt: string | null;
-  cancelledAt: string | null;
-  cancelReason: string | null;
-  reportedIssue: string;
-  diagnosis: string | null;
-  solution: string | null;
-  internalNotes: string | null;
-  customerNotes: string | null;
-  approvalStatus: 'pending' | 'approved' | 'rejected' | null;
-  approvedAt: string | null;
-  approvedByName: string | null;
-  approvalChannel: string | null;
-  warrantyDays: number;
-  warrantyUntil: string | null;
-  subtotalProducts: string;
-  subtotalServices: string;
-  discountAmount: string;
-  otherAmount: string;
-  total: string;
-  paidAmount: string;
-  paymentTermId: string | null;
-  salesOrderId: string | null;
-  customerSignatureUrl: string | null;
-  technicianSignatureUrl: string | null;
-  overdue: boolean;
-  equipments: ServiceOrderEquipment[];
-  items: ServiceOrderItem[];
-  history: StatusChange[];
-}
+export type ServiceOrder = Schema<'ServiceOrder'>;
 
 /** A card of the board. */
-export interface BoardCard {
-  id: string;
-  code: string;
-  priority: Priority;
-  customerId: string;
-  customerName: string | null;
-  technicianId: string | null;
-  promisedAt: string | null;
-  overdue: boolean;
-  total: string;
-  status?: ServiceOrderStatus;
-}
+export type BoardCard = Schema<'ServiceOrderColumn'>['orders'][number];
 
-export interface BoardColumn {
-  status: ServiceOrderStatus;
-  count: number;
-  orders: BoardCard[];
-}
+export type BoardColumn = Schema<'ServiceOrderColumn'>;
 
-export interface ServiceOrderPrint {
-  company: PrintParty;
-  store: PrintParty;
-  customer: PrintParty | null;
-  order: ServiceOrder;
-  totalInWords: string;
-}
+export type ServiceOrderPrint = Schema<'ServiceOrderPrint'>;
 
-export interface DeliverBody {
-  payments?: SalesPayment[];
-  paymentTermId?: string | null;
-  signature?: string | null;
-}
+export type DeliverBody = Schema<'ServiceOrderDeliver'>;
 
 /** POST /status may do (the server's transitions). */
 const MOVES: Partial<Record<ServiceOrderStatus, ServiceOrderStatus[]>> = {

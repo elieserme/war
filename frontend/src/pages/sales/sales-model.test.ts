@@ -55,7 +55,7 @@ describe('totals', () => {
 });
 
 describe('payments', () => {
-  const cash = { id: 'cash', name: 'Dinheiro', kind: 'cash', maxInstallments: 1, generatesReceivable: false, allowsChange: true, availableInPos: true, sortOrder: 1, active: true } satisfies PaymentMethod;
+  const cash = { id: 'cash', name: 'Dinheiro', kind: 'cash', maxInstallments: 1, generatesReceivable: false, allowsChange: true, availableInPos: true, sortOrder: 1, active: true, daysToSettle: 0, feePercent: '0', financialAccountId: null } satisfies PaymentMethod;
   const card = { ...cash, id: 'card', name: 'Crédito', kind: 'credit_card', maxInstallments: 6, allowsChange: false } satisfies PaymentMethod;
 
   it('what is left and the change', () => {

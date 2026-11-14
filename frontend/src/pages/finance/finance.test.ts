@@ -32,7 +32,7 @@ describe('finance', () => {
     expect(reversibleTransaction({ kind: 'cash_withdrawal', reversedAt: null })).toBe(false);
     expect(reversibleTransaction({ kind: 'reversal', reversedAt: null })).toBe(false);
     expect(titleSource({ sourceType: 'purchase_receipt', sourceId: 'r1' })).toEqual({ to: '/purchasing/receipts/r1', label: 'Recebimento de compra' });
-    expect(titleSource({ sourceType: null, sourceId: null })).toBeNull();
+    expect(titleSource({ sourceType: 'manual', sourceId: null })).toBeNull();
   });
 
   it('the difference of a closing and the money typed back', () => {

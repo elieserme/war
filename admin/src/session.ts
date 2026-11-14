@@ -36,67 +36,30 @@ export interface CompanyView {
   logoThumbUrl: string | null;
 }
 
-/** Body of the API's errors (application/problem+json). Accepts both shapes: the RFC 9457 the huma API writes
- * (`type`, `instance`, `errors` as a list) and the older map-by-field shape. */
+/** Body of the API's errors (application/problem+json, 02 §8.2): `code` to decide on, `errors` by field in a 422. */
 export interface Problem {
   type?: string;
   title?: string;
   status?: number;
-  /** Code of the problem: the end of `type` (there is no field `code` in the huma API). */
   code?: string;
   detail?: string;
-  /** Errors by field of a 422 (the key loses the origin prefix). Normalized in normalizeProblem. */
+  /** Errors by field of a 422 ("items[0].quantity" → messages). */
   errors?: Record<string, string[]>;
-  /** The request id (the `instance` of the RFC 9457). */
-  instance?: string;
-}
-
-/** The origins the API prefixes the location of a field with (02 §8.2). */
-const FIELD_ORIGINS = ["body", "query", "path", "header"];
-
-/** The problem as the API writes it (RFC 9457), read before normalization. */
-interface RawProblem {
-  type?: string;
-  title?: string;
-  status?: number;
-  detail?: string;
-  instance?: string;
+  /** The request id, the same value of the header X-Request-Id. */
   requestId?: string;
-  errors?: Array<{ location?: string; message?: string; value?: string }> | Record<string, string[]>;
 }
 
-/**
- * Normalizes the error: `code` is the end of the `type` (there is no field `code`), `errors` is the map the
- * forms read (the key loses the prefix of the origin) and `instance` holds the request id.
- */
+/** The problem as the API writes it; a body that is not one (a 409 without a body) keeps the status. */
 export function normalizeProblem(raw: unknown, status = 0): Problem {
-  const wire: RawProblem = raw && typeof raw === "object" ? (raw as RawProblem) : {};
+  const wire = (raw && typeof raw === "object" ? raw : {}) as Problem;
   const errors: Record<string, string[]> = {};
-  if (Array.isArray(wire.errors)) {
-    for (const item of wire.errors) {
-      const { location = "", message = "" } = item ?? {};
-      const origin = location.slice(0, location.indexOf("."));
-      const field = FIELD_ORIGINS.includes(origin) ? location.slice(location.indexOf(".") + 1) : location;
-      if (field) (errors[field] ??= []).push(message);
-    }
-  } else if (wire.errors && typeof wire.errors === "object") {
-    for (const [field, messages] of Object.entries(wire.errors)) {
-      errors[field] = Array.isArray(messages) ? messages.map(String) : [String(messages)];
-    }
+  for (const [field, messages] of Object.entries(wire.errors ?? {})) {
+    errors[field] = Array.isArray(messages) ? messages.map(String) : [String(messages)];
   }
-  const type = wire.type ?? "";
-  return {
-    type: type || undefined,
-    title: wire.title,
-    status: wire.status ?? status,
-    code: type ? (type.slice(type.lastIndexOf("/") + 1) || type) : undefined,
-    detail: wire.detail,
-    errors,
-    instance: wire.instance ?? wire.requestId,
-  };
+  return { ...wire, status: wire.status ?? status, errors };
 }
 
-/** Message of a problem: the first field error, else the detail or title. Accepts both shapes of errors. */
+/** Message of a problem: the first field error, else the detail or title. */
 export function problemMessage(body: unknown): string | null {
   if (!body || typeof body !== "object") {
     return null;

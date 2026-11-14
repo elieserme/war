@@ -6,35 +6,15 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/auth/auth-context';
 import { STALE } from '@/providers/query-provider';
 import { api } from './client';
+import type { Schema } from './types';
 
-export interface Unit {
-  id: string;
-  code: string;
-  description: string;
-  decimals: number;
-}
+export type Unit = Schema<'Unit'>;
 
-export interface Brand {
-  id: string;
-  name: string;
-}
+export type Brand = Schema<'Brand'>;
 
-export interface Category {
-  id: string;
-  parentId: string | null;
-  name: string;
-  slug: string | null;
-  description: string | null;
-  sortOrder: number;
-  active: boolean;
-  imageUrl?: string | null;
-  imageThumbUrl?: string | null;
-}
+export type Category = Schema<'ProductCategory'>;
 
-export interface CategoryNode {
-  data: Category;
-  children: CategoryNode[];
-}
+export type CategoryNode = Schema<'CategoryNode'>;
 
 /** A category of the tree with its path ("Celulares › Acessórios") and depth. */
 export interface FlatCategory extends Category {

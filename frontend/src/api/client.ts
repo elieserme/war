@@ -3,7 +3,7 @@
  * on 401 token_expired (then the request again), and the errors as ApiError (problem+json).
  */
 import { getAccessToken, refreshSession } from '@/auth/session';
-import type { Page, Problem } from './types';
+import type { Page, Problem, Schema } from './types';
 
 /**
  * The base URL of the API. By default /api/v1, proxied by Vite to the API in development
@@ -99,53 +99,23 @@ async function send(path: string, options: RequestOptions, token: string | null)
   });
 }
 
-/** The origins the API prefixes the location of a field with (02 §8.2). */
-const FIELD_ORIGINS = ['body', 'query', 'path', 'header'];
-
-/** The problem as the API writes it (RFC 9457), read while it is normalized. Also accepts the shape of the errors of the previous API (object by field), for a front pointed at it. */
-interface RawProblem {
-  type?: string;
-  title?: string;
-  status?: number;
-  detail?: string;
-  instance?: string;
-  requestId?: string;
-  errors?: Array<{ location?: string; message?: string; value?: string }> | Record<string, string[]>;
-}
-
-/** Normalizes the error: `code` is the end of the `type` (there is no field `code`), `errors` is the map the forms read (the key loses the prefix of the origin) and `instance` holds the request id. */
+/**
+ * The problem as the API writes it (02 §8.2): `code` to decide on, `errors` by field in a 422 and
+ * `requestId`. A body that is not a problem (a proxy's page, a 409 without a body) keeps the status.
+ */
 export function normalizeProblem(raw: unknown, status = 0): Problem {
-  const wire: RawProblem = raw && typeof raw === 'object' ? (raw as RawProblem) : {};
+  const wire = (raw && typeof raw === 'object' ? raw : {}) as Partial<Schema<'Problem'>>;
   const errors: Record<string, string[]> = {};
-  if (Array.isArray(wire.errors)) {
-    for (const item of wire.errors) {
-      const { location = '', message = '' } = item ?? {};
-      const origin = location.slice(0, location.indexOf('.'));
-      const field = FIELD_ORIGINS.includes(origin) ? location.slice(location.indexOf('.') + 1) : location;
-      // The location of the whole body (`body`) does not name a field: the detail says what it is
-      if (field) (errors[field] ??= []).push(message);
-    }
-  } else if (wire.errors && typeof wire.errors === 'object') {
-    for (const [field, messages] of Object.entries(wire.errors)) {
-      errors[field] = Array.isArray(messages) ? messages.map(String) : [String(messages)];
-    }
+  for (const [field, messages] of Object.entries(wire.errors ?? {})) {
+    errors[field] = Array.isArray(messages) ? messages.map(String) : [String(messages)];
   }
-  const type = wire.type ?? '';
-  return {
-    type: type || undefined,
-    title: wire.title,
-    status: wire.status ?? status,
-    code: type ? (type.slice(type.lastIndexOf('/') + 1) || type) : undefined,
-    detail: wire.detail,
-    errors,
-    instance: wire.instance ?? wire.requestId,
-  };
+  return { ...wire, status: wire.status ?? status, errors };
 }
 
 async function problemOf(response: Response): Promise<Problem> {
   try {
     const text = await response.text();
-    return text ? normalizeProblem(JSON.parse(text)) : { status: response.status };
+    return normalizeProblem(text ? JSON.parse(text) : null, response.status);
   } catch {
     return { status: response.status };
   }

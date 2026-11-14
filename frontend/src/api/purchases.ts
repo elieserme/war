@@ -4,9 +4,10 @@
  * and the totals computed like the API.
  */
 import { decimalText, parseDecimal } from '@/shared/format';
+import type { Schema } from './types';
 
-export type PurchaseOrderStatus = 'draft' | 'sent' | 'partially_received' | 'received' | 'cancelled';
-export type ReceiptStatus = 'draft' | 'confirmed' | 'cancelled';
+export type PurchaseOrderStatus = Schema<'PurchaseOrder'>['status'];
+export type ReceiptStatus = Schema<'PurchaseReceipt'>['status'];
 
 export const ORDER_STATUS: Record<PurchaseOrderStatus, string> = {
   draft: 'Rascunho',
@@ -17,79 +18,13 @@ export const ORDER_STATUS: Record<PurchaseOrderStatus, string> = {
 };
 export const RECEIPT_STATUS: Record<ReceiptStatus, string> = { draft: 'Rascunho', confirmed: 'Confirmado', cancelled: 'Cancelado' };
 
-export interface PurchaseOrderItem {
-  id?: string;
-  line?: number;
-  productId: string;
-  description: string | null;
-  supplierSku: string | null;
-  quantity: string;
-  receivedQuantity?: string;
-  unitCost: string;
-  discountAmount: string;
-  total?: string;
-}
+export type PurchaseOrderItem = Schema<'PurchaseOrderItem'>;
 
-export interface PurchaseOrder {
-  id: string;
-  code: string;
-  supplierId: string;
-  storeId: string;
-  warehouseId: string | null;
-  status: PurchaseOrderStatus;
-  issueDate: string;
-  expectedDate: string | null;
-  paymentTermId: string | null;
-  subtotal: string;
-  discountAmount: string;
-  freightAmount: string;
-  otherCosts: string;
-  total: string;
-  notes: string | null;
-  internalNotes: string | null;
-  sentAt: string | null;
-  cancelledAt: string | null;
-  cancelReason: string | null;
-  items: PurchaseOrderItem[];
-}
+export type PurchaseOrder = Schema<'PurchaseOrder'>;
 
-export interface PurchaseReceiptItem {
-  id?: string;
-  purchaseOrderItemId: string | null;
-  productId: string;
-  description: string | null;
-  quantity: string;
-  unitCost: string;
-  discountAmount: string;
-  apportionedCosts?: string;
-  total?: string;
-  updateSalePrice: boolean;
-  newSalePrice: string | null;
-}
+export type PurchaseReceiptItem = Schema<'PurchaseReceiptItem'>;
 
-export interface PurchaseReceipt {
-  id: string;
-  code: string;
-  purchaseOrderId: string | null;
-  supplierId: string;
-  warehouseId: string;
-  status: ReceiptStatus;
-  invoiceNumber: string | null;
-  invoiceSeries: string | null;
-  invoiceKey: string | null;
-  invoiceDate: string | null;
-  receivedAt: string | null;
-  subtotal: string;
-  discountAmount: string;
-  freightAmount: string;
-  otherCosts: string;
-  total: string;
-  generatePayable: boolean;
-  paymentTermId: string | null;
-  financialCategoryId: string | null;
-  notes: string | null;
-  items: PurchaseReceiptItem[];
-}
+export type PurchaseReceipt = Schema<'PurchaseReceipt'>;
 
 /** A line typed in a form (pt-BR text). */
 export interface PurchaseLine {

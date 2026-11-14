@@ -37,7 +37,7 @@ describe('purchases', () => {
   });
 
   it('the items of a receipt of an order keep the item of the order', () => {
-    const [line] = itemsToLines([{ id: 'r1', purchaseOrderItemId: 'o1', productId: 'p1', description: 'Cabo', quantity: '4.0000', unitCost: '12.5000', discountAmount: '0.00', updateSalePrice: false, newSalePrice: null }]);
+    const [line] = itemsToLines([{ id: 'r1', purchaseOrderItemId: 'o1', productId: 'p1', description: 'Cabo', quantity: '4.0000', unitCost: '12.5000', discountAmount: '0.00', apportionedCosts: '0.00', total: '50.00', updateSalePrice: false, newSalePrice: null }]);
     expect(line).toMatchObject({ id: 'r1', purchaseOrderItemId: 'o1', quantity: '4', unitCost: '12,5', discount: '', newSalePrice: '' });
     expect(linesToReceiptItems([line])[0]).toMatchObject({ id: 'r1', purchaseOrderItemId: 'o1' });
   });
