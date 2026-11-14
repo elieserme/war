@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -19,7 +18,6 @@ import (
 	"testing"
 	"time"
 
-	embeddedpostgres "github.com/fergusstrange/embedded-postgres"
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/adaptor"
 	"github.com/google/uuid"
@@ -29,10 +27,11 @@ import (
 	"decisao/internal/server"
 	"decisao/internal/tenancy"
 	"decisao/internal/testguard"
+	"decisao/internal/testpg"
 )
 
 // The rows of each company and the retention of the inactive ones, on an embedded
-// PostgreSQL (the binaries cached in ~/.cache/embedded-postgres-go)
+// PostgreSQL (internal/testpg)
 
 var (
 	app      *core.App
@@ -40,15 +39,6 @@ var (
 	// The API in process, by fiber's net/http adaptor
 	api http.Handler
 )
-
-func freePort() uint32 {
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		panic(err)
-	}
-	defer l.Close()
-	return uint32(l.Addr().(*net.TCPAddr).Port)
-}
 
 func keys(dir string) (string, string) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -71,25 +61,14 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(err)
 	}
-	home, _ := os.UserHomeDir()
-	port := freePort()
-	pg := embeddedpostgres.NewDatabase(embeddedpostgres.DefaultConfig().
-		Version(embeddedpostgres.PostgresVersion("18.6.0")).
-		// UTF-8 under the C locale on every OS: on Windows initdb otherwise takes the code page of
-		// the machine (WIN1252), where the accents of the search do not round-trip
-		Encoding("UTF8").Locale("C").
-		Port(port).
-		CachePath(filepath.Join(home, ".cache", "embedded-postgres-go") + "/").
-		RuntimePath(filepath.Join(dir, "runtime")).
-		DataPath(filepath.Join(dir, "data")).
-		BinariesPath(filepath.Join(dir, "bin")).
-		Logger(nil))
-	if err := pg.Start(); err != nil {
+	databaseURL, stopPostgres, err := testpg.Start(dir, map[string]string{"fsync": "off",
+		"synchronous_commit": "off", "full_page_writes": "off"})
+	if err != nil {
 		panic(err)
 	}
 	private, public := keys(dir)
 	env := map[string]string{
-		"DATABASE_URL":             fmt.Sprintf("postgres://postgres:postgres@localhost:%d/postgres", port),
+		"DATABASE_URL":             databaseURL,
 		"JWT_PRIVATE_KEY_LOCATION": private,
 		"JWT_PUBLIC_KEY_LOCATION":  public,
 		"STORAGE_BACKEND":          "memory",
@@ -116,7 +95,7 @@ func TestMain(m *testing.M) {
 	api = adaptor.FiberApp(fiberApp)
 	code := m.Run()
 	db.Pool.Close()
-	pg.Stop()
+	stopPostgres()
 	os.RemoveAll(dir)
 	os.Exit(unscoped.Report(code))
 }

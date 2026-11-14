@@ -3,7 +3,7 @@
 !.env.*.example
 jwt/
 tls/
-dev/
+/dev/
 /decisao
 /decisao-go
 .smoke/

@@ -1,7 +1,7 @@
 package e2e_test
 
-// What the API tests share: one PostgreSQL for the run (embedded, from the binaries in
-// ~/.cache/embedded-postgres-go, or TEST_DATABASE_ADMIN_URL), a role that is not a superuser
+// What the API tests share: one PostgreSQL for the run (embedded, internal/testpg, or the one
+// of TEST_DATABASE_ADMIN_URL), a role that is not a superuser
 // for the API, and per test the API on a real HTTP server with its own pool, the stubs of
 // BrasilAPI, ViaCEP and IBGE, unique companies and e-mails, and the links the API e-mails
 // (read from email_outbox, as the jobs are off).
@@ -20,7 +20,6 @@ import (
 	"image/png"
 	"io"
 	"mime/multipart"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -32,7 +31,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	embeddedpostgres "github.com/fergusstrange/embedded-postgres"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -40,6 +38,7 @@ import (
 	"decisao/internal/core"
 	"decisao/internal/server"
 	"decisao/internal/testguard"
+	"decisao/internal/testpg"
 )
 
 const password = "Senha@E2e2026"
@@ -50,15 +49,6 @@ var shared struct {
 	// A superuser pool on the same database
 	admin           *pgxpool.Pool
 	private, public string
-}
-
-func freePort() uint32 {
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		panic(err)
-	}
-	defer l.Close()
-	return uint32(l.Addr().(*net.TCPAddr).Port)
 }
 
 func writeKeys(dir string) (string, string) {
@@ -102,26 +92,13 @@ func run(m *testing.M) int {
 	defer os.RemoveAll(dir)
 	adminURL := os.Getenv("TEST_DATABASE_ADMIN_URL")
 	if adminURL == "" {
-		home, _ := os.UserHomeDir()
-		port := freePort()
-		pg := embeddedpostgres.NewDatabase(embeddedpostgres.DefaultConfig().
-			Version(embeddedpostgres.PostgresVersion("18.6.0")).
-			// UTF-8 under the C locale on every OS: on Windows initdb otherwise takes the code page
-			// of the machine (WIN1252), where the accents of the search do not round-trip
-			Encoding("UTF8").Locale("C").
-			Port(port).
-			CachePath(filepath.Join(home, ".cache", "embedded-postgres-go") + "/").
-			RuntimePath(filepath.Join(dir, "runtime")).
-			DataPath(filepath.Join(dir, "data")).
-			BinariesPath(filepath.Join(dir, "bin")).
-			StartParameters(map[string]string{"fsync": "off", "synchronous_commit": "off",
-				"full_page_writes": "off", "max_connections": "300"}).
-			Logger(nil))
-		if err := pg.Start(); err != nil {
+		embedded, stop, err := testpg.Start(dir, map[string]string{"fsync": "off", "synchronous_commit": "off",
+			"full_page_writes": "off", "max_connections": "300"})
+		if err != nil {
 			panic(err)
 		}
-		defer pg.Stop()
-		adminURL = fmt.Sprintf("postgres://postgres:postgres@localhost:%d/postgres", port)
+		defer stop()
+		adminURL = embedded
 	}
 	// The role and the database of the run: the API is not a superuser, as in production
 	database := fmt.Sprintf("decisao_e2e_%d", os.Getpid())

@@ -3,7 +3,7 @@
 # at run time (internal/core/resource.go). Every statement on a company
 # table filters it by tenant_id.
 #
-#   docker run --rm -v "$PWD:/src" -w /src sqlc/sqlc:1.30.0 generate
+#   mise run gen          (the sqlc of mise.toml; or: docker run --rm -v "$PWD:/src" -w /src sqlc/sqlc:1.30.0 generate)
 version: "2"
 sql:
   - engine: postgresql

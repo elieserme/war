@@ -344,7 +344,7 @@ Valores decimais são comparados como string exata.
 | `go vet ./...` e `gofmt -l .` | as checagens do CI |
 | `docker compose -f docker-compose.smoke.yml up -d` e `go test -tags smoke -count=1 ./internal/smoke` | o teste de fumaça contra uma imagem (`SMOKE_IMAGE`), com as chaves JWT em `.smoke/jwt` (os comandos estão no cabeçalho do compose); depois, `docker compose -f docker-compose.smoke.yml down -v` |
 
-Os binários do PostgreSQL embarcado são Linux: em Windows, rode os testes no WSL ou num container. O `initdb` recusa rodar como root: num container como root, rode `go test` com outro usuário.
+Os binários do PostgreSQL embarcado existem para Linux, macOS e Windows (`internal/testpg`): os testes rodam nativos nos três, sem WSL nem Docker. O `initdb` recusa rodar como root: num container como root, rode `go test` com outro usuário.
 
 ## 8. CI (GitHub Actions)
 

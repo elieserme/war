@@ -12,6 +12,7 @@ ASP.NET Core, Rust) estão em `../docs/DEPRECATED.md`.
 | Caminho | Conteúdo |
 |---------|----------|
 | `cmd/decisao` | o comando: settings, pool, migrations, jobs e o servidor HTTP; `seed-demo`; o GC (`gc.go`) e os perfis de benchmark (`pprof.go`, só com `-tags pprof`) |
+| `cmd/dev` | o ciclo de desenvolvimento das tarefas do `mise.toml` (`mise run dev`, `seed`): fora da imagem |
 | `db/schema.sql` | a fonte da verdade do schema único: as tabelas globais e as das empresas, com `tenant_id` à frente das chaves e `on delete cascade` para `company` |
 | `db/migrations`, `atlas.hcl` | as migrations, escritas pelo Atlas a partir de `db/schema.sql`, e o `atlas.sum` |
 | `db/queries` | consultas fixas, geradas pelo sqlc em `internal/dbq` |
@@ -27,7 +28,31 @@ ASP.NET Core, Rust) estão em `../docs/DEPRECATED.md`.
 
 ## Rodar
 
-Com Docker (PostgreSQL 18, a API com storage em memória e e-mail no log, e o pgAdmin):
+Com o [mise](https://mise.jdx.dev) (instala o Go, o sqlc e o Atlas de `mise.toml`) e o Docker
+para o banco, uma vez `mise install`, e depois:
+
+```sh
+mise run dev     # PostgreSQL do compose, chaves JWT de dev, a API em http://localhost:8080
+                 # (docs em /docs), recompilada e reiniciada a cada mudança do código
+mise run seed    # uma empresa de demonstração; a senha é senhademo1
+mise tasks       # as outras: test, check, fmt, gen, migration, db, db:stop, db:reset
+```
+
+O `mise run dev` (`cmd/dev`) cria `dev/jwt/` na primeira vez e roda a API com storage em
+memória, e-mail no log e CORS ligado. Uma escolha local (outra porta, o S3 do compose, outro
+banco) vai em `dev/dev.env`, uma `CHAVE=valor` por linha, fora do git; o `dev` a relê sozinho.
+Por exemplo, para as imagens no RustFS (`docker compose up -d storage storage-init`):
+
+```sh
+STORAGE_BACKEND=s3
+S3_ENDPOINT=http://localhost:9000
+S3_BUCKET=erp-files
+S3_ACCESS_KEY_ID=rustfsadmin
+S3_SECRET_ACCESS_KEY=rustfsadmin
+S3_PUBLIC_BASE_URL=http://localhost:9000/erp-files
+```
+
+Tudo no Docker (PostgreSQL 18, a API com storage em memória e e-mail no log, e o pgAdmin):
 
 ```sh
 mkdir -p dev/jwt
@@ -84,9 +109,9 @@ execução que rodar um comando sem ele.
 [Atlas](https://atlasgo.io) (versão no `mise.toml`) escreve a migration a partir da diferença:
 
 ```sh
-atlas login                                # uma vez: extensões e funções exigem o login
-atlas migrate diff <nome> --env local      # db/migrations/<versão>_<nome>.sql e o atlas.sum
-atlas migrate lint --env local --latest 1  # o que a migration nova pode quebrar
+atlas login                    # uma vez: extensões e funções exigem o login
+mise run migration -- <nome>   # db/migrations/<versão>_<nome>.sql e o atlas.sum
+mise run migration:lint        # o que a migration nova pode quebrar
 ```
 
 O diff roda num PostgreSQL 18 descartável no Docker (ou no banco vazio de `ATLAS_DEV_URL`).
@@ -99,16 +124,17 @@ com o de `db/schema.sql` e reprova o que um tem e o outro não, mesmo sem o Atla
 Depois de mudar `db/queries` ou `db/schema.sql`:
 
 ```sh
-docker run --rm -v "$PWD:/src" -w /src sqlc/sqlc:1.30.0 generate
+mise run gen                   # sqlc generate, com o sqlc de mise.toml
 ```
 
 ## Testes
 
-`go test ./...`: a integração por HTTP de todos os recursos (`internal/e2e`), isolamento
-das empresas (e a guarda de `tenant_id`), retenção, contrato OpenAPI (rotas e campos), JSON,
-expiração de orçamentos, relatórios e a
-empresa de demonstração sobre um PostgreSQL embutido (binários em
-`~/.cache/embedded-postgres-go`; só Linux: no Windows, rode no WSL).
+`mise run test` (ou `go test ./...`; `mise run test -- -run TestNome` para alguns): a
+integração por HTTP de todos os recursos (`internal/e2e`), isolamento das empresas (e a guarda
+de `tenant_id`), retenção, contrato OpenAPI (rotas e campos), JSON, expiração de orçamentos,
+relatórios e a empresa de demonstração sobre um PostgreSQL embutido (`internal/testpg`), no
+Linux, no macOS e no Windows, sem Docker: os binários vêm na primeira vez para
+`~/.cache/embedded-postgres-go`. `mise run check` é o `go vet` e o `gofmt` do CI.
 
 O teste de fumaça da imagem (`internal/smoke`, `-tags smoke`) roda contra o
 `docker-compose.smoke.yml` (PostgreSQL, RustFS, Mailpit e a imagem de `SMOKE_IMAGE`); o CI o

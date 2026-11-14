@@ -1,3 +1,55 @@
 [tools]
 atlas = "1.3.0"
 go = "1.27.3"
+sqlc = "1.30.0"
+
+# The development loop (`mise tasks` lists them; `mise run <task>`). The dev settings live in
+# cmd/dev, not in an [env] here: an [env] would also reach a `docker compose -f
+# docker-compose.prod.yml` run from this folder, which reads MAIL_MOCK, S3_* and the others
+# from the shell. Local overrides go in dev/dev.env (KEY=VALUE, gitignored).
+
+[tasks.dev]
+description = "Run the API on :8080 with the dev settings, rebuilt and restarted on every change"
+depends = ["db"]
+run = "go run ./cmd/dev watch"
+
+[tasks.seed]
+description = "Add a demo company to the dev database (password senhademo1; seed-demo options pass through)"
+depends = ["db"]
+run = "go run ./cmd/dev seed"
+
+[tasks.test]
+description = "All the tests (an embedded PostgreSQL; `mise run test -- -run TestName` for some)"
+run = "go test -timeout 20m ./..."
+
+[tasks.check]
+description = "go vet and gofmt, as CI and the hooks"
+run = ["go vet ./...", "go run ./cmd/dev fmtcheck"]
+
+[tasks.fmt]
+description = "gofmt the code"
+run = "gofmt -w ."
+
+[tasks.gen]
+description = "Generate internal/dbq from db/queries and db/schema.sql (sqlc)"
+run = "sqlc generate"
+
+[tasks.migration]
+description = "Write the next migration from db/schema.sql (`mise run migration -- <name>`; Atlas, Docker)"
+run = "atlas migrate diff --env local"
+
+[tasks."migration:lint"]
+description = "Check the latest migration for what it can break"
+run = "atlas migrate lint --env local --latest 1"
+
+[tasks.db]
+description = "Start the dev PostgreSQL (docker-compose.yml, localhost:5432)"
+run = "docker compose up -d --wait database"
+
+[tasks."db:stop"]
+description = "Stop the dev PostgreSQL, keeping its data"
+run = "docker compose stop database"
+
+[tasks."db:reset"]
+description = "Delete the dev data (the volumes of docker-compose.yml) and start an empty database"
+run = ["docker compose down -v", "docker compose up -d --wait database"]
