@@ -45,6 +45,12 @@ jobs:
       - name: Build with Vite
         run: echo "VITE_API_URL=${{ secrets.VITE_API_URL }}" > frontend/.env.local 
 
+      - name: Lint
+        run: cd frontend && npx eslint src
+
+      - name: Test
+        run: cd frontend && npm test
+
       - name: Build with Vite
         run: cd frontend && npm run build
 

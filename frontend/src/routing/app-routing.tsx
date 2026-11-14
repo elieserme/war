@@ -16,10 +16,8 @@ export function AppRouting() {
   const location = useLocation();
 
   useEffect(() => {
-    if (firstLoad) {
-      setFirstLoad(false);
-    }
-  });
+    setFirstLoad(false);
+  }, []);
 
   useEffect(() => {
     if (!firstLoad) {
