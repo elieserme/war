@@ -1,7 +1,7 @@
 package e2e_test
 
-// Each company in its own schema (t_<cnpj>): the company tables have no tenant_id, and a
-// company never reads or writes the rows of another one
+// Every company in the same tables, by tenant_id, without row level security: each statement
+// filters by it, and a company never reads or writes the rows of another one
 
 import (
 	"errors"
@@ -11,31 +11,31 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"decisao/internal/core"
-	"decisao/internal/tenancy"
+	"decisao/internal/registers"
 )
 
-func tablesOf(t *testing.T, schemaName string) []string {
-	t.Helper()
-	var out []string
-	for _, row := range query(t, "", "select table_name::text as name from information_schema.tables where table_schema = $1", schemaName) {
-		out = append(out, row["name"].(string))
-	}
-	return out
-}
-
-// The signup makes the schema of the company at the last migration; public keeps only the
-// global tables
-func TestEachCompanyHasItsOwnSchema(t *testing.T) {
+// The company tables are in public with the global ones: each has tenant_id, a key that
+// leads with it and a foreign key to the company that deletes its rows with it; none has row
+// level security, and there are no schemas of companies
+func TestEveryCompanyTableIsKeyedByTenant(t *testing.T) {
 	api := start(t)
-	a := api.signup("Loja A")
-	eq(t, int(scalar[int32](t, "", "select schema_version from public.company where id = $1", a.CompanyID)), tenancy.Version())
-	tables := tablesOf(t, schema(a.CompanyID))
-	truth(t, len(tables) >= 30, "only ", len(tables), " tables")
-	eq(t, scalar[int64](t, "", "select count(*) from information_schema.columns where table_schema = 'public' and column_name = 'tenant_id'"), int64(0))
-	public := tablesOf(t, "public")
-	for _, table := range []string{"product", "sales_order", "stock_balance", "role"} {
-		truth(t, !slices.Contains(public, table), table, " in public")
+	api.signup("Loja A")
+	tables := query(t, "", `select c.relname::text as name, c.relrowsecurity as rls,
+			(select a.attname::text from pg_index i join pg_attribute a on a.attrelid = i.indrelid and a.attnum = i.indkey[0]
+			 where i.indrelid = c.oid and i.indisprimary) as lead,
+			exists (select 1 from pg_constraint f where f.conrelid = c.oid and f.contype = 'f'
+				and f.confrelid = 'public.company'::regclass and f.confdeltype = 'c') as cascades
+		from pg_class c join pg_attribute t on t.attrelid = c.oid and t.attname = 'tenant_id'
+		where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' order by 1`)
+	eq(t, len(tables), 46)
+	for _, table := range tables {
+		name := table["name"].(string)
+		truth(t, table["lead"] == "tenant_id", name, ": the key leads with ", table["lead"])
+		truth(t, table["cascades"] == true, name, ": no foreign key to company on delete cascade")
+		truth(t, table["rls"] == false, name, ": row level security")
 	}
+	eq(t, scalar[int64](t, "", "select count(*) from pg_namespace where left(nspname, 2) = 't_'"), int64(0))
+	eq(t, scalar[int64](t, "", "select count(*) from pg_policies"), int64(0))
 }
 
 func TestTheDatabaseRefusesAReferenceToAnotherCompany(t *testing.T) {
@@ -45,15 +45,14 @@ func TestTheDatabaseRefusesAReferenceToAnotherCompany(t *testing.T) {
 	warehouseB := s(t, api.get("/v1/warehouses", b).Expect(200), "[0].id")
 	// Through the API: the store is not found in B
 	api.post("/v1/warehouses", M{"storeId": storeA, "code": "X1", "name": "X"}, b).Invalid("storeId")
-	// Past the API too: the schema of B has no store of A
+	// Past the API too: the keys lead with tenant_id, so a row of B cannot point at a store of A
 	ctx := t.Context()
 	tx, err := shared.admin.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	tx.Exec(ctx, "set local search_path to "+schema(b.CompanyID))
-	_, err = tx.Exec(ctx, "update warehouse set store_id = $1 where id = $2", storeA, warehouseB)
+	_, err = tx.Exec(ctx, "update warehouse set store_id = $1 where tenant_id = $2 and id = $3", storeA, b.CompanyID, warehouseB)
 	var pgErr *pgconn.PgError
 	truth(t, errors.As(err, &pgErr) && pgErr.Code == "23503", "a foreign key violation: ", err)
 }
@@ -88,58 +87,14 @@ func TestACompanyNeverSeesTheRowsOfAnother(t *testing.T) {
 	api.get("/v1/users/"+memberA, b).Problem(404, "not_found")
 }
 
-// One connection alternating two companies with the same SQL: from the second read on, the
-// SET of the path goes in one pipeline with a statement prepared for the other company, and
-// each read still sees only its own company (core.DB.Read)
-func TestOneConnectionAlternatingCompaniesReadsEachOne(t *testing.T) {
-	api := start(t, "DATABASE_MAX_CONNECTIONS", "1")
-	a, b := api.signup("Loja A"), api.signup("Loja B")
-	api.create(a, "/v1/colors", M{"name": "Cor só de A"})
-	api.create(b, "/v1/colors", M{"name": "Cor só de B"})
-	names := func(company string) []string {
-		var out []string
-		err := api.app.DB.Read(t.Context(), company, func(q core.Querier) error {
-			rows, err := q.Query(t.Context(), "select name from color where name like $1 order by name", "COR SÓ%")
-			if err != nil {
-				return err
-			}
-			defer rows.Close()
-			for rows.Next() {
-				var name string
-				if err := rows.Scan(&name); err != nil {
-					return err
-				}
-				out = append(out, name)
-			}
-			return rows.Err()
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return out
-	}
-	count := func(company string) int64 {
-		var n int64
-		err := api.app.DB.Read(t.Context(), company, func(q core.Querier) error {
-			return q.QueryRow(t.Context(), "select count(*) from color where name like $1", "COR SÓ%").Scan(&n)
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return n
-	}
-	for range 3 {
-		eqList(t, names(a.CompanyID), "COR SÓ DE A")
-		eqList(t, names(b.CompanyID), "COR SÓ DE B")
-		eq(t, count(a.CompanyID), int64(1))
-		eq(t, count(b.CompanyID), int64(1))
-	}
-	// A statement that fails after the SET does not leave the connection lost
-	err := api.app.DB.Read(t.Context(), a.CompanyID, func(q core.Querier) error {
-		var n int64
-		return q.QueryRow(t.Context(), "select count(*) from no_such_table").Scan(&n)
+// A statement of the company tables needs a company: the helpers refuse a connection of the
+// global tables instead of reading every company
+func TestTheCompanyTablesNeedACompany(t *testing.T) {
+	api := start(t)
+	api.signup("Loja A")
+	err := api.app.DB.Global(t.Context(), func(q core.Querier) error {
+		_, err := core.Records(t.Context(), q, &registers.Color, nil)
+		return err
 	})
-	truth(t, err != nil, "an error for a missing table")
-	eqList(t, names(b.CompanyID), "COR SÓ DE B")
-	eqList(t, names(a.CompanyID), "COR SÓ DE A")
+	truth(t, err != nil, "the colors of every company")
 }

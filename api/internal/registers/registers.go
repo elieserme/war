@@ -39,7 +39,7 @@ func (storeHooks) Validate(_ *core.Tx, _ *core.Caller, record, _ *core.Record) e
 // A new or restored store gets its default warehouse (04 §4) when it has none
 func (storeHooks) AfterCreate(tx *core.Tx, store *core.Record) error {
 	var any bool
-	if err := tx.Row("select exists (select 1 from warehouse where store_id = $1)", store.Id()).Scan(&any); err != nil {
+	if err := tx.Row("select exists (select 1 from warehouse where tenant_id = $1 and store_id = $2)", tx.Tenant, store.Id()).Scan(&any); err != nil {
 		return core.DBErr(err)
 	}
 	if any {
@@ -59,7 +59,7 @@ func (storeHooks) AfterCreate(tx *core.Tx, store *core.Record) error {
 
 // The warehouses go with the store, when they never had stock (the FKs keep the others: 409)
 func (storeHooks) BeforeDelete(tx *core.Tx, store *core.Record) error {
-	ids, err := uuids(tx, "select id from warehouse where store_id = $1 order by id", store.Id())
+	ids, err := uuids(tx, "select id from warehouse where tenant_id = $1 and store_id = $2 order by id", tx.Tenant, store.Id())
 	if err != nil {
 		return err
 	}
@@ -96,7 +96,7 @@ func uuids(tx *core.Tx, sql string, args ...any) ([]uuid.UUID, error) {
 
 // D01, D02, ...: the first code no warehouse of the company uses
 func nextWarehouseCode(tx *core.Tx) (string, error) {
-	rows, err := tx.Query(tx.Ctx(), "select code from warehouse")
+	rows, err := tx.Query(tx.Ctx(), "select code from warehouse where tenant_id = $1", tx.Tenant)
 	if err != nil {
 		return "", core.DBErr(err)
 	}
@@ -193,7 +193,7 @@ func (warehouseHooks) Validate(tx *core.Tx, _ *core.Caller, record, existing *co
 		if record.ID != nil {
 			self = *record.ID
 		}
-		others, err := uuids(tx, "select id from warehouse where store_id = $1 and is_default and id <> $2", store, self)
+		others, err := uuids(tx, "select id from warehouse where tenant_id = $1 and store_id = $2 and is_default and id <> $3", tx.Tenant, store, self)
 		if err != nil {
 			return err
 		}
@@ -220,8 +220,8 @@ func (warehouseHooks) BeforeDelete(tx *core.Tx, record *core.Record) error {
 		return core.Conflict("default_warehouse", "O depósito padrão da loja não pode ser excluído.")
 	}
 	var stocked bool
-	if err := tx.Row("select exists (select 1 from stock_balance where warehouse_id = $1 and quantity <> 0)",
-		record.Id()).Scan(&stocked); err != nil {
+	if err := tx.Row("select exists (select 1 from stock_balance where tenant_id = $1 and warehouse_id = $2 and quantity <> 0)",
+		tx.Tenant, record.Id()).Scan(&stocked); err != nil {
 		return core.DBErr(err)
 	}
 	if stocked {

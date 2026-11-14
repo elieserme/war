@@ -63,10 +63,16 @@ func Build(s *core.Settings, db *core.DB) (*core.App, error) {
 		WriteSlots: core.NewWriteSlots(s.TenantWriteMaxConcurrent, s.DatabaseAcquisitionTimeout)}, nil
 }
 
-// Migrate brings the global tables and every schema to the newest migrations, then the
-// catalog of permissions in step with the code
+// Migrate brings the schema to the newest migration, then the catalog of permissions in step
+// with the code
 func Migrate(ctx context.Context, app *core.App) error {
-	if err := tenancy.Migrate(ctx, app.DB); err != nil {
+	conn, err := app.DB.Pool.Acquire(ctx)
+	if err != nil {
+		return fmt.Errorf("migrations: %w", err)
+	}
+	err = tenancy.Migrate(ctx, conn)
+	conn.Release()
+	if err != nil {
 		return fmt.Errorf("migrations: %w", err)
 	}
 	if err := auth.SyncPermissions(ctx, app); err != nil {

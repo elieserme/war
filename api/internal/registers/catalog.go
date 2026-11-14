@@ -74,7 +74,7 @@ type jsonNumber = json.Number
 
 func parentOf(tx *core.Tx, id uuid.UUID) (*uuid.UUID, error) {
 	var parent *uuid.UUID
-	err := tx.Row("select parent_id from product_category where id = $1", id).Scan(&parent)
+	err := tx.Row("select parent_id from product_category where tenant_id = $1 and id = $2", tx.Tenant, id).Scan(&parent)
 	if core.IsNoRows(err) {
 		return nil, nil
 	}
@@ -85,10 +85,11 @@ func parentOf(tx *core.Tx, id uuid.UUID) (*uuid.UUID, error) {
 func height(tx *core.Tx, id uuid.UUID) (int, error) {
 	var levels *int32
 	err := tx.Row(`with recursive below (id, level) as (
-			select id, 1 from product_category where id = $1
+			select id, 1 from product_category where tenant_id = $1 and id = $2
 			union all
-			select c.id, b.level + 1 from product_category c join below b on c.parent_id = b.id where b.level < 50
-		) select max(level) from below`, id).Scan(&levels)
+			select c.id, b.level + 1 from product_category c join below b on c.parent_id = b.id
+			where c.tenant_id = $1 and b.level < 50
+		) select max(level) from below`, tx.Tenant, id).Scan(&levels)
 	if err != nil {
 		return 0, core.DBErr(err)
 	}
@@ -100,8 +101,10 @@ func height(tx *core.Tx, id uuid.UUID) (int, error) {
 
 // PushSubcategories pushes "(the ids of the category and of every category below it)"
 func PushSubcategories(q *core.Query, category uuid.UUID) {
-	q.Push("(with recursive tree (id) as (select id from product_category where id = ").Bind(category).
-		Push(" union select c.id from product_category c join tree t on c.parent_id = t.id) select id from tree)")
+	q.Push("(with recursive tree (id) as (select id from product_category where tenant_id = ").BindTenant().
+		Push(" and id = ").Bind(category).
+		Push(" union select c.id from product_category c join tree t on c.parent_id = t.id where c.tenant_id = ").BindTenant().
+		Push(") select id from tree)")
 }
 
 type categoryHooks struct{ core.NoHooks }
@@ -298,7 +301,7 @@ func (paymentMethodHooks) Validate(tx *core.Tx, _ *core.Caller, record, _ *core.
 		return nil
 	}
 	var found bool
-	if err := tx.Row("select exists (select 1 from financial_account where id = $1)", account).Scan(&found); err != nil {
+	if err := tx.Row("select exists (select 1 from financial_account where tenant_id = $1 and id = $2)", tx.Tenant, account).Scan(&found); err != nil {
 		return core.DBErr(err)
 	}
 	if !found {

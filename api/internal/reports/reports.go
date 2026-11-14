@@ -1,14 +1,13 @@
 // Package reports is the reports (04 §12.2, 02 §17): the catalog of what the user may emit,
-// and each report in JSON, CSV or PDF from the same query. The queries run in the schema of
-// the company: their "tenant_id = $1" conditions, from the model with a tenant_id in every
-// table, become true (tenantCondition).
+// and each report in JSON, CSV or PDF from the same query. Every query is of the company of
+// the caller: $1 is its tenant_id (Context.newSQL), which each company table of the query
+// is filtered or joined by.
 package reports
 
 import (
 	"context"
 	"fmt"
 	"log/slog"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -291,8 +290,6 @@ func (r *Report) allowed(caller *core.Caller) bool {
 	return caller.Can(r.Access.Permission)
 }
 
-var tenantCondition = regexp.MustCompile(`(\w+\.)?tenant_id = \$1\b`)
-
 // Sql is the SQL of a report; the conditions are added only when their value is given
 // (with "?" for it)
 type Sql struct {
@@ -300,14 +297,15 @@ type Sql struct {
 	args []any
 }
 
-func newSQL(text string) *Sql {
-	s := &Sql{}
-	s.text.WriteString(tenantCondition.ReplaceAllString(text, "true"))
+// newSQL is a query of the company of the report: $1 is its tenant_id
+func (c *Context) newSQL(text string) *Sql {
+	s := &Sql{args: []any{c.tenant}}
+	s.text.WriteString(text)
 	return s
 }
 
 func (s *Sql) push(text string) *Sql {
-	s.text.WriteString(tenantCondition.ReplaceAllString(text, "true"))
+	s.text.WriteString(text)
 	return s
 }
 
@@ -441,7 +439,7 @@ func (c *Context) fieldOf(table, param, field string) (*string, error) {
 	if id == nil {
 		return nil, nil
 	}
-	sql := newSQL("select " + field + " from " + table + " where id = ")
+	sql := c.newSQL("select " + field + " from " + table + " where tenant_id = $1 and id = ")
 	sql.value(*id)
 	rows, err := c.rows(sql)
 	if err != nil {
@@ -515,8 +513,9 @@ func (c *Context) scalar(sql *Sql) (any, error) {
 
 // withSubcategories is the category and its subcategories
 func (c *Context) withSubcategories(id uuid.UUID) ([]uuid.UUID, error) {
-	sql := newSQL("with recursive tree (id) as (select id from product_category where id = ")
-	sql.value(id).push(" union select c.id from product_category c join tree t on c.parent_id = t.id) select id from tree")
+	sql := c.newSQL("with recursive tree (id) as (select id from product_category where tenant_id = $1 and id = ")
+	sql.value(id).push(" union select c.id from product_category c join tree t on c.parent_id = t.id" +
+		" where c.tenant_id = $1) select id from tree")
 	rows, err := c.rows(sql)
 	if err != nil {
 		return nil, err

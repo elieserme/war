@@ -76,7 +76,7 @@ func TestTheMainJourney(t *testing.T) {
 	cashAccountID := s(t, find(t, api.get("/v1/financial-accounts", o).Expect(200), "name", "Caixa da loja"), "id")
 	eq(t, s(t, find(t, api.get("/v1/financial-accounts", o).Expect(200), "name", "Caixa da loja"), "kind"), "cash")
 	eq(t, scalar[int64](t, o.CompanyID, `select count(*) filter (where uuid_extract_version(id) <> 7) from
-		(select id from public.custom_user where email = $1 union all select id from store) ids`, ownerEmail), int64(0))
+		(select id from public.custom_user where email = $1 union all select id from store where tenant_id = @tenant) ids`, ownerEmail), int64(0))
 
 	step(t, "Passo 2 — Signin e sessão")
 	api.post("/v1/auth/signin", M{"email": ownerEmail, "password": "Errada@2026"}, nil).Problem(401, "invalid_credentials")
@@ -304,9 +304,9 @@ func TestTheMainJourney(t *testing.T) {
 	full["minStock"] = "20"
 	api.put("/v1/products/"+productA, full, o).Expect(204)
 	eqList(t, all(t, at(report(api, o, "/v1/reports/low-stock"), "rows"), "sku"), "CABO-001")
-	eq(t, scalar[int64](t, o.CompanyID, `select count(*) from stock_balance b where b.quantity <> (select
+	eq(t, scalar[int64](t, o.CompanyID, `select count(*) from stock_balance b where b.tenant_id = @tenant and b.quantity <> (select
 		coalesce(sum(case when m.direction = 'in' then m.quantity else -m.quantity end), 0) from stock_movement m
-		where m.product_id = b.product_id and m.warehouse_id = b.warehouse_id)`), int64(0))
+		where m.tenant_id = b.tenant_id and m.product_id = b.product_id and m.warehouse_id = b.warehouse_id)`), int64(0))
 	open := decimal.Zero
 	for _, title := range arr(t, api.get("/v1/financial-titles?kind=payable&status=open", o).Expect(200)) {
 		open = open.Add(number(t, s(t, title, "totalAmount")))
@@ -336,7 +336,8 @@ func TestTheMainJourney(t *testing.T) {
 	eq(t, s(t, trashed, "userId"), o.UserID)
 	eq(t, s(t, trashed, "data.sku"), "SERV-001")
 	record := query(t, o.CompanyID, `select r.rev_type, r.data->>'sku' as sku, v.user_id::text as user_id from audit_record r
-		join audit_revision v on v.id = r.revision_id where r.entity_type = 'Product' and r.entity_id = $1
+		join audit_revision v on v.tenant_id = r.tenant_id and v.id = r.revision_id
+		where r.tenant_id = @tenant and r.entity_type = 'Product' and r.entity_id = $1
 		order by r.revision_id desc limit 1`, serviceC)[0]
 	eq(t, jsonOf(record["rev_type"]), "2")
 	eq(t, record["sku"], any("SERV-001"))
@@ -399,8 +400,8 @@ func TestTheMainJourney(t *testing.T) {
 		"items":    A{M{"productId": productA, "quantity": "1"}},
 		"payments": A{M{"paymentMethodId": otherPix, "amount": "1.00"}}}, other).Expect(201)
 	eq(t, s(t, firstOther, "code"), "PV-000001")
-	eq(t, scalar[int64](t, o.CompanyID, "select count(*) from product where id in ($1, $2)", productA, productB), int64(2))
-	eq(t, scalar[int64](t, other.CompanyID, "select count(*) from product where id in ($1, $2)", productA, productB), int64(1))
+	eq(t, scalar[int64](t, o.CompanyID, "select count(*) from product where tenant_id = @tenant and id in ($1, $2)", productA, productB), int64(2))
+	eq(t, scalar[int64](t, other.CompanyID, "select count(*) from product where tenant_id = @tenant and id in ($1, $2)", productA, productB), int64(1))
 
 	step(t, "Passo 11 — Signout")
 	api.post("/v1/auth/signout", M{"refreshToken": o.Refresh}, o).Expect(204)

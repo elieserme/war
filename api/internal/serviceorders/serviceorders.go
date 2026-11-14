@@ -206,7 +206,7 @@ func parts(order *core.Record) []stock.Line {
 
 func requireMember(tx *core.Tx, user uuid.UUID, field string) error {
 	var active bool
-	if err := tx.Row("select exists (select 1 from membership where user_id = $1 and status = 'active')", user).
+	if err := tx.Row("select exists (select 1 from membership where tenant_id = $2 and user_id = $1 and status = 'active')", user, tx.Tenant).
 		Scan(&active); err != nil {
 		return core.DBErr(err)
 	}
@@ -228,7 +228,7 @@ func totals(tx *core.Tx, order *core.Record) error {
 		var price decimal.Decimal
 		active := false
 		if id := uuidOf(row.Get(child, "productId")); id != nil {
-			err := tx.Row("select kind, name, sale_price, active from product where id = $1", *id).Scan(&kind, &name, &price, &active)
+			err := tx.Row("select kind, name, sale_price, active from product where tenant_id = $1 and id = $2", tx.Tenant, *id).Scan(&kind, &name, &price, &active)
 			if err != nil && !core.IsNoRows(err) {
 				return core.DBErr(err)
 			}
@@ -285,9 +285,9 @@ func history(tx *core.Tx, order uuid.UUID, from *string, to string, notes *strin
 	if notes != nil && strings.TrimSpace(*notes) != "" {
 		text = strings.TrimSpace(*notes)
 	}
-	return tx.X(`insert into service_order_status_history (id, created_at, created_by, service_order_id, from_status,
-		to_status, notes, changed_at) values ($1, $2, $3, $4, $5, $6, $7, $2)`,
-		core.NewID(), tx.Now, tx.Actor, order, from, to, text)
+	return tx.X(`insert into service_order_status_history (tenant_id, id, created_at, created_by, service_order_id, from_status,
+		to_status, notes, changed_at) values ($8, $1, $2, $3, $4, $5, $6, $7, $2)`,
+		core.NewID(), tx.Now, tx.Actor, order, from, to, text, tx.Tenant)
 }
 
 // moveTo moves the status, recording it
@@ -343,7 +343,7 @@ func (orderHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing *c
 	var name string
 	active := false
 	if customer := uuidOf(record.Get("customerId")); customer != nil {
-		err := tx.Row("select name, active from partner where id = $1", *customer).Scan(&name, &active)
+		err := tx.Row("select name, active from partner where tenant_id = $1 and id = $2", tx.Tenant, *customer).Scan(&name, &active)
 		if err != nil && !core.IsNoRows(err) {
 			return core.DBErr(err)
 		}
@@ -364,7 +364,7 @@ func (orderHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing *c
 	}
 	if record.Get("warehouseId") == nil {
 		var id uuid.UUID
-		err := tx.Row("select id from warehouse where store_id = $1 and is_default order by id limit 1", store).Scan(&id)
+		err := tx.Row("select id from warehouse where tenant_id = $1 and store_id = $2 and is_default order by id limit 1", tx.Tenant, store).Scan(&id)
 		if core.IsNoRows(err) {
 			return core.Invalid("warehouseId", "A loja não tem depósito padrão.")
 		}
@@ -377,7 +377,7 @@ func (orderHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing *c
 		return err
 	}
 	var ofStore uuid.UUID
-	if err := tx.Row("select store_id from warehouse where id = $1", record.Get("warehouseId")).Scan(&ofStore); err != nil {
+	if err := tx.Row("select store_id from warehouse where tenant_id = $1 and id = $2", tx.Tenant, record.Get("warehouseId")).Scan(&ofStore); err != nil {
 		return core.DBErr(err)
 	}
 	if ofStore != store {
@@ -497,8 +497,8 @@ func statusHistories(app *core.App, caller *core.Caller, orders []uuid.UUID) (ma
 	ctx := context.Background()
 	err := app.DB.Read(ctx, caller.CompanyID, func(q core.Querier) error {
 		rows, err := q.Query(ctx, `select id, created_at, created_by, service_order_id, from_status, to_status, notes,
-			changed_at from service_order_status_history where service_order_id = any($1)
-			order by service_order_id, changed_at, id`, orders)
+			changed_at from service_order_status_history where tenant_id = $2 and service_order_id = any($1)
+			order by service_order_id, changed_at, id`, orders, q.TenantID())
 		if err != nil {
 			return core.DBErr(err)
 		}
@@ -560,9 +560,10 @@ func (orderHooks) Filter(origin core.Origin, q *core.Query) error {
 		like := core.SearchPattern(text)
 		q.Push(" and (")
 		core.PushSearch(q, like, "code", "contact_name", "reported_issue")
-		q.Push(" or customer_id in (select id from partner where ")
+		q.Push(" or customer_id in (select id from partner where tenant_id = service_order.tenant_id and ")
 		core.PushSearch(q, like, "name")
-		q.Push(") or exists (select 1 from service_order_equipment e where e.service_order_id = service_order.id and ")
+		q.Push(") or exists (select 1 from service_order_equipment e where e.tenant_id = service_order.tenant_id" +
+			" and e.service_order_id = service_order.id and ")
 		core.PushSearch(q, like, "e.serial_number", "e.imei", "e.model", "e.equipment_type")
 		q.Push("))")
 	}
@@ -902,7 +903,7 @@ func (h handlers) complete(c fiber.Ctx) error {
 		if n < len(moved) && moved[n] != nil {
 			unitCost = moved[n].UnitCost
 		} else {
-			err := a.Tx.Row("select average_cost from product where id = $1", row.Get(child, "productId")).Scan(&unitCost)
+			err := a.Tx.Row("select average_cost from product where tenant_id = $1 and id = $2", a.Tx.Tenant, row.Get(child, "productId")).Scan(&unitCost)
 			if err != nil && !core.IsNoRows(err) {
 				return core.DBErr(err)
 			}
@@ -1210,13 +1211,14 @@ func (h handlers) board(c fiber.Ctx) error {
 			q.Push(" and (o.technician_id = ").Bind(caller.UserID).Push(" or o.attendant_id = ").Bind(caller.UserID).Push(")")
 		}
 	}
-	counts := core.NewQuery("select o.status, count(*) from service_order o where true")
+	counts := core.NewQuery("select o.status, count(*) from service_order o where o.tenant_id = ").Bind(tenant)
 	mine(counts)
 	counts.Push(" group by o.status")
 	cards := core.NewQuery(`select * from (select o.id, o.code, o.priority, o.customer_id, p.name as customer_name,
 		o.technician_id, o.promised_at, o.status, o.total, o.number, row_number() over (partition by o.status
 		order by o.promised_at is null, o.promised_at, o.number) as position
-		from service_order o left join partner p on p.id = o.customer_id where true`)
+		from service_order o left join partner p on p.tenant_id = o.tenant_id and p.id = o.customer_id
+		where o.tenant_id = `).Bind(tenant)
 	mine(cards)
 	cards.Push(") ranked where position <= 50 order by promised_at is null, promised_at, number")
 	byStatus := map[string]int64{}
@@ -1308,7 +1310,7 @@ func (h handlers) printOrder(c fiber.Ctx) error {
 		}
 		var name string
 		var document, email, phone *string
-		err = q.QueryRow(ctx, "select name, document, email, phone from partner where id = $1", order.Get("customerId")).
+		err = q.QueryRow(ctx, "select name, document, email, phone from partner where tenant_id = $1 and id = $2", q.TenantID(), order.Get("customerId")).
 			Scan(&name, &document, &email, &phone)
 		if err != nil && !core.IsNoRows(err) {
 			return core.DBErr(err)

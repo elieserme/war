@@ -42,9 +42,11 @@ func cost(value decimal.Decimal, places int32, withCost bool) any {
 	return nil
 }
 
-const balancesFrom = " from stock_balance b join product p on p.id = b.product_id join warehouse w on w.id = b.warehouse_id where true"
+const balancesFrom = " from stock_balance b join product p on p.tenant_id = b.tenant_id and p.id = b.product_id" +
+	" join warehouse w on w.tenant_id = b.tenant_id and w.id = b.warehouse_id"
 
 func balanceWhere(q *core.Query, f *BalanceFilter) {
+	q.Push(" where b.tenant_id = ").BindTenant()
 	if f.Warehouse != nil {
 		q.Push(" and b.warehouse_id = ").Bind(*f.Warehouse)
 	}
@@ -81,7 +83,12 @@ func (p *Paged) push(q *core.Query) {
 
 // Balances are the balances of the filter, by product name: the page and the total
 func Balances(ctx context.Context, q core.Querier, f *BalanceFilter, page *Paged, withCost bool) ([]any, int64, error) {
+	tenant, err := core.TenantOf(q)
+	if err != nil {
+		return nil, 0, err
+	}
 	count := core.NewQuery("select count(*)" + balancesFrom)
+	count.Tenant = tenant
 	balanceWhere(count, f)
 	var total int64
 	if err := q.QueryRow(ctx, count.SQL(), count.Args...).Scan(&total); err != nil {
@@ -89,6 +96,7 @@ func Balances(ctx context.Context, q core.Querier, f *BalanceFilter, page *Paged
 	}
 	sel := core.NewQuery(`select b.product_id, p.sku, p.name, b.warehouse_id, w.code, w.name, w.store_id, b.quantity,
 		b.reserved_quantity, b.average_cost, p.min_stock, b.last_movement_at` + balancesFrom)
+	sel.Tenant = tenant
 	balanceWhere(sel, f)
 	sel.Push(" order by p.name, w.code, b.id")
 	page.push(sel)
@@ -119,9 +127,11 @@ func Balances(ctx context.Context, q core.Querier, f *BalanceFilter, page *Paged
 	return items, total, nil
 }
 
-const movementsFrom = " from stock_movement m join product p on p.id = m.product_id join warehouse w on w.id = m.warehouse_id where true"
+const movementsFrom = " from stock_movement m join product p on p.tenant_id = m.tenant_id and p.id = m.product_id" +
+	" join warehouse w on w.tenant_id = m.tenant_id and w.id = m.warehouse_id"
 
 func movementWhere(q *core.Query, f *MovementFilter) {
+	q.Push(" where m.tenant_id = ").BindTenant()
 	if f.Product != nil {
 		q.Push(" and m.product_id = ").Bind(*f.Product)
 	}
@@ -150,7 +160,12 @@ func movementWhere(q *core.Query, f *MovementFilter) {
 
 // Movements are the movements of the filter, newest first: the page and the total
 func Movements(ctx context.Context, q core.Querier, f *MovementFilter, page *Paged, withCost bool) ([]any, int64, error) {
+	tenant, err := core.TenantOf(q)
+	if err != nil {
+		return nil, 0, err
+	}
 	count := core.NewQuery("select count(*)" + movementsFrom)
+	count.Tenant = tenant
 	movementWhere(count, f)
 	var total int64
 	if err := q.QueryRow(ctx, count.SQL(), count.Args...).Scan(&total); err != nil {
@@ -159,6 +174,7 @@ func Movements(ctx context.Context, q core.Querier, f *MovementFilter, page *Pag
 	sel := core.NewQuery(`select m.id, m.product_id, p.sku, p.name, m.warehouse_id, w.code, m.direction, m.reason,
 		m.quantity, m.unit_cost, m.total_cost, m.balance_after, m.average_cost_after, m.source_type, m.source_id,
 		m.reversal_of, m.notes, m.occurred_at, m.created_by` + movementsFrom)
+	sel.Tenant = tenant
 	movementWhere(sel, f)
 	sel.Push(" order by m.occurred_at desc, m.id desc")
 	page.push(sel)
@@ -640,7 +656,7 @@ func (h handlers) reverse(c fiber.Ctx) error {
 	var sourceType *string
 	var source *uuid.UUID
 	err = tx.Row(`select product_id, warehouse_id, direction, reason, quantity, unit_cost, source_type, source_id
-		from stock_movement where id = $1`, id).
+		from stock_movement where tenant_id = $1 and id = $2`, tx.Tenant, id).
 		Scan(&product, &warehouse, &direction, &reason, &quantity, &unitCost, &sourceType, &source)
 	if core.IsNoRows(err) {
 		return core.NotFound()
@@ -653,7 +669,7 @@ func (h handlers) reverse(c fiber.Ctx) error {
 			"Só movimentos manuais podem ser estornados aqui; os de documentos saem com o documento.")
 	}
 	var reversed bool
-	if err := tx.Row("select exists (select 1 from stock_movement where reversal_of = $1)", id).Scan(&reversed); err != nil {
+	if err := tx.Row("select exists (select 1 from stock_movement where tenant_id = $1 and reversal_of = $2)", tx.Tenant, id).Scan(&reversed); err != nil {
 		return core.DBErr(err)
 	}
 	if reversed {

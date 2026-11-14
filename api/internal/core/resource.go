@@ -141,12 +141,18 @@ func (s *Spec) Columns() []Column {
 		Column{Name: "updatedBy", SQL: "updated_by", Kind: UUID, Nullable: true})
 }
 
-func (s *Spec) selectSQL() string {
-	columns := []string{"id"}
-	for _, f := range s.Fields {
-		columns = append(columns, f.Column)
+// selectSQL selects the records of the company: what follows adds " and ..." conditions
+func (s *Spec) selectSQL(q *Query, tenant string) *Query {
+	q.Tenant = tenant
+	return q.Push("select " + strings.Join(append([]string{"id"}, s.fieldColumns()...), ", ") + " from " + s.Table + " where tenant_id = ").Bind(tenant)
+}
+
+func (s *Spec) fieldColumns() []string {
+	columns := make([]string, len(s.Fields))
+	for i, f := range s.Fields {
+		columns[i] = f.Column
 	}
-	return fmt.Sprintf("select %s from %s", strings.Join(columns, ", "), s.Table)
+	return columns
 }
 
 func readRecords(ctx context.Context, q Querier, spec *Spec, query *Query) ([]*Record, error) {
@@ -180,7 +186,11 @@ func readRecords(ctx context.Context, q Querier, spec *Spec, query *Query) ([]*R
 // Records are the records of the company the conditions pushed by build select (" and ..."
 // and an " order by"), with their children
 func Records(ctx context.Context, q Querier, spec *Spec, build func(*Query)) ([]*Record, error) {
-	query := NewQuery(spec.selectSQL() + " where true")
+	tenant, err := TenantOf(q)
+	if err != nil {
+		return nil, err
+	}
+	query := spec.selectSQL(NewQuery(""), tenant)
 	if build != nil {
 		build(query)
 	}
@@ -193,7 +203,11 @@ func Records(ctx context.Context, q Querier, spec *Spec, build func(*Query)) ([]
 
 // Find is the record with this id, with its children; lock holds it until the commit
 func Find(ctx context.Context, q Querier, spec *Spec, id uuid.UUID, lock bool) (*Record, error) {
-	query := NewQuery(spec.selectSQL() + " where id = ").Bind(id)
+	tenant, err := TenantOf(q)
+	if err != nil {
+		return nil, err
+	}
+	query := spec.selectSQL(NewQuery(""), tenant).Push(" and id = ").Bind(id)
 	if lock {
 		query.Push(" for update")
 	}
@@ -205,8 +219,12 @@ func Find(ctx context.Context, q Querier, spec *Spec, id uuid.UUID, lock bool) (
 }
 
 func Exists(ctx context.Context, q Querier, spec *Spec, id uuid.UUID) (bool, error) {
+	tenant, err := TenantOf(q)
+	if err != nil {
+		return false, err
+	}
 	var found bool
-	err := q.QueryRow(ctx, fmt.Sprintf("select exists (select 1 from %s where id = $1)", spec.Table), id).Scan(&found)
+	err = q.QueryRow(ctx, fmt.Sprintf("select exists (select 1 from %s where tenant_id = $1 and id = $2)", spec.Table), tenant, id).Scan(&found)
 	return found, DBErr(err)
 }
 
@@ -214,6 +232,10 @@ func Exists(ctx context.Context, q Querier, spec *Spec, id uuid.UUID) (bool, err
 func LoadChildren(ctx context.Context, q Querier, records []*Record) error {
 	if len(records) == 0 {
 		return nil
+	}
+	tenant, err := TenantOf(q)
+	if err != nil {
+		return err
 	}
 	spec := records[0].Spec
 	ids := make([]uuid.UUID, len(records))
@@ -228,8 +250,8 @@ func LoadChildren(ctx context.Context, q Querier, records []*Record) error {
 		for _, f := range child.Fields {
 			columns = append(columns, f.Column)
 		}
-		rows, err := q.Query(ctx, fmt.Sprintf("select %s from %s where %s = any($1) order by %s",
-			strings.Join(columns, ", "), child.Table, child.ParentColumn, child.Order), ids)
+		rows, err := q.Query(ctx, fmt.Sprintf("select %s from %s where tenant_id = $1 and %s = any($2) order by %s",
+			strings.Join(columns, ", "), child.Table, child.ParentColumn, child.Order), tenant, ids)
 		if err != nil {
 			return DBErr(err)
 		}
@@ -264,12 +286,12 @@ func LoadChildren(ctx context.Context, q Querier, records []*Record) error {
 }
 
 func insertQuery(tx *Tx, table string, extra []string, fields []Field) *Query {
-	columns := append([]string{"id"}, extra...)
+	columns := append([]string{"tenant_id", "id"}, extra...)
 	columns = append(columns, "created_at", "created_by", "updated_at", "updated_by")
 	for _, f := range fields {
 		columns = append(columns, f.Column)
 	}
-	return NewQuery(fmt.Sprintf("insert into %s (%s) values (", table, strings.Join(columns, ", ")))
+	return NewQuery(fmt.Sprintf("insert into %s (%s) values (", table, strings.Join(columns, ", "))).Bind(tx.Tenant).Push(", ")
 }
 
 func pushStamps(q *Query, tx *Tx) {
@@ -365,7 +387,7 @@ func Write(tx *Tx, existing, record *Record) error {
 	id := existing.Id()
 	record.ID = existing.ID
 	if !equalValues(record.Values, existing.Values) {
-		q := updateQuery(tx, spec.Table, spec.Fields, record.Values).Push(" where id = ").Bind(id)
+		q := updateQuery(tx, spec.Table, spec.Fields, record.Values).Push(" where tenant_id = ").Bind(tx.Tenant).Push(" and id = ").Bind(id)
 		if err := tx.X(q.SQL(), q.Args...); err != nil {
 			return err
 		}
@@ -387,7 +409,7 @@ func Write(tx *Tx, existing, record *Record) error {
 			}
 		}
 		if len(removed) > 0 {
-			if err := tx.X("delete from "+child.Table+" where id = any($1)", removed); err != nil {
+			if err := tx.X("delete from "+child.Table+" where tenant_id = $1 and id = any($2)", tx.Tenant, removed); err != nil {
 				return err
 			}
 		}
@@ -403,7 +425,7 @@ func Write(tx *Tx, existing, record *Record) error {
 			case found == nil:
 				fresh = append(fresh, n)
 			case !equalValues(found.Values, row.Values):
-				q := updateQuery(tx, child.Table, child.Fields, row.Values).Push(" where id = ").Bind(*row.ID)
+				q := updateQuery(tx, child.Table, child.Fields, row.Values).Push(" where tenant_id = ").Bind(tx.Tenant).Push(" and id = ").Bind(*row.ID)
 				if err := tx.X(q.SQL(), q.Args...); err != nil {
 					return err
 				}
@@ -427,11 +449,11 @@ func Write(tx *Tx, existing, record *Record) error {
 func Delete(tx *Tx, record *Record) error {
 	spec := record.Spec
 	for _, child := range spec.Children {
-		if err := tx.X(fmt.Sprintf("delete from %s where %s = $1", child.Table, child.ParentColumn), record.Id()); err != nil {
+		if err := tx.X(fmt.Sprintf("delete from %s where tenant_id = $1 and %s = $2", child.Table, child.ParentColumn), tx.Tenant, record.Id()); err != nil {
 			return err
 		}
 	}
-	if err := tx.X("delete from "+spec.Table+" where id = $1", record.Id()); err != nil {
+	if err := tx.X("delete from "+spec.Table+" where tenant_id = $1 and id = $2", tx.Tenant, record.Id()); err != nil {
 		return err
 	}
 	return tx.Audit(spec.Entity, record.Id(), RevDelete, record.Snapshot())
@@ -606,7 +628,7 @@ func (r *resource) list(c fiber.Ctx) error {
 	}
 	owner := spec.Hooks.Owner(r.app, caller)
 	filter := func(q *Query) error {
-		q.Push(" where true")
+		q.Push(" where tenant_id = ").Bind(tenant)
 		if owner != nil {
 			q.Push(" and (")
 			for i, name := range owner {
@@ -623,6 +645,7 @@ func (r *resource) list(c fiber.Ctx) error {
 		return spec.Hooks.Filter(origin, q)
 	}
 	count := NewQuery("select count(*) from " + spec.Table)
+	count.Tenant = tenant
 	if err := filter(count); err != nil {
 		return err
 	}
@@ -630,7 +653,8 @@ func (r *resource) list(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	sel := NewQuery(spec.selectSQL())
+	sel := NewQuery("select " + strings.Join(append([]string{"id"}, spec.fieldColumns()...), ", ") + " from " + spec.Table)
+	sel.Tenant = tenant
 	if err := filter(sel); err != nil {
 		return err
 	}
@@ -672,7 +696,7 @@ func (r *resource) count(c fiber.Ctx) error {
 	}
 	var total int64
 	err = r.app.DB.Read(ctx, tenant, func(q Querier) error {
-		return DBErr(q.QueryRow(ctx, "select count(*) from "+r.spec.Table).Scan(&total))
+		return DBErr(q.QueryRow(ctx, "select count(*) from "+r.spec.Table+" where tenant_id = $1", tenant).Scan(&total))
 	})
 	if err != nil {
 		return err

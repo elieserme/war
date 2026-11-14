@@ -102,7 +102,7 @@ func (accountHooks) Validate(tx *core.Tx, _ *core.Caller, record, existing *core
 	was := decimalOf(existing, "openingBalance")
 	if !opening.Equal(was) {
 		var used bool
-		if err := tx.Row("select exists (select 1 from financial_transaction where account_id = $1)", existing.Id()).
+		if err := tx.Row("select exists (select 1 from financial_transaction where tenant_id = $1 and account_id = $2)", tx.Tenant, existing.Id()).
 			Scan(&used); err != nil {
 			return core.DBErr(err)
 		}
@@ -160,7 +160,7 @@ func (categoryHooks) Validate(tx *core.Tx, _ *core.Caller, record, existing *cor
 			return core.Invalid("parentId", "A categoria não pode ficar abaixo dela mesma.")
 		}
 		var next *uuid.UUID
-		err := tx.Row("select parent_id from financial_category where id = $1", *each).Scan(&next)
+		err := tx.Row("select parent_id from financial_category where tenant_id = $1 and id = $2", tx.Tenant, *each).Scan(&next)
 		if core.IsNoRows(err) {
 			break
 		}
@@ -447,7 +447,7 @@ func (titleHooks) Filter(origin core.Origin, q *core.Query) error {
 	if from == nil && to == nil && !overdue {
 		return nil
 	}
-	q.Push(" and exists (select 1 from financial_installment i where i.title_id = financial_title.id")
+	q.Push(" and exists (select 1 from financial_installment i where i.tenant_id = financial_title.tenant_id and i.title_id = financial_title.id")
 	if from != nil {
 		q.Push(" and i.due_date >= ").Bind(*from)
 	}
@@ -521,8 +521,8 @@ func (transferHooks) AfterCreate(tx *core.Tx, record *core.Record) error {
 }
 
 func (transferHooks) BeforeDelete(tx *core.Tx, record *core.Record) error {
-	rows, err := tx.Query(tx.Ctx(), `select id from financial_transaction where transfer_id = $1 and kind = 'transfer'
-		and reversed_at is null order by id`, record.Id())
+	rows, err := tx.Query(tx.Ctx(), `select id from financial_transaction where tenant_id = $2 and transfer_id = $1 and kind = 'transfer'
+		and reversed_at is null order by id`, record.Id(), tx.Tenant)
 	if err != nil {
 		return core.DBErr(err)
 	}
@@ -646,8 +646,8 @@ func (h handlers) cancelTitle(c fiber.Ctx) error {
 }
 
 // The installments as an agenda of receivables and payables
-const installmentsFrom = ` from financial_installment i join financial_title t on t.id = i.title_id
-	left join partner p on p.id = t.partner_id where true`
+const installmentsFrom = ` from financial_installment i join financial_title t on t.tenant_id = i.tenant_id and t.id = i.title_id
+	left join partner p on p.tenant_id = t.tenant_id and p.id = t.partner_id where i.tenant_id = `
 
 const installmentColumns = `select i.id, t.id, t.code, t.kind, t.description, t.partner_id, p.name, t.category_id,
 	i.installment_number, i.installments_count, i.due_date, i.amount, i.paid_amount, i.status, i.paid_at,
@@ -693,7 +693,7 @@ func (h handlers) installmentView(ctx context.Context, tenant string, id uuid.UU
 	var list []any
 	err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
 		var err error
-		list, err = installmentViews(ctx, q, core.NewQuery(installmentColumns+installmentsFrom+" and i.id = ").Bind(id))
+		list, err = installmentViews(ctx, q, core.NewQuery(installmentColumns+installmentsFrom).Bind(tenant).Push(" and i.id = ").Bind(id))
 		return err
 	})
 	if err != nil {
@@ -765,9 +765,9 @@ func (h handlers) listInstallments(c fiber.Ctx) error {
 			q.Push(" and i.due_date < ").Bind(core.Today()).Push(" and i.status in ('open', 'partial')")
 		}
 	}
-	count := core.NewQuery("select count(*)" + installmentsFrom)
+	count := core.NewQuery("select count(*)" + installmentsFrom).Bind(tenant)
 	filter(count)
-	sel := core.NewQuery(installmentColumns + installmentsFrom)
+	sel := core.NewQuery(installmentColumns + installmentsFrom).Bind(tenant)
 	filter(sel)
 	sel.Push(" order by i.due_date, t.number, i.installment_number limit ").Bind(size).Push(" offset ").Bind(page * size)
 	var total int64
@@ -1001,7 +1001,7 @@ func (h handlers) settleBatch(c fiber.Ctx) error {
 func (h handlers) transaction(ctx context.Context, tenant string, id uuid.UUID) (*Transaction, error) {
 	var found []Transaction
 	err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
-		rows, err := q.Query(ctx, "select "+TransactionColumns+" from financial_transaction where id = $1", id)
+		rows, err := q.Query(ctx, "select "+TransactionColumns+" from financial_transaction where tenant_id = $1 and id = $2", tenant, id)
 		if err != nil {
 			return core.DBErr(err)
 		}
@@ -1044,7 +1044,7 @@ func (h handlers) listTransactions(c fiber.Ctx) error {
 		return err
 	}
 	filter := func(q *core.Query) {
-		q.Push(" from financial_transaction where true")
+		q.Push(" from financial_transaction where tenant_id = ").Bind(tenant)
 		for i, column := range []string{"account_id", "category_id", "cash_session_id"} {
 			if params[i] != nil {
 				q.Push(" and " + column + " = ").Bind(*params[i])
@@ -1317,11 +1317,11 @@ func (h handlers) statement(c fiber.Ctx) error {
 			return core.Invalid("dateFrom", "A data inicial deve ser até a final.")
 		}
 		if err := q.QueryRow(ctx, `select sum(case when direction = 'credit' then amount else -amount end)
-			from financial_transaction where account_id = $1 and transaction_date < $2`, id, from).Scan(&before); err != nil {
+			from financial_transaction where tenant_id = $3 and account_id = $1 and transaction_date < $2`, id, from, tenant).Scan(&before); err != nil {
 			return core.DBErr(err)
 		}
-		rows, err := q.Query(ctx, "select "+TransactionColumns+` from financial_transaction where account_id = $1
-			and transaction_date >= $2 and transaction_date <= $3 order by transaction_date, id`, id, from, to)
+		rows, err := q.Query(ctx, "select "+TransactionColumns+` from financial_transaction where tenant_id = $4 and account_id = $1
+			and transaction_date >= $2 and transaction_date <= $3 order by transaction_date, id`, id, from, to, tenant)
 		if err != nil {
 			return core.DBErr(err)
 		}

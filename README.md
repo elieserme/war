@@ -37,7 +37,7 @@ Estas decisões foram tomadas para fechar lacunas do pedido original. Ajuste aqu
 
 | ID | Decisão | Alternativa descartada |
 |----|---------|-------------------------|
-| D01 | O tenant é o `company.id`, o CNPJ (ou CPF) da empresa: `tenant_id` em toda tabela de empresa, com row level security forçada pelo `app.tenant_id` da conexão (API Go, PR #16, 2026-11-09). | Um schema por empresa (`t_<cnpj>`, pelo `search_path`), usado de 2026-11-01 ao PR #16 |
+| D01 | O tenant é o `company.id`, o CNPJ (ou CPF) da empresa: `tenant_id` em toda tabela de empresa, à frente das chaves e FKs, sem row level security: cada consulta da API filtra por ele, e os testes reprovam a que não filtra (API Go, 2026-11-14). | Um schema por empresa (`t_<cnpj>`, pelo `search_path`), de 2026-11-01 ao PR #16 e de novo até 2026-11-14; row level security forçada pelo `app.tenant_id` da conexão, no PR #16 |
 | D02 | Um usuário (e-mail) é global e pode pertencer a **mais de uma empresa** via convite (tabelas `membership` e `user_company`). O token JWT é emitido para **um tenant por vez**; existe endpoint para trocar de tenant. | Usuário preso a uma única empresa |
 | D03 | A role `admin` do painel refine é a role **do tenant** (administrador da empresa). O dono da conta (`owner`) também acessa o admin. Não há, na v1, um "super admin" da plataforma. | Admin global de plataforma |
 | D04 | Emissão de documentos fiscais (NF-e, NFC-e, NFS-e) **fora do escopo da v1**, mas os campos fiscais (NCM, CEST, CFOP, origem, regime tributário, chave de acesso) já existem no modelo para integração futura. | Emitir NF-e na v1 |

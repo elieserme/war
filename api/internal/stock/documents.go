@@ -322,7 +322,7 @@ func (inventoryHooks) Present(_ *core.App, _ *core.Caller, _ *core.Record, view 
 
 // warehouseBalances is the quantity of each product in the warehouse
 func warehouseBalances(tx *core.Tx, warehouse uuid.UUID) (map[uuid.UUID]decimal.Decimal, error) {
-	rows, err := tx.Query(tx.Ctx(), "select product_id, quantity from stock_balance where warehouse_id = $1", warehouse)
+	rows, err := tx.Query(tx.Ctx(), "select product_id, quantity from stock_balance where tenant_id = $1 and warehouse_id = $2", tx.Tenant, warehouse)
 	if err != nil {
 		return nil, core.DBErr(err)
 	}
@@ -371,7 +371,9 @@ func (d documents) start(c fiber.Ctx) error {
 			}
 		}
 	} else {
-		q := core.NewQuery("select id from product where controls_stock and active")
+		q := core.NewQuery("select id from product where tenant_id = ")
+		q.Tenant = tx.Tenant
+		q.BindTenant().Push(" and controls_stock and active")
 		if scope == "category" {
 			q.Push(" and category_id in ")
 			registers.PushSubcategories(q, uuidOf(count.Get("categoryId")))

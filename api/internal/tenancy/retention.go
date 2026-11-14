@@ -14,7 +14,7 @@ import (
 
 // The retention of companies: a company nobody got tokens for (signin, refresh,
 // switch-tenant, accepting an invitation) for TENANT_INACTIVE_DAYS (90) is deleted with its
-// schema, its sessions, memberships, invitations and files. Its active owners are warned by
+// records, its sessions, memberships, invitations and files. Its active owners are warned by
 // e-mail 14 and 7 days before (days 76 and 83); any access cancels the countdown. Each step
 // waits 7 days after the previous warning, so a job that was down never deletes a company
 // whose owners were not warned in time. The users stay, also those left without a company.
@@ -134,12 +134,11 @@ func warn(ctx context.Context, app *core.App, c inactive, now time.Time) error {
 	return tx.Commit()
 }
 
-// DeleteCompany removes the company, unless it was used meanwhile: its schema (every
-// record), its sessions, memberships, invitations and pending e-mails, then its files. Its
+// DeleteCompany removes the company, unless it was used meanwhile: every record (the
+// cascades of tenant_id), its sessions, memberships, invitations and pending e-mails, then its files. Its
 // users stay. It cannot be undone.
 func DeleteCompany(ctx context.Context, app *core.App, company string, now time.Time) error {
-	schema, err := core.SchemaOf(company)
-	if err != nil {
+	if err := core.CheckTenant(company); err != nil {
 		return err
 	}
 	tx, err := core.Begin(ctx, app, "", [16]byte{})
@@ -179,9 +178,7 @@ func DeleteCompany(ctx context.Context, app *core.App, company string, now time.
 			return err
 		}
 	}
-	if err := tx.X("drop schema if exists " + pgx.Identifier{schema}.Sanitize() + " cascade"); err != nil {
-		return err
-	}
+	// Its rows in every company table go with it: tenant_id references company on delete cascade
 	if err := tx.X("delete from public.company where id = $1", company); err != nil {
 		return err
 	}

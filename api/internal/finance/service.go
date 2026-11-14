@@ -145,7 +145,7 @@ func RequireAccount(tx *core.Tx, id *uuid.UUID, field string) error {
 		return core.Invalid(field, "Conta financeira não encontrada.")
 	}
 	var active bool
-	err := tx.Row("select active from financial_account where id = $1", *id).Scan(&active)
+	err := tx.Row("select active from financial_account where tenant_id = $1 and id = $2", tx.Tenant, *id).Scan(&active)
 	if core.IsNoRows(err) {
 		return core.Invalid(field, "Conta financeira não encontrada.")
 	}
@@ -184,7 +184,7 @@ func RequireCategory(tx *core.Tx, id *uuid.UUID, kind, field string) error {
 // recoded it
 func CategoryByCode(tx *core.Tx, code string) (*uuid.UUID, error) {
 	var id uuid.UUID
-	err := tx.Row("select id from financial_category where code = $1 order by id limit 1", code).Scan(&id)
+	err := tx.Row("select id from financial_category where tenant_id = $1 and code = $2 order by id limit 1", tx.Tenant, code).Scan(&id)
 	if core.IsNoRows(err) {
 		return nil, nil
 	}
@@ -201,7 +201,7 @@ func Post(tx *core.Tx, t Transaction) (Transaction, error) {
 		return t, core.Invalid("amount", "O valor deve ser maior que zero.")
 	}
 	var balance decimal.Decimal
-	err := tx.Row("select current_balance from financial_account where id = $1 for update", t.AccountID).Scan(&balance)
+	err := tx.Row("select current_balance from financial_account where tenant_id = $1 and id = $2 for update", tx.Tenant, t.AccountID).Scan(&balance)
 	if core.IsNoRows(err) {
 		return t, core.Invalid("accountId", "Conta financeira não encontrada.")
 	}
@@ -210,7 +210,7 @@ func Post(tx *core.Tx, t Transaction) (Transaction, error) {
 	}
 	t.Amount = scale(t.Amount, 2)
 	t.BalanceAfter = scale(balance.Add(t.Signed()), 2)
-	if err := tx.X("update financial_account set current_balance = $1 where id = $2", t.BalanceAfter, t.AccountID); err != nil {
+	if err := tx.X("update financial_account set current_balance = $1 where tenant_id = $3 and id = $2", t.BalanceAfter, t.AccountID, tx.Tenant); err != nil {
 		return t, err
 	}
 	t.ID = core.NewID()
@@ -220,18 +220,18 @@ func Post(tx *core.Tx, t Transaction) (Transaction, error) {
 	if t.TransactionDate.IsZero() {
 		t.TransactionDate = core.Today()
 	}
-	err = tx.X("insert into financial_transaction ("+TransactionColumns+`)
-		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)`,
+	err = tx.X("insert into financial_transaction (tenant_id, "+TransactionColumns+`)
+		values ($24, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)`,
 		t.ID, t.CreatedAt, t.CreatedBy, t.AccountID, t.Direction, t.Amount, t.TransactionDate, t.Description,
 		t.CategoryID, t.CostCenterID, t.PartnerID, t.InstallmentID, t.Principal, t.Interest, t.Fine, t.Discount,
-		t.TransferID, t.CashSessionID, t.Kind, t.ReversalOf, t.ReversedAt, t.Reconciled, t.BalanceAfter)
+		t.TransferID, t.CashSessionID, t.Kind, t.ReversalOf, t.ReversedAt, t.Reconciled, t.BalanceAfter, tx.Tenant)
 	return t, err
 }
 
 // LockTransaction is the transaction, locked until the commit; nil when there is none
 func LockTransaction(tx *core.Tx, id uuid.UUID) (*Transaction, error) {
 	var t Transaction
-	err := tx.Row("select "+TransactionColumns+" from financial_transaction where id = $1 for update", id).Scan(t.targets()...)
+	err := tx.Row("select "+TransactionColumns+" from financial_transaction where tenant_id = $1 and id = $2 for update", tx.Tenant, id).Scan(t.targets()...)
 	if core.IsNoRows(err) {
 		return nil, nil
 	}
@@ -266,7 +266,7 @@ func Reverse(tx *core.Tx, original *Transaction, description string) (Transactio
 	if err != nil {
 		return reversal, err
 	}
-	if err := tx.X("update financial_transaction set reversed_at = $1 where id = $2", tx.Now, original.ID); err != nil {
+	if err := tx.X("update financial_transaction set reversed_at = $1 where tenant_id = $3 and id = $2", tx.Now, original.ID, tx.Tenant); err != nil {
 		return reversal, err
 	}
 	if original.InstallmentID != nil && original.Kind == "settlement" {
@@ -324,7 +324,7 @@ func Money(row *core.ChildRecord, name string) decimal.Decimal {
 // index of the installment; nil when the company has no such installment
 func FindTitleOf(tx *core.Tx, installment uuid.UUID) (*core.Record, *core.Record, int, error) {
 	var title uuid.UUID
-	err := tx.Row("select title_id from financial_installment where id = $1", installment).Scan(&title)
+	err := tx.Row("select title_id from financial_installment where tenant_id = $1 and id = $2", tx.Tenant, installment).Scan(&title)
 	if core.IsNoRows(err) {
 		return nil, nil, 0, nil
 	}
@@ -579,7 +579,7 @@ func Split(total decimal.Decimal, terms any, start time.Time) ([]Due, error) {
 // TermInstallments is the installments of the payment term, decoded; nil when there is none
 func TermInstallments(tx *core.Tx, term uuid.UUID) (any, bool, error) {
 	var data []byte
-	err := tx.Row("select installments from payment_term where id = $1", term).Scan(&data)
+	err := tx.Row("select installments from payment_term where tenant_id = $1 and id = $2", tx.Tenant, term).Scan(&data)
 	if core.IsNoRows(err) {
 		return nil, false, nil
 	}

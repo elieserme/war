@@ -14,12 +14,13 @@ import (
 )
 
 const activeOwners = `-- name: ActiveOwners :one
-select count(distinct m.id) from membership m join membership_role mr on mr.membership_id = m.id
-join role r on r.id = mr.role_id where m.status = 'active' and r.code = 'owner'
+select count(distinct m.id) from membership m
+join membership_role mr on mr.tenant_id = m.tenant_id and mr.membership_id = m.id
+join role r on r.tenant_id = mr.tenant_id and r.id = mr.role_id where m.tenant_id = $1 and m.status = 'active' and r.code = 'owner'
 `
 
-func (q *Queries) ActiveOwners(ctx context.Context) (int64, error) {
-	row := q.db.QueryRow(ctx, activeOwners)
+func (q *Queries) ActiveOwners(ctx context.Context, tenantID string) (int64, error) {
+	row := q.db.QueryRow(ctx, activeOwners, tenantID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -37,29 +38,44 @@ func (q *Queries) CompanyTradeName(ctx context.Context, id string) (string, erro
 }
 
 const deleteMembership = `-- name: DeleteMembership :exec
-delete from membership where id = $1
+delete from membership where tenant_id = $1 and id = $2
 `
 
-func (q *Queries) DeleteMembership(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deleteMembership, id)
+type DeleteMembershipParams struct {
+	TenantID string
+	ID       uuid.UUID
+}
+
+func (q *Queries) DeleteMembership(ctx context.Context, arg DeleteMembershipParams) error {
+	_, err := q.db.Exec(ctx, deleteMembership, arg.TenantID, arg.ID)
 	return err
 }
 
 const deleteMembershipRoles = `-- name: DeleteMembershipRoles :exec
-delete from membership_role where membership_id = $1
+delete from membership_role where tenant_id = $1 and membership_id = $2
 `
 
-func (q *Queries) DeleteMembershipRoles(ctx context.Context, membershipID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deleteMembershipRoles, membershipID)
+type DeleteMembershipRolesParams struct {
+	TenantID     string
+	MembershipID uuid.UUID
+}
+
+func (q *Queries) DeleteMembershipRoles(ctx context.Context, arg DeleteMembershipRolesParams) error {
+	_, err := q.db.Exec(ctx, deleteMembershipRoles, arg.TenantID, arg.MembershipID)
 	return err
 }
 
 const deleteMembershipStores = `-- name: DeleteMembershipStores :exec
-delete from membership_store where membership_id = $1
+delete from membership_store where tenant_id = $1 and membership_id = $2
 `
 
-func (q *Queries) DeleteMembershipStores(ctx context.Context, membershipID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deleteMembershipStores, membershipID)
+type DeleteMembershipStoresParams struct {
+	TenantID     string
+	MembershipID uuid.UUID
+}
+
+func (q *Queries) DeleteMembershipStores(ctx context.Context, arg DeleteMembershipStoresParams) error {
+	_, err := q.db.Exec(ctx, deleteMembershipStores, arg.TenantID, arg.MembershipID)
 	return err
 }
 
@@ -161,13 +177,14 @@ func (q *Queries) InsertInvitation(ctx context.Context, arg InsertInvitationPara
 }
 
 const insertMembership = `-- name: InsertMembership :exec
-insert into membership (id, created_at, created_by, updated_at, updated_by, user_id, status, is_owner, job_title,
+insert into membership (tenant_id, id, created_at, created_by, updated_at, updated_by, user_id, status, is_owner, job_title,
     commission_percent, default_store_id, joined_at)
-values ($1, $2, $3, $2, $3, $4, $5, $6, $7, $8,
-    $9, $10)
+values ($1, $2, $3, $4, $3, $4, $5, $6, $7, $8, $9,
+    $10, $11)
 `
 
 type InsertMembershipParams struct {
+	TenantID          string
 	ID                uuid.UUID
 	Now               *time.Time
 	Actor             *uuid.UUID
@@ -182,6 +199,7 @@ type InsertMembershipParams struct {
 
 func (q *Queries) InsertMembership(ctx context.Context, arg InsertMembershipParams) error {
 	_, err := q.db.Exec(ctx, insertMembership,
+		arg.TenantID,
 		arg.ID,
 		arg.Now,
 		arg.Actor,
@@ -197,30 +215,32 @@ func (q *Queries) InsertMembership(ctx context.Context, arg InsertMembershipPara
 }
 
 const insertMembershipRoles = `-- name: InsertMembershipRoles :exec
-insert into membership_role (membership_id, role_id) select $1, unnest($2::uuid[])
+insert into membership_role (tenant_id, membership_id, role_id) select $1, $2, unnest($3::uuid[])
 `
 
 type InsertMembershipRolesParams struct {
+	TenantID     string
 	MembershipID uuid.UUID
 	RoleIds      []uuid.UUID
 }
 
 func (q *Queries) InsertMembershipRoles(ctx context.Context, arg InsertMembershipRolesParams) error {
-	_, err := q.db.Exec(ctx, insertMembershipRoles, arg.MembershipID, arg.RoleIds)
+	_, err := q.db.Exec(ctx, insertMembershipRoles, arg.TenantID, arg.MembershipID, arg.RoleIds)
 	return err
 }
 
 const insertMembershipStores = `-- name: InsertMembershipStores :exec
-insert into membership_store (membership_id, store_id) select $1, unnest($2::uuid[])
+insert into membership_store (tenant_id, membership_id, store_id) select $1, $2, unnest($3::uuid[])
 `
 
 type InsertMembershipStoresParams struct {
+	TenantID     string
 	MembershipID uuid.UUID
 	StoreIds     []uuid.UUID
 }
 
 func (q *Queries) InsertMembershipStores(ctx context.Context, arg InsertMembershipStoresParams) error {
-	_, err := q.db.Exec(ctx, insertMembershipStores, arg.MembershipID, arg.StoreIds)
+	_, err := q.db.Exec(ctx, insertMembershipStores, arg.TenantID, arg.MembershipID, arg.StoreIds)
 	return err
 }
 
@@ -329,8 +349,13 @@ func (q *Queries) LiveInvitation(ctx context.Context, arg LiveInvitationParams) 
 const membershipByID = `-- name: MembershipByID :one
 
 select id, user_id, status, is_owner, job_title, commission_percent, default_store_id, joined_at
-from membership where id = $1
+from membership where tenant_id = $1 and id = $2
 `
+
+type MembershipByIDParams struct {
+	TenantID string
+	ID       uuid.UUID
+}
 
 type MembershipByIDRow struct {
 	ID                uuid.UUID
@@ -343,9 +368,9 @@ type MembershipByIDRow struct {
 	JoinedAt          time.Time
 }
 
-// The memberships of a company (its schema), their global index and the invitations
-func (q *Queries) MembershipByID(ctx context.Context, id uuid.UUID) (MembershipByIDRow, error) {
-	row := q.db.QueryRow(ctx, membershipByID, id)
+// The memberships of a company (by tenant_id), their global index and the invitations
+func (q *Queries) MembershipByID(ctx context.Context, arg MembershipByIDParams) (MembershipByIDRow, error) {
+	row := q.db.QueryRow(ctx, membershipByID, arg.TenantID, arg.ID)
 	var i MembershipByIDRow
 	err := row.Scan(
 		&i.ID,
@@ -362,8 +387,13 @@ func (q *Queries) MembershipByID(ctx context.Context, id uuid.UUID) (MembershipB
 
 const membershipByIDForUpdate = `-- name: MembershipByIDForUpdate :one
 select id, user_id, status, is_owner, job_title, commission_percent, default_store_id, joined_at
-from membership where id = $1 for update
+from membership where tenant_id = $1 and id = $2 for update
 `
+
+type MembershipByIDForUpdateParams struct {
+	TenantID string
+	ID       uuid.UUID
+}
 
 type MembershipByIDForUpdateRow struct {
 	ID                uuid.UUID
@@ -376,8 +406,8 @@ type MembershipByIDForUpdateRow struct {
 	JoinedAt          time.Time
 }
 
-func (q *Queries) MembershipByIDForUpdate(ctx context.Context, id uuid.UUID) (MembershipByIDForUpdateRow, error) {
-	row := q.db.QueryRow(ctx, membershipByIDForUpdate, id)
+func (q *Queries) MembershipByIDForUpdate(ctx context.Context, arg MembershipByIDForUpdateParams) (MembershipByIDForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, membershipByIDForUpdate, arg.TenantID, arg.ID)
 	var i MembershipByIDForUpdateRow
 	err := row.Scan(
 		&i.ID,
@@ -393,11 +423,11 @@ func (q *Queries) MembershipByIDForUpdate(ctx context.Context, id uuid.UUID) (Me
 }
 
 const membershipCount = `-- name: MembershipCount :one
-select count(*) from membership
+select count(*) from membership where tenant_id = $1
 `
 
-func (q *Queries) MembershipCount(ctx context.Context) (int64, error) {
-	row := q.db.QueryRow(ctx, membershipCount)
+func (q *Queries) MembershipCount(ctx context.Context, tenantID string) (int64, error) {
+	row := q.db.QueryRow(ctx, membershipCount, tenantID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -405,12 +435,13 @@ func (q *Queries) MembershipCount(ctx context.Context) (int64, error) {
 
 const membershipPage = `-- name: MembershipPage :many
 select id, user_id, status, is_owner, job_title, commission_percent, default_store_id, joined_at
-from membership order by joined_at, id offset $1 limit $2
+from membership where tenant_id = $1 order by joined_at, id offset $2 limit $3
 `
 
 type MembershipPageParams struct {
-	Offset int32
-	Limit  int32
+	TenantID   string
+	PageOffset int32
+	PageLimit  int32
 }
 
 type MembershipPageRow struct {
@@ -425,7 +456,7 @@ type MembershipPageRow struct {
 }
 
 func (q *Queries) MembershipPage(ctx context.Context, arg MembershipPageParams) ([]MembershipPageRow, error) {
-	rows, err := q.db.Query(ctx, membershipPage, arg.Offset, arg.Limit)
+	rows, err := q.db.Query(ctx, membershipPage, arg.TenantID, arg.PageOffset, arg.PageLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -454,9 +485,14 @@ func (q *Queries) MembershipPage(ctx context.Context, arg MembershipPageParams) 
 }
 
 const membershipRoles = `-- name: MembershipRoles :many
-select mr.membership_id, r.id, r.code, r.name from membership_role mr join role r on r.id = mr.role_id
-where mr.membership_id = any($1::uuid[]) order by r.code
+select mr.membership_id, r.id, r.code, r.name from membership_role mr join role r on r.tenant_id = mr.tenant_id and r.id = mr.role_id
+where mr.tenant_id = $1 and mr.membership_id = any($2::uuid[]) order by r.code
 `
+
+type MembershipRolesParams struct {
+	TenantID string
+	Ids      []uuid.UUID
+}
 
 type MembershipRolesRow struct {
 	MembershipID uuid.UUID
@@ -465,8 +501,8 @@ type MembershipRolesRow struct {
 	Name         string
 }
 
-func (q *Queries) MembershipRoles(ctx context.Context, ids []uuid.UUID) ([]MembershipRolesRow, error) {
-	rows, err := q.db.Query(ctx, membershipRoles, ids)
+func (q *Queries) MembershipRoles(ctx context.Context, arg MembershipRolesParams) ([]MembershipRolesRow, error) {
+	rows, err := q.db.Query(ctx, membershipRoles, arg.TenantID, arg.Ids)
 	if err != nil {
 		return nil, err
 	}
@@ -491,18 +527,28 @@ func (q *Queries) MembershipRoles(ctx context.Context, ids []uuid.UUID) ([]Membe
 }
 
 const membershipStores = `-- name: MembershipStores :many
-select membership_id, store_id from membership_store where membership_id = any($1::uuid[]) order by store_id
+select membership_id, store_id from membership_store where tenant_id = $1 and membership_id = any($2::uuid[]) order by store_id
 `
 
-func (q *Queries) MembershipStores(ctx context.Context, ids []uuid.UUID) ([]MembershipStore, error) {
-	rows, err := q.db.Query(ctx, membershipStores, ids)
+type MembershipStoresParams struct {
+	TenantID string
+	Ids      []uuid.UUID
+}
+
+type MembershipStoresRow struct {
+	MembershipID uuid.UUID
+	StoreID      uuid.UUID
+}
+
+func (q *Queries) MembershipStores(ctx context.Context, arg MembershipStoresParams) ([]MembershipStoresRow, error) {
+	rows, err := q.db.Query(ctx, membershipStores, arg.TenantID, arg.Ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []MembershipStore
+	var items []MembershipStoresRow
 	for rows.Next() {
-		var i MembershipStore
+		var i MembershipStoresRow
 		if err := rows.Scan(&i.MembershipID, &i.StoreID); err != nil {
 			return nil, err
 		}
@@ -539,8 +585,13 @@ func (q *Queries) RevokeUserInCompany(ctx context.Context, arg RevokeUserInCompa
 }
 
 const rolesByIDs = `-- name: RolesByIDs :many
-select id, code, name from role where id = any($1::uuid[]) order by code
+select id, code, name from role where tenant_id = $1 and id = any($2::uuid[]) order by code
 `
+
+type RolesByIDsParams struct {
+	TenantID string
+	Ids      []uuid.UUID
+}
 
 type RolesByIDsRow struct {
 	ID   uuid.UUID
@@ -548,8 +599,8 @@ type RolesByIDsRow struct {
 	Name string
 }
 
-func (q *Queries) RolesByIDs(ctx context.Context, ids []uuid.UUID) ([]RolesByIDsRow, error) {
-	rows, err := q.db.Query(ctx, rolesByIDs, ids)
+func (q *Queries) RolesByIDs(ctx context.Context, arg RolesByIDsParams) ([]RolesByIDsRow, error) {
+	rows, err := q.db.Query(ctx, rolesByIDs, arg.TenantID, arg.Ids)
 	if err != nil {
 		return nil, err
 	}
@@ -584,11 +635,16 @@ func (q *Queries) SetInvitationToken(ctx context.Context, arg SetInvitationToken
 }
 
 const storesByIDs = `-- name: StoresByIDs :many
-select id from store where id = any($1::uuid[]) order by id
+select id from store where tenant_id = $1 and id = any($2::uuid[]) order by id
 `
 
-func (q *Queries) StoresByIDs(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, storesByIDs, ids)
+type StoresByIDsParams struct {
+	TenantID string
+	Ids      []uuid.UUID
+}
+
+func (q *Queries) StoresByIDs(ctx context.Context, arg StoresByIDsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, storesByIDs, arg.TenantID, arg.Ids)
 	if err != nil {
 		return nil, err
 	}
@@ -609,7 +665,7 @@ func (q *Queries) StoresByIDs(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID
 
 const updateMembership = `-- name: UpdateMembership :exec
 update membership set status = $1, job_title = $2, commission_percent = $3,
-    default_store_id = $4, updated_at = $5, updated_by = $6 where id = $7
+    default_store_id = $4, updated_at = $5, updated_by = $6 where tenant_id = $7 and id = $8
 `
 
 type UpdateMembershipParams struct {
@@ -619,6 +675,7 @@ type UpdateMembershipParams struct {
 	DefaultStoreID    *uuid.UUID
 	Now               *time.Time
 	Actor             *uuid.UUID
+	TenantID          string
 	ID                uuid.UUID
 }
 
@@ -630,17 +687,23 @@ func (q *Queries) UpdateMembership(ctx context.Context, arg UpdateMembershipPara
 		arg.DefaultStoreID,
 		arg.Now,
 		arg.Actor,
+		arg.TenantID,
 		arg.ID,
 	)
 	return err
 }
 
 const userIsMember = `-- name: UserIsMember :one
-select exists (select 1 from membership where user_id = $1)
+select exists (select 1 from membership where tenant_id = $1 and user_id = $2)
 `
 
-func (q *Queries) UserIsMember(ctx context.Context, userID uuid.UUID) (bool, error) {
-	row := q.db.QueryRow(ctx, userIsMember, userID)
+type UserIsMemberParams struct {
+	TenantID string
+	UserID   uuid.UUID
+}
+
+func (q *Queries) UserIsMember(ctx context.Context, arg UserIsMemberParams) (bool, error) {
+	row := q.db.QueryRow(ctx, userIsMember, arg.TenantID, arg.UserID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err

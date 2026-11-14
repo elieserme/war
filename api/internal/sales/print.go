@@ -45,7 +45,7 @@ func StoreParty(ctx context.Context, q core.Querier, store *uuid.UUID) (any, err
 	}
 	var name string
 	var cnpj *string
-	err := q.QueryRow(ctx, "select name, cnpj from store where id = $1", *store).Scan(&name, &cnpj)
+	err := q.QueryRow(ctx, "select name, cnpj from store where tenant_id = $1 and id = $2", q.TenantID(), *store).Scan(&name, &cnpj)
 	if core.IsNoRows(err) {
 		return nil, nil
 	}
@@ -61,7 +61,7 @@ func Contact(ctx context.Context, q core.Querier, partner *uuid.UUID) (any, any,
 		return nil, nil, nil
 	}
 	var email, phone *string
-	err := q.QueryRow(ctx, "select email, phone from partner where id = $1", *partner).Scan(&email, &phone)
+	err := q.QueryRow(ctx, "select email, phone from partner where tenant_id = $1 and id = $2", q.TenantID(), *partner).Scan(&email, &phone)
 	if core.IsNoRows(err) {
 		return nil, nil, nil
 	}

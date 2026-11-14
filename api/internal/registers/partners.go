@@ -218,23 +218,23 @@ func summary(app *core.App, c fiber.Ctx) error {
 		var sales, receipts, services int64
 		var lastSale *time.Time
 		if err := q.QueryRow(ctx, `select sum(total), count(*), max(completed_at) from sales_order
-			where customer_id = $1 and status = 'completed'`, id).Scan(&sold, &sales, &lastSale); err != nil {
+			where tenant_id = $2 and customer_id = $1 and status = 'completed'`, id, tenant).Scan(&sold, &sales, &lastSale); err != nil {
 			return core.DBErr(err)
 		}
 		if err := q.QueryRow(ctx, `select sum(total), count(*) from purchase_receipt
-			where supplier_id = $1 and status = 'confirmed'`, id).Scan(&purchased, &receipts); err != nil {
+			where tenant_id = $2 and supplier_id = $1 and status = 'confirmed'`, id, tenant).Scan(&purchased, &receipts); err != nil {
 			return core.DBErr(err)
 		}
 		if err := q.QueryRow(ctx, `select sum(i.amount - i.paid_amount) filter (where t.kind = 'receivable'),
 				sum(i.amount - i.paid_amount) filter (where t.kind = 'receivable' and i.due_date < $2),
 				sum(i.amount - i.paid_amount) filter (where t.kind = 'payable')
-			from financial_installment i join financial_title t on t.id = i.title_id
-			where t.partner_id = $1 and i.status in ('open', 'partial')`, id, core.Today()).
+			from financial_installment i join financial_title t on t.tenant_id = i.tenant_id and t.id = i.title_id
+			where i.tenant_id = $3 and t.partner_id = $1 and i.status in ('open', 'partial')`, id, core.Today(), tenant).
 			Scan(&receivable, &overdue, &payable); err != nil {
 			return core.DBErr(err)
 		}
-		if err := q.QueryRow(ctx, `select count(*) from service_order where customer_id = $1
-			and status not in ('delivered', 'cancelled')`, id).Scan(&services); err != nil {
+		if err := q.QueryRow(ctx, `select count(*) from service_order where tenant_id = $2 and customer_id = $1
+			and status not in ('delivered', 'cancelled')`, id, tenant).Scan(&services); err != nil {
 			return core.DBErr(err)
 		}
 		response = core.Obj("partnerId", id.String(), "totalSold", money(sold), "salesCount", sales,

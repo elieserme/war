@@ -31,10 +31,10 @@ select membership_id from user_company where user_id = $1 and company_id = $2 an
 
 -- name: InsertCompany :exec
 insert into company (id, created_at, updated_at, legal_name, trade_name, tax_regime, state_registration, email, phone,
-    zip_code, street, number, complement, district, city, city_ibge_code, state, terms_version, schema_name,
-    last_access_at, schema_version)
+    zip_code, street, number, complement, district, city, city_ibge_code, state, terms_version,
+    last_access_at)
 values (@id, @now, @now, @legal_name, @trade_name, @tax_regime, @state_registration, @email, @phone, @zip_code, @street,
-    @number, @complement, @district, @city, @city_ibge_code, @state, @terms_version, @schema_name, @now, @schema_version);
+    @number, @complement, @district, @city, @city_ibge_code, @state, @terms_version, @now);
 
 -- name: InsertUser :exec
 insert into custom_user (id, created_at, updated_at, name, email, password_hash, phone, terms_accepted_at)

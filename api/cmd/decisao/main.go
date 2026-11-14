@@ -1,4 +1,4 @@
-// The decisao.net API in Go on fiber, with one PostgreSQL schema per company
+// The decisao.net API in Go on fiber, the companies in shared tables by tenant_id
 package main
 
 import (

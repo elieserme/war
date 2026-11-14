@@ -69,7 +69,7 @@ const RequireCashSession = true
 func FindMethod(tx *core.Tx, id uuid.UUID) (*Method, error) {
 	var m Method
 	err := tx.Row(`select id, name, kind, financial_account_id, fee_percent, days_to_settle, max_installments,
-		generates_receivable, allows_change, active from payment_method where id = $1`, id).
+		generates_receivable, allows_change, active from payment_method where tenant_id = $2 and id = $1`, id, tx.Tenant).
 		Scan(&m.ID, &m.Name, &m.Kind, &m.FinancialAccountID, &m.FeePercent, &m.DaysToSettle, &m.MaxInstallments,
 			&m.GeneratesReceivable, &m.AllowsChange, &m.Active)
 	if core.IsNoRows(err) {
@@ -148,8 +148,8 @@ func OpenSession(tx *core.Tx, store uuid.UUID) (*Session, error) {
 func FindSession(tx *core.Tx, store uuid.UUID) (*Session, error) {
 	var s Session
 	// Shared: the session is not closed while a document takes its money
-	err := tx.Row(`select id, financial_account_id from cash_session where operator_id = $1 and store_id = $2
-		and status = 'open' for share`, tx.Actor, store).Scan(&s.ID, &s.FinancialAccountID)
+	err := tx.Row(`select id, financial_account_id from cash_session where tenant_id = $3 and operator_id = $1 and store_id = $2
+		and status = 'open' for share`, tx.Actor, store, tx.Tenant).Scan(&s.ID, &s.FinancialAccountID)
 	if core.IsNoRows(err) {
 		return nil, nil
 	}
@@ -304,7 +304,7 @@ func Undo(tx *core.Tx, sourceType string, sourceID uuid.UUID, reason string) err
 				}
 			}
 			rows, err := tx.Query(tx.Ctx(), "select "+finance.TransactionColumns+` from financial_transaction
-				where installment_id = $1 and reversed_at is null and kind in ('settlement', 'fee') order by id for update`, *row.ID)
+				where tenant_id = $2 and installment_id = $1 and reversed_at is null and kind in ('settlement', 'fee') order by id for update`, *row.ID, tx.Tenant)
 			if err != nil {
 				return core.DBErr(err)
 			}

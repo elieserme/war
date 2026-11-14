@@ -16,8 +16,8 @@ func NextNumber(tx *Tx, key string) (int64, string, error) {
 	var number int64
 	var prefix string
 	var padding int16
-	err := tx.Row("update document_sequence set next_value = next_value + 1 where key = $1 "+
-		"returning next_value - 1, prefix, padding", key).Scan(&number, &prefix, &padding)
+	err := tx.Row("update document_sequence set next_value = next_value + 1 where tenant_id = $1 and key = $2 "+
+		"returning next_value - 1, prefix, padding", tx.Tenant, key).Scan(&number, &prefix, &padding)
 	if IsNoRows(err) {
 		return 0, "", Internalf("no document sequence %s", key)
 	}

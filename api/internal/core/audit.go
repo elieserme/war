@@ -76,9 +76,9 @@ func (w *WriteSlots) Take(ctx context.Context, company string) (func(), error) {
 	}
 }
 
-// Tx is a write transaction of a company (Tenant, its schema in the search_path) or of the
-// global tables (Tenant ""), with the history of what it changes: one revision per
-// transaction
+// Tx is a write transaction of a company (Tenant, the tenant_id its statements filter and
+// write) or of the global tables (Tenant ""), with the history of what it changes: one
+// revision per transaction
 type Tx struct {
 	pgx.Tx
 	ctx     context.Context
@@ -96,12 +96,12 @@ type Tx struct {
 
 // Begin takes the write slot of the company, then a connection, then opens the transaction
 func Begin(ctx context.Context, app *App, tenant string, actor uuid.UUID) (*Tx, error) {
-	options, err := beginOptions(tenant)
-	if err != nil {
-		return nil, err
-	}
 	release := func() {}
 	if tenant != "" {
+		if err := CheckTenant(tenant); err != nil {
+			return nil, err
+		}
+		var err error
 		if release, err = app.WriteSlots.Take(ctx, tenant); err != nil {
 			return nil, err
 		}
@@ -111,7 +111,7 @@ func Begin(ctx context.Context, app *App, tenant string, actor uuid.UUID) (*Tx, 
 		release()
 		return nil, err
 	}
-	tx, err := conn.BeginTx(ctx, options)
+	tx, err := conn.Begin(ctx)
 	if err != nil {
 		if tx != nil {
 			tx.Rollback(ctx)
@@ -125,6 +125,9 @@ func Begin(ctx context.Context, app *App, tenant string, actor uuid.UUID) (*Tx, 
 }
 
 func (t *Tx) Ctx() context.Context { return t.ctx }
+
+// TenantID is the company of the transaction, for the filters of its statements
+func (t *Tx) TenantID() string { return t.Tenant }
 
 // Commit ends the transaction, giving back its connection and slot
 func (t *Tx) Commit() error {
@@ -166,18 +169,18 @@ func (t *Tx) Audit(entity string, id uuid.UUID, rev RevType, data any) error {
 	}
 	if t.revision == nil {
 		var revision int64
-		err := t.Row("insert into audit_revision (timestamp, user_id) values ($1, $2) returning id",
-			t.Now.UnixMilli(), t.Actor).Scan(&revision)
+		err := t.Row("insert into audit_revision (tenant_id, timestamp, user_id) values ($1, $2, $3) returning id",
+			t.Tenant, t.Now.UnixMilli(), t.Actor).Scan(&revision)
 		if err != nil {
 			return DBErr(err)
 		}
 		t.revision = &revision
 	}
-	return t.X(`insert into audit_record (revision_id, entity_type, entity_id, rev_type, data)
-		values ($1, $2, $3, $4, $5)
-		on conflict (revision_id, entity_type, entity_id) do update set data = excluded.data,
+	return t.X(`insert into audit_record (tenant_id, revision_id, entity_type, entity_id, rev_type, data)
+		values ($1, $2, $3, $4, $5, $6)
+		on conflict (tenant_id, revision_id, entity_type, entity_id) do update set data = excluded.data,
 		    rev_type = case when audit_record.rev_type = 0 and excluded.rev_type <> 2 then 0 else excluded.rev_type end`,
-		*t.revision, entity, id, int16(rev), string(Marshal(data)))
+		t.Tenant, *t.revision, entity, id, int16(rev), string(Marshal(data)))
 }
 
 // Revision is a change of a record: the revision, who made it, when, and the record after it
@@ -230,24 +233,34 @@ func readRevisions(rows pgx.Rows) ([]Revision, error) {
 
 // Revisions of a record, oldest first; empty when the record never existed
 func Revisions(ctx context.Context, q Querier, entity string, id uuid.UUID) ([]Revision, error) {
+	tenant, err := TenantOf(q)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := q.Query(ctx, `select r.revision_id, v.timestamp, v.user_id, r.rev_type, r.data from audit_record r
-		join audit_revision v on v.id = r.revision_id
-		where r.entity_type = $1 and r.entity_id = $2 order by r.revision_id`, entity, id)
+		join audit_revision v on v.tenant_id = r.tenant_id and v.id = r.revision_id
+		where r.tenant_id = $3 and r.entity_type = $1 and r.entity_id = $2 order by r.revision_id`, entity, id, tenant)
 	if err != nil {
 		return nil, DBErr(err)
 	}
 	return readRevisions(rows)
 }
 
-// Records whose last revision is a delete: deleted and not restored since
-const deleted = ` audit_record r join audit_revision v on v.id = r.revision_id where r.entity_type = $1 and r.rev_type = 2
+// Records whose last revision is a delete: deleted and not restored since ($1 the company,
+// $2 the entity)
+const deleted = ` audit_record r join audit_revision v on v.tenant_id = r.tenant_id and v.id = r.revision_id
+    where r.tenant_id = $1 and r.entity_type = $2 and r.rev_type = 2
     and r.revision_id = (select max(x.revision_id) from audit_record x
-                         where x.entity_type = r.entity_type and x.entity_id = r.entity_id)`
+                         where x.tenant_id = r.tenant_id and x.entity_type = r.entity_type and x.entity_id = r.entity_id)`
 
 // Trash is the page of the deleted records, newest first, and how many there are
 func Trash(ctx context.Context, q Querier, entity string, page, size int64) ([]Revision, int64, error) {
+	tenant, err := TenantOf(q)
+	if err != nil {
+		return nil, 0, err
+	}
 	rows, err := q.Query(ctx, `select r.revision_id, v.timestamp, v.user_id, r.rev_type, r.data from`+
-		deleted+` order by r.revision_id desc offset $2 limit $3`, entity, page*size, size)
+		deleted+` order by r.revision_id desc offset $3 limit $4`, tenant, entity, page*size, size)
 	if err != nil {
 		return nil, 0, DBErr(err)
 	}
@@ -256,7 +269,7 @@ func Trash(ctx context.Context, q Querier, entity string, page, size int64) ([]R
 		return nil, 0, err
 	}
 	var total int64
-	if err := q.QueryRow(ctx, "select count(*) from"+deleted, entity).Scan(&total); err != nil {
+	if err := q.QueryRow(ctx, "select count(*) from"+deleted, tenant, entity).Scan(&total); err != nil {
 		return nil, 0, DBErr(err)
 	}
 	return list, total, nil
@@ -264,8 +277,12 @@ func Trash(ctx context.Context, q Querier, entity string, page, size int64) ([]R
 
 // DeletedSnapshot is the record as it was deleted, to be added again with the same id
 func DeletedSnapshot(ctx context.Context, q Querier, entity string, id uuid.UUID) (any, bool, error) {
+	tenant, err := TenantOf(q)
+	if err != nil {
+		return nil, false, err
+	}
 	var data []byte
-	err := q.QueryRow(ctx, "select r.data from"+deleted+" and r.entity_id = $2", entity, id).Scan(&data)
+	err = q.QueryRow(ctx, "select r.data from"+deleted+" and r.entity_id = $3", tenant, entity, id).Scan(&data)
 	if IsNoRows(err) {
 		return nil, false, nil
 	}

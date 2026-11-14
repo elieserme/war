@@ -399,7 +399,7 @@ func (h *handlers) restore(c fiber.Ctx) error {
 	if m == nil {
 		return core.NotFound()
 	}
-	member, err := dbq.New(tx).UserIsMember(ctx, m.UserID)
+	member, err := dbq.New(tx).UserIsMember(ctx, dbq.UserIsMemberParams{TenantID: tx.Tenant, UserID: m.UserID})
 	if err != nil {
 		return core.DBErr(err)
 	}

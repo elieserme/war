@@ -71,7 +71,8 @@ func periodOf(o core.Origin, fallback string) (period, error) {
 // sales is the completed sales of the period: in the store; without sales.view_all, the
 // user's
 func sales(caller *core.Caller, sel string, p period, store *uuid.UUID) *core.Query {
-	q := core.NewQuery(sel + " where o.status = 'completed' and o.completed_at >= ")
+	q := core.NewQuery(sel + " where o.tenant_id = ").Bind(caller.CompanyID).
+		Push(" and o.status = 'completed' and o.completed_at >= ")
 	q.Bind(core.StartOfDay(p.from)).Push(" and o.completed_at < ").Bind(core.StartOfDay(p.to.AddDate(0, 0, 1)))
 	if store != nil {
 		q.Push(" and o.store_id = ").Bind(*store)
@@ -109,7 +110,8 @@ func serviceOrders(ctx context.Context, q core.Querier, caller *core.Caller, sto
 	if !caller.Can("service_orders.read") {
 		return nil, nil
 	}
-	query := core.NewQuery("select status, count(*) from service_order where status = any(").Bind(openOrders).Push(")")
+	query := core.NewQuery("select status, count(*) from service_order where tenant_id = ").Bind(q.TenantID()).
+		Push(" and status = any(").Bind(openOrders).Push(")")
 	if store != nil {
 		query.Push(" and store_id = ").Bind(*store)
 	}
@@ -146,8 +148,9 @@ func due(ctx context.Context, q core.Querier, kind string) (any, error) {
 	var today, overdue decimal.Decimal
 	err := q.QueryRow(ctx, `select coalesce(sum(i.amount - i.paid_amount) filter (where i.due_date = $2), 0),
 			coalesce(sum(i.amount - i.paid_amount) filter (where i.due_date < $2), 0)
-		from financial_title t join financial_installment i on i.title_id = t.id
-		where t.kind = $1 and i.status in ('open', 'partial') and i.due_date <= $2`, kind, core.Today()).Scan(&today, &overdue)
+		from financial_title t join financial_installment i on i.tenant_id = t.tenant_id and i.title_id = t.id
+		where t.tenant_id = $3 and t.kind = $1 and i.status in ('open', 'partial') and i.due_date <= $2`,
+		kind, core.Today(), q.TenantID()).Scan(&today, &overdue)
 	if err != nil {
 		return nil, core.DBErr(err)
 	}
@@ -156,7 +159,7 @@ func due(ctx context.Context, q core.Querier, kind string) (any, error) {
 
 func accounts(ctx context.Context, q core.Querier, store *uuid.UUID) (any, error) {
 	rows, err := q.Query(ctx, `select id, name, kind, current_balance from financial_account
-		where active and ($1::uuid is null or store_id = $1 or store_id is null) order by name`, store)
+		where tenant_id = $2 and active and ($1::uuid is null or store_id = $1 or store_id is null) order by name`, store, q.TenantID())
 	if err != nil {
 		return nil, core.DBErr(err)
 	}
@@ -178,16 +181,17 @@ func accounts(ctx context.Context, q core.Querier, store *uuid.UUID) (any, error
 // the minimum
 func lowStock(ctx context.Context, q core.Querier, store *uuid.UUID) (int64, error) {
 	var n int64
-	err := q.QueryRow(ctx, `select count(*) from product p where p.active and p.controls_stock
+	err := q.QueryRow(ctx, `select count(*) from product p where p.tenant_id = $2 and p.active and p.controls_stock
 		and p.kind = 'product' and p.min_stock > 0 and p.min_stock > coalesce((select sum(b.quantity - b.reserved_quantity)
-		from stock_balance b join warehouse w on w.id = b.warehouse_id
-		where b.product_id = p.id and ($1::uuid is null or w.store_id = $1)), 0)`, store).Scan(&n)
+		from stock_balance b join warehouse w on w.tenant_id = b.tenant_id and w.id = b.warehouse_id
+		where b.tenant_id = p.tenant_id and b.product_id = p.id and ($1::uuid is null or w.store_id = $1)), 0)`, store, q.TenantID()).Scan(&n)
 	return n, core.DBErr(err)
 }
 
 func top(ctx context.Context, q core.Querier, caller *core.Caller, p period, store *uuid.UUID) (any, error) {
 	query := sales(caller, `select p.id, p.sku, p.name, sum(i.quantity), sum(i.total - i.apportioned_discount)
-		from sales_order o join sales_order_item i on i.sales_order_id = o.id join product p on p.id = i.product_id`, p, store)
+		from sales_order o join sales_order_item i on i.tenant_id = o.tenant_id and i.sales_order_id = o.id
+		join product p on p.tenant_id = i.tenant_id and p.id = i.product_id`, p, store)
 	query.Push(" group by p.id, p.sku, p.name order by 5 desc, p.name limit 5")
 	rows, err := q.Query(ctx, query.SQL(), query.Args...)
 	if err != nil {

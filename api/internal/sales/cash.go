@@ -99,7 +99,7 @@ func (h cash) list(c fiber.Ctx) error {
 			return err
 		}
 	}
-	count := core.NewQuery("select count(*) from cash_session where true")
+	count := core.NewQuery("select count(*) from cash_session where tenant_id = ").Bind(tenant)
 	conditions(count, store, status, operator)
 	var total int64
 	var records []*core.Record
@@ -275,15 +275,15 @@ func (h cash) open(c fiber.Ctx) error {
 	}
 	account := *r.FinancialAccountID
 	var kind string
-	if err := tx.Row("select kind from financial_account where id = $1", account).Scan(&kind); err != nil {
+	if err := tx.Row("select kind from financial_account where tenant_id = $1 and id = $2", tx.Tenant, account).Scan(&kind); err != nil {
 		return core.DBErr(err)
 	}
 	if kind != "cash" {
 		return core.Invalid("financialAccountId", "Informe uma conta do tipo caixa.")
 	}
 	var already bool
-	if err := tx.Row("select exists (select 1 from cash_session where operator_id = $1 and store_id = $2 and status = 'open')",
-		caller.UserID, store).Scan(&already); err != nil {
+	if err := tx.Row("select exists (select 1 from cash_session where tenant_id = $3 and operator_id = $1 and store_id = $2 and status = 'open')",
+		caller.UserID, store, tx.Tenant).Scan(&already); err != nil {
 		return core.DBErr(err)
 	}
 	if already {
@@ -416,8 +416,8 @@ func (h cash) move(direction, kind, label string) fiber.Handler {
 // SummaryOf: expected = opening + cash sales + supplies − withdrawals (04 §11.6): the cash
 // sales are posted net of the change, and their reversals count against them
 func SummaryOf(ctx context.Context, q core.Querier, session *core.Record) (*core.Object, decimal.Decimal, []any, error) {
-	rows, err := q.Query(ctx, `select kind, direction, amount from financial_transaction where cash_session_id = $1
-		and account_id = $2 and kind <> 'cash_opening'`, session.Id(), session.Get("financialAccountId"))
+	rows, err := q.Query(ctx, `select kind, direction, amount from financial_transaction where tenant_id = $3 and cash_session_id = $1
+		and account_id = $2 and kind <> 'cash_opening'`, session.Id(), session.Get("financialAccountId"), q.TenantID())
 	if err != nil {
 		return nil, decimal.Zero, nil, core.DBErr(err)
 	}
@@ -447,10 +447,10 @@ func SummaryOf(ctx context.Context, q core.Querier, session *core.Record) (*core
 		return nil, decimal.Zero, nil, core.DBErr(err)
 	}
 	methodRows, err := q.Query(ctx, `select m.id, m.name, m.kind, sum(p.amount) from sales_order o
-		join sales_order_payment p on p.sales_order_id = o.id
-		join payment_method m on m.id = p.payment_method_id
-		where o.cash_session_id = $1 and o.status = 'completed'
-		group by m.id, m.name, m.kind, m.sort_order order by m.sort_order, m.name`, session.Id())
+		join sales_order_payment p on p.tenant_id = o.tenant_id and p.sales_order_id = o.id
+		join payment_method m on m.tenant_id = p.tenant_id and m.id = p.payment_method_id
+		where o.tenant_id = $2 and o.cash_session_id = $1 and o.status = 'completed'
+		group by m.id, m.name, m.kind, m.sort_order order by m.sort_order, m.name`, session.Id(), q.TenantID())
 	if err != nil {
 		return nil, decimal.Zero, nil, core.DBErr(err)
 	}

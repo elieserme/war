@@ -189,9 +189,9 @@ func (productHooks) Filter(origin core.Origin, q *core.Query) error {
 		if err != nil {
 			return err
 		}
-		q.Push(" and controls_stock and coalesce((select sum(b.quantity) from stock_balance b where b.product_id = product.id")
+		q.Push(" and controls_stock and coalesce((select sum(b.quantity) from stock_balance b where b.tenant_id = product.tenant_id and b.product_id = product.id")
 		if store != nil {
-			q.Push(" and b.warehouse_id in (select w.id from warehouse w where w.store_id = ").Bind(*store).Push(")")
+			q.Push(" and b.warehouse_id in (select w.id from warehouse w where w.tenant_id = product.tenant_id and w.store_id = ").Bind(*store).Push(")")
 		}
 		q.Push("), 0) < min_stock")
 	}
@@ -406,7 +406,7 @@ func (p products) addImage(c fiber.Ctx) error {
 		}
 		defer tx.Close()
 		var last *int32
-		if err := tx.Row("select max(sort_order) from product_image where product_id = $1", id).Scan(&last); err != nil {
+		if err := tx.Row("select max(sort_order) from product_image where tenant_id = $1 and product_id = $2", tx.Tenant, id).Scan(&last); err != nil {
 			return nil, core.DBErr(err)
 		}
 		image := core.EmptyRecord(&Image)

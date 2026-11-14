@@ -22,16 +22,16 @@ func TestTheSignupSeedsTheCompany(t *testing.T) {
 	eqList(t, all(t, warehouses, "code"), "D01")
 	eqJSON(t, at(warehouses, "[0].isDefault"), `true`)
 	eq(t, s(t, warehouses, "[0].storeId"), s(t, stores, "[0].id"))
-	// Each company in its own schema
+	// Each company with its own rows
 	c := o.CompanyID
-	eq(t, count(t, c, "select count(*) from payment_method"), int64(7))
-	eq(t, count(t, c, "select count(*) from payment_term"), int64(4))
-	eq(t, count(t, c, "select count(*) from financial_account"), int64(3))
-	eq(t, count(t, c, "select count(*) from financial_category"), int64(19))
-	eq(t, count(t, c, "select count(*) from document_sequence"), int64(8))
-	eq(t, count(t, c, "select count(*) from role where is_system"), int64(7))
-	eq(t, scalar[string](t, c, `select a.name from payment_method m join financial_account a on a.id = m.financial_account_id
-		where m.kind = 'cash' and m.allows_change limit 1`), "Caixa da loja")
+	eq(t, count(t, c, "select count(*) from payment_method where tenant_id = @tenant"), int64(7))
+	eq(t, count(t, c, "select count(*) from payment_term where tenant_id = @tenant"), int64(4))
+	eq(t, count(t, c, "select count(*) from financial_account where tenant_id = @tenant"), int64(3))
+	eq(t, count(t, c, "select count(*) from financial_category where tenant_id = @tenant"), int64(19))
+	eq(t, count(t, c, "select count(*) from document_sequence where tenant_id = @tenant"), int64(8))
+	eq(t, count(t, c, "select count(*) from role where tenant_id = @tenant and is_system"), int64(7))
+	eq(t, scalar[string](t, c, `select a.name from payment_method m join financial_account a on a.tenant_id = m.tenant_id and a.id = m.financial_account_id
+		where m.tenant_id = @tenant and m.kind = 'cash' and m.allows_change limit 1`), "Caixa da loja")
 }
 
 func TestUnitsKeepTheirCodeInUpperCase(t *testing.T) {

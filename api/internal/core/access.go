@@ -2,7 +2,6 @@ package core
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"sync"
@@ -10,7 +9,6 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgconn"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -112,15 +110,15 @@ func (a *Accesses) Invalidate() {
 func ReadAccess(ctx context.Context, q Querier, company string, membership uuid.UUID) (*Access, error) {
 	var active bool
 	err := q.QueryRow(ctx, `select m.status = 'active' and c.status = 'active' from membership m, public.company c
-		where m.id = $1 and c.id = $2`, membership, company).Scan(&active)
+		where m.tenant_id = $2 and m.id = $1 and c.id = m.tenant_id`, membership, company).Scan(&active)
 	if IsNoRows(err) {
 		return &Access{Permissions: map[string]bool{}}, nil
 	}
 	if err != nil {
 		return nil, DBErr(err)
 	}
-	roles, err := strings1(ctx, q, `select r.code from membership_role mr join role r on r.id = mr.role_id
-		where mr.membership_id = $1 order by r.code`, membership)
+	roles, err := strings1(ctx, q, `select r.code from membership_role mr join role r on r.tenant_id = mr.tenant_id and r.id = mr.role_id
+		where mr.tenant_id = $2 and mr.membership_id = $1 order by r.code`, membership, company)
 	if err != nil {
 		return nil, err
 	}
@@ -130,7 +128,7 @@ func ReadAccess(ctx context.Context, q Querier, company string, membership uuid.
 		permissions, err = strings1(ctx, q, "select code from public.permission")
 	} else {
 		permissions, err = strings1(ctx, q, `select distinct unnest(r.permission_codes) from membership_role mr
-			join role r on r.id = mr.role_id where mr.membership_id = $1`, membership)
+			join role r on r.tenant_id = mr.tenant_id and r.id = mr.role_id where mr.tenant_id = $2 and mr.membership_id = $1`, membership, company)
 	}
 	if err != nil {
 		return nil, err
@@ -139,7 +137,7 @@ func ReadAccess(ctx context.Context, q Querier, company string, membership uuid.
 	for _, p := range permissions {
 		access.Permissions[p] = true
 	}
-	rows, err := q.Query(ctx, "select store_id from membership_store where membership_id = $1 order by store_id", membership)
+	rows, err := q.Query(ctx, "select store_id from membership_store where tenant_id = $2 and membership_id = $1 order by store_id", membership, company)
 	if err != nil {
 		return nil, DBErr(err)
 	}
@@ -232,16 +230,12 @@ func (a *App) Authenticate(c fiber.Ctx) (*Caller, error) {
 		MembershipID: claims.MembershipID, SessionID: claims.SessionID}
 	caller.access = &Access{Permissions: map[string]bool{}}
 	if caller.CompanyID != "" && caller.MembershipID != nil {
-		if _, err := SchemaOf(caller.CompanyID); err != nil {
+		if err := CheckTenant(caller.CompanyID); err != nil {
 			return nil, Unauthorized("token_invalid", "Token de acesso inválido ou expirado.")
 		}
 		access, err := a.Accesses.Load(c.Context(), a.DB, caller.CompanyID, *caller.MembershipID)
+		// A deleted company has no rows left: its caller has no access
 		if err != nil {
-			// The schema of a deleted company is gone: its tables are undefined (42P01) or the
-			// schema itself is (3F000). By SQLSTATE, as the message is in the server's language.
-			if pgErr := (*pgconn.PgError)(nil); errors.As(err, &pgErr) && (pgErr.Code == "42P01" || pgErr.Code == "3F000") {
-				return caller, nil
-			}
 			return nil, err
 		}
 		caller.access = access

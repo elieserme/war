@@ -26,6 +26,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -38,6 +39,7 @@ import (
 
 	"decisao/internal/core"
 	"decisao/internal/server"
+	"decisao/internal/testguard"
 )
 
 const password = "Senha@E2e2026"
@@ -83,6 +85,9 @@ func withDatabase(raw, database, user, pass string) string {
 	}
 	return u.String()
 }
+
+// The statements of the run without their filters by tenant_id (core.TenantGuard)
+var unscoped testguard.Statements
 
 func TestMain(m *testing.M) {
 	os.Exit(run(m))
@@ -143,6 +148,7 @@ func run(m *testing.M) int {
 		panic(err)
 	}
 	defer shared.admin.Close()
+	core.TenantGuard = unscoped.Add
 	settings, err := core.SettingsFrom(func(k string) string { return baseEnv("")[k] })
 	if err != nil {
 		panic(err)
@@ -159,7 +165,8 @@ func run(m *testing.M) int {
 		panic(err)
 	}
 	db.Pool.Close()
-	return m.Run()
+	code := m.Run()
+	return unscoped.Report(code)
 }
 
 func baseEnv(stubs string) map[string]string {
@@ -709,11 +716,24 @@ func (a *API) store(session *Session) string {
 	return s(a.t, a.get("/v1/stores?sort=createdAt", session).Expect(200), "[0].id")
 }
 
-// schema is the schema of the company
-func schema(company string) string { return "t_" + strings.ToLower(company) }
+// ofCompany binds the company where the SQL says @tenant (its tenant_id), after the other
+// arguments; a SQL of the company tables filters each of them by it
+func ofCompany(t *testing.T, company, sql string, args []any) (string, []any) {
+	t.Helper()
+	if !strings.Contains(sql, "@tenant") {
+		if company != "" {
+			t.Fatalf("a company without @tenant: %s", sql)
+		}
+		return sql, args
+	}
+	if company == "" {
+		t.Fatalf("@tenant without a company: %s", sql)
+	}
+	args = append(slices.Clone(args), company)
+	return strings.ReplaceAll(sql, "@tenant", fmt.Sprintf("$%d", len(args))), args
+}
 
-// query runs SQL as the superuser with the schema of the company (then public) in the
-// search_path, and answers the rows as maps
+// query runs SQL as the superuser (@tenant the company), and answers the rows as maps
 func query(t *testing.T, company, sql string, args ...any) []map[string]any {
 	t.Helper()
 	ctx := context.Background()
@@ -722,11 +742,7 @@ func query(t *testing.T, company, sql string, args ...any) []map[string]any {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	if company != "" {
-		if _, err := tx.Exec(ctx, "set local search_path to "+schema(company)+", public"); err != nil {
-			t.Fatal(err)
-		}
-	}
+	sql, args = ofCompany(t, company, sql, args)
 	rows, err := tx.Query(ctx, sql, args...)
 	if err != nil {
 		t.Fatalf("%s: %v", sql, err)
@@ -738,7 +754,7 @@ func query(t *testing.T, company, sql string, args ...any) []map[string]any {
 	return out
 }
 
-// scalar is the single value of the SQL in the schema of the company
+// scalar is the single value of the SQL (@tenant the company)
 func scalar[T any](t *testing.T, company, sql string, args ...any) T {
 	t.Helper()
 	ctx := context.Background()
@@ -747,11 +763,7 @@ func scalar[T any](t *testing.T, company, sql string, args ...any) T {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	if company != "" {
-		if _, err := tx.Exec(ctx, "set local search_path to "+schema(company)+", public"); err != nil {
-			t.Fatal(err)
-		}
-	}
+	sql, args = ofCompany(t, company, sql, args)
 	var v T
 	if err := tx.QueryRow(ctx, sql, args...).Scan(&v); err != nil {
 		t.Fatalf("%s: %v", sql, err)
@@ -759,7 +771,7 @@ func scalar[T any](t *testing.T, company, sql string, args ...any) T {
 	return v
 }
 
-// exec runs SQL as the superuser in the schema of the company
+// exec runs SQL as the superuser (@tenant the company)
 func exec(t *testing.T, company, sql string, args ...any) {
 	t.Helper()
 	ctx := context.Background()
@@ -768,11 +780,7 @@ func exec(t *testing.T, company, sql string, args ...any) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	if company != "" {
-		if _, err := tx.Exec(ctx, "set local search_path to "+schema(company)+", public"); err != nil {
-			t.Fatal(err)
-		}
-	}
+	sql, args = ofCompany(t, company, sql, args)
 	if _, err := tx.Exec(ctx, sql, args...); err != nil {
 		t.Fatalf("%s: %v", sql, err)
 	}

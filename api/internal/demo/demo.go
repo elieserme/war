@@ -1,7 +1,7 @@
 // Package demo is seed-demo (08 §4): a fictitious company with 90 days of operation, made
 // through the endpoints of the API, so every rule applies (stock, average cost, numbering,
 // cash, receivables and payables). Each operation runs at its moment of the past: after it,
-// the dates of the rows it created (in the schema of the company) are moved back to that
+// the dates of the rows it created (of the company) are moved back to that
 // moment. It only adds a new company; it never touches another one, so it can run in
 // production. The e-mails it causes (welcome, invitations) are held (core.Held, set by the
 // command) and deleted from the outbox at the end, never sent.
@@ -189,7 +189,6 @@ type seed struct {
 	emails  []string
 	today   time.Time
 	tenant  string
-	schema  string
 	// ---- what the seed made
 	password                                           string
 	users                                              map[string]*User
@@ -309,9 +308,6 @@ func (s *seed) setup(cnpj string) error {
 		return err
 	}
 	if s.tenant, err = str(signup, "company.id"); err != nil {
-		return err
-	}
-	if s.schema, err = core.SchemaOf(s.tenant); err != nil {
 		return err
 	}
 	if err := s.loadColumns(); err != nil {
@@ -1233,9 +1229,9 @@ func (s *seed) settle() error {
 
 func (s *seed) finish() error {
 	// The last movement of each balance, now in the past
-	_, err := s.db.Pool.Exec(s.ctx, fmt.Sprintf(`update %[1]s.stock_balance b set last_movement_at = m.at
-		from (select product_id, warehouse_id, max(occurred_at) as at from %[1]s.stock_movement group by 1, 2) m
-		where b.product_id = m.product_id and b.warehouse_id = m.warehouse_id`, quoted(s.schema)))
+	_, err := s.db.Pool.Exec(s.ctx, `update stock_balance b set last_movement_at = m.at
+		from (select product_id, warehouse_id, max(occurred_at) as at from stock_movement where tenant_id = $1 group by 1, 2) m
+		where b.tenant_id = $1 and b.product_id = m.product_id and b.warehouse_id = m.warehouse_id`, s.tenant)
 	return err
 }
 
@@ -1249,16 +1245,15 @@ func (s *seed) deleteMail() error {
 	return err
 }
 
-func quoted(schema string) string { return `"` + schema + `"` }
-
 // ---- moving an operation to its moment
 func (s *seed) loadColumns() error {
 	rows, err := s.db.Pool.Query(s.ctx, `select c.table_name::text, c.column_name::text, c.data_type = 'date'
 		from information_schema.columns c
-		where c.table_schema = $1 and c.data_type in ('date', 'timestamp with time zone')
-			and exists (select 1 from information_schema.columns t where t.table_schema = $1 and t.table_name = c.table_name and t.column_name = 'created_at')
+		where c.table_schema = 'public' and c.data_type in ('date', 'timestamp with time zone')
+			and exists (select 1 from information_schema.columns t where t.table_schema = 'public' and t.table_name = c.table_name and t.column_name = 'created_at')
+			and exists (select 1 from information_schema.columns t where t.table_schema = 'public' and t.table_name = c.table_name and t.column_name = 'tenant_id')
 			and c.table_name not like 'audit%'
-		order by 1, 2`, s.schema)
+		order by 1, 2`)
 	if err != nil {
 		return err
 	}
@@ -1308,14 +1303,14 @@ func (s *seed) moved(since, when time.Time, tables []string) error {
 		dated := false
 		for _, c := range columns {
 			if c.date {
-				set = append(set, fmt.Sprintf("%s = %s - $3::int", c.name, c.name))
+				set = append(set, fmt.Sprintf("%s = %s - $4::int", c.name, c.name))
 				dated = true
 			} else {
 				set = append(set, fmt.Sprintf("%s = %s - $2 * interval '1 microsecond'", c.name, c.name))
 			}
 		}
-		sql := fmt.Sprintf("update %s.%s set %s where created_at >= $1", quoted(s.schema), table, strings.Join(set, ", "))
-		args := []any{since, micros}
+		sql := fmt.Sprintf("update %s set %s where tenant_id = $3 and created_at >= $1", table, strings.Join(set, ", "))
+		args := []any{since, micros, s.tenant}
 		if dated {
 			args = append(args, days)
 		}

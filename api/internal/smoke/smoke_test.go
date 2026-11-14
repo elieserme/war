@@ -167,7 +167,7 @@ func TestTheImage(t *testing.T) {
 		t.Fatalf("/openapi/v1.json without gzip: %v", doc.header)
 	}
 
-	// Signup: the migrations ran and the schema of the company is made
+	// Signup: the migrations ran and the company is seeded
 	random := make([]byte, 4)
 	rand.Read(random)
 	email := fmt.Sprintf("smoke+%x@decisao.test", random)

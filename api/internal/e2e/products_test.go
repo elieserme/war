@@ -197,15 +197,14 @@ func TestAProductOfAnotherCompanyIsNeverReferenced(t *testing.T) {
 	body := api.get("/v1/products/"+productB, b).Expect(200).(map[string]any)
 	body["categoryId"] = category
 	api.put("/v1/products/"+productB, body, b).Invalid("categoryId")
-	// Past the API too: the schema of B has no category of A
+	// Past the API too: the keys lead with tenant_id, so a product of B cannot point at a category of A
 	ctx := t.Context()
 	tx, err := shared.admin.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	tx.Exec(ctx, "set local search_path to "+schema(b.CompanyID))
-	_, err = tx.Exec(ctx, "update product set category_id = $1 where id = $2", category, productB)
+	_, err = tx.Exec(ctx, "update product set category_id = $1 where tenant_id = $2 and id = $3", category, b.CompanyID, productB)
 	var pgErr *pgconn.PgError
 	truth(t, errors.As(err, &pgErr) && pgErr.Code == "23503", "a foreign key violation: ", err)
 }

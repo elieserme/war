@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"net/http/httptest"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -13,7 +14,7 @@ import (
 	"decisao/internal/demo"
 )
 
-// The demonstration company (seed-demo, 08 §4), in the schema of the company
+// The demonstration company (seed-demo, 08 §4): its rows, by its tenant_id
 func TestTheDemoCompanyHas90DaysOfOperation(t *testing.T) {
 	if testing.Short() {
 		t.Skip("the seed makes a whole company")
@@ -47,9 +48,9 @@ func TestTheDemoCompanyHas90DaysOfOperation(t *testing.T) {
 			t.Errorf("%s: %d, want %d", name, got, want)
 		}
 	}
-	schema, _ := core.SchemaOf(company)
+	// "from @table" is the table of the company
 	count := func(sql string) int64 {
-		return scalar[int64](t, strings.ReplaceAll(sql, "@", `"`+schema+`".`))
+		return scalar[int64](t, ofCompany(sql), company)
 	}
 	if got := count("select count(*) from @warehouse"); got != 3 {
 		t.Error("warehouses", got)
@@ -90,11 +91,24 @@ func TestTheDemoCompanyHas90DaysOfOperation(t *testing.T) {
 		t.Error("no open installment")
 	}
 	if got := count("select count(distinct status) from @service_order"); got < 4 {
-		t.Error("service order statuses", got, outcome.Counts, scalar[string](t, "select string_agg(status || '=' || n, ',') from (select status, count(*) n from \""+schema+"\".service_order group by 1) s"))
+		t.Error("service order statuses", got, outcome.Counts, scalar[string](t, "select string_agg(status || '=' || n, ',') from (select status, count(*) n from service_order where tenant_id = $1 group by 1) s", company))
 	}
 
 	// The same company is not made twice
 	if _, err := demo.Run(ctx, server.URL, app.DB, options, false); err == nil || !strings.Contains(err.Error(), "already registered") {
 		t.Fatal(err)
 	}
+}
+
+var companyTable = regexp.MustCompile(`from @(\w+)( where)?`)
+
+// ofCompany makes "from @table [where]" the rows of the company ($1) of the table
+func ofCompany(sql string) string {
+	return companyTable.ReplaceAllStringFunc(sql, func(m string) string {
+		parts := companyTable.FindStringSubmatch(m)
+		if parts[2] != "" {
+			return "from " + parts[1] + " where tenant_id = $1 and"
+		}
+		return "from " + parts[1] + " where tenant_id = $1"
+	})
 }

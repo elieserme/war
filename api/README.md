@@ -1,8 +1,9 @@
 # decisao.net API
 
 A API do ERP, em Go com fiber v3 (fasthttp), pgx/v5 (pgxpool), sqlc, shopspring/decimal e
-go-playground/validator, sobre PostgreSQL 18. Cada empresa tem o seu schema PostgreSQL
-(`t_<cnpj>`), e uma empresa sem uso por 90 dias é avisada e excluída. Especificação:
+go-playground/validator, sobre PostgreSQL 18. As empresas dividem as mesmas tabelas, em
+`public`, pela coluna `tenant_id` (o CNPJ), sem row level security: cada consulta filtra por
+ela. Uma empresa sem uso por 90 dias é avisada e excluída. Especificação:
 `../docs/02-api.md` e `../docs/04-endpoints-e-regras.md`. As APIs anteriores (Quarkus,
 ASP.NET Core, Rust) estão em `../docs/DEPRECATED.md`.
 
@@ -11,11 +12,10 @@ ASP.NET Core, Rust) estão em `../docs/DEPRECATED.md`.
 | Caminho | Conteúdo |
 |---------|----------|
 | `cmd/decisao` | o comando: settings, pool, migrations, jobs e o servidor HTTP; `seed-demo`; o GC (`gc.go`) e os perfis de benchmark (`pprof.go`, só com `-tags pprof`) |
-| `db/migrations/public` | tabelas globais (`0002_tenancy.sql`: schema, último acesso, avisos, `company_deletion`) |
-| `db/migrations/tenant` | tabelas de uma empresa, aplicadas em cada schema |
+| `db/migrations` | o schema único (`0001_baseline.sql`): as tabelas globais e as das empresas, com `tenant_id` à frente das chaves e `on delete cascade` para `company` |
 | `db/queries` | consultas fixas, geradas pelo sqlc em `internal/dbq` |
-| `internal/core` | contrato HTTP, problem+json, JSON ordenado (`json.go`, `jsonfast.go`), decimais, ids v7, validação, CRUD genérico (`resource.go`), filtros, histórico, imagens, storage, e-mail, o pool e o `search_path` (`db.go`) |
-| `internal/tenancy` | migrations por schema e a retenção (`retention.go`) |
+| `internal/core` | contrato HTTP, problem+json, JSON ordenado (`json.go`, `jsonfast.go`), decimais, ids v7, validação, CRUD genérico (`resource.go`), filtros, histórico, imagens, storage, e-mail, o pool e a empresa de cada conexão (`db.go`, `Querier.TenantID`), a guarda dos testes (`guard.go`) |
+| `internal/tenancy` | as migrations e a retenção (`retention.go`) |
 | `internal/auth`, `users`, `registers`, `util` | autenticação, usuários, convites, perfis, cadastros e utils |
 | `internal/stock`, `purchases`, `sales`, `finance`, `serviceorders` | estoque, compras, vendas e caixa, financeiro, OS |
 | `internal/dashboard`, `reports` | painel e relatórios (CSV e PDF, `pdf.go`) |
@@ -72,6 +72,11 @@ docker compose -f docker-compose.prod.yml run --rm api seed-demo     # no servid
 O contrato é `internal/docs/openapi.json`: uma mudança de rota ou de campo se escreve nele, e o
 `contract_test.go` confere que ele e as rotas servidas andam juntos.
 
+Toda consulta de uma tabela de empresa filtra por `tenant_id` (e cada join a traz também, para
+usar as chaves `(tenant_id, id)`): o `tenant_id` vem de `tx.Tenant` ou `q.TenantID()`, ou de
+`core.Query.BindTenant()` no que um hook acrescenta. Nos testes, `core.TenantGuard` reprova a
+execução que rodar um comando sem ele.
+
 Depois de mudar `db/queries` ou as migrations:
 
 ```sh
@@ -80,8 +85,9 @@ docker run --rm -v "$PWD:/src" -w /src sqlc/sqlc:1.30.0 generate
 
 ## Testes
 
-`go test ./...`: a integração por HTTP de todos os recursos (`internal/e2e`), schemas,
-retenção, contrato OpenAPI (rotas e campos), JSON, expiração de orçamentos, relatórios e a
+`go test ./...`: a integração por HTTP de todos os recursos (`internal/e2e`), isolamento
+das empresas (e a guarda de `tenant_id`), retenção, contrato OpenAPI (rotas e campos), JSON,
+expiração de orçamentos, relatórios e a
 empresa de demonstração sobre um PostgreSQL embutido (binários em
 `~/.cache/embedded-postgres-go`; só Linux: no Windows, rode no WSL).
 

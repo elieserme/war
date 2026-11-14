@@ -257,7 +257,7 @@ func Complete(tx *core.Tx, order *core.Record, wasConfirmed bool) error {
 		if m != nil {
 			unitCost = m.UnitCost
 		} else {
-			err := tx.Row("select average_cost from product where id = $1", row.Get(child, "productId")).Scan(&unitCost)
+			err := tx.Row("select average_cost from product where tenant_id = $1 and id = $2", tx.Tenant, row.Get(child, "productId")).Scan(&unitCost)
 			if err != nil && !core.IsNoRows(err) {
 				return core.DBErr(err)
 			}
@@ -341,7 +341,8 @@ func Compute(tx *core.Tx, order *core.Record) error {
 		}
 		var p soldProduct
 		err := tx.Row(`select p.sku, p.name, p.active, p.allow_fraction, u.code, p.sale_price, p.promo_price,
-			p.promo_starts_at, p.promo_ends_at from product p left join unit u on u.id = p.unit_id where p.id = $1`, *id).
+			p.promo_starts_at, p.promo_ends_at from product p left join unit u on u.tenant_id = p.tenant_id and u.id = p.unit_id
+			where p.tenant_id = $2 and p.id = $1`, *id, tx.Tenant).
 			Scan(&p.sku, &p.name, &p.active, &p.allowFraction, &p.unitCode, &p.salePrice, &p.promoPrice, &p.promoStarts, &p.promoEnds)
 		if core.IsNoRows(err) {
 			return core.Invalid(field+".productId", "Produto não encontrado.")
@@ -494,7 +495,7 @@ func (orderHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing *c
 	}
 	if record.Get("warehouseId") == nil {
 		var id uuid.UUID
-		err := tx.Row("select id from warehouse where store_id = $1 and is_default order by id limit 1", store).Scan(&id)
+		err := tx.Row("select id from warehouse where tenant_id = $1 and store_id = $2 and is_default order by id limit 1", tx.Tenant, store).Scan(&id)
 		if core.IsNoRows(err) {
 			return core.Invalid("warehouseId", "A loja não tem depósito padrão.")
 		}
@@ -508,7 +509,7 @@ func (orderHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing *c
 	}
 	var ofStore uuid.UUID
 	var allowSale bool
-	if err := tx.Row("select store_id, allow_sale from warehouse where id = $1", record.Get("warehouseId")).
+	if err := tx.Row("select store_id, allow_sale from warehouse where tenant_id = $1 and id = $2", tx.Tenant, record.Get("warehouseId")).
 		Scan(&ofStore, &allowSale); err != nil {
 		return core.DBErr(err)
 	}
@@ -522,7 +523,7 @@ func (orderHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing *c
 		var name string
 		var document *string
 		var isCustomer, active bool
-		err := tx.Row("select name, document, is_customer, active from partner where id = $1", *customer).
+		err := tx.Row("select name, document, is_customer, active from partner where tenant_id = $1 and id = $2", tx.Tenant, *customer).
 			Scan(&name, &document, &isCustomer, &active)
 		if err != nil && !core.IsNoRows(err) {
 			return core.DBErr(err)
@@ -962,7 +963,7 @@ func (h handlers) printOrder(c fiber.Ctx) error {
 		child := PaymentsChild()
 		for _, row := range order.Children[1] {
 			var method *string
-			err := q.QueryRow(ctx, "select name from payment_method where id = $1", row.Get(child, "paymentMethodId")).Scan(&method)
+			err := q.QueryRow(ctx, "select name from payment_method where tenant_id = $1 and id = $2", q.TenantID(), row.Get(child, "paymentMethodId")).Scan(&method)
 			if err != nil && !core.IsNoRows(err) {
 				return core.DBErr(err)
 			}
@@ -991,8 +992,8 @@ func (h handlers) printOrder(c fiber.Ctx) error {
 // ExpiryLock is the advisory lock of the expiry of the quotes
 const ExpiryLock = 1101
 
-// ExpireQuotes makes the quotes past their validity expired (04 §11.3), every hour, in the
-// schema of every company. A direct update: it makes no revision, as a job of the system.
+// ExpireQuotes makes the quotes past their validity expired (04 §11.3), every hour, for
+// every company. A direct update: it makes no revision, as a job of the system.
 func ExpireQuotes(ctx context.Context, db *core.DB) (int64, error) {
 	conn, err := db.Acquire(ctx)
 	if err != nil {
@@ -1008,7 +1009,7 @@ func ExpireQuotes(ctx context.Context, db *core.DB) (int64, error) {
 	if err := tx.QueryRow(ctx, "select pg_try_advisory_xact_lock($1)", ExpiryLock).Scan(&locked); err != nil || !locked {
 		return 0, core.DBErr(err)
 	}
-	rows, err := tx.Query(ctx, "select id from public.company where schema_version > 0 order by id")
+	rows, err := tx.Query(ctx, "select id from public.company order by id")
 	if err != nil {
 		return 0, core.DBErr(err)
 	}
@@ -1024,13 +1025,9 @@ func ExpireQuotes(ctx context.Context, db *core.DB) (int64, error) {
 	rows.Close()
 	var expired int64
 	for _, company := range companies {
-		schema, err := core.SchemaOf(company)
-		if err != nil {
-			continue
-		}
 		// As the day ends in São Paulo
-		tag, err := tx.Exec(ctx, `update "`+schema+`".sales_order set status = 'expired', updated_at = now()
-			where status = 'quote' and valid_until < (now() at time zone 'America/Sao_Paulo')::date`)
+		tag, err := tx.Exec(ctx, `update sales_order set status = 'expired', updated_at = now()
+			where tenant_id = $1 and status = 'quote' and valid_until < (now() at time zone 'America/Sao_Paulo')::date`, company)
 		if err != nil {
 			return expired, core.DBErr(err)
 		}

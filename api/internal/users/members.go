@@ -87,7 +87,7 @@ func of(row dbq.MembershipByIDRow) Membership {
 		CommissionPercent: row.CommissionPercent, DefaultStoreID: row.DefaultStoreID, JoinedAt: row.JoinedAt.UTC()}
 }
 
-func fill(ctx context.Context, q *dbq.Queries, list []Membership) error {
+func fill(ctx context.Context, q *dbq.Queries, tenant string, list []Membership) error {
 	ids := make([]uuid.UUID, len(list))
 	at := map[uuid.UUID]int{}
 	for i, m := range list {
@@ -95,7 +95,7 @@ func fill(ctx context.Context, q *dbq.Queries, list []Membership) error {
 		at[m.ID] = i
 		list[i].Roles, list[i].StoreIDs = []RoleRef{}, []uuid.UUID{}
 	}
-	roles, err := q.MembershipRoles(ctx, ids)
+	roles, err := q.MembershipRoles(ctx, dbq.MembershipRolesParams{TenantID: tenant, Ids: ids})
 	if err != nil {
 		return core.DBErr(err)
 	}
@@ -103,7 +103,7 @@ func fill(ctx context.Context, q *dbq.Queries, list []Membership) error {
 		m := &list[at[r.MembershipID]]
 		m.Roles = append(m.Roles, RoleRef{ID: r.ID, Code: r.Code, Name: r.Name})
 	}
-	stores, err := q.MembershipStores(ctx, ids)
+	stores, err := q.MembershipStores(ctx, dbq.MembershipStoresParams{TenantID: tenant, Ids: ids})
 	if err != nil {
 		return core.DBErr(err)
 	}
@@ -114,17 +114,20 @@ func fill(ctx context.Context, q *dbq.Queries, list []Membership) error {
 	return nil
 }
 
-// Find is the membership of the company (the schema of q), nil when there is none
+// Find is the membership of the company of q, nil when there is none
 func Find(ctx context.Context, db core.Querier, id uuid.UUID, lock bool) (*Membership, error) {
+	tenant, err := core.TenantOf(db)
+	if err != nil {
+		return nil, err
+	}
 	q := dbq.New(db)
 	var row dbq.MembershipByIDRow
-	var err error
 	if lock {
 		var r dbq.MembershipByIDForUpdateRow
-		r, err = q.MembershipByIDForUpdate(ctx, id)
+		r, err = q.MembershipByIDForUpdate(ctx, dbq.MembershipByIDForUpdateParams{TenantID: tenant, ID: id})
 		row = dbq.MembershipByIDRow(r)
 	} else {
-		row, err = q.MembershipByID(ctx, id)
+		row, err = q.MembershipByID(ctx, dbq.MembershipByIDParams{TenantID: tenant, ID: id})
 	}
 	if core.IsNoRows(err) {
 		return nil, nil
@@ -133,7 +136,7 @@ func Find(ctx context.Context, db core.Querier, id uuid.UUID, lock bool) (*Membe
 		return nil, core.DBErr(err)
 	}
 	list := []Membership{of(row)}
-	if err := fill(ctx, q, list); err != nil {
+	if err := fill(ctx, q, tenant, list); err != nil {
 		return nil, err
 	}
 	return &list[0], nil
@@ -141,8 +144,12 @@ func Find(ctx context.Context, db core.Querier, id uuid.UUID, lock bool) (*Membe
 
 // Page is a page of the memberships, by the date they joined
 func Page(ctx context.Context, db core.Querier, page, size int64) ([]Membership, int64, error) {
+	tenant, err := core.TenantOf(db)
+	if err != nil {
+		return nil, 0, err
+	}
 	q := dbq.New(db)
-	rows, err := q.MembershipPage(ctx, dbq.MembershipPageParams{Offset: int32(page * size), Limit: int32(size)})
+	rows, err := q.MembershipPage(ctx, dbq.MembershipPageParams{TenantID: tenant, PageOffset: int32(page * size), PageLimit: int32(size)})
 	if err != nil {
 		return nil, 0, core.DBErr(err)
 	}
@@ -150,10 +157,10 @@ func Page(ctx context.Context, db core.Querier, page, size int64) ([]Membership,
 	for _, r := range rows {
 		list = append(list, of(dbq.MembershipByIDRow(r)))
 	}
-	if err := fill(ctx, q, list); err != nil {
+	if err := fill(ctx, q, tenant, list); err != nil {
 		return nil, 0, err
 	}
-	total, err := q.MembershipCount(ctx)
+	total, err := q.MembershipCount(ctx, tenant)
 	return list, total, core.DBErr(err)
 }
 
@@ -179,7 +186,11 @@ func Roles(ctx context.Context, db core.Querier, ids []uuid.UUID, field string) 
 // ExistingRoles are the roles of the ids that still exist (an invitation may point at a
 // deleted one)
 func ExistingRoles(ctx context.Context, db core.Querier, ids []uuid.UUID) ([]RoleRef, error) {
-	rows, err := dbq.New(db).RolesByIDs(ctx, ids)
+	tenant, err := core.TenantOf(db)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := dbq.New(db).RolesByIDs(ctx, dbq.RolesByIDsParams{TenantID: tenant, Ids: ids})
 	if err != nil {
 		return nil, core.DBErr(err)
 	}
@@ -203,7 +214,11 @@ func Stores(ctx context.Context, db core.Querier, ids []uuid.UUID, field string)
 }
 
 func ExistingStores(ctx context.Context, db core.Querier, ids []uuid.UUID) ([]uuid.UUID, error) {
-	list, err := dbq.New(db).StoresByIDs(ctx, ids)
+	tenant, err := core.TenantOf(db)
+	if err != nil {
+		return nil, err
+	}
+	list, err := dbq.New(db).StoresByIDs(ctx, dbq.StoresByIDsParams{TenantID: tenant, Ids: ids})
 	if list == nil {
 		list = []uuid.UUID{}
 	}
@@ -220,15 +235,15 @@ func roleIDs(roles []RoleRef) []uuid.UUID {
 
 func insertLinks(tx *core.Tx, id uuid.UUID, roles, stores []uuid.UUID) error {
 	q := dbq.New(tx)
-	if err := q.InsertMembershipRoles(tx.Ctx(), dbq.InsertMembershipRolesParams{MembershipID: id, RoleIds: roles}); err != nil {
+	if err := q.InsertMembershipRoles(tx.Ctx(), dbq.InsertMembershipRolesParams{TenantID: tx.Tenant, MembershipID: id, RoleIds: roles}); err != nil {
 		return core.DBErr(err)
 	}
-	return core.DBErr(q.InsertMembershipStores(tx.Ctx(), dbq.InsertMembershipStoresParams{MembershipID: id, StoreIds: stores}))
+	return core.DBErr(q.InsertMembershipStores(tx.Ctx(), dbq.InsertMembershipStoresParams{TenantID: tx.Tenant, MembershipID: id, StoreIds: stores}))
 }
 
 // Insert adds the membership (in the company of tx), its index and its history
 func Insert(tx *core.Tx, m *Membership) error {
-	err := dbq.New(tx).InsertMembership(tx.Ctx(), dbq.InsertMembershipParams{ID: m.ID, Now: &tx.Now, Actor: &tx.Actor,
+	err := dbq.New(tx).InsertMembership(tx.Ctx(), dbq.InsertMembershipParams{TenantID: tx.Tenant, ID: m.ID, Now: &tx.Now, Actor: &tx.Actor,
 		UserID: m.UserID, Status: m.Status, IsOwner: m.IsOwner, JobTitle: m.JobTitle,
 		CommissionPercent: m.CommissionPercent, DefaultStoreID: m.DefaultStoreID, JoinedAt: m.JoinedAt})
 	if err != nil {
@@ -276,13 +291,13 @@ func Update(tx *core.Tx, before, after *Membership) error {
 	ctx := tx.Ctx()
 	if err := q.UpdateMembership(ctx, dbq.UpdateMembershipParams{Status: after.Status, JobTitle: after.JobTitle,
 		CommissionPercent: after.CommissionPercent, DefaultStoreID: after.DefaultStoreID, Now: &tx.Now,
-		Actor: &tx.Actor, ID: after.ID}); err != nil {
+		Actor: &tx.Actor, TenantID: tx.Tenant, ID: after.ID}); err != nil {
 		return core.DBErr(err)
 	}
-	if err := q.DeleteMembershipRoles(ctx, after.ID); err != nil {
+	if err := q.DeleteMembershipRoles(ctx, dbq.DeleteMembershipRolesParams{TenantID: tx.Tenant, MembershipID: after.ID}); err != nil {
 		return core.DBErr(err)
 	}
-	if err := q.DeleteMembershipStores(ctx, after.ID); err != nil {
+	if err := q.DeleteMembershipStores(ctx, dbq.DeleteMembershipStoresParams{TenantID: tx.Tenant, MembershipID: after.ID}); err != nil {
 		return core.DBErr(err)
 	}
 	if err := insertLinks(tx, after.ID, roleIDs(after.Roles), after.StoreIDs); err != nil {
@@ -300,7 +315,7 @@ func Update(tx *core.Tx, before, after *Membership) error {
 
 // RequireOtherOwner is 409 last_owner unless another active owner remains
 func RequireOtherOwner(tx *core.Tx) error {
-	owners, err := dbq.New(tx).ActiveOwners(tx.Ctx())
+	owners, err := dbq.New(tx).ActiveOwners(tx.Ctx(), tx.Tenant)
 	if err != nil {
 		return core.DBErr(err)
 	}
@@ -320,7 +335,7 @@ func RevokeUserInCompany(tx *core.Tx, user uuid.UUID) error {
 // the global user stays
 func Remove(tx *core.Tx, m *Membership) error {
 	q := dbq.New(tx)
-	if err := q.DeleteMembership(tx.Ctx(), m.ID); err != nil {
+	if err := q.DeleteMembership(tx.Ctx(), dbq.DeleteMembershipParams{TenantID: tx.Tenant, ID: m.ID}); err != nil {
 		return core.DBErr(err)
 	}
 	if err := q.DeleteUserCompany(tx.Ctx(), m.ID); err != nil {

@@ -85,7 +85,7 @@ func Scale(value decimal.Decimal, places int32) decimal.Decimal { return value.R
 // Product is nil when there is no such product
 func Product(tx *core.Tx, id uuid.UUID) (*ProductInfo, error) {
 	var p ProductInfo
-	err := tx.Row("select id, sku, kind, controls_stock, cost_price from product where id = $1", id).
+	err := tx.Row("select id, sku, kind, controls_stock, cost_price from product where tenant_id = $1 and id = $2", tx.Tenant, id).
 		Scan(&p.ID, &p.SKU, &p.Kind, &p.ControlsStock, &p.CostPrice)
 	if core.IsNoRows(err) {
 		return nil, nil
@@ -102,7 +102,7 @@ func RequireWarehouse(tx *core.Tx, id *uuid.UUID, field string) error {
 		return core.Invalid(field, "Depósito não encontrado.")
 	}
 	var active bool
-	err := tx.Row("select active from warehouse where id = $1", *id).Scan(&active)
+	err := tx.Row("select active from warehouse where tenant_id = $1 and id = $2", tx.Tenant, *id).Scan(&active)
 	if core.IsNoRows(err) {
 		return core.Invalid(field, "Depósito não encontrado.")
 	}
@@ -117,14 +117,14 @@ func RequireWarehouse(tx *core.Tx, id *uuid.UUID, field string) error {
 
 // LockBalance is the balance row, created when missing and locked until the commit
 func LockBalance(tx *core.Tx, product, warehouse uuid.UUID) (*Balance, error) {
-	if err := tx.X(`insert into stock_balance (id, product_id, warehouse_id, quantity, reserved_quantity, average_cost, updated_at)
-		values ($1, $2, $3, 0, 0, 0, now()) on conflict (product_id, warehouse_id) do nothing`,
-		core.NewID(), product, warehouse); err != nil {
+	if err := tx.X(`insert into stock_balance (tenant_id, id, product_id, warehouse_id, quantity, reserved_quantity, average_cost, updated_at)
+		values ($4, $1, $2, $3, 0, 0, 0, now()) on conflict (tenant_id, product_id, warehouse_id) do nothing`,
+		core.NewID(), product, warehouse, tx.Tenant); err != nil {
 		return nil, err
 	}
 	var b Balance
 	err := tx.Row(`select id, warehouse_id, quantity, reserved_quantity, average_cost from stock_balance
-		where product_id = $1 and warehouse_id = $2 for update`, product, warehouse).
+		where tenant_id = $3 and product_id = $1 and warehouse_id = $2 for update`, product, warehouse, tx.Tenant).
 		Scan(&b.ID, &b.WarehouseID, &b.Quantity, &b.Reserved, &b.AverageCost)
 	if err != nil {
 		return nil, core.DBErr(err)
@@ -219,8 +219,8 @@ func apply(tx *core.Tx, product *ProductInfo, balance *Balance, direction string
 		unitCost = balance.AverageCost
 		balance.Quantity = balance.Quantity.Sub(quantity)
 	}
-	if err := tx.X("update stock_balance set quantity = $1, average_cost = $2, last_movement_at = $3, updated_at = $3 where id = $4",
-		balance.Quantity, balance.AverageCost, tx.Now, balance.ID); err != nil {
+	if err := tx.X("update stock_balance set quantity = $1, average_cost = $2, last_movement_at = $3, updated_at = $3 where tenant_id = $5 and id = $4",
+		balance.Quantity, balance.AverageCost, tx.Now, balance.ID, tx.Tenant); err != nil {
 		return nil, err
 	}
 	// The id and occurred_at come after the lock of the balance: two documents that wait for
@@ -234,13 +234,13 @@ func apply(tx *core.Tx, product *ProductInfo, balance *Balance, direction string
 			notes = n
 		}
 	}
-	if err := tx.X(`insert into stock_movement (id, created_at, created_by, product_id, warehouse_id, direction, reason,
+	if err := tx.X(`insert into stock_movement (tenant_id, id, created_at, created_by, product_id, warehouse_id, direction, reason,
 			quantity, unit_cost, total_cost, balance_after, average_cost_after, source_type, source_id, reversal_of,
 			notes, occurred_at)
-		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, clock_timestamp())`,
+		values ($17, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, clock_timestamp())`,
 		id, tx.Now, tx.Actor, product.ID, balance.WarehouseID, direction, source.Reason, quantity, unitCost,
 		Scale(quantity.Mul(unitCost), 2), balance.Quantity, balance.AverageCost, source.SourceType, source.SourceID,
-		source.ReversalOf, notes); err != nil {
+		source.ReversalOf, notes, tx.Tenant); err != nil {
 		return nil, err
 	}
 	if direction == In {
@@ -254,8 +254,8 @@ func apply(tx *core.Tx, product *ProductInfo, balance *Balance, direction string
 // product.average_cost: the average of the warehouses with stock, weighted by quantity
 func updateAverageCost(tx *core.Tx, product uuid.UUID, fallback decimal.Decimal) error {
 	var value, quantity decimal.NullDecimal
-	if err := tx.Row("select sum(quantity * average_cost), sum(quantity) from stock_balance where product_id = $1 and quantity > 0",
-		product).Scan(&value, &quantity); err != nil {
+	if err := tx.Row("select sum(quantity * average_cost), sum(quantity) from stock_balance where tenant_id = $2 and product_id = $1 and quantity > 0",
+		product, tx.Tenant).Scan(&value, &quantity); err != nil {
 		return core.DBErr(err)
 	}
 	average := fallback
@@ -334,5 +334,5 @@ func Release(tx *core.Tx, warehouse uuid.UUID, lines []Line) error {
 }
 
 func setReserved(tx *core.Tx, balance *Balance, reserved decimal.Decimal) error {
-	return tx.X("update stock_balance set reserved_quantity = $1, updated_at = $2 where id = $3", reserved, tx.Now, balance.ID)
+	return tx.X("update stock_balance set reserved_quantity = $1, updated_at = $2 where tenant_id = $4 and id = $3", reserved, tx.Now, balance.ID, tx.Tenant)
 }

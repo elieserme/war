@@ -175,7 +175,7 @@ func productName(tx *core.Tx, id *uuid.UUID, index int) (string, error) {
 		return "", core.Invalid(field, "Produto não encontrado.")
 	}
 	var name string
-	err := tx.Row("select name from product where id = $1", *id).Scan(&name)
+	err := tx.Row("select name from product where tenant_id = $1 and id = $2", tx.Tenant, *id).Scan(&name)
 	if core.IsNoRows(err) {
 		return "", core.Invalid(field, "Produto não encontrado.")
 	}
@@ -330,7 +330,7 @@ func (orderHooks) Validate(tx *core.Tx, _ *core.Caller, record, existing *core.R
 	}
 	if record.Get("warehouseId") == nil {
 		var warehouse uuid.UUID
-		err := tx.Row("select id from warehouse where store_id = $1 and is_default order by id limit 1", store).Scan(&warehouse)
+		err := tx.Row("select id from warehouse where tenant_id = $1 and store_id = $2 and is_default order by id limit 1", tx.Tenant, store).Scan(&warehouse)
 		if core.IsNoRows(err) {
 			return core.Invalid("warehouseId", "A loja não tem depósito padrão.")
 		}
@@ -344,7 +344,7 @@ func (orderHooks) Validate(tx *core.Tx, _ *core.Caller, record, existing *core.R
 		return err
 	}
 	var ofStore bool
-	if err := tx.Row("select exists (select 1 from warehouse where id = $1 and store_id = $2)", *warehouse, store).
+	if err := tx.Row("select exists (select 1 from warehouse where tenant_id = $3 and id = $1 and store_id = $2)", *warehouse, store, tx.Tenant).
 		Scan(&ofStore); err != nil {
 		return core.DBErr(err)
 	}
@@ -449,8 +449,8 @@ func (h handlers) receive(c fiber.Ctx) error {
 	}
 	order, tx := a.Record, a.Tx
 	var confirmed bool
-	if err := tx.Row("select exists (select 1 from purchase_receipt where purchase_order_id = $1 and status = 'confirmed')",
-		order.Id()).Scan(&confirmed); err != nil {
+	if err := tx.Row("select exists (select 1 from purchase_receipt where tenant_id = $2 and purchase_order_id = $1 and status = 'confirmed')",
+		order.Id(), tx.Tenant).Scan(&confirmed); err != nil {
 		return core.DBErr(err)
 	}
 	receipt := core.EmptyRecord(&Receipt)
@@ -755,7 +755,7 @@ func payable(tx *core.Tx, receipt *core.Record) error {
 	}
 	var store *uuid.UUID
 	var storeID uuid.UUID
-	err := tx.Row("select store_id from warehouse where id = $1", receipt.Get("warehouseId")).Scan(&storeID)
+	err := tx.Row("select store_id from warehouse where tenant_id = $1 and id = $2", tx.Tenant, receipt.Get("warehouseId")).Scan(&storeID)
 	if err == nil {
 		store = &storeID
 	} else if !core.IsNoRows(err) {
