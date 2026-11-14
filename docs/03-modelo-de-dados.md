@@ -2,10 +2,10 @@
 
 ## 0. Convenções deste arquivo
 
-- **Tudo em `public`, com row level security** (arquivo 02 §6): cada tabela de empresa tem `tenant_id VARCHAR(14) NOT NULL DEFAULT current_setting('app.tenant_id')`, com FK para `company(id)` `ON DELETE CASCADE`, e a política `tenant_isolation` forçada. As chaves primárias, as únicas e as FKs começam por `tenant_id`. O DDL abaixo omite o `tenant_id`, que toda tabela de empresa tem.
-- **Migrations do Atlas** escritas à mão: `api/db/migrations` (o baseline `20261108000000_baseline.sql` e as seguintes) e o `atlas.sum`, aplicadas pelo serviço `migrate` (02 §18.1); o que só um superusuário faz fica em `api/db/privileged.sql`. Migration já aplicada nunca é editada: mudança = nova migration.
-- O DDL abaixo é a **especificação** das tabelas; o DDL exato, com o nome real das colunas, índices e constraints, é o das migrations (convenção `pk_<tabela>`, `fk_<tabela>_<coluna>`, `ix_<tabela>_<colunas>`, `uq_<tabela>_<colunas>`, `ck_<tabela>_<coluna>`).
-- **Tabelas globais** (em `public`): `company`, `custom_user`, `permission`, `user_company`, `refresh_token`, `password_reset_token`, `invitation`, `email_outbox` e `company_deletion` (§2 e §11), sem `tenant_id` nem política.
+- **Tudo em `public`, filtrado por `tenant_id`, sem row level security** (arquivo 02 §6): cada tabela de empresa tem `tenant_id VARCHAR(14) NOT NULL`, sem default (todo `INSERT` o informa), com FK para `company(id)` `ON DELETE CASCADE`, e toda consulta da API filtra por ele. As chaves primárias, as únicas e as FKs começam por `tenant_id`. O DDL abaixo omite o `tenant_id`, que toda tabela de empresa tem.
+- **`api/db/schema.sql` é a fonte da verdade**; o Atlas escreve as migrations pela diferença em `api/db/migrations` (o baseline e as seguintes, com o `atlas.sum`), e a API as aplica ao subir (02 §18.1). Migration já aplicada nunca é editada: mudança = nova migration.
+- O DDL abaixo é a **especificação** das tabelas; o DDL exato, com o nome real das colunas, índices e constraints, é o de `api/db/schema.sql` (convenção `pk_<tabela>`, `fk_<tabela>_<coluna>`, `ix_<tabela>_<colunas>`, `uq_<tabela>_<colunas>`, `ck_<tabela>_<coluna>`).
+- **Tabelas globais** (em `public`): `company`, `custom_user`, `permission`, `user_company`, `refresh_token`, `password_reset_token`, `invitation`, `email_outbox` e `company_deletion` (§2 e §11), sem `tenant_id`.
 - **FKs:** são compostas, `(tenant_id, <coluna>)`, então o banco recusa uma referência ao registro de outra empresa. As referências a `custom_user` (`created_by`, `seller_id`, `membership.user_id`...) não têm FK, porque o usuário é global (02 §6.1).
 - **Enums e faixas:** a coluna é `VARCHAR` com o `CHECK` dos valores do DDL abaixo, declarado nas migrations com o nome `ck_<tabela>_<coluna>`; os valores e labels de `GET /v1/enums` são os de `api/internal/util/enums.go`, que precisam acompanhar os `CHECK`.
 - **Histórico:** todo o histórico fica em `audit_revision` e `audit_record`, tabelas de empresa (§12).
@@ -51,7 +51,7 @@ updated_by  UUID,
 
 ## 1. Extensões e funções utilitárias
 
-Na API Go, no baseline (`api/db/migrations/20261108000000_baseline.sql`):
+Em `api/db/schema.sql` (e no baseline das migrations):
 
 ```sql
 create extension if not exists unaccent with schema public;
@@ -62,13 +62,6 @@ create extension if not exists pg_trgm with schema public;
 create or replace function public.search_text(value text) returns text
     language sql immutable strict parallel safe
     as $$ select lower(public.unaccent('public.unaccent'::regdictionary, value)) $$;
-```
-
-E `api/db/privileged.sql`, aplicado como superusuário depois das migrations (02 §18.1), porque a busca roda sob a política e o PostgreSQL só usa o índice de uma condição `LEAKPROOF`:
-
-```sql
-alter function public.search_text(text) leakproof;
-alter function pg_catalog.textlike(text, text) leakproof;
 ```
 
 No baseline também, um índice GIN trigram por coluna pesquisada das tabelas grandes (`ix_<tabela>_search_<coluna>`, `using gin (public.search_text(coluna) public.gin_trgm_ops)`):
@@ -207,7 +200,7 @@ CREATE TABLE invitation (
 CREATE UNIQUE INDEX invitation_uni_pending ON invitation (company_id, email) WHERE status = 'pending';
 ```
 
-**De cada empresa (com `tenant_id` e a política, §0):**
+**De cada empresa (com `tenant_id`, §0):**
 
 ```sql
 CREATE TABLE role (
@@ -1021,11 +1014,9 @@ CREATE INDEX ON audit_record (entity_type, rev_type);                 -- lixeira
 
 ## 13. Usuários e permissões do banco
 
-Dois papéis, nenhum superusuário nem `BYPASSRLS` (`api/docker/init.sql` em dev, `api/docker/init-prod.sh` em produção):
+Um papel, sem superusuário (`api/docker/init.sql` em dev, `api/docker/init-prod.sh` em produção):
 
-- **`decisao`** (`DB_USERNAME`): dono do database e das tabelas, roda as migrations do Atlas (02 §18.1). Com `force row level security`, nem ele vê as linhas de outra empresa.
-- **`decisao_app`** (`DB_APP_USERNAME`): o da API (`DATABASE_URL`), com `SELECT/INSERT/UPDATE/DELETE` nas tabelas e uso das sequências, pelas permissões padrão do dono (`alter default privileges`). Sem DDL, não altera tabelas nem desliga a política.
-- O superusuário `postgres` só roda `decisao privileged` (`db/privileged.sql`) no deploy.
+- **`decisao`** (`DB_USERNAME`): dono do database e das tabelas, com que a API conecta (`DATABASE_URL`), roda as migrations ao subir (02 §18.1) e as consultas. O isolamento entre empresas é do SQL da API (02 §6.1), não de uma política do banco.
 
 - Imutabilidade (`stock_movement`, `financial_transaction`, `service_order_status_history`, `audit_revision` e `audit_record` só recebem `INSERT`) é garantida pelo código, não por `REVOKE`.
 
@@ -1034,7 +1025,7 @@ Dois papéis, nenhum superusuário nem `BYPASSRLS` (`api/docker/init.sql` em dev
 ```
 globais: company(id) 1─N user_company N─1 custom_user · company 1─N invitation / refresh_token
          permission (catálogo)
-de empresa (tenant_id, row level security)
+de empresa (tenant_id à frente das chaves)
    ├─ membership (user_id → custom_user) 1─N membership_role N─1 role (permission_codes → permission.code)
    ├─ stores 1─N warehouses 1─N stock_balances N─1 products
    ├─ partners 1─N partner_addresses / partner_contacts

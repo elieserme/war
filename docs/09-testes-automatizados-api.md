@@ -16,7 +16,7 @@ Complementa os testes unitários e de integração por recurso descritos em [02-
 
 | Ferramenta | Onde roda | O que garante |
 |-----------|-----------|---------------|
-| `go test ./...` em `api/` (local e CI): um `TestMain` por pacote sobe um PostgreSQL 18 embarcado, monta a API com `server.Build` e `server.Echo` e a chama pelo roteador real (`httptest.NewRequest`, em `tenancy`) ou num servidor HTTP local (`httptest.NewServer`, em `e2e` e no `seed-demo`) | `api/` | Regras de negócio e valores exatos, com acesso ao banco para asserções internas (`audit_record`, `email_outbox`, políticas e linhas de cada empresa) |
+| `go test ./...` em `api/` (local e CI): um `TestMain` por pacote sobe um PostgreSQL 18 embarcado, monta a API com `server.Build` e `server.Fiber` e a chama pelo roteador real (`httptest.NewRequest`, em `tenancy`) ou num servidor HTTP local (`httptest.NewServer`, em `e2e` e no `seed-demo`) | `api/` | Regras de negócio e valores exatos, com acesso ao banco para asserções internas (`audit_record`, `email_outbox` e linhas de cada empresa) |
 
 Os testes exercitam o mesmo código do binário de produção. A **imagem** tem o seu teste de fumaça (`internal/smoke`, build tag `smoke`): o CI a sobe com PostgreSQL, RustFS e Mailpit (`docker-compose.smoke.yml`) e a chama por HTTP antes de publicá-la (§8).
 
@@ -24,8 +24,9 @@ Os testes exercitam o mesmo código do binário de produção. A **imagem** tem 
 
 ```
 api/internal/
-├── testdb/testdb.go          # o banco de cada execução: papéis, migrations do Atlas e privileged.sql
-├── e2e/support_test.go       # TestMain (PostgreSQL embarcado, papel decisao_app), start(t), stubs, helpers de JSON
+├── testpg/testpg.go          # o PostgreSQL embarcado de uma execução (porta livre, cache, nova tentativa)
+├── testguard/testguard.go    # os comandos sem filtro de tenant_id vistos na execução (core.TenantGuard)
+├── e2e/support_test.go       # TestMain (PostgreSQL embarcado, papel sem superusuário), start(t), stubs, helpers de JSON
 ├── smoke/smoke_test.go       # só com -tags smoke: a imagem, contra o docker-compose.smoke.yml (§8)
 ├── e2e/journey_test.go       # a jornada da §4, passo a passo, num teste só
 ├── e2e/*_test.go             # auth, membership, problem, catalog, registers, partners, products, stock,
@@ -36,7 +37,7 @@ api/internal/
 ├── core/*_test.go            # JSON, página do 404 e problem+json
 ├── reports/reports_test.go   # formatação, WinAnsi e cada relatório renderizado
 ├── sales/print_test.go       # valor por extenso
-├── server/listen_test.go     # HTTPS, HTTP/2, h2c e releitura do certificado
+├── server/listen_test.go     # HTTPS e texto puro (HTTP/1.1) e releitura do certificado
 └── demo/demo_test.go         # opções do seed-demo
 ```
 
@@ -44,7 +45,7 @@ A jornada da §4 é `TestTheMainJourney` (`go test ./internal/e2e -run TestTheMa
 
 ### 3.1 Infraestrutura
 
-O `TestMain` de `internal/e2e` sobe o PostgreSQL e, por `internal/testdb`, monta o banco como em produção: os papéis `decisao` (dono, que aplica as migrations do Atlas) e `decisao_app` (o da API, só com as linhas), e o `db/privileged.sql` como superusuário; cada teste chama `start(t, chave, valor, ...)`, que monta as `Settings` abaixo (mais as sobrescritas do teste), um pool de 5 conexões, os stubs da BrasilAPI, ViaCEP e IBGE e a API num `httptest.NewServer`. As asserções internas usam um pool de superusuário (`query`, `scalar`, `exec`); com uma empresa, a transação assume o papel da API e o `app.tenant_id` dela (`asCompany`), e passa pela política. O `TestMain` de `internal/tenancy` faz o mesmo sem o servidor HTTP:
+O `TestMain` de `internal/e2e` sobe o PostgreSQL embarcado (`internal/testpg`; ou usa o de `TEST_DATABASE_ADMIN_URL`), cria um papel sem superusuário e um database dele, como em produção, e aplica as migrations como a API ao subir; cada teste chama `start(t, chave, valor, ...)`, que monta as `Settings` abaixo (mais as sobrescritas do teste), um pool de 5 conexões, os stubs da BrasilAPI, ViaCEP e IBGE e a API num `httptest.NewServer`. As asserções internas usam um pool de superusuário (`query`, `scalar`, `exec`), em que `@tenant` é o id da empresa do teste. Os dois `TestMain` (`e2e` e `tenancy`) ligam a **guarda de `tenant_id`** (`core.TenantGuard`): todo comando que cita uma tabela de empresa sem o filtro é anotado, e a execução reprova se algum aparecer. O `TestMain` de `internal/tenancy` faz o mesmo sem o servidor HTTP:
 
 ```text
 STORAGE_BACKEND=memory
@@ -54,7 +55,7 @@ JOBS_ENABLED=false
 
 Regras:
 - **Banco:** o `TestMain` sobe um PostgreSQL 18 dos binários do embedded-postgres (`~/.cache/embedded-postgres-go`, baixados na primeira execução) numa porta livre, num diretório temporário, e aplica as migrations (`server.Migrate`).
-- **Isolamento entre testes:** cada teste cria as próprias empresas (signup com CNPJ e e-mail únicos), então os testes não dependem de ordem nem de banco limpo. Cada empresa tem o seu schema, o que exercita o isolamento em todo teste.
+- **Isolamento entre testes:** cada teste cria as próprias empresas (signup com CNPJ e e-mail únicos), então os testes não dependem de ordem nem de banco limpo. Todas as empresas dividem as tabelas, e a guarda de `tenant_id` (§3.1) roda em todo teste, o que exercita o isolamento o tempo todo.
 - **Relógio:** não há relógio fixo; a API usa o fuso de São Paulo (UTC−3), e os testes calculam as datas esperadas a partir de hoje. A jornada fixa só a data da nota fiscal (`2026-10-20`, que dá o vencimento `2026-11-19`); a curva ABC usa o dia de hoje. Um relógio injetável, para fixar `2026-10-20T12:00:00-03:00`, segue **previsto**.
 - Nenhum `sleep` para esperar: o e-mail é verificado lendo `email_outbox`, e os jobs são chamados direto.
 - Rate limit: não há na API (fica na CDN, §5.5), então os testes podem repetir chamadas de auth do mesmo IP sem limite.
@@ -252,7 +253,7 @@ POST /sales-orders
 | `GET /products/{productA}/revisions` | do mais antigo para o mais novo: `type = "create"` com `data.salePrice = "29.90"` e, por último, `type = "update"` com `data.salePrice = "31.90"`; `userId` do owner em ambos |
 | `DELETE /products/{productA}` | `409` sem corpo: o saldo referencia o produto (violação de FK, 02 §8.2) |
 | `DELETE /products/{serviceC}` | `204`; some de `GET /products`; aparece em `GET /products/trash` com `type = "delete"`, `userId` do owner e `data.sku = "SERV-001"` |
-| Banco, no schema de A: `audit_record` (`entity_type = 'Product'`, `entity_id = serviceC`) | a última linha tem `rev_type = 2` (delete), `data` com `"sku": "SERV-001"` e a `audit_revision` com o `user_id` do owner |
+| Banco, com `tenant_id` = A: `audit_record` (`entity_type = 'Product'`, `entity_id = serviceC`) | a última linha tem `rev_type = 2` (delete), `data` com `"sku": "SERV-001"` e a `audit_revision` com o `user_id` do owner |
 | `POST /products` com SKU `SERV-001` | `201` (o excluído saiu da tabela `products`) |
 | `POST /products/{serviceC}/restore` | `409` sem corpo (o SKU é do produto novo) |
 | `DELETE` do produto novo `SERV-001` → `POST /products/{serviceC}/restore` | `204` e `200`; o restaurado tem o **mesmo id** `serviceC`; `GET /products/{serviceC}/revisions` termina com `delete` seguido de `create` (a restauração); some de `GET /products/trash` |
@@ -265,13 +266,13 @@ POST /sales-orders
 | com token B: `GET /products/count` e `GET /products` | `0` e `X-Total-Count: 0` |
 | com token B: `GET /products/{productA}`, `GET /products/{productA}/stock`, `GET /sales-orders/{venda1}` | `404` |
 | com token B: `DELETE /products/{productA}` | `404`; produto A inalterado no tenant A |
-| com token B: `PUT /products/{productA}` | `201`: os ids são por schema (`02-api.md` §6.1), e B ganha outro produto com o mesmo id; produto A inalterado |
+| com token B: `PUT /products/{productA}` | `201`: os ids são por empresa (`02-api.md` §6.1), e B ganha outro produto com o mesmo id; produto A inalterado |
 | com token B: `POST /sales-orders` usando `productB` (o `productA` B acabou de criar pelo `PUT`) | `422 validation_error` em `items[0].productId` |
 | com token B: `GET /products/lookup?code=<EAN-13 do A>` | `404` |
-| com token B: `GET /products/trash`, `GET /products/{serviceC}/revisions`, `POST /products/{serviceC}/restore` | lixeira vazia, `404`, `404` (o `audit_record` de A fica no schema de A) |
+| com token B: `GET /products/trash`, `GET /products/{serviceC}/revisions`, `POST /products/{serviceC}/restore` | lixeira vazia, `404`, `404` (o `audit_record` de A tem o `tenant_id` de A) |
 | com token B: todos os relatórios do catálogo (com os parâmetros obrigatórios no dia das vendas de A) | nenhuma linha de A; `cash-session` com a sessão de A → `404` |
 | com token B: entrada de 1 unidade do produto do `PUT` e a primeira venda concluída | `code = "PV-000001"`: a numeração é por empresa |
-| Banco, com o `app.tenant_id` de A: `SELECT count(*) FROM product WHERE id IN (<productA>, <productB>)` | `2`; com o de B, só o criado pelo `PUT` |
+| Banco, com `tenant_id` = A: `SELECT count(*) FROM product WHERE id IN (<productA>, <productB>)` | `2`; com o de B, só o criado pelo `PUT` |
 
 ### Passo 11 — Signout
 
@@ -290,7 +291,7 @@ POST /sales-orders
 
 ### 5.2 Isolamento sistemático
 
-Implementado (`internal/tenancy`): o signup grava as linhas da empresa; sincronizar o catálogo de novo não muda nada; a busca e os orçamentos rodam em cada empresa; o contrato confere cada rota do OpenAPI. Em `internal/e2e/tenancy_test.go`: toda tabela com `tenant_id` tem a política forçada e é do dono, e o papel da API não é superusuário nem `BYPASSRLS`; sem a API, uma sessão só vê as linhas do seu `app.tenant_id`, nenhuma sem ele, não grava a linha de outra empresa (`42501`) nem desliga a política; uma conexão que alterna empresas lê cada uma; a busca usa o índice trigram sob a política; e uma empresa não lê, não altera, não exclui nem restaura o registro de outra, o `PUT` com o id de outra empresa cria outro registro (`201`), e o banco recusa uma FK para a linha de outra empresa; os relatórios de um documento de outra empresa dão `404` (`reports_test.go`).
+Implementado (`internal/tenancy`): o signup grava as linhas da empresa; sincronizar o catálogo de novo não muda nada; a busca e os orçamentos rodam em cada empresa; o contrato confere cada rota do OpenAPI. Em `internal/e2e/tenancy_test.go`: toda tabela de empresa tem `tenant_id` à frente da chave e a FK para `company`; um `insert` sem empresa falha; o banco recusa uma FK para a linha de outra empresa; e uma empresa não lê, não altera, não exclui nem restaura o registro de outra, o `PUT` com o id de outra empresa cria outro registro (`201`), ; os relatórios de um documento de outra empresa dão `404` (`reports_test.go`).
 
 Implementado também o caso gerado pelas rotas do OpenAPI (`e2e/isolation_test.go`, `TestIsolationOfEveryRouteOfTheOpenAPI`). O teste lê o `/openapi/v1.json` servido, cria na empresa A um registro de cada recurso (`fixtures`: cadastros, documentos, títulos, parcelas, lançamentos, movimentos, caixa, imagem da galeria, membro, convite e sessão) e, com o token da empresa B:
 
@@ -362,7 +363,7 @@ O teste de fumaça (`internal/smoke/smoke_test.go`) espera até 2 minutos pelo `
 | `GET /health/ready` | `200`, banco `UP` |
 | `GET /v1/enums` por `127.0.0.1` (`API_DOMAIN=localhost`) | `403 forbidden_host` |
 | `GET /openapi/v1.json` com `Accept-Encoding: gzip` | `Content-Encoding: gzip` |
-| `POST /v1/auth/signup` | `201` (o banco migrado pelo serviço `migrate`, a empresa sob a política) |
+| `POST /v1/auth/signup` | `201` (o banco migrado pela API ao subir) |
 | `PUT /v1/product-categories/{id}/image` (PNG opaco) → `GET imageUrl` | a imagem no RustFS, lida pela URL pública, é um JPEG |
 | `GET /v1/reports/price-list?format=pdf` | `200`, `application/pdf`, corpo `%PDF-` |
 | Mailpit: `GET /api/v1/search?query=to:<e-mail>` | em até 60 s, o e-mail de boas-vindas da empresa, enviado pelo job do outbox por SMTP |

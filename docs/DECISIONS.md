@@ -17,27 +17,22 @@ abandonadas (APIs Quarkus, ASP.NET Core e Rust, frontend Metronic, PgBouncer) es
 
 ## API em Go (02)
 
-- **Go com echo, pgx/v5 (`pgxpool`), sqlc, shopspring/decimal e go-playground/validator**, em vez
-  de um framework com ORM. O CRUD genérico (`internal/core/resource.go`) atende os cadastros, e as
-  consultas fixas são SQL escrito à mão, geradas pelo sqlc em `internal/dbq`.
-- **As empresas nas mesmas tabelas, sob row level security** (02 §6), em vez de um schema por
-  empresa: `tenant_id` em cada tabela de empresa (o default é o `app.tenant_id` da conexão), chaves
-  e FKs começando por ele, e a política `tenant_isolation` forçada. O isolamento fica no banco, e
-  não só no SQL da API; as migrations rodam uma vez, e não uma vez por empresa; e um prepared
-  statement serve a todas as empresas. A API conecta como `decisao_app`, sem DDL nem `BYPASSRLS`.
-  Custou de 10% a 20% nas leituras no benchmark, e as escritas ficaram iguais.
-- **O `app.tenant_id` como o `search_path` antes:** as leituras não abrem transação e cada conexão
-  do pool lembra o seu, que só muda quando a empresa muda, e então vai num pipeline com o primeiro
-  comando da leitura (num comando que a conexão ainda não preparou, numa ida própria); as escritas
-  abrem a transação com `begin; set local app.tenant_id` numa ida só.
-- **Migrations pelo Atlas** (02 §18.1), um diretório versionado escrito à mão, aplicado pelo serviço
-  `migrate` como o dono antes de a API subir, em vez de migrations embutidas aplicadas no start
-  (`MIGRATE_AT_START`). A edição community do Atlas não compara políticas, então ele não gera o SQL.
-- **`decisao privileged`, um passo à parte como superusuário**, para o `LEAKPROOF` de `search_text`
-  e `textlike`, sem o qual as buscas `?q=` não usam os índices sob a política (de 367 para 1.440
-  req/s na busca de produtos). O Atlas não roda como superusuário: as tabelas seriam do `postgres`,
-  as permissões padrão do dono não valeriam para elas, e todo deploy teria o privilégio inteiro. O
-  passo é idempotente e refaz o que um restore perde.
+- **Go com fiber v3 (fasthttp), pgx/v5 (`pgxpool`), sqlc, shopspring/decimal e
+  go-playground/validator**, em vez de um framework com ORM. O CRUD genérico
+  (`internal/core/resource.go`) atende os cadastros, e as consultas fixas são SQL escrito à mão,
+  geradas pelo sqlc em `internal/dbq`. Escolhida contra a API ASP.NET Core e a Rust no benchmark de
+  2026-11-14 (1,45× e 1,7× as requisições, a menor CPU por requisição; DEPRECATED.md).
+- **As empresas nas mesmas tabelas, filtradas por `tenant_id`, sem row level security** (02 §6),
+  em vez de um schema por empresa: `tenant_id` em cada tabela de empresa, sem default (todo `insert`
+  o informa), chaves e FKs compostas começando por ele, e toda consulta da API filtrando por ele. As
+  migrations rodam uma vez, e não uma vez por empresa, e um prepared statement serve a todas. O
+  isolamento fica no SQL da API, guardado nos testes: `core.TenantGuard` reprova o comando que cita
+  uma tabela de empresa sem o filtro, e `isolation_test.go` chama cada rota com os ids de outra
+  empresa. As leituras não abrem transação.
+- **Migrations pelo Atlas, aplicadas pela própria API ao subir** (02 §18.1): `db/schema.sql` é a
+  fonte da verdade, o Atlas escreve a migration pela diferença, e a API aplica as que faltam sob um
+  advisory lock, recusando um `atlas.sum` que não confere. Sem serviço `migrate` à parte nem
+  superusuário: um papel só, dono do database.
 - **Um pool só para todas as empresas** (`DATABASE_MAX_CONNECTIONS`, padrão 20): o total de conexões
   no PostgreSQL não cresce com o número de empresas, por isso a API não usa um pooler na frente.
 - **Exclusão das empresas sem uso:** sem nenhum acesso por 90 dias (`TENANT_INACTIVE_DAYS`), a
@@ -49,25 +44,24 @@ abandonadas (APIs Quarkus, ASP.NET Core e Rust, frontend Metronic, PgBouncer) es
   transação, cache das assinaturas JWT válidas e `GOGC=200` com limite de memória
   (`cmd/decisao/gc.go`).
 - **Health em `/health`, `/health/live` e `/health/ready`**, sem prefixo.
-- **HTTPS e HTTP/2 na própria API** (02 §18.4): com `TLS_CERT_FILE` e `TLS_KEY_FILE`, a API serve
-  TLS 1.2+ com HTTP/2 por ALPN e HSTS, e relê o certificado quando os arquivos mudam (a renovação não
-  reinicia a API); sem elas, texto puro com HTTP/1.1 e h2c, para um proxy na frente. Feito só com o
-  `net/http` do Go (`http.Protocols`), sem ACME embutido: o certificado vem de fora (certbot com
-  deploy hook, certificado de origem da CDN).
+- **HTTPS na própria API, em HTTP/1.1** (02 §18.4): com `TLS_CERT_FILE` e `TLS_KEY_FILE`, a API
+  serve TLS 1.2+ e HSTS e relê o certificado quando os arquivos mudam (a renovação não reinicia a
+  API); sem elas, texto puro para um proxy na frente. Sem HTTP/2, que o fasthttp não tem (um proxy
+  ou CDN na frente o fala com os clientes), e sem ACME embutido: o certificado vem de fora (certbot
+  com deploy hook, certificado de origem da CDN).
 - **Exclusão física + histórico** em vez de soft delete (02 §7): cada alteração grava `audit_revision`
   e o registro inteiro em `audit_record`. A lixeira lê as revisões de exclusão, e a restauração recria
   o registro com o mesmo id. Por isso a unicidade de negócio é `UNIQUE` comum.
 - **`audit_revision.id` é BIGINT** (`identity`), a única chave não UUID do modelo além do id da
   empresa: o número da revisão é sequencial (03 §12).
-- **huma sobre o echo v5** (02 §8.2, §15): as operações são registradas no huma com input e output
-  tipados, que lê, valida e documenta parâmetros e corpo; o OpenAPI é gerado do código e só servido
-  pela API (`/openapi/v1.json`), sem arquivo no repositório. Os erros de todas as rotas são o modelo
-  RFC 9457 do huma: o código no fim do `type`, o request id em `instance`, os campos em `errors` com
-  `location`. As mensagens de validação do huma estão em pt-BR. A sessão e a permissão são um
-  middleware da operação, antes da validação do corpo. Todas as rotas estão no huma: o
-  `legacy.json` da migração saiu. Contrato mudado com isso: um parâmetro de query não declarado e um
-  campo não esperado no corpo são `422`; um corpo opcional falta, não vem `null`; as respostas que não
-  são registros de um `Spec` são structs tipadas.
+- **O OpenAPI montado das rotas** (02 §15): o CRUD de cada `Spec` se descreve sozinho
+  (`core/openapi.go`), e o resto (rotas fora do CRUD, o que um gancho acrescenta a um registro) fica
+  em `internal/docs/custom.json`, escrito à mão; a API monta o documento ao subir, e o
+  `contract_test.go` reprova uma rota servida e não documentada. Um campo novo num `Spec` entra no
+  contrato sem mais nada.
+- **Erros em problem+json escritos pela API** (`core.ErrorHandler`, 02 §8.2): `type`, `title`,
+  `status`, `code` (o código estável), `detail`, `errors` (do caminho do campo às mensagens em pt-BR)
+  e `requestId`. Um campo a mais no corpo é ignorado, para o cliente poder devolver o que leu.
 - **Rate limit na CDN, não na API** (02 §8.3): as regras ficam na CDN na frente do servidor, que já
   conhece o IP real do cliente e conta as requisições de todas as réplicas juntas. A API não tem rate
   limit próprio nem headers `RateLimit-*`; o bloqueio progressivo de conta (02 §5.2) continua na API.
@@ -86,8 +80,8 @@ abandonadas (APIs Quarkus, ASP.NET Core e Rust, frontend Metronic, PgBouncer) es
   `campo:operador=valor` (`eq`, `ne`, `contains`, `ncontains`, `startswith`, `endswith`, `in`, `null`,
   `nnull`, e `gt`, `gte`, `lt`, `lte` para números e datas), com a busca `q` nos campos de busca de
   cada recurso. O total vem em `X-Total-Count` e as páginas em `Link` (`first`, `last`, `previous`,
-  `next`), expostos por CORS. `/count` ignora filtros. Campo ou operador inválido responde `400`;
-  `page` negativo ou `size` < 1 responde `422` (o huma valida os parâmetros declarados).
+  `next`), expostos por CORS. `/count` ignora filtros. Campo ou operador inválido, `page` ou `size`
+  inválido e id do caminho que não é UUID v7 respondem `400`.
 - **Violação de restrição do banco responde `409 conflict`** (SQLSTATE 23*, `core.DBErr`), com um `detail` genérico; os conflitos
   de regra (`last_owner`, `invalid_status`, `insufficient_stock`) saem em problem+json.
 - **problem+json** (02 §8.2): `type`, `title`, `status`, `code`, `detail` e `errors` por campo.
