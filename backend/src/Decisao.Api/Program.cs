@@ -56,8 +56,12 @@ builder.WebHost.ConfigureKestrel(kestrel =>
         if (settings.TlsCertFile.Length > 0)
         {
             listen.Protocols = Microsoft.AspNetCore.Server.Kestrel.Core.HttpProtocols.Http1AndHttp2;
-            listen.UseHttps(System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPemFile(
-                settings.TlsCertFile, settings.TlsKeyFile));
+            // HTTP/2 and HTTP/1.1 by ALPN. The key of a PEM is ephemeral, which SChannel (Windows)
+            // cannot serve TLS with: through PKCS#12 it is not (the same certificate on Linux)
+            using var pem = System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPemFile(
+                settings.TlsCertFile, settings.TlsKeyFile);
+            listen.UseHttps(System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadPkcs12(
+                pem.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Pkcs12), null));
         }
     });
 });
@@ -130,6 +134,7 @@ if (settings.CorsEnabled)
         .AllowCredentials()
         .WithExposedHeaders("Link", "X-Total-Count", "X-Request-Id", "Content-Disposition", "Retry-After")));
 }
+builder.Services.AddCompression();
 builder.Services.AddFastEndpoints();
 // The OpenAPI document is generated from the endpoints: /openapi/v1.json, read by Scalar at /docs
 builder.Services.SwaggerDocument(openApi =>
@@ -164,6 +169,8 @@ await using (var scope = app.Services.CreateAsyncScope())
 }
 
 app.UseRequestIds();
+// Outermost but the request id: the problems of ErrorHandling are compressed too
+app.UseResponseCompression();
 app.UseMiddleware<ErrorHandling>();
 if (settings.TlsCertFile.Length > 0)
 {

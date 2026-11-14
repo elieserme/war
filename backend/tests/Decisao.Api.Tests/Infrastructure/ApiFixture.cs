@@ -78,7 +78,14 @@ public sealed class ApiFixture : IAsyncLifetime
     };
 
     /// <summary>An API of its own with these settings over the ones of the tests (key, value, ...)</summary>
-    public async Task<TestApi> Start(params string[] overrides)
+    public Task<TestApi> Start(params string[] overrides) => Start(kestrel: false, overrides);
+
+    /// <summary>
+    /// With kestrel, the API on Kestrel and its listener of Program (PORT, TLS_CERT_FILE)
+    /// instead of the in-process server: the protocols and TLS of the real one. Its client
+    /// (Send) is the in-process one no longer; the test makes its own.
+    /// </summary>
+    public async Task<TestApi> Start(bool kestrel, params string[] overrides)
     {
         var env = BaseEnvironment();
         for (var i = 0; i + 1 < overrides.Length; i += 2)
@@ -97,6 +104,12 @@ public sealed class ApiFixture : IAsyncLifetime
             try
             {
                 var factory = new WebApplicationFactory<Program>();
+                if (kestrel)
+                {
+                    factory.UseKestrel();
+                    factory.StartServer();
+                    return new TestApi(factory, new HttpClient(), AdminUrl);
+                }
                 var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
                 return new TestApi(factory, client, AdminUrl);
             }

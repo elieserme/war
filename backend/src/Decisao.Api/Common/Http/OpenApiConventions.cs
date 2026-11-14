@@ -76,13 +76,13 @@ public sealed class OpenApiConventions : IDocumentProcessor
     }
 
     private static readonly SemaphoreSlim Generating = new(1);
-    private static string? served;
+    private static Precompressed? served;
 
     /// <summary>
-    /// GET /openapi/v1.json: generated once. NSwag leaves out an empty security, so the public
+    /// GET /openapi/v1.json: generated and compressed once. NSwag leaves out an empty security, so the public
     /// routes get their "security": [] here; and the servers are relative ("/").
     /// </summary>
-    public static async Task<IResult> Serve(NSwag.Generation.IOpenApiDocumentGenerator generator)
+    public static async Task<IResult> Serve(NSwag.Generation.IOpenApiDocumentGenerator generator, HttpContext context)
     {
         if (served is null)
         {
@@ -105,7 +105,8 @@ public sealed class OpenApiConventions : IDocumentProcessor
                             }
                         }
                     }
-                    served = json.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+                    served = new Precompressed("application/json", System.Text.Encoding.UTF8.GetBytes(
+                        json.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true })));
                 }
             }
             finally
@@ -113,7 +114,7 @@ public sealed class OpenApiConventions : IDocumentProcessor
                 Generating.Release();
             }
         }
-        return Results.Content(served, "application/json");
+        return served.Result(context);
     }
 
     public void Process(DocumentProcessorContext context)

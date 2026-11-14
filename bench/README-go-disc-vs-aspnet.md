@@ -108,3 +108,46 @@ Geometric mean of the medians A/B: 1.26×. Responses other than 200: 0.
   76 MB live and raised the heap target of the next requests (`cash` peaked at 296 MB).
 
 Files: `results/go-disc-vs-aspnet/paired-go-opt-net.jsonl`, `table-opt.md`.
+
+## Both compressing: the Go API at 54b87573/8ac2abc7, .NET with response compression
+
+`backend/` now compresses (zstd, br, gzip at their fastest levels; the OpenAPI document
+precompressed at the best level of each), so with load2's `Accept-Encoding: gzip` both APIs
+now gzip every answer. Run again from scratch: fresh databases, both seeded the same way (10
+companies, 200 sales orders each), `vacuum analyze`, both freshly started, the full 15
+endpoints. CPU is the CPU of the API process per request; peak RSS the median of the peaks
+of the slices.
+
+| Endpoint | Go req/s | .NET req/s | Go/.NET | Go CPU ms/req | .NET CPU ms/req | Go peak MB | .NET peak MB |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| health | 10178 | 4455 | **1.89×** | 0.234 | 0.707 | 99 | 258 |
+| signin | 70 | 77 | **0.92×** | 61.1 | 45.6 | 248 | 252 |
+| openapi | 5219 | 5782 | **0.93×** | 0.168 | 0.197 | 263 | 201 |
+| products | 2912 | 1813 | **1.55×** | 1.076 | 1.946 | 134 | 224 |
+| search | 3142 | 1649 | **1.97×** | 0.718 | 1.900 | 124 | 224 |
+| product | 7331 | 3836 | **1.97×** | 0.330 | 0.876 | 109 | 228 |
+| categories | 5082 | 2330 | **2.18×** | 0.582 | 1.461 | 128 | 231 |
+| partners | 2516 | 1198 | **2.02×** | 1.247 | 3.007 | 127 | 233 |
+| sales | 1388 | 1043 | **1.34×** | 2.765 | 3.947 | 130 | 258 |
+| titles | 2230 | 1541 | **1.45×** | 1.494 | 2.563 | 131 | 257 |
+| cash | 2295 | 1942 | **1.17×** | 1.513 | 1.501 | 130 | 241 |
+| dashboard | 779 | 548 | **1.37×** | 1.393 | 2.210 | 124 | 237 |
+| chart | 4907 | 2998 | **1.60×** | 0.631 | 0.883 | 131 | 234 |
+| reports | 11482 | 4048 | **2.60×** | 0.143 | 0.904 | 120 | 277 |
+| service-orders | 617 | 515 | **1.22×** | 5.209 | 7.280 | 140 | 280 |
+
+Go/.NET is the median of the per-pair ratios (`table-compressed.md` has the ranges); the
+geometric mean is **1.54×** (1.23× when only Go compressed). Responses other than 200: 0.
+
+- With the gzip work now on both sides, Go wins 13 of 15, most of the reads by 1.5–2.2×
+  at a third to a half of the CPU per request. `cash`, a loss before, is 1.17×.
+- `openapi` 0.93×: both send a precompressed document; .NET's is smaller on the wire
+  (14.2 KB, `SmallestSize` gzip, against Go's 17.0 KB) and costs about the same CPU.
+- `signin` 0.92×: libsodium's Argon2id, as before.
+- Go's peak on `openapi` (263 MB) is the hash memory `signin` just left: the endpoint
+  after it in the run, inside the 10 s before the arrays are released.
+- .NET answers `health` at about half its earlier rate (4455 against 8041 req/s), most
+  likely because the compression middleware now gzips even its 40-byte body: it has no
+  minimum size, where Go skips anything under 1 KB. Not profiled.
+
+Files: `results/go-disc-vs-aspnet/paired-go-net-compressed.jsonl`, `table-compressed.md`.
