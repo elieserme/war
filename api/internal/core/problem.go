@@ -114,10 +114,14 @@ func OfStatus(status int) *Problem {
 		return NewProblem(405, "method_not_allowed", "Método não permitido", "Método não permitido nesta rota.")
 	case 406:
 		return NewProblem(406, "not_acceptable", "Formato não aceito", "A API responde em application/json.")
+	case 408:
+		return NewProblem(408, "request_timeout", "Tempo esgotado", "A requisição não chegou inteira a tempo.")
 	case 413:
 		return TooLarge()
 	case 415:
 		return UnsupportedMediaType()
+	case 431:
+		return NewProblem(431, "header_too_large", "Cabeçalhos grandes demais", "Os cabeçalhos da requisição passam do limite.")
 	}
 	return nil
 }

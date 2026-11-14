@@ -224,3 +224,33 @@ func TestTLSSettingsGoTogether(t *testing.T) {
 		t.Fatalf("both: %v %+v", err, s)
 	}
 }
+
+// A connection that sends no request within the read timeout (a client's spare connection)
+// is closed without an answer: fasthttp alone would write a 408 nobody asked for
+func TestAnIdleNewConnectionIsClosedInSilence(t *testing.T) {
+	f := fiber.New(fiber.Config{ReadTimeout: 200 * time.Millisecond})
+	f.Get("/ping", func(c fiber.Ctx) error { return c.SendString("pong") })
+	listener, err := Listen(&core.Settings{}, "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = Serve(f, listener) }()
+	t.Cleanup(func() { _ = f.Shutdown() })
+	connection, err := net.Dial("tcp", listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer connection.Close()
+	connection.SetReadDeadline(time.Now().Add(5 * time.Second))
+	got, err := io.ReadAll(connection)
+	if len(got) != 0 {
+		t.Fatalf("answered %q", got)
+	}
+	if ne, ok := err.(net.Error); ok && ne.Timeout() {
+		t.Fatal("the connection was not closed")
+	}
+	// A request in time is still answered
+	if _, body := get(t, client(nil, true, false, false), "http://"+listener.Addr().String()+"/ping"); body != "pong" {
+		t.Fatalf("ping: %q", body)
+	}
+}

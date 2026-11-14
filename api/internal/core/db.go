@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/shopspring/decimal"
 )
@@ -308,25 +309,29 @@ func (q *Query) Bind(v any) *Query {
 
 func (q *Query) SQL() string { return q.sql.String() }
 
-// scanTarget is where a column of a kind is read
+// scanTarget is where a column of a kind is read: the nullable types of pgtype, which pgx
+// fills without reflection and without allocating, so the targets of a query serve all its
+// rows (scanTargets, rescan)
 func scanTarget(kind Kind) any {
 	switch kind {
 	case Text:
-		return new(*string)
+		return new(pgtype.Text)
 	case UUID:
-		return new(*uuid.UUID)
+		return new(pgtype.UUID)
 	case Bool:
-		return new(*bool)
+		return new(pgtype.Bool)
 	case SmallInt:
-		return new(*int16)
+		return new(pgtype.Int2)
 	case Int:
-		return new(*int32)
+		return new(pgtype.Int4)
 	case BigInt:
-		return new(*int64)
+		return new(pgtype.Int8)
 	case Decimal:
 		return new(decimal.NullDecimal)
-	case DateKind, InstantKind:
-		return new(*time.Time)
+	case DateKind:
+		return new(pgtype.Date)
+	case InstantKind:
+		return new(pgtype.Timestamptz)
 	case TextList:
 		return new([]string)
 	case UUIDList:
@@ -335,53 +340,83 @@ func scanTarget(kind Kind) any {
 	return new([]byte)
 }
 
+// scanTargets are the targets of the fields, after lead (the columns before them)
+func scanTargets(fields []Field, lead ...any) []any {
+	targets := append(make([]any, 0, len(lead)+len(fields)), lead...)
+	for _, f := range fields {
+		targets = append(targets, scanTarget(f.Kind))
+	}
+	return targets
+}
+
+// rescan readies the targets for the next row: the lists and bytes the value of the last
+// row keeps are left to it, not filled again
+func rescan(targets []any) {
+	for _, target := range targets {
+		switch t := target.(type) {
+		case *[]string:
+			*t = nil
+		case *[]uuid.UUID:
+			*t = nil
+		case *[]byte:
+			*t = nil
+		}
+	}
+}
+
 // scanned is the value read into a target of scanTarget
 func scanned(kind Kind, target any) (any, error) {
 	switch t := target.(type) {
-	case **string:
-		if *t == nil {
+	case *pgtype.Text:
+		if !t.Valid {
 			return nil, nil
 		}
-		return **t, nil
-	case **uuid.UUID:
-		if *t == nil {
+		return t.String, nil
+	case *pgtype.UUID:
+		if !t.Valid {
 			return nil, nil
 		}
-		return **t, nil
-	case **bool:
-		if *t == nil {
+		return uuid.UUID(t.Bytes), nil
+	case *pgtype.Bool:
+		if !t.Valid {
 			return nil, nil
 		}
-		return **t, nil
-	case **int16:
-		if *t == nil {
+		return t.Bool, nil
+	case *pgtype.Int2:
+		if !t.Valid {
 			return nil, nil
 		}
-		return int64(**t), nil
-	case **int32:
-		if *t == nil {
+		return int64(t.Int16), nil
+	case *pgtype.Int4:
+		if !t.Valid {
 			return nil, nil
 		}
-		return int64(**t), nil
-	case **int64:
-		if *t == nil {
+		return int64(t.Int32), nil
+	case *pgtype.Int8:
+		if !t.Valid {
 			return nil, nil
 		}
-		return **t, nil
+		return t.Int64, nil
 	case *decimal.NullDecimal:
 		if !t.Valid {
 			return nil, nil
 		}
 		return t.Decimal, nil
-	case **time.Time:
-		if *t == nil {
+	case *pgtype.Date:
+		if !t.Valid {
+			return nil, nil
+		}
+		y, m, d := t.Time.Date()
+		return Date{time.Date(y, m, d, 0, 0, 0, 0, time.UTC)}, nil
+	case *pgtype.Timestamptz:
+		if !t.Valid {
 			return nil, nil
 		}
 		if kind == DateKind {
-			y, m, d := (**t).Date()
+			y, m, d := t.Time.Date()
 			return Date{time.Date(y, m, d, 0, 0, 0, 0, time.UTC)}, nil
 		}
-		return (**t).UTC(), nil
+		return t.Time.UTC(), nil
 	case *[]string:
 		if *t == nil {
 			return []string{}, nil

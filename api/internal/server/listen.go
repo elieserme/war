@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/valyala/fasthttp"
 
 	"decisao/internal/core"
 )
@@ -95,7 +97,21 @@ func (c *lingerConn) Close() error {
 
 // Serve answers on the listener until the app is shut down
 func Serve(f *fiber.App, listener net.Listener) error {
-	f.Server().Logger = serverLog{}
+	server := f.Server()
+	server.Logger = serverLog{}
+	answer := server.ErrorHandler
+	server.ErrorHandler = func(ctx *fasthttp.RequestCtx, err error) {
+		// A read that timed out before a request was parsed: on a new connection fasthttp
+		// answers it (a 408 nobody asked for, which a client's spare connection, opened and
+		// never used, reads as an unsolicited response); later on a kept-alive one it closes
+		// in silence. Closed in silence here too, as net/http does: what fasthttp then
+		// writes goes nowhere.
+		if netErr := net.Error(nil); errors.As(err, &netErr) && netErr.Timeout() {
+			ctx.Conn().Close()
+			return
+		}
+		answer(ctx, err)
+	}
 	return f.Listener(listener, fiber.ListenConfig{DisableStartupMessage: true})
 }
 
