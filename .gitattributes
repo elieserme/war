@@ -1,1 +1,3 @@
 *.sh text eol=lf
+# Atlas hashes the migrations byte by byte (atlas.sum): never their line endings converted
+api/db/migrations/** -text

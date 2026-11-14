@@ -12,10 +12,11 @@ ASP.NET Core, Rust) estão em `../docs/DEPRECATED.md`.
 | Caminho | Conteúdo |
 |---------|----------|
 | `cmd/decisao` | o comando: settings, pool, migrations, jobs e o servidor HTTP; `seed-demo`; o GC (`gc.go`) e os perfis de benchmark (`pprof.go`, só com `-tags pprof`) |
-| `db/migrations` | o schema único (`0001_baseline.sql`): as tabelas globais e as das empresas, com `tenant_id` à frente das chaves e `on delete cascade` para `company` |
+| `db/schema.sql` | a fonte da verdade do schema único: as tabelas globais e as das empresas, com `tenant_id` à frente das chaves e `on delete cascade` para `company` |
+| `db/migrations`, `atlas.hcl` | as migrations, escritas pelo Atlas a partir de `db/schema.sql`, e o `atlas.sum` |
 | `db/queries` | consultas fixas, geradas pelo sqlc em `internal/dbq` |
 | `internal/core` | contrato HTTP, problem+json, JSON ordenado (`json.go`, `jsonfast.go`), decimais, ids v7, validação, CRUD genérico (`resource.go`), filtros, histórico, imagens, storage, e-mail, o pool e a empresa de cada conexão (`db.go`, `Querier.TenantID`), a guarda dos testes (`guard.go`) |
-| `internal/tenancy` | as migrations e a retenção (`retention.go`) |
+| `internal/tenancy` | a aplicação das migrations e a retenção (`retention.go`) |
 | `internal/auth`, `users`, `registers`, `util` | autenticação, usuários, convites, perfis, cadastros e utils |
 | `internal/stock`, `purchases`, `sales`, `finance`, `serviceorders` | estoque, compras, vendas e caixa, financeiro, OS |
 | `internal/dashboard`, `reports` | painel e relatórios (CSV e PDF, `pdf.go`) |
@@ -77,7 +78,25 @@ usar as chaves `(tenant_id, id)`): o `tenant_id` vem de `tx.Tenant` ou `q.Tenant
 `core.Query.BindTenant()` no que um hook acrescenta. Nos testes, `core.TenantGuard` reprova a
 execução que rodar um comando sem ele.
 
-Depois de mudar `db/queries` ou as migrations:
+## Schema e migrations
+
+`db/schema.sql` é a fonte da verdade. Uma mudança de schema se escreve nele, e o
+[Atlas](https://atlasgo.io) (versão no `mise.toml`) escreve a migration a partir da diferença:
+
+```sh
+atlas login                                # uma vez: extensões e funções exigem o login
+atlas migrate diff <nome> --env local      # db/migrations/<versão>_<nome>.sql e o atlas.sum
+atlas migrate lint --env local --latest 1  # o que a migration nova pode quebrar
+```
+
+O diff roda num PostgreSQL 18 descartável no Docker (ou no banco vazio de `ATLAS_DEV_URL`).
+Revise a migration gerada antes do commit; não edite uma já aplicada, e depois de editar uma
+nova rode `atlas migrate hash`. A API aplica `db/migrations` sozinha ao subir
+(`MIGRATE_AT_START`, `internal/tenancy/migrate.go`), na ordem das versões, e recusa um
+`atlas.sum` que não confere. O `TestTheMigrationsMakeTheSchema` compara o banco das migrations
+com o de `db/schema.sql` e reprova o que um tem e o outro não, mesmo sem o Atlas instalado.
+
+Depois de mudar `db/queries` ou `db/schema.sql`:
 
 ```sh
 docker run --rm -v "$PWD:/src" -w /src sqlc/sqlc:1.30.0 generate

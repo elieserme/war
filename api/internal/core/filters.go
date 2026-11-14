@@ -38,7 +38,7 @@ func SearchPattern(text string) string { return "%" + EscapeLike(strings.TrimSpa
 
 // PushSearch pushes "(search_text(c1) like search_text(pattern) escape '!' or ...)": the
 // columns that contain the pattern, without case and accents ("joao" finds "João"), on the
-// trigram indexes of public.search_text (migrations 0003 of public and 0008 of the tenant)
+// trigram indexes of public.search_text (db/schema.sql)
 func PushSearch(q *Query, pattern string, columns ...string) *Query {
 	q.Push("(")
 	for i, column := range columns {

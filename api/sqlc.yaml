@@ -1,4 +1,4 @@
-# The fixed queries of the API (db/queries), checked against the migrations and generated
+# The fixed queries of the API (db/queries), checked against the schema (db/schema.sql) and generated
 # into internal/dbq. The lists with filters, sorting and paging of the generic CRUD are built
 # at run time (internal/core/resource.go). Every statement on a company
 # table filters it by tenant_id.
@@ -8,7 +8,7 @@ version: "2"
 sql:
   - engine: postgresql
     schema:
-      - db/migrations
+      - db/schema.sql
     queries: db/queries
     gen:
       go:
@@ -37,7 +37,7 @@ sql:
             go_type:
               type: time.Time
               pointer: true
-          # As db/migrations spells it (timestamp with time zone)
+          # As db/schema.sql spells it (timestamp with time zone)
           - db_type: pg_catalog.timestamptz
             go_type: time.Time
           - db_type: pg_catalog.timestamptz
