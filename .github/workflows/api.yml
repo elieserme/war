@@ -7,10 +7,12 @@ on:
     paths:
       - '.github/workflows/api.yml'
       - 'api/**'
+      - 'frontend/src/api/openapi.ts'
   pull_request:
     paths:
       - '.github/workflows/api.yml'
       - 'api/**'
+      - 'frontend/src/api/openapi.ts'
 
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
@@ -52,6 +54,40 @@ jobs:
       # Any failure stops the image
       - name: Test
         run: go test -timeout 20m ./...
+
+  # The types of the frontend (frontend/src/api/openapi.ts) are generated from the OpenAPI
+  # document of the API (npm run gen:api, 02 §15.3): a change of the document without the
+  # regenerated file fails here
+  client-types:
+    runs-on: self-hosted
+    permissions:
+      contents: read
+    name: api-client-types
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.3'
+          cache-dependency-path: api/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+      - name: Generate the types
+        run: npm run gen:api
+      - name: The committed types are the generated ones
+        run: |
+          git diff --exit-code -- src/api/openapi.ts || {
+            echo "::error file=frontend/src/api/openapi.ts::stale: run 'npm run gen:api' in frontend and commit it"
+            exit 1
+          }
 
   # The image: built for the runner (ARM64, as the server), up with PostgreSQL, RustFS and
   # Mailpit (docker-compose.smoke.yml) and checked by the smoke test (internal/smoke, 09 §8)

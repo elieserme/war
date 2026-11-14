@@ -691,7 +691,7 @@ A API publica o contrato **OpenAPI 3.1** e a **Scalar UI**, em dev e em produç�
 - `src/api/types.ts` dá os nomes: `Schema<'Color'>` (a resposta), `Schema<'ColorInput'>` (o corpo) e `Answer<'/v1/enums', 'get'>` (a resposta 200 de uma rota com schema próprio). Os módulos (`finance.ts`, `sales.ts`, ...) declaram os seus tipos como esses aliases; os status e tipos (`TitleStatus`, `Channel`) vêm dos `enum` do documento.
 - Depois de mudar um `Spec` ou o `custom.json`, `npm run gen:api` e `npm run typecheck` mostram onde o frontend precisa mudar.
 - O admin (react-admin) não gera tipos: o data provider é genérico, e os poucos tipos dele são escritos à mão (`admin/src/session.ts`, `admin/src/models.ts`).
-- O contrato inteiro não é versionado no repositório (só a parte escrita à mão, `custom.json`, e os tipos gerados do frontend). **Previsto:** o CI conferir que `openapi.ts` está em dia e apontar mudanças incompatíveis.
+- O contrato inteiro não é versionado no repositório (só a parte escrita à mão, `custom.json`, e os tipos gerados do frontend). O CI (job `api-client-types` de `api.yml`) gera `openapi.ts` de novo e reprova o que difere do commitado: uma mudança do documento vai junto com os tipos do frontend. **Previsto:** apontar as mudanças incompatíveis.
 
 ## 16. Publicação e imagem
 
@@ -701,7 +701,7 @@ A API é um **binário estático** do Go (`CGO_ENABLED=0 go build`), com o GC li
 - Execução como o usuário `app` (uid `1654`, não root), porta `8080` (`PORT`), `TZ=America/Sao_Paulo`, `HEALTHCHECK` em `/health/live` (por HTTPS quando a API serve TLS, §18.4).
 - As chaves do JWT e as senhas entram por secrets e variáveis (§4), nunca na imagem.
 - **Produção** (`api/docker-compose.prod.yml`, projeto `decisao-go`, arquivo 01 §6): uma instância da API com `mem_limit: 512m` e o PostgreSQL 18, sem balanceador; S3 externo. HTTPS na própria API (`TLS_CERT_FILE`, `TLS_KEY_FILE`, §18.4) ou num proxy na frente.
-- **CI** (`.github/workflows/api.yml`): `gofmt -l`, `go vet ./...`, `go test ./...` e o build da imagem, publicada no Docker Hub (`<DOCKER_USER>/api:latest` e `:<sha>`) só a partir da `main` (arquivo 01 §5); qualquer falha impede a imagem.
+- **CI** (`.github/workflows/api.yml`): `gofmt -l`, `go vet ./...`, `go test ./...`, os tipos do frontend em dia (`api-client-types`, §15.3) e o build da imagem, publicada no Docker Hub (`<DOCKER_USER>/api:latest` e `:<sha>`) só a partir da `main` (arquivo 01 §5); qualquer falha impede a imagem.
 - Metas: inicialização < 5 s; RSS em repouso < 256 MB; jornada completa e carga do benchmark dentro de 512 MB.
 
 ## 17. Relatórios em PDF
