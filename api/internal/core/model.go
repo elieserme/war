@@ -127,6 +127,8 @@ type Field struct {
 	Transform     Transform
 	Default       Default
 	Mode          Mode
+	// The values a field the API keeps can take, for the OpenAPI document (the enum)
+	OneOfValues []string
 }
 
 // F is a read-write field without rules
@@ -140,6 +142,10 @@ func Dec(name, column string, scale int32) Field {
 func (f Field) With(rules ...Rule) Field { f.Rules = rules; return f }
 func (f Field) As(t Transform) Field     { f.Transform = t; return f }
 func (f Field) In(mode Mode) Field       { f.Mode = mode; return f }
+
+// OneOf documents the values of a field the API keeps (a status): the enum of the document,
+// which the e2e tests check against every answer
+func (f Field) OneOf(values ...string) Field { f.OneOfValues = values; return f }
 
 // Value makes a value type with its default: absent takes it, null is refused
 func (f Field) Value(v any) Field {

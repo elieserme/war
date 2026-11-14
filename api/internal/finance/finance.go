@@ -201,7 +201,7 @@ var Title = core.Spec{
 		core.Dec("totalAmount", "total_amount", 2).With(moneyRules...),
 		core.Dec("paidAmount", "paid_amount", 2).In(core.ReadOnly).Value("0.00"),
 		// open, partial, paid or cancelled
-		core.F("status", "status", core.Text).In(core.ReadOnly).Or("open"),
+		core.F("status", "status", core.Text).In(core.ReadOnly).OneOf("open", "partial", "paid", "cancelled").Or("open"),
 		core.F("documentNumber", "document_number", core.Text).With(core.Max(60)),
 		// manual, sales_order, purchase_receipt or service_order
 		core.F("sourceType", "source_type", core.Text).In(core.ReadOnly).Or("manual"),
@@ -227,7 +227,7 @@ var Title = core.Spec{
 			// Card fee of a sale
 			core.Dec("feeAmount", "fee_amount", 2).In(core.ReadOnly).Value("0.00"),
 			// open, partial, paid or cancelled; overdue is computed
-			core.F("status", "status", core.Text).In(core.ReadOnly).Or("open"),
+			core.F("status", "status", core.Text).In(core.ReadOnly).OneOf("open", "partial", "paid", "cancelled").Or("open"),
 			core.F("paymentMethodId", "payment_method_id", core.UUID),
 			core.F("paidAt", "paid_at", core.DateKind).In(core.ReadOnly),
 			core.F("barCode", "bar_code", core.Text).With(core.Max(100)),

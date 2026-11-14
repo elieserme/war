@@ -26,6 +26,7 @@ Os testes exercitam o mesmo código do binário de produção. A **imagem** tem 
 api/internal/
 ├── testpg/testpg.go          # o PostgreSQL embarcado de uma execução (porta livre, cache, nova tentativa)
 ├── testguard/testguard.go    # os comandos sem filtro de tenant_id vistos na execução (core.TenantGuard)
+├── testcontract/             # cada resposta do e2e conferida contra o OpenAPI (02 §15.1)
 ├── e2e/support_test.go       # TestMain (PostgreSQL embarcado, papel sem superusuário), start(t), stubs, helpers de JSON
 ├── smoke/smoke_test.go       # só com -tags smoke: a imagem, contra o docker-compose.smoke.yml (§8)
 ├── e2e/journey_test.go       # a jornada da §4, passo a passo, num teste só
@@ -45,7 +46,7 @@ A jornada da §4 é `TestTheMainJourney` (`go test ./internal/e2e -run TestTheMa
 
 ### 3.1 Infraestrutura
 
-O `TestMain` de `internal/e2e` sobe o PostgreSQL embarcado (`internal/testpg`; ou usa o de `TEST_DATABASE_ADMIN_URL`), cria um papel sem superusuário e um database dele, como em produção, e aplica as migrations como a API ao subir; cada teste chama `start(t, chave, valor, ...)`, que monta as `Settings` abaixo (mais as sobrescritas do teste), um pool de 5 conexões, os stubs da BrasilAPI, ViaCEP e IBGE e a API num `httptest.NewServer`. As asserções internas usam um pool de superusuário (`query`, `scalar`, `exec`), em que `@tenant` é o id da empresa do teste. Os dois `TestMain` (`e2e` e `tenancy`) ligam a **guarda de `tenant_id`** (`core.TenantGuard`): todo comando que cita uma tabela de empresa sem o filtro é anotado, e a execução reprova se algum aparecer. O `TestMain` de `internal/tenancy` faz o mesmo sem o servidor HTTP:
+O `TestMain` de `internal/e2e` sobe o PostgreSQL embarcado (`internal/testpg`; ou usa o de `TEST_DATABASE_ADMIN_URL`), cria um papel sem superusuário e um database dele, como em produção, e aplica as migrations como a API ao subir; cada teste chama `start(t, chave, valor, ...)`, que monta as `Settings` abaixo (mais as sobrescritas do teste), um pool de 5 conexões, os stubs da BrasilAPI, ViaCEP e IBGE e a API num `httptest.NewServer`. As asserções internas usam um pool de superusuário (`query`, `scalar`, `exec`), em que `@tenant` é o id da empresa do teste. Os dois `TestMain` (`e2e` e `tenancy`) ligam a **guarda de `tenant_id`** (`core.TenantGuard`): todo comando que cita uma tabela de empresa sem o filtro é anotado, e a execução reprova se algum aparecer. O `TestMain` de `internal/e2e` também confere **cada resposta JSON contra o OpenAPI** (`internal/testcontract`, 02 §15.1) e reprova a execução se alguma não bater com o documento. O `TestMain` de `internal/tenancy` faz o mesmo sem o servidor HTTP:
 
 ```text
 STORAGE_BACKEND=memory

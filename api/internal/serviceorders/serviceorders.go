@@ -68,7 +68,7 @@ var Order = core.Spec{
 		core.F("number", "number", core.BigInt).In(core.ReadOnly),
 		// OS-000001
 		core.F("code", "code", core.Text).In(core.ReadOnly),
-		core.F("status", "status", core.Text).In(core.ReadOnly).Or("open"),
+		core.F("status", "status", core.Text).In(core.ReadOnly).OneOf("open", "diagnosing", "awaiting_approval", "approved", "in_progress", "awaiting_parts", "completed", "delivered", "cancelled").Or("open"),
 		core.F("priority", "priority", core.Text).With(core.NotNull, core.Pattern("low|normal|high|urgent")).Or("normal"),
 		core.F("customerId", "customer_id", core.UUID).With(core.NotNull),
 		core.F("contactName", "contact_name", core.Text).With(core.Max(255)),
@@ -145,7 +145,7 @@ var Order = core.Spec{
 			Name: "items", Table: "service_order_item", ParentColumn: "service_order_id", Order: "line, id",
 			Fields: []core.Field{
 				core.F("line", "line", core.SmallInt).In(core.ReadOnly).Value(0),
-				core.F("kind", "kind", core.Text).In(core.ReadOnly).Value("product"),
+				core.F("kind", "kind", core.Text).In(core.ReadOnly).Value("product").OneOf("product", "service"),
 				core.F("productId", "product_id", core.UUID).With(core.NotNull),
 				core.F("description", "description", core.Text).With(core.Max(255)),
 				core.Dec("quantity", "quantity", 4).With(core.NotNull, core.DecimalMin("0", false), core.DigitsRule(11, 4)),

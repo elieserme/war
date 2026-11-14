@@ -659,11 +659,20 @@ A API publica o contrato **OpenAPI 3.1** e a **Scalar UI**, em dev e em produç�
 
 ### 15.1 O documento
 
-- **O CRUD de cada `Spec` se descreve sozinho** (`internal/core/openapi.go`): `core.Routes` (§8.1) anexa às nove rotas do recurso as operações e os schemas tirados do `Spec`: o registro, os filhos (`items` → `SalesOrderItem`) e as revisões (`RevisionOf<Entity>`); de cada campo, o tipo (decimal como texto com `x-scale`, `date`, `date-time`, `uuid`), o `readOnly`, o `default`, as regras (`minLength`, `maxLength`, `pattern`, `format: email`, `minimum`, `maxItems`, o limite decimal na descrição) e o `required` (`NotBlank`, `NotNull`, `NotEmpty`); da lista, `q` só onde há busca (`Search`, ou um `Filter` que a trate) e os parâmetros de `Extra`; a permissão de cada operação no resumo; e a tag, o plural da entidade (`ProductCategories`). Um campo novo no `Spec` entra no contrato sem mais nada.
-- **O resto é escrito à mão** em `internal/docs/custom.json` (JSON formatado): `info`, `servers`, o esquema de segurança, o `Problem`, as rotas fora do CRUD (auth, ações dos documentos, relatórios, painel, utils, health) e os seus schemas. Um schema com o nome de um gerado é **mesclado** a ele: as propriedades que um gancho acrescenta à resposta (`overdue`, `history` da OS) ou que só o corpo aceita (`complete` da venda, `paymentTermId` do título).
-- Uma rota escrita à mão também pode se descrever no código, ao lado do handler, com `Router.Document(method, path, core.Doc{...})`; o que ela traz substitui o `custom.json`.
-- `docs.Build` monta o documento depois de todas as rotas registradas (`server.Fiber`) e o comprime uma vez; um `custom.json` inválido derruba a subida e todos os testes.
+- **O CRUD de cada `Spec` se descreve sozinho** (`internal/core/openapi.go`): `core.Routes` (§8.1) anexa às nove rotas do recurso as operações e os schemas tirados do `Spec`, dois de cada registro e de cada filho:
+  - **`<Entity>`, o registro respondido:** todo campo respondido, todos em `required` (a API escreve todos), `null` só onde a coluna em `db/schema.sql` aceita nulo (a resposta é uma linha; um campo que não é coluna segue as regras: `NotNull`, `NotBlank`, `NotEmpty`, um valor padrão ou um tipo de valor não são nulos);
+  - **`<Entity>Input`, o corpo do `POST` e do `PUT`:** só os campos que o corpo define (sem os `ReadOnly` e `Derived`), com o `required` das regras; um campo com valor padrão (`Or`, `Value`, `Today`, `OrEmpty`) é opcional, pois a API o preenche;
+  - os filhos (`items` → `SalesOrderItem` e `SalesOrderItemInput`) e as revisões (`RevisionOf<Entity>`);
+  - de cada campo, o tipo (decimal como texto com `x-scale`, `date`, `date-time`, `uuid`), o `readOnly`, o `default`, as regras (`minLength`, `maxLength`, `pattern`, `format: email`, `minimum`, `maxItems`, o limite decimal na descrição) e o `enum` (um `Pattern("a|b|c")` só de palavras, ou o `OneOf(...)` de um campo que a API mantém, como o `status`);
+  - da lista, `q` só onde há busca (`Search`, ou um `Filter` que a trate) e os parâmetros de `Extra`; a permissão de cada operação no resumo; e a tag, o plural da entidade (`ProductCategories`).
+
+  Um campo novo no `Spec` entra no contrato sem mais nada. `Spec.Drafts()` dá o registro ainda não gravado (`SalesOrderDraft`, a resposta de `/sales-orders/calculate`, com os ids nulos).
+- **O resto é escrito à mão** em `internal/docs/custom.json` (JSON formatado): `info`, `servers`, o esquema de segurança, o `Problem`, as rotas fora do CRUD (auth, ações dos documentos, relatórios, painel, utils, health) e os seus schemas, com o `required` e o `null` de cada resposta. Um schema com o nome de um gerado é **mesclado** a ele: o que um gancho acrescenta à resposta (`overdue` e `history` da OS, `imageUrl`, o custo nulo para quem não tem `products.view_cost`) entra no registro respondido, e o que só o corpo aceita (`writeOnly`: `complete` da venda, `paymentTermId` do título) vai para o `Input`.
+- **Toda operação tem a resposta `default`, o `Problem`**: qualquer rota pode responder 400, 413, 415 ou 503 (§8.2).
+- Uma rota escrita à mão também pode se descrever no código, ao lado do handler, com `Router.Document(method, path, core.Doc{...})`; o que ela traz substitui o `custom.json` (com `Op` nulo, só acrescenta schemas).
+- `docs.Build` monta o documento depois de todas as rotas registradas (`server.Fiber`) e o comprime uma vez; um `custom.json` inválido derruba a subida e todos os testes. `go run ./cmd/dev openapi <arquivo>` escreve o mesmo documento sem banco.
 - O documento tem `servers: [{ "url": "/" }]` (a Scalar chama a API na mesma origem em que foi aberta) e o esquema de segurança `bearer` (JWT).
+- **O documento é conferido pelas respostas** (`internal/testcontract`): nos testes de `internal/e2e`, que chamam todas as rotas, cada resposta JSON é lida contra o schema do seu status e do seu `Content-Type`; a execução reprova se uma propriedade `required` faltar, se vier `null` onde o schema não aceita, se vier uma propriedade que o schema não declara, um tipo errado, um valor fora do `enum` ou um status que a operação não declara. A lista do que quebrou sai no fim da execução.
 - `internal/tenancy/contract_test.go` confere que toda rota do documento é servida e vice-versa: uma rota nova fora do CRUD reprova até ganhar a sua descrição.
 
 ### 15.2 Endpoints de documentação
@@ -676,11 +685,13 @@ A API publica o contrato **OpenAPI 3.1** e a **Scalar UI**, em dev e em produç�
 - As rotas são públicas (sem token) e existem em dev e produção.
 - **Testar:** chamar `POST /v1/auth/signin` (ou `/v1/auth/signup`), copiar o `accessToken` e informá-lo como token Bearer em **Authentication** na Scalar.
 
-### 15.3 Contrato fora da API
+### 15.3 Os tipos dos clientes
 
-- O contrato inteiro não é versionado no repositório (só a parte escrita à mão, `custom.json`): ele é o que a API serve em `/openapi/v1.json`. **Previsto**: o `npm run gen:api` dos clientes a partir dessa URL, e o CI conferir mudanças incompatíveis.
-- As respostas não são validadas contra o contrato.
-- Os clientes não geram tipos a partir do contrato: o admin declara os tipos à mão (`admin/src/session.ts`, `admin/src/models.ts`).
+- **O frontend gera os tipos do documento:** `npm run gen:api` (em `frontend/`) escreve o documento com `go run ./cmd/dev openapi` e gera `src/api/openapi.ts` com o openapi-typescript (`--default-non-nullable false`: um campo com valor padrão continua opcional no corpo). O arquivo gerado vai no git e fica fora do lint e do Prettier.
+- `src/api/types.ts` dá os nomes: `Schema<'Color'>` (a resposta), `Schema<'ColorInput'>` (o corpo) e `Answer<'/v1/enums', 'get'>` (a resposta 200 de uma rota com schema próprio). Os módulos (`finance.ts`, `sales.ts`, ...) declaram os seus tipos como esses aliases; os status e tipos (`TitleStatus`, `Channel`) vêm dos `enum` do documento.
+- Depois de mudar um `Spec` ou o `custom.json`, `npm run gen:api` e `npm run typecheck` mostram onde o frontend precisa mudar.
+- O admin (react-admin) não gera tipos: o data provider é genérico, e os poucos tipos dele são escritos à mão (`admin/src/session.ts`, `admin/src/models.ts`).
+- O contrato inteiro não é versionado no repositório (só a parte escrita à mão, `custom.json`, e os tipos gerados do frontend). **Previsto:** o CI conferir que `openapi.ts` está em dia e apontar mudanças incompatíveis.
 
 ## 16. Publicação e imagem
 

@@ -59,6 +59,12 @@ abandonadas (APIs Quarkus, ASP.NET Core e Rust, frontend Metronic, PgBouncer) es
   em `internal/docs/custom.json`, escrito à mão; a API monta o documento ao subir, e o
   `contract_test.go` reprova uma rota servida e não documentada. Um campo novo num `Spec` entra no
   contrato sem mais nada.
+- **O documento exato o bastante para gerar os tipos do frontend** (02 §15.3): cada registro tem o
+  schema da resposta (todo campo `required`, `null` como a coluna de `db/schema.sql`) e o do corpo
+  (`<Entity>Input`), e os testes de `internal/e2e` conferem cada resposta contra o documento
+  (`internal/testcontract`). Assim o frontend usa `openapi.ts` gerado em vez de tipos escritos à mão,
+  e uma mudança na API aparece no `npm run typecheck`. O `null` das respostas escritas à mão é o que
+  os testes viram e o código diz; um caso que nenhum teste exercita pode faltar.
 - **Erros em problem+json escritos pela API** (`core.ErrorHandler`, 02 §8.2): `type`, `title`,
   `status`, `code` (o código estável), `detail`, `errors` (do caminho do campo às mensagens em pt-BR)
   e `requestId`. Um campo a mais no corpo é ignorado, para o cliente poder devolver o que leu.

@@ -96,10 +96,14 @@ docker compose -f docker-compose.prod.yml run --rm api seed-demo     # no servid
 ```
 
 O contrato é o que a API serve em `/openapi/v1.json`, montado ao subir: o CRUD de cada `Spec` se
-descreve sozinho (`internal/core/openapi.go`; um campo novo entra no contrato sem mais nada), e o
+descreve sozinho (`internal/core/openapi.go`: `Color` como respondido, com o `null` das colunas de
+`db/schema.sql`, e `ColorInput` como enviado; um campo novo entra no contrato sem mais nada), e o
 resto, as rotas fora do CRUD e o que um gancho acrescenta a um registro, está em
 `internal/docs/custom.json`, escrito à mão. O `contract_test.go` reprova uma rota servida e não
-documentada, e o contrário (`../docs/02-api.md` §15).
+documentada, e o contrário; e os testes de `internal/e2e` conferem cada resposta contra o
+documento (`internal/testcontract`): uma propriedade que falta, um `null` não declarado ou um
+campo não documentado reprovam a execução (`../docs/02-api.md` §15). Os tipos do frontend saem do
+documento: `npm run gen:api` em `../frontend`.
 
 Toda consulta de uma tabela de empresa filtra por `tenant_id` (e cada join a traz também, para
 usar as chaves `(tenant_id, id)`): o `tenant_id` vem de `tx.Tenant` ou `q.TenantID()`, ou de

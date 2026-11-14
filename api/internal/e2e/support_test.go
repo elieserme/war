@@ -36,7 +36,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"decisao/internal/core"
+	"decisao/internal/docs"
 	"decisao/internal/server"
+	"decisao/internal/testcontract"
 	"decisao/internal/testguard"
 	"decisao/internal/testpg"
 )
@@ -78,6 +80,9 @@ func withDatabase(raw, database, user, pass string) string {
 
 // The statements of the run without their filters by tenant_id (core.TenantGuard)
 var unscoped testguard.Statements
+
+// The answers checked against the OpenAPI document (internal/testcontract)
+var contract *testcontract.Contract
 
 func TestMain(m *testing.M) {
 	os.Exit(run(m))
@@ -141,9 +146,13 @@ func run(m *testing.M) int {
 	if err := server.Migrate(ctx, app); err != nil {
 		panic(err)
 	}
+	server.Fiber(app)
+	if contract, err = testcontract.New(docs.Document); err != nil {
+		panic(err)
+	}
 	db.Pool.Close()
 	code := m.Run()
-	return unscoped.Report(code)
+	return contract.Report(unscoped.Report(code))
 }
 
 func baseEnv(stubs string) map[string]string {
@@ -576,6 +585,9 @@ func (a *API) send(method, path string, body any, token string, headers ...strin
 	}
 	defer response.Body.Close()
 	data, _ := io.ReadAll(response.Body)
+	if response.Header.Get("Content-Encoding") == "" {
+		contract.Check(method, path, response.StatusCode, response.Header.Get("Content-Type"), data)
+	}
 	return &Reply{t: a.t, Status: response.StatusCode, Header: response.Header, Body: data}
 }
 

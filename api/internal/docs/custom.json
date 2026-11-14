@@ -2194,7 +2194,10 @@
                     "updated": {
                       "type": "integer"
                     }
-                  }
+                  },
+                  "required": [
+                    "updated"
+                  ]
                 }
               }
             }
@@ -3089,7 +3092,11 @@
                         "$ref": "#/components/schemas/StockMovement"
                       }
                     }
-                  }
+                  },
+                  "required": [
+                    "id",
+                    "movements"
+                  ]
                 }
               }
             }
@@ -5099,18 +5106,18 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SalesOrder"
+                "$ref": "#/components/schemas/SalesOrderInput"
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "A venda calculada",
+            "description": "A venda calculada, sem gravar: os ids são null",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SalesOrder"
+                  "$ref": "#/components/schemas/SalesOrderDraft"
                 }
               }
             }
@@ -7680,7 +7687,12 @@
                         "type": "string",
                         "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
                       }
-                    }
+                    },
+                    "required": [
+                      "date",
+                      "count",
+                      "total"
+                    ]
                   }
                 }
               }
@@ -7834,7 +7846,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/CnpjLookup"
                 }
               }
             }
@@ -7993,7 +8005,11 @@
                         "label": {
                           "type": "string"
                         }
-                      }
+                      },
+                      "required": [
+                        "value",
+                        "label"
+                      ]
                     }
                   }
                 }
@@ -8144,7 +8160,15 @@
           "requestId": {
             "type": "string"
           }
-        }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "detail",
+          "requestId"
+        ]
       },
       "UserView": {
         "type": "object",
@@ -8160,18 +8184,36 @@
             "type": "string"
           },
           "phone": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "locale": {
             "type": "string"
           },
           "avatarUrl": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "avatarThumbUrl": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
-        }
+        },
+        "required": [
+          "id",
+          "name",
+          "email",
+          "phone",
+          "locale",
+          "avatarUrl",
+          "avatarThumbUrl"
+        ]
       },
       "CompanyView": {
         "type": "object",
@@ -8189,12 +8231,26 @@
             "type": "string"
           },
           "logoUrl": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "logoThumbUrl": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
-        }
+        },
+        "required": [
+          "id",
+          "cnpj",
+          "legalName",
+          "tradeName",
+          "logoUrl",
+          "logoThumbUrl"
+        ]
       },
       "CompanyAccess": {
         "type": "object",
@@ -8214,7 +8270,13 @@
               "type": "string"
             }
           }
-        }
+        },
+        "required": [
+          "tenantId",
+          "cnpj",
+          "tradeName",
+          "roles"
+        ]
       },
       "AuthResponse": {
         "type": "object",
@@ -8257,7 +8319,18 @@
               "$ref": "#/components/schemas/CompanyAccess"
             }
           }
-        }
+        },
+        "required": [
+          "accessToken",
+          "accessTokenExpiresAt",
+          "refreshToken",
+          "refreshTokenExpiresAt",
+          "user",
+          "company",
+          "roles",
+          "permissions",
+          "companies"
+        ]
       },
       "MeResponse": {
         "type": "object",
@@ -8293,7 +8366,15 @@
               "$ref": "#/components/schemas/CompanyAccess"
             }
           }
-        }
+        },
+        "required": [
+          "user",
+          "company",
+          "roles",
+          "permissions",
+          "stores",
+          "companies"
+        ]
       },
       "SignUpRequest": {
         "type": "object",
@@ -8502,7 +8583,18 @@
           "current": {
             "type": "boolean"
           }
-        }
+        },
+        "required": [
+          "familyId",
+          "companyId",
+          "companyName",
+          "startedAt",
+          "lastUsedAt",
+          "expiresAt",
+          "userAgent",
+          "ip",
+          "current"
+        ]
       },
       "InvitationPreview": {
         "type": "object",
@@ -8520,7 +8612,13 @@
             "type": "string",
             "format": "date-time"
           }
-        }
+        },
+        "required": [
+          "companyName",
+          "email",
+          "hasAccount",
+          "expiresAt"
+        ]
       },
       "AcceptInvitationRequest": {
         "type": "object",
@@ -8553,7 +8651,12 @@
               "email": {
                 "type": "string"
               }
-            }
+            },
+            "required": [
+              "id",
+              "name",
+              "email"
+            ]
           },
           "roles": {
             "type": "array",
@@ -8570,7 +8673,12 @@
                 "name": {
                   "type": "string"
                 }
-              }
+              },
+              "required": [
+                "id",
+                "code",
+                "name"
+              ]
             }
           },
           "storeIds": {
@@ -8591,7 +8699,10 @@
             "type": "boolean"
           },
           "jobTitle": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "commissionPercent": {
             "type": "string",
@@ -8599,14 +8710,29 @@
             "pattern": "^-?\\d+(\\.\\d+)?$"
           },
           "defaultStoreId": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "joinedAt": {
             "type": "string",
             "format": "date-time"
           }
-        }
+        },
+        "required": [
+          "id",
+          "user",
+          "roles",
+          "storeIds",
+          "status",
+          "isOwner",
+          "jobTitle",
+          "commissionPercent",
+          "defaultStoreId",
+          "joinedAt"
+        ]
       },
       "MemberUpdate": {
         "type": "object",
@@ -8666,7 +8792,14 @@
           "data": {
             "type": "object"
           }
-        }
+        },
+        "required": [
+          "revision",
+          "timestamp",
+          "userId",
+          "type",
+          "data"
+        ]
       },
       "InvitationView": {
         "type": "object",
@@ -8679,7 +8812,10 @@
             "type": "string"
           },
           "name": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "roleIds": {
             "type": "array",
@@ -8713,10 +8849,24 @@
             "format": "date-time"
           },
           "acceptedAt": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time"
           }
-        }
+        },
+        "required": [
+          "id",
+          "email",
+          "name",
+          "roleIds",
+          "storeIds",
+          "status",
+          "expiresAt",
+          "createdAt",
+          "acceptedAt"
+        ]
       },
       "InvitationRequest": {
         "type": "object",
@@ -8760,10 +8910,18 @@
                 "description": {
                   "type": "string"
                 }
-              }
+              },
+              "required": [
+                "code",
+                "description"
+              ]
             }
           }
-        }
+        },
+        "required": [
+          "module",
+          "permissions"
+        ]
       },
       "FinancialTitle": {
         "properties": {
@@ -8787,6 +8945,16 @@
             "type": "boolean",
             "writeOnly": true,
             "description": "No POST: conclui a venda com os pagamentos"
+          },
+          "totalCost": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "decimal",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "readOnly": true,
+            "description": "null sem products.view_cost"
           }
         }
       },
@@ -8832,7 +9000,11 @@
               "$ref": "#/components/schemas/CategoryNode"
             }
           }
-        }
+        },
+        "required": [
+          "data",
+          "children"
+        ]
       },
       "BulkPriceRequest": {
         "type": "object",
@@ -8873,7 +9045,10 @@
             "format": "uuid"
           },
           "altText": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "sortOrder": {
             "type": "integer"
@@ -8884,7 +9059,15 @@
           "thumbUrl": {
             "type": "string"
           }
-        }
+        },
+        "required": [
+          "id",
+          "productId",
+          "altText",
+          "sortOrder",
+          "url",
+          "thumbUrl"
+        ]
       },
       "ImageOrder": {
         "type": "object",
@@ -8952,7 +9135,22 @@
             "type": "string",
             "format": "date-time"
           }
-        }
+        },
+        "required": [
+          "productId",
+          "sku",
+          "name",
+          "warehouseId",
+          "warehouseCode",
+          "warehouseName",
+          "storeId",
+          "quantity",
+          "reserved",
+          "available",
+          "averageCost",
+          "minStock",
+          "lastMovementAt"
+        ]
       },
       "StockMovement": {
         "type": "object",
@@ -9025,11 +9223,17 @@
             "format": "uuid"
           },
           "reversalOf": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "notes": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "occurredAt": {
             "type": "string",
@@ -9039,7 +9243,28 @@
             "type": "string",
             "format": "uuid"
           }
-        }
+        },
+        "required": [
+          "id",
+          "productId",
+          "sku",
+          "name",
+          "warehouseId",
+          "warehouseCode",
+          "direction",
+          "reason",
+          "quantity",
+          "unitCost",
+          "totalCost",
+          "balanceAfter",
+          "averageCostAfter",
+          "sourceType",
+          "sourceId",
+          "reversalOf",
+          "notes",
+          "occurredAt",
+          "createdBy"
+        ]
       },
       "AdjustmentItem": {
         "type": "object",
@@ -9154,51 +9379,87 @@
             "type": "string"
           },
           "categoryId": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "costCenterId": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "partnerId": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "installmentId": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "principalAmount": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
           },
           "interestAmount": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
           },
           "fineAmount": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
           },
           "discountAmount": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
           },
           "transferId": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "cashSessionId": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "reversalOf": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "reversedAt": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time"
           },
           "reconciled": {
@@ -9212,7 +9473,32 @@
             "type": "string",
             "format": "uuid"
           }
-        }
+        },
+        "required": [
+          "id",
+          "accountId",
+          "direction",
+          "amount",
+          "balanceAfter",
+          "transactionDate",
+          "description",
+          "kind",
+          "categoryId",
+          "costCenterId",
+          "partnerId",
+          "installmentId",
+          "principalAmount",
+          "interestAmount",
+          "fineAmount",
+          "discountAmount",
+          "transferId",
+          "cashSessionId",
+          "reversalOf",
+          "reversedAt",
+          "reconciled",
+          "createdAt",
+          "createdBy"
+        ]
       },
       "Statement": {
         "type": "object",
@@ -9254,7 +9540,18 @@
               "$ref": "#/components/schemas/FinancialTransaction"
             }
           }
-        }
+        },
+        "required": [
+          "accountId",
+          "name",
+          "dateFrom",
+          "dateTo",
+          "openingBalance",
+          "credits",
+          "debits",
+          "closingBalance",
+          "transactions"
+        ]
       },
       "FinancialCategoryNode": {
         "type": "object",
@@ -9268,7 +9565,11 @@
               "$ref": "#/components/schemas/FinancialCategoryNode"
             }
           }
-        }
+        },
+        "required": [
+          "data",
+          "children"
+        ]
       },
       "CancelRequest": {
         "type": "object",
@@ -9303,11 +9604,17 @@
             "type": "string"
           },
           "partnerId": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "partnerName": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "categoryId": {
             "type": "string",
@@ -9336,27 +9643,64 @@
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
           },
           "status": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "open",
+              "partial",
+              "paid",
+              "cancelled"
+            ]
           },
           "overdue": {
             "type": "boolean"
           },
           "paidAt": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date"
           },
           "paymentMethodId": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "sourceType": {
             "type": "string"
           },
           "sourceId": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           }
-        }
+        },
+        "required": [
+          "id",
+          "titleId",
+          "titleCode",
+          "kind",
+          "description",
+          "partnerId",
+          "partnerName",
+          "categoryId",
+          "installmentNumber",
+          "installmentsCount",
+          "dueDate",
+          "amount",
+          "paidAmount",
+          "remaining",
+          "status",
+          "overdue",
+          "paidAt",
+          "paymentMethodId",
+          "sourceType",
+          "sourceId"
+        ]
       },
       "Settle": {
         "type": "object",
@@ -9489,7 +9833,7 @@
           "payments": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/SalesOrderPayment"
+              "$ref": "#/components/schemas/SalesOrderPaymentInput"
             }
           }
         }
@@ -9507,15 +9851,31 @@
                 "type": "string"
               },
               "email": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "phone": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "address": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
-            }
+            },
+            "required": [
+              "name",
+              "document",
+              "email",
+              "phone",
+              "address"
+            ]
           },
           "store": {
             "type": "object",
@@ -9527,35 +9887,74 @@
                 "type": "string"
               },
               "email": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "phone": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "address": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
-            }
+            },
+            "required": [
+              "name",
+              "document",
+              "email",
+              "phone",
+              "address"
+            ]
           },
           "customer": {
-            "type": "object",
+            "type": [
+              "object",
+              "null"
+            ],
             "properties": {
               "name": {
                 "type": "string"
               },
               "document": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "email": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "phone": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "address": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
-            }
+            },
+            "required": [
+              "name",
+              "document",
+              "email",
+              "phone",
+              "address"
+            ],
+            "description": "null numa venda sem cliente"
           },
           "order": {
             "$ref": "#/components/schemas/SalesOrder"
@@ -9579,13 +9978,27 @@
                   "type": "string",
                   "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
                 }
-              }
+              },
+              "required": [
+                "method",
+                "amount",
+                "installments",
+                "receivedAmount"
+              ]
             }
           },
           "totalInWords": {
             "type": "string"
           }
-        }
+        },
+        "required": [
+          "company",
+          "store",
+          "customer",
+          "order",
+          "payments",
+          "totalInWords"
+        ]
       },
       "CashSession": {
         "type": "object",
@@ -9622,7 +10035,10 @@
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
           },
           "closedAt": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time"
           },
           "closingAmountDeclared": {
@@ -9653,7 +10069,10 @@
             }
           },
           "notes": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "createdAt": {
             "type": "string",
@@ -9671,7 +10090,22 @@
             "type": "string",
             "format": "uuid"
           }
-        }
+        },
+        "required": [
+          "id",
+          "storeId",
+          "financialAccountId",
+          "operatorId",
+          "status",
+          "openedAt",
+          "openingAmount",
+          "closedAt",
+          "closingAmountDeclared",
+          "closingAmountExpected",
+          "difference",
+          "closingSummary",
+          "notes"
+        ]
       },
       "MethodTotal": {
         "type": "object",
@@ -9684,13 +10118,30 @@
             "type": "string"
           },
           "kind": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "cash",
+              "pix",
+              "debit_card",
+              "credit_card",
+              "bank_slip",
+              "bank_transfer",
+              "store_credit",
+              "voucher",
+              "other"
+            ]
           },
           "amount": {
             "type": "string",
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
           }
-        }
+        },
+        "required": [
+          "paymentMethodId",
+          "name",
+          "kind",
+          "amount"
+        ]
       },
       "OpenCash": {
         "type": "object",
@@ -9762,7 +10213,17 @@
               "$ref": "#/components/schemas/MethodTotal"
             }
           }
-        }
+        },
+        "required": [
+          "id",
+          "status",
+          "openingAmount",
+          "cashSales",
+          "supplies",
+          "withdrawals",
+          "expected",
+          "methods"
+        ]
       },
       "CloseCash": {
         "type": "object",
@@ -9796,19 +10257,58 @@
             "format": "uuid"
           },
           "fromStatus": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "open",
+              "diagnosing",
+              "awaiting_approval",
+              "approved",
+              "in_progress",
+              "awaiting_parts",
+              "completed",
+              "delivered",
+              "cancelled",
+              null
+            ]
           },
           "toStatus": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "open",
+              "diagnosing",
+              "awaiting_approval",
+              "approved",
+              "in_progress",
+              "awaiting_parts",
+              "completed",
+              "delivered",
+              "cancelled"
+            ]
           },
           "notes": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "changedAt": {
             "type": "string",
             "format": "date-time"
           }
-        }
+        },
+        "required": [
+          "id",
+          "createdAt",
+          "createdBy",
+          "serviceOrderId",
+          "fromStatus",
+          "toStatus",
+          "notes",
+          "changedAt"
+        ]
       },
       "ServiceOrderStatus": {
         "type": "object",
@@ -9884,7 +10384,7 @@
           "payments": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/SalesOrderPayment"
+              "$ref": "#/components/schemas/SalesOrderPaymentInput"
             }
           },
           "paymentTermId": {
@@ -9906,7 +10406,7 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ServiceOrderItem"
+              "$ref": "#/components/schemas/ServiceOrderItemInput"
             }
           }
         }
@@ -9917,7 +10417,7 @@
           "equipments": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ServiceOrderEquipment"
+              "$ref": "#/components/schemas/ServiceOrderEquipmentInput"
             }
           }
         }
@@ -9926,7 +10426,18 @@
         "type": "object",
         "properties": {
           "status": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "open",
+              "diagnosing",
+              "awaiting_approval",
+              "approved",
+              "in_progress",
+              "awaiting_parts",
+              "completed",
+              "delivered",
+              "cancelled"
+            ]
           },
           "count": {
             "type": "integer"
@@ -9944,7 +10455,13 @@
                   "type": "string"
                 },
                 "priority": {
-                  "type": "string"
+                  "type": "string",
+                  "enum": [
+                    "low",
+                    "normal",
+                    "high",
+                    "urgent"
+                  ]
                 },
                 "customerId": {
                   "type": "string",
@@ -9958,7 +10475,10 @@
                   "format": "uuid"
                 },
                 "promisedAt": {
-                  "type": "string",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
                   "format": "date-time"
                 },
                 "overdue": {
@@ -9968,10 +10488,26 @@
                   "type": "string",
                   "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
                 }
-              }
+              },
+              "required": [
+                "id",
+                "code",
+                "priority",
+                "customerId",
+                "customerName",
+                "technicianId",
+                "promisedAt",
+                "overdue",
+                "total"
+              ]
             }
           }
-        }
+        },
+        "required": [
+          "status",
+          "count",
+          "orders"
+        ]
       },
       "ServiceOrderPrint": {
         "type": "object",
@@ -9986,15 +10522,31 @@
                 "type": "string"
               },
               "email": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "phone": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "address": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
-            }
+            },
+            "required": [
+              "name",
+              "document",
+              "email",
+              "phone",
+              "address"
+            ]
           },
           "store": {
             "type": "object",
@@ -10006,15 +10558,31 @@
                 "type": "string"
               },
               "email": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "phone": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "address": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
-            }
+            },
+            "required": [
+              "name",
+              "document",
+              "email",
+              "phone",
+              "address"
+            ]
           },
           "customer": {
             "type": "object",
@@ -10023,18 +10591,34 @@
                 "type": "string"
               },
               "document": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "email": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "phone": {
                 "type": "string"
               },
               "address": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
-            }
+            },
+            "required": [
+              "name",
+              "document",
+              "email",
+              "phone",
+              "address"
+            ]
           },
           "order": {
             "$ref": "#/components/schemas/ServiceOrder"
@@ -10042,7 +10626,14 @@
           "totalInWords": {
             "type": "string"
           }
-        }
+        },
+        "required": [
+          "company",
+          "store",
+          "customer",
+          "order",
+          "totalInWords"
+        ]
       },
       "PartnerSummary": {
         "type": "object",
@@ -10059,7 +10650,10 @@
             "type": "integer"
           },
           "lastSaleAt": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time"
           },
           "totalPurchased": {
@@ -10084,7 +10678,19 @@
           "openServiceOrders": {
             "type": "integer"
           }
-        }
+        },
+        "required": [
+          "partnerId",
+          "totalSold",
+          "salesCount",
+          "lastSaleAt",
+          "totalPurchased",
+          "receiptsCount",
+          "openReceivable",
+          "overdueReceivable",
+          "openPayable",
+          "openServiceOrders"
+        ]
       },
       "ReportColumn": {
         "type": "object",
@@ -10110,7 +10716,13 @@
           "sum": {
             "type": "boolean"
           }
-        }
+        },
+        "required": [
+          "key",
+          "label",
+          "type",
+          "sum"
+        ]
       },
       "ReportParam": {
         "type": "object",
@@ -10136,7 +10748,10 @@
             "type": "boolean"
           },
           "defaultValue": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "values": {
             "type": [
@@ -10147,7 +10762,15 @@
               "type": "string"
             }
           }
-        }
+        },
+        "required": [
+          "name",
+          "label",
+          "type",
+          "required",
+          "defaultValue",
+          "values"
+        ]
       },
       "ReportEntry": {
         "type": "object",
@@ -10162,7 +10785,10 @@
             "type": "string"
           },
           "permission": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "orientation": {
             "type": "string",
@@ -10189,7 +10815,17 @@
               "type": "string"
             }
           }
-        }
+        },
+        "required": [
+          "id",
+          "title",
+          "description",
+          "permission",
+          "orientation",
+          "params",
+          "columns",
+          "formats"
+        ]
       },
       "ReportResult": {
         "type": "object",
@@ -10235,7 +10871,17 @@
             "type": "string",
             "format": "date-time"
           }
-        }
+        },
+        "required": [
+          "report",
+          "title",
+          "filters",
+          "columns",
+          "rows",
+          "totals",
+          "notes",
+          "generatedAt"
+        ]
       },
       "DashboardFigures": {
         "type": "object",
@@ -10251,7 +10897,12 @@
             "type": "string",
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
           }
-        }
+        },
+        "required": [
+          "count",
+          "total",
+          "averageTicket"
+        ]
       },
       "DashboardSummary": {
         "type": "object",
@@ -10279,7 +10930,12 @@
                   "null"
                 ]
               }
-            }
+            },
+            "required": [
+              "current",
+              "previous",
+              "totalChangePercent"
+            ]
           },
           "serviceOrders": {
             "type": [
@@ -10295,7 +10951,11 @@
                 "count": {
                   "type": "integer"
                 }
-              }
+              },
+              "required": [
+                "status",
+                "count"
+              ]
             }
           },
           "receivable": {
@@ -10312,7 +10972,11 @@
                 "type": "string",
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
               }
-            }
+            },
+            "required": [
+              "today",
+              "overdue"
+            ]
           },
           "payable": {
             "type": [
@@ -10328,7 +10992,11 @@
                 "type": "string",
                 "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
               }
-            }
+            },
+            "required": [
+              "today",
+              "overdue"
+            ]
           },
           "accounts": {
             "type": [
@@ -10352,7 +11020,13 @@
                   "type": "string",
                   "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
                 }
-              }
+              },
+              "required": [
+                "id",
+                "name",
+                "kind",
+                "balance"
+              ]
             }
           },
           "lowStock": {
@@ -10381,10 +11055,299 @@
                   "type": "string",
                   "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
                 }
-              }
+              },
+              "required": [
+                "productId",
+                "sku",
+                "name",
+                "quantity",
+                "total"
+              ]
             }
           }
+        },
+        "required": [
+          "dateFrom",
+          "dateTo",
+          "sales",
+          "serviceOrders",
+          "receivable",
+          "payable",
+          "accounts",
+          "lowStock",
+          "topProducts"
+        ]
+      },
+      "Product": {
+        "properties": {
+          "imageUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "readOnly": true
+          },
+          "imageThumbUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "readOnly": true
+          },
+          "costPrice": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "decimal",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "description": "null sem products.view_cost"
+          },
+          "averageCost": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "decimal",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "readOnly": true,
+            "description": "null sem products.view_cost"
+          }
         }
+      },
+      "ProductCategory": {
+        "properties": {
+          "imageUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "readOnly": true
+          },
+          "imageThumbUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "readOnly": true
+          }
+        }
+      },
+      "SalesOrderItem": {
+        "properties": {
+          "unitCost": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "decimal",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "readOnly": true,
+            "description": "null sem products.view_cost"
+          }
+        }
+      },
+      "FinancialTitleInstallment": {
+        "properties": {
+          "remaining": {
+            "type": "string",
+            "format": "decimal",
+            "readOnly": true,
+            "description": "O valor menos o pago"
+          },
+          "overdue": {
+            "type": "boolean",
+            "readOnly": true,
+            "description": "Vencida e não paga"
+          }
+        }
+      },
+      "InventoryCountItem": {
+        "properties": {
+          "difference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "decimal",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "readOnly": true,
+            "description": "Contado menos o esperado; null enquanto não contado"
+          }
+        }
+      },
+      "SalesOrderDraft": {
+        "properties": {
+          "totalCost": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "decimal",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "readOnly": true,
+            "description": "null sem products.view_cost"
+          }
+        }
+      },
+      "SalesOrderItemDraft": {
+        "properties": {
+          "unitCost": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "decimal",
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "readOnly": true,
+            "description": "null sem products.view_cost"
+          }
+        }
+      },
+      "CnpjLookup": {
+        "type": "object",
+        "properties": {
+          "cnpj": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "legalName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tradeName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Situação cadastral na Receita"
+          },
+          "openedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "cnae": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "description"
+            ]
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "address": {
+            "type": "object",
+            "properties": {
+              "zipCode": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "street": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "number": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "complement": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "district": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "city": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "cityIbgeCode": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "state": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "zipCode",
+              "street",
+              "number",
+              "complement",
+              "district",
+              "city",
+              "cityIbgeCode",
+              "state"
+            ]
+          }
+        },
+        "required": [
+          "cnpj",
+          "legalName",
+          "tradeName",
+          "status",
+          "openedAt",
+          "cnae",
+          "email",
+          "phone",
+          "address"
+        ],
+        "description": "Os dados públicos de um CNPJ (BrasilAPI); cada campo pode faltar na origem"
       }
     }
   }

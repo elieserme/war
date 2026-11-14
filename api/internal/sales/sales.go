@@ -1040,6 +1040,8 @@ func Routes(app *core.App, e *core.Router) {
 	h := handlers{app: app}
 	g := e.Group("/v1/sales-orders")
 	g.POST("/calculate", h.calculate)
+	// The operation is in custom.json; its answer, an order not saved, is generated from Order
+	g.Document("POST", "/calculate", core.Doc{Schemas: Order.Drafts()})
 	g.POST("/:id/quote", h.quote)
 	g.POST("/:id/confirm", h.confirm)
 	g.POST("/:id/complete", h.completeOrder)

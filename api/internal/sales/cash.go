@@ -31,7 +31,7 @@ var CashSession = core.Spec{
 		core.F("financialAccountId", "financial_account_id", core.UUID),
 		core.F("operatorId", "operator_id", core.UUID),
 		// open or closed
-		core.F("status", "status", core.Text).Value("open"),
+		core.F("status", "status", core.Text).Value("open").OneOf("open", "closed"),
 		core.F("openedAt", "opened_at", core.InstantKind),
 		core.Dec("openingAmount", "opening_amount", 2).Value("0.00"),
 		core.F("closedAt", "closed_at", core.InstantKind),

@@ -4,6 +4,7 @@
 //	go run ./cmd/dev watch         # build and run the API, again on every change of the code
 //	go run ./cmd/dev seed [args]   # seed-demo against the dev database
 //	go run ./cmd/dev fmtcheck      # fails when gofmt would change a file
+//	go run ./cmd/dev openapi FILE  # the OpenAPI document of the API, without a database
 //
 // Every command runs the API with the dev settings (devDefaults), each taken only when the
 // variable is not set already, and with the lines of dev/dev.env (KEY=VALUE, gitignored) above
@@ -26,6 +27,10 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"decisao/internal/core"
+	"decisao/internal/docs"
+	"decisao/internal/server"
 )
 
 // The dev settings: the database of docker-compose.yml, the keys of `dev keys`, files in
@@ -56,6 +61,11 @@ func main() {
 		err = seed(os.Args[2:])
 	case "fmtcheck":
 		err = fmtcheck()
+	case "openapi":
+		if len(os.Args) != 3 {
+			usage()
+		}
+		err = openapi(os.Args[2])
 	default:
 		usage()
 	}
@@ -66,7 +76,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: go run ./cmd/dev keys | watch | seed [seed-demo options] | fmtcheck")
+	fmt.Fprintln(os.Stderr, "usage: go run ./cmd/dev keys | watch | seed [seed-demo options] | fmtcheck | openapi FILE")
 	os.Exit(2)
 }
 
@@ -80,6 +90,20 @@ func fmtcheck() error {
 		return fmt.Errorf("not gofmt-ed (mise run fmt):\n%s", files)
 	}
 	return nil
+}
+
+// openapi writes the OpenAPI document the API serves at /openapi/v1.json: the routes only
+// need the settings, so no database, keys or storage
+func openapi(file string) error {
+	settings, err := core.SettingsFrom(func(string) string { return "" })
+	if err != nil {
+		return err
+	}
+	server.Fiber(&core.App{Settings: settings})
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(file, docs.Document, 0o644)
 }
 
 // environment is the environment of the API: this process's, then dev/dev.env, then the dev

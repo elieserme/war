@@ -32,7 +32,7 @@ var Transfer = core.Spec{
 		core.F("fromWarehouseId", "from_warehouse_id", core.UUID).With(core.NotNull),
 		core.F("toWarehouseId", "to_warehouse_id", core.UUID).With(core.NotNull),
 		// draft, completed or cancelled
-		core.F("status", "status", core.Text).In(core.ReadOnly).Or("draft"),
+		core.F("status", "status", core.Text).In(core.ReadOnly).OneOf("draft", "completed", "cancelled").Or("draft"),
 		core.F("completedAt", "completed_at", core.InstantKind).In(core.ReadOnly),
 		core.F("notes", "notes", core.Text).With(core.Max(5000)),
 	},
@@ -217,7 +217,7 @@ var Inventory = core.Spec{
 		core.F("scope", "scope", core.Text).With(core.NotNull, core.Pattern("full|category|selected")).Or("full"),
 		core.F("categoryId", "category_id", core.UUID),
 		// open, counting, closed or cancelled
-		core.F("status", "status", core.Text).In(core.ReadOnly).Or("open"),
+		core.F("status", "status", core.Text).In(core.ReadOnly).OneOf("open", "counting", "closed", "cancelled").Or("open"),
 		core.F("startedAt", "started_at", core.InstantKind).In(core.ReadOnly),
 		core.F("closedAt", "closed_at", core.InstantKind).In(core.ReadOnly),
 		core.F("notes", "notes", core.Text).With(core.Max(5000)),

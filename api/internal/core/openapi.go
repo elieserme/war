@@ -7,6 +7,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+
+	"decisao/db"
 )
 
 // The OpenAPI document of the API is built from its routes (Router.OpenAPI): a route of the
@@ -57,8 +60,9 @@ func (r *Router) OpenAPI(base []byte) ([]byte, error) {
 			continue
 		}
 		path := routeParam.ReplaceAllString(rt.path, "{$1}")
-		item := objectAt(paths, path)
-		item[strings.ToLower(rt.method)] = rt.doc.Op
+		if rt.doc.Op != nil {
+			objectAt(paths, path)[strings.ToLower(rt.method)] = rt.doc.Op
+		}
 		for name, schema := range rt.doc.Schemas {
 			generated[name] = schema
 		}
@@ -68,6 +72,11 @@ func (r *Router) OpenAPI(base []byte) ([]byte, error) {
 		if !ok {
 			schemas[name] = schema
 			continue
+		}
+		// What a hook reads from the body (writeOnly in custom.json) belongs to the Input schema,
+		// and what it adds to the answer to the record, always answered
+		if input, ok := generated[name+"Input"]; ok {
+			hand = splitOverlay(hand, input)
 		}
 		merged := JSONObject{}
 		for k, v := range schema {
@@ -96,7 +105,43 @@ func (r *Router) OpenAPI(base []byte) ([]byte, error) {
 		}
 		schemas[name] = merged
 	}
+	// Any route can fail with a problem the operation does not list (400, 413, 415, 503)
+	for _, item := range paths {
+		for _, op := range item.(JSONObject) {
+			if op, ok := op.(JSONObject); ok {
+				if responses, ok := op["responses"].(JSONObject); ok && responses["default"] == nil {
+					responses["default"] = problem("Erro (problem+json, 02 §8.2)")
+				}
+			}
+		}
+	}
 	return json.Marshal(doc)
+}
+
+// splitOverlay moves the writeOnly properties of a hand-written overlay to input, and answers
+// the rest of the overlay, with its properties required
+func splitOverlay(hand, input JSONObject) JSONObject {
+	properties, _ := hand["properties"].(JSONObject)
+	rest := JSONObject{}
+	required := names(hand["required"])
+	for name, p := range properties {
+		if property, ok := p.(JSONObject); ok && property["writeOnly"] == true {
+			delete(property, "writeOnly")
+			input["properties"].(JSONObject)[name] = property
+			continue
+		}
+		rest[name] = p
+		if !slices.Contains(required, name) {
+			required = append(required, name)
+		}
+	}
+	out := JSONObject{}
+	for k, v := range hand {
+		out[k] = v
+	}
+	out["properties"] = rest
+	out["required"] = required
+	return out
 }
 
 func objectAt(parent JSONObject, key string) JSONObject {
@@ -190,6 +235,7 @@ func TagOf(entity string) string {
 func (s *Spec) docs() map[string]Doc {
 	tag := TagOf(s.Entity)
 	record := ref(s.Entity)
+	input := ref(s.Entity + "Input")
 	revision := ref("RevisionOf" + s.Entity)
 	schemas := s.schemas()
 	list := s.operation(tag, "Lista ("+s.Action("read")+")", false, JSONObject{"200": pageAnswer(record)})
@@ -221,7 +267,7 @@ func (s *Spec) docs() map[string]Doc {
 		"409": problem("Já existe"),
 		"422": problem("Dados inválidos"),
 	})
-	create["requestBody"] = body(record)
+	create["requestBody"] = body(input)
 	put := s.operation(tag, "Altera ou cria com o id ("+s.Action("update")+" / "+s.Action("create")+")", true, JSONObject{
 		"201": answered("Criado", record),
 		"204": JSONObject{"description": "Alterado"},
@@ -229,7 +275,7 @@ func (s *Spec) docs() map[string]Doc {
 		"409": problem("Conflito"),
 		"422": problem("Dados inválidos"),
 	})
-	put["requestBody"] = body(record)
+	put["requestBody"] = body(input)
 	at := func(op JSONObject) Doc { return Doc{Op: op} }
 	return map[string]Doc{
 		"GET ":               at(list),
@@ -244,28 +290,74 @@ func (s *Spec) docs() map[string]Doc {
 	}
 }
 
-// schemas are the record, its children and its revisions
+// schemas are the record as answered (Entity) and as sent (EntityInput), the same for each
+// child, and its revisions. An answer carries every field (required, null where the field
+// takes null); a body needs only the fields of its rules, and has no read-only field.
 func (s *Spec) schemas() map[string]JSONObject {
 	out := map[string]JSONObject{}
-	record := fieldsSchema(s.Fields)
-	properties := record["properties"].(JSONObject)
+	record, input := fieldsSchema(s.Table, s.Fields, false), fieldsSchema(s.Table, s.Fields, true)
 	for _, child := range s.Children {
 		name := s.Entity + ChildSchemaName(child.Name)
-		out[name] = fieldsSchema(child.Fields)
-		list := arrayOf(ref(name))
-		applyListRules(list, child.Rules)
-		properties[child.Name] = list
+		out[name], out[name+"Input"] = fieldsSchema(child.Table, child.Fields, false), fieldsSchema(child.Table, child.Fields, true)
+		for schema, item := range map[*JSONObject]string{&record: name, &input: name + "Input"} {
+			list := arrayOf(ref(item))
+			applyListRules(list, child.Rules)
+			(*schema)["properties"].(JSONObject)[child.Name] = list
+		}
+		record["required"] = append(record["required"].([]string), child.Name)
 	}
-	out[s.Entity] = record
+	out[s.Entity], out[s.Entity+"Input"] = record, input
 	out["RevisionOf"+s.Entity] = JSONObject{"type": "object", "properties": JSONObject{
 		"revision":  JSONObject{"type": "integer", "format": "int64"},
 		"timestamp": JSONObject{"type": "string", "format": "date-time"},
-		"userId":    JSONObject{"type": "string", "format": "uuid"},
+		"userId":    JSONObject{"type": []string{"string", "null"}, "format": "uuid"},
 		"type":      JSONObject{"type": "string", "enum": []string{"create", "update", "delete"}},
 		"data":      ref(s.Entity),
-	}}
+	}, "required": []string{"revision", "timestamp", "userId", "type", "data"}}
 	return out
 }
+
+// Drafts are the schemas of a record not saved yet, as an answer of a calculation:
+// EntityDraft and a draft of each child, as the record answered but with null ids
+func (s *Spec) Drafts() map[string]JSONObject {
+	// Not a row: the columns do not say what is null
+	draft := func(fields []Field) JSONObject {
+		schema := fieldsSchema("", fields, false)
+		nullable(schema["properties"].(JSONObject)["id"].(JSONObject))
+		return schema
+	}
+	out := map[string]JSONObject{}
+	record := draft(s.Fields)
+	for _, child := range s.Children {
+		name := s.Entity + ChildSchemaName(child.Name) + "Draft"
+		out[name] = draft(child.Fields)
+		record["properties"].(JSONObject)[child.Name] = arrayOf(ref(name))
+		record["required"] = append(record["required"].([]string), child.Name)
+	}
+	out[s.Entity+"Draft"] = record
+	return out
+}
+
+// columns are the columns of each table of db/schema.sql (a pg_dump), and whether each is
+// NOT NULL
+var columns = sync.OnceValue(func() map[string]map[string]bool {
+	out := map[string]map[string]bool{}
+	for _, table := range createTable.FindAllStringSubmatch(db.Schema, -1) {
+		columns := map[string]bool{}
+		for _, line := range strings.Split(table[2], "\n") {
+			if c := column.FindStringSubmatch(line); c != nil {
+				columns[c[1]] = strings.Contains(c[2], "NOT NULL")
+			}
+		}
+		out[table[1]] = columns
+	}
+	return out
+})
+
+var (
+	createTable = regexp.MustCompile(`(?s)CREATE TABLE public\.(\w+) \((.*?)\n\);`)
+	column      = regexp.MustCompile(`^    (\w+) (.*?),?$`)
+)
 
 // ChildSchemaName is the schema of a row of a child list: items -> Item, addresses -> Address
 func ChildSchemaName(list string) string {
@@ -281,27 +373,74 @@ func ChildSchemaName(list string) string {
 	return strings.ToUpper(singular[:1]) + singular[1:]
 }
 
-func fieldsSchema(fields []Field) JSONObject {
-	properties := JSONObject{"id": JSONObject{"type": "string", "format": "uuid", "readOnly": true}}
-	var required []string
+// fieldsSchema is the schema of a record: as sent (input), the fields a body can set, required
+// by their rules; as answered, every field, all required
+func fieldsSchema(table string, fields []Field, input bool) JSONObject {
+	properties := JSONObject{}
+	required := []string{}
+	if input {
+		properties["id"] = JSONObject{"type": "string", "format": "uuid", "description": "Opcional: o id v7 do registro novo"}
+	} else {
+		properties["id"] = JSONObject{"type": "string", "format": "uuid"}
+		required = append(required, "id")
+	}
 	for _, f := range fields {
-		if !f.Answered() {
+		if !f.Answered() || (input && f.Mode != ReadWrite) {
 			continue
 		}
 		schema, isRequired := f.schema()
+		if f.nullable(table) {
+			nullable(schema)
+		}
 		properties[f.Name] = schema
-		if isRequired {
+		if !input || isRequired {
 			required = append(required, f.Name)
 		}
 	}
-	out := JSONObject{"type": "object", "properties": properties}
-	if len(required) > 0 {
-		out["required"] = required
+	out := JSONObject{"type": "object", "properties": properties, "required": required}
+	if input && len(required) == 0 {
+		delete(out, "required")
 	}
 	return out
 }
 
-var decimalPattern = `^-?\d+(\.\d+)?$`
+// nullable lets the schema take null too
+func nullable(schema JSONObject) {
+	if t, ok := schema["type"].(string); ok {
+		schema["type"] = []string{t, "null"}
+	}
+	if enum, ok := schema["enum"].([]string); ok {
+		values := []any{}
+		for _, e := range enum {
+			values = append(values, e)
+		}
+		schema["enum"] = append(values, nil)
+	}
+}
+
+// nullable is whether the field can be null in an answer: as its column in db/schema.sql
+// (an answer is a row), or, for a field that is not a column, not when a rule demands it, or
+// it has a default, or it is a value type (false, 0) or a list (empty)
+func (f Field) nullable(table string) bool {
+	if notNull, ok := columns()[table][f.Column]; ok {
+		return !notNull
+	}
+	if f.RequiredValue || f.Default.Value != nil || f.Kind.IsList() {
+		return false
+	}
+	for _, rule := range f.Rules {
+		switch tag, _, _ := strings.Cut(rule.Tag, "="); tag {
+		case "notnull", "notblank", "notempty":
+			return false
+		}
+	}
+	return true
+}
+
+var (
+	decimalPattern = `^-?\d+(\.\d+)?$`
+	words          = regexp.MustCompile(`^[a-z0-9_]+(\|[a-z0-9_]+)+$`)
+)
 
 // schema is the JSON schema of the field, and whether a body must carry it
 func (f Field) schema() (JSONObject, bool) {
@@ -339,7 +478,12 @@ func (f Field) schema() (JSONObject, bool) {
 	required := false
 	for _, rule := range f.Rules {
 		if rule.Pattern != "" {
-			s["pattern"] = "^(?:" + rule.Pattern + ")$"
+			// A list of words (income|expense) is an enumeration
+			if words.MatchString(rule.Pattern) {
+				s["enum"] = strings.Split(rule.Pattern, "|")
+			} else {
+				s["pattern"] = "^(?:" + rule.Pattern + ")$"
+			}
 		}
 		if rule.Elements {
 			items := s["items"].(JSONObject)
@@ -402,11 +546,14 @@ func (f Field) schema() (JSONObject, bool) {
 			s["x-digits"] = JSONObject{"integer": atoi(integer), "fraction": atoi(fraction)}
 		}
 	}
+	if len(f.OneOfValues) > 0 {
+		s["enum"] = f.OneOfValues
+	}
 	if f.Kind == Decimal && f.Scale > 0 {
 		s["x-scale"] = f.Scale
 	}
-	// A value type absent from the body takes its default: not required, but never null
-	if f.RequiredValue {
+	// A field absent from the body takes its default: not required (a value type is never null)
+	if f.RequiredValue || f.Default.Value != nil || f.Default.Today || f.Default.Empty {
 		required = false
 	}
 	return s, required && f.Mode == ReadWrite

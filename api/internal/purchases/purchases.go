@@ -41,7 +41,7 @@ var Order = core.Spec{
 		// Where the goods go; the default warehouse of the store when not given
 		core.F("warehouseId", "warehouse_id", core.UUID),
 		// draft, sent, partially_received, received or cancelled
-		core.F("status", "status", core.Text).In(core.ReadOnly).Or("draft"),
+		core.F("status", "status", core.Text).In(core.ReadOnly).OneOf("draft", "sent", "partially_received", "received", "cancelled").Or("draft"),
 		core.F("issueDate", "issue_date", core.DateKind).Today(),
 		core.F("expectedDate", "expected_date", core.DateKind),
 		core.F("paymentTermId", "payment_term_id", core.UUID),
@@ -95,7 +95,7 @@ var Receipt = core.Spec{
 		core.F("supplierId", "supplier_id", core.UUID).With(core.NotNull),
 		core.F("warehouseId", "warehouse_id", core.UUID).With(core.NotNull),
 		// draft, confirmed or cancelled
-		core.F("status", "status", core.Text).In(core.ReadOnly).Or("draft"),
+		core.F("status", "status", core.Text).In(core.ReadOnly).OneOf("draft", "confirmed", "cancelled").Or("draft"),
 		// Invoice (NF-e) of the supplier
 		core.F("invoiceNumber", "invoice_number", core.Text).With(core.Max(20)),
 		core.F("invoiceSeries", "invoice_series", core.Text).With(core.Max(5)),
