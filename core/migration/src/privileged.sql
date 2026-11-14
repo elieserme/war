@@ -1,6 +1,0 @@
--- What the owner of the database cannot do, applied by a superuser right after the
--- migrations (DATABASE_ADMIN_URL, api::db::migrate). Idempotent, so it runs on every start
--- that migrates.
---
--- Without row level security (the API filters by tenant_id in every query, 04 §2), the
--- LEAKPROOF of the search functions is not needed: an index is used as it is.

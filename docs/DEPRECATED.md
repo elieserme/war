@@ -21,8 +21,17 @@ git worktree add ../antigo <commit>               # a árvore inteira daquele mo
 | **API ASP.NET Core** (C#, QuestPDF, `tenant_id` e RLS, depois sem RLS) | 2026-10-25 a 2026-10-31 | `api/` (`Decisao.slnx`, `src/`, `tests/`) | `41d896ce^` | `41d896ce` "remove asp.net core" e `5e848474` |
 | **API Rust** (axum, sqlx, `tenant_id` em toda tabela) | 2026-10-26 a 2026-11-06 | `backend/` (arquivada em `archive/backend/` em `9d4a760f`, apagada em `1e1246b2`, restaurada em `c12c4afe`) | `851cfc9b` (`backend/`) | `d5329518` "Archive the Rust API (backend/)" |
 | Tentativa de recomeçar em Quarkus | 2026-11-03 a 2026-11-04 | `backend/README`, `backend/mise.toml` | `31a3fc36` | `ba9a9440` "rollback qbackend" |
+| **API ASP.NET Core**, de novo (FastEndpoints, EF Core/Npgsql, .NET 10, `tenant_id` sem RLS), para o benchmark contra a Go | 2026-11-12 a 2026-11-14 | `backend/` (restaurada de `b4d4b05b` em `83c58573`) | `dea152a4`, tag `archive/aspnet-api` | "repo: archive the ASP.NET Core and Rust APIs" |
+| **API Rust**, de novo (axum 0.8, SeaORM 2, `tenant_id` sem RLS), para o benchmark contra a Go | 2026-11-14 | `core/` (de `api/rust-no-rls` em `2a2fedb5`) | `dea152a4`, tag `archive/rust-api` | "repo: archive the ASP.NET Core and Rust APIs" |
 
-Para recuperar a API Rust: `git checkout 851cfc9b -- backend`.
+Para recuperar a API Rust de `backend/`: `git checkout 851cfc9b -- backend`. As duas do benchmark:
+`git checkout archive/aspnet-api -- backend` e `git checkout archive/rust-api -- core`.
+
+**Por que a Go ficou.** No benchmark de 2026-11-14 (`bench/README-rust-go-aspnet.md` e
+`bench/results/rust-go-aspnet-i3-12100t/`: as três APIs com os mesmos dados, 15 endpoints) a
+Go serviu 1,45× as requisições da ASP.NET Core e 1,7× as da Rust (médias geométricas), com
+menos CPU por requisição (0,42 ms contra 0,77 e 0,95) e memória no meio (~130 MB; Rust ~70,
+.NET ~250).
 
 **O que se perdeu com a API Rust.** A pasta `backend/tests/api/` tinha cerca de 120 testes de integração por HTTP (auth, membros, CRUD com filtros, lixeira e revisões, estoque com concorrência no saldo, compras, vendas, financeiro, OS, relatórios e dashboard) que também rodavam contra o binário Go (`API_BIN`), como testes de contrato. Eles foram portados para Go em `api/internal/e2e` (02 §14), menos três que dependiam da própria API Rust: as entidades do SeaORM, o PgBouncer e a empresa de demonstração (esta já coberta por `internal/tenancy/demo_test.go`).
 
