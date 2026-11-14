@@ -1,0 +1,35 @@
+#!/bin/sh
+# Before a push: the tests of each project the pushed commits touch. For now the Go API (api/):
+# go test ./... on an embedded PostgreSQL (mise run test), about a minute.
+#
+# Install once per clone: mise run hooks   (git config core.hooksPath .githooks)
+# Skip once: git push --no-verify
+set -e
+root=$(git rev-parse --show-toplevel)
+zero=0000000000000000000000000000000000000000
+
+# Whether a pushed ref changes api/: against what the remote has, or for a new branch against
+# its merge base with origin/main; when that cannot be told, assume it does
+api=
+while read -r local_ref local_sha remote_ref remote_sha; do
+	[ "$local_sha" = "$zero" ] && continue # a branch deleted
+	base=$remote_sha
+	if [ "$base" = "$zero" ]; then
+		base=$(git merge-base "$local_sha" origin/main 2>/dev/null || true)
+	fi
+	if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+		api=1
+	elif git diff --name-only "$base" "$local_sha" -- api | grep -q .; then
+		api=1
+	fi
+done
+
+if [ -n "$api" ]; then
+	echo "pre-push: api - go test ./..."
+	cd "$root/api"
+	if command -v mise >/dev/null 2>&1; then
+		mise run --quiet test
+	else
+		go test -timeout 20m ./...
+	fi
+fi
