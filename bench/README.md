@@ -34,6 +34,13 @@ The endpoints are the ones of the everyday use: `health`, `signin`, `openapi`, `
 The `results/` directory has the rounds of the comparison of the PRs #20 (Go) and #21
 (Rust): the medians of the rounds are the numbers in their descriptions.
 
+## Paired slices, for a machine that drifts
+
+On a laptop the clock of the CPU moves faster than a round lasts, and rounds of minutes per
+API cannot resolve ±20%. `paired.sh` compares two builds in pairs of short slices (one of
+each, the order flipped every pair) and `pairs/` takes the median of the ratios of the pairs,
+where the drift cancels. `README-fiber-vs-huma.md` is the comparison it was made for.
+
 ## A warning about the signin
 
 The Rust API answers 415 when the body of a request has no `Content-Type` (the Go one does
