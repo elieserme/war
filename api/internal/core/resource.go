@@ -595,6 +595,10 @@ func Routes(app *App, g *Router, spec *Spec) {
 	g.DELETE("/:id", r.remove)
 	g.GET("/:id/revisions", r.revisions)
 	g.POST("/:id/restore", r.restore)
+	for key, doc := range spec.docs() {
+		method, path, _ := strings.Cut(key, " ")
+		g.Document(method, path, doc)
+	}
 }
 
 type resource struct {

@@ -1,4 +1,4 @@
-/** Types of the API (api/internal/docs/openapi.json; 04-endpoints-e-regras.md). */
+/** Types of the API (its OpenAPI document, GET /openapi/v1.json; 04-endpoints-e-regras.md). */
 
 export interface UserView {
   id: string;

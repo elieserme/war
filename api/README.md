@@ -21,7 +21,7 @@ ASP.NET Core, Rust) estão em `../docs/DEPRECATED.md`.
 | `internal/auth`, `users`, `registers`, `util` | autenticação, usuários, convites, perfis, cadastros e utils |
 | `internal/stock`, `purchases`, `sales`, `finance`, `serviceorders` | estoque, compras, vendas e caixa, financeiro, OS |
 | `internal/dashboard`, `reports` | painel e relatórios (CSV e PDF, `pdf.go`) |
-| `internal/docs` | `openapi.json` embutido, `/openapi/v1.json` e o Scalar em `/docs` |
+| `internal/docs` | o OpenAPI em `/openapi/v1.json` (o CRUD gerado dos `Spec`, o resto em `custom.json`) e o Scalar em `/docs` |
 | `internal/demo` | `seed-demo`: a empresa de demonstração |
 | `internal/server` | montagem do fiber (rotas por `core.Router`), middlewares, listener, health e jobs |
 | `Dockerfile`, `docker-compose.yml`, `docker-compose.prod.yml`, `docker/` | a imagem, o compose de dev e o de produção (`../docs/01-visao-geral.md` §6) |
@@ -95,8 +95,11 @@ go run ./cmd/decisao seed-demo --trade-name "Loja Demo"
 docker compose -f docker-compose.prod.yml run --rm api seed-demo     # no servidor
 ```
 
-O contrato é `internal/docs/openapi.json`: uma mudança de rota ou de campo se escreve nele, e o
-`contract_test.go` confere que ele e as rotas servidas andam juntos.
+O contrato é o que a API serve em `/openapi/v1.json`, montado ao subir: o CRUD de cada `Spec` se
+descreve sozinho (`internal/core/openapi.go`; um campo novo entra no contrato sem mais nada), e o
+resto, as rotas fora do CRUD e o que um gancho acrescenta a um registro, está em
+`internal/docs/custom.json`, escrito à mão. O `contract_test.go` reprova uma rota servida e não
+documentada, e o contrário (`../docs/02-api.md` §15).
 
 Toda consulta de uma tabela de empresa filtra por `tenant_id` (e cada join a traz também, para
 usar as chaves `(tenant_id, id)`): o `tenant_id` vem de `tx.Tenant` ou `q.TenantID()`, ou de

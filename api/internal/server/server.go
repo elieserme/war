@@ -135,6 +135,11 @@ func Fiber(app *core.App) *fiber.App {
 	util.Routes(app, util.NewLookups(s), r)
 	health(app, r)
 	r.Mount(f)
+	// The OpenAPI document, of the routes just mounted: custom.json is embedded, so a mistake in
+	// it fails every start and every test
+	if err := docs.Build(r); err != nil {
+		panic(err)
+	}
 	return f
 }
 

@@ -21,6 +21,8 @@ type Router struct {
 type route struct {
 	method, path string
 	handler      fiber.Handler
+	// The OpenAPI operation of the route, when it carries its own (openapi.go)
+	doc *Doc
 }
 
 func NewRouter() *Router { return &Router{routes: &[]route{}} }

@@ -1,7 +1,9 @@
 // Package docs is the OpenAPI document (/openapi/v1.json) and the Scalar page that reads it
-// (/docs). The document is the contract of this API, written by hand: a change of a route or
-// of a field is written in openapi.json too, and tenancy/contract_test.go checks it against
-// the routes and the specs of the resources.
+// (/docs). The document is built at the start from the routes (core.Router.OpenAPI): the
+// generic CRUD of each Spec describes itself (core/openapi.go), and custom.json, written by
+// hand, has the rest: info, the Problem schema, the routes outside the CRUD and what a hook
+// adds to the schema of a record. tenancy/contract_test.go checks that every route served is
+// documented and back.
 package docs
 
 import (
@@ -13,8 +15,10 @@ import (
 	"decisao/internal/core"
 )
 
-//go:embed openapi.json
-var Document []byte
+// Custom is the part of the document written by hand
+//
+//go:embed custom.json
+var Custom []byte
 
 const scalar = `<!doctype html>
 <html>
@@ -30,14 +34,28 @@ const scalar = `<!doctype html>
 </html>
 `
 
-// document is the OpenAPI document gzipped once, at the start
-var document = core.NewPrecompressed("application/json", Document)
+// Document is the OpenAPI document of the API, set by Build
+var Document []byte
+
+// document is Document gzipped once
+var document *core.Precompressed
 
 func Routes(e *core.Router) {
-	e.GET("/openapi/v1.json", document.Send)
+	e.GET("/openapi/v1.json", func(c fiber.Ctx) error { return document.Send(c) })
 	page := func(c fiber.Ctx) error {
 		return core.Blob(c, http.StatusOK, fiber.MIMETextHTMLCharsetUTF8, []byte(scalar))
 	}
 	e.GET("/docs", page)
 	e.GET("/docs/", page)
+}
+
+// Build makes the document of the routes of r, once they are all registered
+func Build(r *core.Router) error {
+	doc, err := r.OpenAPI(Custom)
+	if err != nil {
+		return err
+	}
+	Document = doc
+	document = core.NewPrecompressed("application/json", doc)
+	return nil
 }

@@ -217,7 +217,7 @@ func seed(args []string) error {
 }
 
 // The files whose change rebuilds the API: the code, and what it embeds (the SQL of the
-// migrations, openapi.json, the HTML pages)
+// migrations, docs/custom.json, the HTML pages)
 var watched = map[string]bool{".go": true, ".sql": true, ".json": true, ".html": true, ".sum": true, ".mod": true}
 
 // snapshot is the latest modification time among the watched files, and their count (a

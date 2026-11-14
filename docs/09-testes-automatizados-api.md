@@ -31,7 +31,7 @@ api/internal/
 ├── e2e/*_test.go             # auth, membership, problem, catalog, registers, partners, products, stock,
 │                             # purchases, sales, finance, service_orders, reports, mail, tenancy, docs, util
 ├── tenancy/tenancy_test.go   # TestMain (PostgreSQL embarcado, API), signup, catálogo, busca, retenção, orçamentos
-├── tenancy/contract_test.go  # OpenAPI: rotas servidas e campos de cada recurso (§5.2)
+├── tenancy/contract_test.go  # OpenAPI: toda rota servida documentada e vice-versa (§5.2)
 ├── tenancy/demo_test.go      # seed-demo contra a API num servidor local
 ├── core/*_test.go            # JSON, página do 404 e problem+json
 ├── reports/reports_test.go   # formatação, WinAnsi e cada relatório renderizado
