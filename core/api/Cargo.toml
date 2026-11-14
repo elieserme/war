@@ -1,0 +1,38 @@
+[package]
+name = "api"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+utoipa = { workspace = true }
+utoipa-axum = { workspace = true }
+entity = { path = "../entity" }
+migration = { path = "../migration" }
+service = { path = "../service" }
+axum = { workspace = true }
+tower = { workspace = true }
+tower-http = { workspace = true }
+tokio = { workspace = true }
+sea-orm = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+jsonwebtoken = { workspace = true }
+moka = { workspace = true }
+envy = { workspace = true }
+url = { workspace = true }
+validator = { workspace = true }
+rust_decimal = { workspace = true, features = ["serde"] }
+serde_path_to_error = { workspace = true }
+
+[dev-dependencies]
+base64 = { workspace = true }
+reqwest = { workspace = true, features = ["multipart"] }
+image = { workspace = true }
+rsa = { workspace = true }
+uuid = { workspace = true }
