@@ -20,8 +20,9 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
-	"golang.org/x/crypto/argon2"
 	"golang.org/x/crypto/bcrypt"
+
+	"decisao/internal/argon2"
 )
 
 // JWT signs and checks the access tokens (02 §5.1): RS256 with the user (sub, upn), the

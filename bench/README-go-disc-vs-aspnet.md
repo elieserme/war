@@ -69,3 +69,42 @@ Geometric mean of the medians A/B: 1.23×. Responses other than 200: 0.
   earlier `README-go-vs-aspnet.md` (where Go carried RLS).
 
 Files: `results/go-disc-vs-aspnet/`.
+
+## Where .NET was faster, after three changes to the Go API
+
+The three endpoints where .NET was faster, plus `cash` (a tie), measured again the same way
+against the same .NET process:
+
+1. **`openapi`**: the document is static, but Go gzipped all 328 KB of it at level 1 on every
+   request: load2's Go client sends `Accept-Encoding: gzip`, and .NET does not compress at
+   all. It is now gzipped once at start at the best level (`core.Precompressed`): 17.0 KB on
+   the wire instead of 23.7 KB.
+2. **`reports`** (the catalog, `GET /v1/reports`): it was built and gzipped on every request,
+   though it only changes with the permissions of the caller. It is now built once per set of
+   reports a caller may run (at most 1,024 kept) and gzipped once.
+3. **`signin`**: x/crypto's Argon2id allocates its 19 MiB of blocks on every hash. In
+   `internal/argon2`, a copy of x/crypto v0.58.0 (BSD), the block memory is reused, at most 4
+   arrays per size (the hashing limit), and given back after 10 s with no hash. The first pass
+   overwrites instead of XORing, so reused memory needs no zeroing; a test checks the output
+   against x/crypto on dirty memory. Allocation per hash: 19.9 MB to 2.5 KB.
+
+| Endpoint | pairs | A req/s | B req/s | A/B req/s | range | A p50 ms | B p50 ms | A/B CPU per request | A peak RSS MB | B peak RSS MB |
+|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|
+| openapi | 6 | 5607 | 3371 | **1.66×** | 1.53–2.04 | 0.5 | 1.8 | 0.11× | 88 | 240 |
+| reports | 6 | 14064 | 8231 | **1.71×** | 1.65–1.72 | 0.6 | 0.8 | 0.21× | 90 | 291 |
+| signin | 6 | 76 | 82 | **0.94×** | 0.83–1.14 | 104.8 | 92.8 | 1.31× | 200 | 302 |
+| cash | 6 | 2616 | 2743 | **0.95×** | 0.84–0.97 | 2.7 | 2.6 | 1.17× | 169 | 236 |
+
+Geometric mean of the medians A/B: 1.26×. Responses other than 200: 0.
+
+- `openapi` 0.59× to **1.66×** and `reports` 0.72× to **1.71×**, at a tenth to a fifth of
+  the CPU per request of .NET.
+- `signin` 0.86× to **0.94×**, and its peak memory from 293 to 200 MB. The rest of the gap
+  is the hash itself: libsodium's native Argon2id against Go's SSE assembly.
+- `cash` stays about even (0.95×, range 0.84–0.97). Its queries take under a millisecond;
+  its time is JSON and gzip of 11 KB, which .NET does not compress.
+- A first version used a `sync.Pool` for the hash memory: signin peaked at 369 MB, because
+  the pool keeps arrays through a GC cycle more. A bounded list without the idle release kept
+  76 MB live and raised the heap target of the next requests (`cash` peaked at 296 MB).
+
+Files: `results/go-disc-vs-aspnet/paired-go-opt-net.jsonl`, `table-opt.md`.

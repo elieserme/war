@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -179,29 +178,12 @@ func compressed(c fiber.Ctx) error {
 		return nil
 	}
 	c.Vary(fiber.HeaderAcceptEncoding)
-	if !acceptsGzip(c.Get(fiber.HeaderAcceptEncoding)) {
+	if !core.AcceptsGzip(c.Get(fiber.HeaderAcceptEncoding)) {
 		return nil
 	}
 	response.SetBodyRaw(fasthttp.AppendGzipBytesLevel(nil, body, fasthttp.CompressBestSpeed))
 	response.Header.SetContentEncoding("gzip")
 	return nil
-}
-
-// acceptsGzip is an Accept-Encoding that takes gzip (or any encoding) with a weight above 0
-func acceptsGzip(header string) bool {
-	for _, part := range strings.Split(header, ",") {
-		name, params, _ := strings.Cut(strings.TrimSpace(part), ";")
-		if name = strings.ToLower(strings.TrimSpace(name)); name != "gzip" && name != "*" {
-			continue
-		}
-		if q, ok := strings.CutPrefix(strings.ReplaceAll(params, " ", ""), "q="); ok {
-			if weight, err := strconv.ParseFloat(q, 64); err == nil && weight == 0 {
-				return false
-			}
-		}
-		return true
-	}
-	return false
 }
 
 // health: live always answers UP; ready (and the whole /health) also asks the database

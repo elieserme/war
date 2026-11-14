@@ -30,10 +30,11 @@ const scalar = `<!doctype html>
 </html>
 `
 
+// document is the OpenAPI document gzipped once, at the start
+var document = core.NewPrecompressed("application/json", Document)
+
 func Routes(e *core.Router) {
-	e.GET("/openapi/v1.json", func(c fiber.Ctx) error {
-		return core.Blob(c, http.StatusOK, "application/json", Document)
-	})
+	e.GET("/openapi/v1.json", document.Send)
 	page := func(c fiber.Ctx) error {
 		return core.Blob(c, http.StatusOK, fiber.MIMETextHTMLCharsetUTF8, []byte(scalar))
 	}

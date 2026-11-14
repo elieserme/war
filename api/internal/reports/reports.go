@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
@@ -706,14 +708,34 @@ type handlers struct {
 	permits chan struct{}
 }
 
+// catalogs are the answers of list by the reports the caller may run (a string of 0 and 1,
+// one per report of the catalog): the catalog does not change while the API runs, and a
+// company has few distinct sets of permissions. At most maxCatalogs are kept.
+var (
+	catalogs     sync.Map
+	catalogCount atomic.Int64
+)
+
+const maxCatalogs = 1024
+
 func (h *handlers) list(c fiber.Ctx) error {
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
 		return err
 	}
+	key := make([]byte, len(All()))
+	for i, report := range All() {
+		key[i] = '0'
+		if report.allowed(caller) {
+			key[i] = '1'
+		}
+	}
+	if cached, ok := catalogs.Load(string(key)); ok {
+		return cached.(*core.Precompressed).Send(c)
+	}
 	entries := []any{}
-	for _, report := range All() {
-		if !report.allowed(caller) {
+	for i, report := range All() {
+		if key[i] == '0' {
 			continue
 		}
 		params := []any{}
@@ -732,7 +754,13 @@ func (h *handlers) list(c fiber.Ctx) error {
 			"permission", report.permission(), "orientation", orientation, "params", params, "columns", columns,
 			"formats", []string{"json", "csv", "pdf"}))
 	}
-	return core.OK(c, entries)
+	answer := core.NewPrecompressed("application/json", core.Marshal(entries))
+	if catalogCount.Load() < maxCatalogs {
+		if _, loaded := catalogs.LoadOrStore(string(key), answer); !loaded {
+			catalogCount.Add(1)
+		}
+	}
+	return answer.Send(c)
 }
 
 func formatOf(format string, given bool, accept string) (string, error) {
