@@ -17,6 +17,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 : >"$out"
 slice() { # side url pid endpoint pair
+	# load2 appends to -out: a file of its own for each slice
+	rm -f "$work/s.jsonl"
 	"$L" -url="$2" -pid="$3" -email="$EMAIL" -password="$PASSWORD" -time="${SLICE:-3s}" -c="${C:-8}" \
 		-endpoints="$4" -out="$work/s.jsonl" >/dev/null 2>>"$work/stderr.txt"
 	# One line per slice, with where it belongs
