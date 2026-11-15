@@ -97,6 +97,23 @@ func TestSessionsCanBeListedAndEnded(t *testing.T) {
 	api.delete("/v1/auth/sessions/"+uuidV7(), owner).Problem(404, "not_found")
 }
 
+// Behind Cloudflare the IP of a session is CF-Connecting-IP, not the first X-Forwarded-For,
+// which a client can forge; without Cloudflare, the first X-Forwarded-For
+func TestTheSessionKeepsTheIPOfCloudflare(t *testing.T) {
+	api := start(t)
+	owner := api.signup("Loja A")
+	signin := func(headers ...string) *Session {
+		auth := api.send("POST", "/v1/auth/signin", M{"email": owner.Email, "password": password}, "", headers...).Expect(200)
+		return sessionOf(t, auth, owner.Email)
+	}
+	cloudflare := signin("CF-Connecting-IP", "203.0.113.7", "X-Forwarded-For", "198.51.100.9, 203.0.113.7")
+	sessions := api.get("/v1/auth/sessions", cloudflare).Expect(200)
+	truth(t, s(t, find(t, sessions, "current", "true"), "ip") == "203.0.113.7", "the IP of CF-Connecting-IP", sessions)
+	proxy := signin("X-Forwarded-For", "198.51.100.9, 10.0.0.1")
+	sessions = api.get("/v1/auth/sessions", proxy).Expect(200)
+	truth(t, s(t, find(t, sessions, "current", "true"), "ip") == "198.51.100.9", "the first X-Forwarded-For", sessions)
+}
+
 func TestChangePasswordEndsTheOtherSessions(t *testing.T) {
 	api := start(t)
 	owner := api.signup("Loja A")

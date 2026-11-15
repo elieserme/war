@@ -65,13 +65,19 @@ func Routes(app *core.App, e *core.Router) {
 // client is where a request comes from, kept with its session
 type client struct{ ip, userAgent *string }
 
-// clientOf is the IP and the user agent of the request, shown in the list of sessions. The IP
-// is the first of X-Forwarded-For (the proxy in front of the API), else the peer's. Both are
-// only informative: a client can send any header, so nothing is decided on them.
+// clientOf is the IP and the user agent of the request, shown in the list of sessions and
+// kept with a password reset.
+//
+// The IP is CF-Connecting-IP, which Cloudflare (in front of the API in production) sets to the
+// address that connected to it, replacing one the client sent. Without it (no Cloudflare: dev,
+// another proxy), the first of X-Forwarded-For, else the peer's. X-Forwarded-For comes after:
+// Cloudflare keeps the one a client sends and appends to it, so its first entry can be forged.
+// Even CF-Connecting-IP is forged by a client that reaches the server around Cloudflare, so
+// both stay informative: nothing is decided on them.
 func clientOf(c fiber.Ctx) client {
 	var cl client
-	ip := ""
-	if forwarded := c.Get("X-Forwarded-For"); forwarded != "" {
+	ip := strings.TrimSpace(c.Get("CF-Connecting-IP"))
+	if forwarded := c.Get("X-Forwarded-For"); ip == "" && forwarded != "" {
 		ip = strings.TrimSpace(strings.Split(forwarded, ",")[0])
 	}
 	if ip == "" {
