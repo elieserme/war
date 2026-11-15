@@ -1,5 +1,18 @@
-// The catalog of permissions and the system roles of a new company (04 §2.1), kept by hand.
-
+// Package catalog is the catalog of permissions and the system roles of a new company
+// (04 §2.1), kept by hand.
+//
+// At every start the API writes Permissions to the table permission (auth.SyncPermissions):
+// a new code is added and one removed from here is deleted. The owner role passes every
+// check, so it has a new permission at once. The other roles keep their codes in
+// role.permission_codes, written once, by the signup of the company from Roles: a new
+// permission reaches the roles of the new companies only. For the companies that exist, a
+// migration adds it to the roles that should have it, for example
+//
+//	update role set permission_codes = array_append(permission_codes, 'sales.refund')
+//	where is_system and code in ('admin', 'manager');
+//
+// A route checks its permission by code (caller.Require); a code missing from here is never
+// granted to anyone but the owner.
 package catalog
 
 // Permission is (code, module, description)

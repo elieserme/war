@@ -36,6 +36,9 @@ var taxRegimes = []string{"mei", "simples_nacional", "simples_excesso", "lucro_p
 
 type handlers struct{ app *core.App }
 
+// Routes are the routes of /v1/auth and the logo of the company. Most of them work on the
+// global tables (users, refresh tokens, companies), in a transaction without a company
+// (h.global); the signup and the acceptance of an invitation also write rows of a company.
 func Routes(app *core.App, e *core.Router) {
 	h := &handlers{app: app}
 	g := e.Group("/v1/auth")
@@ -62,6 +65,9 @@ func Routes(app *core.App, e *core.Router) {
 // client is where a request comes from, kept with its session
 type client struct{ ip, userAgent *string }
 
+// clientOf is the IP and the user agent of the request, shown in the list of sessions. The IP
+// is the first of X-Forwarded-For (the proxy in front of the API), else the peer's. Both are
+// only informative: a client can send any header, so nothing is decided on them.
 func clientOf(c fiber.Ctx) client {
 	var cl client
 	ip := ""
@@ -302,6 +308,12 @@ func (r *signupRequest) check() error {
 	return e.Check()
 }
 
+// signup is POST /v1/auth/signup: a new company and its owner, signed in (201 with the
+// tokens). In one transaction: the company, the user, the seed of the company (roles, the
+// first store and its warehouse, the catalogs, without history) and the owner membership,
+// with the welcome e-mail sent after the commit. The CNPJ and the e-mail are checked free
+// first, for a 409 with its code; a race between two signups still ends in one 409 from the
+// unique keys.
 func (h *handlers) signup(c fiber.Ctx) error {
 	ctx := c.Context()
 	body, err := core.ReadBody(c)
@@ -430,6 +442,13 @@ type signinRequest struct {
 	TenantID *string `json:"tenantId"`
 }
 
+// signin is POST /v1/auth/signin: the e-mail and password give the tokens of a new session,
+// in the company asked (tenantId) or the one chooseCompany picks.
+//
+// The answer must not tell whether the e-mail has an account: an unknown e-mail still hashes
+// the password (MatchDummy), so it takes as long as a wrong password, and both answer
+// invalid_credentials. maxFailedLogins wrong passwords in a row lock the account for 15
+// minutes; the count is committed before the 401, so it survives the failure.
 func (h *handlers) signin(c fiber.Ctx) error {
 	ctx := c.Context()
 	body, err := core.ReadBody(c)
@@ -494,6 +513,8 @@ func (h *handlers) signin(c fiber.Ctx) error {
 		}
 		return invalidCredentials()
 	}
+	// A hash with other Argon2 parameters than today's (phcPrefix) is made again, now that the
+	// password is known to be right
 	if core.NeedsRehash(u.PasswordHash) {
 		u.PasswordHash = h.app.Passwords.Hash(ctx, password)
 	}
@@ -546,6 +567,13 @@ type refreshRequest struct {
 	RefreshToken *string `json:"refreshToken"`
 }
 
+// refresh is POST /v1/auth/refresh: a refresh token for new tokens of the same session.
+//
+// The refresh tokens rotate: each is used once, and its use revokes it and issues the next
+// of its family (the session, sid in the access token). The database keeps only their
+// SHA-256 (OpaqueHash). A revoked token used again means two clients hold the same
+// session, one of them maybe a thief, so the whole family is revoked (committed before the
+// 401) and both must sign in again.
 func (h *handlers) refresh(c fiber.Ctx) error {
 	ctx := c.Context()
 	body, err := core.ReadBody(c)
@@ -612,6 +640,10 @@ type signoutRequest struct {
 	AllDevices   *bool   `json:"allDevices"`
 }
 
+// signout is POST /v1/auth/signout: ends the session of the access token, or the one of the
+// refresh token given (when it is the caller's), or with allDevices every session of the
+// user. The access tokens already issued stay valid until they expire (15 min): the API
+// checks their signature, not the sessions.
 func (h *handlers) signout(c fiber.Ctx) error {
 	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
@@ -659,6 +691,8 @@ func (h *handlers) signout(c fiber.Ctx) error {
 	return core.NoContent(c)
 }
 
+// sessions is GET /v1/auth/sessions: the live sessions (refresh families) of the user, in
+// every company, with current marking the one of the access token
 func (h *handlers) sessions(c fiber.Ctx) error {
 	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
@@ -682,6 +716,8 @@ func (h *handlers) sessions(c fiber.Ctx) error {
 	return core.OK(c, list)
 }
 
+// endSession is DELETE /v1/auth/sessions/{familyId}: ends one session of the user (404 for a
+// session of someone else, or one already ended)
 func (h *handlers) endSession(c fiber.Ctx) error {
 	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
@@ -718,6 +754,10 @@ type switchRequest struct {
 	TenantID *string `json:"tenantId"`
 }
 
+// switchTenant is POST /v1/auth/switch-tenant: the tokens of a new session in another company
+// of the user, ending the session of the current one. An access token carries one company
+// (tid), so changing company means new tokens; issue refuses a company where the user has no
+// active membership.
 func (h *handlers) switchTenant(c fiber.Ctx) error {
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
@@ -767,6 +807,8 @@ func (h *handlers) switchTenant(c fiber.Ctx) error {
 
 // ---- passwords
 
+// checkPolicy is the password policy (02 §5.2: 8 to 128 characters, a letter and a number, not
+// the e-mail) as a 422 on field
 func checkPolicy(field, password, email string) error {
 	if errs := core.PolicyErrors(&password, email); len(errs) > 0 {
 		return core.Validation(map[string][]string{field: errs})
@@ -779,6 +821,8 @@ type changePasswordRequest struct {
 	NewPassword     *string `json:"newPassword"`
 }
 
+// changePassword is POST /v1/auth/change-password: with the current password, a new one.
+// The other sessions of the user end; the one making the change stays signed in.
 func (h *handlers) changePassword(c fiber.Ctx) error {
 	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)

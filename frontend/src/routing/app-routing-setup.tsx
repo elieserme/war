@@ -1,3 +1,16 @@
+/**
+ * Every route of the app. The tree: the auth pages (signin, signup...) open to anyone; then,
+ * signed in (RequireAuth), the pages without the layout (the PDV, the prints) and the pages
+ * inside the layout (sidebar, header). Each page is guarded by its permission
+ * (RequirePermission), which hides it from who cannot open it; the API checks again.
+ *
+ * A new page:
+ *  1. the page under src/pages, and its lazyPage import below (a chunk of its own);
+ *  2. its route, guarded('<path>', '<permission>', <Page />), inside AppLayout;
+ *  3. its menu item in config/menu.config.tsx, with the same permission (the sidebar, the
+ *     breadcrumb and the search come from there);
+ *  4. its path in DONE: a menu path not in DONE shows the "coming soon" page.
+ */
 import { ReactNode, Suspense } from 'react';
 import { authRoutes } from '@/auth/auth-routes';
 import { RequireAuth } from '@/auth/require-auth';

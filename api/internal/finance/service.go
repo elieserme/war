@@ -16,6 +16,24 @@ import (
 // of the caller's transaction, keeps its current balance and records the balance after it.
 // Titles, installments and their settlements and reversals are kept here too, through the
 // record of the title, so its history has every change.
+//
+// The model, from what is owed to what moved:
+//
+//	financial_title        what is owed: receivable (a customer owes the company) or payable
+//	                       (the company owes a supplier), with its total; made by hand or by a
+//	                       document (a sale on credit, a purchase receipt: sourceType/sourceId)
+//	financial_installment  the parts of a title, each with its due date and amount (Split,
+//	                       SplitMonthly); paidAmount grows with each settlement
+//	financial_transaction  money in (credit) or out (debit) of a financial_account: a
+//	                       settlement of an installment, a transfer, a cash movement, a card
+//	                       fee, a manual entry, or the reversal of one of them (kind)
+//	financial_account      a bank account, a cash drawer...: current_balance is the sum of its
+//	                       transactions, kept by Post
+//
+// A transaction is never edited or deleted, only marked reversed: a mistake is undone by its
+// reversal (Reverse), the same amount the other way, which also takes a settlement back from
+// its installment. The status of an installment and of its title follows what is paid: open,
+// partial, paid (or cancelled, only without settlements).
 
 // Codes of the seeded chart of accounts (02 §11)
 const (
@@ -361,6 +379,12 @@ func uuidOf(record *core.Record, name string) *uuid.UUID {
 // Settle settles (part of) the installment at of the title: the principal, plus interest
 // and fine, less the discount, enters (receivable) or leaves (payable) the account in one
 // transaction. field prefixes the errors of a batch item.
+//
+// For an installment of 100.00 settled with amount 60.00, interest 2.00 and discount 1.00,
+// 61.00 moves in the account, the installment has paidAmount 60.00 and is partial, and 40.00
+// is left to settle. Only the principal counts toward what is owed; interest, fine and
+// discount are kept apart (on the transaction and summed on the installment) for the reports.
+// The caller writes the title (core.Write) after; Settle only changes the copy.
 func Settle(tx *core.Tx, title *core.Record, at int, s Settlement, field string) (Transaction, error) {
 	code, _ := title.Text("code")
 	row := &title.Children[0][at]
@@ -598,7 +622,7 @@ func AddMonths(date time.Time, n int) time.Time {
 }
 
 // SplitMonthly is count equal monthly installments from first; the cents left go to the
-// first
+// first: 100.00 in 3 is 33.34, 33.33, 33.33, due on first and one and two months after
 func SplitMonthly(total decimal.Decimal, count int, first time.Time) ([]Due, error) {
 	each := total.Div(decimal.NewFromInt(int64(count))).Truncate(2)
 	dues := make([]Due, count)

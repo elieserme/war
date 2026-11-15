@@ -3,6 +3,24 @@
 // while draft, quote or confirmed (the reservation follows); POST with "complete": true
 // creates and completes it at once (POS, mobile). Without sales.view_all a seller only sees
 // their own sales. Cash sessions and the printed sale are here too.
+//
+// The status of a sale moves only by its actions (POST /v1/sales-orders/{id}/<action>):
+//
+//	action    from                              to         what else happens
+//	quote     draft                             quote      validUntil set (QuoteValidityDays)
+//	confirm   draft, quote                      confirmed  the stock is reserved (stock.Reserve)
+//	complete  draft, quote, confirmed           completed  the stock goes out and the payments
+//	                                                       are taken (Complete)
+//	cancel    draft, quote, expired, confirmed  cancelled  a reservation is released; a
+//	          completed (CancelWindowDays)                 completed sale has its stock and
+//	                                                       money undone (cancelCompleted)
+//
+// A quote whose validUntil passed becomes expired by a job that runs every hour (ExpireQuotes).
+//
+// Only draft, quote and confirmed are editable (PUT, DELETE): a completed or cancelled sale
+// is history. The files: sales.go (the record, its totals and its actions), charges.go
+// (the payments: cash, titles, card fees), cash.go (the cash sessions), print.go (the printed
+// sale).
 package sales
 
 import (
@@ -451,6 +469,12 @@ func approveDiscount(caller *core.Caller, order *core.Record) error {
 
 type orderHooks struct{ core.NoHooks }
 
+// Validate runs on every create and edit of a sale, in its transaction. The body never sets
+// what the API decides: the status (only the actions move it, see the package), the seller
+// (the caller, unless they have sales.view_all), the stamps of the actions, the paid and
+// cost amounts. It fills the defaults (the default warehouse of the store, the customer's
+// name and document, the validity of a quote), checks the references, computes the totals
+// and checks the discount. On a confirmed sale the reservation follows the new items.
 func (orderHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing *core.Record) error {
 	viewAll := caller.Can(ViewAll)
 	// The number is taken last, right before the stock and the money: its sequence stays

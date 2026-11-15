@@ -14,6 +14,20 @@ import (
 	"decisao/internal/dbq"
 )
 
+// The routes of the users of a company. A "user" here is a membership: the link of a global
+// user (the table custom_user, shared by every company) to this company, with its roles, stores
+// and status. A membership is not a core.Spec because it joins the global user (name,
+// e-mail) and writes its roles and stores in tables of their own; it still keeps its
+// history, trash and restore, as a Spec does (members.go).
+//
+// Every write that changes what someone may do calls h.app.Accesses.Invalidate() after the
+// commit: the access of a membership is cached for 60 s (core.Accesses), and this instance
+// must not answer with the old one. Other replicas catch up when the cache expires.
+//
+// The owner rules: only an owner gives or takes the owner role, and the company always keeps
+// one active owner (RequireOtherOwner), so it can never be left without someone who can
+// manage it.
+
 type handlers struct{ app *core.App }
 
 // Routes adds /v1/users, /v1/roles and /v1/permissions
@@ -92,6 +106,8 @@ func (h *handlers) answer(c fiber.Ctx, tenant string, id uuid.UUID) error {
 	return core.OK(c, item)
 }
 
+// start authenticates the caller, requires the permission and answers the company: the first
+// steps of a route without a body
 func (h *handlers) start(c fiber.Ctx, permission string) (*core.Caller, string, error) {
 	caller, err := h.app.Authenticate(c)
 	if err != nil {
@@ -104,6 +120,7 @@ func (h *handlers) start(c fiber.Ctx, permission string) (*core.Caller, string, 
 	return caller, tenant, err
 }
 
+// list is GET /v1/users: a page of the memberships, with their user
 func (h *handlers) list(c fiber.Ctx) error {
 	ctx := c.Context()
 	_, tenant, err := h.start(c, "users.read")
@@ -198,6 +215,10 @@ func hasOwner(roles []RoleRef) bool {
 	return slices.ContainsFunc(roles, func(r RoleRef) bool { return r.Code == core.OwnerRole })
 }
 
+// update is PUT /v1/users/{id}: the roles, stores, status and work data of a membership (the
+// name and e-mail are the user's own, PUT /v1/auth/me). The roles are replaced as a whole.
+// A suspended member has their sessions in the company ended at once (RevokeUserInCompany);
+// the access tokens already issued still work until they expire.
 func (h *handlers) update(c fiber.Ctx) error {
 	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
@@ -291,6 +312,8 @@ func (h *handlers) update(c fiber.Ctx) error {
 	return h.answer(c, tenant, id)
 }
 
+// remove is DELETE /v1/users/{id}: the user leaves the company (the membership goes to the
+// trash); the global user and their other companies stay
 func (h *handlers) remove(c fiber.Ctx) error {
 	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)
@@ -335,6 +358,7 @@ func (h *handlers) remove(c fiber.Ctx) error {
 	return core.NoContent(c)
 }
 
+// trash is GET /v1/users/trash: the memberships removed, from their history
 func (h *handlers) trash(c fiber.Ctx) error {
 	ctx := c.Context()
 	_, tenant, err := h.start(c, "users.delete")
@@ -361,6 +385,9 @@ func (h *handlers) trash(c fiber.Ctx) error {
 	return core.Page(c, origin, items, page, size, total)
 }
 
+// restore is POST /v1/users/{id}/restore: a removed membership back, with the roles and stores
+// of its snapshot that still exist. 409 when the user is in the company again (invited after
+// leaving).
 func (h *handlers) restore(c fiber.Ctx) error {
 	ctx := c.Context()
 	caller, err := h.app.Authenticate(c)

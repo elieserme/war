@@ -39,7 +39,9 @@ func NewLine(product uuid.UUID, quantity *decimal.Decimal) Line {
 	return Line{Product: product, Quantity: quantity}
 }
 
-// Source is what made the movements
+// Source is what made the movements: the reason (sale, purchase, adjustment, transfer,
+// inventory...), the document (its type and id) and, for a reversal, the movement undone.
+// The kardex shows it, and a reversal finds the movements of a document by it.
 type Source struct {
 	Reason     string
 	SourceType string
@@ -68,6 +70,9 @@ type ProductInfo struct {
 
 func (p *ProductInfo) Stocked() bool { return p.ControlsStock && p.Kind != "service" }
 
+// Balance is the stock of a product in a warehouse (a stock_balance row). Quantity is what is
+// physically there; Reserved is what confirmed sales hold before they are completed
+// (Reserve); AverageCost is the weighted average cost of the units there.
 type Balance struct {
 	ID          uuid.UUID
 	WarehouseID uuid.UUID
@@ -76,6 +81,7 @@ type Balance struct {
 	AverageCost decimal.Decimal
 }
 
+// Available is what can still be sold or moved out: the quantity less the reserved
 func (b *Balance) Available() decimal.Decimal { return b.Quantity.Sub(b.Reserved) }
 
 // Scale is the value with exactly these decimal places, rounded half away from zero
@@ -198,6 +204,12 @@ func MoveLines(tx *core.Tx, warehouse uuid.UUID, direction string, source Source
 	return moved, nil
 }
 
+// apply moves one line on its locked balance and writes the movement (the kardex row).
+//
+// An entry changes the average cost by the weighted average of what was there and what
+// comes in: 10 units at 5.00 and 30 more at 7.00 make 40 at (10*5 + 30*7) / 40 = 6.50. An
+// exit takes the current average (6.50) as its cost and leaves the average as it was. The
+// quantities keep 4 decimal places, the costs 4, the total of a movement 2.
 func apply(tx *core.Tx, product *ProductInfo, balance *Balance, direction string, source Source, line Line, quantity decimal.Decimal) (*Moved, error) {
 	quantity = Scale(quantity, 4)
 	var unitCost decimal.Decimal

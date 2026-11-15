@@ -1,6 +1,25 @@
 package reports
 
-// The catalog of 04 §12.2, in its order
+// The catalog of 04 §12.2, in its order (GET /v1/reports lists the ones the caller may emit).
+//
+// A new report is an entry of reportList and its Query:
+//
+//  1. the entry: ID (the path, /v1/reports/<id>), Title and Description (shown in the
+//     catalog), FileName (of the CSV and the PDF), Access (the permission; WithCost to also
+//     need products.view_cost), Columns (col for text; typed for Money, Quantity, Percent...,
+//     which the CSV and the PDF format), Params (of, flag, choice: checked and parsed before
+//     the query, 422 when wrong), Group to put the rows under headers with subtotals, and
+//     Landscape for a wide PDF
+//  2. the Query, func(c *Context) (*Data, error): read the params (c.uuid, c.flag,
+//     c.stringOr...), describe each one given with c.filter (the PDF prints them on top),
+//     build the SQL with c.newSQL, where $1 is the company and every company table is
+//     filtered or joined by tenant_id, add the optional conditions with sql.and("x = ?",
+//     value) (skipped when value is nil), run it with c.rows, and answer the rows (row(key,
+//     value, ...), "group" for the group of a row) with the columns of the entry
+//  3. a test in internal/e2e/reports_test.go: the three formats come from the same Data, so
+//     testing the JSON covers the query, and the PDF and CSV need only a smoke check
+//
+// The dates and the day boundaries of the reports are those of São Paulo (saoPaulo).
 
 import (
 	"fmt"
