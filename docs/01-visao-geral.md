@@ -194,7 +194,7 @@ docker compose up --build                 # API em http://localhost:8080, pgAdmi
 
 **Em produção**, `api/docker-compose.prod.yml` (projeto `decisao-go`) sobe dois serviços: o PostgreSQL 18 e a API. Não há HAProxy, segunda instância, pgAdmin nem autoheal. O HTTPS (a API fala só HTTP/1.1; 02 §18.4) fica de um destes dois jeitos:
 
-- **na própria API:** `TLS_CERT_FILE` e `TLS_KEY_FILE` no `.env`, apontando para os PEM em `TLS_DIR` (montado em `/run/secrets/tls`), e `API_PORT=443`. O certificado renovado vale sem reiniciar;
+- **na própria API:** `TLS_CERT_FILE` e `TLS_KEY_FILE` no `.env`, apontando para os PEM em `TLS_DIR` (montado em `/run/secrets/tls`), e `API_PORT=443`. O certificado renovado vale sem reiniciar. Com o Cloudflare na frente, um **certificado de origem** dele (Origin CA, válido por até 15 anos, sem certbot) com o SSL em *Full (strict)*; e, opcional, o **Authenticated Origin Pulls**, para que só o Cloudflare chegue à API: a CA de origin pull do Cloudflare em `TLS_DIR` e `TLS_CLIENT_CA_FILE=/run/secrets/tls/<arquivo>` no `.env` (02 §18.4), com a opção ligada no painel do Cloudflare (SSL/TLS → Origin Server) *antes* de reiniciar a API, ou o Cloudflare, sem apresentar o certificado, recebe erro de handshake;
 - **num proxy ou CDN na frente**, que termina o TLS e encaminha para a porta `API_PORT` (padrão `8081`) em HTTP/1.1 (o proxy pode falar HTTP/2 com os clientes): as duas variáveis ficam vazias.
 
 ```shell

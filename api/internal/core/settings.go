@@ -63,6 +63,10 @@ type Settings struct {
 	// otherwise clear text HTTP/1.1, for a proxy in front that terminates TLS
 	TLSCertFile string
 	TLSKeyFile  string
+	// The PEM of the CA that signs the client certificates (TLS_CLIENT_CA_FILE): with it, a TLS
+	// connection from outside the host must present one (mutual TLS). For the Authenticated
+	// Origin Pulls of Cloudflare: its origin-pull CA, so only Cloudflare reaches the API.
+	TLSClientCAFile string
 	// The hosts the API answers for (API_DOMAIN, comma-separated, lower case, without the
 	// port); a request to another Host is refused with 403. Empty: any host (dev and tests)
 	APIDomains []string
@@ -156,6 +160,7 @@ func SettingsFrom(get func(string) string) (*Settings, error) {
 		Port:                       int(number("PORT", 8080)),
 		TLSCertFile:                strings.TrimSpace(get("TLS_CERT_FILE")),
 		TLSKeyFile:                 strings.TrimSpace(get("TLS_KEY_FILE")),
+		TLSClientCAFile:            strings.TrimSpace(get("TLS_CLIENT_CA_FILE")),
 	}
 	if failure != nil {
 		return nil, failure
@@ -172,6 +177,9 @@ func SettingsFrom(get func(string) string) (*Settings, error) {
 	}
 	if (s.TLSCertFile == "") != (s.TLSKeyFile == "") {
 		return nil, fmt.Errorf("TLS_CERT_FILE and TLS_KEY_FILE go together: set both for HTTPS, or neither")
+	}
+	if s.TLSClientCAFile != "" && s.TLSCertFile == "" {
+		return nil, fmt.Errorf("TLS_CLIENT_CA_FILE needs TLS_CERT_FILE and TLS_KEY_FILE: client certificates are asked by the TLS of the API")
 	}
 	if s.TenantInactiveDays < 15 {
 		return nil, fmt.Errorf("TENANT_INACTIVE_DAYS must be at least 15 (the warnings go 14 and 7 days before)")

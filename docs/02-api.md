@@ -195,6 +195,7 @@ IBGE_URL=https://servicodados.ibge.gov.br
 PORT=8080                                   # escuta em 0.0.0.0:PORT
 TLS_CERT_FILE=                              # PEM da cadeia do certificado: com TLS_KEY_FILE, HTTPS (HTTP/1.1) na própria API (§18.4)
 TLS_KEY_FILE=                               # PEM da chave; os dois vazios: texto puro (HTTP/1.1) para um proxy na frente
+TLS_CLIENT_CA_FILE=                         # PEM da CA dos certificados de cliente: com ele, TLS mútuo (Authenticated Origin Pulls do Cloudflare, §18.4)
 LOG_LEVEL=info                              # info, ou debug para registrar cada requisição
 TENANT_INACTIVE_DAYS=90                     # dias sem uso até excluir a empresa (mínimo 15; avisos 14 e 7 dias antes, §18.2)
 TENANT_RETENTION_ENABLED=true               # o job de retenção (com JOBS_ENABLED)
@@ -798,10 +799,11 @@ O servidor (`internal/server/listen.go`) é o fasthttp, pelo fiber: **só HTTP/1
 | **Texto puro** (padrão) | sem os dois | HTTP/1.1, para um proxy na frente que termina o TLS |
 
 - **Certificado:** os PEM da cadeia (`fullchain.pem`) e da chave, lidos no start (um arquivo inválido impede o start). Um handshake confere, no máximo uma vez por minuto, se os arquivos mudaram e relê o par: a renovação (certbot, acme.sh, a cópia de um certificado de origem da CDN) vale sem reiniciar. Uma renovação pela metade (a cadeia nova com a chave antiga) falha ao carregar: o certificado atual continua e a leitura é tentada de novo no minuto seguinte.
+- **Certificado de cliente (TLS mútuo), opcional:** com `TLS_CLIENT_CA_FILE` (que exige `TLS_CERT_FILE`), uma conexão de fora do host precisa apresentar um certificado de cliente assinado pela CA do arquivo, ou o handshake falha antes de qualquer requisição. É o **Authenticated Origin Pulls** do Cloudflare: o arquivo é a CA de origin pull dele, e só o Cloudflare chega à API; quem chama o IP do servidor, por fora dele, não. As conexões do próprio host (loopback) não precisam do certificado: o healthcheck do container (`curl` em `localhost`) não tem um, e uma porta publicada pelo Docker chega ao container pelo endereço da rede do Docker, nunca pelo loopback. A CA é lida no start (um arquivo ausente ou sem certificado impede o start); trocá-la pede reiniciar a API. No modo da zona, o Cloudflare apresenta o mesmo certificado para todos os seus clientes: ele prova que a conexão veio do Cloudflare, não da sua conta (outra zona do Cloudflare apontada para o IP do servidor também passa, e para nela o `API_DOMAIN`, §3). O modo por hostname, com um certificado de cliente seu enviado ao Cloudflare e a CA dele em `TLS_CLIENT_CA_FILE`, fecha isso.
 - **HSTS:** com TLS na API, toda resposta leva `Strict-Transport-Security: max-age=31536000`; atrás de um proxy, quem o envia é o proxy.
 - **Links:** o `Location` e o `Link` (§6.1, proxy reverso) usam `https` quando a requisição chegou por TLS e não há `X-Forwarded-Proto`.
 - **Log:** os erros do fasthttp vão para o slog; um handshake TLS que falha (scanners, clientes sem TLS 1.2) é `debug`, o resto `warn`.
 - **Healthcheck da imagem:** `curl -k https://localhost:$PORT/health/live` quando `TLS_CERT_FILE` está definido (o certificado é do domínio, não de `localhost`), senão `http://`.
 - Não há redirecionamento da porta 80 para a 443: os clientes (admin, web, app) já usam a URL `https://` da API.
 - **Corpo acima do limite:** o fasthttp responde `413` e fecha a conexão enquanto o cliente ainda envia; o `lingerListener` fecha como o `net/http` faria (envia o fim da resposta e lê o resto por um tempo), para o cliente receber o `413` em vez de um reset.
-- Testes: `internal/server/listen_test.go` (HTTPS e texto puro em HTTP/1.1, a releitura do certificado, as variáveis que vão juntas e a conexão ociosa fechada em silêncio).
+- Testes: `internal/server/listen_test.go` (HTTPS e texto puro em HTTP/1.1, a releitura do certificado, o certificado de cliente exigido de fora e não do host, as variáveis que vão juntas e a conexão ociosa fechada em silêncio).

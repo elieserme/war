@@ -254,3 +254,99 @@ func TestAnIdleNewConnectionIsClosedInSilence(t *testing.T) {
 		t.Fatalf("ping: %q", body)
 	}
 }
+
+// clientCA is a CA of client certificates, written to ca.pem in dir, and a client
+// certificate it signs
+func clientCA(t *testing.T, dir, name string) (string, tls.Certificate) {
+	t.Helper()
+	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ca := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: name + " CA"},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), IsCA: true,
+		BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign}
+	caDER, err := x509.CreateCertificate(rand.Reader, ca, ca, &caKey.PublicKey, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caCert, err := x509.ParseCertificate(caDER)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leaf := &x509.Certificate{SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: name + " client"},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}
+	leafDER, err := x509.CreateCertificate(rand.Reader, leaf, caCert, &key.PublicKey, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, name+"-ca.pem")
+	if err := os.WriteFile(file, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return file, tls.Certificate{Certificate: [][]byte{leafDER}, PrivateKey: key}
+}
+
+// With TLS_CLIENT_CA_FILE (the Authenticated Origin Pulls of Cloudflare) a connection from
+// outside the host needs a client certificate of that CA; one from the host (the health
+// check of the container) does not
+func TestClientCertificatesAreRequiredFromOutside(t *testing.T) {
+	dir := t.TempDir()
+	roots := x509.NewCertPool()
+	roots.AddCert(writeCertificate(t, dir, 1, time.Now()))
+	caFile, good := clientCA(t, dir, "cloudflare")
+	_, other := clientCA(t, dir, "other")
+	settings := tlsSettings(dir)
+	settings.TLSClientCAFile = caFile
+	url := "https://" + start(t, settings) + "/ping"
+	with := func(certificates ...tls.Certificate) *http.Client {
+		c := client(roots, true, false, false)
+		c.Transport.(*http.Transport).TLSClientConfig.Certificates = certificates
+		return c
+	}
+
+	// From the host (loopback, as the health check): served without a certificate
+	if response, _ := get(t, with(), url); response.StatusCode != http.StatusOK {
+		t.Fatalf("from the host: %d", response.StatusCode)
+	}
+
+	host := fromHost
+	fromHost = func(net.Addr) bool { return false }
+	t.Cleanup(func() { fromHost = host })
+	if _, err := with().Get(url); err == nil {
+		t.Fatal("served from outside without a client certificate")
+	}
+	if _, err := with(other).Get(url); err == nil {
+		t.Fatal("served a client certificate of another CA")
+	}
+	if response, _ := get(t, with(good), url); response.StatusCode != http.StatusOK {
+		t.Fatalf("with the client certificate of the CA: %d", response.StatusCode)
+	}
+}
+
+func TestTheClientCANeedsTLSAndAFileOfCertificates(t *testing.T) {
+	only := map[string]string{"TLS_CLIENT_CA_FILE": "/ca.pem"}
+	if _, err := core.SettingsFrom(func(k string) string { return only[k] }); err == nil {
+		t.Fatal("TLS_CLIENT_CA_FILE accepted without TLS")
+	}
+	dir := t.TempDir()
+	writeCertificate(t, dir, 1, time.Now())
+	for name, content := range map[string]string{"missing": "", "empty": "not a certificate"} {
+		settings := tlsSettings(dir)
+		settings.TLSClientCAFile = filepath.Join(dir, name+".pem")
+		if content != "" {
+			if err := os.WriteFile(settings.TLSClientCAFile, []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if listener, err := Listen(settings, "127.0.0.1:0"); err == nil {
+			listener.Close()
+			t.Fatalf("started with a %s client CA file", name)
+		}
+	}
+}

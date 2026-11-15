@@ -81,6 +81,7 @@ As variáveis de ambiente são as de `../docs/02-api.md` §4, entre elas:
 | `TENANT_INACTIVE_DAYS` | `90` | dias sem uso até a exclusão (mínimo 15; avisos 14 e 7 dias antes) |
 | `TENANT_RETENTION_ENABLED` | `true` | liga o job de retenção (com `JOBS_ENABLED`) |
 | `LOG_LEVEL` | `info` | `debug` registra cada requisição |
+| `TLS_CLIENT_CA_FILE` | vazia | a CA dos certificados de cliente: com TLS na API, só quem apresenta um certificado dela se conecta de fora do host (o Authenticated Origin Pulls do Cloudflare; `../docs/02-api.md` §18.4) |
 | `TLS_CERT_FILE`, `TLS_KEY_FILE` | vazias | os PEM da cadeia e da chave: HTTPS (HTTP/1.1) na própria API, relidos quando mudam; vazias, texto puro HTTP/1.1 (sem HTTP/2: o fasthttp não tem) (`../docs/02-api.md` §18.4) |
 | `GOGC`, `GOMEMLIMIT` | `200`, 80% do container | o GC do Go (`cmd/decisao/gc.go`) |
 

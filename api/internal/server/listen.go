@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
@@ -23,6 +24,7 @@ import (
 // HTTP/2 (a proxy in front may still speak HTTP/2 to the clients).
 //   - with TLS_CERT_FILE and TLS_KEY_FILE, HTTPS (TLS 1.2+); the certificate is read again
 //     when its files change, so a renewal needs no restart;
+//     with TLS_CLIENT_CA_FILE too, a client certificate is required (requireClientCertificates);
 //   - without them, clear text.
 //
 // addr empty is the port of the settings on every interface.
@@ -35,6 +37,11 @@ func Listen(s *core.Settings, addr string) (net.Listener, error) {
 		}
 		config = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: certificates.get,
 			NextProtos: []string{"http/1.1"}}
+		if s.TLSClientCAFile != "" {
+			if config, err = requireClientCertificates(config, s.TLSClientCAFile); err != nil {
+				return nil, err
+			}
+		}
 	}
 	if addr == "" {
 		addr = fmt.Sprintf(":%d", s.Port)
@@ -49,6 +56,44 @@ func Listen(s *core.Settings, addr string) (net.Listener, error) {
 		listener = tls.NewListener(listener, config)
 	}
 	return listener, nil
+}
+
+// requireClientCertificates is mutual TLS (TLS_CLIENT_CA_FILE): a connection must present a
+// client certificate signed by the CA of the file, or its handshake fails before any request
+// is read. With the Authenticated Origin Pulls of Cloudflare the file is Cloudflare's
+// origin-pull CA: only Cloudflare connects, and a client calling the IP of the server, around
+// Cloudflare, cannot.
+//
+// The connections from the host itself (loopback) are not asked for one: the health check of
+// the container (Dockerfile, curl on localhost) has no certificate, and a port published by
+// Docker reaches the container from the address of the Docker network, never from loopback.
+func requireClientCertificates(base *tls.Config, caFile string) (*tls.Config, error) {
+	pem, err := os.ReadFile(caFile)
+	if err != nil {
+		return nil, fmt.Errorf("TLS_CLIENT_CA_FILE: %w", err)
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(pem) {
+		return nil, fmt.Errorf("TLS_CLIENT_CA_FILE: no PEM certificate in %s", caFile)
+	}
+	required := base.Clone()
+	required.ClientAuth = tls.RequireAndVerifyClientCert
+	required.ClientCAs = pool
+	open := base.Clone()
+	open.GetConfigForClient = func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+		if fromHost(hello.Conn.RemoteAddr()) {
+			return nil, nil
+		}
+		return required, nil
+	}
+	return open, nil
+}
+
+// fromHost is a connection from loopback; a variable, so the tests (all on loopback) can
+// make it a connection from outside
+var fromHost = func(addr net.Addr) bool {
+	tcp, ok := addr.(*net.TCPAddr)
+	return ok && tcp.IP.IsLoopback()
 }
 
 // How long, and how much, a closed connection still reads of what the client sends

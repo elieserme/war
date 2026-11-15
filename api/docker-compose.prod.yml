@@ -81,6 +81,8 @@ services:
       TENANT_RETENTION_ENABLED: ${TENANT_RETENTION_ENABLED:-true}
       TLS_CERT_FILE: ${TLS_CERT_FILE:-}
       TLS_KEY_FILE: ${TLS_KEY_FILE:-}
+      # The CA of the client certificates (Authenticated Origin Pulls of Cloudflare), in TLS_DIR
+      TLS_CLIENT_CA_FILE: ${TLS_CLIENT_CA_FILE:-}
     volumes:
       - ${JWT_DIR:-./jwt}:/run/secrets/jwt:ro
       - ${TLS_DIR:-./tls}:/run/secrets/tls:ro
