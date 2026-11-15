@@ -1,0 +1,17 @@
+# The self-update of the API (docker/update.sh), started by decisao-update.timer. Install
+# (docs/01 §6), with WorkingDirectory the folder of docker-compose.prod.yml on the server:
+#
+#   sudo cp docker/decisao-update.service docker/decisao-update.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now decisao-update.timer
+#   systemctl list-timers decisao-update.timer      # the next run
+#   journalctl -u decisao-update                    # what each run did
+[Unit]
+Description=Update the decisao API to the image published by the CI
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/decisao/api
+ExecStart=/bin/sh /srv/decisao/api/docker/update.sh

@@ -33,6 +33,11 @@ abandonadas (APIs Quarkus, ASP.NET Core e Rust, frontend Metronic, PgBouncer) es
   fonte da verdade, o Atlas escreve a migration pela diferença, e a API aplica as que faltam sob um
   advisory lock, recusando um `atlas.sum` que não confere. Sem serviço `migrate` à parte nem
   superusuário: um papel só, dono do database.
+- **O servidor se atualiza sozinho, por um timer do systemd** (01 §6): `docker/update.sh` baixa a
+  imagem que o CI publica e recria a API quando ela mudou, esperando o healthcheck. Sem acesso do CI
+  ao servidor (nenhuma chave SSH nos segredos do GitHub) e sem um container com o socket do Docker
+  (Watchtower e afins): o script usa o mesmo `docker compose` do deploy à mão. A volta a uma versão
+  é por `API_IMAGE=…:<sha>` no `.env`.
 - **O Atlas gratuito, sem `atlas login`** (02 §18.1): as extensões e as funções, que o Atlas só
   compara com login, saíram do `schema.sql` e do baseline para `db/prelude.sql`, escrito à mão e
   idempotente, que a API aplica antes das migrations a cada subida. O Atlas compara só as tabelas,

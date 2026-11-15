@@ -12,6 +12,9 @@
 #   docker compose -f docker-compose.prod.yml pull api && docker compose -f docker-compose.prod.yml up -d   # the image of the CI
 #   (or up -d --build, to build it here)
 #   docker compose -f docker-compose.prod.yml run --rm api seed-demo     # a demonstration company (optional)
+#
+# Then the API updates itself to each image the CI publishes from main: docker/update.sh,
+# every 5 minutes by docker/decisao-update.timer (install it once: docs/01 §6).
 name: decisao-go
 
 services:

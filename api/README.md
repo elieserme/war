@@ -140,6 +140,8 @@ Depois de mudar `db/queries`, `db/schema.sql` ou `db/prelude.sql`:
 mise run gen                   # sqlc generate, com o sqlc de mise.toml
 ```
 
+O CI roda `sqlc diff` e reprova um `internal/dbq` que não é o gerado.
+
 ## Testes
 
 `mise run test` (ou `go test ./...`; `mise run test -- -run TestNome` para alguns): a
@@ -156,7 +158,10 @@ roda antes de publicar a imagem, e os comandos para rodar à mão estão no cabe
 ## Produção
 
 `docker-compose.prod.yml` (projeto `decisao-go`) sobe o PostgreSQL 18 e a imagem que o CI
-(`../.github/workflows/api.yml`) publica da `main` como `<DOCKER_USER>/api:latest`.
+(`../.github/workflows/api.yml`) publica da `main` como `<DOCKER_USER>/api:latest`. O servidor
+se atualiza sozinho: `docker/update.sh`, a cada 5 minutos pelo `docker/decisao-update.timer`,
+baixa a imagem e, quando ela mudou, recria a API e espera o healthcheck (instalação e volta a
+uma versão anterior em `../docs/01-visao-geral.md` §6).
 
 `API_DOMAIN` é obrigatório no `.env`: o nome pelo qual a API é chamada (`api.decisao.net`;
 vários separados por vírgula). Outro `Host` recebe `403 forbidden_host`, fora os `/health*`.

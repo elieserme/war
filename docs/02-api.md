@@ -702,7 +702,7 @@ A API é um **binário estático** do Go (`CGO_ENABLED=0 go build`), com o GC li
 - Execução como o usuário `app` (uid `1654`, não root), porta `8080` (`PORT`), `TZ=America/Sao_Paulo`, `HEALTHCHECK` em `/health/live` (por HTTPS quando a API serve TLS, §18.4).
 - As chaves do JWT e as senhas entram por secrets e variáveis (§4), nunca na imagem.
 - **Produção** (`api/docker-compose.prod.yml`, projeto `decisao-go`, arquivo 01 §6): uma instância da API com `mem_limit: 512m` e o PostgreSQL 18, sem balanceador; S3 externo. HTTPS na própria API (`TLS_CERT_FILE`, `TLS_KEY_FILE`, §18.4) ou num proxy na frente.
-- **CI** (`.github/workflows/api.yml`): `gofmt -l`, `go vet ./...`, `go test ./...`, os tipos do frontend em dia (`api-client-types`, §15.3) e o build da imagem, publicada no Docker Hub (`<DOCKER_USER>/api:latest` e `:<sha>`) só a partir da `main` (arquivo 01 §5); qualquer falha impede a imagem.
+- **CI** (`.github/workflows/api.yml`): `gofmt -l`, `go vet ./...`, `go test ./...`, o código do sqlc em dia (`sqlc diff`), os tipos do frontend em dia (`api-client-types`, §15.3) e o build da imagem, publicada no Docker Hub (`<DOCKER_USER>/api:latest` e `:<sha>`) só a partir da `main` (arquivo 01 §5); qualquer falha impede a imagem.
 - Metas: inicialização < 5 s; RSS em repouso < 256 MB; jornada completa e carga do benchmark dentro de 512 MB.
 
 ## 17. Relatórios em PDF
@@ -765,7 +765,7 @@ GET /reports/abc-curve?dateFrom=2026-07-01&dateTo=2026-09-30&criterion=revenue&f
 - **Uma tabela nova de empresa** leva `tenant_id varchar(14) not null references company (id) on delete cascade`, sem default, com a chave primária, as únicas e as FKs começando por `tenant_id`, como as do baseline. `TestEveryCompanyTableIsKeyedByTenant` recusa uma tabela que não siga isso, e `TestTheMigrationsMakeTheSchema` compara o banco das migrations com o de `db/schema.sql`.
 - O signup não cria nada no schema: grava a empresa e o seed nas tabelas (§6.2, §11).
 - Os testes migram um banco novo por execução, como a API ao subir (09 §3.1).
-- Depois de mudar `db/queries` ou `db/schema.sql`, o código do sqlc é gerado de novo (`mise run gen`); o sqlc lê `db/prelude.sql` e `db/schema.sql`.
+- Depois de mudar `db/queries` ou `db/schema.sql`, o código do sqlc é gerado de novo (`mise run gen`); o sqlc lê `db/prelude.sql` e `db/schema.sql`. O CI reprova um `internal/dbq` que não é o gerado (`sqlc diff`).
 
 ### 18.2 Exclusão de empresa inativa
 

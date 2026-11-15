@@ -1,0 +1,12 @@
+# Runs decisao-update.service every 5 minutes: a push to main reaches the server within a few
+# minutes of the CI publishing the image
+[Unit]
+Description=Update the decisao API every 5 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+RandomizedDelaySec=30s
+
+[Install]
+WantedBy=timers.target

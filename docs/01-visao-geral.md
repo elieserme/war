@@ -208,6 +208,20 @@ docker compose -f docker-compose.prod.yml up -d
 docker compose -f docker-compose.prod.yml run --rm api seed-demo   # opcional: empresa de demonstração (08 §4)
 ```
 
+**A atualização da API é automática.** Um push na `main` testa, constrói e publica a imagem (`api.yml`); no servidor, um timer do systemd roda `docker/update.sh` a cada 5 minutos, que baixa `API_IMAGE` e, só quando a imagem mudou, recria o container da API (o banco não é tocado) e espera o healthcheck. A API nova aplica as migrations ao subir. Uma vez, no servidor (a pasta do compose em `/srv/decisao/api`; outra pasta, troque-a nos dois caminhos de `docker/decisao-update.service`):
+
+```shell
+sudo cp docker/decisao-update.service docker/decisao-update.timer /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now decisao-update.timer
+systemctl list-timers decisao-update.timer   # a próxima execução
+journalctl -u decisao-update                 # o que cada execução fez (só escreve quando atualiza ou falha)
+```
+
+- Uma imagem nova que não fica saudável em 2 minutos faz a execução falhar (`systemctl status decisao-update`) e fica como está. Para voltar a uma versão boa: `API_IMAGE=<DOCKER_USER>/api:<sha do commit>` no `.env` (o CI marca cada imagem também pelo commit) e `./docker/update.sh`. Voltar para antes de uma migration exige que o código antigo aceite o schema novo: uma migration que só acrescenta (uma tabela, uma coluna opcional) em geral é aceita; uma que remove, renomeia ou torna obrigatória uma coluna não é.
+- Depois de uma atualização, as imagens sem tag (as substituídas) são apagadas com `docker image prune`, de todo o servidor.
+- A troca do container derruba a API por alguns segundos (o SIGTERM termina as requisições em andamento): com uma instância só, não há troca sem parada.
+- Só a imagem se atualiza sozinha: uma mudança nos arquivos do servidor (`docker-compose.prod.yml`, o `.env`, `docker/`) continua à mão, seguida de `./docker/update.sh` (o `up -d` recria a API quando a configuração dela mudou).
+
 | Serviço | Imagem | Detalhes |
 |---------|--------|----------|
 | `database` | `postgres:18` | Volume `pgdata`; porta só em `127.0.0.1` (`DB_PORT`, padrão `5433`; backup, `psql`); `docker/init-prod.sh` cria, no primeiro start, o papel `DB_USERNAME`, dono do database `DB_NAME` e não superusuário, com que a API conecta e migra |
