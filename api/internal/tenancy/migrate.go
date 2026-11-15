@@ -163,6 +163,16 @@ func Migrate(ctx context.Context, conn interface {
 	defer conn.Exec(context.WithoutCancel(ctx), "reset search_path")
 	// The extensions and functions first (db/prelude.sql): the migrations use them
 	if _, err := conn.Exec(ctx, db.Prelude); err != nil {
+		// The user of the API creates the extensions (trusted ones) only with CREATE on the
+		// database, as its owner (docker/init-prod.sh). A database it does not own: a
+		// superuser creates them once, and then the prelude skips them (if not exists).
+		if pgErr := (*pgconn.PgError)(nil); errors.As(err, &pgErr) && pgErr.Code == "42501" &&
+			strings.Contains(pgErr.Message, "extension") {
+			return fmt.Errorf("db/prelude.sql: %w; the user of the API does not own the database: "+
+				"create the extensions once as a superuser (create extension if not exists pg_trgm; "+
+				"create extension if not exists unaccent), or make it the owner "+
+				"(alter database <name> owner to <user>); docs/01 §6", err)
+		}
 		return fmt.Errorf("db/prelude.sql: %w", err)
 	}
 	if _, err := conn.Exec(ctx, `create table if not exists public.migration (

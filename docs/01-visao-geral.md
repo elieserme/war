@@ -208,6 +208,14 @@ docker compose -f docker-compose.prod.yml up -d
 docker compose -f docker-compose.prod.yml run --rm api seed-demo   # opcional: empresa de demonstração (08 §4)
 ```
 
+**As extensões do banco** (`pg_trgm`, `unaccent`, de `db/prelude.sql`): o usuário da API as cria sozinho quando é o dono do database, como o `docker/init-prod.sh` o faz num volume novo. Num database que ele não é dono (um volume de antes desse script), a API não sobe com `permission denied to create extension`: crie-as uma vez como superusuário, e a API passa a pular as duas (`if not exists`):
+
+```sh
+docker compose -f docker-compose.prod.yml exec database psql -U postgres -d decisao \n  -c "create extension if not exists pg_trgm" -c "create extension if not exists unaccent"
+```
+
+Ou torne o usuário da API o dono: `alter database decisao owner to decisao`.
+
 **A atualização da API é automática.** Um push na `main` testa, constrói e publica a imagem (`api.yml`); no servidor, um timer do systemd roda `docker/update.sh` a cada 5 minutos, que baixa `API_IMAGE` e, só quando a imagem mudou, recria o container da API (o banco não é tocado) e espera o healthcheck. A API nova aplica as migrations ao subir. Uma vez, no servidor (a pasta do compose em `/srv/decisao/api`; outra pasta, troque-a nos dois caminhos de `docker/decisao-update.service`):
 
 ```shell
