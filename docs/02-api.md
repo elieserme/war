@@ -46,6 +46,7 @@ api/
 ├── cmd/dev/                       # o ciclo de dev das tarefas do mise (recompila e reinicia a cada mudança)
 ├── db/
 │   ├── embed.go                   # migrations embutidas (a API as aplica ao subir; os testes também)
+│   ├── prelude.sql                # as extensões e funções, aplicadas antes das migrations (§18.1)
 │   ├── schema.sql                 # a fonte da verdade do schema (§18.1)
 │   ├── migrations/                # as do Atlas: o baseline e as seguintes, com o atlas.sum (§18.1)
 │   └── queries/                   # consultas fixas, geradas pelo sqlc em internal/dbq/
@@ -463,7 +464,7 @@ Campos booleanos, UUID, numéricos e de data (`DateKind`, `InstantKind`) aceitam
 **Busca `q`:** nos resources com `search` no `Spec`, `?q=texto` procura o texto (contém) em qualquer desses campos, combinado com os demais filtros, **sem diferenciar maiúsculas nem acentos**: "joao", "JOÃO" e "Joáo" encontram "João". Toda busca `q` passa por `core.PushSearch` (`core/filters.go`): os resources genéricos, as OS (código, contato, defeito, cliente e equipamentos), as parcelas e os saldos de estoque. Sem campos de busca (nem um `Filter` que trate o `q`), o `q` é ignorado. Os filtros por campo (`contains`, `eq` etc.) continuam só sem maiúsculas (`lower()`).
 
 - A comparação é `public.search_text(campo) like public.search_text('%texto%') escape '!'`, com `search_text(v) = lower(unaccent(v))` (03 §1). O acento sai antes do `lower()`: no ctype `C` do banco, o `lower()` só muda letras ASCII, e "ÁUREA" não acharia "Áurea".
-- A comparação usa `public.search_text` nos dois lados e `like` com escape `!`. A função e as extensões `unaccent` e `pg_trgm` vêm do baseline (`db/migrations`).
+- A comparação usa `public.search_text` nos dois lados e `like` com escape `!`. A função e as extensões `unaccent` e `pg_trgm` estão em `db/prelude.sql`, que a API aplica antes das migrations (§18.1).
 - `%` e `_` digitados são texto, não curinga (`core.SearchPattern` os escapa com `!`).
 - As colunas pesquisadas das tabelas grandes têm índice GIN trigram sobre `search_text` (em `db/schema.sql`, sobre a expressão `public.search_text(coluna)` com a classe `public.gin_trgm_ops`), então o `like '%x%'` usa o índice: numa tabela de 200 mil linhas, a contagem filtrada levou 0,6 ms. Um texto com menos de 3 caracteres não aproveita o índice.
 - Teste: `TestTheSearchIgnoresCaseAndAccents` (`internal/tenancy/tenancy_test.go`).
@@ -757,13 +758,14 @@ GET /reports/abc-curve?dateFrom=2026-07-01&dateTo=2026-09-30&criterion=revenue&f
 
 ### 18.1 Migrations
 
-- **`db/schema.sql` é a fonte da verdade** do schema, e um diretório versionado do [Atlas](https://atlasgo.io) (`api/atlas.hcl`, `api/db/migrations`) tem as migrations: o baseline `20261114051359_baseline.sql` (as tabelas globais e as de empresa, as extensões `pg_trgm` e `unaccent`, a `search_text`) e as seguintes, cada uma um arquivo SQL. O `atlas.sum` é o hash do diretório.
-- **Uma mudança no banco** se escreve em `db/schema.sql`, e o Atlas escreve a migration pela diferença (`mise run migration -- <nome>`, depois `mise run migration:lint`; `api/README.md`). A migration gerada é revisada antes do commit; uma já aplicada nunca é editada (depois de editar uma nova, `atlas migrate hash`).
-- **A API migra ao subir** (`MIGRATE_AT_START`, `internal/tenancy/migrate.go`): aplica, na ordem das versões, as migrations embutidas no binário que o banco ainda não tem, sob um advisory lock (réplicas que sobem juntas esperam a vez), e recusa um `atlas.sum` que não confere com os arquivos. Depois sincroniza o catálogo de permissões com o código (`internal/auth/catalog`).
+- **`db/schema.sql` é a fonte da verdade** do schema, e um diretório versionado do [Atlas](https://atlasgo.io) (`api/atlas.hcl`, `api/db/migrations`) tem as migrations: o baseline `20261114051359_baseline.sql` (as tabelas globais e as de empresa) e as seguintes, cada uma um arquivo SQL. O `atlas.sum` é o hash do diretório.
+- **As extensões e as funções** (`pg_trgm`, `unaccent`, a `search_text`) estão em `db/prelude.sql`, escrito à mão e idempotente (`if not exists`, `or replace`), que a API aplica antes das migrations a cada subida: o Atlas gratuito não as compara (só com `atlas login`), então elas ficam fora do que ele compara, e o `schema.sql` e as migrations as usam sem criá-las. Uma função muda no próprio `prelude.sql` (e, se o resultado mudar, uma migration refaz os índices que a usam); uma removida sai dele e uma migration a apaga, no mesmo commit.
+- **Uma mudança no banco** se escreve em `db/schema.sql`, e o Atlas escreve a migration pela diferença (`mise run migration -- <nome>`; `api/README.md`), sem `atlas login` nem Docker: o `go run ./cmd/dev atlas` dá ao Atlas um PostgreSQL 18 embutido com o `prelude.sql` aplicado, escopado ao schema `public` (as migrations novas não escrevem `public.`, e a API as roda com `search_path` `public`). O `migrate lint` do Atlas exige o login: a migration gerada é revisada à mão antes do commit, e o `mise run migration:validate` confere o `atlas.sum` e que o diretório roda do zero. Uma migration já aplicada nunca é editada (depois de editar uma nova, `mise run migration:hash`).
+- **A API migra ao subir** (`MIGRATE_AT_START`, `internal/tenancy/migrate.go`): aplica o `db/prelude.sql` e, na ordem das versões, as migrations embutidas no binário que o banco ainda não tem, sob um advisory lock (réplicas que sobem juntas esperam a vez), e recusa um `atlas.sum` que não confere com os arquivos. Depois sincroniza o catálogo de permissões com o código (`internal/auth/catalog`).
 - **Uma tabela nova de empresa** leva `tenant_id varchar(14) not null references company (id) on delete cascade`, sem default, com a chave primária, as únicas e as FKs começando por `tenant_id`, como as do baseline. `TestEveryCompanyTableIsKeyedByTenant` recusa uma tabela que não siga isso, e `TestTheMigrationsMakeTheSchema` compara o banco das migrations com o de `db/schema.sql`.
 - O signup não cria nada no schema: grava a empresa e o seed nas tabelas (§6.2, §11).
 - Os testes migram um banco novo por execução, como a API ao subir (09 §3.1).
-- Depois de mudar `db/queries` ou `db/schema.sql`, o código do sqlc é gerado de novo (`mise run gen`); o sqlc lê `db/schema.sql`.
+- Depois de mudar `db/queries` ou `db/schema.sql`, o código do sqlc é gerado de novo (`mise run gen`); o sqlc lê `db/prelude.sql` e `db/schema.sql`.
 
 ### 18.2 Exclusão de empresa inativa
 

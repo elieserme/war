@@ -35,12 +35,16 @@ description = "Generate internal/dbq from db/queries and db/schema.sql (sqlc)"
 run = "sqlc generate"
 
 [tasks.migration]
-description = "Write the next migration from db/schema.sql (`mise run migration -- <name>`; Atlas, Docker)"
-run = "atlas migrate diff --env local"
+description = "Write the next migration from db/schema.sql (`mise run migration -- <name>`; no atlas login, no Docker)"
+run = "go run ./cmd/dev atlas migrate diff"
 
-[tasks."migration:lint"]
-description = "Check the latest migration for what it can break"
-run = "atlas migrate lint --env local --latest 1"
+[tasks."migration:validate"]
+description = "Check atlas.sum and that the migrations replay cleanly (migrate lint needs atlas login)"
+run = "go run ./cmd/dev atlas migrate validate"
+
+[tasks."migration:hash"]
+description = "Write db/migrations/atlas.sum again, after editing a migration not applied yet"
+run = "go run ./cmd/dev atlas migrate hash"
 
 [tasks.db]
 description = "Start the dev PostgreSQL (docker-compose.yml, localhost:5432)"

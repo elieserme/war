@@ -5,6 +5,7 @@
 //	go run ./cmd/dev seed [args]   # seed-demo against the dev database
 //	go run ./cmd/dev fmtcheck      # fails when gofmt would change a file
 //	go run ./cmd/dev openapi FILE  # the OpenAPI document of the API, without a database
+//	go run ./cmd/dev atlas ARGS    # atlas ARGS --env local, on an embedded dev database
 //
 // Every command runs the API with the dev settings (devDefaults), each taken only when the
 // variable is not set already, and with the lines of dev/dev.env (KEY=VALUE, gitignored) above
@@ -14,6 +15,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
@@ -28,9 +30,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
+	"decisao/db"
 	"decisao/internal/core"
 	"decisao/internal/docs"
 	"decisao/internal/server"
+	"decisao/internal/testpg"
 )
 
 // The dev settings: the database of docker-compose.yml, the keys of `dev keys`, files in
@@ -66,6 +72,11 @@ func main() {
 			usage()
 		}
 		err = openapi(os.Args[2])
+	case "atlas":
+		if len(os.Args) < 3 {
+			usage()
+		}
+		err = atlas(os.Args[2:])
 	default:
 		usage()
 	}
@@ -76,7 +87,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: go run ./cmd/dev keys | watch | seed [seed-demo options] | fmtcheck | openapi FILE")
+	fmt.Fprintln(os.Stderr, "usage: go run ./cmd/dev keys | watch | seed [seed-demo options] | fmtcheck | openapi FILE | atlas ARGS")
 	os.Exit(2)
 }
 
@@ -104,6 +115,48 @@ func openapi(file string) error {
 		return err
 	}
 	return os.WriteFile(file, docs.Document, 0o644)
+}
+
+// atlas runs atlas args --env local with its dev database (ATLAS_DEV_URL, atlas.hcl): an
+// embedded PostgreSQL 18 (internal/testpg, no Docker) with db/prelude.sql applied, since
+// db/schema.sql and the migrations use its extensions and functions, which the free Atlas
+// neither creates nor diffs. Thrown away at the end. The URL is scoped to the schema public:
+// scoped to the database, Atlas would drop the whole schema between its steps, and the
+// prelude with it.
+func atlas(args []string) error {
+	dir, err := os.MkdirTemp("", "decisao-atlas-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	url, stop, err := testpg.Start(dir, nil)
+	if err != nil {
+		return fmt.Errorf("the dev database of Atlas: %w", err)
+	}
+	defer stop()
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		return err
+	}
+	_, err = conn.Exec(ctx, "create database dev")
+	conn.Close(ctx)
+	if err != nil {
+		return err
+	}
+	dev := strings.TrimSuffix(url, "/postgres") + "/dev?sslmode=disable&search_path=public"
+	if conn, err = pgx.Connect(ctx, dev); err != nil {
+		return err
+	}
+	_, err = conn.Exec(ctx, db.Prelude)
+	conn.Close(ctx)
+	if err != nil {
+		return fmt.Errorf("db/prelude.sql: %w", err)
+	}
+	cmd := exec.Command("atlas", append(args, "--env", "local")...)
+	cmd.Env = append(os.Environ(), "ATLAS_DEV_URL="+dev)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	return cmd.Run()
 }
 
 // environment is the environment of the API: this process's, then dev/dev.env, then the dev

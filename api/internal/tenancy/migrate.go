@@ -154,6 +154,17 @@ func Migrate(ctx context.Context, conn interface {
 	if old {
 		return ErrSchemaPerCompany
 	}
+	// Atlas writes the migrations for the schema public, without naming it (its dev database
+	// is scoped to it, cmd/dev): they run with it as the search path, whatever the
+	// connection's, which the pool gets back as it was
+	if _, err := conn.Exec(ctx, "set search_path to public"); err != nil {
+		return err
+	}
+	defer conn.Exec(context.WithoutCancel(ctx), "reset search_path")
+	// The extensions and functions first (db/prelude.sql): the migrations use them
+	if _, err := conn.Exec(ctx, db.Prelude); err != nil {
+		return fmt.Errorf("db/prelude.sql: %w", err)
+	}
 	if _, err := conn.Exec(ctx, `create table if not exists public.migration (
 		version varchar(14) primary key, name varchar(255) not null, applied_at timestamptz not null default now())`); err != nil {
 		return err

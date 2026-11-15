@@ -7,13 +7,10 @@
 -- references company (id) on delete cascade, so deleting a company deletes its rows. There
 -- is no row level security: every statement of the API filters each company table it reads
 -- or writes by tenant_id (core.TenantGuard checks it in the tests).
-CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;
-
-CREATE EXTENSION IF NOT EXISTS unaccent WITH SCHEMA public;
-
-CREATE FUNCTION public.search_text(value text) RETURNS text
-    LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
-    AS $$ select lower(public.unaccent('public.unaccent'::regdictionary, value)) $$;
+--
+-- The extensions (pg_trgm, unaccent) and the functions (public.search_text) are in
+-- db/prelude.sql, applied before this file and before the migrations: Atlas diffs them only
+-- for logged-in users, so they stay out of what it diffs.
 
 CREATE TABLE public.audit_record (
     tenant_id character varying(14) NOT NULL,

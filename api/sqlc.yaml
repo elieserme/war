@@ -1,13 +1,14 @@
-# The fixed queries of the API (db/queries), checked against the schema (db/schema.sql) and generated
-# into internal/dbq. The lists with filters, sorting and paging of the generic CRUD are built
-# at run time (internal/core/resource.go). Every statement on a company
-# table filters it by tenant_id.
+# The fixed queries of the API (db/queries), checked against the schema (db/prelude.sql, then
+# db/schema.sql) and generated into internal/dbq. The lists with filters, sorting and paging
+# of the generic CRUD are built at run time (internal/core/resource.go). Every statement on a
+# company table filters it by tenant_id.
 #
 #   mise run gen          (the sqlc of mise.toml; or: docker run --rm -v "$PWD:/src" -w /src sqlc/sqlc:1.30.0 generate)
 version: "2"
 sql:
   - engine: postgresql
     schema:
+      - db/prelude.sql
       - db/schema.sql
     queries: db/queries
     gen:

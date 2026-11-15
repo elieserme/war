@@ -47,9 +47,9 @@ func catalog(t *testing.T, conn *pgx.Conn) []string {
 	return lines
 }
 
-// db/schema.sql is the source of truth and the migrations are diffed from it (atlas migrate
-// diff): the database they make is the one the schema makes. A change to one without the
-// other fails here, also where Atlas is not installed.
+// db/schema.sql (on db/prelude.sql) is the source of truth and the migrations are diffed
+// from it (mise run migration): the database they make is the one the schema makes. A change
+// to one without the other fails here, also where Atlas is not installed.
 func TestTheMigrationsMakeTheSchema(t *testing.T) {
 	ctx := context.Background()
 	exec(t, "drop database if exists from_schema")
@@ -67,7 +67,7 @@ func TestTheMigrationsMakeTheSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer schema.Close(ctx)
-	if _, err := schema.Exec(ctx, db.Schema); err != nil {
+	if _, err := schema.Exec(ctx, db.Prelude+db.Schema); err != nil {
 		t.Fatalf("db/schema.sql: %v", err)
 	}
 	want, got := catalog(t, schema), catalog(t, migrated)
@@ -97,7 +97,7 @@ func TestADatabaseOfTheNumberedMigrationsKeepsItsBaseline(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
-	if _, err := conn.Exec(ctx, db.Schema); err != nil {
+	if _, err := conn.Exec(ctx, db.Prelude+db.Schema); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conn.Exec(ctx, `create table public.migration (version int primary key,

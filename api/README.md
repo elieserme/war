@@ -112,23 +112,29 @@ execução que rodar um comando sem ele.
 
 ## Schema e migrations
 
-`db/schema.sql` é a fonte da verdade. Uma mudança de schema se escreve nele, e o
-[Atlas](https://atlasgo.io) (versão no `mise.toml`) escreve a migration a partir da diferença:
+`db/schema.sql` é a fonte da verdade das tabelas. Uma mudança de schema se escreve nele, e o
+[Atlas](https://atlasgo.io) gratuito (versão no `mise.toml`, sem `atlas login`) escreve a
+migration a partir da diferença:
 
 ```sh
-atlas login                    # uma vez: extensões e funções exigem o login
 mise run migration -- <nome>   # db/migrations/<versão>_<nome>.sql e o atlas.sum
-mise run migration:lint        # o que a migration nova pode quebrar
+mise run migration:validate    # o atlas.sum e o diretório rodando do zero
+mise run migration:hash        # o atlas.sum de novo, depois de editar uma migration nova
 ```
 
-O diff roda num PostgreSQL 18 descartável no Docker (ou no banco vazio de `ATLAS_DEV_URL`).
-Revise a migration gerada antes do commit; não edite uma já aplicada, e depois de editar uma
-nova rode `atlas migrate hash`. A API aplica `db/migrations` sozinha ao subir
-(`MIGRATE_AT_START`, `internal/tenancy/migrate.go`), na ordem das versões, e recusa um
+As extensões e as funções (`pg_trgm`, `unaccent`, `search_text`), que o Atlas só compara com
+login, ficam em `db/prelude.sql`, escrito à mão e idempotente: a API o aplica antes das
+migrations a cada subida. Uma função nova ou mudada vai nele, não no `schema.sql`.
+
+O diff roda num PostgreSQL 18 embutido e descartável (`go run ./cmd/dev atlas`, sem Docker),
+com o `prelude.sql` aplicado. O `migrate lint` do Atlas exige o login: revise a migration
+gerada antes do commit, e não edite uma já aplicada. A API aplica `db/prelude.sql` e
+`db/migrations` sozinha ao subir (`MIGRATE_AT_START`, `internal/tenancy/migrate.go`), na
+ordem das versões, e recusa um
 `atlas.sum` que não confere. O `TestTheMigrationsMakeTheSchema` compara o banco das migrations
 com o de `db/schema.sql` e reprova o que um tem e o outro não, mesmo sem o Atlas instalado.
 
-Depois de mudar `db/queries` ou `db/schema.sql`:
+Depois de mudar `db/queries`, `db/schema.sql` ou `db/prelude.sql`:
 
 ```sh
 mise run gen                   # sqlc generate, com o sqlc de mise.toml

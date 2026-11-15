@@ -1,7 +1,3 @@
--- Create extension "unaccent"
-CREATE EXTENSION "unaccent" WITH SCHEMA "public" VERSION "1.1";
--- Create extension "pg_trgm"
-CREATE EXTENSION "pg_trgm" WITH SCHEMA "public" VERSION "1.6";
 -- Create "company" table
 CREATE TABLE "public"."company" (
   "id" character varying(14) NOT NULL,
@@ -70,8 +66,6 @@ CREATE TABLE "public"."permission" (
   "description" character varying(255) NOT NULL,
   CONSTRAINT "pk_permission" PRIMARY KEY ("code")
 );
--- Create "search_text" function
-CREATE FUNCTION "public"."search_text" ("value" text) RETURNS text LANGUAGE sql STRICT IMMUTABLE PARALLEL SAFE AS $$ select lower(public.unaccent('public.unaccent'::regdictionary, value)) $$;
 -- Create "audit_revision" table
 CREATE TABLE "public"."audit_revision" (
   "tenant_id" character varying(14) NOT NULL,

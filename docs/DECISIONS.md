@@ -33,6 +33,12 @@ abandonadas (APIs Quarkus, ASP.NET Core e Rust, frontend Metronic, PgBouncer) es
   fonte da verdade, o Atlas escreve a migration pela diferença, e a API aplica as que faltam sob um
   advisory lock, recusando um `atlas.sum` que não confere. Sem serviço `migrate` à parte nem
   superusuário: um papel só, dono do database.
+- **O Atlas gratuito, sem `atlas login`** (02 §18.1): as extensões e as funções, que o Atlas só
+  compara com login, saíram do `schema.sql` e do baseline para `db/prelude.sql`, escrito à mão e
+  idempotente, que a API aplica antes das migrations a cada subida. O Atlas compara só as tabelas,
+  num PostgreSQL embutido com o prelude aplicado e escopado a `public` (`go run ./cmd/dev atlas`,
+  sem Docker). Fica sem o `migrate lint`, que exige o login: a migration gerada é revisada à mão, e o
+  `TestTheMigrationsMakeTheSchema` reprova o que difere do `schema.sql`.
 - **Um pool só para todas as empresas** (`DATABASE_MAX_CONNECTIONS`, padrão 20): o total de conexões
   no PostgreSQL não cresce com o número de empresas, por isso a API não usa um pooler na frente.
 - **Exclusão das empresas sem uso:** sem nenhum acesso por 90 dias (`TENANT_INACTIVE_DAYS`), a

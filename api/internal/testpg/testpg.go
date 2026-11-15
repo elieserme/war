@@ -1,6 +1,6 @@
 // Package testpg is the PostgreSQL of the tests: an embedded PostgreSQL 18.6, from the
 // binaries in ~/.cache/embedded-postgres-go (downloaded on the first run), on Linux, macOS and
-// Windows. Only the tests import it.
+// Windows. The tests import it, and cmd/dev for the dev database of Atlas.
 package testpg
 
 import (
