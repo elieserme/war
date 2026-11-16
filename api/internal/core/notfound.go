@@ -28,7 +28,7 @@ func wantsPage(c fiber.Ctx) bool {
 // to the documentation and to the health, and the request id
 func writeNotFoundPage(c fiber.Ctx, requestID string) error {
 	var page bytes.Buffer
-	notFoundPage.Execute(&page, map[string]string{"Path": c.Path(), "RequestID": requestID})
+	notFoundPage.Execute(&page, map[string]any{"Path": c.Path(), "RequestID": requestID, "Logo": BrandLogo, "Favicon": BrandFavicon})
 	c.Set("Cache-Control", "no-store")
 	// The server leaves out the body of a HEAD
 	return Blob(c, http.StatusNotFound, fiber.MIMETextHTMLCharsetUTF8, page.Bytes())
