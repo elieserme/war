@@ -1,8 +1,8 @@
 ---
 title: "Processo"
-seoTitle: "Processo - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de mais de 35 templates HTML premium para negócios SaaS e startups. Desenvolvido com Tailwind CSS, com design responsivo, fluxos de autenticação, páginas de preços e componentes modernos de UI. Perfeito para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Processo || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/processo.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
@@ -12,9 +12,9 @@ cta:
   aria: Visão geral dos casos de uso
   badge: yellow
   badgeText: Comece agora
-  headline: Crie um site completo com a ajuda
+  headline: Organize a gestão da sua empresa com a decisao.net
   highlight: false
-  lead: Comece seu teste gratuito hoje e veja suas ideias ganharem vida com facilidade e criatividade.
+  lead: Crie sua conta e comece a controlar estoque, vendas e financeiro em poucos minutos.
   button: Comece agora
   point1: Não é necessário cartão de crédito
   point2: Teste grátis de 14 dias
@@ -28,11 +28,10 @@ process Steps section
   <div class="main-container">
     <div class="mb-[72px] space-y-3 text-center">
       <h2 data-ns-animate data-delay="0.3" class="mx-auto max-w-[552px]">
-        Do cadastro ao sucesso em apenas alguns passos
+        Do cadastro à empresa organizada em poucos passos
       </h2>
       <p data-ns-animate data-delay="0.4" class="mx-auto max-w-[692px]">
-        Tornamos fácil começar, simples escalar e tranquilo ter sucesso. Esteja você usando
-        um recurso ou o pacote completo, a Nexsas foi criada para apoiar você em cada etapa do caminho.
+        Começar é rápido, configurar é simples e crescer é natural. Use um módulo ou todos: a decisao.net acompanha a sua empresa em cada etapa.
       </p>
     </div>
     <div class="grid grid-cols-12 gap-y-5 md:gap-8">
@@ -48,16 +47,16 @@ process Steps section
             <span class="ns-shape-36 text-secondary dark:text-accent text-[52px]"></span>
           </div>
           <div class="flex-1 space-y-4">
-            <h3 class="sm:text-heading-5 text-heading-6 font-normal">Crie sua conta</h3>
+            <h3 class="sm:text-heading-5 text-heading-6 font-normal">Crie a sua conta</h3>
             <p>
-              Escolha um plano que atenda às suas necessidades e comece a explorar a plataforma com um teste gratuito.
+              Informe seus dados e o CNPJ ou CPF da empresa: a razão social e o endereço são preenchidos pela consulta automática, e o teste grátis começa na hora.
             </p>
             <ul
               class="text-tagline-1 text-secondary/60 dark:text-accent/60 list-inside list-disc space-y-2 font-normal"
             >
-              <li>Processo de cadastro rápido</li>
-              <li>Sem taxas de configuração</li>
-              <li>Acesso instantâneo ao seu painel</li>
+              <li>Cadastro em poucos minutos</li>
+              <li>Sem taxa de implantação</li>
+              <li>Acesso imediato ao painel</li>
             </ul>
           </div>
         </div>
@@ -73,14 +72,14 @@ process Steps section
             <span class="ns-shape-8 text-secondary dark:text-accent text-[52px]"></span>
           </div>
           <div class="flex-1 space-y-4">
-            <h3 class="sm:text-heading-5 text-heading-6 font-normal">Personalize seu espaço de trabalho</h3>
-            <p>Use modelos para configurar sua equipe, fluxos de trabalho, integrações e marca.</p>
+            <h3 class="sm:text-heading-5 text-heading-6 font-normal">Configure a empresa</h3>
+            <p>Cadastre lojas, depósitos, formas de pagamento e a sua logo. Plano de contas, centros de custo e categorias já vêm prontos.</p>
             <ul
               class="text-tagline-1 text-secondary/60 dark:text-accent/60 list-inside list-disc space-y-2 font-normal"
             >
-              <li>Escolha o que acompanhar</li>
-              <li>Adicione usuários e defina permissões</li>
-              <li>Conecte suas ferramentas favoritas</li>
+              <li>Lojas, filiais e depósitos</li>
+              <li>Convide a equipe e defina os perfis</li>
+              <li>Ajuste as permissões de cada perfil</li>
             </ul>
           </div>
         </div>
@@ -96,16 +95,16 @@ process Steps section
             <span class="ns-shape-2 text-secondary dark:text-accent text-[52px]"></span>
           </div>
           <div class="flex-1 space-y-4">
-            <h3 class="sm:text-heading-5 text-heading-6 font-normal">Automatize &amp; colabore</h3>
+            <h3 class="sm:text-heading-5 text-heading-6 font-normal">Cadastre produtos &amp; clientes</h3>
             <p>
-              Escolha um plano que atenda às suas necessidades e comece a explorar a plataforma com um teste gratuito.
+              Cadastre produtos e serviços com preço, custo e imagem, e clientes e fornecedores com consulta de CNPJ e CEP.
             </p>
             <ul
               class="text-tagline-1 text-secondary/60 dark:text-accent/60 list-inside list-disc space-y-2 font-normal"
             >
-              <li>Automação com arrastar e soltar</li>
-              <li>Roteamento de tarefas &amp; aprovações</li>
-              <li>Notificações &amp; sincronização em tempo real</li>
+              <li>Produtos com código de barras e categorias</li>
+              <li>Clientes e fornecedores com endereço &amp; contatos</li>
+              <li>Saldo inicial de estoque por depósito</li>
             </ul>
           </div>
         </div>
@@ -122,16 +121,16 @@ process Steps section
             <span class="ns-shape-36 text-secondary dark:text-accent text-[52px]"></span>
           </div>
           <div class="flex-1 space-y-4">
-            <h3 class="sm:text-heading-5 text-heading-6 font-normal">Crie sua conta</h3>
+            <h3 class="sm:text-heading-5 text-heading-6 font-normal">Comece a vender</h3>
             <p>
-              Escolha um plano que atenda às suas necessidades e comece a explorar a plataforma com um teste gratuito.
+              Abra o caixa, faça vendas no PDV ou por pedido, emita orçamentos e abra ordens de serviço. O estoque e o financeiro se atualizam sozinhos.
             </p>
             <ul
               class="text-tagline-1 text-secondary/60 dark:text-accent/60 list-inside list-disc space-y-2 font-normal"
             >
-              <li>Processo de cadastro rápido</li>
-              <li>Sem taxas de configuração</li>
-              <li>Acesso instantâneo ao seu painel</li>
+              <li>Venda rápida com vários pagamentos</li>
+              <li>Orçamentos que viram pedido com um clique</li>
+              <li>Ordens de serviço do balcão à entrega</li>
             </ul>
           </div>
         </div>
@@ -147,16 +146,16 @@ process Steps section
             <span class="ns-shape-8 text-secondary dark:text-accent text-[52px]"></span>
           </div>
           <div class="flex-1 space-y-4">
-            <h3 class="sm:text-heading-5 text-heading-6 font-normal">Personalize seu espaço de trabalho</h3>
+            <h3 class="sm:text-heading-5 text-heading-6 font-normal">Acompanhe os resultados</h3>
             <p>
-              Use modelos ou crie seus próprios painéis, fluxos de trabalho e integrações que reflitam
+              Use o dashboard e os relatórios para acompanhar vendas, estoque e contas, e leve os números ao seu contador.
             </p>
             <ul
               class="text-tagline-1 text-secondary/60 dark:text-accent/60 list-inside list-disc space-y-2 font-normal"
             >
-              <li>Escolha o que acompanhar</li>
-              <li>Adicione usuários e defina permissões</li>
-              <li>Conecte suas ferramentas favoritas</li>
+              <li>Vendas por período, produto e vendedor</li>
+              <li>Estoque valorizado e estoque baixo</li>
+              <li>Contas vencidas, fluxo de caixa e DRE</li>
             </ul>
           </div>
         </div>
@@ -175,8 +174,7 @@ FAQ section
       <div class="space-y-3">
         <h2 data-ns-animate data-delay="0.2">Perguntas frequentes</h2>
         <p data-ns-animate data-delay="0.3">
-          Ao oferecer respostas concisas e informativas, esta seção ajuda os usuários a encontrar soluções
-          sem precisar contatar o suporte ao cliente, economizando tempo
+          Respostas rápidas para quem está começando a usar a decisao.net.
         </p>
       </div>
     </div>
@@ -188,7 +186,7 @@ FAQ section
           <span
             class="flex-1 text-left sm:text-heading-6 text-tagline-1 font-normal text-secondary dark:text-accent"
           >
-            Qual é a função principal de uma agência de negócios?
+            Quanto tempo leva para começar a usar?
           </span>
           <!-- =========================
 Accordian Icon
@@ -217,11 +215,7 @@ Accordian Icon
         <div class="accordion-content">
           <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
             <p>
-              Ao colaborar com uma agência de negócios, você normalmente pode esperar uma ampla gama
-              de serviços projetados não apenas para apoiar suas operações atuais, mas também para
-              fomentar crescimento e inovação no seu negócio. Esses serviços geralmente incluem
-              planejamento estratégico, soluções de marketing, consultoria financeira e melhorias
-              operacionais.
+              A conta fica pronta em minutos. Uma loja pequena costuma cadastrar os produtos principais e fazer as primeiras vendas no mesmo dia; com muitos itens, a nossa equipe ajuda na importação dos cadastros.
             </p>
           </div>
         </div>
@@ -233,7 +227,7 @@ Accordian Icon
           <span
             class="flex-1 text-left sm:text-heading-6 text-tagline-1 font-normal text-secondary dark:text-accent"
           >
-            Que tipos de serviços devo esperar de uma agência de negócios?
+            Preciso cadastrar todos os produtos antes de vender?
           </span>
           <!-- =========================
 Accordian Icon
@@ -262,11 +256,7 @@ Accordian Icon
         <div class="accordion-content">
           <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
             <p>
-              Ao colaborar com uma agência de negócios, você normalmente pode esperar uma ampla gama
-              de serviços projetados não apenas para apoiar suas operações atuais, mas também para
-              fomentar crescimento e inovação no seu negócio. Esses serviços geralmente incluem
-              planejamento estratégico, soluções de marketing, consultoria financeira e melhorias
-              operacionais.
+              Não. Você pode começar com os produtos que mais vende e completar o cadastro aos poucos. O saldo inicial de estoque pode ser lançado por depósito, a qualquer momento, com um ajuste ou um inventário.
             </p>
           </div>
         </div>
@@ -278,7 +268,7 @@ Accordian Icon
           <span
             class="flex-1 text-left sm:text-heading-6 text-tagline-1 font-normal text-secondary dark:text-accent"
           >
-            Com que frequência devo considerar atualizar meu site?
+            Consigo trazer os dados da planilha ou do sistema antigo?
           </span>
           <!-- =========================
 Accordian Icon
@@ -307,11 +297,7 @@ Accordian Icon
         <div class="accordion-content">
           <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
             <p>
-              Ao colaborar com uma agência de negócios, você normalmente pode esperar uma ampla gama
-              de serviços projetados não apenas para apoiar suas operações atuais, mas também para
-              fomentar crescimento e inovação no seu negócio. Esses serviços geralmente incluem
-              planejamento estratégico, soluções de marketing, consultoria financeira e melhorias
-              operacionais.
+              Sim. Produtos, clientes e fornecedores podem ser importados a partir de uma planilha. Fale com o suporte para receber o modelo e ajuda na conferência dos dados.
             </p>
           </div>
         </div>
@@ -323,7 +309,7 @@ Accordian Icon
           <span
             class="flex-1 text-left sm:text-heading-6 text-tagline-1 font-normal text-secondary dark:text-accent"
           >
-            Com que frequência é recomendado renovar meu site?
+            Minha equipe precisa de treinamento?
           </span>
           <!-- =========================
 Accordian Icon
@@ -352,11 +338,7 @@ Accordian Icon
         <div class="accordion-content">
           <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
             <p>
-              Ao colaborar com uma agência de negócios, você normalmente pode esperar uma ampla gama
-              de serviços projetados não apenas para apoiar suas operações atuais, mas também para
-              fomentar crescimento e inovação no seu negócio. Esses serviços geralmente incluem
-              planejamento estratégico, soluções de marketing, consultoria financeira e melhorias
-              operacionais.
+              O sistema foi feito para ser simples, e cada perfil vê apenas as telas que usa. A documentação tem guias passo a passo, e o suporte acompanha os primeiros dias.
             </p>
           </div>
         </div>

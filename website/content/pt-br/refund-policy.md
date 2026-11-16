@@ -1,8 +1,8 @@
 ---
 title: "Política de Reembolso"
-seoTitle: "Política de Reembolso - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de mais de 35 modelos HTML premium para empresas SaaS e startups. Construída com Tailwind CSS, apresentando design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeita para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Política de Reembolso || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/politica-reembolso.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
@@ -12,9 +12,9 @@ cta:
   aria: Visão Geral de Caso de Uso
   badge: yellow
   badgeText: Começar
-  headline: Pronto para começar a ganhar com a Nexsas?
+  headline: Pronto para organizar a sua empresa?
   highlight: false
-  lead: Se você tiver alguma dúvida, sinta-se à vontade para entrar em contato com nossa equipe.
+  lead: "Ficou com alguma dúvida? Fale com a nossa equipe."
   button: Começar
   point1: Sem necessidade de cartão de crédito
   point2: Teste gratuito de 14 dias
@@ -28,19 +28,16 @@ Refund guidelines section
   <div class="main-container">
     <div class="refund-policy space-y-[70px]">
       <div data-ns-animate data-delay="0.3" class="space-y-3">
-        <h2>Diretrizes de devolução e reembolso</h2>
+        <h2>Cancelamento e reembolso</h2>
         <p>
-          Na Nexsas, estamos comprometidos em oferecer o melhor serviço e a melhor experiência
-          possíveis. No entanto, se por qualquer motivo nossa plataforma não atender às suas
-          expectativas, oferecemos uma política de reembolso simples e sem complicações.
+          Na decisao.net, queremos que você assine porque o sistema ajuda o seu negócio. Por isso, você testa grátis antes de pagar e, se mudar de ideia logo após assinar, devolvemos o valor.
         </p>
       </div>
       <div data-ns-animate data-delay="0.4" class="space-y-3">
-        <h2>Garantia de reembolso de 14 dias</h2>
+        <h2>Direito de arrependimento de 7 dias</h2>
         <p>
-          Temos certeza de que você vai adorar usar a Nexsas. <br />
-          Mesmo assim, se você não estiver totalmente satisfeito, oferecemos reembolso integral
-          dentro de 14 dias após a compra original — sem perguntas.
+          Antes de assinar, você pode usar a decisao.net gratuitamente durante o período de teste. <br />
+          Depois de assinar, você pode desistir em até 7 dias da contratação e receber o reembolso integral, como prevê o artigo 49 do Código de Defesa do Consumidor.
         </p>
       </div>
       <div data-ns-animate data-delay="0.5" class="space-y-3">
@@ -49,17 +46,17 @@ Refund guidelines section
         <ul
           class="text-tagline-1 text-secondary/60 dark:text-accent/60 mt-6 list-inside space-y-3 font-normal"
         >
-          <li>Solicitar o reembolso em até 14 dias a partir da data da compra.</li>
-          <li>Puder fornecer um motivo válido se solicitado (opcional, mas nos ajuda a melhorar).</li>
-          <li>Solicitar o reembolso após o período de 14 dias.</li>
-          <li>Você violar nossos Termos e Condições.</li>
-          <li>Você simplesmente decidir não usar mais o produto sem um problema válido.</li>
-          <li>Você solicitar reembolso para problemas já resolvidos pela nossa equipe de suporte.</li>
+          <li>Solicitar o cancelamento em até 7 dias a partir da data da contratação.</li>
+          <li>Informar o motivo, se quiser (é opcional, mas nos ajuda a melhorar).</li>
+          <li>Solicitar o reembolso de mensalidades já utilizadas, após os 7 dias.</li>
+          <li>Violar os nossos Termos e Condições.</li>
+          <li>Pedir reembolso de períodos anteriores ao cancelamento.</li>
+          <li>Pedir reembolso proporcional de um mês já iniciado.</li>
         </ul>
       </div>
       <div data-ns-animate data-delay="0.4" class="space-y-3">
         <h2>Como solicitar um reembolso</h2>
-        <p>Basta seguir estes passos simples</p>
+        <p>Siga estes passos simples</p>
         <ol class="mt-8 mb-6 space-y-8">
           <li data-ns-animate data-delay="0.5">
             <div
@@ -74,12 +71,10 @@ Refund guidelines section
                 <p
                   class="text-tagline-1 text-secondary dark:text-accent leading-[27px] font-medium sm:text-lg"
                 >
-                  Envie um ticket de suporte através da nossa [Página de Contato].
+                  Abra um chamado pela nossa [Página de Contato].
                 </p>
                 <p>
-                  Se você estiver enfrentando algum problema ou precisar de assistência, nossa equipe
-                  de suporte está aqui para ajudar. Basta visitar nossa [Página de Contato] e
-                  preencher o formulário de ticket de suporte com os dados relevantes.
+                  Acesse a [Página de Contato] e preencha o formulário com os dados da conta, ou escreva para contato@decisao.net.
                 </p>
               </div>
             </div>
@@ -97,11 +92,10 @@ Refund guidelines section
                 <p
                   class="text-tagline-1 text-secondary dark:text-accent leading-[27px] font-medium sm:text-lg"
                 >
-                  Compartilhe seu ID do pedido, e-mail e uma breve descrição.
+                  Informe o CNPJ ou CPF da conta, o e-mail do dono e o motivo, se quiser.
                 </p>
                 <p>
-                  Assim que recebermos essas informações, nossa equipe as analisará e entrará em
-                  contato com você o mais rápido possível. Obrigado pela sua cooperação!
+                  Com essas informações, a nossa equipe confere a assinatura e responde o mais rápido possível.
                 </p>
               </div>
             </div>
@@ -119,48 +113,44 @@ Refund guidelines section
                 <p
                   class="text-tagline-1 text-secondary dark:text-accent leading-[27px] font-medium sm:text-lg"
                 >
-                  Nossa equipe analisará e processará sua solicitação de reembolso.
+                  Nossa equipe confere e processa a sua solicitação.
                 </p>
                 <p>
-                  Obrigado por entrar em contato. Recebemos sua solicitação de reembolso e nossa
-                  equipe está analisando os detalhes.
+                  Você recebe a confirmação por e-mail assim que o reembolso for aprovado.
                 </p>
               </div>
             </div>
           </li>
         </ol>
         <p data-ns-animate data-delay="0.7">
-          Os reembolsos serão emitidos para o
-          <span class="text-secondary dark:text-accent">método de pagamento original</span>
-          usado no momento da compra.
+          O reembolso é feito pela
+          <span class="text-secondary dark:text-accent">mesma forma de pagamento</span>
+          usada na contratação.
         </p>
       </div>
       <div data-ns-animate data-delay="0.8" class="space-y-3">
-        <h2>Prazo de processamento do reembolso</h2>
+        <h2>Prazo do reembolso</h2>
         <p>
-          Após a aprovação do reembolso, pode levar de 5 a 10 dias úteis para que o valor seja
-          refletido no seu extrato bancário, dependendo do seu provedor de pagamento.
+          Após a aprovação, o valor pode levar de 5 a 10 dias úteis para aparecer na fatura do cartão ou na conta, conforme a instituição de pagamento.
         </p>
       </div>
       <div data-ns-animate data-delay="0.9" class="space-y-3">
         <h2>Situações sem direito a reembolso</h2>
         <p>
-          A Nexsas reserva-se o direito de suspender ou encerrar qualquer conta de usuário sem aviso
-          prévio por motivos que incluem, mas não se limitam a
+          A decisao.net pode suspender ou encerrar contas, sem reembolso, em casos que incluem, mas não se limitam a
         </p>
         <ul
           class="text-tagline-1 text-secondary/60 dark:text-accent/60 mt-6 list-inside space-y-3 font-normal"
         >
-          <li>Compras feitas por meio de fontes não autorizadas.</li>
-          <li>Solicitações baseadas na falta de recursos não disponíveis na descrição do produto.</li>
-          <li>Reduções de plano para um nível inferior após uso extensivo.</li>
+          <li>Contratações feitas por meios não autorizados ou fraudulentos.</li>
+          <li>Uso do sistema em desacordo com os Termos e Condições.</li>
+          <li>Pedidos de reembolso de mensalidades anteriores ao cancelamento.</li>
         </ul>
       </div>
       <div data-ns-animate data-delay="0.8" class="space-y-3">
-        <h2>Agradecemos seu feedback</h2>
+        <h2>Sua opinião importa</h2>
         <p>
-          Se você optar por solicitar um reembolso, ficaríamos gratos se você nos informasse o
-          motivo. Seu feedback nos ajuda a melhorar a Nexsas para futuros usuários!
+          Se decidir cancelar, conte para nós o motivo. A sua opinião nos ajuda a melhorar a decisao.net para todas as empresas.
         </p>
       </div>
     </div>

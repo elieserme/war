@@ -1,8 +1,8 @@
 ---
 title: "Clientes"
-seoTitle: "Clientes - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de mais de 35 templates HTML premium para negócios SaaS e startups. Desenvolvido com Tailwind CSS, com design responsivo, fluxos de autenticação, páginas de preços e componentes modernos de UI. Perfeito para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Clientes || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/clientes.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
@@ -12,7 +12,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
  Customer Hero 
 ====================== -->
 
-<section class="xl:pt-[180px] md:pt-42 sm:pt-36 pt-32" aria-label="seção hero do cliente">
+<section class="xl:pt-[180px] md:pt-42 sm:pt-36 pt-32" aria-label="Histórias de clientes">
   <div class="main-container">
     <!-- Hero content -->
     <div class="text-center space-y-4 pb-20 lg:pb-28">
@@ -24,8 +24,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
         data-delay="0.2"
         class="text-secondary/60 dark:text-accent/60 lg:max-w-[518px] lg:mx-auto"
       >
-        Descubra estudos de caso sobre como a Supabase está sendo usada em todo o mundo para criar
-        rapidamente produtos excepcionais e definir novos padrões do setor.
+        Veja como lojas, assistências técnicas, oficinas e distribuidoras usam a decisao.net para organizar o estoque, vender melhor e cuidar do dinheiro da empresa.
       </p>
     </div>
   </div>
@@ -37,7 +36,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
 
 <section
   class="max-sm:overflow-x-hidden max-sm:overflow-y-auto"
-  aria-label="seção de histórias de sucesso de clientes"
+  aria-label="Histórias de sucesso de clientes"
 >
   <div class="main-container space-y-14">
     <!-- dropdown stories -->
@@ -46,10 +45,10 @@ bodyClass: "bg-background-3 dark:bg-background-7"
       <div class="relative z-10" data-ns-animate data-delay="0.1">
         <button
           name="industry"
-          aria-label="Selecionar setor"
+          aria-label="Selecionar segmento"
           class="dropdown-button border-stroke-1 dark:border-stroke-7 dark:bg-background-7 text-secondary dark:text-accent md:text-tagline-1 text-tagline-3 flex cursor-pointer items-center rounded-md border bg-white px-2 py-1 font-medium md:gap-4 md:rounded-[10px] md:px-6 md:py-3.5"
         >
-          <span>Todos os setores</span>
+          <span>Todos os segmentos</span>
           <span class="max-[500px]:hidden">
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -77,7 +76,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             data-value="all"
             data-filter-type="industry"
           >
-            <span>Todos os setores</span>
+            <span>Todos os segmentos</span>
             <span>60</span>
           </div>
           <div
@@ -85,7 +84,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             data-value="ai"
             data-filter-type="industry"
           >
-            <span>IA</span>
+            <span>Varejo</span>
             <span>12</span>
           </div>
           <div
@@ -93,7 +92,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             data-value="saas"
             data-filter-type="industry"
           >
-            <span>SaaS</span>
+            <span>Assistência técnica</span>
             <span>24</span>
           </div>
           <div
@@ -101,7 +100,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             data-value="social"
             data-filter-type="industry"
           >
-            <span>Social</span>
+            <span>Oficina</span>
             <span>5</span>
           </div>
           <div
@@ -109,7 +108,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             data-value="spacetech"
             data-filter-type="industry"
           >
-            <span>Spacetech</span>
+            <span>Distribuidora</span>
             <span>3</span>
           </div>
           <div
@@ -117,7 +116,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             data-value="fintech"
             data-filter-type="industry"
           >
-            <span>Fintech</span>
+            <span>Serviços</span>
             <span>2</span>
           </div>
           <div
@@ -125,7 +124,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             data-value="media"
             data-filter-type="industry"
           >
-            <span>Mídia</span>
+            <span>Alimentação</span>
             <span>14</span>
           </div>
         </div>
@@ -133,10 +132,10 @@ bodyClass: "bg-background-3 dark:bg-background-7"
       <div class="relative z-10" data-ns-animate data-delay="0.2">
         <button
           name="product"
-          aria-label="Selecionar produto"
+          aria-label="Selecionar módulo"
           class="dropdown-button border-stroke-1 dark:border-stroke-7 dark:bg-background-7 text-secondary dark:text-accent md:text-tagline-1 text-tagline-3 flex cursor-pointer items-center gap-4 rounded-md border bg-white px-2 py-1 font-medium md:rounded-[10px] md:px-6 md:py-3.5"
         >
-          <span>Todos os produtos</span>
+          <span>Todos os módulos</span>
           <span class="max-[500px]:hidden">
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -164,7 +163,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             data-value="all"
             data-filter-type="product"
           >
-            <span>Todos os produtos</span>
+            <span>Todos os módulos</span>
             <span>45</span>
           </div>
           <div
@@ -172,7 +171,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             data-value="analytics"
             data-filter-type="product"
           >
-            <span>Análises</span>
+            <span>Vendas e PDV</span>
             <span>15</span>
           </div>
           <div
@@ -180,7 +179,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             data-value="dashboard"
             data-filter-type="product"
           >
-            <span>Painel</span>
+            <span>Estoque</span>
             <span>12</span>
           </div>
           <div
@@ -188,7 +187,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             data-value="api"
             data-filter-type="product"
           >
-            <span>API</span>
+            <span>Ordens de serviço</span>
             <span>10</span>
           </div>
           <div
@@ -196,7 +195,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             data-value="integration"
             data-filter-type="product"
           >
-            <span>Integração</span>
+            <span>Financeiro</span>
             <span>8</span>
           </div>
         </div>
@@ -243,7 +242,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             data-value="consulting"
             data-filter-type="service"
           >
-            <span>Consultoria</span>
+            <span>Implantação</span>
             <span>12</span>
           </div>
           <div
@@ -267,7 +266,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             data-value="maintenance"
             data-filter-type="service"
           >
-            <span>Manutenção</span>
+            <span>Importação de dados</span>
             <span>8</span>
           </div>
         </div>
@@ -275,10 +274,10 @@ bodyClass: "bg-background-3 dark:bg-background-7"
       <div class="relative z-10" data-ns-animate data-delay="0.4">
         <button
           name="solution"
-          aria-label="Selecionar solução"
+          aria-label="Selecionar porte"
           class="dropdown-button border-stroke-1 dark:border-stroke-7 dark:bg-background-7 text-secondary dark:text-accent md:text-tagline-1 text-tagline-3 flex cursor-pointer items-center gap-4 rounded-md border bg-white px-2 py-1 font-medium md:rounded-[10px] md:px-6 md:py-3.5"
         >
-          <span>Todas as soluções</span>
+          <span>Todos os portes</span>
           <span class="max-[500px]:hidden">
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -306,7 +305,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             data-value="all"
             data-filter-type="solution"
           >
-            <span>Todas as soluções</span>
+            <span>Todos os portes</span>
             <span>52</span>
           </div>
           <div
@@ -314,7 +313,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             data-value="cloud"
             data-filter-type="solution"
           >
-            <span>Nuvem</span>
+            <span>MEI</span>
             <span>18</span>
           </div>
           <div
@@ -322,7 +321,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             data-value="enterprise"
             data-filter-type="solution"
           >
-            <span>Corporativo</span>
+            <span>Pequena empresa</span>
             <span>15</span>
           </div>
           <div
@@ -330,7 +329,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             data-value="custom"
             data-filter-type="solution"
           >
-            <span>Personalizado</span>
+            <span>Várias lojas</span>
             <span>12</span>
           </div>
           <div
@@ -338,7 +337,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             data-value="mobile"
             data-filter-type="solution"
           >
-            <span>Mobile</span>
+            <span>Prestador de serviço</span>
             <span>7</span>
           </div>
         </div>
@@ -363,19 +362,18 @@ bodyClass: "bg-background-3 dark:bg-background-7"
           <figure class="w-[123px]">
             <img
               src="/cache/images/icons/stripe.svg"
-              alt="Stripe"
+              alt="Logotipo do cliente"
               class="inline-block h-full w-full object-cover dark:hidden"
             />
             <img
               src="/cache/images/icons/stripe-dark.svg"
-              alt="Stripe"
+              alt="Logotipo do cliente"
               class="hidden h-full w-full object-cover dark:block"
             />
           </figure>
           <div class="space-y-13">
             <p class="text-tagline-1">
-              Como a Stripe escalou suas operações de pagamento usando o Nexsas Analytics para obter
-              insights unificados em milhões de transações.
+              Como uma loja de materiais de construção com duas filiais passou a saber o saldo de cada produto em cada loja, e parou de perder vendas por falta de mercadoria.
             </p>
             <div>
               <a
@@ -401,19 +399,18 @@ bodyClass: "bg-background-3 dark:bg-background-7"
           <figure class="w-[123px]">
             <img
               src="/cache/images/icons/notion-v2.svg"
-              alt="Notion"
+              alt="Logotipo do cliente"
               class="inline-block h-full w-full object-cover dark:hidden"
             />
             <img
               src="/cache/images/icons/notion-v2-dark.svg"
-              alt="Notion"
+              alt="Logotipo do cliente"
               class="hidden h-full w-full object-cover dark:block"
             />
           </figure>
           <div class="space-y-13">
             <p class="text-tagline-1">
-              Do Hackathon à Startup Financiada: Como a Soshi Criou um Gerenciador de Mídias Sociais com
-              IA na Nexsas.
+              Do caderno ao sistema: como uma assistência técnica de celulares organizou as ordens de serviço e passou a entregar os aparelhos no prazo.
             </p>
             <div>
               <a
@@ -439,19 +436,18 @@ bodyClass: "bg-background-3 dark:bg-background-7"
           <figure class="w-[123px]">
             <img
               src="/cache/images/icons/dropbox-v2.svg"
-              alt="Dropbox"
+              alt="Logotipo do cliente"
               class="inline-block h-full w-full object-cover dark:hidden"
             />
             <img
               src="/cache/images/icons/dropbox-v2-dark.svg"
-              alt="Dropbox"
+              alt="Logotipo do cliente"
               class="hidden h-full w-full object-cover dark:block"
             />
           </figure>
           <div class="space-y-13">
             <p class="text-tagline-1">
-              Como a Dropbox usou o Nexsas Integrations para centralizar análises e melhorar a tomada
-              de decisões em equipes globais.
+              Como uma distribuidora de bebidas usou o recebimento de compras integrado para acabar com a digitação em dobro entre o estoque e o contas a pagar.
             </p>
             <div>
               <a
@@ -477,19 +473,18 @@ bodyClass: "bg-background-3 dark:bg-background-7"
           <figure class="w-[123px]">
             <img
               src="/cache/images/icons/squarespace.svg"
-              alt="Squarespace"
+              alt="Logotipo do cliente"
               class="inline-block h-full w-full object-cover dark:hidden"
             />
             <img
               src="/cache/images/icons/squarespace-dark.svg"
-              alt="Squarespace"
+              alt="Logotipo do cliente"
               class="hidden h-full w-full object-cover dark:block"
             />
           </figure>
           <div class="space-y-13">
             <p class="text-tagline-1">
-              Como a equipe de crescimento da Squarespace usou o Nexsas Funnels para identificar pontos
-              de atrito do usuário e otimizar caminhos de conversão.
+              Como uma loja de roupas reduziu o fechamento do caixa de uma hora para poucos minutos com o PDV e a conferência por forma de pagamento.
             </p>
             <div>
               <a
@@ -515,19 +510,18 @@ bodyClass: "bg-background-3 dark:bg-background-7"
           <figure class="w-[123px]">
             <img
               src="/cache/images/icons/scapic.svg"
-              alt="ScaPic"
+              alt="Logotipo do cliente"
               class="inline-block h-full w-full object-cover dark:hidden"
             />
             <img
               src="/cache/images/icons/scapic-dark.svg"
-              alt="ScaPic"
+              alt="Logotipo do cliente"
               class="hidden h-full w-full object-cover dark:block"
             />
           </figure>
           <div class="space-y-13">
             <p class="text-tagline-1">
-              Do Hackathon à Startup Financiada: Como a Soshi Criou um Gerenciador de Mídias Sociais com
-              IA na Nexsas.
+              Como uma oficina mecânica juntou peças e mão de obra na mesma OS e passou a cobrar tudo o que usava.
             </p>
             <div>
               <a
@@ -553,19 +547,18 @@ bodyClass: "bg-background-3 dark:bg-background-7"
           <figure class="w-[123px]">
             <img
               src="/cache/images/icons/discord.svg"
-              alt="Discord"
+              alt="Logotipo do cliente"
               class="inline-block h-full w-full object-cover dark:hidden"
             />
             <img
               src="/cache/images/icons/discord-dark.svg"
-              alt="Discord"
+              alt="Logotipo do cliente"
               class="hidden h-full w-full object-cover dark:block"
             />
           </figure>
           <div class="space-y-13">
             <p class="text-tagline-1">
-              Como a equipe de dados do Discord usou o Nexsas AI Predictions para prever tendências de
-              engajamento e aumentar a retenção.
+              Como um mercadinho de bairro usou o alerta de estoque mínimo para comprar no momento certo, sem encher o depósito.
             </p>
             <div>
               <a
@@ -591,19 +584,18 @@ bodyClass: "bg-background-3 dark:bg-background-7"
           <figure class="w-[123px]">
             <img
               src="/cache/images/icons/hotjar.svg"
-              alt="Hotjar"
+              alt="Logotipo do cliente"
               class="inline-block h-full w-full object-cover dark:hidden"
             />
             <img
               src="/cache/images/icons/hotjar-dark.svg"
-              alt="Hotjar"
+              alt="Logotipo do cliente"
               class="hidden h-full w-full object-cover dark:block"
             />
           </figure>
           <div class="space-y-13">
             <p class="text-tagline-1">
-              A Hotjar usou o Nexsas Dashboards para consolidar métricas e entregar insights mais
-              rápidos às equipes de produto.
+              Como uma papelaria acompanha as vendas por vendedor e calcula as comissões do mês sem planilha.
             </p>
             <div>
               <a
@@ -629,19 +621,18 @@ bodyClass: "bg-background-3 dark:bg-background-7"
           <figure class="w-[123px]">
             <img
               src="/cache/images/icons/lattice.svg"
-              alt="Lattice"
+              alt="Logotipo do cliente"
               class="inline-block h-full w-full object-cover dark:hidden"
             />
             <img
               src="/cache/images/icons/lattice-dark.svg"
-              alt="Lattice"
+              alt="Logotipo do cliente"
               class="hidden h-full w-full object-cover dark:block"
             />
           </figure>
           <div class="space-y-13">
             <p class="text-tagline-1">
-              Como a Lattice usou o Nexsas Reports para acompanhar métricas de engajamento e melhorar a
-              cultura da empresa.
+              Como uma loja de informática usou a curva ABC para rever as compras e liberar dinheiro preso no estoque.
             </p>
             <div>
               <a
@@ -667,19 +658,18 @@ bodyClass: "bg-background-3 dark:bg-background-7"
           <figure class="w-[123px]">
             <img
               src="/cache/images/icons/spotify.svg"
-              alt="Notion"
+              alt="Logotipo do cliente"
               class="inline-block h-full w-full object-cover dark:hidden"
             />
             <img
               src="/cache/images/icons/spotify-dark.svg"
-              alt="Notion"
+              alt="Logotipo do cliente"
               class="hidden h-full w-full object-cover dark:block"
             />
           </figure>
           <div class="space-y-13">
             <p class="text-tagline-1">
-              Descubra como a Notion automatizou o onboarding de usuários e reduziu o churn em 22% usando
-              Nexsas Workflow Builder.
+              Como uma empresa de manutenção de ar-condicionado organizou os técnicos em campo e as aprovações de orçamento dos clientes.
             </p>
             <a
               href="/br/detalhes-cliente.html"
@@ -703,19 +693,18 @@ bodyClass: "bg-background-3 dark:bg-background-7"
           <figure class="w-[123px]">
             <img
               src="/cache/images/icons/asana-v2.svg"
-              alt="Spotify"
+              alt="Logotipo do cliente"
               class="inline-block h-full w-full object-cover dark:hidden"
             />
             <img
               src="/cache/images/icons/spotify-dark.svg"
-              alt="Spotify"
+              alt="Logotipo do cliente"
               class="hidden h-full w-full object-cover dark:block"
             />
           </figure>
           <div class="space-y-13">
             <p class="text-tagline-1">
-              A Spotify integrou o Nexsas Intelligence para personalizar recomendações e aprofundar o
-              engajamento do público.
+              Como uma MEI de cosméticos passou a controlar vendas a prazo e parcelas a receber sem perder nenhum vencimento.
             </p>
             <div>
               <a
@@ -739,12 +728,11 @@ bodyClass: "bg-background-3 dark:bg-background-7"
           data-delay="0.3"
         >
           <figure class="w-[123px]">
-            <img src="/cache/images/icons/stripe.svg" alt="Asana" class="h-full w-full object-cover" />
+            <img src="/cache/images/icons/stripe.svg" alt="Logotipo do cliente" class="h-full w-full object-cover" />
           </figure>
           <div class="space-y-13">
             <p class="text-tagline-1">
-              Como a Asana usou os painéis entre projetos do Nexsas para melhorar a visibilidade e
-              acelerar a entrega de projetos.
+              Como um pet shop com banho e tosa juntou a venda de produtos e a prestação de serviços em um só sistema.
             </p>
             <div>
               <a
@@ -770,19 +758,18 @@ bodyClass: "bg-background-3 dark:bg-background-7"
           <figure class="w-[123px]">
             <img
               src="/cache/images/icons/notion-v2.svg"
-              alt="Dropbox"
+              alt="Logotipo do cliente"
               class="inline-block h-full w-full object-cover dark:hidden"
             />
             <img
               src="/cache/images/icons/notion-v2-dark.svg"
-              alt="Dropbox"
+              alt="Logotipo do cliente"
               class="hidden h-full w-full object-cover dark:block"
             />
           </figure>
           <div class="space-y-13">
             <p class="text-tagline-1">
-              Como a Dropbox utilizou o Nexsas Integrations para unificar análises e aprimorar a
-              tomada de decisões para equipes em todo o mundo.
+              Como uma loja de autopeças com três depósitos fez o primeiro inventário completo e acertou os saldos com histórico.
             </p>
             <div>
               <a
@@ -809,9 +796,9 @@ bodyClass: "bg-background-3 dark:bg-background-7"
       class="flex flex-col items-center justify-center gap-y-5 text-center md:flex-row md:gap-x-14.5"
     >
       <p class="text-secondary dark:text-accent text-tagline-1" data-ns-animate data-delay="0.1">
-        <span class="pr-5.5">Protegemos seus dados.</span>
+        <span class="pr-5.5">Protegemos os dados da sua empresa.</span>
         <a href="/br/seguranca.html" class="text-primary-500  underline"
-          >Mais sobre Segurança</a
+          >Mais sobre segurança</a
         >
       </p>
       <ul
@@ -835,7 +822,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </svg>
           </span>
           <span class="text-secondary dark:text-accent text-tagline-3 sm:text-tagline-2 font-normal"
-            >SOC2 Type 2 Certified</span
+            >Dados isolados por empresa</span
           >
         </li>
         <li data-ns-animate data-delay="0.3" class="flex items-center gap-2">
@@ -856,7 +843,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </svg>
           </span>
           <span class="dark:text-accent text-secondary text-tagline-3 sm:text-tagline-2 font-normal"
-            >HIPAA Compliant</span
+            >Em conformidade com a LGPD</span
           >
         </li>
       </ul>

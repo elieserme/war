@@ -1,8 +1,8 @@
 ---
 title: "Política de Afiliados"
-seoTitle: "Política de Afiliados - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de mais de 35 templates HTML premium para negócios SaaS e startups. Desenvolvido com Tailwind CSS, com design responsivo, fluxos de autenticação, páginas de preços e componentes modernos de UI. Perfeito para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Política de Afiliados || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/politica-afiliados.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
@@ -12,9 +12,9 @@ cta:
   aria: Visão geral dos casos de uso
   badge: yellow
   badgeText: Comece agora
-  headline: Pronto para começar a ganhar com a Nexsas?
+  headline: Pronto para organizar a sua empresa?
   highlight: false
-  lead: Se você tiver alguma dúvida, fique à vontade para falar com a nossa equipe.
+  lead: Ficou com alguma dúvida? Fale com a nossa equipe.
   button: Participe agora
   point1: Não é necessário cartão de crédito
   point2: Teste grátis de 14 dias
@@ -30,13 +30,12 @@ Affiliate Guidelines section
     <div class="space-y-14 md:space-y-20 lg:space-y-[100px]">
       <div class="mx-auto max-w-[780px] space-y-3 text-center">
         <span data-ns-animate data-delay="0.3" class="badge badge-cyan  mb-5">
-          Passion meets purpose
+          Parceria que gera resultado
         </span>
-        <h2 data-ns-animate data-delay="0.4">Termos &amp; condições de afiliados</h2>
+        <h2 data-ns-animate data-delay="0.4">Termos &amp; condições do programa de parceiros</h2>
         <p data-ns-animate data-delay="0.5">
-          Bem-vindo(a) ao Programa de Afiliados da Nexsas! <br />
-          Leia estes termos com atenção para garantir que você entenda completamente como nosso
-          programa funciona e o que é esperado.
+          Bem-vindo(a) ao Programa de Parceiros da decisao.net! <br />
+          Leia estes termos com atenção para entender como o programa funciona e o que esperamos dos parceiros.
         </p>
       </div>
 
@@ -49,7 +48,7 @@ Affiliate Guidelines section
         <img
           src="/cache/images/ns-img-370.png"
           class="h-full w-full object-cover object-center"
-          alt="blog-details-cover"
+          alt="Programa de parceiros da decisao.net"
         />
       </figure>
     </div>
@@ -65,18 +64,16 @@ Affiliate Guidelines section
       <div data-ns-animate data-delay="0.1" class="space-y-3">
         <h2 class="text-heading-4">Como funciona?</h2>
         <p class="">
-          Como afiliado da Nexsas, você faz parte da nossa equipe de vendas ampliada.
+          Como parceiro da decisao.net — contador, consultor ou agência — você indica o ERP para as empresas que atende.
           <br />
-          Para cada cliente indicado por você que concluir uma compra, você ganhará uma comissão.
-          Quanto mais você indicar, mais poderá ganhar — sem limites!
+          Para cada empresa indicada que assinar um plano pago, você recebe uma comissão recorrente. Quanto mais empresas indicar, mais você ganha.
         </p>
       </div>
 
       <div data-ns-animate data-delay="0.2" class="mt-10 space-y-3">
-        <h2 class="text-heading-4">Como saberei se fiz uma venda?</h2>
+        <h2 class="text-heading-4">Como saberei que uma indicação virou assinatura?</h2>
         <p class="">
-          Você receberá uma notificação quando um cliente indicado fizer uma compra. Você também pode
-          acompanhar suas vendas e comissões em tempo real pelo seu painel de afiliado.
+          Você recebe um aviso por e-mail quando uma empresa indicada assina, e acompanha as indicações e comissões no seu painel de parceiro.
         </p>
       </div>
 
@@ -86,13 +83,12 @@ Affiliate Guidelines section
           <li
             class="text-tagline-1 text-secondary/60 dark:text-accent/60 before:bg-secondary dark:before:bg-accent font-normal before:relative before:left-0 before:mr-1 before:inline-block before:h-1.5 before:w-1.5 before:-translate-y-1/2 before:rounded-full before:content-['']"
           >
-            Todos os pagamentos são processados via PayPal.
+            Os pagamentos são feitos por PIX, para uma chave em nome do parceiro.
           </li>
           <li
             class="text-tagline-1 text-secondary/60 dark:text-accent/60 before:bg-secondary dark:before:bg-accent font-normal before:relative before:left-0 before:mr-1 before:inline-block before:h-1.5 before:w-1.5 before:-translate-y-1/2 before:rounded-full before:content-['']"
           >
-            Certifique-se de que as informações da sua conta PayPal estejam configuradas
-            corretamente no seu perfil de afiliado.
+            Mantenha os dados do seu cadastro de parceiro (CPF ou CNPJ e chave PIX) sempre atualizados.
           </li>
         </ul>
       </div>
@@ -103,22 +99,22 @@ Affiliate Guidelines section
           <li
             class="text-tagline-1 text-secondary/60 dark:text-accent/60 before:bg-secondary dark:before:bg-accent font-normal before:relative before:left-0 before:mr-1 before:inline-block before:h-1.5 before:w-1.5 before:-translate-y-1/2 before:rounded-full before:content-['']"
           >
-            Os pagamentos são feitos ao final de cada mês.
+            Os pagamentos são feitos no mês seguinte ao da assinatura.
           </li>
           <li
             class="text-tagline-1 text-secondary/60 dark:text-accent/60 before:bg-secondary dark:before:bg-accent font-normal before:relative before:left-0 before:mr-1 before:inline-block before:h-1.5 before:w-1.5 before:-translate-y-1/2 before:rounded-full before:content-['']"
           >
-            Valor mínimo de pagamento: $100.
+            Valor mínimo para pagamento: R$ 100,00.
           </li>
           <li
             class="text-tagline-1 text-secondary/60 dark:text-accent/60 before:bg-secondary dark:before:bg-accent font-normal before:relative before:left-0 before:mr-1 before:inline-block before:h-1.5 before:w-1.5 before:-translate-y-1/2 before:rounded-full before:content-['']"
           >
-            As comissões devem ser verificadas manualmente antes da liberação.
+            As comissões são conferidas antes da liberação.
           </li>
           <li
             class="text-tagline-1 text-secondary/60 dark:text-accent/60 before:bg-secondary dark:before:bg-accent font-normal before:relative before:left-0 before:mr-1 before:inline-block before:h-1.5 before:w-1.5 before:-translate-y-1/2 before:rounded-full before:content-['']"
           >
-            Por exemplo, comissões obtidas em maio serão pagas até 30 de junho.
+            Por exemplo, as comissões de maio são pagas até 30 de junho.
           </li>
         </ul>
       </div>
@@ -126,9 +122,7 @@ Affiliate Guidelines section
       <div data-ns-animate data-delay="0.5" class="mt-10 space-y-3">
         <h2 class="text-heading-4">Duração do cookie</h2>
         <p class="">
-          Quando um visitante clica no seu link, um cookie de 30 dias é definido. Se ele concluir uma
-          compra nesse período, você recebe a comissão — a menos que o link de outro afiliado
-          substitua o seu.
+          Quando alguém clica no seu link, um cookie de 30 dias é gravado. Se a empresa criar a conta e assinar nesse período, a indicação é sua — a menos que o link de outro parceiro seja usado depois.
         </p>
       </div>
     </div>

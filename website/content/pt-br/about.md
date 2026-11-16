@@ -1,8 +1,8 @@
 ---
 title: "Sobre Nós"
-seoTitle: "Sobre Nós - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de mais de 35 templates HTML premium para negócios SaaS e startups. Desenvolvido com Tailwind CSS, com design responsivo, fluxos de autenticação, páginas de preços e componentes modernos de UI. Perfeito para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Sobre Nós || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/sobre.html"
 bodyClass: "bg-background-3 dark:bg-background-5"
@@ -18,19 +18,17 @@ Feature  section
   <div class="main-container space-y-14 md:space-y-[70px]">
     <div class="space-y-3 text-center">
       <span data-ns-animate data-delay="0.2" class="badge badge-cyan mb-5"
-        >Passion meets purpose</span
+        >Gestão que faz sentido</span
       >
       <h2
         data-ns-animate
         data-delay="0.3"
         class="xl:text-heading-1 mx-auto font-medium lg:max-w-[980px]"
       >
-        Engineered for advancement. Crafted for potential.
+        Feita para organizar. Pensada para crescer.
       </h2>
       <p data-ns-animate data-delay="0.4" class="mx-auto lg:max-w-[904px]">
-        At Nexsas, we create tools that simplify your work, scale with your growth, and bring
-        clarity to complexity. From streamlining operations to unlocking insights, our platform is
-        built to support your entire journey—from startup to enterprise.
+        Na decisao.net, criamos um ERP que simplifica o dia a dia da pequena empresa, cresce junto com ela e traz clareza para os números. Do primeiro cadastro ao relatório do mês, o sistema acompanha toda a jornada — do MEI à empresa com várias lojas.
       </p>
     </div>
 
@@ -40,7 +38,7 @@ Feature  section
     >
       <!-- Left Column Images -->
       <article
-        aria-label="Feature supporting images"
+        aria-label="Telas da decisao.net"
         class="flex flex-row items-center space-y-[25px] max-md:justify-between max-md:gap-2 md:hidden md:flex-col lg:block"
       >
         <figure
@@ -54,13 +52,13 @@ Feature  section
           <img
             src="/cache/images/ns-img-362.svg"
             class="shadow-5 block size-full object-cover dark:hidden"
-            alt="Sales performance visualization"
+            alt="Gráfico de vendas"
             loading="lazy"
           />
           <img
             src="/cache/images/ns-img-dark-209.svg"
             class="shadow-5 hidden size-full object-cover dark:block"
-            alt="Sales performance visualization"
+            alt="Gráfico de vendas"
             loading="lazy"
           />
         </figure>
@@ -75,12 +73,12 @@ Feature  section
           <img
             src="/cache/images/ns-img-363.png"
             class="block size-full object-cover dark:hidden"
-            alt="Sales Asset"
+            alt="Indicador de vendas"
           />
           <img
             src="/cache/images/ns-img-363.png"
             class="hidden size-full object-cover dark:block"
-            alt="Sales Asset"
+            alt="Indicador de vendas"
           />
         </figure>
       </article>
@@ -90,12 +88,12 @@ Feature  section
         data-ns-animate
         data-delay="0.5"
         data-direction="up"
-        aria-label="Main feature visualization"
+        aria-label="Painel da decisao.net"
         class="max-h-[564px] max-w-[630px]"
       >
         <img
           src="/cache/images/ns-img-365.png"
-          alt="Main platform feature visualization"
+          alt="Painel principal da decisao.net"
           loading="lazy"
           class="size-full object-cover"
         />
@@ -104,7 +102,7 @@ Feature  section
       <!-- Right Column  Balance -->
       <article class="space-y-[37px] max-md:w-full">
         <figure data-ns-animate data-delay="0.5" data-spring data-duration="2.2">
-          <img src="/cache/images/ns-img-66.svg" alt="Achievement badge" loading="lazy" />
+          <img src="/cache/images/ns-img-66.svg" alt="Selo de destaque" loading="lazy" />
         </figure>
 
         <!-- Investment  -->
@@ -115,7 +113,7 @@ Feature  section
           class="bg-secondary dark:bg-accent flex h-auto w-full flex-col items-start gap-1 rounded-2xl p-4 md:h-[91px] md:w-[148px]"
         >
           <h3 class="text-tagline-2 text-accent dark:text-secondary font-normal">
-            Investment target
+            Meta de vendas
           </h3>
           <h3
             class="text-heading-5 text-ns-green dark:text-secondary flex items-center justify-center gap-0.5 font-normal"
@@ -140,7 +138,7 @@ Feature  section
           class="max-w-full min-w-full rounded-2xl bg-white p-6 md:max-w-[288px] md:min-w-[288px] dark:bg-black"
         >
           <div class="text-left">
-            <span class="text-tagline-2 text-secondary dark:text-accent font-normal">Balance</span>
+            <span class="text-tagline-2 text-secondary dark:text-accent font-normal">Saldo</span>
             <h3 class="mt-2 mb-[30px] flex items-center text-[40px] leading-[1.2] font-normal">
               $<span
                 data-counter
@@ -180,7 +178,7 @@ Feature  section
                     />
                   </svg>
                 </span>
-                Income
+                Receitas
               </div>
               <div class="dark:text-accent flex items-center text-lg leading-[1.5] font-medium">
                 $<span
@@ -220,7 +218,7 @@ Feature  section
                     />
                   </svg>
                 </span>
-                Expenses
+                Despesas
               </div>
               <div class="dark:text-accent flex items-center text-lg leading-[1.5] font-medium">
                 $<span
@@ -250,13 +248,12 @@ Nossa Missão Section
     <div class="grid grid-cols-12 gap-y-14 xl:gap-x-28 items-center">
       <div class="col-span-12 lg:col-span-6 mx-4 xl:mx-0">
         <div class="space-y-3">
-          <span data-ns-animate data-delay="0.1" class="badge badge-cyan mb-5">Nossa Missão</span>
+          <span data-ns-animate data-delay="0.1" class="badge badge-cyan mb-5">Nossa missão</span>
           <h2 data-ns-animate data-delay="0.2">
-            Empowering teams to collaborate and thrive with intelligent
+            Dar ao pequeno empresário o controle que antes só as grandes empresas tinham
           </h2>
           <p data-ns-animate data-delay="0.4">
-            In today’s fast-paced, digitally connected world, successful teams rely on more than
-            just talent—they thrive on intelligent collaboration.
+            Quem toca uma pequena empresa faz de tudo: vende, compra, atende, cobra. A decisao.net existe para que essas tarefas fiquem organizadas em um só lugar, e sobre tempo para cuidar do que importa.
           </p>
         </div>
       </div>
@@ -272,12 +269,12 @@ Nossa Missão Section
         >
           <img
             src="/cache/images/ns-img-366.png"
-            alt="business growth card"
+            alt="Cartão de crescimento"
             class="h-full w-full block dark:hidden"
           />
           <img
             src="/cache/images/ns-img-dark-210.png"
-            alt="business growth card"
+            alt="Cartão de crescimento"
             class="h-full w-full hidden dark:block"
           />
         </figure>
@@ -295,7 +292,7 @@ Nossa Missão Section
           >
             <img
               src="/cache/images/ns-img-496.png"
-              alt="hero author bg"
+              alt="Fundo"
               class="size-full object-cover"
             />
           </figure>
@@ -387,10 +384,10 @@ Nossa Missão Section
               </div>
             </div>
             <h6 class="mb-1 text-secondary dark:text-accent text-xl font-normal leading-[1 .5]">
-              20k+ global investment
+              Vendas, estoque e caixa
             </h6>
             <p class="text-secondary/60 dark:text-accent/60">
-              Get Global Investment policy in the year
+              Acompanhados em tempo real, em todas as lojas
             </p>
           </div>
         </div>
@@ -408,12 +405,10 @@ Nossa Visão Section
 >
   <div class="main-container space-y-16 md:space-y-[100px]">
     <div class="space-y-3 text-center">
-      <span data-ns-animate data-delay="0.2" class="badge badge-cyan mb-5">Our vision</span>
-      <h2 data-ns-animate data-delay="0.3">Motivated by Intent, steered by insight</h2>
+      <span data-ns-animate data-delay="0.2" class="badge badge-cyan mb-5">Nossa visão</span>
+      <h2 data-ns-animate data-delay="0.3">Decisões com números, não com palpites</h2>
       <p data-ns-animate data-delay="0.4" class="max-w-[806px] mx-auto">
-        Every great journey begins with a clear purpose—and it’s that sense of intent that drives
-        everything we do. But purpose alone isn’t enough. To truly make meaningful progress, we
-        combine our motivation with sharp
+        Todo grande negócio começa pequeno. Acreditamos que, com informação organizada e um sistema simples, cada pequena empresa pode comprar melhor, vender mais e crescer com segurança. Por isso cuidamos de cada detalhe do produto, do cadastro ao relatório, ouvindo quem usa o sistema todos os dias.
       </p>
     </div>
 
@@ -427,12 +422,12 @@ Nossa Visão Section
         >
           <img
             src="/cache/images/ns-img-124.png"
-            alt="hero image"
+            alt="Imagem do sistema"
             class="w-full block dark:hidden"
           />
           <img
             src="/cache/images/ns-img-dark-93.png"
-            alt="hero image"
+            alt="Imagem do sistema"
             class="w-full hidden dark:block"
           />
         </figure>
@@ -448,7 +443,7 @@ Nossa Visão Section
           >
             <img
               src="/cache/images/ns-img-359.png"
-              alt="Vision Avatar"
+              alt="Cliente"
               class="w-full h-full object-cover"
             />
           </figure>
@@ -459,7 +454,7 @@ Nossa Visão Section
           >
             <img
               src="/cache/images/ns-img-359.png"
-              alt="Vision Avatar"
+              alt="Cliente"
               class="w-full h-full object-cover"
             />
           </figure>
@@ -470,7 +465,7 @@ Nossa Visão Section
           >
             <img
               src="/cache/images/ns-img-361.png"
-              alt="Vision Avatar"
+              alt="Cliente"
               class="w-full h-full object-cover"
             />
           </figure>
@@ -492,7 +487,7 @@ Innovation Section
       <div class="absolute top-0 left-0 right-0 bottom-0 -z-10 rounded-[20px] overflow-hidden">
         <img
           src="/cache/images/ns-img-14.png"
-          alt=" about bg"
+          alt="Fundo"
           class="w-full h-full object-cover"
         />
       </div>
@@ -500,7 +495,7 @@ Innovation Section
       <div class="py-14 px-6 md:px-11 grid max-sm:grid-cols-1 grid-cols-2 max-sm:gap-10 gap-5">
         <div class="max-w-[500px]">
           <h2 class="text-accent text-heading-5 mb-8">
-            At our core, we believe in integrity, innovation, and collaboration.
+            Acreditamos em simplicidade, transparência e proximidade com o cliente.
           </h2>
           <div>
             <a
@@ -537,7 +532,7 @@ Innovation Section
               </svg>
 
               <span class="text-accent">
-                Embracing clarity means prioritizing simplicity and focus
+                Simplicidade: cada tela pensada para a rotina do balcão
               </span>
             </li>
             <li class="flex items-center gap-3">
@@ -563,7 +558,7 @@ Innovation Section
                 />
               </svg>
               <span class="text-accent">
-                Innovation driven by customer insights leads to solutions
+                Ouvir o cliente: o produto evolui com quem usa
               </span>
             </li>
             <li class="flex items-center gap-3">
@@ -589,7 +584,7 @@ Innovation Section
                 />
               </svg>
               <span class="text-accent">
-                Implementing security measures as a foundational principle
+                Segurança: os dados de cada empresa protegidos desde o início
               </span>
             </li>
             <li class="flex items-center gap-3">
@@ -615,7 +610,7 @@ Innovation Section
                 />
               </svg>
               <span class="text-accent">
-                Building transparency and trust is essential for fostering
+                Transparência: preço claro e dados que são do cliente
               </span>
             </li>
           </ul>
@@ -631,12 +626,11 @@ Teams section
 <section class="xl:py-[160px] lg:py-[90px] md:py-20 py-16">
   <div class="main-container md:space-y-[70px] space-y-10">
     <div class="text-center space-y-5">
-      <span data-ns-animate data-delay="0.1" class="badge badge-cyan">Our team</span>
+      <span data-ns-animate data-delay="0.1" class="badge badge-cyan">Nossa equipe</span>
       <div class="max-w-[620px] mx-auto space-y-3">
-        <h2 data-ns-animate data-delay="0.2">Our innovative, dynamic and talented team</h2>
+        <h2 data-ns-animate data-delay="0.2">Uma equipe pequena, próxima e dedicada</h2>
         <p data-ns-animate data-delay="0.3">
-          Our innovative, dynamic, and talented team is the driving force behind our success. Each
-          member brings a unique blend of expertise
+          Desenvolvemos, damos suporte e evoluímos a decisao.net com atenção a cada cliente. Cada pessoa do time traz uma experiência diferente, e todos têm o mesmo objetivo: facilitar a gestão da pequena empresa.
         </p>
       </div>
     </div>
@@ -648,7 +642,7 @@ Teams section
           <figure class="lg:max-w-[408px] mx-auto overflow-hidden">
             <img
               src="/cache/images/ns-avatar-1.png"
-              alt="team member"
+              alt="Membro da equipe"
               class="w-full h-full object-cover bg-background-1 rounded-2xl dark:bg-background-5"
             />
           </figure>
@@ -660,7 +654,7 @@ Teams section
                 <a href="/br/detalhes-equipe.html"> John Smith </a>
               </h3>
               <p class="text-tagline-2 font-normal text-secondary/40 dark:text-accent/40">
-                New York
+                São Paulo
               </p>
             </div>
             <!-- =========================
@@ -670,7 +664,7 @@ Social Links
   class="flex items-center justify-center gap-3 lg:opacity-0 lg:group-hover:opacity-100 lg:scale-75 lg:group-hover:scale-100 transition-all duration-[400ms] ease-team-ease-1"
 >
   <a href="#" class="group/social-link">
-    <span class="sr-only">Facebook profile</span>
+    <span class="sr-only">Perfil no Facebook</span>
     <span>
       <svg xmlns="http://www.w3.org/2000/svg" width="7" height="16" viewBox="0 0 7 16" fill="none">
         <path
@@ -682,7 +676,7 @@ Social Links
   </a>
   <div class="h-[22px] w-px bg-stroke-1 dark:bg-accent/10"></div>
   <a href="#" class="group/social-link">
-    <span class="sr-only">Instagram profile</span>
+    <span class="sr-only">Perfil no Instagram</span>
     <span>
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -733,7 +727,7 @@ Social Links
   </a>
   <div class="h-[22px] w-px bg-stroke-1 dark:bg-accent/10"></div>
   <a href="#" class="group/social-link">
-    <span class="sr-only">Youtube profile</span>
+    <span class="sr-only">Perfil no YouTube</span>
     <span>
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -765,7 +759,7 @@ Social Links
   </a>
   <div class="h-[22px] w-px bg-stroke-1 dark:bg-accent/10"></div>
   <a href="#" class="group/social-link">
-    <span class="sr-only">Linkedin profile</span>
+    <span class="sr-only">Perfil no LinkedIn</span>
     <span>
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -783,7 +777,7 @@ Social Links
   </a>
   <div class="h-[22px] w-px bg-stroke-1 dark:bg-accent/10"></div>
   <a href="#" class="group/social-link">
-    <span class="sr-only">Dribbble profile</span>
+    <span class="sr-only">Perfil no Dribbble</span>
     <span>
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -810,7 +804,7 @@ Social Links
   </a>
   <div class="h-[22px] w-px bg-stroke-1 dark:bg-accent/10"></div>
   <a href="#" class="group/social-link">
-    <span class="sr-only">Behance profile</span>
+    <span class="sr-only">Perfil no Behance</span>
     <span>
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -856,7 +850,7 @@ Social Links
           <figure class="lg:max-w-[408px] mx-auto overflow-hidden">
             <img
               src="/cache/images/ns-avatar-2.png"
-              alt="team member"
+              alt="Membro da equipe"
               class="w-full h-full object-cover bg-background-1 rounded-2xl dark:bg-background-5"
             />
           </figure>
@@ -868,7 +862,7 @@ Social Links
                 <a href="/br/detalhes-equipe.html"> Michael Chen </a>
               </h3>
               <p class="text-tagline-2 font-normal text-secondary/40 dark:text-accent/40">
-                San Francisco
+                Campinas
               </p>
             </div>
             <!-- =========================
@@ -878,7 +872,7 @@ Social Links
   class="flex items-center justify-center gap-3 lg:opacity-0 lg:group-hover:opacity-100 lg:scale-75 lg:group-hover:scale-100 transition-all duration-[400ms] ease-team-ease-1"
 >
   <a href="#" class="group/social-link">
-    <span class="sr-only">Facebook profile</span>
+    <span class="sr-only">Perfil no Facebook</span>
     <span>
       <svg xmlns="http://www.w3.org/2000/svg" width="7" height="16" viewBox="0 0 7 16" fill="none">
         <path
@@ -890,7 +884,7 @@ Social Links
   </a>
   <div class="h-[22px] w-px bg-stroke-1 dark:bg-accent/10"></div>
   <a href="#" class="group/social-link">
-    <span class="sr-only">Instagram profile</span>
+    <span class="sr-only">Perfil no Instagram</span>
     <span>
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -941,7 +935,7 @@ Social Links
   </a>
   <div class="h-[22px] w-px bg-stroke-1 dark:bg-accent/10"></div>
   <a href="#" class="group/social-link">
-    <span class="sr-only">Youtube profile</span>
+    <span class="sr-only">Perfil no YouTube</span>
     <span>
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -973,7 +967,7 @@ Social Links
   </a>
   <div class="h-[22px] w-px bg-stroke-1 dark:bg-accent/10"></div>
   <a href="#" class="group/social-link">
-    <span class="sr-only">Linkedin profile</span>
+    <span class="sr-only">Perfil no LinkedIn</span>
     <span>
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -991,7 +985,7 @@ Social Links
   </a>
   <div class="h-[22px] w-px bg-stroke-1 dark:bg-accent/10"></div>
   <a href="#" class="group/social-link">
-    <span class="sr-only">Dribbble profile</span>
+    <span class="sr-only">Perfil no Dribbble</span>
     <span>
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -1018,7 +1012,7 @@ Social Links
   </a>
   <div class="h-[22px] w-px bg-stroke-1 dark:bg-accent/10"></div>
   <a href="#" class="group/social-link">
-    <span class="sr-only">Behance profile</span>
+    <span class="sr-only">Perfil no Behance</span>
     <span>
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -1064,7 +1058,7 @@ Social Links
           <figure class="lg:max-w-[408px] mx-auto overflow-hidden">
             <img
               src="/cache/images/ns-avatar-3.png"
-              alt="team member"
+              alt="Membro da equipe"
               class="w-full h-full object-cover bg-background-1 rounded-2xl dark:bg-background-5"
             />
           </figure>
@@ -1075,7 +1069,7 @@ Social Links
               <h3 class="text-heading-5 font-normal text-secondary dark:text-accent">
                 <a href="/br/detalhes-equipe.html"> Robert Wilson </a>
               </h3>
-              <p class="text-tagline-2 font-normal text-secondary/40 dark:text-accent/40">London</p>
+              <p class="text-tagline-2 font-normal text-secondary/40 dark:text-accent/40">Belo Horizonte</p>
             </div>
             <!-- =========================
 Social Links
@@ -1084,7 +1078,7 @@ Social Links
   class="flex items-center justify-center gap-3 lg:opacity-0 lg:group-hover:opacity-100 lg:scale-75 lg:group-hover:scale-100 transition-all duration-[400ms] ease-team-ease-1"
 >
   <a href="#" class="group/social-link">
-    <span class="sr-only">Facebook profile</span>
+    <span class="sr-only">Perfil no Facebook</span>
     <span>
       <svg xmlns="http://www.w3.org/2000/svg" width="7" height="16" viewBox="0 0 7 16" fill="none">
         <path
@@ -1096,7 +1090,7 @@ Social Links
   </a>
   <div class="h-[22px] w-px bg-stroke-1 dark:bg-accent/10"></div>
   <a href="#" class="group/social-link">
-    <span class="sr-only">Instagram profile</span>
+    <span class="sr-only">Perfil no Instagram</span>
     <span>
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -1147,7 +1141,7 @@ Social Links
   </a>
   <div class="h-[22px] w-px bg-stroke-1 dark:bg-accent/10"></div>
   <a href="#" class="group/social-link">
-    <span class="sr-only">Youtube profile</span>
+    <span class="sr-only">Perfil no YouTube</span>
     <span>
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -1179,7 +1173,7 @@ Social Links
   </a>
   <div class="h-[22px] w-px bg-stroke-1 dark:bg-accent/10"></div>
   <a href="#" class="group/social-link">
-    <span class="sr-only">Linkedin profile</span>
+    <span class="sr-only">Perfil no LinkedIn</span>
     <span>
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -1197,7 +1191,7 @@ Social Links
   </a>
   <div class="h-[22px] w-px bg-stroke-1 dark:bg-accent/10"></div>
   <a href="#" class="group/social-link">
-    <span class="sr-only">Dribbble profile</span>
+    <span class="sr-only">Perfil no Dribbble</span>
     <span>
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -1224,7 +1218,7 @@ Social Links
   </a>
   <div class="h-[22px] w-px bg-stroke-1 dark:bg-accent/10"></div>
   <a href="#" class="group/social-link">
-    <span class="sr-only">Behance profile</span>
+    <span class="sr-only">Perfil no Behance</span>
     <span>
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -1270,7 +1264,7 @@ Social Links
           <figure class="lg:max-w-[408px] mx-auto overflow-hidden">
             <img
               src="/cache/images/ns-avatar-4.png"
-              alt="team member"
+              alt="Membro da equipe"
               class="w-full h-full object-cover bg-background-1 rounded-2xl dark:bg-background-5"
             />
           </figure>
@@ -1281,7 +1275,7 @@ Social Links
               <h3 class="text-heading-5 font-normal text-secondary dark:text-accent">
                 <a href="/br/detalhes-equipe.html"> David Kim </a>
               </h3>
-              <p class="text-tagline-2 font-normal text-secondary/40 dark:text-accent/40">Seoul</p>
+              <p class="text-tagline-2 font-normal text-secondary/40 dark:text-accent/40">Curitiba</p>
             </div>
             <!-- =========================
 Social Links
@@ -1290,7 +1284,7 @@ Social Links
   class="flex items-center justify-center gap-3 lg:opacity-0 lg:group-hover:opacity-100 lg:scale-75 lg:group-hover:scale-100 transition-all duration-[400ms] ease-team-ease-1"
 >
   <a href="#" class="group/social-link">
-    <span class="sr-only">Facebook profile</span>
+    <span class="sr-only">Perfil no Facebook</span>
     <span>
       <svg xmlns="http://www.w3.org/2000/svg" width="7" height="16" viewBox="0 0 7 16" fill="none">
         <path
@@ -1302,7 +1296,7 @@ Social Links
   </a>
   <div class="h-[22px] w-px bg-stroke-1 dark:bg-accent/10"></div>
   <a href="#" class="group/social-link">
-    <span class="sr-only">Instagram profile</span>
+    <span class="sr-only">Perfil no Instagram</span>
     <span>
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -1353,7 +1347,7 @@ Social Links
   </a>
   <div class="h-[22px] w-px bg-stroke-1 dark:bg-accent/10"></div>
   <a href="#" class="group/social-link">
-    <span class="sr-only">Youtube profile</span>
+    <span class="sr-only">Perfil no YouTube</span>
     <span>
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -1385,7 +1379,7 @@ Social Links
   </a>
   <div class="h-[22px] w-px bg-stroke-1 dark:bg-accent/10"></div>
   <a href="#" class="group/social-link">
-    <span class="sr-only">Linkedin profile</span>
+    <span class="sr-only">Perfil no LinkedIn</span>
     <span>
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -1403,7 +1397,7 @@ Social Links
   </a>
   <div class="h-[22px] w-px bg-stroke-1 dark:bg-accent/10"></div>
   <a href="#" class="group/social-link">
-    <span class="sr-only">Dribbble profile</span>
+    <span class="sr-only">Perfil no Dribbble</span>
     <span>
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -1430,7 +1424,7 @@ Social Links
   </a>
   <div class="h-[22px] w-px bg-stroke-1 dark:bg-accent/10"></div>
   <a href="#" class="group/social-link">
-    <span class="sr-only">Behance profile</span>
+    <span class="sr-only">Perfil no Behance</span>
     <span>
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -1476,7 +1470,7 @@ Social Links
           <figure class="lg:max-w-[408px] mx-auto overflow-hidden">
             <img
               src="/cache/images/ns-avatar-5.png"
-              alt="team member"
+              alt="Membro da equipe"
               class="w-full h-full object-cover bg-background-1 rounded-2xl dark:bg-background-5"
             />
           </figure>
@@ -1488,7 +1482,7 @@ Social Links
                 <a href="/br/detalhes-equipe.html"> Thomas Martinez </a>
               </h3>
               <p class="text-tagline-2 font-normal text-secondary/40 dark:text-accent/40">
-                Barcelona
+                Porto Alegre
               </p>
             </div>
             <!-- =========================
@@ -1498,7 +1492,7 @@ Social Links
   class="flex items-center justify-center gap-3 lg:opacity-0 lg:group-hover:opacity-100 lg:scale-75 lg:group-hover:scale-100 transition-all duration-[400ms] ease-team-ease-1"
 >
   <a href="#" class="group/social-link">
-    <span class="sr-only">Facebook profile</span>
+    <span class="sr-only">Perfil no Facebook</span>
     <span>
       <svg xmlns="http://www.w3.org/2000/svg" width="7" height="16" viewBox="0 0 7 16" fill="none">
         <path
@@ -1510,7 +1504,7 @@ Social Links
   </a>
   <div class="h-[22px] w-px bg-stroke-1 dark:bg-accent/10"></div>
   <a href="#" class="group/social-link">
-    <span class="sr-only">Instagram profile</span>
+    <span class="sr-only">Perfil no Instagram</span>
     <span>
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -1561,7 +1555,7 @@ Social Links
   </a>
   <div class="h-[22px] w-px bg-stroke-1 dark:bg-accent/10"></div>
   <a href="#" class="group/social-link">
-    <span class="sr-only">Youtube profile</span>
+    <span class="sr-only">Perfil no YouTube</span>
     <span>
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -1593,7 +1587,7 @@ Social Links
   </a>
   <div class="h-[22px] w-px bg-stroke-1 dark:bg-accent/10"></div>
   <a href="#" class="group/social-link">
-    <span class="sr-only">Linkedin profile</span>
+    <span class="sr-only">Perfil no LinkedIn</span>
     <span>
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -1611,7 +1605,7 @@ Social Links
   </a>
   <div class="h-[22px] w-px bg-stroke-1 dark:bg-accent/10"></div>
   <a href="#" class="group/social-link">
-    <span class="sr-only">Dribbble profile</span>
+    <span class="sr-only">Perfil no Dribbble</span>
     <span>
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -1638,7 +1632,7 @@ Social Links
   </a>
   <div class="h-[22px] w-px bg-stroke-1 dark:bg-accent/10"></div>
   <a href="#" class="group/social-link">
-    <span class="sr-only">Behance profile</span>
+    <span class="sr-only">Perfil no Behance</span>
     <span>
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -1684,7 +1678,7 @@ Social Links
           <figure class="lg:max-w-[408px] mx-auto overflow-hidden">
             <img
               src="/cache/images/ns-avatar-6.png"
-              alt="team member"
+              alt="Membro da equipe"
               class="w-full h-full object-cover bg-background-1 rounded-2xl dark:bg-background-5"
             />
           </figure>
@@ -1695,7 +1689,7 @@ Social Links
               <h3 class="text-heading-5 font-normal text-secondary dark:text-accent">
                 <a href="/br/detalhes-equipe.html"> James Anderson </a>
               </h3>
-              <p class="text-tagline-2 font-normal text-secondary/40 dark:text-accent/40">Sydney</p>
+              <p class="text-tagline-2 font-normal text-secondary/40 dark:text-accent/40">Recife</p>
             </div>
             <!-- =========================
 Social Links
@@ -1704,7 +1698,7 @@ Social Links
   class="flex items-center justify-center gap-3 lg:opacity-0 lg:group-hover:opacity-100 lg:scale-75 lg:group-hover:scale-100 transition-all duration-[400ms] ease-team-ease-1"
 >
   <a href="#" class="group/social-link">
-    <span class="sr-only">Facebook profile</span>
+    <span class="sr-only">Perfil no Facebook</span>
     <span>
       <svg xmlns="http://www.w3.org/2000/svg" width="7" height="16" viewBox="0 0 7 16" fill="none">
         <path
@@ -1716,7 +1710,7 @@ Social Links
   </a>
   <div class="h-[22px] w-px bg-stroke-1 dark:bg-accent/10"></div>
   <a href="#" class="group/social-link">
-    <span class="sr-only">Instagram profile</span>
+    <span class="sr-only">Perfil no Instagram</span>
     <span>
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -1767,7 +1761,7 @@ Social Links
   </a>
   <div class="h-[22px] w-px bg-stroke-1 dark:bg-accent/10"></div>
   <a href="#" class="group/social-link">
-    <span class="sr-only">Youtube profile</span>
+    <span class="sr-only">Perfil no YouTube</span>
     <span>
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -1799,7 +1793,7 @@ Social Links
   </a>
   <div class="h-[22px] w-px bg-stroke-1 dark:bg-accent/10"></div>
   <a href="#" class="group/social-link">
-    <span class="sr-only">Linkedin profile</span>
+    <span class="sr-only">Perfil no LinkedIn</span>
     <span>
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -1817,7 +1811,7 @@ Social Links
   </a>
   <div class="h-[22px] w-px bg-stroke-1 dark:bg-accent/10"></div>
   <a href="#" class="group/social-link">
-    <span class="sr-only">Dribbble profile</span>
+    <span class="sr-only">Perfil no Dribbble</span>
     <span>
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -1844,7 +1838,7 @@ Social Links
   </a>
   <div class="h-[22px] w-px bg-stroke-1 dark:bg-accent/10"></div>
   <a href="#" class="group/social-link">
-    <span class="sr-only">Behance profile</span>
+    <span class="sr-only">Perfil no Behance</span>
     <span>
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -1922,7 +1916,7 @@ CTA section
       data-offset="200"
       class="absolute -z-10 sm:-top-[35%] -top-[100%] -left-[7%] size-[850px] rotate-[275deg] pointer-events-none select-none"
     >
-      <img src="/cache/images/ns-img-499.png" alt="cta-bg" class="w-[50%] sm:w-full" />
+      <img src="/cache/images/ns-img-499.png" alt="Fundo" class="w-[50%] sm:w-full" />
     </div>
     <div class="text-center space-y-5 sm:mb-14 mb-10">
       <span data-ns-animate data-delay="0.1" class="badge badge-blur text-ns-yellow"
@@ -1930,10 +1924,10 @@ CTA section
       >
       <div class="space-y-3">
         <h2 data-ns-animate data-delay="0.2" class="text-white font-normal">
-          Começar with industry-leading cyber security
+          Comece a organizar a sua empresa hoje
         </h2>
         <p data-ns-animate data-delay="0.3" class="text-accent/60">
-          No hidden fees. no steep learning curves. Just a platform built for your growth.
+          Sem taxa de implantação e sem curva de aprendizado difícil. Só um sistema feito para o seu negócio crescer.
         </p>
       </div>
     </div>
@@ -1946,12 +1940,12 @@ CTA section
         <fieldset class="md:max-w-[371px] w-full">
           <input
             type="text"
-            placeholder="Digite seu email"
+            placeholder="Digite seu e-mail"
             class="h-12 rounded-full px-[18px] py-3 bg-accent/10 border border-accent/20 shadow-1 ring-[0.7px] ring-accent/20 focus:ring-1 focus:ring-primary-600 placeholder:text-accent/60 block w-full outline-none text-white placeholder:font-normal font-normal"
           />
         </fieldset>
         <button class="h-12 btn btn-primary hover:btn-accent btn-md md:w-auto w-full border-0">
-          <span>Started free today</span>
+          <span>Comece grátis</span>
         </button>
       </form>
     </div>

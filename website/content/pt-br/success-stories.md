@@ -1,8 +1,8 @@
 ---
 title: "Histórias de Sucesso"
-seoTitle: "Histórias de Sucesso - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de 35+ templates HTML premium para negócios SaaS e startups. Construído com Tailwind CSS, com design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeito para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Histórias de Sucesso || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/historias-sucesso.html"
 bodyClass: "dark:bg-secondary bg-white"
@@ -13,16 +13,15 @@ bodyClass: "dark:bg-secondary bg-white"
 ====================== -->
 <section
   class="pt-36 pb-10 md:pt-42 md:pb-24 xl:pt-[180px] xl:pb-28"
-  aria-label="seção de destaque de histórias de sucesso"
+  aria-label="Histórias de sucesso"
 >
   <div class="main-container">
     <div class="space-y-4 text-center lg:mx-auto lg:max-w-[610px]">
       <h1 class="lg:text-heading-2" data-ns-animate data-delay="0.1" data-instant>
-        Histórias de sucesso que inspiram inovação
+        Histórias de sucesso de quem organizou a empresa
       </h1>
       <p data-ns-animate data-delay="0.2" data-instant>
-        Descubra como equipes e criadores estão escalando mais rápido, simplificando fluxos de
-        trabalho e desbloqueando crescimento, tudo com o poder da Nexsas.
+        Veja como lojas, oficinas, assistências técnicas e distribuidoras estão vendendo melhor, controlando o estoque e cuidando do dinheiro com a decisao.net.
       </p>
     </div>
   </div>
@@ -43,21 +42,21 @@ bodyClass: "dark:bg-secondary bg-white"
       class="mx-auto max-w-[800px] text-center 2xl:mx-0 2xl:text-left"
       itemprop="description"
     >
-      Os currículos da Nexsas ajudaram usuários a conseguir empregos nas melhores empresas.
+      Empresas de vários segmentos já organizam a gestão com a decisao.net.
     </h2>
 
     <div data-ns-animate data-delay="0.2" data-instant>
       <div
         class="logos-marquee-container mt-14 overflow-hidden"
         role="img"
-        aria-label="Logos de empresas onde usuários da Nexsas encontraram emprego"
+        aria-label="Logotipos de clientes da decisao.net"
       >
         <div class="flex items-center justify-center gap-x-14">
           <figure class="ml-14 h-[45px] w-[135px] shrink-0" itemprop="logo">
             <img
               src="/cache/images/icons/scapic-metal.svg"
               class="dark:invert"
-              alt="Logo da empresa Scapic"
+              alt="Logotipo de cliente"
               width="135"
               height="45"
               loading="lazy"
@@ -68,7 +67,7 @@ bodyClass: "dark:bg-secondary bg-white"
             <img
               src="/cache/images/icons/asana-metal.svg"
               class="dark:invert"
-              alt="Logo da empresa Asana"
+              alt="Logotipo de cliente"
               width="128"
               height="45"
               loading="lazy"
@@ -79,7 +78,7 @@ bodyClass: "dark:bg-secondary bg-white"
             <img
               src="/cache/images/icons/discord-metal.svg"
               class="dark:invert"
-              alt="Logo da empresa Discord"
+              alt="Logotipo de cliente"
               width="160"
               height="45"
               loading="lazy"
@@ -90,7 +89,7 @@ bodyClass: "dark:bg-secondary bg-white"
             <img
               src="/cache/images/icons/dropbox-metal.svg"
               class="dark:invert"
-              alt="Logo da empresa Dropbox"
+              alt="Logotipo de cliente"
               width="164"
               height="45"
               loading="lazy"
@@ -101,7 +100,7 @@ bodyClass: "dark:bg-secondary bg-white"
             <img
               src="/cache/images/icons/hotjar-metal.svg"
               class="dark:invert"
-              alt="Logo da empresa Hotjar"
+              alt="Logotipo de cliente"
               width="124"
               height="45"
               loading="lazy"
@@ -112,7 +111,7 @@ bodyClass: "dark:bg-secondary bg-white"
             <img
               src="/cache/images/icons/lattice-metal.svg"
               class="dark:invert"
-              alt="Logo da empresa Lattice"
+              alt="Logotipo de cliente"
               width="148"
               height="45"
               loading="lazy"
@@ -123,7 +122,7 @@ bodyClass: "dark:bg-secondary bg-white"
             <img
               src="/cache/images/icons/notion-metal.svg"
               class="dark:invert"
-              alt="Logo da empresa Notion"
+              alt="Logotipo de cliente"
               width="128"
               height="45"
               loading="lazy"
@@ -134,7 +133,7 @@ bodyClass: "dark:bg-secondary bg-white"
             <img
               src="/cache/images/icons/outreach-metal.svg"
               class="dark:invert"
-              alt="Logo da empresa Outreach"
+              alt="Logotipo de cliente"
               width="168"
               height="45"
               loading="lazy"
@@ -145,7 +144,7 @@ bodyClass: "dark:bg-secondary bg-white"
             <img
               src="/cache/images/icons/spotify-metal.svg"
               class="dark:invert"
-              alt="Logo da empresa Spotify"
+              alt="Logotipo de cliente"
               width="136"
               height="45"
               loading="lazy"
@@ -156,7 +155,7 @@ bodyClass: "dark:bg-secondary bg-white"
             <img
               src="/cache/images/icons/squarespace-metal.svg"
               class="dark:invert"
-              alt="Logo da empresa Squarespace"
+              alt="Logotipo de cliente"
               width="250"
               height="45"
               loading="lazy"
@@ -167,7 +166,7 @@ bodyClass: "dark:bg-secondary bg-white"
             <img
               src="/cache/images/icons/stripe-metal.svg"
               class="dark:invert"
-              alt="Logo da empresa Stripe"
+              alt="Logotipo de cliente"
               width="123"
               height="45"
               loading="lazy"
@@ -202,7 +201,7 @@ bodyClass: "dark:bg-secondary bg-white"
     >
       <div>
         <h2 data-ns-animate data-delay="0.1">Histórias em destaque</h2>
-        <p data-ns-animate data-delay="0.2">Resultados reais de equipes reais</p>
+        <p data-ns-animate data-delay="0.2">Resultados reais de pequenas empresas</p>
       </div>
 
       <!-- btns -->
@@ -235,7 +234,7 @@ bodyClass: "dark:bg-secondary bg-white"
             href="/br/contato.html"
             class="btn btn-ash border-0 hover:btn-secondary dark:btn-primary dark:hover:btn-accent btn-lg md:btn-xl w-full md:w-auto mx-auto md:mx-0"
           >
-            <span>Compartilhe sua história</span>
+            <span>Conte a sua história</span>
           </a>
         </li>
       </ul>
@@ -249,11 +248,10 @@ bodyClass: "dark:bg-secondary bg-white"
         data-delay="0.1"
       >
         <figure>
-          <img src="/cache/images/icons/hotjar.svg" alt="story" />
+          <img src="/cache/images/icons/hotjar.svg" alt="História de cliente" />
         </figure>
         <p class="text-secondary dark:text-accent pt-16 pb-8">
-          Convertemos facilmente roteiros em vozes naturais e escalamos nossas campanhas de anúncios mais
-          rápido do que nunca.
+          Organizamos as ordens de serviço e passamos a entregar os aparelhos no prazo. O cliente acompanha cada etapa.
         </p>
 
         <figure class="flex items-center gap-3">
@@ -271,7 +269,7 @@ bodyClass: "dark:bg-secondary bg-white"
               Andrew Gasiorowski
             </h3>
             <p class="text-tagline-2 font-normal text-secondary/60 dark:text-accent/60">
-              Engenheiro de NLP na Goodcall
+              Dono de assistência técnica
             </p>
           </figure>
         </figure>
@@ -288,11 +286,11 @@ bodyClass: "dark:bg-secondary bg-white"
             data-delay="0.1"
             class="bg-background-12 text-secondary text-tagline-3 font-medium text-nowrap px-5 py-1.5 rounded-full"
             role="text"
-            aria-label="Categoria da seção"
-            >Estudo de caso</span
+            aria-label="Categoria"
+            >Caso de cliente</span
           >
           <p class="text-secondary dark:text-accent pt-16 pb-8">
-            A SoundWave Studios aumenta a produção de vídeos em 40% usando vozes geradas por IA.
+            Uma loja de materiais de construção unifica o estoque da matriz, da filial e do depósito com a decisao.net.
           </p>
 
           <div class="w-[90%] md:w-auto">
@@ -317,7 +315,7 @@ bodyClass: "dark:bg-secondary bg-white"
           </h2>
 
           <p class="text-secondary/60">
-            menos tempo gasto em dublagem em comparação com fluxos de trabalho tradicionais.
+            Saldo de cada produto em cada unidade, atualizado a cada venda, compra e transferência.
           </p>
         </div>
       </div>
@@ -329,10 +327,10 @@ bodyClass: "dark:bg-secondary bg-white"
           data-delay="0.4"
         >
           <figure>
-            <img src="/cache/images/icons/stripe.svg" alt="story" />
+            <img src="/cache/images/icons/stripe.svg" alt="História de cliente" />
           </figure>
           <p class="text-secondary dark:text-accent pt-37.5 pb-8">
-            A clareza da voz e a personalização de tom nos impressionaram!
+            O fechamento do caixa ficou rápido e sem erro. Recomendo!
           </p>
 
           <figure class="flex items-center gap-3">
@@ -348,7 +346,7 @@ bodyClass: "dark:bg-secondary bg-white"
             <figure>
               <h3 class="text-tagline-1 sm:text-lg font-semibold leading-[1.5]">Carlos M.</h3>
               <p class="text-tagline-2 font-normal text-secondary/60 dark:text-accent/60">
-                Dono de negócio
+                Dono de loja
               </p>
             </figure>
           </figure>
@@ -360,11 +358,10 @@ bodyClass: "dark:bg-secondary bg-white"
           data-delay="0.2"
         >
           <figure>
-            <img src="/cache/images/icons/notion-v2.svg" alt="story" />
+            <img src="/cache/images/icons/notion-v2.svg" alt="História de cliente" />
           </figure>
           <p class="text-secondary dark:text-accent pt-31 pb-8">
-            Localizamos instantaneamente nossas campanhas com sotaques naturais — sem custo extra, sem
-          atrasos.
+            Cadastramos os produtos com código de barras e passamos a vender no PDV no mesmo dia.
           </p>
 
           <figure class="flex items-center gap-3">
@@ -380,7 +377,7 @@ bodyClass: "dark:bg-secondary bg-white"
             <figure>
               <h3 class="text-tagline-1 sm:text-lg font-semibold leading-[1.5]">Nora Kim.</h3>
               <p class="text-tagline-2 font-normal text-secondary/60 dark:text-accent/60">
-                Líder de marketing, AdPulse Global
+                Gerente de papelaria
               </p>
             </figure>
           </figure>
@@ -398,11 +395,11 @@ bodyClass: "dark:bg-secondary bg-white"
             data-delay="0.1"
             class="bg-accent/10 text-white text-tagline-3 font-medium text-nowrap px-5 py-1.5 rounded-full"
             role="text"
-            aria-label="Categoria da seção"
-            >Estudo de caso</span
+            aria-label="Categoria"
+            >Caso de cliente</span
           >
           <p class="text-white pt-5 pb-8">
-            A SoundWave Studios aumenta a produção de vídeos em 40% usando vozes geradas por IA.
+            Uma distribuidora acaba com a digitação em dobro integrando compras, estoque e contas a pagar.
           </p>
 
           <div class="w-[90%] md:w-auto">
@@ -421,11 +418,10 @@ bodyClass: "dark:bg-secondary bg-white"
           data-delay="0.3"
         >
           <figure>
-            <img src="/cache/images/icons/scapic.svg" alt="story" />
+            <img src="/cache/images/icons/scapic.svg" alt="História de cliente" />
           </figure>
           <p class="text-secondary dark:text-accent pt-19 pb-8">
-            Nossos vídeos explicativos agora soam profissionais sem precisar contratar vários dubladores. É uma
-            verdadeira mudança de jogo.
+            Com a curva ABC, revi as compras e liberei dinheiro que estava parado no estoque. Foi uma virada para a empresa.
           </p>
 
           <figure class="flex items-center gap-3">
@@ -441,7 +437,7 @@ bodyClass: "dark:bg-secondary bg-white"
             <figure>
               <h3 class="text-tagline-1 sm:text-lg font-semibold leading-[1.5]">Liam Brooks</h3>
               <p class="text-tagline-2 font-normal text-secondary/60 dark:text-accent/60">
-                Produtor de vídeo, BrightMotion
+                Dono de loja de informática
               </p>
             </figure>
           </figure>
@@ -458,11 +454,10 @@ Global Stories Performance
   <div class="main-container">
     <div class="text-left space-y-3 mb-11 lg:mb-[70px]">
       <h2 data-ns-animate data-delay="0.1" class="lg:max-w-[608px] max-w-[450px]">
-        Capacitando equipes globais a conquistar mais
+        Ajudando pequenas empresas a fazer mais
       </h2>
       <p data-ns-animate data-delay="0.2" class="lg:max-w-[658px] max-w-[470px]">
-        Impulsionar a produtividade de equipes globais é essencial no ambiente de negócios
-        interconectado e acelerado de hoje.
+        Organizar a gestão é o primeiro passo para crescer com segurança: menos tempo com planilhas, mais tempo com clientes.
       </p>
     </div>
     <div>
@@ -511,13 +506,13 @@ Global Stories Performance
             >
               <span
                 data-counter
-                data-number="100"
+                data-number="6"
                 data-speed="1000"
                 data-interval="180"
                 data-rooms="3"
                 data-height-space="2.2"
-                >100</span
-              >+ países
+                >6</span
+              > módulos integrados
             </h3>
           </div>
         </div>
@@ -568,13 +563,13 @@ Global Stories Performance
             >
               <span
                 data-counter
-                data-number="200"
+                data-number="7"
                 data-speed="1000"
                 data-interval="180"
                 data-rooms="3"
                 data-height-space="2.2"
-                >200</span
-              >% Transações mais rápidas
+                >7</span
+              > perfis de usuário prontos
             </h3>
           </div>
         </div>
@@ -611,13 +606,13 @@ Global Stories Performance
             >
               <span
                 data-counter
-                data-number="50"
+                data-number="16"
                 data-speed="1000"
                 data-interval="180"
                 data-rooms="2"
                 data-height-space="2.2"
-                >50</span
-              >M+ horas registradas anualmente
+                >16</span
+              > relatórios prontos
             </h3>
           </div>
         </div>
@@ -647,13 +642,13 @@ Global Stories Performance
             >
               <span
                 data-counter
-                data-number="99"
+                data-number="3"
                 data-speed="1000"
                 data-interval="180"
                 data-rooms="2"
                 data-height-space="2.2"
-                >99</span
-              >.99% garantia de disponibilidade
+                >3</span
+              > formatos: tela, CSV e PDF
             </h3>
           </div>
         </div>

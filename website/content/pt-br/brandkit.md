@@ -1,8 +1,8 @@
 ---
 title: "Brandkit"
-seoTitle: "Brandkit - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de mais de 35 templates HTML premium para negócios SaaS e startups. Desenvolvido com Tailwind CSS, com design responsivo, fluxos de autenticação, páginas de preços e componentes modernos de UI. Perfeito para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Brandkit || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/brandkit.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
@@ -11,7 +11,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
       <section class="pt-[140px] pb-16 lg:pb-20 xl:pt-[170px] xl:pb-28">
   <div class="main-container">
     <div>
-      <h1 data-ns-animate data-delay="0.1" class="text-center font-normal">Marca Nexsas</h1>
+      <h1 data-ns-animate data-delay="0.1" class="text-center font-normal">Marca decisao.net</h1>
     </div>
   </div>
 </section>
@@ -20,13 +20,13 @@ bodyClass: "bg-background-3 dark:bg-background-7"
   <div class="main-container">
     <div class="mx-auto w-full max-w-[850px] space-y-17.5 pb-16 lg:pb-20 xl:pb-28">
       <div data-ns-animate data-delay="0.1" class="space-y-6">
-        <h2 class="text-heading-4 font-normal">Baixar logotipo Nexsas.ai</h2>
+        <h2 class="text-heading-4 font-normal">Baixar o logotipo da decisao.net</h2>
         <div class="flex flex-col items-start gap-y-5 md:gap-y-8 lg:flex-row lg:gap-x-8">
           <div class="w-full space-y-4">
             <figure
               class="bg-secondary flex w-full items-center justify-center overflow-hidden rounded-[20px] px-[92px] py-[127px]"
             >
-              <img src="/cache/images/shared/main-logo-dark.svg" alt="Logotipo Nexsas.ai" />
+              <img src="/cache/images/shared/main-logo-dark.svg" alt="Logotipo decisao.net" />
             </figure>
             <a
               download
@@ -39,7 +39,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             <figure
               class="flex w-full items-center justify-center overflow-hidden rounded-[20px] bg-white px-[92px] py-[127px]"
             >
-              <img src="/cache/images/shared/main-logo-light.svg" alt="Logotipo Nexsas.ai" />
+              <img src="/cache/images/shared/main-logo-light.svg" alt="Logotipo decisao.net" />
             </figure>
             <a
               download
@@ -51,44 +51,27 @@ bodyClass: "bg-background-3 dark:bg-background-7"
         </div>
       </div>
       <div data-ns-animate data-delay="0.2" class="space-y-6">
-        <h2 class="text-heading-4 font-normal">Nexsas.ai</h2>
+        <h2 class="text-heading-4 font-normal">decisao.net</h2>
         <div>
           <p class="text-secondary/80 dark:text-accent/80">
-            Imagens generativas de baixa qualidade criadas a partir de obras roubadas ou não
-            licenciadas estão inundando rapidamente o mundo digital, ameaçando o sustento e a
-            originalidade de inúmeros criadores. A Nexsas.ai surge como uma alternativa poderosa:
-            uma plataforma de IA ética projetada especificamente para ilustradores, designers e
-            artistas visuais que desejam adotar a IA sem comprometer sua integridade ou propriedade.
+            Micro e pequenas empresas movem a economia brasileira, mas boa parte delas ainda é administrada no caderno, em planilhas soltas ou em sistemas caros e difíceis de usar. A decisao.net nasceu para mudar isso: um ERP online, simples e acessível, feito para quem vende, compra e presta serviço todos os dias.
           </p>
           <p class="text-secondary/80 dark:text-accent/80">
-            Em vez de tirar dos artistas, a Nexsas.ai os fortalece. A plataforma permite que
-            criadores treinem modelos de IA usando suas próprias obras, garantindo que cada imagem
-            gerada permaneça fiel ao seu estilo e visão únicos. Os artistas ganham liberdade para
-            experimentar novos caminhos, automatizar tarefas de design repetitivas e aprimorar sua
-            produção criativa sem perder o controle de sua propriedade intelectual.
+            Em vez de obrigar o empresário a se adaptar a um sistema complicado, a decisao.net acompanha a rotina da empresa. Uma venda baixa o estoque e lança a conta a receber; um recebimento de compra dá entrada nas mercadorias e cria a conta a pagar; uma ordem de serviço concluída vira faturamento. Tudo sem digitar a mesma informação duas vezes.
           </p>
           <p class="text-secondary/80 dark:text-accent/80">
-            Com a Nexsas.ai, os ilustradores podem otimizar seu fluxo de trabalho, do esboço e da
-            ideação à produção final, preservando sempre a autenticidade do seu ofício. A plataforma
-            também abre portas para novas oportunidades de renda, permitindo que artistas licenciem
-            seus modelos treinados com IA ou vendam criações exclusivas para clientes e marcas em
-            todo o mundo.
+            Com a decisao.net, o dono acompanha vendas, caixa e estoque de qualquer lugar, define o que cada funcionário pode fazer e tira relatórios prontos para o contador. A equipe trabalha no balcão, no depósito ou em campo, e as informações chegam a todos na hora.
           </p>
           <p class="text-secondary/80 dark:text-accent/80">
-            Construída sobre transparência, propriedade e respeito pela criatividade, a Nexsas.ai
-            representa o futuro da IA ética na indústria criativa. Não se trata de substituir
-            artistas, mas de dar a eles ferramentas mais inteligentes para trabalhar mais rápido,
-            explorar mais a fundo e ganhar mais com o que eles já fazem de melhor: criar.
+            Construída sobre simplicidade, transparência e respeito aos dados de cada cliente, a decisao.net isola as informações de cada empresa, registra o histórico de alterações e segue a LGPD. Não se trata de vender mais um software, mas de dar ao pequeno empresário as ferramentas para decidir com números de verdade.
           </p>
           <p class="text-secondary/80 dark:text-accent/80">
-            Seja você um ilustrador profissional, concept artist ou estúdio em busca de eficiência
-            com integridade, a Nexsas.ai ajuda a transformar sua arte em um ecossistema criativo
-            sustentável e impulsionado por IA, onde inovação e ética caminham lado a lado.
+            Seja você um MEI começando o negócio, uma loja com filiais ou uma assistência técnica com vários técnicos, a decisao.net ajuda a organizar a gestão para que você possa se dedicar ao que faz de melhor: atender seus clientes.
           </p>
         </div>
       </div>
       <div class="space-y-6">
-        <h2 data-ns-animate data-delay="0.3" class="text-heading-4 font-normal">Nexsas.ai</h2>
+        <h2 data-ns-animate data-delay="0.3" class="text-heading-4 font-normal">decisao.net</h2>
         <div class="space-y-2">
           <div
             data-ns-animate
@@ -101,20 +84,18 @@ bodyClass: "bg-background-3 dark:bg-background-7"
               <figure class="w-full max-w-[145px]">
                 <img
                   src="/cache/images/ns-img-376.svg"
-                  alt="Logotipo Nexsas.ai"
+                  alt="Logotipo decisao.net"
                   class="size-full object-cover"
                 />
               </figure>
             </div>
             <div class="space-y-2 py-5 pr-5 pl-5 lg:pl-0">
               <h3 class="text-heading-5 font-normal">
-                Nexsas.ai: redefinindo o futuro <br />
-                da arte e da tecnologia
+                decisao.net: gestão completa <br />
+                para a pequena empresa
               </h3>
               <p>
-                A ArtReview conversou com os fundadores da Nexsas.ai sobre como a plataforma conecta
-                criatividade e IA. A discussão explorou os direitos dos artistas, o treinamento
-                ético de modelos de IA e a colaboração entre tecnologia e inovação criativa.
+                Estoque, vendas, compras, ordens de serviço e financeiro no mesmo sistema. Conheça os módulos que formam a decisao.net e como eles se conectam no dia a dia de lojas, oficinas e prestadores de serviço.
               </p>
             </div>
           </div>
@@ -136,14 +117,11 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </div>
             <div class="space-y-2 py-5 pr-5 pl-5 lg:pl-0">
               <h3 class="text-heading-5 font-normal">
-                Reinventando o manual de IA para <br />
-                criadores com a Nexsas.ai
+                Ordens de serviço do orçamento <br />
+                à entrega com a decisao.net
               </h3>
               <p>
-                Após uma exibição de sucesso no Shoreditch Arts Club no ano passado, a Nexsas.ai
-                retorna para a Digital Art Week 2025. Desta vez, a equipe foca em capacitar
-                criadores com ferramentas transparentes e éticas que dão controle total sobre seu
-                processo criativo impulsionado por IA.
+                O módulo de ordens de serviço acompanha cada equipamento desde a abertura até a entrega: diagnóstico, peças e serviços, aprovação do cliente, conclusão e lançamento no financeiro.
               </p>
             </div>
           </div>
@@ -165,14 +143,11 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             </div>
             <div class="space-y-2 py-5 pr-5 pl-5 lg:pl-0">
               <h3 class="text-heading-5 font-normal">
-                Principais ferramentas de IA que transformam a <br />
-                indústria criativa
+                Relatórios que levam a decisão <br />
+                para o dia a dia
               </h3>
               <p>
-                Reconhecida pela TechRound como uma das plataformas de IA criativa mais
-                promissoras, a Nexsas.ai permite que ilustradores e designers usem IA para escalar
-                seu trabalho, economizar tempo e criar novos fluxos de receita, mantendo total
-                propriedade da sua arte.
+                Dashboard e relatórios de vendas, estoque e financeiro em tela, CSV ou PDF: curva ABC, estoque valorizado, contas vencidas e muito mais, prontos para conferir com o seu contador.
               </p>
             </div>
           </div>

@@ -1,8 +1,8 @@
 ---
 title: "Equipe"
-seoTitle: "Equipe - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de mais de 35 templates HTML premium para negócios SaaS e startups. Desenvolvido com Tailwind CSS, com design responsivo, fluxos de autenticação, páginas de preços e componentes modernos de UI. Perfeito para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Equipe || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/equipe.html"
 bodyClass: "dark:bg-background-8 bg-white"
@@ -20,10 +20,9 @@ Team Members section
         >Nossa equipe</span
       >
       <div class="mx-auto max-w-[620px] space-y-3">
-        <h2 data-ns-animate data-delay="0.2">Nossa equipe inovadora, dinâmica e talentosa</h2>
+        <h2 data-ns-animate data-delay="0.2">Uma equipe pequena, próxima e dedicada</h2>
         <p data-ns-animate data-delay="0.3">
-          A nossa equipe inovadora, dinâmica e talentosa é a força motriz por trás do nosso sucesso. Cada
-          membro traz uma combinação única de experiência
+          Desenvolvemos, damos suporte e evoluímos a decisao.net com atenção a cada cliente. Cada pessoa do time traz uma experiência diferente — de sistemas de gestão, varejo e atendimento — e todos têm o mesmo objetivo: facilitar a gestão da pequena empresa.
         </p>
       </div>
     </div>
@@ -1930,7 +1929,7 @@ Experience section
         <figure
           class="flex items-center justify-center bg-ns-yellow rounded-full mx-auto px-7 py-3.5 w-20 h-[52px]"
         >
-          <img src="/cache/images/icons/check-circle.svg" alt="Clientes satisfeitos" class="size-6" />
+          <img src="/cache/images/icons/check-circle.svg" alt="Destaque" class="size-6" />
         </figure>
 
         <div class="text-center">
@@ -1939,13 +1938,13 @@ Experience section
           >
             <span
               data-counter
-              data-number="80"
+              data-number="6"
               data-speed="1000"
               data-interval="180"
               data-rooms="2"
               data-height-space="2.5"
-              >80</span
-            >% de projetos concluídos
+              >6</span
+            > módulos integrados
           </h3>
         </div>
       </div>
@@ -1955,20 +1954,20 @@ Experience section
         <figure
           class="flex items-center justify-center bg-ns-cyan rounded-full mx-auto px-7 py-3.5 w-20 h-[52px]"
         >
-          <img src="/cache/images/icons/users.svg" alt="Clientes satisfeitos" class="size-6" />
+          <img src="/cache/images/icons/users.svg" alt="Destaque" class="size-6" />
         </figure>
         <div class="text-center">
           <h3 class="text-white flex items-center justify-center gap-1 text-heading-6 font-normal">
             <span
               data-counter
-              data-number="25"
+              data-number="7"
               data-speed="1000"
               data-interval="180"
               data-rooms="2"
               data-height-space="2.5"
-              >25</span
+              >7</span
             >
-            Membros da equipe
+            Perfis de usuário
           </h3>
         </div>
       </div>
@@ -1976,20 +1975,20 @@ Experience section
         <figure
           class="flex items-center justify-center bg-ns-red rounded-full mx-auto px-7 py-3.5 w-20 h-[52px]"
         >
-          <img src="/cache/images/icons/thumbs-up.svg" alt="Clientes satisfeitos" class="size-6" />
+          <img src="/cache/images/icons/thumbs-up.svg" alt="Destaque" class="size-6" />
         </figure>
         <div class="text-center">
           <h3 class="text-white flex items-center justify-center gap-1 text-heading-6 font-normal">
             <span
               data-counter
-              data-number="250"
+              data-number="16"
               data-speed="1000"
               data-interval="180"
               data-rooms="2"
               data-height-space="2.5"
-              >250</span
+              >16</span
             >
-            Clientes satisfeitos
+            Relatórios prontos
           </h3>
         </div>
       </div>
@@ -2008,10 +2007,10 @@ Testimonial section
     <div class="mb-[70px] text-center">
       <span data-ns-animate data-delay="0.1" class="badge badge-cyan mb-5"> Avaliações </span>
       <h2 data-ns-animate data-delay="0.2" class="mb-3">
-        Ouça o que nossos clientes dizem
+        Ouça o que os nossos clientes dizem
         <br class="hidden md:block" />
-        sobre as
-        <span class="text-primary-500 inline-block">experiências com a gente</span>
+        sobre a
+        <span class="text-primary-500 inline-block">experiência com a gente</span>
       </h2>
     </div>
   </div>
@@ -2029,8 +2028,7 @@ Testimonial section
             class="front dark:bg-background-6 absolute top-0 left-0 h-fit w-full space-y-8 rounded-[20px] bg-white p-8"
           >
             <p class="text-secondary dark:text-accent max-w-[297px] text-wrap">
-              "A interface intuitiva da plataforma e os recursos poderosos revolucionaram o nosso
-              fluxo de trabalho. Suporte ao cliente "
+              "O sistema é simples de usar e o suporte responde rápido. Organizamos o estoque das duas lojas em uma semana "
             </p>
             <div class="border-stroke-4 dark:border-stroke-5 border-t"></div>
             <figure class="flex items-center gap-3">
@@ -2077,8 +2075,7 @@ Testimonial section
             class="front dark:bg-background-6 absolute top-0 left-0 h-fit w-full space-y-8 rounded-[20px] bg-white p-8"
           >
             <p class="text-secondary dark:text-accent max-w-[297px] text-wrap">
-              "Atendimento excepcional e soluções inovadoras. A capacidade de resposta e a expertise da equipe
-              foram inestimáveis "
+              "Atendimento atencioso e um sistema que resolve. A equipe nos ajudou a importar os cadastros e começar a vender no mesmo dia "
             </p>
             <div class="border-stroke-4 dark:border-stroke-5 border-t"></div>
             <figure class="flex items-center gap-3">
@@ -2125,8 +2122,7 @@ Testimonial section
             class="front dark:bg-background-6 absolute top-0 left-0 h-fit w-full space-y-8 rounded-[20px] bg-white p-8"
           >
             <p class="text-secondary dark:text-accent max-w-[297px] text-wrap">
-              "Os recursos de automação nos economizaram inúmeras horas. Uma mudança de jogo para as
-              nossas operações de negócios e para a equipe "
+              "As ordens de serviço e o estoque integrados nos economizaram horas por semana. Mudou a rotina da assistência e da equipe "
             </p>
             <div class="border-stroke-4 dark:border-stroke-5 border-t"></div>
             <figure class="flex items-center gap-3">
@@ -2173,8 +2169,7 @@ Testimonial section
             class="front dark:bg-background-6 absolute top-0 left-0 h-fit w-full space-y-8 rounded-[20px] bg-white p-8"
           >
             <p class="text-secondary dark:text-accent max-w-[297px] text-wrap">
-              "Os recursos de automação nos economizaram inúmeras horas. Uma mudança de jogo para as
-              nossas operações de negócios e para a equipe "
+              "Os relatórios saem prontos para o contador e o caixa fecha sem diferença. Recomendo para qualquer pequena empresa "
             </p>
             <div class="border-stroke-4 dark:border-stroke-5 border-t"></div>
             <figure class="flex items-center gap-3">
@@ -2220,7 +2215,7 @@ FAQ section
 ===========================-->
 <section
   class="dark:bg-background-5 overflow-hidden bg-white py-[50px] md:py-[70px] lg:py-[85px] xl:py-[100px]"
-  aria-label="Perguntas Frequentes"
+  aria-label="Perguntas frequentes"
 >
   <div class="main-container">
     <div class="flex flex-col items-center justify-between gap-8 lg:flex-row lg:gap-0">
@@ -2253,7 +2248,7 @@ FAQ section
               <span
                 class="xl:text-heading-6 text-tagline-1 text-secondary dark:text-accent flex-1 text-left font-normal"
               >
-                Qual é o papel principal de uma agência de negócios?
+                Quem está por trás da decisao.net?
               </span>
               <!-- =========================
 Accordian Icon
@@ -2282,11 +2277,7 @@ Accordian Icon
             <div class="accordion-content">
               <div class="border-t-stroke-3 dark:border-t-stroke-7 border-t pt-6 pb-6">
                 <p>
-                  Ao colaborar com uma agência de negócios, você pode, de modo geral, esperar uma ampla
-                  gama de serviços projetados não apenas para apoiar as suas operações atuais, mas também para
-                  fomentar o crescimento e a inovação dentro do seu negócio. Esses serviços costumam incluir
-                  planejamento estratégico, soluções de marketing, consultoria financeira e melhorias
-                  operacionais.
+                  Uma equipe brasileira de desenvolvimento e atendimento, focada em um único produto: um ERP simples e acessível para micro e pequenas empresas. Desenvolvemos o sistema, cuidamos da infraestrutura e atendemos os clientes diretamente.
                 </p>
               </div>
             </div>
@@ -2298,7 +2289,7 @@ Accordian Icon
               <span
                 class="xl:text-heading-6 text-tagline-1 text-secondary dark:text-accent flex-1 text-left font-normal"
               >
-                Que tipos de serviços devo esperar ?
+                Quem responde quando eu chamo o suporte?
               </span>
               <!-- =========================
 Accordian Icon
@@ -2327,8 +2318,7 @@ Accordian Icon
             <div class="accordion-content">
               <div class="border-t-stroke-3 dark:border-t-stroke-7 border-t pt-6 pb-6">
                 <p>
-                  Ao trabalhar com uma agência de negócios, você pode, normalmente, esperar uma ampla gama de
-                  serviços adaptados para apoiar e expandir o seu negócio.
+                  A própria equipe da decisao.net, em português, por chat e e-mail. Quem atende conhece o sistema por dentro.
                 </p>
               </div>
             </div>
@@ -2340,7 +2330,7 @@ Accordian Icon
               <span
                 class="xl:text-heading-6 text-tagline-1 text-secondary dark:text-accent flex-1 text-left font-normal"
               >
-                Com que frequência devo considerar atualizar meu site?
+                Como as sugestões dos clientes entram no produto?
               </span>
               <!-- =========================
 Accordian Icon
@@ -2369,11 +2359,7 @@ Accordian Icon
             <div class="accordion-content">
               <div class="border-t-stroke-3 dark:border-t-stroke-7 border-t pt-6 pb-6">
                 <p>
-                  Ao colaborar com uma agência de negócios, você pode, de modo geral, esperar uma ampla
-                  gama de serviços projetados não apenas para apoiar as suas operações atuais, mas também para
-                  fomentar o crescimento e a inovação dentro do seu negócio. Esses serviços costumam incluir
-                  planejamento estratégico, soluções de marketing, consultoria financeira e melhorias
-                  operacionais.
+                  Lemos todas as sugestões que chegam pelo suporte. As mais pedidas entram no roadmap, e as novidades são publicadas no changelog.
                 </p>
               </div>
             </div>
@@ -2385,7 +2371,7 @@ Accordian Icon
               <span
                 class="xl:text-heading-6 text-tagline-1 text-secondary dark:text-accent flex-1 text-left font-normal"
               >
-                Com que frequência é recomendado renovar o meu site?
+                Vocês estão contratando?
               </span>
               <!-- =========================
 Accordian Icon
@@ -2414,11 +2400,7 @@ Accordian Icon
             <div class="accordion-content">
               <div class="border-t-stroke-3 dark:border-t-stroke-7 border-t pt-6 pb-6">
                 <p>
-                  Ao colaborar com uma agência de negócios, você pode, de modo geral, esperar uma ampla
-                  gama de serviços projetados não apenas para apoiar as suas operações atuais, mas também para
-                  fomentar o crescimento e a inovação dentro do seu negócio. Esses serviços costumam incluir
-                  planejamento estratégico, soluções de marketing, consultoria financeira e melhorias
-                  operacionais.
+                  Sempre buscamos pessoas que gostam de resolver problemas reais de pequenas empresas. Veja as vagas abertas na página de carreiras ou mande o seu currículo para contato@decisao.net.
                 </p>
               </div>
             </div>
@@ -2435,13 +2417,13 @@ Accordian Icon
         <img
           class="size-full object-cover dark:hidden"
           src="/cache/images/ns-img-52.png"
-          alt="Ilustração de serviços de agência de negócios"
+          alt="Equipe da decisao.net"
           loading="lazy"
         />
         <img
           class="hidden size-full object-cover dark:inline-block"
           src="/cache/images/ns-img-52.png"
-          alt="Ilustração de serviços de agência de negócios"
+          alt="Equipe da decisao.net"
           loading="lazy"
         />
       </figure>
@@ -2460,10 +2442,10 @@ CTA section
           Comece agora
         </span>
         <h2 data-ns-animate data-delay="0.2" id="newsletter-heading" class="mx-auto max-w-[1042px]">
-          Nexsas – sua plataforma definitiva de email &amp; mensagens transacionais
+          decisao.net – o ERP simples para a pequena empresa
         </h2>
         <p data-ns-animate data-delay="0.3" class="mx-auto max-w-[600px]">
-          Gere mais engajamento. melhore a entregabilidade. automatize seus emails.
+          Venda, compre e receba com controle. Estoque, financeiro e relatórios em um só lugar.
         </p>
       </div>
 
@@ -2479,7 +2461,7 @@ CTA section
             type="email"
             name="email"
             id="userEmail"
-            placeholder="Digite seu email"
+            placeholder="Digite seu e-mail"
             required
             class="shadow-1 placeholder:text-secondary/50 border-stroke-1 dark:bg-background-6 text-secondary/60 dark:bg-dark-200 focus:border-primary-500 dark:focus:border-primary-500 focus:ring-primary-500/20 h-12 w-full max-w-[440px] rounded-full border px-[18px] py-3 font-normal placeholder:font-normal focus:ring-2 focus:outline-none dark:border-[#31332F] dark:text-white/60 dark:placeholder:text-white/40"
           />

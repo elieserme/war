@@ -1,8 +1,8 @@
 ---
 title: "Cadastro"
-seoTitle: "Cadastro - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de mais de 35 modelos HTML premium para empresas SaaS e startups. Construída com Tailwind CSS, apresentando design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeita para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Cadastro || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/cadastro.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
@@ -12,9 +12,9 @@ cta:
   aria: Visão Geral de Caso de Uso
   badge: yellow
   badgeText: Começar
-  headline: Crie um site completo usando a assistência
+  headline: Organize a gestão da sua empresa com a decisao.net
   highlight: false
-  lead: Comece seu teste gratuito hoje e veja suas ideias ganharem vida com facilidade e criatividade.
+  lead: Crie sua conta e comece a controlar estoque, vendas e financeiro em poucos minutos.
   button: Começar
   point1: Sem necessidade de cartão de crédito
   point2: Teste gratuito de 14 dias
@@ -37,13 +37,13 @@ Sign Up hero v4 section
                 for="username"
                 class="block text-tagline-2 font-medium text-secondary dark:text-accent select-none"
               >
-                Nome de usuário
+                Nome completo
               </label>
               <input
                 type="text"
                 id="username"
                 class="auth-form-input"
-                placeholder="Seu identificador exclusivo"
+                placeholder="Como você quer ser chamado"
               />
             </fieldset>
             <fieldset class="space-y-2 mb-4">
@@ -88,7 +88,7 @@ Sign Up hero v4 section
                 type="submit"
                 class="btn btn-md btn-primary hover:btn-secondary dark:hover:btn-accent w-full before:content-none first-letter:uppercase"
               >
-                Cadastrar
+                Criar conta grátis
               </button>
             </div>
           </form>
@@ -130,7 +130,7 @@ Sign Up hero v4 section
         </div>
         <div data-ns-animate data-delay="0.2" data-direction="up" class="hidden lg:block">
           <figure class="max-w-[456px] h-[665px] w-full rounded-[20px] overflow-hidden">
-            <img src="/cache/images/ns-img-374.jpg" alt="fundo de login" class="size-full object-cover" />
+            <img src="/cache/images/ns-img-374.jpg" alt="Imagem de fundo do cadastro" class="size-full object-cover" />
           </figure>
         </div>
       </div>

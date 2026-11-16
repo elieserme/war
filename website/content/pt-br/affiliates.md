@@ -1,8 +1,8 @@
 ---
-title: "Afiliados"
-seoTitle: "Afiliados - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de mais de 35 modelos HTML premium para empresas SaaS e startups. Construída com Tailwind CSS, apresentando design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeita para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+title: "Parceiros"
+seoTitle: "Programa de parceiros || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/afiliados.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
@@ -12,9 +12,9 @@ cta:
   aria: Visão Geral de Caso de Uso
   badge: yellow
   badgeText: Começar
-  headline: Pronto para começar a ganhar com a Nexsas?
+  headline: Pronto para organizar a sua empresa?
   highlight: false
-  lead: Se tiver alguma dúvida, sinta-se à vontade para falar com nossa equipe.
+  lead: Ficou com alguma dúvida? Fale com a nossa equipe.
   button: Começar
   point1: Sem necessidade de cartão de crédito
   point2: Teste gratuito de 14 dias
@@ -28,19 +28,18 @@ affiliate-program section
   <div class="main-container">
     <div class="space-y-14 md:space-y-[70px]">
       <div class="mx-auto max-w-[602px] space-y-1.5 md:space-y-3 md:text-center">
-        <h2 data-ns-animate data-delay="0.1" data-instant>Programa de afiliados da Nexsas</h2>
+        <h2 data-ns-animate data-delay="0.1" data-instant>Programa de parceiros da decisao.net</h2>
         <h3 data-ns-animate data-delay="0.2" data-instant class="text-heading-4">
-          Ganhe até $200 por indicação!
+          Indique a decisao.net e ganhe comissão recorrente!
         </h3>
         <p data-ns-animate data-delay="0.3" data-instant>
-          Faça parte da família Nexsas juntando-se ao nosso Programa de Afiliados. Ajude empresas a
-          crescer enquanto você ganha comissões generosas — é uma vantagem para todos!
+          Contadores, consultores e agências que atendem pequenas empresas podem indicar a decisao.net aos clientes e receber uma comissão por cada assinatura. A empresa ganha controle, o seu cliente fica organizado e você é recompensado.
         </p>
         <div data-ns-animate data-delay="0.4" data-instant class="mt-7 md:mt-14">
           <a
             href="/br/affiliate-policy-page.html"
             class="btn btn-primary btn-xl hover:btn-secondary dark:hover:btn-accent block w-full first-letter:uppercase md:inline-block md:w-auto"
-            >Junte-se agora</a
+            >Quero ser parceiro</a
           >
         </div>
       </div>
@@ -54,44 +53,41 @@ affiliate-program section
         <img
           src="/cache/images/ns-img-371.png"
           class="h-full w-full object-cover object-center"
-          alt="capa de detalhes do blog"
+          alt="Programa de parceiros da decisao.net"
         />
       </figure>
 
       <div class="max-w-[830px] space-y-3">
-        <h4 data-ns-animate data-delay="0.1">Por que participar do programa de afiliados da Nexsas?</h4>
+        <h4 data-ns-animate data-delay="0.1">Por que ser parceiro da decisao.net?</h4>
         <p data-ns-animate data-delay="0.2">
-          Nossa plataforma em rápido crescimento, a alta satisfação dos clientes e as fortes taxas
-          de renovação tornam a divulgação da <br />
-          Nexsas fácil e lucrativa.
+          Clientes organizados facilitam o seu trabalho: com estoque, vendas e contas em dia, os relatórios chegam prontos e o fechamento do mês fica muito mais simples. Indicar a <br />
+          decisao.net é bom para você e para os seus clientes.
         </p>
         <ul data-ns-animate data-delay="0.3" class="space-y-2">
           <li
             class="text-tagline-1 text-secondary/60 dark:text-accent/60 before:bg-secondary dark:before:bg-accent font-normal before:relative before:left-0 before:mr-1 before:inline-block before:h-1.5 before:w-1.5 before:-translate-y-1/2 before:rounded-full before:content-['']"
           >
             <strong class="text-secondary dark:text-accent font-medium"
-              >Ganhe dinheiro fazendo o que você ama: </strong
+              >Ganhe indicando o que você já recomendaria: </strong
             ><span>
-              Seja você especialista em SEO, criador de conteúdo, líder comunitário ou especialista
-              em anúncios, há uma oportunidade para você.
+              Contadores, consultores, técnicos de informática e criadores de conteúdo para pequenas empresas: há espaço para todos.
             </span>
           </li>
           <li
             class="text-tagline-1 text-secondary/60 dark:text-accent/60 before:bg-secondary dark:before:bg-accent font-normal before:relative before:left-0 before:mr-1 before:inline-block before:h-1.5 before:w-1.5 before:-translate-y-1/2 before:rounded-full before:content-['']"
           >
             <strong class="text-secondary dark:text-accent font-medium"
-              >Confiado por empresas no mundo todo: </strong
+              >Feito para a pequena empresa brasileira: </strong
             ><span>
-              Nossas soluções são projetadas para escalar, tornando-as atraentes para uma grande
-              variedade de clientes.
+              CPF, CNPJ alfanumérico, CEP, PIX e reais: um sistema que fala a língua dos seus clientes.
             </span>
           </li>
           <li
             class="text-tagline-1 text-secondary/60 dark:text-accent/60 before:bg-secondary dark:before:bg-accent font-normal before:relative before:left-0 before:mr-1 before:inline-block before:h-1.5 before:w-1.5 before:-translate-y-1/2 before:rounded-full before:content-['']"
           >
             <strong class="text-secondary dark:text-accent font-medium"
-              >Ofertas vitalícias atraentes: </strong
-            ><span> Facilite para o seu público investir e crescer com a Nexsas. </span>
+              >Comissão enquanto o cliente assinar: </strong
+            ><span> Você recebe todos os meses enquanto a empresa indicada continuar assinando. </span>
           </li>
         </ul>
       </div>
@@ -110,7 +106,7 @@ affiliate-program section
         <span class="badge badge-green  mb-5">processo</span>
         <h2 data-ns-animate data-delay="0.2">Como funciona</h2>
         <p data-ns-animate data-delay="0.3">
-          Tornar-se afiliado da Nexsas e ganhar dinheiro é simples
+          Ser parceiro da decisao.net é simples
         </p>
       </div>
 
@@ -128,10 +124,9 @@ affiliate-program section
             </div>
           </div>
           <div class="space-y-3">
-            <h3 class="text-heading-6 md:text-heading-5">Cadastre-se como afiliado</h3>
+            <h3 class="text-heading-6 md:text-heading-5">Cadastre-se como parceiro</h3>
             <p class="max-w-[345px]">
-              Junte-se ao nosso programa de afiliados e comece a ganhar hoje! Como afiliado, você
-              terá a oportunidade de divulgar nossos produtos ou serviços
+              Preencha o cadastro com o seu CPF ou CNPJ e a sua chave PIX e receba o seu link de indicação.
             </p>
           </div>
         </article>
@@ -149,10 +144,9 @@ affiliate-program section
             </div>
           </div>
           <div class="space-y-3">
-            <h3 class="text-heading-6 md:text-heading-5">Conheça nossos produtos</h3>
+            <h3 class="text-heading-6 md:text-heading-5">Conheça o sistema</h3>
             <p class="max-w-[345px]">
-              Conheça nossos produtos e serviços para divulgá-los de forma eficaz para o seu
-              público. Fornecemos recursos abrangentes e materiais de treinamento.
+              Use a decisao.net com uma conta de demonstração e receba materiais para apresentar o sistema aos seus clientes.
             </p>
           </div>
         </article>
@@ -170,10 +164,9 @@ affiliate-program section
             </div>
           </div>
           <div class="space-y-3">
-            <h3 class="text-heading-6 md:text-heading-5">Ganhe comissões em cada venda</h3>
+            <h3 class="text-heading-6 md:text-heading-5">Ganhe a cada assinatura</h3>
             <p class="max-w-[345px]">
-              Comece a ganhar comissões generosas por cada indicação bem-sucedida. Acompanhe seu
-              desempenho e ganhos pelo painel de afiliados.
+              Receba comissão por cada empresa indicada que assinar um plano pago, e acompanhe tudo pelo painel de parceiro.
             </p>
           </div>
         </article>
@@ -182,115 +175,109 @@ affiliate-program section
 
     <article class="space-y-10 pt-14 md:space-y-[70px] md:pt-16 lg:pt-[88px] xl:pt-[100px]">
       <div data-ns-animate data-delay="0.1">
-        <h3 class="text-heading-6 md:text-heading-5 mb-3 font-normal">Benefícios do afiliado</h3>
+        <h3 class="text-heading-6 md:text-heading-5 mb-3 font-normal">Benefícios do parceiro</h3>
         <p class="mb-8">
-          Participar do nosso programa de afiliados traz uma série de vantagens valiosas projetadas
-          para recompensar seus esforços e crescer com o seu sucesso. Como afiliado, você ganhará
-          comissões competitivas por cada venda indicada, sem limites para seus ganhos potenciais.
+          O programa foi pensado para recompensar quem ajuda pequenas empresas a se organizar. Você ganha comissão recorrente por cada assinatura indicada, sem limite de indicações.
         </p>
 
         <ul class="space-y-4">
           <li
             class="text-tagline-1 text-secondary/60 dark:text-accent/60 before:relative before:left-0 before:mr-3 before:inline-block before:h-5 before:w-5 before:content-[url('/cache/images/icons/checkmark-white.svg')] before:max-md:top-0 before:md:top-1 dark:before:content-[url('/cache/images/icons/checkmark-white.svg')]"
           >
-            Ganhe até $200 em uma única venda
+            Comissão recorrente por cada assinatura indicada
           </li>
           <li
             class="text-tagline-1 text-secondary/60 dark:text-accent/60 before:relative before:left-0 before:mr-3 before:h-5 before:w-5 before:content-[url('/cache/images/icons/checkmark-white.svg')] before:max-md:top-0 before:md:top-1 dark:before:content-[url('/cache/images/icons/checkmark-white.svg')]"
           >
-            Criativos prontos para uso (banners, kits para redes sociais, modelos)
+            Materiais prontos (apresentações, banners e textos para redes sociais)
           </li>
           <li
             class="text-tagline-1 text-secondary/60 dark:text-accent/60 before:relative before:left-0 before:mr-3 before:h-5 before:w-5 before:content-[url('/cache/images/icons/checkmark-white.svg')] before:max-md:top-0 before:md:top-1 dark:before:content-[url('/cache/images/icons/checkmark-white.svg')]"
           >
-            Mentoria de especialistas em marketing de afiliados
+            Conta de demonstração com dados de exemplo
           </li>
           <li
             class="text-tagline-1 text-secondary/60 dark:text-accent/60 before:relative before:left-0 before:mr-3 before:h-5 before:w-5 before:content-[url('/cache/images/icons/checkmark-white.svg')] before:max-md:top-0 before:md:top-1 dark:before:content-[url('/cache/images/icons/checkmark-white.svg')]"
           >
-            Dicas e atualizações semanais por e-mail
+            Novidades do produto em primeira mão
           </li>
           <li
             class="text-tagline-1 text-secondary/60 dark:text-accent/60 before:relative before:left-0 before:mr-3 before:h-5 before:w-5 before:content-[url('/cache/images/icons/checkmark-white.svg')] before:max-md:top-0 before:md:top-1 dark:before:content-[url('/cache/images/icons/checkmark-white.svg')]"
           >
-            Ofertas exclusivas e campanhas promocionais
+            Condições especiais para os seus clientes
           </li>
           <li
             class="text-tagline-1 text-secondary/60 dark:text-accent/60 before:relative before:left-0 before:mr-3 before:h-5 before:w-5 before:content-[url('/cache/images/icons/checkmark-white.svg')] before:max-md:top-0 before:md:top-1 dark:before:content-[url('/cache/images/icons/checkmark-white.svg')]"
           >
-            Painel de acompanhamento de vendas em tempo real
+            Painel de acompanhamento das indicações
           </li>
           <li
             class="text-tagline-1 text-secondary/60 dark:text-accent/60 before:relative before:left-0 before:mr-3 before:h-5 before:w-5 before:content-[url('/cache/images/icons/checkmark-white.svg')] before:max-md:top-0 before:md:top-1 dark:before:content-[url('/cache/images/icons/checkmark-white.svg')]"
           >
-            Suporte dedicado para afiliados
+            Suporte dedicado para parceiros
           </li>
         </ul>
       </div>
       <div data-ns-animate data-delay="0.2">
         <h3 class="text-heading-6 md:text-heading-5 mb-3 font-normal">O que você pode fazer</h3>
         <p class="mb-8">
-          Não importa onde você esteja ou qual seja a sua formação, há maneiras significativas de
-          fazer a diferença. Comece se informando sobre os assuntos que são importantes para você.
-          Mantenha-se informado, manifeste-se e conscientize outras pessoas.
+          Indique a decisao.net de forma honesta, mostrando o que o sistema faz e para quem ele serve. Quanto mais o cliente entender o produto, maior a chance de ele assinar e continuar.
         </p>
 
         <ul class="space-y-4">
           <li
             class="text-tagline-1 text-secondary/60 dark:text-accent/60 before:relative before:left-0 before:mr-3 before:inline-block before:h-5 before:w-5 before:content-[url('/cache/images/icons/checkmark-white.svg')] before:max-md:top-0 before:md:top-1 dark:before:content-[url('/cache/images/icons/checkmark-white.svg')]"
           >
-            Interaja com comunidades de negócios e tecnologia e recomende soluções valiosas
+            Recomendar a decisao.net aos clientes que você atende
           </li>
           <li
             class="text-tagline-1 text-secondary/60 dark:text-accent/60 before:relative before:left-0 before:mr-3 before:h-5 before:w-5 before:content-[url('/cache/images/icons/checkmark-white.svg')] before:max-md:top-0 before:md:top-1 dark:before:content-[url('/cache/images/icons/checkmark-white.svg')]"
           >
-            Compartilhe blogs, tutoriais ou avaliações de produtos (redes sociais/podcast)
+            Publicar artigos, vídeos e tutoriais sobre o sistema
           </li>
           <li
             class="text-tagline-1 text-secondary/60 dark:text-accent/60 before:relative before:left-0 before:mr-3 before:h-5 before:w-5 before:content-[url('/cache/images/icons/checkmark-white.svg')] before:max-md:top-0 before:md:top-1 dark:before:content-[url('/cache/images/icons/checkmark-white.svg')]"
           >
-            Compartilhe comparações de produtos, demonstrações e vídeos
+            Fazer demonstrações e comparações honestas com outras soluções
           </li>
           <li
             class="text-tagline-1 text-secondary/60 dark:text-accent/60 before:relative before:left-0 before:mr-3 before:h-5 before:w-5 before:content-[url('/cache/images/icons/checkmark-white.svg')] before:max-md:top-0 before:md:top-1 dark:before:content-[url('/cache/images/icons/checkmark-white.svg')]"
           >
-            Seu guia de comunidade e casos de uso nos seus canais
+            Usar o seu link de indicação nos seus canais
           </li>
         </ul>
       </div>
       <div data-ns-animate data-delay="0.3">
         <h3 class="text-heading-6 md:text-heading-5 mb-3 font-normal">O que você não pode fazer</h3>
         <p class="mb-8">
-          Embora ofereçamos flexibilidade em como podemos ser divulgados, é igualmente importante
-          reconhecer nossas limitações. Entender o que você não pode fazer não é sinal de fraqueza —
-          é um passo em direção ao crescimento, à responsabilidade e à clareza.
+          Para manter a confiança dos clientes e o bom funcionamento do programa, algumas práticas não são permitidas e podem levar ao cancelamento da parceria.
         </p>
 
         <ul class="space-y-4">
           <li
             class="text-tagline-1 text-secondary/60 dark:text-accent/60 before:relative before:left-0 before:mr-3 before:inline-block before:h-5 before:w-5 before:content-[url('/cache/images/icons/checkmark-white.svg')] before:max-md:top-0 before:md:top-1 dark:before:content-[url('/cache/images/icons/checkmark-white.svg')]"
           >
-            Enviar spam de links em discussões irrelevantes
+            Enviar spam ou mensagens não solicitadas com o seu link
           </li>
           <li
             class="text-tagline-1 text-secondary/60 dark:text-accent/60 before:relative before:left-0 before:mr-3 before:h-5 before:w-5 before:content-[url('/cache/images/icons/checkmark-white.svg')] before:max-md:top-0 before:md:top-1 dark:before:content-[url('/cache/images/icons/checkmark-white.svg')]"
           >
-            Usar URLs incorretas ou métodos promocionais expirados
+            Usar links incorretos ou promoções que já terminaram
           </li>
           <li
             class="text-tagline-1 text-secondary/60 dark:text-accent/60 before:relative before:left-0 before:mr-3 before:h-5 before:w-5 before:content-[url('/cache/images/icons/checkmark-white.svg')] before:max-md:top-0 before:md:top-1 dark:before:content-[url('/cache/images/icons/checkmark-white.svg')]"
           >
-            Divulgar informações falsas ou exageradas sobre a Nexsas
+            Divulgar informações falsas ou exageradas sobre a decisao.net
           </li>
           <li
             class="text-tagline-1 text-secondary/60 dark:text-accent/60 before:relative before:left-0 before:mr-3 before:h-5 before:w-5 before:content-[url('/cache/images/icons/checkmark-white.svg')] before:max-md:top-0 before:md:top-1 dark:before:content-[url('/cache/images/icons/checkmark-white.svg')]"
           >
-            Divulgar a Nexsas junto a concorrentes diretos
+            Anunciar usando a marca decisao.net em buscas pagas
           </li>
           <li
             class="text-tagline-1 text-secondary/60 dark:text-accent/60 before:relative before:left-0 before:mr-3 before:h-5 before:w-5 before:content-[url('/cache/images/icons/checkmark-white.svg')] before:max-md:top-0 before:md:top-1 dark:before:content-[url('/cache/images/icons/checkmark-white.svg')]"
           >
-            Listar nossas ofertas em sites exclusivos de cupons/descontos
+            Publicar as ofertas em sites de cupons sem autorização
           </li>
         </ul>
       </div>

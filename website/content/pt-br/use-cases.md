@@ -1,8 +1,8 @@
 ---
 title: "Casos de uso"
-seoTitle: "Casos de uso - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de mais de 35 templates HTML premium para negócios SaaS e startups. Desenvolvido com Tailwind CSS, com design responsivo, fluxos de autenticação, páginas de preços e componentes modernos de UI. Perfeito para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Casos de uso || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/casos-uso.html"
 bodyClass: "bg-background-3 dark:bg-background-5"
@@ -12,9 +12,9 @@ cta:
   aria: Visão geral dos casos de uso
   badge: yellow
   badgeText: Comece agora
-  headline: Pronto para começar a ganhar com a Nexsas?
+  headline: Pronto para organizar a sua empresa?
   highlight: false
-  lead: Se você tiver alguma dúvida, fique à vontade para falar com a nossa equipe.
+  lead: Ficou com alguma dúvida? Fale com a nossa equipe.
   button: Comece agora
   point1: Não é necessário cartão de crédito
   point2: Teste grátis de 14 dias
@@ -27,18 +27,16 @@ Feature Intro section
 <section class="pt-32 pb-14 sm:pt-36 md:pt-42 md:pb-16 lg:pb-[88px] xl:pt-[180px] xl:pb-[100px]">
   <div class="main-container">
     <div class="mx-auto mb-14 max-w-[660px] space-y-3 text-center md:mb-[70px]">
-      <h2 data-ns-animate data-delay="0.1">Feito para o seu negócio. Adaptado ao seu fluxo de trabalho.</h2>
+      <h2 data-ns-animate data-delay="0.1">Feito para o seu negócio. Adaptado à sua rotina.</h2>
       <p data-ns-animate data-delay="0.2">
-        A Nexsas foi projetada para atender uma ampla gama de equipes e setores. Esteja você
-        gerenciando dados, escalando operações, otimizando finanças ou simplificando experiências do
-        cliente—a Nexsas é a plataforma que cresce com você.
+        A decisao.net atende lojas, assistências técnicas, oficinas, distribuidoras e prestadores de serviço. Seja para controlar o estoque, organizar o financeiro ou atender melhor no balcão, o sistema cresce junto com a sua empresa.
       </p>
     </div>
 
     <figure data-ns-animate data-delay="0.3" class="h-auto w-full overflow-hidden rounded-[20px]">
       <img
         src="/cache/images/ns-img-353.png"
-        alt="feature-intro"
+        alt="Casos de uso da decisao.net"
         class="size-full object-cover object-center"
       />
     </figure>
@@ -53,11 +51,9 @@ Finance and Operation section
     <div class="space-y-[70px]">
       <!-- finance and operation  -->
       <div class="space-y-3">
-        <h3 data-ns-animate data-delay="0.1">Finanças e operações</h3>
+        <h3 data-ns-animate data-delay="0.1">Financeiro</h3>
         <p data-ns-animate data-delay="0.2">
-          A Nexsas foi projetada para atender uma ampla gama de equipes e setores. Esteja você
-          gerenciando dados, escalando operações, otimizando finanças ou simplificando experiências
-          do cliente—a Nexsas é a plataforma que cresce com você.
+          Contas a pagar e a receber, parcelas, baixas e conciliação do caixa em um só lugar. O financeiro deixa de correr atrás de papel e passa a enxergar o que entra e o que sai, dia a dia.
         </p>
       </div>
 
@@ -73,7 +69,7 @@ Finance and Operation section
           <figure
             class="pointer-events-none absolute top-[-95%] left-[-85%] size-[800px] rotate-[82deg] overflow-hidden select-none"
           >
-            <img src="/cache/images/ns-img-523.png" alt="border-img" class="size-full" />
+            <img src="/cache/images/ns-img-523.png" alt="Detalhe" class="size-full" />
           </figure>
 
           <!-- card content  -->
@@ -83,8 +79,8 @@ Finance and Operation section
             </div>
 
             <div class="space-y-1">
-              <h4 class="text-heading-5">Rastreamento de despesas em tempo real</h4>
-              <p>Lance seu MVP rapidamente e valide sua ideia</p>
+              <h4 class="text-heading-5">Contas a pagar e a receber com parcelas</h4>
+              <p>Baixas parciais ou totais, com juros e descontos</p>
             </div>
           </div>
         </div>
@@ -99,7 +95,7 @@ Finance and Operation section
           <figure
             class="pointer-events-none absolute top-[-95%] left-[-85%] size-[800px] rotate-[82deg] overflow-hidden select-none"
           >
-            <img src="/cache/images/ns-img-523.png" alt="border-img" class="size-full" />
+            <img src="/cache/images/ns-img-523.png" alt="Detalhe" class="size-full" />
           </figure>
 
           <!-- card content  -->
@@ -109,8 +105,8 @@ Finance and Operation section
             </div>
 
             <div class="space-y-1">
-              <h4 class="text-heading-5">Previsões &amp; planejamento de cenários</h4>
-              <p>Automatize fluxos de trabalho e otimize operações</p>
+              <h4 class="text-heading-5">Fluxo de caixa e DRE simplificado</h4>
+              <p>Veja se o mês deu lucro sem montar planilhas</p>
             </div>
           </div>
         </div>
@@ -125,7 +121,7 @@ Finance and Operation section
           <figure
             class="pointer-events-none absolute top-[-95%] left-[-85%] size-[800px] rotate-[82deg] overflow-hidden select-none"
           >
-            <img src="/cache/images/ns-img-523.png" alt="border-img" class="size-full" />
+            <img src="/cache/images/ns-img-523.png" alt="Detalhe" class="size-full" />
           </figure>
 
           <!-- card content  -->
@@ -135,8 +131,8 @@ Finance and Operation section
             </div>
 
             <div class="space-y-1">
-              <h4 class="text-heading-5">Painéis financeiros centralizados</h4>
-              <p>Entregue aplicativos personalizados aos seus clientes com facilidade</p>
+              <h4 class="text-heading-5">Contas bancárias e transferências</h4>
+              <p>Saldo de cada conta e de cada caixa, sempre atualizado</p>
             </div>
           </div>
         </div>
@@ -151,7 +147,7 @@ Finance and Operation section
           <figure
             class="pointer-events-none absolute top-[-95%] left-[-85%] size-[800px] rotate-[82deg] overflow-hidden select-none"
           >
-            <img src="/cache/images/ns-img-523.png" alt="border-img" class="size-full" />
+            <img src="/cache/images/ns-img-523.png" alt="Detalhe" class="size-full" />
           </figure>
 
           <!-- card content  -->
@@ -161,8 +157,8 @@ Finance and Operation section
             </div>
 
             <div class="space-y-1">
-              <h4 class="text-heading-5">Painéis financeiros centralizados</h4>
-              <p>Entregue aplicativos personalizados aos seus clientes com facilidade</p>
+              <h4 class="text-heading-5">Centros de custo e plano de contas</h4>
+              <p>Saiba onde a empresa gasta e onde ganha</p>
             </div>
           </div>
         </div>
@@ -172,15 +168,14 @@ Finance and Operation section
       <div class="space-y-4">
         <div class="space-y-2">
           <h3 data-ns-animate data-delay="0.1" class="text-heading-4" id="product-teams">
-            Equipes de produto &amp; desenvolvimento
+            Lojas &amp; varejo
           </h3>
           <p data-ns-animate data-delay="0.2">
             <span class="text-secondary dark:text-accent"
-              >Colabore melhor. Lance mais rápido. Itere com mais inteligência.</span
+              >Atenda mais rápido. Venda mais. Feche o caixa sem susto.</span
             >
             <br />
-            Do planejamento do roadmap ao acompanhamento de recursos, as equipes de produto usam a
-            Nexsas para manter todos alinhados e entregar com confiança.
+            Do balcão ao fechamento do dia, lojas usam a decisao.net para vender com agilidade, controlar o estoque de cada unidade e conferir o caixa por forma de pagamento.
           </p>
         </div>
 
@@ -199,14 +194,14 @@ Finance and Operation section
                 class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
                 aria-hidden="true"
               ></span>
-              <p>Roadmaps de produto visuais</p>
+              <p>PDV com vários pagamentos na mesma venda</p>
             </li>
             <li data-ns-animate data-delay="0.5" class="flex items-center gap-2">
               <span
                 class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
                 aria-hidden="true"
               ></span>
-              <p>Acompanhamento de lançamentos de recursos</p>
+              <p>Orçamentos que viram pedido</p>
             </li>
 
             <li data-ns-animate data-delay="0.6" class="flex items-center gap-2">
@@ -214,7 +209,7 @@ Finance and Operation section
                 class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
                 aria-hidden="true"
               ></span>
-              <p>Integração com ferramentas de gestão de problemas</p>
+              <p>Comissões por vendedor</p>
             </li>
           </ul>
         </div>
@@ -224,15 +219,14 @@ Finance and Operation section
       <div class="space-y-4">
         <div class="space-y-2">
           <h3 data-ns-animate data-delay="0.1" class="text-heading-4" id="marketing-teams">
-            Equipes de marketing
+            Estoque &amp; compras
           </h3>
           <p data-ns-animate data-delay="0.2">
             <span class="text-secondary dark:text-accent"
-              >Planeje campanhas. Analise resultados. Gere ROI.</span
+              >Compre certo. Receba sem erro. Nunca falte produto.</span
             >
             <br />
-            A Nexsas ajuda os profissionais de marketing a conectar estratégia a resultados, com
-            análises integradas e ferramentas colaborativas que simplificam os fluxos de trabalho.
+            Quem cuida do estoque usa a decisao.net para receber mercadorias, transferir entre depósitos e fazer inventários, com o custo médio sempre atualizado.
           </p>
         </div>
 
@@ -251,14 +245,14 @@ Finance and Operation section
                 class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
                 aria-hidden="true"
               ></span>
-              <p>Painéis de acompanhamento de campanhas</p>
+              <p>Recebimento de compra com entrada no estoque</p>
             </li>
             <li data-ns-animate data-delay="0.5" class="flex items-center gap-2">
               <span
                 class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
                 aria-hidden="true"
               ></span>
-              <p>Visibilidade do funil de leads</p>
+              <p>Alerta de estoque mínimo</p>
             </li>
 
             <li data-ns-animate data-delay="0.6" class="flex items-center gap-2">
@@ -266,7 +260,7 @@ Finance and Operation section
                 class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
                 aria-hidden="true"
               ></span>
-              <p>Análises de desempenho multicanal</p>
+              <p>Inventário e ajustes com histórico</p>
             </li>
           </ul>
         </div>
@@ -276,14 +270,14 @@ Finance and Operation section
       <div class="space-y-4">
         <div class="space-y-2">
           <h3 data-ns-animate data-delay="0.1" class="text-heading-4" id="customer-support">
-            Suporte &amp; sucesso do cliente
+            Assistências técnicas &amp; oficinas
           </h3>
           <p data-ns-animate data-delay="0.2">
             <span class="text-secondary dark:text-accent"
-              >Entregue ótimas experiências em todas as etapas.</span
+              >Entregue no prazo, com tudo cobrado.</span
             >
             <br />
-            Gerencie onboarding, interações de suporte e a saúde do cliente em um só lugar.
+            Controle equipamentos, peças, serviços e aprovações em ordens de serviço que vão da abertura à entrega.
           </p>
         </div>
 
@@ -302,14 +296,14 @@ Finance and Operation section
                 class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
                 aria-hidden="true"
               ></span>
-              <p>Acompanhamento do ciclo de vida do cliente</p>
+              <p>Fluxo de status de cada OS</p>
             </li>
             <li data-ns-animate data-delay="0.5" class="flex items-center gap-2">
               <span
                 class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
                 aria-hidden="true"
               ></span>
-              <p>Notas de conta compartilhadas</p>
+              <p>Peças baixadas do estoque automaticamente</p>
             </li>
 
             <li data-ns-animate data-delay="0.6" class="flex items-center gap-2">
@@ -317,7 +311,7 @@ Finance and Operation section
                 class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
                 aria-hidden="true"
               ></span>
-              <p>Alertas de retenção e churn</p>
+              <p>Aprovação do cliente e assinatura na entrega</p>
             </li>
           </ul>
         </div>
@@ -327,15 +321,14 @@ Finance and Operation section
       <div class="space-y-4">
         <div class="space-y-2">
           <h3 data-ns-animate data-delay="0.1" class="text-heading-4" id="founders">
-            Fundadores &amp; executivos
+            Donos &amp; gerentes
           </h3>
           <p data-ns-animate data-delay="0.2">
             <span class="text-secondary dark:text-accent"
-              >Tome decisões baseadas em dados sem o ruído.</span
+              >Decida com números, não com palpites.</span
             >
             <br />
-            A Nexsas dá às equipes de liderança a visibilidade de que precisam em todos os
-            departamentos—tudo em uma visão unificada.
+            A decisao.net dá ao dono e ao gerente a visão de todas as lojas e áreas da empresa em um só painel.
           </p>
         </div>
 
@@ -354,14 +347,14 @@ Finance and Operation section
                 class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
                 aria-hidden="true"
               ></span>
-              <p>Painéis de relatórios executivos</p>
+              <p>Dashboard de vendas, estoque e financeiro</p>
             </li>
             <li data-ns-animate data-delay="0.5" class="flex items-center gap-2">
               <span
                 class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
                 aria-hidden="true"
               ></span>
-              <p>Visão geral de métricas da empresa</p>
+              <p>Relatórios por loja, vendedor e produto</p>
             </li>
 
             <li data-ns-animate data-delay="0.6" class="flex items-center gap-2">
@@ -369,7 +362,7 @@ Finance and Operation section
                 class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
                 aria-hidden="true"
               ></span>
-              <p>Visualizações personalizadas para stakeholders</p>
+              <p>Permissões e histórico de alterações</p>
             </li>
           </ul>
         </div>
@@ -379,15 +372,14 @@ Finance and Operation section
       <div class="space-y-4">
         <div class="space-y-2">
           <h3 data-ns-animate data-delay="0.1" class="text-heading-4" id="freelancers">
-            Freelancers &amp; pequenas equipes
+            MEIs &amp; pequenos negócios
           </h3>
           <p data-ns-animate data-delay="0.2">
             <span class="text-secondary dark:text-accent"
-              >Mantenha-se organizado. Escale sem estresse.</span
+              >Organize-se desde o início. Cresça sem bagunça.</span
             >
             <br />
-            Até pequenas equipes podem obter grandes resultados. Use a Nexsas para gerenciar seu
-            funil, acompanhar o progresso e automatizar tarefas repetitivas.
+            Mesmo quem trabalha sozinho ganha tempo com a decisao.net: cadastre produtos e clientes, registre vendas e acompanhe o que tem a receber e a pagar.
           </p>
         </div>
 
@@ -406,14 +398,14 @@ Finance and Operation section
                 class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
                 aria-hidden="true"
               ></span>
-              <p>Acompanhamento de tarefas e clientes</p>
+              <p>Vendas e contas a receber em um só lugar</p>
             </li>
             <li data-ns-animate data-delay="0.5" class="flex items-center gap-2">
               <span
                 class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
                 aria-hidden="true"
               ></span>
-              <p>Fluxos de trabalho personalizados</p>
+              <p>Estoque sempre atualizado</p>
             </li>
 
             <li data-ns-animate data-delay="0.6" class="flex items-center gap-2">
@@ -421,7 +413,7 @@ Finance and Operation section
                 class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
                 aria-hidden="true"
               ></span>
-              <p>Configuração fácil, sem necessidade de habilidades técnicas</p>
+              <p>Configuração fácil, sem precisar de conhecimento técnico</p>
             </li>
           </ul>
         </div>
@@ -430,7 +422,7 @@ Finance and Operation section
       <!-- How to manage or delete your data  -->
       <div class="space-y-6">
         <h3 data-ns-animate data-delay="0.1" class="text-heading-4" id="data-management">
-          Como gerenciar ou excluir seus dados
+          Não encontrou o seu tipo de negócio?
         </h3>
         <ul class="space-y-3">
           <li data-ns-animate data-delay="0.4" class="flex items-center gap-2">
@@ -438,7 +430,7 @@ Finance and Operation section
               class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"
               aria-hidden="true"
             ></span>
-            <p>Você pode atualizar os detalhes do seu perfil a qualquer momento pelo painel da sua conta.</p>
+            <p>A decisao.net serve para a maioria das empresas que compram, estocam, vendem ou prestam serviços.</p>
           </li>
           <li data-ns-animate data-delay="0.5" class="flex items-center gap-2">
             <span
@@ -446,9 +438,8 @@ Finance and Operation section
               aria-hidden="true"
             ></span>
             <p>
-              Para solicitar a exclusão completa dos dados ou a exportação dos dados, basta enviar um
-              e-mail para:
-              <span class="text-secondary">support@Nexsas.com</span>
+              Conte para nós como funciona a sua empresa e mostramos como o sistema pode ajudar:
+              <span class="text-secondary">contato@decisao.net</span>
             </p>
           </li>
         </ul>

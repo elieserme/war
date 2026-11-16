@@ -1,8 +1,8 @@
 ---
 title: "Estudo de Caso"
-seoTitle: "Estudo de Caso - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de 35+ templates HTML premium para negócios SaaS e startups. Construído com Tailwind CSS, com design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeito para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Estudo de Caso || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/estudo-caso.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
@@ -12,9 +12,9 @@ cta:
   aria: Visão geral de uso
   badge: yellow
   badgeText: Comece agora
-  headline: Construa um site completo com a assistência
+  headline: Organize a gestão da sua empresa com a decisao.net
   highlight: false
-  lead: Comece seu teste gratuito hoje e veja suas ideias ganharem vida de forma fácil e criativa.
+  lead: Crie sua conta e comece a controlar estoque, vendas e financeiro em poucos minutos.
   button: Comece agora
   point1: Sem necessidade de cartão de crédito
   point2: Teste grátis de 14 dias
@@ -34,17 +34,15 @@ Case Study section
           data-delay="0.2"
           class="text-heading-3 md:text-heading-2 font-normal"
         >
-          Como equipes líderes crescem com o Creative Portfolio
+          Como pequenas empresas crescem com a decisao.net
         </h1>
         <p data-ns-animate data-delay="0.3">
-          De startups ágeis a empresas consolidadas, negócios no mundo todo usam a Nexsas para
-          otimizar operações, aumentar a visibilidade e acelerar o crescimento. Explore como nossa
-          plataforma gera impacto no mundo real.
+          De MEIs a lojas com filiais, pequenos negócios usam a decisao.net para organizar o estoque, vender com agilidade e cuidar do financeiro. Veja exemplos de como o sistema muda a rotina das empresas.
         </p>
       </div>
 
       <div class="space-y-4">
-        <h2 data-ns-animate data-delay="0.4" class="text-heading-4">Estudo de caso em destaque</h2>
+        <h2 data-ns-animate data-delay="0.4" class="text-heading-4">Caso em destaque</h2>
         <ul class="max-w-[435px] space-y-2">
           <li
             data-ns-animate
@@ -54,7 +52,7 @@ Case Study section
           >
             Cliente:
             <span class="text-tagline-1 text-secondary/60 dark:text-accent/60 font-normal">
-              VelocityFinance
+              Distribuidora de bebidas (exemplo)
             </span>
           </li>
           <li
@@ -63,9 +61,9 @@ Case Study section
             data-instant
             class="text-secondary dark:text-accent text-lg leading-[150%] font-medium"
           >
-            Setor:
+            Segmento:
             <span class="text-tagline-1 text-secondary/60 dark:text-accent/60 font-normal">
-              Fintech
+              Distribuição e atacado
             </span>
           </li>
           <li
@@ -74,9 +72,9 @@ Case Study section
             data-instant
             class="text-secondary dark:text-accent text-lg leading-[150%] font-medium"
           >
-            Caso de uso:
+            Uso:
             <span class="text-tagline-1 text-secondary/60 dark:text-accent/60 font-normal">
-              Automatização de relatórios financeiros e análises em tempo real
+              Compras integradas ao estoque e ao contas a pagar, vendas a prazo e fluxo de caixa
             </span>
           </li>
         </ul>
@@ -91,7 +89,7 @@ Case Study section
       >
         <img
           src="/cache/images/ns-img-380.png"
-          alt="Painel do estudo de caso da VelocityFinance mostrando a interface de relatórios financeiros"
+          alt="Painel da decisao.net com vendas, estoque e financeiro de uma distribuidora"
           class="size-full object-cover"
         />
       </figure>
@@ -99,9 +97,7 @@ Case Study section
       <div class="space-y-1">
         <h3 data-ns-animate data-delay="0.1" class="text-heading-4">O desafio</h3>
         <p data-ns-animate data-delay="0.2" class="max-w-[705px]">
-          A VelocityFinance gerencias suas operações financeiras manualmente, usando uma combinação
-          de planilhas e ferramentas desconectadas. O processo de relatórios era lento, propenso a
-          erros e difícil de escalar.
+          A distribuidora controlava compras, estoque e contas em planilhas e cadernos separados. Cada nota recebida era digitada duas vezes, as vendas a prazo eram cobradas de memória e ninguém sabia ao certo o saldo do caixa no fim do dia.
         </p>
       </div>
 
@@ -109,28 +105,28 @@ Case Study section
         <div class="space-y-6">
           <div>
             <h4 data-ns-animate data-delay="0.3" class="text-heading-4">A solução</h4>
-            <p data-ns-animate data-delay="0.4">A Nexsas os ajudou a:</p>
+            <p data-ns-animate data-delay="0.4">Com a decisao.net, a empresa passou a:</p>
           </div>
           <ul class="space-y-2">
             <li data-ns-animate data-delay="0.3">
               <p
                 class="before:bg-secondary dark:before:bg-accent before:mr-3 before:inline-block before:size-2 before:rounded-full before:content-['']"
               >
-                Configurar dashboards em tempo real com KPIs financeiros personalizados
+                Receber os pedidos de compra com entrada no estoque e conta a pagar automáticas
               </p>
             </li>
             <li data-ns-animate data-delay="0.4">
               <p
                 class="before:bg-secondary dark:before:bg-accent before:mr-3 before:inline-block before:size-2 before:rounded-full before:content-['']"
               >
-                Automatizar relatórios mensais para a liderança e investidores
+                Vender a prazo com parcelas e acompanhar as contas a receber vencidas
               </p>
             </li>
             <li data-ns-animate data-delay="0.5">
               <p
                 class="before:bg-secondary dark:before:bg-accent before:mr-3 before:inline-block before:size-2 before:rounded-full before:content-['']"
               >
-                Integrar suas ferramentas de contabilidade e CRM em uma única plataforma
+                Ver o fluxo de caixa e o DRE simplificado no fim de cada mês
               </p>
             </li>
           </ul>
@@ -139,28 +135,28 @@ Case Study section
         <div class="space-y-6">
           <div>
             <h4 data-ns-animate data-delay="0.3" class="text-heading-4">Os resultados</h4>
-            <p data-ns-animate data-delay="0.4">A Nexsas os ajudou a:</p>
+            <p data-ns-animate data-delay="0.4">Na prática, a empresa conseguiu:</p>
           </div>
           <ul class="space-y-2">
             <li data-ns-animate data-delay="0.3">
               <p
                 class="before:bg-secondary dark:before:bg-accent before:mr-3 before:inline-block before:size-2 before:rounded-full before:content-['']"
               >
-                82% de redução no tempo de relatórios
+                Acabar com a digitação em dobro entre estoque e financeiro
               </p>
             </li>
             <li data-ns-animate data-delay="0.4">
               <p
                 class="before:bg-secondary dark:before:bg-accent before:mr-3 before:inline-block before:size-2 before:rounded-full before:content-['']"
               >
-                Aumento de 95% na precisão de todas as demonstrações financeiras
+                Cobrar as parcelas no vencimento, com a lista de contas vencidas
               </p>
             </li>
             <li data-ns-animate data-delay="0.5">
               <p
                 class="before:bg-secondary dark:before:bg-accent before:mr-3 before:inline-block before:size-2 before:rounded-full before:content-['']"
               >
-                Tomada de decisão 4x mais rápida durante revisões estratégicas
+                Levar ao contador relatórios prontos todo mês
               </p>
             </li>
           </ul>
@@ -178,11 +174,10 @@ Testimonial section
     <div class="space-y-14">
       <!-- heading  -->
       <div class="space-y-3">
-        <h2 id="testimonials-title" data-ns-animate data-delay="0.1">O que nossos usuários dizem</h2>
+        <h2 id="testimonials-title" data-ns-animate data-delay="0.1">O que nossos clientes dizem</h2>
         <blockquote>
           <p data-ns-animate data-delay="0.2">
-            "O Creative Portfolio entregou toda a nossa plataforma antes do prazo—execução
-            impecável e parceria de verdade."
+            "A decisao.net organizou a nossa rotina: compras, estoque e contas finalmente falam a mesma língua."
           </p>
         </blockquote>
       </div>
@@ -197,20 +192,18 @@ Testimonial section
           <img
             src="/cache/images/ns-avatar-5.png"
             class="size-full object-cover"
-            alt="Darren Mitchell, CFO da VelocityFinance"
+            alt="Depoimento do sócio da distribuidora"
           />
         </figure>
         <blockquote cite="https://velocityfinance.com">
           <p class="dark:text-accent/60 text-white">
-            "A Nexsas transformou nosso processo de relatórios, reduzindo o que antes levava horas a apenas
-            alguns cliques. Ela se tornou nossa fonte oficial da verdade, simplificando nossas
-            operações e aprimorando nossa capacidade de tomada de decisão."
+            "Antes, eu só sabia se o mês tinha dado lucro quando o contador me dizia. Hoje eu acompanho o fluxo de caixa toda semana e sei exatamente quem está me devendo."
           </p>
         </blockquote>
 
         <div class="pb-4">
           <h4 class="text-lg leading-[150%] font-medium text-white">Darren Mitchell</h4>
-          <p class="text-tagline-2 text-accent/60">CFO na VelocityFinance</p>
+          <p class="text-tagline-2 text-accent/60">Sócio da distribuidora</p>
         </div>
       </div>
 
@@ -218,9 +211,9 @@ Testimonial section
         <a
           href="/br/detalhes-estudo-caso.html"
           class="btn btn-primary hover:btn-secondary dark:hover:btn-accent lg:btn-xl btn-md w-[85%] md:w-[55%] lg:w-auto"
-          aria-label="Leia o estudo de caso completo da VelocityFinance"
+          aria-label="Ler o caso completo da distribuidora"
         >
-          <span>Ler estudo de caso completo</span>
+          <span>Ler o caso completo</span>
         </a>
       </div>
     </div>
@@ -239,9 +232,7 @@ Success section
           Mais histórias de sucesso
         </h2>
         <p data-ns-animate data-delay="0.2" class="max-w-[738px] mx-auto">
-          Nossas notícias e insights recentes destacam os últimos desenvolvimentos, conquistas e
-          liderança de pensamento que moldam nossa jornada. De inovações de produto e parcerias
-          estratégicas a tendências do setor
+          Lojas, oficinas e prestadores de serviço contam como organizaram a gestão com a decisao.net, do primeiro cadastro aos relatórios do mês.
         </p>
       </div>
 
@@ -263,7 +254,7 @@ Success section
               <figure class="max-w-[409px] h-[260px] overflow-hidden rounded-t-[20px]">
                 <img
                   src="/cache/images/ns-img-434.png"
-                  alt="Estudo de caso da Acme agency mostrando o dashboard de automação de marketing"
+                  alt="Caso de uma assistência técnica com o quadro de ordens de serviço"
                   class="size-full object-cover"
                   itemprop="image"
                 />
@@ -274,13 +265,13 @@ Success section
                 <!-- content text  -->
                 <div class="space-y-2">
                   <h3 class="text-heading-5" itemprop="headline">
-                    Acme agency – marketing e automação
+                    Assistência técnica — ordens de serviço
                   </h3>
                   <div class="space-y-2">
-                    <p itemprop="description">Rastreamento automatizado de campanhas e pontuação de leads</p>
+                    <p itemprop="description">Equipamentos, peças e aprovações acompanhados da abertura à entrega</p>
                     <p>
-                      <span class="text-secondary dark:text-accent font-medium">Resultados:</span>
-                      70% de melhoria em leads qualificados
+                      <span class="text-secondary dark:text-accent font-medium">Resultado:</span>
+                      Aparelhos entregues no prazo e peças sempre cobradas
                     </p>
                   </div>
                 </div>
@@ -291,7 +282,7 @@ Success section
                     href="/br/detalhes-estudo-caso.html"
                     rel="noopener noreferrer"
                     class="btn btn-md btn-white dark:btn-transparent hover:btn-primary"
-                    aria-label="Leia mais sobre o estudo de caso da Acme agency"
+                    aria-label="Ler mais sobre o caso da assistência técnica"
                     itemprop="url"
                   >
                     <span>Ler mais</span>
@@ -315,7 +306,7 @@ Success section
               <figure class="max-w-[409px] h-[260px] overflow-hidden rounded-t-[20px]">
                 <img
                   src="/cache/images/ns-img-434.png"
-                  alt="Estudo de caso da InsightAI mostrando análises de desenvolvimento de produto"
+                  alt="Caso de uma loja de roupas com o PDV e o caixa"
                   class="size-full object-cover"
                   itemprop="image"
                 />
@@ -326,13 +317,13 @@ Success section
                 <!-- content text  -->
                 <div class="space-y-2">
                   <h3 class="text-heading-5" itemprop="headline">
-                    InsightAI – visibilidade do desenvolvimento de produto
+                    Loja de roupas — PDV e caixa
                   </h3>
                   <div class="space-y-2">
-                    <p itemprop="description">Análises de produto conectadas e fluxos de trabalho da equipe</p>
+                    <p itemprop="description">Vendas rápidas no balcão e conferência do caixa por forma de pagamento</p>
                     <p>
-                      <span class="text-secondary dark:text-accent font-medium">Resultados:</span>
-                      70% 50% lançamento de recursos mais rápido
+                      <span class="text-secondary dark:text-accent font-medium">Resultado:</span>
+                      Fechamento do caixa em minutos, todos os dias
                     </p>
                   </div>
                 </div>
@@ -343,7 +334,7 @@ Success section
                     href="/br/detalhes-estudo-caso.html"
                     rel="noopener noreferrer"
                     class="btn btn-md btn-white dark:btn-transparent hover:btn-primary"
-                    aria-label="Leia mais sobre o estudo de caso da InsightAI"
+                    aria-label="Ler mais sobre o caso da loja de roupas"
                     itemprop="url"
                   >
                     <span>Ler mais</span>
@@ -367,7 +358,7 @@ Success section
               <figure class="max-w-[409px] h-[260px] overflow-hidden rounded-t-[20px]">
                 <img
                   src="/cache/images/ns-img-435.png"
-                  alt="Estudo de caso da MediCore mostrando dashboard de dados de saúde"
+                  alt="Caso de uma oficina mecânica com o estoque de peças"
                   class="size-full object-cover"
                   itemprop="image"
                 />
@@ -378,13 +369,13 @@ Success section
                 <!-- content text  -->
                 <div class="space-y-2">
                   <h3 class="text-heading-5" itemprop="headline">
-                    MediCore – relatórios de dados seguros
+                    Oficina mecânica — estoque de peças
                   </h3>
                   <div class="space-y-2">
-                    <p itemprop="description">Dashboards de dados em conformidade com a HIPAA para a área da saúde</p>
+                    <p itemprop="description">Peças e mão de obra na mesma OS, com baixa automática no estoque</p>
                     <p class="xl:line-clamp-1 2xl:line-clamp-none">
-                      <span class="text-secondary dark:text-accent font-medium">Resultados:</span>
-                      70% Economizou 15 horas/semana em entrada manual
+                      <span class="text-secondary dark:text-accent font-medium">Resultado:</span>
+                      Fim das peças usadas e não cobradas
                     </p>
                   </div>
                 </div>
@@ -395,7 +386,7 @@ Success section
                     href="/br/detalhes-estudo-caso.html"
                     rel="noopener noreferrer"
                     class="btn btn-md btn-white dark:btn-transparent hover:btn-primary"
-                    aria-label="Leia mais sobre o estudo de caso da MediCore"
+                    aria-label="Ler mais sobre o caso da oficina mecânica"
                     itemprop="url"
                   >
                     <span>Ler mais</span>
@@ -511,7 +502,7 @@ Feature section
       <div class="absolute top-0 left-0 right-0 bottom-0 -z-10 rounded-[20px] overflow-hidden">
         <img
           src="/cache/images/ns-img-14.png"
-          alt="Padrão de fundo decorativo"
+          alt="Fundo decorativo"
           class="w-full h-full object-cover"
         />
       </div>
@@ -519,8 +510,7 @@ Feature section
       <div class="py-14 px-6 md:px-11 grid max-sm:grid-cols-1 grid-cols-2 max-sm:gap-10 gap-5">
         <div class="max-w-[500px]">
           <h2 id="feature-heading" class="text-accent text-heading-5 mb-8">
-            Aqui estão alguns dos casos de uso que abordamos com sucesso: otimização da eficiência do
-            fluxo de trabalho, melhoria da experiência do cliente
+            Alguns dos problemas que a decisao.net ajuda a resolver: estoque desencontrado, caixa que não fecha, contas esquecidas e retrabalho
           </h2>
           <div>
             <a
@@ -558,7 +548,7 @@ Feature section
               </svg>
 
               <span class="text-accent dark:text-accent/60">
-                Análises centralizadas para equipes de liderança
+                Estoque de várias lojas e depósitos em um só lugar
               </span>
             </li>
 
@@ -586,7 +576,7 @@ Feature section
                 />
               </svg>
               <span class="text-accent dark:text-accent/60">
-                Automação de fluxos de trabalho em vendas, operações e produto
+                Vendas, orçamentos e PDV integrados ao estoque
               </span>
             </li>
 
@@ -614,7 +604,7 @@ Feature section
                 />
               </svg>
               <span class="text-accent dark:text-accent/60">
-                Onboarding e gestão de clientes aprimorados
+                Ordens de serviço da abertura à entrega
               </span>
             </li>
 
@@ -642,7 +632,7 @@ Feature section
                 />
               </svg>
               <span class="text-accent dark:text-accent/60">
-                Atribuição de marketing e relatórios de ROI
+                Contas a pagar e a receber com parcelas
               </span>
             </li>
 
@@ -670,7 +660,7 @@ Feature section
                 />
               </svg>
               <span class="text-accent dark:text-accent/60">
-                Acesso a dados seguro e em conformidade
+                Relatórios prontos para o contador
               </span>
             </li>
           </ul>

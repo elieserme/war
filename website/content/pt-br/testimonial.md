@@ -1,8 +1,8 @@
 ---
 title: "Depoimentos"
-seoTitle: "Depoimentos - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de mais de 35 templates HTML premium para negócios SaaS e startups. Desenvolvido com Tailwind CSS, com design responsivo, fluxos de autenticação, páginas de preços e componentes modernos de UI. Perfeito para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Depoimentos || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/depoimentos.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
@@ -12,13 +12,13 @@ cta:
   aria: Use Case Overview
   badge: cyan
   badgeText: Começar
-  headline: Build a complete website using the assistance
+  headline: Organize a gestão da sua empresa com a decisao.net
   highlight: true
-  lead: Start your free trial today and see your ideas come to life easily and creatively.
+  lead: Crie sua conta e comece a controlar estoque, vendas e financeiro em poucos minutos.
   button: Começar
   point1: Não é necessário cartão de crédito
   point2: Teste grátis de 14 dias
-  placeholder: Digite seu email
+  placeholder: Digite seu e-mail
 ---
 
       <!-- =========================
@@ -29,15 +29,13 @@ Depoimentos section
     <div class="mb-[70px]">
       <!-- heading  -->
       <div class="max-w-[804px] md:w-full mx-auto text-center space-y-5">
-        <span data-ns-animate data-delay="0.3" class="badge badge-cyan"> Reviews </span>
+        <span data-ns-animate data-delay="0.3" class="badge badge-cyan"> Depoimentos </span>
         <div class="space-y-3">
           <h2 data-ns-animate data-delay="0.4">
-            Hear from our customers about their experiences with us
+            O que os nossos clientes dizem
           </h2>
           <p data-ns-animate data-delay="0.5" class="max-w-[600px] mx-auto">
-            Hear from our customers about their experiences with us and discover the impact we’ve
-            made through their own words. From seamless onboarding to exceptional support and
-            tangible results
+            Donos de lojas, oficinas, assistências técnicas e distribuidoras contam, com as próprias palavras, o que mudou na rotina da empresa: da implantação ao suporte e aos resultados no dia a dia.
           </p>
         </div>
       </div>
@@ -58,8 +56,7 @@ Depoimentos Marquee v1 section
     <!-- card one  -->
     <div class="p-8 bg-background-2 dark:bg-background-6 rounded-[20px] w-[358px] ml-8">
       <h3 class="text-tagline-1 text-wrap">
-        Amazing customer support and powerful featurres-Nuvio has transformed the way we manage our
-        workflows!
+        Suporte atencioso e um sistema que faz o que promete: a decisao.net mudou a forma como controlamos o estoque das nossas lojas!
       </h3>
 
       <div class="border-b border-stroke-4 dark:border-stroke-7 my-8"></div>
@@ -68,14 +65,14 @@ Depoimentos Marquee v1 section
         <figure class="size-12 rounded-full overflow-hidden bg-(image:--color-gradient-6)">
           <img
             src="/cache/images/ns-avatar-10.png"
-            alt="Jessica Lee avatar"
+            alt="Foto de Jessica Lee"
             class="size-full object-cover"
           />
         </figure>
 
         <div>
           <p class="text-secondary dark:text-accent">Jessica Lee</p>
-          <p class="text-tagline-2">Head of Customer Success</p>
+          <p class="text-tagline-2">Dona de loja de roupas</p>
         </div>
       </div>
     </div>
@@ -83,8 +80,7 @@ Depoimentos Marquee v1 section
     <!-- card two  -->
     <div class="p-8 bg-background-2 dark:bg-background-6 rounded-[20px] w-[358px]">
       <h3 class="text-tagline-1 text-wrap">
-        Amazing customer support and powerful featurres-Nuvio has transformed the way we manage our
-        workflows!
+        O fechamento do caixa, que levava uma hora, agora leva poucos minutos. E a conferência por forma de pagamento acabou com as diferenças.
       </h3>
 
       <div class="border-b border-stroke-4 dark:border-stroke-7 my-8"></div>
@@ -93,14 +89,14 @@ Depoimentos Marquee v1 section
         <figure class="size-12 rounded-full overflow-hidden bg-(image:--color-gradient-6)">
           <img
             src="/cache/images/ns-avatar-13.png"
-            alt="Brian Kim avatar"
+            alt="Foto de Brian Kim"
             class="size-full object-cover"
           />
         </figure>
 
         <div>
           <p class="text-secondary dark:text-accent">Brian Kim</p>
-          <p class="text-tagline-2">Product Designer, Aster Labs</p>
+          <p class="text-tagline-2">Sócio de loja de materiais de construção</p>
         </div>
       </div>
     </div>
@@ -108,8 +104,7 @@ Depoimentos Marquee v1 section
     <!-- card three  -->
     <div class="p-8 bg-background-2 dark:bg-background-6 rounded-[20px] w-[358px]">
       <h3 class="text-tagline-1 text-wrap">
-        Amazing customer support and powerful featurres-Nuvio has transformed the way we manage our
-        workflows!
+        As ordens de serviço organizaram a bancada. Cada técnico sabe o que fazer e o cliente sabe quando vai receber o aparelho.
       </h3>
 
       <div class="border-b border-stroke-4 dark:border-stroke-7 my-8"></div>
@@ -118,14 +113,14 @@ Depoimentos Marquee v1 section
         <figure class="size-12 rounded-full overflow-hidden bg-(image:--color-gradient-6)">
           <img
             src="/cache/images/ns-avatar-3.png"
-            alt="Olivia Martin avatar"
+            alt="Foto de Olivia Martin"
             class="size-full object-cover"
           />
         </figure>
 
         <div>
           <p class="text-secondary dark:text-accent">Olivia Martin</p>
-          <p class="text-tagline-2">Operations Manager, FinEdge</p>
+          <p class="text-tagline-2">Dona de assistência técnica</p>
         </div>
       </div>
     </div>
@@ -133,8 +128,7 @@ Depoimentos Marquee v1 section
     <!-- card four  -->
     <div class="p-8 bg-background-2 dark:bg-background-6 rounded-[20px] w-[358px]">
       <h3 class="text-tagline-1 text-wrap">
-        Amazing customer support and powerful featurres-Nuvio has transformed the way we manage our
-        workflows!
+        O recebimento da compra já dá entrada no estoque e cria a conta a pagar. Parei de digitar a mesma nota duas vezes.
       </h3>
 
       <div class="border-b border-stroke-4 dark:border-stroke-7 my-8"></div>
@@ -143,14 +137,14 @@ Depoimentos Marquee v1 section
         <figure class="size-12 rounded-full overflow-hidden bg-(image:--color-gradient-6)">
           <img
             src="/cache/images/ns-avatar-2.png"
-            alt="Ethan Clark avatar"
+            alt="Foto de Ethan Clark"
             class="size-full object-cover"
           />
         </figure>
 
         <div>
           <p class="text-secondary dark:text-accent">Ethan Clark</p>
-          <p class="text-tagline-2">Marketing Strategist, BrightWorks</p>
+          <p class="text-tagline-2">Gerente de distribuidora</p>
         </div>
       </div>
     </div>
@@ -158,8 +152,7 @@ Depoimentos Marquee v1 section
     <!-- card five  -->
     <div class="p-8 bg-background-2 dark:bg-background-6 rounded-[20px] w-[358px]">
       <h3 class="text-tagline-1 text-wrap">
-        Amazing customer support and powerful featurres-Nuvio has transformed the way we manage our
-        workflows!
+        Consigo ver as vendas de cada vendedor e calcular as comissões do mês sem abrir uma planilha.
       </h3>
 
       <div class="border-b border-stroke-4 dark:border-stroke-7 my-8"></div>
@@ -168,14 +161,14 @@ Depoimentos Marquee v1 section
         <figure class="size-12 rounded-full overflow-hidden bg-(image:--color-gradient-6)">
           <img
             src="/cache/images/ns-avatar-14.png"
-            alt="Sophia Patel avatar"
+            alt="Foto de Sophia Patel"
             class="size-full object-cover"
           />
         </figure>
 
         <div>
           <p class="text-secondary dark:text-accent">Sophia Patel</p>
-          <p class="text-tagline-2">Data Scientist, Quantify</p>
+          <p class="text-tagline-2">Dono de papelaria</p>
         </div>
       </div>
     </div>
@@ -190,8 +183,7 @@ Depoimentos Marquee 2 section
     <!-- card one  -->
     <div class="p-8 bg-background-2 dark:bg-background-6 rounded-[20px] min-w-[358px] ml-8">
       <h3 class="text-tagline-1 text-wrap">
-        Amazing customer support and powerful featurres-Nuvio has transformed the way we manage our
-        workflows!
+        Os relatórios em PDF chegam prontos para o meu contador. O fim do mês ficou muito mais tranquilo.
       </h3>
 
       <div class="border-b border-stroke-4 my-8 dark:border-stroke-7"></div>
@@ -200,14 +192,14 @@ Depoimentos Marquee 2 section
         <figure class="size-12 rounded-full overflow-hidden bg-(image:--color-gradient-6)">
           <img
             src="/cache/images/ns-avatar-10.png"
-            alt="Jessica Lee avatar"
+            alt="Foto de Jessica Lee"
             class="size-full object-cover"
           />
         </figure>
 
         <div>
           <p class="text-secondary dark:text-accent">Jessica Lee</p>
-          <p class="text-tagline-2">Head of Customer Success</p>
+          <p class="text-tagline-2">Dona de loja de roupas</p>
         </div>
       </div>
     </div>
@@ -215,8 +207,7 @@ Depoimentos Marquee 2 section
     <!-- card two  -->
     <div class="p-8 bg-background-2 dark:bg-background-6 rounded-[20px] min-w-[358px]">
       <h3 class="text-tagline-1 text-wrap">
-        Amazing customer support and powerful featurres-Nuvio has transformed the way we manage our
-        workflows!
+        Suporte atencioso e um sistema que faz o que promete: a decisao.net mudou a forma como controlamos o estoque das nossas lojas!
       </h3>
 
       <div class="border-b border-stroke-4 my-8 dark:border-stroke-7"></div>
@@ -225,14 +216,14 @@ Depoimentos Marquee 2 section
         <figure class="size-12 rounded-full overflow-hidden bg-(image:--color-gradient-6)">
           <img
             src="/cache/images/ns-avatar-13.png"
-            alt="Brian Kim avatar"
+            alt="Foto de Brian Kim"
             class="size-full object-cover"
           />
         </figure>
 
         <div>
           <p class="text-secondary dark:text-accent">Brian Kim</p>
-          <p class="text-tagline-2">Product Designer, Aster Labs</p>
+          <p class="text-tagline-2">Sócio de loja de materiais de construção</p>
         </div>
       </div>
     </div>
@@ -240,8 +231,7 @@ Depoimentos Marquee 2 section
     <!-- card three  -->
     <div class="p-8 bg-background-2 dark:bg-background-6 rounded-[20px] min-w-[358px]">
       <h3 class="text-tagline-1 text-wrap">
-        Amazing customer support and powerful featurres-Nuvio has transformed the way we manage our
-        workflows!
+        O fechamento do caixa, que levava uma hora, agora leva poucos minutos. E a conferência por forma de pagamento acabou com as diferenças.
       </h3>
 
       <div class="border-b border-stroke-4 my-8 dark:border-stroke-7"></div>
@@ -250,14 +240,14 @@ Depoimentos Marquee 2 section
         <figure class="size-12 rounded-full overflow-hidden bg-(image:--color-gradient-6)">
           <img
             src="/cache/images/ns-avatar-3.png"
-            alt="Olivia Martin avatar"
+            alt="Foto de Olivia Martin"
             class="size-full object-cover"
           />
         </figure>
 
         <div>
           <p class="text-secondary dark:text-accent">Olivia Martin</p>
-          <p class="text-tagline-2">Operations Manager, FinEdge</p>
+          <p class="text-tagline-2">Dona de assistência técnica</p>
         </div>
       </div>
     </div>
@@ -265,8 +255,7 @@ Depoimentos Marquee 2 section
     <!-- card four  -->
     <div class="p-8 bg-background-2 dark:bg-background-6 rounded-[20px] min-w-[358px]">
       <h3 class="text-tagline-1 text-wrap">
-        Amazing customer support and powerful featurres-Nuvio has transformed the way we manage our
-        workflows!
+        As ordens de serviço organizaram a bancada. Cada técnico sabe o que fazer e o cliente sabe quando vai receber o aparelho.
       </h3>
 
       <div class="border-b border-stroke-4 my-8 dark:border-stroke-7"></div>
@@ -275,14 +264,14 @@ Depoimentos Marquee 2 section
         <figure class="size-12 rounded-full overflow-hidden bg-(image:--color-gradient-6)">
           <img
             src="/cache/images/ns-avatar-2.png"
-            alt="Ethan Clark avatar"
+            alt="Foto de Ethan Clark"
             class="size-full object-cover"
           />
         </figure>
 
         <div>
           <p class="text-secondary dark:text-accent">Ethan Clark</p>
-          <p class="text-tagline-2">Marketing Strategist, BrightWorks</p>
+          <p class="text-tagline-2">Gerente de distribuidora</p>
         </div>
       </div>
     </div>
@@ -290,8 +279,7 @@ Depoimentos Marquee 2 section
     <!-- card five  -->
     <div class="p-8 bg-background-2 dark:bg-background-6 rounded-[20px] min-w-[358px]">
       <h3 class="text-tagline-1 text-wrap">
-        Amazing customer support and powerful featurres-Nuvio has transformed the way we manage our
-        workflows!
+        O recebimento da compra já dá entrada no estoque e cria a conta a pagar. Parei de digitar a mesma nota duas vezes.
       </h3>
 
       <div class="border-b border-stroke-4 my-8 dark:border-stroke-7"></div>
@@ -300,14 +288,14 @@ Depoimentos Marquee 2 section
         <figure class="size-12 rounded-full overflow-hidden bg-(image:--color-gradient-6)">
           <img
             src="/cache/images/ns-avatar-14.png"
-            alt="Sophia Patel avatar"
+            alt="Foto de Sophia Patel"
             class="size-full object-cover"
           />
         </figure>
 
         <div>
           <p class="text-secondary dark:text-accent">Sophia Patel</p>
-          <p class="text-tagline-2">Data Scientist, Quantify</p>
+          <p class="text-tagline-2">Dono de papelaria</p>
         </div>
       </div>
     </div>
@@ -315,8 +303,7 @@ Depoimentos Marquee 2 section
     <!-- card six  -->
     <div class="p-8 bg-background-2 dark:bg-background-6 rounded-[20px] min-w-[358px]">
       <h3 class="text-tagline-1 text-wrap">
-        Amazing customer support and powerful featurres-Nuvio has transformed the way we manage our
-        workflows!
+        Consigo ver as vendas de cada vendedor e calcular as comissões do mês sem abrir uma planilha.
       </h3>
 
       <div class="border-b border-stroke-4 my-8 dark:border-stroke-7"></div>
@@ -325,14 +312,14 @@ Depoimentos Marquee 2 section
         <figure class="size-12 rounded-full overflow-hidden bg-(image:--color-gradient-6)">
           <img
             src="/cache/images/ns-avatar-14.png"
-            alt="Liam Johnson avatar"
+            alt="Foto de Liam Johnson"
             class="size-full object-cover"
           />
         </figure>
 
         <div>
           <p class="text-secondary dark:text-accent">Liam Johnson</p>
-          <p class="text-tagline-2">Engineering Manager, Vertex</p>
+          <p class="text-tagline-2">Dona de pet shop</p>
         </div>
       </div>
     </div>
@@ -347,8 +334,7 @@ Depoimentos Marquee v3 section
     <!-- card one  -->
     <div class="p-8 bg-background-2 dark:bg-background-6 rounded-[20px] w-[358px] ml-8">
       <h3 class="text-tagline-1 text-wrap">
-        Amazing customer support and powerful featurres-Nuvio has transformed the way we manage our
-        workflows!
+        Os relatórios em PDF chegam prontos para o meu contador. O fim do mês ficou muito mais tranquilo.
       </h3>
 
       <div class="border-b border-stroke-4 my-8 dark:border-stroke-7"></div>
@@ -357,14 +343,14 @@ Depoimentos Marquee v3 section
         <figure class="size-12 rounded-full overflow-hidden bg-(image:--color-gradient-6)">
           <img
             src="/cache/images/ns-avatar-10.png"
-            alt="Jessica Lee avatar"
+            alt="Foto de Jessica Lee"
             class="size-full object-cover"
           />
         </figure>
 
         <div>
           <p class="dark:text-accent text-secondary">Jessica Lee</p>
-          <p class="text-tagline-2">Head of Customer Success</p>
+          <p class="text-tagline-2">Dona de loja de roupas</p>
         </div>
       </div>
     </div>
@@ -372,8 +358,7 @@ Depoimentos Marquee v3 section
     <!-- card two  -->
     <div class="p-8 bg-background-2 dark:bg-background-6 rounded-[20px] w-[358px]">
       <h3 class="text-tagline-1 text-wrap">
-        Amazing customer support and powerful featurres-Nuvio has transformed the way we manage our
-        workflows!
+        Suporte atencioso e um sistema que faz o que promete: a decisao.net mudou a forma como controlamos o estoque das nossas lojas!
       </h3>
 
       <div class="border-b border-stroke-4 my-8 dark:border-stroke-7"></div>
@@ -382,14 +367,14 @@ Depoimentos Marquee v3 section
         <figure class="size-12 rounded-full overflow-hidden bg-(image:--color-gradient-6)">
           <img
             src="/cache/images/ns-avatar-13.png"
-            alt="Brian Kim avatar"
+            alt="Foto de Brian Kim"
             class="size-full object-cover"
           />
         </figure>
 
         <div>
           <p class="dark:text-accent text-secondary">Brian Kim</p>
-          <p class="text-tagline-2">Product Designer, Aster Labs</p>
+          <p class="text-tagline-2">Sócio de loja de materiais de construção</p>
         </div>
       </div>
     </div>
@@ -397,8 +382,7 @@ Depoimentos Marquee v3 section
     <!-- card three  -->
     <div class="p-8 bg-background-2 dark:bg-background-6 rounded-[20px] w-[358px]">
       <h3 class="text-tagline-1 text-wrap">
-        Amazing customer support and powerful featurres-Nuvio has transformed the way we manage our
-        workflows!
+        O fechamento do caixa, que levava uma hora, agora leva poucos minutos. E a conferência por forma de pagamento acabou com as diferenças.
       </h3>
 
       <div class="border-b border-stroke-4 my-8 dark:border-stroke-7"></div>
@@ -407,14 +391,14 @@ Depoimentos Marquee v3 section
         <figure class="size-12 rounded-full overflow-hidden bg-(image:--color-gradient-6)">
           <img
             src="/cache/images/ns-avatar-3.png"
-            alt="Olivia Martin avatar"
+            alt="Foto de Olivia Martin"
             class="size-full object-cover"
           />
         </figure>
 
         <div>
           <p class="dark:text-accent text-secondary">Olivia Martin</p>
-          <p class="text-tagline-2">Operations Manager, FinEdge</p>
+          <p class="text-tagline-2">Dona de assistência técnica</p>
         </div>
       </div>
     </div>
@@ -422,8 +406,7 @@ Depoimentos Marquee v3 section
     <!-- card four  -->
     <div class="p-8 bg-background-2 dark:bg-background-6 rounded-[20px] w-[358px]">
       <h3 class="text-tagline-1 text-wrap">
-        Amazing customer support and powerful featurres-Nuvio has transformed the way we manage our
-        workflows!
+        As ordens de serviço organizaram a bancada. Cada técnico sabe o que fazer e o cliente sabe quando vai receber o aparelho.
       </h3>
 
       <div class="border-b border-stroke-4 my-8 dark:border-stroke-7"></div>
@@ -432,14 +415,14 @@ Depoimentos Marquee v3 section
         <figure class="size-12 rounded-full overflow-hidden bg-(image:--color-gradient-6)">
           <img
             src="/cache/images/ns-avatar-2.png"
-            alt="Ethan Clark avatar"
+            alt="Foto de Ethan Clark"
             class="size-full object-cover"
           />
         </figure>
 
         <div>
           <p class="dark:text-accent text-secondary">Ethan Clark</p>
-          <p class="text-tagline-2">Marketing Strategist, BrightWorks</p>
+          <p class="text-tagline-2">Gerente de distribuidora</p>
         </div>
       </div>
     </div>
@@ -447,8 +430,7 @@ Depoimentos Marquee v3 section
     <!-- card five  -->
     <div class="p-8 bg-background-2 dark:bg-background-6 rounded-[20px] w-[358px]">
       <h3 class="text-tagline-1 text-wrap">
-        Amazing customer support and powerful featurres-Nuvio has transformed the way we manage our
-        workflows!
+        O recebimento da compra já dá entrada no estoque e cria a conta a pagar. Parei de digitar a mesma nota duas vezes.
       </h3>
 
       <div class="border-b border-stroke-4 my-8 dark:border-stroke-7"></div>
@@ -457,14 +439,14 @@ Depoimentos Marquee v3 section
         <figure class="size-12 rounded-full overflow-hidden bg-(image:--color-gradient-6)">
           <img
             src="/cache/images/ns-avatar-14.png"
-            alt="Sophia Patel avatar"
+            alt="Foto de Sophia Patel"
             class="size-full object-cover"
           />
         </figure>
 
         <div>
           <p class="dark:text-accent text-secondary">Sophia Patel</p>
-          <p class="text-tagline-2">Data Scientist, Quantify</p>
+          <p class="text-tagline-2">Dono de papelaria</p>
         </div>
       </div>
     </div>
@@ -481,11 +463,9 @@ Experience section
   <div class="main-container">
     <div class="space-y-[70px]">
       <div class="space-y-3 text-center" data-ns-animate data-delay="0.2" data-instant>
-        <h2 data-ns-animate data-delay="0.2">Over a decade of experience in this field.</h2>
+        <h2 data-ns-animate data-delay="0.2">Feito por quem entende de pequena empresa.</h2>
         <p data-ns-animate data-delay="0.3" class="max-w-[798px] md:w-full mx-auto">
-          With more than ten years of hands-on experience, we’ve built a strong foundation of
-          knowledge, skill, and trust in our industry. Over the years, we’ve navigated evolving
-          trends, embraced new technologies, and
+          A decisao.net nasceu da rotina de quem vende no balcão, recebe mercadoria e fecha o caixa todos os dias. Cada módulo foi pensado para resolver um problema real do pequeno negócio, com simplicidade e sem custo alto.
         </p>
       </div>
 
@@ -527,13 +507,13 @@ Experience section
           >
             <span
               data-counter
-              data-number="80"
+              data-number="6"
               data-speed="1000"
               data-interval="180"
               data-rooms="2"
               data-height-space="2.6"
-              >80</span
-            >% Project completed
+              >6</span
+            > módulos integrados
           </h3>
         </div>
         <div class="py-6 space-y-6 flex-1">
@@ -583,15 +563,15 @@ Experience section
           >
             <span
               data-counter
-              data-number="25"
+              data-number="7"
               data-speed="1500"
               data-interval="180"
               data-du
               data-rooms="2"
               data-height-space="2.6"
-              >25</span
+              >7</span
             >
-            Team members
+             perfis de usuário
           </h3>
         </div>
         <div class="py-6 space-y-6 flex-1">
@@ -620,14 +600,14 @@ Experience section
           >
             <span
               data-counter
-              data-number="250"
+              data-number="16"
               data-speed="1500"
               data-interval="180"
               data-rooms="2"
               data-height-space="2.6"
-              >250</span
+              >16</span
             >
-            Satisfied clients
+             relatórios prontos
           </h3>
         </div>
       </div>
@@ -654,12 +634,12 @@ integration section
           >
             <img
               src="/cache/images/ns-img-57.png"
-              alt="about-data-integration"
+              alt="Integração dos módulos"
               class="size-full dark:hidden rounded-[20px] object-cover"
             />
             <img
               src="/cache/images/ns-img-dark-35.png"
-              alt="about-data-integration"
+              alt="Integração dos módulos"
               class="size-full hidden dark:inline-block rounded-[20px] object-cover"
             />
           </figure>
@@ -671,12 +651,12 @@ integration section
           >
             <img
               src="/cache/images/ns-img-58.svg"
-              alt="about-data-integration"
+              alt="Integração dos módulos"
               class="size-full object-cover block dark:hidden"
             />
             <img
               src="/cache/images/ns-img-dark-36.svg"
-              alt="about-data"
+              alt="Dados da empresa"
               class="size-full object-cover hidden dark:block"
             />
           </figure>
@@ -688,12 +668,12 @@ integration section
           >
             <img
               src="/cache/images/ns-img-59.svg"
-              alt="about-data-integration"
+              alt="Integração dos módulos"
               class="size-full object-cover block dark:hidden"
             />
             <img
               src="/cache/images/ns-img-dark-37.svg"
-              alt="about-data-integration"
+              alt="Integração dos módulos"
               class="size-full object-cover hidden dark:inline-block"
             />
           </figure>
@@ -701,17 +681,16 @@ integration section
       </div>
       <div class="col-span-12 lg:col-span-6">
         <div class="space-y-3 lg:text-left text-center">
-          <span data-ns-animate data-delay="0.3" class="badge badge-cyan">Data integrations</span>
+          <span data-ns-animate data-delay="0.3" class="badge badge-cyan">Tudo integrado</span>
           <h2 data-ns-animate data-delay="0.4" class="max-w-[592px] w-full lg:mx-0 mx-auto">
-            A clear vision is essential for understanding wealth dynamics.
+            Uma informação, lançada uma vez, chega a todo o sistema.
           </h2>
           <p
             data-ns-animate
             data-delay="0.5"
             class="lg:max-w-[592px] max-w-[450px] w-full lg:mx-0 mx-auto"
           >
-            A clear vision is essential for understanding wealth dynamics because it provides
-            direction, purpose, and clarity in navigating financial growth and sustainability.
+            Quando estoque, vendas, compras e financeiro trabalham juntos, a empresa para de digitar a mesma coisa em vários lugares e passa a confiar nos números.
           </p>
         </div>
         <div class="pt-8 pb-14">
@@ -737,7 +716,7 @@ integration section
               </span>
               <span
                 class="lg:text-tagline-1 text-tagline-2 font-medium text-secondary dark:text-accent/60"
-                >On Demand Support</span
+                >Suporte em português</span
               >
             </li>
             <li data-ns-animate data-delay="0.7" class="flex items-center gap-2">
@@ -762,7 +741,7 @@ integration section
               <span
                 class="lg:text-tagline-1 text-tagline-2 font-medium text-secondary dark:text-accent/60"
               >
-                Information Sharing
+                Várias lojas e depósitos
               </span>
             </li>
             <li data-ns-animate data-delay="0.8" class="flex items-center gap-2">
@@ -787,7 +766,7 @@ integration section
               <span
                 class="lg:text-tagline-1 text-tagline-2 font-medium text-secondary dark:text-accent/60"
               >
-                Cloud Technology
+                Na nuvem, sem instalação
               </span>
             </li>
           </ul>
@@ -797,7 +776,7 @@ integration section
             href="/br/integracao.html"
             class="btn btn-primary hover:btn-secondary btn-xl max-[376px]:w-full max-[426px]:w-[87%] md:w-auto dark:hover:btn-accent"
           >
-            <span>Start your journey</span>
+            <span>Comece agora</span>
           </a>
         </div>
       </div>

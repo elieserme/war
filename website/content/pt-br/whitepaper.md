@@ -1,8 +1,8 @@
 ---
-title: "Whitepaper"
-seoTitle: "Whitepaper - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de mais de 35 modelos HTML premium para empresas SaaS e startups. Construída com Tailwind CSS, apresentando design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeita para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+title: "Guias"
+seoTitle: "Guias de gestão || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/whitepaper.html"
 bodyClass: "dark:bg-background-5 bg-white"
@@ -12,17 +12,16 @@ bodyClass: "dark:bg-background-5 bg-white"
   <div class="main-container">
     <div class="space-y-6 text-center">
       <span data-ns-animate data-delay="0.1" class="badge badge-green-v2 "
-        >Whitepapers &amp; Insights</span
+        >Guias &amp; materiais</span
       >
       <div class="space-y-4">
         <h1 data-ns-animate data-delay="0.2" class="font-normal">
-          Pesquisa aprofundada. dados reais.<br />
-          estratégias SaaS acionáveis.
+          Conhecimento prático. Exemplos reais.<br />
+          gestão para a pequena empresa.
         </h1>
         <p data-ns-animate data-delay="0.3">
-          Explore nossos whitepapers exclusivos repletos de percepções de especialistas, estudos de
-          caso e playbooks de crescimento para <br />
-          empresas SaaS modernas. Fique à frente com conhecimento que impulsiona o desempenho.
+          Explore os nossos guias gratuitos, com passo a passo, exemplos e boas práticas de estoque, vendas e financeiro para <br />
+          micro e pequenas empresas. Organize a gestão com conhecimento que dá resultado.
         </p>
       </div>
     </div>
@@ -45,12 +44,11 @@ bodyClass: "dark:bg-background-5 bg-white"
               >
                 <div>
                   <h2 class="text-heading-5 font-normal">
-                    O futuro da automação <br />
-                    SaaS (Relatório 2025)
+                    Guia prático de controle de estoque para pequenas empresas
+                    
                   </h2>
                   <p>
-                    Descubra como a automação orientada por IA está remodelando as operações de SaaS,
-                    melhorando a escalabilidade e reduzindo a rotatividade de clientes.
+                    Como organizar depósitos, saldos, inventários e estoque mínimo para nunca faltar produto nem sobrar dinheiro parado.
                   </p>
                 </div>
                 <div>
@@ -64,7 +62,7 @@ bodyClass: "dark:bg-background-5 bg-white"
               >
                 <img
                   src="/cache/images/ns-img-405.jpg"
-                  alt="O futuro da automação SaaS (Relatório 2025)"
+                  alt="Guia prático de controle de estoque para pequenas empresas"
                   class="w-full h-full object-cover rounded-[20px] md:min-h-[405px] group-hover:scale-105 transition-all duration-500 ease-in-out"
                 />
               </figure>
@@ -75,16 +73,15 @@ bodyClass: "dark:bg-background-5 bg-white"
               <figure class="rounded-xl overflow-hidden flex-shrink-0 aspect-[4/3]">
                 <img
                   src="/cache/images/ns-img-406.jpg"
-                  alt="Escalando com segurança na nuvem"
+                  alt="Fluxo de caixa sem planilha"
                   class="w-full h-full object-cover rounded-xl"
                 />
               </figure>
               <div class="pt-7 pb-6 px-5 space-y-10 flex-grow flex flex-col">
                 <div class="space-y-2 flex-grow">
-                  <h2 class="text-heading-6 font-normal">Escalando com segurança na nuvem</h2>
+                  <h2 class="text-heading-6 font-normal">Fluxo de caixa sem planilha</h2>
                   <p>
-                    Conheça as melhores práticas de segurança de dados, conformidade e confiança em
-                    um ambiente SaaS multi-tenant.
+                    Como acompanhar o que entra e o que sai, dia a dia, e se antecipar aos meses mais apertados.
                   </p>
                 </div>
                 <div>
@@ -100,18 +97,17 @@ bodyClass: "dark:bg-background-5 bg-white"
               <figure class="rounded-xl overflow-hidden flex-shrink-0 aspect-[4/3]">
                 <img
                   src="/cache/images/ns-img-407.jpg"
-                  alt="Retenção de clientes em modelos de assinatura"
+                  alt="Contas a receber: como vender a prazo sem perder dinheiro"
                   class="w-full h-full object-cover rounded-xl"
                 />
               </figure>
               <div class="pt-7 pb-6 px-5 space-y-10 flex-grow flex flex-col">
                 <div class="space-y-2 flex-grow">
                   <h2 class="text-heading-6 font-normal">
-                    Retenção de clientes em modelos de assinatura
+                    Contas a receber: como vender a prazo sem perder dinheiro
                   </h2>
                   <p>
-                    Descubra como a automação orientada por IA está remodelando as operações de SaaS,
-                    melhorando a escalabilidade e reduzindo a rotatividade de clientes.
+                    Parcelas, vencimentos e cobrança: práticas simples para reduzir a inadimplência.
                   </p>
                 </div>
                 <div>
@@ -127,16 +123,15 @@ bodyClass: "dark:bg-background-5 bg-white"
               <figure class="rounded-xl overflow-hidden flex-shrink-0 aspect-[4/3]">
                 <img
                   src="/cache/images/ns-img-408.jpg"
-                  alt="Sistemas de design para SaaS empresarial"
+                  alt="Ordens de serviço do balcão à entrega"
                   class="w-full h-full object-cover rounded-xl"
                 />
               </figure>
               <div class="pt-7 pb-6 px-5 space-y-10 flex-grow flex flex-col">
                 <div class="space-y-2 flex-grow">
-                  <h2 class="text-heading-6 font-normal">Sistemas de design para SaaS empresarial</h2>
+                  <h2 class="text-heading-6 font-normal">Ordens de serviço do balcão à entrega</h2>
                   <p>
-                    Como sistemas de design modulares aceleram a consistência do produto e o tempo de
-                    lançamento no mercado.
+                    Um roteiro para assistências técnicas e oficinas organizarem diagnóstico, aprovação e entrega.
                   </p>
                 </div>
                 <div>
@@ -152,16 +147,15 @@ bodyClass: "dark:bg-background-5 bg-white"
               <figure class="rounded-xl overflow-hidden flex-shrink-0 aspect-[4/3]">
                 <img
                   src="/cache/images/ns-img-409.jpg"
-                  alt="IA no onboarding de produtos: O que vem a seguir?"
+                  alt="Fechamento de caixa em poucos minutos"
                   class="w-full h-full object-cover rounded-xl"
                 />
               </figure>
               <div class="pt-7 pb-6 px-5 space-y-10 flex-grow flex flex-col">
                 <div class="space-y-2 flex-grow">
-                  <h2 class="text-heading-6 font-normal">IA no onboarding de produtos: O que vem a seguir?</h2>
+                  <h2 class="text-heading-6 font-normal">Fechamento de caixa em poucos minutos</h2>
                   <p>
-                    Percepções baseadas em pesquisas sobre como a IA simplifica as jornadas do usuário
-                    e melhora as taxas de ativação.
+                    Como conferir o caixa do dia por forma de pagamento e acabar com as diferenças.
                   </p>
                 </div>
                 <div>
@@ -177,16 +171,15 @@ bodyClass: "dark:bg-background-5 bg-white"
               <figure class="rounded-xl overflow-hidden flex-shrink-0 aspect-[4/3]">
                 <img
                   src="/cache/images/ns-img-410.jpg"
-                  alt="Otimizando estratégias de preços SaaS"
+                  alt="Formação de preço de venda"
                   class="w-full h-full object-cover rounded-xl"
                 />
               </figure>
               <div class="pt-7 pb-6 px-5 space-y-10 flex-grow flex flex-col">
                 <div class="space-y-2 flex-grow">
-                  <h2 class="text-heading-6 font-normal">Otimizando estratégias de preços SaaS</h2>
+                  <h2 class="text-heading-6 font-normal">Formação de preço de venda</h2>
                   <p>
-                    Descubra abordagens baseadas em dados para precificação que aumentam as conversões
-                    e o valor do ciclo de vida.
+                    Como usar o custo médio, as despesas e a margem para definir preços que dão lucro.
                   </p>
                 </div>
                 <div>
@@ -202,16 +195,15 @@ bodyClass: "dark:bg-background-5 bg-white"
               <figure class="rounded-xl overflow-hidden flex-shrink-0 aspect-[4/3]">
                 <img
                   src="/cache/images/ns-img-411.jpg"
-                  alt="Construindo arquiteturas SaaS resilientes"
+                  alt="Curva ABC: o que comprar primeiro"
                   class="w-full h-full object-cover rounded-xl"
                 />
               </figure>
               <div class="pt-7 pb-6 px-5 space-y-10 flex-grow flex flex-col">
                 <div class="space-y-2 flex-grow">
-                  <h2 class="text-heading-6 font-normal">Construindo arquiteturas SaaS resilientes</h2>
+                  <h2 class="text-heading-6 font-normal">Curva ABC: o que comprar primeiro</h2>
                   <p>
-                    Saiba como as equipes de engenharia modernas projetam sistemas SaaS escaláveis e
-                    tolerantes a falhas.
+                    Como identificar os produtos que mais importam para o faturamento e comprar melhor.
                   </p>
                 </div>
                 <div>
@@ -227,16 +219,15 @@ bodyClass: "dark:bg-background-5 bg-white"
               <figure class="rounded-xl overflow-hidden flex-shrink-0 aspect-[4/3]">
                 <img
                   src="/cache/images/ns-img-412.jpg"
-                  alt="O avanço das plataformas API-First"
+                  alt="Gestão de várias lojas e filiais"
                   class="w-full h-full object-cover rounded-xl"
                 />
               </figure>
               <div class="pt-7 pb-6 px-5 space-y-10 flex-grow flex flex-col">
                 <div class="space-y-2 flex-grow">
-                  <h2 class="text-heading-6 font-normal">O avanço das plataformas API-First</h2>
+                  <h2 class="text-heading-6 font-normal">Gestão de várias lojas e filiais</h2>
                   <p>
-                    Entenda por que as APIs estão se tornando a base dos ecossistemas SaaS de próxima
-                    geração.
+                    Estoque, caixa e vendas de cada unidade em um só lugar, com transferências entre lojas.
                   </p>
                 </div>
                 <div>
@@ -252,16 +243,15 @@ bodyClass: "dark:bg-background-5 bg-white"
               <figure class="rounded-xl overflow-hidden flex-shrink-0 aspect-[4/3]">
                 <img
                   src="/cache/images/ns-img-413.jpg"
-                  alt="Do onboarding à defesa da marca"
+                  alt="Permissões e controle da equipe"
                   class="w-full h-full object-cover rounded-xl"
                 />
               </figure>
               <div class="pt-7 pb-6 px-5 space-y-10 flex-grow flex flex-col">
                 <div class="space-y-2 flex-grow">
-                  <h2 class="text-heading-6 font-normal">Do onboarding à defesa da marca</h2>
+                  <h2 class="text-heading-6 font-normal">Permissões e controle da equipe</h2>
                   <p>
-                    Um mergulho profundo no mapeamento do ciclo de vida do cliente que impulsiona o
-                    engajamento de longo prazo.
+                    Como definir o que cada funcionário pode ver e fazer, e acompanhar o histórico de alterações.
                   </p>
                 </div>
                 <div>
@@ -277,16 +267,15 @@ bodyClass: "dark:bg-background-5 bg-white"
               <figure class="rounded-xl overflow-hidden flex-shrink-0 aspect-[4/3]">
                 <img
                   src="/cache/images/ns-img-414.jpg"
-                  alt="Análises de assinatura que importam"
+                  alt="DRE simplificado para o pequeno empresário"
                   class="w-full h-full object-cover rounded-xl"
                 />
               </figure>
               <div class="pt-7 pb-6 px-5 space-y-10 flex-grow flex flex-col">
                 <div class="space-y-2 flex-grow">
-                  <h2 class="text-heading-6 font-normal">Análises de assinatura que importam</h2>
+                  <h2 class="text-heading-6 font-normal">DRE simplificado para o pequeno empresário</h2>
                   <p>
-                    Descubra quais métricas preveem rotatividade, crescimento e retenção em empresas
-                    SaaS.
+                    Como ler o resultado do mês e descobrir se a empresa está dando lucro.
                   </p>
                 </div>
                 <div>
@@ -302,16 +291,15 @@ bodyClass: "dark:bg-background-5 bg-white"
               <figure class="rounded-xl overflow-hidden flex-shrink-0 aspect-[4/3]">
                 <img
                   src="/cache/images/ns-img-415.jpg"
-                  alt="O impacto da IA no crescimento orientado por produto"
+                  alt="Do caderno ao ERP: como fazer a mudança"
                   class="w-full h-full object-cover rounded-xl"
                 />
               </figure>
               <div class="pt-7 pb-6 px-5 space-y-10 flex-grow flex flex-col">
                 <div class="space-y-2 flex-grow">
-                  <h2 class="text-heading-6 font-normal">O impacto da IA no crescimento orientado por produto</h2>
+                  <h2 class="text-heading-6 font-normal">Do caderno ao ERP: como fazer a mudança</h2>
                   <p>
-                    Como as ferramentas de IA estão mudando as estratégias de aquisição, onboarding e
-                    adoção de recursos.
+                    Um passo a passo para importar cadastros, lançar o estoque inicial e começar a vender no sistema.
                   </p>
                 </div>
                 <div>
@@ -327,16 +315,15 @@ bodyClass: "dark:bg-background-5 bg-white"
               <figure class="rounded-xl overflow-hidden flex-shrink-0 aspect-[4/3]">
                 <img
                   src="/cache/images/ns-img-416.jpg"
-                  alt="Projetando para experiências multi-dispositivo"
+                  alt="Compras inteligentes com o fornecedor"
                   class="w-full h-full object-cover rounded-xl"
                 />
               </figure>
               <div class="pt-7 pb-6 px-5 space-y-10 flex-grow flex flex-col">
                 <div class="space-y-2 flex-grow">
-                  <h2 class="text-heading-6 font-normal">Projetando para experiências multi-dispositivo</h2>
+                  <h2 class="text-heading-6 font-normal">Compras inteligentes com o fornecedor</h2>
                   <p>
-                    Descubra como a automação orientada por IA está remodelando as operações de SaaS,
-                    melhorando a escalabilidade e reduzindo a rotatividade de clientes.
+                    Pedidos de compra, recebimento conferido e contas a pagar organizadas para negociar melhor.
                   </p>
                 </div>
                 <div>
@@ -352,16 +339,15 @@ bodyClass: "dark:bg-background-5 bg-white"
               <figure class="rounded-xl overflow-hidden flex-shrink-0 aspect-[4/3]">
                 <img
                   src="/cache/images/ns-img-417.jpg"
-                  alt="Automatizando o suporte ao cliente com IA"
+                  alt="LGPD para pequenas empresas"
                   class="w-full h-full object-cover rounded-xl"
                 />
               </figure>
               <div class="pt-7 pb-6 px-5 space-y-10 flex-grow flex flex-col">
                 <div class="space-y-2 flex-grow">
-                  <h2 class="text-heading-6 font-normal">Automatizando o suporte ao cliente com IA</h2>
+                  <h2 class="text-heading-6 font-normal">LGPD para pequenas empresas</h2>
                   <p>
-                    Uma análise baseada em pesquisas sobre a IA conversacional e seu efeito na
-                    satisfação do cliente.
+                    O que muda no cadastro de clientes e como tratar os dados pessoais com segurança.
                   </p>
                 </div>
                 <div>
@@ -382,7 +368,7 @@ bodyClass: "dark:bg-background-5 bg-white"
   <div class="main-container">
     <div class="text-center">
       <h2 data-ns-animate data-delay="0.1" class="text-heading-3">
-        Transformando o sucesso dos negócios com a Nexsas
+        Organizando a gestão das pequenas empresas com a decisao.net
       </h2>
     </div>
   </div>

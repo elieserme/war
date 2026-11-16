@@ -1,8 +1,8 @@
 ---
 title: "Recursos"
-seoTitle: "Recursos - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de mais de 35 modelos HTML premium para empresas SaaS e startups. Construída com Tailwind CSS, apresentando design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeita para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Recursos || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/recursos.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
@@ -12,9 +12,9 @@ cta:
   aria: Visão Geral de Caso de Uso
   badge: hidden
   badgeText: ''
-  headline: Crie um site completo usando a assistência
+  headline: Organize a gestão da sua empresa com a decisao.net
   highlight: true
-  lead: Comece seu teste gratuito hoje e veja suas ideias ganharem vida com facilidade e criatividade.
+  lead: Crie sua conta e comece a controlar estoque, vendas e financeiro em poucos minutos.
   button: Começar
   point1: Sem necessidade de cartão de crédito
   point2: Teste gratuito de 14 dias
@@ -24,18 +24,16 @@ cta:
       <!-- =========================
 Feature v1 section
 ===========================-->
-<section class="pt-32 pb-[200px] sm:pt-36 md:pt-42 xl:pt-[180px]" aria-label="Recursos">
+<section class="pt-32 pb-[200px] sm:pt-36 md:pt-42 xl:pt-[180px]" aria-label="Recursos da decisao.net">
   <div class="main-container">
     <div class="space-y-[70px]">
       <!-- feature heading  -->
       <div class="space-y-3 text-center">
         <h2 data-ns-animate data-delay="0.3" class="mx-auto max-w-[814px]">
-          Tudo o que você precisa para administrar seu dinheiro de forma mais inteligente
+          Tudo o que você precisa para administrar a sua empresa com mais controle
         </h2>
         <p data-ns-animate data-delay="0.4" class="mx-auto max-w-[734px]">
-          A Nexsas simplifica as finanças com ferramentas poderosas projetadas para clareza,
-          velocidade e crescimento. Se você está planejando um orçamento, fazendo previsões ou
-          acompanhando o fluxo de caixa — nossa plataforma mantém você no controle.
+          A decisao.net reúne estoque, vendas, compras, ordens de serviço e financeiro em um só sistema, com ferramentas pensadas para clareza, rapidez e crescimento. Do balcão ao fechamento do mês, você sabe o que está acontecendo no negócio.
         </p>
       </div>
 
@@ -49,13 +47,13 @@ Feature v1 section
             <figure class="bg-background-3 dark:bg-background-7 overflow-hidden rounded-2xl p-4">
               <img
                 src="/cache/images/ns-img-90.png"
-                alt="Recurso de upload em nuvem rápido e seguro"
+                alt="Recurso: na nuvem, de qualquer lugar"
                 class="h-full w-full object-cover dark:hidden"
                 loading="lazy"
               />
               <img
                 src="/cache/images/ns-img-dark-63.png"
-                alt="Recurso de upload em nuvem rápido e seguro"
+                alt="Recurso: na nuvem, de qualquer lugar"
                 class="hidden h-full w-full object-cover dark:block"
                 loading="lazy"
               />
@@ -64,8 +62,8 @@ Feature v1 section
 
           <!-- card content  -->
           <div class="space-y-1">
-            <h3 class="text-heading-5">Upload em nuvem rápido e seguro</h3>
-            <p>Armazene, acesse e gerencie dados de qualquer lugar.</p>
+            <h3 class="text-heading-5">Na nuvem, de qualquer lugar</h3>
+            <p>Acesse a empresa pelo navegador no computador, tablet ou celular, sem instalar nada.</p>
           </div>
         </div>
 
@@ -76,13 +74,13 @@ Feature v1 section
             <figure class="bg-background-3 dark:bg-background-7 overflow-hidden rounded-2xl p-4">
               <img
                 src="/cache/images/ns-img-91.png"
-                alt="Recurso de fluxos de trabalho automatizados"
+                alt="Recurso: operações integradas"
                 class="h-full w-full object-cover dark:hidden"
                 loading="lazy"
               />
               <img
                 src="/cache/images/ns-img-dark-64.png"
-                alt="Recurso de fluxos de trabalho automatizados"
+                alt="Recurso: operações integradas"
                 class="hidden h-full w-full object-cover dark:block"
                 loading="lazy"
               />
@@ -91,8 +89,8 @@ Feature v1 section
 
           <!-- card content  -->
           <div class="space-y-1">
-            <h3 class="text-heading-5">Fluxos de trabalho automatizados</h3>
-            <p>Armazene, acesse e gerencie dados de qualquer lugar.</p>
+            <h3 class="text-heading-5">Operações integradas</h3>
+            <p>A venda baixa o estoque, o recebimento gera a conta a pagar e a OS vira faturamento.</p>
           </div>
         </div>
 
@@ -103,13 +101,13 @@ Feature v1 section
             <figure class="bg-background-3 dark:bg-background-7 overflow-hidden rounded-2xl p-4">
               <img
                 src="/cache/images/ns-img-92.png"
-                alt="Recurso de busca inteligente e insights de IA"
+                alt="Recurso: busca rápida"
                 class="h-full w-full object-cover dark:hidden"
                 loading="lazy"
               />
               <img
                 src="/cache/images/ns-img-dark-65.png"
-                alt="Recurso de busca inteligente e insights de IA"
+                alt="Recurso: busca rápida"
                 class="hidden h-full w-full object-cover dark:block"
                 loading="lazy"
               />
@@ -118,8 +116,8 @@ Feature v1 section
 
           <!-- card content  -->
           <div class="space-y-1">
-            <h3 class="text-heading-5">Busca inteligente e insights de IA</h3>
-            <p>Armazene, acesse e gerencie dados de qualquer lugar.</p>
+            <h3 class="text-heading-5">Busca rápida em tudo</h3>
+            <p>Encontre produtos, clientes e vendas pelo nome, código ou documento, mesmo sem acentos.</p>
           </div>
         </div>
       </div>
@@ -133,13 +131,13 @@ Feature v1 section
             <figure class="bg-background-3 dark:bg-background-7 overflow-hidden rounded-2xl p-4">
               <img
                 src="/cache/images/ns-img-93.png"
-                alt="Recurso de trabalho em equipe e liderança"
+                alt="Recurso: equipe e permissões"
                 class="h-full w-full object-cover dark:hidden"
                 loading="lazy"
               />
               <img
                 src="/cache/images/ns-img-dark-66.png"
-                alt="Recurso de trabalho em equipe e liderança"
+                alt="Recurso: equipe e permissões"
                 class="hidden h-full w-full object-cover dark:block"
                 loading="lazy"
               />
@@ -148,8 +146,8 @@ Feature v1 section
 
           <!-- card content  -->
           <div class="space-y-1">
-            <h3 class="text-heading-5">Trabalho em equipe e liderança</h3>
-            <p>Armazene, acesse e gerencie dados de qualquer lugar.</p>
+            <h3 class="text-heading-5">Equipe e permissões</h3>
+            <p>Convide a equipe e defina o que cada perfil pode ver e fazer, loja por loja.</p>
           </div>
         </div>
 
@@ -160,13 +158,13 @@ Feature v1 section
             <figure class="bg-background-3 dark:bg-background-7 overflow-hidden rounded-2xl p-4">
               <img
                 src="/cache/images/ns-img-94.png"
-                alt="Recurso de painéis personalizados"
+                alt="Recurso: dashboard"
                 class="h-full w-full object-cover dark:hidden"
                 loading="lazy"
               />
               <img
                 src="/cache/images/ns-img-dark-67.png"
-                alt="Recurso de painéis personalizados"
+                alt="Recurso: dashboard"
                 class="hidden h-full w-full object-cover dark:block"
                 loading="lazy"
               />
@@ -175,8 +173,8 @@ Feature v1 section
 
           <!-- card content  -->
           <div class="space-y-1">
-            <h3 class="text-heading-5">Painéis personalizados</h3>
-            <p>Armazene, acesse e gerencie dados de qualquer lugar.</p>
+            <h3 class="text-heading-5">Dashboard e relatórios</h3>
+            <p>Vendas, estoque e contas em tela, CSV ou PDF, prontos para o seu contador.</p>
           </div>
         </div>
       </div>
@@ -191,14 +189,13 @@ Feature section
   <div class="main-container" data-ns-animate data-delay="0.2">
     <div class="relative z-10">
       <div class="absolute top-0 left-0 right-0 bottom-0 -z-10 rounded-[20px] overflow-hidden">
-        <img src="/cache/images/ns-img-14.png" alt="fundo sobre nós" class="w-full h-full object-cover" />
+        <img src="/cache/images/ns-img-14.png" alt="Fundo" class="w-full h-full object-cover" />
       </div>
 
       <div class="py-14 lg:px-11 px-6 grid max-lg:grid-cols-1 grid-cols-2 max-sm:gap-10 gap-5">
         <div class="max-w-[500px]">
           <h2 class="text-accent mb-8 sm:text-heading-5 text-heading-6">
-            Agradecemos nossos valiosos clientes e nos esforçamos para oferecer a eles o melhor
-            serviço possível.
+            Cuidamos de cada cliente para que a gestão da sua empresa fique cada vez mais simples.
           </h2>
           <a href="/br/processo.html" class="section-button btn-accent dark:btn-dark hover:btn-primary border-0 btn-md btn">
             <span> Começar </span>
@@ -227,7 +224,7 @@ Feature section
                 />
               </svg>
               <span class="text-accent">
-                Startups inovadoras e scale-ups ambiciosas estão redefinindo
+                MEIs que estão organizando o negócio pela primeira vez
               </span>
             </li>
             <li class="flex items-center gap-2">
@@ -251,7 +248,7 @@ Feature section
                 />
               </svg>
               <span class="text-accent">
-                Equipes corporativas são a espinha dorsal das grandes organizações
+                Lojas com matriz e filiais que precisam de um só controle
               </span>
             </li>
             <li class="flex items-center gap-2">
@@ -275,7 +272,7 @@ Feature section
                 />
               </svg>
               <span class="text-accent">
-                Agências e consultores desempenham um papel fundamental ao ajudar empresas
+                Assistências técnicas e oficinas com vários técnicos
               </span>
             </li>
             <li class="flex items-center gap-2">
@@ -299,7 +296,7 @@ Feature section
                 />
               </svg>
               <span class="text-accent">
-                Equipes de finanças, marketing e produto colaboram para criar
+                Contadores e consultores que acompanham pequenas empresas
               </span>
             </li>
           </ul>
@@ -319,41 +316,40 @@ Why Choose Us section
         Razões para nos escolher
       </span>
       <h2 data-ns-animate data-delay="0.2" class="mb-3">
-        Gerencie facilmente seu
+        Controle com facilidade o seu
 
         <br class="hidden lg:block" />
         fluxo de caixa.
       </h2>
       <p data-ns-animate data-delay="0.3" class="lg:max-w-[536px]">
-        Até recentemente, a visão predominante assumia que o lorem ipsum nasceu como um texto sem
-        sentido. Nada a ver com a revista Before &amp; After.
+        Contas a pagar e a receber com parcelas, baixas e transferências entre contas: o fluxo de caixa mostra o que entra e o que sai, dia a dia, e o DRE simplificado mostra se o mês deu lucro.
       </p>
       <ul class="space-y-1 mt-8 lg:mt-14">
         <li data-ns-animate data-delay="0.4" class="flex items-center gap-4 list-none py-2">
           <span class="ns-shape-8 text-[36px] text-secondary dark:text-accent"> </span>
           <strong class="text-tagline-1 font-medium text-secondary dark:text-accent"
-            >Uma versão para uso offline está disponível.</strong
+            >Caixa do PDV conferido no fechamento de cada dia.</strong
           >
         </li>
         <li data-ns-animate data-delay="0.5" class="flex items-center gap-4 list-none py-2">
           <span class="ns-shape-9 text-[36px] text-secondary dark:text-accent"> </span>
 
           <strong class="text-tagline-1 font-medium text-secondary dark:text-accent"
-            >Projetado para ser escalável e seguro.</strong
+            >Parcelas e vencimentos sob controle, com alerta de contas vencidas.</strong
           >
         </li>
         <li data-ns-animate data-delay="0.6" class="flex items-center gap-4 list-none py-2">
           <span class="ns-shape-12 text-[36px] text-secondary dark:text-accent"> </span>
 
           <strong class="text-tagline-1 font-medium text-secondary dark:text-accent"
-            >Recurso alimentado por inteligência artificial.</strong
+            >Centros de custo e plano de contas já configurados.</strong
           >
         </li>
         <li data-ns-animate data-delay="0.7" class="flex items-center gap-4 list-none py-2">
           <span class="ns-shape-21 text-[36px] text-secondary dark:text-accent"> </span>
 
           <strong class="text-tagline-1 font-medium text-secondary dark:text-accent"
-            >Oferece escalabilidade e segurança robusta.</strong
+            >DRE simplificado para enxergar o resultado do mês.</strong
           >
         </li>
       </ul>
@@ -368,12 +364,12 @@ Why Choose Us section
       >
         <img
           src="/cache/images/ns-img-74.png"
-          alt="estatísticas de transações"
+          alt="Gráfico de vendas e financeiro"
           class="block dark:hidden size-full object-cover"
         />
         <img
           src="/cache/images/ns-img-dark-50.png"
-          alt="estatísticas de transações"
+          alt="Gráfico de vendas e financeiro"
           class="hidden dark:block size-full object-cover"
         />
       </figure>
@@ -388,12 +384,12 @@ Why Choose Us section
       >
         <img
           src="/cache/images/ns-img-235.svg"
-          alt="recursos"
+          alt="Recursos da decisao.net"
           class="w-full h-full object-cover inline-block dark:hidden"
         />
         <img
           src="/cache/images/ns-img-dark-157.svg"
-          alt="recursos"
+          alt="Recursos da decisao.net"
           class="w-full h-full object-cover hidden dark:block"
         />
       </figure>
@@ -431,12 +427,12 @@ Why Choose Us section
       >
         <img
           src="/cache/images/ns-img-240.png"
-          alt="recursos"
+          alt="Recursos da decisao.net"
           class="w-full h-full dark:hidden"
         />
         <img
           src="/cache/images/ns-img-dark-161.png"
-          alt="recursos"
+          alt="Recursos da decisao.net"
           class="w-full h-full hidden dark:block"
         />
       </figure>
@@ -453,12 +449,10 @@ Reviews section
       <span data-ns-animate data-delay="0.1" class="badge badge-cyan">Avaliações</span>
       <div class="space-y-3">
         <h2 data-ns-animate data-delay="0.2">
-          Ouça nossos clientes sobre suas experiências conosco
+          O que os nossos clientes dizem
         </h2>
         <p data-ns-animate data-delay="0.3">
-          Ouça nossos clientes sobre suas experiências conosco e descubra o impacto que causamos
-          por meio de suas próprias palavras. Da integração sem atritos ao suporte excepcional e
-          resultados concretos
+          Donos de lojas, oficinas e distribuidoras contam, com as próprias palavras, o que mudou na rotina depois da decisao.net: menos planilhas, mais controle e decisões mais rápidas.
         </p>
       </div>
     </div>
@@ -471,9 +465,7 @@ Reviews section
           class="bg-background-1/90 hover:shadow-1  ml-8 w-full max-w-[358px] min-w-[358px] shrink-0 rounded-[20px] p-8 transition-colors duration-300 ease-linear hover:bg-white"
         >
           <p class="line-clamp-4 text-wrap">
-            Nosso tempo de atividade do site tem sido de 99,9% desde a mudança. A equipe de suporte
-            responde em minutos e o desempenho do servidor é excepcional. A melhor decisão de
-            hospedagem que já tomamos!
+            Antes eu fechava o caixa em uma hora, com calculadora. Hoje confiro o dia em poucos minutos, com as vendas e os pagamentos separados por forma de pagamento.
           </p>
           <div class="bg-stroke-4 my-8 h-px w-full"></div>
 
@@ -488,7 +480,7 @@ Reviews section
               </figure>
               <div>
                 <h3 class="text-tagline-1 text-secondary font-medium">Sarah Johnson</h3>
-                <p class="text-tagline-2 text-secondary/60 font-normal">CTO, TechStartup</p>
+                <p class="text-tagline-2 text-secondary/60 font-normal">Dona de loja de roupas</p>
               </div>
             </div>
           </div>
@@ -498,9 +490,7 @@ Reviews section
           class="bg-background-1/90 hover:shadow-1  w-full max-w-[358px] min-w-[358px] shrink-0 rounded-[20px] p-8 transition-colors duration-300 ease-linear hover:bg-white"
         >
           <p class="line-clamp-4 text-wrap">
-            A migração foi perfeita e nosso site agora carrega 3x mais rápido. Os certificados SSL
-            são gratuitos e a instalação do WordPress com um clique nos poupou horas. Super
-            recomendamos!
+            Tenho duas lojas e um depósito. Agora sei o saldo de cada produto em cada lugar e faço transferências sem perder o controle.
           </p>
           <div class="bg-stroke-4 my-8 h-px w-full"></div>
 
@@ -515,7 +505,7 @@ Reviews section
               </figure>
               <div>
                 <h3 class="text-tagline-1 text-secondary font-medium">Michael Chen</h3>
-                <p class="text-tagline-2 text-secondary/60 font-normal">Desenvolvedor Web, DesignCo</p>
+                <p class="text-tagline-2 text-secondary/60 font-normal">Sócio de loja de materiais de construção</p>
               </div>
             </div>
           </div>
@@ -525,9 +515,7 @@ Reviews section
           class="bg-background-1/90 hover:shadow-1  w-full max-w-[358px] min-w-[358px] shrink-0 rounded-[20px] p-8 transition-colors duration-300 ease-linear hover:bg-white"
         >
           <p class="line-clamp-4 text-wrap">
-            Hospedamos mais de 50 sites de clientes aqui. O painel de controle é intuitivo, os
-            backups são automáticos e os preços são transparentes. Sem taxas ocultas, apenas
-            hospedagem confiável que cresce com o nosso negócio.
+            As ordens de serviço acabaram com os aparelhos esquecidos na bancada. Cada técnico sabe o que tem para fazer e o cliente recebe no prazo.
           </p>
           <div class="bg-stroke-4 my-8 h-px w-full"></div>
 
@@ -543,7 +531,7 @@ Reviews section
               <div>
                 <h3 class="text-tagline-1 text-secondary font-medium">Emily Rodriguez</h3>
                 <p class="text-tagline-2 text-secondary/60 font-normal">
-                  Proprietária de Agência, WebSolutions
+                  Dona de assistência técnica
                 </p>
               </div>
             </div>
@@ -554,9 +542,7 @@ Reviews section
           class="bg-background-1/90 hover:shadow-1  w-full max-w-[358px] min-w-[358px] shrink-0 rounded-[20px] p-8 transition-colors duration-300 ease-linear hover:bg-white"
         >
           <p class="line-clamp-4 text-wrap">
-            Nosso site de e-commerce lida com o tráfego da Black Friday sem esforço. A integração
-            com CDN e os recursos de otimização de banco de dados são transformadores para a nossa
-            loja online.
+            O recebimento da compra já dá entrada no estoque e cria a conta a pagar. Parei de digitar a mesma nota em dois lugares.
           </p>
           <div class="bg-stroke-4 my-8 h-px w-full"></div>
 
@@ -572,7 +558,7 @@ Reviews section
               <div>
                 <h3 class="text-tagline-1 text-secondary font-medium">David Kim</h3>
                 <p class="text-tagline-2 text-secondary/60 font-normal">
-                  Gerente de E-commerce, ShopHub
+                  Gerente de distribuidora
                 </p>
               </div>
             </div>
@@ -583,9 +569,7 @@ Reviews section
           class="bg-background-1/90 hover:shadow-1  w-full max-w-[358px] min-w-[358px] shrink-0 rounded-[20px] p-8 transition-colors duration-300 ease-linear hover:bg-white"
         >
           <p class="line-clamp-4 text-wrap">
-            Os recursos de segurança nos dão tranquilidade. Verificações diárias de malware,
-            proteção contra DDoS e monitoramento 24/7. Nosso host anterior tinha problemas
-            constantes — este tem sido extremamente estável há 2 anos.
+            Defini o que cada funcionário pode fazer no sistema, e o histórico mostra quem alterou cada venda. Ficou muito mais fácil gerenciar a equipe.
           </p>
           <div class="bg-stroke-4 my-8 h-px w-full"></div>
 
@@ -600,7 +584,7 @@ Reviews section
               </figure>
               <div>
                 <h3 class="text-tagline-1 text-secondary font-medium">Rachel Thompson</h3>
-                <p class="text-tagline-2 text-secondary/60 font-normal">Diretora de TI, SecureCorp</p>
+                <p class="text-tagline-2 text-secondary/60 font-normal">Dono de oficina mecânica</p>
               </div>
             </div>
           </div>

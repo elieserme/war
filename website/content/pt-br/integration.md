@@ -1,8 +1,8 @@
 ---
 title: "Integração"
-seoTitle: "Integração - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de mais de 35 templates HTML premium para negócios SaaS e startups. Construído com Tailwind CSS, apresentando design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeito para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Integração || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/integracao.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
@@ -12,9 +12,9 @@ cta:
   aria: Visão Geral do Caso de Uso
   badge: yellow
   badgeText: Comece agora
-  headline: Crie um site completo usando a assistência
+  headline: Organize a gestão da sua empresa com a decisao.net
   highlight: false
-  lead: Comece seu teste grátis hoje e veja suas ideias ganharem vida de forma fácil e criativa.
+  lead: Crie sua conta e comece a controlar estoque, vendas e financeiro em poucos minutos.
   button: Comece agora
   point1: Sem cartão de crédito necessário
   point2: Teste grátis de 14 dias
@@ -34,19 +34,18 @@ Integration-page-3 section
   >
     <div class="text-center max-w-[410px] lg:mt-20 mx-auto relative z-10 w-fit">
       <h2 data-ns-animate data-delay="0.2" class="mb-3">
-        Integração de app <br class="hidden lg:block" />
-        sem esforço.
+        Integrações que <br class="hidden lg:block" />
+        poupam digitação.
       </h2>
       <p data-ns-animate data-delay="0.3" class="mb-14">
-        Conecte perfeitamente suas ferramentas e plataformas favoritas sem o transtorno habitual. Nossa solução
-        foi projetada para tornar
+        Consulta automática de CNPJ e CEP no cadastro, API aberta com documentação OpenAPI e exportação em CSV e PDF: a decisao.net conversa com as ferramentas que a sua empresa e o seu contador já usam.
       </p>
       <div data-ns-animate data-delay="0.4">
         <a
           href="/br/precos.html"
           class="section-button btn btn-secondary btn-md hover:btn-primary dark:btn-accent inline-block"
         >
-          <span>Veja em Ação</span>
+          <span>Ver documentação</span>
         </a>
       </div>
     </div>

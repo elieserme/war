@@ -46,8 +46,9 @@ defaultContentLanguageInSubdir = true
   label = "Português (Brasil)"
   weight = 2
   locale = "pt-br"
-  title = "Seguros || Nexsas"
+  title = "ERP para pequenas empresas || decisao.net"
   contentDir = "content/pt-br"
   [languages.br.params]
-    description = "Nexsas - planos de seguro flexíveis para sua saúde, casa, carro e futuro. Proteção inteligente e personalizada, rápida e simples."
-    blogIntro = "Nossas notícias e insights recentes destacam os últimos desenvolvimentos, conquistas e liderança de pensamento que moldam nossa jornada. De inovações de produto e parcerias estratégicas a tendências do setor"
+    keywords = "ERP, ERP para pequenas empresas, sistema de gestão, controle de estoque, PDV, ordem de serviço, fluxo de caixa, MEI, decisao.net"
+    description = "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+    blogIntro = "Artigos práticos sobre estoque, vendas, finanças e tributos para quem toca uma micro ou pequena empresa, e as novidades da decisao.net."

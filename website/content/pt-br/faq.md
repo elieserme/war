@@ -1,8 +1,8 @@
 ---
 title: "FAQ"
-seoTitle: "FAQ - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de mais de 35 modelos HTML premium para empresas SaaS e startups. Construída com Tailwind CSS, apresentando design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeita para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "FAQ || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/faq.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
@@ -12,9 +12,9 @@ cta:
   aria: Visão Geral de Caso de Uso
   badge: cyan
   badgeText: Começar
-  headline: Crie um site completo usando a assistência
+  headline: Organize a gestão da sua empresa com a decisao.net
   highlight: false
-  lead: Comece seu teste gratuito hoje e veja suas ideias ganharem vida de forma fácil e criativa.
+  lead: Crie sua conta e comece a controlar estoque, vendas e financeiro em poucos minutos.
   button: Começar
   point1: Sem necessidade de cartão de crédito
   point2: Teste gratuito de 14 dias
@@ -32,8 +32,7 @@ FAQ section
       <div class="space-y-3 text-center">
         <h2 data-ns-animate data-delay="0.3">Perguntas frequentes</h2>
         <p data-ns-animate data-delay="0.4" class="mx-auto max-w-[600px]">
-          Ao oferecer respostas concisas e informativas, esta seção ajuda os usuários a encontrar soluções
-          sem a necessidade de entrar em contato com o suporte ao cliente, economizando tempo
+          Respostas rápidas sobre a decisao.net, para você encontrar a solução sem precisar esperar o suporte.
         </p>
       </div>
     </div>
@@ -67,19 +66,19 @@ FAQ Tab section
       data-tab-button
       class="data-[state=selected]:text-secondary text-secondary/60 dark:data-[state=selected]:text-accent dark:text-accent/60 -mb-px cursor-pointer px-10 py-3 focus-visible:outline-0"
     >
-      <span class="text-tagline-1 font-medium">Changelog</span>
+      <span class="text-tagline-1 font-medium">Uso do sistema</span>
     </button>
     <button
       data-tab-button
       class="data-[state=selected]:text-secondary text-secondary/60 dark:data-[state=selected]:text-accent dark:text-accent/60 -mb-px cursor-pointer px-10 py-3 focus-visible:outline-0"
     >
-      <span class="text-tagline-1 font-medium">Privacidade</span>
+      <span class="text-tagline-1 font-medium">Planos e pagamento</span>
     </button>
     <button
       data-tab-button
       class="data-[state=selected]:text-secondary text-secondary/60 dark:data-[state=selected]:text-accent dark:text-accent/60 -mb-px cursor-pointer px-10 py-3 focus-visible:outline-0"
     >
-      <span class="text-tagline-1 font-medium">Termos e Condições</span>
+      <span class="text-tagline-1 font-medium">Segurança e dados</span>
     </button>
   </div>
 
@@ -95,19 +94,19 @@ FAQ Tab section
       data-mobile-tab-button
       class="text-tagline-2 text-secondary/60 dark:text-accent/60 border-stroke-2 dark:border-stroke-7 data-[mobile-active=true]:bg-primary-500 dark:bg-background-7 col-span-6 min-w-16 rounded-full border px-3.5 py-2 font-medium transition-all duration-300 ease-[cubic-bezier(0.25,0.46,0.45,0.94)] data-[mobile-active=true]:scale-[1.05] data-[mobile-active=true]:text-white"
     >
-      Changelog
+      Uso do sistema
     </button>
     <button
       data-mobile-tab-button
       class="text-tagline-2 text-secondary/60 dark:text-accent/60 border-stroke-2 dark:border-stroke-7 data-[mobile-active=true]:bg-primary-500 dark:bg-background-7 col-span-6 min-w-16 rounded-full border px-3.5 py-2 font-medium transition-all duration-300 ease-[cubic-bezier(0.25,0.46,0.45,0.94)] data-[mobile-active=true]:scale-[1.05] data-[mobile-active=true]:text-white"
     >
-      Privacidade
+      Planos e pagamento
     </button>
     <button
       data-mobile-tab-button
       class="text-tagline-2 text-secondary/60 dark:text-accent/60 border-stroke-2 dark:border-stroke-7 data-[mobile-active=true]:bg-primary-500 dark:bg-background-7 col-span-6 min-w-16 rounded-full border px-3.5 py-2 font-medium text-nowrap transition-all duration-300 ease-[cubic-bezier(0.25,0.46,0.45,0.94)] data-[mobile-active=true]:scale-[1.05] data-[mobile-active=true]:text-white"
     >
-      Termos e Condições
+      Segurança e dados
     </button>
   </div>
 </div>
@@ -128,7 +127,7 @@ General Faq section
         class="accordion-action flex items-center cursor-pointer justify-between pt-8 pb-8 w-full"
       >
         <span class="flex-1 text-left text-heading-6 font-normal text-secondary dark:text-accent">
-          Qual é o papel principal de uma agência de negócios?
+          O que é a decisao.net?
         </span>
         <!-- =========================
 Accordian Icon
@@ -158,11 +157,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
           <p>
-            Ao colaborar com uma agência de negócios, você pode geralmente esperar uma ampla gama
-            de serviços projetados não apenas para apoiar suas operações atuais, mas também para
-            fomentar o crescimento e a inovação dentro do seu negócio. Esses serviços geralmente
-            incluem planejamento estratégico, soluções de marketing, consultoria financeira e
-            melhorias operacionais.
+            É um ERP online para micro e pequenas empresas brasileiras. Reúne cadastros, estoque, compras, vendas e PDV, ordens de serviço, financeiro e relatórios em um só sistema, acessado pelo navegador.
           </p>
         </div>
       </div>
@@ -175,7 +170,7 @@ Accordian Icon
         class="accordion-action flex items-center cursor-pointer justify-between pt-8 pb-8 w-full"
       >
         <span class="flex-1 text-left text-heading-6 font-normal text-secondary dark:text-accent">
-          Que tipos de serviços devo esperar de uma agência de negócios?
+          Para que tipo de empresa a decisao.net serve?
         </span>
         <!-- =========================
 Accordian Icon
@@ -205,11 +200,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
           <p>
-            Ao colaborar com uma agência de negócios, você pode geralmente esperar uma ampla gama
-            de serviços projetados não apenas para apoiar suas operações atuais, mas também para
-            fomentar o crescimento e a inovação dentro do seu negócio. Esses serviços geralmente
-            incluem planejamento estratégico, soluções de marketing, consultoria financeira e
-            melhorias operacionais.
+            Para empresas que compram, estocam, vendem ou prestam serviços: lojas, assistências técnicas, oficinas, distribuidoras, papelarias, pet shops e muitos outros negócios, do MEI à empresa com várias lojas.
           </p>
         </div>
       </div>
@@ -222,7 +213,7 @@ Accordian Icon
         class="accordion-action flex items-center cursor-pointer justify-between pt-8 pb-8 w-full"
       >
         <span class="flex-1 text-left text-heading-6 font-normal text-secondary dark:text-accent">
-          Com que frequência devo considerar atualizar meu site?
+          Preciso instalar alguma coisa?
         </span>
         <!-- =========================
 Accordian Icon
@@ -252,11 +243,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
           <p>
-            Ao colaborar com uma agência de negócios, você pode geralmente esperar uma ampla gama
-            de serviços projetados não apenas para apoiar suas operações atuais, mas também para
-            fomentar o crescimento e a inovação dentro do seu negócio. Esses serviços geralmente
-            incluem planejamento estratégico, soluções de marketing, consultoria financeira e
-            melhorias operacionais.
+            Não. A decisao.net funciona no navegador do computador, do tablet ou do celular. Não há instalador, servidor ou atualização para fazer: as novidades chegam sozinhas.
           </p>
         </div>
       </div>
@@ -269,7 +256,7 @@ Accordian Icon
         class="accordion-action flex items-center cursor-pointer justify-between pt-8 pb-8 w-full"
       >
         <span class="flex-1 text-left text-heading-6 font-normal text-secondary dark:text-accent">
-          Com que frequência é recomendado atualizar meu site?
+          A decisao.net emite nota fiscal?
         </span>
         <!-- =========================
 Accordian Icon
@@ -299,11 +286,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
           <p>
-            Ao colaborar com uma agência de negócios, você pode geralmente esperar uma ampla gama
-            de serviços projetados não apenas para apoiar suas operações atuais, mas também para
-            fomentar o crescimento e a inovação dentro do seu negócio. Esses serviços geralmente
-            incluem planejamento estratégico, soluções de marketing, consultoria financeira e
-            melhorias operacionais.
+            Ainda não. A emissão de NF-e, NFC-e e NFS-e está no nosso roadmap. Hoje você controla vendas, estoque e financeiro e exporta os relatórios para o seu contador.
           </p>
         </div>
       </div>
@@ -316,7 +299,7 @@ Accordian Icon
         class="accordion-action flex items-center cursor-pointer justify-between pt-8 pb-8 w-full"
       >
         <span class="flex-1 text-left text-heading-6 font-normal text-secondary dark:text-accent">
-          Qual é a frequência ideal para atualizar meu site?
+          Existe aplicativo para celular?
         </span>
         <!-- =========================
 Accordian Icon
@@ -346,11 +329,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
           <p>
-            Ao colaborar com uma agência de negócios, você pode geralmente esperar uma ampla gama
-            de serviços projetados não apenas para apoiar suas operações atuais, mas também para
-            fomentar o crescimento e a inovação dentro do seu negócio. Esses serviços geralmente
-            incluem planejamento estratégico, soluções de marketing, consultoria financeira e
-            melhorias operacionais.
+            O sistema já funciona no navegador do celular. Um aplicativo para iPhone e Android, com consulta de estoque pela câmera, vendas e ordens de serviço, está em desenvolvimento.
           </p>
         </div>
       </div>
@@ -363,7 +342,7 @@ Accordian Icon
         class="accordion-action flex items-center cursor-pointer justify-between pt-8 pb-8 w-full"
       >
         <span class="flex-1 text-left text-heading-6 font-normal text-secondary dark:text-accent">
-          Com que frequência devo considerar atualizar meu site?
+          Posso controlar mais de uma loja?
         </span>
         <!-- =========================
 Accordian Icon
@@ -393,11 +372,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
           <p>
-            Ao colaborar com uma agência de negócios, você pode geralmente esperar uma ampla gama
-            de serviços projetados não apenas para apoiar suas operações atuais, mas também para
-            fomentar o crescimento e a inovação dentro do seu negócio. Esses serviços geralmente
-            incluem planejamento estratégico, soluções de marketing, consultoria financeira e
-            melhorias operacionais.
+            Sim. Você cadastra a matriz e as filiais, cada uma com seus depósitos e seu caixa, e acompanha todas no mesmo painel. As transferências entre lojas e depósitos ficam registradas.
           </p>
         </div>
       </div>
@@ -421,7 +396,7 @@ Changelog FAQ section
         class="accordion-action flex items-center cursor-pointer justify-between pt-8 pb-8 w-full"
       >
         <span class="flex-1 text-left text-heading-6 font-normal text-secondary dark:text-accent">
-          O que é um changelog?
+          Como a venda atualiza o estoque e o financeiro?
         </span>
         <!-- =========================
 Accordian Icon
@@ -451,10 +426,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
           <p>
-            Atualizamos diligentemente o changelog sempre que lançamos novos recursos,
-            implementamos melhorias ou corrigimos bugs. Esse processo geralmente ocorre em uma
-            programação quinzenal ou mensal, garantindo que nossos usuários estejam sempre
-            informados sobre as últimas melhorias e correções.
+            Ao concluir uma venda, o sistema baixa os produtos do depósito da loja e lança os pagamentos: à vista no caixa ou como contas a receber, com parcelas. Nada precisa ser digitado duas vezes.
           </p>
         </div>
       </div>
@@ -467,7 +439,7 @@ Accordian Icon
         class="accordion-action flex items-center cursor-pointer justify-between pt-8 pb-8 w-full"
       >
         <span class="flex-1 text-left text-heading-6 font-normal text-secondary dark:text-accent">
-          Com que frequência o changelog é atualizado?
+          Como funciona o custo médio?
         </span>
         <!-- =========================
 Accordian Icon
@@ -497,10 +469,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
           <p>
-            Atualizamos diligentemente o changelog sempre que lançamos novos recursos,
-            implementamos melhorias ou corrigimos bugs. Esse processo geralmente ocorre em uma
-            programação quinzenal ou mensal, garantindo que nossos usuários estejam sempre
-            informados sobre as últimas melhorias e correções.
+            A cada recebimento de compra, o custo das novas unidades é somado ao que já estava em estoque e a média é recalculada. O custo médio é usado no estoque valorizado e na margem das vendas.
           </p>
         </div>
       </div>
@@ -513,7 +482,7 @@ Accordian Icon
         class="accordion-action flex items-center cursor-pointer justify-between pt-8 pb-8 w-full"
       >
         <span class="flex-1 text-left text-heading-6 font-normal text-secondary dark:text-accent">
-          Onde posso ver o changelog mais recente?
+          Consigo fazer inventário do estoque?
         </span>
         <!-- =========================
 Accordian Icon
@@ -543,10 +512,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
           <p>
-            Atualizamos diligentemente o changelog sempre que lançamos novos recursos,
-            implementamos melhorias ou corrigimos bugs. Esse processo geralmente ocorre em uma
-            programação quinzenal ou mensal, garantindo que nossos usuários estejam sempre
-            informados sobre as últimas melhorias e correções.
+            Sim. Você conta os produtos de um depósito, informa as quantidades e o sistema ajusta as diferenças, guardando o histórico com o usuário e o motivo.
           </p>
         </div>
       </div>
@@ -559,7 +525,7 @@ Accordian Icon
         class="accordion-action flex items-center cursor-pointer justify-between pt-8 pb-8 w-full"
       >
         <span class="flex-1 text-left text-heading-6 font-normal text-secondary dark:text-accent">
-          Serei notificado quando algo mudar?
+          Como funcionam as ordens de serviço?
         </span>
         <!-- =========================
 Accordian Icon
@@ -589,10 +555,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
           <p>
-            Atualizamos diligentemente o changelog sempre que lançamos novos recursos,
-            implementamos melhorias ou corrigimos bugs. Esse processo geralmente ocorre em uma
-            programação quinzenal ou mensal, garantindo que nossos usuários estejam sempre
-            informados sobre as últimas melhorias e correções.
+            A OS registra o cliente, os equipamentos e o defeito, passa por status como diagnóstico, aprovação e execução, recebe peças e serviços e, na entrega, lança a conta a receber e baixa as peças do estoque.
           </p>
         </div>
       </div>
@@ -604,7 +567,7 @@ Accordian Icon
         class="accordion-action flex items-center cursor-pointer justify-between pt-8 pb-8 w-full"
       >
         <span class="flex-1 text-left text-heading-6 font-normal text-secondary dark:text-accent">
-          Que tipos de atualizações estão incluídos?
+          Posso definir o que cada funcionário pode fazer?
         </span>
         <!-- =========================
 Accordian Icon
@@ -634,10 +597,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
           <p>
-            Atualizamos diligentemente o changelog sempre que lançamos novos recursos,
-            implementamos melhorias ou corrigimos bugs. Esse processo geralmente ocorre em uma
-            programação quinzenal ou mensal, garantindo que nossos usuários estejam sempre
-            informados sobre as últimas melhorias e correções.
+            Sim. Há perfis prontos — dono, administrador, gerente, vendedor, técnico, estoquista e financeiro — e você pode ajustar as permissões de cada um.
           </p>
         </div>
       </div>
@@ -650,7 +610,7 @@ Accordian Icon
         class="accordion-action flex items-center cursor-pointer justify-between pt-8 pb-8 w-full"
       >
         <span class="flex-1 text-left text-heading-6 font-normal text-secondary dark:text-accent">
-          Correções menores sempre estão incluídas no changelog?
+          Quais relatórios a decisao.net tem?
         </span>
         <!-- =========================
 Accordian Icon
@@ -680,10 +640,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
           <p>
-            Atualizamos diligentemente o changelog sempre que lançamos novos recursos,
-            implementamos melhorias ou corrigimos bugs. Esse processo geralmente ocorre em uma
-            programação quinzenal ou mensal, garantindo que nossos usuários estejam sempre
-            informados sobre as últimas melhorias e correções.
+            Dashboard e 16 relatórios, entre eles vendas por período, produto e vendedor, estoque valorizado, kardex, curva ABC, estoque baixo, contas vencidas e fluxo de caixa, em tela, CSV ou PDF.
           </p>
         </div>
       </div>
@@ -707,7 +664,7 @@ Privacy Faq section
         class="accordion-action flex items-center cursor-pointer justify-between pt-8 pb-8 w-full"
       >
         <span class="flex-1 text-left text-heading-6 font-normal text-secondary dark:text-accent">
-          O que é privacidade no mundo digital?
+          Como funciona o teste grátis?
         </span>
         <!-- =========================
 Accordian Icon
@@ -737,10 +694,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
           <p>
-            Sua presença online pode revelar uma riqueza de informações pessoais — seus hábitos,
-            localização e até mesmo sua identidade. Proteger sua privacidade é crucial para
-            impedir o roubo de identidade, evitar vigilância indesejada e prevenir o uso indevido
-            de suas informações privadas.
+            Você cria a conta e usa o sistema por 14 dias, sem informar cartão de crédito. No fim do teste, escolhe o plano que faz sentido para a sua empresa.
           </p>
         </div>
       </div>
@@ -753,7 +707,7 @@ Accordian Icon
         class="accordion-action flex items-center cursor-pointer justify-between pt-8 pb-8 w-full"
       >
         <span class="flex-1 text-left text-heading-6 font-normal text-secondary dark:text-accent">
-          Por que a privacidade online é importante?
+          Quais são as formas de pagamento da assinatura?
         </span>
         <!-- =========================
 Accordian Icon
@@ -783,10 +737,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
           <p>
-            Sua presença online pode revelar uma riqueza de informações pessoais — seus hábitos,
-            localização e até mesmo sua identidade. Proteger sua privacidade é crucial para
-            impedir o roubo de identidade, evitar vigilância indesejada e prevenir o uso indevido
-            de suas informações privadas.
+            Cartão de crédito, PIX ou boleto, de forma mensal. A fatura chega por e-mail e fica disponível no painel da conta.
           </p>
         </div>
       </div>
@@ -799,7 +750,7 @@ Accordian Icon
         class="accordion-action flex items-center cursor-pointer justify-between pt-8 pb-8 w-full"
       >
         <span class="flex-1 text-left text-heading-6 font-normal text-secondary dark:text-accent">
-          Como posso proteger minha privacidade online?
+          Posso mudar de plano?
         </span>
         <!-- =========================
 Accordian Icon
@@ -829,10 +780,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
           <p>
-            Sua presença online pode revelar uma riqueza de informações pessoais — seus hábitos,
-            localização e até mesmo sua identidade. Proteger sua privacidade é crucial para
-            impedir o roubo de identidade, evitar vigilância indesejada e prevenir o uso indevido
-            de suas informações privadas.
+            Sim, quando quiser. A mudança vale a partir da próxima cobrança, e os seus dados continuam os mesmos.
           </p>
         </div>
       </div>
@@ -845,7 +793,7 @@ Accordian Icon
         class="accordion-action flex items-center cursor-pointer justify-between pt-8 pb-8 w-full"
       >
         <span class="flex-1 text-left text-heading-6 font-normal text-secondary dark:text-accent">
-          Minhas mensagens são realmente privadas?
+          Tem fidelidade ou multa para cancelar?
         </span>
         <!-- =========================
 Accordian Icon
@@ -875,10 +823,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
           <p>
-            Sua presença online pode revelar uma riqueza de informações pessoais — seus hábitos,
-            localização e até mesmo sua identidade. Proteger sua privacidade é crucial para
-            impedir o roubo de identidade, evitar vigilância indesejada e prevenir o uso indevido
-            de suas informações privadas.
+            Não. Você cancela quando quiser, sem multa. Se desistir em até 7 dias da contratação, devolvemos o valor integral.
           </p>
         </div>
       </div>
@@ -891,7 +836,7 @@ Accordian Icon
         class="accordion-action flex items-center cursor-pointer justify-between pt-8 pb-8 w-full"
       >
         <span class="flex-1 text-left text-heading-6 font-normal text-secondary dark:text-accent">
-          Quais dados os sites coletam sobre mim?
+          O que acontece com os meus dados se eu cancelar?
         </span>
         <!-- =========================
 Accordian Icon
@@ -921,10 +866,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
           <p>
-            Sua presença online pode revelar uma riqueza de informações pessoais — seus hábitos,
-            localização e até mesmo sua identidade. Proteger sua privacidade é crucial para
-            impedir o roubo de identidade, evitar vigilância indesejada e prevenir o uso indevido
-            de suas informações privadas.
+            Você pode exportar os relatórios e cadastros antes de cancelar. Empresas sem acesso por 90 dias são excluídas com os seus dados, após dois avisos por e-mail.
           </p>
         </div>
       </div>
@@ -937,7 +879,7 @@ Accordian Icon
         class="accordion-action flex items-center cursor-pointer justify-between pt-8 pb-8 w-full"
       >
         <span class="flex-1 text-left text-heading-6 font-normal text-secondary dark:text-accent">
-          O que é uma política de privacidade?
+          Vocês têm desconto para contadores e parceiros?
         </span>
         <!-- =========================
 Accordian Icon
@@ -967,10 +909,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
           <p>
-            Sua presença online pode revelar uma riqueza de informações pessoais — seus hábitos,
-            localização e até mesmo sua identidade. Proteger sua privacidade é crucial para
-            impedir o roubo de identidade, evitar vigilância indesejada e prevenir o uso indevido
-            de suas informações privadas.
+            Contadores, consultores e agências podem participar do nosso programa de parceiros e receber comissão recorrente pelas empresas que indicarem.
           </p>
         </div>
       </div>
@@ -994,7 +933,7 @@ Terms & Condition Faq section
         class="accordion-action flex w-full cursor-pointer items-center justify-between pt-8 pb-8"
       >
         <span class="text-heading-6 text-secondary dark:text-accent flex-1 text-left font-normal">
-          O que são termos e condições?
+          Os dados da minha empresa estão seguros?
         </span>
         <!-- =========================
 Accordian Icon
@@ -1024,9 +963,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t-stroke-2 dark:border-t-stroke-6 border-t pt-6 pb-8">
           <p>
-            Aceitar os Termos e Condições garante que você entenda seus direitos,
-            responsabilidades e nossas políticas ao usar nossos serviços. Isso protege tanto você
-            quanto nossa plataforma.
+            Sim. Os dados de cada empresa são isolados e só os usuários dela têm acesso. As conexões são criptografadas, as senhas são guardadas com Argon2id e cada usuário só vê o que o seu perfil permite.
           </p>
         </div>
       </div>
@@ -1039,7 +976,7 @@ Accordian Icon
         class="accordion-action flex w-full cursor-pointer items-center justify-between pt-8 pb-8"
       >
         <span class="text-heading-6 text-secondary dark:text-accent flex-1 text-left font-normal">
-          Por que preciso aceitar os termos e condições?
+          Outra empresa pode ver os meus dados?
         </span>
         <!-- =========================
 Accordian Icon
@@ -1069,9 +1006,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t-stroke-2 dark:border-t-stroke-6 border-t pt-6 pb-8">
           <p>
-            Aceitar os Termos e Condições garante que você entenda seus direitos,
-            responsabilidades e nossas políticas ao usar nossos serviços. Isso protege tanto você
-            quanto nossa plataforma.
+            Não. Toda consulta do sistema é filtrada pela empresa do usuário, e testes automatizados verificam esse isolamento a cada mudança no sistema.
           </p>
         </div>
       </div>
@@ -1084,7 +1019,7 @@ Accordian Icon
         class="accordion-action flex w-full cursor-pointer items-center justify-between pt-8 pb-8"
       >
         <span class="text-heading-6 text-secondary dark:text-accent flex-1 text-left font-normal">
-          Os termos e condições podem mudar?
+          Consigo saber quem alterou um registro?
         </span>
         <!-- =========================
 Accordian Icon
@@ -1114,9 +1049,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t-stroke-2 dark:border-t-stroke-6 border-t pt-6 pb-8">
           <p>
-            Aceitar os Termos e Condições garante que você entenda seus direitos,
-            responsabilidades e nossas políticas ao usar nossos serviços. Isso protege tanto você
-            quanto nossa plataforma.
+            Sim. Cada alteração guarda o usuário e o momento. O histórico mostra o que mudou, e o que foi excluído vai para a lixeira, de onde pode ser restaurado.
           </p>
         </div>
       </div>
@@ -1129,7 +1062,7 @@ Accordian Icon
         class="accordion-action flex w-full cursor-pointer items-center justify-between pt-8 pb-8"
       >
         <span class="text-heading-6 text-secondary dark:text-accent flex-1 text-left font-normal">
-          O que acontece se eu violar os termos e condições?
+          A decisao.net segue a LGPD?
         </span>
         <!-- =========================
 Accordian Icon
@@ -1159,9 +1092,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t-stroke-2 dark:border-t-stroke-6 border-t pt-6 pb-8">
           <p>
-            Aceitar os Termos e Condições garante que você entenda seus direitos,
-            responsabilidades e nossas políticas ao usar nossos serviços. Isso protege tanto você
-            quanto nossa plataforma.
+            Sim. Tratamos os dados conforme a LGPD, atuando como operadora dos dados que a sua empresa cadastra. Veja os detalhes na nossa página sobre a LGPD e na Política de Privacidade.
           </p>
         </div>
       </div>
@@ -1174,7 +1105,7 @@ Accordian Icon
         class="accordion-action flex w-full cursor-pointer items-center justify-between pt-8 pb-8"
       >
         <span class="text-heading-6 text-secondary dark:text-accent flex-1 text-left font-normal">
-          Onde posso ler os termos e condições completos?
+          Posso exportar os meus dados?
         </span>
         <!-- =========================
 Accordian Icon
@@ -1204,9 +1135,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t-stroke-2 dark:border-t-stroke-6 border-t pt-6 pb-8">
           <p>
-            Aceitar os Termos e Condições garante que você entenda seus direitos,
-            responsabilidades e nossas políticas ao usar nossos serviços. Isso protege tanto você
-            quanto nossa plataforma.
+            Sim. Os relatórios e cadastros podem ser exportados em CSV e PDF a qualquer momento.
           </p>
         </div>
       </div>
@@ -1219,7 +1148,7 @@ Accordian Icon
         class="accordion-action flex w-full cursor-pointer items-center justify-between pt-8 pb-8"
       >
         <span class="text-heading-6 text-secondary dark:text-accent flex-1 text-left font-normal">
-          Que tipos de atividades são proibidos de acordo com seus termos?
+          Onde ficam guardados os dados?
         </span>
         <!-- =========================
 Accordian Icon
@@ -1249,9 +1178,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t-stroke-2 dark:border-t-stroke-6 border-t pt-6 pb-8">
           <p>
-            Aceitar os Termos e Condições garante que você entenda seus direitos,
-            responsabilidades e nossas políticas ao usar nossos serviços. Isso protege tanto você
-            quanto nossa plataforma.
+            Em servidores na nuvem, com banco de dados PostgreSQL e conexões criptografadas. Você não precisa de servidor próprio nem de cuidar de atualizações.
           </p>
         </div>
       </div>
@@ -1274,8 +1201,7 @@ Contact section
         <div class="space-y-3">
           <h2 id="contact-heading" data-ns-animate data-delay="0.3">Ainda tem dúvidas?</h2>
           <p data-ns-animate data-delay="0.4" class="max-w-[442px] sm:w-full mx-auto">
-            Se sua pergunta não estiver listada aqui, sinta-se à vontade para entrar em contato conosco ou iniciar um chat ao vivo com
-            nossa equipe. Ficaremos felizes em ajudar!
+            Se a sua pergunta não estiver aqui, fale com a nossa equipe pelo formulário ou pelo chat.
           </p>
         </div>
       </div>
@@ -1328,13 +1254,13 @@ Contact section
             <label
               for="message"
               class="block text-tagline-1 text-secondary dark:text-accent font-medium"
-              >Mensagens</label
+              >Mensagem</label
             >
             <textarea
               id="message"
               name="message"
               rows="4"
-              placeholder="Digite suas mensagens"
+              placeholder="Digite sua mensagem"
               required
               class="w-full px-[18px] py-2 rounded-xl dark:bg-background-6 border dark:text-accent border-stroke-3 dark:border-stroke-6 bg-background-1 text-tagline-1 dark:placeholder:text-accent/60 placeholder:text-secondary/60 focus:outline-none focus:border-primary-500 placeholder:text-tagline-1 placeholder:font-normal font-normal"
             ></textarea>

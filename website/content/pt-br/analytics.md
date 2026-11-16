@@ -1,8 +1,8 @@
 ---
-title: "Análises"
-seoTitle: "Análises - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de mais de 35 modelos HTML premium para empresas SaaS e startups. Construída com Tailwind CSS, apresentando design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeita para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+title: "Dashboard e relatórios"
+seoTitle: "Dashboard e relatórios || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/analises.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
@@ -12,9 +12,9 @@ cta:
   aria: Visão Geral de Caso de Uso
   badge: yellow
   badgeText: Começar
-  headline: Crie um site completo usando a assistência
+  headline: Organize a gestão da sua empresa com a decisao.net
   highlight: false
-  lead: Comece seu teste gratuito hoje e veja suas ideias ganharem vida com facilidade e criatividade.
+  lead: Crie sua conta e comece a controlar estoque, vendas e financeiro em poucos minutos.
   button: Começar
   point1: Sem necessidade de cartão de crédito
   point2: Teste gratuito de 14 dias
@@ -29,14 +29,11 @@ Hero section
     <div class="mb-[72px] flex flex-col items-center justify-center">
       <div class="mx-auto w-[95%] max-w-[850px] space-y-4 text-center">
         <h2 data-ns-animate data-delay="0.3">
-          Seu negócio. Suas métricas. <br class="hidden md:block" />
+          Sua empresa. Seus números. <br class="hidden md:block" />
           Tudo em uma única visão.
         </h2>
         <p data-ns-animate data-delay="0.4">
-          Com a Nexsas, você não precisa de uma dúzia de ferramentas para entender o que está
-          funcionando. Nosso painel intuitivo centraliza suas principais métricas, ajudando você a
-          monitorar o desempenho, identificar tendências e tomar decisões mais inteligentes e
-          rápidas.
+          Com a decisao.net, você não precisa juntar planilhas para saber como a empresa está. O dashboard reúne vendas, estoque e financeiro, ajudando você a acompanhar o desempenho, perceber tendências e decidir mais rápido.
         </p>
       </div>
     </div>
@@ -57,12 +54,12 @@ Hero section
       >
         <img
           src="/cache/images/ns-img-77.png"
-          alt="destaque"
+          alt="Destaque"
           class="block h-full w-full object-cover dark:hidden"
         />
         <img
           src="/cache/images/ns-img-dark-52.png"
-          alt="destaque"
+          alt="Destaque"
           class="hidden h-full w-full object-cover dark:block"
         />
       </figure>
@@ -71,7 +68,7 @@ Hero section
       >
         <img
           src="/cache/images/ns-img-78.png"
-          alt="destaque"
+          alt="Destaque"
           class="h-full w-full rounded-[20px] object-cover lg:rounded-none"
         />
       </figure>
@@ -81,8 +78,8 @@ Hero section
         data-direction="right"
         class="shadow-3 absolute right-0 bottom-0 z-20 max-w-[150px] overflow-hidden rounded-[20px] sm:right-14 sm:bottom-14 sm:max-w-[200px] lg:right-20 lg:bottom-5 lg:max-w-[320px] xl:top-1/2 xl:-right-0 xl:bottom-auto xl:-translate-y-1/2"
       >
-        <img src="/cache/images/ns-img-79.png" alt="destaque" class="block h-full w-full dark:hidden" />
-        <img src="/cache/images/ns-img-dark-53.png" alt="destaque" class="hidden h-full w-full dark:block" />
+        <img src="/cache/images/ns-img-79.png" alt="Destaque" class="block h-full w-full dark:hidden" />
+        <img src="/cache/images/ns-img-dark-53.png" alt="Destaque" class="hidden h-full w-full dark:block" />
       </figure>
     </div>
   </div>
@@ -95,63 +92,61 @@ Analytics Details section
   <div class="mx-auto flex w-[95%] max-w-[950px] flex-col space-y-18">
     <div class="space-y-6">
       <div class="space-y-1">
-        <h5 data-ns-animate data-delay="0.1">Feito para visibilidade</h5>
+        <h5 data-ns-animate data-delay="0.1">Feito para enxergar o negócio</h5>
         <p data-ns-animate data-delay="0.2">
-          Nosso painel em tempo real oferece uma visão completa das suas operações, desempenho e
-          crescimento — de relance.
+          O dashboard mostra, de relance, as vendas do dia e do mês, o ticket médio, os produtos mais vendidos, as contas a vencer e o que está com estoque baixo.
         </p>
       </div>
       <ul class="space-y-2">
         <li data-ns-animate data-delay="0.1">
-          <span class="text-secondary/60 dark:text-accent/60">Acompanhamento de KPIs em tempo real</span>
+          <span class="text-secondary/60 dark:text-accent/60">Vendas do dia e do mês em tempo real</span>
         </li>
         <li data-ns-animate data-delay="0.2">
           <span class="text-secondary/60 dark:text-accent/60"
-            >Tendências e comparações visualizadas</span
+            >Gráfico de vendas por período</span
           >
         </li>
         <li data-ns-animate data-delay="0.2">
-          <span class="text-secondary/60 dark:text-accent/60">Widgets e módulos personalizados</span>
+          <span class="text-secondary/60 dark:text-accent/60">Contas a receber e a pagar da semana</span>
         </li>
       </ul>
     </div>
     <div class="space-y-6">
       <div class="space-y-1">
-        <h5 data-ns-animate data-delay="0.2">Personalizável para cada equipe</h5>
+        <h5 data-ns-animate data-delay="0.2">Uma visão para cada área</h5>
         <p data-ns-animate data-delay="0.2">
-          Cada equipe tem objetivos diferentes. Com a Nexsas, você pode personalizar os painéis por
-          departamento, função ou necessidades individuais.
+          Cada pessoa da empresa precisa de números diferentes. Com as permissões da decisao.net, cada perfil vê os relatórios da sua área.
         </p>
       </div>
       <ul class="space-y-2">
         <li data-ns-animate data-delay="0.2">
           <span class="text-secondary/60 dark:text-accent/60">
-            <strong class="text-secondary dark:text-accent">Finanças:</strong>
-            Acompanhe receitas, despesas e fluxo de caixa
-          </span>
-        </li>
-        <li data-ns-animate data-delay="0.2">
-          <span class="text-secondary/60 dark:text-accent/60">
-            <strong class="text-secondary dark:text-accent">Marketing:</strong>
-            Acompanhe conversões, ROAS e alcance das campanhas
+            <strong class="text-secondary dark:text-accent">Financeiro:</strong>
+            Fluxo de caixa, contas vencidas e DRE simplificado
           </span>
         </li>
         <li data-ns-animate data-delay="0.2">
           <span class="text-secondary/60 dark:text-accent/60">
             <strong class="text-secondary dark:text-accent">Vendas:</strong>
-            Acompanhe a saúde do funil e a velocidade dos negócios
+            Vendas por período, produto, vendedor e forma de pagamento
           </span>
         </li>
         <li data-ns-animate data-delay="0.2">
           <span class="text-secondary/60 dark:text-accent/60">
-            <strong class="text-secondary dark:text-accent">Produto:</strong>
-            Visualize o uso de recursos, retenção e churn
+            <strong class="text-secondary dark:text-accent">Estoque:</strong>
+            Posição e valorização do estoque, kardex e estoque baixo
           </span>
         </li>
         <li data-ns-animate data-delay="0.2">
           <span class="text-secondary/60 dark:text-accent/60">
-            <strong class="text-secondary dark:text-accent">Suporte:</strong>
-            Analise tendências de tickets e tempos de resolução
+            <strong class="text-secondary dark:text-accent">Compras:</strong>
+            Curva ABC para decidir o que comprar primeiro
+          </span>
+        </li>
+        <li data-ns-animate data-delay="0.2">
+          <span class="text-secondary/60 dark:text-accent/60">
+            <strong class="text-secondary dark:text-accent">Serviços:</strong>
+            Ordens de serviço por status, técnico e prazo
           </span>
         </li>
       </ul>
@@ -159,23 +154,22 @@ Analytics Details section
 
     <div class="space-y-6">
       <div class="space-y-1">
-        <h5 data-ns-animate data-delay="0.2">Aprofunde-se, amplie o zoom</h5>
+        <h5 data-ns-animate data-delay="0.2">Do resumo ao detalhe</h5>
         <p data-ns-animate data-delay="0.2">
-          Comece com a visão geral e depois mergulhe nos detalhes. Filtre, segmente e compare dados
-          ao longo do tempo para descobrir insights valiosos.
+          Comece pelo resumo e vá até o documento de origem. Filtre por período, loja, depósito, vendedor ou cliente e compare os resultados ao longo do tempo.
         </p>
       </div>
       <ul class="space-y-2">
         <li data-ns-animate data-delay="0.2">
-          <span class="text-secondary/60 dark:text-accent/60">Intervalos de datas personalizados </span>
+          <span class="text-secondary/60 dark:text-accent/60">Filtros por período, loja e depósito </span>
         </li>
         <li data-ns-animate data-delay="0.2">
           <span class="text-secondary/60 dark:text-accent/60"
-            >Modos de comparação (semana a semana, mês a mês)</span
+            >Comparação entre meses</span
           >
         </li>
         <li data-ns-animate data-delay="0.2">
-          <span class="text-secondary/60 dark:text-accent/60"> Exportar para CSV/PDF para compartilhar</span>
+          <span class="text-secondary/60 dark:text-accent/60"> Exportação em CSV e PDF para compartilhar</span>
         </li>
       </ul>
     </div>
@@ -183,36 +177,35 @@ Analytics Details section
     <div class="grid-column-12 grid gap-y-[50px] overflow-hidden">
       <div data-ns-animate data-delay="0.2" class="cols-span-12">
         <figure>
-          <img src="/cache/images/ns-img-367.png" alt="análises" class="rounded-[20px]" />
+          <img src="/cache/images/ns-img-367.png" alt="Relatórios da decisao.net" class="rounded-[20px]" />
         </figure>
       </div>
       <div class="cols-span-12 flex flex-col gap-[50px] md:col-span-6 md:flex-row">
         <figure data-ns-animate data-delay="0.2">
-          <img src="/cache/images/ns-img-368.png" alt="análises" class="rounded-[24px]" />
+          <img src="/cache/images/ns-img-368.png" alt="Relatórios da decisao.net" class="rounded-[24px]" />
         </figure>
         <figure data-ns-animate data-delay="0.3">
-          <img src="/cache/images/ns-img-369.png" alt="análises" class="rounded-[24px]" />
+          <img src="/cache/images/ns-img-369.png" alt="Relatórios da decisao.net" class="rounded-[24px]" />
         </figure>
       </div>
     </div>
 
     <div class="space-y-6">
       <div class="space-y-1">
-        <h5 data-ns-animate data-delay="0.2">Integre suas fontes de dados</h5>
+        <h5 data-ns-animate data-delay="0.2">Leve os números para onde precisar</h5>
         <p data-ns-animate data-delay="0.2" class="text-secondary/60">
-          A Nexsas se conecta perfeitamente às ferramentas que você já utiliza, para que todos os
-          seus insights estejam em um só lugar.
+          Os relatórios saem prontos para o dia a dia da empresa e para o trabalho do seu contador.
         </p>
       </div>
       <ul class="space-y-2">
         <li data-ns-animate data-delay="0.2">
-          <span class="text-secondary/60 dark:text-accent/60">Stripe, quickbooks, xero </span>
+          <span class="text-secondary/60 dark:text-accent/60">CSV para abrir em planilhas </span>
         </li>
         <li data-ns-animate data-delay="0.2">
-          <span class="text-secondary/60 dark:text-accent/60">Google analytics, facebook ads</span>
+          <span class="text-secondary/60 dark:text-accent/60">PDF para imprimir ou enviar</span>
         </li>
         <li data-ns-animate data-delay="0.2">
-          <span class="text-secondary/60 dark:text-accent/60"> Hubspot, salesforce</span>
+          <span class="text-secondary/60 dark:text-accent/60"> API aberta para integrações</span>
         </li>
       </ul>
     </div>
@@ -221,25 +214,24 @@ Analytics Details section
       <div class="space-y-1">
         <h5 data-ns-animate data-delay="0.2">Segurança e controle</h5>
         <p data-ns-animate data-delay="0.2">
-          Todos os painéis são criados pensando na privacidade. Controle o acesso em todos os
-          níveis, de visualizações pessoais a relatórios de toda a organização.
+          Os relatórios respeitam as permissões de cada perfil: o vendedor vê as próprias vendas, o financeiro vê as contas e o dono vê tudo.
         </p>
       </div>
       <ul class="space-y-2">
         <li data-ns-animate data-delay="0.2">
-          <span class="text-secondary/60 dark:text-accent/60">Permissões baseadas em funções</span>
+          <span class="text-secondary/60 dark:text-accent/60">Permissões por perfil de usuário</span>
         </li>
         <li data-ns-animate data-delay="0.2">
-          <span class="text-secondary/60 dark:text-accent/60">Armazenamento de dados criptografado</span>
+          <span class="text-secondary/60 dark:text-accent/60">Dados de cada empresa isolados</span>
         </li>
         <li data-ns-animate data-delay="0.2">
-          <span class="text-secondary/60 dark:text-accent/60"> Em conformidade com GDPR e SOC 2</span>
+          <span class="text-secondary/60 dark:text-accent/60"> Em conformidade com a LGPD</span>
         </li>
       </ul>
     </div>
 
     <div class="space-y-4">
-      <h5 data-ns-animate data-delay="0.2">Compartilhe esta publicação</h5>
+      <h5 data-ns-animate data-delay="0.2">Compartilhe esta página</h5>
       <!--Social links-->
       <div data-ns-animate data-delay="0.2" class="flex items-center gap-2">
         <a
@@ -336,10 +328,9 @@ Testimonial section
 <section class="pt-[100px] pb-[200px]">
   <div class="mx-auto flex w-[95%] max-w-[950px] flex-col space-y-14">
     <div class="space-y-3">
-      <h2 data-ns-animate data-delay="0.1">O que nossos usuários dizem</h2>
+      <h2 data-ns-animate data-delay="0.1">O que nossos clientes dizem</h2>
       <p data-ns-animate data-delay="0.2" class="tezt-secondary/60">
-        “A Nexsas entregou toda a nossa plataforma antes do prazo — execução impecável e parceria
-        de verdade.”
+        “Abro o dashboard toda manhã e já sei como foi o dia anterior em cada loja.”
       </p>
     </div>
     <div
@@ -356,14 +347,12 @@ Testimonial section
       </figure>
       <div>
         <p class="dark:text-accent/60 text-white">
-          “A automação de fluxos de trabalho nos ajudou a eliminar horas de trabalho manual a cada
-          semana. Agora, nossa equipe de operações pode se concentrar em iniciativas estratégicas em
-          vez de clicar em botões.”
+          “A curva ABC mostrou que eu comprava demais de itens que quase não vendiam. Hoje o estoque é menor e o caixa é maior.”
         </p>
       </div>
       <div>
         <p class="text-lg leading-[150%] font-medium text-white">John Smith</p>
-        <p class="text-accent/60 text-tagline-2">Lorem ipsum</p>
+        <p class="text-accent/60 text-tagline-2">Dono de distribuidora</p>
       </div>
     </div>
 

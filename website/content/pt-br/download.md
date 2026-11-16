@@ -1,8 +1,8 @@
 ---
-title: "Download"
-seoTitle: "Download - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de 35+ templates HTML premium para negócios SaaS e startups. Construído com Tailwind CSS, com design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeito para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+title: "Acesso e aplicativos"
+seoTitle: "Acesso e aplicativos || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/download.html"
 bodyClass: "dark:bg-background-7 bg-white"
@@ -11,7 +11,7 @@ bodyClass: "dark:bg-background-7 bg-white"
       <section class="xl:pt-[170px] pt-[140px] xl:pb-28 lg:pb-20 pb-16">
   <div class="main-container">
     <div>
-      <h1 data-ns-animate data-delay="0.1" class="text-center font-normal">Página de Download</h1>
+      <h1 data-ns-animate data-delay="0.1" class="text-center font-normal">Use a decisao.net onde estiver</h1>
     </div>
   </div>
 </section>
@@ -45,8 +45,8 @@ bodyClass: "dark:bg-background-7 bg-white"
             </svg>
           </figure>
           <div>
-            <p class="text-secondary dark:text-accent">MacOS intel</p>
-            <p class="text-tagline-2">Baixar para processador Intel do macOS</p>
+            <p class="text-secondary dark:text-accent">Computador com Windows</p>
+            <p class="text-tagline-2">Não precisa de instalador: abra o Chrome, o Edge ou o Firefox e entre na sua conta.</p>
           </div>
         </div>
         <div>
@@ -55,7 +55,7 @@ bodyClass: "dark:bg-background-7 bg-white"
             href="#"
             class="flex size-10 shrink-0 items-center justify-center p-2.5 sm:size-11"
           >
-            <span class="sr-only">Baixar</span>
+            <span class="sr-only">Acessar</span>
             <svg
               xmlns="http://www.w3.org/2000/svg"
               width="24"
@@ -97,8 +97,8 @@ bodyClass: "dark:bg-background-7 bg-white"
             </svg>
           </figure>
           <div>
-            <p class="text-secondary dark:text-accent">MacOS apple silicon</p>
-            <p class="text-tagline-2">Baixar para processador Intel do macOS</p>
+            <p class="text-secondary dark:text-accent">Mac</p>
+            <p class="text-tagline-2">Funciona no Safari e no Chrome, em Macs com processador Intel ou Apple silicon.</p>
           </div>
         </div>
         <div>
@@ -107,7 +107,7 @@ bodyClass: "dark:bg-background-7 bg-white"
             href="#"
             class="flex size-10 shrink-0 items-center justify-center p-2.5 sm:size-11"
           >
-            <span class="sr-only">Baixar</span>
+            <span class="sr-only">Acessar</span>
             <svg
               xmlns="http://www.w3.org/2000/svg"
               width="24"
@@ -149,8 +149,8 @@ bodyClass: "dark:bg-background-7 bg-white"
             </svg>
           </figure>
           <div>
-            <p class="text-secondary dark:text-accent">macOS apple silicon</p>
-            <p class="text-tagline-2">Baixar para processador Apple silicon do macOS (série M).</p>
+            <p class="text-secondary dark:text-accent">Tablet</p>
+            <p class="text-tagline-2">Use no tablet do balcão ou do depósito, direto no navegador, com a mesma conta.</p>
           </div>
         </div>
         <div>
@@ -159,7 +159,7 @@ bodyClass: "dark:bg-background-7 bg-white"
             href="#"
             class="flex size-10 shrink-0 items-center justify-center p-2.5 sm:size-11"
           >
-            <span class="sr-only">Baixar</span>
+            <span class="sr-only">Acessar</span>
             <svg
               xmlns="http://www.w3.org/2000/svg"
               width="24"
@@ -183,11 +183,11 @@ bodyClass: "dark:bg-background-7 bg-white"
       >
         <div class="flex items-center gap-x-3">
           <figure class="flex size-13 shrink-0 items-center justify-center rounded-lg bg-white p-2">
-            <img src="/cache/images/ns-img-384.png" alt="Aplicativo do iPhone" />
+            <img src="/cache/images/ns-img-384.png" alt="Aplicativo para iPhone" />
           </figure>
           <div>
-            <p class="text-secondary dark:text-accent">Aplicativo do iPhone</p>
-            <p class="text-tagline-2">Baixar para processador Intel do macOS</p>
+            <p class="text-secondary dark:text-accent">App para iPhone</p>
+            <p class="text-tagline-2">Consulta de estoque, vendas e ordens de serviço no iPhone. Em breve na App Store.</p>
           </div>
         </div>
         <div>
@@ -196,7 +196,7 @@ bodyClass: "dark:bg-background-7 bg-white"
             href="#"
             class="flex size-10 shrink-0 items-center justify-center p-2.5 sm:size-11"
           >
-            <span class="sr-only">Baixar</span>
+            <span class="sr-only">Em breve</span>
             <svg
               xmlns="http://www.w3.org/2000/svg"
               width="24"
@@ -307,8 +307,8 @@ bodyClass: "dark:bg-background-7 bg-white"
             </svg>
           </figure>
           <div>
-            <p class="text-secondary dark:text-accent">Android</p>
-            <p class="text-tagline-2">Baixe o aplicativo para dispositivos Android.</p>
+            <p class="text-secondary dark:text-accent">App para Android</p>
+            <p class="text-tagline-2">Estoque com leitor de código de barras pela câmera, vendas e ordens de serviço. Em breve no Google Play.</p>
           </div>
         </div>
         <div>
@@ -317,7 +317,7 @@ bodyClass: "dark:bg-background-7 bg-white"
             href="#"
             class="flex size-10 shrink-0 items-center justify-center p-2.5 sm:size-11"
           >
-            <span class="sr-only">Baixar</span>
+            <span class="sr-only">Em breve</span>
             <svg
               xmlns="http://www.w3.org/2000/svg"
               width="24"
@@ -355,8 +355,8 @@ bodyClass: "dark:bg-background-7 bg-white"
             </svg>
           </figure>
           <div>
-            <p class="text-secondary dark:text-accent">Windows</p>
-            <p class="text-tagline-2">Baixe o instalador para sistemas operacionais Windows.</p>
+            <p class="text-secondary dark:text-accent">Linux e Chromebook</p>
+            <p class="text-tagline-2">Se tem um navegador atualizado, tem a decisao.net. Nada para instalar ou atualizar.</p>
           </div>
         </div>
         <div>
@@ -365,7 +365,7 @@ bodyClass: "dark:bg-background-7 bg-white"
             href="#"
             class="flex size-10 shrink-0 items-center justify-center p-2.5 sm:size-11"
           >
-            <span class="sr-only">Baixar</span>
+            <span class="sr-only">Acessar</span>
             <svg
               xmlns="http://www.w3.org/2000/svg"
               width="24"
@@ -587,10 +587,9 @@ bodyClass: "dark:bg-background-7 bg-white"
             </svg>
           </figure>
           <div>
-            <p class="text-secondary dark:text-accent">Extensão do Chrome</p>
+            <p class="text-secondary dark:text-accent">Leitor de código de barras</p>
             <p class="text-tagline-2">
-              Instale nossa extensão do Chrome para recortar conteúdo da web e sincronizar sua
-              biblioteca do Kindle
+              Leitores USB ou Bluetooth comuns funcionam como teclado: leia o código do produto na venda, na compra e no inventário.
             </p>
           </div>
         </div>
@@ -600,7 +599,7 @@ bodyClass: "dark:bg-background-7 bg-white"
             href="#"
             class="flex size-10 shrink-0 items-center justify-center p-2.5 sm:size-11"
           >
-            <span class="sr-only">Baixar</span>
+            <span class="sr-only">Saiba mais</span>
             <svg
               xmlns="http://www.w3.org/2000/svg"
               width="24"
@@ -749,10 +748,9 @@ bodyClass: "dark:bg-background-7 bg-white"
             </svg>
           </figure>
           <div>
-            <p class="text-secondary dark:text-accent">Extensão do Safari</p>
+            <p class="text-secondary dark:text-accent">Relatórios em PDF</p>
             <p class="text-tagline-2">
-              Instale nossa extensão do Safari para recortar conteúdo da web e sincronizar sua
-              biblioteca do Kindle.
+              Listas de preço, posição de estoque, vendas e financeiro em PDF, prontos para imprimir ou enviar ao contador.
             </p>
           </div>
         </div>
@@ -762,7 +760,7 @@ bodyClass: "dark:bg-background-7 bg-white"
             href="#"
             class="flex size-10 shrink-0 items-center justify-center p-2.5 sm:size-11"
           >
-            <span class="sr-only">Baixar</span>
+            <span class="sr-only">Saiba mais</span>
             <svg
               xmlns="http://www.w3.org/2000/svg"
               width="24"

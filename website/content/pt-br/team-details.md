@@ -1,8 +1,8 @@
 ---
-title: "Detalhes do Time"
-seoTitle: "Detalhes do Time - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de mais de 35 modelos HTML premium para empresas SaaS e startups. Construída com Tailwind CSS, apresentando design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeita para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+title: "Membro da equipe"
+seoTitle: "Membro da equipe || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/detalhes-equipe.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
@@ -42,12 +42,12 @@ Details section
           >
             <img
               src="/cache/images/ns-img-498.png"
-              alt="imagem de fundo"
+              alt="Imagem de fundo"
               class="size-full object-cover"
             />
           </figure>
 
-          <img src="/cache/images/ns-img-389.png" alt="imagem do membro da equipe" />
+          <img src="/cache/images/ns-img-389.png" alt="Foto do membro da equipe" />
         </figure>
         <div class="p-11 space-y-[22px]">
           <div class="space-y-2">
@@ -67,7 +67,7 @@ Details section
               target="_blank"
               rel="noopener noreferrer"
               class="size-10 p-2.5 rounded-full border border-accent/10 dark:border-stroke-7 flex items-center justify-center hover:bg-background-1 dark:hover:bg-accent group transition-all duration-500 ease-in-out hover:-translate-y-2"
-              aria-label="Siga Darrell Steward no Facebook"
+              aria-label="Siga Cody Fisher no Facebook"
             >
               <span>
                 <svg
@@ -94,7 +94,7 @@ Details section
               target="_blank"
               rel="noopener noreferrer"
               class="size-10 p-2.5 rounded-full border border-accent/10 dark:border-stroke-7 flex items-center justify-center hover:bg-background-1 dark:hover:bg-accent group transition-all duration-500 ease-in-out hover:-translate-y-2"
-              aria-label="Siga Darrell Steward no Dribbble"
+              aria-label="Siga Cody Fisher no Dribbble"
             >
               <span>
                 <svg
@@ -123,7 +123,7 @@ Details section
               target="_blank"
               rel="noopener noreferrer"
               class="size-10 p-2.5 rounded-full border border-accent/10 dark:border-stroke-7 flex items-center justify-center hover:bg-background-1 dark:hover:bg-accent group transition-all duration-500 ease-in-out hover:-translate-y-2"
-              aria-label="Siga Darrell Steward no GitHub"
+              aria-label="Siga Cody Fisher no GitHub"
             >
               <span>
                 <svg
@@ -150,7 +150,7 @@ Details section
               target="_blank"
               rel="noopener noreferrer"
               class="size-10 p-2.5 rounded-full border border-accent/10 dark:border-stroke-7 flex items-center justify-center hover:bg-background-1 dark:hover:bg-accent group transition-all duration-500 ease-in-out hover:-translate-y-2"
-              aria-label="Siga Darrell Steward no LinkedIn"
+              aria-label="Siga Cody Fisher no LinkedIn"
             >
               <span>
                 <svg
@@ -189,20 +189,15 @@ Details section
           </div>
           <div class="space-y-5">
             <p data-ns-animate data-delay="0.3">
-              Lorem ipsum dolor sit amet consectetur. Nullam blandit dui gravida aliquam enim eu.
-              Adipiscing viverra vulputate curabitur est.
+              Responsável pela experiência de uso da decisao.net: cada tela, do PDV ao relatório do mês, passa pelas mãos do time de design.
             </p>
 
             <p data-ns-animate data-delay="0.4">
-              Morbi lorem proin morbi tempor risus. Nisl lobortis diam id faucibus pretium vitae
-              suspendisse sed accumsan. Sodales morbi tristique elit cursus gravida. Ullamcorper
-              commodo eget pulvinar pretium. Condimentum rhoncus commodo amet nec auctor nibh vel mi
-              blandit.
+              Antes de desenhar uma tela, o time conversa com quem vai usá-la: o vendedor no balcão, o estoquista no depósito, o técnico na bancada e o dono que fecha o caixa. O objetivo é que cada tarefa do dia a dia leve poucos cliques e não precise de manual.
             </p>
 
             <p data-ns-animate data-delay="0.5">
-              Neque ultrices nunc condimentum morbi risus tincidunt. Vel arcu lacus non ornare.
-              Porttitor in rhoncus magna augue adipiscing.
+              Simplicidade, clareza e rapidez são os critérios de cada decisão de design, para que o sistema funcione bem no computador do escritório e no celular de quem está em campo.
             </p>
           </div>
         </div>
@@ -210,16 +205,13 @@ Details section
           <!--Timeline Item 1-->
           <div class="space-y-8">
             <div class="space-y-1">
-              <h5>Minha experiência &amp; anos de educação</h5>
+              <h5>Formação &amp; experiência</h5>
               <span class="text-secondary/60 dark:text-accent/60">2008 - 2012</span>
             </div>
             <div>
-              <p class="text-heading-6 text-secondary dark:text-accent">Universidade ABC</p>
+              <p class="text-heading-6 text-secondary dark:text-accent">Graduação em Design</p>
               <p>
-                Pacific hake false trevally queen parrotfish black prickleback moss. Pacific hake
-                false trevally queen parrotfish black prickleback moss. Allan wrasse climbing
-                gourami amur pike Arctic char, steelhead sprat sea lamprey grunion. Walleye poolfish
-                sand goby butterfly ray stream catfish jewfish.
+                Formação em design de interfaces e experiência do usuário, com foco em sistemas usados por muitas horas por dia, nos quais cada clique a menos faz diferença.
               </p>
             </div>
           </div>
@@ -230,25 +222,22 @@ Details section
               <span class="text-secondary/60 dark:text-accent/60">2014 - 2020</span>
             </div>
             <div>
-              <p class="text-heading-6 text-secondary dark:text-accent">Microsoft Inc.</p>
+              <p class="text-heading-6 text-secondary dark:text-accent">Sistemas de gestão para o varejo</p>
               <p>
-                Triggerfish bluntnose knifefish upside-down catfish cobia spookfish convict cichlid
-                cat shark saw shark trout cod.
+                Anos de trabalho em produtos para lojas e prestadores de serviço, do ponto de venda aos relatórios gerenciais.
               </p>
             </div>
           </div>
           <!--Timeline Item 13-->
           <div class="space-y-8">
             <div class="space-y-1">
-              <h5>Agora meu local de trabalho</h5>
+              <h5>Onde trabalho hoje</h5>
               <span class="text-secondary/60 dark:text-accent/60">2024- 2025</span>
             </div>
             <div>
-              <p class="text-heading-6 text-secondary dark:text-accent">Sua empresa</p>
+              <p class="text-heading-6 text-secondary dark:text-accent">decisao.net</p>
               <p>
-                Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod
-                tempor invidunt ut labore et dolore magna aliquyam erat, sed diam voluptua. At vero
-                eos et accusam et justo duo dolores et ea rebum.
+                Lidera o design do ERP decisao.net, trabalhando junto com o desenvolvimento e o suporte para transformar as sugestões dos clientes em telas simples e rápidas.
               </p>
             </div>
           </div>
@@ -256,9 +245,9 @@ Details section
         <div class="space-y-4" data-ns-animate data-delay="0.7">
           <h5>Responsabilidades</h5>
           <ul class="ps-5 space-y-2 marker:text-secondary dark:marker:text-accent list-disc">
-            <li class="text-secondary/60 dark:text-accent/60">Caminhões e carros modernos</li>
-            <li class="text-secondary/60 dark:text-accent/60">Rede de armazéns</li>
-            <li class="text-secondary/60 dark:text-accent/60">Novas tecnologias</li>
+            <li class="text-secondary/60 dark:text-accent/60">Telas de vendas, PDV e caixa</li>
+            <li class="text-secondary/60 dark:text-accent/60">Fluxos de estoque e ordens de serviço</li>
+            <li class="text-secondary/60 dark:text-accent/60">Pesquisa com clientes e testes de uso</li>
           </ul>
         </div>
       </div>
@@ -276,7 +265,7 @@ Contact section
     <div class="text-center max-w-[650px] mx-auto space-y-5">
       <span data-ns-animate data-delay="0.2" class="badge badge-green">Contato</span>
       <div class="space-y-3">
-        <h2 data-ns-animate data-delay="0.3">Diga-nos como podemos ajudar você</h2>
+        <h2 data-ns-animate data-delay="0.3">Diga como podemos ajudar você</h2>
       </div>
     </div>
     <!-- contact form  -->
@@ -361,11 +350,10 @@ CTA section
       <div class="xl:max-w-[650px] lg:max-w-[476px] max-w-[650px] space-y-5">
         <div class="space-y-3">
           <h2 data-ns-animate data-delay="0.2" class="text-accent">
-            Junte-se ao futuro do software em nuvem
+            Organize a gestão da sua empresa
           </h2>
           <p data-ns-animate data-delay="0.3" class="text-accent/60 max-w-[530px]">
-            Comece seu teste gratuito hoje e experimente o poder do NexSaaS — onde eficiência
-            encontra a inovação.
+            Comece o seu teste grátis hoje e veja estoque, vendas e financeiro funcionando juntos na decisao.net.
           </p>
         </div>
       </div>

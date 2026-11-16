@@ -1,6 +1,6 @@
 ---
-title: "Home"
-seoTitle: "Seguros || Nexsas"
+title: "Início"
+seoTitle: "ERP para pequenas empresas || decisao.net"
 layout: "static"
 ---
       <!-- =========================
@@ -16,15 +16,14 @@ Hero section
         data-delay="0.1"
         class="mb-4 max-w-[450px] font-medium sm:max-w-[580px] md:max-w-[650px] lg:max-w-[850px] xl:max-w-[1000px]"
       >
-        Planos de seguro flexíveis para a sua saúde, sua casa, seu carro e o seu futuro.
+        O ERP simples para a pequena empresa comprar, estocar, vender e receber.
       </h1>
       <p
         data-ns-animate
         data-delay="0.2"
         class="mb-7 max-w-[450px] sm:max-w-[500px] md:mb-14 md:max-w-[500px] lg:max-w-[650px] xl:max-w-[850px]"
       >
-        Na Nexsas, ajudamos pessoas e famílias a garantir proteção financeira com cobertura de
-        seguro inteligente e personalizada — rápida, simples e feita sob medida para a sua vida.
+        Na decisao.net, MEIs e pequenas empresas controlam estoque, vendas, ordens de serviço e financeiro em um só lugar — no navegador, sem instalar nada e sem planilhas espalhadas.
       </p>
       <ul
         class="mb-7 flex w-full flex-col items-center justify-center gap-y-4 sm:flex-row sm:gap-4 md:mb-14"
@@ -40,7 +39,7 @@ Hero section
             href="/br/precos.html"
             class="btn btn-secondary btn-lg md:btn-xl hover:btn-primary dark:btn-accent w-[90%] sm:w-auto"
           >
-            <span>Solicite um orçamento</span>
+            <span>Comece grátis</span>
           </a>
         </li>
         <li
@@ -54,7 +53,7 @@ Hero section
             href="/br/servicos.html"
             class="btn btn-light btn-lg md:btn-xl hover:btn-secondary dark:btn-white-dark dark:hover:btn-accent w-[90%] sm:w-auto"
           >
-            <span>Explorar Coberturas</span>
+            <span>Conhecer os módulos</span>
           </a>
         </li>
       </ul>
@@ -109,8 +108,8 @@ Hero section
         data-offset="50"
         class="text-left max-[400px]:text-center"
       >
-        <p class="text-tagline-2 text-accent font-medium">Confiado por mais de 20 mil</p>
-        <p class="text-tagline-3 text-accent/60 font-normal">Clientes em todo o mundo</p>
+        <p class="text-tagline-2 text-accent font-medium">Feito para MEI e</p>
+        <p class="text-tagline-3 text-accent/60 font-normal">pequenas empresas do Brasil</p>
       </div>
     </div>
     <!--Hero Main Image-->
@@ -119,11 +118,11 @@ Hero section
       data-delay="0.8"
       class="lp:max-w-[1240px] mx-auto w-full max-w-[320px] min-[425px]:max-w-[350px] min-[475px]:max-w-[450px] sm:max-w-[600px] md:max-w-[700px] lg:max-w-[980px] xl:max-w-[1140px]"
     >
-      <img src="/cache/images/ns-img-222.png" alt="imagem-hero" class="dark:hidden" />
-      <img src="/cache/images/ns-img-dark-150.png" alt="imagem-hero" class="hidden dark:block" />
+      <img src="/cache/images/ns-img-222.png" alt="Tela do ERP decisao.net" class="dark:hidden" />
+      <img src="/cache/images/ns-img-dark-150.png" alt="Tela do ERP decisao.net" class="hidden dark:block" />
     </figure>
     <div class="space-y-4 py-[50px] text-center md:space-y-8 md:py-[100px]">
-      <h5 data-ns-animate data-delay="0.1">Confiado por milhares</h5>
+      <h5 data-ns-animate data-delay="0.1">Empresas que já organizam a gestão com a decisao.net</h5>
       <!-- Client Logos -->
       <div data-ns-animate data-delay="0.2" class="relative mx-auto max-w-[1100px]">
         <div
@@ -227,8 +226,7 @@ Hero section
                 data-delay="0.1"
                 class="lg:text-heading-5 md:text-heading-6 text-tagline-1 mb-3 sm:mb-5 md:mb-7"
               >
-                Junte-se a milhares de pessoas que confiam na Nexsas para proteger o que mais
-                importa — de forma acessível e eficiente.
+                Junte-se às pequenas empresas que trocaram o caderno e as planilhas pela decisao.net — e passaram a decidir com números de verdade.
               </h5>
               <p
                 data-ns-animate
@@ -246,7 +244,7 @@ Hero section
                 href="/br/servicos.html"
                 class="text-tagline-2 btn btn-primary hover:btn-secondary dark:hover:btn-accent btn-md mx-auto w-[90%] font-medium md:mx-0 md:w-auto"
               >
-                <span>Saiba Mais</span>
+                <span>Saiba mais</span>
               </a>
             </div>
           </div>
@@ -277,14 +275,13 @@ Services section
 >
   <div class="main-container">
     <div class="text-center space-y-4 md:space-y-5 max-w-[850px] mx-auto lg:mb-14 mb-10">
-      <span data-ns-animate data-delay="0.1" class="badge badge-cyan">Serviços</span>
+      <span data-ns-animate data-delay="0.1" class="badge badge-cyan">Módulos</span>
       <div>
         <h2 data-ns-animate data-delay="0.2" class="mb-3">
-          Uma plataforma, várias proteções, personalizada para você.
+          Um sistema, todo o ciclo do seu negócio.
         </h2>
         <p data-ns-animate data-delay="0.3" class="max-w-[520px] mx-auto">
-          Nossa plataforma oferece uma ampla variedade de soluções de seguro projetadas para se
-          adaptar ao seu estilo de vida e proporcionar tranquilidade.
+          Do cadastro do produto ao dinheiro no caixa: cada módulo conversa com os outros, então uma venda baixa o estoque e lança a conta a receber sozinha.
         </p>
       </div>
     </div>
@@ -303,10 +300,9 @@ Services section
         </div>
 
         <div class="space-y-1">
-          <h5 class="md:text-heading-5 text-heading-6">Seguro saúde</h5>
+          <h5 class="md:text-heading-5 text-heading-6">Vendas e PDV</h5>
           <p class="text-secondary/60 dark:text-accent/60">
-            Planos de saúde sob medida que evoluem conforme suas necessidades — cobertura individual
-            ou familiar.
+            Orçamento, pedido e venda rápida no balcão, com vários pagamentos na mesma venda e sessão de caixa por loja.
           </p>
         </div>
       </div>
@@ -322,9 +318,9 @@ Services section
           ></span>
         </div>
         <div class="space-y-1">
-          <h5 class="md:text-heading-5 text-heading-6">Seguro de vida</h5>
+          <h5 class="md:text-heading-5 text-heading-6">Estoque</h5>
           <p class="text-secondary/60 dark:text-accent/60">
-            Garanta o futuro de quem você ama com apólices competitivas e suporte confiável.
+            Saldos por depósito, transferências, inventário, custo médio e alerta de estoque mínimo.
           </p>
         </div>
       </div>
@@ -340,10 +336,9 @@ Services section
           ></span>
         </div>
         <div class="space-y-1">
-          <h5 class="md:text-heading-5 text-heading-6">Seguro de automóvel</h5>
+          <h5 class="md:text-heading-5 text-heading-6">Compras</h5>
           <p class="text-secondary/60 dark:text-accent/60">
-            Proteja seu veículo com opções de cobertura abrangentes que se adequam aos seus hábitos
-            de direção.
+            Pedido de compra e recebimento que dá entrada no estoque e já gera a conta a pagar.
           </p>
         </div>
       </div>
@@ -359,9 +354,9 @@ Services section
           ></span>
         </div>
         <div class="space-y-1">
-          <h5 class="md:text-heading-5 text-heading-6">Seguro residencial</h5>
+          <h5 class="md:text-heading-5 text-heading-6">Ordens de serviço</h5>
           <p class="text-secondary/60 dark:text-accent/60">
-            Proteja sua propriedade e seus bens com sinistros rápidos e planos flexíveis.
+            Abertura, equipamentos, peças e serviços, fluxo de status, aprovação do cliente e entrega com o financeiro.
           </p>
         </div>
       </div>
@@ -377,10 +372,9 @@ Services section
           ></span>
         </div>
         <div class="space-y-1">
-          <h5 class="md:text-heading-5 text-heading-6">Seguro de automóvel</h5>
+          <h5 class="md:text-heading-5 text-heading-6">Financeiro</h5>
           <p class="text-secondary/60 dark:text-accent/60">
-            Cobertura confiável com suporte de especialistas e sinistros fáceis — volte à estrada
-            rapidamente.
+            Contas a pagar e a receber com parcelas, baixas, fluxo de caixa, centros de custo e DRE simplificado.
           </p>
         </div>
       </div>
@@ -396,10 +390,9 @@ Services section
           ></span>
         </div>
         <div class="space-y-1">
-          <h5 class="md:text-heading-5 text-heading-6">Seguro de vida</h5>
+          <h5 class="md:text-heading-5 text-heading-6">Relatórios</h5>
           <p class="text-secondary/60 dark:text-accent/60">
-            Ofereça segurança financeira para seus entes queridos com apólices abrangentes,
-            adaptadas às suas necessidades.
+            Dashboard e relatórios de vendas, estoque e financeiro em tela, CSV ou PDF — prontos para levar ao contador.
           </p>
         </div>
       </div>
@@ -438,9 +431,9 @@ Why Us section
       <div class="col-span-12 space-y-10 md:space-y-14 lg:col-span-6 xl:col-span-5">
         <div class="space-y-4 md:space-y-8">
           <div class="space-y-1.5 sm:space-y-3">
-            <h2 data-ns-animate data-delay="0.1" class="text-white">Por que escolher a Nexsas?</h2>
+            <h2 data-ns-animate data-delay="0.1" class="text-white">Por que escolher a decisao.net?</h2>
             <p data-ns-animate data-delay="0.2" class="text-accent/60">
-              Acompanhe indicadores-chave, identifique tendências cedo e transforme dados em ação.
+              Acompanhe vendas, estoque e caixa em tempo real, identifique problemas cedo e transforme dados em decisão.
             </p>
           </div>
           <ul
@@ -464,7 +457,7 @@ Why Us section
                 </svg>
               </span>
               <span class="text-accent/60 sm:text-tagline-1 text-tagline-2"
-                >Orçamentos rápidos e sem papel e sinistros digitais</span
+                >Venda, estoque e financeiro integrados, sem digitar duas vezes</span
               >
             </li>
             <li data-ns-animate data-delay="0.4" class="flex items-center gap-2 sm:gap-3">
@@ -485,7 +478,7 @@ Why Us section
                 </svg>
               </span>
               <span class="text-accent/60 sm:text-tagline-1 text-tagline-2"
-                >Consultores especialistas e suporte em tempo real</span
+                >Feito para o Brasil: CPF, CNPJ (inclusive o alfanumérico), CEP e reais</span
               >
             </li>
             <li data-ns-animate data-delay="0.5" class="flex items-center gap-2 sm:gap-3">
@@ -506,7 +499,7 @@ Why Us section
                 </svg>
               </span>
               <span class="text-accent/60 sm:text-tagline-1 text-tagline-2"
-                >Tarifas acessíveis sob medida para a sua vida</span
+                >Preço acessível para quem está começando</span
               >
             </li>
           </ul>
@@ -516,7 +509,7 @@ Why Us section
             href="/br/documentacao.html"
             class="btn btn-dark btn-base hover:btn-primary mx-auto inline-block w-[85%] border-0 font-medium md:mx-0 md:w-auto"
           >
-            <span>Fale com um consultor</span>
+            <span>Fale com a gente</span>
           </a>
         </div>
       </div>
@@ -529,12 +522,12 @@ Why Us section
         >
           <img
             src="/cache/images/ns-img-209.png"
-            alt="imagem-por-que-nos"
+            alt="Painel da decisao.net"
             class="h-full w-full dark:hidden"
           />
           <img
             src="/cache/images/ns-img-dark-142.png"
-            alt="imagem-por-que-nos"
+            alt="Painel da decisao.net"
             class="hidden dark:block"
           />
         </figure>
@@ -558,12 +551,12 @@ Feature section
         >
           <img
             src="/cache/images/ns-img-208.png"
-            alt="motivo-para-nos-escolher"
+            alt="Motivo para escolher a decisao.net"
             class="size-full dark:hidden"
           />
           <img
             src="/cache/images/ns-img-208.png"
-            alt="motivo-para-nos-escolher"
+            alt="Motivo para escolher a decisao.net"
             class="size-full dark:block hidden"
           />
         </figure>
@@ -575,11 +568,9 @@ Feature section
               >Razões para nos escolher</span
             >
             <div class="space-y-3">
-              <h2 data-ns-animate data-delay="0.2">Cobertura personalizada que faz sentido</h2>
+              <h2 data-ns-animate data-delay="0.2">Uma gestão que cabe na rotina da pequena empresa</h2>
               <p data-ns-animate data-delay="0.3">
-                Seu estilo de vida é único — o seu seguro também deveria ser. Nossa equipe ajuda
-                você a encontrar a apólice perfeita analisando suas necessidades, explicando suas
-                opções e orientando você em cada etapa.
+                Você não precisa de um departamento de TI para usar um ERP. A decisao.net começa com o que o seu negócio já faz — vender, comprar, atender — e organiza o resto: estoque atualizado, contas em dia e relatórios na hora.
               </p>
             </div>
           </div>
@@ -589,25 +580,25 @@ Feature section
                 <span class="ns-shape-10 text-[36px] text-secondary dark:text-accent"></span>
 
                 <span class="text-tagline-1 font-medium text-secondary dark:text-accent">
-                  Entenda suas opções com clareza
+                  Cadastre produtos e clientes em minutos, com consulta de CNPJ e CEP
                 </span>
               </li>
               <li data-ns-animate data-delay="0.5" class="p-2 flex items-center gap-4">
                 <span class="ns-shape-12 text-[36px] text-secondary dark:text-accent"></span>
                 <span class="text-tagline-1 font-medium text-secondary dark:text-accent">
-                  Escolha seus próprios limites de cobertura
+                  Defina o que cada funcionário pode ver e fazer
                 </span>
               </li>
               <li data-ns-animate data-delay="0.6" class="p-2 flex items-center gap-4">
                 <span class="ns-shape-14 text-[36px] text-secondary dark:text-accent"></span>
                 <span class="text-tagline-1 font-medium text-secondary dark:text-accent">
-                  Registre sinistros em minutos, não em dias
+                  Feche o caixa do dia sem fazer contas no papel
                 </span>
               </li>
               <li data-ns-animate data-delay="0.7" class="p-2 flex items-center gap-4">
                 <span class="ns-shape-16 text-[36px] text-secondary dark:text-accent"></span>
                 <span class="text-tagline-1 font-medium text-secondary dark:text-accent">
-                  Acesse o suporte de qualquer dispositivo
+                  Acesse de qualquer computador, tablet ou celular
                 </span>
               </li>
             </ul>
@@ -634,16 +625,15 @@ Testimonial section
           class="inline-block badge badge-cyan"
           id="testimonial-badge"
         >
-          O que nossos usuários dizem
+          O que nossos clientes dizem
         </span>
         <div class="space-y-3">
           <h2 data-ns-animate data-delay="0.2" id="testimonial-heading">
-            Pessoas
-            <span class="text-primary-500"> compartilham amor </span>
+            Empresários
+            <span class="text-primary-500"> que recomendam </span>
           </h2>
           <p data-ns-animate data-delay="0.3" class="lg:max-w-[628px] max-w-[400px] w-full mx-auto">
-            No centro da nossa abordagem está o compromisso de entregar soluções financeiras
-            inteligentes e sob medida, alinhadas aos seus objetivos únicos.
+            Donos de lojas, oficinas e assistências técnicas contam como a decisao.net mudou a rotina da empresa.
           </p>
         </div>
       </div>
@@ -744,7 +734,7 @@ FAQ section
     <div class="grid grid-cols-12 gap-y-14 lg:gap-20 xl:gap-[100px]">
       <div class="col-span-12 lg:col-span-5">
         <div class="mb-8 space-y-3 text-center lg:text-left">
-          <h2 data-ns-animate data-delay="0.1">Perguntas Frequentes</h2>
+          <h2 data-ns-animate data-delay="0.1">Perguntas frequentes</h2>
           <p data-ns-animate data-delay="0.2">Tem dúvidas? É só perguntar</p>
         </div>
         <div data-ns-animate data-delay="0.3" class="text-center lg:text-left">
@@ -752,7 +742,7 @@ FAQ section
             href="/br/faq.html"
             class="btn btn-secondary btn-md hover:btn-primary dark:btn-accent mx-auto w-[85%] md:mx-0 md:w-auto"
           >
-            <span>Leia mais</span>
+            <span>Ver todas</span>
           </a>
         </div>
       </div>
@@ -773,7 +763,7 @@ FAQ section
               <span
                 class="sm:text-heading-6 text-tagline-1 text-secondary dark:text-accent flex-1 text-left font-normal"
               >
-                Quais tipos de seguro a Nexsas oferece?
+                O que a decisao.net faz?
               </span>
               <span class="accordion-plus-icon ml-auto block">
                 <span class="bg-secondary dark:bg-accent block h-0.5 w-4"></span>
@@ -783,8 +773,7 @@ FAQ section
             <div class="accordion-content">
               <div class="border-t-stroke-4 dark:border-stroke-8 border-t pt-6 pb-8">
                 <p>
-                  Personalizamos as apólices de acordo com suas necessidades, portanto os preços
-                  variam. Solicite um orçamento rápido para ver o que se ajusta a você.
+                  É um ERP online para micro e pequenas empresas: cadastros, estoque, compras, vendas e PDV, ordens de serviço, financeiro e relatórios, tudo integrado.
                 </p>
               </div>
             </div>
@@ -804,7 +793,7 @@ FAQ section
               <span
                 class="sm:text-heading-6 text-tagline-1 text-secondary dark:text-accent flex-1 text-left font-normal"
               >
-                Quanto custa um seguro?
+                Quanto custa?
               </span>
               <span class="accordion-plus-icon ml-auto block">
                 <span class="bg-secondary dark:bg-accent block h-0.5 w-4"></span>
@@ -814,8 +803,7 @@ FAQ section
             <div class="accordion-content">
               <div class="border-t-stroke-4 dark:border-stroke-8 border-t pt-6 pb-8">
                 <p>
-                  Personalizamos as apólices de acordo com suas necessidades, portanto os preços
-                  variam. Solicite um orçamento rápido para ver o que se ajusta a você.
+                  Você testa grátis por 14 dias, sem cartão de crédito, e depois escolhe o plano conforme o número de usuários e lojas. Veja os detalhes na página de preços.
                 </p>
               </div>
             </div>
@@ -835,7 +823,7 @@ FAQ section
               <span
                 class="sm:text-heading-6 text-tagline-1 text-secondary dark:text-accent flex-1 text-left font-normal"
               >
-                Posso registrar sinistros online?
+                Preciso instalar alguma coisa?
               </span>
               <span class="accordion-plus-icon ml-auto block">
                 <span class="bg-secondary dark:bg-accent block h-0.5 w-4"></span>
@@ -845,8 +833,7 @@ FAQ section
             <div class="accordion-content">
               <div class="border-t-stroke-4 dark:border-stroke-8 border-t pt-6 pb-8">
                 <p>
-                  Personalizamos as apólices de acordo com suas necessidades, portanto os preços
-                  variam. Solicite um orçamento rápido para ver o que se ajusta a você.
+                  Não. A decisao.net roda no navegador, em qualquer computador, tablet ou celular. Seus dados ficam guardados na nuvem, acessíveis de onde você estiver.
                 </p>
               </div>
             </div>
@@ -866,7 +853,7 @@ FAQ section
               <span
                 class="sm:text-heading-6 text-tagline-1 text-secondary dark:text-accent flex-1 text-left font-normal"
               >
-                Posso personalizar minha apólice?
+                Posso controlar mais de uma loja?
               </span>
               <span class="accordion-plus-icon ml-auto block">
                 <span class="bg-secondary dark:bg-accent block h-0.5 w-4"></span>
@@ -876,8 +863,7 @@ FAQ section
             <div class="accordion-content">
               <div class="border-t-stroke-4 dark:border-stroke-8 border-t pt-6 pb-8">
                 <p>
-                  Personalizamos as apólices de acordo com suas necessidades, portanto os preços
-                  variam. Solicite um orçamento rápido para ver o que se ajusta a você.
+                  Sim. Você cadastra matriz e filiais, cada uma com seus depósitos e seu caixa, e acompanha tudo no mesmo painel.
                 </p>
               </div>
             </div>
@@ -897,7 +883,7 @@ FAQ section
               <span
                 class="sm:text-heading-6 text-tagline-1 text-secondary dark:text-accent flex-1 text-left font-normal"
               >
-                O que torna a Nexsas diferente?
+                A decisao.net emite nota fiscal?
               </span>
               <span class="accordion-plus-icon ml-auto block">
                 <span class="bg-secondary dark:bg-accent block h-0.5 w-4"></span>
@@ -907,8 +893,7 @@ FAQ section
             <div class="accordion-content">
               <div class="border-t-stroke-4 dark:border-stroke-8 border-t pt-6 pb-8">
                 <p>
-                  Personalizamos as apólices de acordo com suas necessidades, portanto os preços
-                  variam. Solicite um orçamento rápido para ver o que se ajusta a você.
+                  Ainda não. A emissão de NF-e, NFC-e e NFS-e está no nosso roadmap; hoje você controla vendas, estoque e financeiro e exporta os relatórios para o seu contador.
                 </p>
               </div>
             </div>
@@ -936,8 +921,7 @@ Contact section
               Precisa de mais ajuda?
             </h2>
             <p data-ns-animate data-delay="0.2" class="max-w-[372px]">
-              Nossa equipe de suporte está aqui para orientar você — seja para escolher um plano ou
-              registrar um sinistro.
+              Nossa equipe ajuda você a configurar a empresa, importar seus cadastros e tirar dúvidas do dia a dia.
             </p>
           </div>
           <div data-ns-animate data-delay="0.3">
@@ -979,8 +963,8 @@ Contact section
               </svg>
             </span>
             <p>
-              <a href="mailto:hello@Nexsas.com" aria-label="Envie um e-mail para hello@Nexsas.com"
-                >hello@Nexsas.com</a
+              <a href="mailto:contato@decisao.net" aria-label="Envie um e-mail para contato@decisao.net"
+                >contato@decisao.net</a
               >
             </p>
           </li>
@@ -1037,7 +1021,7 @@ Contact section
                 />
               </svg>
             </span>
-            <p>4140 Parker Rd, Allentown, NM 31134</p>
+            <p>São Paulo, SP — Brasil</p>
           </li>
         </ul>
       </div>
@@ -1168,10 +1152,10 @@ CTA section
               data-ns-animate
               data-delay="0.2"
             >
-              Controle todos os dispositivos a partir de um único painel!
+              Toda a gestão da sua empresa em um único painel!
             </h2>
             <p class="text-accent/60 max-md:px-2" data-ns-animate data-delay="0.3">
-              Junte-se a milhares de empresas que protegem seus ecossistemas móveis com a Nexsas.
+              Junte-se às pequenas empresas que vendem, compram e recebem com a decisao.net.
             </p>
           </div>
           <div data-ns-animate data-delay="0.4">

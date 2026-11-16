@@ -1,8 +1,8 @@
 ---
-title: "Detalhes do Estudo de Caso"
-seoTitle: "Detalhes do Estudo de Caso - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de 35+ templates HTML premium para negócios SaaS e startups. Construído com Tailwind CSS, com design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeito para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+title: "Caso de cliente"
+seoTitle: "Caso de cliente || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/detalhes-estudo-caso.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
@@ -12,9 +12,9 @@ cta:
   aria: Visão geral de uso
   badge: yellow
   badgeText: Comece agora
-  headline: Construa um site completo com a assistência
+  headline: Organize a gestão da sua empresa com a decisao.net
   highlight: false
-  lead: Comece seu teste gratuito hoje e veja suas ideias ganharem vida de forma fácil e criativa.
+  lead: Crie sua conta e comece a controlar estoque, vendas e financeiro em poucos minutos.
   button: Comece agora
   point1: Sem necessidade de cartão de crédito
   point2: Teste grátis de 14 dias
@@ -33,40 +33,40 @@ Case Study Details section
         class="text-heading-3 max-w-[884px]"
         id="client-overview"
       >
-        A visão geral do cliente fornece um retrato abrangente do nosso cliente
+        Conheça a empresa, o desafio e o que mudou com a decisao.net
       </h2>
 
       <figure data-ns-animate data-delay="0.3" class="max-w-[1290px] overflow-hidden rounded-4xl">
         <img
           src="/cache/images/ns-img-492.png"
-          alt="Visão detalhada da implementação do estudo de caso da Velocity Finance"
+          alt="Visão da implantação da decisao.net na distribuidora"
           class="size-full object-cover"
         />
       </figure>
 
       <div class="case-study-details mx-auto max-w-[950px] space-y-[72px]">
-        <ul aria-label="Informações da Empresa" class="space-y-2" data-ns-animate data-delay="0.4">
+        <ul aria-label="Informações da empresa" class="space-y-2" data-ns-animate data-delay="0.4">
           <li class="text-accent/60 dark:!text-accent/60">
             <strong class="text-secondary dark:!text-accent">Empresa: </strong>
-            Velocity finance
+            Distribuidora de bebidas (exemplo)
           </li>
           <li class="text-accent/60 dark:!text-accent/60">
-            <strong class="text-secondary dark:!text-accent">Setor: </strong>
-            Fintech
+            <strong class="text-secondary dark:!text-accent">Segmento: </strong>
+            Distribuição e atacado
           </li>
 
           <li class="text-accent/60 dark:!text-accent/60">
             <strong class="text-secondary dark:!text-accent">Tamanho da equipe: </strong>
-            50+ funcionários
+            8 funcionários
           </li>
 
           <li class="text-accent/60 dark:!text-accent/60">
-            <strong class="text-secondary dark:!text-accent">Sede: </strong>
-            Nova York, NY
+            <strong class="text-secondary dark:!text-accent">Cidade: </strong>
+            Campinas, SP
           </li>
           <li class="text-accent/60 dark:!text-accent/60">
-            <strong class="text-secondary dark:!text-accent">Caso de uso: </strong>
-            Relatórios financeiros e análises em tempo real
+            <strong class="text-secondary dark:!text-accent">Uso: </strong>
+            Compras, estoque, vendas a prazo e financeiro
           </li>
         </ul>
 
@@ -81,11 +81,11 @@ Case Study Details section
               data-delay="0.5"
               class="[&>p]:border-b-stroke-4 dark:[&>p]:border-b-stroke-7 max-w-[306] [&>p]:border-b [&>p]:last:border-b-0"
             >
-              <p class="text-secondary dark:text-accent py-4 font-medium">Métrica</p>
-              <p class="py-4">Tempo de relatório manual</p>
-              <p class="py-4">Precisão das demonstrações financeiras</p>
-              <p class="py-4">Tempo de preparação de reuniões de liderança</p>
-              <p class="py-4">Velocidade de tomada de decisão</p>
+              <p class="text-secondary dark:text-accent py-4 font-medium">Rotina</p>
+              <p class="py-4">Fechamento do caixa</p>
+              <p class="py-4">Lançamento das notas de compra</p>
+              <p class="py-4">Cobrança das parcelas vencidas</p>
+              <p class="py-4">Relatórios para o contador</p>
             </div>
 
             <!-- 2nd column  -->
@@ -95,10 +95,10 @@ Case Study Details section
               class="dark:bg-background-6 [&>p]:border-b-stroke-4 dark:[&>p]:border-b-stroke-7 max-w-[306] rounded-[20px] bg-white px-6 text-center [&>p]:border-b [&>p]:last:border-b-0"
             >
               <p class="text-secondary dark:text-accent border-b py-4 font-medium">Antes</p>
-              <p class="border-b py-4">15+ horas/semana</p>
-              <p class="border-b py-4">~85%</p>
-              <p class="border-b py-4">3 horas</p>
-              <p class="py-4">Mais lento</p>
+              <p class="border-b py-4">1 hora por dia</p>
+              <p class="border-b py-4">Digitadas 2 vezes</p>
+              <p class="border-b py-4">De memória</p>
+              <p class="py-4">Montados à mão</p>
             </div>
 
             <!-- 3rd column  -->
@@ -108,10 +108,10 @@ Case Study Details section
               class="[&>p]:border-b-stroke-4 dark:[&>p]:border-b-stroke-7 dark:bg-background-6 max-w-[306] rounded-[20px] bg-white px-6 text-center [&>p]:border-b [&>p]:last:border-b-0"
             >
               <p class="text-secondary dark:text-accent py-4 font-medium">Depois</p>
-              <p class="py-4">2 horas/semana</p>
-              <p class="py-4">95%+</p>
-              <p class="py-4">30 minutos</p>
-              <p class="py-4">4x mais rápido</p>
+              <p class="py-4">Poucos minutos</p>
+              <p class="py-4">Lançadas 1 vez</p>
+              <p class="py-4">Lista de vencidas</p>
+              <p class="py-4">Prontos em PDF</p>
             </div>
           </div>
         </div>
@@ -126,12 +126,11 @@ Testimonial section
       <!-- heading  -->
       <div class="space-y-3">
         <h4 data-ns-animate data-delay="0.1" class="text-heading-2" id="testimonials-title">
-          O que nossos usuários dizem
+          O que nossos clientes dizem
         </h4>
         <blockquote>
           <p data-ns-animate data-delay="0.2">
-            "A Nexsas entregou toda a nossa plataforma antes do prazo—execução impecável e parceria
-            de verdade."
+            "A decisao.net organizou a nossa rotina: compras, estoque e contas finalmente falam a mesma língua."
           </p>
         </blockquote>
       </div>
@@ -148,20 +147,18 @@ Testimonial section
           <img
             src="/cache/images/ns-avatar-5.png"
             class="size-full object-cover"
-            alt="Darren Mitchell, CFO da VelocityFinance"
+            alt="Depoimento do sócio da distribuidora"
           />
         </figure>
         <blockquote cite="https://velocityfinance.com">
           <p class="dark:text-accent/60 text-white">
-            "A Nexsas transformou nosso processo de relatórios, reduzindo o que antes levava horas a apenas
-            alguns cliques. Ela se tornou nossa fonte oficial da verdade, simplificando nossas
-            operações e aprimorando nossa capacidade de tomada de decisão."
+            "Antes, eu só sabia se o mês tinha dado lucro quando o contador me dizia. Hoje eu acompanho o fluxo de caixa toda semana e sei exatamente quem está me devendo."
           </p>
         </blockquote>
 
         <div class="pb-4">
           <p class="text-lg leading-[150%] font-medium text-white">Darren Mitchell</p>
-          <p class="text-tagline-2 text-accent/60">CFO na VelocityFinance</p>
+          <p class="text-tagline-2 text-accent/60">Sócio da distribuidora</p>
         </div>
       </div>
     </div>
@@ -178,32 +175,27 @@ Testimonial section
             <li
               class="text-secondary/60 dark:!text-accent/60 flex items-center justify-start gap-x-3"
             >
-              <span class="bg-secondary dark:bg-accent size-2 rounded-full"> </span> Dashboards
-              de análises em tempo real
+              <span class="bg-secondary dark:bg-accent size-2 rounded-full"> </span> Pedidos de compra e recebimento de mercadorias
             </li>
             <li
               class="text-secondary/60 dark:!text-accent/60 flex items-center justify-start gap-x-3"
             >
-              <span class="bg-secondary dark:bg-accent size-2 rounded-full"> </span> Construtor
-              de relatórios financeiros personalizados
+              <span class="bg-secondary dark:bg-accent size-2 rounded-full"> </span> Estoque com custo médio e estoque mínimo
             </li>
             <li
               class="text-secondary/60 dark:!text-accent/60 flex items-center justify-start gap-x-3"
             >
-              <span class="bg-secondary dark:bg-accent size-2 rounded-full"> </span> Ferramentas
-              de automação e agendamento
+              <span class="bg-secondary dark:bg-accent size-2 rounded-full"> </span> Vendas a prazo com parcelas
             </li>
             <li
               class="text-secondary/60 dark:!text-accent/60 flex items-center justify-start gap-x-3"
             >
-              <span class="bg-secondary dark:bg-accent size-2 rounded-full"> </span> Integrações
-              de dados de múltiplas fontes
+              <span class="bg-secondary dark:bg-accent size-2 rounded-full"> </span> Contas a pagar e a receber e fluxo de caixa
             </li>
             <li
               class="text-secondary/60 dark:!text-accent/60 flex items-center justify-start gap-x-3"
             >
-              <span class="bg-secondary dark:bg-accent size-2 rounded-full"> </span> Permissões
-              baseadas em funções
+              <span class="bg-secondary dark:bg-accent size-2 rounded-full"> </span> Permissões por perfil de usuário
             </li>
           </ul>
         </div>

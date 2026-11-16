@@ -1,8 +1,8 @@
 ---
 title: "Suporte"
-seoTitle: "Suporte - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de mais de 35 templates HTML premium para negócios SaaS e startups. Desenvolvido com Tailwind CSS, com design responsivo, fluxos de autenticação, páginas de preços e componentes modernos de UI. Perfeito para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Suporte || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/suporte.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
@@ -12,9 +12,9 @@ cta:
   aria: Visão geral dos casos de uso
   badge: green
   badgeText: Comece agora
-  headline: Pronto para começar a ganhar com a Nexsas?
+  headline: Pronto para organizar a sua empresa?
   highlight: false
-  lead: Se você tiver alguma dúvida, fique à vontade para falar com a nossa equipe.
+  lead: Ficou com alguma dúvida? Fale com a nossa equipe.
   button: Comece agora
   point1: Não é necessário cartão de crédito
   point2: Teste grátis de 14 dias
@@ -28,10 +28,9 @@ Need Help section
   <div class="main-container">
     <div class="mb-[70px] space-y-14 text-center">
       <div class="space-y-3">
-        <h2 data-ns-animate data-delay="0.3">Precisa de ajuda com a Nexsas?</h2>
+        <h2 data-ns-animate data-delay="0.3">Precisa de ajuda com a decisao.net?</h2>
         <p data-ns-animate data-delay="0.4">
-          Bem-vindo(a) à Central de Suporte da Nexsas! Estamos prontos para ajudar você caso tenha um
-          problema ou uma dúvida.
+          Bem-vindo(a) à Central de Suporte da decisao.net! Estamos prontos para ajudar com qualquer dúvida, da configuração da empresa ao fechamento do caixa.
         </p>
       </div>
       <div data-ns-animate data-delay="0.5" class="section-button">
@@ -45,7 +44,7 @@ Need Help section
     </div>
     <div data-ns-animate data-delay="0.6" data-instant class="section-reveal">
       <figure class="overflow-hidden rounded-[20px]">
-        <img src="/cache/images/ns-img-401.jpg" alt="suporte" />
+        <img src="/cache/images/ns-img-401.jpg" alt="Suporte da decisao.net" />
       </figure>
     </div>
   </div>
@@ -57,14 +56,13 @@ Services section
 <section class="py-[100px]">
   <div class="main-container">
     <div class="mb-[70px] space-y-5 text-center">
-      <span data-ns-animate data-delay="0.1" class="badge badge-green"> Nossos serviços </span>
+      <span data-ns-animate data-delay="0.1" class="badge badge-green"> Como podemos ajudar </span>
       <div class="space-y-3">
         <h2 data-ns-animate data-delay="0.2" class="mx-auto max-w-[810px]">
-          Empresas líderes em todo o mundo confiam na Nexsas.
+          Atendimento em português, por quem entende de pequena empresa.
         </h2>
         <p data-ns-animate data-delay="0.3" class="mx-auto max-w-[542px]">
-          Até recentemente, a visão predominante presumia que o lorem ipsum nasceu como um texto sem
-          sentido. Não é latim, embora pareça
+          Escolha o canal que combina com a sua dúvida: uma pergunta rápida antes de assinar, um problema no uso do sistema ou um passo a passo para aprender um módulo novo.
         </p>
       </div>
     </div>
@@ -85,10 +83,9 @@ Services section
             </div>
           </div>
           <div class="space-y-2 text-center">
-            <h3 class="text-heading-5">Chat ao vivo</h3>
+            <h3 class="text-heading-5">Chat</h3>
             <p class="line-clamp-2">
-              Atendimento instantâneo para dúvidas de pré-venda: fale conosco pelo chat ao vivo para
-              qualquer pergunta de pré-venda ou dúvida geral.
+              Dúvidas rápidas sobre planos, módulos e primeiros passos: fale com a nossa equipe pelo chat, em dias úteis.
             </p>
           </div>
           <div class="text-center">
@@ -96,7 +93,7 @@ Services section
               href="/br/servicos.html"
               class="btn btn-white hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md"
             >
-              <span>Verifique o canto inferior direito</span>
+              <span>Veja o canto inferior direito</span>
             </a>
           </div>
         </div>
@@ -116,10 +113,9 @@ Services section
             </div>
           </div>
           <div class="space-y-2 text-center">
-            <h3 class="text-heading-5">Ticket de suporte</h3>
+            <h3 class="text-heading-5">Chamado de suporte</h3>
             <p class="line-clamp-2">
-              Assistência técnica aprofundada: envie um ticket para uma solução personalizada e
-              detalhada para o seu problema.
+              Ajuda detalhada com o uso do sistema: abra um chamado e acompanhe a resposta da nossa equipe por e-mail.
             </p>
           </div>
           <div class="text-center">
@@ -127,7 +123,7 @@ Services section
               href="/br/servicos.html"
               class="btn btn-white hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md"
             >
-              <span>Enviar um ticket</span>
+              <span>Abrir um chamado</span>
             </a>
           </div>
         </div>
@@ -150,8 +146,7 @@ Services section
           <div class="space-y-2 text-center">
             <h3 class="text-heading-5">Base de conhecimento</h3>
             <p class="line-clamp-2">
-              Guias e documentação completos: encontre instruções passo a passo e soluções para os
-              tópicos mais comuns.
+              Guias passo a passo de cadastros, estoque, vendas, ordens de serviço e financeiro, com respostas para as dúvidas mais comuns.
             </p>
           </div>
           <div class="text-center">
@@ -178,15 +173,13 @@ Support section
         <div class="mb-[70px] space-y-5 text-center lg:text-left">
           <span data-ns-animate data-delay="0.1" class="badge badge-green">Entre em contato</span>
           <div class="space-y-3">
-            <h2 data-ns-animate data-delay="0.2">Criar um ticket de suporte</h2>
+            <h2 data-ns-animate data-delay="0.2">Abrir um chamado de suporte</h2>
             <p
               data-ns-animate
               data-delay="0.3"
               class="mx-auto max-w-[550px] text-center lg:mx-0 lg:text-left"
             >
-              Tem uma pergunta, um feedback ou uma sugestão de recurso? Adoraríamos ouvir você!
-              Preencha o formulário abaixo e nossa equipe de suporte responderá o mais rápido
-              possível.
+              Tem uma pergunta, uma sugestão ou encontrou um problema? Preencha o formulário abaixo e a nossa equipe responde o mais rápido possível.
             </p>
           </div>
         </div>
@@ -195,7 +188,7 @@ Support section
           data-delay="0.4"
           class="w-full overflow-hidden rounded-[20px] lg:max-w-[595px]"
         >
-          <img src="/cache/images/ns-img-402.jpg" class="size-full object-cover" alt="contato-suporte" />
+          <img src="/cache/images/ns-img-402.jpg" class="size-full object-cover" alt="Contato com o suporte" />
         </figure>
       </div>
       <div class="col-span-12 lg:col-span-6">
@@ -230,7 +223,7 @@ Support section
               type="text"
               name="email"
               id="email"
-              placeholder="Digite seu endereço de e-mail"
+              placeholder="Digite seu e-mail"
               class="border-stroke-3 bg-background-1 dark:border-stroke-7 dark:bg-background-6 placeholder:text-tagline-1 dark:text-accent placeholder:text-secondary/60 dark:placeholder:text-accent/60 shadow-1 block h-12 w-full rounded-full border px-[18px] py-3 font-normal placeholder:font-normal focus:ring-0 focus:ring-offset-0 focus:outline-none"
             />
           </fieldset>
@@ -239,12 +232,12 @@ Support section
               for="comment"
               class="text-tagline-1 text-secondary dark:text-accent block font-medium"
             >
-              Comentário
+              Mensagem
             </label>
             <textarea
               name="comment"
               id="comment"
-              placeholder="Digite seu comentário"
+              placeholder="Descreva sua dúvida ou problema"
               class="border-stroke-3 bg-background-1 dark:border-stroke-7 dark:bg-background-6 placeholder:text-tagline-1 placeholder:text-secondary/60 dark:placeholder:text-accent/60 dark:text-accent shadow-1 block min-h-[115px] w-full rounded-xl border px-[18px] py-3 font-normal placeholder:font-normal focus:ring-0 focus:ring-offset-0 focus:outline-none"
             ></textarea>
           </fieldset>

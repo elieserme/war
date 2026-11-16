@@ -1,8 +1,8 @@
 ---
 title: "Detalhes do Whitepaper"
-seoTitle: "Detalhes do Whitepaper - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de 35+ templates HTML premium para negócios SaaS e startups. Construído com Tailwind CSS, com design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeito para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Detalhes do Whitepaper || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/detalhes-whitepaper.html"
 bodyClass: "dark:bg-background-5 bg-white"
@@ -12,15 +12,14 @@ bodyClass: "dark:bg-background-5 bg-white"
   <div class="main-container">
     <div class="space-y-5">
       <span data-ns-animate data-delay="0.1" class="badge badge-green-v2 "
-        >Guia para modelos de múltiplas instâncias na Atlassian</span
+        >Guia prático de controle de estoque para pequenas empresas</span
       >
       <div class="space-y-4">
-        <h1 data-ns-animate data-delay="0.2" class="font-normal">Escalando com segurança na nuvem</h1>
+        <h1 data-ns-animate data-delay="0.2" class="font-normal">Do caderno ao estoque organizado</h1>
         <p data-ns-animate data-delay="0.3">
-          Segurança e confiança são o alicerce de toda plataforma SaaS de sucesso.<br />
-          Este whitepaper explora como empresas líderes protegem seus ambientes na nuvem, mantêm a
-          conformidade e <br />
-          constroem confiança com clientes corporativos enquanto escalam globalmente.
+          Estoque parado é dinheiro parado — e estoque em falta é venda perdida.<br />
+          Este guia mostra como pequenas empresas podem organizar depósitos, saldos e inventários, <br />
+          evitar furos e perdas e saber exatamente quanto vale o que está nas prateleiras.
         </p>
       </div>
     </div>
@@ -36,10 +35,7 @@ bodyClass: "dark:bg-background-5 bg-white"
         <div class="mb-8 space-y-5">
           <h2 class="text-heading-5 font-normal">Visão geral</h2>
           <p class="text-secondary/80 dark:text-accent/80">
-            À medida que a adoção de SaaS continua acelerando, os desafios de segurança também
-            crescem. Este relatório detalha os frameworks, as ferramentas e as estratégias reais usadas
-            pelas organizações SaaS de melhor desempenho para fortalecer sua postura de segurança de
-            dados sem comprometer o desempenho.
+            Para a maioria dos pequenos negócios, o estoque é o maior investimento depois do ponto comercial. Ainda assim, muitos o controlam de cabeça ou em planilhas que ninguém atualiza. Este guia reúne práticas simples para manter os saldos corretos, definir estoques mínimos e usar os relatórios a favor da empresa.
           </p>
         </div>
         <div>
@@ -63,7 +59,7 @@ bodyClass: "dark:bg-background-5 bg-white"
                 </svg>
               </span>
               <p class="text-secondary/80 dark:text-accent/80">
-                Projetar um ambiente SaaS multi-tenant com conformidade integrada
+                Organizar produtos, unidades, marcas e categorias desde o cadastro
               </p>
             </li>
             <li class="flex items-center gap-x-2">
@@ -84,7 +80,7 @@ bodyClass: "dark:bg-background-5 bg-white"
                 </svg>
               </span>
               <p class="text-secondary/80 dark:text-accent/80">
-                Proteger os dados dos usuários em várias regiões e endpoints
+                Separar o estoque por depósito e fazer transferências sem perder o controle
               </p>
             </li>
             <li class="flex items-center gap-x-2">
@@ -105,7 +101,7 @@ bodyClass: "dark:bg-background-5 bg-white"
                 </svg>
               </span>
               <p class="text-secondary/80 dark:text-accent/80">
-                Usar automação para detecção de ameaças e resposta a incidentes
+                Fazer inventários periódicos e ajustar diferenças com histórico
               </p>
             </li>
             <li class="flex items-center gap-x-2">
@@ -126,7 +122,7 @@ bodyClass: "dark:bg-background-5 bg-white"
                 </svg>
               </span>
               <p class="text-secondary/80 dark:text-accent/80">
-                Construir sistemas transparentes que geram confiança nos usuários
+                Usar o custo médio e a curva ABC para decidir o que comprar
               </p>
             </li>
           </ul>
@@ -137,7 +133,7 @@ bodyClass: "dark:bg-background-5 bg-white"
       >
         <img
           src="/cache/images/ns-img-404.jpg"
-          alt="whitepaper-details"
+          alt="Guia de controle de estoque"
           class="h-full min-h-[300px] w-full object-cover lg:min-h-[490px]"
         />
       </figure>
@@ -160,7 +156,7 @@ bodyClass: "dark:bg-background-5 bg-white"
           </div>
         </div>
         <p class="text-secondary/80 dark:text-accent/80">
-          Frameworks de conformidade como SOC 2, ISO 27001 e GDPR fazem a diferença.
+          Cada entrada e saída precisa de um documento: compra, venda, ajuste ou transferência.
         </p>
       </li>
       <li>
@@ -177,7 +173,7 @@ bodyClass: "dark:bg-background-5 bg-white"
           </div>
         </div>
         <p class="text-secondary/80 dark:text-accent/80">
-          O monitoramento automatizado pode reduzir o tempo de resposta em 70%.
+          O estoque mínimo avisa antes de faltar, e não depois.
         </p>
       </li>
       <li>
@@ -194,15 +190,12 @@ bodyClass: "dark:bg-background-5 bg-white"
           </div>
         </div>
         <p class="text-secondary/80 dark:text-accent/80">
-          A transparência aumenta a retenção de clientes e a conversão de negócios.
+          O inventário periódico mantém o sistema igual à prateleira.
         </p>
       </li>
     </ul>
     <p class="max-w-3xl w-full">
-      No cenário acelerado de SaaS de hoje, segurança e escalabilidade andam de mãos dadas.
-      Organizações que priorizam a gestão proativa de riscos, a automação de conformidade e
-      práticas transparentes de dados conquistam não apenas proteção, mas também a confiança dos
-      clientes e crescimento de longo prazo.
+      Com estoque, compras e vendas no mesmo sistema, o saldo se atualiza sozinho a cada operação. O empresário deixa de contar caixas para descobrir o que tem e passa a usar o tempo para comprar melhor, vender mais e reduzir perdas.
     </p>
     <div class="mt-14">
       <div
@@ -217,7 +210,7 @@ bodyClass: "dark:bg-background-5 bg-white"
           href="#"
           class="btn btn-secondary hover:btn-primary dark:hover:btn-primary dark:btn-accent btn-lg md:btn-xl w-full md:w-auto mx-auto md:mx-0"
         >
-          <span>Ver whitepaper</span>
+          <span>Baixar o guia</span>
         </a>
       </div>
     </div>

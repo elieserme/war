@@ -1,8 +1,8 @@
 ---
-title: "Detalhes do Cliente"
-seoTitle: "Detalhes do Cliente - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de mais de 35 templates HTML premium para negócios SaaS e startups. Desenvolvido com Tailwind CSS, com design responsivo, fluxos de autenticação, páginas de preços e componentes modernos de UI. Perfeito para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+title: "História de cliente"
+seoTitle: "História de cliente || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/detalhes-cliente.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
@@ -13,7 +13,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
 ====================== -->
 <section
   class="pt-32 pb-24 sm:pt-36 md:pt-42 xl:pt-[180px] xl:pb-28"
-  aria-label="customer details info section"
+  aria-label="Informações do cliente"
 >
   <div class="main-container space-y-14">
     <!-- customer details info content -->
@@ -21,18 +21,18 @@ bodyClass: "bg-background-3 dark:bg-background-7"
       <figure data-ns-animate data-delay="0.1">
         <img
           src="/cache/images/icons/notion-v2.svg"
-          alt="customer details info 1"
+          alt="Informações do cliente"
           class="sticky top-28"
         />
       </figure>
 
       <div class="space-y-8 lg:max-w-[808px]" data-ns-animate data-delay="0.2">
         <h1 class="text-heading-5 md:text-heading-4 lg:text-heading-3">
-          Demo case Study: <br class="hidden md:block" />
-          Example corp innovative solutions
+          Caso de exemplo: <br class="hidden md:block" />
+          Loja de materiais de construção com duas filiais
         </h1>
         <figure class="overflow-hidden rounded-[30px]">
-          <img src="/cache/images/ns-img-428.png" alt="customer details info" />
+          <img src="/cache/images/ns-img-428.png" alt="Informações do cliente" />
         </figure>
       </div>
     </div>
@@ -40,7 +40,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
     <div class="flex flex-col justify-between gap-y-4 md:flex-row md:gap-x-16 lg:gap-x-10">
       <div data-ns-animate data-delay="0.1">
         <p class="text-heading-4 md:text-heading-5 text-secondary dark:text-accent sticky top-28">
-          Overview
+          Visão geral
         </p>
       </div>
 
@@ -50,17 +50,11 @@ bodyClass: "bg-background-3 dark:bg-background-7"
           data-ns-animate
           data-delay="0.1"
         >
-          Discover how scale rapid enhances <br class="hidden md:block" />
-          cutting-edge chatbots.
+          Como uma loja de materiais de construção <br class="hidden md:block" />
+          passou a controlar o estoque das três unidades.
         </h2>
         <p data-ns-animate data-delay="0.2">
-          Explore how intelligent phone agents help businesses stay connected with customers. These
-          bots utilize automatic speech recognition to convert voice inquiries into text, enabling
-          them to provide accurate information about hours, locations, and services. By continuously
-          refining their intent classification models with real-world data, these chatbots enhance
-          customer experiences. To tackle the challenge of processing large volumes of calls, the
-          company collaborates with Scale Rapid for top-notch text annotations, streamlining model
-          evaluation and freeing up valuable resources.
+          Com uma matriz, uma filial e um depósito, a loja controlava o estoque em planilhas separadas e só descobria a falta de um produto quando o cliente pedia. Vendas eram perdidas, compras eram feitas em dobro e o caixa de cada loja era conferido no fim do mês, com calculadora. Com a decisao.net, as três unidades passaram a trabalhar no mesmo sistema: cada venda baixa o estoque da loja certa, as transferências entre o depósito e as lojas ficam registradas e o caixa é conferido todo dia.
         </p>
       </div>
     </div>
@@ -68,7 +62,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
     <div class="flex flex-col justify-between gap-y-4 md:flex-row md:gap-x-16 lg:gap-x-10">
       <div data-ns-animate data-delay="0.1">
         <p class="text-heading-4 md:text-heading-5 text-secondary dark:text-accent sticky top-28">
-          The problem
+          O problema
         </p>
       </div>
 
@@ -78,12 +72,10 @@ bodyClass: "bg-background-3 dark:bg-background-7"
           data-ns-animate
           data-delay="0.1"
         >
-          Demo content for showcasing purposes.
+          Estoque espalhado e informação desencontrada.
         </h2>
         <p data-ns-animate data-delay="0.2">
-          Demo content illustrating the challenges faced by companies with large datasets that
-          remain unannotated. This content will highlight the importance of scalable solutions for
-          data labeling to enhance model performance and accuracy.
+          Cada unidade tinha o seu controle, e ninguém sabia ao certo quanto havia de cada produto. As compras eram feitas no olho, o dinheiro ficava parado em itens de pouca saída e faltavam justamente os produtos que mais vendiam.
         </p>
 
         <article
@@ -95,16 +87,16 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             <img
               src="/cache/images/ns-avatar-15.png"
               class="size-11 rounded-full object-cover object-center"
-              alt="Darrell Steward's avatar"
+              alt="Foto de Mariana Souza"
               width="44"
               height="44"
               loading="lazy"
             />
 
             <figure>
-              <h3 class="text-tagline-1 leading-[1.5] font-semibold sm:text-lg">Darrell Steward</h3>
+              <h3 class="text-tagline-1 leading-[1.5] font-semibold sm:text-lg">Mariana Souza</h3>
               <p class="text-tagline-2 text-secondary/60 dark:text-accent/60 font-normal">
-                Product Designer
+                Sócia e gerente
               </p>
             </figure>
           </figure>
@@ -186,7 +178,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
               href="https://x.com"
               target="_blank"
               rel="noopener"
-              aria-label="Follow Darrell Steward on Twitter"
+              aria-label="Perfil de Mariana Souza"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -204,8 +196,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
           </div>
 
           <p class="pb-6">
-            As a small business owner, your service has been a lifesaver in managing cash flow and
-            optimizing financial strategies. It has truly exceeded my expectations.
+            Eu passava a semana ligando para a filial para saber se tinha um produto. Hoje eu abro o sistema e vejo o saldo de cada loja na hora.
           </p>
         </article>
       </div>
@@ -214,7 +205,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
     <div class="flex flex-col justify-between gap-y-4 md:flex-row md:gap-x-16 lg:gap-x-10">
       <div data-ns-animate data-delay="0.1">
         <p class="text-heading-4 md:text-heading-5 text-secondary dark:text-accent sticky top-28">
-          The Solution
+          A solução
         </p>
       </div>
 
@@ -224,14 +215,10 @@ bodyClass: "bg-background-3 dark:bg-background-7"
           data-ns-animate
           data-delay="0.1"
         >
-          Demo content for Text classification annotations
+          Estoque por depósito, vendas no PDV e compras integradas
         </h2>
         <p data-ns-animate data-delay="0.2">
-          Demo Content for user-friendly tools that help companies acquire high-quality annotations.
-          Companies can send samples for review and receive labels that describe phrases. For
-          instance, a sample asking about business hours would get a label indicating that. By
-          comparing these labels with their own data, companies can enhance their models, improving
-          text-to-speech accuracy and bot understanding.
+          A loja cadastrou os produtos com código de barras, lançou o saldo inicial de cada unidade com um inventário e passou a vender pelo PDV. Os pedidos de compra são recebidos no depósito, com entrada no estoque e a conta a pagar criada na hora, e o alerta de estoque mínimo avisa o que precisa ser reposto.
         </p>
 
         <article
@@ -243,7 +230,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             <img
               src="/cache/images/ns-avatar-16.png"
               class="size-11 rounded-full object-cover object-center"
-              alt="Andrew Gasiorowski's avatar"
+              alt="Foto de Carlos Oliveira"
               width="44"
               height="44"
               loading="lazy"
@@ -251,10 +238,10 @@ bodyClass: "bg-background-3 dark:bg-background-7"
 
             <figure>
               <h3 class="text-tagline-1 leading-[1.5] font-semibold sm:text-lg">
-                Andrew Gasiorowski
+                Carlos Oliveira
               </h3>
               <p class="text-tagline-2 text-secondary/60 dark:text-accent/60 font-normal">
-                NLP Engineer<br />Goodcall
+                Responsável pelo estoque<br />Matriz
               </p>
             </figure>
           </figure>
@@ -336,7 +323,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
               href="https://x.com"
               target="_blank"
               rel="noopener"
-              aria-label="Follow Andrew Gasiorowski on Twitter"
+              aria-label="Perfil de Carlos Oliveira"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -354,10 +341,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
           </div>
 
           <p class="pb-6">
-            "After collaborating with Tech Innovate, we've seen a significant boost in our intent
-            classification accuracy, improving by approximately 5%. The availability of these
-            verified labels has been crucial in reaching this milestone. Now, before presenting
-            anything to our clients, we can pre-test our solutions using these reliable labels."
+            "Antes, receber uma carga era digitar a nota no estoque e depois no financeiro. Agora o recebimento faz as duas coisas. E quando o sistema avisa que um item chegou no mínimo, eu já sei o que pedir ao fornecedor."
           </p>
         </article>
       </div>
@@ -366,7 +350,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
     <div class="flex flex-col justify-between gap-y-4 md:flex-row md:gap-x-16 lg:gap-x-10">
       <div data-ns-animate data-delay="0.1">
         <p class="text-heading-4 md:text-heading-5 text-secondary dark:text-accent sticky top-28">
-          The result
+          O resultado
         </p>
       </div>
 
@@ -376,18 +360,10 @@ bodyClass: "bg-background-3 dark:bg-background-7"
           data-ns-animate
           data-delay="0.1"
         >
-          Discover how goodcall enhances customer interactions with innovative solutions.
+          Menos falta de produto, menos dinheiro parado e caixa conferido todo dia.
         </h2>
         <p data-ns-animate data-delay="0.2">
-          Since partnering with Scale Rapid, Goodcall has boosted their model's intent
-          classification accuracy by 5%. By outsourcing the labeling process, they've also liberated
-          engineering resources to focus on other challenges. Additionally, they've gained
-          unexpected advantages—using Scale Rapid's text classifications, Goodcall has pinpointed
-          areas for enhancement in their speech recognition system, revealing limitations in their
-          transcript and intent classification models. These text labels offer Goodcall crucial
-          insights into their chatbots, enabling them to quantify performance, identify issues, and
-          understand their models' behavior. With this knowledge, they can make informed decisions
-          to enhance their product and improve the overall customer experience.
+          Com o estoque das três unidades no mesmo sistema, a loja passou a transferir mercadorias entre as unidades antes de comprar de novo, e a curva ABC mostrou quais itens mereciam mais atenção. O fechamento do caixa, que levava horas no fim do mês, passou a ser feito em poucos minutos ao fim de cada dia, separado por forma de pagamento. Com o dashboard, os sócios acompanham as vendas de cada loja e as contas a pagar e a receber da semana, e levam os relatórios prontos para o contador.
         </p>
 
         <article
@@ -399,7 +375,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             <img
               src="/cache/images/ns-avatar-18.png"
               class="size-11 rounded-full object-cover object-center"
-              alt="Andrew Gasiorowski's avatar"
+              alt="Foto de Carlos Oliveira"
               width="44"
               height="44"
               loading="lazy"
@@ -407,10 +383,10 @@ bodyClass: "bg-background-3 dark:bg-background-7"
 
             <figure>
               <h3 class="text-tagline-1 leading-[1.5] font-semibold sm:text-lg">
-                Andrew Gasiorowski
+                Carlos Oliveira
               </h3>
               <p class="text-tagline-2 text-secondary/60 dark:text-accent/60 font-normal">
-                NLP Engineer<br />Goodcall
+                Responsável pelo estoque<br />Matriz
               </p>
             </figure>
           </figure>
@@ -492,7 +468,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
               href="https://x.com"
               target="_blank"
               rel="noopener"
-              aria-label="Follow Andrew Gasiorowski on Twitter"
+              aria-label="Perfil de Carlos Oliveira"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -510,11 +486,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
           </div>
 
           <p class="pb-6">
-            "In the realm of enhancing models, even the smallest gains matter. A 1% boost in 100,000
-            interactions translates to 1,000 individuals enjoying a superior experience. Each
-            percentage point is a win, and with our innovative approach, we've achieved a remarkable
-            5% improvement in just three months. We're transforming what once seemed impossible into
-            something achievable."
+            "O inventário que levava um fim de semana inteiro hoje é feito por depósito, sem fechar a loja. E qualquer diferença fica registrada com o motivo e quem ajustou."
           </p>
         </article>
       </div>

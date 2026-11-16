@@ -1,8 +1,8 @@
 ---
-title: "Serviços"
-seoTitle: "Serviços - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de mais de 35 templates HTML premium para negócios SaaS e startups. Desenvolvido com Tailwind CSS, com design responsivo, fluxos de autenticação, páginas de preços e componentes modernos de UI. Perfeito para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+title: "Módulos"
+seoTitle: "Módulos do ERP || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/servicos.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
@@ -12,13 +12,13 @@ cta:
   aria: Use Case Overview
   badge: hidden
   badgeText: ''
-  headline: Crie um site completo usando a assistência
+  headline: Organize a gestão da sua empresa com a decisao.net
   highlight: true
-  lead: Comece seu teste gratuito hoje e veja suas ideias ganharem vida com facilidade e criatividade.
+  lead: Crie sua conta e comece a controlar estoque, vendas e financeiro em poucos minutos.
   button: Começar
   point1: Não é necessário cartão de crédito
   point2: Teste grátis de 14 dias
-  placeholder: Digite seu email
+  placeholder: Digite seu e-mail
 ---
 
       <!-- =========================
@@ -29,13 +29,12 @@ Service section
 >
   <div class="main-container">
     <div class="text-center space-y-3 mb-[70px]">
-      <span data-ns-animate data-delay="0.2" class="badge badge-green">Nossos serviços</span>
+      <span data-ns-animate data-delay="0.2" class="badge badge-green">Nossos módulos</span>
       <h2 data-ns-animate data-delay="0.3" class="xl:max-w-[878px] max-w-[600px] mx-auto">
-        Empresas líderes ao redor do mundo confiam na nexSaas.
+        Tudo o que a pequena empresa precisa, integrado.
       </h2>
       <p data-ns-animate data-delay="0.4" class="xl:max-w-[700px] max-w-[500px] mx-auto">
-        Until recently, the prevailing view assumed lorem ipsum was born as a nonsense text. It's
-        not Latin, though it looks like it
+        Cada módulo resolve uma parte da rotina e conversa com os outros: o que acontece na venda aparece no estoque e no financeiro, sem retrabalho.
       </p>
     </div>
     <div class="grid grid-cols-12 gap-y-12 md:gap-14 lg:gap-[72px]">
@@ -45,14 +44,14 @@ Service section
             <span class="ns-shape-2 text-[52px] text-secondary dark:text-accent"></span>
           </div>
           <div class="space-y-2 md:text-left text-center">
-            <h3 class="text-heading-5">Análises em tempo real</h3>
-            <p>Obtenha insights profundos sobre seus contatos num relance e acompanhe facilmente.</p>
+            <h3 class="text-heading-5">Vendas e orçamentos</h3>
+            <p>Orçamentos com validade, pedidos e vendas concluídas, com desconto, comissão e vários pagamentos na mesma venda.</p>
           </div>
           <div class="md:text-left text-center">
             <a
               href="/br/detalhes-servico.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
-              ><span>Cadastre-se grátis</span></a
+              ><span>Comece grátis</span></a
             >
           </div>
         </div>
@@ -63,14 +62,14 @@ Service section
             <span class="ns-shape-3 text-[52px] text-secondary dark:text-accent"></span>
           </div>
           <div class="space-y-2 md:text-left text-center">
-            <h3 class="text-heading-5">Acompanhar conversões</h3>
-            <p>Obtenha insights profundos sobre seus contatos num relance e acompanhe facilmente.</p>
+            <h3 class="text-heading-5">PDV e caixa</h3>
+            <p>Venda rápida no balcão, abertura e fechamento de caixa por loja, sangrias, suprimentos e conferência do dia.</p>
           </div>
           <div class="md:text-left text-center">
             <a
               href="/br/detalhes-servico.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
-              ><span>Ler mais</span></a
+              ><span>Saiba mais</span></a
             >
           </div>
         </div>
@@ -81,14 +80,14 @@ Service section
             <span class="ns-shape-4 text-[52px] text-secondary dark:text-accent"></span>
           </div>
           <div class="space-y-2 md:text-left text-center">
-            <h3 class="text-heading-5">Gestão de vendas</h3>
-            <p>Obtenha insights profundos sobre seus contatos num relance e acompanhe facilmente.</p>
+            <h3 class="text-heading-5">Estoque</h3>
+            <p>Saldos por depósito, transferências, ajustes e inventário, com custo médio e alerta de estoque mínimo.</p>
           </div>
           <div class="md:text-left text-center">
             <a
               href="/br/detalhes-servico.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
-              ><span>Ler mais</span></a
+              ><span>Saiba mais</span></a
             >
           </div>
         </div>
@@ -99,14 +98,14 @@ Service section
             <span class="ns-shape-5 text-[52px] text-secondary dark:text-accent"></span>
           </div>
           <div class="space-y-2 md:text-left text-center">
-            <h3 class="text-heading-5">Acompanhar conversões</h3>
-            <p>Obtenha insights profundos sobre seus contatos num relance e acompanhe facilmente.</p>
+            <h3 class="text-heading-5">Compras</h3>
+            <p>Pedidos de compra e recebimento das mercadorias, com entrada no estoque e conta a pagar gerada na hora.</p>
           </div>
           <div class="md:text-left text-center">
             <a
               href="/br/detalhes-servico.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
-              ><span>Ler mais</span></a
+              ><span>Saiba mais</span></a
             >
           </div>
         </div>
@@ -117,14 +116,14 @@ Service section
             <span class="ns-shape-6 text-[52px] text-secondary dark:text-accent"></span>
           </div>
           <div class="space-y-2 md:text-left text-center">
-            <h3 class="text-heading-5">Análises em tempo real</h3>
-            <p>Obtenha insights profundos sobre seus contatos num relance e acompanhe facilmente.</p>
+            <h3 class="text-heading-5">Ordens de serviço</h3>
+            <p>Equipamentos, diagnóstico, peças e serviços, aprovação do cliente, fluxo de status e entrega com o financeiro.</p>
           </div>
           <div class="md:text-left text-center">
             <a
               href="/br/detalhes-servico.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
-              ><span>Ler mais</span></a
+              ><span>Saiba mais</span></a
             >
           </div>
         </div>
@@ -135,14 +134,14 @@ Service section
             <span class="ns-shape-7 text-[52px] text-secondary dark:text-accent"></span>
           </div>
           <div class="space-y-2 md:text-left text-center">
-            <h3 class="text-heading-5">Acompanhar conversões</h3>
-            <p>Obtenha insights profundos sobre seus contatos num relance e acompanhe facilmente.</p>
+            <h3 class="text-heading-5">Financeiro</h3>
+            <p>Contas a pagar e a receber com parcelas, baixas, contas bancárias, transferências, centros de custo e fluxo de caixa.</p>
           </div>
           <div class="md:text-left text-center">
             <a
               href="/br/detalhes-servico.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
-              ><span>Ler mais</span></a
+              ><span>Saiba mais</span></a
             >
           </div>
         </div>
@@ -153,14 +152,14 @@ Service section
             <span class="ns-shape-8 text-[52px] text-secondary dark:text-accent"></span>
           </div>
           <div class="space-y-2 md:text-left text-center">
-            <h3 class="text-heading-5">Monitorar taxas de conversão</h3>
-            <p>Obtenha insights profundos sobre seus contatos num relance e acompanhe facilmente.</p>
+            <h3 class="text-heading-5">Relatórios e dashboard</h3>
+            <p>Vendas por período, produto e vendedor, estoque valorizado, curva ABC, contas vencidas e DRE simplificado, em tela, CSV ou PDF.</p>
           </div>
           <div class="md:text-left text-center">
             <a
               href="/br/detalhes-servico.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
-              ><span>Ler mais</span></a
+              ><span>Saiba mais</span></a
             >
           </div>
         </div>
@@ -171,14 +170,14 @@ Service section
             <span class="ns-shape-9 text-[52px] text-secondary dark:text-accent"></span>
           </div>
           <div class="space-y-2 md:text-left text-center">
-            <h3 class="text-heading-5">Insights de dados ao vivo</h3>
-            <p>Obtenha insights profundos sobre seus contatos num relance e acompanhe facilmente.</p>
+            <h3 class="text-heading-5">Cadastros</h3>
+            <p>Clientes e fornecedores com consulta de CNPJ e CEP, produtos e serviços com imagens, marcas, categorias e unidades.</p>
           </div>
           <div class="md:text-left text-center">
             <a
               href="/br/detalhes-servico.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
-              ><span>Ler mais</span></a
+              ><span>Saiba mais</span></a
             >
           </div>
         </div>
@@ -189,14 +188,14 @@ Service section
             <span class="ns-shape-10 text-[52px] text-secondary dark:text-accent"></span>
           </div>
           <div class="space-y-2 md:text-left text-center">
-            <h3 class="text-heading-5">Medir métricas de conversão</h3>
-            <p>Obtenha insights profundos sobre seus contatos num relance e acompanhe facilmente.</p>
+            <h3 class="text-heading-5">Usuários e permissões</h3>
+            <p>Perfis prontos para dono, gerente, vendedor, técnico, estoquista e financeiro, com permissões ajustáveis e histórico de alterações.</p>
           </div>
           <div class="md:text-left text-center">
             <a
               href="/br/detalhes-servico.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
-              ><span>Ler mais</span></a
+              ><span>Saiba mais</span></a
             >
           </div>
         </div>
@@ -221,12 +220,12 @@ Integration section
           <figure data-ns-animate data-delay="0.2" class="max-w-[358px] rounded-[20px]">
             <img
               src="/cache/images/ns-img-57.png"
-              alt="about-data-integration"
+              alt="Integração dos módulos"
               class="size-full dark:hidden rounded-[20px] object-cover"
             />
             <img
               src="/cache/images/ns-img-dark-35.png"
-              alt="about-data-integration"
+              alt="Integração dos módulos"
               class="size-full hidden dark:inline-block rounded-[20px] object-cover"
             />
           </figure>
@@ -238,12 +237,12 @@ Integration section
           >
             <img
               src="/cache/images/ns-img-58.svg"
-              alt="about-data-integration"
+              alt="Integração dos módulos"
               class="size-full object-cover block dark:hidden"
             />
             <img
               src="/cache/images/ns-img-dark-36.svg"
-              alt="about-data"
+              alt="Dados da empresa"
               class="size-full object-cover hidden dark:block"
             />
           </figure>
@@ -255,12 +254,12 @@ Integration section
           >
             <img
               src="/cache/images/ns-img-59.svg"
-              alt="about-data-integration"
+              alt="Integração dos módulos"
               class="size-full object-cover block dark:hidden"
             />
             <img
               src="/cache/images/ns-img-dark-37.svg"
-              alt="about-data-integration"
+              alt="Integração dos módulos"
               class="size-full object-cover hidden dark:inline-block"
             />
           </figure>
@@ -271,15 +270,14 @@ Integration section
         <div class="max-w-[592px] mx-auto lg:mx-0 lg:text-left text-center lg:max-w-full">
           <div class="space-y-5 mb-8">
             <span data-ns-animate data-delay="0.2" class="badge badge-green mb-5">
-              Integrações de dados
+              Tudo integrado
             </span>
             <div class="space-y-3 mb-8">
               <h2 data-ns-animate data-delay="0.3" class="max-w-[592px] mx-auto lg:mx-0">
-                Uma visão clara é essencial para entender a dinâmica da riqueza.
+                Uma informação, lançada uma vez, chega a todo o sistema.
               </h2>
               <p data-ns-animate data-delay="0.4">
-                A clear vision is essential for understanding wealth dynamics because it provides
-                direction, purpose, and clarity in navigating financial growth and sustainability.
+                Quando os módulos trabalham juntos, a empresa para de digitar a mesma coisa em vários lugares e passa a confiar nos números: o estoque bate com a prateleira e o caixa bate com as vendas.
               </p>
             </div>
           </div>
@@ -302,7 +300,7 @@ Integration section
                 />
               </svg>
               <span class="text-secondary font-medium text-tagline-1 dark:text-accent/60"
-                >Suporte sob demanda</span
+                >Suporte em português</span
               >
             </li>
             <li data-ns-animate data-delay="0.6" class="flex items-center gap-2">
@@ -323,7 +321,7 @@ Integration section
                 />
               </svg>
               <span class="text-secondary font-medium text-tagline-1 dark:text-accent/60"
-                >Compartilhamento de informações</span
+                >Várias lojas e depósitos</span
               >
             </li>
             <li data-ns-animate data-delay="0.7" class="flex items-center gap-2">
@@ -344,7 +342,7 @@ Integration section
                 />
               </svg>
               <span class="text-secondary font-medium text-tagline-1 dark:text-accent/60"
-                >Tecnologia em nuvem</span
+                >Na nuvem, sem instalação</span
               >
             </li>
           </ul>
@@ -353,7 +351,7 @@ Integration section
               href="/br/integracao.html"
               class="btn hover:btn-primary btn-xl btn-secondary dark:btn-accent"
             >
-              <span>Comece sua jornada</span>
+              <span>Comece agora</span>
             </a>
           </div>
         </div>
@@ -372,18 +370,16 @@ Use Case section
     >
       <div class="flex-1 lg:text-left text-center">
         <div class="space-y-3">
-          <span data-ns-animate data-delay="0.1" class="badge badge-green">Casos de uso</span>
+          <span data-ns-animate data-delay="0.1" class="badge badge-green">Para quem é</span>
           <h2 data-ns-animate data-delay="0.2" class="max-w-[518px]">
-            Como nos Conectamos com Clientes
+            Feito para o dia a dia de pequenos negócios
           </h2>
         </div>
       </div>
       <div class="flex-1 lg:text-left text-center">
         <div>
           <p data-ns-animate data-delay="0.3" class="max-w-[518px] lg:mx-0 mx-auto">
-            Explore the ways our innovative solutions improve communication and boost efficiency in
-            your organization. From streamlined workflows to enhanced collaboration tools, we
-            provide everything you need to succeed.
+            Lojas, oficinas, assistências técnicas e distribuidoras usam a decisao.net para organizar a rotina, do balcão ao financeiro.
           </p>
         </div>
       </div>
@@ -395,16 +391,16 @@ Use Case section
             <span class="ns-shape-32 text-[52px] text-secondary dark:text-accent"></span>
           </div>
           <div class="space-y-1 lg:text-left text-center">
-            <h3 class="text-heading-5">Apps web e mobile</h3>
+            <h3 class="text-heading-5">Lojas e varejo</h3>
             <p class="max-w-[337px] lg:mx-0 mx-auto">
-              Envolva visitantes com chat em tempo real no seu site e apps mobile.
+              Venda no balcão com PDV, controle o estoque de cada loja e acompanhe o caixa do dia.
             </p>
           </div>
           <div class="lg:text-left text-center">
             <a
               href="/br/casos-uso.html"
               class="btn btn-md btn-white hover:btn-primary dark:btn-transparent"
-              ><span>Ler mais</span></a
+              ><span>Saiba mais</span></a
             >
           </div>
         </div>
@@ -415,16 +411,16 @@ Use Case section
             <span class="ns-shape-35 text-[52px] text-secondary dark:text-accent"></span>
           </div>
           <div class="space-y-1 lg:text-left text-center">
-            <h3 class="text-heading-5">Redes sociais</h3>
+            <h3 class="text-heading-5">Assistências técnicas e oficinas</h3>
             <p class="max-w-[338px] lg:mx-0 mx-auto">
-              Ofereça suporte instantâneo no WhatsApp, Facebook Messenger, Instagram
+              Abra ordens de serviço, registre equipamentos, peças e serviços e entregue com o pagamento lançado.
             </p>
           </div>
           <div class="lg:text-left text-center">
             <a
               href="/br/casos-uso.html"
               class="btn btn-md btn-white hover:btn-primary dark:btn-transparent"
-              ><span>Ler mais</span></a
+              ><span>Saiba mais</span></a
             >
           </div>
         </div>
@@ -435,16 +431,16 @@ Use Case section
             <span class="ns-shape-52 text-[52px] text-secondary dark:text-accent"></span>
           </div>
           <div class="space-y-1 lg:text-left text-center">
-            <h3 class="text-heading-5">Ferramentas empresariais</h3>
+            <h3 class="text-heading-5">Distribuidoras e atacado</h3>
             <p class="max-w-[313px] lg:mx-0 mx-auto">
-              Conecte mensagens com Slack, Microsoft Teams e plataformas CRM para uma experiência perfeita
+              Compre de vários fornecedores, receba as mercadorias e venda a prazo com parcelas e contas a receber.
             </p>
           </div>
           <div class="lg:text-left text-center">
             <a
               href="/br/casos-uso.html"
               class="btn btn-md btn-white hover:btn-primary dark:btn-transparent"
-              ><span>Ler mais</span></a
+              ><span>Saiba mais</span></a
             >
           </div>
         </div>
@@ -460,14 +456,13 @@ Feature section
   <div class="main-container" data-ns-animate data-delay="0.2">
     <div class="relative z-10">
       <div class="absolute top-0 left-0 right-0 bottom-0 -z-10 rounded-[20px] overflow-hidden">
-        <img src="/cache/images/ns-img-14.png" alt="about bg" class="w-full h-full object-cover" />
+        <img src="/cache/images/ns-img-14.png" alt="Fundo" class="w-full h-full object-cover" />
       </div>
 
       <div class="py-14 lg:px-11 px-6 grid max-lg:grid-cols-1 grid-cols-2 max-sm:gap-10 gap-5">
         <div class="max-w-[500px]">
           <h2 class="text-accent mb-8 sm:text-heading-5 text-heading-6">
-            We appreciate our valued clients and strive to provide them with the best service
-            possible.
+            Cuidamos de cada cliente para que a gestão da sua empresa fique cada vez mais simples.
           </h2>
           <a href="/br/recursos.html" class="section-button btn btn-md hover:btn-primary btn-white">
             <span> Começar </span>
@@ -496,7 +491,7 @@ Feature section
                 />
               </svg>
               <span class="text-accent">
-                Startups inovadoras e scale-ups ambiciosas estão redefinindo
+                MEIs que estão organizando o negócio pela primeira vez
               </span>
             </li>
             <li class="flex items-center gap-2">
@@ -520,7 +515,7 @@ Feature section
                 />
               </svg>
               <span class="text-accent">
-                Equipes empresariais são a espinha dorsal de grandes organizações
+                Lojas com matriz e filiais que precisam de um só controle
               </span>
             </li>
             <li class="flex items-center gap-2">
@@ -544,7 +539,7 @@ Feature section
                 />
               </svg>
               <span class="text-accent">
-                Agências e consultores desempenham um papel crucial ao ajudar empresas
+                Assistências técnicas e oficinas com vários técnicos
               </span>
             </li>
             <li class="flex items-center gap-2">
@@ -568,7 +563,7 @@ Feature section
                 />
               </svg>
               <span class="text-accent">
-                Equipes de finanças, marketing e produto colaboram para criar
+                Contadores e consultores que acompanham pequenas empresas
               </span>
             </li>
           </ul>

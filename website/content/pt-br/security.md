@@ -1,8 +1,8 @@
 ---
 title: "Segurança"
-seoTitle: "Segurança - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de 35+ templates HTML premium para negócios SaaS e startups. Construído com Tailwind CSS, com design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeito para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Segurança || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/seguranca.html"
 bodyClass: "dark:bg-background-7 bg-white"
@@ -11,7 +11,7 @@ bodyClass: "dark:bg-background-7 bg-white"
       <section class="pt-[140px] pb-16 lg:pb-20 xl:pt-[200px] xl:pb-28">
   <div class="main-container">
     <h1 data-ns-animate data-delay="0.1" class="text-center font-normal">
-      Segurança e conformidade na Nexsas
+      Segurança e privacidade na decisao.net
     </h1>
   </div>
 </section>
@@ -22,30 +22,25 @@ bodyClass: "dark:bg-background-7 bg-white"
       class="mx-auto flex w-full max-w-[1100px] flex-col items-start gap-y-5 lg:flex-row lg:gap-x-5"
     >
       <div data-ns-animate data-delay="0.1" class="sticky top-28 w-full max-w-[350px] space-y-2">
-        <p class="text-secondary dark:text-accent">A confiança do cliente vem em primeiro lugar</p>
-        <p>Form 8937</p>
+        <p class="text-secondary dark:text-accent">Os dados da sua empresa vêm em primeiro lugar</p>
+        <p>LGPD</p>
       </div>
       <div class="space-y-6">
         <div data-ns-animate data-delay="0.2" class="space-y-2">
-          <h2 class="text-heading-5 font-normal">A confiança do cliente vem em primeiro lugar</h2>
+          <h2 class="text-heading-5 font-normal">Os dados da sua empresa vêm em primeiro lugar</h2>
           <p>
-            Na Nexsas, proteger seus dados é mais do que uma promessa, é um alicerce. Toda decisão
-            de produto começa com uma pergunta: isto é seguro para nossos clientes? Levamos a sério
-            a sua privacidade, a integridade e a proteção dos dados do seu negócio.
+            Na decisao.net, cuidar dos dados do seu negócio é parte do produto, não um extra. Vendas, clientes, estoque e financeiro são informações sensíveis, e cada decisão de projeto começa com uma pergunta: isto mantém os dados do cliente seguros?
           </p>
         </div>
         <div data-ns-animate data-delay="0.3" class="space-y-2">
-          <h2 class="text-heading-5 font-normal">Construído para segurança de nível empresarial</h2>
+          <h2 class="text-heading-5 font-normal">Cada empresa com os seus dados</h2>
           <p>
-            Nossa infraestrutura é projetada com criptografia de ponta a ponta, acesso de confiança
-            zero (zero-trust) e sistemas de defesa em múltiplas camadas que atendem aos padrões
-            modernos de conformidade. Seja você uma startup ou uma empresa global, a Nexsas garante
-            que suas operações rodem com segurança e confiança.
+            Os registros de cada empresa são separados por um identificador próprio, e toda consulta do sistema é filtrada por ele: uma empresa nunca vê os dados de outra. Os acessos usam conexões criptografadas (HTTPS), as senhas são guardadas com Argon2id e as sessões expiram e são renovadas com segurança.
           </p>
         </div>
         <div data-ns-animate data-delay="0.4">
           <h2 class="text-heading-5 mb-2 font-normal">Nosso compromisso com a segurança</h2>
-          <p>Melhoramos continuamente nossos sistemas por meio de:</p>
+          <p>Mantemos o sistema protegido com:</p>
           <ul class="mt-4 mb-6 space-y-3">
             <li class="flex items-center gap-x-2">
               <span
@@ -65,8 +60,7 @@ bodyClass: "dark:bg-background-7 bg-white"
                 </svg>
               </span>
               <p class="text-secondary/80 dark:text-accent/80">
-                Especialistas em segurança dedicados monitorando e gerenciando a integridade da
-                plataforma 24/7.
+                Permissões por perfil: cada usuário vê e faz apenas o que o seu papel permite.
               </p>
             </li>
             <li class="flex items-center gap-x-2">
@@ -87,8 +81,7 @@ bodyClass: "dark:bg-background-7 bg-white"
                 </svg>
               </span>
               <p class="text-secondary/80 dark:text-accent/80">
-                Auditorias de conformidade regulares alinhadas aos padrões do setor, como ISO 27001,
-                SOC 2 e GDPR.
+                Histórico de alterações e lixeira: você sabe quem mudou o quê, e quando, e pode restaurar o que foi excluído.
               </p>
             </li>
             <li class="flex items-center gap-x-2">
@@ -109,31 +102,24 @@ bodyClass: "dark:bg-background-7 bg-white"
                 </svg>
               </span>
               <p class="text-secondary/80 dark:text-accent/80">
-                Detecção avançada de ameaças com tecnologia de IA para identificar e neutralizar
-                riscos antes que eles se agravem.
+                Testes automatizados que verificam o isolamento entre empresas a cada mudança no sistema.
               </p>
             </li>
           </ul>
           <p>
-            A infraestrutura e as operações da nossa plataforma em nuvem são certificadas e estão
-            em conformidade com os seguintes padrões e estruturas de melhores práticas do setor:
+            A infraestrutura da decisao.net segue boas práticas de mercado e as exigências da Lei Geral de Proteção de Dados (LGPD):
           </p>
         </div>
         <div data-ns-animate data-delay="0.5" class="space-y-2">
           <h2 class="text-heading-5 font-normal">Transparência e confiança</h2>
           <p>
-            Acreditamos em transparência total. Todo cliente tem acesso aos nossos whitepapers de
-            segurança atualizados, resultados de auditoria e procedimentos de resposta a incidentes,
-            para que você sempre saiba como seus dados são protegidos.
+            Os dados são da sua empresa. Você pode exportar os seus relatórios e cadastros quando quiser, e explicamos com clareza como as informações são tratadas na nossa Política de Privacidade.
           </p>
         </div>
         <div data-ns-animate data-delay="0.6" class="space-y-2">
-          <h2 class="text-heading-5 font-normal">Infraestrutura em nuvem segura</h2>
+          <h2 class="text-heading-5 font-normal">Infraestrutura em nuvem</h2>
           <p>
-            A Nexsas opera com parceiros globais de nuvem confiáveis, com redundância integrada,
-            backups criptografados e monitoramento contínuo de disponibilidade. Nossa equipe
-            garante resiliência operacional, independentemente do tamanho ou da complexidade do
-            seu negócio.
+            A decisao.net roda em nuvem, com banco de dados PostgreSQL, armazenamento de arquivos em serviço compatível com S3 e monitoramento da disponibilidade. Você não precisa de servidor próprio nem de se preocupar com atualizações.
           </p>
         </div>
       </div>

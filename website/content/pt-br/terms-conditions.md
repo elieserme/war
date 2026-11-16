@@ -1,8 +1,8 @@
 ---
 title: "Termos e Condições"
-seoTitle: "Termos e Condições - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de mais de 35 modelos HTML premium para empresas SaaS e startups. Construída com Tailwind CSS, apresentando design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeita para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Termos e Condições || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/termos-condicoes.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
@@ -12,9 +12,9 @@ cta:
   aria: Visão Geral de Caso de Uso
   badge: yellow
   badgeText: Começar
-  headline: Pronto para começar a ganhar com a Nexsas?
+  headline: Pronto para organizar a sua empresa?
   highlight: false
-  lead: Se tiver alguma dúvida, sinta-se à vontade para falar com nossa equipe.
+  lead: Ficou com alguma dúvida? Fale com a nossa equipe.
   button: Começar
   point1: Sem necessidade de cartão de crédito
   point2: Teste gratuito de 14 dias
@@ -28,20 +28,16 @@ cta:
 <section class="pt-32 pb-14 sm:pt-36 md:pt-42 md:pb-16 lg:pb-[88px] xl:pt-[180px] xl:pb-[200px]">
   <div class="main-container">
     <div data-ns-animate data-delay="0.3" class="space-y-3">
-      <h2>Termos e condições</h2>
+      <h2>Termos e condições de uso</h2>
       <div class="space-y-7">
         <p>
-          Este site, Nexsas.com (doravante denominado Nexsas, site ou website) é de propriedade e
-          operado pela Nexsas Technologies LLC (doravante denominada Nexsas, nós ou empresa).
+          Este site, decisao.net (doravante denominado decisao.net, site ou sistema), e o ERP oferecido nele são de propriedade e operados por [preencher: razão social], inscrita no CNPJ sob o número [preencher: CNPJ] (doravante denominada decisao.net, nós ou empresa).
         </p>
         <p>
-          Leia, revise e compreenda atentamente nossos Termos e Condições antes de usar qualquer
-          serviço ou produto da Nexsas.com. Seu acesso e uso deste site e de seus produtos indicam
-          que você aceita e concorda em estar sujeito a estes termos e condições.
+          Leia com atenção estes Termos e Condições antes de criar uma conta ou usar o sistema. Ao acessar o site ou usar a decisao.net, você declara que leu, entendeu e concorda com estes termos, em nome próprio e da empresa que cadastrar.
         </p>
         <p>
-          Se você não concordar com estes termos, deve sair do site imediatamente e não usar
-          nenhum dos materiais ou serviços disponíveis aqui.
+          Se você não concordar com estes termos, não crie uma conta nem use o sistema.
         </p>
       </div>
     </div>
@@ -50,58 +46,40 @@ cta:
       <div data-ns-animate data-delay="0.4" class="space-y-6">
         <h3>1. Limitação de responsabilidade</h3>
         <p>
-          Em nenhuma circunstância a Nexsas será responsável por quaisquer danos diretos, indiretos,
-          incidentais, especiais ou consequenciais, incluindo, mas não se limitando a perda de
-          dados, lucros ou interrupção de negócios, decorrentes do uso ou da impossibilidade de uso
-          dos materiais deste site, mesmo que a Nexsas ou um representante autorizado tenha sido
-          informado da possibilidade de tais danos.
+          A decisao.net é uma ferramenta de gestão: as informações lançadas no sistema, como preços, estoques, vendas e contas, são de responsabilidade da empresa usuária. Em nenhuma hipótese a decisao.net será responsável por danos indiretos, lucros cessantes ou perda de negócios decorrentes do uso ou da impossibilidade de uso do sistema, nos limites permitidos pela legislação brasileira.
         </p>
         <p>
-          Se o uso de materiais deste site resultar na necessidade de manutenção, reparo ou
-          correção de equipamentos ou dados, você assume todos os custos associados.
+          A decisao.net não substitui o seu contador: os relatórios ajudam a gestão, mas as obrigações fiscais e contábeis da empresa continuam sob responsabilidade dela e dos seus profissionais.
         </p>
       </div>
       <div data-ns-animate data-delay="0.5" class="space-y-6">
-        <h3>2. Licença</h3>
+        <h3>2. Assinatura</h3>
         <p>
-          Os serviços, plataformas e ferramentas da Nexsas são fornecidos sob um contrato de licença
-          comercial. Cada assinatura ou licença adquirida inclui acesso a atualizações e suporte por
-          365 dias a partir da conclusão do pedido.
+          A decisao.net é oferecida como serviço por assinatura (SaaS). Cada plano dá direito ao uso do sistema, às atualizações e ao suporte durante o período contratado, nos limites de usuários e lojas do plano.
         </p>
         <p>
-          A ativação da licença é necessária para receber atualizações e suporte premium. Você não
-          está autorizado a revender, redistribuir ou oferecer produtos ou serviços da Nexsas,
-          modificados ou não, sem o nosso consentimento por escrito.
+          A assinatura é pessoal da empresa contratante. Você não pode revender, sublicenciar ou disponibilizar o acesso ao sistema a terceiros sem a nossa autorização por escrito.
         </p>
       </div>
       <div data-ns-animate data-delay="0.6" class="space-y-6">
         <h3>3. Propriedade e responsabilidade</h3>
         <p>
-          Todos os produtos, soluções e materiais da Nexsas permanecem como propriedade intelectual
-          da Nexsas Technologies LLC. Você não pode reivindicar a propriedade de nossos serviços,
-          sejam eles modificados ou não.
+          O software, a marca e os materiais da decisao.net são propriedade intelectual da empresa. Os dados que você cadastra (produtos, clientes, vendas, contas) continuam sendo da sua empresa, e você pode exportá-los pelos relatórios a qualquer momento.
         </p>
 
         <p>
-          Nossos produtos e serviços são fornecidos “no estado em que se encontram”, sem garantia de
-          qualquer tipo, expressa ou implícita. A Nexsas não é responsável por quaisquer perdas ou
-          danos resultantes do uso ou da impossibilidade de uso de seus produtos.
+          Trabalhamos para manter o sistema disponível e funcionando corretamente, mas não garantimos que ele esteja livre de falhas ou interrupções. Avisamos com antecedência sobre manutenções programadas sempre que possível.
         </p>
         <p>
-          As contas de usuário e as licenças de produtos são
-          <strong class="!text-secondary dark:!text-accent font-bold"> intransferíveis </strong>
-          . Para agências e parceiros de desenvolvimento: certifique-se de que seus clientes adquiram
-          suas próprias licenças se precisarem de acesso direto ao suporte.
+          As contas de usuário são
+          <strong class="!text-secondary dark:!text-accent font-bold"> pessoais e intransferíveis </strong>
+          . Cada pessoa da equipe deve ter o seu próprio usuário, com as permissões do seu perfil, e não deve compartilhar a sua senha.
         </p>
       </div>
       <div data-ns-animate data-delay="0.3" class="space-y-6">
-        <h3>4. Política de reembolso</h3>
+        <h3>4. Cancelamento e reembolso</h3>
         <p>
-          Acreditamos que você vai amar a Nexsas! Ainda assim, se você não estiver satisfeito,
-          oferecemos uma política de reembolso de 14 dias sem fazer perguntas. Basta entrar em
-          contato com nossa equipe de suporte dentro de 14 dias após a compra original, e emitiremos
-          o reembolso integral. Podemos pedir um feedback para nos ajudar a melhorar, mas você não é
-          obrigado a compartilhá-lo.
+          Você pode testar a decisao.net gratuitamente antes de assinar e cancelar a assinatura quando quiser, sem multa. Depois de contratar, você pode desistir em até 7 dias e receber o reembolso integral, conforme o artigo 49 do Código de Defesa do Consumidor.
         </p>
       </div>
 
@@ -110,51 +88,44 @@ cta:
           href="/br/politica-reembolso.html"
           class="section-button btn dark:btn-accent hover:btn-primary btn-xl btn-secondary"
         >
-          <span>Saiba mais sobre nossa política de reembolso</span>
+          <span>Saiba mais sobre a nossa política de reembolso</span>
         </a>
       </div>
 
       <div data-ns-animate data-delay="0.5" class="space-y-6">
-        <h3>5. Garantia</h3>
+        <h3>5. Compatibilidade</h3>
         <p>
-          Os serviços da Nexsas são fornecidos sem qualquer garantia, expressa ou implícita. Não
-          garantimos compatibilidade total com todos os navegadores, dispositivos, plug-ins de
-          terceiros ou sistemas externos. Antes de comprar, você pode revisar as demonstrações ou
-          entrar em contato com nossa equipe de suporte para verificar a compatibilidade com a sua
-          configuração.
+          A decisao.net funciona nas versões atuais dos principais navegadores (Chrome, Edge, Firefox e Safari). Não garantimos compatibilidade com navegadores desatualizados, extensões de terceiros ou equipamentos específicos. Na dúvida, use o período de teste ou fale com o nosso suporte antes de assinar.
         </p>
       </div>
       <div data-ns-animate data-delay="0.6" class="space-y-6">
-        <h3>6. Encerramento e suspensão de conta</h3>
+        <h3>6. Encerramento, suspensão e inatividade</h3>
         <p>
-          A Nexsas reserva-se o direito de suspender ou encerrar qualquer conta de usuário sem aviso
-          prévio por motivos que incluem, mas não se limitam a
+          A decisao.net pode suspender ou encerrar contas, sem aviso prévio, por motivos que incluem, mas não se limitam a
         </p>
         <ul>
-          <li>Comportamento abusivo, difamatório ou mal-intencionado com funcionários ou clientes da Nexsas</li>
-          <li>Divulgação de informações falsas ou avaliações enganosas</li>
-          <li>Revenda, distribuição ou divulgação não autorizada de produtos de concorrentes</li>
-          <li>Envolvimento em hacking, spam, pirataria ou atividades ilegais</li>
-          <li>Ameaças à segurança devido a comprometimento de conta ou compartilhamento não autorizado</li>
+          <li>Comportamento abusivo ou ofensivo com a equipe ou com outros clientes da decisao.net</li>
+          <li>Uso do sistema para registrar ou facilitar atividades ilegais</li>
+          <li>Tentativas de acessar dados de outras empresas ou de burlar as permissões do sistema</li>
+          <li>Envio de spam, ataques ou qualquer uso que prejudique o funcionamento do sistema</li>
+          <li>Riscos à segurança por comprometimento da conta ou compartilhamento de senhas</li>
         </ul>
       </div>
       <div data-ns-animate data-delay="0.3" class="space-y-6">
-        <h3>7. Política de privacidade</h3>
+        <h3>7. Privacidade e inatividade</h3>
         <p>
-          Valorizamos sua privacidade. A Nexsas não vende, aluga ou compartilha suas informações
-          pessoais com terceiros. Seus dados são usados somente para fins como
+          Respeitamos a sua privacidade e tratamos os dados conforme a LGPD. A decisao.net não vende nem aluga os dados da sua empresa ou dos seus clientes. Usamos os dados apenas para
         </p>
         <ul>
-          <li>Processamento de pedidos</li>
-          <li>Gerenciamento de conta</li>
-          <li>Contestações de cobrança</li>
-          <li>Atividades fraudulentas</li>
-          <li>Conformidade legal</li>
+          <li>Prestar o serviço contratado</li>
+          <li>Gerenciar a conta e os usuários</li>
+          <li>Cobrar a assinatura</li>
+          <li>Prevenir fraudes e garantir a segurança</li>
+          <li>Cumprir obrigações legais</li>
         </ul>
 
         <p>
-          Ao usar os serviços da Nexsas, você consente com a coleta e o uso de seus dados de acordo
-          com nossa Política de Privacidade.
+          Empresas sem nenhum acesso por 90 dias são excluídas com os seus dados, após dois avisos por e-mail, 14 e 7 dias antes. Ao usar a decisao.net, você concorda com o tratamento dos dados descrito na nossa Política de Privacidade.
         </p>
       </div>
 
@@ -163,7 +134,7 @@ cta:
           href="/br/politica-privacidade.html"
           class="section-button btn btn-xl dark:btn-accent hover:btn-primary btn-secondary"
         >
-          <span>Leia nossa política de privacidade detalhada</span>
+          <span>Leia a nossa política de privacidade completa</span>
         </a>
       </div>
     </article>

@@ -1,8 +1,8 @@
 ---
 title: "Política de Privacidade"
-seoTitle: "Política de Privacidade - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de 35+ templates HTML premium para negócios SaaS e startups. Construído com Tailwind CSS, com design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeito para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Política de Privacidade || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/politica-privacidade.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
@@ -12,9 +12,9 @@ cta:
   aria: Visão geral de uso
   badge: yellow
   badgeText: Comece agora
-  headline: Pronto para começar a ganhar com a Nexsas?
+  headline: Pronto para organizar a sua empresa?
   highlight: false
-  lead: Se você tiver alguma dúvida, fique à vontade para entrar em contato com nossa equipe.
+  lead: "Ficou com alguma dúvida? Fale com a nossa equipe."
   button: Comece agora
   point1: Sem necessidade de cartão de crédito
   point2: Teste grátis de 14 dias
@@ -28,37 +28,28 @@ Privacy section
   <div class="main-container">
     <div class="privacy-policy space-y-[75px]">
       <div class="space-y-2">
-        <h2 data-ns-animate data-delay="0.1">Diretrizes de proteção de dados</h2>
+        <h2 data-ns-animate data-delay="0.1">Proteção de dados pessoais</h2>
         <p data-ns-animate data-delay="0.2">
-          <span class="text-secondary dark:text-accent">Nexsas</span> é um produto operado pela
-          <span class="text-secondary dark:text-accent">Nexsas Technologies LLC</span>. Somos
-          especializados em soluções de gestão de propriedades, capacitando empresas no mundo todo a
-          otimizar suas operações com eficiência. Estamos comprometidos em proteger sua privacidade
-          e tratar suas informações de forma transparente.
+          <span class="text-secondary dark:text-accent">decisao.net</span> é um produto operado por
+          <span class="text-secondary dark:text-accent">[preencher: razão social]</span>. Oferecemos um ERP online para micro e pequenas empresas brasileiras, e levamos a sério a proteção dos dados pessoais, em conformidade com a Lei Geral de Proteção de Dados (Lei nº 13.709/2018 — LGPD).
         </p>
       </div>
       <div data-ns-animate data-delay="0.3" class="space-y-2">
-        <h4>Política de privacidade da Nexsas</h4>
+        <h4>Política de privacidade da decisao.net</h4>
         <p>
-          Esta Política de Privacidade descreve como suas informações pessoais são coletadas, usadas
-          e compartilhadas quando você visita, assina, se registra ou faz uma compra em
-          <a href="https://Nexsas.com" class="text-secondary dark:text-accent">
-            https://Nexsas.com
+          Esta Política de Privacidade descreve como os dados pessoais são coletados, usados e compartilhados quando você visita o site, cria uma conta, usa o sistema ou assina um plano em
+          <a href="https://decisao.net" class="text-secondary dark:text-accent">
+            https://decisao.net
           </a>
-          (o "Site").
+          (o "Site" e o "Sistema").
         </p>
       </div>
       <div data-ns-animate data-delay="0.4" class="space-y-6">
         <div class="space-y-2">
-          <h4>Informações pessoais que coletamos</h4>
+          <h4>Dados que coletamos</h4>
           <p>
-            Quando você visita o Site, coletamos automaticamente certas informações sobre seu
-            dispositivo, incluindo informações sobre seu navegador, endereço IP, fuso horário e
-            cookies instalados em seu dispositivo. Além disso, enquanto você navega pelo Site,
-            coletamos informações sobre as páginas individuais que você visualiza, quais sites ou
-            termos de pesquisa a referenciaram ao Site e como você interage com o Site. Chamamos
-            essas informações coletadas automaticamente de
-            <span class="text-secondary dark:text-accent">"Informações do Dispositivo." </span>
+            Quando você visita o Site, coletamos automaticamente algumas informações sobre o seu dispositivo, como o navegador, o endereço IP, o fuso horário e os cookies instalados. Também registramos as páginas que você visita e como chegou até o Site. Chamamos esses dados de
+            <span class="text-secondary dark:text-accent">"Informações de navegação." </span>
           </p>
         </div>
 
@@ -69,8 +60,7 @@ Privacy section
         >
           <li>
             <strong class="text-secondary dark:text-accent font-normal">Cookies – </strong>
-            Arquivos de dados colocados em seu dispositivo, geralmente contendo um identificador
-            único anônimo. <br />
+            Pequenos arquivos gravados no seu dispositivo, geralmente com um identificador anônimo, usados para manter a sessão e lembrar preferências. <br />
             ( Saiba mais sobre cookies e como desativá-los:
             <a href="http://www.allaboutcookies.org" class="text-secondary">
               http://www.allaboutcookies.org
@@ -78,21 +68,20 @@ Privacy section
             )
           </li>
           <li>
-            <strong class="text-secondary dark:text-accent font-normal"> Arquivos de Log – </strong>
-            Rastreiam ações no Site e coletam endereço IP, tipo de navegador, ISP, páginas de
-            origem/saída e carimbos de data e hora.
+            <strong class="text-secondary dark:text-accent font-normal"> Registros de acesso – </strong>
+            Guardam ações no Site e no Sistema, com endereço IP, navegador, data e hora, como exige o Marco Civil da Internet.
           </li>
           <li>
             <strong class="text-secondary dark:text-accent font-normal">
-              Web Beacons, Tags e Pixels –
+              Histórico de alterações –
             </strong>
-            Arquivos eletrônicos para monitorar o uso e a interação com o site.
+            No Sistema, cada alteração de registro guarda o usuário e o momento, para a auditoria da própria empresa.
           </li>
           <li>
             <strong class="text-secondary dark:text-accent font-normal">
-              Google Analytics e Pixels –
+              Ferramentas de análise –
             </strong>
-            Coletam informações relacionadas ao tráfego e ao comportamento de interação.
+            Podem coletar informações sobre o tráfego e o uso do Site para melhorarmos as páginas.
           </li>
         </ul>
       </div>
@@ -102,9 +91,7 @@ Privacy section
           <div class="col-span-12 lg:col-span-6">
             <div data-ns-animate data-delay="0.6" class="mb-[70px] text-left">
               <p class="max-w-[550px]">
-                Quando você faz ou tenta fazer uma compra no Site, coletamos informações como seu
-                nome, endereço de e-mail, endereço de cobrança, endereço de entrega, dados de
-                pagamento e quaisquer outros dados relevantes necessários para processar seu pedido.
+                Quando você cria uma conta ou assina um plano, coletamos o seu nome, e-mail, telefone, os dados da empresa (CNPJ ou CPF, razão social, endereço) e os dados necessários para a cobrança. Os dados que a sua empresa cadastra no Sistema (clientes, fornecedores, vendas) são tratados por nós apenas como operadores, em nome da sua empresa.
               </p>
             </div>
             <figure
@@ -115,7 +102,7 @@ Privacy section
               <img
                 src="/cache/images/ns-img-391.png"
                 class="size-full object-cover"
-                alt="support-contact"
+                alt="Contato sobre privacidade"
               />
             </figure>
           </div>
@@ -141,13 +128,13 @@ Privacy section
                   for="billing-shipping-addresses"
                   class="text-tagline-1 text-secondary dark:text-accent block font-medium"
                 >
-                  Endereços de cobrança e entrega
+                  Endereço da empresa
                 </label>
                 <input
                   type="text"
                   name="billing-shipping-addresses"
                   id="billing-shipping-addresses"
-                  placeholder="Endereços de cobrança e entrega"
+                  placeholder="Endereço da empresa"
                   class="dark:text-accent dark:bg-background-6 border-stroke-3 dark:border-stroke-7 bg-background-1 focus-visible:outline-primary-500 placeholder:text-tagline-1 placeholder:text-secondary/60 dark:placeholder:text-accent/60 shadow-1 block h-12 w-full rounded-full border px-[18px] py-3 font-normal placeholder:font-normal focus-visible:outline"
                 />
               </fieldset>
@@ -156,13 +143,13 @@ Privacy section
                   for="payment-information"
                   class="text-tagline-1 text-secondary dark:text-accent block font-medium"
                 >
-                  Informações de pagamento
+                  Dados de pagamento
                 </label>
                 <input
                   type="text"
                   name="payment-information"
                   id="payment-information"
-                  placeholder="cartão de crédito, PayPal ou dados bancários"
+                  placeholder="Cartão de crédito, PIX ou boleto"
                   class="dark:text-accent dark:bg-background-6 border-stroke-3 dark:border-stroke-7 bg-background-1 focus-visible:outline-primary-500 placeholder:text-tagline-1 placeholder:text-secondary/60 dark:placeholder:text-accent/60 shadow-1 block h-12 w-full rounded-full border px-[18px] py-3 font-normal placeholder:font-normal focus-visible:outline"
                 />
               </fieldset>
@@ -212,59 +199,55 @@ Privacy section
 
       <div data-ns-animate data-delay="0.5" class="space-y-6">
         <div class="space-y-2">
-          <h4>Como usamos suas informações pessoais</h4>
-          <p>Usamos as Informações do Pedido coletadas para:</p>
+          <h4>Como usamos os dados pessoais</h4>
+          <p>Usamos os dados da conta para:</p>
         </div>
         <ul
           class="text-tagline-1 text-secondary/60 dark:text-accent/60 list-inside space-y-3 font-normal"
         >
-          <li>Processar seus pedidos, pagamentos e gerar faturas</li>
-          <li>Comunicar com você</li>
-          <li>Rastrear possíveis fraudes ou riscos</li>
+          <li>Prestar o serviço, cobrar a assinatura e emitir as faturas</li>
+          <li>Comunicar avisos da conta, do sistema e do suporte</li>
+          <li>Prevenir fraudes e proteger a segurança das contas</li>
           <li>
-            Fornecer informações ou promoções relacionadas aos nossos serviços, quando alinhadas às
-            suas preferências
+            Enviar novidades da decisao.net, quando você autorizar
           </li>
         </ul>
         <div class="space-y-2">
-          <p class="text-secondary dark:text-accent">Usamos as Informações do Pedido coletadas para:</p>
+          <p class="text-secondary dark:text-accent">Usamos as informações de navegação para:</p>
 
           <ul
             class="text-tagline-1 text-secondary/60 dark:text-accent/60 list-inside space-y-3 font-normal"
           >
-            <li>Melhorar e otimizar a experiência no Site</li>
-            <li>Analisar as interações dos clientes para monitoramento de desempenho</li>
-            <li>Rastrear possíveis riscos e fraudes</li>
+            <li>Melhorar o Site e o Sistema</li>
+            <li>Medir o desempenho e a disponibilidade do serviço</li>
+            <li>Detectar acessos suspeitos e riscos de segurança</li>
           </ul>
         </div>
       </div>
 
       <div data-ns-animate data-delay="0.6" class="space-y-6">
         <div class="space-y-2">
-          <h4>Compartilhando suas informações pessoais</h4>
+          <h4>Compartilhamento de dados</h4>
           <p>
-            Compartilhamos suas Informações Pessoais com provedores de serviços terceirizados
-            confiáveis para nos ajudar a operar com eficácia:
+            Compartilhamos dados apenas com fornecedores necessários para operar o serviço, que tratam os dados em nosso nome:
           </p>
         </div>
         <ul
           class="text-tagline-1 text-secondary/60 dark:text-accent/60 list-inside space-y-3 font-normal"
         >
           <li>
-            Google Analytics: Para entender as interações dos clientes e otimizar a experiência
-            (Saiba mais:
-            <a href="#" class="text-secondary dark:text-accent"> Política de Privacidade do Google </a>)
+            Hospedagem, banco de dados e armazenamento de arquivos em nuvem, e o serviço de envio de e-mails (Saiba mais na
+            <a href="#" class="text-secondary dark:text-accent"> nossa página de Segurança </a>)
           </li>
-          <li>Processadores de pagamento (PayPal, Stripe)</li>
+          <li>Processador de pagamentos da assinatura: [preencher]</li>
         </ul>
       </div>
 
       <div data-ns-animate data-delay="0.7" class="space-y-6">
         <div class="space-y-2">
-          <h4>Não rastrear</h4>
+          <h4>Consultas públicas</h4>
           <p>
-            Observe que não alteramos nossas práticas de coleta de dados do Site quando detectamos
-            um sinal de "Não Rastrear" em seu navegador.
+            Para preencher cadastros, o Sistema consulta dados públicos de CNPJ e CEP em serviços como a BrasilAPI e o ViaCEP. Apenas o número consultado é enviado.
           </p>
         </div>
       </div>
@@ -272,16 +255,16 @@ Privacy section
       <div data-ns-animate data-delay="0.8" class="space-y-6">
         <div class="space-y-2">
           <h4>Seus direitos</h4>
-          <p>Se você for residente do Espaço Econômico Europeu (EEE):</p>
+          <p>Como titular de dados, nos termos da LGPD, você pode:</p>
         </div>
         <ul
           class="text-tagline-1 text-secondary/60 dark:text-accent/60 list-inside space-y-3 font-normal"
         >
-          <li>Você tem o direito de acessar, atualizar ou excluir suas informações pessoais.</li>
+          <li>Confirmar o tratamento, acessar, corrigir, portar ou pedir a exclusão dos seus dados pessoais, além de revogar consentimentos.</li>
           <li>
-            Se desejar exercer esses direitos, entre em contato conosco em
-            <a href="mailto:support@Nexsas.com" class="text-secondary dark:text-accent">
-              support@Nexsas.com
+            Para exercer esses direitos, fale com o nosso encarregado de dados em
+            <a href="mailto:privacidade@decisao.net" class="text-secondary dark:text-accent">
+              privacidade@decisao.net
             </a>
           </li>
         </ul>
@@ -291,8 +274,7 @@ Privacy section
         <div class="space-y-2">
           <h4>Retenção de dados</h4>
           <p>
-            Manteremos suas Informações do Pedido em nossos registros, a menos que você nos peça
-            para excluí-las.
+            Mantemos os dados enquanto a conta estiver ativa e pelo prazo exigido por lei. Empresas sem acesso por 90 dias são excluídas, com dois avisos por e-mail antes.
           </p>
         </div>
       </div>
@@ -300,7 +282,7 @@ Privacy section
       <div data-ns-animate data-delay="1" class="space-y-6">
         <div class="space-y-2">
           <h4>Menores de idade</h4>
-          <p>Nosso Site não é destinado a pessoas com menos de 18 anos.</p>
+          <p>O Site e o Sistema não são destinados a menores de 18 anos.</p>
         </div>
       </div>
 
@@ -308,8 +290,7 @@ Privacy section
         <div class="space-y-2">
           <h4>Alterações</h4>
           <p>
-            Podemos atualizar esta Política de Privacidade periodicamente para refletir mudanças em
-            nossas práticas ou por outros motivos operacionais, legais ou regulatórios.
+            Podemos atualizar esta Política de Privacidade para refletir mudanças nas nossas práticas ou por motivos legais e regulatórios. Avisaremos os clientes por e-mail sobre mudanças relevantes.
           </p>
         </div>
       </div>

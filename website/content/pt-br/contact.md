@@ -1,8 +1,8 @@
 ---
 title: "Contato"
-seoTitle: "Contato - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de mais de 35 templates HTML premium para negócios SaaS e startups. Construído com Tailwind CSS, apresentando design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeito para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Contato || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/contato.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
@@ -12,13 +12,13 @@ cta:
   aria: Use Case Overview
   badge: yellow
   badgeText: Começar
-  headline: Crie um site completo com a assistência
+  headline: "Organize a gestão da sua empresa com a decisao.net"
   highlight: false
-  lead: Comece seu teste grátis hoje e veja suas ideias ganharem vida de forma fácil e criativa.
+  lead: Crie sua conta e comece a controlar estoque, vendas e financeiro em poucos minutos.
   button: Começar
   point1: Sem cartão de crédito necessário
   point2: Teste grátis de 14 dias
-  placeholder: Digite seu email
+  placeholder: Digite seu e-mail
 ---
 
       <!-- =========================
@@ -26,17 +26,15 @@ Contact
 ===========================-->
 <section
   class="pt-32 pb-14 sm:pt-36 md:pt-42 md:pb-16 lg:pb-20 xl:pt-[180px] xl:pb-[100px]"
-  aria-label="Contact Information and Form"
+  aria-label="Informações de contato e formulário"
 >
   <div class="main-container">
     <div class="space-y-[70px]">
       <!-- heading  -->
       <div class="mx-auto max-w-[680px] space-y-3 text-center">
-        <h2 data-ns-animate data-delay="0.2">Entre em contato com nossa equipe de suporte para obter ajuda.</h2>
+        <h2 data-ns-animate data-delay="0.2">Fale com a equipe da decisao.net.</h2>
         <p data-ns-animate data-delay="0.3">
-          Se você tem alguma dúvida, precisa de assistência técnica ou apenas deseja orientação, nossa
-          equipe de suporte está aqui para ajudar. Estamos disponíveis 24 horas por dia para fornecer suporte rápido e
-          amigável.
+          Quer conhecer o sistema, tirar uma dúvida sobre os planos ou precisa de ajuda para configurar a sua empresa? Mande uma mensagem: respondemos em dias úteis, em português, com gente que entende de pequena empresa.
         </p>
       </div>
 
@@ -55,21 +53,21 @@ Contact
             >
               <img
                 src="/cache/images/ns-img-510.png"
-                alt="Decorative gradient overlay"
+                alt="Detalhe decorativo"
                 class="size-full object-cover"
               />
             </figure>
             <figure class="mx-auto size-10 overflow-hidden">
               <img
                 src="/cache/images/icons/home.svg"
-                alt="Office location icon"
+                alt="Ícone de endereço"
                 class="size-full object-cover"
               />
             </figure>
 
             <div class="space-y-2.5">
-              <p class="text-heading-6 text-accent">Nosso Endereço</p>
-              <p class="text-accent/60">2464 Royal Ln. Mesa, New Jersey 45463</p>
+              <p class="text-heading-6 text-accent">Nosso endereço</p>
+              <p class="text-accent/60">São Paulo, SP — Brasil</p>
             </div>
           </div>
 
@@ -83,7 +81,7 @@ Contact
             >
               <img
                 src="/cache/images/ns-img-509.png"
-                alt="Decorative gradient overlay"
+                alt="Detalhe decorativo"
                 class="size-full object-cover"
               />
             </figure>
@@ -92,15 +90,15 @@ Contact
               <figure class="mx-auto size-10 overflow-hidden">
                 <img
                   src="/cache/images/icons/mail-open.svg"
-                  alt="Email icon"
+                  alt="Ícone de e-mail"
                   class="size-full object-cover"
                 />
               </figure>
 
               <div class="space-y-2.5">
-                <p class="text-heading-6 text-accent">Envie-nos um Email</p>
+                <p class="text-heading-6 text-accent">Envie um e-mail</p>
                 <p class="text-accent/60">
-                  <a href="mailto:hello@Nexsas.com">hello@Nexsas.com</a>
+                  <a href="mailto:contato@decisao.net">contato@decisao.net</a>
                 </p>
               </div>
             </div>
@@ -114,20 +112,20 @@ Contact
             <figure
               class="pointer-events-none absolute top-[-264px] left-[-255px] size-[450px] select-none"
             >
-              <img src="/cache/images/ns-img-498.png" alt="Decorative gradient overlay" />
+              <img src="/cache/images/ns-img-498.png" alt="Detalhe decorativo" />
             </figure>
 
             <div class="space-y-6">
               <figure class="mx-auto size-10 overflow-hidden">
                 <img
                   src="/cache/images/icons/phone-right.svg"
-                  alt="Phone icon"
+                  alt="Ícone de telefone"
                   class="size-full object-cover"
                 />
               </figure>
 
               <div class="space-y-2.5">
-                <p class="text-heading-6 text-accent">Ligue para Nós</p>
+                <p class="text-heading-6 text-accent">Ligue para nós</p>
                 <p class="text-accent/60">
                   <a href="tel:+391035256845933">+391 (0)35 2568 4593</a>
                 </p>
@@ -168,13 +166,13 @@ Contact
                 <label
                   for="number"
                   class="text-tagline-2 text-secondary dark:text-accent block font-medium"
-                  >Seu número</label
+                  >Seu telefone ou WhatsApp</label
                 >
                 <input
                   type="text"
                   id="number"
                   name="number"
-                  placeholder="Digite seu número"
+                  placeholder="Digite seu telefone"
                   required
                   autocomplete="tel"
                   class="dark:focus-visible:border-stroke-4/20 dark:border-stroke-7 dark:bg-background-6 border-stroke-3 bg-background-1 text-tagline-2 placeholder:text-secondary/60 focus:border-secondary placeholder:text-tagline-2 dark:placeholder:text-accent/60 dark:text-accent h-[48px] w-full rounded-full border px-[18px] py-3 font-normal placeholder:font-normal focus:outline-none xl:h-[41px]"
@@ -187,13 +185,13 @@ Contact
               <label
                 for="email"
                 class="text-tagline-2 text-secondary dark:text-accent block font-medium"
-                >Endereço de email</label
+                >Endereço de e-mail</label
               >
               <input
                 type="email"
                 id="email"
                 name="email"
-                placeholder="Digite seu email"
+                placeholder="Digite seu e-mail"
                 required
                 autocomplete="email"
                 class="dark:focus-visible:border-stroke-4/20 dark:border-stroke-7 dark:bg-background-6 border-stroke-3 bg-background-1 text-tagline-2 placeholder:text-secondary/60 focus:border-secondary placeholder:text-tagline-2 dark:placeholder:text-accent/60 dark:text-accent h-[48px] w-full rounded-full border px-[18px] py-3 font-normal placeholder:font-normal focus:outline-none xl:h-[41px]"
@@ -272,7 +270,7 @@ Conatct Map
 ===========================-->
 <section
   class="md:pt-[80px] lg:pt-[100px] pb-[100px] md:pb-[150px] lg:pb-[200px]"
-  aria-label="Location Map"
+  aria-label="Mapa de localização"
 >
   <div class="main-container">
     <div

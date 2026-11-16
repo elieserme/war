@@ -1,8 +1,8 @@
 ---
-title: "Detalhes da carreira"
-seoTitle: "Detalhes da carreira - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de mais de 35 templates HTML premium para negócios SaaS e startups. Desenvolvido com Tailwind CSS, com design responsivo, fluxos de autenticação, páginas de preços e componentes modernos de UI. Perfeito para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+title: "Desenvolvedor(a) backend Go"
+seoTitle: "Desenvolvedor(a) backend Go || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/detalhes-carreira.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
@@ -12,9 +12,9 @@ cta:
   aria: Visão geral dos casos de uso
   badge: yellow
   badgeText: Comece agora
-  headline: Crie um site completo com a ajuda
+  headline: Organize a gestão da sua empresa com a decisao.net
   highlight: false
-  lead: Comece seu teste gratuito hoje e veja suas ideias ganharem vida com facilidade e criatividade.
+  lead: Crie sua conta e comece a controlar estoque, vendas e financeiro em poucos minutos.
   button: Comece agora
   point1: Não é necessário cartão de crédito
   point2: Teste grátis de 14 dias
@@ -28,8 +28,8 @@ Career Details section
   <div class="main-container">
     <div class="mb-[70px] space-y-3 text-center">
       <h2 data-ns-animate data-delay="0.3">
-        Estamos construindo o futuro da Nexsas— <br class="hidden md:block" />
-        venha construí-lo conosco.
+        Desenvolvedor(a) backend Go — <br class="hidden md:block" />
+        venha construir o ERP com a gente.
       </h2>
     </div>
     <div
@@ -52,66 +52,66 @@ Career Details section
         >
           <img
             src="/cache/images/ns-img-533.png"
-            alt="career-details-bg-gradient-img"
+            alt="Detalhe decorativo"
             class="size-full object-cover"
           />
         </figure>
 
         <div class="space-y-8">
           <div>
-            <h5 class="mb-8">Visão geral da vaga</h5>
+            <h5 class="mb-8">Resumo da vaga</h5>
             <div class="border-stroke-4 dark:border-stroke-7 border-b py-4">
               <p class="text-secondary dark:text-accent text-xl leading-[150%]">Data de publicação</p>
-              <p class="text-lg leading-[150%]">January 10, 2024</p>
+              <p class="text-lg leading-[150%]">10 de novembro de 2026</p>
             </div>
             <div class="border-stroke-4 dark:border-stroke-7 border-b py-4">
-              <p class="text-secondary dark:text-accent text-xl leading-[150%]">Data de expiração</p>
-              <p class="text-lg leading-[150%]">January 20, 2024</p>
+              <p class="text-secondary dark:text-accent text-xl leading-[150%]">Inscrições até</p>
+              <p class="text-lg leading-[150%]">10 de dezembro de 2026</p>
             </div>
             <div class="border-stroke-4 dark:border-stroke-7 border-b py-4">
               <p class="text-secondary dark:text-accent text-xl leading-[150%]">Localização</p>
-              <p class="text-lg leading-[150%]">2464 Royal Ln. Mesa, New Jersey 45463</p>
+              <p class="text-lg leading-[150%]">Remoto (Brasil)</p>
             </div>
             <div class="border-stroke-4 dark:border-stroke-7 border-b py-4">
-              <p class="text-secondary dark:text-accent text-xl leading-[150%]">Salário oferecido</p>
-              <p class="text-lg leading-[150%]">$170 - $200 / week</p>
+              <p class="text-secondary dark:text-accent text-xl leading-[150%]">Remuneração</p>
+              <p class="text-lg leading-[150%]">A combinar</p>
             </div>
             <div class="border-stroke-4 dark:border-stroke-7 border-b py-4">
               <p class="text-secondary dark:text-accent text-xl leading-[150%]">Experiência</p>
-              <p class="text-lg leading-[150%]">4 anos de experiência</p>
+              <p class="text-lg leading-[150%]">3 anos ou mais com backend</p>
             </div>
             <div class="border-stroke-4 dark:border-stroke-7 border-b py-4">
-              <p class="text-secondary dark:text-accent text-xl leading-[150%]">Qualificação</p>
-              <p class="text-lg leading-[150%]">Bacharelado, Arte do Design</p>
+              <p class="text-secondary dark:text-accent text-xl leading-[150%]">Formação</p>
+              <p class="text-lg leading-[150%]">Ciência da Computação, Engenharia ou experiência equivalente</p>
             </div>
           </div>
           <div>
-            <h5 class="mb-8">Habilidades da vaga</h5>
+            <h5 class="mb-8">Habilidades</h5>
             <div class="flex max-w-[275px] flex-wrap items-center gap-3">
               <span
                 class="bg-secondary dark:bg-accent border-secondary dark:border-accent dark:text-secondary font-base inline-block rounded-full border px-[18px] py-[9px] leading-[150%] font-medium text-white"
               >
-                App
+                Go
               </span>
               <span
                 class="bg-background-1 dark:bg-background-6 border-stroke-4 dark:border-stroke-7 text-secondary dark:text-accent font-base inline-block rounded-full border p-[9px] px-[18px] leading-[150%] font-medium"
               >
-                Design
+                PostgreSQL
               </span>
               <span
                 class="bg-background-1 dark:bg-background-6 border-stroke-4 dark:border-stroke-7 text-secondary dark:text-accent font-base inline-block rounded-full border p-[9px] px-[18px] leading-[150%] font-medium"
               >
-                Suporte
+                SQL
               </span>
               <span
                 class="bg-background-1 dark:bg-background-6 border-stroke-4 dark:border-stroke-7 text-secondary dark:text-accent font-base inline-block rounded-full border p-[9px] px-[18px] leading-[150%] font-medium"
               >
-                UI/UX
+                APIs REST
               </span>
               <span
                 class="bg-background-1 dark:bg-background-6 border-stroke-4 dark:border-stroke-7 text-secondary dark:text-accent font-base inline-block rounded-full border p-[9px] px-[18px] leading-[150%] font-medium"
               >
-                Marca
+                Testes
               </span>
             </div>
           </div>
@@ -132,19 +132,14 @@ Career Details section
             <h4 data-ns-animate data-delay="0.4">Descrição da vaga</h4>
             <div data-ns-animate data-delay="0.5" class="space-y-5">
               <p>
-                Lorem ipsum dolor sit amet consectetur. Nullam blandit dui gravida aliquam enim eu.
-                Adipiscing viverra vulputate curabitur est.
+                Buscamos uma pessoa desenvolvedora backend para evoluir a API da decisao.net, o ERP online para micro e pequenas empresas.
               </p>
 
               <p>
-                Morbi lorem proin morbi tempor risus. Nisl lobortis diam id faucibus pretium vitae
-                suspendisse sed accumsan. Sodales morbi tristique elit cursus gravida. Ullamcorper
-                commodo eget pulvinar pretium. Condimentum rhoncus commodo amet nec auctor nibh vel
-                mi blandit.
+                A API é escrita em Go, com fiber e pgx, sobre PostgreSQL, e atende o sistema web, o painel de administração e o futuro aplicativo móvel. Você vai trabalhar em novos módulos, relatórios, integrações fiscais e de pagamento, sempre com testes automatizados e cuidando do isolamento dos dados de cada empresa.
               </p>
               <p>
-                Neque ultrices nunc condimentum morbi risus tincidunt. Vel arcu lacus non ornare.
-                Porttitor in rhoncus magna augue adipiscing.
+                Você vai participar das decisões técnicas, revisar código e conversar com o suporte para entender os problemas dos clientes antes de escrever a solução.
               </p>
             </div>
           </div>
@@ -152,8 +147,7 @@ Career Details section
             <h5 data-ns-animate data-delay="0.5">O que você vai trazer:</h5>
             <div data-ns-animate data-delay="0.6" class="space-y-8">
               <p>
-                Neque ultrices nunc condimentum morbi risus tincidunt. Vel arcu lacus non ornare.
-                Porttitor in rhoncus magna augue adipiscing.
+                Experiência com desenvolvimento backend e vontade de trabalhar em um produto usado todos os dias por pequenos empresários.
               </p>
               <ul class="space-y-5">
                 <li class="flex items-center gap-3">
@@ -179,7 +173,7 @@ Career Details section
                     ></path>
                   </svg>
                   <span class="text-secondary dark:text-accent"
-                    >Gerencie seu tempo para fazer mais em menos tempo</span
+                    >Domínio de Go ou de outra linguagem de backend, com vontade de trabalhar em Go</span
                   >
                 </li>
                 <li class="flex items-center gap-3">
@@ -205,7 +199,7 @@ Career Details section
                     ></path>
                   </svg>
                   <span class="text-secondary dark:text-accent"
-                    >Reduza despesas sem sacrificar a qualidade</span
+                    >Boa base de SQL e modelagem de dados no PostgreSQL</span
                   >
                 </li>
                 <li class="flex items-center gap-3">
@@ -231,7 +225,7 @@ Career Details section
                     ></path>
                   </svg>
                   <span class="text-secondary dark:text-accent"
-                    >Atraia e retenha clientes de qualidade e alta remuneração</span
+                    >Hábito de escrever testes e documentar decisões</span
                   >
                 </li>
               </ul>
@@ -241,8 +235,7 @@ Career Details section
             <h5 data-ns-animate data-delay="0.7">Benefícios:</h5>
             <div data-ns-animate data-delay="0.8" class="space-y-8">
               <p class="text-secondary dark:text-accent">
-                Neque ultrices nunc condimentum morbi risus tincidunt. Vel arcu lacus non ornare.
-                Porttitor in rhoncus magna augue adipiscing.
+                Um time pequeno, com autonomia e contato direto com os clientes.
               </p>
               <ul class="space-y-5">
                 <li class="flex items-center gap-3">
@@ -268,7 +261,7 @@ Career Details section
                     ></path>
                   </svg>
                   <span class="text-secondary dark:text-accent">
-                    Gerencie seu tempo para fazer mais em menos tempo
+                    Trabalho remoto e horário flexível
                   </span>
                 </li>
                 <li class="flex items-center gap-3">
@@ -294,7 +287,7 @@ Career Details section
                     ></path>
                   </svg>
                   <span class="text-secondary dark:text-accent"
-                    >Reduza despesas sem sacrificar a qualidade</span
+                    >Apoio para cursos, livros e eventos</span
                   >
                 </li>
                 <li class="flex items-center gap-3">
@@ -320,7 +313,7 @@ Career Details section
                     ></path>
                   </svg>
                   <span class="text-secondary dark:text-accent"
-                    >Atraia e retenha clientes de qualidade e alta remuneração</span
+                    >Encontros presenciais do time ao longo do ano</span
                   >
                 </li>
               </ul>
@@ -328,11 +321,10 @@ Career Details section
           </div>
 
           <div class="space-y-3">
-            <h5 data-ns-animate data-delay="0.9">O que você vai trazer:</h5>
+            <h5 data-ns-animate data-delay="0.9">Diferenciais:</h5>
             <div data-ns-animate data-delay="1" class="space-y-8">
               <p>
-                Neque ultrices nunc condimentum morbi risus tincidunt. Vel arcu lacus non ornare.
-                Porttitor in rhoncus magna augue adipiscing.
+                Experiência com sistemas de gestão, varejo ou financeiro é muito bem-vinda.
               </p>
               <ul class="space-y-5">
                 <li class="flex items-center gap-3">
@@ -358,7 +350,7 @@ Career Details section
                     ></path>
                   </svg>
                   <span class="text-secondary dark:text-accent">
-                    Gerencie seu tempo para fazer mais em menos tempo
+                    Conhecimento de documentos fiscais brasileiros (NF-e, NFC-e, NFS-e)
                   </span>
                 </li>
                 <li class="flex items-center gap-3">
@@ -384,7 +376,7 @@ Career Details section
                     ></path>
                   </svg>
                   <span class="text-secondary dark:text-accent">
-                    Reduza despesas sem sacrificar a qualidade
+                    Experiência com integrações de pagamento, como PIX e boleto
                   </span>
                 </li>
                 <li class="flex items-center gap-3">
@@ -410,7 +402,7 @@ Career Details section
                     ></path>
                   </svg>
                   <span class="text-secondary dark:text-accent"
-                    >Atraia e retenha clientes de qualidade e alta remuneração</span
+                    >Vivência com operação de sistemas em produção</span
                   >
                 </li>
               </ul>

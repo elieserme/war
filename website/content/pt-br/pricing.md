@@ -1,8 +1,8 @@
 ---
 title: "Preços"
-seoTitle: "Preços - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de mais de 35 templates HTML premium para negócios SaaS e startups. Desenvolvido com Tailwind CSS, com design responsivo, fluxos de autenticação, páginas de preços e componentes modernos de UI. Perfeito para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Preços || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/precos.html"
 bodyClass: "bg-background-1 dark:bg-background-6"
@@ -12,13 +12,13 @@ cta:
   aria: Use Case Overview
   badge: cyan
   badgeText: Começar
-  headline: Build a complete website using the assistance
+  headline: Organize a gestão da sua empresa com a decisao.net
   highlight: false
-  lead: Start your free trial today and see your ideas come to life easily and creatively.
+  lead: Crie sua conta e comece a controlar estoque, vendas e financeiro em poucos minutos.
   button: Começar
   point1: Não é necessário cartão de crédito
   point2: Teste grátis de 14 dias
-  placeholder: Digite seu email
+  placeholder: Digite seu e-mail
 ---
 
       <!-- =========================
@@ -33,8 +33,8 @@ Preços section
     class="max-w-[1440px] w-full mx-auto rounded-2xl space-y-[70px] bg-background-1 dark:bg-black py-[100px] px-5 md:px-6 lg:px-10 xl:px-16"
   >
     <div class="max-w-2xl mx-auto text-center space-y-3">
-      <span data-ns-animate data-delay="0.2" class="badge badge-cyan-v2">Our pricing</span>
-      <h2 data-ns-animate data-delay="0.3">Select the pricing plan that best suits your needs.</h2>
+      <span data-ns-animate data-delay="0.2" class="badge badge-cyan-v2">Nossos planos</span>
+      <h2 data-ns-animate data-delay="0.3">Escolha o plano que combina com o tamanho da sua empresa. Teste grátis por 14 dias, sem cartão de crédito.</h2>
     </div>
     <div class="grid grid-cols-12 gap-y-8">
       <!--Column 1-->
@@ -42,86 +42,86 @@ Preços section
         <div>
           <div class="h-[201px] w-[290px] hidden md:block"></div>
           <div class="space-y-[10px]">
-            <h3 class="text-heading-6">What’s included</h3>
+            <h3 class="text-heading-6">O que está incluído</h3>
             <ul>
               <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
                 <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
-                  Pages included
+                  Usuários incluídos
                 </p>
               </li>
               <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
                 <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
-                  Personalizadoized branding services
+                  Cadastros de produtos, clientes e fornecedores
                 </p>
               </li>
               <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
                 <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
-                  Personalizado design
+                  Vendas, orçamentos e PDV
                 </p>
               </li>
               <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
                 <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
-                  Comprehensive branding solutions
+                  Controle de estoque com custo médio
                 </p>
               </li>
               <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
                 <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
-                  SEO optimization
+                  Abertura e fechamento de caixa
                 </p>
               </li>
               <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
                 <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
-                  Branding support
+                  Compras e recebimento de mercadorias
                 </p>
               </li>
               <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
                 <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
-                  Tailored branding assistance
+                  Contas a pagar e a receber
                 </p>
               </li>
               <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
                 <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
-                  Expert branding guidance
+                  Ordens de serviço
                 </p>
               </li>
               <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
                 <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
-                  Strategic branding support
+                  Fluxo de caixa e DRE simplificado
                 </p>
               </li>
               <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
                 <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
-                  Profissionalfessional branding help
+                  Relatórios em CSV e PDF
                 </p>
               </li>
               <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
                 <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
-                  Innovative branding strategies
+                  Várias lojas e depósitos
                 </p>
               </li>
               <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
                 <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
-                  Effective branding solutions
+                  Permissões por perfil de usuário
                 </p>
               </li>
               <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
                 <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
-                  Holistic branding support
+                  Histórico de alterações e lixeira
                 </p>
               </li>
               <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
                 <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
-                  Dynamic branding options
+                  Comissões de vendedores
                 </p>
               </li>
               <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
                 <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
-                  Insightful branding advice
+                  Suporte por chat e e-mail
                 </p>
               </li>
               <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
                 <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
-                  Value-driven branding support
+                  Implantação assistida e atendimento prioritário
                 </p>
               </li>
             </ul>
@@ -134,10 +134,10 @@ Preços section
             <div class="rounded-[20px] py-8 px-6 bg-background-3 dark:bg-background-8 space-y-8">
               <div>
                 <p class="text-tagline-1 text-secondary/60 dark:text-accent/60 font-medium mb-3">
-                  Essential
+                  Essencial
                 </p>
                 <h3 class="text-heading-5 font-normal text-secondary dark:text-accent/60">Grátis</h3>
-                <p class="text-secondary/60 dark:text-accent/60">Grátis plan for all users</p>
+                <p class="text-secondary/60 dark:text-accent/60">Para o MEI que está começando</p>
               </div>
               <a
                 href="/br/contato.html"
@@ -152,7 +152,7 @@ Preços section
               <li
                 class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7"
               >
-                <p class="font-medium text-secondary/60 dark:text-accent/60">Up to 5</p>
+                <p class="font-medium text-secondary/60 dark:text-accent/60">Até 2 usuários</p>
               </li>
               <li
                 class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center"
@@ -474,13 +474,13 @@ Preços section
           <div class="px-4 relative z-10">
             <div class="rounded-[20px] relative py-8 px-6 bg-secondary overflow-hidden">
               <div class="absolute z-20 h-full w-full -top-28 -right-20">
-                <img src="/cache/images/ns-img-496.png" alt="pricing bg" />
+                <img src="/cache/images/ns-img-496.png" alt="Fundo dos planos" />
               </div>
               <div class="relative z-30 space-y-8">
                 <div>
-                  <p class="text-tagline-1 text-accent/60 font-medium mb-3">Advanced</p>
-                  <h3 class="text-heading-5 font-normal text-accent">$99</h3>
-                  <p class="text-accent/60">Plans for advanced users</p>
+                  <p class="text-tagline-1 text-accent/60 font-medium mb-3">Profissional</p>
+                  <h3 class="text-heading-5 font-normal text-accent">R$ 99<span class="text-tagline-2">/mês</span></h3>
+                  <p class="text-accent/60">Para a pequena empresa em crescimento</p>
                 </div>
                 <a
                   href="/br/contato.html"
@@ -496,7 +496,7 @@ Preços section
               <li
                 class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7"
               >
-                <p class="font-medium text-secondary/60 dark:text-accent/60">Up to 10</p>
+                <p class="font-medium text-secondary/60 dark:text-accent/60">Até 10 usuários</p>
               </li>
               <li
                 class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center"
@@ -810,9 +810,9 @@ Preços section
                   Empresarial
                 </p>
                 <h3 class="text-heading-5 font-normal text-secondary dark:text-accent/60">
-                  Empresarial
+                  Sob consulta
                 </h3>
-                <p class="text-secondary/60 dark:text-accent/60">Entre em contato for enterprise users</p>
+                <p class="text-secondary/60 dark:text-accent/60">Fale conosco para redes com várias lojas</p>
               </div>
               <a
                 href="/br/contato.html"
@@ -826,7 +826,7 @@ Preços section
               <li
                 class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7"
               >
-                <p class="font-medium text-secondary/60 dark:text-accent/60">Unlimited</p>
+                <p class="font-medium text-secondary/60 dark:text-accent/60">Usuários ilimitados</p>
               </li>
               <li
                 class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center"
@@ -1103,7 +1103,7 @@ Preços section
             <div
               class="btn btn-primary hover:btn-white-dark dark:hover:btn-accent btn-md w-fit mx-auto"
             >
-              <a href="/br/contato.html"> <span>Começar </span> </a>
+              <a href="/br/contato.html"> <span>Falar com vendas </span> </a>
             </div>
           </div>
         </div>
@@ -1127,7 +1127,7 @@ Client Feedback section
     >
       <img
         src="/cache/images/ns-img-498.png"
-        alt="Decorative gradient background overlay"
+        alt="Detalhe decorativo"
         class="scale-[60%]"
       />
     </div>
@@ -1138,26 +1138,26 @@ Client Feedback section
       <div
         class="flex justify-center -space-x-2.5 cursor-pointer"
         role="group"
-        aria-label="Personalizadoer avatars"
+        aria-label="Avatares de clientes"
       >
         <img
           class="inline-block size-[38px] rounded-full ring-2 ring-accent dark:ring-black bg-ns-yellow"
           src="/cache/images/ns-avatar-1.png"
-          alt="Personalizadoer avatar 1"
+          alt="Cliente 1"
           width="38"
           height="38"
         />
         <img
           class="inline-block size-[38px] rounded-full ring-2 ring-accent dark:ring-black bg-ns-red"
           src="/cache/images/ns-avatar-2.png"
-          alt="Personalizadoer avatar 2"
+          alt="Cliente 2"
           width="38"
           height="38"
         />
         <img
           class="inline-block size-[38px] rounded-full relative z-0 ring-2 ring-accent dark:ring-black bg-ns-green"
           src="/cache/images/ns-avatar-3.png"
-          alt="Personalizadoer avatar 3"
+          alt="Cliente 3"
           width="38"
           height="38"
         />
@@ -1170,8 +1170,8 @@ Client Feedback section
 
       <!-- Trust Metrics -->
       <div>
-        <p class="text-tagline-2 text-secondary dark:text-accent font-medium">Tushed by 20k+</p>
-        <p class="text-tagline-3">Personalizadoers Across the Globe</p>
+        <p class="text-tagline-2 text-secondary dark:text-accent font-medium">Feito para MEI e</p>
+        <p class="text-tagline-3">pequenas empresas do Brasil</p>
       </div>
     </article>
 
@@ -1192,7 +1192,7 @@ Client Feedback section
           <figure class="min-w-[140px] md:min-w-[201px] ml-8">
             <img
               src="/cache/images/icons/client-logo-6.svg"
-              alt="Client company logo 1"
+              alt="Logotipo de cliente"
               class="lg:w-auto inline-block dark:hidden"
               width="120"
               height="40"
@@ -1200,7 +1200,7 @@ Client Feedback section
 
             <img
               src="/cache/images/icons/client-logo-6-dark.svg"
-              alt="Client company logo 1"
+              alt="Logotipo de cliente"
               class="lg:w-auto hidden dark:block"
               width="120"
               height="40"
@@ -1209,14 +1209,14 @@ Client Feedback section
           <figure class="min-w-[140px] md:min-w-[201px]">
             <img
               src="/cache/images/icons/client-logo-7.svg"
-              alt="Client company logo 2"
+              alt="Logotipo de cliente"
               class="lg:w-auto inline-block dark:hidden"
               width="120"
               height="40"
             />
             <img
               src="/cache/images/icons/client-logo-7-dark.svg"
-              alt="Client company logo 2"
+              alt="Logotipo de cliente"
               class="lg:w-auto hidden dark:block"
               width="120"
               height="40"
@@ -1225,14 +1225,14 @@ Client Feedback section
           <figure class="min-w-[140px] md:min-w-[201px]">
             <img
               src="/cache/images/icons/client-logo-8.svg"
-              alt="Client company logo 3"
+              alt="Logotipo de cliente"
               class="lg:w-auto inline-block dark:hidden"
               width="120"
               height="40"
             />
             <img
               src="/cache/images/icons/client-logo-8-dark.svg"
-              alt="Client company logo 3"
+              alt="Logotipo de cliente"
               class="lg:w-auto hidden dark:block"
               width="120"
               height="40"
@@ -1241,14 +1241,14 @@ Client Feedback section
           <figure class="min-w-[140px] md:min-w-[201px]">
             <img
               src="/cache/images/icons/client-logo-9.svg"
-              alt="Client company logo 4"
+              alt="Logotipo de cliente"
               class="lg:w-auto inline-block dark:hidden"
               width="120"
               height="40"
             />
             <img
               src="/cache/images/icons/client-logo-9-dark.svg"
-              alt="Client company logo 4"
+              alt="Logotipo de cliente"
               class="lg:w-auto hidden dark:block"
               width="120"
               height="40"
@@ -1257,14 +1257,14 @@ Client Feedback section
           <figure class="min-w-[140px] md:min-w-[201px]">
             <img
               src="/cache/images/icons/client-logo-10.svg"
-              alt="Client company logo 5"
+              alt="Logotipo de cliente"
               class="lg:w-auto inline-block dark:hidden"
               width="120"
               height="40"
             />
             <img
               src="/cache/images/icons/client-logo-10-dark.svg"
-              alt="Client company logo 5"
+              alt="Logotipo de cliente"
               class="lg:w-auto hidden dark:block"
               width="120"
               height="40"
@@ -1281,7 +1281,7 @@ FAQ section
 ===========================-->
 <section
   class="py-[50px] md:py-[70px] lg:py-[85px] xl:pb-[100px] xl:pt-[200px]"
-  aria-label="Frequently Asked Questions"
+  aria-label="Perguntas frequentes"
 >
   <div class="main-container">
     <div class="flex items-center flex-col gap-8 lg:gap-0 lg:flex-row justify-between">
@@ -1296,7 +1296,7 @@ FAQ section
             class="lg:max-w-[439px] mx-auto lg:mx-0"
             id="faq-heading"
           >
-            Common inquiries from clients
+            Dúvidas comuns sobre os planos
           </h2>
         </div>
 
@@ -1314,7 +1314,7 @@ FAQ section
               <span
                 class="flex-1 text-left xl:text-heading-6 text-tagline-1 font-normal text-secondary dark:text-accent"
               >
-                What is the primary role of a business agency?
+                Como funciona o teste grátis?
               </span>
               <!-- =========================
 Accordian Icon
@@ -1343,11 +1343,7 @@ Accordian Icon
             <div class="accordion-content">
               <div class="border-t border-t-stroke-3 dark:border-t-stroke-7 pt-6 pb-6">
                 <p>
-                  When collaborating with a business agency, you can generally expect an extensive
-                  array of services designed to not only support your current operations but also to
-                  foster growth and innovation within your business. These services often include
-                  strategic planning, marketing solutions, financial consulting, and operational
-                  improvements.
+                  Você cria a conta e usa todos os recursos do plano Profissional por 14 dias, sem informar cartão de crédito. No fim do teste, escolhe o plano que faz sentido para a sua empresa — inclusive o Essencial, que é gratuito.
                 </p>
               </div>
             </div>
@@ -1359,7 +1355,7 @@ Accordian Icon
               <span
                 class="flex-1 text-left xl:text-heading-6 text-tagline-1 font-normal text-secondary dark:text-accent"
               >
-                What kinds of services should I anticipate ?
+                Posso mudar de plano depois?
               </span>
               <!-- =========================
 Accordian Icon
@@ -1388,8 +1384,7 @@ Accordian Icon
             <div class="accordion-content">
               <div class="border-t border-t-stroke-3 dark:border-t-stroke-7 pt-6 pb-6">
                 <p>
-                  When working with a business agency, you can typically anticipate a wide range of
-                  services tailored to support and grow your business.
+                  Sim. Você pode subir ou descer de plano quando quiser, e a mudança vale a partir da próxima cobrança.
                 </p>
               </div>
             </div>
@@ -1401,7 +1396,7 @@ Accordian Icon
               <span
                 class="flex-1 text-left xl:text-heading-6 text-tagline-1 font-normal text-secondary dark:text-accent"
               >
-                How often should I consider updating my website?
+                Quais são as formas de pagamento?
               </span>
               <!-- =========================
 Accordian Icon
@@ -1430,11 +1425,7 @@ Accordian Icon
             <div class="accordion-content">
               <div class="border-t border-t-stroke-3 dark:border-t-stroke-7 pt-6 pb-6">
                 <p>
-                  When collaborating with a business agency, you can generally expect an extensive
-                  array of services designed to not only support your current operations but also to
-                  foster growth and innovation within your business. These services often include
-                  strategic planning, marketing solutions, financial consulting, and operational
-                  improvements.
+                  A assinatura pode ser paga com cartão de crédito, PIX ou boleto, de forma mensal. Você recebe a fatura por e-mail e pode consultá-la no painel da conta.
                 </p>
               </div>
             </div>
@@ -1446,7 +1437,7 @@ Accordian Icon
               <span
                 class="flex-1 text-left xl:text-heading-6 text-tagline-1 font-normal text-secondary dark:text-accent"
               >
-                How often is it recommended to refresh my website?
+                Existe fidelidade ou multa para cancelar?
               </span>
               <!-- =========================
 Accordian Icon
@@ -1475,11 +1466,7 @@ Accordian Icon
             <div class="accordion-content">
               <div class="border-t border-t-stroke-3 dark:border-t-stroke-7 pt-6 pb-6">
                 <p>
-                  When collaborating with a business agency, you can generally expect an extensive
-                  array of services designed to not only support your current operations but also to
-                  foster growth and innovation within your business. These services often include
-                  strategic planning, marketing solutions, financial consulting, and operational
-                  improvements.
+                  Não. Você cancela quando quiser, sem multa, e os seus dados continuam disponíveis para exportação. Se desistir em até 7 dias da contratação, devolvemos o valor integral.
                 </p>
               </div>
             </div>
@@ -1496,13 +1483,13 @@ Accordian Icon
         <img
           class="size-full object-cover dark:hidden"
           src="/cache/images/ns-img-52.png"
-          alt="Business agency services illustration"
+          alt="Planos da decisao.net"
           loading="lazy"
         />
         <img
           class="size-full object-cover dark:inline-block hidden"
           src="/cache/images/ns-img-52.png"
-          alt="Business agency services illustration"
+          alt="Planos da decisao.net"
           loading="lazy"
         />
       </figure>

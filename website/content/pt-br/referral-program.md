@@ -1,8 +1,8 @@
 ---
 title: "Programa de Indicação"
-seoTitle: "Programa de Indicação - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de 35+ templates HTML premium para negócios SaaS e startups. Construído com Tailwind CSS, com design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeito para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Programa de Indicação || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/programa-indicacao.html"
 bodyClass: "dark:bg-background-8 bg-white"
@@ -13,13 +13,13 @@ bodyClass: "dark:bg-background-8 bg-white"
 ====================== -->
 <section
   class="pt-36 pb-10 md:pt-42 md:pb-24 xl:pt-[180px] xl:pb-28"
-  aria-label="seção de destaque de histórias de sucesso"
+  aria-label="Programa de indicação"
 >
   <div class="main-container space-y-10 lg:space-y-16">
     <div class="text-center">
       <h1 class="lg:text-heading-2" data-ns-animate data-delay="0.1">
-        Ganhe até $49.75 em comissão por cada <br class="hidden lg:block" />
-        indicação que você trouxer.
+        Ganhe um mês grátis para cada empresa <br class="hidden lg:block" />
+        que você indicar e que assinar a decisao.net.
       </h1>
       <div
         data-ns-animate
@@ -34,19 +34,19 @@ bodyClass: "dark:bg-background-8 bg-white"
         </a>
       </div>
       <p data-ns-animate data-delay="0.3" class="text-secondary dark:text-accent">
-        Já é um afiliado?
+        Quer ser parceiro?
       </p>
     </div>
 
     <div class="space-y-[14px] text-center">
       <p data-ns-animate data-delay="0.4" class="text-secondary dark:text-accent mb-3 text-xl">
-        É mais fácil divulgar uma ferramenta que atrai
+        É fácil indicar um sistema que a sua empresa já usa
       </p>
       <div class="flex items-start justify-center gap-4">
         <figure data-ns-animate data-delay="0.5" class="size-14">
           <img
             src="/cache/images/shared/logo.svg"
-            alt="Nexsas"
+            alt="decisao.net"
             class="size-full object-cover dark:invert"
           />
         </figure>
@@ -124,10 +124,10 @@ bodyClass: "dark:bg-background-8 bg-white"
 
           </div>
           <p class="text-tagline-2 text-secondary dark:text-accent pt-1">
-            Confiado por mais de 1000 clientes
+            Feito para MEI e pequenas empresas
           </p>
           <p class="text-tagline-3 text-secondary/60 dark:text-accent/60">
-            Transformando ideias em aplicativos escaláveis
+            Transformando a rotina de quem vende, compra e presta serviço
           </p>
         </div>
       </div>
@@ -141,7 +141,7 @@ bodyClass: "dark:bg-background-8 bg-white"
 <section class="py-10 sm:py-14 md:py-16 lg:py-24 xl:py-28">
   <div class="main-container space-y-8 sm:space-y-14 md:space-y-[70px]">
     <div data-ns-animate data-delay="0.1" class="text-center">
-      <h2>Torne-se um afiliado da Monica em apenas 3 passos</h2>
+      <h2>Indique a decisao.net em 3 passos</h2>
     </div>
 
     <div class="grid grid-cols-12 gap-2">
@@ -164,9 +164,9 @@ bodyClass: "dark:bg-background-8 bg-white"
           class="md:text-heading-5 mt-6 text-secondary dark:text-accent text-[22px] md:leading-[150%] font-normal md:max-w-[200px] md:text-left text-center"
           itemprop="name"
         >
-          Cadastre-se
+          Pegue o seu link
         </h3>
-        <p>Cadastre-se em nosso programa de afiliados e obtenha seu link de indicação.</p>
+        <p>Acesse a sua conta e copie o seu link de indicação na área de configurações.</p>
       </div>
       <div
         data-ns-animate
@@ -189,7 +189,7 @@ bodyClass: "dark:bg-background-8 bg-white"
         >
           Compartilhe
         </h3>
-        <p>Compartilhe o link com seu público e acompanhe o desempenho em tempo real pela Tapffiliate.</p>
+        <p>Envie o link para outros empresários por WhatsApp, e-mail ou redes sociais e acompanhe as indicações pelo painel.</p>
       </div>
       <div
         data-ns-animate
@@ -210,11 +210,10 @@ bodyClass: "dark:bg-background-8 bg-white"
           class="md:text-heading-5 mt-6 text-secondary dark:text-accent text-[22px] md:leading-[150%] font-normal md:max-w-[200px] md:text-left text-center"
           itemprop="name"
         >
-          Receba
+          Ganhe
         </h3>
         <p>
-          Ganhe 25% de comissão recorrente durante o primeiro ano de cada novo assinante que você
-          indicar à Monica!
+          Quando a empresa indicada assinar um plano pago, você e ela ganham um mês grátis na assinatura.
         </p>
       </div>
     </div>
@@ -226,7 +225,7 @@ bodyClass: "dark:bg-background-8 bg-white"
   <div class="main-container">
     <div class="space-y-10 md:space-y-12 lg:space-y-14 xl:space-y-19">
       <h2 id="testimonials-heading" class="text-center" data-ns-animate data-delay="0.1">
-        O que nossos usuários estão dizendo
+        O que os nossos clientes estão dizendo
       </h2>
 
       <!-- testimonial cards Large Screen -->
@@ -241,7 +240,7 @@ bodyClass: "dark:bg-background-8 bg-white"
         <div
           class="absolute top-[27px] origin-center rotate-[-14deg] transition-all duration-400 ease-[cubic-bezier(0.175,0.885,0.32,1.275)] hover:z-8 hover:scale-105 hover:rotate-0"
           role="article"
-          aria-label="Testemunho de Nora F., Arquiteta"
+          aria-label="Depoimento de cliente"
         >
           <div
             class="border-stroke-1 dark:bg-secondary dark:border-stroke-8 flex w-[362px] flex-col items-start justify-center gap-y-6 rounded-[20px] border bg-white p-6 shadow-[0_6px_8px_0_rgba(4,10,51,0.03)]"
@@ -250,7 +249,7 @@ bodyClass: "dark:bg-background-8 bg-white"
               <figure class="size-12 overflow-hidden rounded-full">
                 <img
                   src="/cache/images/ns-avatar-15.png"
-                  alt="Imagem de perfil de Nora F., Arquiteta"
+                  alt="Depoimento de cliente"
                   class="h-full w-full object-cover"
                   width="48"
                   height="48"
@@ -261,7 +260,7 @@ bodyClass: "dark:bg-background-8 bg-white"
                 <h3 class="text-secondary dark:text-accent text-tagline-1 font-semibold">
                   Emily S.
                 </h3>
-                <p class="text-tagline-2">Gerente de Produto</p>
+                <p class="text-tagline-2">Dona de loja de roupas</p>
               </div>
             </div>
 
@@ -380,8 +379,7 @@ bodyClass: "dark:bg-background-8 bg-white"
                 class="font-inter-tight text-tagline-1 text-secondary dark:text-accent font-normal"
                 cite="https://x.com/"
               >
-                “A NestSaaS deu ao meu currículo o toque moderno que eu precisava. Fiquei impressionada com a
-                rapidez com que recebi respostas."
+                “Indiquei para a loja vizinha e as duas ganhamos um mês grátis. Hoje trocamos dicas de como usar o sistema."
               </blockquote>
             </div>
           </div>
@@ -391,7 +389,7 @@ bodyClass: "dark:bg-background-8 bg-white"
         <div
           class="absolute top-0 left-[320px] origin-center rotate-[5deg] transition-all duration-400 ease-[cubic-bezier(0.175,0.885,0.32,1.275)] hover:z-8 hover:scale-105 hover:rotate-0"
           role="article"
-          aria-label="Testemunho de Henry K., Designer de UX"
+          aria-label="Depoimento de cliente"
         >
           <div
             class="border-stroke-1 dark:bg-secondary dark:border-stroke-8 flex w-[362px] flex-col items-start justify-center gap-y-6 rounded-[20px] border bg-white p-6 shadow-[0_6px_8px_0_rgba(4,10,51,0.03)]"
@@ -400,7 +398,7 @@ bodyClass: "dark:bg-background-8 bg-white"
               <figure class="size-12 overflow-hidden rounded-full">
                 <img
                   src="/cache/images/ns-avatar-17.png"
-                  alt="Imagem de perfil de Henry K., Designer de UX"
+                  alt="Depoimento de cliente"
                   class="h-full w-full object-cover"
                   width="48"
                   height="48"
@@ -411,7 +409,7 @@ bodyClass: "dark:bg-background-8 bg-white"
                 <h3 class="text-secondary dark:text-accent text-tagline-1 font-semibold">
                   Henry K.
                 </h3>
-                <p class="text-tagline-2">Designer de UX</p>
+                <p class="text-tagline-2">Dono de assistência técnica</p>
               </div>
             </div>
 
@@ -530,8 +528,7 @@ bodyClass: "dark:bg-background-8 bg-white"
                 class="font-inter-tight text-tagline-1 text-secondary dark:text-accent font-normal"
                 cite="https://x.com/"
               >
-                “Fiquei impressionado com como era simples atualizar meu currículo. As sugestões de IA fizeram
-                toda a diferença.”
+                “Recomendei para um colega que também conserta celulares. Ele organizou as ordens de serviço em uma semana.”
               </blockquote>
             </div>
           </div>
@@ -541,7 +538,7 @@ bodyClass: "dark:bg-background-8 bg-white"
         <div
           class="absolute top-0 right-[275px] origin-center rotate-[-5deg] transition-all duration-400 ease-[cubic-bezier(0.175,0.885,0.32,1.275)] hover:z-8 hover:scale-105 hover:rotate-0"
           role="article"
-          aria-label="Testemunho de Sarah P., Líder de Marketing"
+          aria-label="Depoimento de cliente"
         >
           <div
             class="border-stroke-1 dark:bg-secondary dark:border-stroke-8 flex w-[362px] flex-col items-start justify-center gap-y-6 rounded-[20px] border bg-white p-6 shadow-[0_6px_8px_0_rgba(4,10,51,0.03)]"
@@ -550,7 +547,7 @@ bodyClass: "dark:bg-background-8 bg-white"
               <figure class="size-12 overflow-hidden rounded-full">
                 <img
                   src="/cache/images/ns-avatar-21.png"
-                  alt="Imagem de perfil de Sarah P., Líder de Marketing"
+                  alt="Depoimento de cliente"
                   width="48"
                   height="48"
                   loading="lazy"
@@ -561,7 +558,7 @@ bodyClass: "dark:bg-background-8 bg-white"
                 <h3 class="text-secondary dark:text-accent text-tagline-1 font-semibold">
                   Sarah P.
                 </h3>
-                <p class="text-tagline-2">Líder de Marketing</p>
+                <p class="text-tagline-2">Contadora</p>
               </div>
             </div>
 
@@ -680,7 +677,7 @@ bodyClass: "dark:bg-background-8 bg-white"
                 class="font-inter-tight text-tagline-1 text-secondary dark:text-accent font-normal"
                 cite="https://x.com/"
               >
-                “O feedback da IA foi certeiro. Pela primeira vez, minha experiência brilha no papel.”
+                “Indico para os meus clientes porque os relatórios chegam prontos. O fechamento do mês ficou muito mais rápido.”
               </blockquote>
             </div>
           </div>
@@ -690,7 +687,7 @@ bodyClass: "dark:bg-background-8 bg-white"
         <div
           class="absolute top-[50px] right-0 origin-center rotate-[7deg] transition-all duration-400 ease-[cubic-bezier(0.175,0.885,0.32,1.275)] hover:z-8 hover:scale-105 hover:rotate-0"
           role="article"
-          aria-label="Testemunho de Priya R., Engenheira de Software"
+          aria-label="Depoimento de cliente"
         >
           <div
             class="border-stroke-1 dark:bg-secondary dark:border-stroke-8 flex w-[362px] flex-col items-start justify-center gap-y-6 rounded-[20px] border bg-white p-6 shadow-[0_6px_8px_0_rgba(4,10,51,0.03)]"
@@ -699,7 +696,7 @@ bodyClass: "dark:bg-background-8 bg-white"
               <figure class="size-12 overflow-hidden rounded-full">
                 <img
                   src="/cache/images/ns-avatar-22.png"
-                  alt="Imagem de perfil de Priya R., Engenheira de Software"
+                  alt="Depoimento de cliente"
                   width="48"
                   height="48"
                   loading="lazy"
@@ -710,7 +707,7 @@ bodyClass: "dark:bg-background-8 bg-white"
                 <h3 class="text-secondary dark:text-accent text-tagline-1 font-semibold">
                   Priya R.
                 </h3>
-                <p class="text-tagline-2">Engenheiro de Software</p>
+                <p class="text-tagline-2">Gerente de distribuidora</p>
               </div>
             </div>
 
@@ -829,8 +826,7 @@ bodyClass: "dark:bg-background-8 bg-white"
                 class="font-inter-tight text-tagline-1 text-secondary dark:text-accent font-normal"
                 cite="https://x.com/"
               >
-                “Em duas semanas, consegui três entrevistas. A NestSaaS me fez me destacar da
-                multidão.”
+                “O link de indicação é fácil de compartilhar no WhatsApp. Já indiquei três fornecedores.”
               </blockquote>
             </div>
           </div>
@@ -840,7 +836,7 @@ bodyClass: "dark:bg-background-8 bg-white"
         <div
           class="absolute right-[195px] bottom-[27px] origin-center rotate-[-7deg] transition-all duration-400 ease-[cubic-bezier(0.175,0.885,0.32,1.275)] hover:z-8 hover:scale-105 hover:rotate-0"
           role="article"
-          aria-label="Testemunho de Mark D., Analista de Negócios"
+          aria-label="Depoimento de cliente"
         >
           <div
             class="border-stroke-1 dark:bg-secondary dark:border-stroke-8 flex w-[362px] flex-col items-start justify-center gap-y-6 rounded-[20px] border bg-white p-6 shadow-[0_6px_8px_0_rgba(4,10,51,0.03)]"
@@ -849,7 +845,7 @@ bodyClass: "dark:bg-background-8 bg-white"
               <figure class="size-12 overflow-hidden rounded-full">
                 <img
                   src="/cache/images/ns-avatar-23.png"
-                  alt="Imagem de perfil de Mark D., Analista de Negócios"
+                  alt="Depoimento de cliente"
                   width="48"
                   height="48"
                   loading="lazy"
@@ -860,7 +856,7 @@ bodyClass: "dark:bg-background-8 bg-white"
                 <h3 class="text-secondary dark:text-accent text-tagline-1 font-semibold">
                   Mark D.
                 </h3>
-                <p class="text-tagline-2">Analista de Negócios</p>
+                <p class="text-tagline-2">Dono de papelaria</p>
               </div>
             </div>
 
@@ -979,8 +975,7 @@ bodyClass: "dark:bg-background-8 bg-white"
                 class="font-inter-tight text-tagline-1 text-secondary dark:text-accent font-normal"
                 cite="https://x.com/"
               >
-                “Os templates eram limpos e profissionais. Não poderia ter causado uma impressão melhor
-                nas entrevistas.”
+                “Fácil de indicar porque é fácil de usar. Quem eu indiquei começou a vender no mesmo dia.”
               </blockquote>
             </div>
           </div>
@@ -990,7 +985,7 @@ bodyClass: "dark:bg-background-8 bg-white"
         <div
           class="absolute bottom-[30px] left-[320px] origin-center rotate-[3deg] transition-all duration-400 ease-[cubic-bezier(0.175,0.885,0.32,1.275)] hover:!z-8 hover:scale-105 hover:rotate-0"
           role="article"
-          aria-label="Testemunho de Julia W., Líder de Operações"
+          aria-label="Depoimento de cliente"
         >
           <div
             class="border-stroke-1 dark:bg-secondary dark:border-stroke-8 flex w-[362px] flex-col items-start justify-center gap-y-6 rounded-[20px] border bg-white p-6 shadow-[0_6px_8px_0_rgba(4,10,51,0.03)]"
@@ -999,7 +994,7 @@ bodyClass: "dark:bg-background-8 bg-white"
               <figure class="size-12 overflow-hidden rounded-full">
                 <img
                   src="/cache/images/ns-avatar-16.png"
-                  alt="Imagem de perfil de Julia W., Líder de Operações"
+                  alt="Depoimento de cliente"
                   width="48"
                   height="48"
                   loading="lazy"
@@ -1010,7 +1005,7 @@ bodyClass: "dark:bg-background-8 bg-white"
                 <h3 class="text-secondary dark:text-accent text-tagline-1 font-semibold">
                   Julia W.
                 </h3>
-                <p class="text-tagline-2">Líder de Operações</p>
+                <p class="text-tagline-2">Dona de pet shop</p>
               </div>
             </div>
 
@@ -1129,8 +1124,7 @@ bodyClass: "dark:bg-background-8 bg-white"
                 class="font-inter-tight text-tagline-1 text-secondary dark:text-accent font-normal"
                 cite="https://x.com/"
               >
-                “Do caos à clareza — a IA da NestSaaS tornou fácil criar meu CV. Fui contratada
-                mais rápido do que esperava.”
+                “Do caderno ao sistema em poucos dias. Indiquei para outras donas de pet shop da minha cidade.”
               </blockquote>
             </div>
           </div>
@@ -1141,7 +1135,7 @@ bodyClass: "dark:bg-background-8 bg-white"
       <div class="block lg:hidden" role="region" aria-label="Depoimentos de clientes">
         <div class="grid grid-cols-1 justify-items-center gap-6 md:grid-cols-2">
           <!-- testimonial card one  -->
-          <div class="" role="article" aria-label="Testemunho de Emily S., Gerente de Produto">
+          <div class="" role="article" aria-label="Depoimento de cliente">
             <div
               class="border-stroke-1 dark:bg-secondary dark:border-stroke-8 flex flex-col items-start justify-center gap-y-6 rounded-[20px] border bg-white p-6 shadow-[0_6px_8px_0_rgba(4,10,51,0.03)] sm:w-[362px]"
             >
@@ -1149,7 +1143,7 @@ bodyClass: "dark:bg-background-8 bg-white"
                 <figure class="size-12 overflow-hidden rounded-full">
                   <img
                     src="/cache/images/ns-avatar-15.png"
-                    alt="Imagem de perfil de Emily S., Gerente de Produto"
+                    alt="Depoimento de cliente"
                     class="h-full w-full object-cover"
                     width="48"
                     height="48"
@@ -1160,7 +1154,7 @@ bodyClass: "dark:bg-background-8 bg-white"
                   <h3 class="text-secondary dark:text-accent text-tagline-1 font-semibold">
                     Emily S.
                   </h3>
-                  <p class="text-tagline-2">Gerente de Produto</p>
+                  <p class="text-tagline-2">Dona de loja de roupas</p>
                 </div>
               </div>
 
@@ -1279,15 +1273,14 @@ bodyClass: "dark:bg-background-8 bg-white"
                   class="font-inter-tight text-tagline-1 text-secondary font-normal"
                   cite="https://x.com/"
                 >
-                  “A NestSaaS deu ao meu currículo o toque moderno que eu precisava. Fiquei impressionada com a
-                  rapidez com que recebi respostas."
+                  “Indiquei para a loja vizinha e as duas ganhamos um mês grátis. Hoje trocamos dicas de como usar o sistema."
                 </blockquote>
               </div>
             </div>
           </div>
 
           <!-- testimonial card two  -->
-          <div class="" role="article" aria-label="Testemunho de Henry K., Designer de UX">
+          <div class="" role="article" aria-label="Depoimento de cliente">
             <div
               class="border-stroke-1 dark:bg-secondary dark:border-stroke-8 flex flex-col items-start justify-center gap-y-6 rounded-[20px] border bg-white p-6 shadow-[0_6px_8px_0_rgba(4,10,51,0.03)] sm:w-[362px]"
             >
@@ -1295,7 +1288,7 @@ bodyClass: "dark:bg-background-8 bg-white"
                 <figure class="size-12 overflow-hidden rounded-full">
                   <img
                     src="/cache/images/ns-avatar-17.png"
-                    alt="Imagem de perfil de Henry K., Designer de UX"
+                    alt="Depoimento de cliente"
                     class="h-full w-full object-cover"
                     width="48"
                     height="48"
@@ -1306,7 +1299,7 @@ bodyClass: "dark:bg-background-8 bg-white"
                   <h3 class="text-secondary dark:text-accent text-tagline-1 font-semibold">
                     Henry K.
                   </h3>
-                  <p class="text-tagline-2">Designer de UX</p>
+                  <p class="text-tagline-2">Dono de assistência técnica</p>
                 </div>
               </div>
 
@@ -1425,8 +1418,7 @@ bodyClass: "dark:bg-background-8 bg-white"
                   class="font-inter-tight text-tagline-1 text-secondary font-normal"
                   cite="https://x.com/"
                 >
-                  “Fiquei impressionado com como era simples atualizar meu currículo. As sugestões de IA fizeram
-                  toda a diferença.”
+                  “Recomendei para um colega que também conserta celulares. Ele organizou as ordens de serviço em uma semana.”
                 </blockquote>
               </div>
             </div>
@@ -1435,7 +1427,7 @@ bodyClass: "dark:bg-background-8 bg-white"
           <!-- testimonial card three  -->
           <div
             role="article"
-            aria-label="Testemunho de Sarah P., Líder de Marketing"
+            aria-label="Depoimento de cliente"
             class="max-sm:w-full"
           >
             <div
@@ -1445,7 +1437,7 @@ bodyClass: "dark:bg-background-8 bg-white"
                 <figure class="size-12 overflow-hidden rounded-full">
                   <img
                     src="/cache/images/ns-avatar-21.png"
-                    alt="Imagem de perfil de Sarah P., Líder de Marketing"
+                    alt="Depoimento de cliente"
                     width="48"
                     height="48"
                     loading="lazy"
@@ -1456,7 +1448,7 @@ bodyClass: "dark:bg-background-8 bg-white"
                   <h3 class="text-secondary dark:text-accent text-tagline-1 font-semibold">
                     Sarah P.
                   </h3>
-                  <p class="text-tagline-2">Líder de Marketing</p>
+                  <p class="text-tagline-2">Contadora</p>
                 </div>
               </div>
 
@@ -1575,14 +1567,14 @@ bodyClass: "dark:bg-background-8 bg-white"
                   class="font-inter-tight text-tagline-1 text-secondary font-normal"
                   cite="https://x.com/"
                 >
-                  “O feedback da IA foi certeiro. Pela primeira vez, minha experiência brilha no papel.”
+                  “Indico para os meus clientes porque os relatórios chegam prontos. O fechamento do mês ficou muito mais rápido.”
                 </blockquote>
               </div>
             </div>
           </div>
 
           <!-- testimonial card four  -->
-          <div class="" role="article" aria-label="Testemunho de Priya R., Engenheira de Software">
+          <div class="" role="article" aria-label="Depoimento de cliente">
             <div
               class="border-stroke-1 dark:bg-secondary dark:border-stroke-8 flex flex-col items-start justify-center gap-y-6 rounded-[20px] border bg-white p-6 shadow-[0_6px_8px_0_rgba(4,10,51,0.03)] sm:w-[362px]"
             >
@@ -1590,7 +1582,7 @@ bodyClass: "dark:bg-background-8 bg-white"
                 <figure class="size-12 overflow-hidden rounded-full">
                   <img
                     src="/cache/images/ns-avatar-22.png"
-                    alt="Imagem de perfil de Priya R., Engenheira de Software"
+                    alt="Depoimento de cliente"
                     width="48"
                     height="48"
                     loading="lazy"
@@ -1601,7 +1593,7 @@ bodyClass: "dark:bg-background-8 bg-white"
                   <h3 class="text-secondary dark:text-accent text-tagline-1 font-semibold">
                     Priya R.
                   </h3>
-                  <p class="text-tagline-2">Engenheiro de Software</p>
+                  <p class="text-tagline-2">Gerente de distribuidora</p>
                 </div>
               </div>
 
@@ -1720,15 +1712,14 @@ bodyClass: "dark:bg-background-8 bg-white"
                   class="font-inter-tight text-tagline-1 text-secondary font-normal"
                   cite="https://x.com/"
                 >
-                  “Em duas semanas, consegui três entrevistas. A NestSaaS me fez me destacar da
-                  multidão.”
+                  “O link de indicação é fácil de compartilhar no WhatsApp. Já indiquei três fornecedores.”
                 </blockquote>
               </div>
             </div>
           </div>
 
           <!-- testimonial card five  -->
-          <div class="" role="article" aria-label="Testemunho de Mark D., Analista de Negócios">
+          <div class="" role="article" aria-label="Depoimento de cliente">
             <div
               class="border-stroke-1 dark:bg-secondary dark:border-stroke-8 flex flex-col items-start justify-center gap-y-6 rounded-[20px] border bg-white p-6 shadow-[0_6px_8px_0_rgba(4,10,51,0.03)] sm:w-[362px]"
             >
@@ -1736,7 +1727,7 @@ bodyClass: "dark:bg-background-8 bg-white"
                 <figure class="size-12 overflow-hidden rounded-full">
                   <img
                     src="/cache/images/ns-avatar-23.png"
-                    alt="Imagem de perfil de Mark D., Analista de Negócios"
+                    alt="Depoimento de cliente"
                     width="48"
                     height="48"
                     loading="lazy"
@@ -1747,7 +1738,7 @@ bodyClass: "dark:bg-background-8 bg-white"
                   <h3 class="text-secondary dark:text-accent text-tagline-1 font-semibold">
                     Mark D.
                   </h3>
-                  <p class="text-tagline-2">Analista de Negócios</p>
+                  <p class="text-tagline-2">Dono de papelaria</p>
                 </div>
               </div>
 
@@ -1866,15 +1857,14 @@ bodyClass: "dark:bg-background-8 bg-white"
                   class="font-inter-tight text-tagline-1 text-secondary font-normal"
                   cite="https://x.com/"
                 >
-                  “Os templates eram limpos e profissionais. Não poderia ter causado uma impressão melhor
-                  nas entrevistas.”
+                  “Fácil de indicar porque é fácil de usar. Quem eu indiquei começou a vender no mesmo dia.”
                 </blockquote>
               </div>
             </div>
           </div>
 
           <!-- testimonial card six  -->
-          <div class="" role="article" aria-label="Testemunho de Julia W., Líder de Operações">
+          <div class="" role="article" aria-label="Depoimento de cliente">
             <div
               class="border-stroke-1 dark:bg-secondary dark:border-stroke-8 flex flex-col items-start justify-center gap-y-6 rounded-[20px] border bg-white p-6 shadow-[0_6px_8px_0_rgba(4,10,51,0.03)] sm:w-[362px]"
             >
@@ -1882,7 +1872,7 @@ bodyClass: "dark:bg-background-8 bg-white"
                 <figure class="size-12 overflow-hidden rounded-full">
                   <img
                     src="/cache/images/ns-avatar-16.png"
-                    alt="Imagem de perfil de Julia W., Líder de Operações"
+                    alt="Depoimento de cliente"
                     width="48"
                     height="48"
                     loading="lazy"
@@ -1893,7 +1883,7 @@ bodyClass: "dark:bg-background-8 bg-white"
                   <h3 class="text-secondary dark:text-accent text-tagline-1 font-semibold">
                     Julia W.
                   </h3>
-                  <p class="text-tagline-2">Líder de Operações</p>
+                  <p class="text-tagline-2">Dona de pet shop</p>
                 </div>
               </div>
 
@@ -2012,8 +2002,7 @@ bodyClass: "dark:bg-background-8 bg-white"
                   class="font-inter-tight text-tagline-1 text-secondary font-normal"
                   cite="https://x.com/"
                 >
-                  “Do caos à clareza — a IA da NestSaaS tornou fácil criar meu CV. Fui contratada
-                  mais rápido do que esperava.”
+                  “Do caderno ao sistema em poucos dias. Indiquei para outras donas de pet shop da minha cidade.”
                 </blockquote>
               </div>
             </div>
@@ -2028,8 +2017,8 @@ bodyClass: "dark:bg-background-8 bg-white"
 <section class="py-14 md:py-20 lg:py-28">
   <div class="main-container">
     <h2 class="text-center" data-ns-animate data-delay="0.1">
-      Perguntas frequentes para o programa de <br class="hidden lg:block" />
-      afiliados da Nexsas
+      Perguntas frequentes sobre o programa de <br class="hidden lg:block" />
+      indicação da decisao.net
     </h2>
 
     <!-- faq accordion list   -->
@@ -2044,7 +2033,7 @@ bodyClass: "dark:bg-background-8 bg-white"
           <span
             class="xl:text-heading-6 text-tagline-1 text-secondary dark:text-accent flex-1 text-left font-normal"
           >
-            O que é o Resume Builder da NestSaaS?
+            Quem pode indicar?
           </span>
           <span
             class="data-[state=true]:bg-secondary dark:data-[state=true]:bg-accent data-[state=false]:bg-ns-green accordion-arrow ml-2.5 flex size-7 items-center justify-center rounded-full transition-colors duration-300 ease-in-out sm:ml-auto"
@@ -2068,9 +2057,7 @@ bodyClass: "dark:bg-background-8 bg-white"
         <div class="accordion-content">
           <div class="px-8 pb-8">
             <p>
-              O Resume Builder da NestSaaS é uma ferramenta com tecnologia de IA que ajuda você a criar
-              currículos profissionais e otimizados para ATS em minutos. Oferece templates personalizáveis,
-              sugestões em tempo real e conteúdo específico do setor para fazer seu currículo se destacar.
+              Qualquer empresa com uma assinatura ativa da decisao.net. Se você é contador, consultor ou agência e quer indicar vários clientes, conheça o nosso programa de parceiros, com comissão recorrente.
             </p>
           </div>
         </div>
@@ -2084,7 +2071,7 @@ bodyClass: "dark:bg-background-8 bg-white"
           <span
             class="xl:text-heading-6 text-tagline-1 text-secondary dark:text-accent flex-1 text-left font-normal"
           >
-            Os recrutadores conseguem saber se a IA escreveu meu currículo?
+            Quando eu ganho o mês grátis?
           </span>
           <span
             class="data-[state=true]:bg-secondary dark:data-[state=true]:bg-accent data-[state=false]:bg-ns-green accordion-arrow ml-2.5 flex size-7 items-center justify-center rounded-full transition-colors duration-300 ease-in-out sm:ml-auto"
@@ -2108,9 +2095,7 @@ bodyClass: "dark:bg-background-8 bg-white"
         <div class="accordion-content">
           <div class="px-8 pb-8">
             <p>
-              Não, os recrutadores não conseguem saber se a IA escreveu seu currículo. A NestSaaS usa
-              tecnologia avançada de IA para gerar conteúdo natural, com aparência humana, que passa pelos
-              sistemas ATS e impressiona os gerentes de contratação, mantendo autenticidade e profissionalismo.
+              Assim que a empresa indicada fizer o primeiro pagamento de um plano pago. O desconto é aplicado automaticamente na sua próxima fatura.
             </p>
           </div>
         </div>
@@ -2124,7 +2109,7 @@ bodyClass: "dark:bg-background-8 bg-white"
           <span
             class="xl:text-heading-6 text-tagline-1 text-secondary dark:text-accent flex-1 text-left font-normal"
           >
-            Em quais formatos posso exportar meu currículo?
+            Existe limite de indicações?
           </span>
           <span
             class="data-[state=true]:bg-secondary dark:data-[state=true]:bg-accent data-[state=false]:bg-ns-green accordion-arrow ml-2.5 flex size-7 items-center justify-center rounded-full transition-colors duration-300 ease-in-out sm:ml-auto"
@@ -2148,9 +2133,7 @@ bodyClass: "dark:bg-background-8 bg-white"
         <div class="accordion-content">
           <div class="px-8 pb-8">
             <p>
-              Você pode exportar seu currículo em vários formatos profissionais, incluindo PDF, Word
-              (DOCX) e texto simples. Todos os formatos são otimizados para sistemas ATS e mantêm
-              formatação perfeita em diferentes plataformas e dispositivos.
+              Não. Cada empresa indicada que assinar dá a você mais um mês grátis, sem limite.
             </p>
           </div>
         </div>
@@ -2164,7 +2147,7 @@ bodyClass: "dark:bg-background-8 bg-white"
           <span
             class="xl:text-heading-6 text-tagline-1 text-secondary dark:text-accent flex-1 text-left font-normal"
           >
-            Minhas informações estão seguras?
+            A empresa indicada também ganha?
           </span>
           <span
             class="data-[state=true]:bg-secondary dark:data-[state=true]:bg-accent data-[state=false]:bg-ns-green accordion-arrow ml-2.5 flex size-7 items-center justify-center rounded-full transition-colors duration-300 ease-in-out sm:ml-auto"
@@ -2188,9 +2171,7 @@ bodyClass: "dark:bg-background-8 bg-white"
         <div class="accordion-content">
           <div class="px-8 pb-8">
             <p>
-              Sim, suas informações estão completamente seguras. Usamos criptografia de nível empresarial,
-              cumprimos os regulamentos de GDPR e CCPA e nunca compartilhamos seus dados pessoais com
-              terceiros. O conteúdo do seu currículo permanece privado e confidencial.
+              Sim. A empresa que assina pelo seu link também ganha um mês grátis, além do teste grátis de 14 dias.
             </p>
           </div>
         </div>
@@ -2204,7 +2185,7 @@ bodyClass: "dark:bg-background-8 bg-white"
           <span
             class="xl:text-heading-6 text-tagline-1 text-secondary dark:text-accent flex-1 text-left font-normal"
           >
-            Posso usar isso no celular?
+            Posso indicar uma filial da minha própria empresa?
           </span>
           <span
             class="data-[state=true]:bg-secondary dark:data-[state=true]:bg-accent data-[state=false]:bg-ns-green accordion-arrow ml-2.5 flex size-7 items-center justify-center rounded-full transition-colors duration-300 ease-in-out sm:ml-auto"
@@ -2228,9 +2209,7 @@ bodyClass: "dark:bg-background-8 bg-white"
         <div class="accordion-content">
           <div class="px-8 pb-8">
             <p>
-              Com certeza! A NestSaaS é totalmente responsiva e funciona perfeitamente em todos os
-              dispositivos móveis. Você pode criar, editar e baixar seu currículo de qualquer lugar usando
-              nossa interface otimizada para dispositivos móveis, com os mesmos recursos poderosos da versão desktop.
+              Não. As filiais são cadastradas na mesma conta, como lojas da empresa. O programa vale para indicações de outras empresas, com outro CNPJ ou CPF.
             </p>
           </div>
         </div>

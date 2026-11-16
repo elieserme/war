@@ -1,8 +1,8 @@
 ---
 title: "Detalhes do glossário"
-seoTitle: "Detalhes do glossário - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de mais de 35 templates HTML premium para negócios SaaS e startups. Construído com Tailwind CSS, apresentando design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeito para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Detalhes do glossário || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/detalhes-glossario.html"
 bodyClass: "bg-background-2 dark:bg-background-7"
@@ -12,11 +12,10 @@ bodyClass: "bg-background-2 dark:bg-background-7"
   <div class="main-container">
     <div class="space-y-4 text-center">
       <h1 data-ns-animate data-delay="0.1" class="md:text-heading-2 text-heading-3 font-normal">
-        Teste A/B
+        Custo médio
       </h1>
       <p data-ns-animate data-delay="0.2" class="max-w-[600px] text-center mx-auto">
-        Um método de comparar duas versões de uma página da web, e-mail ou recurso para determinar qual
-        tem melhor desempenho com base no comportamento do usuário.
+        O valor médio pago por cada unidade de um produto em estoque, recalculado a cada nova entrada de mercadoria.
       </p>
     </div>
   </div>
@@ -45,20 +44,16 @@ bodyClass: "bg-background-2 dark:bg-background-7"
             </svg>
           </span>
         </p>
-        <p>O que é teste A/B?</p>
+        <p>O que é custo médio?</p>
       </div>
       <div class="space-y-2">
         <h3 data-ns-animate data-delay="0.3" class="text-heading-5 font-normal">
-          O que é teste A/B?
+          O que é custo médio?
         </h3>
         <p data-ns-animate data-delay="0.4">
-          O teste A/B, também conhecido como teste de divisão, é um método usado para comparar duas versões de uma
-          página da web, e-mail ou recurso para determinar qual tem melhor desempenho com base no comportamento do usuário.
-          Neste processo, os usuários recebem aleatoriamente a versão A (o controle) ou a versão B (a
-          variação), e suas interações — como cliques, <br />
-          conversões ou engajamento — são medidas. Ao analisar os dados coletados, as equipes podem <br />
-          identificar qual versão gera melhores resultados e tomar decisões informadas para otimizar a experiência
-          do usuário, melhorar o desempenho e atingir metas de negócios de forma mais eficaz.
+          O custo médio (ou custo médio ponderado) é o método que calcula o valor de cada unidade em estoque dividindo o custo total das mercadorias pela quantidade disponível. A cada recebimento de compra, o novo custo é somado ao que já estava em estoque e a média é recalculada — por exemplo, 10 unidades a R$ 20,00 mais 10 unidades a R$ 30,00 resultam em um custo médio de R$ 25,00. <br />
+          Na decisao.net, o custo médio é atualizado automaticamente quando você recebe um pedido de compra, e é usado para <br />
+          valorizar o estoque, calcular a margem de cada venda e montar relatórios como o estoque valorizado e a curva ABC, sem nenhuma planilha.
         </p>
       </div>
     </div>

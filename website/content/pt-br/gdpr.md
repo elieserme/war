@@ -1,8 +1,8 @@
 ---
-title: "GDPR"
-seoTitle: "GDPR - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de mais de 35 templates HTML premium para negócios SaaS e startups. Construídos com Tailwind CSS, apresentando design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeitos para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+title: "LGPD"
+seoTitle: "LGPD || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/lgpd.html"
 bodyClass: "bg-background-3 dark:bg-background-6"
@@ -12,9 +12,9 @@ cta:
   aria: Use Case Overview
   badge: yellow
   badgeText: Começar
-  headline: Pronto para começar a ganhar com a Nexsas?
+  headline: Pronto para organizar a sua empresa?
   highlight: false
-  lead: Se tiver alguma dúvida, sinta-se à vontade para entrar em contato com nossa equipe.
+  lead: "Ficou com alguma dúvida? Fale com a nossa equipe."
   button: Começar
   point1: Cartão de crédito não necessário
   point2: Teste grátis de 14 dias
@@ -29,16 +29,12 @@ GDPR Details
     <div class="space-y-[70px]">
       <!-- gdrp  -->
       <div data-ns-animate data-delay="0.3" class="space-y-3">
-        <h2>Nexsas e o Regulamento Geral de Proteção de Dados (GDPR)</h2>
+        <h2>A decisao.net e a Lei Geral de Proteção de Dados (LGPD)</h2>
         <p>
-          O Regulamento Geral de Proteção de Dados (GDPR) é uma regulamentação de privacidade promulgada pela
-          União Europeia (UE) para fortalecer a proteção dos dados dos indivíduos. Entrou em
-          vigor em 25 de maio de 2018, e se aplica a qualquer empresa que processe os dados de
-          cidadãos da UE, não importa onde a empresa esteja sediada.
+          A Lei Geral de Proteção de Dados Pessoais (Lei nº 13.709/2018 — LGPD) regula o tratamento de dados pessoais no Brasil, por empresas e órgãos públicos, para proteger a liberdade e a privacidade das pessoas. Está em vigor desde setembro de 2020 e é fiscalizada pela Autoridade Nacional de Proteção de Dados (ANPD).
           <br />
           <br />
-          Esta página explica como a Nexsas implementa os princípios do GDPR e garante que seus dados sejam
-          tratados de forma transparente, segura e respeitosa.
+          Esta página explica como a decisao.net aplica os princípios da LGPD e como os dados da sua empresa e dos seus clientes são tratados com transparência e segurança.
         </p>
       </div>
       <!-- purpose  -->
@@ -46,8 +42,7 @@ GDPR Details
         <div class="space-y-3">
           <h3 class="text-heading-4">Objetivo deste documento</h3>
           <p>
-            Na Nexsas, estamos totalmente comprometidos em respeitar sua privacidade. Esta página fornece uma visão
-            clara de:
+            Na decisao.net, respeitar a privacidade faz parte do produto. Esta página mostra de forma clara:
           </p>
         </div>
         <ul class="space-y-3">
@@ -58,43 +53,43 @@ GDPR Details
           <li class="flex items-center justify-start gap-2">
             <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span
             ><span class="text-tagline-1 text-secondary/60 dark:text-accent/60"
-              >Quais tipos de dados coletamos?
+              >Quais dados tratamos
             </span>
           </li>
           <li class="flex items-center justify-start gap-2">
             <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span
             ><span class="text-tagline-1 text-secondary/60 dark:text-accent/60">
-              Por que coletamos dados?</span
+              Por que tratamos esses dados</span
             >
           </li>
           <li class="flex items-center justify-start gap-2">
             <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span
             ><span class="text-tagline-1 text-secondary/60 dark:text-accent/60"
-              >Por quanto tempo retemos seus dados?
+              >Por quanto tempo os mantemos
             </span>
           </li>
           <li class="flex items-center justify-start gap-2">
             <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span
             ><span class="text-tagline-1 text-secondary/60 dark:text-accent/60"
-              >Serviços de terceiros que utilizamos
+              >Quais fornecedores utilizamos
             </span>
           </li>
           <li class="flex items-center justify-start gap-2">
             <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span
             ><span class="text-tagline-1 text-secondary/60 dark:text-accent/60">
-              Seus direitos sobre seus dados</span
+              Quais são os seus direitos</span
             >
           </li>
           <li class="flex items-center justify-start gap-2">
             <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span
             ><span class="text-tagline-1 text-secondary/60 dark:text-accent/60">
-              Como você pode gerenciar, atualizar ou excluir suas informações
+              Como atualizar, exportar ou excluir informações
             </span>
           </li>
           <li class="flex items-center justify-start gap-2">
             <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span
             ><span class="text-tagline-1 text-secondary/60 dark:text-accent/60">
-              Como entrar em contato conosco sobre seus dados
+              Como falar com o nosso encarregado de dados
             </span>
           </li>
         </ul>
@@ -102,30 +97,24 @@ GDPR Details
 
       <!-- what is gdpr  -->
       <div data-ns-animate data-delay="0.5" class="space-y-3">
-        <h3 class="text-heading-4">O que é o GDPR?</h3>
+        <h3 class="text-heading-4">O que é a LGPD?</h3>
         <p>
-          Em termos simples, o GDPR dá a você maior controle sobre suas informações pessoais. Provedores
-          de serviços (como a Nexsas) devem ser transparentes sobre quais dados coletam, como os usam,
-          e como os compartilham — e os usuários devem ter direitos completos para acessar, modificar ou excluir seus
-          dados.
+          Em termos simples, a LGPD dá às pessoas mais controle sobre os seus dados pessoais. Quem trata dados (como a decisao.net) precisa explicar quais dados coleta, para que os usa e com quem os compartilha — e os titulares têm o direito de acessar, corrigir ou pedir a exclusão desses dados.
           <br />
           <br />
-          Embora o GDPR seja uma regulamentação da UE, ele afeta qualquer empresa que colete ou processe os
-          dados de residentes da UE, incluindo a Nexsas.
+          A LGPD também vale para a sua empresa: os dados dos seus clientes cadastrados no ERP são de responsabilidade dela, como controladora, e a decisao.net atua como operadora, tratando esses dados apenas para prestar o serviço.
         </p>
       </div>
 
-      <!-- How Nexsas Implements GDPR -->
+      <!-- How decisao.net implements LGPD -->
       <div data-ns-animate data-delay="0.3" class="space-y-3">
-        <h3 class="text-heading-4">Como a Nexsas implementa o GDPR</h3>
+        <h3 class="text-heading-4">Como a decisao.net aplica a LGPD</h3>
         <p>
-          A Nexsas sempre priorizou a privacidade dos dados dos usuários, mesmo antes do GDPR entrar em vigor. Nossas
-          práticas principais se alinham naturalmente aos princípios do GDPR, e fizemos melhorias
-          adicionais para garantir total conformidade.
+          A decisao.net foi projetada desde o início para proteger os dados: cada empresa só acessa os próprios registros, cada usuário só vê o que o seu perfil permite e toda alteração fica registrada no histórico.
         </p>
 
         <div class="space-y-3">
-          <h4 class="text-tagline-1 text-secondary dark:text-accent">Atualizamos nossos:</h4>
+          <h4 class="text-tagline-1 text-secondary dark:text-accent">Mantemos atualizados os nossos:</h4>
           <ul class="space-y-1">
             <li class="flex items-center justify-start gap-2">
               <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span
@@ -145,31 +134,26 @@ GDPR Details
 
       <!-- Data we collect -->
       <div data-ns-animate data-delay="0.5" class="space-y-6">
-        <h3 class="text-heading-4">Dados que coletamos</h3>
+        <h3 class="text-heading-4">Dados que tratamos</h3>
         <ul class="space-y-3">
           <li class="flex items-center justify-start gap-2">
             <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span>
             <p>
-              <span class="text-secondary dark:text-accent">Informações da conta: </span>
-              Seu nome, endereço de e-mail, número de telefone e endereço de cobrança durante o
-              registro da conta.
+              <span class="text-secondary dark:text-accent">Dados da conta: </span>
+              nome, e-mail e telefone dos usuários, e os dados cadastrais da empresa (CNPJ ou CPF, razão social e endereço).
             </p>
           </li>
           <li class="flex items-center justify-start gap-2">
             <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span>
             <p>
-              <span class="text-secondary dark:text-accent">Dados do pedido: Endereço IP: </span>informações do
-              navegador web, e-mail de pagamento, endereço de cobrança, método de pagamento (ex.: PayPal ou
-              detalhes do cartão de crédito).
+              <span class="text-secondary dark:text-accent">Dados de cobrança e acesso: </span>endereço IP, navegador, forma de pagamento da assinatura e registros de acesso exigidos pelo Marco Civil da Internet.
             </p>
           </li>
 
           <li class="flex items-center justify-start gap-2">
             <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span>
             <p>
-              <span class="text-secondary dark:text-accent">Comportamento de navegação: </span>Páginas que
-              você visita, produtos que visualiza, tempo gasto no site e interação com nossas campanhas de
-              marketing.
+              <span class="text-secondary dark:text-accent">Dados cadastrados pela sua empresa: </span>clientes, fornecedores, vendas, ordens de serviço e contas, tratados em nome da sua empresa e nunca usados para outros fins.
             </p>
           </li>
         </ul>
@@ -177,30 +161,30 @@ GDPR Details
 
       <!-- Why we collect your data -->
       <div data-ns-animate data-delay="0.5" class="space-y-6">
-        <h3 class="text-heading-4" id="data-purpose">Por que coletamos seus dados</h3>
+        <h3 class="text-heading-4" id="data-purpose">Por que tratamos esses dados</h3>
         <ul class="space-y-3">
           <li class="flex items-center justify-start gap-2">
             <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span
             ><span class="text-tagline-1 text-secondary/60 dark:text-accent/60">
-              Para criar e gerenciar sua conta Nexsas
+              Para criar e gerenciar a sua conta e os seus usuários
             </span>
           </li>
           <li class="flex items-center justify-start gap-2">
             <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span
             ><span class="text-tagline-1 text-secondary/60 dark:text-accent/60">
-              Para processar pedidos, gerar faturas e prevenir transações fraudulentas
+              Para cobrar a assinatura e prevenir fraudes
             </span>
           </li>
           <li class="flex items-center justify-start gap-2">
             <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span
             ><span class="text-tagline-1 text-secondary/60 dark:text-accent/60">
-              Para melhorar sua experiência em nosso site através de conteúdo personalizado
+              Para prestar o suporte e enviar avisos importantes do sistema
             </span>
           </li>
           <li class="flex items-center justify-start gap-2">
             <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span
             ><span class="text-tagline-1 text-secondary/60 dark:text-accent/60">
-              Para analisar o tráfego do site e otimizar esforços de marketing
+              Para melhorar o site e o sistema a partir de dados de uso agregados
             </span>
           </li>
         </ul>
@@ -208,20 +192,18 @@ GDPR Details
 
       <!-- Third-Party services we use -->
       <div data-ns-animate data-delay="0.3" class="space-y-6">
-        <h3 class="text-heading-4" id="third-party">Serviços de terceiros que utilizamos</h3>
+        <h3 class="text-heading-4" id="third-party">Fornecedores que utilizamos</h3>
         <ul class="space-y-3">
           <li class="flex items-center justify-start gap-2">
             <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span>
             <p>
-              <span class="text-secondary dark:text-accent">WooCommerce: </span>Para transações online
-              seguras. registro.
+              <span class="text-secondary dark:text-accent">Infraestrutura em nuvem: </span>hospedagem, banco de dados, armazenamento de arquivos e envio de e-mails.
             </p>
           </li>
           <li class="flex items-center justify-start gap-2">
             <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span>
             <p>
-              <span class="text-secondary dark:text-accent">Google Analytics: </span>Para análise de
-              tráfego e compreensão do comportamento do usuário.
+              <span class="text-secondary dark:text-accent">Consultas públicas: </span>BrasilAPI e ViaCEP, para preencher dados de CNPJ e endereço a partir do número consultado.
             </p>
           </li>
         </ul>
@@ -229,38 +211,37 @@ GDPR Details
 
       <!-- Your data rights -->
       <div data-ns-animate data-delay="0.4" class="space-y-6">
-        <h3 class="text-heading-4" id="data-rights">Seus direitos sobre seus dados</h3>
+        <h3 class="text-heading-4" id="data-rights">Seus direitos como titular</h3>
         <ul class="space-y-3">
           <li class="flex items-center justify-start gap-2">
             <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span>
             <p>
-              <span class="text-secondary dark:text-accent">Acessar</span> suas informações pessoais
+              <span class="text-secondary dark:text-accent">Acessar</span> os seus dados pessoais
             </p>
           </li>
           <li class="flex items-center justify-start gap-2">
             <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span>
             <p>
-              <span class="text-secondary dark:text-accent">Modificar</span> suas informações da conta
+              <span class="text-secondary dark:text-accent">Corrigir</span> dados incompletos ou desatualizados
             </p>
           </li>
           <li class="flex items-center justify-start gap-2">
             <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span>
             <p>
-              <span class="text-secondary dark:text-accent">Solicitar</span> a exclusão de seus dados
+              <span class="text-secondary dark:text-accent">Solicitar</span> a exclusão dos seus dados
             </p>
           </li>
           <li class="flex items-center justify-start gap-2">
             <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span>
             <p>
-              <span class="text-secondary dark:text-accent">Retirar</span>
-              consentimento para processamento de informações pessoais
+              <span class="text-secondary dark:text-accent">Revogar</span>
+              o consentimento, quando o tratamento depender dele
             </p>
           </li>
           <li class="flex items-center justify-start gap-2">
             <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span>
             <p>
-              <span class="text-secondary dark:text-accent">Baixar</span> uma cópia de seus dados
-              armazenados
+              <span class="text-secondary dark:text-accent">Portar</span> os seus dados, com a exportação dos relatórios e cadastros
             </p>
           </li>
         </ul>
@@ -268,19 +249,19 @@ GDPR Details
 
       <!--How to manage or delete your data-->
       <div data-ns-animate data-delay="0.5" class="space-y-6">
-        <h3 class="text-heading-4" id="data-management">Como gerenciar ou excluir seus dados</h3>
+        <h3 class="text-heading-4" id="data-management">Como atualizar ou excluir seus dados</h3>
         <ul class="space-y-3">
           <li class="flex items-center justify-start gap-2">
             <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span
             ><span class="text-tagline-1 text-secondary/60 dark:text-accent/60">
-              Você pode atualizar os detalhes do seu perfil a qualquer momento no painel da sua conta.
+              Você pode atualizar os seus dados e os da empresa a qualquer momento nas configurações da conta.
             </span>
           </li>
           <li class="flex items-center justify-start gap-2">
             <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span
             ><span class="text-tagline-1 text-secondary/60 dark:text-accent/60">
-              Para solicitar a exclusão completa de dados ou exportação de dados, basta enviar um e-mail para:
-              <span class="text-secondary dark:text-accent">support@Nexsas.com </span>
+              Para pedir a exclusão completa ou uma cópia dos seus dados, envie um e-mail para:
+              <span class="text-secondary dark:text-accent">privacidade@decisao.net </span>
             </span>
           </li>
         </ul>

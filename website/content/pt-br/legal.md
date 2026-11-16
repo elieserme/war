@@ -1,8 +1,8 @@
 ---
 title: "Informações Legais"
-seoTitle: "Informações Legais - Seguros || Nexsas"
-description: "Nexsas - a coleção definitiva de mais de 35 modelos HTML premium para empresas SaaS e startups. Construída com Tailwind CSS, apresentando design responsivo, fluxos de autenticação, páginas de preços e componentes de UI modernos. Perfeita para aplicações web e produtos digitais."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Informações Legais || decisao.net"
+description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
+keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/br/legal.html"
 bodyClass: "dark:bg-background-7 bg-white"
@@ -23,40 +23,40 @@ bodyClass: "dark:bg-background-7 bg-white"
         <h2 class="text-heading-4 font-normal">Editor:</h2>
         <p>
           O site
-          <a href="#" class="text-primary-500 ">https://www.Nexsas.ai</a>
+          <a href="#" class="text-primary-500 ">https://decisao.net</a>
           é publicado por: <br />
-          A Nexsas está registrada no Registro de Comércio e Empresas sob o número 000000000. <br />
-          Sede social: 45 Innovation Avenue, Nível 3 – San Francisco, CA 94107, EUA <br />
-          Número de IVA intracomunitário: US000000000 <br />
+          [preencher: razão social], inscrita no CNPJ sob o número [preencher: CNPJ]. <br />
+          Sede: [preencher: endereço completo] – [cidade], [UF], Brasil <br />
+          Inscrição estadual/municipal: [preencher] <br />
           Endereço de e-mail:
-          <a href="mailto:contact@Nexsas.ai" class="text-primary-500 "
-            >contact@Nexsas.ai</a
+          <a href="mailto:contato@decisao.net" class="text-primary-500 "
+            >contato@decisao.net</a
           >
         </p>
       </div>
       <div data-ns-animate data-delay="0.2" class="space-y-3 py-8">
-        <h2 class="text-heading-4 font-normal">Diretor de publicação:</h2>
-        <p>Sr. Alex Turner, Diretor Executivo</p>
+        <h2 class="text-heading-4 font-normal">Responsável pela publicação:</h2>
+        <p>[preencher: nome e cargo]</p>
       </div>
       <div data-ns-animate data-delay="0.3" class="space-y-3 py-8">
         <h2 class="text-heading-4 font-normal">Provedor de hospedagem:</h2>
         <p>
-          O site <a href="#" class="text-primary-500 ">https://www.Nexsas.ai</a>
+          O site <a href="https://decisao.net" class="text-primary-500 ">https://decisao.net</a>
           <br />
-          é hospedado por: Vercel, Inc. <br />
-          Sede: 440 N Barranca Ave #4133, Covina, CA 91723, EUA<br />
-          E-mail:
-          <a href="mailto:support@vercel.com" class="text-primary-500 "
-            >support@vercel.com</a
+          é hospedado por: Cloudflare, Inc. (Cloudflare Pages) <br />
+          Sede: 101 Townsend St, San Francisco, CA 94107, EUA<br />
+          Site:
+          <a href="https://www.cloudflare.com" class="text-primary-500 "
+            >https://www.cloudflare.com</a
           >
         </p>
       </div>
       <div data-ns-animate data-delay="0.4" class="space-y-3 py-8">
         <h2 class="text-heading-4 font-normal">Desenvolvimento:</h2>
         <p>
-          Este site foi projetado e desenvolvido pela Nexsas Design Studio. <br />
+          Este site e o ERP decisao.net são desenvolvidos pela própria equipe da decisao.net. <br />
           Site:
-          <a href="#" class="text-primary-500 ">https://www.Nexsas.design</a>
+          <a href="#" class="text-primary-500 ">https://decisao.net</a>
         </p>
       </div>
     </div>
