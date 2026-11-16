@@ -37,20 +37,6 @@ func (q *Queries) CompanyTradeName(ctx context.Context, id string) (string, erro
 	return trade_name, err
 }
 
-const deleteMembership = `-- name: DeleteMembership :exec
-delete from membership where tenant_id = $1 and id = $2
-`
-
-type DeleteMembershipParams struct {
-	TenantID string
-	ID       uuid.UUID
-}
-
-func (q *Queries) DeleteMembership(ctx context.Context, arg DeleteMembershipParams) error {
-	_, err := q.db.Exec(ctx, deleteMembership, arg.TenantID, arg.ID)
-	return err
-}
-
 const deleteMembershipRoles = `-- name: DeleteMembershipRoles :exec
 delete from membership_role where tenant_id = $1 and membership_id = $2
 `
@@ -76,15 +62,6 @@ type DeleteMembershipStoresParams struct {
 
 func (q *Queries) DeleteMembershipStores(ctx context.Context, arg DeleteMembershipStoresParams) error {
 	_, err := q.db.Exec(ctx, deleteMembershipStores, arg.TenantID, arg.MembershipID)
-	return err
-}
-
-const deleteUserCompany = `-- name: DeleteUserCompany :exec
-delete from user_company where membership_id = $1
-`
-
-func (q *Queries) DeleteUserCompany(ctx context.Context, membershipID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deleteUserCompany, membershipID)
 	return err
 }
 
@@ -691,22 +668,6 @@ func (q *Queries) UpdateMembership(ctx context.Context, arg UpdateMembershipPara
 		arg.ID,
 	)
 	return err
-}
-
-const userIsMember = `-- name: UserIsMember :one
-select exists (select 1 from membership where tenant_id = $1 and user_id = $2)
-`
-
-type UserIsMemberParams struct {
-	TenantID string
-	UserID   uuid.UUID
-}
-
-func (q *Queries) UserIsMember(ctx context.Context, arg UserIsMemberParams) (bool, error) {
-	row := q.db.QueryRow(ctx, userIsMember, arg.TenantID, arg.UserID)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
 }
 
 const usersByIDs = `-- name: UsersByIDs :many

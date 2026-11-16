@@ -1,0 +1,3 @@
+[tools]
+# The version of CI (.github/workflows/frontend.yml)
+node = "22"

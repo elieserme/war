@@ -66,15 +66,6 @@ join role r on r.tenant_id = mr.tenant_id and r.id = mr.role_id where m.tenant_i
 -- name: RevokeUserInCompany :exec
 update refresh_token set revoked_at = $1 where user_id = $2 and company_id = $3 and revoked_at is null;
 
--- name: DeleteMembership :exec
-delete from membership where tenant_id = @tenant_id and id = @id;
-
--- name: DeleteUserCompany :exec
-delete from user_company where membership_id = $1;
-
--- name: UserIsMember :one
-select exists (select 1 from membership where tenant_id = @tenant_id and user_id = @user_id);
-
 -- name: Invitations :many
 select id, email, name, role_ids, store_ids, status, expires_at, created_at, accepted_at from invitation
 where company_id = $1 order by created_at desc, id desc;

@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   ShoppingBag,
   ShoppingCart,
+  UserCog,
   Users,
   Wallet,
   Wrench,
@@ -89,6 +90,7 @@ export const MENU_SIDEBAR: MenuConfig = [
     ],
   },
   { title: 'Relatórios', icon: BarChart3, path: '/reports', permission: REPORTS },
+  { title: 'Usuários', icon: UserCog, path: '/users', permission: 'users.read' },
   {
     title: 'Administração',
     icon: ExternalLink,

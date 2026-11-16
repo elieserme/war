@@ -1,2 +1,3 @@
 [tools]
-node = "lts"
+# The version of CI (.github/workflows/admin.yml)
+node = "22"

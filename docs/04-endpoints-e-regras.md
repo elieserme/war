@@ -36,7 +36,7 @@ Formato `modulo.recurso.acao` simplificado para `recurso.acao`. Ações: `read`,
 | Grupo | Permissões |
 |-------|-----------|
 | Empresa | `company.read`, `company.update`, `settings.update` |
-| Usuários | `users.read`, `users.invite`, `users.update`, `users.delete`, `users.audit`, `roles.read`, `roles.create`, `roles.update`, `roles.delete`, `roles.audit` |
+| Usuários | `users.read`, `users.invite`, `users.update`, `users.audit`, `roles.read`, `roles.create`, `roles.update`, `roles.delete`, `roles.audit` |
 | Lojas | `stores.*` |
 | Parceiros | `partners.*` |
 | Catálogo | `units.*`, `brands.*`, `categories.*`, `products.*`, `products.view_cost`, `colors.*` (cadastro de exemplo) |
@@ -147,8 +147,7 @@ Exemplo `POST /auth/signup`:
 | `GET /users` | `users.read` | memberships do tenant (`id`, `user { id, name, email }`, `roles [{ id, code, name }]`, `storeIds`, `status`, `isOwner`, `jobTitle`, `commissionPercent`, `defaultStoreId`, `joinedAt`). Paginado (`page`, `size`, `X-Total-Count`, `Link`), sempre ordenado por `joinedAt`; **não** aceita filtros nem `sort` |
 | `GET /users/{membershipId}` | `users.read` | |
 | `PUT /users/{membershipId}` | `users.update` | `{ roleIds, storeIds, status, jobTitle, commissionPercent, defaultStoreId }` → **`200`** com o membro atualizado (não `204` como no CRUD padrão). Só um `owner` dá ou tira o perfil `owner`; o último `owner` ativo não pode ser rebaixado nem suspenso (`409 last_owner`) |
-| `DELETE /users/{membershipId}` | `users.delete` | remove o vínculo (fica na lixeira); não apaga o usuário global; revoga sessões desse tenant |
-| `GET /users/trash`, `POST /users/{id}/restore` | `users.delete` | o catálogo não tem `users.trash`; restaurar um vínculo que existe → `409 conflict`, e o usuário que já voltou por outro vínculo → `409 restore_conflict` |
+| ~~`DELETE /users/{membershipId}`~~ | — | **não existe:** um vínculo nunca é excluído, nem vai para lixeira; a pessoa sai da empresa sendo bloqueada (`PUT` com `status: suspended`), o que revoga as sessões desse tenant, e volta sendo aprovada (`status: active`). Não há `users.delete`, `GET /users/trash` nem `POST /users/{id}/restore` |
 | `GET /users/{id}/revisions` | `users.audit` | |
 | `GET /users/invitations` | `users.read` | todos os convites da empresa, mais recentes primeiro, **sem paginação** (array completo, sem `X-Total-Count`) e sem `sort` |
 | `POST /users/invitations` | `users.invite` | `{ email, name?, roleIds[], storeIds[] }` |

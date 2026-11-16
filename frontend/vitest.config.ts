@@ -11,5 +11,8 @@ export default defineConfig({
     include: ['src/**/*.test.{ts,tsx}'],
     restoreMocks: true,
     unstubGlobals: true,
+    // Node 25+ has a localStorage of its own (Web Storage), undefined without --localstorage-file,
+    // which hides the one of jsdom: off, so the tests run the same on every version of Node
+    poolOptions: { forks: { execArgv: ['--no-experimental-webstorage'] } },
   },
 });

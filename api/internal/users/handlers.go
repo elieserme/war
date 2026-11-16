@@ -18,7 +18,11 @@ import (
 // user (the table custom_user, shared by every company) to this company, with its roles, stores
 // and status. A membership is not a core.Spec because it joins the global user (name,
 // e-mail) and writes its roles and stores in tables of their own; it still keeps its
-// history, trash and restore, as a Spec does (members.go).
+// history, as a Spec does (members.go).
+//
+// A membership is never deleted: someone leaves the company by being blocked (status
+// suspended), which ends their sessions in it and keeps who did what in the history. There is
+// no DELETE, trash nor restore of users, and no users.delete permission.
 //
 // Every write that changes what someone may do calls h.app.Accesses.Invalidate() after the
 // commit: the access of a membership is cached for 60 s (core.Accesses), and this instance
@@ -35,15 +39,12 @@ func Routes(app *core.App, e *core.Router) {
 	h := &handlers{app: app}
 	g := e.Group("/v1/users")
 	g.GET("", h.list)
-	g.GET("/trash", h.trash)
 	g.GET("/invitations", h.invitations)
 	g.POST("/invitations", h.invite)
 	g.POST("/invitations/:id/resend", h.resend)
 	g.DELETE("/invitations/:id", h.revoke)
 	g.GET("/:id", h.one)
 	g.PUT("/:id", h.update)
-	g.DELETE("/:id", h.remove)
-	g.POST("/:id/restore", h.restore)
 	g.GET("/:id/revisions", h.revisions)
 	core.Routes(app, e.Group("/v1/roles"), &RoleSpec)
 	e.GET("/v1/permissions", h.permissions)
@@ -304,153 +305,6 @@ func (h *handlers) update(c fiber.Ctx) error {
 		if err := RevokeUserInCompany(tx, after.UserID); err != nil {
 			return err
 		}
-	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	h.app.Accesses.Invalidate()
-	return h.answer(c, tenant, id)
-}
-
-// remove is DELETE /v1/users/{id}: the user leaves the company (the membership goes to the
-// trash); the global user and their other companies stay
-func (h *handlers) remove(c fiber.Ctx) error {
-	ctx := c.Context()
-	caller, err := h.app.Authenticate(c)
-	if err != nil {
-		return err
-	}
-	id, err := core.PathID(c, "id")
-	if err != nil {
-		return err
-	}
-	if err := caller.Require("users.delete"); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
-	if err != nil {
-		return err
-	}
-	tx, err := core.Begin(ctx, h.app, tenant, caller.UserID)
-	if err != nil {
-		return err
-	}
-	defer tx.Close()
-	m, err := Find(ctx, tx, id, true)
-	if err != nil {
-		return err
-	}
-	if m == nil {
-		return core.NotFound()
-	}
-	if m.ActiveOwner() {
-		if err := RequireOtherOwner(tx); err != nil {
-			return err
-		}
-	}
-	if err := Remove(tx, m); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	h.app.Accesses.Invalidate()
-	return core.NoContent(c)
-}
-
-// trash is GET /v1/users/trash: the memberships removed, from their history
-func (h *handlers) trash(c fiber.Ctx) error {
-	ctx := c.Context()
-	_, tenant, err := h.start(c, "users.delete")
-	if err != nil {
-		return err
-	}
-	origin := core.OriginOf(c)
-	page, size, err := core.Paging(origin)
-	if err != nil {
-		return err
-	}
-	var revisions []core.Revision
-	var total int64
-	if err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
-		revisions, total, err = core.Trash(ctx, q, Entity, page, size)
-		return err
-	}); err != nil {
-		return err
-	}
-	items := []any{}
-	for _, r := range revisions {
-		items = append(items, r.JSON(r.Data))
-	}
-	return core.Page(c, origin, items, page, size, total)
-}
-
-// restore is POST /v1/users/{id}/restore: a removed membership back, with the roles and stores
-// of its snapshot that still exist. 409 when the user is in the company again (invited after
-// leaving).
-func (h *handlers) restore(c fiber.Ctx) error {
-	ctx := c.Context()
-	caller, err := h.app.Authenticate(c)
-	if err != nil {
-		return err
-	}
-	id, err := core.PathID(c, "id")
-	if err != nil {
-		return err
-	}
-	if err := caller.Require("users.delete"); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
-	if err != nil {
-		return err
-	}
-	tx, err := core.Begin(ctx, h.app, tenant, caller.UserID)
-	if err != nil {
-		return err
-	}
-	defer tx.Close()
-	if existing, err := Find(ctx, tx, id, false); err != nil {
-		return err
-	} else if existing != nil {
-		return core.Conflict("conflict", "O registro já existe.")
-	}
-	snapshot, found, err := core.DeletedSnapshot(ctx, tx, Entity, id)
-	if err != nil {
-		return err
-	}
-	if !found {
-		return core.NotFound()
-	}
-	m := FromSnapshot(snapshot)
-	if m == nil {
-		return core.NotFound()
-	}
-	member, err := dbq.New(tx).UserIsMember(ctx, dbq.UserIsMemberParams{TenantID: tx.Tenant, UserID: m.UserID})
-	if err != nil {
-		return core.DBErr(err)
-	}
-	if member {
-		return core.Conflict("restore_conflict", "O usuário já faz parte da empresa.")
-	}
-	// The roles and stores of the snapshot that still exist
-	if m.Roles, err = ExistingRoles(ctx, tx, roleIDs(m.Roles)); err != nil {
-		return err
-	}
-	if m.StoreIDs, err = ExistingStores(ctx, tx, m.StoreIDs); err != nil {
-		return err
-	}
-	if s := m.DefaultStoreID; s != nil && !slices.Contains(m.StoreIDs, *s) {
-		found, err := ExistingStores(ctx, tx, []uuid.UUID{*s})
-		if err != nil {
-			return err
-		}
-		if len(found) == 0 {
-			m.DefaultStoreID = nil
-		}
-	}
-	if err := Insert(tx, m); err != nil {
-		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return err

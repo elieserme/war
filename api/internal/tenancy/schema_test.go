@@ -3,6 +3,7 @@ package tenancy_test
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -84,7 +85,7 @@ func TestTheMigrationsMakeTheSchema(t *testing.T) {
 }
 
 // A database migrated before Atlas (public.migration numbered, its one row the baseline) is
-// not migrated again: its baseline is the version of Atlas's
+// not migrated again: its baseline is the version of Atlas's, and the migrations after it run
 func TestADatabaseOfTheNumberedMigrationsKeepsItsBaseline(t *testing.T) {
 	ctx := context.Background()
 	exec(t, "drop database if exists numbered")
@@ -113,7 +114,19 @@ func TestADatabaseOfTheNumberedMigrationsKeepsItsBaseline(t *testing.T) {
 	if versions, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
 		t.Fatal(err)
 	}
-	if len(versions) != 1 || versions[0] != "20261114051359" {
-		t.Fatalf("versions %v", versions)
+	// Every migration of db/migrations, the baseline first
+	entries, err := db.Migrations.ReadDir("migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for _, e := range entries {
+		if name, ok := strings.CutSuffix(e.Name(), ".sql"); ok {
+			want = append(want, strings.SplitN(name, "_", 2)[0])
+		}
+	}
+	slices.Sort(want)
+	if len(versions) == 0 || versions[0] != "20261114051359" || !slices.Equal(versions, want) {
+		t.Fatalf("versions %v, want %v", versions, want)
 	}
 }

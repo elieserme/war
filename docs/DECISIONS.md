@@ -133,8 +133,11 @@ abandonadas (APIs Quarkus, ASP.NET Core e Rust, frontend Metronic, PgBouncer) es
   réplica (`core/access.go`), invalidado em cada escrita de perfil ou vínculo: uma mudança vale na hora
   na mesma réplica e em até 60 s nas outras. Vínculo suspenso responde `403 membership_inactive` e tem
   as sessões daquela empresa revogadas.
-- **Lixeira e restauração de perfis** pedem `roles.delete`, e as de membros `users.delete`, porque o
-  catálogo não tem `*.trash` para esses módulos.
+- **Lixeira e restauração de perfis** pedem `roles.delete`, porque o catálogo não tem `roles.trash`.
+- **Usuários não são excluídos (2026-11-16):** um vínculo só é bloqueado (`suspended`) e aprovado de novo
+  (`active`); não há `DELETE /users/{id}`, lixeira, restauração nem a permissão `users.delete` (a migração
+  `20261116210000_users_no_delete` a tira dos perfis). Assim o histórico de quem fez o quê nunca perde a
+  pessoa, e a volta dela não depende de um novo convite.
 - **E-mails pela `email_outbox`:** um job envia a cada 10 s (`for update skip locked`, até 5
   tentativas com espera crescente) e limpa tokens vencidos de hora em hora. Modelos `welcome`, `invite`
   e `reset_password` em português. Com `MAIL_MOCK=true` os e-mails só vão para o log.

@@ -196,6 +196,9 @@ const FinancialAccountTrashPage = lazyPage(() =>
 const ReportPage = lazyPage(() =>
   import('@/pages/reports/report-page').then((m) => m.ReportPage),
 );
+const UsersPage = lazyPage(() =>
+  import('@/pages/users/users-page').then((m) => m.UsersPage),
+);
 const ReportsPage = lazyPage(() =>
   import('@/pages/reports/reports-page').then((m) => m.ReportsPage),
 );
@@ -228,6 +231,7 @@ const DONE = new Set([
   '/reports',
   '/registry/financial-accounts',
   '/registry/cost-centers',
+  '/users',
 ]);
 
 /** The permission of a path in the menu (any of a list). */
@@ -500,6 +504,7 @@ export function AppRoutingSetup() {
               'financial_transfers.read',
               <FinanceTransfersPage />,
             )}
+            {guarded('users', 'users.read', <UsersPage />)}
             {guarded(
               'reports',
               [

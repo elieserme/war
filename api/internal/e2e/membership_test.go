@@ -94,7 +94,12 @@ func TestSystemRolesAreProtected(t *testing.T) {
 	for _, m := range arr(t, modules) {
 		total += len(arr(t, at(m, "permissions")))
 	}
-	eq(t, total, 155)
+	eq(t, total, 154)
+	for _, m := range arr(t, modules) {
+		for _, p := range arr(t, at(m, "permissions")) {
+			truth(t, at(p, "code") != "users.delete", "no users.delete")
+		}
+	}
 }
 
 func TestTheCompanyNeverLosesItsLastOwner(t *testing.T) {
@@ -103,7 +108,7 @@ func TestTheCompanyNeverLosesItsLastOwner(t *testing.T) {
 	member := api.memberID(o, o.Email)
 	admin := api.roleID(o, "admin")
 	api.put("/v1/users/"+member, M{"roleIds": A{admin}, "status": "active"}, o).Problem(409, "last_owner")
-	api.delete("/v1/users/"+member, o).Problem(409, "last_owner")
+	api.put("/v1/users/"+member, M{"roleIds": A{api.roleID(o, "owner")}, "status": "suspended"}, o).Problem(409, "last_owner")
 	// Only an owner gives the owner role
 	manager := api.member(o, "admin")
 	seller := api.member(o, "seller")
@@ -128,18 +133,24 @@ func TestASuspendedMemberLosesAccess(t *testing.T) {
 	api.put("/v1/users/"+member, M{"roleIds": roles, "status": "gone"}, owner).Invalid("status")
 }
 
-func TestARemovedMemberGoesToTheTrashAndComesBack(t *testing.T) {
+// A member is never deleted: there is no DELETE, trash nor restore of users (nor a
+// users.delete permission); someone leaves the company by being blocked, and comes back by
+// being approved again, with the same roles and history.
+func TestAMemberIsNeverDeletedOnlyBlocked(t *testing.T) {
 	api := start(t)
 	o := api.signup("Loja A")
 	seller := api.member(o, "seller")
 	member := api.memberID(o, seller.Email)
-	api.delete("/v1/users/"+member, o).Expect(204)
+	api.delete("/v1/users/"+member, o).Problem(405, "method_not_allowed")
+	api.send("POST", "/v1/users/"+member+"/restore", rawJSON("null"), o.Access).Problem(404, "not_found")
+	adminCodes := arr(t, at(api.get("/v1/roles/"+api.roleID(o, "admin"), o).Expect(200), "permissionCodes"))
+	truth(t, slices.Contains(adminCodes, any("users.update")) && !slices.Contains(adminCodes, any("users.delete")), "admin without users.delete")
+	roles := A{api.roleID(o, "seller")}
+	api.put("/v1/users/"+member, M{"roleIds": roles, "status": "suspended"}, o).Expect(200)
 	api.get("/v1/colors", seller).Problem(403, "membership_inactive")
-	truth(t, slices.Contains(all(t, api.get("/v1/users/trash", o).Expect(200), "data.id"), member), "in the trash")
-	restored := api.send("POST", "/v1/users/"+member+"/restore", rawJSON("null"), o.Access).Expect(200)
-	eqList(t, all(t, at(restored, "roles"), "code"), "seller")
-	eqList(t, all(t, api.get("/v1/users/"+member+"/revisions", o).Expect(200), "type"), "create", "delete", "create")
-	api.send("POST", "/v1/users/"+member+"/restore", rawJSON("null"), o.Access).Problem(409, "conflict")
+	approved := api.put("/v1/users/"+member, M{"roleIds": roles, "status": "active"}, o).Expect(200)
+	eqList(t, all(t, at(approved, "roles"), "code"), "seller")
+	eqList(t, all(t, api.get("/v1/users/"+member+"/revisions", o).Expect(200), "type"), "create", "update", "update")
 	api.get("/v1/users/"+uuidV7()+"/revisions", o).Problem(404, "not_found")
 	api.signin(seller.Email, password)
 }
