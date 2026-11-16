@@ -1,4 +1,4 @@
-# Hugo configuration for the Nexsas insurance site (shared defaults)
+# Hugo configuration for the decisao.net site (shared defaults)
 #
 # `baseURL` is environment-specific and lives in:
 #   config/development/hugo.toml  -> http://localhost:1313/  (hugo server)
@@ -21,7 +21,7 @@ defaultContentLanguageInSubdir = true
 [params]
   keywords = "insurance, SaaS, Nexsas, blog, fintech, growth"
   author = "decisao.net"
-  ogImage = "/cache/images/ns-img-221.png"
+  ogImage = "/cache/images/shared/og-image.png"
   defaultImage = "/cache/images/ns-img-453.png"
   authorImage = "/cache/images/ns-avatar-6.png"
 

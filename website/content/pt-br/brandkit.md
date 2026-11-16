@@ -83,7 +83,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             >
               <figure class="w-full max-w-[145px]">
                 <img
-                  src="/cache/images/ns-img-376.svg"
+                  src="/cache/images/shared/main-logo-light.svg"
                   alt="Logotipo decisao.net"
                   class="size-full object-cover"
                 />
@@ -109,8 +109,8 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             >
               <figure class="w-full max-w-[145px]">
                 <img
-                  src="/cache/images/ns-img-377.svg"
-                  alt="Logotipo Arts Club"
+                  src="/cache/images/shared/mark.svg"
+                  alt="Logotipo decisao.net"
                   class="size-full object-cover"
                 />
               </figure>
@@ -135,8 +135,8 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             >
               <figure class="w-full max-w-[145px]">
                 <img
-                  src="/cache/images/ns-img-378.svg"
-                  alt="Logotipo Wavey"
+                  src="/cache/images/shared/logo.svg"
+                  alt="Símbolo decisao.net"
                   class="size-full object-cover"
                 />
               </figure>
