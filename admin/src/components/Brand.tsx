@@ -1,7 +1,7 @@
 import { Box, type SxProps, type Theme } from "@mui/material";
 
 /**
- * The marks of decisao.net (docs/branding), in the ink of the color scheme: the dark one on
+ * The marks of decisao.net (the SVGs of the website), in the ink of the color scheme: the dark one on
  * the light scheme, the white one on the dark scheme.
  */
 const pair = (light: string, dark: string, sx: SxProps<Theme> | undefined, alt: string, srcSet?: [string, string]) => (
@@ -25,8 +25,8 @@ const pair = (light: string, dark: string, sx: SxProps<Theme> | undefined, alt: 
 
 /** The whole logo, "decisao.net". */
 export const BrandLogo = ({ sx, alt = "decisao.net" }: { sx?: SxProps<Theme>; alt?: string }) =>
-  pair("/media/brand/logo.png", "/media/brand/logo-dark.png", sx, alt, ["/media/brand/logo@2x.png", "/media/brand/logo-dark@2x.png"]);
+  pair("/media/brand/logo.svg", "/media/brand/logo-dark.svg", sx, alt);
 
 /** The symbol of the three rings. */
 export const BrandMark = ({ sx, alt = "" }: { sx?: SxProps<Theme>; alt?: string }) =>
-  pair("/media/brand/mark.png", "/media/brand/mark-dark.png", sx, alt);
+  pair("/media/brand/mark.svg", "/media/brand/mark-dark.svg", sx, alt);

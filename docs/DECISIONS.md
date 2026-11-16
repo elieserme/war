@@ -328,9 +328,12 @@ abandonadas (APIs Quarkus, ASP.NET Core e Rust, frontend Metronic, PgBouncer) es
   usam.
 - **Barras de rolagem só durante a rolagem** nos dois clientes (05 §9, 06 §6): no frontend, um hook por
   área; no admin, um ouvinte de `scroll` no documento, porque os elementos que rolam são do MUI.
-- **Marca:** os arquivos de `docs/branding` são a fonte; os apps guardam cópias em `public/`, com nomes
-  próprios (`media/brand/mark.png` é o `logo4.png`). O azul-marinho `#223170` só está no
-  `theme-color`, no manifesto e no painel do login do frontend.
+- **Marca:** os arquivos de `docs/branding` são a fonte; os apps guardam cópias em `public/`. O logotipo
+  e o símbolo são SVG, os mesmos do site (`website/assets/cache/images/shared`): os anéis desenhados
+  como círculos (espessura de 0,39 do raio) e o nome vetorizado do `logo@2x.png`. Nos apps, os SVG
+  mantêm as telas dos PNG antigos (392×200 e 82×82), para que os tamanhos no CSS continuem valendo.
+  O azul-marinho `#223170` está no símbolo, no `theme-color`, no manifesto e no painel do login do
+  frontend.
 
 ## Pendente
 
