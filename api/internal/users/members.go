@@ -330,4 +330,3 @@ func RevokeUserInCompany(tx *core.Tx, user uuid.UUID) error {
 	return core.DBErr(dbq.New(tx).RevokeUserInCompany(tx.Ctx(), dbq.RevokeUserInCompanyParams{
 		RevokedAt: &tx.Now, UserID: user, CompanyID: tx.Tenant}))
 }
-
