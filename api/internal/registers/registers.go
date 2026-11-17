@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"decisao/internal/billing"
 	"decisao/internal/core"
 )
 
@@ -36,8 +37,12 @@ func (storeHooks) Validate(_ *core.Tx, _ *core.Caller, record, _ *core.Record) e
 	return nil
 }
 
-// A new or restored store gets its default warehouse (04 §4) when it has none
+// A new or restored store must fit the plan (10 §3.3), and gets its default warehouse (04 §4)
+// when it has none
 func (storeHooks) AfterCreate(tx *core.Tx, store *core.Record) error {
+	if err := billing.CheckStores(tx); err != nil {
+		return err
+	}
 	var any bool
 	if err := tx.Row("select exists (select 1 from warehouse where tenant_id = $1 and store_id = $2)", tx.Tenant, store.Id()).Scan(&any); err != nil {
 		return core.DBErr(err)

@@ -496,6 +496,20 @@ Implementado na F10:
 - Os caches ficam em memória em cada instância (como o cache de segundo nível, 02 §7.5) e não guardam falhas.
 - Serviço externo fora do ar ou lento (conexão 3 s, leitura 5 s) → `503 lookup_unavailable`; com `EXTERNAL_LOOKUPS_ENABLED=false` → `503 lookups_disabled`. Os clientes deixam preencher à mão nesses casos.
 
+## 13.1 Assinatura (`/v1/billing`)
+
+A assinatura da empresa (10 §3.3). O signup começa o teste do plano padrão.
+
+| Rota | Observações |
+|------|-------------|
+| `GET /billing/subscription` | qualquer membro ativo: `status` (`trialing`, `active`, `past_due`, `read_only`, `canceled`), `readOnly`, `plan`, `nextPlan` (descida agendada), `trialEndsAt`, `periodStart`, `periodEnd`, `lastPaidAt`, `usage { users, stores }` (usuários = vínculos ativos + convites pendentes) |
+| `GET /billing/plans` | os planos ativos e públicos, por ordem e preço |
+| `PUT /billing/subscription/plan` | `{ planId }`, `billing.manage` (só o dono): no teste, ou para um plano de preço igual ou maior, vale na hora; para um mais barato, fica em `nextPlan` até o fim do período; o plano atual cancela a troca agendada; o uso tem de caber (`409 plan_limit`); assinatura cancelada → `409 subscription_canceled` |
+
+Limites: convidar, reenviar um convite vencido, aceitar convite, reativar um vínculo, criar ou
+restaurar loja além do plano → `409 plan_limit`. Somente leitura: toda escrita fora de `/v1/auth` e
+`/v1/billing` → `402 subscription_read_only`; as leituras seguem.
+
 ## 14. Plataforma (`/v1/platform`)
 
 Rotas de quem opera o SaaS (10 §3.1), com contas e tokens próprios: um token de empresa não entra
@@ -512,8 +526,13 @@ escrita grava `platform_audit` na mesma transação.
 | `POST /platform/auth/signout` | `{ refreshToken }` → `204`; encerra a sessão |
 | `GET /platform/auth/me` | a conta: `id, email, name, role, status, partnerId, mfaEnabled, lastLoginAt, createdAt` |
 | `PUT /platform/auth/password` | `{ currentPassword, newPassword }` → `204`; a política de senha das empresas; as outras sessões acabam |
-| `GET /platform/companies?q=&status=` | paginada, mais novas primeiro; `q` busca em nome, razão social, CNPJ e e-mail; itens com `members` (vínculos ativos), `owners` (e-mails dos donos), `lastAccessAt`, `blockedAt`, `blockedReason` |
-| `GET /platform/companies/{id}` | mais `stores` e `users` (`userId, name, email, status, roles, blockedAt, lastLoginAt`) |
+| `GET /platform/companies?q=&status=&subscription=` | paginada, mais novas primeiro; `q` busca em nome, razão social, CNPJ e e-mail; `subscription` filtra pela situação da assinatura; itens com `members` (vínculos ativos), `owners` (e-mails dos donos), `lastAccessAt`, `blockedAt`, `blockedReason`, `plan` (nome), `subscriptionStatus`, `trialEndsAt` |
+| `GET /platform/companies/{id}` | mais `stores`, `subscription` (como em `GET /billing/subscription`) e `users` (`userId, name, email, status, roles, blockedAt, lastLoginAt`) |
+| `POST /platform/companies/{id}/subscription/plan` | `{ planId }`: o plano muda na hora (qualquer plano ativo, mesmo acima do uso); a troca agendada pelo dono cai; responde o detalhe da empresa |
+| `POST /platform/companies/{id}/subscription/trial` | `{ trialEndsAt }` (no futuro): novo fim do teste; `read_only` sem pagamento volta a `trialing`; fora do teste → `409 not_trialing` |
+| `GET /platform/plans` | todos os planos, ativos primeiro, com `companies` (assinaturas não canceladas) |
+| `POST /platform/plans` | `{ code, name, description, price, maxUsers, maxStores, active, public, isDefault, sortOrder }` → `201`; `code` em `[a-z0-9_-]`; limites nulos = sem limite; o padrão é ativo e público e tira a marca do anterior; código repetido → `409 duplicate` |
+| `PUT /platform/plans/{id}` | o plano inteiro; não se apaga plano (desativa); o padrão só deixa de ser marcando outro (`422 isDefault`); o preço novo vale a partir da próxima fatura |
 | `POST /platform/companies/{id}/block` | `{ reason }` (1 a 500): `status=suspended`, as sessões da empresa acabam; ninguém entra (`403 company_blocked` no signin; `403 membership_inactive` nas rotas); empresa cancelada → `409 company_cancelled` |
 | `POST /platform/companies/{id}/unblock` | volta a `active` |
 | `GET /platform/users?q=&blocked=` | contas de usuário de todas as empresas, paginada; `companies` é o número de vínculos |
@@ -527,5 +546,5 @@ escrita grava `platform_audit` na mesma transação.
 | `POST /platform/accounts/{id}/block` | as sessões acabam; a própria conta → `409 self`; o último operador ativo → `409 last_operator` |
 | `POST /platform/accounts/{id}/unblock` | desbloqueia e destrava as tentativas |
 | `POST /platform/accounts/{id}/reset-mfa` | tira o segundo fator e encerra as sessões; o próximo login faz o `setup` |
-| `GET /platform/audit?accountId=&targetType=&targetId=` | paginada, mais nova primeiro: `action` (`signin`, `mfa.enabled`, `mfa.reset`, `password.changed`, `company.blocked`, `company.unblocked`, `user.blocked`, `user.unblocked`, `user.signed_out`, `account.created`, `account.updated`, `account.blocked`, `account.unblocked`), `targetType`, `targetId`, `data`, `ip`, quem (`accountName`, `accountEmail`) |
+| `GET /platform/audit?accountId=&targetType=&targetId=` | paginada, mais nova primeiro: `action` (`signin`, `mfa.enabled`, `mfa.reset`, `password.changed`, `company.blocked`, `company.unblocked`, `user.blocked`, `user.unblocked`, `user.signed_out`, `account.created`, `account.updated`, `account.blocked`, `account.unblocked`, `plan.created`, `plan.updated`, `subscription.plan_changed`, `subscription.trial_extended`), `targetType`, `targetId`, `data`, `ip`, quem (`accountName`, `accountEmail`) |
 

@@ -32,8 +32,8 @@ func scanUser(row interface{ Scan(...any) error }) (*userRow, error) {
 }
 
 func (r *userRow) view() *core.Object {
-	return core.Obj("id", r.ID, "name", r.Name, "email", r.Email, "createdAt", r.CreatedAt, "lastLoginAt", r.LastLoginAt,
-		"blockedAt", r.BlockedAt, "blockedReason", r.BlockedReason, "companies", r.Companies)
+	return core.Obj("id", r.ID, "name", r.Name, "email", r.Email, "createdAt", core.InstantPtr(r.CreatedAt), "lastLoginAt", core.InstantPtr(r.LastLoginAt),
+		"blockedAt", core.InstantPtr(r.BlockedAt), "blockedReason", r.BlockedReason, "companies", r.Companies)
 }
 
 // users is GET /v1/platform/users?q=&blocked=true

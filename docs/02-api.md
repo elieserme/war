@@ -197,6 +197,7 @@ TLS_CERT_FILE=                              # PEM da cadeia do certificado: com 
 TLS_KEY_FILE=                               # PEM da chave; os dois vazios: texto puro (HTTP/1.1) para um proxy na frente
 TLS_CLIENT_CA_FILE=                         # PEM da CA dos certificados de cliente: com ele, TLS mútuo (Authenticated Origin Pulls do Cloudflare, §18.4)
 LOG_LEVEL=info                              # info, ou debug para registrar cada requisição
+BILLING_TRIAL_DAYS=14                       # dias do teste grátis de uma empresa nova (10 §3.3)
 PLATFORM_TOTP_KEY=                          # 32 bytes em base64 que cifram os segredos TOTP da plataforma; vazia, derivada da chave do JWT (10 §3.1)
 TENANT_INACTIVE_DAYS=90                     # dias sem uso até excluir a empresa (mínimo 15; avisos 14 e 7 dias antes, §18.2)
 TENANT_RETENTION_ENABLED=true               # o job de retenção (com JOBS_ENABLED)
@@ -506,11 +507,12 @@ Toda falha sai como `application/problem+json`, escrita por `core.ErrorHandler` 
 |------|--------|--------|
 | 400 | `bad_request` | JSON malformado ou com tipo errado; id que não é UUID v7; filtro, ordenação ou paginação inválidos (`detail` diz qual) |
 | 401 | `unauthorized`, `token_expired`, `token_invalid`, `invalid_credentials`, `account_locked` | Auth |
+| 402 | `subscription_read_only` | A assinatura está somente leitura: só leituras, sessão e cobrança (04 §13.1) |
 | 403 | `forbidden`, `membership_inactive`, `company_blocked`, `account_blocked` | Sem permissão (`detail` informa a permissão) |
 | 404 | `not_found` | Inexistente no tenant (nunca revelar que existe em outro tenant) ou rota inexistente |
 | 405 | `method_not_allowed` | Método não aceito na rota |
 | 406 | `not_acceptable` | `Accept` que a rota não produz |
-| 409 | `conflict` (violação de constraint do banco, restauração de registro que já existe), `duplicate`, `cannot_delete`, `restore_conflict`, `last_owner`, `company_already_registered`, `email_already_registered` (e, nos módulos de negócio, `invalid_status`, `insufficient_stock`, `cash_session_required`) | Regras verificadas no código |
+| 409 | `conflict` (violação de constraint do banco, restauração de registro que já existe), `duplicate`, `cannot_delete`, `restore_conflict`, `last_owner`, `company_already_registered`, `email_already_registered`, `plan_limit`, `subscription_canceled`, `not_trialing` (e, nos módulos de negócio, `invalid_status`, `insufficient_stock`, `cash_session_required`) | Regras verificadas no código |
 | 413 | `payload_too_large` | Upload |
 | 415 | `unsupported_media_type` | Tipo de arquivo, ou `Content-Type` que a rota não aceita |
 | 422 | `validation_error`, `invalid_reference`, `report_too_large` | Validação |

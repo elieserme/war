@@ -416,3 +416,25 @@ func TestTheSearchIgnoresCaseAndAccents(t *testing.T) {
 		t.Fatalf("q=o_f: %v", got)
 	}
 }
+
+// A company that paid in the last 90 days is never warned nor deleted, even without accesses
+func TestACompanyThatPaysIsKeptWithoutAccesses(t *testing.T) {
+	ctx := context.Background()
+	c := signup(t, "Loja Pagante")
+	idle(t, c, 120)
+	exec(t, "update public.subscription set status = 'active', last_paid_at = now() - interval '30 days' where company_id = $1", c.id)
+	now := core.Now()
+	for _, at := range []time.Time{now, now.Add(7 * 24 * time.Hour), now.Add(14 * 24 * time.Hour)} {
+		if _, _, err := tenancy.Retain(ctx, app, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if warnings(t, c) != 0 || !kept(t, c) {
+		t.Fatalf("warnings %d, kept %v", warnings(t, c), kept(t, c))
+	}
+	// Nor by a call straight to the deletion
+	exec(t, "update public.company set inactivity_warnings = 2 where id = $1", c.id)
+	if err := tenancy.DeleteCompany(ctx, app, c.id, now.Add(30*24*time.Hour)); err != nil || !kept(t, c) {
+		t.Fatal("deleted", err)
+	}
+}

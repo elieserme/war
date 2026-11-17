@@ -24,7 +24,8 @@ import { DataGrid, type GridColDef, type GridPaginationModel } from "@mui/x-data
 import { api } from "../api";
 import { ConfirmDialog, Field, FieldGrid, Section, StatusChip, useToast } from "../components/common";
 import { PageHeader } from "../components/Layout";
-import { formatCnpj, formatDateTime, formatInteger, roleLabel } from "../format";
+import { formatCnpj, formatDateTime, formatInteger, roleLabel, SUBSCRIPTION_STATUS } from "../format";
+import { type Subscription, SubscriptionChip, SubscriptionSection } from "./SubscriptionSection";
 import { useLoad } from "../useLoad";
 
 export interface PlatformCompany {
@@ -40,10 +41,14 @@ export interface PlatformCompany {
   blockedReason: string | null;
   members: number;
   owners: string | null;
+  plan: string | null;
+  subscriptionStatus: string | null;
+  trialEndsAt: string | null;
 }
 
 interface CompanyDetail extends PlatformCompany {
   stores: number;
+  subscription: Subscription | null;
   users: {
     userId: string;
     name: string;
@@ -59,6 +64,14 @@ const columns: GridColDef<PlatformCompany>[] = [
   { field: "tradeName", headerName: "Empresa", flex: 1.4, minWidth: 180, sortable: false },
   { field: "cnpj", headerName: "CNPJ", width: 170, sortable: false, valueFormatter: (value) => formatCnpj(value) },
   { field: "owners", headerName: "Dono", flex: 1.2, minWidth: 180, sortable: false, valueFormatter: (value) => value ?? "—" },
+  { field: "plan", headerName: "Plano", width: 130, sortable: false, valueFormatter: (value) => value ?? "—" },
+  {
+    field: "subscriptionStatus",
+    headerName: "Assinatura",
+    width: 140,
+    sortable: false,
+    renderCell: ({ value }) => <SubscriptionChip status={value} />,
+  },
   { field: "members", headerName: "Usuários", width: 90, type: "number", sortable: false },
   { field: "status", headerName: "Situação", width: 120, sortable: false, renderCell: ({ value }) => <StatusChip status={value} /> },
   { field: "lastAccessAt", headerName: "Último acesso", width: 150, sortable: false, valueFormatter: (value) => formatDateTime(value) },
@@ -70,10 +83,11 @@ export const CompanyList = () => {
   const navigate = useNavigate();
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
+  const [subscription, setSubscription] = useState("");
   const [paging, setPaging] = useState<GridPaginationModel>({ page: 0, pageSize: 25 });
   const { data, error, loading } = useLoad(
-    () => api.page<PlatformCompany>("/companies", { q, status, page: paging.page, size: paging.pageSize }),
-    [q, status, paging.page, paging.pageSize],
+    () => api.page<PlatformCompany>("/companies", { q, status, subscription, page: paging.page, size: paging.pageSize }),
+    [q, status, subscription, paging.page, paging.pageSize],
   );
 
   return (
@@ -104,6 +118,23 @@ export const CompanyList = () => {
           <MenuItem value="active">Ativas</MenuItem>
           <MenuItem value="suspended">Bloqueadas</MenuItem>
           <MenuItem value="cancelled">Canceladas</MenuItem>
+        </TextField>
+        <TextField
+          select
+          label="Assinatura"
+          value={subscription}
+          onChange={(e) => {
+            setSubscription(e.target.value);
+            setPaging((p) => ({ ...p, page: 0 }));
+          }}
+          sx={{ minWidth: 180 }}
+        >
+          <MenuItem value="">Todas</MenuItem>
+          {Object.entries(SUBSCRIPTION_STATUS).map(([value, { label }]) => (
+            <MenuItem key={value} value={value}>
+              {label}
+            </MenuItem>
+          ))}
         </TextField>
       </Box>
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
@@ -174,6 +205,7 @@ export const CompanyShow = () => {
               <Field label="Lojas">{formatInteger(data.stores)}</Field>
             </FieldGrid>
           </Section>
+          {data.subscription && <SubscriptionSection company={data.id} subscription={data.subscription} onChanged={(d) => setData(d as CompanyDetail)} />}
           <Section title="Usuários">
             <TableContainer>
               <Table size="small">

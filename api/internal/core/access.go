@@ -39,6 +39,8 @@ type Access struct {
 	Roles       []string
 	Permissions map[string]bool
 	StoreIDs    []uuid.UUID
+	// The subscription of the company is read only (unpaid past its grace, 10 §3.3): no writes
+	ReadOnly bool
 }
 
 // VisiblePermissions is what clients see: owner is "*" rather than the whole catalog
@@ -110,11 +112,12 @@ func (a *Accesses) Invalidate() {
 
 // ReadAccess is the access as stored now, on q (the tables of the company)
 func ReadAccess(ctx context.Context, q Querier, company string, membership uuid.UUID) (*Access, error) {
-	var active bool
+	var active, readOnly bool
 	// Active: the membership, its company (not blocked by the platform) and its user (not blocked)
-	err := q.QueryRow(ctx, `select m.status = 'active' and c.status = 'active' and u.blocked_at is null
+	err := q.QueryRow(ctx, `select m.status = 'active' and c.status = 'active' and u.blocked_at is null,
+		coalesce((select s.status = 'read_only' from public.subscription s where s.company_id = c.id), false)
 		from membership m, public.company c, public.custom_user u
-		where m.tenant_id = $2 and m.id = $1 and c.id = m.tenant_id and u.id = m.user_id`, membership, company).Scan(&active)
+		where m.tenant_id = $2 and m.id = $1 and c.id = m.tenant_id and u.id = m.user_id`, membership, company).Scan(&active, &readOnly)
 	if IsNoRows(err) {
 		return &Access{Permissions: map[string]bool{}}, nil
 	}
@@ -137,7 +140,7 @@ func ReadAccess(ctx context.Context, q Querier, company string, membership uuid.
 	if err != nil {
 		return nil, err
 	}
-	access := &Access{Active: active, Owner: owner, Roles: roles, Permissions: map[string]bool{}, StoreIDs: []uuid.UUID{}}
+	access := &Access{Active: active, ReadOnly: readOnly, Owner: owner, Roles: roles, Permissions: map[string]bool{}, StoreIDs: []uuid.UUID{}}
 	for _, p := range permissions {
 		access.Permissions[p] = true
 	}
@@ -243,8 +246,28 @@ func (a *App) Authenticate(c fiber.Ctx) (*Caller, error) {
 			return nil, err
 		}
 		caller.access = access
+		if access.ReadOnly && writes(c) {
+			return nil, SubscriptionReadOnly()
+		}
 	}
 	return caller, nil
+}
+
+// writes is a request that changes data of the company: any method but GET, HEAD and OPTIONS,
+// outside /v1/auth (the session and the profile of the user) and /v1/billing (to pay)
+func writes(c fiber.Ctx) bool {
+	switch c.Method() {
+	case fiber.MethodGet, fiber.MethodHead, fiber.MethodOptions:
+		return false
+	}
+	path := c.Path()
+	return !strings.HasPrefix(path, "/v1/auth/") && !strings.HasPrefix(path, "/v1/billing/")
+}
+
+// SubscriptionReadOnly is 402 subscription_read_only: the company sees, exports and pays, but does not write
+func SubscriptionReadOnly() *Problem {
+	return NewProblem(402, "subscription_read_only", "Assinatura pendente",
+		"A empresa está somente leitura até o pagamento da assinatura. O proprietário regulariza em Configurações > Assinatura.")
 }
 
 // MaybeAuthenticate is the caller when the request has a valid token

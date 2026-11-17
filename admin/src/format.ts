@@ -47,4 +47,24 @@ export const ACTION_LABEL: Record<string, string> = {
   "account.updated": "Operador alterado",
   "account.blocked": "Operador bloqueado",
   "account.unblocked": "Operador desbloqueado",
+  "plan.created": "Plano criado",
+  "plan.updated": "Plano alterado",
+  "subscription.plan_changed": "Plano da empresa trocado",
+  "subscription.trial_extended": "Teste prorrogado",
+};
+
+const money = new Intl.NumberFormat(LOCALE, { style: "currency", currency: "BRL" });
+
+/** A decimal of the API ("79.90") in reais. */
+export const formatMoney = (value: unknown): string => (empty(value) ? "—" : money.format(Number(value)));
+
+/** A limit of a plan: the number, or "Sem limite". */
+export const limitText = (value: number | null | undefined): string => (value === null || value === undefined ? "Sem limite" : formatInteger(value));
+
+export const SUBSCRIPTION_STATUS: Record<string, { label: string; color: "success" | "error" | "warning" | "default" | "info" }> = {
+  trialing: { label: "Em teste", color: "info" },
+  active: { label: "Em dia", color: "success" },
+  past_due: { label: "Vencida", color: "warning" },
+  read_only: { label: "Somente leitura", color: "error" },
+  canceled: { label: "Cancelada", color: "default" },
 };

@@ -313,6 +313,13 @@ func (s *seed) setup(cnpj string) error {
 	if err := s.loadColumns(); err != nil {
 		return err
 	}
+	// The demo has more users and stores than the plan of the signup: the first plan without
+	// limits, when there is one
+	if _, err := s.db.Pool.Exec(s.ctx, `update public.subscription set plan_id = p.id from (select id from public.plan
+		where active and max_users is null and max_stores is null order by sort_order, price limit 1) p
+		where company_id = $1`, s.tenant); err != nil {
+		return err
+	}
 	owner := &User{Role: "owner", Name: "Helena Duarte", Email: ownerEmail}
 	if owner.UserID, err = str(signup, "user.id"); err != nil {
 		return err

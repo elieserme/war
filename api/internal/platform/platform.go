@@ -46,6 +46,11 @@ func Routes(app *core.App, r *core.Router) {
 	g.POST("/accounts/:id/unblock", h.unblockAccount)
 	g.POST("/accounts/:id/reset-mfa", h.resetMFA)
 	g.GET("/audit", h.audit)
+	g.GET("/plans", h.plans)
+	g.POST("/plans", h.createPlan)
+	g.PUT("/plans/:id", h.updatePlan)
+	g.POST("/companies/:id/subscription/plan", h.setCompanyPlan)
+	g.POST("/companies/:id/subscription/trial", h.extendTrial)
 }
 
 // operator is the caller when it is an operator

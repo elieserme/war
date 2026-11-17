@@ -16,6 +16,7 @@ import (
 	"github.com/valyala/fasthttp"
 
 	"decisao/internal/auth"
+	"decisao/internal/billing"
 	"decisao/internal/core"
 	"decisao/internal/dashboard"
 	"decisao/internal/docs"
@@ -136,6 +137,7 @@ func Fiber(app *core.App) *fiber.App {
 	serviceorders.Routes(app, r)
 	reports.Routes(app, r)
 	platform.Routes(app, r)
+	billing.Routes(app, r)
 	dashboard.Routes(app, r)
 	docs.Routes(r)
 	util.Routes(app, util.NewLookups(s), r)

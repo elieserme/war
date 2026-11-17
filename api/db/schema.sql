@@ -702,6 +702,50 @@ CREATE TABLE public.purchase_receipt_item (
     updated_by uuid
 );
 
+CREATE TABLE public.plan (
+    id uuid NOT NULL,
+    code character varying(50) NOT NULL,
+    name character varying(100) NOT NULL,
+    description character varying(500),
+    price numeric(12,2) NOT NULL,
+    max_users integer,
+    max_stores integer,
+    active boolean DEFAULT true NOT NULL,
+    public boolean DEFAULT true NOT NULL,
+    is_default boolean DEFAULT false NOT NULL,
+    sort_order integer DEFAULT 0 NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone,
+    CONSTRAINT pk_plan PRIMARY KEY (id),
+    CONSTRAINT ck_plan_price CHECK ((price >= (0)::numeric)),
+    CONSTRAINT ck_plan_max_users CHECK (((max_users IS NULL) OR (max_users >= 1))),
+    CONSTRAINT ck_plan_max_stores CHECK (((max_stores IS NULL) OR (max_stores >= 1))),
+    CONSTRAINT ck_plan_default CHECK (((NOT is_default) OR (active AND public)))
+);
+
+CREATE UNIQUE INDEX uq_plan_code ON public.plan USING btree (code);
+
+CREATE UNIQUE INDEX uq_plan_default ON public.plan USING btree (is_default) WHERE is_default;
+
+CREATE TABLE public.subscription (
+    company_id character varying(14) NOT NULL,
+    plan_id uuid NOT NULL,
+    status character varying(20) NOT NULL,
+    trial_ends_at timestamp with time zone,
+    period_start timestamp with time zone,
+    period_end timestamp with time zone,
+    next_plan_id uuid,
+    last_paid_at timestamp with time zone,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone,
+    CONSTRAINT pk_subscription PRIMARY KEY (company_id),
+    CONSTRAINT ck_subscription_status CHECK (((status)::text = ANY (ARRAY[('trialing'::character varying)::text, ('active'::character varying)::text, ('past_due'::character varying)::text, ('read_only'::character varying)::text, ('canceled'::character varying)::text])))
+);
+
+CREATE INDEX ix_subscription_plan_id ON public.subscription USING btree (plan_id);
+
+CREATE INDEX ix_subscription_status ON public.subscription USING btree (status);
+
 CREATE TABLE public.platform_account (
     id uuid NOT NULL,
     email character varying(255) NOT NULL,
@@ -1973,3 +2017,11 @@ ALTER TABLE ONLY public.warehouse
 ALTER TABLE ONLY public.warehouse
     ADD CONSTRAINT fk_warehouse_tenant_id FOREIGN KEY (tenant_id) REFERENCES public.company(id) ON DELETE CASCADE;
 
+ALTER TABLE ONLY public.subscription
+    ADD CONSTRAINT fk_subscription_company_id FOREIGN KEY (company_id) REFERENCES public.company(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.subscription
+    ADD CONSTRAINT fk_subscription_next_plan_id FOREIGN KEY (next_plan_id) REFERENCES public.plan(id);
+
+ALTER TABLE ONLY public.subscription
+    ADD CONSTRAINT fk_subscription_plan_id FOREIGN KEY (plan_id) REFERENCES public.plan(id);

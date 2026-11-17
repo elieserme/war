@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 
+	"decisao/internal/billing"
 	"decisao/internal/core"
 	"decisao/internal/dbq"
 )
@@ -305,6 +306,11 @@ func (h *handlers) update(c fiber.Ctx) error {
 		if err := RevokeUserInCompany(tx, after.UserID); err != nil {
 			return err
 		}
+	} else if before.Status != "active" {
+		// Active again: one more user of the plan
+		if err := billing.CheckUsers(tx); err != nil {
+			return err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return err
@@ -521,6 +527,10 @@ func (h *handlers) invite(c fiber.Ctx) error {
 	if err := send(tx, id, email, request.Name); err != nil {
 		return err
 	}
+	// The invitation counts as a user once it has its expiry
+	if err := billing.CheckUsers(tx); err != nil {
+		return err
+	}
 	inv, err := findInvitation(tx, id)
 	if err != nil {
 		return err
@@ -557,6 +567,7 @@ func (h *handlers) resend(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	expired := inv.currentStatus() == "expired"
 	switch inv.currentStatus() {
 	case "pending", "expired":
 	case "accepted":
@@ -569,6 +580,12 @@ func (h *handlers) resend(c fiber.Ctx) error {
 	}
 	if inv, err = findInvitation(tx, id); err != nil {
 		return err
+	}
+	// An expired invitation pending again counts once more
+	if expired {
+		if err := billing.CheckUsers(tx); err != nil {
+			return err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return err

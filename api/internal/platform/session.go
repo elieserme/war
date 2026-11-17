@@ -61,8 +61,8 @@ func scanAccount(row pgx.Row) (*account, error) {
 
 func accountView(a *account) *core.Object {
 	return core.Obj("id", a.ID, "email", a.Email, "name", a.Name, "role", a.Role, "status", a.Status,
-		"partnerId", a.PartnerID, "mfaEnabled", a.TOTPEnabledAt != nil, "lastLoginAt", a.LastLoginAt,
-		"createdAt", a.CreatedAt)
+		"partnerId", a.PartnerID, "mfaEnabled", a.TOTPEnabledAt != nil, "lastLoginAt", core.InstantPtr(a.LastLoginAt),
+		"createdAt", core.Instant(a.CreatedAt))
 }
 
 func invalidCredentials() error {

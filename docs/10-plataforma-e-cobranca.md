@@ -80,6 +80,14 @@ Colunas novas: `company.status` (que já aceita `active`, `suspended` e `cancell
   cobrança, as de sessão (`signout`, `refresh`, `switch-tenant`) e as exportações.
 - Retenção (`tenancy/retention.go`): só apaga empresas sem fatura paga nos últimos 90 dias, nunca
   uma empresa que pagou recentemente, mesmo sem acessos.
+- O operador troca o plano de uma empresa na hora (qualquer plano ativo, público ou não, mesmo
+  acima do uso: ela só não cresce) e prorroga o teste; uma empresa `read_only` que nunca pagou volta
+  ao teste.
+- Até a P4, nada leva uma assinatura a `read_only` nem aplica o `next_plan_id`: o job das faturas
+  faz as duas coisas (fim do teste → fatura → carência → somente leitura; fim do período → plano agendado).
+- Planos iniciais (migração `20261117010727_plans.sql`, preços provisórios): Essencial R$ 79,90
+  (3 usuários, 1 loja, padrão), Profissional R$ 149,90 (10, 3), Empresarial R$ 299,90 (sem limite).
+  As empresas que já existiam ganharam 14 dias de teste no Essencial.
 
 ### 3.4 Faturas e Mercado Pago
 
@@ -165,7 +173,7 @@ Sem `MERCADOPAGO_ACCESS_TOKEN`, a cobrança fica desligada: as faturas são gera
 |------|---------|--------|
 | **P1 — Telas da empresa no frontend** (feita) | Empresa (dados, logo, configurações), lojas, depósitos, unidades, marcas, cores, formas e condições de pagamento, plano de contas, perfis e permissões, com lixeira e histórico onde a API tem | Tudo o que o admin de hoje configura existe no frontend |
 | **P2 — Base da plataforma** (feita) | `platform_account`, login com TOTP, auditoria, CLI do primeiro operador; bloqueio de empresa e de conta; o admin reescrito como painel da plataforma (login, empresas, contas, operadores), sem as telas de empresa | Um operador entra com 2FA, bloqueia e desbloqueia empresa e conta; um token de empresa não entra em `/v1/platform` |
-| **P3 — Planos e assinatura** | Planos (API e admin), assinatura no signup com teste, limites, troca de plano, `read_only`, retenção que poupa quem paga; tela Assinatura no frontend (sem pagar ainda) | Limites e somente leitura cobertos por testes e2e |
+| **P3 — Planos e assinatura** (feita) | Planos (API e admin), assinatura no signup com teste, limites, troca de plano, `read_only`, retenção que poupa quem paga; tela Assinatura no frontend (sem pagar ainda) | Limites e somente leitura cobertos por testes e2e |
 | **P4 — Cobrança Mercado Pago** | Job de faturas, Checkout Pro, webhook assinado, e-mails, faixa de aviso, pagar no frontend; no admin, faturas com reembolso, baixa manual, prorrogação, descontos e créditos | Fluxo completo contra o servidor falso; um pagamento real no sandbox |
 | **P5 — Parceiros** | Cadastro, indicação no signup, ligação pelo operador, comissões e estornos, repasses, portal do parceiro | Comissão e estorno conferidos em testes |
 | **P6 — Painel e relatórios** | Indicadores do painel e relatórios com CSV | Números conferidos contra uma base de demonstração |

@@ -99,6 +99,7 @@ export const MENU_SIDEBAR: MenuConfig = [
     rootPath: '/settings',
     children: [
       { title: 'Empresa', path: '/settings/company', permission: 'company.read' },
+      { title: 'Assinatura', path: '/settings/billing', permission: 'billing.manage' },
       { title: 'Lojas', path: '/settings/stores', permission: 'stores.read' },
       { title: 'Depósitos', path: '/settings/warehouses', permission: 'warehouses.read' },
       { title: 'Perfis e permissões', path: '/settings/roles', permission: 'roles.read' },

@@ -352,6 +352,13 @@ abandonadas (APIs Quarkus, ASP.NET Core e Rust, frontend Metronic, PgBouncer) es
 - **O teste dos bancos numerados parte da migração baseline**, não do `schema.sql` atual: uma
   migração posterior não idempotente (como a da plataforma) falhava sobre um banco já com as colunas.
 
+- **Limites do plano conferidos na escrita** (10 §3.3): convites pendentes contam como usuários; a
+  conferência trava a linha da assinatura, e o operador pode deixar uma empresa acima do limite (ela
+  só não cresce). O plano padrão é único (índice parcial) e nunca fica sem substituto.
+- **Somente leitura na autenticação**: `Access.ReadOnly` vem do mesmo cache de 60 s do acesso, e o
+  `402` sai antes de qualquer handler; `/v1/auth` e `/v1/billing` ficam de fora para o dono sair
+  da situação.
+
 ## Pendente
 
 - Funcionalidades da especificação ainda sem implementação: a imagem e os demais campos da loja, anexos (02 §9.4), a limpeza de órfãos do storage

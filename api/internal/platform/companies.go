@@ -6,6 +6,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 
+	"decisao/internal/billing"
 	"decisao/internal/core"
 )
 
@@ -22,28 +23,35 @@ type companyRow struct {
 	BlockedReason                    *string
 	Members                          int64
 	Owners                           *string
+	Plan, Subscription               *string
+	TrialEndsAt                      *time.Time
 }
 
 const companyColumns = `c.id, c.trade_name, c.legal_name, c.status, c.email, c.created_at, c.last_access_at, c.blocked_at,
 	c.blocked_reason,
 	(select count(*) from user_company uc where uc.company_id = c.id and uc.status = 'active'),
 	(select string_agg(u.email, ', ' order by u.email) from user_company uc join custom_user u on u.id = uc.user_id
-		where uc.company_id = c.id and uc.status = 'active' and 'owner' = any(uc.roles))`
+		where uc.company_id = c.id and uc.status = 'active' and 'owner' = any(uc.roles)),
+	p.name, s.status, s.trial_ends_at`
+
+// companyFrom joins the subscription and its plan, aliased s and p
+const companyFrom = " from company c left join subscription s on s.company_id = c.id left join plan p on p.id = s.plan_id "
 
 func scanCompany(row interface{ Scan(...any) error }) (*companyRow, error) {
 	var r companyRow
 	err := row.Scan(&r.ID, &r.TradeName, &r.LegalName, &r.Status, &r.Email, &r.CreatedAt, &r.LastAccessAt,
-		&r.BlockedAt, &r.BlockedReason, &r.Members, &r.Owners)
+		&r.BlockedAt, &r.BlockedReason, &r.Members, &r.Owners, &r.Plan, &r.Subscription, &r.TrialEndsAt)
 	return &r, err
 }
 
 func (r *companyRow) view() *core.Object {
 	return core.Obj("id", r.ID, "cnpj", r.ID, "tradeName", r.TradeName, "legalName", r.LegalName, "status", r.Status,
-		"email", r.Email, "createdAt", r.CreatedAt, "lastAccessAt", r.LastAccessAt, "blockedAt", r.BlockedAt,
-		"blockedReason", r.BlockedReason, "members", r.Members, "owners", r.Owners)
+		"email", r.Email, "createdAt", core.InstantPtr(r.CreatedAt), "lastAccessAt", core.InstantPtr(r.LastAccessAt), "blockedAt", core.InstantPtr(r.BlockedAt),
+		"blockedReason", r.BlockedReason, "members", r.Members, "owners", r.Owners, "plan", r.Plan,
+		"subscriptionStatus", r.Subscription, "trialEndsAt", core.InstantPtr(r.TrialEndsAt))
 }
 
-// companies is GET /v1/platform/companies?q=&status=: the newest first
+// companies is GET /v1/platform/companies?q=&status=&subscription=: the newest first
 func (h *handlers) companies(c fiber.Ctx) error {
 	ctx := c.Context()
 	if _, err := h.operator(c); err != nil {
@@ -57,16 +65,17 @@ func (h *handlers) companies(c fiber.Ctx) error {
 	q, _ := origin.Param("q")
 	status, _ := origin.Param("status")
 	where := `($1 = '' or c.trade_name ilike $2 or c.legal_name ilike $2 or c.id ilike $2 or c.email ilike $2)
-		and ($3 = '' or c.status = $3)`
-	args := []any{q, like(q), status}
+		and ($3 = '' or c.status = $3) and ($4 = '' or s.status = $4)`
+	subscription, _ := origin.Param("subscription")
+	args := []any{q, like(q), status, subscription}
 	items := []any{}
 	var total int64
 	if err := h.read(ctx, func(db core.Querier) error {
-		if err := db.QueryRow(ctx, "select count(*) from company c where "+where, args...).Scan(&total); err != nil {
+		if err := db.QueryRow(ctx, "select count(*)"+companyFrom+"where "+where, args...).Scan(&total); err != nil {
 			return core.DBErr(err)
 		}
-		rows, err := db.Query(ctx, "select "+companyColumns+" from company c where "+where+
-			" order by c.created_at desc nulls last, c.id limit $4 offset $5", append(args, size, page*size)...)
+		rows, err := db.Query(ctx, "select "+companyColumns+companyFrom+"where "+where+
+			" order by c.created_at desc nulls last, c.id limit $5 offset $6", append(args, size, page*size)...)
 		if err != nil {
 			return core.DBErr(err)
 		}
@@ -94,7 +103,7 @@ func (h *handlers) company(c fiber.Ctx) error {
 	id := c.Params("id")
 	var view *core.Object
 	if err := h.read(ctx, func(db core.Querier) error {
-		r, err := scanCompany(db.QueryRow(ctx, "select "+companyColumns+" from company c where c.id = $1", id))
+		r, err := scanCompany(db.QueryRow(ctx, "select "+companyColumns+companyFrom+"where c.id = $1", id))
 		if core.IsNoRows(err) {
 			return core.NotFound()
 		}
@@ -107,6 +116,15 @@ func (h *handlers) company(c fiber.Ctx) error {
 			return core.DBErr(err)
 		}
 		view.Set("stores", stores)
+		subscription, err := billing.Load(ctx, db, id, false)
+		if err != nil {
+			return err
+		}
+		if subscription != nil {
+			view.Set("subscription", subscription.View())
+		} else {
+			view.Set("subscription", nil)
+		}
 		rows, err := db.Query(ctx, `select u.id, u.name, u.email, uc.status, uc.roles, u.blocked_at, u.last_login_at
 			from user_company uc join custom_user u on u.id = uc.user_id where uc.company_id = $1
 			order by 'owner' <> all(uc.roles), u.name`, id)
@@ -127,7 +145,7 @@ func (h *handlers) company(c fiber.Ctx) error {
 				roles = []string{}
 			}
 			members = append(members, core.Obj("userId", user, "name", name, "email", email, "status", status,
-				"roles", roles, "blockedAt", blocked, "lastLoginAt", login))
+				"roles", roles, "blockedAt", core.InstantPtr(blocked), "lastLoginAt", core.InstantPtr(login)))
 		}
 		view.Set("users", members)
 		return core.DBErr(rows.Err())

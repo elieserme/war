@@ -21,6 +21,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 
+	"decisao/internal/billing"
 	"decisao/internal/core"
 	"decisao/internal/dbq"
 	"decisao/internal/users"
@@ -425,6 +426,10 @@ func (h *handlers) signup(c fiber.Ctx) error {
 	if err := q.InsertUser(ctx, dbq.InsertUserParams{ID: userID, Now: &tx.Now, Name: deref(u.Name), Email: email,
 		PasswordHash: hash, Phone: u.Phone, TermsAcceptedAt: &tx.Now}); err != nil {
 		return core.DBErr(err)
+	}
+	// The free trial of the default plan (10 §3.3)
+	if err := billing.Start(tx, cnpj, h.app.Settings.BillingTrialDays); err != nil {
+		return err
 	}
 	tx.Auditing = false
 	owner, err := Seed(tx, cnpj)
@@ -1405,6 +1410,10 @@ func (h *handlers) accept(c fiber.Ctx) error {
 		return err
 	}
 	if _, err := users.Create(tx, userID, roles, stores, false); err != nil {
+		return err
+	}
+	// The invitation counted already; a plan changed since may no longer fit it
+	if err := billing.CheckUsers(tx); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

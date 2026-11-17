@@ -146,6 +146,11 @@ func run(m *testing.M) int {
 	if err := server.Migrate(ctx, app); err != nil {
 		panic(err)
 	}
+	// The plan of the signup without limits: the tests of the limits give a company a plan of
+	// their own (platform_test, billing_test)
+	if _, err := shared.admin.Exec(ctx, "update public.plan set max_users = null, max_stores = null where is_default"); err != nil {
+		panic(err)
+	}
 	server.Fiber(app)
 	if contract, err = testcontract.New(docs.Document); err != nil {
 		panic(err)

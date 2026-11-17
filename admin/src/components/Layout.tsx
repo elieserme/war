@@ -3,6 +3,7 @@ import { NavLink, Outlet, useNavigate } from "react-router-dom";
 
 import {
   ApartmentOutlined,
+  SellOutlined,
   HistoryOutlined,
   LogoutOutlined,
   ManageAccountsOutlined,
@@ -38,6 +39,7 @@ const WIDTH = 240;
 const MENU: { to: string; label: string; icon: ReactNode }[] = [
   { to: "/companies", label: "Empresas", icon: <ApartmentOutlined /> },
   { to: "/users", label: "Contas de usuário", icon: <PeopleAltOutlined /> },
+  { to: "/plans", label: "Planos", icon: <SellOutlined /> },
   { to: "/operators", label: "Operadores", icon: <ShieldOutlined /> },
   { to: "/audit", label: "Auditoria", icon: <HistoryOutlined /> },
 ];

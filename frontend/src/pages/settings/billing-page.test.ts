@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import { bannerOf, daysLeft, type Subscription } from './billing-page';
+
+const DAY = 24 * 60 * 60 * 1000;
+const now = Date.parse('2026-11-16T12:00:00Z');
+const plan = {
+  id: 'p',
+  code: 'essencial',
+  name: 'Essencial',
+  description: null,
+  price: '79.90',
+  maxUsers: 3,
+  maxStores: 1,
+  isDefault: true,
+};
+const sub = (over: Partial<Subscription>): Subscription => ({
+  status: 'trialing',
+  readOnly: false,
+  plan,
+  nextPlan: null,
+  trialEndsAt: null,
+  periodStart: null,
+  periodEnd: null,
+  usage: { users: 1, stores: 1 },
+  ...over,
+});
+
+describe('the subscription banner', () => {
+  it('counts whole days, never below zero', () => {
+    expect(daysLeft(new Date(now + 2.5 * DAY).toISOString(), now)).toBe(3);
+    expect(daysLeft(new Date(now - DAY).toISOString(), now)).toBe(0);
+    expect(daysLeft(null, now)).toBe(0);
+  });
+
+  it('stays hidden in the start of the trial and when paid', () => {
+    expect(
+      bannerOf(
+        sub({ trialEndsAt: new Date(now + 10 * DAY).toISOString() }),
+        now,
+      ),
+    ).toBeNull();
+    expect(bannerOf(sub({ status: 'active' }), now)).toBeNull();
+    expect(bannerOf(undefined, now)).toBeNull();
+  });
+
+  it('warns in the last 3 days of the trial', () => {
+    expect(
+      bannerOf(sub({ trialEndsAt: new Date(now + 3 * DAY).toISOString() }), now)
+        ?.title,
+    ).toBe('O teste grátis acaba em 3 dias');
+    expect(
+      bannerOf(sub({ trialEndsAt: new Date(now + DAY / 2).toISOString() }), now)
+        ?.title,
+    ).toBe('O teste grátis acaba amanhã');
+  });
+
+  it('alerts when read only or past due', () => {
+    expect(
+      bannerOf(sub({ status: 'read_only', readOnly: true }), now),
+    ).toMatchObject({ danger: true, title: 'Empresa somente leitura' });
+    expect(bannerOf(sub({ status: 'past_due' }), now)?.danger).toBe(true);
+  });
+});

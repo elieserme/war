@@ -26,6 +26,7 @@ const TARGET: Record<string, { label: string; path?: string }> = {
   company: { label: "Empresa", path: "/companies/" },
   user: { label: "Conta", path: "/users/" },
   account: { label: "Operador" },
+  plan: { label: "Plano" },
 };
 
 const columns: GridColDef<AuditEntry>[] = [
@@ -58,7 +59,13 @@ const columns: GridColDef<AuditEntry>[] = [
     minWidth: 180,
     sortable: false,
     valueFormatter: (value: Record<string, unknown>) =>
-      value?.reason ? String(value.reason) : Object.values(value ?? {}).map(String).join(" · "),
+      value?.reason
+        ? String(value.reason)
+        : value?.from && value?.to
+          ? `${value.from} → ${value.to}`
+          : Object.values(value ?? {})
+              .map((v) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}T/.test(v) ? formatDateTime(v) : String(v)))
+              .join(" · "),
   },
   { field: "ip", headerName: "IP", width: 130, sortable: false },
 ];

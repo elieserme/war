@@ -1,0 +1,203 @@
+import { useState, type FormEvent } from "react";
+
+import { EventOutlined, SwapHorizOutlined } from "@mui/icons-material";
+import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, MenuItem, TextField } from "@mui/material";
+
+import { api } from "../api";
+import { errorMessage, Field, FieldGrid, Section, useToast } from "../components/common";
+import { formatDate, formatDateTime, formatMoney, limitText, SUBSCRIPTION_STATUS } from "../format";
+import { useLoad } from "../useLoad";
+import type { Plan } from "./Plans";
+
+export interface Subscription {
+  status: string;
+  readOnly: boolean;
+  plan: Plan;
+  nextPlan: Plan | null;
+  trialEndsAt: string | null;
+  periodStart: string | null;
+  periodEnd: string | null;
+  lastPaidAt: string | null;
+  usage: { users: number; stores: number };
+}
+
+export const SubscriptionChip = ({ status }: { status: string | null }) => {
+  if (!status) return <>—</>;
+  const known = SUBSCRIPTION_STATUS[status] ?? { label: status, color: "default" as const };
+  return <Chip size="small" variant="outlined" label={known.label} color={known.color} />;
+};
+
+const usage = (used: number, max: number | null) => `${used} de ${limitText(max).toLowerCase()}`;
+
+/** The subscription of a company, with the change of plan and the extension of the trial. */
+export const SubscriptionSection = ({
+  company,
+  subscription: s,
+  onChanged,
+}: {
+  company: string;
+  subscription: Subscription;
+  onChanged: (company: unknown) => void;
+}) => {
+  const [dialog, setDialog] = useState<"plan" | "trial" | null>(null);
+  const { show, toast } = useToast();
+  const trial = s.status === "trialing" || (s.status === "read_only" && !s.lastPaidAt);
+  const over = (used: number, max: number | null) => max !== null && used > max;
+
+  return (
+    <Section
+      title="Assinatura"
+      action={
+        <Box sx={{ display: "flex", gap: 1 }}>
+          {trial && (
+            <Button size="small" startIcon={<EventOutlined />} onClick={() => setDialog("trial")}>
+              Prorrogar teste
+            </Button>
+          )}
+          <Button size="small" startIcon={<SwapHorizOutlined />} onClick={() => setDialog("plan")}>
+            Trocar plano
+          </Button>
+        </Box>
+      }
+    >
+      <FieldGrid>
+        <Field label="Plano">
+          {s.plan.name} · {formatMoney(s.plan.price)}/mês
+        </Field>
+        <Field label="Situação"><SubscriptionChip status={s.status} /></Field>
+        {s.trialEndsAt && <Field label="Fim do teste">{formatDateTime(s.trialEndsAt)}</Field>}
+        {s.periodEnd && <Field label="Período">{`${formatDate(s.periodStart)} a ${formatDate(s.periodEnd)}`}</Field>}
+        <Field label="Usuários">
+          <Box component="span" sx={{ color: over(s.usage.users, s.plan.maxUsers) ? "error.main" : undefined }}>
+            {usage(s.usage.users, s.plan.maxUsers)}
+          </Box>
+        </Field>
+        <Field label="Lojas">
+          <Box component="span" sx={{ color: over(s.usage.stores, s.plan.maxStores) ? "error.main" : undefined }}>
+            {usage(s.usage.stores, s.plan.maxStores)}
+          </Box>
+        </Field>
+        <Field label="Último pagamento">{formatDateTime(s.lastPaidAt)}</Field>
+        {s.nextPlan && <Field label="Troca agendada">{s.nextPlan.name} no fim do período</Field>}
+      </FieldGrid>
+      {dialog === "plan" && (
+        <PlanDialog
+          company={company}
+          current={s.plan.id}
+          onClose={() => setDialog(null)}
+          onDone={(detail) => {
+            setDialog(null);
+            onChanged(detail);
+            show("Plano trocado.");
+          }}
+        />
+      )}
+      {dialog === "trial" && (
+        <TrialDialog
+          company={company}
+          current={s.trialEndsAt}
+          onClose={() => setDialog(null)}
+          onDone={(detail) => {
+            setDialog(null);
+            onChanged(detail);
+            show("Teste prorrogado.");
+          }}
+        />
+      )}
+      {toast}
+    </Section>
+  );
+};
+
+const PlanDialog = ({ company, current, onClose, onDone }: { company: string; current: string; onClose: () => void; onDone: (d: unknown) => void }) => {
+  const plans = useLoad(() => api.get<Plan[]>("/plans"), []);
+  const [plan, setPlan] = useState(current);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      onDone(await api.post(`/companies/${company}/subscription/plan`, { planId: plan }));
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog open onClose={busy ? undefined : onClose} fullWidth maxWidth="xs">
+      <form onSubmit={submit}>
+        <DialogTitle>Trocar o plano</DialogTitle>
+        <DialogContent>
+          <DialogContentText>Vale agora, mesmo que a empresa passe dos limites (ela só não cresce além deles). Uma troca agendada pelo dono é descartada.</DialogContentText>
+          {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
+          <TextField select fullWidth label="Plano" value={plan} onChange={(e) => setPlan(e.target.value)} sx={{ mt: 2 }}>
+            {(plans.data ?? [])
+              .filter((p) => p.active)
+              .map((p) => (
+                <MenuItem key={p.id} value={p.id}>
+                  {p.name} · {formatMoney(p.price)}
+                  {p.public ? "" : " (privado)"}
+                </MenuItem>
+              ))}
+          </TextField>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={onClose} disabled={busy}>
+            Cancelar
+          </Button>
+          <Button type="submit" variant="contained" disabled={busy || plan === current}>
+            Trocar
+          </Button>
+        </DialogActions>
+      </form>
+    </Dialog>
+  );
+};
+
+/** A date of the browser's zone as the value of a date input. */
+const dateInput = (value: Date) => {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
+};
+
+const TrialDialog = ({ company, current, onClose, onDone }: { company: string; current: string | null; onClose: () => void; onDone: (d: unknown) => void }) => {
+  const base = current && new Date(current) > new Date() ? new Date(current) : new Date();
+  const [date, setDate] = useState(dateInput(new Date(base.getTime() + 7 * 86400000)));
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      // The end of the chosen day, in the browser's zone
+      const end = new Date(`${date}T23:59:59`);
+      onDone(await api.post(`/companies/${company}/subscription/trial`, { trialEndsAt: end.toISOString() }));
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog open onClose={busy ? undefined : onClose} fullWidth maxWidth="xs">
+      <form onSubmit={submit}>
+        <DialogTitle>Prorrogar o teste</DialogTitle>
+        <DialogContent>
+          <DialogContentText>O teste vai até o fim do dia escolhido. Uma empresa somente leitura que nunca pagou volta ao teste.</DialogContentText>
+          {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
+          <TextField type="date" fullWidth label="Teste até" value={date} onChange={(e) => setDate(e.target.value)} sx={{ mt: 2 }} InputLabelProps={{ shrink: true }} inputProps={{ min: dateInput(new Date()) }} />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={onClose} disabled={busy}>
+            Cancelar
+          </Button>
+          <Button type="submit" variant="contained" disabled={busy || !date}>
+            Prorrogar
+          </Button>
+        </DialogActions>
+      </form>
+    </Dialog>
+  );
+};

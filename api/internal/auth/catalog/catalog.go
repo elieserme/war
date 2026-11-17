@@ -22,6 +22,7 @@ var Permissions = []Permission{
 	{"company.read", "company", "Ver a empresa"},
 	{"company.update", "company", "Editar a empresa"},
 	{"settings.update", "company", "Editar as configurações"},
+	{"billing.manage", "company", "Gerenciar a assinatura e os pagamentos"},
 	{"users.read", "users", "Ver usuários"},
 	{"users.invite", "users", "Convidar usuários"},
 	{"users.update", "users", "Editar usuários"},

@@ -42,10 +42,10 @@ func Retain(ctx context.Context, app *core.App, now time.Time) (warned, deleted 
 	}
 	defer conn.Exec(context.WithoutCancel(ctx), "select pg_advisory_unlock($1)", core.RetentionLock)
 	// The first warning at days - 14; the second 7 days later; the deletion 7 days after that,
-	// and never before days
-	rows, err := conn.Query(ctx, `select id, trade_name, last_access_at, inactivity_warnings from public.company
-		where last_access_at < $1 and (inactivity_warnings = 0 or inactivity_warned_at <= $2) order by last_access_at`,
-		now.Add(-time.Duration(days-14)*day), now.Add(-7*day))
+	// and never before days. A company that paid in the last 90 days is never deleted (10 §3.3).
+	rows, err := conn.Query(ctx, `select id, trade_name, last_access_at, inactivity_warnings from public.company c
+		where last_access_at < $1 and (inactivity_warnings = 0 or inactivity_warned_at <= $2) and not `+paid(3)+`
+		order by last_access_at`, now.Add(-time.Duration(days-14)*day), now.Add(-7*day), now.Add(-90*day))
 	if err != nil {
 		return 0, 0, err
 	}
@@ -137,6 +137,11 @@ func warn(ctx context.Context, app *core.App, c inactive, now time.Time) error {
 // DeleteCompany removes the company, unless it was used meanwhile: every record (the
 // cascades of tenant_id), its sessions, memberships, invitations and pending e-mails, then its files. Its
 // users stay. It cannot be undone.
+// paid is the condition of a company c that paid after the parameter $n
+func paid(n int) string {
+	return fmt.Sprintf("exists (select 1 from public.subscription s where s.company_id = c.id and s.last_paid_at > $%d)", n)
+}
+
 func DeleteCompany(ctx context.Context, app *core.App, company string, now time.Time) error {
 	if err := core.CheckTenant(company); err != nil {
 		return err
@@ -159,6 +164,14 @@ func DeleteCompany(ctx context.Context, app *core.App, company string, now time.
 	}
 	days := time.Duration(app.Settings.TenantInactiveDays) * 24 * time.Hour
 	if last != nil && now.Sub(*last) < days || warnings < 2 {
+		return nil
+	}
+	var spared bool
+	if err := tx.Row("select exists (select 1 from public.company c where c.id = $1 and "+paid(2)+")", company, now.Add(-90*24*time.Hour)).
+		Scan(&spared); err != nil {
+		return core.DBErr(err)
+	}
+	if spared {
 		return nil
 	}
 	var usersLeft int

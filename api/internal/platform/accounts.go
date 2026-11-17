@@ -271,7 +271,7 @@ func (h *handlers) audit(c fiber.Ctx) error {
 				return core.DBErr(err)
 			}
 			items = append(items, core.Obj("id", id, "accountId", account, "accountName", name, "accountEmail", email,
-				"action", action, "targetType", kind, "targetId", target, "data", data, "ip", ip, "createdAt", at))
+				"action", action, "targetType", kind, "targetId", target, "data", data, "ip", ip, "createdAt", core.Instant(at)))
 		}
 		return core.DBErr(rows.Err())
 	}); err != nil {

@@ -74,6 +74,8 @@ type Settings struct {
 	// (PLATFORM_TOTP_KEY); empty: derived from the JWT private key, so it stays the same while
 	// that key does
 	PlatformTOTPKey string
+	// The days of the free trial of a new company (BILLING_TRIAL_DAYS)
+	BillingTrialDays int
 }
 
 // SettingsFromEnv reads the environment
@@ -166,6 +168,7 @@ func SettingsFrom(get func(string) string) (*Settings, error) {
 		TLSKeyFile:                 strings.TrimSpace(get("TLS_KEY_FILE")),
 		TLSClientCAFile:            strings.TrimSpace(get("TLS_CLIENT_CA_FILE")),
 		PlatformTOTPKey:            strings.TrimSpace(get("PLATFORM_TOTP_KEY")),
+		BillingTrialDays:           atLeastOne("BILLING_TRIAL_DAYS", 14),
 	}
 	if failure != nil {
 		return nil, failure
