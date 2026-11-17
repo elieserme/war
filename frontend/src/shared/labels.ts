@@ -33,3 +33,38 @@ export const FINANCIAL_ACCOUNT_KIND: Record<string, string> = {
   card_receivables: 'Recebíveis de cartão',
   investment: 'Investimento',
 };
+
+export const PAYMENT_METHOD_KIND: Record<string, string> = {
+  cash: 'Dinheiro',
+  pix: 'Pix',
+  debit_card: 'Cartão de débito',
+  credit_card: 'Cartão de crédito',
+  bank_slip: 'Boleto',
+  bank_transfer: 'Transferência',
+  store_credit: 'Crédito na loja',
+  voucher: 'Vale',
+  other: 'Outra',
+};
+
+/** The line of the DRE (income statement) of a financial category. */
+export const DRE_GROUP: Record<string, string> = {
+  gross_revenue: 'Receita bruta',
+  deductions: 'Deduções da receita',
+  cogs: 'Custo das mercadorias e serviços',
+  operating_expenses: 'Despesas operacionais',
+  financial_income: 'Receitas financeiras',
+  financial_expenses: 'Despesas financeiras',
+  other: 'Outros',
+};
+
+export const TAX_REGIME: Record<string, string> = {
+  mei: 'MEI',
+  simples_nacional: 'Simples Nacional',
+  simples_excesso: 'Simples Nacional (excesso de sublimite)',
+  lucro_presumido: 'Lucro Presumido',
+  lucro_real: 'Lucro Real',
+};
+
+/** The options of a select from a map of labels. */
+export const optionsOf = (labels: Record<string, string>) =>
+  Object.entries(labels).map(([value, label]) => ({ value, label }));

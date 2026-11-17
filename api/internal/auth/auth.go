@@ -58,6 +58,8 @@ func Routes(app *core.App, e *core.Router) {
 	g.DELETE("/sessions/:familyId", h.endSession)
 	g.GET("/invitations/:token", h.invitation)
 	g.POST("/invitations/:token/accept", h.accept)
+	e.GET("/v1/companies/current", h.getCompany)
+	e.PUT("/v1/companies/current", h.putCompany)
 	e.PUT("/v1/companies/current/logo", h.putLogo)
 	e.DELETE("/v1/companies/current/logo", h.deleteLogo)
 }

@@ -138,8 +138,8 @@ Exemplo `POST /auth/signup`:
 
 | Rota | Permissão | Observações |
 |------|-----------|-------------|
-| `GET /companies/current` | `company.read` | **Prevista:** dados da empresa do token (hoje vêm em `company` de `GET /auth/me`) |
-| `PUT /companies/current` | `company.update` | **Prevista:** CNPJ **não** é editável via API (alteração cadastral exige suporte); o tenant é o `id` da empresa |
+| `GET /companies/current` | `company.read` | o cadastro da empresa do token: `cnpj`, `legalName`, `tradeName`, `taxRegime`, `stateRegistration`, `email`, `phone`, endereço (`zipCode`, `street`, `number`, `complement`, `district`, `city`, `cityIbgeCode`, `state`), `logoUrl`, `logoThumbUrl` |
+| `PUT /companies/current` | `company.update` | o cadastro inteiro (o que fica de fora é esvaziado), respondido como o `GET`; o CNPJ **não** muda (é o tenant; alteração cadastral exige suporte); e-mail em minúsculas, UF em maiúsculas |
 | `PUT/DELETE /companies/current/logo` | `company.update` | imagem |
 | `GET/PUT /companies/current/settings` | `settings.update` | **Prevista:** `settings` JSON validado por schema |
 | `GET/PUT /companies/current/sequences` | `settings.update` | **Prevista:** numeração de documentos |

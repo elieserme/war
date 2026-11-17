@@ -1,0 +1,165 @@
+# 10 — Plataforma, planos e cobrança
+
+O SaaS passa a cobrar as empresas por mês, pelo Mercado Pago, e ganha um painel da plataforma para
+quem opera o produto. Este arquivo é a especificação e o plano de fases; as decisões tomadas vão
+também para `DECISIONS.md`, e cada fase atualiza `04-endpoints-e-regras.md` com as rotas que criar.
+
+## 1. Decisões
+
+| Tema | Decisão |
+|------|---------|
+| Cobrança | **Fatura mensal** gerada pelo sistema, paga pelo Checkout do Mercado Pago (Pix, cartão ou boleto); o webhook confirma o pagamento. Sem assinatura recorrente de cartão (preapproval) por enquanto |
+| Planos | **Faixas com limites** (usuários e lojas), mantidas no admin, com **teste grátis** no signup. Subir de plano vale na hora; descer vale no próximo ciclo e precisa caber nos limites |
+| Inadimplência | Aviso e e-mails a partir do vencimento; depois de uma **carência** (7 dias), a empresa fica **somente leitura** (vê, exporta e paga, não grava) até pagar. O bloqueio pelo operador é outra coisa: total |
+| Admin | Deixa de ser o back-office da empresa e vira o **painel da plataforma**. Antes disso, as telas de empresa que só ele tem **vão para o frontend** (fase P1), para nenhum cliente perder uma tela |
+| Operadores | **Contas próprias da plataforma** (`platform_account`), separadas dos usuários das empresas, com **2FA TOTP obrigatório** e **auditoria** de toda ação. O primeiro operador nasce por comando de CLI |
+| Parceiros | Consultores, contadores e outros. A empresa fica ligada a um parceiro pelo **código de indicação no signup** (`?ref=CODIGO`) ou pelo **operador no admin**. O parceiro tem um **portal** (o mesmo admin, com o papel `partner`) |
+| Comissão | **% de cada fatura paga** (opcionalmente só pelos N primeiros meses), lançada no pagamento e estornada no reembolso. O operador paga fora do sistema (Pix/TED) e **registra o repasse** no admin |
+| Operações de pagamento | Reembolso total ou parcial (pela API do Mercado Pago), descontos (% por N meses) e créditos avulsos, prorrogar teste ou vencimento, e baixa manual (pago fora do Mercado Pago) |
+
+## 2. Modelo de dados
+
+Tudo em `public`, **fora** do tenant (sem `tenant_id`): a plataforma enxerga todas as empresas. Valores
+em `numeric(12,2)`, sempre em reais.
+
+| Tabela | Campos principais |
+|--------|-------------------|
+| `plan` | `id`, `code` (único), `name`, `description`, `price` (mensal), `max_users`, `max_stores` (nulos = sem limite), `active`, `sort_order`, `public` (aparece para o dono escolher) |
+| `subscription` | `company_id` (PK), `plan_id`, `status` (`trialing`, `active`, `past_due`, `read_only`, `canceled`), `trial_ends_at`, `period_start`, `period_end`, `next_plan_id` (descida agendada), `discount_percent`, `discount_until`, `partner_id`, `partner_since` |
+| `invoice` | `id`, `number` (sequencial da plataforma), `company_id`, `plan_id`, `period_start`, `period_end`, `amount`, `discount`, `credit_applied`, `total`, `refunded`, `status` (`open`, `paid`, `void`, `refunded`), `due_date`, `paid_at`, `payment_method`, `mp_preference_id`, `mp_payment_id`, `checkout_url`, `note` |
+| `invoice_refund` | `id`, `invoice_id`, `amount`, `reason`, `mp_refund_id`, `account_id` (operador), `created_at` |
+| `company_credit` | `id`, `company_id`, `amount`, `remaining`, `reason`, `account_id`, `created_at` |
+| `payment_event` | `id`, `provider`, `external_id`, `topic`, `payload` (jsonb), `received_at`, `processed_at`, `error`: o log dos webhooks, que os torna idempotentes |
+| `partner` | `id`, `kind` (`consultant`, `accountant`, `other`), `name`, `document`, `email`, `phone`, `referral_code` (único), `commission_percent`, `commission_months` (nulo = sempre), `pix_key`, `status` |
+| `commission` | `id`, `partner_id`, `company_id`, `invoice_id`, `base`, `percent`, `amount` (negativo no estorno), `payout_id` |
+| `payout` | `id`, `partner_id`, `amount`, `paid_at`, `method`, `reference`, `account_id` |
+| `platform_account` | `id`, `email` (único), `name`, `password_hash`, `role` (`operator`, `partner`), `partner_id`, `totp_secret` (cifrado), `totp_enabled_at`, `status` (`active`, `blocked`), `last_login_at` |
+| `platform_session` | os refresh tokens das contas da plataforma, como `refresh_token` |
+| `platform_audit` | `id`, `account_id`, `action`, `target_type`, `target_id`, `data` (jsonb), `ip`, `created_at` |
+
+Colunas novas: `company.status` (que já aceita `active`, `suspended` e `cancelled`) passa a valer, com `suspended` para a empresa bloqueada, e ganha `blocked_reason` e `blocked_at`;
+`custom_user` ganha `blocked_at` e `blocked_reason` (bloqueio da conta em todas as empresas).
+
+## 3. Regras
+
+### 3.1 Acesso da plataforma
+
+- Rotas em `/v1/platform/*`, com token próprio (`aud` da plataforma): um token de empresa não entra
+  nelas, e um da plataforma não entra nas rotas de empresa.
+- Login: e-mail e senha, depois o código TOTP; sem 2FA ativo, a primeira entrada obriga a ativar.
+  Bloqueio por tentativas, como no login das empresas.
+- Papel `operator`: tudo. Papel `partner`: só as próprias empresas, comissões, repasses e o link de indicação.
+- Toda escrita de um operador grava `platform_audit`.
+- `go run ./cmd/decisao platform-operator --email ... --name ...` cria o primeiro operador (senha
+  pedida no terminal).
+
+### 3.2 Empresa e conta bloqueadas
+
+- Empresa bloqueada (`suspended`): ninguém entra nela (`403 company_blocked`) e as sessões dela são revogadas.
+- Conta `blocked`: não entra em nenhuma empresa (`403 account_blocked`) e as sessões são revogadas.
+- Desbloquear devolve o acesso; nada é apagado.
+
+### 3.3 Assinatura
+
+- O signup cria a assinatura `trialing` no plano padrão, com `trial_ends_at` = agora + `BILLING_TRIAL_DAYS` (14).
+- Limites: `max_users` conta vínculos ativos e convites pendentes; `max_stores` conta lojas ativas.
+  Passar do limite (convidar, aceitar convite, criar ou reativar loja) → `409 plan_limit`.
+- Troca de plano pelo dono:
+  - subir vale na hora, e a próxima fatura já vem com o preço novo (sem pró-rata);
+  - descer fica em `next_plan_id` e vale no próximo ciclo, desde que o uso caiba (`409 plan_limit`).
+- `read_only`: toda escrita das rotas de empresa responde `402 subscription_read_only`, menos as de
+  cobrança, as de sessão (`signout`, `refresh`, `switch-tenant`) e as exportações.
+- Retenção (`tenancy/retention.go`): só apaga empresas sem fatura paga nos últimos 90 dias, nunca
+  uma empresa que pagou recentemente, mesmo sem acessos.
+
+### 3.4 Faturas e Mercado Pago
+
+- Job diário (com advisory lock, como a retenção):
+  - gera a fatura `BILLING_INVOICE_DAYS_BEFORE` (5) dias antes do fim do período (ou do teste), com
+    vencimento no fim dele;
+  - aplica desconto e créditos;
+  - passa a `past_due` no dia seguinte ao vencimento e a `read_only` depois de `BILLING_GRACE_DAYS` (7);
+  - manda e-mails (fatura gerada, vence amanhã, venceu, somente leitura, paga).
+- Pagar:
+  - o dono abre a fatura no frontend;
+  - a API cria (ou reaproveita) a **preferência do Checkout Pro**, com `external_reference` = id da
+    fatura, e devolve `checkout_url`;
+  - depois do pagamento, o Mercado Pago volta para `/settings/billing`.
+- Webhook `POST /v1/billing/mercadopago/webhook`, público, sem token:
+  - confere a assinatura (`x-signature`, HMAC-SHA256 com `MERCADOPAGO_WEBHOOK_SECRET`);
+  - grava `payment_event` (idempotente por `external_id`);
+  - lê o pagamento em `GET /v1/payments/{id}`;
+  - fatura `paid` → assinatura `active`, período seguinte, comissão lançada.
+- Reembolso:
+  - `POST /v1/payments/{id}/refunds` (com `amount` no parcial);
+  - grava `invoice_refund`, soma em `refunded` e estorna a comissão na proporção;
+  - reembolso total → fatura `refunded`.
+- Baixa manual: fatura `paid` com `payment_method = manual` e nota obrigatória.
+- Prorrogar: muda `trial_ends_at` ou `due_date`; se a empresa estava `read_only` e o novo prazo é
+  futuro, volta a `past_due` ou `active`.
+- Toda chamada ao Mercado Pago leva `X-Idempotency-Key`. Nos testes, um servidor falso (`httptest`)
+  responde no lugar dele (`MERCADOPAGO_API_URL`).
+
+### 3.5 Parceiros e comissões
+
+- O signup aceita `referralCode`; um código válido liga a empresa ao parceiro (`partner_id`, `partner_since`).
+- O operador pode ligar, trocar ou tirar o parceiro de uma empresa (auditado).
+- Fatura paga: `commission` = `total` × `commission_percent`, se o parceiro está ativo e dentro de `commission_months`.
+- Reembolso: `commission` negativa, na proporção do reembolso.
+- Repasse: o operador escolhe o parceiro, vê o saldo (comissões sem `payout_id`), registra o
+  pagamento feito fora, e as comissões ficam ligadas ao `payout`.
+
+## 4. Telas
+
+### 4.1 Frontend (dono da empresa)
+
+- **Configurações > Assinatura** (`/settings/billing`, permissão `billing.manage`, dada só ao `owner`):
+  - plano atual, uso × limites, fim do teste ou do período;
+  - trocar de plano;
+  - faturas, com "Pagar" e o comprovante.
+- Faixa no topo de todas as telas quando o teste acaba em ≤ 3 dias, a fatura venceu, ou a empresa
+  está somente leitura (com o botão para pagar).
+- Signup com `?ref=CODIGO`.
+
+### 4.2 Admin (plataforma)
+
+| Tela | O que faz |
+|------|-----------|
+| Painel | Empresas por situação, MRR, receita do mês, novos cadastros, conversão do teste, cancelamentos, inadimplência |
+| Empresas | Busca e lista; detalhe com assinatura, faturas, usuários, uso, parceiro; bloquear/desbloquear, prorrogar teste, desconto, crédito, trocar plano, ligar parceiro |
+| Contas | Usuários de todas as empresas; bloquear/desbloquear, encerrar sessões |
+| Planos | Cadastro de planos e limites |
+| Faturas | Todas as faturas com filtros; reembolso total/parcial, baixa manual, prorrogar vencimento, cancelar |
+| Parceiros | Cadastro, código de indicação, empresas, comissões, repasses |
+| Relatórios | Receita por mês, MRR, por plano, por parceiro, inadimplência, cancelamentos; exportação CSV |
+| Operadores | Contas da plataforma e auditoria |
+| Portal do parceiro | Com o papel `partner`: suas empresas, comissões, repasses e link de indicação |
+
+## 5. Configuração (env)
+
+| Variável | Padrão | Uso |
+|----------|--------|-----|
+| `MERCADOPAGO_ACCESS_TOKEN` | — | Token da conta de produção (ou de teste) |
+| `MERCADOPAGO_WEBHOOK_SECRET` | — | Assinatura dos webhooks |
+| `MERCADOPAGO_API_URL` | `https://api.mercadopago.com` | Trocada nos testes |
+| `BILLING_TRIAL_DAYS` | 14 | Teste grátis |
+| `BILLING_GRACE_DAYS` | 7 | Carência antes do somente leitura |
+| `BILLING_INVOICE_DAYS_BEFORE` | 5 | Antecedência da fatura |
+| `PLATFORM_TOTP_KEY` | — | Chave (32 bytes, base64) que cifra os segredos TOTP |
+
+Sem `MERCADOPAGO_ACCESS_TOKEN`, a cobrança fica desligada: as faturas são geradas, mas "Pagar" responde
+`503 billing_unavailable` (dev e testes sem o servidor falso).
+
+## 6. Fases
+
+| Fase | Entrega | Aceite |
+|------|---------|--------|
+| **P1 — Telas da empresa no frontend** (feita) | Empresa (dados, logo, configurações), lojas, depósitos, unidades, marcas, cores, formas e condições de pagamento, plano de contas, perfis e permissões, com lixeira e histórico onde a API tem | Tudo o que o admin de hoje configura existe no frontend |
+| **P2 — Base da plataforma** | `platform_account`, login com TOTP, auditoria, CLI do primeiro operador; bloqueio de empresa e de conta; o admin reescrito como painel da plataforma (login, empresas, contas, operadores), sem as telas de empresa | Um operador entra com 2FA, bloqueia e desbloqueia empresa e conta; um token de empresa não entra em `/v1/platform` |
+| **P3 — Planos e assinatura** | Planos (API e admin), assinatura no signup com teste, limites, troca de plano, `read_only`, retenção que poupa quem paga; tela Assinatura no frontend (sem pagar ainda) | Limites e somente leitura cobertos por testes e2e |
+| **P4 — Cobrança Mercado Pago** | Job de faturas, Checkout Pro, webhook assinado, e-mails, faixa de aviso, pagar no frontend; no admin, faturas com reembolso, baixa manual, prorrogação, descontos e créditos | Fluxo completo contra o servidor falso; um pagamento real no sandbox |
+| **P5 — Parceiros** | Cadastro, indicação no signup, ligação pelo operador, comissões e estornos, repasses, portal do parceiro | Comissão e estorno conferidos em testes |
+| **P6 — Painel e relatórios** | Indicadores do painel e relatórios com CSV | Números conferidos contra uma base de demonstração |
+
+Cada fase fecha com testes (API e2e, Vitest), documentação (`04`, `05`, `06`, `DECISIONS.md`) e a
+verificação no navegador.

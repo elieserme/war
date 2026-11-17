@@ -175,6 +175,65 @@ const SecurityPage = lazyPage(() =>
 const SessionsPage = lazyPage(() =>
   import('@/pages/account/account-pages').then((m) => m.SessionsPage),
 );
+const CompanyPage = lazyPage(() =>
+  import('@/pages/settings/company-page').then((m) => m.CompanyPage),
+);
+const StoresPage = lazyPage(() =>
+  import('@/pages/settings/registers').then((m) => m.StoresPage),
+);
+const StoreTrashPage = lazyPage(() =>
+  import('@/pages/settings/registers').then((m) => m.StoreTrashPage),
+);
+const WarehousesPage = lazyPage(() =>
+  import('@/pages/settings/registers').then((m) => m.WarehousesPage),
+);
+const WarehouseTrashPage = lazyPage(() =>
+  import('@/pages/settings/registers').then((m) => m.WarehouseTrashPage),
+);
+const PaymentMethodsPage = lazyPage(() =>
+  import('@/pages/settings/registers').then((m) => m.PaymentMethodsPage),
+);
+const PaymentMethodTrashPage = lazyPage(() =>
+  import('@/pages/settings/registers').then((m) => m.PaymentMethodTrashPage),
+);
+const PaymentTermsPage = lazyPage(() =>
+  import('@/pages/settings/registers').then((m) => m.PaymentTermsPage),
+);
+const PaymentTermTrashPage = lazyPage(() =>
+  import('@/pages/settings/registers').then((m) => m.PaymentTermTrashPage),
+);
+const FinancialCategoriesPage = lazyPage(() =>
+  import('@/pages/settings/registers').then((m) => m.FinancialCategoriesPage),
+);
+const FinancialCategoryTrashPage = lazyPage(() =>
+  import('@/pages/settings/registers').then(
+    (m) => m.FinancialCategoryTrashPage,
+  ),
+);
+const RolesPage = lazyPage(() =>
+  import('@/pages/settings/roles-page').then((m) => m.RolesPage),
+);
+const RoleTrashPage = lazyPage(() =>
+  import('@/pages/settings/roles-page').then((m) => m.RoleTrashPage),
+);
+const UnitsPage = lazyPage(() =>
+  import('@/pages/settings/registers').then((m) => m.UnitsPage),
+);
+const UnitTrashPage = lazyPage(() =>
+  import('@/pages/settings/registers').then((m) => m.UnitTrashPage),
+);
+const BrandsPage = lazyPage(() =>
+  import('@/pages/settings/registers').then((m) => m.BrandsPage),
+);
+const BrandTrashPage = lazyPage(() =>
+  import('@/pages/settings/registers').then((m) => m.BrandTrashPage),
+);
+const ColorsPage = lazyPage(() =>
+  import('@/pages/settings/registers').then((m) => m.ColorsPage),
+);
+const ColorTrashPage = lazyPage(() =>
+  import('@/pages/settings/registers').then((m) => m.ColorTrashPage),
+);
 const CostCentersPage = lazyPage(() =>
   import('@/pages/registry/finance-registers').then((m) => m.CostCentersPage),
 );
@@ -231,6 +290,16 @@ const DONE = new Set([
   '/reports',
   '/registry/financial-accounts',
   '/registry/cost-centers',
+  '/settings/company',
+  '/settings/stores',
+  '/settings/warehouses',
+  '/settings/payment-methods',
+  '/settings/payment-terms',
+  '/settings/financial-categories',
+  '/settings/roles',
+  '/registry/units',
+  '/registry/brands',
+  '/registry/colors',
   '/users',
 ]);
 
@@ -544,6 +613,69 @@ export function AppRoutingSetup() {
               'registry/cost-centers/trash',
               'cost_centers.trash',
               <CostCenterTrashPage />,
+            )}
+            {guarded('settings/company', 'company.read', <CompanyPage />)}
+            {guarded('settings/stores', 'stores.read', <StoresPage />)}
+            {guarded(
+              'settings/stores/trash',
+              'stores.trash',
+              <StoreTrashPage />,
+            )}
+            {guarded(
+              'settings/warehouses',
+              'warehouses.read',
+              <WarehousesPage />,
+            )}
+            {guarded(
+              'settings/warehouses/trash',
+              'warehouses.trash',
+              <WarehouseTrashPage />,
+            )}
+            {guarded(
+              'settings/payment-methods',
+              'payment_methods.read',
+              <PaymentMethodsPage />,
+            )}
+            {guarded(
+              'settings/payment-methods/trash',
+              'payment_methods.trash',
+              <PaymentMethodTrashPage />,
+            )}
+            {guarded(
+              'settings/payment-terms',
+              'payment_terms.read',
+              <PaymentTermsPage />,
+            )}
+            {guarded(
+              'settings/payment-terms/trash',
+              'payment_terms.trash',
+              <PaymentTermTrashPage />,
+            )}
+            {guarded(
+              'settings/financial-categories',
+              'financial_categories.read',
+              <FinancialCategoriesPage />,
+            )}
+            {guarded(
+              'settings/financial-categories/trash',
+              'financial_categories.trash',
+              <FinancialCategoryTrashPage />,
+            )}
+            {guarded('settings/roles', 'roles.read', <RolesPage />)}
+            {guarded('settings/roles/trash', 'roles.delete', <RoleTrashPage />)}
+            {guarded('registry/units', 'units.read', <UnitsPage />)}
+            {guarded('registry/units/trash', 'units.trash', <UnitTrashPage />)}
+            {guarded('registry/brands', 'brands.read', <BrandsPage />)}
+            {guarded(
+              'registry/brands/trash',
+              'brands.trash',
+              <BrandTrashPage />,
+            )}
+            {guarded('registry/colors', 'colors.read', <ColorsPage />)}
+            {guarded(
+              'registry/colors/trash',
+              'colors.trash',
+              <ColorTrashPage />,
             )}
             {guarded(
               'purchasing/receipts/:id/edit',

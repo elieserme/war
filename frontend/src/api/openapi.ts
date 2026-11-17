@@ -3150,6 +3150,129 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/companies/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A empresa do token (company.read) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CompanyDetail"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        /** Edita o cadastro da empresa, inteiro; o CNPJ não muda (company.update) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CompanyInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CompanyDetail"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Dados inválidos */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/companies/current/logo": {
         parameters: {
             query?: never;
@@ -22920,6 +23043,46 @@ export interface components {
             roles: string[];
             tenantId: string;
             tradeName: string;
+        };
+        CompanyDetail: {
+            city?: string | null;
+            cityIbgeCode?: string | null;
+            cnpj: string;
+            complement?: string | null;
+            /** Format: date-time */
+            createdAt?: string | null;
+            district?: string | null;
+            email?: string | null;
+            id: string;
+            legalName: string;
+            logoThumbUrl?: string | null;
+            logoUrl?: string | null;
+            number?: string | null;
+            phone?: string | null;
+            state?: string | null;
+            stateRegistration?: string | null;
+            street?: string | null;
+            /** @enum {string} */
+            taxRegime: "mei" | "simples_nacional" | "simples_excesso" | "lucro_presumido" | "lucro_real";
+            tradeName: string;
+            zipCode?: string | null;
+        };
+        CompanyInput: {
+            city?: string | null;
+            cityIbgeCode?: string | null;
+            complement?: string | null;
+            district?: string | null;
+            email?: string | null;
+            legalName: string;
+            number?: string | null;
+            phone?: string | null;
+            state?: string | null;
+            stateRegistration?: string | null;
+            street?: string | null;
+            /** @enum {string} */
+            taxRegime?: "mei" | "simples_nacional" | "simples_excesso" | "lucro_presumido" | "lucro_real";
+            tradeName: string;
+            zipCode?: string | null;
         };
         CompanyView: {
             cnpj: string;

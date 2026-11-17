@@ -24,14 +24,16 @@ interface TrashPageProps<T> {
   backTo: string;
   /** The name and a detail of a deleted record. */
   describe: (data: T) => { name: string; detail?: string };
+  /** The permission of the restore, when it is not {resource}.trash (roles: roles.delete). */
+  permission?: string;
 }
 
-export function TrashPage<T extends { id: string }>({ resource, title, backTo, describe }: TrashPageProps<T>) {
+export function TrashPage<T extends { id: string }>({ resource, title, backTo, describe, permission: restorePermission }: TrashPageProps<T>) {
   const queryClient = useQueryClient();
   const names = useUserNames();
   const { can } = useAuth();
   const key = resource.replace(/^\//, '');
-  const permission = `${key.replace(/-/g, '_').replace(/^product_categories$/, 'categories')}.trash`;
+  const permission = restorePermission ?? `${key.replace(/-/g, '_').replace(/^product_categories$/, 'categories')}.trash`;
 
   const restore = useMutation({
     mutationFn: (id: string) => api.post<T>(`${resource}/${id}/restore`),

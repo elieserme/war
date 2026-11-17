@@ -125,6 +125,57 @@ func (q *Queries) CompanyByID(ctx context.Context, id string) (CompanyByIDRow, e
 	return i, err
 }
 
+const companyDetail = `-- name: CompanyDetail :one
+select id, legal_name, trade_name, tax_regime, state_registration, email, phone, zip_code, street,
+  number, complement, district, city, city_ibge_code, state, logo_path, created_at
+from company where id = $1
+`
+
+type CompanyDetailRow struct {
+	ID                string
+	LegalName         string
+	TradeName         string
+	TaxRegime         string
+	StateRegistration *string
+	Email             *string
+	Phone             *string
+	ZipCode           *string
+	Street            *string
+	Number            *string
+	Complement        *string
+	District          *string
+	City              *string
+	CityIbgeCode      *string
+	State             *string
+	LogoPath          *string
+	CreatedAt         *time.Time
+}
+
+func (q *Queries) CompanyDetail(ctx context.Context, id string) (CompanyDetailRow, error) {
+	row := q.db.QueryRow(ctx, companyDetail, id)
+	var i CompanyDetailRow
+	err := row.Scan(
+		&i.ID,
+		&i.LegalName,
+		&i.TradeName,
+		&i.TaxRegime,
+		&i.StateRegistration,
+		&i.Email,
+		&i.Phone,
+		&i.ZipCode,
+		&i.Street,
+		&i.Number,
+		&i.Complement,
+		&i.District,
+		&i.City,
+		&i.CityIbgeCode,
+		&i.State,
+		&i.LogoPath,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const companyExists = `-- name: CompanyExists :one
 select exists (select 1 from company where id = $1)
 `
@@ -592,6 +643,57 @@ type TouchCompanyParams struct {
 // A user got tokens for the company: it is in use, so its inactivity warnings start over
 func (q *Queries) TouchCompany(ctx context.Context, arg TouchCompanyParams) error {
 	_, err := q.db.Exec(ctx, touchCompany, arg.Now, arg.ID)
+	return err
+}
+
+const updateCompany = `-- name: UpdateCompany :exec
+update company set legal_name = $1, trade_name = $2, tax_regime = $3,
+  state_registration = $4, email = $5, phone = $6, zip_code = $7,
+  street = $8, number = $9, complement = $10, district = $11, city = $12,
+  city_ibge_code = $13, state = $14, updated_at = $15, updated_by = $16
+where id = $17
+`
+
+type UpdateCompanyParams struct {
+	LegalName         string
+	TradeName         string
+	TaxRegime         string
+	StateRegistration *string
+	Email             *string
+	Phone             *string
+	ZipCode           *string
+	Street            *string
+	Number            *string
+	Complement        *string
+	District          *string
+	City              *string
+	CityIbgeCode      *string
+	State             *string
+	Now               *time.Time
+	UpdatedBy         *uuid.UUID
+	ID                string
+}
+
+func (q *Queries) UpdateCompany(ctx context.Context, arg UpdateCompanyParams) error {
+	_, err := q.db.Exec(ctx, updateCompany,
+		arg.LegalName,
+		arg.TradeName,
+		arg.TaxRegime,
+		arg.StateRegistration,
+		arg.Email,
+		arg.Phone,
+		arg.ZipCode,
+		arg.Street,
+		arg.Number,
+		arg.Complement,
+		arg.District,
+		arg.City,
+		arg.CityIbgeCode,
+		arg.State,
+		arg.Now,
+		arg.UpdatedBy,
+		arg.ID,
+	)
 	return err
 }
 

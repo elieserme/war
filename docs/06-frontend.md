@@ -62,6 +62,8 @@ frontend/
 | Estoque e compras | `src/pages/inventory/`, `src/pages/purchasing/` | saldos (abaixo do mínimo em vermelho), movimentações e estorno das manuais, ajustes, transferências, inventários (abrir, iniciar, contar, fechar), pedidos de compra (rascunho, enviar, receber) e recebimentos (confirmar dá entrada com o frete rateado) |
 | Financeiro e caixa | `src/pages/finance/` | contas a receber e a pagar por parcela, baixa com juros, multa e desconto, título avulso, extrato por conta com saldo corrido e estorno, transferências entre contas, caixa da loja (abrir, suprimento, sangria, fechamento com a diferença) e histórico dos caixas |
 | Relatórios | `src/pages/reports/` | catálogo de `GET /reports` por seção (só os permitidos), filtros gerados dos parâmetros de cada relatório e guardados na URL, prévia em tabela com grupos e totais, **Baixar PDF** e **Exportar CSV** |
+| Usuários | `src/pages/users/` | membros da empresa (perfis, lojas, situação), bloquear e aprovar de novo, convidar, reenviar e revogar convites |
+| Configurações | `src/pages/settings/` | empresa (dados, logo, endereço pelo CEP), lojas, depósitos, perfis e permissões, formas e condições de pagamento, plano de contas; e, em Cadastros, unidades, marcas e modelos e cores. Cada cadastro é um `RegisterPage` (`src/components/erp/register-page.tsx`): lista, diálogo de novo e editar, excluir e lixeira |
 | Minha conta | `src/pages/account/` | perfil e foto, troca de senha (encerra as outras sessões), sessões abertas com encerrar uma ou todas as outras |
 | Porta | `5174` | a do `WEB_URL` da API (links dos e-mails); o admin usa `5173` |
 
@@ -75,8 +77,11 @@ Estoque               Saldos · Movimentações · Ajustes · Transferências ·
 Compras               Pedidos de compra · Recebimentos
 Financeiro            Contas a receber · Contas a pagar · Contas e extratos · Caixa · Transferências
 Cadastros             Clientes e fornecedores · Produtos e serviços · Categorias ·
-                      Contas financeiras · Centros de custo
+                      Contas financeiras · Centros de custo · Unidades · Marcas e modelos · Cores
 Relatórios
+Usuários
+Configurações         Empresa · Lojas · Depósitos · Perfis e permissões · Formas de pagamento ·
+                      Condições de pagamento · Plano de contas
 Administração ↗       link para o admin (VITE_ADMIN_URL), só para admin e owner
 ```
 
