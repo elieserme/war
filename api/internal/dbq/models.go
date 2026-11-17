@@ -107,6 +107,18 @@ type Company struct {
 	LastAccessAt       *time.Time
 	InactivityWarnings int16
 	InactivityWarnedAt *time.Time
+	BlockedReason      *string
+	BlockedAt          *time.Time
+}
+
+type CompanyCredit struct {
+	ID        uuid.UUID
+	CompanyID string
+	Amount    decimal.Decimal
+	InvoiceID *uuid.UUID
+	Reason    *string
+	AccountID *uuid.UUID
+	CreatedAt time.Time
 }
 
 type CompanyDeletion struct {
@@ -148,6 +160,8 @@ type CustomUser struct {
 	CreatedBy         *uuid.UUID
 	UpdatedAt         *time.Time
 	UpdatedBy         *uuid.UUID
+	BlockedAt         *time.Time
+	BlockedReason     *string
 }
 
 type DocumentSequence struct {
@@ -352,6 +366,44 @@ type Invitation struct {
 	CreatedBy      *uuid.UUID
 }
 
+type Invoice struct {
+	ID               uuid.UUID
+	Number           int64
+	CompanyID        string
+	CompanyName      string
+	PlanID           uuid.UUID
+	PeriodStart      time.Time
+	PeriodEnd        time.Time
+	Amount           decimal.Decimal
+	Discount         decimal.Decimal
+	CreditApplied    decimal.Decimal
+	Total            decimal.Decimal
+	Refunded         decimal.Decimal
+	PaidAmount       decimal.NullDecimal
+	Status           string
+	DueAt            time.Time
+	PaidAt           *time.Time
+	PaymentMethod    *string
+	MpPaymentID      *string
+	PendingPaymentID *string
+	Note             *string
+	DueSoonSentAt    *time.Time
+	OverdueSentAt    *time.Time
+	ReadOnlySentAt   *time.Time
+	CreatedAt        time.Time
+	UpdatedAt        *time.Time
+}
+
+type InvoiceRefund struct {
+	ID         uuid.UUID
+	InvoiceID  uuid.UUID
+	Amount     decimal.Decimal
+	Reason     string
+	MpRefundID *string
+	AccountID  *uuid.UUID
+	CreatedAt  time.Time
+}
+
 type Membership struct {
 	TenantID          string
 	ID                uuid.UUID
@@ -455,6 +507,18 @@ type PasswordResetToken struct {
 	CreatedAt time.Time
 }
 
+type PaymentEvent struct {
+	ID          uuid.UUID
+	Provider    string
+	ExternalID  string
+	Topic       string
+	ResourceID  *string
+	Payload     []byte
+	ReceivedAt  time.Time
+	ProcessedAt *time.Time
+	Error       *string
+}
+
 type PaymentMethod struct {
 	TenantID            string
 	ID                  uuid.UUID
@@ -491,6 +555,64 @@ type Permission struct {
 	Code        string
 	Module      string
 	Description string
+}
+
+type Plan struct {
+	ID          uuid.UUID
+	Code        string
+	Name        string
+	Description *string
+	Price       decimal.Decimal
+	MaxUsers    *int32
+	MaxStores   *int32
+	Active      bool
+	Public      bool
+	IsDefault   bool
+	SortOrder   int32
+	CreatedAt   time.Time
+	UpdatedAt   *time.Time
+}
+
+type PlatformAccount struct {
+	ID               uuid.UUID
+	Email            string
+	Name             string
+	PasswordHash     string
+	Role             string
+	PartnerID        *uuid.UUID
+	TotpSecret       *string
+	TotpEnabledAt    *time.Time
+	TotpLastStep     int64
+	Status           string
+	FailedLoginCount int32
+	LockedUntil      *time.Time
+	LastLoginAt      *time.Time
+	CreatedAt        time.Time
+	CreatedBy        *uuid.UUID
+	UpdatedAt        *time.Time
+}
+
+type PlatformAudit struct {
+	ID         uuid.UUID
+	AccountID  *uuid.UUID
+	Action     string
+	TargetType *string
+	TargetID   *string
+	Data       []byte
+	Ip         *string
+	CreatedAt  time.Time
+}
+
+type PlatformSession struct {
+	ID        uuid.UUID
+	AccountID uuid.UUID
+	FamilyID  uuid.UUID
+	TokenHash string
+	ExpiresAt time.Time
+	RevokedAt *time.Time
+	UserAgent *string
+	Ip        *string
+	CreatedAt time.Time
 }
 
 type Product struct {
@@ -947,6 +1069,21 @@ type Store struct {
 	CreatedBy *uuid.UUID
 	UpdatedAt *time.Time
 	UpdatedBy *uuid.UUID
+}
+
+type Subscription struct {
+	CompanyID       string
+	PlanID          uuid.UUID
+	Status          string
+	TrialEndsAt     *time.Time
+	PeriodStart     *time.Time
+	PeriodEnd       *time.Time
+	NextPlanID      *uuid.UUID
+	LastPaidAt      *time.Time
+	DiscountPercent decimal.NullDecimal
+	DiscountUntil   *time.Time
+	CreatedAt       time.Time
+	UpdatedAt       *time.Time
 }
 
 type Unit struct {
