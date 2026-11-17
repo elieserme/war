@@ -69,9 +69,16 @@ type Subscription struct {
 	PeriodStart *time.Time
 	PeriodEnd   *time.Time
 	LastPaidAt  *time.Time
-	Users       int64
-	Stores      int64
-	CreatedAt   time.Time
+	// A discount of the operator, in percent, on the invoices of the months that start before
+	// DiscountUntil (nil: all)
+	DiscountPercent *decimal.Decimal
+	DiscountUntil   *time.Time
+	Users           int64
+	Stores          int64
+	// The balance of the credits, and the open invoice due first
+	Credit    decimal.Decimal
+	Open      *Invoice
+	CreatedAt time.Time
 }
 
 // Load is the subscription of the company with its usage (lock: for update, for a change
@@ -79,7 +86,7 @@ type Subscription struct {
 // left without one, or with no plan to start)
 func Load(ctx context.Context, q core.Querier, company string, lock bool) (*Subscription, error) {
 	sql := `select s.company_id, s.plan_id, s.next_plan_id, s.status, s.trial_ends_at, s.period_start, s.period_end,
-		s.last_paid_at, s.created_at from public.subscription s where s.company_id = $1`
+		s.last_paid_at, s.discount_percent, s.discount_until, s.created_at from public.subscription s where s.company_id = $1`
 	if lock {
 		sql += " for update"
 	}
@@ -87,7 +94,7 @@ func Load(ctx context.Context, q core.Querier, company string, lock bool) (*Subs
 	var plan uuid.UUID
 	var next *uuid.UUID
 	err := q.QueryRow(ctx, sql, company).Scan(&s.CompanyID, &plan, &next, &s.Status, &s.TrialEndsAt, &s.PeriodStart,
-		&s.PeriodEnd, &s.LastPaidAt, &s.CreatedAt)
+		&s.PeriodEnd, &s.LastPaidAt, &s.DiscountPercent, &s.DiscountUntil, &s.CreatedAt)
 	if core.IsNoRows(err) {
 		return nil, nil
 	}
@@ -105,6 +112,17 @@ func Load(ctx context.Context, q core.Querier, company string, lock bool) (*Subs
 	if s.Users, s.Stores, err = Usage(ctx, q, company); err != nil {
 		return nil, err
 	}
+	if s.Credit, err = Credit(ctx, q, company); err != nil {
+		return nil, err
+	}
+	s.Open, err = ScanInvoice(q.QueryRow(ctx, "select "+InvoiceColumns+` from public.invoice i where i.company_id = $1
+		and i.status = 'open' order by i.due_at, i.number limit 1`, company))
+	if core.IsNoRows(err) {
+		s.Open, err = nil, nil
+	}
+	if err != nil {
+		return nil, core.DBErr(err)
+	}
 	return &s, nil
 }
 
@@ -120,14 +138,22 @@ func Usage(ctx context.Context, q core.Querier, company string) (users, stores i
 
 // View is the subscription as the clients read it
 func (s *Subscription) View() *core.Object {
-	var next any
+	var next, discount, open any
 	if s.NextPlan != nil {
 		next = s.NextPlan.View()
+	}
+	if s.DiscountPercent != nil {
+		discount = core.Scaled(*s.DiscountPercent, 2)
+	}
+	if s.Open != nil {
+		open = s.Open.View()
 	}
 	return core.Obj("status", s.Status, "readOnly", s.Status == "read_only", "plan", s.Plan.View(), "nextPlan", next,
 		"trialEndsAt", core.InstantPtr(s.TrialEndsAt), "periodStart", core.InstantPtr(s.PeriodStart),
 		"periodEnd", core.InstantPtr(s.PeriodEnd), "lastPaidAt", core.InstantPtr(s.LastPaidAt),
-		"usage", core.Obj("users", s.Users, "stores", s.Stores), "createdAt", core.Instant(s.CreatedAt))
+		"usage", core.Obj("users", s.Users, "stores", s.Stores), "discountPercent", discount,
+		"discountUntil", core.InstantPtr(s.DiscountUntil), "credit", money(s.Credit), "openInvoice", open,
+		"createdAt", core.Instant(s.CreatedAt))
 }
 
 // Start subscribes a new company to the default plan, in its trial; without a default, the

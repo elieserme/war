@@ -736,15 +736,119 @@ CREATE TABLE public.subscription (
     period_end timestamp with time zone,
     next_plan_id uuid,
     last_paid_at timestamp with time zone,
+    discount_percent numeric(5,2),
+    discount_until timestamp with time zone,
     created_at timestamp with time zone NOT NULL,
     updated_at timestamp with time zone,
     CONSTRAINT pk_subscription PRIMARY KEY (company_id),
+    CONSTRAINT ck_subscription_discount CHECK (((discount_percent IS NULL) OR ((discount_percent > (0)::numeric) AND (discount_percent <= (100)::numeric)))),
     CONSTRAINT ck_subscription_status CHECK (((status)::text = ANY (ARRAY[('trialing'::character varying)::text, ('active'::character varying)::text, ('past_due'::character varying)::text, ('read_only'::character varying)::text, ('canceled'::character varying)::text])))
 );
 
 CREATE INDEX ix_subscription_plan_id ON public.subscription USING btree (plan_id);
 
 CREATE INDEX ix_subscription_status ON public.subscription USING btree (status);
+
+CREATE TABLE public.invoice (
+    id uuid NOT NULL,
+    number bigint NOT NULL,
+    company_id character varying(14) NOT NULL,
+    company_name character varying(255) NOT NULL,
+    plan_id uuid NOT NULL,
+    period_start timestamp with time zone NOT NULL,
+    period_end timestamp with time zone NOT NULL,
+    amount numeric(12,2) NOT NULL,
+    discount numeric(12,2) DEFAULT 0 NOT NULL,
+    credit_applied numeric(12,2) DEFAULT 0 NOT NULL,
+    total numeric(12,2) NOT NULL,
+    refunded numeric(12,2) DEFAULT 0 NOT NULL,
+    paid_amount numeric(12,2),
+    status character varying(20) NOT NULL,
+    due_at timestamp with time zone NOT NULL,
+    paid_at timestamp with time zone,
+    payment_method character varying(30),
+    mp_payment_id character varying(50),
+    pending_payment_id character varying(30),
+    note character varying(500),
+    due_soon_sent_at timestamp with time zone,
+    overdue_sent_at timestamp with time zone,
+    read_only_sent_at timestamp with time zone,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone,
+    CONSTRAINT pk_invoice PRIMARY KEY (id),
+    CONSTRAINT ck_invoice_status CHECK (((status)::text = ANY (ARRAY[('open'::character varying)::text, ('paid'::character varying)::text, ('void'::character varying)::text, ('refunded'::character varying)::text]))),
+    CONSTRAINT ck_invoice_amounts CHECK (((amount >= (0)::numeric) AND (discount >= (0)::numeric) AND (credit_applied >= (0)::numeric) AND (total >= (0)::numeric) AND (refunded >= (0)::numeric)))
+);
+
+ALTER TABLE public.invoice ALTER COLUMN number ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.invoice_number_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+CREATE UNIQUE INDEX uq_invoice_number ON public.invoice USING btree (number);
+
+CREATE UNIQUE INDEX uq_invoice_period ON public.invoice USING btree (company_id, period_start) WHERE ((status)::text = ANY (ARRAY[('open'::character varying)::text, ('paid'::character varying)::text]));
+
+CREATE INDEX ix_invoice_company_id ON public.invoice USING btree (company_id, period_start);
+
+CREATE INDEX ix_invoice_status ON public.invoice USING btree (status, due_at);
+
+CREATE INDEX ix_invoice_plan_id ON public.invoice USING btree (plan_id);
+
+CREATE INDEX ix_invoice_mp_payment_id ON public.invoice USING btree (mp_payment_id);
+
+CREATE TABLE public.invoice_refund (
+    id uuid NOT NULL,
+    invoice_id uuid NOT NULL,
+    amount numeric(12,2) NOT NULL,
+    reason character varying(500) NOT NULL,
+    mp_refund_id character varying(50),
+    account_id uuid,
+    created_at timestamp with time zone NOT NULL,
+    CONSTRAINT pk_invoice_refund PRIMARY KEY (id),
+    CONSTRAINT ck_invoice_refund_amount CHECK ((amount > (0)::numeric))
+);
+
+CREATE INDEX ix_invoice_refund_invoice_id ON public.invoice_refund USING btree (invoice_id);
+
+CREATE INDEX ix_invoice_refund_account_id ON public.invoice_refund USING btree (account_id);
+
+CREATE TABLE public.company_credit (
+    id uuid NOT NULL,
+    company_id character varying(14) NOT NULL,
+    amount numeric(12,2) NOT NULL,
+    invoice_id uuid,
+    reason character varying(500),
+    account_id uuid,
+    created_at timestamp with time zone NOT NULL,
+    CONSTRAINT pk_company_credit PRIMARY KEY (id),
+    CONSTRAINT ck_company_credit_amount CHECK ((amount <> (0)::numeric))
+);
+
+CREATE INDEX ix_company_credit_company_id ON public.company_credit USING btree (company_id);
+
+CREATE INDEX ix_company_credit_invoice_id ON public.company_credit USING btree (invoice_id);
+
+CREATE INDEX ix_company_credit_account_id ON public.company_credit USING btree (account_id);
+
+CREATE TABLE public.payment_event (
+    id uuid NOT NULL,
+    provider character varying(30) NOT NULL,
+    external_id character varying(100) NOT NULL,
+    topic character varying(50) NOT NULL,
+    resource_id character varying(100),
+    payload jsonb NOT NULL,
+    received_at timestamp with time zone NOT NULL,
+    processed_at timestamp with time zone,
+    error text,
+    CONSTRAINT pk_payment_event PRIMARY KEY (id)
+);
+
+CREATE UNIQUE INDEX uq_payment_event_external_id ON public.payment_event USING btree (provider, external_id);
 
 CREATE TABLE public.platform_account (
     id uuid NOT NULL,
@@ -2025,3 +2129,21 @@ ALTER TABLE ONLY public.subscription
 
 ALTER TABLE ONLY public.subscription
     ADD CONSTRAINT fk_subscription_plan_id FOREIGN KEY (plan_id) REFERENCES public.plan(id);
+
+ALTER TABLE ONLY public.invoice
+    ADD CONSTRAINT fk_invoice_plan_id FOREIGN KEY (plan_id) REFERENCES public.plan(id);
+
+ALTER TABLE ONLY public.invoice_refund
+    ADD CONSTRAINT fk_invoice_refund_invoice_id FOREIGN KEY (invoice_id) REFERENCES public.invoice(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.invoice_refund
+    ADD CONSTRAINT fk_invoice_refund_account_id FOREIGN KEY (account_id) REFERENCES public.platform_account(id);
+
+ALTER TABLE ONLY public.company_credit
+    ADD CONSTRAINT fk_company_credit_company_id FOREIGN KEY (company_id) REFERENCES public.company(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.company_credit
+    ADD CONSTRAINT fk_company_credit_invoice_id FOREIGN KEY (invoice_id) REFERENCES public.invoice(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.company_credit
+    ADD CONSTRAINT fk_company_credit_account_id FOREIGN KEY (account_id) REFERENCES public.platform_account(id);

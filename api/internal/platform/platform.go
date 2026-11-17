@@ -51,6 +51,13 @@ func Routes(app *core.App, r *core.Router) {
 	g.PUT("/plans/:id", h.updatePlan)
 	g.POST("/companies/:id/subscription/plan", h.setCompanyPlan)
 	g.POST("/companies/:id/subscription/trial", h.extendTrial)
+	g.PUT("/companies/:id/subscription/discount", h.discount)
+	g.POST("/companies/:id/credits", h.grantCredit)
+	g.GET("/invoices", h.invoices)
+	g.GET("/invoices/:id", h.invoice)
+	g.POST("/invoices/:id/refund", h.refund)
+	g.POST("/invoices/:id/mark-paid", h.markPaid)
+	g.POST("/invoices/:id/due-date", h.dueDate)
 }
 
 // operator is the caller when it is an operator

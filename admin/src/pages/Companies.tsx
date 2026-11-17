@@ -25,6 +25,7 @@ import { api } from "../api";
 import { ConfirmDialog, Field, FieldGrid, Section, StatusChip, useToast } from "../components/common";
 import { PageHeader } from "../components/Layout";
 import { formatCnpj, formatDateTime, formatInteger, roleLabel, SUBSCRIPTION_STATUS } from "../format";
+import { type Invoice, InvoiceTable } from "./Invoices";
 import { type Subscription, SubscriptionChip, SubscriptionSection } from "./SubscriptionSection";
 import { useLoad } from "../useLoad";
 
@@ -49,6 +50,7 @@ export interface PlatformCompany {
 interface CompanyDetail extends PlatformCompany {
   stores: number;
   subscription: Subscription | null;
+  invoices: Invoice[];
   users: {
     userId: string;
     name: string;
@@ -162,7 +164,7 @@ export const CompanyList = () => {
 /** One company: its registration, its users and the block. */
 export const CompanyShow = () => {
   const { id = "" } = useParams();
-  const { data, setData, error, loading } = useLoad(() => api.get<CompanyDetail>(`/companies/${id}`), [id]);
+  const { data, setData, error, loading, reload } = useLoad(() => api.get<CompanyDetail>(`/companies/${id}`), [id]);
   const [dialog, setDialog] = useState<"block" | "unblock" | null>(null);
   const { show, toast } = useToast();
 
@@ -206,6 +208,11 @@ export const CompanyShow = () => {
             </FieldGrid>
           </Section>
           {data.subscription && <SubscriptionSection company={data.id} subscription={data.subscription} onChanged={(d) => setData(d as CompanyDetail)} />}
+          {data.subscription && (
+            <Section title="Faturas">
+              <InvoiceTable invoices={data.invoices} onChanged={reload} />
+            </Section>
+          )}
           <Section title="Usuários">
             <TableContainer>
               <Table size="small">

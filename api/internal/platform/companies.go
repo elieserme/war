@@ -125,6 +125,25 @@ func (h *handlers) company(c fiber.Ctx) error {
 		} else {
 			view.Set("subscription", nil)
 		}
+		// The last invoices
+		invoices := []any{}
+		invoiceRows, err := db.Query(ctx, "select "+billing.InvoiceColumns+" from invoice i where i.company_id = $1 and i.status <> 'void' order by i.period_start desc, i.number desc limit 12", id)
+		if err != nil {
+			return core.DBErr(err)
+		}
+		for invoiceRows.Next() {
+			inv, err := billing.ScanInvoice(invoiceRows)
+			if err != nil {
+				invoiceRows.Close()
+				return core.DBErr(err)
+			}
+			invoices = append(invoices, inv.View())
+		}
+		invoiceRows.Close()
+		if err := invoiceRows.Err(); err != nil {
+			return core.DBErr(err)
+		}
+		view.Set("invoices", invoices)
 		rows, err := db.Query(ctx, `select u.id, u.name, u.email, uc.status, uc.roles, u.blocked_at, u.last_login_at
 			from user_company uc join custom_user u on u.id = uc.user_id where uc.company_id = $1
 			order by 'owner' <> all(uc.roles), u.name`, id)

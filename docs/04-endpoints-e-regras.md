@@ -502,13 +502,21 @@ A assinatura da empresa (10 §3.3). O signup começa o teste do plano padrão.
 
 | Rota | Observações |
 |------|-------------|
-| `GET /billing/subscription` | qualquer membro ativo: `status` (`trialing`, `active`, `past_due`, `read_only`, `canceled`), `readOnly`, `plan`, `nextPlan` (descida agendada), `trialEndsAt`, `periodStart`, `periodEnd`, `lastPaidAt`, `usage { users, stores }` (usuários = vínculos ativos + convites pendentes) |
+| `GET /billing/subscription` | qualquer membro ativo: `status` (`trialing`, `active`, `past_due`, `read_only`, `canceled`), `readOnly`, `plan`, `nextPlan` (descida agendada), `trialEndsAt`, `periodStart`, `periodEnd`, `lastPaidAt`, `usage { users, stores }` (usuários = vínculos ativos + convites pendentes), `discountPercent`, `discountUntil`, `credit` (saldo), `openInvoice` (a fatura em aberto que vence primeiro) |
 | `GET /billing/plans` | os planos ativos e públicos, por ordem e preço |
-| `PUT /billing/subscription/plan` | `{ planId }`, `billing.manage` (só o dono): no teste, ou para um plano de preço igual ou maior, vale na hora; para um mais barato, fica em `nextPlan` até o fim do período; o plano atual cancela a troca agendada; o uso tem de caber (`409 plan_limit`); assinatura cancelada → `409 subscription_canceled` |
+| `PUT /billing/subscription/plan` | `{ planId }`, `billing.manage` (só o dono): no teste, ou para um plano de preço igual ou maior, vale na hora; para um mais barato, fica em `nextPlan` até o fim do período; o plano atual cancela a troca agendada; o uso tem de caber (`409 plan_limit`); assinatura cancelada → `409 subscription_canceled`; a fatura em aberto é reprecificada |
+| `GET /billing/invoices` | `billing.manage`, paginada, mais novas primeiro (sem as canceladas): `number`, `plan`, `periodStart`, `periodEnd`, `amount`, `discount`, `creditApplied`, `total`, `refunded`, `refundable`, `paidAmount`, `status` (`open`, `paid`, `void`, `refunded`), `dueAt`, `paidAt`, `paymentMethod` (`pix`, `credit_card`, `debit_card`, `boleto`, `account_money`, `manual`, `credit`), `paymentId` |
+| `GET /billing/invoices/{id}` | mais `refunds` (`amount`, `reason`, `mercadoPagoRefundId`, `by`, `createdAt`) |
+| `GET /billing/invoices/{id}/checkout` | o que o Payment Brick precisa: `publicKey`, `amount`, `payerEmail`, e `pending` (o Pix ainda à espera, com o QR code); fora de aberto → `409 invoice_not_open`; sem Mercado Pago (token e chave pública) → `503 billing_unavailable` |
+| `POST /billing/invoices/{id}/payments` | `{ paymentMethodId, token, issuerId, payer { email, identification { type, number } } }` do Brick (`pix`, ou a bandeira e o token do cartão), `X-Idempotency-Key` opcional: o pagamento do total da fatura, em uma parcela; responde `{ payment { id, status, statusDetail, paymentMethod, pix { qrCode, qrCodeBase64, ticketUrl, expiresAt } }, invoice }`; cartão aprovado paga a fatura; recusado → `422 payment_rejected`; Pix: o mesmo QR code enquanto vale; falha do Mercado Pago → `502 payment_provider_error` |
+| `POST /billing/invoices/{id}/confirm` | `{ paymentId }`, enquanto o Pix espera: lê o pagamento no Mercado Pago e o aplica; de outra fatura → `422`; responde a fatura e `paymentStatus` |
+| `POST /billing/mercadopago/webhook` | público: a notificação do Mercado Pago (`x-signature` conferida com `MERCADOPAGO_WEBHOOK_SECRET` → `401 invalid_signature`), gravada uma vez em `payment_event`; o pagamento é lido no Mercado Pago; erro → 5xx, e o Mercado Pago tenta de novo |
 
 Limites: convidar, reenviar um convite vencido, aceitar convite, reativar um vínculo, criar ou
 restaurar loja além do plano → `409 plan_limit`. Somente leitura: toda escrita fora de `/v1/auth` e
 `/v1/billing` → `402 subscription_read_only`; as leituras seguem.
+
+A tela Assinatura abre o pagamento com `?pay=<fatura>` (o link da faixa de aviso) e, com um Pix à espera, chama `confirm` a cada 5 s.
 
 ## 14. Plataforma (`/v1/platform`)
 
@@ -529,7 +537,14 @@ escrita grava `platform_audit` na mesma transação.
 | `GET /platform/companies?q=&status=&subscription=` | paginada, mais novas primeiro; `q` busca em nome, razão social, CNPJ e e-mail; `subscription` filtra pela situação da assinatura; itens com `members` (vínculos ativos), `owners` (e-mails dos donos), `lastAccessAt`, `blockedAt`, `blockedReason`, `plan` (nome), `subscriptionStatus`, `trialEndsAt` |
 | `GET /platform/companies/{id}` | mais `stores`, `subscription` (como em `GET /billing/subscription`) e `users` (`userId, name, email, status, roles, blockedAt, lastLoginAt`) |
 | `POST /platform/companies/{id}/subscription/plan` | `{ planId }`: o plano muda na hora (qualquer plano ativo, mesmo acima do uso); a troca agendada pelo dono cai; responde o detalhe da empresa |
-| `POST /platform/companies/{id}/subscription/trial` | `{ trialEndsAt }` (no futuro): novo fim do teste; `read_only` sem pagamento volta a `trialing`; fora do teste → `409 not_trialing` |
+| `POST /platform/companies/{id}/subscription/trial` | `{ trialEndsAt }` (no futuro): novo fim do teste, para quem nunca pagou um mês; a fatura em aberto é cancelada e a situação recalculada; fora do teste → `409 not_trialing` |
+| `PUT /platform/companies/{id}/subscription/discount` | `{ percent, months }`: desconto (0,01 a 100%) nas faturas dos meses que começam nos próximos `months` (1 a 120; nulo: sempre); `percent` nulo ou 0 tira; reprecifica a fatura em aberto |
+| `POST /platform/companies/{id}/credits` | `{ amount, reason }`: crédito abatido das próximas faturas (a em aberto na hora; coberta, paga) |
+| `GET /platform/invoices?q=&status=&companyId=` | paginada, mais novas primeiro; `q` busca empresa, CNPJ ou número; `status=overdue`: em aberto e vencidas |
+| `GET /platform/invoices/{id}` | a fatura com os reembolsos |
+| `POST /platform/invoices/{id}/refund` | `{ amount, reason }` (sem `amount`: o que resta): paga pelo Mercado Pago, reembolsa lá (`X-Idempotency-Key`); paga por fora, só registra; tudo devolvido → `refunded`; nada a devolver → `409 invoice_not_paid` |
+| `POST /platform/invoices/{id}/mark-paid` | `{ note }`: baixa manual da fatura em aberto (`payment_method = manual`) |
+| `POST /platform/invoices/{id}/due-date` | `{ dueAt }` (no futuro): novo vencimento; a situação é recalculada (sai de `past_due`/`read_only`) |
 | `GET /platform/plans` | todos os planos, ativos primeiro, com `companies` (assinaturas não canceladas) |
 | `POST /platform/plans` | `{ code, name, description, price, maxUsers, maxStores, active, public, isDefault, sortOrder }` → `201`; `code` em `[a-z0-9_-]`; limites nulos = sem limite; o padrão é ativo e público e tira a marca do anterior; código repetido → `409 duplicate` |
 | `PUT /platform/plans/{id}` | o plano inteiro; não se apaga plano (desativa); o padrão só deixa de ser marcando outro (`422 isDefault`); o preço novo vale a partir da próxima fatura |
@@ -546,5 +561,5 @@ escrita grava `platform_audit` na mesma transação.
 | `POST /platform/accounts/{id}/block` | as sessões acabam; a própria conta → `409 self`; o último operador ativo → `409 last_operator` |
 | `POST /platform/accounts/{id}/unblock` | desbloqueia e destrava as tentativas |
 | `POST /platform/accounts/{id}/reset-mfa` | tira o segundo fator e encerra as sessões; o próximo login faz o `setup` |
-| `GET /platform/audit?accountId=&targetType=&targetId=` | paginada, mais nova primeiro: `action` (`signin`, `mfa.enabled`, `mfa.reset`, `password.changed`, `company.blocked`, `company.unblocked`, `user.blocked`, `user.unblocked`, `user.signed_out`, `account.created`, `account.updated`, `account.blocked`, `account.unblocked`, `plan.created`, `plan.updated`, `subscription.plan_changed`, `subscription.trial_extended`), `targetType`, `targetId`, `data`, `ip`, quem (`accountName`, `accountEmail`) |
+| `GET /platform/audit?accountId=&targetType=&targetId=` | paginada, mais nova primeiro: `action` (`signin`, `mfa.enabled`, `mfa.reset`, `password.changed`, `company.blocked`, `company.unblocked`, `user.blocked`, `user.unblocked`, `user.signed_out`, `account.created`, `account.updated`, `account.blocked`, `account.unblocked`, `plan.created`, `plan.updated`, `subscription.plan_changed`, `subscription.trial_extended`, `subscription.discount_changed`, `credit.granted`, `invoice.refunded`, `invoice.marked_paid`, `invoice.due_changed`), `targetType`, `targetId`, `data`, `ip`, quem (`accountName`, `accountEmail`) |
 

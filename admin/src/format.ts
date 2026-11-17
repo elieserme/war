@@ -51,6 +51,11 @@ export const ACTION_LABEL: Record<string, string> = {
   "plan.updated": "Plano alterado",
   "subscription.plan_changed": "Plano da empresa trocado",
   "subscription.trial_extended": "Teste prorrogado",
+  "subscription.discount_changed": "Desconto alterado",
+  "credit.granted": "Crédito concedido",
+  "invoice.refunded": "Fatura reembolsada",
+  "invoice.marked_paid": "Baixa manual da fatura",
+  "invoice.due_changed": "Vencimento alterado",
 };
 
 const money = new Intl.NumberFormat(LOCALE, { style: "currency", currency: "BRL" });
@@ -68,3 +73,26 @@ export const SUBSCRIPTION_STATUS: Record<string, { label: string; color: "succes
   read_only: { label: "Somente leitura", color: "error" },
   canceled: { label: "Cancelada", color: "default" },
 };
+
+export const INVOICE_STATUS: Record<string, { label: string; color: "success" | "error" | "warning" | "default" | "info" }> = {
+  open: { label: "Em aberto", color: "info" },
+  paid: { label: "Paga", color: "success" },
+  refunded: { label: "Reembolsada", color: "default" },
+  void: { label: "Cancelada", color: "default" },
+  overdue: { label: "Vencida", color: "warning" },
+};
+
+export const PAYMENT_METHOD: Record<string, string> = {
+  pix: "Pix",
+  credit_card: "Cartão de crédito",
+  debit_card: "Cartão de débito",
+  boleto: "Boleto",
+  account_money: "Saldo Mercado Pago",
+  manual: "Baixa manual",
+  credit: "Créditos",
+};
+
+export const paymentMethod = (value: string | null | undefined) => (value ? (PAYMENT_METHOD[value] ?? value) : "—");
+
+/** A period of an invoice: 16/11/2026 a 16/12/2026. */
+export const formatPeriod = (start: string, end: string) => `${formatDate(start)} a ${formatDate(end)}`;

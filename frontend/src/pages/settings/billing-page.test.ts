@@ -60,4 +60,25 @@ describe('the subscription banner', () => {
     ).toMatchObject({ danger: true, title: 'Empresa somente leitura' });
     expect(bannerOf(sub({ status: 'past_due' }), now)?.danger).toBe(true);
   });
+
+  it('offers to pay the open invoice', () => {
+    const invoice = {
+      id: 'i',
+      number: 7,
+      total: '79.90',
+      dueAt: new Date(now + 2 * DAY).toISOString(),
+    } as Subscription['openInvoice'];
+    const banner = bannerOf(
+      sub({
+        trialEndsAt: new Date(now + 2 * DAY).toISOString(),
+        openInvoice: invoice,
+      }),
+      now,
+    );
+    expect(banner?.pay).toBe(true);
+    expect(banner?.text).toContain('A fatura 7');
+    expect(
+      bannerOf(sub({ status: 'past_due', openInvoice: invoice }), now)?.text,
+    ).toContain('venceu');
+  });
 });

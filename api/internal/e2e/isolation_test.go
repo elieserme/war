@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The routes with a path parameter that do not name a record of the company
@@ -85,6 +86,10 @@ func fixtures(t *testing.T, api *API, o *Session) map[string]string {
 		"items": A{M{"productId": p, "quantity": "1"}}}))
 	add("/v1/stock/movements", s(t, api.get("/v1/stock/movements?productId="+p, o).Expect(200), "[0].id"))
 	add("/v1/cash-sessions", openCash(api, o, "10"))
+	// An invoice of A: its trial near the end
+	exec(t, "", "update public.subscription set trial_ends_at = now() + interval '1 day' where company_id = $1", o.CompanyID)
+	api.cycle(o.CompanyID, time.Now())
+	add("/v1/billing/invoices", s(t, api.get("/v1/billing/invoices", o).Expect(200), "[0].id"))
 	return ids
 }
 

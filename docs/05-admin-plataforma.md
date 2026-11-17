@@ -5,8 +5,8 @@
 O admin é o painel de quem **opera o SaaS**: os operadores do decisao.net e, a partir da P5, os
 parceiros. Ele não repete o frontend: as telas de uma empresa (cadastro, lojas, usuários, perfis,
 configurações) ficam no frontend (06), e o dono as usa lá. O admin vê **todas** as empresas e contas,
-bloqueia e desbloqueia, mantém os planos e a assinatura de cada empresa, administra os operadores e
-mostra a auditoria. Faturas, parceiros, painel e relatórios entram nas fases P4 a P6 (10 §6).
+bloqueia e desbloqueia, mantém os planos, a assinatura e as faturas de cada empresa, administra os
+operadores e mostra a auditoria. Parceiros, painel e relatórios entram nas fases P5 e P6 (10 §6).
 
 ## 2. Acesso
 
@@ -46,11 +46,13 @@ admin/src/
   components/
     Layout.tsx          menu lateral, cabeçalho com a conta, PageHeader
     common.tsx          StatusChip, Field, Section, ConfirmDialog (com motivo), useToast
+    FormDialog.tsx      diálogo de alguns campos (valor, data, motivo) das ações de cobrança
   pages/
     Login.tsx           senha, depois o código (setup com QR na primeira vez)
     Companies.tsx       lista e detalhe da empresa, bloquear/desbloquear
     SubscriptionSection.tsx  a assinatura no detalhe da empresa: trocar plano, prorrogar teste
     Plans.tsx           planos: lista, novo e editar
+    Invoices.tsx        faturas: lista, detalhe (reembolsar, baixa manual, novo vencimento), InvoiceTable
     Users.tsx           lista e detalhe da conta, bloquear/desbloquear, encerrar sessões
     Operators.tsx       contas da plataforma: criar, bloquear, remover o segundo fator
     Audit.tsx           auditoria com filtro por operador e por alvo
@@ -62,7 +64,8 @@ admin/src/
 | Tela | O que faz |
 |------|-----------|
 | Empresas | Lista paginada (mais novas primeiro), busca por nome, razão social, CNPJ ou e-mail e filtros de situação e de assinatura; colunas: empresa, CNPJ, dono, plano, assinatura, usuários ativos, situação, último acesso, criação |
-| Empresa | Dados, lojas, assinatura (plano, situação, fim do teste, uso × limites, troca agendada; **Trocar plano** na hora e **Prorrogar teste**), usuários (com papéis e situação no vínculo); **Bloquear** pede o motivo, que aparece na faixa da empresa bloqueada; **Desbloquear** |
+| Empresa | Dados, lojas, assinatura (plano, situação, fim do teste, uso × limites, troca agendada; **Trocar plano** na hora, **Prorrogar teste**, **Desconto** e **Crédito**), faturas (as 12 últimas, com o detalhe), usuários (com papéis e situação no vínculo); **Bloquear** pede o motivo, que aparece na faixa da empresa bloqueada; **Desbloquear** |
+| Faturas | Todas as faturas, busca por empresa, CNPJ ou número e filtro de situação (com "Vencida"); o detalhe mostra valores, pagamento e reembolsos, com **Reembolsar** (total ou parcial, pelo Mercado Pago quando pago lá), **Baixa manual** (com nota) e **Novo vencimento** |
 | Planos | Preço, limites de usuários e lojas, empresas em cada plano, ativo, privado, padrão (estrela); **Novo plano** e editar no mesmo diálogo |
 | Contas de usuário | Usuários de todas as empresas, busca por nome ou e-mail, "só as bloqueadas" |
 | Conta | Dados, sessões abertas, empresas; **Bloquear** (com motivo), **Desbloquear**, **Encerrar sessões** |

@@ -198,6 +198,13 @@ TLS_KEY_FILE=                               # PEM da chave; os dois vazios: text
 TLS_CLIENT_CA_FILE=                         # PEM da CA dos certificados de cliente: com ele, TLS mútuo (Authenticated Origin Pulls do Cloudflare, §18.4)
 LOG_LEVEL=info                              # info, ou debug para registrar cada requisição
 BILLING_TRIAL_DAYS=14                       # dias do teste grátis de uma empresa nova (10 §3.3)
+BILLING_INVOICE_DAYS_BEFORE=5               # a fatura sai estes dias antes do fim do período (10 §3.4)
+BILLING_GRACE_DAYS=7                        # dias de atraso até a empresa ficar somente leitura
+MERCADOPAGO_ACCESS_TOKEN=                   # vazio: pagamento on-line desligado (503 billing_unavailable)
+MERCADOPAGO_PUBLIC_KEY=                     # a chave pública, do Payment Brick do frontend
+MERCADOPAGO_WEBHOOK_SECRET=                 # confere o x-signature dos webhooks
+MERCADOPAGO_API_URL=https://api.mercadopago.com
+MERCADOPAGO_NOTIFICATION_URL=               # a URL pública de /v1/billing/mercadopago/webhook; vazia, a do painel
 PLATFORM_TOTP_KEY=                          # 32 bytes em base64 que cifram os segredos TOTP da plataforma; vazia, derivada da chave do JWT (10 §3.1)
 TENANT_INACTIVE_DAYS=90                     # dias sem uso até excluir a empresa (mínimo 15; avisos 14 e 7 dias antes, §18.2)
 TENANT_RETENTION_ENABLED=true               # o job de retenção (com JOBS_ENABLED)
@@ -506,17 +513,19 @@ Toda falha sai como `application/problem+json`, escrita por `core.ErrorHandler` 
 | HTTP | Código (fim do `type`) | Quando |
 |------|--------|--------|
 | 400 | `bad_request` | JSON malformado ou com tipo errado; id que não é UUID v7; filtro, ordenação ou paginação inválidos (`detail` diz qual) |
-| 401 | `unauthorized`, `token_expired`, `token_invalid`, `invalid_credentials`, `account_locked` | Auth |
+| 401 | `unauthorized`, `token_expired`, `token_invalid`, `invalid_credentials`, `account_locked`, `invalid_signature` (webhook) | Auth |
 | 402 | `subscription_read_only` | A assinatura está somente leitura: só leituras, sessão e cobrança (04 §13.1) |
 | 403 | `forbidden`, `membership_inactive`, `company_blocked`, `account_blocked` | Sem permissão (`detail` informa a permissão) |
 | 404 | `not_found` | Inexistente no tenant (nunca revelar que existe em outro tenant) ou rota inexistente |
 | 405 | `method_not_allowed` | Método não aceito na rota |
 | 406 | `not_acceptable` | `Accept` que a rota não produz |
-| 409 | `conflict` (violação de constraint do banco, restauração de registro que já existe), `duplicate`, `cannot_delete`, `restore_conflict`, `last_owner`, `company_already_registered`, `email_already_registered`, `plan_limit`, `subscription_canceled`, `not_trialing` (e, nos módulos de negócio, `invalid_status`, `insufficient_stock`, `cash_session_required`) | Regras verificadas no código |
+| 409 | `conflict` (violação de constraint do banco, restauração de registro que já existe), `duplicate`, `cannot_delete`, `restore_conflict`, `last_owner`, `company_already_registered`, `email_already_registered`, `plan_limit`, `subscription_canceled`, `not_trialing`, `invoice_not_open`, `invoice_not_paid` (e, nos módulos de negócio, `invalid_status`, `insufficient_stock`, `cash_session_required`) | Regras verificadas no código |
 | 413 | `payload_too_large` | Upload |
 | 415 | `unsupported_media_type` | Tipo de arquivo, ou `Content-Type` que a rota não aceita |
-| 422 | `validation_error`, `invalid_reference`, `report_too_large` | Validação |
+| 422 | `validation_error`, `invalid_reference`, `report_too_large`, `payment_rejected` (cartão recusado, com o motivo) | Validação |
 | 500 | `internal_error` | Sem detalhes internos; logado com o request id |
+| 502 | `payment_provider_error` | O Mercado Pago falhou ou respondeu o inesperado |
+| 503 | `billing_unavailable` | Pagamento on-line desligado (sem `MERCADOPAGO_ACCESS_TOKEN`) |
 | 503 | `service_unavailable` | Pool de conexões esgotado, ou vagas de escrita da empresa ocupadas (§3.2), por mais de `DATABASE_ACQUISITION_TIMEOUT` (`Retry-After: 1`) |
 
 Mapeamentos (`core/problem.go`):

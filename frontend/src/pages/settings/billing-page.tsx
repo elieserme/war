@@ -1,15 +1,25 @@
 /**
  * Configurações > Assinatura (10 §4.1): the plan of the company, its trial or period, the usage
- * against the limits, and the change of plan (billing.manage, the owner). The payment of the
- * invoices comes with the Mercado Pago (P4). Also the subscription banner of every page.
+ * against the limits, the change of plan, and the invoices with "Pagar" (card or Pix in the
+ * page, invoice-payment.tsx) and the receipt (billing.manage, the owner); ?pay=<invoice> opens
+ * the payment (the banner). Also the banner of every page.
  */
+import { useState } from 'react';
 import { api, errorMessage } from '@/api/client';
 import { useAuth } from '@/auth/auth-context';
 import { PageToolbar } from '@/layouts/app/components/page-header';
-import { formatDate, formatMoney } from '@/shared/format';
+import { formatCnpj } from '@/shared/documents';
+import { formatDateTime, formatMoney } from '@/shared/format';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Check, Clock, LoaderCircle } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import {
+  AlertTriangle,
+  Check,
+  Clock,
+  LoaderCircle,
+  Printer,
+  Receipt,
+} from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -22,9 +32,25 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { useConfirm } from '@/components/erp/confirm-dialog';
 import { FormAlert } from '@/components/erp/form-alert';
+import { InvoicePaymentDialog } from './invoice-payment';
 
 export interface Plan {
   id: string;
@@ -37,6 +63,26 @@ export interface Plan {
   isDefault: boolean;
 }
 
+export interface Invoice {
+  id: string;
+  number: number;
+  companyName: string;
+  plan: { id: string; name: string };
+  periodStart: string;
+  periodEnd: string;
+  amount: string;
+  discount: string;
+  creditApplied: string;
+  total: string;
+  refunded: string;
+  paidAmount: string | null;
+  status: 'open' | 'paid' | 'void' | 'refunded';
+  dueAt: string;
+  paidAt: string | null;
+  paymentMethod: string | null;
+  paymentId: string | null;
+}
+
 export interface Subscription {
   status: 'trialing' | 'active' | 'past_due' | 'read_only' | 'canceled';
   readOnly: boolean;
@@ -46,6 +92,10 @@ export interface Subscription {
   periodStart: string | null;
   periodEnd: string | null;
   usage: { users: number; stores: number };
+  discountPercent?: string | null;
+  discountUntil?: string | null;
+  credit?: string;
+  openInvoice?: Invoice | null;
 }
 
 export const SUBSCRIPTION_STATUS: Record<
@@ -62,7 +112,24 @@ export const SUBSCRIPTION_STATUS: Record<
   canceled: { label: 'Cancelada', variant: 'secondary' },
 };
 
+const PAYMENT_METHOD: Record<string, string> = {
+  pix: 'Pix',
+  credit_card: 'Cartão de crédito',
+  debit_card: 'Cartão de débito',
+  boleto: 'Boleto',
+  account_money: 'Saldo Mercado Pago',
+  manual: 'Pago por fora',
+  credit: 'Créditos',
+};
+
+const methodLabel = (method: string | null) =>
+  method ? (PAYMENT_METHOD[method] ?? method) : '—';
+
 const DAY = 24 * 60 * 60 * 1000;
+
+/** The day of an instant (due date, period, trial) in the zone of the browser, not of UTC. */
+const formatDay = (instant: string | null | undefined) =>
+  instant ? new Date(instant).toLocaleDateString('pt-BR') : '—';
 
 /** The whole days left until the instant, never below 0. */
 export const daysLeft = (instant: string | null, now = Date.now()): number =>
@@ -87,20 +154,26 @@ export function useSubscription() {
 export function bannerOf(
   s: Subscription | undefined,
   now = Date.now(),
-): { title: string; text: string; danger: boolean } | null {
+): { title: string; text: string; danger: boolean; pay: boolean } | null {
   if (!s) return null;
+  const invoice = s.openInvoice;
+  const owed = invoice
+    ? `A fatura ${invoice.number}, de ${formatMoney(invoice.total)}, `
+    : 'A fatura ';
   if (s.status === 'read_only') {
     return {
       title: 'Empresa somente leitura',
-      text: 'A assinatura está pendente: dá para ver e exportar, mas não para gravar. O proprietário regulariza em Assinatura.',
+      text: `${owed}está em aberto: dá para ver e exportar, mas não para gravar até o pagamento.`,
       danger: true,
+      pay: !!invoice,
     };
   }
   if (s.status === 'past_due') {
     return {
       title: 'Fatura vencida',
-      text: 'Pague a fatura para não perder o acesso de escrita.',
+      text: `${owed}venceu${invoice ? ` em ${formatDay(invoice.dueAt)}` : ''}. Pague para não perder o acesso de escrita.`,
       danger: true,
+      pay: !!invoice,
     };
   }
   if (s.status === 'trialing' && s.trialEndsAt) {
@@ -110,8 +183,11 @@ export function bannerOf(
         left === 0 ? 'hoje' : left === 1 ? 'amanhã' : `em ${left} dias`;
       return {
         title: `O teste grátis acaba ${when}`,
-        text: `Plano ${s.plan.name}, ${formatMoney(s.plan.price)} por mês.`,
+        text: invoice
+          ? `${owed}vence em ${formatDay(invoice.dueAt)}. Pague por Pix ou cartão.`
+          : `Plano ${s.plan.name}, ${formatMoney(s.plan.price)} por mês.`,
         danger: false,
+        pay: !!invoice,
       };
     }
   }
@@ -146,7 +222,15 @@ export function SubscriptionBanner() {
           size="sm"
           variant={banner.danger ? 'destructive' : 'default'}
         >
-          <Link to="/settings/billing">Ver assinatura</Link>
+          <Link
+            to={
+              banner.pay && data?.openInvoice
+                ? `/settings/billing?pay=${data.openInvoice.id}`
+                : '/settings/billing'
+            }
+          >
+            {banner.pay ? 'Pagar a fatura' : 'Ver assinatura'}
+          </Link>
         </Button>
       )}
     </Alert>
@@ -193,6 +277,176 @@ function Usage({
   );
 }
 
+function InvoiceStatus({ invoice }: { invoice: Invoice }) {
+  if (invoice.status === 'open') {
+    return new Date(invoice.dueAt) < new Date() ? (
+      <Badge variant="destructive">Vencida</Badge>
+    ) : (
+      <Badge variant="primary">Em aberto</Badge>
+    );
+  }
+  if (invoice.status === 'refunded')
+    return <Badge variant="secondary">Reembolsada</Badge>;
+  if (Number(invoice.refunded) > 0)
+    return <Badge variant="warning">Reembolso parcial</Badge>;
+  return <Badge variant="success">Paga</Badge>;
+}
+
+const period = (i: Invoice) =>
+  `${formatDay(i.periodStart)} a ${formatDay(i.periodEnd)}`;
+
+/** The receipt of a paid invoice, to print. */
+function ReceiptDialog({
+  invoice,
+  onClose,
+}: {
+  invoice: Invoice;
+  onClose: () => void;
+}) {
+  const { company } = useAuth();
+  const rows: [string, string][] = [
+    [
+      'Empresa',
+      `${invoice.companyName}${company ? ` · CNPJ ${formatCnpj(company.cnpj)}` : ''}`,
+    ],
+    ['Fatura', String(invoice.number)],
+    ['Plano', invoice.plan.name],
+    ['Período', period(invoice)],
+    ['Valor do plano', formatMoney(invoice.amount)],
+  ];
+  if (Number(invoice.discount) > 0)
+    rows.push(['Desconto', `− ${formatMoney(invoice.discount)}`]);
+  if (Number(invoice.creditApplied) > 0)
+    rows.push(['Créditos', `− ${formatMoney(invoice.creditApplied)}`]);
+  rows.push(
+    ['Total', formatMoney(invoice.total)],
+    ['Valor pago', formatMoney(invoice.paidAmount ?? invoice.total)],
+    ['Pago em', formatDateTime(invoice.paidAt)],
+    ['Forma', methodLabel(invoice.paymentMethod)],
+  );
+  if (invoice.paymentId)
+    rows.push(['Pagamento Mercado Pago', invoice.paymentId]);
+  if (Number(invoice.refunded) > 0)
+    rows.push(['Reembolsado', formatMoney(invoice.refunded)]);
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Comprovante de pagamento</DialogTitle>
+        </DialogHeader>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+          {rows.map(([label, value]) => (
+            <div key={label} className="contents">
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd className="text-right font-medium tabular-nums">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        <DialogFooter className="print:hidden">
+          <Button variant="outline" onClick={() => window.print()}>
+            <Printer /> Imprimir
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function Invoices({ manage }: { manage: boolean }) {
+  const [receipt, setReceipt] = useState<Invoice | null>(null);
+  const invoices = useQuery({
+    queryKey: ['billing-invoices'],
+    queryFn: () => api.get<Invoice[]>('/billing/invoices?size=36'),
+    enabled: manage,
+  });
+  const [params, setParams] = useSearchParams();
+  const paying =
+    invoices.data?.find(
+      (i) => i.id === params.get('pay') && i.status === 'open',
+    ) ?? null;
+  const pay = (invoice: Invoice | null) =>
+    setParams(invoice ? { pay: invoice.id } : {}, { replace: true });
+  if (!manage) return null;
+  return (
+    <>
+      <h2 className="mt-2 text-lg font-semibold">Faturas</h2>
+      {invoices.isError && <FormAlert message={errorMessage(invoices.error)} />}
+      <Card className="py-0">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Fatura</TableHead>
+              <TableHead>Período</TableHead>
+              <TableHead>Vencimento</TableHead>
+              <TableHead className="text-right">Total</TableHead>
+              <TableHead>Situação</TableHead>
+              <TableHead className="w-0" />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {invoices.isLoading && (
+              <TableRow>
+                <TableCell colSpan={6}>
+                  <Skeleton className="h-6 w-full" />
+                </TableCell>
+              </TableRow>
+            )}
+            {invoices.data?.length === 0 && (
+              <TableRow>
+                <TableCell
+                  colSpan={6}
+                  className="py-6 text-center text-muted-foreground"
+                >
+                  A primeira fatura sai 5 dias antes do fim do teste grátis.
+                </TableCell>
+              </TableRow>
+            )}
+            {invoices.data?.map((invoice) => (
+              <TableRow key={invoice.id}>
+                <TableCell className="font-medium">
+                  {invoice.number}
+                  <span className="block text-xs font-normal text-muted-foreground">
+                    {invoice.plan.name}
+                  </span>
+                </TableCell>
+                <TableCell>{period(invoice)}</TableCell>
+                <TableCell>{formatDay(invoice.dueAt)}</TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {formatMoney(invoice.total)}
+                </TableCell>
+                <TableCell>
+                  <InvoiceStatus invoice={invoice} />
+                </TableCell>
+                <TableCell className="text-right">
+                  {invoice.status === 'open' ? (
+                    <Button size="sm" onClick={() => pay(invoice)}>
+                      Pagar
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setReceipt(invoice)}
+                    >
+                      <Receipt /> Comprovante
+                    </Button>
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Card>
+      {receipt && (
+        <ReceiptDialog invoice={receipt} onClose={() => setReceipt(null)} />
+      )}
+      {paying && (
+        <InvoicePaymentDialog invoice={paying} onClose={() => pay(null)} />
+      )}
+    </>
+  );
+}
+
 export function BillingPage() {
   const { can } = useAuth();
   const confirm = useConfirm();
@@ -218,13 +472,14 @@ export function BillingPage() {
         ? 'A troca agendada é cancelada.'
         : now
           ? `Vale agora. ${s.status === 'trialing' ? 'O teste grátis continua até o fim.' : 'A próxima fatura já vem com o preço novo.'}`
-          : `Vale no fim do período atual${s.periodEnd ? `, em ${formatDate(s.periodEnd)}` : ''}. Até lá, o plano ${s.plan.name} continua.`,
+          : `Vale no fim do período atual${s.periodEnd ? `, em ${formatDay(s.periodEnd)}` : ''}. Até lá, o plano ${s.plan.name} continua.`,
       confirmLabel: back ? 'Manter' : 'Mudar de plano',
       action: async () => {
         const next = await api.put<Subscription>('/billing/subscription/plan', {
           planId: plan.id,
         });
         queryClient.setQueryData(['subscription'], next);
+        queryClient.invalidateQueries({ queryKey: ['billing-invoices'] });
         toast.success(
           back
             ? 'Troca cancelada.'
@@ -268,8 +523,7 @@ export function BillingPage() {
             <CardContent className="flex flex-col gap-4 text-sm">
               {s.status === 'trialing' && s.trialEndsAt && (
                 <p>
-                  Teste grátis até <strong>{formatDate(s.trialEndsAt)}</strong>{' '}
-                  (
+                  Teste grátis até <strong>{formatDay(s.trialEndsAt)}</strong> (
                   {daysLeft(s.trialEndsAt) === 1
                     ? 'falta 1 dia'
                     : `faltam ${daysLeft(s.trialEndsAt)} dias`}
@@ -278,8 +532,8 @@ export function BillingPage() {
               )}
               {s.periodEnd && s.status !== 'trialing' && (
                 <p>
-                  Período atual: {formatDate(s.periodStart)} a{' '}
-                  {formatDate(s.periodEnd)}.
+                  Período atual: {formatDay(s.periodStart)} a{' '}
+                  {formatDay(s.periodEnd)}.
                 </p>
               )}
               {s.nextPlan && (
@@ -289,9 +543,25 @@ export function BillingPage() {
                   {formatMoney(s.nextPlan.price)} por mês).
                 </p>
               )}
+              {s.discountPercent && (
+                <p>
+                  Desconto de{' '}
+                  <strong>{s.discountPercent.replace('.', ',')}%</strong>
+                  {s.discountUntil
+                    ? ` nas faturas até ${formatDay(s.discountUntil)}`
+                    : ' em todas as faturas'}
+                  .
+                </p>
+              )}
+              {s.credit && Number(s.credit) > 0 && (
+                <p>
+                  Créditos de <strong>{formatMoney(s.credit)}</strong>, abatidos
+                  das próximas faturas.
+                </p>
+              )}
               <p className="text-muted-foreground">
-                O pagamento das faturas, por Pix ou cartão pelo Mercado Pago,
-                aparece aqui quando a cobrança começar.
+                A fatura de cada mês sai 5 dias antes do vencimento e é paga
+                aqui mesmo, por Pix ou cartão (Mercado Pago).
               </p>
             </CardContent>
           </Card>
@@ -317,6 +587,7 @@ export function BillingPage() {
           </Card>
         </div>
       )}
+      <Invoices manage={manage} />
       <h2 className="mt-2 text-lg font-semibold">Planos</h2>
       {plans.isError && <FormAlert message={errorMessage(plans.error)} />}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">

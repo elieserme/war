@@ -263,8 +263,11 @@ func (h *handlers) setCompanyPlan(c fiber.Ctx) error {
 		if err != nil {
 			return nil, core.DBErr(err)
 		}
-		return map[string]any{"from": s.Plan.Code, "to": code}, tx.X(`update subscription set plan_id = $1, next_plan_id = null,
-			updated_at = $2 where company_id = $3`, *r.PlanID, tx.Now, s.CompanyID)
+		if err := tx.X(`update subscription set plan_id = $1, next_plan_id = null, updated_at = $2 where company_id = $3`,
+			*r.PlanID, tx.Now, s.CompanyID); err != nil {
+			return nil, err
+		}
+		return map[string]any{"from": s.Plan.Code, "to": code}, h.repriced(tx, s.CompanyID)
 	})
 }
 
@@ -294,12 +297,21 @@ func (h *handlers) extendTrial(c fiber.Ctx) error {
 		return core.Invalid("trialEndsAt", "deve ser uma data futura")
 	}
 	return h.changeSubscription(c, caller, "subscription.trial_extended", func(tx *core.Tx, s *billing.Subscription) (map[string]any, error) {
-		trial := s.Status == "trialing" || s.Status == "read_only" && s.LastPaidAt == nil
-		if !trial {
+		// Still in the trial: never paid a month (past due or read only by the first invoice)
+		if s.PeriodEnd != nil || s.Status == "canceled" {
 			return nil, core.Conflict("not_trialing", "A empresa não está no teste grátis.")
 		}
-		return map[string]any{"trialEndsAt": core.Instant(*r.TrialEndsAt)}, tx.X(`update subscription set status = 'trialing',
-			trial_ends_at = $1, updated_at = $2 where company_id = $3`, *r.TrialEndsAt, tx.Now, s.CompanyID)
+		// The invoice of the old end goes; the job makes the one of the new end
+		if err := billing.VoidOpen(tx, s.CompanyID); err != nil {
+			return nil, err
+		}
+		if err := tx.X(`update subscription set trial_ends_at = $1, updated_at = $2 where company_id = $3`,
+			*r.TrialEndsAt, tx.Now, s.CompanyID); err != nil {
+			return nil, err
+		}
+		end := *r.TrialEndsAt
+		s.TrialEndsAt = &end
+		return map[string]any{"trialEndsAt": core.Instant(end)}, h.settle(tx, s)
 	})
 }
 

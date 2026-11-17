@@ -75,6 +75,27 @@ func Render(template, to string, payload map[string]string) (MailMessage, error)
 		return compose(to, fmt.Sprintf("%s será excluída em %s dias", get("company"), get("days")), greeting,
 			fmt.Sprintf("Ninguém entra em %s há %s dias. Se ninguém entrar até %s, a empresa e todos os seus dados serão excluídos e não poderão ser recuperados. Para mantê-la, basta entrar no sistema.",
 				get("company"), get("inactiveDays"), get("deleteOn")), "Entrar", link), nil
+	// The cobrança (10 §3.4): number, total (formatted), plan, period, dueOn, readOnlyOn
+	case "invoice_created":
+		return compose(to, fmt.Sprintf("Fatura %s de %s: %s", get("number"), get("company"), get("total")), greeting,
+			fmt.Sprintf("A fatura %s de %s, do plano %s (%s), no valor de %s, vence em %s. Pague por Pix, cartão ou boleto.",
+				get("number"), get("company"), get("plan"), get("period"), get("total"), get("dueOn")), "Pagar a fatura", link), nil
+	case "invoice_due_soon":
+		return compose(to, fmt.Sprintf("A fatura %s de %s vence amanhã", get("number"), get("company")), greeting,
+			fmt.Sprintf("A fatura %s de %s, no valor de %s, vence amanhã, %s.", get("number"), get("company"), get("total"), get("dueOn")),
+			"Pagar a fatura", link), nil
+	case "invoice_overdue":
+		return compose(to, fmt.Sprintf("A fatura %s de %s venceu", get("number"), get("company")), greeting,
+			fmt.Sprintf("A fatura %s de %s, no valor de %s, venceu em %s. Pague até %s para continuar usando o sistema normalmente; depois disso, a empresa fica somente leitura.",
+				get("number"), get("company"), get("total"), get("dueOn"), get("readOnlyOn")), "Pagar a fatura", link), nil
+	case "subscription_read_only":
+		return compose(to, get("company")+" está somente leitura", greeting,
+			fmt.Sprintf("A fatura %s de %s, no valor de %s, segue em aberto. Até o pagamento, dá para ver e exportar os dados, mas não para gravar.",
+				get("number"), get("company"), get("total")), "Pagar a fatura", link), nil
+	case "invoice_paid":
+		return compose(to, fmt.Sprintf("Pagamento recebido: fatura %s de %s", get("number"), get("company")), greeting,
+			fmt.Sprintf("Recebemos o pagamento da fatura %s de %s, no valor de %s. Obrigado!", get("number"), get("company"), get("total")),
+			"Ver a assinatura", link), nil
 	}
 	return MailMessage{}, fmt.Errorf("unknown e-mail template %s", template)
 }
@@ -167,6 +188,7 @@ const (
 	SendLock      = 1_001
 	CleanupLock   = 1_002
 	RetentionLock = 1_003
+	BillingLock   = 1_004
 	maxAttempts   = 5
 	sendBatch     = 20
 )

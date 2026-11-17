@@ -252,6 +252,10 @@ func Jobs(ctx context.Context, app *core.App) {
 		_, err := sales.ExpireQuotes(ctx, app.DB)
 		return err
 	})
+	every(time.Hour, "Billing", func() error {
+		_, _, err := billing.Run(ctx, app, core.Now())
+		return err
+	})
 	if app.Settings.TenantRetentionEnable {
 		every(time.Hour, "Company retention", func() error {
 			_, _, err := tenancy.Retain(ctx, app, core.Now())

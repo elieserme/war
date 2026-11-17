@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from "react";
 
-import { EventOutlined, SwapHorizOutlined } from "@mui/icons-material";
+import { EventOutlined, PercentOutlined, RedeemOutlined, SwapHorizOutlined } from "@mui/icons-material";
 import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, MenuItem, TextField } from "@mui/material";
 
 import { api } from "../api";
 import { errorMessage, Field, FieldGrid, Section, useToast } from "../components/common";
 import { formatDate, formatDateTime, formatMoney, limitText, SUBSCRIPTION_STATUS } from "../format";
+import { FormDialog, moneyInput } from "../components/FormDialog";
 import { useLoad } from "../useLoad";
 import type { Plan } from "./Plans";
 
@@ -19,6 +20,9 @@ export interface Subscription {
   periodEnd: string | null;
   lastPaidAt: string | null;
   usage: { users: number; stores: number };
+  discountPercent: string | null;
+  discountUntil: string | null;
+  credit: string;
 }
 
 export const SubscriptionChip = ({ status }: { status: string | null }) => {
@@ -39,9 +43,14 @@ export const SubscriptionSection = ({
   subscription: Subscription;
   onChanged: (company: unknown) => void;
 }) => {
-  const [dialog, setDialog] = useState<"plan" | "trial" | null>(null);
+  const [dialog, setDialog] = useState<"plan" | "trial" | "discount" | "credit" | null>(null);
   const { show, toast } = useToast();
-  const trial = s.status === "trialing" || (s.status === "read_only" && !s.lastPaidAt);
+  const trial = s.status !== "canceled" && !s.periodEnd;
+  const changed = (message: string) => (detail: unknown) => {
+    setDialog(null);
+    onChanged(detail);
+    show(message);
+  };
   const over = (used: number, max: number | null) => max !== null && used > max;
 
   return (
@@ -54,6 +63,12 @@ export const SubscriptionSection = ({
               Prorrogar teste
             </Button>
           )}
+          <Button size="small" startIcon={<PercentOutlined />} onClick={() => setDialog("discount")}>
+            Desconto
+          </Button>
+          <Button size="small" startIcon={<RedeemOutlined />} onClick={() => setDialog("credit")}>
+            Crédito
+          </Button>
           <Button size="small" startIcon={<SwapHorizOutlined />} onClick={() => setDialog("plan")}>
             Trocar plano
           </Button>
@@ -79,6 +94,10 @@ export const SubscriptionSection = ({
         </Field>
         <Field label="Último pagamento">{formatDateTime(s.lastPaidAt)}</Field>
         {s.nextPlan && <Field label="Troca agendada">{s.nextPlan.name} no fim do período</Field>}
+        <Field label="Desconto">
+          {s.discountPercent ? `${s.discountPercent.replace(".", ",")}%${s.discountUntil ? ` até ${formatDate(s.discountUntil)}` : " sempre"}` : "—"}
+        </Field>
+        <Field label="Créditos">{formatMoney(s.credit)}</Field>
       </FieldGrid>
       {dialog === "plan" && (
         <PlanDialog
@@ -102,6 +121,36 @@ export const SubscriptionSection = ({
             onChanged(detail);
             show("Teste prorrogado.");
           }}
+        />
+      )}
+      {dialog === "discount" && (
+        <FormDialog
+          title="Desconto"
+          text="Em % sobre o plano, nas faturas dos meses que começam no prazo; a fatura em aberto já muda. Vazio ou 0 tira o desconto."
+          fields={[
+            { name: "percent", label: "Desconto", type: "money", adornment: "%", initial: s.discountPercent?.replace(".", ",") ?? "" },
+            { name: "months", label: "Por quantos meses", type: "number", helper: "Vazio: sempre" },
+          ]}
+          confirm="Salvar"
+          onClose={() => setDialog(null)}
+          onSubmit={async (v) =>
+            changed("Desconto salvo.")(
+              await api.put(`/companies/${company}/subscription/discount`, { percent: moneyInput(v.percent) || null, months: v.months ? Number(v.months) : null }),
+            )
+          }
+        />
+      )}
+      {dialog === "credit" && (
+        <FormDialog
+          title="Crédito"
+          text="Abatido das próximas faturas (a em aberto já muda); um crédito que cobre a fatura a paga."
+          fields={[
+            { name: "amount", label: "Valor", type: "money", required: true },
+            { name: "reason", label: "Motivo", type: "multiline", required: true },
+          ]}
+          confirm="Conceder"
+          onClose={() => setDialog(null)}
+          onSubmit={async (v) => changed("Crédito concedido.")(await api.post(`/companies/${company}/credits`, { amount: moneyInput(v.amount), reason: v.reason }))}
         />
       )}
       {toast}

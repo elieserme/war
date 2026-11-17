@@ -76,6 +76,19 @@ type Settings struct {
 	PlatformTOTPKey string
 	// The days of the free trial of a new company (BILLING_TRIAL_DAYS)
 	BillingTrialDays int
+	// The cobrança (10 §3.4): the invoice is made this many days before the end of the period, and
+	// a company this many days past the due date of an invoice is read only
+	BillingInvoiceDaysBefore int
+	BillingGraceDays         int
+	// Mercado Pago: without the access token and the public key (of the Payment Brick of the
+	// frontend) the payment is off (503 billing_unavailable); the secret checks the signature of
+	// the webhooks; the notification URL, when set, goes in each payment (otherwise the one of
+	// the panel of Mercado Pago)
+	MercadoPagoAccessToken     string
+	MercadoPagoPublicKey       string
+	MercadoPagoWebhookSecret   string
+	MercadoPagoAPIURL          string
+	MercadoPagoNotificationURL string
 }
 
 // SettingsFromEnv reads the environment
@@ -169,6 +182,13 @@ func SettingsFrom(get func(string) string) (*Settings, error) {
 		TLSClientCAFile:            strings.TrimSpace(get("TLS_CLIENT_CA_FILE")),
 		PlatformTOTPKey:            strings.TrimSpace(get("PLATFORM_TOTP_KEY")),
 		BillingTrialDays:           atLeastOne("BILLING_TRIAL_DAYS", 14),
+		BillingInvoiceDaysBefore:   atLeastOne("BILLING_INVOICE_DAYS_BEFORE", 5),
+		BillingGraceDays:           atLeastOne("BILLING_GRACE_DAYS", 7),
+		MercadoPagoAccessToken:     strings.TrimSpace(get("MERCADOPAGO_ACCESS_TOKEN")),
+		MercadoPagoPublicKey:       strings.TrimSpace(get("MERCADOPAGO_PUBLIC_KEY")),
+		MercadoPagoWebhookSecret:   strings.TrimSpace(get("MERCADOPAGO_WEBHOOK_SECRET")),
+		MercadoPagoAPIURL:          strings.TrimRight(text("MERCADOPAGO_API_URL", "https://api.mercadopago.com"), "/"),
+		MercadoPagoNotificationURL: strings.TrimSpace(get("MERCADOPAGO_NOTIFICATION_URL")),
 	}
 	if failure != nil {
 		return nil, failure

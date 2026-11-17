@@ -359,6 +359,17 @@ abandonadas (APIs Quarkus, ASP.NET Core e Rust, frontend Metronic, PgBouncer) es
   `402` sai antes de qualquer handler; `/v1/auth` e `/v1/billing` ficam de fora para o dono sair
   da situação.
 
+- **A situação da assinatura é derivada** (10 §3.4.1): `billing.Settle` a recalcula das faturas em aberto
+  e do período pago, chamado pelo job e por toda ação de cobrança; nenhuma transição é escrita à mão.
+- **Créditos como livro-razão** (`company_credit`: concessões positivas, usos negativos ligados à fatura),
+  em vez de `remaining` por crédito: reprecificar ou cancelar uma fatura só apaga os usos dela.
+- **Checkout Transparente, não Checkout Pro**: o dono paga sem sair da tela. O cartão vai nos campos do
+  Payment Brick (tokenizado pelo Mercado Pago, fora do escopo PCI da API); a API cobra o total da fatura.
+  Um segundo pagamento aprovado de uma fatura que já não está em aberto é reembolsado sozinho.
+- **Confirmação sem webhook** (`confirm`, chamado pela tela enquanto o Pix espera): o Mercado Pago não
+  alcança `localhost`, e o webhook pode atrasar; os dois leem o pagamento no Mercado Pago e são idempotentes.
+- **Faturas sem FK para a empresa**, com `company_name`: sobrevivem à retenção para os relatórios.
+
 ## Pendente
 
 - Funcionalidades da especificação ainda sem implementação: a imagem e os demais campos da loja, anexos (02 §9.4), a limpeza de órfãos do storage

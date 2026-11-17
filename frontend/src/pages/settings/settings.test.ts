@@ -31,7 +31,12 @@ describe('the company form', () => {
   });
 
   it('sends the masks out, blank fields as null and the UF in capitals', () => {
-    const body = companyBody({ ...companyValues(company), complement: '  ', state: 'sp', email: ' contato@loja.com.br ' });
+    const body = companyBody({
+      ...companyValues(company),
+      complement: '  ',
+      state: 'sp',
+      email: ' contato@loja.com.br ',
+    });
     expect(body).toMatchObject({
       phone: '11999990000',
       zipCode: '01001000',

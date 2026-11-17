@@ -84,6 +84,13 @@ As variáveis de ambiente são as de `../docs/02-api.md` §4, entre elas:
 | `TLS_CLIENT_CA_FILE` | vazia | a CA dos certificados de cliente: com TLS na API, só quem apresenta um certificado dela se conecta de fora do host (o Authenticated Origin Pulls do Cloudflare; `../docs/02-api.md` §18.4) |
 | `TLS_CERT_FILE`, `TLS_KEY_FILE` | vazias | os PEM da cadeia e da chave: HTTPS (HTTP/1.1) na própria API, relidos quando mudam; vazias, texto puro HTTP/1.1 (sem HTTP/2: o fasthttp não tem) (`../docs/02-api.md` §18.4) |
 | `BILLING_TRIAL_DAYS` | 14 | os dias do teste grátis de uma empresa nova (`../docs/10-plataforma-e-cobranca.md` §3.3) |
+| `BILLING_INVOICE_DAYS_BEFORE` | 5 | a fatura sai estes dias antes do fim do período (§3.4) |
+| `BILLING_GRACE_DAYS` | 7 | dias de atraso até a empresa ficar somente leitura |
+| `MERCADOPAGO_ACCESS_TOKEN` | vazia | o token do Mercado Pago; vazio, o pagamento on-line fica desligado (`503 billing_unavailable`) |
+| `MERCADOPAGO_PUBLIC_KEY` | vazia | a chave pública da conta, entregue ao Payment Brick do frontend; vazia, pagamento desligado |
+| `MERCADOPAGO_WEBHOOK_SECRET` | vazia | a chave que confere o `x-signature` dos webhooks |
+| `MERCADOPAGO_API_URL` | `https://api.mercadopago.com` | trocada nos testes |
+| `MERCADOPAGO_NOTIFICATION_URL` | vazia | a URL pública de `/v1/billing/mercadopago/webhook`, posta em cada pagamento; vazia, a do painel do Mercado Pago |
 | `PLATFORM_TOTP_KEY` | vazia | a chave (32 bytes, base64) que cifra os segredos TOTP dos operadores da plataforma; vazia, derivada da chave privada do JWT (`../docs/10-plataforma-e-cobranca.md` §3.1) |
 | `PLATFORM_OPERATOR_PASSWORD` | vazia | só para `platform-operator`: a senha do operador criado; vazia, uma gerada e mostrada uma vez |
 | `GOGC`, `GOMEMLIMIT` | `200`, 80% do container | o GC do Go (`cmd/decisao/gc.go`) |

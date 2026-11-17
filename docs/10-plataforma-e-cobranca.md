@@ -8,7 +8,7 @@ também para `DECISIONS.md`, e cada fase atualiza `04-endpoints-e-regras.md` com
 
 | Tema | Decisão |
 |------|---------|
-| Cobrança | **Fatura mensal** gerada pelo sistema, paga pelo Checkout do Mercado Pago (Pix, cartão ou boleto); o webhook confirma o pagamento. Sem assinatura recorrente de cartão (preapproval) por enquanto |
+| Cobrança | **Fatura mensal** gerada pelo sistema, paga dentro do frontend pelo **Checkout Transparente** do Mercado Pago (Payment Brick: Pix ou cartão); o webhook confirma o pagamento. Sem assinatura recorrente de cartão (preapproval) por enquanto |
 | Planos | **Faixas com limites** (usuários e lojas), mantidas no admin, com **teste grátis** no signup. Subir de plano vale na hora; descer vale no próximo ciclo e precisa caber nos limites |
 | Inadimplência | Aviso e e-mails a partir do vencimento; depois de uma **carência** (7 dias), a empresa fica **somente leitura** (vê, exporta e paga, não grava) até pagar. O bloqueio pelo operador é outra coisa: total |
 | Admin | Deixa de ser o back-office da empresa e vira o **painel da plataforma**. Antes disso, as telas de empresa que só ele tem **vão para o frontend** (fase P1), para nenhum cliente perder uma tela |
@@ -26,7 +26,7 @@ em `numeric(12,2)`, sempre em reais.
 |--------|-------------------|
 | `plan` | `id`, `code` (único), `name`, `description`, `price` (mensal), `max_users`, `max_stores` (nulos = sem limite), `active`, `sort_order`, `public` (aparece para o dono escolher) |
 | `subscription` | `company_id` (PK), `plan_id`, `status` (`trialing`, `active`, `past_due`, `read_only`, `canceled`), `trial_ends_at`, `period_start`, `period_end`, `next_plan_id` (descida agendada), `discount_percent`, `discount_until`, `partner_id`, `partner_since` |
-| `invoice` | `id`, `number` (sequencial da plataforma), `company_id`, `plan_id`, `period_start`, `period_end`, `amount`, `discount`, `credit_applied`, `total`, `refunded`, `status` (`open`, `paid`, `void`, `refunded`), `due_date`, `paid_at`, `payment_method`, `mp_preference_id`, `mp_payment_id`, `checkout_url`, `note` |
+| `invoice` | `id`, `number` (sequencial da plataforma), `company_id`, `plan_id`, `period_start`, `period_end`, `amount`, `discount`, `credit_applied`, `total`, `refunded`, `status` (`open`, `paid`, `void`, `refunded`), `due_date`, `paid_at`, `payment_method`, `mp_payment_id`, `pending_payment_id` (o Pix à espera), `note` |
 | `invoice_refund` | `id`, `invoice_id`, `amount`, `reason`, `mp_refund_id`, `account_id` (operador), `created_at` |
 | `company_credit` | `id`, `company_id`, `amount`, `remaining`, `reason`, `account_id`, `created_at` |
 | `payment_event` | `id`, `provider`, `external_id`, `topic`, `payload` (jsonb), `received_at`, `processed_at`, `error`: o log dos webhooks, que os torna idempotentes |
@@ -83,8 +83,8 @@ Colunas novas: `company.status` (que já aceita `active`, `suspended` e `cancell
 - O operador troca o plano de uma empresa na hora (qualquer plano ativo, público ou não, mesmo
   acima do uso: ela só não cresce) e prorroga o teste; uma empresa `read_only` que nunca pagou volta
   ao teste.
-- Até a P4, nada leva uma assinatura a `read_only` nem aplica o `next_plan_id`: o job das faturas
-  faz as duas coisas (fim do teste → fatura → carência → somente leitura; fim do período → plano agendado).
+- O job das faturas (§3.4) leva a assinatura a `past_due` e `read_only` e aplica o `next_plan_id`: a fatura
+  do mês seguinte já sai com o plano agendado, e ele vale quando o mês pago começa.
 - Planos iniciais (migração `20261117010727_plans.sql`, preços provisórios): Essencial R$ 79,90
   (3 usuários, 1 loja, padrão), Profissional R$ 149,90 (10, 3), Empresarial R$ 299,90 (sem limite).
   As empresas que já existiam ganharam 14 dias de teste no Essencial.
@@ -99,9 +99,13 @@ Colunas novas: `company.status` (que já aceita `active`, `suspended` e `cancell
   - manda e-mails (fatura gerada, vence amanhã, venceu, somente leitura, paga).
 - Pagar:
   - o dono abre a fatura no frontend;
-  - a API cria (ou reaproveita) a **preferência do Checkout Pro**, com `external_reference` = id da
-    fatura, e devolve `checkout_url`;
-  - depois do pagamento, o Mercado Pago volta para `/settings/billing`.
+  - o **Payment Brick** do Mercado Pago (`@mercadopago/sdk-react`, com `MERCADOPAGO_PUBLIC_KEY`) abre
+    na própria tela: o cartão é digitado nos campos do Mercado Pago, que devolvem um token (o número
+    do cartão nunca passa pela API); ou Pix;
+  - a API cria o pagamento em `POST /v1/payments` com o **total da fatura** (nunca um valor do
+    cliente), `external_reference` = id da fatura, uma parcela e `X-Idempotency-Key`;
+  - cartão aprovado: a fatura é paga na hora; recusado: `422 payment_rejected` com o motivo;
+  - Pix: a tela mostra o QR code (30 minutos) e pergunta à API a cada 5 s até ser pago.
 - Webhook `POST /v1/billing/mercadopago/webhook`, público, sem token:
   - confere a assinatura (`x-signature`, HMAC-SHA256 com `MERCADOPAGO_WEBHOOK_SECRET`);
   - grava `payment_event` (idempotente por `external_id`);
@@ -116,6 +120,45 @@ Colunas novas: `company.status` (que já aceita `active`, `suspended` e `cancell
   futuro, volta a `past_due` ou `active`.
 - Toda chamada ao Mercado Pago leva `X-Idempotency-Key`. Nos testes, um servidor falso (`httptest`)
   responde no lugar dele (`MERCADOPAGO_API_URL`).
+
+### 3.4.1 Como ficou (P4)
+
+- **Período pago.** A assinatura vale até `period_end` (ou, nunca paga, até `trial_ends_at`). A fatura do
+  mês seguinte é `[fim, fim + 1 mês)`, vence no `fim` (`invoice.due_at`) e é única por empresa e início
+  enquanto `open` ou `paid`. Uma fatura paga só move o período quando o mês dela começa; paga antes,
+  espera (o job aplica).
+- **Situação derivada.** `billing.Settle` recalcula a situação pelas faturas em aberto: nenhuma vencida
+  → `active` (ou `trialing`, se nunca pagou); vencida → `past_due`; vencida há `BILLING_GRACE_DAYS` →
+  `read_only`. O job, o pagamento, a baixa manual, o novo vencimento e a prorrogação do teste chamam o
+  mesmo cálculo; não há transição escrita à mão.
+- **Job** de hora em hora (`billing.Run`, advisory lock `1004`, desligado com `JOBS_ENABLED=false`):
+  gera, assenta e manda os lembretes (vence amanhã, venceu, somente leitura), cada um uma vez por fatura
+  (`*_sent_at`). "Fatura gerada" e "pagamento recebido" saem na hora.
+- **Preço.** `amount` = preço do plano do mês (o agendado, se houver); `discount` = `discount_percent` da
+  assinatura, se o mês começa antes de `discount_until` (nulo: sempre); `credit_applied` = o que o saldo
+  de créditos cobre. Trocar plano, desconto ou crédito **reprecifica** a fatura em aberto (e esquece o
+  Pix à espera do total antigo). Total zero: paga na hora (`payment_method = credit`).
+- **Créditos** são um livro-razão em `company_credit`: concessões positivas (com motivo e operador) e
+  usos negativos ligados à fatura; o saldo é a soma. Cancelar uma fatura devolve o uso.
+- **Faturas sobrevivem à empresa**: `invoice.company_id` não tem FK e a fatura guarda `company_name`,
+  para os relatórios (P6) mesmo depois da retenção.
+- **Checkout Transparente** (não o Checkout Pro): o pagamento acontece na tela da assinatura, sem ir ao
+  site do Mercado Pago. Um Pix à espera fica em `invoice.pending_payment_id`: pedir Pix de novo (ou
+  recarregar a tela) mostra o mesmo QR code enquanto faltam mais de 2 minutos, em vez de um segundo Pix.
+- **Confirmação sem webhook** (`POST /billing/invoices/{id}/confirm`, com o id do pagamento): enquanto o
+  Pix espera, a tela pede à API que leia o pagamento no Mercado Pago, confira o `external_reference` e o
+  aplique, sem esperar o webhook (que segue valendo, e é idempotente com ela).
+- **Webhook**: sem `MERCADOPAGO_WEBHOOK_SECRET`, a assinatura não é conferida (o pagamento é lido no
+  Mercado Pago de qualquer forma); com ele, assinatura errada → `401 invalid_signature`. Um pagamento
+  aprovado para uma fatura que não está em aberto (um segundo Pix, uma fatura cancelada) é **reembolsado
+  por inteiro** no Mercado Pago (chave `duplicate-<pagamento>`) e fica anotado em `payment_event.error`.
+  `refunded`/`charged_back` vindos do Mercado Pago registram o reembolso do que restava.
+- **Reembolso** não mexe na assinatura (o mês segue pago); para cortar o acesso, o operador bloqueia.
+  Reembolsado por inteiro antes do mês começar, o job emite a fatura do mês de novo.
+- **Prorrogar o teste** (só de quem nunca pagou um mês) cancela (`void`) a fatura em aberto; o job faz a
+  do novo fim. Cancelar uma fatura avulsa não existe: o operador reprecifica (desconto, crédito, plano),
+  muda o vencimento ou dá baixa.
+- Comissões entram na P5.
 
 ### 3.5 Parceiros e comissões
 
@@ -159,6 +202,8 @@ Colunas novas: `company.status` (que já aceita `active`, `suspended` e `cancell
 | `MERCADOPAGO_ACCESS_TOKEN` | — | Token da conta de produção (ou de teste) |
 | `MERCADOPAGO_WEBHOOK_SECRET` | — | Assinatura dos webhooks |
 | `MERCADOPAGO_API_URL` | `https://api.mercadopago.com` | Trocada nos testes |
+| `MERCADOPAGO_PUBLIC_KEY` | — | A chave pública, do Payment Brick do frontend (sem ela, pagamento desligado) |
+| `MERCADOPAGO_NOTIFICATION_URL` | — | A URL pública do webhook, posta em cada pagamento; vazia, vale a do painel do Mercado Pago |
 | `BILLING_TRIAL_DAYS` | 14 | Teste grátis |
 | `BILLING_GRACE_DAYS` | 7 | Carência antes do somente leitura |
 | `BILLING_INVOICE_DAYS_BEFORE` | 5 | Antecedência da fatura |
@@ -174,7 +219,7 @@ Sem `MERCADOPAGO_ACCESS_TOKEN`, a cobrança fica desligada: as faturas são gera
 | **P1 — Telas da empresa no frontend** (feita) | Empresa (dados, logo, configurações), lojas, depósitos, unidades, marcas, cores, formas e condições de pagamento, plano de contas, perfis e permissões, com lixeira e histórico onde a API tem | Tudo o que o admin de hoje configura existe no frontend |
 | **P2 — Base da plataforma** (feita) | `platform_account`, login com TOTP, auditoria, CLI do primeiro operador; bloqueio de empresa e de conta; o admin reescrito como painel da plataforma (login, empresas, contas, operadores), sem as telas de empresa | Um operador entra com 2FA, bloqueia e desbloqueia empresa e conta; um token de empresa não entra em `/v1/platform` |
 | **P3 — Planos e assinatura** (feita) | Planos (API e admin), assinatura no signup com teste, limites, troca de plano, `read_only`, retenção que poupa quem paga; tela Assinatura no frontend (sem pagar ainda) | Limites e somente leitura cobertos por testes e2e |
-| **P4 — Cobrança Mercado Pago** | Job de faturas, Checkout Pro, webhook assinado, e-mails, faixa de aviso, pagar no frontend; no admin, faturas com reembolso, baixa manual, prorrogação, descontos e créditos | Fluxo completo contra o servidor falso; um pagamento real no sandbox |
+| **P4 — Cobrança Mercado Pago** (feita; falta o pagamento real no sandbox: as credenciais de teste respondem `401 Unauthorized use of live credentials` até em um pagamento mínimo direto no Mercado Pago) | Job de faturas, Checkout Transparente (Pix e cartão), webhook assinado, e-mails, faixa de aviso, pagar no frontend; no admin, faturas com reembolso, baixa manual, prorrogação, descontos e créditos | Fluxo completo contra o servidor falso; um pagamento real no sandbox |
 | **P5 — Parceiros** | Cadastro, indicação no signup, ligação pelo operador, comissões e estornos, repasses, portal do parceiro | Comissão e estorno conferidos em testes |
 | **P6 — Painel e relatórios** | Indicadores do painel e relatórios com CSV | Números conferidos contra uma base de demonstração |
 
