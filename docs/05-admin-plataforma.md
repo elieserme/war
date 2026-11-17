@@ -1,0 +1,75 @@
+# 05 — Admin: o painel da plataforma
+
+## 1. Papel do admin
+
+O admin é o painel de quem **opera o SaaS**: os operadores do decisao.net e, a partir da P5, os
+parceiros. Ele não repete o frontend: as telas de uma empresa (cadastro, lojas, usuários, perfis,
+configurações) ficam no frontend (06), e o dono as usa lá. O admin vê **todas** as empresas e contas,
+bloqueia e desbloqueia, administra os operadores e mostra a auditoria. Planos, faturas, parceiros,
+painel e relatórios entram nas fases P3 a P6 (10 §6).
+
+## 2. Acesso
+
+- Contas próprias (`platform_account`), separadas dos usuários das empresas, nas rotas
+  `/v1/platform/*` (04 §14, 10 §3.1). Um token de empresa não entra nelas, nem o contrário.
+- Login em dois passos: e-mail e senha (`POST /platform/auth/signin`), depois o código de 6 dígitos do
+  app autenticador (`POST /platform/auth/verify`). Na primeira entrada a conta ainda não tem o segundo
+  fator: a tela mostra o QR code (`otpauth://`, gerado no navegador com `qrcode`) e a chave para
+  digitar, e o código confirma que o app a guardou.
+- O primeiro operador é criado pela linha de comando:
+  `go run ./cmd/decisao platform-operator --email ... --name ...` (com `PLATFORM_OPERATOR_PASSWORD`, ou
+  uma senha gerada e mostrada uma vez). Os demais, por um operador, na tela Operadores.
+- Tokens no `localStorage` (`platformAccessToken`, `platformRefreshToken`); um 401 renova uma vez
+  (o refresh gira a cada uso) e, se não der, volta ao login. A sessão dura no máximo 12 horas.
+
+## 3. Stack
+
+| Item | Escolha |
+|------|---------|
+| UI | React 18, Material UI 6, MUI X Data Grid 7 (listas paginadas no servidor) |
+| Rotas | React Router 6 |
+| QR code | `qrcode` |
+| Build | Vite 7, TypeScript 5.9 |
+
+Sem refine: as telas são poucas e específicas, e o refine servia ao CRUD das telas de empresa, que
+foram para o frontend (P1).
+
+## 4. Estrutura
+
+```
+admin/src/
+  api.ts                cliente de /v1/platform: tokens, refresh, request(), page()
+  auth.tsx              conta logada (GET /platform/auth/me), signedIn, signOut
+  useLoad.ts            carga com recarga
+  format.ts             datas, CNPJ, papéis e ações da auditoria em pt-BR
+  theme.ts              tema claro/escuro do MUI
+  components/
+    Layout.tsx          menu lateral, cabeçalho com a conta, PageHeader
+    common.tsx          StatusChip, Field, Section, ConfirmDialog (com motivo), useToast
+  pages/
+    Login.tsx           senha, depois o código (setup com QR na primeira vez)
+    Companies.tsx       lista e detalhe da empresa, bloquear/desbloquear
+    Users.tsx           lista e detalhe da conta, bloquear/desbloquear, encerrar sessões
+    Operators.tsx       contas da plataforma: criar, bloquear, remover o segundo fator
+    Audit.tsx           auditoria com filtro por operador e por alvo
+    MyAccount.tsx       dados da conta e troca de senha
+```
+
+## 5. Telas
+
+| Tela | O que faz |
+|------|-----------|
+| Empresas | Lista paginada (mais novas primeiro), busca por nome, razão social, CNPJ ou e-mail e filtro de situação; colunas: empresa, CNPJ, dono, usuários ativos, situação, último acesso, criação |
+| Empresa | Dados, lojas, usuários (com papéis e situação no vínculo); **Bloquear** pede o motivo, que aparece na faixa da empresa bloqueada; **Desbloquear** |
+| Contas de usuário | Usuários de todas as empresas, busca por nome ou e-mail, "só as bloqueadas" |
+| Conta | Dados, sessões abertas, empresas; **Bloquear** (com motivo), **Desbloquear**, **Encerrar sessões** |
+| Operadores | Contas da plataforma com situação e segundo fator; **Novo operador** (nome, e-mail, senha inicial); bloquear (nunca a própria conta nem o último operador ativo), desbloquear, remover o segundo fator |
+| Auditoria | Cada ação: quando, quem, o quê, alvo (com link para empresa e conta), detalhes (o motivo do bloqueio) e IP |
+| Minha conta | Dados e troca de senha (as outras sessões acabam) |
+
+## 6. Configuração
+
+- `VITE_API_URL`: a API (ex.: `https://api.decisao.net/v1`); sem ela, `/api/v1`, que o Vite encaminha
+  para `API_TARGET` (padrão `http://localhost:8080`) em desenvolvimento.
+- O tema (claro, escuro ou o do sistema) fica no `localStorage` (`decisao-admin-mode`), lido também
+  pelo `index.html` para não piscar.

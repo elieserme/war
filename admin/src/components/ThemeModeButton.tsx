@@ -1,19 +1,17 @@
 import { useState } from "react";
-import { useTranslation } from "react-i18next";
 
 import { Check, DarkModeOutlined, DesktopWindowsOutlined, LightModeOutlined } from "@mui/icons-material";
 import { IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Tooltip } from "@mui/material";
 import { useColorScheme } from "@mui/material/styles";
 
 const MODES = [
-  { mode: "light", icon: LightModeOutlined },
-  { mode: "dark", icon: DarkModeOutlined },
-  { mode: "system", icon: DesktopWindowsOutlined },
+  { mode: "light", icon: LightModeOutlined, label: "Claro" },
+  { mode: "dark", icon: DarkModeOutlined, label: "Escuro" },
+  { mode: "system", icon: DesktopWindowsOutlined, label: "O do sistema" },
 ] as const;
 
 /** The theme of the admin: light, dark or the one of the system (kept in the browser). */
 export const ThemeModeButton = () => {
-  const { t } = useTranslation();
   const { mode, setMode } = useColorScheme();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const current = MODES.find((item) => item.mode === mode) ?? MODES[2];
@@ -21,10 +19,10 @@ export const ThemeModeButton = () => {
 
   return (
     <>
-      <Tooltip title={t("header.theme.title")}>
+      <Tooltip title={"Tema"}>
         <IconButton
           onClick={(event) => setAnchor(event.currentTarget)}
-          aria-label={t("header.theme.title")}
+          aria-label={"Tema"}
           aria-haspopup="menu"
           aria-expanded={!!anchor}
           color="inherit"
@@ -45,7 +43,7 @@ export const ThemeModeButton = () => {
             <ListItemIcon>
               <item.icon fontSize="small" />
             </ListItemIcon>
-            <ListItemText>{t(`header.theme.${item.mode}`)}</ListItemText>
+            <ListItemText>{item.label}</ListItemText>
             {item.mode === current.mode && <Check fontSize="small" sx={{ ml: 2 }} />}
           </MenuItem>
         ))}

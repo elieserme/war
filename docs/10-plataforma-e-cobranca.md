@@ -50,13 +50,22 @@ Colunas novas: `company.status` (que já aceita `active`, `suspended` e `cancell
   Bloqueio por tentativas, como no login das empresas.
 - Papel `operator`: tudo. Papel `partner`: só as próprias empresas, comissões, repasses e o link de indicação.
 - Toda escrita de um operador grava `platform_audit`.
-- `go run ./cmd/decisao platform-operator --email ... --name ...` cria o primeiro operador (senha
-  pedida no terminal).
+- `go run ./cmd/decisao platform-operator --email ... --name ...` cria o primeiro operador, com a senha
+  de `PLATFORM_OPERATOR_PASSWORD` ou uma gerada e mostrada uma vez.
+- TOTP da RFC 6238 (HMAC-SHA1, 6 dígitos, 30 s), na biblioteca padrão; aceita um passo antes e depois,
+  e nunca o mesmo passo duas vezes (`totp_last_step`). O segredo fica cifrado (AES-256-GCM) com
+  `PLATFORM_TOTP_KEY` ou, sem ela, com uma chave derivada da chave privada do JWT.
+- Tokens: as mesmas chaves RSA do JWT, com `aud` `{JWT_AUDIENCE}/platform` (acesso) e
+  `{JWT_AUDIENCE}/platform-mfa` (o desafio de 5 minutos entre a senha e o código). Cada pedido lê de
+  novo a conta e a sessão: bloquear ou encerrar vale na hora. Sessão de no máximo 12 h.
+- Rotas em 04 §14; telas em 05.
 
 ### 3.2 Empresa e conta bloqueadas
 
-- Empresa bloqueada (`suspended`): ninguém entra nela (`403 company_blocked`) e as sessões dela são revogadas.
-- Conta `blocked`: não entra em nenhuma empresa (`403 account_blocked`) e as sessões são revogadas.
+- Empresa bloqueada (`suspended`): ninguém entra nela (`403 company_blocked` no signin; nas rotas, o
+  acesso fica inativo, `403 membership_inactive`) e as sessões dela são revogadas.
+- Conta bloqueada (`custom_user.blocked_at`): não entra em nenhuma empresa (`403 account_blocked`, só
+  com a senha certa) e as sessões são revogadas.
 - Desbloquear devolve o acesso; nada é apagado.
 
 ### 3.3 Assinatura
@@ -155,7 +164,7 @@ Sem `MERCADOPAGO_ACCESS_TOKEN`, a cobrança fica desligada: as faturas são gera
 | Fase | Entrega | Aceite |
 |------|---------|--------|
 | **P1 — Telas da empresa no frontend** (feita) | Empresa (dados, logo, configurações), lojas, depósitos, unidades, marcas, cores, formas e condições de pagamento, plano de contas, perfis e permissões, com lixeira e histórico onde a API tem | Tudo o que o admin de hoje configura existe no frontend |
-| **P2 — Base da plataforma** | `platform_account`, login com TOTP, auditoria, CLI do primeiro operador; bloqueio de empresa e de conta; o admin reescrito como painel da plataforma (login, empresas, contas, operadores), sem as telas de empresa | Um operador entra com 2FA, bloqueia e desbloqueia empresa e conta; um token de empresa não entra em `/v1/platform` |
+| **P2 — Base da plataforma** (feita) | `platform_account`, login com TOTP, auditoria, CLI do primeiro operador; bloqueio de empresa e de conta; o admin reescrito como painel da plataforma (login, empresas, contas, operadores), sem as telas de empresa | Um operador entra com 2FA, bloqueia e desbloqueia empresa e conta; um token de empresa não entra em `/v1/platform` |
 | **P3 — Planos e assinatura** | Planos (API e admin), assinatura no signup com teste, limites, troca de plano, `read_only`, retenção que poupa quem paga; tela Assinatura no frontend (sem pagar ainda) | Limites e somente leitura cobertos por testes e2e |
 | **P4 — Cobrança Mercado Pago** | Job de faturas, Checkout Pro, webhook assinado, e-mails, faixa de aviso, pagar no frontend; no admin, faturas com reembolso, baixa manual, prorrogação, descontos e créditos | Fluxo completo contra o servidor falso; um pagamento real no sandbox |
 | **P5 — Parceiros** | Cadastro, indicação no signup, ligação pelo operador, comissões e estornos, repasses, portal do parceiro | Comissão e estorno conferidos em testes |

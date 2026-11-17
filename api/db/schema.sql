@@ -118,6 +118,8 @@ CREATE TABLE public.company (
     last_access_at timestamp with time zone,
     inactivity_warnings smallint DEFAULT 0 NOT NULL,
     inactivity_warned_at timestamp with time zone,
+    blocked_reason character varying(500),
+    blocked_at timestamp with time zone,
     CONSTRAINT ck_company_status CHECK (((status)::text = ANY (ARRAY[('active'::character varying)::text, ('suspended'::character varying)::text, ('cancelled'::character varying)::text]))),
     CONSTRAINT ck_company_tax_regime CHECK (((tax_regime)::text = ANY (ARRAY[('mei'::character varying)::text, ('simples_nacional'::character varying)::text, ('simples_excesso'::character varying)::text, ('lucro_presumido'::character varying)::text, ('lucro_real'::character varying)::text])))
 );
@@ -160,7 +162,9 @@ CREATE TABLE public.custom_user (
     created_at timestamp with time zone,
     created_by uuid,
     updated_at timestamp with time zone,
-    updated_by uuid
+    updated_by uuid,
+    blocked_at timestamp with time zone,
+    blocked_reason character varying(500)
 );
 
 CREATE TABLE public.document_sequence (
@@ -697,6 +701,69 @@ CREATE TABLE public.purchase_receipt_item (
     updated_at timestamp with time zone,
     updated_by uuid
 );
+
+CREATE TABLE public.platform_account (
+    id uuid NOT NULL,
+    email character varying(255) NOT NULL,
+    name character varying(255) NOT NULL,
+    password_hash character varying(255) NOT NULL,
+    role character varying(20) NOT NULL,
+    partner_id uuid,
+    totp_secret character varying(255),
+    totp_enabled_at timestamp with time zone,
+    totp_last_step bigint DEFAULT 0 NOT NULL,
+    status character varying(20) DEFAULT 'active'::character varying NOT NULL,
+    failed_login_count integer DEFAULT 0 NOT NULL,
+    locked_until timestamp with time zone,
+    last_login_at timestamp with time zone,
+    created_at timestamp with time zone NOT NULL,
+    created_by uuid,
+    updated_at timestamp with time zone,
+    CONSTRAINT pk_platform_account PRIMARY KEY (id),
+    CONSTRAINT ck_platform_account_role CHECK (((role)::text = ANY (ARRAY[('operator'::character varying)::text, ('partner'::character varying)::text]))),
+    CONSTRAINT ck_platform_account_status CHECK (((status)::text = ANY (ARRAY[('active'::character varying)::text, ('blocked'::character varying)::text])))
+);
+
+CREATE UNIQUE INDEX uq_platform_account_email ON public.platform_account USING btree (email);
+
+CREATE TABLE public.platform_audit (
+    id uuid NOT NULL,
+    account_id uuid,
+    action character varying(100) NOT NULL,
+    target_type character varying(50),
+    target_id character varying(100),
+    data jsonb DEFAULT '{}'::jsonb NOT NULL,
+    ip character varying(45),
+    created_at timestamp with time zone NOT NULL,
+    CONSTRAINT pk_platform_audit PRIMARY KEY (id),
+    CONSTRAINT fk_platform_audit_account_id FOREIGN KEY (account_id) REFERENCES public.platform_account(id)
+);
+
+CREATE INDEX ix_platform_audit_created_at ON public.platform_audit USING btree (created_at);
+
+CREATE INDEX ix_platform_audit_target ON public.platform_audit USING btree (target_type, target_id);
+
+CREATE INDEX ix_platform_audit_account_id ON public.platform_audit USING btree (account_id);
+
+CREATE TABLE public.platform_session (
+    id uuid NOT NULL,
+    account_id uuid NOT NULL,
+    family_id uuid NOT NULL,
+    token_hash character varying(64) NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    revoked_at timestamp with time zone,
+    user_agent character varying(500),
+    ip character varying(45),
+    created_at timestamp with time zone NOT NULL,
+    CONSTRAINT pk_platform_session PRIMARY KEY (id),
+    CONSTRAINT fk_platform_session_account_id FOREIGN KEY (account_id) REFERENCES public.platform_account(id)
+);
+
+CREATE UNIQUE INDEX uq_platform_session_token_hash ON public.platform_session USING btree (token_hash);
+
+CREATE INDEX ix_platform_session_account_id ON public.platform_session USING btree (account_id) WHERE (revoked_at IS NULL);
+
+CREATE INDEX ix_platform_session_family_id ON public.platform_session USING btree (family_id);
 
 CREATE TABLE public.refresh_token (
     id uuid NOT NULL,

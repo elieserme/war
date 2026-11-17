@@ -27,6 +27,8 @@ type App struct {
 	Images     *Images
 	Mailer     Mailer
 	WriteSlots *WriteSlots
+	// Seals the TOTP secrets of the platform accounts
+	Sealer *Sealer
 }
 
 // Access is what a membership may do in its company: its roles, their permissions and its
@@ -109,8 +111,10 @@ func (a *Accesses) Invalidate() {
 // ReadAccess is the access as stored now, on q (the tables of the company)
 func ReadAccess(ctx context.Context, q Querier, company string, membership uuid.UUID) (*Access, error) {
 	var active bool
-	err := q.QueryRow(ctx, `select m.status = 'active' and c.status = 'active' from membership m, public.company c
-		where m.tenant_id = $2 and m.id = $1 and c.id = m.tenant_id`, membership, company).Scan(&active)
+	// Active: the membership, its company (not blocked by the platform) and its user (not blocked)
+	err := q.QueryRow(ctx, `select m.status = 'active' and c.status = 'active' and u.blocked_at is null
+		from membership m, public.company c, public.custom_user u
+		where m.tenant_id = $2 and m.id = $1 and c.id = m.tenant_id and u.id = m.user_id`, membership, company).Scan(&active)
 	if IsNoRows(err) {
 		return &Access{Permissions: map[string]bool{}}, nil
 	}

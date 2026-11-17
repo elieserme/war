@@ -190,6 +190,10 @@ func TestIsolationOfEveryRouteOfTheOpenAPI(t *testing.T) {
 		if _, ok := notTenantScoped[path]; ok {
 			continue
 		}
+		// The platform takes no token of a company at all (TestAnOperatorSignsInWithTOTP)
+		if strings.HasPrefix(path, "/v1/platform/") {
+			continue
+		}
 		open := strings.Index(path, "/{")
 		base := path[:open]
 		id, ok := ids[base]

@@ -83,6 +83,8 @@ As variáveis de ambiente são as de `../docs/02-api.md` §4, entre elas:
 | `LOG_LEVEL` | `info` | `debug` registra cada requisição |
 | `TLS_CLIENT_CA_FILE` | vazia | a CA dos certificados de cliente: com TLS na API, só quem apresenta um certificado dela se conecta de fora do host (o Authenticated Origin Pulls do Cloudflare; `../docs/02-api.md` §18.4) |
 | `TLS_CERT_FILE`, `TLS_KEY_FILE` | vazias | os PEM da cadeia e da chave: HTTPS (HTTP/1.1) na própria API, relidos quando mudam; vazias, texto puro HTTP/1.1 (sem HTTP/2: o fasthttp não tem) (`../docs/02-api.md` §18.4) |
+| `PLATFORM_TOTP_KEY` | vazia | a chave (32 bytes, base64) que cifra os segredos TOTP dos operadores da plataforma; vazia, derivada da chave privada do JWT (`../docs/10-plataforma-e-cobranca.md` §3.1) |
+| `PLATFORM_OPERATOR_PASSWORD` | vazia | só para `platform-operator`: a senha do operador criado; vazia, uma gerada e mostrada uma vez |
 | `GOGC`, `GOMEMLIMIT` | `200`, 80% do container | o GC do Go (`cmd/decisao/gc.go`) |
 
 O admin (`../admin`, `npm run dev`) usa esta API em `http://localhost:8080` pelo proxy do Vite.

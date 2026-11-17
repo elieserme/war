@@ -145,6 +145,23 @@ func inactive() error {
 	return core.Forbidden(core.Inactive, "O acesso a esta empresa está suspenso.")
 }
 
+// companyBlocked is the company suspended by the platform (10 §3.2)
+func companyBlocked() error {
+	return core.Forbidden("company_blocked", "O acesso a esta empresa está bloqueado. Fale com o suporte.")
+}
+
+// checkNotBlocked is 403 account_blocked for a user blocked by the platform
+func checkNotBlocked(tx *core.Tx, user uuid.UUID) error {
+	var blocked bool
+	if err := tx.Row("select blocked_at is not null from public.custom_user where id = $1", user).Scan(&blocked); err != nil {
+		return core.DBErr(err)
+	}
+	if blocked {
+		return core.Forbidden("account_blocked", "Esta conta está bloqueada. Fale com o suporte.")
+	}
+	return nil
+}
+
 func invalidCredentials() error {
 	return core.Unauthorized("invalid_credentials", "E-mail ou senha inválidos.")
 }
@@ -171,11 +188,17 @@ func (h *handlers) issue(tx *core.Tx, u *user, company string, family *uuid.UUID
 		return nil, uuid.Nil, core.DBErr(err)
 	}
 	row, err := q.CompanyByID(ctx, company)
-	if core.IsNoRows(err) || err == nil && row.Status != "active" {
+	if core.IsNoRows(err) || err == nil && row.Status == "cancelled" {
 		return nil, uuid.Nil, inactive()
 	}
 	if err != nil {
 		return nil, uuid.Nil, core.DBErr(err)
+	}
+	if row.Status == "suspended" {
+		return nil, uuid.Nil, companyBlocked()
+	}
+	if err := checkNotBlocked(tx, u.ID); err != nil {
+		return nil, uuid.Nil, err
 	}
 	access, err := core.ReadAccess(ctx, tx, company, membership)
 	if err != nil {
@@ -529,6 +552,10 @@ func (h *handlers) signin(c fiber.Ctx) error {
 	if err := q.RecordLogin(ctx, dbq.RecordLoginParams{PasswordHash: u.PasswordHash, LastLoginAt: &now, ID: u.ID}); err != nil {
 		return core.DBErr(err)
 	}
+	// A blocked account learns it only with the right password
+	if err := checkNotBlocked(tx, u.ID); err != nil {
+		return err
+	}
 	company, err := chooseCompany(tx, &u, request.TenantID)
 	if err != nil {
 		return err
@@ -555,6 +582,15 @@ func chooseCompany(tx *core.Tx, u *user, tenant *string) (string, error) {
 		ids = append(ids, c.ID)
 	}
 	if len(ids) == 0 {
+		// A member of companies blocked by the platform is told so
+		var blocked bool
+		if err := tx.Row(`select exists (select 1 from public.user_company uc join public.company c on c.id = uc.company_id
+			where uc.user_id = $1 and uc.status = 'active' and c.status = 'suspended')`, u.ID).Scan(&blocked); err != nil {
+			return "", core.DBErr(err)
+		}
+		if blocked {
+			return "", companyBlocked()
+		}
 		return "", core.Forbidden(core.Inactive, "Este usuário não tem acesso a nenhuma empresa ativa.")
 	}
 	if tenant != nil {

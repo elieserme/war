@@ -98,7 +98,12 @@ func TestADatabaseOfTheNumberedMigrationsKeepsItsBaseline(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
-	if _, err := conn.Exec(ctx, db.Prelude+db.Schema); err != nil {
+	// The schema as the numbered migrations left it: the one of the baseline
+	baseline, err := db.Migrations.ReadFile("migrations/20261114051359_baseline.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(ctx, db.Prelude+string(baseline)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conn.Exec(ctx, `create table public.migration (version int primary key,

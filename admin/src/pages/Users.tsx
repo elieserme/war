@@ -1,0 +1,237 @@
+import { useState } from "react";
+import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
+
+import { ArrowBack, BlockOutlined, LockOpenOutlined, LogoutOutlined, SearchOutlined } from "@mui/icons-material";
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  Chip,
+  FormControlLabel,
+  InputAdornment,
+  LinearProgress,
+  Switch,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TextField,
+} from "@mui/material";
+import { DataGrid, type GridColDef, type GridPaginationModel } from "@mui/x-data-grid";
+
+import { api } from "../api";
+import { ConfirmDialog, Field, FieldGrid, Section, StatusChip, useToast } from "../components/common";
+import { PageHeader } from "../components/Layout";
+import { formatCnpj, formatDateTime, formatInteger, roleLabel } from "../format";
+import { useLoad } from "../useLoad";
+
+interface PlatformUser {
+  id: string;
+  name: string;
+  email: string;
+  createdAt: string | null;
+  lastLoginAt: string | null;
+  blockedAt: string | null;
+  blockedReason: string | null;
+  companies: number;
+}
+
+interface UserDetail extends PlatformUser {
+  sessions: number;
+  memberships: { companyId: string; tradeName: string; companyStatus: string; status: string; roles: string[] }[];
+}
+
+const columns: GridColDef<PlatformUser>[] = [
+  { field: "name", headerName: "Nome", flex: 1, minWidth: 160, sortable: false },
+  { field: "email", headerName: "E-mail", flex: 1.3, minWidth: 200, sortable: false },
+  { field: "companies", headerName: "Empresas", width: 100, type: "number", sortable: false },
+  {
+    field: "blockedAt",
+    headerName: "Situação",
+    width: 120,
+    sortable: false,
+    renderCell: ({ value }) => <StatusChip status={value ? "blocked" : "active"} />,
+  },
+  { field: "lastLoginAt", headerName: "Último login", width: 150, sortable: false, valueFormatter: (value) => formatDateTime(value) },
+  { field: "createdAt", headerName: "Criada em", width: 150, sortable: false, valueFormatter: (value) => formatDateTime(value) },
+];
+
+/** The user accounts of every company. */
+export const UserList = () => {
+  const navigate = useNavigate();
+  const [q, setQ] = useState("");
+  const [blocked, setBlocked] = useState(false);
+  const [paging, setPaging] = useState<GridPaginationModel>({ page: 0, pageSize: 25 });
+  const { data, error, loading } = useLoad(
+    () => api.page<PlatformUser>("/users", { q, blocked, page: paging.page, size: paging.pageSize }),
+    [q, blocked, paging.page, paging.pageSize],
+  );
+
+  return (
+    <>
+      <PageHeader title="Contas de usuário" subtitle={data ? `${formatInteger(data.total)} contas` : " "} />
+      <Box sx={{ display: "flex", gap: 2, mb: 2, flexWrap: "wrap", alignItems: "center" }}>
+        <TextField
+          placeholder="Nome ou e-mail"
+          value={q}
+          onChange={(e) => {
+            setQ(e.target.value);
+            setPaging((p) => ({ ...p, page: 0 }));
+          }}
+          sx={{ minWidth: 280, flexGrow: { xs: 1, sm: 0 } }}
+          InputProps={{ startAdornment: <InputAdornment position="start"><SearchOutlined fontSize="small" /></InputAdornment> }}
+        />
+        <FormControlLabel
+          control={
+            <Switch
+              checked={blocked}
+              onChange={(e) => {
+                setBlocked(e.target.checked);
+                setPaging((p) => ({ ...p, page: 0 }));
+              }}
+            />
+          }
+          label="Só as bloqueadas"
+        />
+      </Box>
+      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+      <Card>
+        <DataGrid
+          autoHeight
+          rows={data?.items ?? []}
+          columns={columns}
+          rowCount={data?.total ?? 0}
+          loading={loading}
+          paginationMode="server"
+          paginationModel={paging}
+          onPaginationModelChange={setPaging}
+          pageSizeOptions={[25, 50, 100]}
+          disableColumnMenu
+          disableRowSelectionOnClick
+          onRowClick={({ row }) => navigate(`/users/${row.id}`)}
+          sx={{ border: 0, "& .MuiDataGrid-row": { cursor: "pointer" } }}
+        />
+      </Card>
+    </>
+  );
+};
+
+/** One user account: its companies, its sessions and the block. */
+export const UserShow = () => {
+  const { id = "" } = useParams();
+  const { data, setData, error, loading } = useLoad(() => api.get<UserDetail>(`/users/${id}`), [id]);
+  const [dialog, setDialog] = useState<"block" | "unblock" | "signout" | null>(null);
+  const { show, toast } = useToast();
+
+  return (
+    <>
+      <Button component={RouterLink} to="/users" startIcon={<ArrowBack />} sx={{ mb: 1 }}>
+        Contas de usuário
+      </Button>
+      {loading && !data && <LinearProgress />}
+      {error && <Alert severity="error">{error}</Alert>}
+      {data && (
+        <>
+          <PageHeader
+            title={data.name}
+            subtitle={data.email}
+            actions={
+              <>
+                <Button variant="outlined" startIcon={<LogoutOutlined />} onClick={() => setDialog("signout")} disabled={data.sessions === 0}>
+                  Encerrar sessões
+                </Button>
+                {data.blockedAt ? (
+                  <Button variant="contained" startIcon={<LockOpenOutlined />} onClick={() => setDialog("unblock")}>
+                    Desbloquear
+                  </Button>
+                ) : (
+                  <Button color="error" variant="outlined" startIcon={<BlockOutlined />} onClick={() => setDialog("block")}>
+                    Bloquear conta
+                  </Button>
+                )}
+              </>
+            }
+          />
+          {data.blockedAt && (
+            <Alert severity="error" sx={{ mb: 2 }}>
+              Bloqueada em {formatDateTime(data.blockedAt)}: {data.blockedReason}
+            </Alert>
+          )}
+          <Section title="Conta">
+            <FieldGrid>
+              <Field label="Situação"><StatusChip status={data.blockedAt ? "blocked" : "active"} /></Field>
+              <Field label="Criada em">{formatDateTime(data.createdAt)}</Field>
+              <Field label="Último login">{formatDateTime(data.lastLoginAt)}</Field>
+              <Field label="Sessões abertas">{formatInteger(data.sessions)}</Field>
+            </FieldGrid>
+          </Section>
+          <Section title="Empresas">
+            <TableContainer>
+              <Table size="small">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Empresa</TableCell>
+                    <TableCell>CNPJ</TableCell>
+                    <TableCell>Papéis</TableCell>
+                    <TableCell>Na empresa</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {data.memberships.map((m) => (
+                    <TableRow key={m.companyId} hover component={RouterLink} to={`/companies/${m.companyId}`} sx={{ textDecoration: "none" }}>
+                      <TableCell>
+                        {m.tradeName} {m.companyStatus !== "active" && <Chip size="small" label="Empresa bloqueada" color="error" sx={{ ml: 1 }} />}
+                      </TableCell>
+                      <TableCell>{formatCnpj(m.companyId)}</TableCell>
+                      <TableCell>{m.roles.map(roleLabel).join(", ") || "—"}</TableCell>
+                      <TableCell><StatusChip status={m.status} /></TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          </Section>
+        </>
+      )}
+      <ConfirmDialog
+        open={dialog === "block"}
+        title="Bloquear a conta?"
+        text="A pessoa não entra em nenhuma empresa e as sessões abertas acabam."
+        confirm="Bloquear"
+        danger
+        reason
+        onClose={() => setDialog(null)}
+        onConfirm={async (reason) => {
+          setData(await api.post<UserDetail>(`/users/${id}/block`, { reason }));
+          show("Conta bloqueada.");
+        }}
+      />
+      <ConfirmDialog
+        open={dialog === "unblock"}
+        title="Desbloquear a conta?"
+        text="A pessoa volta a entrar nas empresas dela."
+        confirm="Desbloquear"
+        onClose={() => setDialog(null)}
+        onConfirm={async () => {
+          setData(await api.post<UserDetail>(`/users/${id}/unblock`));
+          show("Conta desbloqueada.");
+        }}
+      />
+      <ConfirmDialog
+        open={dialog === "signout"}
+        title="Encerrar as sessões?"
+        text="Todos os aparelhos saem; a pessoa entra de novo com a senha."
+        confirm="Encerrar"
+        onClose={() => setDialog(null)}
+        onConfirm={async () => {
+          setData(await api.post<UserDetail>(`/users/${id}/signout`));
+          show("Sessões encerradas.");
+        }}
+      />
+      {toast}
+    </>
+  );
+};

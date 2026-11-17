@@ -197,6 +197,7 @@ TLS_CERT_FILE=                              # PEM da cadeia do certificado: com 
 TLS_KEY_FILE=                               # PEM da chave; os dois vazios: texto puro (HTTP/1.1) para um proxy na frente
 TLS_CLIENT_CA_FILE=                         # PEM da CA dos certificados de cliente: com ele, TLS mútuo (Authenticated Origin Pulls do Cloudflare, §18.4)
 LOG_LEVEL=info                              # info, ou debug para registrar cada requisição
+PLATFORM_TOTP_KEY=                          # 32 bytes em base64 que cifram os segredos TOTP da plataforma; vazia, derivada da chave do JWT (10 §3.1)
 TENANT_INACTIVE_DAYS=90                     # dias sem uso até excluir a empresa (mínimo 15; avisos 14 e 7 dias antes, §18.2)
 TENANT_RETENTION_ENABLED=true               # o job de retenção (com JOBS_ENABLED)
 # GOGC e GOMEMLIMIT, quando dados, prevalecem sobre o padrão da API (§18.3)
@@ -232,7 +233,7 @@ Emissão e validação pela struct `Jwt` (`core/security.go`), com a chave priva
 ```
 
 - **Permissões não vão no token** (para não inflar e para refletir mudanças rápido). O `Accesses` (`core/access.go`) carrega o `Access` da membership (perfis, permissões e lojas, lidos nas tabelas da empresa) e o guarda num cache por 60 s, invalidado nesta instância ao alterar roles/permissões; as requisições que pedem a mesma membership ao mesmo tempo esperam uma leitura só. O handler verifica a **permissão** com `caller.Require("products.read")`. O membro com a role `owner` passa em todas.
-- O `Require` também confere (pelo mesmo cache) que a membership `mid` continua `active` e a empresa não está suspensa; senão responde `403 membership_inactive`.
+- O `Require` também confere (pelo mesmo cache) que a membership `mid` continua `active`, que a empresa não está suspensa (bloqueada pela plataforma) e que a conta do usuário não está bloqueada; senão responde `403 membership_inactive`.
 - **Rotação de refresh:** cada `POST /auth/refresh` revoga o token usado e emite outro na mesma `family_id`. Se um token **já revogado** for reapresentado (reuso), **revogar toda a família** (possível roubo) e retornar 401.
 - Signout revoga a família atual. "Sair de todos os dispositivos" revoga todas as famílias do usuário.
 - Troca de senha e reset revogam todas as famílias do usuário, exceto a atual (troca) ou todas (reset).
@@ -505,7 +506,7 @@ Toda falha sai como `application/problem+json`, escrita por `core.ErrorHandler` 
 |------|--------|--------|
 | 400 | `bad_request` | JSON malformado ou com tipo errado; id que não é UUID v7; filtro, ordenação ou paginação inválidos (`detail` diz qual) |
 | 401 | `unauthorized`, `token_expired`, `token_invalid`, `invalid_credentials`, `account_locked` | Auth |
-| 403 | `forbidden`, `membership_inactive` | Sem permissão (`detail` informa a permissão) |
+| 403 | `forbidden`, `membership_inactive`, `company_blocked`, `account_blocked` | Sem permissão (`detail` informa a permissão) |
 | 404 | `not_found` | Inexistente no tenant (nunca revelar que existe em outro tenant) ou rota inexistente |
 | 405 | `method_not_allowed` | Método não aceito na rota |
 | 406 | `not_acceptable` | `Accept` que a rota não produz |

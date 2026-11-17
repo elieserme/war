@@ -25,7 +25,6 @@ npm run dev          # http://localhost:5174; /api/* vai para a API pelo proxy d
 |----------|-----|
 | `VITE_APP_NAME`, `VITE_APP_VERSION` | nome no título; versão do app |
 | `VITE_API_URL` | URL da API (padrão `/api/v1`) |
-| `VITE_ADMIN_URL` | o painel administrativo, no menu de admins e proprietários (padrão `http://localhost:5173`; em produção, `https://admin.decisao.net`, de `.env.production`) |
 
 ## Testes
 

@@ -70,6 +70,10 @@ type Settings struct {
 	// The hosts the API answers for (API_DOMAIN, comma-separated, lower case, without the
 	// port); a request to another Host is refused with 403. Empty: any host (dev and tests)
 	APIDomains []string
+	// The key (32 bytes, base64) that seals the TOTP secrets of the platform accounts
+	// (PLATFORM_TOTP_KEY); empty: derived from the JWT private key, so it stays the same while
+	// that key does
+	PlatformTOTPKey string
 }
 
 // SettingsFromEnv reads the environment
@@ -161,6 +165,7 @@ func SettingsFrom(get func(string) string) (*Settings, error) {
 		TLSCertFile:                strings.TrimSpace(get("TLS_CERT_FILE")),
 		TLSKeyFile:                 strings.TrimSpace(get("TLS_KEY_FILE")),
 		TLSClientCAFile:            strings.TrimSpace(get("TLS_CLIENT_CA_FILE")),
+		PlatformTOTPKey:            strings.TrimSpace(get("PLATFORM_TOTP_KEY")),
 	}
 	if failure != nil {
 		return nil, failure

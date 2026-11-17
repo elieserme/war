@@ -10,7 +10,7 @@
 | 2 | [02-api.md](docs/02-api.md) | API em Go (fiber, pgx/v5, sqlc): CRUD genérico (`core.Spec`, `api/internal/core/resource.go`), as empresas filtradas por `tenant_id`, JWT, revisões e lixeira, storage S3, compressão, CORS, erros, rate limit, OpenAPI/Scalar, jobs, relatórios em PDF |
 | 3 | [03-modelo-de-dados.md](docs/03-modelo-de-dados.md) | Modelo de dados completo (PostgreSQL 18, migrations SQL), índices, tabelas do histórico, usuário do banco |
 | 4 | [04-endpoints-e-regras.md](docs/04-endpoints-e-regras.md) | Catálogo de endpoints `/v1`, permissões, máquinas de estado e regras de negócio |
-| 5 | [05-admin-refine.md](docs/05-admin-refine.md) | Painel administrativo com refine.dev + React + Material UI |
+| 5 | [05-admin-plataforma.md](docs/05-admin-plataforma.md) | Admin: o painel da plataforma (empresas, contas, operadores, auditoria) |
 | 6 | [06-frontend.md](docs/06-frontend.md) | Aplicação web dos usuários: React + Vite + Tailwind + shadcn/ui |
 | 7 | [07-mobile-expo.md](docs/07-mobile-expo.md) | Planejamento do app mobile React Native + Expo (estoque, venda, ordens de serviço) |
 | 8 | [08-roadmap-e-aceite.md](docs/08-roadmap-e-aceite.md) | Fases de implementação, critérios de aceite, testes e prompts sugeridos |

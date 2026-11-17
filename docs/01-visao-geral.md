@@ -118,7 +118,7 @@ Usar a **versão estável mais recente** de cada item na data de geração, resp
 | Rate limit | Regras de rate limiting da CDN, fora da API (02 §8.3) | — |
 | Relatórios PDF | Gerador próprio (`api/internal/reports/pdf.go`, Helvetica padrão, sem dependência) | — |
 | Build | Go (`go build`, `go test`, `go vet`, `gofmt`) | — |
-| Frontend admin | React, refine (`@refinedev/core`, `@refinedev/mui`, `@refinedev/react-router-v6`), MUI, i18next, react-imask | Hoje React 18, refine 4, MUI 6 (05 §3); previsto React 19, refine 5, MUI 7 |
+| Frontend admin | React 18, MUI 6, MUI X Data Grid, React Router 6 (05) | O painel da plataforma, sem refine desde a P2 (10) |
 | Frontend web | React 19, Vite 7, TypeScript, Tailwind 4, shadcn/ui (Radix), React Router 7, TanStack Table, react-intl, layout do exemplo dashboard do shadcn (06) | — |
 | Mobile (previsto) | Template Soft UI Pro React Native (`examples/mobile/`): Expo, React Native, React Navigation 7 (drawer + stack) | SDK 53 do template; atualizar para o estável mais recente se não quebrar o template |
 | Estado servidor (web/mobile) | TanStack Query | 5 |

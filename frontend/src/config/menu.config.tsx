@@ -6,7 +6,6 @@
 import {
   BarChart3,
   Boxes,
-  ExternalLink,
   Settings,
   LayoutDashboard,
   ShoppingBag,
@@ -16,7 +15,6 @@ import {
   Wallet,
   Wrench,
 } from 'lucide-react';
-import { generalSettings } from './general.config';
 import { type MenuConfig, type MenuItem } from './types';
 
 // The price list asks products.read only: whoever sees the products can print it
@@ -108,13 +106,6 @@ export const MENU_SIDEBAR: MenuConfig = [
       { title: 'Condições de pagamento', path: '/settings/payment-terms', permission: 'payment_terms.read' },
       { title: 'Plano de contas', path: '/settings/financial-categories', permission: 'financial_categories.read' },
     ],
-  },
-  {
-    title: 'Administração',
-    icon: ExternalLink,
-    path: generalSettings.adminUrl,
-    external: true,
-    adminOnly: true,
   },
 ];
 

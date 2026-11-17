@@ -82,7 +82,6 @@ Relatórios
 Usuários
 Configurações         Empresa · Lojas · Depósitos · Perfis e permissões · Formas de pagamento ·
                       Condições de pagamento · Plano de contas
-Administração ↗       link para o admin (VITE_ADMIN_URL), só para admin e owner
 ```
 
 Os ícones são do `lucide-react`. Avisos, busca e o menu do usuário ficam no pé da sidebar.
@@ -173,7 +172,6 @@ Os ícones são do `lucide-react`. Avisos, busca e o menu do usuário ficam no p
 |----------|-----|
 | `VITE_APP_NAME`, `VITE_APP_VERSION` | nome no título; versão do app |
 | `VITE_API_URL` | URL da API (padrão `/api/v1`, no mesmo domínio) |
-| `VITE_ADMIN_URL` | o admin, no menu de admins e proprietários (padrão `http://localhost:5173`; em produção `https://admin.decisao.net`, de `.env.production`) |
 
 ## 10. Testes
 

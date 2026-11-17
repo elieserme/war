@@ -495,3 +495,37 @@ Implementado na F10:
 
 - Os caches ficam em memória em cada instância (como o cache de segundo nível, 02 §7.5) e não guardam falhas.
 - Serviço externo fora do ar ou lento (conexão 3 s, leitura 5 s) → `503 lookup_unavailable`; com `EXTERNAL_LOOKUPS_ENABLED=false` → `503 lookups_disabled`. Os clientes deixam preencher à mão nesses casos.
+
+## 14. Plataforma (`/v1/platform`)
+
+Rotas de quem opera o SaaS (10 §3.1), com contas e tokens próprios: um token de empresa não entra
+aqui (`401 token_invalid`), nem um da plataforma nas rotas de empresa. Toda rota além do login
+exige um operador (`403 forbidden` para outro papel) e lê de novo a conta e a sessão a cada
+pedido: conta bloqueada → `403 account_blocked`; sessão encerrada → `401 token_invalid`. Cada
+escrita grava `platform_audit` na mesma transação.
+
+| Rota | Observações |
+|------|-------------|
+| `POST /platform/auth/signin` | `{ email, password }` → `{ step, challenge, challengeExpiresAt }`; `step` é `totp` ou, sem segundo fator ainda, `setup` com `secret` (base32) e `otpauthUrl` (um segredo novo a cada tentativa); o desafio vale 5 minutos. Senha errada → `401 invalid_credentials`; 5 falhas seguidas (senha ou código) travam 15 minutos → `401 account_locked`; conta bloqueada (só com a senha certa) → `403 account_blocked` |
+| `POST /platform/auth/verify` | `{ challenge, code }` → `{ accessToken, accessTokenExpiresAt, refreshToken, refreshTokenExpiresAt, account }`; o código vale um passo de 30 s antes e depois, e uma vez só; no `setup` liga o segundo fator. Código errado → `401 invalid_code`; desafio vencido → `401 token_expired` |
+| `POST /platform/auth/refresh` | `{ refreshToken }`: gira o par; um refresh usado de novo encerra a sessão; a sessão dura no máximo 12 h |
+| `POST /platform/auth/signout` | `{ refreshToken }` → `204`; encerra a sessão |
+| `GET /platform/auth/me` | a conta: `id, email, name, role, status, partnerId, mfaEnabled, lastLoginAt, createdAt` |
+| `PUT /platform/auth/password` | `{ currentPassword, newPassword }` → `204`; a política de senha das empresas; as outras sessões acabam |
+| `GET /platform/companies?q=&status=` | paginada, mais novas primeiro; `q` busca em nome, razão social, CNPJ e e-mail; itens com `members` (vínculos ativos), `owners` (e-mails dos donos), `lastAccessAt`, `blockedAt`, `blockedReason` |
+| `GET /platform/companies/{id}` | mais `stores` e `users` (`userId, name, email, status, roles, blockedAt, lastLoginAt`) |
+| `POST /platform/companies/{id}/block` | `{ reason }` (1 a 500): `status=suspended`, as sessões da empresa acabam; ninguém entra (`403 company_blocked` no signin; `403 membership_inactive` nas rotas); empresa cancelada → `409 company_cancelled` |
+| `POST /platform/companies/{id}/unblock` | volta a `active` |
+| `GET /platform/users?q=&blocked=` | contas de usuário de todas as empresas, paginada; `companies` é o número de vínculos |
+| `GET /platform/users/{id}` | mais `sessions` (abertas) e `memberships` (`companyId, tradeName, companyStatus, status, roles`) |
+| `POST /platform/users/{id}/block` | `{ reason }`: a conta não entra em nenhuma empresa (`403 account_blocked` no signin, só com a senha certa) e as sessões acabam |
+| `POST /platform/users/{id}/unblock` | desbloqueia |
+| `POST /platform/users/{id}/signout` | encerra todas as sessões, sem bloquear |
+| `GET /platform/accounts` | as contas da plataforma (lista simples) |
+| `POST /platform/accounts` | `{ email, name, password }` → `201`, um operador; e-mail repetido → `409 email_already_registered` |
+| `PUT /platform/accounts/{id}` | `{ name }` |
+| `POST /platform/accounts/{id}/block` | as sessões acabam; a própria conta → `409 self`; o último operador ativo → `409 last_operator` |
+| `POST /platform/accounts/{id}/unblock` | desbloqueia e destrava as tentativas |
+| `POST /platform/accounts/{id}/reset-mfa` | tira o segundo fator e encerra as sessões; o próximo login faz o `setup` |
+| `GET /platform/audit?accountId=&targetType=&targetId=` | paginada, mais nova primeiro: `action` (`signin`, `mfa.enabled`, `mfa.reset`, `password.changed`, `company.blocked`, `company.unblocked`, `user.blocked`, `user.unblocked`, `user.signed_out`, `account.created`, `account.updated`, `account.blocked`, `account.unblocked`), `targetType`, `targetId`, `data`, `ip`, quem (`accountName`, `accountEmail`) |
+

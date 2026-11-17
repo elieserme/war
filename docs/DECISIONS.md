@@ -337,11 +337,24 @@ abandonadas (APIs Quarkus, ASP.NET Core e Rust, frontend Metronic, PgBouncer) es
   mantêm as telas dos PNG antigos (392×200 e 82×82), para que os tamanhos no CSS continuem valendo.
   O azul-marinho `#223170` está no símbolo, no `theme-color`, no manifesto e no painel do login do
   frontend.
+- **Plataforma separada das empresas** (10, P2): contas próprias (`platform_account`), não um papel
+  de `custom_user`, para que nenhum vínculo ou permissão de empresa chegue às rotas da plataforma, e
+  tokens com outra audiência, assinados pelas mesmas chaves (uma chave a menos para guardar).
+- **TOTP sem biblioteca**: a RFC 6238 cabe em 30 linhas sobre `crypto/hmac`; o segredo cifrado com
+  AES-GCM, com a chave derivada da chave privada do JWT quando `PLATFORM_TOTP_KEY` falta.
+- **A plataforma relê a conta e a sessão a cada pedido**, sem o cache de 60 s dos acessos das
+  empresas: são poucos operadores, e um bloqueio precisa valer na hora.
+- **Bloqueio da empresa reaproveita `status=suspended`**, que o acesso já tratava como inativo; o
+  signin diferencia `company_blocked` e `account_blocked` para o usuário saber que é com o suporte. A
+  conta bloqueada só é revelada a quem acerta a senha.
+- **Admin sem refine** (05 §3): as telas de empresa foram para o frontend (P1), e o painel da
+  plataforma são poucas telas próprias em MUI.
+- **O teste dos bancos numerados parte da migração baseline**, não do `schema.sql` atual: uma
+  migração posterior não idempotente (como a da plataforma) falhava sobre um banco já com as colunas.
 
 ## Pendente
 
-- Funcionalidades da especificação ainda sem implementação: `GET/PUT /companies/current` e o restante
-  da empresa, a imagem e os demais campos da loja, anexos (02 §9.4), a limpeza de órfãos do storage
+- Funcionalidades da especificação ainda sem implementação: a imagem e os demais campos da loja, anexos (02 §9.4), a limpeza de órfãos do storage
   (02 §9.5), o health check do storage, as configurações da empresa (`settings`: estoque negativo,
   caixa obrigatório, limite de desconto), o token de aprovação de desconto do gerente (hoje é a
   permissão `sales.discount_override`), `parse-nfe-xml` (v1.1), recorrência de títulos, conciliação e

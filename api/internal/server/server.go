@@ -20,6 +20,7 @@ import (
 	"decisao/internal/dashboard"
 	"decisao/internal/docs"
 	"decisao/internal/finance"
+	"decisao/internal/platform"
 	"decisao/internal/purchases"
 	"decisao/internal/registers"
 	"decisao/internal/reports"
@@ -57,8 +58,12 @@ func Build(s *core.Settings, db *core.DB) (*core.App, error) {
 	if err != nil {
 		return nil, err
 	}
+	sealer, err := core.NewSealer(s)
+	if err != nil {
+		return nil, err
+	}
 	return &core.App{Settings: s, DB: db, JWT: jwt, Passwords: core.NewPasswords(s.PasswordHashMaxConcurrent),
-		Accesses: core.NewAccesses(), Images: core.NewImages(storage, s), Mailer: mailer,
+		Accesses: core.NewAccesses(), Images: core.NewImages(storage, s), Mailer: mailer, Sealer: sealer,
 		WriteSlots: core.NewWriteSlots(s.TenantWriteMaxConcurrent, s.DatabaseAcquisitionTimeout)}, nil
 }
 
@@ -130,6 +135,7 @@ func Fiber(app *core.App) *fiber.App {
 	sales.Routes(app, r)
 	serviceorders.Routes(app, r)
 	reports.Routes(app, r)
+	platform.Routes(app, r)
 	dashboard.Routes(app, r)
 	docs.Routes(r)
 	util.Routes(app, util.NewLookups(s), r)

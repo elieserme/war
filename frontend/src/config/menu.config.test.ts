@@ -15,9 +15,7 @@ describe('menu', () => {
     expect(menu.map((item) => item.title)).toEqual(['Dashboard', 'Vendas', 'Financeiro', 'Cadastros', 'Relatórios']);
     expect(menu.find((item) => item.title === 'Financeiro')?.children?.map((item) => item.title)).toEqual(['Caixa']);
   });
-  it('drops the admin link for non admins and every item without permissions', () => {
-    expect(filterMenu(MENU_SIDEBAR, access(['*'])).some((item) => item.title === 'Administração')).toBe(false);
-    expect(filterMenu(MENU_SIDEBAR, access(['*'], true)).some((item) => item.title === 'Administração')).toBe(true);
+  it('drops every item without permissions', () => {
     expect(filterMenu(MENU_SIDEBAR, access([]))).toEqual([]);
   });
   it('finds the active item by the longest path', () => {
@@ -27,9 +25,8 @@ describe('menu', () => {
     expect(titles('/')).toEqual(['Dashboard']);
     expect(titles('/nothing')).toEqual([]);
   });
-  it('lists the pages for the search, without external links', () => {
+  it('lists the pages for the search', () => {
     const pages = menuPages(MENU_SIDEBAR);
     expect(pages.find((page) => page.path === '/registry/partners')?.group).toBe('Cadastros');
-    expect(pages.some((page) => page.title === 'Administração')).toBe(false);
   });
 });

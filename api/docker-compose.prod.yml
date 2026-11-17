@@ -83,6 +83,7 @@ services:
       TLS_KEY_FILE: ${TLS_KEY_FILE:-}
       # The CA of the client certificates (Authenticated Origin Pulls of Cloudflare), in TLS_DIR
       TLS_CLIENT_CA_FILE: ${TLS_CLIENT_CA_FILE:-}
+      PLATFORM_TOTP_KEY: ${PLATFORM_TOTP_KEY:-}
     volumes:
       - ${JWT_DIR:-./jwt}:/run/secrets/jwt:ro
       - ${TLS_DIR:-./tls}:/run/secrets/tls:ro
