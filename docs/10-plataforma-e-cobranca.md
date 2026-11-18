@@ -50,8 +50,10 @@ Colunas novas: `company.status` (que já aceita `active`, `suspended` e `cancell
   Bloqueio por tentativas, como no login das empresas.
 - Papel `operator`: tudo. Papel `partner`: só as próprias empresas, comissões, repasses e o link de indicação.
 - Toda escrita de um operador grava `platform_audit`.
-- `go run ./cmd/decisao platform-operator --email ... --name ...` cria o primeiro operador, com a senha
-  de `PLATFORM_OPERATOR_PASSWORD` ou uma gerada e mostrada uma vez.
+- `decisao platform-operator --email ... --name ...` cria o primeiro operador, com a senha de
+  `PLATFORM_OPERATOR_PASSWORD` ou uma gerada e mostrada uma vez (`go run ./cmd/decisao …` em
+  desenvolvimento; em produção, `docker compose -f docker-compose.prod.yml run --rm api platform-operator …`;
+  05 §2).
 - TOTP da RFC 6238 (HMAC-SHA1, 6 dígitos, 30 s), na biblioteca padrão; aceita um passo antes e depois,
   e nunca o mesmo passo duas vezes (`totp_last_step`). O segredo fica cifrado (AES-256-GCM) com
   `PLATFORM_TOTP_KEY` ou, sem ela, com uma chave derivada da chave privada do JWT.

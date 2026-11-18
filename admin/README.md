@@ -10,7 +10,11 @@ The screens of a company live in the frontend (`../frontend`).
 - Node.js 22 (npm)
 - The API running on `http://localhost:8080` (`go run ./cmd/decisao` in `../api`)
 - An operator: `go run ./cmd/decisao platform-operator --email you@example.com --name "You"` in
-  `../api` (set `PLATFORM_OPERATOR_PASSWORD`, or copy the password it prints once)
+  `../api` (set `PLATFORM_OPERATOR_PASSWORD`, or copy the password it prints once). On the production
+  server (Docker, no Go), in the folder of `docker-compose.prod.yml` and `.env`:
+  `docker compose -f docker-compose.prod.yml run --rm -e PLATFORM_OPERATOR_PASSWORD='...' api platform-operator --email you@example.com --name "You"`
+- At the first signin, scan the QR code with an authenticator app and type its code; after that, the
+  password and the code of the app at each signin (`../docs/05-admin-plataforma.md`)
 
 ## Run (development)
 

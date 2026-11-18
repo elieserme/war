@@ -206,6 +206,8 @@ sudo chown -R 1654 jwt                    # o usuário app da imagem lê as chav
 docker compose -f docker-compose.prod.yml pull api     # a imagem do CI (API_IMAGE); ou up -d --build
 docker compose -f docker-compose.prod.yml up -d
 docker compose -f docker-compose.prod.yml run --rm api seed-demo   # opcional: empresa de demonstração (08 §4)
+docker compose -f docker-compose.prod.yml run --rm -e PLATFORM_OPERATOR_PASSWORD='...' api \
+  platform-operator --email voce@exemplo.com --name "Seu Nome"     # o primeiro operador do admin (05)
 ```
 
 **As extensões do banco** (`pg_trgm`, `unaccent`, de `db/prelude.sql`): o usuário da API as cria sozinho quando é o dono do database, como o `docker/init-prod.sh` o faz num volume novo. Num database que ele não é dono (um volume de antes desse script), a API não sobe com `permission denied to create extension`: crie-as uma vez como superusuário, e a API passa a pular as duas (`if not exists`):

@@ -12,6 +12,8 @@
 #   docker compose -f docker-compose.prod.yml pull api && docker compose -f docker-compose.prod.yml up -d   # the image of the CI
 #   (or up -d --build, to build it here)
 #   docker compose -f docker-compose.prod.yml run --rm api seed-demo     # a demonstration company (optional)
+#   docker compose -f docker-compose.prod.yml run --rm -e PLATFORM_OPERATOR_PASSWORD='...' api \
+#     platform-operator --email you@example.com --name "Your Name"     # the first operator of the admin (docs/05)
 #
 # Then the API updates itself to each image the CI publishes from main: docker/update.sh,
 # every 5 minutes by docker/decisao-update.timer (install it once: docs/01 §6).
@@ -84,6 +86,15 @@ services:
       # The CA of the client certificates (Authenticated Origin Pulls of Cloudflare), in TLS_DIR
       TLS_CLIENT_CA_FILE: ${TLS_CLIENT_CA_FILE:-}
       PLATFORM_TOTP_KEY: ${PLATFORM_TOTP_KEY:-}
+      # The billing of the companies (docs/10 §3.3-3.4); without the token and the public key of
+      # Mercado Pago, the invoices are made but paying them answers 503 billing_unavailable
+      BILLING_TRIAL_DAYS: ${BILLING_TRIAL_DAYS:-14}
+      BILLING_INVOICE_DAYS_BEFORE: ${BILLING_INVOICE_DAYS_BEFORE:-5}
+      BILLING_GRACE_DAYS: ${BILLING_GRACE_DAYS:-7}
+      MERCADOPAGO_ACCESS_TOKEN: ${MERCADOPAGO_ACCESS_TOKEN:-}
+      MERCADOPAGO_PUBLIC_KEY: ${MERCADOPAGO_PUBLIC_KEY:-}
+      MERCADOPAGO_WEBHOOK_SECRET: ${MERCADOPAGO_WEBHOOK_SECRET:-}
+      MERCADOPAGO_NOTIFICATION_URL: ${MERCADOPAGO_NOTIFICATION_URL:-}
     volumes:
       - ${JWT_DIR:-./jwt}:/run/secrets/jwt:ro
       - ${TLS_DIR:-./tls}:/run/secrets/tls:ro

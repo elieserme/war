@@ -791,6 +791,9 @@ Uma empresa que ninguém usa por `TENANT_INACTIVE_DAYS` (90, mínimo 15) dias é
 ### 18.3 Jobs, `seed-demo` e desempenho
 
 - **Jobs:** os de §12, cada um percorrendo as empresas; a expiração de orçamentos usa o advisory lock `1101`, a retenção o `1003`.
+- **`platform-operator`:** `decisao platform-operator --email ... --name ...` cria um operador do admin (o
+  primeiro: os demais, na tela Operadores), com a senha de `PLATFORM_OPERATOR_PASSWORD` ou uma gerada e
+  mostrada uma vez (no compose de produção, `docker compose -f docker-compose.prod.yml run --rm -e PLATFORM_OPERATOR_PASSWORD='...' api platform-operator --email ... --name ...`; 05).
 - **`seed-demo`:** `decisao seed-demo [opções]` (no compose de produção, `docker compose -f docker-compose.prod.yml run --rm api seed-demo`), com as opções e o resultado do arquivo 08 §4; as datas das operações são movidas nas linhas da empresa. 5 das 40 OS caem na última semana, para o quadro de OS ter sempre trabalho em andamento.
 - **Desempenho** (benchmark de 2026-11-01, 1 CPU e 1 GB, cargas de leitura, relatórios e mistas): listas e consultas ~610 req/s, relatórios ~320 req/s, dashboard ~105 req/s, com pico de memória de ~210–270 MiB sob signin (Argon2id) e carga mista, longe do limite de 512 MB. Para isso:
   - o JSON é escrito direto num buffer (`internal/core/jsonfast.go`), com o mesmo resultado do `encoding/json`;

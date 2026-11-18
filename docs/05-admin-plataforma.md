@@ -16,9 +16,22 @@ operadores e mostra a auditoria. Parceiros, painel e relatórios entram nas fase
   app autenticador (`POST /platform/auth/verify`). Na primeira entrada a conta ainda não tem o segundo
   fator: a tela mostra o QR code (`otpauth://`, gerado no navegador com `qrcode`) e a chave para
   digitar, e o código confirma que o app a guardou.
-- O primeiro operador é criado pela linha de comando:
-  `go run ./cmd/decisao platform-operator --email ... --name ...` (com `PLATFORM_OPERATOR_PASSWORD`, ou
-  uma senha gerada e mostrada uma vez). Os demais, por um operador, na tela Operadores.
+- O primeiro operador é criado pela linha de comando, com a senha de `PLATFORM_OPERATOR_PASSWORD` (que
+  segue a política de senhas) ou uma gerada e mostrada uma vez; os demais, por um operador, na tela
+  Operadores:
+  - em desenvolvimento, em `api/`: `go run ./cmd/decisao platform-operator --email ... --name ...`;
+  - em produção (a imagem não tem Go; o binário `decisao` é o entrypoint), na pasta do
+    `docker-compose.prod.yml` e do `.env`, com a imagem atual (`pull api`):
+
+    ```sh
+    docker compose -f docker-compose.prod.yml run --rm -e PLATFORM_OPERATOR_PASSWORD='...' api       platform-operator --email voce@exemplo.com --name "Seu Nome"
+    ```
+
+    `run --rm` sobe um contêiner avulso com o mesmo banco e as mesmas variáveis, sem mexer na API no ar;
+    a resposta é `Operator <e-mail> (<id>) created.`
+- Para entrar: abrir o admin (`ADMIN_URL`), e-mail e senha; na primeira vez, ler o QR code com o app
+  autenticador (Google Authenticator, Microsoft Authenticator, 1Password, Authy…) e digitar o código; nas
+  seguintes, o código do app a cada entrada.
 - Tokens no `localStorage` (`platformAccessToken`, `platformRefreshToken`); um 401 renova uma vez
   (o refresh gira a cada uso) e, se não der, volta ao login. A sessão dura no máximo 12 horas.
 
