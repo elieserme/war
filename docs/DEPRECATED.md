@@ -21,7 +21,7 @@ git worktree add ../antigo <commit>               # a árvore inteira daquele mo
 | **API ASP.NET Core** (C#, QuestPDF, `tenant_id` e RLS, depois sem RLS) | 2026-10-25 a 2026-10-31 | `api/` (`Decisao.slnx`, `src/`, `tests/`) | `41d896ce^` | `41d896ce` "remove asp.net core" e `5e848474` |
 | **API Rust** (axum, sqlx, `tenant_id` em toda tabela) | 2026-10-26 a 2026-11-06 | `backend/` (arquivada em `archive/backend/` em `9d4a760f`, apagada em `1e1246b2`, restaurada em `c12c4afe`) | `851cfc9b` (`backend/`) | `d5329518` "Archive the Rust API (backend/)" |
 | Tentativa de recomeçar em Quarkus | 2026-11-03 a 2026-11-04 | `backend/README`, `backend/mise.toml` | `31a3fc36` | `ba9a9440` "rollback qbackend" |
-| **API ASP.NET Core**, de novo (FastEndpoints, EF Core/Npgsql, .NET 10, `tenant_id` sem RLS), para o benchmark contra a Go | 2026-11-12 a 2026-11-14 | `backend/` (restaurada de `b4d4b05b` em `83c58573`) | `dea152a4`, tag `archive/aspnet-api` | "repo: archive the ASP.NET Core and Rust APIs" |
+| **API ASP.NET Core**, de novo (FastEndpoints, EF Core/Npgsql, .NET 10, `tenant_id` sem RLS), para o benchmark contra a Go | 2026-11-12 a 2026-11-14 | `backend/` (restaurada de `b4d4b05b` em `83c58573`) | `dea152a4`, tag `archive/aspnet-api` | "repo: archive the ASP.NET Core and Rust APIs"; **de volta em `backend/` em 2026-11-18** (da tag `archive/aspnet-api`, ao lado da API Go em `api/`) |
 | **API Rust**, de novo (axum 0.8, SeaORM 2, `tenant_id` sem RLS), para o benchmark contra a Go | 2026-11-14 | `core/` (de `api/rust-no-rls` em `2a2fedb5`) | `dea152a4`, tag `archive/rust-api` | "repo: archive the ASP.NET Core and Rust APIs" |
 
 Para recuperar a API Rust de `backend/`: `git checkout 851cfc9b -- backend`. As duas do benchmark:

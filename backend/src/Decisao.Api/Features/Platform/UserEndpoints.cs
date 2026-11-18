@@ -1,0 +1,196 @@
+using System.Text.Json.Serialization;
+using Decisao.Api.Common;
+using Decisao.Api.Common.Crud;
+using Decisao.Api.Common.Problems;
+using Decisao.Api.Common.Security;
+using Decisao.Api.Infrastructure.Persistence;
+using FastEndpoints;
+using Microsoft.EntityFrameworkCore;
+
+namespace Decisao.Api.Features.Platform;
+
+// The user accounts of every company (custom_user), for the operators (docs/10 §3.2): a blocked
+// account enters no company (its access is inactive, signin answers account_blocked) and its
+// sessions end; signing it out ends them without blocking it.
+
+public class PlatformUserView
+{
+    public Guid Id { get; init; }
+    public string Name { get; init; } = "";
+    public string Email { get; init; } = "";
+    public DateTime? CreatedAt { get; init; }
+    public DateTime? LastLoginAt { get; init; }
+    public DateTime? BlockedAt { get; init; }
+    public string? BlockedReason { get; init; }
+    public long Companies { get; init; }
+}
+
+public sealed record UserMembershipView(string CompanyId, string TradeName, string CompanyStatus, string Status, IReadOnlyList<string> Roles);
+
+public sealed class PlatformUserDetail : PlatformUserView
+{
+    [JsonPropertyOrder(1)] public long Sessions { get; set; }
+    [JsonPropertyOrder(2)] public IReadOnlyList<UserMembershipView> Memberships { get; set; } = [];
+}
+
+public static class PlatformUsers
+{
+    public static IQueryable<T> Views<T>(AppDbContext db, IQueryable<Domain.Entities.CustomUser> query) where T : PlatformUserView, new() =>
+        query.AsNoTracking().Select(u => new T
+        {
+            Id = u.Id, Name = u.Name, Email = u.Email, CreatedAt = u.CreatedAt, LastLoginAt = u.LastLoginAt, BlockedAt = u.BlockedAt,
+            BlockedReason = u.BlockedReason, Companies = db.UserCompanies.LongCount(uc => uc.UserId == u.Id),
+        });
+
+    /// <summary>One user with its open sessions and its companies; 404 when it does not exist</summary>
+    public static async Task<PlatformUserDetail> Detail(AppDbContext db, Guid id, CancellationToken ct)
+    {
+        db.ChangeTracker.Clear();
+        var view = await Views<PlatformUserDetail>(db, db.CustomUsers.Where(u => u.Id == id)).FirstOrDefaultAsync(ct)
+            ?? throw Problem.NotFound().ToException();
+        var now = Clock.Now();
+        view.Sessions = await db.RefreshTokens.Where(t => t.UserId == id && t.RevokedAt == null && t.ExpiresAt > now)
+            .Select(t => t.FamilyId).Distinct().LongCountAsync(ct);
+        var memberships = await (
+            from uc in db.UserCompanies
+            join c in db.Companies on uc.CompanyId equals c.Id
+            where uc.UserId == id
+            orderby c.TradeName
+            select new { c.Id, c.TradeName, CompanyStatus = c.Status, uc.Status, uc.Roles }).AsNoTracking().ToListAsync(ct);
+        view.Memberships = memberships.Select(m => new UserMembershipView(m.Id, m.TradeName, m.CompanyStatus, m.Status, m.Roles ?? []))
+            .ToList();
+        return view;
+    }
+
+    /// <summary>Blocks (with the reason), unblocks or signs out the user of the path, audited</summary>
+    public static async Task<PlatformUserDetail> Set(AppDbContext db, Writes writes, AccessCache accesses, PlatformCaller caller,
+        string? path, string action, string? reason, CancellationToken ct)
+    {
+        var id = Ids.FromPath(path);
+        await using (var write = await writes.BeginGlobal(caller.AccountId, ct))
+        {
+            var now = Clock.Now();
+            var user = await db.CustomUsers.FirstOrDefaultAsync(u => u.Id == id, ct) ?? throw Problem.NotFound().ToException();
+            var data = new Dictionary<string, object?>();
+            switch (action)
+            {
+                case "user.blocked":
+                    data["reason"] = reason;
+                    user.BlockedAt = now;
+                    user.BlockedReason = reason;
+                    break;
+                case "user.unblocked":
+                    user.BlockedAt = null;
+                    user.BlockedReason = null;
+                    break;
+            }
+            if (action != "user.unblocked")
+            {
+                await db.RefreshTokens.Where(t => t.UserId == id && t.RevokedAt == null)
+                    .ExecuteUpdateAsync(u => u.SetProperty(t => t.RevokedAt, now), ct);
+            }
+            PlatformAuditLog.Add(db, caller, action, "user", id.ToString(), data);
+            await write.Commit(ct);
+        }
+        accesses.Invalidate();
+        return await Detail(db, id, ct);
+    }
+}
+
+/// <summary>GET /v1/platform/users?q=&amp;blocked=true</summary>
+public sealed class ListPlatformUsers(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<List<PlatformUserView>>
+{
+    public override void Configure()
+    {
+        Get("/v1/platform/users");
+        AllowAnonymous();
+    }
+
+    public override async Task HandleAsync(CancellationToken ct)
+    {
+        await authenticator.Operator();
+        var parameters = QueryParams.Of(HttpContext.Request);
+        var (page, size) = parameters.Paging();
+        var q = parameters.Get("q") ?? "";
+        var pattern = PlatformCompanies.Like(q);
+        var blocked = parameters.Flag("blocked");
+        var query = db.CustomUsers.Where(u => (q == "" || EF.Functions.ILike(u.Name, pattern) || EF.Functions.ILike(u.Email, pattern))
+            && (!blocked || u.BlockedAt != null));
+        var total = await query.LongCountAsync(ct);
+        var list = await PlatformUsers.Views<PlatformUserView>(db,
+                query.OrderBy(u => u.CreatedAt == null).ThenByDescending(u => u.CreatedAt).ThenBy(u => u.Id).Skip(page * size).Take(size))
+            .ToListAsync(ct);
+        Origin.Page(HttpContext, parameters, page, size, total);
+        await Send.OkAsync(list, ct);
+    }
+}
+
+/// <summary>GET /v1/platform/users/{id}: with its companies and its open sessions</summary>
+public sealed class GetPlatformUser(AppDbContext db, PlatformAuthenticator authenticator) : EndpointWithoutRequest<PlatformUserDetail>
+{
+    public override void Configure()
+    {
+        Get("/v1/platform/users/{id}");
+        AllowAnonymous();
+    }
+
+    public override async Task HandleAsync(CancellationToken ct)
+    {
+        await authenticator.Operator();
+        await Send.OkAsync(await PlatformUsers.Detail(db, Ids.FromPath(Route<string>("id", isRequired: false)), ct), ct);
+    }
+}
+
+/// <summary>POST /v1/platform/users/{id}/block with the reason</summary>
+public sealed class BlockPlatformUser(AppDbContext db, Writes writes, AccessCache accesses, PlatformAuthenticator authenticator)
+    : Endpoint<ReasonRequest, PlatformUserDetail>
+{
+    public override void Configure()
+    {
+        Post("/v1/platform/users/{id}/block");
+        AllowAnonymous();
+    }
+
+    public override async Task HandleAsync(ReasonRequest r, CancellationToken ct)
+    {
+        var caller = await authenticator.Operator();
+        await Send.OkAsync(await PlatformUsers.Set(db, writes, accesses, caller, Route<string>("id", isRequired: false), "user.blocked",
+            r.Reason!.Trim(), ct), ct);
+    }
+}
+
+/// <summary>POST /v1/platform/users/{id}/unblock</summary>
+public sealed class UnblockPlatformUser(AppDbContext db, Writes writes, AccessCache accesses, PlatformAuthenticator authenticator)
+    : EndpointWithoutRequest<PlatformUserDetail>
+{
+    public override void Configure()
+    {
+        Post("/v1/platform/users/{id}/unblock");
+        AllowAnonymous();
+    }
+
+    public override async Task HandleAsync(CancellationToken ct)
+    {
+        var caller = await authenticator.Operator();
+        await Send.OkAsync(await PlatformUsers.Set(db, writes, accesses, caller, Route<string>("id", isRequired: false), "user.unblocked",
+            null, ct), ct);
+    }
+}
+
+/// <summary>POST /v1/platform/users/{id}/signout: every session of the user ends</summary>
+public sealed class SignOutPlatformUser(AppDbContext db, Writes writes, AccessCache accesses, PlatformAuthenticator authenticator)
+    : EndpointWithoutRequest<PlatformUserDetail>
+{
+    public override void Configure()
+    {
+        Post("/v1/platform/users/{id}/signout");
+        AllowAnonymous();
+    }
+
+    public override async Task HandleAsync(CancellationToken ct)
+    {
+        var caller = await authenticator.Operator();
+        await Send.OkAsync(await PlatformUsers.Set(db, writes, accesses, caller, Route<string>("id", isRequired: false), "user.signed_out",
+            null, ct), ct);
+    }
+}
