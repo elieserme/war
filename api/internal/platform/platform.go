@@ -125,7 +125,7 @@ func ptr[T any](v T) *T { return &v }
 
 // client is where a request comes from, kept with its session
 func client(c fiber.Ctx) (ip, userAgent *string) {
-	address := c.IP()
+	address := core.ClientIP(c)
 	agent := c.Get("User-Agent")
 	if len(agent) > 500 {
 		agent = agent[:500]

@@ -156,3 +156,21 @@ func TestOperatorsManageOperators(t *testing.T) {
 	api.get("/v1/platform/auth/me", op).Problem(401, "token_invalid")
 	eq(t, s(t, api.post("/v1/platform/auth/signin", M{"email": op.Email, "password": password}, nil).Expect(200), "step"), "setup")
 }
+
+// Behind Cloudflare the audit and the sessions of the operators keep the IP of the client
+// (CF-Connecting-IP), not the one of the edge of Cloudflare that connected to the API
+func TestTheAuditKeepsTheIPOfTheOperator(t *testing.T) {
+	api := start(t)
+	op, _ := api.operator()
+	owner := api.signup("Loja IP")
+	api.send("POST", "/v1/platform/companies/"+owner.CompanyID+"/block", M{"reason": "Teste do IP"}, token(op),
+		"CF-Connecting-IP", "203.0.113.7", "X-Forwarded-For", "198.51.100.9, 172.69.11.63").Expect(200)
+	audit := api.get("/v1/platform/audit?targetType=company&targetId="+owner.CompanyID, op).Expect(200)
+	eq(t, s(t, audit, "[0].action"), "company.blocked")
+	eq(t, s(t, audit, "[0].ip"), "203.0.113.7")
+	// Without Cloudflare (another proxy), the first X-Forwarded-For
+	api.send("POST", "/v1/platform/companies/"+owner.CompanyID+"/unblock", M{}, token(op),
+		"X-Forwarded-For", "198.51.100.9, 10.0.0.1").Expect(200)
+	audit = api.get("/v1/platform/audit?targetType=company&targetId="+owner.CompanyID, op).Expect(200)
+	eq(t, s(t, audit, "[0].ip"), "198.51.100.9")
+}

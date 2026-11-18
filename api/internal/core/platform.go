@@ -119,7 +119,7 @@ func (a *App) PlatformAuthenticate(c fiber.Ctx) (*PlatformCaller, error) {
 	if status != "active" {
 		return nil, Forbidden("account_blocked", "Esta conta está bloqueada.")
 	}
-	ip := c.IP()
+	ip := ClientIP(c)
 	return &PlatformCaller{AccountID: claims.AccountID, Email: claims.Email, Role: role, PartnerID: partner,
 		SessionID: claims.SessionID, IP: &ip}, nil
 }
