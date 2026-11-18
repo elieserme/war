@@ -5,7 +5,7 @@ import { useT } from '@/i18n/i18n';
 import { cn } from '@/lib/utils';
 import { Card, CardContent } from '@/components/ui/card';
 import { BrandLogo } from '@/components/erp/brand';
-import lightImage from '@/assets/ns-img-25.png';
+import lightImage from '@/assets/ns-img-25.webp';
 import darkImage from '@/assets/ns-img-374.webp';
 
 const FEATURES = [
