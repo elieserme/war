@@ -11,7 +11,6 @@ using Decisao.Api.Features.Sales;
 using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
 using Microsoft.EntityFrameworkCore;
-using Decisao.Api.Domain.Entities;
 
 namespace Decisao.Api.Features.ServiceOrders;
 
@@ -42,7 +41,6 @@ public sealed class ReplaceServiceItems : Endpoint<ItemsBody, ServiceOrderRespon
     public override void Configure()
     {
         Put("/v1/service-orders/{recordId}/items");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(ItemsBody body, CancellationToken ct) => await Send.OkAsync(await ServiceOrderActions.Run(this,
@@ -76,7 +74,6 @@ public sealed class ReplaceServiceEquipments : Endpoint<EquipmentsBody, ServiceO
     public override void Configure()
     {
         Put("/v1/service-orders/{recordId}/equipments");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(EquipmentsBody body, CancellationToken ct) => await Send.OkAsync(await ServiceOrderActions.Run(
@@ -103,7 +100,6 @@ public sealed class AssignServiceOrder : Endpoint<AssignBody, ServiceOrderRespon
     public override void Configure()
     {
         Post("/v1/service-orders/{recordId}/assign");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(AssignBody body, CancellationToken ct) => await Send.OkAsync(await ServiceOrderActions.Run(this,
@@ -128,7 +124,6 @@ public sealed class MoveServiceOrder : Endpoint<StatusBody, ServiceOrderResponse
     public override void Configure()
     {
         Post("/v1/service-orders/{recordId}/status");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(StatusBody body, CancellationToken ct)
@@ -179,7 +174,6 @@ public sealed class ApproveServiceOrder : Endpoint<ApprovalBody, ServiceOrderRes
     public override void Configure()
     {
         Post("/v1/service-orders/{recordId}/approval");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(ApprovalBody body, CancellationToken ct) => await Send.OkAsync(await ServiceOrderActions.Run(this,
@@ -214,7 +208,6 @@ public sealed class CompleteServiceOrder : Endpoint<CompleteBody, ServiceOrderRe
     public override void Configure()
     {
         Post("/v1/service-orders/{recordId}/complete");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CompleteBody body, CancellationToken ct) => await Send.OkAsync(await ServiceOrderActions.Run(this,
@@ -257,7 +250,6 @@ public sealed partial class DeliverServiceOrder(Images images) : Endpoint<Delive
     public override void Configure()
     {
         Post("/v1/service-orders/{recordId}/deliver");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(DeliverBody body, CancellationToken ct)
@@ -311,7 +303,6 @@ public sealed class SignServiceOrder(Images images) : EndpointWithoutRequest<Ser
     public override void Configure()
     {
         Put("/v1/service-orders/{recordId}/signature");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -357,7 +348,6 @@ public sealed class CancelServiceOrder : Endpoint<SalesOrders.CancelSaleRequest,
     public override void Configure()
     {
         Post("/v1/service-orders/{recordId}/cancel");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(SalesOrders.CancelSaleRequest body, CancellationToken ct) =>
@@ -371,7 +361,6 @@ public sealed class ServiceOrderBoard(AppDbContext db) : EndpointWithoutRequest<
     public override void Configure()
     {
         Get("/v1/service-orders/board");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -409,14 +398,11 @@ public sealed class PrintServiceOrder(AppDbContext db) : Endpoint<RecordPath, Se
     public override void Configure()
     {
         Get("/v1/service-orders/{recordId}/print");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(RecordPath path, CancellationToken ct)
     {
-        await Resolve<Authenticator>().Caller();
-        var id = Ids.FromPath(path.RecordId);
-        var caller = await this.Caller("service_orders.read");
+        var (caller, id) = await this.CallerAndId("service_orders.read", path.RecordId);
         var order = await Crud.Find(ServiceOrderActions.Resource, db, caller, id, ct) ?? throw Problem.NotFound().ToException();
         var partner = await db.Partners.Where(p => p.Id == order.CustomerId).Select(p => new { p.Name, p.Document, p.Email, p.Phone })
             .FirstOrDefaultAsync(ct);

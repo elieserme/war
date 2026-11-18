@@ -12,7 +12,6 @@ public sealed class LookupCep(Lookups lookups) : EndpointWithoutRequest<JsonNode
     public override void Configure()
     {
         Get("/v1/utils/cep/{cep}");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -33,7 +32,6 @@ public sealed class LookupCnpj(Lookups lookups) : EndpointWithoutRequest<JsonNod
     public override void Configure()
     {
         Get("/v1/utils/cnpj/{cnpj}");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -53,7 +51,6 @@ public sealed class LookupCities(Lookups lookups) : EndpointWithoutRequest<JsonN
     public override void Configure()
     {
         Get("/v1/utils/ibge/cities");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -74,7 +71,6 @@ public sealed class LookupBanks(Lookups lookups) : EndpointWithoutRequest<JsonNo
     public override void Configure()
     {
         Get("/v1/utils/banks");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)

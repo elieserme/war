@@ -63,7 +63,6 @@ public sealed class GetSubscription(AppDbContext db, Authenticator authenticator
     public override void Configure()
     {
         Get("/v1/billing/subscription");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -80,7 +79,6 @@ public sealed class ListBillingPlans(AppDbContext db, Authenticator authenticato
     public override void Configure()
     {
         Get("/v1/billing/plans");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -108,7 +106,6 @@ public sealed class ChangeSubscriptionPlan(AppDbContext db, Writes writes, AppSe
     public override void Configure()
     {
         Put("/v1/billing/subscription/plan");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(PlanChangeRequest request, CancellationToken ct)
@@ -163,7 +160,6 @@ public sealed class ListBillingInvoices(AppDbContext db, Authenticator authentic
     public override void Configure()
     {
         Get("/v1/billing/invoices");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -186,7 +182,6 @@ public sealed class GetBillingInvoice(AppDbContext db, Authenticator authenticat
     public override void Configure()
     {
         Get("/v1/billing/invoices/{id}");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -236,7 +231,6 @@ public sealed class GetCheckout(AppDbContext db, AppSettings settings, Payments 
     public override void Configure()
     {
         Get("/v1/billing/invoices/{id}/checkout");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -309,7 +303,6 @@ public sealed partial class PayInvoice(AppDbContext db, Writes writes, AppSettin
     public override void Configure()
     {
         Post("/v1/billing/invoices/{id}/payments");
-        AllowAnonymous();
     }
 
     /// <summary>The request checked, as the client of Mercado Pago takes it</summary>
@@ -434,7 +427,6 @@ public sealed class ConfirmPayment(AppDbContext db, AppSettings settings, Paymen
     public override void Configure()
     {
         Post("/v1/billing/invoices/{id}/confirm");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(ConfirmRequest request, CancellationToken ct)

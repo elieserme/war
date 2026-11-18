@@ -28,7 +28,6 @@ public sealed class ConfirmPurchaseReceipt : EndpointWithoutRequest<PurchaseRece
     public override void Configure()
     {
         Post("/v1/purchase-receipts/{recordId}/confirm");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct) => await Send.OkAsync(await this.Act(Resource, "purchase_receipt",
@@ -43,7 +42,6 @@ public sealed class CancelPurchaseReceipt : EndpointWithoutRequest<PurchaseRecei
     public override void Configure()
     {
         Post("/v1/purchase-receipts/{recordId}/cancel");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct) => await Send.OkAsync(await this.Act(Resource, "purchase_receipt",

@@ -14,7 +14,6 @@ public sealed class SwitchTenantEndpoint(AppDbContext db, Writes writes, Authent
     public override void Configure()
     {
         Post("/v1/auth/switch-tenant");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(SwitchTenantRequest request, CancellationToken ct)

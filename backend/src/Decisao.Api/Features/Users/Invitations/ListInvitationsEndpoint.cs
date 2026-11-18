@@ -11,7 +11,6 @@ public sealed class ListInvitationsEndpoint(AppDbContext db) : EndpointWithoutRe
     public override void Configure()
     {
         Get("/v1/users/invitations");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)

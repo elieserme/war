@@ -27,7 +27,6 @@ public sealed class LookupPartner(AppDbContext db) : EndpointWithoutRequest<Part
     public override void Configure()
     {
         Get("/v1/partners/lookup");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -50,7 +49,6 @@ public sealed class PartnerSummary(AppDbContext db, Authenticator authenticator)
     public override void Configure()
     {
         Get("/v1/partners/{id}/summary");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)

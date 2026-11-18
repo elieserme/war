@@ -8,7 +8,6 @@ public sealed class LiveEndpoint : EndpointWithoutRequest<HealthResponse>
     public override void Configure()
     {
         Get("/health/live");
-        AllowAnonymous();
     }
 
     public override Task HandleAsync(CancellationToken ct) => Send.OkAsync(new HealthResponse("UP", []), ct);

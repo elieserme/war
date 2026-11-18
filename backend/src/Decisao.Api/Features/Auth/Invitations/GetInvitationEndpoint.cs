@@ -11,7 +11,6 @@ public sealed class GetInvitationEndpoint(AppDbContext db) : EndpointWithoutRequ
     public override void Configure()
     {
         Get("/v1/auth/invitations/{token}");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)

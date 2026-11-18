@@ -103,7 +103,6 @@ public sealed class ListPlatformUsers(AppDbContext db, PlatformAuthenticator aut
     public override void Configure()
     {
         Get("/v1/platform/users");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -131,7 +130,6 @@ public sealed class GetPlatformUser(AppDbContext db, PlatformAuthenticator authe
     public override void Configure()
     {
         Get("/v1/platform/users/{id}");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -148,7 +146,6 @@ public sealed class BlockPlatformUser(AppDbContext db, Writes writes, AccessCach
     public override void Configure()
     {
         Post("/v1/platform/users/{id}/block");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(ReasonRequest r, CancellationToken ct)
@@ -166,7 +163,6 @@ public sealed class UnblockPlatformUser(AppDbContext db, Writes writes, AccessCa
     public override void Configure()
     {
         Post("/v1/platform/users/{id}/unblock");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -184,7 +180,6 @@ public sealed class SignOutPlatformUser(AppDbContext db, Writes writes, AccessCa
     public override void Configure()
     {
         Post("/v1/platform/users/{id}/signout");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)

@@ -14,7 +14,6 @@ public sealed class EndSessionEndpoint(AppDbContext db, Writes writes, Authentic
     public override void Configure()
     {
         Delete("/v1/auth/sessions/{familyId}");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)

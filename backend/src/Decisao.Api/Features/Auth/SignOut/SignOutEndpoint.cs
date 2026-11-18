@@ -12,7 +12,6 @@ public sealed class SignOutEndpoint(AppDbContext db, Writes writes, Authenticato
     public override void Configure()
     {
         Post("/v1/auth/signout");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(SignOutRequest request, CancellationToken ct)

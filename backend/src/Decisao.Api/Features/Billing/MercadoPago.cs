@@ -65,7 +65,12 @@ public sealed class MercadoPago
     /// <summary>How long a Pix of an invoice can be paid</summary>
     public const int PixMinutes = 30;
 
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
+    // One client for the process; its connections are renewed every 5 minutes, so a change of the
+    // DNS of Mercado Pago is seen
+    private static readonly HttpClient Http = new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
+    {
+        Timeout = TimeSpan.FromSeconds(20),
+    };
     private readonly string baseUrl;
     private readonly string token;
 
@@ -131,7 +136,7 @@ public sealed class MercadoPago
         }
     }
 
-    private static string Day(DateTime t) => t.AddHours(-3).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+    private static string Day(DateTime t) => Clock.Text(t);
 
     /// <summary>
     /// Charges the open invoice: its total, never an amount of the client, in one installment;
@@ -157,7 +162,7 @@ public sealed class MercadoPago
         };
         if (r.PaymentMethodId == "pix")
         {
-            body["date_of_expiration"] = new DateTimeOffset(Clock.Now().AddMinutes(PixMinutes)).ToOffset(TimeSpan.FromHours(-3))
+            body["date_of_expiration"] = new DateTimeOffset(Clock.Now().AddMinutes(PixMinutes)).ToOffset(Clock.SaoPaulo)
                 .ToString("yyyy-MM-dd'T'HH:mm:ss.fffzzz", CultureInfo.InvariantCulture);
         }
         else

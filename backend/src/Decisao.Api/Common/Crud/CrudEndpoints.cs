@@ -32,6 +32,17 @@ public static class Crud
         return caller;
     }
 
+    /// <summary>
+    /// The caller with the permission and the id of the path, checked in the order of the Go API:
+    /// 401 without a valid token, then 400 for a malformed id, then 403 without the permission
+    /// </summary>
+    public static async Task<(Caller Caller, Guid Id)> CallerAndId(this IEndpoint endpoint, string permission, string? pathId)
+    {
+        await endpoint.HttpContext.Resolve<Authenticator>().Caller();
+        var id = Ids.FromPath(pathId);
+        return (await endpoint.Caller(permission), id);
+    }
+
     public static CrudContext Context(this IEndpoint endpoint, Caller caller)
     {
         var services = endpoint.HttpContext.RequestServices;
@@ -62,17 +73,20 @@ public static class Crud
         db.AuditRecords.Where(r => r.EntityType == entity && r.RevType == 2
             && r.RevisionId == db.AuditRecords.Where(x => x.EntityType == r.EntityType && x.EntityId == r.EntityId).Max(x => x.RevisionId));
 
-    public static async Task<TEntity?> Find<TEntity, TRequest, TResponse>(CrudResource<TEntity, TRequest, TResponse> resource,
-        AppDbContext db, Caller caller, Guid id, CancellationToken ct)
+    /// <summary>The query of the resource limited to the records the caller may see (in SQL, not compiled per request)</summary>
+    public static IQueryable<TEntity> Seen<TEntity, TRequest, TResponse>(CrudResource<TEntity, TRequest, TResponse> resource,
+        AppDbContext db, Caller caller)
         where TEntity : AuditedEntity, new() where TRequest : class, IHasId where TResponse : class
     {
-        var record = await resource.Query(db).FirstOrDefaultAsync(e => e.Id == id, ct);
-        if (record is not null && resource.Visible(caller) is { } visible && !visible.Compile()(record))
-        {
-            throw Problem.NotFound().ToException();
-        }
-        return record;
+        var query = resource.Query(db);
+        return resource.Visible(caller) is { } visible ? query.Where(visible) : query;
     }
+
+    /// <summary>The record, or null when it does not exist or the caller may not see it</summary>
+    public static Task<TEntity?> Find<TEntity, TRequest, TResponse>(CrudResource<TEntity, TRequest, TResponse> resource,
+        AppDbContext db, Caller caller, Guid id, CancellationToken ct)
+        where TEntity : AuditedEntity, new() where TRequest : class, IHasId where TResponse : class =>
+        Seen(resource, db, caller).FirstOrDefaultAsync(e => e.Id == id, ct);
 
     public static void CheckV7(Guid? id)
     {
@@ -107,7 +121,6 @@ public abstract class ListEndpoint<TResource, TEntity, TRequest, TResponse> : En
     public override void Configure()
     {
         Get(Resource.Route);
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -116,20 +129,15 @@ public abstract class ListEndpoint<TResource, TEntity, TRequest, TResponse> : En
         var parameters = QueryParams.Of(HttpContext.Request);
         var (page, size) = parameters.Paging();
         var db = Resolve<AppDbContext>();
-        IQueryable<TEntity> query = db.Set<TEntity>();
-        if (Resource.Visible(caller) is { } visible)
-        {
-            query = query.Where(visible);
-        }
+        // One query for the page with its children (EF pages the roots before joining them), and
+        // the count, which leaves the includes out
+        var query = Crud.Seen(Resource, db, caller).AsNoTracking();
         query = ListQuery.Filter(query, Resource.Fields, parameters, Resource.Extra, Resource.Search);
         query = await Resource.FilterList(db, query, parameters, caller);
-        var ordered = ListQuery.Order(query, Resource.Fields, parameters);
         var total = await query.LongCountAsync(ct);
-        var ids = await ordered.Skip(page * size).Take(size).Select(e => e.Id).ToListAsync(ct);
-        var records = await Resource.Query(db).AsNoTracking().Where(e => ids.Contains(e.Id)).ToListAsync(ct);
-        var byId = records.ToDictionary(e => e.Id);
+        var records = await ListQuery.Order(query, Resource.Fields, parameters).Skip(page * size).Take(size).ToListAsync(ct);
         Origin.Page(HttpContext, parameters, page, size, total);
-        await Send.OkAsync(ids.Select(id => Resource.Present(byId[id], caller)).ToList(), ct);
+        await Send.OkAsync(records.Select(e => Resource.Present(e, caller)).ToList(), ct);
     }
 }
 
@@ -142,7 +150,6 @@ public abstract class CountEndpoint<TResource, TEntity, TRequest, TResponse> : E
     public override void Configure()
     {
         Get(Resource.Route + "/count");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -161,7 +168,6 @@ public abstract class TrashEndpoint<TResource, TEntity, TRequest, TResponse> : E
     public override void Configure()
     {
         Get(Resource.Route + "/trash");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -188,15 +194,11 @@ public abstract class GetEndpoint<TResource, TEntity, TRequest, TResponse> : End
     public override void Configure()
     {
         Get(Resource.Route + "/{recordId}");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(RecordPath path, CancellationToken ct)
     {
-        var authenticator = Resolve<Authenticator>();
-        await authenticator.Caller();
-        var id = Ids.FromPath(path.RecordId);
-        var caller = await this.Caller(Resource.Action("read"));
+        var (caller, id) = await this.CallerAndId(Resource.Action("read"), path.RecordId);
         var record = await Crud.Find(Resource, Resolve<AppDbContext>(), caller, id, ct) ?? throw Problem.NotFound().ToException();
         await Send.OkAsync(Resource.Present(record, caller), ct);
     }
@@ -211,7 +213,6 @@ public abstract class CreateEndpoint<TResource, TEntity, TRequest, TResponse> : 
     public override void Configure()
     {
         Post(Resource.Route);
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(TRequest request, CancellationToken ct)
@@ -242,7 +243,6 @@ public abstract class PutEndpoint<TResource, TEntity, TRequest, TResponse> : End
     public override void Configure()
     {
         Put(Resource.Route + "/{recordId}");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(TRequest request, CancellationToken ct)
@@ -259,7 +259,13 @@ public abstract class PutEndpoint<TResource, TEntity, TRequest, TResponse> : End
         var created = false;
         await using (var write = await Resolve<Writes>().Begin(caller.CompanyId, caller.UserId, ct))
         {
-            var existing = await Resource.Query(db).FirstOrDefaultAsync(e => e.Id == id, ct);
+            var existing = await Crud.Find(Resource, db, caller, id, ct);
+            // Not seen: a new record, unless it exists and the caller may not see it (404)
+            if (existing is null && Resource.Visible(caller) is not null && await db.Set<TEntity>().AnyAsync(e => e.Id == id, ct))
+            {
+                caller.Require(Resource.Action("update"));
+                throw Problem.NotFound().ToException();
+            }
             if (existing is null)
             {
                 caller.Require(Resource.Action("create"));
@@ -269,10 +275,6 @@ public abstract class PutEndpoint<TResource, TEntity, TRequest, TResponse> : End
             else
             {
                 caller.Require(Resource.Action("update"));
-                if (Resource.Visible(caller) is { } visible && !visible.Compile()(existing))
-                {
-                    throw Problem.NotFound().ToException();
-                }
                 var before = Crud.Json(Resource.Snapshot(existing));
                 var original = (TEntity)db.Entry(existing).OriginalValues.ToObject();
                 Resource.Apply(request, existing, context);
@@ -306,14 +308,11 @@ public abstract class DeleteEndpoint<TResource, TEntity, TRequest, TResponse> : 
     public override void Configure()
     {
         Delete(Resource.Route + "/{recordId}");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(RecordPath path, CancellationToken ct)
     {
-        await Resolve<Authenticator>().Caller();
-        var id = Ids.FromPath(path.RecordId);
-        var caller = await this.Caller(Resource.Action("delete"));
+        var (caller, id) = await this.CallerAndId(Resource.Action("delete"), path.RecordId);
         var context = this.Context(caller);
         await using (var write = await Resolve<Writes>().Begin(caller.CompanyId, caller.UserId, ct))
         {
@@ -338,14 +337,11 @@ public abstract class RevisionsEndpoint<TResource, TEntity, TRequest, TResponse>
     public override void Configure()
     {
         Get(Resource.Route + "/{recordId}/revisions");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(RecordPath path, CancellationToken ct)
     {
-        await Resolve<Authenticator>().Caller();
-        var id = Ids.FromPath(path.RecordId);
-        var caller = await this.Caller(Resource.Action("audit"));
+        var (caller, id) = await this.CallerAndId(Resource.Action("audit"), path.RecordId);
         var db = Resolve<AppDbContext>();
         var list = await Crud.Revisions(db, Resource, caller,
             db.AuditRecords.Where(r => r.EntityType == Resource.Entity && r.EntityId == id).OrderBy(r => r.RevisionId), ct);
@@ -366,14 +362,11 @@ public abstract class RestoreEndpoint<TResource, TEntity, TRequest, TResponse> :
     public override void Configure()
     {
         Post(Resource.Route + "/{recordId}/restore");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(RecordPath path, CancellationToken ct)
     {
-        await Resolve<Authenticator>().Caller();
-        var id = Ids.FromPath(path.RecordId);
-        var caller = await this.Caller(Resource.Trash);
+        var (caller, id) = await this.CallerAndId(Resource.Trash, path.RecordId);
         var context = this.Context(caller);
         await using (var write = await Resolve<Writes>().Begin(caller.CompanyId, caller.UserId, ct))
         {

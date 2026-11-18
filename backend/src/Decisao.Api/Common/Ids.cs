@@ -57,7 +57,19 @@ public static class Ids
 /// <summary>The time of the API: instants in UTC to the microsecond (the precision of timestamptz), days in São Paulo</summary>
 public static class Clock
 {
-    private static readonly TimeSpan SaoPaulo = TimeSpan.FromHours(-3);
+    /// <summary>The offset of São Paulo (UTC-3, no daylight saving since 2019)</summary>
+    public static readonly TimeSpan SaoPaulo = TimeSpan.FromHours(-3);
+
+    /// <summary>The wall clock of São Paulo at an instant in UTC</summary>
+    public static DateTime Local(DateTime utc) =>
+        DateTime.SpecifyKind((utc.Kind == DateTimeKind.Local ? utc.ToUniversalTime() : utc) + SaoPaulo, DateTimeKind.Unspecified);
+
+    /// <summary>The day in São Paulo of an instant in UTC</summary>
+    public static DateOnly Day(DateTime utc) => DateOnly.FromDateTime(Local(utc));
+
+    /// <summary>An instant as São Paulo reads it, dd/MM/yyyy (with HH:mm when time is set)</summary>
+    public static string Text(DateTime utc, bool time = false) =>
+        Local(utc).ToString(time ? "dd/MM/yyyy HH:mm" : "dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
 
     public static DateTime Now()
     {

@@ -21,7 +21,6 @@ public sealed class RecoverPasswordEndpoint(AppDbContext db, Writes writes, AppS
     public override void Configure()
     {
         Post("/v1/auth/recover-password");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(RecoverPasswordRequest request, CancellationToken ct)

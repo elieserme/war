@@ -9,7 +9,6 @@ public sealed class GetMeEndpoint(Authenticator authenticator, Profiles profiles
     public override void Configure()
     {
         Get("/v1/auth/me");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct) =>

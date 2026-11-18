@@ -28,7 +28,6 @@ public sealed class SendPurchaseOrder : EndpointWithoutRequest<PurchaseOrderResp
     public override void Configure()
     {
         Post("/v1/purchase-orders/{recordId}/send");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct) => await Send.OkAsync(await this.Act(Resource, "purchase_order",
@@ -52,7 +51,6 @@ public sealed class CancelPurchaseOrder : Endpoint<CancelOrderRequest, PurchaseO
     public override void Configure()
     {
         Post("/v1/purchase-orders/{recordId}/cancel");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancelOrderRequest request, CancellationToken ct) => await Send.OkAsync(await this.Act(Resource,
@@ -79,7 +77,6 @@ public sealed class ReceivePurchaseOrder(AppDbContext db, Writes writes, Purchas
     public override void Configure()
     {
         Post("/v1/purchase-orders/{recordId}/receive");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(RecordPath path, CancellationToken ct)

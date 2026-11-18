@@ -82,7 +82,6 @@ public sealed class GetCurrentCompany(AppDbContext db, ImageUrls images, Authent
     public override void Configure()
     {
         Get("/v1/companies/current");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -103,7 +102,6 @@ public sealed class PutCurrentCompany(AppDbContext db, Writes writes, ImageUrls 
     public override void Configure()
     {
         Put("/v1/companies/current");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CompanyRequest r, CancellationToken ct)

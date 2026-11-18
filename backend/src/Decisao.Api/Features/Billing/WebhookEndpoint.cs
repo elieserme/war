@@ -24,7 +24,6 @@ public sealed class WebhookEndpoint(AppDbContext db, AppSettings settings, Payme
     public override void Configure()
     {
         Post("/v1/billing/mercadopago/webhook");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)

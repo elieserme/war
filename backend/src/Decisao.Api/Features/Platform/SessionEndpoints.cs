@@ -120,7 +120,6 @@ public sealed class PlatformSignIn(AppDbContext db, Writes writes, Passwords pas
     public override void Configure()
     {
         Post("/v1/platform/auth/signin");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(PlatformSignInRequest request, CancellationToken ct)
@@ -191,7 +190,6 @@ public sealed class PlatformVerify(AppDbContext db, Writes writes, Sealer sealer
     public override void Configure()
     {
         Post("/v1/platform/auth/verify");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(PlatformVerifyRequest request, CancellationToken ct)
@@ -260,7 +258,6 @@ public sealed class PlatformRefresh(AppDbContext db, Writes writes, JwtTokens jw
     public override void Configure()
     {
         Post("/v1/platform/auth/refresh");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(PlatformRefreshRequest request, CancellationToken ct)
@@ -303,7 +300,6 @@ public sealed class PlatformSignOut(AppDbContext db) : Endpoint<PlatformRefreshR
     public override void Configure()
     {
         Post("/v1/platform/auth/signout");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(PlatformRefreshRequest request, CancellationToken ct)
@@ -323,7 +319,6 @@ public sealed class PlatformMe(AppDbContext db, PlatformAuthenticator authentica
     public override void Configure()
     {
         Get("/v1/platform/auth/me");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -357,7 +352,6 @@ public sealed class PlatformChangePassword(AppDbContext db, Writes writes, Passw
     public override void Configure()
     {
         Put("/v1/platform/auth/password");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(PlatformPasswordRequest request, CancellationToken ct)

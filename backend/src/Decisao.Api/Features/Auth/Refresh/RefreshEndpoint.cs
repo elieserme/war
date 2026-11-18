@@ -17,7 +17,6 @@ public sealed class RefreshEndpoint(AppDbContext db, Writes writes, TokenIssuer 
     public override void Configure()
     {
         Post("/v1/auth/refresh");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(RefreshRequest request, CancellationToken ct)

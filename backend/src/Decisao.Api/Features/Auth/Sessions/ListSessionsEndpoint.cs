@@ -12,7 +12,6 @@ public sealed class ListSessionsEndpoint(AppDbContext db, Authenticator authenti
     public override void Configure()
     {
         Get("/v1/auth/sessions");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)

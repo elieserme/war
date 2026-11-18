@@ -1,3 +1,4 @@
+using Decisao.Api.Common;
 using System.Globalization;
 using Decisao.Api.Common.Mail;
 using Decisao.Api.Common.Security;
@@ -110,7 +111,7 @@ public sealed class Retention(AppDbContext db, AppSettings settings, IObjectStor
                 ["company"] = tradeName,
                 ["days"] = left.ToString(CultureInfo.InvariantCulture),
                 ["inactiveDays"] = ((int)((now - last).TotalHours / 24)).ToString(CultureInfo.InvariantCulture),
-                ["deleteOn"] = deleteAt.AddHours(-3).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture),
+                ["deleteOn"] = Clock.Text(deleteAt),
                 ["link"] = settings.WebUrl,
             });
         }

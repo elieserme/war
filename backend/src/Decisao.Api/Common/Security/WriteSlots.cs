@@ -29,19 +29,20 @@ public sealed class WriteSlots(AppSettings settings)
         {
             throw Problem.Unavailable().ToException();
         }
-        return new Release(slot);
+        return new SlotRelease(slot);
     }
+}
 
-    private sealed class Release(SemaphoreSlim slot) : IDisposable
+/// <summary>A slot taken from a semaphore, given back once however many times it is disposed</summary>
+public sealed class SlotRelease(SemaphoreSlim slot) : IDisposable
+{
+    private int done;
+
+    public void Dispose()
     {
-        private int done;
-
-        public void Dispose()
+        if (Interlocked.Exchange(ref done, 1) == 0)
         {
-            if (Interlocked.Exchange(ref done, 1) == 0)
-            {
-                slot.Release();
-            }
+            slot.Release();
         }
     }
 }

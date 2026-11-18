@@ -34,7 +34,6 @@ public sealed class PutCompanyLogo(AppDbContext db, Writes writes, Images images
     public override void Configure()
     {
         Put("/v1/companies/current/logo");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -55,7 +54,6 @@ public sealed class DeleteCompanyLogo(AppDbContext db, Writes writes, Images ima
     public override void Configure()
     {
         Delete("/v1/companies/current/logo");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)

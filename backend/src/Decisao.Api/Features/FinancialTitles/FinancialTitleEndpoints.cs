@@ -29,7 +29,6 @@ public sealed class CancelFinancialTitle(AppDbContext db, Writes writes, Ledger 
     public override void Configure()
     {
         Post("/v1/financial-titles/{recordId}/cancel");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancelTitleRequest request, CancellationToken ct)

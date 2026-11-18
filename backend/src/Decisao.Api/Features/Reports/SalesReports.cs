@@ -188,7 +188,7 @@ public static class SalesReports
                 var index = new Dictionary<string, Line>();
                 foreach (var each in await c.Rows(sql))
                 {
-                    var date = DateOnly.FromDateTime(((DateTime)each[0]!).AddHours(-3));
+                    var date = Clock.Day((DateTime)each[0]!);
                     var key = groupBy switch
                     {
                         "seller" => Cells.Text(each[1]),

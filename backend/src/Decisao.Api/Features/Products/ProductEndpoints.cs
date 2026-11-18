@@ -27,7 +27,6 @@ public sealed class LookupProduct(AppDbContext db) : EndpointWithoutRequest<Prod
     public override void Configure()
     {
         Get("/v1/products/lookup");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -55,7 +54,6 @@ public sealed class BulkPrice(AppDbContext db, Writes writes, Authenticator auth
     public override void Configure()
     {
         Post("/v1/products/bulk-price");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(BulkPriceRequest request, CancellationToken ct)

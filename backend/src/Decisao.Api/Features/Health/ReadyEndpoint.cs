@@ -10,7 +10,6 @@ public sealed class ReadyEndpoint(AppDbContext db) : EndpointWithoutRequest<Heal
     public override void Configure()
     {
         Get("/health", "/health/ready");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)

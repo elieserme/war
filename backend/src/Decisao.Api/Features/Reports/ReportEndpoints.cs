@@ -27,20 +27,7 @@ public sealed class ReportSlots(AppSettings settings)
             throw new Problem(503, "service_unavailable", "Serviço indisponível",
                 "Muitos relatórios sendo gerados; tente de novo em instantes.").ToException();
         }
-        return new Release(permits);
-    }
-
-    private sealed class Release(SemaphoreSlim permits) : IDisposable
-    {
-        private int done;
-
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref done, 1) == 0)
-            {
-                permits.Release();
-            }
-        }
+        return new Common.Security.SlotRelease(permits);
     }
 }
 
@@ -50,7 +37,6 @@ public sealed class ListReports : EndpointWithoutRequest<JsonArray>
     public override void Configure()
     {
         Get("/v1/reports");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -92,7 +78,6 @@ public sealed class EmitReport(AppDbContext db, AppSettings settings, ReportSlot
     public override void Configure()
     {
         Get("/v1/reports/{reportId}");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(ReportPath path, CancellationToken ct)

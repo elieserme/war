@@ -14,7 +14,6 @@ public sealed class ChangePasswordEndpoint(AppDbContext db, Writes writes, Authe
     public override void Configure()
     {
         Post("/v1/auth/change-password");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(ChangePasswordRequest request, CancellationToken ct)

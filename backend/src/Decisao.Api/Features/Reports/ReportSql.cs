@@ -98,8 +98,41 @@ public sealed class SqlReader(AppDbContext db, bool check) : IAsyncDisposable
         {
             command.Parameters.Add(new NpgsqlParameter { Value = arg });
         }
-        var rows = new List<object?[]>();
         await using var reader = await command.ExecuteReaderAsync(ct);
+        return await Read(reader, ct);
+    }
+
+    /// <summary>The rows of each statement, all sent in one round trip (the dashboard)</summary>
+    public async Task<List<List<object?[]>>> Batch(IReadOnlyList<ReportSql> sqls, CancellationToken ct = default)
+    {
+        await db.Database.OpenConnectionAsync(ct);
+        await using var batch = new NpgsqlBatch((NpgsqlConnection)db.Database.GetDbConnection(), (NpgsqlTransaction?)tx?.GetDbTransaction());
+        foreach (var sql in sqls)
+        {
+            if (check)
+            {
+                TenantSqlGuard.Verify(sql.Text);
+            }
+            var command = new NpgsqlBatchCommand(sql.Text);
+            foreach (var arg in sql.Args)
+            {
+                command.Parameters.Add(new NpgsqlParameter { Value = arg });
+            }
+            batch.BatchCommands.Add(command);
+        }
+        var results = new List<List<object?[]>>();
+        await using var reader = await batch.ExecuteReaderAsync(ct);
+        do
+        {
+            results.Add(await Read(reader, ct));
+        }
+        while (await reader.NextResultAsync(ct));
+        return results;
+    }
+
+    private static async Task<List<object?[]>> Read(DbDataReader reader, CancellationToken ct)
+    {
+        var rows = new List<object?[]>();
         while (await reader.ReadAsync(ct))
         {
             var cells = new object?[reader.FieldCount];

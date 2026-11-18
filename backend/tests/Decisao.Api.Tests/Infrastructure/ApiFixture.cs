@@ -25,8 +25,7 @@ public sealed class ApiFixture : IAsyncLifetime
         var admin = Environment.GetEnvironmentVariable("TEST_DATABASE_ADMIN_URL");
         if (string.IsNullOrEmpty(admin))
         {
-            container = new PostgreSqlBuilder()
-                .WithImage("postgres:18")
+            container = new PostgreSqlBuilder("postgres:18")
                 .WithCommand("-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off", "-c", "max_connections=300")
                 .Build();
             await container.StartAsync();

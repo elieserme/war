@@ -116,7 +116,6 @@ public sealed class ListCompanies(AppDbContext db, PlatformAuthenticator authent
     public override void Configure()
     {
         Get("/v1/platform/companies");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -148,7 +147,6 @@ public sealed class GetCompany(AppDbContext db, PlatformAuthenticator authentica
     public override void Configure()
     {
         Get("/v1/platform/companies/{id}");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -215,7 +213,6 @@ public sealed class BlockCompany(AppDbContext db, Writes writes, AccessCache acc
     public override void Configure()
     {
         Post("/v1/platform/companies/{id}/block");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(ReasonRequest r, CancellationToken ct)
@@ -233,7 +230,6 @@ public sealed class UnblockCompany(AppDbContext db, Writes writes, AccessCache a
     public override void Configure()
     {
         Post("/v1/platform/companies/{id}/unblock");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)

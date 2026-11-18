@@ -18,7 +18,6 @@ public sealed class InviteEndpoint(AppDbContext db, Writes writes, Authenticator
     public override void Configure()
     {
         Post("/v1/users/invitations");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(InviteRequest request, CancellationToken ct)

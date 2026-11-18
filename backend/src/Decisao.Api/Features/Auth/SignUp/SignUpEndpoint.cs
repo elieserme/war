@@ -25,7 +25,6 @@ public sealed class SignUpEndpoint(AppDbContext db, Writes writes, AuditTrail tr
     public override void Configure()
     {
         Post("/v1/auth/signup");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(SignUpRequest request, CancellationToken ct)

@@ -19,7 +19,6 @@ public sealed class MemberRevisionsEndpoint(AppDbContext db, Authenticator authe
     public override void Configure()
     {
         Get("/v1/users/{id}/revisions");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)

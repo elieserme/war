@@ -42,6 +42,10 @@ public sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOrde
         builder.HasIndex(e => new { e.TenantId, e.CustomerId }).HasDatabaseName("ix_sales_order_customer_id");
         builder.HasIndex(e => new { e.TenantId, e.IssueDate }).IsDescending(false, true).HasDatabaseName("ix_sales_order_issue_date");
         builder.HasIndex(e => new { e.TenantId, e.Status }).HasDatabaseName("ix_sales_order_status");
+        // The completed sales of a period (the dashboard, the sales reports): without it, every
+        // completed sale of the company is read and filtered by date
+        builder.HasIndex(e => new { e.TenantId, e.CompletedAt }).HasFilter("status = 'completed'")
+            .HasDatabaseName("ix_sales_order_completed_at");
         builder.HasIndex(e => new { e.TenantId, e.SellerId }).HasDatabaseName("ix_sales_order_seller_id");
         builder.HasIndex(e => new { e.TenantId, e.CashSessionId }).HasDatabaseName("ix_sales_order_cash_session_id");
         builder.HasOne<Company>().WithMany().HasForeignKey(e => e.TenantId).OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_sales_order_tenant_id");

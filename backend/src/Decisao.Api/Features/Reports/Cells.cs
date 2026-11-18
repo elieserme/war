@@ -1,3 +1,4 @@
+using Decisao.Api.Common;
 using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -11,7 +12,6 @@ namespace Decisao.Api.Features.Reports;
 /// </summary>
 public static class Cells
 {
-    private static readonly TimeSpan SaoPaulo = TimeSpan.FromHours(-3);
 
     /// <summary>A number (decimal or integer), for the sums</summary>
     public static bool Number(object? value, out decimal number)
@@ -69,7 +69,7 @@ public static class Cells
         long l => l.ToString(CultureInfo.InvariantCulture),
         decimal d => JsonConventions.Plain(d).Replace('.', ','),
         DateOnly day => Day(day),
-        DateTime at => (at.ToUniversalTime() + SaoPaulo).ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture),
+        DateTime at => Clock.Text(at, time: true),
         Guid id => id.ToString("D"),
         bool b => b ? "Sim" : "Não",
         _ => value.ToString() ?? "",

@@ -28,7 +28,6 @@ public sealed class StartInventoryCount : EndpointWithoutRequest<InventoryCountR
     public override void Configure()
     {
         Post("/v1/inventory-counts/{recordId}/start");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct) => await Send.OkAsync(await this.Act(Resource, "inventory_count",
@@ -77,7 +76,6 @@ public sealed class CountInventoryItems : Endpoint<CountsRequest, InventoryCount
     public override void Configure()
     {
         Put("/v1/inventory-counts/{recordId}/items");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CountsRequest request, CancellationToken ct) => await Send.OkAsync(await this.Act(Resource,
@@ -120,7 +118,6 @@ public sealed class CloseInventoryCount : EndpointWithoutRequest<InventoryCountR
     public override void Configure()
     {
         Post("/v1/inventory-counts/{recordId}/close");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct) => await Send.OkAsync(await this.Act(Resource, "inventory_count",
@@ -158,7 +155,6 @@ public sealed class CancelInventoryCount : EndpointWithoutRequest<InventoryCount
     public override void Configure()
     {
         Post("/v1/inventory-counts/{recordId}/cancel");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct) => await Send.OkAsync(await this.Act(Resource, "inventory_count",

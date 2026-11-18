@@ -13,7 +13,6 @@ using Decisao.Api.Infrastructure.Persistence;
 using FastEndpoints;
 using FluentValidation.Results;
 using Microsoft.EntityFrameworkCore;
-using Decisao.Api.Domain.Entities;
 
 namespace Decisao.Api.Features.SalesOrders;
 
@@ -35,7 +34,6 @@ public sealed class QuoteSalesOrder : EndpointWithoutRequest<SalesOrderResponse>
     public override void Configure()
     {
         Post("/v1/sales-orders/{recordId}/quote");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct) => await Send.OkAsync(await this.Act(Resource, "sales_order", "sales.update",
@@ -59,7 +57,6 @@ public sealed class ConfirmSalesOrder : EndpointWithoutRequest<SalesOrderRespons
     public override void Configure()
     {
         Post("/v1/sales-orders/{recordId}/confirm");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct) => await Send.OkAsync(await this.Act(Resource, "sales_order", "sales.update",
@@ -84,7 +81,6 @@ public sealed class CompleteSalesOrder : EndpointWithoutRequest<SalesOrderRespon
     public override void Configure()
     {
         Post("/v1/sales-orders/{recordId}/complete");
-        AllowAnonymous();
     }
 
     /// <summary>The payments of the body; null when there is no body</summary>
@@ -151,7 +147,6 @@ public sealed class CancelSalesOrder : Endpoint<CancelSaleRequest, SalesOrderRes
     public override void Configure()
     {
         Post("/v1/sales-orders/{recordId}/cancel");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancelSaleRequest request, CancellationToken ct) => await Send.OkAsync(await this.Act(Resource,
@@ -185,14 +180,11 @@ public sealed class DuplicateSalesOrder(Writes writes) : Endpoint<RecordPath, Sa
     public override void Configure()
     {
         Post("/v1/sales-orders/{recordId}/duplicate");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(RecordPath path, CancellationToken ct)
     {
-        await Resolve<Authenticator>().Caller();
-        var id = Ids.FromPath(path.RecordId);
-        var caller = await this.Caller("sales.create");
+        var (caller, id) = await this.CallerAndId("sales.create", path.RecordId);
         var context = this.Context(caller);
         var copy = Ids.New();
         await using (var write = await writes.Begin(caller.CompanyId, caller.UserId, ct))
@@ -229,7 +221,6 @@ public sealed class CalculateSalesOrder(Writes writes, SaleFlows flows) : Endpoi
     public override void Configure()
     {
         Post("/v1/sales-orders/calculate");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(SalesOrderRequest request, CancellationToken ct)
@@ -259,14 +250,11 @@ public sealed class PrintSalesOrder(AppDbContext db) : Endpoint<RecordPath, Sale
     public override void Configure()
     {
         Get("/v1/sales-orders/{recordId}/print");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(RecordPath path, CancellationToken ct)
     {
-        await Resolve<Authenticator>().Caller();
-        var id = Ids.FromPath(path.RecordId);
-        var caller = await this.Caller("sales.read");
+        var (caller, id) = await this.CallerAndId("sales.read", path.RecordId);
         var order = await Crud.Find(Resource, db, caller, id, ct) ?? throw Problem.NotFound().ToException();
         var payments = new List<PrintPayment>();
         foreach (var p in order.Payments.OrderBy(p => p.Id))

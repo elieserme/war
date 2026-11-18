@@ -14,7 +14,6 @@ public sealed class ListTransactions(AppDbContext db) : EndpointWithoutRequest<L
     public override void Configure()
     {
         Get("/v1/financial-transactions");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -64,7 +63,6 @@ public sealed class GetTransaction(AppDbContext db) : Endpoint<RecordPath, Trans
     public override void Configure()
     {
         Get("/v1/financial-transactions/{recordId}");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(RecordPath path, CancellationToken ct)
@@ -83,7 +81,6 @@ public sealed class CreateTransaction(Writes writes, Ledger ledger, AppDbContext
     public override void Configure()
     {
         Post("/v1/financial-transactions");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(EntryRequest e, CancellationToken ct)
@@ -132,7 +129,6 @@ public sealed class ReverseTransaction(Writes writes, Ledger ledger) : Endpoint<
     public override void Configure()
     {
         Post("/v1/financial-transactions/{recordId}/reverse");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(ReverseRequest request, CancellationToken ct)

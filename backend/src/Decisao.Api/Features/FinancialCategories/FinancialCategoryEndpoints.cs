@@ -23,7 +23,6 @@ public sealed class FinancialCategoryTree(Infrastructure.Persistence.AppDbContex
     public override void Configure()
     {
         Get("/v1/financial-categories/tree");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)

@@ -23,7 +23,6 @@ public sealed class SignInEndpoint(AppDbContext db, Writes writes, Passwords pas
     public override void Configure()
     {
         Post("/v1/auth/signin");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(SignInRequest request, CancellationToken ct)

@@ -1,3 +1,4 @@
+using Decisao.Api.Common;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -25,7 +26,7 @@ public static class ReportPdf
     {
         QuestPDF.Settings.License = LicenseType.Community;
         QuestPDF.Settings.EnableDetailedLayoutErrors = false;
-        QuestPDF.Settings.CheckIfAllTextGlyphsAreAvailable = false;
+        QuestPDF.Settings.ThrowOnMissingTextGlyphs = false;
     }
 
     public static byte[] Render(Report report, ReportData data, IReadOnlyList<Total> totals, PdfHeader header) =>
@@ -62,7 +63,7 @@ public static class ReportPdf
             });
             page.Footer().PaddingTop(4).Row(row =>
             {
-                var generated = "Emitido em " + (header.GeneratedAt.AddHours(-3)).ToString("dd/MM/yyyy HH:mm");
+                var generated = "Emitido em " + Clock.Text(header.GeneratedAt, time: true);
                 if (header.GeneratedBy is { } by)
                 {
                     generated += " por " + by;

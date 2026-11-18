@@ -24,7 +24,6 @@ public sealed class ProductCategoryTree(AppDbContext db) : EndpointWithoutReques
     public override void Configure()
     {
         Get("/v1/product-categories/tree");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)

@@ -37,7 +37,6 @@ public sealed class PutProductImage : EndpointWithoutRequest<ProductResponse>
     public override void Configure()
     {
         Put("/v1/products/{recordId}/image");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -55,7 +54,6 @@ public sealed class DeleteProductImage : EndpointWithoutRequest
     public override void Configure()
     {
         Delete("/v1/products/{recordId}/image");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -71,7 +69,6 @@ public sealed class ListProductImages(AppDbContext db) : EndpointWithoutRequest<
     public override void Configure()
     {
         Get("/v1/products/{recordId}/images");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -89,7 +86,6 @@ public sealed class AddProductImage(AppDbContext db, Writes writes, Images image
     public override void Configure()
     {
         Post("/v1/products/{recordId}/images");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -135,7 +131,6 @@ public sealed class OrderProductImages(AppDbContext db, Writes writes, AuditTrai
     public override void Configure()
     {
         Put("/v1/products/{recordId}/images/order");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(ImageOrderRequest r, CancellationToken ct)
@@ -173,7 +168,6 @@ public sealed class RemoveProductImage(AppDbContext db, Writes writes, Images im
     public override void Configure()
     {
         Delete("/v1/products/{recordId}/images/{imageId}");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)

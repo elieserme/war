@@ -16,7 +16,6 @@ public sealed class ListPermissionsEndpoint(Authenticator authenticator) : Endpo
     public override void Configure()
     {
         Get("/v1/permissions");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)

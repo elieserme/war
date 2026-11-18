@@ -148,7 +148,6 @@ public sealed class ListPlatformPlans(AppDbContext db, PlatformAuthenticator aut
     public override void Configure()
     {
         Get("/v1/platform/plans");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -281,7 +280,6 @@ public sealed class CreatePlan(AppDbContext db, Writes writes, PlatformAuthentic
     public override void Configure()
     {
         Post("/v1/platform/plans");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(PlanRequest r, CancellationToken ct)
@@ -306,7 +304,6 @@ public sealed class UpdatePlan(AppDbContext db, Writes writes, PlatformAuthentic
     public override void Configure()
     {
         Put("/v1/platform/plans/{id}");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(PlanRequest r, CancellationToken ct)
@@ -344,7 +341,6 @@ public sealed class SetCompanyPlan(AppDbContext db, Writes writes, AppSettings s
     public override void Configure()
     {
         Post("/v1/platform/companies/{id}/subscription/plan");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(SubscriptionPlanRequest r, CancellationToken ct)
@@ -383,7 +379,6 @@ public sealed class ExtendTrial(AppDbContext db, Writes writes, AppSettings sett
     public override void Configure()
     {
         Post("/v1/platform/companies/{id}/subscription/trial");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(TrialRequest r, CancellationToken ct)
@@ -432,7 +427,6 @@ public sealed class SetDiscount(AppDbContext db, Writes writes, AppSettings sett
     public override void Configure()
     {
         Put("/v1/platform/companies/{id}/subscription/discount");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(DiscountRequest r, CancellationToken ct)
@@ -488,7 +482,6 @@ public sealed class GrantCredit(AppDbContext db, Writes writes, AppSettings sett
     public override void Configure()
     {
         Post("/v1/platform/companies/{id}/credits");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CreditRequest r, CancellationToken ct)
@@ -519,7 +512,6 @@ public sealed class ListPlatformInvoices(AppDbContext db, PlatformAuthenticator 
     public override void Configure()
     {
         Get("/v1/platform/invoices");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -551,7 +543,6 @@ public sealed class GetPlatformInvoice(AppDbContext db, PlatformAuthenticator au
     public override void Configure()
     {
         Get("/v1/platform/invoices/{id}");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -580,7 +571,6 @@ public sealed class RefundInvoice(AppDbContext db, Writes writes, AppSettings se
     public override void Configure()
     {
         Post("/v1/platform/invoices/{id}/refund");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(RefundRequest r, CancellationToken ct)
@@ -626,7 +616,6 @@ public sealed class MarkInvoicePaid(AppDbContext db, Writes writes, AppSettings 
     public override void Configure()
     {
         Post("/v1/platform/invoices/{id}/mark-paid");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(MarkPaidRequest r, CancellationToken ct)
@@ -665,7 +654,6 @@ public sealed class ChangeDueDate(AppDbContext db, Writes writes, AppSettings se
     public override void Configure()
     {
         Post("/v1/platform/invoices/{id}/due-date");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(DueDateRequest r, CancellationToken ct)

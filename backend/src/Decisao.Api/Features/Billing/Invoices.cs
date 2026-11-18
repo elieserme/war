@@ -24,7 +24,6 @@ public static class Invoices
 {
     public const long BillingLock = 1_004;
 
-    private static readonly TimeSpan Brt = TimeSpan.FromHours(-3);
 
     /// <summary>What was paid: the amount received, or the total</summary>
     public static decimal Paid(Invoice i) => i.PaidAmount ?? i.Total;
@@ -62,7 +61,7 @@ public static class Invoices
     }
 
     /// <summary>The same day of the next month, or its last day (31/01 → 28/02), in São Paulo</summary>
-    public static DateTime AddMonth(DateTime t) => (t + Brt).AddMonths(1) - Brt;
+    public static DateTime AddMonth(DateTime t) => (t + Clock.SaoPaulo).AddMonths(1) - Clock.SaoPaulo;
 
     /// <summary>
     /// Sets the amounts of an open invoice: the plan of the subscription from then (the
@@ -306,7 +305,7 @@ public static class Invoices
         await tx.Db.SaveChangesAsync(ct);
     }
 
-    private static string Day(DateTime t) => (t + Brt).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+    private static string Day(DateTime t) => Clock.Text(t);
 
     /// <summary>A value in reais as people read it (R$ 1.234,56)</summary>
     public static string Brl(decimal d)

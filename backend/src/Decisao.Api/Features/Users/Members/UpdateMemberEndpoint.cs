@@ -17,7 +17,6 @@ public sealed class UpdateMemberEndpoint(AppDbContext db, Writes writes, Authent
     public override void Configure()
     {
         Put("/v1/users/{id}");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(UpdateMemberRequest request, CancellationToken ct)

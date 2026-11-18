@@ -25,7 +25,6 @@ public sealed class StatementEndpoint(AppDbContext db) : Endpoint<RecordPath, St
     public override void Configure()
     {
         Get("/v1/financial-accounts/{recordId}/statement");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(RecordPath path, CancellationToken ct)

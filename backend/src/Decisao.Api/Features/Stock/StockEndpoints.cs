@@ -14,7 +14,6 @@ public sealed class ListBalances(AppDbContext db) : EndpointWithoutRequest<List<
     public override void Configure()
     {
         Get("/v1/stock/balances");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -37,7 +36,6 @@ public sealed class ListMovements(AppDbContext db) : EndpointWithoutRequest<List
     public override void Configure()
     {
         Get("/v1/stock/movements");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -60,7 +58,6 @@ public sealed class ProductStock(AppDbContext db) : Endpoint<RecordPath, List<Ba
     public override void Configure()
     {
         Get("/v1/products/{recordId}/stock");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(RecordPath path, CancellationToken ct)
@@ -83,7 +80,6 @@ public sealed class ProductMovements(AppDbContext db) : Endpoint<RecordPath, Lis
     public override void Configure()
     {
         Get("/v1/products/{recordId}/movements");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(RecordPath path, CancellationToken ct)
@@ -116,7 +112,6 @@ public sealed class Adjust(AppDbContext db, Writes writes, StockService stock) :
     public override void Configure()
     {
         Post("/v1/stock/adjustments");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(AdjustmentRequest a, CancellationToken ct)
@@ -211,7 +206,6 @@ public sealed class ReverseMovement(AppDbContext db, Writes writes, StockService
     public override void Configure()
     {
         Post("/v1/stock/movements/{recordId}/reverse");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(RecordPath path, CancellationToken ct)

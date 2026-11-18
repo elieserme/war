@@ -15,7 +15,6 @@ public sealed class ResetPasswordEndpoint(AppDbContext db, Writes writes, Passwo
     public override void Configure()
     {
         Post("/v1/auth/reset-password");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(ResetPasswordRequest request, CancellationToken ct)

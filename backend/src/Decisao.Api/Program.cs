@@ -208,6 +208,9 @@ app.UseFastEndpoints(config =>
     config.Errors.ResponseBuilder = ValidationProblems.Build;
     config.Binding.JsonExceptionTransformer = ValidationProblems.JsonFailure;
     config.Endpoints.RoutePrefix = null;
+    // No endpoint goes through ASP.NET Core's authorization: each one asks for its caller
+    // (Authenticator, PlatformAuthenticator) and answers 401 or 403 itself
+    config.Endpoints.Configurator = endpoint => endpoint.AllowAnonymous();
 });
 app.MapGet("/openapi/v1.json", OpenApiConventions.Serve).ExcludeFromDescription();
 app.MapScalarApiReference("/docs", scalar => scalar

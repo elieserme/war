@@ -58,7 +58,6 @@ public sealed class ListInstallments(AppDbContext db) : EndpointWithoutRequest<L
     public override void Configure()
     {
         Get("/v1/financial-installments");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -125,7 +124,6 @@ public sealed class GetInstallment(AppDbContext db) : Endpoint<RecordPath, Insta
     public override void Configure()
     {
         Get("/v1/financial-installments/{recordId}");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(RecordPath path, CancellationToken ct)
@@ -141,7 +139,6 @@ public sealed class SettleInstallment(AppDbContext db, Writes writes, Ledger led
     public override void Configure()
     {
         Post("/v1/financial-installments/{recordId}/settle");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(SettleRequest r, CancellationToken ct)
@@ -164,7 +161,6 @@ public sealed class SettleBatch(AppDbContext db, Writes writes, Ledger ledger) :
     public override void Configure()
     {
         Post("/v1/financial-installments/settle-batch");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(SettleBatchRequest b, CancellationToken ct)

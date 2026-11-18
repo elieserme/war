@@ -379,7 +379,7 @@ public sealed partial class DemoSeed
         {
             return;
         }
-        var days = today.DayNumber - DateOnly.FromDateTime(when.AddHours(-3)).DayNumber;
+        var days = today.DayNumber - Clock.Day(when).DayNumber;
         var micros = shift.Ticks / 10;
         await using var connection = await db.OpenConnectionAsync(ct);
         await using var tx = await connection.BeginTransactionAsync(ct);

@@ -22,7 +22,6 @@ public sealed class CompleteStockTransfer : FastEndpoints.EndpointWithoutRequest
     public override void Configure()
     {
         Post("/v1/stock/transfers/{recordId}/complete");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct) => await Send.OkAsync(await this.Act(Resource, "stock_transfer",
@@ -55,7 +54,6 @@ public sealed class CancelStockTransfer : FastEndpoints.EndpointWithoutRequest<S
     public override void Configure()
     {
         Post("/v1/stock/transfers/{recordId}/cancel");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct) => await Send.OkAsync(await this.Act(Resource, "stock_transfer",

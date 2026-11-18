@@ -22,7 +22,6 @@ public sealed class AcceptInvitationEndpoint(AppDbContext db, Writes writes, Aut
     public override void Configure()
     {
         Post("/v1/auth/invitations/{token}/accept");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(AcceptInvitationRequest request, CancellationToken ct)

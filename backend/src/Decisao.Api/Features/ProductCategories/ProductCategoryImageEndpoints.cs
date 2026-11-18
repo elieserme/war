@@ -12,7 +12,6 @@ public sealed class PutProductCategoryImage : EndpointWithoutRequest<ProductCate
     public override void Configure()
     {
         Put("/v1/product-categories/{recordId}/image");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -32,7 +31,6 @@ public sealed class DeleteProductCategoryImage : EndpointWithoutRequest
     public override void Configure()
     {
         Delete("/v1/product-categories/{recordId}/image");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)

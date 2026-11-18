@@ -64,7 +64,6 @@ public sealed class ListAccounts(AppDbContext db, PlatformAuthenticator authenti
     public override void Configure()
     {
         Get("/v1/platform/accounts");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -89,7 +88,6 @@ public sealed class CreateAccount(AppDbContext db, Writes writes, Passwords pass
     public override void Configure()
     {
         Post("/v1/platform/accounts");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(AccountRequest r, CancellationToken ct)
@@ -155,7 +153,6 @@ public sealed class UpdateAccount(AppDbContext db, Writes writes, PlatformAuthen
     public override void Configure()
     {
         Put("/v1/platform/accounts/{id}");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(AccountNameRequest r, CancellationToken ct)
@@ -177,7 +174,6 @@ public sealed class BlockAccount(AppDbContext db, Writes writes, PlatformAuthent
     public override void Configure()
     {
         Post("/v1/platform/accounts/{id}/block");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -208,7 +204,6 @@ public sealed class UnblockAccount(AppDbContext db, Writes writes, PlatformAuthe
     public override void Configure()
     {
         Post("/v1/platform/accounts/{id}/unblock");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -232,7 +227,6 @@ public sealed class ResetAccountMfa(AppDbContext db, Writes writes, PlatformAuth
     public override void Configure()
     {
         Post("/v1/platform/accounts/{id}/reset-mfa");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -259,7 +253,6 @@ public sealed class ListAudit(AppDbContext db, PlatformAuthenticator authenticat
     public override void Configure()
     {
         Get("/v1/platform/audit");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)

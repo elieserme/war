@@ -16,7 +16,6 @@ public sealed class ResendInvitationEndpoint(AppDbContext db, Writes writes, Aut
     public override void Configure()
     {
         Post("/v1/users/invitations/{id}/resend");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(RecordPath path, CancellationToken ct)
@@ -56,7 +55,6 @@ public sealed class RevokeInvitationEndpoint(AppDbContext db, Writes writes, Aut
     public override void Configure()
     {
         Delete("/v1/users/invitations/{id}");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)

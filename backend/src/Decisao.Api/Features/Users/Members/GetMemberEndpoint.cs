@@ -12,7 +12,6 @@ public sealed class GetMemberEndpoint(AppDbContext db, Authenticator authenticat
     public override void Configure()
     {
         Get("/v1/users/{id}");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)

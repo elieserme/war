@@ -86,7 +86,6 @@ public sealed class ListCashSessions(AppDbContext db) : EndpointWithoutRequest<L
     public override void Configure()
     {
         Get("/v1/cash-sessions");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -122,7 +121,6 @@ public sealed class CurrentCashSession(AppDbContext db) : EndpointWithoutRequest
     public override void Configure()
     {
         Get("/v1/cash-sessions/current");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -143,7 +141,6 @@ public sealed class GetCashSession(AppDbContext db) : Endpoint<RecordPath, CashS
     public override void Configure()
     {
         Get("/v1/cash-sessions/{recordId}");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(RecordPath path, CancellationToken ct)
@@ -162,7 +159,6 @@ public sealed class OpenCashSession(AppDbContext db, Writes writes, Ledger ledge
     public override void Configure()
     {
         Post("/v1/cash-sessions/open");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(OpenRequest r, CancellationToken ct)
@@ -253,7 +249,6 @@ public sealed class CashWithdrawal(AppDbContext db, Writes writes, Ledger ledger
     public override void Configure()
     {
         Post("/v1/cash-sessions/{recordId}/withdrawal");
-        AllowAnonymous();
     }
 }
 
@@ -266,7 +261,6 @@ public sealed class CashSupply(AppDbContext db, Writes writes, Ledger ledger) : 
     public override void Configure()
     {
         Post("/v1/cash-sessions/{recordId}/supply");
-        AllowAnonymous();
     }
 }
 
@@ -276,7 +270,6 @@ public sealed class CashSessionSummary(AppDbContext db) : Endpoint<RecordPath, C
     public override void Configure()
     {
         Get("/v1/cash-sessions/{recordId}/summary");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(RecordPath path, CancellationToken ct)
@@ -296,7 +289,6 @@ public sealed class CloseCashSession(AppDbContext db, Writes writes, Ledger ledg
     public override void Configure()
     {
         Post("/v1/cash-sessions/{recordId}/close");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CloseRequest r, CancellationToken ct)

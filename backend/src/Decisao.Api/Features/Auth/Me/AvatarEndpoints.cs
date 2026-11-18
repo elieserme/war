@@ -28,7 +28,6 @@ public sealed class PutAvatarEndpoint(AppDbContext db, Writes writes, Images ima
     public override void Configure()
     {
         Put("/v1/auth/me/avatar");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)
@@ -47,7 +46,6 @@ public sealed class DeleteAvatarEndpoint(AppDbContext db, Writes writes, Images 
     public override void Configure()
     {
         Delete("/v1/auth/me/avatar");
-        AllowAnonymous();
     }
 
     public override async Task HandleAsync(CancellationToken ct)

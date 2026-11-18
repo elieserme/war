@@ -82,7 +82,6 @@ public sealed class DashboardSummary(AppDbContext db, AppSettings settings) : En
     public override void Configure()
     {
         Get("/v1/dashboard/summary");
-        AllowAnonymous();
     }
 
     private sealed record Figures(long Count, decimal Total)
@@ -101,20 +100,19 @@ public sealed class DashboardSummary(AppDbContext db, AppSettings settings) : En
         var current = Period.Of(query, "today");
         await using var reader = new SqlReader(db, settings.TenantSqlCheck);
         await reader.Begin(ct);
-        async Task<Figures> FiguresOf(Period p)
+        // Every figure in one round trip: the statements first, by what the caller may see, then their rows
+        var sqls = new List<ReportSql>();
+        int Add(ReportSql sql)
         {
-            var row = (await reader.Rows(Dashboards.Sales(reader, caller, "select count(*), coalesce(sum(o.total), 0) from sales_order o", p, store), ct))[0];
-            return new Figures(Cells.Long(row[0]), Cells.Fix(Cells.Dec(row[1]), 2));
+            sqls.Add(sql);
+            return sqls.Count - 1;
         }
-        var now = await FiguresOf(current);
-        var before = await FiguresOf(current.Previous());
-        JsonNode? change = before.Total != 0 ? JsonConventions.Scaled(Cells.PercentOf(now.Total - before.Total, before.Total), 2) : null;
-        JsonNode? receivable = null, payable = null, accounts = null, orders = null;
-        if (caller.Can("financial_titles.read"))
-        {
-            receivable = await Due(reader, "receivable", ct);
-            payable = await Due(reader, "payable", ct);
-        }
+        ReportSql SalesOf(Period p) => Dashboards.Sales(reader, caller, "select count(*), coalesce(sum(o.total), 0) from sales_order o", p, store);
+        var nowAt = Add(SalesOf(current));
+        var beforeAt = Add(SalesOf(current.Previous()));
+        var titles = caller.Can("financial_titles.read");
+        var (receivableAt, payableAt) = titles ? (Add(Due(reader, "receivable")), Add(Due(reader, "payable"))) : (-1, -1);
+        var accountsAt = -1;
         if (caller.Can("financial_accounts.read"))
         {
             var sql = reader.Sql("select id, name, kind, current_balance from financial_account where tenant_id = $1 and active");
@@ -122,13 +120,9 @@ public sealed class DashboardSummary(AppDbContext db, AppSettings settings) : En
             {
                 sql.Push(" and (store_id = ").Value(s).Push(" or store_id is null)");
             }
-            sql.Push(" order by name");
-            accounts = new JsonArray((await reader.Rows(sql, ct)).Select(r => (JsonNode)new JsonObject
-            {
-                ["id"] = Cells.Json(r[0]), ["name"] = Cells.Json(r[1]), ["kind"] = Cells.Json(r[2]),
-                ["balance"] = JsonConventions.Scaled(Cells.Dec(r[3]), 2),
-            }).ToArray());
+            accountsAt = Add(sql.Push(" order by name"));
         }
+        var ordersAt = -1;
         if (caller.Can("service_orders.read"))
         {
             var sql = reader.Sql("select status, count(*) from service_order where tenant_id = $1 and status = any(")
@@ -137,25 +131,44 @@ public sealed class DashboardSummary(AppDbContext db, AppSettings settings) : En
             {
                 sql.Push(" and (technician_id = ").Value(caller.UserId).Push(" or attendant_id = ").Value(caller.UserId).Push(")");
             }
-            sql.Push(" group by status");
-            var counts = (await reader.Rows(sql, ct)).ToDictionary(r => (string)r[0]!, r => Cells.Long(r[1]));
+            ordersAt = Add(sql.Push(" group by status"));
+        }
+        var lowAt = Add(reader.Sql("""
+            select count(*) from product p where p.tenant_id = $1 and p.active and p.controls_stock
+            and p.kind = 'product' and p.min_stock > 0 and p.min_stock > coalesce((select sum(b.quantity - b.reserved_quantity)
+            from stock_balance b join warehouse w on w.id = b.warehouse_id
+            where b.tenant_id = $1 and b.product_id = p.id
+            """).And("w.store_id = ?", store).Push("), 0)"));
+        var topAt = Add(Dashboards.Sales(reader, caller, """
+            select p.id, p.sku, p.name, sum(i.quantity), sum(i.total - i.apportioned_discount)
+            from sales_order o join sales_order_item i on i.sales_order_id = o.id join product p on p.id = i.product_id
+            """, current, store).Push(" group by p.id, p.sku, p.name order by 5 desc, p.name limit 5"));
+        var rows = await reader.Batch(sqls, ct);
+
+        Figures FiguresAt(int at) => new(Cells.Long(rows[at][0][0]), Cells.Fix(Cells.Dec(rows[at][0][1]), 2));
+        var now = FiguresAt(nowAt);
+        var before = FiguresAt(beforeAt);
+        JsonNode? change = before.Total != 0 ? JsonConventions.Scaled(Cells.PercentOf(now.Total - before.Total, before.Total), 2) : null;
+        JsonNode? DueAt(int at) => at < 0 ? null : new JsonObject
+        {
+            ["today"] = JsonConventions.Scaled(Cells.Dec(rows[at][0][0]), 2),
+            ["overdue"] = JsonConventions.Scaled(Cells.Dec(rows[at][0][1]), 2),
+        };
+        JsonNode? accounts = accountsAt < 0 ? null : new JsonArray(rows[accountsAt].Select(r => (JsonNode)new JsonObject
+        {
+            ["id"] = Cells.Json(r[0]), ["name"] = Cells.Json(r[1]), ["kind"] = Cells.Json(r[2]),
+            ["balance"] = JsonConventions.Scaled(Cells.Dec(r[3]), 2),
+        }).ToArray());
+        JsonNode? orders = null;
+        if (ordersAt >= 0)
+        {
+            var counts = rows[ordersAt].ToDictionary(r => (string)r[0]!, r => Cells.Long(r[1]));
             orders = new JsonArray(Dashboards.OpenOrders.Select(s => (JsonNode)new JsonObject
             {
                 ["status"] = s, ["count"] = counts.GetValueOrDefault(s),
             }).ToArray());
         }
-        var low = reader.Sql("""
-            select count(*) from product p where p.tenant_id = $1 and p.active and p.controls_stock
-            and p.kind = 'product' and p.min_stock > 0 and p.min_stock > coalesce((select sum(b.quantity - b.reserved_quantity)
-            from stock_balance b join warehouse w on w.id = b.warehouse_id
-            where b.tenant_id = $1 and b.product_id = p.id
-            """).And("w.store_id = ?", store).Push("), 0)");
-        var lowStock = Cells.Long(await reader.Scalar(low, ct));
-        var top = Dashboards.Sales(reader, caller, """
-            select p.id, p.sku, p.name, sum(i.quantity), sum(i.total - i.apportioned_discount)
-            from sales_order o join sales_order_item i on i.sales_order_id = o.id join product p on p.id = i.product_id
-            """, current, store).Push(" group by p.id, p.sku, p.name order by 5 desc, p.name limit 5");
-        var products = new JsonArray((await reader.Rows(top, ct)).Select(r => (JsonNode)new JsonObject
+        var products = new JsonArray(rows[topAt].Select(r => (JsonNode)new JsonObject
         {
             ["productId"] = Cells.Json(r[0]), ["sku"] = Cells.Json(r[1]), ["name"] = Cells.Json(r[2]),
             ["quantity"] = JsonConventions.Scaled(Cells.Dec(r[3]), 4), ["total"] = JsonConventions.Scaled(Cells.Dec(r[4]), 2),
@@ -166,29 +179,23 @@ public sealed class DashboardSummary(AppDbContext db, AppSettings settings) : En
             ["dateTo"] = current.To.ToString("yyyy-MM-dd"),
             ["sales"] = new JsonObject { ["current"] = now.Json(), ["previous"] = before.Json(), ["totalChangePercent"] = change },
             ["serviceOrders"] = orders,
-            ["receivable"] = receivable,
-            ["payable"] = payable,
+            ["receivable"] = DueAt(receivableAt),
+            ["payable"] = DueAt(payableAt),
             ["accounts"] = accounts,
-            ["lowStock"] = lowStock,
+            ["lowStock"] = Cells.Long(rows[lowAt][0][0]),
             ["topProducts"] = products,
         }, ct);
     }
 
     /// <summary>What is due today and what is overdue, of the open installments of the kind</summary>
-    private static async Task<JsonNode> Due(SqlReader reader, string kind, CancellationToken ct)
+    private static ReportSql Due(SqlReader reader, string kind)
     {
         var today = Clock.Today();
-        var sql = reader.Sql("select coalesce(sum(i.amount - i.paid_amount) filter (where i.due_date = ").Value(today)
+        return reader.Sql("select coalesce(sum(i.amount - i.paid_amount) filter (where i.due_date = ").Value(today)
             .Push("), 0), coalesce(sum(i.amount - i.paid_amount) filter (where i.due_date < ").Value(today).Push("""
                 ), 0) from financial_title t join financial_installment i on i.title_id = t.id
                 where t.tenant_id = $1 and i.status in ('open', 'partial') and t.kind =
                 """).Push(" ").Value(kind).Push(" and i.due_date <= ").Value(today);
-        var row = (await reader.Rows(sql, ct))[0];
-        return new JsonObject
-        {
-            ["today"] = JsonConventions.Scaled(Cells.Dec(row[0]), 2),
-            ["overdue"] = JsonConventions.Scaled(Cells.Dec(row[1]), 2),
-        };
     }
 }
 
@@ -198,7 +205,6 @@ public sealed class DashboardSalesChart(AppDbContext db, AppSettings settings) :
     public override void Configure()
     {
         Get("/v1/dashboard/sales-chart");
-        AllowAnonymous();
     }
 
     private static DateOnly Bucket(DateOnly day, string by) => by switch
@@ -233,15 +239,16 @@ public sealed class DashboardSalesChart(AppDbContext db, AppSettings settings) :
             counts[day] = 0;
             totals[day] = 0;
         }
+        // One statement: no transaction. Grouped by the day in Brasília (UTC-3) in the database, a
+        // row per day instead of one per sale
         await using (var reader = new SqlReader(db, settings.TenantSqlCheck))
         {
-            await reader.Begin(ct);
             var sql = Dashboards.Sales(reader, caller,
-                "select o.completed_at, count(*), coalesce(sum(o.total), 0) from sales_order o", current, store)
-                .Push(" group by o.completed_at");
+                "select (o.completed_at at time zone 'UTC' - interval '3 hours')::date, count(*), coalesce(sum(o.total), 0) from sales_order o",
+                current, store).Push(" group by 1");
             foreach (var r in await reader.Rows(sql, ct))
             {
-                var day = Bucket(DateOnly.FromDateTime(((DateTime)r[0]!).AddHours(-3)), by);
+                var day = Bucket((DateOnly)r[0]!, by);
                 if (totals.ContainsKey(day))
                 {
                     counts[day] += Cells.Long(r[1]);

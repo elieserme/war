@@ -4069,6 +4069,10 @@ namespace Decisao.Api.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "CashSessionId")
                         .HasDatabaseName("ix_sales_order_cash_session_id");
 
+                    b.HasIndex("TenantId", "CompletedAt")
+                        .HasDatabaseName("ix_sales_order_completed_at")
+                        .HasFilter("status = 'completed'");
+
                     b.HasIndex("TenantId", "CustomerId")
                         .HasDatabaseName("ix_sales_order_customer_id");
 
