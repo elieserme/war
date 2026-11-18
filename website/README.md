@@ -61,8 +61,8 @@ hugo/
 ├── archetypes/default.md
 ├── config/                      # environment-aware Hugo configuration
 │   ├── _default/hugo.toml       # shared settings (languages, params, markup, ...)
-│   ├── development/hugo.toml    # baseURL = http://localhost:1313/   (hugo server)
-│   └── production/hugo.toml     # baseURL = https://new.decisao.net/ (hugo build / CI)
+│   ├── development/hugo.toml    # baseURL = http://localhost:1313/, appURL = http://localhost:5174   (hugo server)
+│   └── production/hugo.toml     # baseURL = https://new.decisao.net/, appURL = https://app.decisao.net (hugo build / CI)
 └── scripts/
     ├── migrate.sh             # recreates the static tree from ../dist
     ├── to-baseof.py           # converts static/*.html into content/*.md
@@ -71,6 +71,12 @@ hugo/
 ```
 
 ## Multilingual configuration
+
+`params.appURL` is the ERP (the frontend). The pt-br "Começar" / "Comece agora" buttons lead to its signup
+(`<appURL>/auth/signup`): the header and "Criar Conta" links and the CTA form (`layouts/partials/cta.html`, a GET
+with `?email=`, which the signup fills in) through `layouts/partials/app-signup-url.html`; in the content, write
+`href="{{< app-signup >}}"` (a shortcode in rendered pages; replaced by `fingerprint-content.html` in the static
+pages, which print `.RawContent`). The English pages keep their links.
 
 `config/_default/hugo.toml` declares two languages:
 

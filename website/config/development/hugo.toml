@@ -1,2 +1,6 @@
 # Development environment (used by `hugo server`).
 baseURL = "http://localhost:1313/"
+
+[params]
+  # The ERP (frontend): where "Começar" leads, to its signup (layouts/shortcodes/app-signup.html)
+  appURL = "http://localhost:5174"

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Building2, Check, LoaderCircle, MapPin, UserRound } from 'lucide-react';
 import { useForm, type FieldPath } from 'react-hook-form';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 import { api } from '@/api/client';
 import type { CnpjLookup, SignUpRequest, TaxRegime } from '@/api/types';
@@ -144,6 +144,8 @@ export function toSignUpRequest(values: Values): SignUpRequest {
 export function SignUpPage() {
   const t = useT();
   const navigate = useNavigate();
+  // The e-mail typed on the website ("Começar": /auth/signup?email=)
+  const [params] = useSearchParams();
   const { register } = useAuth();
   const [step, setStep] = useState(1);
   const [error, setError] = useState<string | null>(null);
@@ -170,7 +172,7 @@ export function SignUpPage() {
       cityIbgeCode: '',
       state: '',
       name: '',
-      email: '',
+      email: params.get('email')?.trim().slice(0, 254) ?? '',
       phone: '',
       password: '',
       confirmation: '',

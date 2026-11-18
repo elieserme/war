@@ -514,7 +514,7 @@ Feature section
           </h2>
           <div>
             <a
-              href="/br/servicos.html"
+              href="{{< app-signup >}}"
               class="btn btn-md dark:btn-dark dark:hover:btn-white hover:btn-primary border-0 btn-white"
             >
               <span>Comece agora</span>

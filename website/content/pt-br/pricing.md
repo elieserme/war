@@ -140,7 +140,7 @@ Preços section
                 <p class="text-secondary/60 dark:text-accent/60">Para o MEI que está começando</p>
               </div>
               <a
-                href="/br/contato.html"
+                href="{{< app-signup >}}"
                 class="btn btn-white hover:btn-primary dark:btn-white-dark btn-md w-full before:content-none first-letter:uppercase"
                 >Começar</a
               >
@@ -463,7 +463,7 @@ Preços section
             <div
               class="btn btn-primary hover:btn-white-dark dark:hover:btn-accent btn-md w-fit mx-auto"
             >
-              <a href="/br/contato.html"> <span>Começar </span> </a>
+              <a href="{{< app-signup >}}"> <span>Começar </span> </a>
             </div>
           </div>
         </div>
@@ -483,7 +483,7 @@ Preços section
                   <p class="text-accent/60">Para a pequena empresa em crescimento</p>
                 </div>
                 <a
-                  href="/br/contato.html"
+                  href="{{< app-signup >}}"
                   class="btn btn-primary hover:btn-white dark:hover:btn-accent btn-md w-full before:content-none first-letter:uppercase"
                   >Começar</a
                 >
@@ -795,7 +795,7 @@ Preços section
             <div
               class="btn btn-primary hover:btn-white-dark dark:hover:btn-accent text-center btn-md w-fit mx-auto"
             >
-              <a href="/br/contato.html"> <span>Começar </span> </a>
+              <a href="{{< app-signup >}}"> <span>Começar </span> </a>
             </div>
           </div>
         </div>
@@ -815,7 +815,7 @@ Preços section
                 <p class="text-secondary/60 dark:text-accent/60">Fale conosco para redes com várias lojas</p>
               </div>
               <a
-                href="/br/contato.html"
+                href="{{< app-signup >}}"
                 class="btn dark:btn-white-dark hover:btn-primary btn-white btn-md w-full before:content-none first-letter:uppercase"
                 >Começar
               </a>

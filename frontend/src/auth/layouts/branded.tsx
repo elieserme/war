@@ -5,6 +5,8 @@ import { useT } from '@/i18n/i18n';
 import { cn } from '@/lib/utils';
 import { Card, CardContent } from '@/components/ui/card';
 import { BrandLogo } from '@/components/erp/brand';
+import lightImage from '@/assets/ns-img-25.png';
+import darkImage from '@/assets/ns-img-374.webp';
 
 const FEATURES = [
   { icon: ShoppingCart, key: 'auth.brand.sales' },
@@ -28,21 +30,35 @@ export function BrandedLayout({ wide = false }: { wide?: boolean }) {
         </Card>
       </div>
 
-      <div className="relative order-1 overflow-hidden bg-gradient-to-br from-[#2b3c86] to-[#1a2557] text-white lg:order-2 lg:m-5 lg:rounded-xl">
-        <div aria-hidden className="absolute -end-24 -top-24 size-96 rounded-full bg-white/10" />
-        <div aria-hidden className="absolute -bottom-32 -start-20 size-80 rounded-full bg-white/5" />
+      <div className="relative order-1 overflow-hidden bg-[#f3f0fb] text-foreground lg:order-2 lg:m-5 lg:rounded-xl dark:bg-[#1a1530] dark:text-white">
+        {/* Images of the website: ns-img-25 (light theme), ns-img-374 (dark, darkened so the white text reads) */}
+        <img src={lightImage} alt="" aria-hidden decoding="async" className="absolute inset-0 size-full object-cover dark:hidden" />
+        <img
+          src={darkImage}
+          alt=""
+          aria-hidden
+          decoding="async"
+          className="absolute inset-0 hidden size-full object-cover dark:block"
+        />
+        <div
+          aria-hidden
+          className="absolute inset-0 bg-white/20 dark:bg-transparent dark:bg-gradient-to-br dark:from-black/75 dark:via-black/50 dark:to-black/30"
+        />
         <div className="relative flex h-full flex-col gap-8 p-8 lg:justify-center lg:p-16">
           <Link to="/" aria-label={generalSettings.appName} className="self-start">
-            {/* The brand color (#223170, docs/branding) behind the white logo */}
-            <BrandLogo tone="white" className="h-16 w-auto lg:h-20" alt={generalSettings.appName} />
+            {/* The logo of the theme: dark ink on the light image, white on the dark one */}
+            <BrandLogo tone="auto" className="h-16 w-auto lg:h-20" alt={generalSettings.appName} />
           </Link>
           <div className="flex max-w-md flex-col gap-3">
             <h2 className="text-3xl font-semibold">{t('auth.brand.title')}</h2>
-            <p className="text-base text-white/80">{t('auth.brand.subtitle')}</p>
+            <p className="text-base text-foreground/75 dark:text-white/80">{t('auth.brand.subtitle')}</p>
           </div>
           <ul className="hidden max-w-md grid-cols-2 gap-3 lg:grid">
             {FEATURES.map(({ icon: Icon, key }) => (
-              <li key={key} className="flex items-center gap-2.5 rounded-lg bg-white/10 px-3.5 py-3 text-sm font-medium">
+              <li
+                key={key}
+                className="flex items-center gap-2.5 rounded-lg bg-white/60 px-3.5 py-3 text-sm font-medium backdrop-blur-sm dark:bg-white/10"
+              >
                 <Icon className="size-4.5 shrink-0" /> {t(key)}
               </li>
             ))}

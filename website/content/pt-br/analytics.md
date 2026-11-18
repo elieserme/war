@@ -358,7 +358,7 @@ Testimonial section
 
     <div data-ns-animate data-delay="0.2" class="w-fit">
       <a
-        href="/br/depoimentos.html"
+        href="{{< app-signup >}}"
         class="btn btn-primary btn-xl hover:btn-secondary dark:hover:btn-accent"
       >
         <span>Começar</span>

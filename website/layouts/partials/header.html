@@ -414,7 +414,7 @@
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "signup" | default "signup" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/signup.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (partial "app-signup-url.html" .) (relLangURL "/signup.html") }}
  href="{{ $href }}"
  class="p-3 rounded-2xl flex items-start gap-3 transition-all duration-300 relative group"
  >
@@ -1658,7 +1658,7 @@
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "signup" | default "signup" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/signup.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (partial "app-signup-url.html" .) (relLangURL "/signup.html") }}
  href="{{ $href }}"
  class="btn btn-md btn-primary hover:btn-secondary dark:hover:btn-accent"
  >
@@ -1837,7 +1837,7 @@ Mobile {{ i18n "nav_menu" }}
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "signup" | default "signup" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/signup.html") }}
+ {{ $href := cond (eq site.Language.Lang "br") (partial "app-signup-url.html" .) (relLangURL "/signup.html") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_signup" }}</a

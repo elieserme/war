@@ -197,7 +197,7 @@ Feature section
           <h2 class="text-accent mb-8 sm:text-heading-5 text-heading-6">
             Cuidamos de cada cliente para que a gestão da sua empresa fique cada vez mais simples.
           </h2>
-          <a href="/br/processo.html" class="section-button btn-accent dark:btn-dark hover:btn-primary border-0 btn-md btn">
+          <a href="{{< app-signup >}}" class="section-button btn-accent dark:btn-dark hover:btn-primary border-0 btn-md btn">
             <span> Começar </span>
           </a>
         </div>

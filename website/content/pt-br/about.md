@@ -499,7 +499,7 @@ Innovation Section
           </h2>
           <div>
             <a
-              href="/br/servicos.html"
+              href="{{< app-signup >}}"
               class="btn btn-md btn-white hover:btn-primary dark:btn-transparent"
             >
               <span>Começar</span>
