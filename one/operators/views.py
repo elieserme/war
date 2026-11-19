@@ -12,6 +12,7 @@ from django.db import transaction
 from django.db.models import Count, Q
 from django.urls import path
 
+from accounts import access_cache
 from accounts.models import Company, Membership, RefreshToken, User
 from accounts.passwords import policy_errors
 from accounts.views import normalize_email
@@ -287,6 +288,8 @@ def set_user(request, id: str, action: str):
             User.objects.filter(id=id_).update(blocked_at=moment, blocked_reason=reason)
         elif action == "user.unblocked":
             User.objects.filter(id=id_).update(blocked_at=None, blocked_reason=None)
+        if action in ("user.blocked", "user.unblocked"):
+            access_cache.changed_user(id_)
         if action != "user.unblocked":
             RefreshToken.objects.filter(user_id=id_, revoked_at__isnull=True).update(revoked_at=moment)
         audit(caller, action, "user", str(id_), data)

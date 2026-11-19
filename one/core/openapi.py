@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import inspect
 import re
+import threading
 
 from django.http import HttpResponse
 from django.urls import path
@@ -417,12 +418,30 @@ SCALAR = """<!doctype html>
 """
 
 
-def document(request):
-    """The document (drf_spectacular's view, imported here: its settings name this module)"""
-    from drf_spectacular.views import SpectacularJSONAPIView
+_GENERATING = threading.Lock()
+_DOCUMENT: list[bytes] = []
 
-    view = SpectacularJSONAPIView.as_view(authentication_classes=[], permission_classes=[])
-    return view(request)
+
+def rendered() -> bytes:
+    """The document, generated once per process: the routes do not change while it runs. By one
+    thread only (drf_spectacular's generation is not thread-safe): the others wait for it."""
+    if not _DOCUMENT:
+        with _GENERATING:
+            if not _DOCUMENT:
+                _DOCUMENT.append(_generate())
+    return _DOCUMENT[0]
+
+
+def _generate() -> bytes:
+    from drf_spectacular.generators import SchemaGenerator
+    from drf_spectacular.renderers import OpenApiJsonRenderer
+
+    schema = SchemaGenerator().get_schema(request=None, public=True)
+    return OpenApiJsonRenderer().render(schema, renderer_context={})
+
+
+def document(request):
+    return HttpResponse(rendered(), content_type="application/vnd.oai.openapi+json")
 
 
 def docs(request):

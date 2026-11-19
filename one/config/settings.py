@@ -245,6 +245,19 @@ SPECTACULAR_SETTINGS = {
     "APPEND_COMPONENTS": {"securitySchemes": {"Bearer": {"type": "http", "scheme": "bearer", "bearerFormat": "JWT"}}},
 }
 
+# The shared cache (Redis): the accesses of the callers (accounts/access_cache.py) and the external
+# lookups. Every process of every container reads the same, so an invalidation reaches all of them.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": env("REDIS_CACHE_URL", env("REDIS_URL", "redis://localhost:6379/0")),
+        "KEY_PREFIX": "decisao",
+        "OPTIONS": {"socket_timeout": 1, "socket_connect_timeout": 1},
+    }
+}
+# How long the access of a membership is kept (0: read on every request)
+ACCESS_CACHE_SECONDS = env_int("ACCESS_CACHE_SECONDS", 300)
+
 # JWT (RS256), refresh, invitation and reset (docs/02 §5.1)
 JWT_ISSUER = env("JWT_ISSUER", "https://decisao.net/issuer")
 JWT_AUDIENCE = env("JWT_AUDIENCE", "decisao-clients")

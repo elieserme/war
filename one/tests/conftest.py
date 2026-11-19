@@ -26,6 +26,12 @@ def _settings(settings):
     settings.API_DOMAIN = []
     # Never the real BrasilAPI, ViaCEP or IBGE: test_utils turns them on against fakes
     settings.EXTERNAL_LOOKUPS_ENABLED = False
+    # An in-process cache, empty for each test (the access cache stays on: its invalidation is
+    # tested by every test that changes a role, a membership or a status and then calls the API)
+    settings.CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+    from django.core.cache import cache
+
+    cache.clear()
 
 
 def unique() -> str:

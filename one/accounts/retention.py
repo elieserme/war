@@ -17,7 +17,7 @@ from django.core.files.storage import default_storage
 from django.db import transaction
 from django.db.models import Exists, OuterRef, Q
 
-from accounts import catalog
+from accounts import access_cache, catalog
 from accounts.models import Company, CompanyDeletion, Membership, User
 from billing.service import day
 from core import mail
@@ -109,6 +109,7 @@ def delete_company(company: str, moment: datetime) -> bool:
         others = Membership.objects.filter(user_id=OuterRef("user_id")).exclude(tenant_id=company)
         users_left = Membership.objects.filter(tenant_id=company).exclude(Exists(others)).count()
         User.objects.filter(last_tenant_id=company).update(last_tenant=None)
+        access_cache.changed(company)
         # The revisions of its history (their versions go with them), its rows, then the company
         Revision.objects.filter(entries__tenant_id=company).delete()
         delete_rows(company)

@@ -98,7 +98,11 @@ def test_a_read_only_company_only_reads(api):
     op, _ = operator(api)
     o = api.signup("Loja Pendente")
     api.post("/v1/colors", {"name": "Azul"}, o).expect(201)
-    subscription(o.company_id).update(status="read_only")
+    # As the billing job does it: save(), whose signal drops the cached access
+    row = subscription(o.company_id).get()
+    row.status = "read_only"
+    with api.capture(execute=True):
+        row.save(update_fields=["status"])
     api.post("/v1/colors", {"name": "Verde"}, o).problem(402, "subscription_read_only")
     api.get("/v1/colors", o).expect(200)
     sub = api.get("/v1/billing/subscription", o).expect(200)

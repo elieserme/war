@@ -90,3 +90,24 @@ def test_health(api):
     ready = api.get("/health/ready").expect(200)
     assert ready["status"] == "UP"
     assert ready["checks"][0]["name"] == "Database connections health check"
+
+
+def test_the_document_is_generated_once_by_concurrent_threads(monkeypatch):
+    """gthread workers: the first requests of a process may ask for it together"""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from core import openapi
+
+    calls = []
+    real = openapi._generate
+
+    def counted():
+        calls.append(1)
+        return real()
+
+    monkeypatch.setattr(openapi, "_DOCUMENT", [])
+    monkeypatch.setattr(openapi, "_generate", counted)
+    with ThreadPoolExecutor(8) as pool:
+        documents = list(pool.map(lambda _: openapi.rendered(), range(8)))
+    assert len(calls) == 1
+    assert len(set(documents)) == 1

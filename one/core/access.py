@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import logging
 import re
 import secrets
 from dataclasses import dataclass, field
@@ -25,6 +26,8 @@ from django.conf import settings
 
 from core import problems
 from core.ids import new_id, parse_uuid
+
+log = logging.getLogger("decisao")
 
 INACTIVE = "membership_inactive"
 
@@ -134,6 +137,30 @@ class Access:
 
 
 def read_access(company: str, membership_id: UUID) -> Access:
+    """The access of the membership: from the shared cache, else as stored now (accounts.access_cache
+    drops it when anything it depends on changes)"""
+    from django.core.cache import cache
+
+    from accounts import access_cache
+
+    if not access_cache.enabled():
+        return load_access(company, membership_id)
+    try:
+        key = access_cache.key(company, membership_id)
+        found = cache.get(key)
+    except Exception:  # the cache is down: the database answers, as without it
+        log.warning("The access cache is unavailable", exc_info=True)
+        return load_access(company, membership_id)
+    if found is None:
+        found = load_access(company, membership_id)
+        try:
+            cache.set(key, found, settings.ACCESS_CACHE_SECONDS)
+        except Exception:
+            log.warning("The access cache is unavailable", exc_info=True)
+    return found
+
+
+def load_access(company: str, membership_id: UUID) -> Access:
     """The access as stored now"""
     from accounts.backends import company_permissions
     from accounts.models import Membership
