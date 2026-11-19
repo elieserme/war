@@ -33,6 +33,11 @@ jobs:
     env:
       COMPOSE_PROJECT_NAME: one-ci-${{ github.run_id }}
     steps:
+      # The containers of the tests run as root on the code: what they leave in the workspace
+      # (shared by every workflow of the repository) goes through a container too, or the
+      # checkout cannot delete it
+      - name: Remove files left by containers
+        run: docker run --rm -v "${{ github.workspace }}:/w" alpine sh -c "rm -rf /w/one/.ruff_cache /w/one/.pytest_cache /w/one/dev/jwt /w/one/.smoke"
       - name: Checkout
         uses: actions/checkout@v7
       - name: JWT keys of the tests
@@ -44,14 +49,16 @@ jobs:
       - name: Build the dev image
         run: docker compose build api
       - name: Lint
-        run: docker compose run --rm --no-deps api sh -c "ruff check . && ruff format --check ."
+        run: docker compose run --rm --no-deps api sh -c "ruff check --no-cache . && ruff format --no-cache --check ."
       - name: Migrations are up to date
         run: docker compose run --rm api python manage.py makemigrations --check --dry-run
       - name: Test
         run: docker compose run --rm api pytest -p no:cacheprovider --create-db
       - name: Stop
         if: always()
-        run: docker compose down -v --remove-orphans
+        run: |
+          docker compose down -v --remove-orphans
+          docker run --rm -v "$PWD:/w" alpine chown -R "$(id -u):$(id -g)" /w
 
   # The image: built for the runner (ARM64, as the server), up with PostgreSQL and Redis
   # (docker-compose.smoke.yml) and checked by docker/smoke.py before it is pushed. A pull
@@ -69,6 +76,11 @@ jobs:
       SMOKE_IMAGE: decisao-api-django:smoke-${{ github.sha }}
       SMOKE_API_PORT: '18082'
     steps:
+      # The containers of the tests run as root on the code: what they leave in the workspace
+      # (shared by every workflow of the repository) goes through a container too, or the
+      # checkout cannot delete it
+      - name: Remove files left by containers
+        run: docker run --rm -v "${{ github.workspace }}:/w" alpine sh -c "rm -rf /w/one/.ruff_cache /w/one/.pytest_cache /w/one/dev/jwt /w/one/.smoke"
       - name: Checkout
         uses: actions/checkout@v7
       - name: Login to Docker Hub
