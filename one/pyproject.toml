@@ -1,0 +1,50 @@
+[project]
+name = "decisao-one"
+version = "0.1.0"
+description = "The decisao.net API in Django + DRF (the contract of docs/02, 04 and 10)"
+requires-python = ">=3.14"
+dependencies = [
+    "argon2-cffi>=25.1.0",
+    "bcrypt>=5.0.0",
+    "celery[redis]>=5.7.0",
+    "django>=6.0.10",
+    "django-allauth[mfa]>=65.22.1",
+    "django-celery-beat>=2.9.0",
+    "django-cors-headers>=4.9.0",
+    "django-money>=3.6.2",
+    "django-reversion>=6.5.2",
+    "django-reversion-compare>=0.21.1",
+    "django-storages[s3]>=1.14.6",
+    "djangorestframework>=3.18.3",
+    "drf-spectacular>=0.30.0",
+    "gunicorn>=27.0.1",
+    "pillow>=13.0.0",
+    "psycopg[binary,pool]>=3.3.9",
+    "pyjwt[crypto]>=2.15.1",
+    "reportlab>=5.1.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 120
+target-version = "py314"
+extend-exclude = ["*/migrations/*"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "DJ", "SIM"]
+# The API answers null and "" apart (docs/02 §7.1): nullable texts are on purpose
+ignore = ["DJ001"]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings"
+python_files = ["test_*.py"]
+addopts = "-q --reuse-db"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-django>=4.14.0",
+    "ruff>=0.17.5",
+]

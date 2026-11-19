@@ -1,0 +1,141 @@
+"""The service orders (docs/04 §9): equipments left for a service, its parts and labor"""
+
+from django.db import models
+from django.db.models import Q
+from djmoney.models.fields import MoneyField
+
+from core.models import TenantModel
+
+STATUSES = (
+    "open",
+    "diagnosing",
+    "awaiting_approval",
+    "approved",
+    "in_progress",
+    "awaiting_parts",
+    "completed",
+    "delivered",
+    "cancelled",
+)
+PRIORITIES = ("low", "normal", "high", "urgent")
+LOCATIONS = ("in_store", "on_site", "remote")
+APPROVALS = ("pending", "approved", "rejected")
+
+
+def money(places: int = 2, **options):
+    return MoneyField(max_digits=15, decimal_places=places, default_currency="BRL", **options)
+
+
+class ServiceOrder(TenantModel):
+    number = models.BigIntegerField()
+    code = models.CharField(max_length=30)
+    status = models.CharField(max_length=20, default="open")
+    priority = models.CharField(max_length=10, default="normal")
+    customer = models.ForeignKey("registers.Partner", models.PROTECT, related_name="+")
+    contact_name = models.CharField(max_length=255, null=True, blank=True)
+    contact_phone = models.CharField(max_length=20, null=True, blank=True)
+    store = models.ForeignKey("registers.Store", models.PROTECT, related_name="+")
+    warehouse = models.ForeignKey("registers.Warehouse", models.PROTECT, related_name="+")
+    technician = models.ForeignKey("accounts.User", models.PROTECT, null=True, blank=True, related_name="+")
+    attendant = models.ForeignKey("accounts.User", models.PROTECT, null=True, blank=True, related_name="+")
+    service_location = models.CharField(max_length=10, default="in_store")
+    service_address = models.JSONField(null=True, blank=True)
+    opened_at = models.DateTimeField()
+    promised_at = models.DateTimeField(null=True, blank=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    delivered_at = models.DateTimeField(null=True, blank=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    cancel_reason = models.CharField(max_length=1000, null=True, blank=True)
+    reported_issue = models.CharField(max_length=5000)
+    diagnosis = models.CharField(max_length=5000, null=True, blank=True)
+    solution = models.CharField(max_length=5000, null=True, blank=True)
+    internal_notes = models.CharField(max_length=5000, null=True, blank=True)
+    customer_notes = models.CharField(max_length=5000, null=True, blank=True)
+    approval_status = models.CharField(max_length=10, null=True, blank=True)
+    approved_at = models.DateTimeField(null=True, blank=True)
+    approved_by_name = models.CharField(max_length=255, null=True, blank=True)
+    approval_channel = models.CharField(max_length=20, null=True, blank=True)
+    warranty_days = models.IntegerField(default=90)
+    warranty_until = models.DateField(null=True, blank=True)
+    subtotal_products = money(default=0)
+    subtotal_services = money(default=0)
+    discount_amount = money(default=0)
+    other_amount = money(default=0)
+    total = money(default=0)
+    paid_amount = money(default=0)
+    stock_reserved = models.BooleanField(default=False)
+    customer_signature_path = models.CharField(max_length=255, null=True, blank=True)
+    technician_signature_path = models.CharField(max_length=255, null=True, blank=True)
+    sales_order = models.ForeignKey("sales.SalesOrder", models.SET_NULL, null=True, blank=True, related_name="+")
+    payment_term = models.ForeignKey("registers.PaymentTerm", models.PROTECT, null=True, blank=True, related_name="+")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["tenant", "number"], name="uq_service_order_number"),
+            models.CheckConstraint(condition=Q(status__in=STATUSES), name="ck_service_order_status"),
+            models.CheckConstraint(condition=Q(priority__in=PRIORITIES), name="ck_service_order_priority"),
+            models.CheckConstraint(
+                condition=Q(service_location__in=LOCATIONS), name="ck_service_order_service_location"
+            ),
+            models.CheckConstraint(
+                condition=Q(approval_status__isnull=True) | Q(approval_status__in=APPROVALS),
+                name="ck_service_order_approval_status",
+            ),
+        ]
+        indexes = [models.Index(fields=["tenant", "status"], name="ix_service_order_status")]
+
+    def __str__(self):
+        return self.code
+
+
+class ServiceOrderEquipment(TenantModel):
+    service_order = models.ForeignKey(ServiceOrder, models.CASCADE, related_name="equipments")
+    equipment_type = models.CharField(max_length=100)
+    brand = models.CharField(max_length=100, null=True, blank=True)
+    model = models.CharField(max_length=100, null=True, blank=True)
+    serial_number = models.CharField(max_length=100, null=True, blank=True)
+    imei = models.CharField(max_length=20, null=True, blank=True)
+    accessories = models.CharField(max_length=1000, null=True, blank=True)
+    condition = models.CharField(max_length=1000, null=True, blank=True)
+    password_hint = models.CharField(max_length=255, null=True, blank=True)
+    notes = models.CharField(max_length=5000, null=True, blank=True)
+
+    def __str__(self):
+        return " ".join(x for x in (self.equipment_type, self.brand, self.model) if x)
+
+
+class ServiceOrderItem(TenantModel):
+    service_order = models.ForeignKey(ServiceOrder, models.CASCADE, related_name="items")
+    line = models.SmallIntegerField()
+    kind = models.CharField(max_length=10)
+    product = models.ForeignKey("registers.Product", models.PROTECT, related_name="+")
+    description = models.CharField(max_length=255)
+    quantity = models.DecimalField(max_digits=15, decimal_places=4)
+    unit_price = money()
+    discount_amount = money(default=0)
+    total = money(default=0)
+    unit_cost = money(4, default=0)
+    technician = models.ForeignKey("accounts.User", models.PROTECT, null=True, blank=True, related_name="+")
+    stock_applied = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(kind__in=("product", "service")), name="ck_service_order_item_kind")
+        ]
+
+    def __str__(self):
+        return f"{self.line}: {self.description} × {self.quantity}"
+
+
+class ServiceOrderStatusHistory(TenantModel):
+    """A change of status: written by the actions, never changed"""
+
+    service_order = models.ForeignKey(ServiceOrder, models.CASCADE, related_name="history")
+    from_status = models.CharField(max_length=20, null=True, blank=True)
+    to_status = models.CharField(max_length=20)
+    notes = models.CharField(max_length=1000, null=True, blank=True)
+    changed_at = models.DateTimeField()
+
+    def __str__(self):
+        return f"{self.from_status or '—'} → {self.to_status}"

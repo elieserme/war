@@ -1,0 +1,104 @@
+# Production: the Django API (gunicorn), its Celery worker and beat, PostgreSQL and Redis. The files
+# (images, logos) go to an external S3. A database of its own (project decisao-one, volume
+# decisao-one_pgdata): it does not read the one of the Go API, and its schema comes from the
+# Django migrations, applied by the api service as it starts (MIGRATE_AT_START).
+# Production stays on the Go API until it is switched by hand.
+#
+#   cp .env.prod.example .env      # and fill it in
+#   mkdir -p jwt && openssl genrsa -out jwt/private.pem 2048 && openssl rsa -in jwt/private.pem -pubout -out jwt/public.pem
+#   sudo chown -R 10001 jwt                                             # the user app of the image reads them
+#   docker compose -f docker-compose.prod.yml pull && docker compose -f docker-compose.prod.yml up -d
+#   docker compose -f docker-compose.prod.yml run --rm -e OPERATOR_PASSWORD='...' api \
+#     python manage.py create_operator you@example.com "Your Name"     # the first operator (docs/10)
+name: decisao-one
+
+x-app: &app
+  image: ${API_IMAGE:?set API_IMAGE in .env}
+  restart: unless-stopped
+  depends_on:
+    database: { condition: service_healthy }
+    redis: { condition: service_started }
+  volumes:
+    - ./jwt:/run/secrets/jwt:ro
+  environment: &env
+    DATABASE_URL: postgres://${DB_USERNAME:-decisao}:${DB_PASSWORD:?set DB_PASSWORD in .env}@database:5432/${DB_NAME:-decisao}
+    DATABASE_MAX_CONNECTIONS: ${DATABASE_MAX_CONNECTIONS:-10}
+    REDIS_URL: redis://redis:6379/0
+    DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?set DJANGO_SECRET_KEY in .env}
+    JWT_PRIVATE_KEY_LOCATION: /run/secrets/jwt/private.pem
+    JWT_PUBLIC_KEY_LOCATION: /run/secrets/jwt/public.pem
+    # The API answers only by these hosts (comma-separated)
+    API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN in .env}
+    WEB_URL: ${WEB_URL:?set WEB_URL in .env}
+    ADMIN_URL: ${ADMIN_URL:?set ADMIN_URL in .env}
+    CORS_ENABLED: "true"
+    STORAGE_BACKEND: s3
+    S3_ENDPOINT: ${S3_ENDPOINT:?set S3_ENDPOINT in .env}
+    S3_REGION: ${S3_REGION:-us-east-1}
+    S3_BUCKET: ${S3_BUCKET:?set S3_BUCKET in .env}
+    S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?set S3_ACCESS_KEY_ID in .env}
+    S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?set S3_SECRET_ACCESS_KEY in .env}
+    S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:-}
+    S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-false}
+    MAIL_MOCK: ${MAIL_MOCK:-false}
+    MAIL_FROM: ${MAIL_FROM:-decisao.net <nao-responda@decisao.net>}
+    SMTP_HOST: ${SMTP_HOST:-}
+    SMTP_PORT: ${SMTP_PORT:-587}
+    SMTP_USERNAME: ${SMTP_USERNAME:-}
+    SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    SMTP_TLS: ${SMTP_TLS:-true}
+    MERCADOPAGO_ACCESS_TOKEN: ${MERCADOPAGO_ACCESS_TOKEN:-}
+    MERCADOPAGO_PUBLIC_KEY: ${MERCADOPAGO_PUBLIC_KEY:-}
+    MERCADOPAGO_WEBHOOK_SECRET: ${MERCADOPAGO_WEBHOOK_SECRET:-}
+    MERCADOPAGO_NOTIFICATION_URL: ${MERCADOPAGO_NOTIFICATION_URL:-}
+    MIGRATE_AT_START: "false"
+    TZ: America/Sao_Paulo
+
+services:
+  database:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USERNAME:-decisao}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      POSTGRES_DB: ${DB_NAME:-decisao}
+      TZ: America/Sao_Paulo
+    volumes:
+      - pgdata:/var/lib/postgresql
+    # Only from the server itself (backups, psql); 5435, apart from the Go (5433) and .NET (5434) ones
+    ports:
+      - "127.0.0.1:${DB_PORT:-5435}:5432"
+    shm_size: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+
+  api:
+    <<: *app
+    environment:
+      <<: *env
+      MIGRATE_AT_START: "true"
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-3}
+    mem_limit: 1g
+    stop_grace_period: 30s
+    ports:
+      - "${API_PORT:-8080}:8080"
+
+  worker:
+    <<: *app
+    command: ["celery", "-A", "config", "worker", "-l", "info", "--concurrency", "2"]
+    mem_limit: 512m
+
+  beat:
+    <<: *app
+    command: ["celery", "-A", "config", "beat", "-l", "info", "--scheduler", "django_celery_beat.schedulers:DatabaseScheduler"]
+    mem_limit: 256m
+
+volumes:
+  pgdata:

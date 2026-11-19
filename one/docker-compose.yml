@@ -1,0 +1,46 @@
+# Development: the API (runserver), the Celery worker and beat, PostgreSQL 18 and Redis.
+# `mise run dev`, `mise run test`, `mise run manage -- <command>`.
+x-app: &app
+  build: { context: ., target: dev }
+  volumes:
+    - .:/app
+  environment: &env
+    DATABASE_URL: postgres://decisao:decisao@db:5432/decisao
+    REDIS_URL: redis://redis:6379/0
+    JWT_PRIVATE_KEY_LOCATION: /app/dev/jwt/jwt-private.pem
+    JWT_PUBLIC_KEY_LOCATION: /app/dev/jwt/jwt-public.pem
+    STORAGE_BACKEND: memory
+    MAIL_MOCK: "true"
+    DJANGO_DEBUG: "true"
+  depends_on:
+    db: { condition: service_healthy }
+    redis: { condition: service_started }
+
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: decisao
+      POSTGRES_PASSWORD: decisao
+      POSTGRES_DB: decisao
+    ports: ["127.0.0.1:5440:5432"]
+    volumes: [db:/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "decisao"]
+      interval: 2s
+      retries: 30
+  redis:
+    image: redis:8-alpine
+  api:
+    <<: *app
+    command: python manage.py runserver 0.0.0.0:8080
+    ports: ["127.0.0.1:8081:8080"]
+  worker:
+    <<: *app
+    command: celery -A config worker -l info
+  beat:
+    <<: *app
+    command: celery -A config beat -l info --scheduler django_celery_beat.schedulers:DatabaseScheduler
+
+volumes:
+  db:
