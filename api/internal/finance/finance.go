@@ -552,29 +552,10 @@ func (transferHooks) BeforeDelete(tx *core.Tx, record *core.Record) error {
 
 type handlers struct{ app *core.App }
 
-// start authenticates, reads the id of the path when named and checks the permission
-func (h handlers) start(c fiber.Ctx, permission string, path bool) (*core.Caller, string, uuid.UUID, error) {
-	caller, err := h.app.Authenticate(c)
-	if err != nil {
-		return nil, "", uuid.UUID{}, err
-	}
-	var id uuid.UUID
-	if path {
-		if id, err = core.PathID(c, "id"); err != nil {
-			return nil, "", id, err
-		}
-	}
-	if err := caller.Require(permission); err != nil {
-		return nil, "", id, err
-	}
-	tenant, err := caller.Company()
-	return caller, tenant, id, err
-}
-
 // categoryTree is every category, as a tree ordered by code and name
 func (h handlers) categoryTree(c fiber.Ctx) error {
 	ctx := c.Context()
-	caller, tenant, _, err := h.start(c, Category.Action("read"), false)
+	caller, tenant, err := h.app.Start(c, Category.Action("read"))
 	if err != nil {
 		return err
 	}
@@ -713,7 +694,7 @@ func textParam(o core.Origin, name string) string {
 // listInstallments is the installments by due date
 func (h handlers) listInstallments(c fiber.Ctx) error {
 	ctx := c.Context()
-	_, tenant, _, err := h.start(c, "financial_titles.read", false)
+	_, tenant, err := h.app.Start(c, "financial_titles.read")
 	if err != nil {
 		return err
 	}
@@ -786,7 +767,7 @@ func (h handlers) listInstallments(c fiber.Ctx) error {
 }
 
 func (h handlers) oneInstallment(c fiber.Ctx) error {
-	_, tenant, id, err := h.start(c, "financial_titles.read", true)
+	_, tenant, id, err := h.app.StartWithID(c, "financial_titles.read", "id")
 	if err != nil {
 		return err
 	}
@@ -872,10 +853,7 @@ func (h handlers) settleOne(c fiber.Ctx) error {
 	if err := errs.Check(); err != nil {
 		return err
 	}
-	if err := caller.Require("financial_titles.settle"); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
+	tenant, err := caller.Allow("financial_titles.settle")
 	if err != nil {
 		return err
 	}
@@ -955,10 +933,7 @@ func (h handlers) settleBatch(c fiber.Ctx) error {
 	if err := errs.Check(); err != nil {
 		return err
 	}
-	if err := caller.Require("financial_titles.settle"); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
+	tenant, err := caller.Allow("financial_titles.settle")
 	if err != nil {
 		return err
 	}
@@ -1020,7 +995,7 @@ func (h handlers) transaction(ctx context.Context, tenant string, id uuid.UUID) 
 // listTransactions is the entries, newest first
 func (h handlers) listTransactions(c fiber.Ctx) error {
 	ctx := c.Context()
-	_, tenant, _, err := h.start(c, "financial_transactions.read", false)
+	_, tenant, err := h.app.Start(c, "financial_transactions.read")
 	if err != nil {
 		return err
 	}
@@ -1090,7 +1065,7 @@ func (h handlers) listTransactions(c fiber.Ctx) error {
 }
 
 func (h handlers) oneTransaction(c fiber.Ctx) error {
-	_, tenant, id, err := h.start(c, "financial_transactions.read", true)
+	_, tenant, id, err := h.app.StartWithID(c, "financial_transactions.read", "id")
 	if err != nil {
 		return err
 	}
@@ -1140,10 +1115,7 @@ func (h handlers) createTransaction(c fiber.Ctx) error {
 	if err := errs.Check(); err != nil {
 		return err
 	}
-	if err := caller.Require("financial_transactions.create"); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
+	tenant, err := caller.Allow("financial_transactions.create")
 	if err != nil {
 		return err
 	}
@@ -1222,10 +1194,7 @@ func (h handlers) reverseTransaction(c fiber.Ctx) error {
 	if err := errs.Check(); err != nil {
 		return err
 	}
-	if err := caller.Require("financial_transactions.reverse"); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
+	tenant, err := caller.Allow("financial_transactions.reverse")
 	if err != nil {
 		return err
 	}
@@ -1287,10 +1256,7 @@ func (h handlers) statement(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	if err := caller.Require("financial_transactions.read"); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
+	tenant, err := caller.Allow("financial_transactions.read")
 	if err != nil {
 		return err
 	}

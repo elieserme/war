@@ -22,6 +22,8 @@ type Querier interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	// SendBatch runs the queued statements in one round trip
+	SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults
 	// TenantID is the company the statements are of: each one filters every company table
 	// it reads or writes by tenant_id = TenantID(). Empty for the global tables alone.
 	TenantID() string

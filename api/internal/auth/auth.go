@@ -1225,14 +1225,7 @@ func (h *handlers) putLogo(c fiber.Ctx) error {
 }
 
 func (h *handlers) deleteLogo(c fiber.Ctx) error {
-	caller, err := h.app.Authenticate(c)
-	if err != nil {
-		return err
-	}
-	if err := caller.Require("company.update"); err != nil {
-		return err
-	}
-	company, err := caller.Company()
+	_, company, err := h.app.Start(c, "company.update")
 	if err != nil {
 		return err
 	}

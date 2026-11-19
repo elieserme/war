@@ -60,14 +60,7 @@ func (h *handlers) companyDetail(c fiber.Ctx, tenant string) error {
 
 // getCompany is GET /v1/companies/current
 func (h *handlers) getCompany(c fiber.Ctx) error {
-	caller, err := h.app.Authenticate(c)
-	if err != nil {
-		return err
-	}
-	if err := caller.Require("company.read"); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
+	_, tenant, err := h.app.Start(c, "company.read")
 	if err != nil {
 		return err
 	}
@@ -102,10 +95,7 @@ func (h *handlers) putCompany(c fiber.Ctx) error {
 	if err := body.Parse("request", &r); err != nil {
 		return err
 	}
-	if err := caller.Require("company.update"); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
+	tenant, err := caller.Allow("company.update")
 	if err != nil {
 		return err
 	}

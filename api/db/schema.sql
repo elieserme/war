@@ -1573,6 +1573,8 @@ CREATE INDEX ix_refresh_token_user_id ON public.refresh_token USING btree (user_
 
 CREATE INDEX ix_sales_order_cash_session_id ON public.sales_order USING btree (tenant_id, cash_session_id);
 
+CREATE INDEX ix_sales_order_completed_at ON public.sales_order USING btree (tenant_id, completed_at) WHERE ((status)::text = 'completed'::text);
+
 CREATE INDEX ix_sales_order_customer_id ON public.sales_order USING btree (tenant_id, customer_id);
 
 CREATE INDEX ix_sales_order_issue_date ON public.sales_order USING btree (tenant_id, issue_date DESC);

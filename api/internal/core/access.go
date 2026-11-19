@@ -211,6 +211,14 @@ func (c *Caller) Require(permission string) error {
 	return nil
 }
 
+// Allow is Require, then the company of the caller
+func (c *Caller) Allow(permission string) (string, error) {
+	if err := c.Require(permission); err != nil {
+		return "", err
+	}
+	return c.Company()
+}
+
 func (c *Caller) Can(permission string) bool {
 	return c.access.Active && c.access.Permissions[permission]
 }
@@ -251,6 +259,32 @@ func (a *App) Authenticate(c fiber.Ctx) (*Caller, error) {
 		}
 	}
 	return caller, nil
+}
+
+// Start is the beginning of a handler of the company: the caller (401), the permission (403)
+// and the company the caller is in
+func (a *App) Start(c fiber.Ctx, permission string) (*Caller, string, error) {
+	caller, err := a.Authenticate(c)
+	if err != nil {
+		return nil, "", err
+	}
+	tenant, err := caller.Allow(permission)
+	return caller, tenant, err
+}
+
+// StartWithID is Start for a route of one record: the caller (401), the id of the path
+// parameter (400), then the permission (403)
+func (a *App) StartWithID(c fiber.Ctx, permission, param string) (*Caller, string, uuid.UUID, error) {
+	caller, err := a.Authenticate(c)
+	if err != nil {
+		return nil, "", uuid.UUID{}, err
+	}
+	id, err := PathID(c, param)
+	if err != nil {
+		return nil, "", id, err
+	}
+	tenant, err := caller.Allow(permission)
+	return caller, tenant, id, err
 }
 
 // writes is a request that changes data of the company: any method but GET, HEAD and OPTIONS,

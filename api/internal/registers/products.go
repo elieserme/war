@@ -379,10 +379,7 @@ func (p products) addImage(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	if err := caller.Require(Product.Action("update")); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
+	tenant, err := caller.Allow(Product.Action("update"))
 	if err != nil {
 		return err
 	}
@@ -503,10 +500,7 @@ func (p products) orderImages(c fiber.Ctx) error {
 		return core.Invalid("imageIds", "não deve ser nulo")
 	}
 	wanted := *order.ImageIDs
-	if err := caller.Require(Product.Action("update")); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
+	tenant, err := caller.Allow(Product.Action("update"))
 	if err != nil {
 		return err
 	}

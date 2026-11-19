@@ -13,6 +13,7 @@ import (
 	"slices"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -90,16 +91,33 @@ func Scale(value decimal.Decimal, places int32) decimal.Decimal { return value.R
 
 // Product is nil when there is no such product
 func Product(tx *core.Tx, id uuid.UUID) (*ProductInfo, error) {
-	var p ProductInfo
-	err := tx.Row("select id, sku, kind, controls_stock, cost_price from product where tenant_id = $1 and id = $2", tx.Tenant, id).
-		Scan(&p.ID, &p.SKU, &p.Kind, &p.ControlsStock, &p.CostPrice)
-	if core.IsNoRows(err) {
-		return nil, nil
+	products, err := Products(tx, []uuid.UUID{id})
+	if err != nil {
+		return nil, err
 	}
+	return products[id], nil
+}
+
+// Products are the products with these ids, by id; the ones that do not exist are absent
+func Products(tx *core.Tx, ids []uuid.UUID) (map[uuid.UUID]*ProductInfo, error) {
+	found := make(map[uuid.UUID]*ProductInfo, len(ids))
+	if len(ids) == 0 {
+		return found, nil
+	}
+	rows, err := tx.Query(tx.Ctx(), "select id, sku, kind, controls_stock, cost_price from product where tenant_id = $1 and id = any($2)",
+		tx.Tenant, ids)
 	if err != nil {
 		return nil, core.DBErr(err)
 	}
-	return &p, nil
+	defer rows.Close()
+	for rows.Next() {
+		var p ProductInfo
+		if err := rows.Scan(&p.ID, &p.SKU, &p.Kind, &p.ControlsStock, &p.CostPrice); err != nil {
+			return nil, core.DBErr(err)
+		}
+		found[p.ID] = &p
+	}
+	return found, core.DBErr(rows.Err())
 }
 
 // RequireWarehouse is 422 on field unless the warehouse exists and is active
@@ -123,19 +141,50 @@ func RequireWarehouse(tx *core.Tx, id *uuid.UUID, field string) error {
 
 // LockBalance is the balance row, created when missing and locked until the commit
 func LockBalance(tx *core.Tx, product, warehouse uuid.UUID) (*Balance, error) {
-	if err := tx.X(`insert into stock_balance (tenant_id, id, product_id, warehouse_id, quantity, reserved_quantity, average_cost, updated_at)
-		values ($4, $1, $2, $3, 0, 0, 0, now()) on conflict (tenant_id, product_id, warehouse_id) do nothing`,
-		core.NewID(), product, warehouse, tx.Tenant); err != nil {
+	balances, err := LockBalances(tx, []uuid.UUID{product}, warehouse)
+	if err != nil {
 		return nil, err
 	}
-	var b Balance
-	err := tx.Row(`select id, warehouse_id, quantity, reserved_quantity, average_cost from stock_balance
-		where tenant_id = $3 and product_id = $1 and warehouse_id = $2 for update`, product, warehouse, tx.Tenant).
-		Scan(&b.ID, &b.WarehouseID, &b.Quantity, &b.Reserved, &b.AverageCost)
+	return balances[product], nil
+}
+
+// LockBalances are the balances of the products in the warehouse, by product: the missing
+// rows created, then all of them locked until the commit, in product order, so two
+// documents never wait for each other (two statements, whatever the number of products)
+func LockBalances(tx *core.Tx, products []uuid.UUID, warehouse uuid.UUID) (map[uuid.UUID]*Balance, error) {
+	ids := slices.Clone(products)
+	slices.SortFunc(ids, func(a, b uuid.UUID) int { return slices.Compare(a[:], b[:]) })
+	ids = slices.Compact(ids)
+	balances := make(map[uuid.UUID]*Balance, len(ids))
+	if len(ids) == 0 {
+		return balances, nil
+	}
+	fresh := make([]uuid.UUID, len(ids))
+	for i := range fresh {
+		fresh[i] = core.NewID()
+	}
+	if err := tx.X(`insert into stock_balance (tenant_id, id, product_id, warehouse_id, quantity, reserved_quantity, average_cost, updated_at)
+		select $1, n.id, n.product_id, $2, 0, 0, 0, now() from unnest($3::uuid[], $4::uuid[]) with ordinality as n(id, product_id, position)
+		order by n.position
+		on conflict (tenant_id, product_id, warehouse_id) do nothing`, tx.Tenant, warehouse, fresh, ids); err != nil {
+		return nil, err
+	}
+	// uuid sorts by its bytes in PostgreSQL too: the rows are locked in the order above
+	rows, err := tx.Query(tx.Ctx(), `select id, product_id, warehouse_id, quantity, reserved_quantity, average_cost from stock_balance
+		where tenant_id = $1 and warehouse_id = $2 and product_id = any($3) order by product_id for update`, tx.Tenant, warehouse, ids)
 	if err != nil {
 		return nil, core.DBErr(err)
 	}
-	return &b, nil
+	defer rows.Close()
+	for rows.Next() {
+		var b Balance
+		var product uuid.UUID
+		if err := rows.Scan(&b.ID, &product, &b.WarehouseID, &b.Quantity, &b.Reserved, &b.AverageCost); err != nil {
+			return nil, core.DBErr(err)
+		}
+		balances[product] = &b
+	}
+	return balances, core.DBErr(rows.Err())
 }
 
 // Insufficient is the 409 of the lines without stock
@@ -163,19 +212,33 @@ func productOrder(lines []Line) []int {
 	return order
 }
 
+func productsOf(lines []Line) []uuid.UUID {
+	ids := make([]uuid.UUID, len(lines))
+	for i, line := range lines {
+		ids[i] = line.Product
+	}
+	return ids
+}
+
 // MoveLines moves the lines in or out of the warehouse. An exit larger than the available
 // quantity is a 409 insufficient_stock listing every short line ("items[i]"), unless
 // allowNegative (inventory and reversals of entries that were already used). Answers the
 // movements made, in the order of the lines (nil for lines without stock control).
+//
+// The round trips do not grow with the lines: the products in one query, the balances
+// created and locked in two, the movements and balances written in one batch, and the
+// average cost of the products that got entries recomputed at the end.
 func MoveLines(tx *core.Tx, warehouse uuid.UUID, direction string, source Source, lines []Line, allowNegative bool) ([]*Moved, error) {
 	moved := make([]*Moved, len(lines))
-	shortages := map[string][]string{}
-	for _, i := range productOrder(lines) {
+	products, err := Products(tx, productsOf(lines))
+	if err != nil {
+		return nil, err
+	}
+	order := productOrder(lines)
+	var stocked []uuid.UUID
+	for _, i := range order {
 		line := lines[i]
-		product, err := Product(tx, line.Product)
-		if err != nil {
-			return nil, err
-		}
+		product := products[line.Product]
 		if product == nil {
 			return nil, core.Invalid(fmt.Sprintf("items[%d].productId", i), "Produto não encontrado.")
 		}
@@ -185,32 +248,59 @@ func MoveLines(tx *core.Tx, warehouse uuid.UUID, direction string, source Source
 		if line.Quantity == nil || !line.Quantity.IsPositive() {
 			return nil, core.Invalid(fmt.Sprintf("items[%d].quantity", i), "A quantidade deve ser maior que zero.")
 		}
-		quantity := *line.Quantity
-		balance, err := LockBalance(tx, product.ID, warehouse)
-		if err != nil {
-			return nil, err
+		stocked = append(stocked, product.ID)
+	}
+	balances, err := LockBalances(tx, stocked, warehouse)
+	if err != nil {
+		return nil, err
+	}
+	shortages := map[string][]string{}
+	batch := &pgx.Batch{}
+	// The average cost the product falls back to: of its last entry
+	entries := map[uuid.UUID]decimal.Decimal{}
+	for _, i := range order {
+		line := lines[i]
+		product := products[line.Product]
+		if !product.Stocked() {
+			continue
 		}
+		quantity := *line.Quantity
+		balance := balances[product.ID]
 		if direction == Out && !(allowNegative || AllowNegativeStock) && balance.Available().LessThan(quantity) {
 			shortages[fmt.Sprintf("items[%d]", i)] = []string{shortage(product, balance, quantity)}
 			continue
 		}
-		if moved[i], err = apply(tx, product, balance, direction, source, line, quantity); err != nil {
-			return nil, err
+		moved[i] = apply(tx, batch, product, balance, direction, source, line, quantity)
+		if direction == In {
+			entries[product.ID] = balance.AverageCost
 		}
 	}
 	if len(shortages) > 0 {
 		return nil, Insufficient(shortages)
 	}
+	// Each balance once, as it ended up after its lines
+	for _, product := range slices.Compact(stocked) {
+		balance := balances[product]
+		batch.Queue("update stock_balance set quantity = $1, average_cost = $2, last_movement_at = $3, updated_at = $3 where tenant_id = $5 and id = $4",
+			balance.Quantity, balance.AverageCost, tx.Now, balance.ID, tx.Tenant)
+	}
+	if err := tx.Send(batch); err != nil {
+		return nil, err
+	}
+	if err := updateAverageCosts(tx, entries); err != nil {
+		return nil, err
+	}
 	return moved, nil
 }
 
-// apply moves one line on its locked balance and writes the movement (the kardex row).
+// apply moves one line on its locked balance (in memory: MoveLines writes it once) and
+// queues the movement (the kardex row).
 //
 // An entry changes the average cost by the weighted average of what was there and what
 // comes in: 10 units at 5.00 and 30 more at 7.00 make 40 at (10*5 + 30*7) / 40 = 6.50. An
 // exit takes the current average (6.50) as its cost and leaves the average as it was. The
 // quantities keep 4 decimal places, the costs 4, the total of a movement 2.
-func apply(tx *core.Tx, product *ProductInfo, balance *Balance, direction string, source Source, line Line, quantity decimal.Decimal) (*Moved, error) {
+func apply(tx *core.Tx, batch *pgx.Batch, product *ProductInfo, balance *Balance, direction string, source Source, line Line, quantity decimal.Decimal) *Moved {
 	quantity = Scale(quantity, 4)
 	var unitCost decimal.Decimal
 	if direction == In {
@@ -231,10 +321,6 @@ func apply(tx *core.Tx, product *ProductInfo, balance *Balance, direction string
 		unitCost = balance.AverageCost
 		balance.Quantity = balance.Quantity.Sub(quantity)
 	}
-	if err := tx.X("update stock_balance set quantity = $1, average_cost = $2, last_movement_at = $3, updated_at = $3 where tenant_id = $5 and id = $4",
-		balance.Quantity, balance.AverageCost, tx.Now, balance.ID, tx.Tenant); err != nil {
-		return nil, err
-	}
 	// The id and occurred_at come after the lock of the balance: two documents that wait for
 	// each other go into the history in the order they changed the balance, so the
 	// balanceAfter of the kardex follow one another. created_at stays the time of the
@@ -246,61 +332,98 @@ func apply(tx *core.Tx, product *ProductInfo, balance *Balance, direction string
 			notes = n
 		}
 	}
-	if err := tx.X(`insert into stock_movement (tenant_id, id, created_at, created_by, product_id, warehouse_id, direction, reason,
+	batch.Queue(`insert into stock_movement (tenant_id, id, created_at, created_by, product_id, warehouse_id, direction, reason,
 			quantity, unit_cost, total_cost, balance_after, average_cost_after, source_type, source_id, reversal_of,
 			notes, occurred_at)
 		values ($17, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, clock_timestamp())`,
 		id, tx.Now, tx.Actor, product.ID, balance.WarehouseID, direction, source.Reason, quantity, unitCost,
 		Scale(quantity.Mul(unitCost), 2), balance.Quantity, balance.AverageCost, source.SourceType, source.SourceID,
-		source.ReversalOf, notes, tx.Tenant); err != nil {
-		return nil, err
-	}
-	if direction == In {
-		if err := updateAverageCost(tx, product.ID, balance.AverageCost); err != nil {
-			return nil, err
-		}
-	}
-	return &Moved{ID: id, UnitCost: unitCost}, nil
+		source.ReversalOf, notes, tx.Tenant)
+	return &Moved{ID: id, UnitCost: unitCost}
 }
 
-// product.average_cost: the average of the warehouses with stock, weighted by quantity
-func updateAverageCost(tx *core.Tx, product uuid.UUID, fallback decimal.Decimal) error {
-	var value, quantity decimal.NullDecimal
-	if err := tx.Row("select sum(quantity * average_cost), sum(quantity) from stock_balance where tenant_id = $2 and product_id = $1 and quantity > 0",
-		product, tx.Tenant).Scan(&value, &quantity); err != nil {
+// product.average_cost: the average of the warehouses with stock, weighted by quantity (the
+// fallback when none has stock), for each product that got entries
+func updateAverageCosts(tx *core.Tx, fallbacks map[uuid.UUID]decimal.Decimal) error {
+	if len(fallbacks) == 0 {
+		return nil
+	}
+	ids := make([]uuid.UUID, 0, len(fallbacks))
+	averages := make(map[uuid.UUID]decimal.Decimal, len(fallbacks))
+	for id, fallback := range fallbacks {
+		ids = append(ids, id)
+		averages[id] = fallback
+	}
+	rows, err := tx.Query(tx.Ctx(), `select product_id, sum(quantity * average_cost), sum(quantity) from stock_balance
+		where tenant_id = $1 and product_id = any($2) and quantity > 0 group by product_id`, tx.Tenant, ids)
+	if err != nil {
 		return core.DBErr(err)
 	}
-	average := fallback
-	if value.Valid && quantity.Valid && !quantity.Decimal.IsZero() {
-		average = value.Decimal.DivRound(quantity.Decimal, 4)
+	for rows.Next() {
+		var id uuid.UUID
+		var value, quantity decimal.NullDecimal
+		if err := rows.Scan(&id, &value, &quantity); err != nil {
+			rows.Close()
+			return core.DBErr(err)
+		}
+		if value.Valid && quantity.Valid && !quantity.Decimal.IsZero() {
+			averages[id] = value.Decimal.DivRound(quantity.Decimal, 4)
+		}
 	}
-	// Through the record, so the product keeps its history
-	existing, err := core.Find(tx.Ctx(), tx, &registers.Product, product, true)
-	if err != nil || existing == nil {
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return core.DBErr(err)
+	}
+	// Through the records, so the products keep their history; locked in id order
+	existing, err := core.Records(tx.Ctx(), tx, &registers.Product, func(q *core.Query) {
+		q.Push(" and id = any(").Bind(ids).Push(") order by id for update")
+	})
+	if err != nil {
 		return err
 	}
-	changed := existing.Clone()
-	changed.Set("averageCost", average)
-	return core.Write(tx, existing, changed)
+	for _, record := range existing {
+		changed := record.Clone()
+		changed.Set("averageCost", averages[record.Id()])
+		if err := core.Write(tx, record, changed); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// lockStocked are the products of the lines that control stock and their balances, locked
+func lockStocked(tx *core.Tx, warehouse uuid.UUID, lines []Line) (map[uuid.UUID]*ProductInfo, map[uuid.UUID]*Balance, error) {
+	products, err := Products(tx, productsOf(lines))
+	if err != nil {
+		return nil, nil, err
+	}
+	var stocked []uuid.UUID
+	for id, product := range products {
+		if product.Stocked() {
+			stocked = append(stocked, id)
+		} else {
+			delete(products, id)
+		}
+	}
+	balances, err := LockBalances(tx, stocked, warehouse)
+	return products, balances, err
 }
 
 // Reserve reserves the lines for a confirmed sale (04 §11.3): the reserved quantity grows,
 // and the available quantity must cover it (409 insufficient_stock, as MoveLines)
 func Reserve(tx *core.Tx, warehouse uuid.UUID, lines []Line) error {
+	products, balances, err := lockStocked(tx, warehouse, lines)
+	if err != nil {
+		return err
+	}
 	shortages := map[string][]string{}
 	for _, i := range productOrder(lines) {
 		line := lines[i]
-		product, err := Product(tx, line.Product)
-		if err != nil {
-			return err
-		}
-		if product == nil || !product.Stocked() {
+		product := products[line.Product]
+		if product == nil {
 			continue
 		}
-		balance, err := LockBalance(tx, product.ID, warehouse)
-		if err != nil {
-			return err
-		}
+		balance := balances[product.ID]
 		quantity := decimal.Zero
 		if line.Quantity != nil {
 			quantity = *line.Quantity
@@ -309,42 +432,42 @@ func Reserve(tx *core.Tx, warehouse uuid.UUID, lines []Line) error {
 			shortages[fmt.Sprintf("items[%d]", i)] = []string{shortage(product, balance, quantity)}
 			continue
 		}
-		if err := setReserved(tx, balance, balance.Reserved.Add(quantity)); err != nil {
-			return err
-		}
+		balance.Reserved = balance.Reserved.Add(quantity)
 	}
 	if len(shortages) > 0 {
 		return Insufficient(shortages)
 	}
-	return nil
+	return setReserved(tx, balances)
 }
 
 // Release undoes Reserve (the sale was completed, changed or cancelled)
 func Release(tx *core.Tx, warehouse uuid.UUID, lines []Line) error {
+	products, balances, err := lockStocked(tx, warehouse, lines)
+	if err != nil {
+		return err
+	}
 	for _, i := range productOrder(lines) {
 		line := lines[i]
-		product, err := Product(tx, line.Product)
-		if err != nil {
-			return err
-		}
-		if product == nil || !product.Stocked() {
+		product := products[line.Product]
+		if product == nil {
 			continue
 		}
-		balance, err := LockBalance(tx, product.ID, warehouse)
-		if err != nil {
-			return err
-		}
+		balance := balances[product.ID]
 		quantity := decimal.Zero
 		if line.Quantity != nil {
 			quantity = *line.Quantity
 		}
-		if err := setReserved(tx, balance, decimal.Max(balance.Reserved.Sub(quantity), decimal.Zero)); err != nil {
-			return err
-		}
+		balance.Reserved = decimal.Max(balance.Reserved.Sub(quantity), decimal.Zero)
 	}
-	return nil
+	return setReserved(tx, balances)
 }
 
-func setReserved(tx *core.Tx, balance *Balance, reserved decimal.Decimal) error {
-	return tx.X("update stock_balance set reserved_quantity = $1, updated_at = $2 where tenant_id = $4 and id = $3", reserved, tx.Now, balance.ID, tx.Tenant)
+// setReserved writes the reserved quantity of the balances, in one round trip
+func setReserved(tx *core.Tx, balances map[uuid.UUID]*Balance) error {
+	batch := &pgx.Batch{}
+	for _, balance := range balances {
+		batch.Queue("update stock_balance set reserved_quantity = $1, updated_at = $2 where tenant_id = $4 and id = $3",
+			balance.Reserved, tx.Now, balance.ID, tx.Tenant)
+	}
+	return tx.Send(batch)
 }

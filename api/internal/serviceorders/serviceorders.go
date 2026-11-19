@@ -1023,10 +1023,7 @@ func (h handlers) deliver(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	if err := caller.Require("service_orders.complete"); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
+	tenant, err := caller.Allow("service_orders.complete")
 	if err != nil {
 		return err
 	}
@@ -1194,14 +1191,7 @@ func (h handlers) signature(c fiber.Ctx) error {
 // board is the open orders by status, with the counts
 func (h handlers) board(c fiber.Ctx) error {
 	ctx := c.Context()
-	caller, err := h.app.Authenticate(c)
-	if err != nil {
-		return err
-	}
-	if err := caller.Require(Order.Action("read")); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
+	caller, tenant, err := h.app.Start(c, Order.Action("read"))
 	if err != nil {
 		return err
 	}
@@ -1280,18 +1270,7 @@ func (h handlers) board(c fiber.Ctx) error {
 // printOrder is the data of the printed order (entry and delivery)
 func (h handlers) printOrder(c fiber.Ctx) error {
 	ctx := c.Context()
-	caller, err := h.app.Authenticate(c)
-	if err != nil {
-		return err
-	}
-	id, err := core.PathID(c, "id")
-	if err != nil {
-		return err
-	}
-	if err := caller.Require(Order.Action("read")); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
+	caller, tenant, id, err := h.app.StartWithID(c, Order.Action("read"), "id")
 	if err != nil {
 		return err
 	}

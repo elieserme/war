@@ -108,24 +108,10 @@ func (h *handlers) answer(c fiber.Ctx, tenant string, id uuid.UUID) error {
 	return core.OK(c, item)
 }
 
-// start authenticates the caller, requires the permission and answers the company: the first
-// steps of a route without a body
-func (h *handlers) start(c fiber.Ctx, permission string) (*core.Caller, string, error) {
-	caller, err := h.app.Authenticate(c)
-	if err != nil {
-		return nil, "", err
-	}
-	if err := caller.Require(permission); err != nil {
-		return nil, "", err
-	}
-	tenant, err := caller.Company()
-	return caller, tenant, err
-}
-
 // list is GET /v1/users: a page of the memberships, with their user
 func (h *handlers) list(c fiber.Ctx) error {
 	ctx := c.Context()
-	_, tenant, err := h.start(c, "users.read")
+	_, tenant, err := h.app.Start(c, "users.read")
 	if err != nil {
 		return err
 	}
@@ -152,18 +138,7 @@ func (h *handlers) list(c fiber.Ctx) error {
 }
 
 func (h *handlers) one(c fiber.Ctx) error {
-	caller, err := h.app.Authenticate(c)
-	if err != nil {
-		return err
-	}
-	id, err := core.PathID(c, "id")
-	if err != nil {
-		return err
-	}
-	if err := caller.Require("users.read"); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
+	_, tenant, id, err := h.app.StartWithID(c, "users.read", "id")
 	if err != nil {
 		return err
 	}
@@ -321,18 +296,7 @@ func (h *handlers) update(c fiber.Ctx) error {
 
 func (h *handlers) revisions(c fiber.Ctx) error {
 	ctx := c.Context()
-	caller, err := h.app.Authenticate(c)
-	if err != nil {
-		return err
-	}
-	id, err := core.PathID(c, "id")
-	if err != nil {
-		return err
-	}
-	if err := caller.Require("users.audit"); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
+	_, tenant, id, err := h.app.StartWithID(c, "users.audit", "id")
 	if err != nil {
 		return err
 	}
@@ -401,7 +365,7 @@ func findInvitation(tx *core.Tx, id uuid.UUID) (*invitation, error) {
 
 func (h *handlers) invitations(c fiber.Ctx) error {
 	ctx := c.Context()
-	_, tenant, err := h.start(c, "users.read")
+	_, tenant, err := h.app.Start(c, "users.read")
 	if err != nil {
 		return err
 	}
@@ -543,18 +507,7 @@ func (h *handlers) invite(c fiber.Ctx) error {
 
 func (h *handlers) resend(c fiber.Ctx) error {
 	ctx := c.Context()
-	caller, err := h.app.Authenticate(c)
-	if err != nil {
-		return err
-	}
-	id, err := core.PathID(c, "id")
-	if err != nil {
-		return err
-	}
-	if err := caller.Require("users.invite"); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
+	caller, tenant, id, err := h.app.StartWithID(c, "users.invite", "id")
 	if err != nil {
 		return err
 	}
@@ -595,18 +548,7 @@ func (h *handlers) resend(c fiber.Ctx) error {
 
 func (h *handlers) revoke(c fiber.Ctx) error {
 	ctx := c.Context()
-	caller, err := h.app.Authenticate(c)
-	if err != nil {
-		return err
-	}
-	id, err := core.PathID(c, "id")
-	if err != nil {
-		return err
-	}
-	if err := caller.Require("users.invite"); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
+	caller, tenant, id, err := h.app.StartWithID(c, "users.invite", "id")
 	if err != nil {
 		return err
 	}

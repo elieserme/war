@@ -190,18 +190,7 @@ func money(d *decimal.Decimal) string {
 // service orders not yet delivered
 func summary(app *core.App, c fiber.Ctx) error {
 	ctx := c.Context()
-	caller, err := app.Authenticate(c)
-	if err != nil {
-		return err
-	}
-	id, err := core.PathID(c, "id")
-	if err != nil {
-		return err
-	}
-	if err := caller.Require(Partner.Action("read")); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
+	_, tenant, id, err := app.StartWithID(c, Partner.Action("read"), "id")
 	if err != nil {
 		return err
 	}

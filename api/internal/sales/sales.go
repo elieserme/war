@@ -831,18 +831,7 @@ func (h handlers) cancel(c fiber.Ctx) error {
 // duplicate is a new draft with the items at the current prices
 func (h handlers) duplicate(c fiber.Ctx) error {
 	ctx := c.Context()
-	caller, err := h.app.Authenticate(c)
-	if err != nil {
-		return err
-	}
-	id, err := core.PathID(c, "id")
-	if err != nil {
-		return err
-	}
-	if err := caller.Require("sales.create"); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
+	caller, tenant, id, err := h.app.StartWithID(c, "sales.create", "id")
 	if err != nil {
 		return err
 	}
@@ -916,10 +905,7 @@ func (h handlers) calculate(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	if err := caller.Require("sales.create"); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
+	tenant, err := caller.Allow("sales.create")
 	if err != nil {
 		return err
 	}
@@ -942,18 +928,7 @@ func (h handlers) calculate(c fiber.Ctx) error {
 // printOrder is the data of the printed sale
 func (h handlers) printOrder(c fiber.Ctx) error {
 	ctx := c.Context()
-	caller, err := h.app.Authenticate(c)
-	if err != nil {
-		return err
-	}
-	id, err := core.PathID(c, "id")
-	if err != nil {
-		return err
-	}
-	if err := caller.Require("sales.read"); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
+	caller, tenant, id, err := h.app.StartWithID(c, "sales.read", "id")
 	if err != nil {
 		return err
 	}

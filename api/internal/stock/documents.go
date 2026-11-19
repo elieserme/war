@@ -67,14 +67,18 @@ func uuidOf(v any) uuid.UUID { id, _ := v.(uuid.UUID); return id }
 // checkItems is 422 unless the product of each item is stocked and not repeated
 func checkItems(tx *core.Tx, record *core.Record, document string) error {
 	child := &record.Spec.Children[0]
-	seen := map[uuid.UUID]bool{}
+	ids := make([]uuid.UUID, len(record.Children[0]))
 	for i, item := range record.Children[0] {
-		id := uuidOf(item.Get(child, "productId"))
+		ids[i] = uuidOf(item.Get(child, "productId"))
+	}
+	products, err := Products(tx, ids)
+	if err != nil {
+		return err
+	}
+	seen := map[uuid.UUID]bool{}
+	for i, id := range ids {
 		field := fmt.Sprintf("items[%d].productId", i)
-		product, err := Product(tx, id)
-		if err != nil {
-			return err
-		}
+		product := products[id]
 		if product == nil {
 			return core.Invalid(field, "Produto não encontrado.")
 		}
@@ -479,6 +483,8 @@ func (d documents) countItems(c fiber.Ctx) error {
 	count, tx := a.Record, a.Tx
 	child := &Inventory.Children[0]
 	warehouse := uuidOf(count.Get("warehouseId"))
+	// The expected quantities of the products added to the count, read once
+	var balances map[uuid.UUID]decimal.Decimal
 	for i, line := range *k.Items {
 		product := *line.ProductID
 		position := -1
@@ -500,9 +506,10 @@ func (d documents) countItems(c fiber.Ctx) error {
 			if !found.ControlsStock {
 				return core.Invalid(field, found.SKU+" não controla estoque.")
 			}
-			balances, err := warehouseBalances(tx, warehouse)
-			if err != nil {
-				return err
+			if balances == nil {
+				if balances, err = warehouseBalances(tx, warehouse); err != nil {
+					return err
+				}
 			}
 			item := child.Row()
 			id := core.NewID()

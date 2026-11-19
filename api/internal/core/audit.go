@@ -161,9 +161,33 @@ func (t *Tx) X(sql string, args ...any) error {
 
 func (t *Tx) Row(sql string, args ...any) pgx.Row { return t.Tx.QueryRow(t.ctx, sql, args...) }
 
+// Send runs the statements queued in the batch in one round trip, in order; the first that
+// fails is the error
+func (t *Tx) Send(b *pgx.Batch) error {
+	if b.Len() == 0 {
+		return nil
+	}
+	results := t.Tx.SendBatch(t.ctx, b)
+	for range b.Len() {
+		if _, err := results.Exec(); err != nil {
+			results.Close()
+			return DBErr(err)
+		}
+	}
+	return DBErr(results.Close())
+}
+
 // Audit records the record as it is after the change, in the revision of this transaction;
 // a record created and then changed in it stays a create
 func (t *Tx) Audit(entity string, id uuid.UUID, rev RevType, data any) error {
+	if !t.Auditing {
+		return nil
+	}
+	return t.auditJSON(entity, id, rev, Marshal(data))
+}
+
+// auditJSON is Audit of the record already as JSON
+func (t *Tx) auditJSON(entity string, id uuid.UUID, rev RevType, data []byte) error {
 	if !t.Auditing {
 		return nil
 	}
@@ -180,7 +204,7 @@ func (t *Tx) Audit(entity string, id uuid.UUID, rev RevType, data any) error {
 		values ($1, $2, $3, $4, $5, $6)
 		on conflict (tenant_id, revision_id, entity_type, entity_id) do update set data = excluded.data,
 		    rev_type = case when audit_record.rev_type = 0 and excluded.rev_type <> 2 then 0 else excluded.rev_type end`,
-		t.Tenant, *t.revision, entity, id, int16(rev), string(Marshal(data)))
+		t.Tenant, *t.revision, entity, id, int16(rev), string(data))
 }
 
 // Revision is a change of a record: the revision, who made it, when, and the record after it

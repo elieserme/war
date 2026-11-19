@@ -193,14 +193,7 @@ func catalogRoutes(app *core.App, e *core.Router) {
 	// Every category, as a tree ordered by sortOrder and name
 	g.GET("/tree", func(c fiber.Ctx) error {
 		ctx := c.Context()
-		caller, err := app.Authenticate(c)
-		if err != nil {
-			return err
-		}
-		if err := caller.Require(Category.Action("read")); err != nil {
-			return err
-		}
-		tenant, err := caller.Company()
+		caller, tenant, err := app.Start(c, Category.Action("read"))
 		if err != nil {
 			return err
 		}

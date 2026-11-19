@@ -244,19 +244,6 @@ func text(o core.Origin, name string) string {
 	return v
 }
 
-// start authenticates and checks the permission: the caller and the company
-func (h handlers) start(c fiber.Ctx, permission string) (*core.Caller, string, error) {
-	caller, err := h.app.Authenticate(c)
-	if err != nil {
-		return nil, "", err
-	}
-	if err := caller.Require(permission); err != nil {
-		return nil, "", err
-	}
-	tenant, err := caller.Company()
-	return caller, tenant, err
-}
-
 type uuidParams struct {
 	o   core.Origin
 	err error
@@ -283,7 +270,7 @@ func (u *uuidParams) date(name string) *time.Time {
 // listBalances is the balance of each product in each warehouse, by product name
 func (h handlers) listBalances(c fiber.Ctx) error {
 	ctx := c.Context()
-	caller, tenant, err := h.start(c, "stock.read")
+	caller, tenant, err := h.app.Start(c, "stock.read")
 	if err != nil {
 		return err
 	}
@@ -312,7 +299,7 @@ func (h handlers) listBalances(c fiber.Ctx) error {
 // listMovements is the stock movements, newest first
 func (h handlers) listMovements(c fiber.Ctx) error {
 	ctx := c.Context()
-	caller, tenant, err := h.start(c, "stock.read")
+	caller, tenant, err := h.app.Start(c, "stock.read")
 	if err != nil {
 		return err
 	}
@@ -353,18 +340,7 @@ func (h handlers) requireProduct(ctx context.Context, q core.Querier, id uuid.UU
 // productStock is the balance of the product in each warehouse
 func (h handlers) productStock(c fiber.Ctx) error {
 	ctx := c.Context()
-	caller, err := h.app.Authenticate(c)
-	if err != nil {
-		return err
-	}
-	id, err := core.PathID(c, "id")
-	if err != nil {
-		return err
-	}
-	if err := caller.Require("stock.read"); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
+	caller, tenant, id, err := h.app.StartWithID(c, "stock.read", "id")
 	if err != nil {
 		return err
 	}
@@ -499,10 +475,7 @@ func (h handlers) adjust(c fiber.Ctx) error {
 	if err := a.check(); err != nil {
 		return err
 	}
-	if err := caller.Require("stock.adjust"); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
+	tenant, err := caller.Allow("stock.adjust")
 	if err != nil {
 		return err
 	}
@@ -630,18 +603,7 @@ func adjustOne(tx *core.Tx, reason string, warehouse uuid.UUID, item *adjustment
 // reverse reverses a manual movement with the opposite one (reason reversal), once
 func (h handlers) reverse(c fiber.Ctx) error {
 	ctx := c.Context()
-	caller, err := h.app.Authenticate(c)
-	if err != nil {
-		return err
-	}
-	id, err := core.PathID(c, "id")
-	if err != nil {
-		return err
-	}
-	if err := caller.Require("stock.adjust"); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
+	caller, tenant, id, err := h.app.StartWithID(c, "stock.adjust", "id")
 	if err != nil {
 		return err
 	}

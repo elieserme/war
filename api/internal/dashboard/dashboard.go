@@ -6,12 +6,12 @@
 package dashboard
 
 import (
-	"context"
 	"slices"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
@@ -88,14 +88,20 @@ type figures struct {
 	total decimal.Decimal
 }
 
-func figuresOf(ctx context.Context, q core.Querier, caller *core.Caller, p period, store *uuid.UUID) (figures, error) {
+// The figures of the summary are queued on one batch (one round trip): each function queues
+// its statement and answers where its result will be once the batch has run
+
+func figuresOf(b *pgx.Batch, caller *core.Caller, p period, store *uuid.UUID) *figures {
 	query := sales(caller, "select count(*), coalesce(sum(o.total), 0) from sales_order o", p, store)
-	var f figures
-	if err := q.QueryRow(ctx, query.SQL(), query.Args...).Scan(&f.count, &f.total); err != nil {
-		return f, core.DBErr(err)
-	}
-	f.total = f.total.Round(2)
-	return f, nil
+	f := &figures{}
+	b.Queue(query.SQL(), query.Args...).QueryRow(func(row pgx.Row) error {
+		if err := row.Scan(&f.count, &f.total); err != nil {
+			return err
+		}
+		f.total = f.total.Round(2)
+		return nil
+	})
+	return f
 }
 
 func (f figures) json() *core.Object {
@@ -106,11 +112,12 @@ func (f figures) json() *core.Object {
 	return core.Obj("count", f.count, "total", core.Scaled(f.total, 2), "averageTicket", core.Scaled(average, 2))
 }
 
-func serviceOrders(ctx context.Context, q core.Querier, caller *core.Caller, store *uuid.UUID) (any, error) {
+func serviceOrders(b *pgx.Batch, tenant string, caller *core.Caller, store *uuid.UUID) *any {
+	out := new(any)
 	if !caller.Can("service_orders.read") {
-		return nil, nil
+		return out
 	}
-	query := core.NewQuery("select status, count(*) from service_order where tenant_id = ").Bind(q.TenantID()).
+	query := core.NewQuery("select status, count(*) from service_order where tenant_id = ").Bind(tenant).
 		Push(" and status = any(").Bind(openOrders).Push(")")
 	if store != nil {
 		query.Push(" and store_id = ").Bind(*store)
@@ -119,114 +126,109 @@ func serviceOrders(ctx context.Context, q core.Querier, caller *core.Caller, sto
 		query.Push(" and (technician_id = ").Bind(caller.UserID).Push(" or attendant_id = ").Bind(caller.UserID).Push(")")
 	}
 	query.Push(" group by status")
-	rows, err := q.Query(ctx, query.SQL(), query.Args...)
-	if err != nil {
-		return nil, core.DBErr(err)
-	}
-	defer rows.Close()
-	counts := map[string]int64{}
-	for rows.Next() {
-		var s string
-		var n int64
-		if err := rows.Scan(&s, &n); err != nil {
-			return nil, core.DBErr(err)
+	b.Queue(query.SQL(), query.Args...).Query(func(rows pgx.Rows) error {
+		counts := map[string]int64{}
+		for rows.Next() {
+			var s string
+			var n int64
+			if err := rows.Scan(&s, &n); err != nil {
+				return err
+			}
+			counts[s] = n
 		}
-		counts[s] = n
-	}
-	if err := rows.Err(); err != nil {
-		return nil, core.DBErr(err)
-	}
-	out := []any{}
-	for _, s := range openOrders {
-		out = append(out, core.Obj("status", s, "count", counts[s]))
-	}
-	return out, nil
+		list := []any{}
+		for _, s := range openOrders {
+			list = append(list, core.Obj("status", s, "count", counts[s]))
+		}
+		*out = list
+		return nil
+	})
+	return out
 }
 
 // due is what is due today and what is overdue, of the open installments of the kind
-func due(ctx context.Context, q core.Querier, kind string) (any, error) {
-	var today, overdue decimal.Decimal
-	err := q.QueryRow(ctx, `select coalesce(sum(i.amount - i.paid_amount) filter (where i.due_date = $2), 0),
+func due(b *pgx.Batch, tenant, kind string) *any {
+	out := new(any)
+	b.Queue(`select coalesce(sum(i.amount - i.paid_amount) filter (where i.due_date = $2), 0),
 			coalesce(sum(i.amount - i.paid_amount) filter (where i.due_date < $2), 0)
 		from financial_title t join financial_installment i on i.tenant_id = t.tenant_id and i.title_id = t.id
 		where t.tenant_id = $3 and t.kind = $1 and i.status in ('open', 'partial') and i.due_date <= $2`,
-		kind, core.Today(), q.TenantID()).Scan(&today, &overdue)
-	if err != nil {
-		return nil, core.DBErr(err)
-	}
-	return core.Obj("today", core.Scaled(today.Round(2), 2), "overdue", core.Scaled(overdue.Round(2), 2)), nil
+		kind, core.Today(), tenant).QueryRow(func(row pgx.Row) error {
+		var today, overdue decimal.Decimal
+		if err := row.Scan(&today, &overdue); err != nil {
+			return err
+		}
+		*out = core.Obj("today", core.Scaled(today.Round(2), 2), "overdue", core.Scaled(overdue.Round(2), 2))
+		return nil
+	})
+	return out
 }
 
-func accounts(ctx context.Context, q core.Querier, store *uuid.UUID) (any, error) {
-	rows, err := q.Query(ctx, `select id, name, kind, current_balance from financial_account
-		where tenant_id = $2 and active and ($1::uuid is null or store_id = $1 or store_id is null) order by name`, store, q.TenantID())
-	if err != nil {
-		return nil, core.DBErr(err)
-	}
-	defer rows.Close()
-	out := []any{}
-	for rows.Next() {
-		var id uuid.UUID
-		var name, kind string
-		var balance decimal.Decimal
-		if err := rows.Scan(&id, &name, &kind, &balance); err != nil {
-			return nil, core.DBErr(err)
-		}
-		out = append(out, core.Obj("id", id, "name", name, "kind", kind, "balance", core.Scaled(balance, 2)))
-	}
-	return out, core.DBErr(rows.Err())
+func accounts(b *pgx.Batch, tenant string, store *uuid.UUID) *any {
+	out := new(any)
+	b.Queue(`select id, name, kind, current_balance from financial_account
+		where tenant_id = $2 and active and ($1::uuid is null or store_id = $1 or store_id is null) order by name`, store, tenant).
+		Query(func(rows pgx.Rows) error {
+			list := []any{}
+			for rows.Next() {
+				var id uuid.UUID
+				var name, kind string
+				var balance decimal.Decimal
+				if err := rows.Scan(&id, &name, &kind, &balance); err != nil {
+					return err
+				}
+				list = append(list, core.Obj("id", id, "name", name, "kind", kind, "balance", core.Scaled(balance, 2)))
+			}
+			*out = list
+			return nil
+		})
+	return out
 }
 
 // lowStock is the products whose available quantity (of the store's warehouses) is below
 // the minimum
-func lowStock(ctx context.Context, q core.Querier, store *uuid.UUID) (int64, error) {
-	var n int64
-	err := q.QueryRow(ctx, `select count(*) from product p where p.tenant_id = $2 and p.active and p.controls_stock
+func lowStock(b *pgx.Batch, tenant string, store *uuid.UUID) *int64 {
+	n := new(int64)
+	b.Queue(`select count(*) from product p where p.tenant_id = $2 and p.active and p.controls_stock
 		and p.kind = 'product' and p.min_stock > 0 and p.min_stock > coalesce((select sum(b.quantity - b.reserved_quantity)
 		from stock_balance b join warehouse w on w.tenant_id = b.tenant_id and w.id = b.warehouse_id
-		where b.tenant_id = p.tenant_id and b.product_id = p.id and ($1::uuid is null or w.store_id = $1)), 0)`, store, q.TenantID()).Scan(&n)
-	return n, core.DBErr(err)
+		where b.tenant_id = p.tenant_id and b.product_id = p.id and ($1::uuid is null or w.store_id = $1)), 0)`, store, tenant).
+		QueryRow(func(row pgx.Row) error { return row.Scan(n) })
+	return n
 }
 
-func top(ctx context.Context, q core.Querier, caller *core.Caller, p period, store *uuid.UUID) (any, error) {
+func top(b *pgx.Batch, caller *core.Caller, p period, store *uuid.UUID) *any {
+	out := new(any)
 	query := sales(caller, `select p.id, p.sku, p.name, sum(i.quantity), sum(i.total - i.apportioned_discount)
 		from sales_order o join sales_order_item i on i.tenant_id = o.tenant_id and i.sales_order_id = o.id
 		join product p on p.tenant_id = i.tenant_id and p.id = i.product_id`, p, store)
 	query.Push(" group by p.id, p.sku, p.name order by 5 desc, p.name limit 5")
-	rows, err := q.Query(ctx, query.SQL(), query.Args...)
-	if err != nil {
-		return nil, core.DBErr(err)
-	}
-	defer rows.Close()
-	out := []any{}
-	for rows.Next() {
-		var id uuid.UUID
-		var sku, name string
-		var quantity, total decimal.Decimal
-		if err := rows.Scan(&id, &sku, &name, &quantity, &total); err != nil {
-			return nil, core.DBErr(err)
+	b.Queue(query.SQL(), query.Args...).Query(func(rows pgx.Rows) error {
+		list := []any{}
+		for rows.Next() {
+			var id uuid.UUID
+			var sku, name string
+			var quantity, total decimal.Decimal
+			if err := rows.Scan(&id, &sku, &name, &quantity, &total); err != nil {
+				return err
+			}
+			list = append(list, core.Obj("productId", id, "sku", sku, "name", name, "quantity", core.Scaled(quantity, 4),
+				"total", core.Scaled(total, 2)))
 		}
-		out = append(out, core.Obj("productId", id, "sku", sku, "name", name, "quantity", core.Scaled(quantity, 4),
-			"total", core.Scaled(total, 2)))
-	}
-	return out, core.DBErr(rows.Err())
+		*out = list
+		return nil
+	})
+	return out
 }
 
 type handlers struct{ app *core.App }
 
 func (h handlers) start(c fiber.Ctx) (*core.Caller, string, *uuid.UUID, error) {
-	caller, err := h.app.Authenticate(c)
+	caller, tenant, err := h.app.Start(c, "dashboard.read")
 	if err != nil {
-		return nil, "", nil, err
-	}
-	if err := caller.Require("dashboard.read"); err != nil {
 		return nil, "", nil, err
 	}
 	store, err := core.OriginOf(c).UUIDParam("storeId")
-	if err != nil {
-		return nil, "", nil, err
-	}
-	tenant, err := caller.Company()
 	return caller, tenant, store, err
 }
 
@@ -240,56 +242,42 @@ func (h handlers) summary(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	var out *core.Object
+	b := &pgx.Batch{}
+	now := figuresOf(b, caller, current, store)
+	before := figuresOf(b, caller, current.previous(), store)
+	var receivable, payable, balances *any
+	if caller.Can("financial_titles.read") {
+		receivable, payable = due(b, tenant, "receivable"), due(b, tenant, "payable")
+	}
+	if caller.Can("financial_accounts.read") {
+		balances = accounts(b, tenant, store)
+	}
+	orders := serviceOrders(b, tenant, caller, store)
+	low := lowStock(b, tenant, store)
+	products := top(b, caller, current, store)
 	err = h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
-		now, err := figuresOf(ctx, q, caller, current, store)
-		if err != nil {
-			return err
-		}
-		before, err := figuresOf(ctx, q, caller, current.previous(), store)
-		if err != nil {
-			return err
-		}
-		var change any
-		if !before.total.IsZero() {
-			change = core.Scaled(now.total.Sub(before.total).Shift(2).DivRound(before.total, 2), 2)
-		}
-		var receivable, payable, balances any
-		if caller.Can("financial_titles.read") {
-			if receivable, err = due(ctx, q, "receivable"); err != nil {
-				return err
-			}
-			if payable, err = due(ctx, q, "payable"); err != nil {
-				return err
-			}
-		}
-		if caller.Can("financial_accounts.read") {
-			if balances, err = accounts(ctx, q, store); err != nil {
-				return err
-			}
-		}
-		orders, err := serviceOrders(ctx, q, caller, store)
-		if err != nil {
-			return err
-		}
-		low, err := lowStock(ctx, q, store)
-		if err != nil {
-			return err
-		}
-		products, err := top(ctx, q, caller, current, store)
-		if err != nil {
-			return err
-		}
-		out = core.Obj("dateFrom", core.FormatDate(current.from), "dateTo", core.FormatDate(current.to),
-			"sales", core.Obj("current", now.json(), "previous", before.json(), "totalChangePercent", change),
-			"serviceOrders", orders, "receivable", receivable, "payable", payable, "accounts", balances,
-			"lowStock", low, "topProducts", products)
-		return nil
+		return core.DBErr(q.SendBatch(ctx, b).Close())
 	})
 	if err != nil {
 		return err
 	}
+	var change any
+	if !before.total.IsZero() {
+		change = core.Scaled(now.total.Sub(before.total).Shift(2).DivRound(before.total, 2), 2)
+	}
+	out := core.Obj("dateFrom", core.FormatDate(current.from), "dateTo", core.FormatDate(current.to),
+		"sales", core.Obj("current", now.json(), "previous", before.json(), "totalChangePercent", change),
+		"serviceOrders", *orders, "receivable", value(receivable), "payable", value(payable), "accounts", value(balances),
+		"lowStock", *low, "topProducts", *products)
 	return core.OK(c, out)
+}
+
+// value is the result of a figure, nil when it was not asked for (no permission)
+func value(v *any) any {
+	if v == nil {
+		return nil
+	}
+	return *v
 }
 
 func bucket(day time.Time, by string) time.Time {
@@ -311,8 +299,6 @@ func next(day time.Time, by string) time.Time {
 	}
 	return day.AddDate(0, 0, 1)
 }
-
-var saoPaulo = time.FixedZone("BRT", -3*3600)
 
 func (h handlers) salesChart(c fiber.Ctx) error {
 	ctx := c.Context()
@@ -340,7 +326,10 @@ func (h handlers) salesChart(c fiber.Ctx) error {
 		days = append(days, day)
 		totals[day] = decimal.Zero
 	}
-	query := sales(caller, "select o.completed_at, o.total from sales_order o", current, store)
+	// The sales summed by day of São Paulo (UTC-3) in the database, then into the buckets
+	query := sales(caller, "select ((o.completed_at at time zone 'UTC') - interval '3 hours')::date, count(*), sum(o.total) from sales_order o",
+		current, store)
+	query.Push(" group by 1")
 	err = h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
 		rows, err := q.Query(ctx, query.SQL(), query.Args...)
 		if err != nil {
@@ -349,14 +338,14 @@ func (h handlers) salesChart(c fiber.Ctx) error {
 		defer rows.Close()
 		for rows.Next() {
 			var at time.Time
+			var count int64
 			var total decimal.Decimal
-			if err := rows.Scan(&at, &total); err != nil {
+			if err := rows.Scan(&at, &count, &total); err != nil {
 				return core.DBErr(err)
 			}
-			y, m, d := at.In(saoPaulo).Date()
-			day := bucket(time.Date(y, m, d, 0, 0, 0, 0, time.UTC), by)
+			day := bucket(time.Date(at.Year(), at.Month(), at.Day(), 0, 0, 0, 0, time.UTC), by)
 			if _, ok := totals[day]; ok {
-				counts[day]++
+				counts[day] += count
 				totals[day] = totals[day].Add(total)
 			}
 		}

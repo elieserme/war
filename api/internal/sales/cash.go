@@ -250,10 +250,7 @@ func (h cash) open(c fiber.Ctx) error {
 	if err := errs.Check(); err != nil {
 		return err
 	}
-	if err := caller.Require("cash_sessions.open"); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
+	tenant, err := caller.Allow("cash_sessions.open")
 	if err != nil {
 		return err
 	}
@@ -377,10 +374,7 @@ func (h cash) move(direction, kind, label string) fiber.Handler {
 		if err := errs.Check(); err != nil {
 			return err
 		}
-		if err := caller.Require("cash_sessions.open"); err != nil {
-			return err
-		}
-		tenant, err := caller.Company()
+		tenant, err := caller.Allow("cash_sessions.open")
 		if err != nil {
 			return err
 		}
@@ -538,10 +532,7 @@ func (h cash) close(c fiber.Ctx) error {
 	if err := errs.Check(); err != nil {
 		return err
 	}
-	if err := caller.Require("cash_sessions.close"); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
+	tenant, err := caller.Allow("cash_sessions.close")
 	if err != nil {
 		return err
 	}

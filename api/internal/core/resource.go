@@ -1,12 +1,14 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"strings"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 // The CRUD of a record of the company: GET /, GET /count, GET /{id}, POST /, PUT /{id}
@@ -161,7 +163,13 @@ func readRecords(ctx context.Context, q Querier, spec *Spec, query *Query) ([]*R
 		return nil, DBErr(err)
 	}
 	defer rows.Close()
+	return scanRecords(rows, spec)
+}
+
+// scanRecords reads the rows of a select of the Spec (id and its fields)
+func scanRecords(rows pgx.Rows, spec *Spec) ([]*Record, error) {
 	var records []*Record
+	var err error
 	var id uuid.UUID
 	targets := scanTargets(spec.Fields, &id)
 	for rows.Next() {
@@ -305,7 +313,7 @@ func pushValues(q *Query, fields []Field, values []any) {
 }
 
 // Insert adds the record and its children (new ids for those without one) and records the
-// create
+// create: the record and every child table in one round trip
 func Insert(tx *Tx, record *Record) error {
 	spec := record.Spec
 	if record.ID == nil {
@@ -315,28 +323,49 @@ func Insert(tx *Tx, record *Record) error {
 	q := insertQuery(tx, spec.Table, nil, spec.Fields).Bind(record.Id())
 	pushStamps(q, tx)
 	pushValues(q, spec.Fields, record.Values)
-	if err := tx.X(q.Push(")").SQL(), q.Args...); err != nil {
-		return err
-	}
+	batch := &pgx.Batch{}
+	batch.Queue(q.Push(")").SQL(), q.Args...)
 	for c := range spec.Children {
-		for n := range record.Children[c] {
-			if err := insertChild(tx, &spec.Children[c], record.Id(), &record.Children[c][n]); err != nil {
-				return err
-			}
-		}
+		queueChildren(batch, tx, &spec.Children[c], record.Id(), record.Children[c], nil)
+	}
+	if err := tx.Send(batch); err != nil {
+		return err
 	}
 	return tx.Audit(spec.Entity, record.Id(), RevCreate, record.Snapshot())
 }
 
-func insertChild(tx *Tx, child *Child, parent uuid.UUID, row *ChildRecord) error {
-	if row.ID == nil {
-		id := NewID()
-		row.ID = &id
+// The rows of one insert of children: PostgreSQL takes at most 65535 parameters a statement
+const childRowsPerInsert = 1000
+
+// queueChildren queues the insert of the rows (all of them, or those at the positions of
+// only) as multi-row inserts, new ids for those without one
+func queueChildren(batch *pgx.Batch, tx *Tx, child *Child, parent uuid.UUID, rows []ChildRecord, only []int) {
+	positions := only
+	if positions == nil {
+		positions = make([]int, len(rows))
+		for n := range positions {
+			positions[n] = n
+		}
 	}
-	q := insertQuery(tx, child.Table, []string{child.ParentColumn}, child.Fields).Bind(*row.ID).Push(", ").Bind(parent)
-	pushStamps(q, tx)
-	pushValues(q, child.Fields, row.Values)
-	return tx.X(q.Push(")").SQL(), q.Args...)
+	for start := 0; start < len(positions); start += childRowsPerInsert {
+		chunk := positions[start:min(start+childRowsPerInsert, len(positions))]
+		// $1 is the company, for every row
+		q := insertQuery(tx, child.Table, []string{child.ParentColumn}, child.Fields)
+		for i, n := range chunk {
+			row := &rows[n]
+			if row.ID == nil {
+				id := NewID()
+				row.ID = &id
+			}
+			if i > 0 {
+				q.Push("), ($1, ")
+			}
+			q.Bind(*row.ID).Push(", ").Bind(parent)
+			pushStamps(q, tx)
+			pushValues(q, child.Fields, row.Values)
+		}
+		batch.Queue(q.Push(")").SQL(), q.Args...)
+	}
 }
 
 func updateQuery(tx *Tx, table string, fields []Field, values []any) *Query {
@@ -381,19 +410,22 @@ func Update(tx *Tx, existing, record *Record) error {
 }
 
 // Write stores the record over existing as it is, and records the update when an audited
-// value changed
+// value changed: the record and its children in one round trip
 func Write(tx *Tx, existing, record *Record) error {
 	spec := record.Spec
 	id := existing.Id()
 	record.ID = existing.ID
+	batch := &pgx.Batch{}
 	if !equalValues(record.Values, existing.Values) {
 		q := updateQuery(tx, spec.Table, spec.Fields, record.Values).Push(" where tenant_id = ").Bind(tx.Tenant).Push(" and id = ").Bind(id)
-		if err := tx.X(q.SQL(), q.Args...); err != nil {
-			return err
-		}
+		batch.Queue(q.SQL(), q.Args...)
 	}
 	for c := range spec.Children {
 		child := &spec.Children[c]
+		stored := make(map[uuid.UUID]*ChildRecord, len(existing.Children[c]))
+		for i := range existing.Children[c] {
+			stored[*existing.Children[c][i].ID] = &existing.Children[c][i]
+		}
 		// Deletes, then updates, then inserts: a row that leaves (or changes) frees its
 		// unique values before a new row takes them in the same PUT
 		kept := map[uuid.UUID]bool{}
@@ -409,37 +441,36 @@ func Write(tx *Tx, existing, record *Record) error {
 			}
 		}
 		if len(removed) > 0 {
-			if err := tx.X("delete from "+child.Table+" where tenant_id = $1 and id = any($2)", tx.Tenant, removed); err != nil {
-				return err
-			}
+			batch.Queue("delete from "+child.Table+" where tenant_id = $1 and id = any($2)", tx.Tenant, removed)
 		}
 		var fresh []int
 		for n, row := range record.Children[c] {
 			var found *ChildRecord
-			for i := range existing.Children[c] {
-				if row.ID != nil && *existing.Children[c][i].ID == *row.ID {
-					found = &existing.Children[c][i]
-				}
+			if row.ID != nil {
+				found = stored[*row.ID]
 			}
 			switch {
 			case found == nil:
 				fresh = append(fresh, n)
 			case !equalValues(found.Values, row.Values):
 				q := updateQuery(tx, child.Table, child.Fields, row.Values).Push(" where tenant_id = ").Bind(tx.Tenant).Push(" and id = ").Bind(*row.ID)
-				if err := tx.X(q.SQL(), q.Args...); err != nil {
-					return err
-				}
+				batch.Queue(q.SQL(), q.Args...)
 			}
 		}
-		for _, n := range fresh {
-			if err := insertChild(tx, child, id, &record.Children[c][n]); err != nil {
-				return err
-			}
+		if len(fresh) > 0 {
+			queueChildren(batch, tx, child, id, record.Children[c], fresh)
 		}
 	}
-	snapshot := record.Snapshot()
-	if string(Marshal(snapshot)) != string(Marshal(existing.Snapshot())) {
-		return tx.Audit(spec.Entity, id, RevUpdate, snapshot)
+	// Nothing written, nothing to record
+	if batch.Len() == 0 {
+		return nil
+	}
+	if err := tx.Send(batch); err != nil {
+		return err
+	}
+	snapshot := Marshal(record.Snapshot())
+	if !bytes.Equal(snapshot, Marshal(existing.Snapshot())) {
+		return tx.auditJSON(spec.Entity, id, RevUpdate, snapshot)
 	}
 	return nil
 }
@@ -665,12 +696,16 @@ func (r *resource) list(c fiber.Ctx) error {
 	sel.Push(order).Push(" limit ").Bind(size).Push(" offset ").Bind(page * size)
 	var total int64
 	var records []*Record
-	err = r.app.DB.Read(ctx, tenant, func(q Querier) error {
-		if err := q.QueryRow(ctx, count.SQL(), count.Args...).Scan(&total); err != nil {
-			return DBErr(err)
-		}
+	// The total and the page in one round trip
+	batch := &pgx.Batch{}
+	batch.Queue(count.SQL(), count.Args...).QueryRow(func(row pgx.Row) error { return row.Scan(&total) })
+	batch.Queue(sel.SQL(), sel.Args...).Query(func(rows pgx.Rows) error {
 		var err error
-		if records, err = readRecords(ctx, q, spec, sel); err != nil {
+		records, err = scanRecords(rows, spec)
+		return err
+	})
+	err = r.app.DB.Read(ctx, tenant, func(q Querier) error {
+		if err := DBErr(q.SendBatch(ctx, batch).Close()); err != nil {
 			return err
 		}
 		return LoadChildren(ctx, q, records)
@@ -687,14 +722,7 @@ func (r *resource) list(c fiber.Ctx) error {
 
 func (r *resource) count(c fiber.Ctx) error {
 	ctx := c.Context()
-	caller, err := r.app.Authenticate(c)
-	if err != nil {
-		return err
-	}
-	if err := caller.Require(r.spec.Action("read")); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
+	_, tenant, err := r.app.Start(c, r.spec.Action("read"))
 	if err != nil {
 		return err
 	}
@@ -710,18 +738,7 @@ func (r *resource) count(c fiber.Ctx) error {
 
 func (r *resource) one(c fiber.Ctx) error {
 	ctx := c.Context()
-	caller, err := r.app.Authenticate(c)
-	if err != nil {
-		return err
-	}
-	id, err := PathID(c, "id")
-	if err != nil {
-		return err
-	}
-	if err := caller.Require(r.spec.Action("read")); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
+	caller, tenant, id, err := r.app.StartWithID(c, r.spec.Action("read"), "id")
 	if err != nil {
 		return err
 	}
@@ -770,10 +787,7 @@ func (r *resource) create(c fiber.Ctx) error {
 	if err := checkID(record); err != nil {
 		return err
 	}
-	if err := caller.Require(spec.Action("create")); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
+	tenant, err := caller.Allow(spec.Action("create"))
 	if err != nil {
 		return err
 	}
@@ -893,10 +907,7 @@ func (r *resource) remove(c fiber.Ctx) error {
 		return err
 	}
 	spec := r.spec
-	if err := caller.Require(spec.Action("delete")); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
+	tenant, err := caller.Allow(spec.Action("delete"))
 	if err != nil {
 		return err
 	}
@@ -939,10 +950,7 @@ func (r *resource) revisions(c fiber.Ctx) error {
 		return err
 	}
 	spec := r.spec
-	if err := caller.Require(spec.Action("audit")); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
+	tenant, err := caller.Allow(spec.Action("audit"))
 	if err != nil {
 		return err
 	}
@@ -1024,10 +1032,7 @@ func (r *resource) restore(c fiber.Ctx) error {
 		return err
 	}
 	spec := r.spec
-	if err := caller.Require(spec.trash()); err != nil {
-		return err
-	}
-	tenant, err := caller.Company()
+	tenant, err := caller.Allow(spec.trash())
 	if err != nil {
 		return err
 	}
