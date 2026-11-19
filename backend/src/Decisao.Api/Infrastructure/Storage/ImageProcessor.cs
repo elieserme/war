@@ -95,7 +95,8 @@ public static class ImageProcessor
         using var canvas = new SKCanvas(turned);
         canvas.Clear(SKColors.Transparent);
         canvas.SetMatrix(m);
-        canvas.DrawBitmap(source, 0, 0);
+        // Flips and quarter turns onto whole pixels: nearest sampling copies them unchanged
+        canvas.DrawBitmap(source, 0, 0, SKSamplingOptions.Default);
         return turned;
     }
 
