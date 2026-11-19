@@ -1,6 +1,6 @@
 # 02 — API (Go, fiber)
 
-A API fica em `api/` (Go, fiber v3 sobre o fasthttp, pgx/v5 com `pgxpool`, sqlc, shopspring/decimal, go-playground/validator, PostgreSQL 18), desde 2026-11-01. **As empresas dividem as mesmas tabelas**, em `public`, pela coluna `tenant_id`, e toda consulta da API filtra por ela (§6.1); uma empresa sem uso por 90 dias é avisada e excluída (§18). As APIs anteriores (Quarkus, ASP.NET Core, Rust) estão em [DEPRECATED.md](DEPRECATED.md).
+A API fica em `api/` (Go, fiber v3 sobre o fasthttp, pgx/v5 com `pgxpool`, sqlc, shopspring/decimal, go-playground/validator, PostgreSQL 18), desde 2026-11-01. **As empresas dividem as mesmas tabelas**, em `public`, pela coluna `tenant_id`, e toda consulta da API filtra por ela (§6.1); uma empresa sem uso por 90 dias é avisada e excluída (§18). As APIs anteriores (Quarkus, ASP.NET Core, Rust) estão em [DEPRECATED.md](DEPRECATED.md). Esta é a API da solução **decisao.net**; a da **taligent.com.br** é o monólito Django em `one/`, com o mesmo contrato `/v1` (DECISIONS.md, "Duas soluções").
 
 ## 1. Dependências (`api/go.mod`)
 

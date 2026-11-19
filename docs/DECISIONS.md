@@ -5,10 +5,36 @@ Cada item cita a seção afetada. Só entra aqui o que vale para o código em us
 abandonadas (APIs Quarkus, ASP.NET Core e Rust, frontend Metronic, PgBouncer) estão em
 [DEPRECATED.md](DEPRECATED.md).
 
+## Duas soluções (2026-11-19)
+
+O repositório desenvolve **duas soluções do mesmo ERP, lado a lado**, sobre o mesmo contrato `/v1`
+(04) e as mesmas regras de negócio:
+
+| Solução | Pastas | Forma |
+|---------|--------|-------|
+| **decisao.net** | `api/` (API Go), `frontend/` (web), `admin/` (painel da plataforma), `website/` (site Hugo) | Projetos separados: a API serve os clientes por HTTPS + JWT (01 §2) |
+| **taligent.com.br** | `one/` (Django + DRF) | **Um monólito Django**: a API `/v1`, o site, a aplicação web dos usuários e o painel da plataforma no mesmo projeto |
+
+- As duas evoluem juntas: uma regra de negócio, uma rota ou uma mudança do contrato entra nas duas
+  APIs, com os testes de cada uma (`api/internal/e2e` em Go, `one/tests` em pytest, portados um do
+  outro). Uma diferença de comportamento entre elas é registrada aqui.
+- `one/` hoje tem a API `/v1` completa (o mesmo contrato da Go, com o OpenAPI gerado pelo
+  drf-spectacular) e o Django admin em `/django-admin/`. O site, a web e o painel da plataforma da
+  taligent.com.br ainda vão para dentro dele, como apps do mesmo projeto Django; cada um, quando
+  começar, registra aqui a sua decisão de stack.
+- Diferença conhecida: na Django os ids são chaves primárias globais, e o PUT de uma empresa com o id
+  de um registro de outra responde 409 (na Go, 201 com um registro próprio da empresa).
+- A stack da Django: allauth (headless + mfa), django-money, django-reversion (histórico e lixeira),
+  Celery + django-celery-beat (jobs), reportlab (PDF), Redis (cache compartilhado e broker), gunicorn
+  com workers gthread, PostgreSQL 18 e só o ORM (sem SQL escrito à mão). O CI é
+  `.github/workflows/one.yml`, a imagem `api-django`, e a produção `one/docker-compose.prod.yml`.
+- A API ASP.NET Core (`backend/`) foi arquivada no mesmo dia (DEPRECATED.md).
+
 ## Estrutura
 
 - **Pastas na raiz** (01 §3): `api/` (API em Go), `admin/` (painel), `frontend/` (web) e `website/`
-  (site institucional), cada uma um projeto independente com o seu workflow em `.github/workflows/`.
+  (site institucional), da solução decisao.net, e `one/` (o monólito Django da taligent.com.br),
+  cada uma um projeto independente com o seu workflow em `.github/workflows/`.
   O app mobile (07) ainda não começou. `examples/` guarda referências que não são build: o template
   do app mobile (`examples/mobile`), o template de origem do site (`examples/website`) e o serviço de
   documentos fiscais (`examples/dfe`, planejamento da emissão fiscal, fora da v1).

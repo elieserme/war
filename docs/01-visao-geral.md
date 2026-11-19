@@ -33,6 +33,11 @@ Construir um ERP SaaS simples, rápido e acessível para micro e pequenas empres
 
 ## 2. Arquitetura
 
+O ERP tem **duas soluções**, desenvolvidas juntas sobre o mesmo contrato `/v1` (DECISIONS.md, "Duas soluções"):
+
+- **decisao.net**: a API Go (`api/`) e os clientes separados (`frontend/`, `admin/`, `website/`), o desenho abaixo;
+- **taligent.com.br**: um monólito Django (`one/`) com a API `/v1`, o site, a web dos usuários e o painel da plataforma no mesmo projeto, servidos pelo mesmo processo (gunicorn), com PostgreSQL 18, Redis e os workers do Celery.
+
 ```
                 ┌──────────────────────┐   ┌──────────────────────┐   ┌──────────────────────┐
                 │ Admin (refine + MUI) │   │ Web (shadcn/ui)      │   │ Mobile (Expo / RN)   │
@@ -69,7 +74,7 @@ O repositório **não é um monorepo com workspaces**: cada pasta na raiz é um 
 
 ```
 erp/
-├── api/                     # API em Go (fiber, pgx, sqlc), empresas filtradas por tenant_id, migrations do Atlas; 02 §6
+├── api/                     # decisao.net: API em Go (fiber, pgx, sqlc), empresas filtradas por tenant_id, migrations do Atlas; 02 §6
 │   ├── cmd/decisao/         # o binário: servidor, jobs e seed-demo
 │   ├── internal/            # core (CRUD genérico, JSON, JWT...), tenancy e os módulos
 │   ├── db/                  # migrations (public e tenant) e consultas do sqlc (03)
@@ -79,6 +84,7 @@ erp/
 ├── admin/                   # refine.dev + React + MUI (Vite), npm (05)
 ├── frontend/                # web: React 19, Vite, Tailwind 4 e shadcn/ui, npm (06)
 ├── website/                 # site institucional (Hugo)
+├── one/                     # taligent.com.br: o monólito Django (API /v1 com DRF, e depois o site, a web e o painel)
 ├── app/                     # (previsto) mobile Expo, a partir de examples/mobile/, npm (07)
 ├── examples/                # referências fora do build (somente leitura)
 │   ├── mobile/              # template Soft UI Pro React Native (base do app/)

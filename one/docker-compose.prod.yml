@@ -2,7 +2,7 @@
 # (images, logos) go to an external S3. A database of its own (project decisao-one, volume
 # decisao-one_pgdata): it does not read the one of the Go API, and its schema comes from the
 # Django migrations, applied by the api service as it starts (MIGRATE_AT_START).
-# Production stays on the Go API until it is switched by hand.
+# The production of taligent.com.br (the Go API in api/ is the one of decisao.net).
 #
 #   cp .env.prod.example .env      # and fill it in
 #   mkdir -p jwt && openssl genrsa -out jwt/private.pem 2048 && openssl rsa -in jwt/private.pem -pubout -out jwt/public.pem
@@ -65,7 +65,7 @@ services:
       TZ: America/Sao_Paulo
     volumes:
       - pgdata:/var/lib/postgresql
-    # Only from the server itself (backups, psql); 5435, apart from the Go (5433) and .NET (5434) ones
+    # Only from the server itself (backups, psql); 5435, apart from the one of the Go API (5433) when both run on one server
     ports:
       - "127.0.0.1:${DB_PORT:-5435}:5432"
     shm_size: 256m

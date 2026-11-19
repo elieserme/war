@@ -1,9 +1,0 @@
-bin/
-obj/
-*.user
-TestResults/
-
-# The secrets of the server (docker-compose.prod.yml)
-.env
-jwt/
-tls/

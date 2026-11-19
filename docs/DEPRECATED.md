@@ -1,6 +1,6 @@
 # Índice do que foi abandonado
 
-Tudo aqui saiu da árvore e **não é mais especificação**: os documentos `01` a `09`, o `DECISIONS.md` e o `README.md` descrevem só o que está em uso (API Go em `api/`, admin refine em `admin/`, frontend shadcn em `frontend/`, site Hugo em `website/`) e o planejamento do app mobile (`07`). O código abandonado continua no histórico do Git, nos commits abaixo.
+Tudo aqui saiu da árvore e **não é mais especificação**: os documentos `01` a `10`, o `DECISIONS.md` e o `README.md` descrevem só o que está em uso (a solução decisao.net: API Go em `api/`, admin em `admin/`, frontend shadcn em `frontend/`, site Hugo em `website/`; a solução taligent.com.br: o monólito Django em `one/`) e o planejamento do app mobile (`07`). O código abandonado continua no histórico do Git, nos commits abaixo.
 
 Para ver ou recuperar uma pasta de um commit, sem mexer no resto da árvore:
 
@@ -21,11 +21,13 @@ git worktree add ../antigo <commit>               # a árvore inteira daquele mo
 | **API ASP.NET Core** (C#, QuestPDF, `tenant_id` e RLS, depois sem RLS) | 2026-10-25 a 2026-10-31 | `api/` (`Decisao.slnx`, `src/`, `tests/`) | `41d896ce^` | `41d896ce` "remove asp.net core" e `5e848474` |
 | **API Rust** (axum, sqlx, `tenant_id` em toda tabela) | 2026-10-26 a 2026-11-06 | `backend/` (arquivada em `archive/backend/` em `9d4a760f`, apagada em `1e1246b2`, restaurada em `c12c4afe`) | `851cfc9b` (`backend/`) | `d5329518` "Archive the Rust API (backend/)" |
 | Tentativa de recomeçar em Quarkus | 2026-11-03 a 2026-11-04 | `backend/README`, `backend/mise.toml` | `31a3fc36` | `ba9a9440` "rollback qbackend" |
-| **API ASP.NET Core**, de novo (FastEndpoints, EF Core/Npgsql, .NET 10, `tenant_id` sem RLS), para o benchmark contra a Go | 2026-11-12 a 2026-11-14 | `backend/` (restaurada de `b4d4b05b` em `83c58573`) | `dea152a4`, tag `archive/aspnet-api` | "repo: archive the ASP.NET Core and Rust APIs"; **de volta em `backend/` em 2026-11-18** (da tag `archive/aspnet-api`, ao lado da API Go em `api/`) |
+| **API ASP.NET Core**, de novo (FastEndpoints, EF Core/Npgsql, .NET 10, `tenant_id` sem RLS), para o benchmark contra a Go | 2026-11-12 a 2026-11-14 | `backend/` (restaurada de `b4d4b05b` em `83c58573`) | `dea152a4`, tag `archive/aspnet-api` | "repo: archive the ASP.NET Core and Rust APIs"; de volta em `backend/` em 2026-11-18 (da tag `archive/aspnet-api`, ao lado da API Go em `api/`) |
+| **API ASP.NET Core**, terceira vez (a mesma da linha acima, com o seu workflow `backend.yml` e a imagem `api-dotnet`) | 2026-11-18 a 2026-11-19 | `backend/` e `.github/workflows/backend.yml` | `549159a6`, tag `archive/aspnet-api-2026-11-19` | arquivada em 2026-11-19, quando o projeto passou a ter duas soluções: a Go (decisao.net) e a Django (`one/`, taligent.com.br); DECISIONS.md "Duas soluções" |
 | **API Rust**, de novo (axum 0.8, SeaORM 2, `tenant_id` sem RLS), para o benchmark contra a Go | 2026-11-14 | `core/` (de `api/rust-no-rls` em `2a2fedb5`) | `dea152a4`, tag `archive/rust-api` | "repo: archive the ASP.NET Core and Rust APIs" |
 
 Para recuperar a API Rust de `backend/`: `git checkout 851cfc9b -- backend`. As duas do benchmark:
 `git checkout archive/aspnet-api -- backend` e `git checkout archive/rust-api -- core`.
+A última da ASP.NET Core, com o seu workflow: `git checkout archive/aspnet-api-2026-11-19 -- backend .github/workflows/backend.yml`.
 
 **Por que a Go ficou.** No benchmark de 2026-11-14 (`bench/README-rust-go-aspnet.md` e
 `bench/results/rust-go-aspnet-i3-12100t/`: as três APIs com os mesmos dados, 15 endpoints) a

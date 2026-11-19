@@ -1,9 +1,8 @@
 name: one
 
 # The Django API (one/): its lint and tests, and its image, pushed from main as
-# <docker-user>/api-django (one/docker-compose.prod.yml, API_IMAGE). A separate image from the
-# ones of the Go (api.yml) and .NET (backend.yml) APIs: production stays on the Go API until it
-# is switched by hand.
+# <docker-user>/api-django (one/docker-compose.prod.yml, API_IMAGE): the API of the taligent.com.br
+# solution, the Django monolith. The Go API (api.yml) is the one of decisao.net.
 on:
   push:
     branches:
