@@ -17,7 +17,7 @@ jobs:
     runs-on: self-hosted
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Hugo
         uses: peaceiris/actions-hugo@v3
@@ -25,7 +25,7 @@ jobs:
           hugo-version: '0.165.0' 
           extended: true 
 
-      - uses: actions/cache@v3
+      - uses: actions/cache@v6
         with:
           path: /home/runner/.cache/hugo_cache 
           key: ${{ runner.os }}-hugomod-${{ hashFiles('**/go.sum') }}
@@ -36,7 +36,7 @@ jobs:
         run: cd website && hugo --minify 
 
       - name: Upload to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v3
+        uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

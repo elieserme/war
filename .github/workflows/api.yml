@@ -32,9 +32,9 @@ jobs:
         working-directory: api
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       # The version of api/mise.toml
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version: '1.27.3'
           cache-dependency-path: api/go.sum
@@ -43,7 +43,7 @@ jobs:
         run: echo "POSTGRES_ARCH=$([ "$(uname -m)" = aarch64 ] && echo arm64v8 || echo amd64)" >> "$GITHUB_ENV"
       # The tests download the binaries into this cache when they are missing
       - name: Cache PostgreSQL binaries
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/embedded-postgres-go
           key: embedded-postgres-${{ env.POSTGRES_ARCH }}-${{ env.EMBEDDED_POSTGRES_VERSION }}
@@ -84,12 +84,12 @@ jobs:
         working-directory: frontend
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+        uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version: '1.27.3'
           cache-dependency-path: api/go.sum
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: 'npm'
@@ -125,22 +125,22 @@ jobs:
       SMOKE_MAIL_PORT: '18025'
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+        uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version: '1.27.3'
           cache-dependency-path: api/go.sum
       - name: Login to Docker Hub
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKER_USER }}
           password: ${{ secrets.DOCKER_TOKEN }}
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
       # Into the local Docker, for the smoke test; the push below reuses its layers
       - name: Build the image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: api/.
           file: api/Dockerfile
@@ -173,7 +173,7 @@ jobs:
       # The image of the server (api/docker-compose.prod.yml, API_IMAGE), only from main
       - name: Push the image
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: api/.
           file: api/Dockerfile
