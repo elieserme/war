@@ -3,9 +3,10 @@ package core
 import (
 	"context"
 	"crypto/tls"
+	_ "embed"
 	"encoding/json"
 	"fmt"
-	"html"
+	"html/template"
 	"log/slog"
 	"mime"
 	"net"
@@ -44,60 +45,167 @@ func Enqueue(tx *Tx, company string, to, template string, payload map[string]str
 
 type MailMessage struct{ To, Subject, Text, HTML string }
 
-func compose(to, subject, greeting, text, action, link string) MailMessage {
-	e := html.EscapeString
-	return MailMessage{To: to, Subject: subject,
-		Text: fmt.Sprintf("%s\n\n%s\n\n%s: %s\n", greeting, text, action, link),
-		HTML: fmt.Sprintf("<p>%s</p><p>%s</p><p><a href=\"%s\">%s</a></p>", e(greeting), e(text), e(link), e(action))}
+// The e-mail of the decisao.net brand: the layout (mail.html) is the same in the Django API
+// (one/core/templates/mail/message.html), with the brand of taligent.com.br
+const (
+	mailBrand    = "decisao.net"
+	mailBrandURL = "https://decisao.net"
+)
+
+//go:embed mail.html
+var mailHTML string
+
+var mailPage = template.Must(template.New("mail").Parse(mailHTML))
+
+// The colors of a tone: the eyebrow, the callout and its border
+type mailTone struct{ FG, BG, Border template.CSS }
+
+var mailTones = map[string]mailTone{
+	"info":    {BrandNavy, "#eef1fb", BrandNavy},
+	"warning": {"#8a5300", "#fff6e5", "#f0b44c"},
+	"danger":  {"#a1261d", "#fdeeec", "#e8837a"},
+	"success": {"#1d6b3f", "#e9f7ef", "#5fbf86"},
+}
+
+// The content of an e-mail: a heading over the greeting, paragraphs, an optional callout in the
+// color of the tone, rows of details (those without a value are left out), the button and a note
+type mailContent struct {
+	subject, eyebrow, tone, heading string
+	paragraphs                      []string
+	callout                         string
+	details                         [][2]string
+	action, note                    string
+}
+
+type mailView struct {
+	Subject, Brand, BrandURL, Preheader, Eyebrow, Heading, Greeting string
+	Color                                                           template.CSS
+	Tone                                                            mailTone
+	Paragraphs                                                      []string
+	Callout                                                         string
+	Details                                                         [][2]string
+	Action, Link, Note                                              string
+}
+
+// rows pairs labels and values, leaving out the empty values
+func rows(pairs ...string) [][2]string {
+	var out [][2]string
+	for i := 0; i+1 < len(pairs); i += 2 {
+		if strings.TrimSpace(pairs[i+1]) != "" {
+			out = append(out, [2]string{pairs[i], pairs[i+1]})
+		}
+	}
+	return out
+}
+
+func compose(to, greeting, link string, c mailContent) (MailMessage, error) {
+	view := mailView{Subject: c.subject, Brand: mailBrand, BrandURL: mailBrandURL, Eyebrow: c.eyebrow,
+		Heading: c.heading, Greeting: greeting, Color: BrandNavy, Tone: mailTones[c.tone],
+		Paragraphs: c.paragraphs, Callout: c.callout, Details: c.details, Action: c.action, Link: link, Note: c.note}
+	if len(c.paragraphs) > 0 {
+		view.Preheader = c.paragraphs[0]
+	}
+	var page strings.Builder
+	if err := mailPage.Execute(&page, view); err != nil {
+		return MailMessage{}, err
+	}
+	text := []string{greeting}
+	text = append(text, c.paragraphs...)
+	if c.callout != "" {
+		text = append(text, c.callout)
+	}
+	if len(c.details) > 0 {
+		lines := make([]string, len(c.details))
+		for i, d := range c.details {
+			lines[i] = d[0] + ": " + d[1]
+		}
+		text = append(text, strings.Join(lines, "\n"))
+	}
+	if link != "" {
+		text = append(text, c.action+": "+link)
+	}
+	if c.note != "" {
+		text = append(text, c.note)
+	}
+	text = append(text, "--\n"+mailBrand+" · "+mailBrandURL+"\nEste é um e-mail automático; não é preciso respondê-lo.")
+	return MailMessage{To: to, Subject: c.subject, Text: strings.Join(text, "\n\n") + "\n", HTML: page.String()}, nil
 }
 
 // Render is the e-mail of email_outbox.template, in Portuguese, as text and HTML
-func Render(template, to string, payload map[string]string) (MailMessage, error) {
+func Render(name, to string, payload map[string]string) (MailMessage, error) {
 	get := func(key string) string { return payload[key] }
 	greeting := "Olá,"
-	if name := strings.TrimSpace(get("name")); name != "" {
+	if n := strings.TrimSpace(get("name")); n != "" {
 		greeting = fmt.Sprintf("Olá, %s,", get("name"))
 	}
-	link := get("link")
-	switch template {
+	company, number, total, dueOn := get("company"), get("number"), get("total"), get("dueOn")
+	var c mailContent
+	switch name {
 	case "welcome":
-		return compose(to, "Bem-vindo à "+get("company"), greeting,
-			fmt.Sprintf("A empresa %s foi criada e você já pode usar o sistema.", get("company")), "Acessar", link), nil
+		c = mailContent{subject: "Bem-vindo à " + company, eyebrow: "Boas-vindas", tone: "info",
+			heading: "Tudo pronto para começar",
+			paragraphs: []string{
+				fmt.Sprintf("A empresa %s foi criada e você já pode usar o sistema.", company),
+				"Cadastre os produtos e os clientes, registre as vendas, abra as ordens de serviço e acompanhe o financeiro, tudo no mesmo lugar.",
+			},
+			action: "Acessar"}
 	case "invite":
-		return compose(to, "Convite para "+get("company"), greeting,
-			fmt.Sprintf("Você foi convidado para fazer parte de %s. O convite vale por %s horas.", get("company"), get("hours")),
-			"Aceitar o convite", link), nil
+		c = mailContent{subject: "Convite para " + company, eyebrow: "Convite", tone: "info",
+			heading:    "Você foi convidado para " + company,
+			paragraphs: []string{fmt.Sprintf("Você foi convidado para fazer parte de %s. O convite vale por %s horas.", company, get("hours"))},
+			action:     "Aceitar o convite", note: "Se você não esperava este convite, ignore este e-mail."}
 	case "reset_password":
-		return compose(to, "Redefinição de senha", greeting,
-			fmt.Sprintf("Recebemos um pedido para redefinir a sua senha. O link vale por %s minutos. Se não foi você, ignore este e-mail.", get("minutes")),
-			"Redefinir a senha", link), nil
+		c = mailContent{subject: "Redefinição de senha", eyebrow: "Segurança", tone: "info",
+			heading:    "Redefina a sua senha",
+			paragraphs: []string{fmt.Sprintf("Recebemos um pedido para redefinir a sua senha. O link vale por %s minutos.", get("minutes"))},
+			action:     "Redefinir a senha", note: "Se não foi você, ignore este e-mail: a sua senha continua a mesma."}
 	case "company_inactive":
-		return compose(to, fmt.Sprintf("%s será excluída em %s dias", get("company"), get("days")), greeting,
-			fmt.Sprintf("Ninguém entra em %s há %s dias. Se ninguém entrar até %s, a empresa e todos os seus dados serão excluídos e não poderão ser recuperados. Para mantê-la, basta entrar no sistema.",
-				get("company"), get("inactiveDays"), get("deleteOn")), "Entrar", link), nil
+		c = mailContent{subject: fmt.Sprintf("%s será excluída em %s dias", company, get("days")), eyebrow: "Importante", tone: "danger",
+			heading:    fmt.Sprintf("%s será excluída em %s dias", company, get("days")),
+			paragraphs: []string{fmt.Sprintf("Ninguém entra em %s há %s dias.", company, get("inactiveDays"))},
+			callout:    fmt.Sprintf("Se ninguém entrar até %s, a empresa e todos os seus dados serão excluídos e não poderão ser recuperados.", get("deleteOn")),
+			action:     "Entrar", note: "Para mantê-la, basta entrar no sistema."}
 	// The cobrança (10 §3.4): number, total (formatted), plan, period, dueOn, readOnlyOn
 	case "invoice_created":
-		return compose(to, fmt.Sprintf("Fatura %s de %s: %s", get("number"), get("company"), get("total")), greeting,
-			fmt.Sprintf("A fatura %s de %s, do plano %s (%s), no valor de %s, vence em %s. Pague por Pix, cartão ou boleto.",
-				get("number"), get("company"), get("plan"), get("period"), get("total"), get("dueOn")), "Pagar a fatura", link), nil
+		plan := get("plan")
+		if p := get("period"); plan != "" && p != "" {
+			plan += " (" + p + ")"
+		}
+		c = mailContent{subject: fmt.Sprintf("Fatura %s de %s: %s", number, company, total), eyebrow: "Assinatura", tone: "info",
+			heading:    "Nova fatura disponível",
+			paragraphs: []string{fmt.Sprintf("A fatura %s de %s está disponível. Pague por Pix, cartão ou boleto.", number, company)},
+			details:    rows("Fatura", number, "Plano", plan, "Valor", total, "Vencimento", dueOn),
+			action:     "Pagar a fatura"}
 	case "invoice_due_soon":
-		return compose(to, fmt.Sprintf("A fatura %s de %s vence amanhã", get("number"), get("company")), greeting,
-			fmt.Sprintf("A fatura %s de %s, no valor de %s, vence amanhã, %s.", get("number"), get("company"), get("total"), get("dueOn")),
-			"Pagar a fatura", link), nil
+		c = mailContent{subject: fmt.Sprintf("A fatura %s de %s vence amanhã", number, company), eyebrow: "Lembrete", tone: "warning",
+			heading:    "A fatura vence amanhã",
+			paragraphs: []string{fmt.Sprintf("A fatura %s de %s vence amanhã, %s.", number, company, dueOn)},
+			details:    rows("Fatura", number, "Valor", total, "Vencimento", dueOn),
+			action:     "Pagar a fatura"}
 	case "invoice_overdue":
-		return compose(to, fmt.Sprintf("A fatura %s de %s venceu", get("number"), get("company")), greeting,
-			fmt.Sprintf("A fatura %s de %s, no valor de %s, venceu em %s. Pague até %s para continuar usando o sistema normalmente; depois disso, a empresa fica somente leitura.",
-				get("number"), get("company"), get("total"), get("dueOn"), get("readOnlyOn")), "Pagar a fatura", link), nil
+		c = mailContent{subject: fmt.Sprintf("A fatura %s de %s venceu", number, company), eyebrow: "Fatura vencida", tone: "danger",
+			heading:    "A fatura venceu",
+			paragraphs: []string{fmt.Sprintf("A fatura %s de %s venceu em %s.", number, company, dueOn)},
+			callout:    fmt.Sprintf("Pague até %s para continuar usando o sistema normalmente; depois disso, a empresa fica somente leitura.", get("readOnlyOn")),
+			details:    rows("Fatura", number, "Valor", total, "Vencimento", dueOn),
+			action:     "Pagar a fatura"}
 	case "subscription_read_only":
-		return compose(to, get("company")+" está somente leitura", greeting,
-			fmt.Sprintf("A fatura %s de %s, no valor de %s, segue em aberto. Até o pagamento, dá para ver e exportar os dados, mas não para gravar.",
-				get("number"), get("company"), get("total")), "Pagar a fatura", link), nil
+		c = mailContent{subject: company + " está somente leitura", eyebrow: "Somente leitura", tone: "danger",
+			heading:    company + " está somente leitura",
+			paragraphs: []string{fmt.Sprintf("A fatura %s de %s segue em aberto.", number, company)},
+			callout:    "Até o pagamento, dá para ver e exportar os dados, mas não para gravar.",
+			details:    rows("Fatura", number, "Valor", total),
+			action:     "Pagar a fatura"}
 	case "invoice_paid":
-		return compose(to, fmt.Sprintf("Pagamento recebido: fatura %s de %s", get("number"), get("company")), greeting,
-			fmt.Sprintf("Recebemos o pagamento da fatura %s de %s, no valor de %s. Obrigado!", get("number"), get("company"), get("total")),
-			"Ver a assinatura", link), nil
+		c = mailContent{subject: fmt.Sprintf("Pagamento recebido: fatura %s de %s", number, company), eyebrow: "Pagamento confirmado", tone: "success",
+			heading:    "Pagamento recebido",
+			paragraphs: []string{fmt.Sprintf("Recebemos o pagamento da fatura %s de %s. Obrigado!", number, company)},
+			details:    rows("Fatura", number, "Valor", total),
+			action:     "Ver a assinatura"}
+	default:
+		return MailMessage{}, fmt.Errorf("unknown e-mail template %s", name)
 	}
-	return MailMessage{}, fmt.Errorf("unknown e-mail template %s", template)
+	return compose(to, greeting, get("link"), c)
 }
 
 type Mailer interface {

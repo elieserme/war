@@ -28,6 +28,7 @@ O repositório desenvolve **duas soluções do mesmo ERP, lado a lado**, sobre o
   Celery + django-celery-beat (jobs), reportlab (PDF), Redis (cache compartilhado e broker), gunicorn
   com workers gthread, PostgreSQL 18 e só o ORM (sem SQL escrito à mão). O CI é
   `.github/workflows/one.yml`, a imagem `api-django`, e a produção `one/docker-compose.prod.yml`.
+- Os e-mails têm o mesmo layout HTML nas duas (02 §12), com a marca de cada uma: decisao.net na Go e, na Django, a de `MAIL_BRAND_NAME`, `MAIL_BRAND_URL` e `MAIL_BRAND_COLOR` (taligent.com.br, ainda com a cor da decisao.net até a marca ter a sua) e o remetente `MAIL_FROM` da taligent.com.br.
 - A API ASP.NET Core (`backend/`) foi arquivada no mesmo dia (DEPRECATED.md).
 
 ## Estrutura

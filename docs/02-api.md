@@ -646,6 +646,8 @@ O `seeder` (`internal/auth/seeder.go`) grava, na transação do signup, sem hist
 
 E-mails são gravados em `email_outbox` na transação de negócio (`core.Enqueue`) e enviados pelo job com o `net/smtp` (`SMTPMailer`; com `MAIL_MOCK=true`, o `MockMailer` só registra no log; as linhas são tomadas com `FOR UPDATE SKIP LOCKED`). O outbox é commitado junto com o negócio, o que garante o envio mesmo se o SMTP falhar no momento.
 
+Cada e-mail vai em texto e em HTML (`multipart/alternative`), montado por `core.Render` (`internal/core/mail.go`) sobre um layout só, `internal/core/mail.html`. O layout é feito para os clientes de e-mail: tabelas e estilos inline, sem imagens (a marca é texto), um botão que funciona também no Outlook e um texto de pré-visualização (preheader). O cartão traz a marca no alto, um rótulo e um título, a saudação, os parágrafos, um aviso na cor do tom (`info`, `warning`, `danger` ou `success`), as linhas de detalhe da fatura (número, plano, valor e vencimento, deixando de fora as vazias), o botão da ação e, embaixo, o endereço do link para copiar. O `html/template` escapa os valores do payload e neutraliza um link que não seja web. A API Django (`one/core/mail.py` e `one/core/templates/mail/message.html`) usa o mesmo layout e o mesmo texto, com a marca de `MAIL_BRAND_NAME`, `MAIL_BRAND_URL` e `MAIL_BRAND_COLOR` (taligent.com.br por padrão). `MAIL_PREVIEW_DIR=<pasta> go test ./internal/core -run Email` grava as páginas de todos os e-mails, para ver no navegador.
+
 ## 13. Observabilidade
 
 - **Health**: `GET /health`, `GET /health/live` e `GET /health/ready`, com o JSON `status` e `checks`.

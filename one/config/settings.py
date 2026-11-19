@@ -320,7 +320,11 @@ EMAIL_PORT = env_int("SMTP_PORT", 1025)
 EMAIL_HOST_USER = env("SMTP_USERNAME")
 EMAIL_HOST_PASSWORD = env("SMTP_PASSWORD")
 EMAIL_USE_TLS = env_bool("SMTP_TLS", False)
-DEFAULT_FROM_EMAIL = env("MAIL_FROM", "decisao.net <nao-responda@decisao.net>")
+DEFAULT_FROM_EMAIL = env("MAIL_FROM", "taligent.com.br <nao-responda@taligent.com.br>")
+# The brand of the e-mails (core/mail.py): its name over the card, its site and its color
+MAIL_BRAND_NAME = env("MAIL_BRAND_NAME", "taligent.com.br")
+MAIL_BRAND_URL = env("MAIL_BRAND_URL", "https://taligent.com.br")
+MAIL_BRAND_COLOR = env("MAIL_BRAND_COLOR", "#223170")
 
 # Money (django-money): the company's currency
 DEFAULT_CURRENCY = "BRL"

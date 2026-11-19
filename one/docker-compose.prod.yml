@@ -41,7 +41,10 @@ x-app: &app
     S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:-}
     S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-false}
     MAIL_MOCK: ${MAIL_MOCK:-false}
-    MAIL_FROM: ${MAIL_FROM:-decisao.net <nao-responda@decisao.net>}
+    MAIL_FROM: ${MAIL_FROM:-taligent.com.br <nao-responda@taligent.com.br>}
+    MAIL_BRAND_NAME: ${MAIL_BRAND_NAME:-taligent.com.br}
+    MAIL_BRAND_URL: ${MAIL_BRAND_URL:-https://taligent.com.br}
+    MAIL_BRAND_COLOR: ${MAIL_BRAND_COLOR:-#223170}
     SMTP_HOST: ${SMTP_HOST:-}
     SMTP_PORT: ${SMTP_PORT:-587}
     SMTP_USERNAME: ${SMTP_USERNAME:-}
