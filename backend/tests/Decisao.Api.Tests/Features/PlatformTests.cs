@@ -11,7 +11,7 @@ public sealed class PlatformTests(ApiFixture fixture)
     [Fact]
     public async Task AnOperatorSignsInWithTOTP()
     {
-        var (op, _, secret) = await Api.Operator();
+        var (op, _, secret, step) = await Api.Operator();
         var me = (await Api.Get("/v1/platform/auth/me", op)).Expect(200);
         Assert.Equal(op.Email, me.S("email"));
         Assert.Equal("true", me.S("mfaEnabled"));
@@ -21,8 +21,8 @@ public sealed class PlatformTests(ApiFixture fixture)
         Assert.Equal("totp", again.S("step"));
         Assert.Equal("null", again.S("secret"));
         // The code of the step already used is refused; the next step is taken
-        (await Api.Post("/v1/platform/auth/verify", new { challenge = again.S("challenge"), code = Platform.Code(secret, 0) })).Problem(401, "invalid_code");
-        (await Api.Post("/v1/platform/auth/verify", new { challenge = again.S("challenge"), code = Platform.Code(secret, 1) })).Expect(200);
+        (await Api.Post("/v1/platform/auth/verify", new { challenge = again.S("challenge"), code = Platform.Code(secret, step) })).Problem(401, "invalid_code");
+        (await Api.Post("/v1/platform/auth/verify", new { challenge = again.S("challenge"), code = Platform.Code(secret, step + 1) })).Expect(200);
         // Wrong password
         (await Api.Post("/v1/platform/auth/signin", new { email = op.Email, password = "errada" })).Problem(401, "invalid_credentials");
         (await Api.Post("/v1/platform/auth/signin", new { email = "ninguem@e2e.test", password = "errada" })).Problem(401, "invalid_credentials");
@@ -49,7 +49,7 @@ public sealed class PlatformTests(ApiFixture fixture)
     [Fact]
     public async Task AnOperatorBlocksACompany()
     {
-        var (op, _, _) = await Api.Operator();
+        var (op, _, _, _) = await Api.Operator();
         var owner = await Api.SignUp("Loja Bloqueada " + Values.Unique());
         var seller = await Api.Member(owner, "seller");
         var list = (await Api.Get("/v1/platform/companies?q=" + owner.CompanyId, op)).Expect(200);
@@ -75,7 +75,7 @@ public sealed class PlatformTests(ApiFixture fixture)
     [Fact]
     public async Task AnOperatorBlocksAUserAccount()
     {
-        var (op, _, _) = await Api.Operator();
+        var (op, _, _, _) = await Api.Operator();
         var owner = await Api.SignUp("Loja U");
         var q = Uri.EscapeDataString(owner.Email);
         Assert.Equal(owner.UserId(), (await Api.Get("/v1/platform/users?q=" + q, op)).Expect(200).S("0.id"));
@@ -96,7 +96,7 @@ public sealed class PlatformTests(ApiFixture fixture)
     [Fact]
     public async Task OperatorsManageOperators()
     {
-        var (op, opId, _) = await Api.Operator();
+        var (op, opId, _, _) = await Api.Operator();
         var address = Values.Email("segundo");
         (await Api.Post("/v1/platform/accounts", new { email = address, name = "Segundo", password = "curta" }, op)).Invalid("password");
         var second = (await Api.Post("/v1/platform/accounts", new { email = address, name = "Segundo", password = TestApi.Password }, op)).Expect(201);
@@ -121,7 +121,7 @@ public sealed class PlatformTests(ApiFixture fixture)
     [Fact]
     public async Task TheAuditKeepsTheIPOfTheOperator()
     {
-        var (op, _, _) = await Api.Operator();
+        var (op, _, _, _) = await Api.Operator();
         var owner = await Api.SignUp("Loja IP");
         var audit = "/v1/platform/audit?targetType=company&targetId=" + owner.CompanyId;
         (await Api.Send(HttpMethod.Post, "/v1/platform/companies/" + owner.CompanyId + "/block", new { reason = "Teste do IP" }, op,

@@ -31,19 +31,24 @@ public static class Platform
         return account.Id.ToString();
     }
 
-    /// <summary>The TOTP code of the secret at the step from now</summary>
-    public static string Code(string secret, long offset) => Totp.Code(secret, Totp.Step(DateTime.UtcNow) + offset);
+    /// <summary>The TOTP code of the secret at the step</summary>
+    public static string Code(string secret, long step) => Totp.Code(secret, step);
 
-    /// <summary>A signed-in operator (its second factor set up), its id in UserId, and its TOTP secret</summary>
-    public static async Task<(Session Operator, string Id, string Secret)> Operator(this TestApi api)
+    /// <summary>
+    /// A signed-in operator (its second factor set up), its id, its TOTP secret and the step of
+    /// the code it signed in with (the steps of a test are those of its sign-in, not of the
+    /// clock: the test may cross into the next 30 s)
+    /// </summary>
+    public static async Task<(Session Operator, string Id, string Secret, long Step)> Operator(this TestApi api)
     {
         var address = Values.Email("operadora");
         await api.OperatorAccount(address);
         var first = (await api.Post("/v1/platform/auth/signin", new { email = address, password = TestApi.Password })).Expect(200);
         Assert.Equal("setup", first.S("step"));
         var secret = first.S("secret");
-        var auth = (await api.Post("/v1/platform/auth/verify", new { challenge = first.S("challenge"), code = Code(secret, 0) })).Expect(200);
-        return (new Session(auth.S("accessToken"), auth.S("refreshToken"), address, "", auth), auth.S("account.id"), secret);
+        var step = Totp.Step(DateTime.UtcNow);
+        var auth = (await api.Post("/v1/platform/auth/verify", new { challenge = first.S("challenge"), code = Code(secret, step) })).Expect(200);
+        return (new Session(auth.S("accessToken"), auth.S("refreshToken"), address, "", auth), auth.S("account.id"), secret, step);
     }
 
     /// <summary>A public plan made through the platform: its id</summary>

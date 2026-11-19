@@ -30,10 +30,10 @@ func (a *API) operatorAccount(address string) string {
 	return id.String()
 }
 
-// code is the TOTP code of the secret at the step from now
-func code(t *testing.T, secret string, offset int64) string {
+// code is the TOTP code of the secret at the step
+func code(t *testing.T, secret string, step int64) string {
 	t.Helper()
-	c, err := core.TOTPCode(secret, core.TOTPStep(time.Now())+offset)
+	c, err := core.TOTPCode(secret, step)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,9 +48,10 @@ func (a *API) operator() (*Session, string) {
 	first := a.post("/v1/platform/auth/signin", M{"email": address, "password": password}, nil).Expect(200)
 	eq(a.t, s(a.t, first, "step"), "setup")
 	secret := s(a.t, first, "secret")
-	auth := a.post("/v1/platform/auth/verify", M{"challenge": s(a.t, first, "challenge"), "code": code(a.t, secret, 0)}, nil).Expect(200)
+	step := core.TOTPStep(time.Now())
+	auth := a.post("/v1/platform/auth/verify", M{"challenge": s(a.t, first, "challenge"), "code": code(a.t, secret, step)}, nil).Expect(200)
 	return &Session{Access: s(a.t, auth, "accessToken"), Refresh: s(a.t, auth, "refreshToken"), UserID: s(a.t, auth, "account.id"),
-		Email: address}, secret
+		Email: address, TOTPStep: step}, secret
 }
 
 // An operator signs in with password and the code of the app: the first time it sets the
@@ -65,9 +66,10 @@ func TestAnOperatorSignsInWithTOTP(t *testing.T) {
 	again := api.post("/v1/platform/auth/signin", M{"email": op.Email, "password": password}, nil).Expect(200)
 	eq(t, s(t, again, "step"), "totp")
 	eqJSON(t, at(again, "secret"), "null")
-	// The code of the step already used is refused; the next step is taken
-	api.post("/v1/platform/auth/verify", M{"challenge": s(t, again, "challenge"), "code": code(t, secret, 0)}, nil).Problem(401, "invalid_code")
-	api.post("/v1/platform/auth/verify", M{"challenge": s(t, again, "challenge"), "code": code(t, secret, 1)}, nil).Expect(200)
+	// The code of the step already used is refused; the next step is taken. The steps are
+	// those of the sign-in, not of the clock: the test may cross into the next 30 s
+	api.post("/v1/platform/auth/verify", M{"challenge": s(t, again, "challenge"), "code": code(t, secret, op.TOTPStep)}, nil).Problem(401, "invalid_code")
+	api.post("/v1/platform/auth/verify", M{"challenge": s(t, again, "challenge"), "code": code(t, secret, op.TOTPStep+1)}, nil).Expect(200)
 	// Wrong password
 	api.post("/v1/platform/auth/signin", M{"email": op.Email, "password": "errada"}, nil).Problem(401, "invalid_credentials")
 	api.post("/v1/platform/auth/signin", M{"email": "ninguem@e2e.test", "password": "errada"}, nil).Problem(401, "invalid_credentials")

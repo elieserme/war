@@ -277,6 +277,8 @@ func stubHandler(cnpjCalls *atomic.Int64) http.Handler {
 // Session is the answer of a signup or signin (AuthResponse)
 type Session struct {
 	Access, Refresh, UserID, CompanyID, Email string
+	// TOTPStep is the step of the code an operator signed in with (operator)
+	TOTPStep int64
 }
 
 func sessionOf(t *testing.T, auth any, email string) *Session {

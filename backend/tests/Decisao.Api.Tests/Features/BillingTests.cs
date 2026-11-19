@@ -34,7 +34,7 @@ public sealed class BillingTests(ApiFixture fixture)
     [Fact]
     public async Task ThePlanLimitsUsersAndStores()
     {
-        var (op, _, _) = await Api.Operator();
+        var (op, _, _, _) = await Api.Operator();
         var small = await Api.Plan(op, "Pequeno", "10.00", 2, 1);
         var big = await Api.Plan(op, "Grande", "100.00", null, null);
         var middle = await Api.Plan(op, "Médio", "50.00", 5, 3);
@@ -68,7 +68,7 @@ public sealed class BillingTests(ApiFixture fixture)
     [Fact]
     public async Task AReadOnlyCompanyOnlyReads()
     {
-        var (op, _, _) = await Api.Operator();
+        var (op, _, _, _) = await Api.Operator();
         var o = await Api.SignUp("Loja Pendente");
         (await Api.Post("/v1/colors", new { name = "Azul" }, o)).Expect(201);
         await Api.Exec("update subscription set status = 'read_only' where company_id = $1", o.CompanyId);
@@ -93,7 +93,7 @@ public sealed class BillingTests(ApiFixture fixture)
     [Fact]
     public async Task OperatorsKeepThePlans()
     {
-        var (op, _, _) = await Api.Operator();
+        var (op, _, _, _) = await Api.Operator();
         var code = "e2e-" + Values.Unique();
         var body = new { code, name = "Plano", price = "19.90", maxUsers = 2, maxStores = (int?)null };
         var id = (await Api.Post("/v1/platform/plans", body, op)).Expect(201).S("id");
@@ -138,7 +138,7 @@ public sealed class InvoiceTests(ApiFixture fixture)
     [Fact]
     public async Task TheInvoiceCycleOfATrial()
     {
-        var (op, _, _) = await Api.Operator();
+        var (op, _, _, _) = await Api.Operator();
         var o = await Api.SignUp("Loja Fatura");
         var end = (await Api.Get("/v1/billing/subscription", o)).Expect(200).Instant("trialEndsAt");
         await Api.Cycle(o.CompanyId, DateTime.UtcNow);
@@ -205,7 +205,7 @@ public sealed class InvoiceTests(ApiFixture fixture)
     {
         await using var mp = await FakeMercadoPago.Start();
         await using var api = await mp.Api(fixture);
-        var (op, _, _) = await api.Operator();
+        var (op, _, _, _) = await api.Operator();
         var o = await api.SignUp("Loja Pix");
         var seller = await api.Member(o, "seller");
         await api.Exec("update subscription set trial_ends_at = now() - interval '8 days' where company_id = $1", o.CompanyId);
@@ -334,7 +334,7 @@ public sealed class InvoiceTests(ApiFixture fixture)
     [Fact]
     public async Task DiscountsAndCreditsPriceTheInvoice()
     {
-        var (op, _, _) = await Api.Operator();
+        var (op, _, _, _) = await Api.Operator();
         var o = await Api.SignUp("Loja Desconto");
         var end = (await Api.Get("/v1/billing/subscription", o)).Expect(200).Instant("trialEndsAt");
         await Api.Cycle(o.CompanyId, end.AddDays(-4));
@@ -370,7 +370,7 @@ public sealed class InvoiceTests(ApiFixture fixture)
     [Fact]
     public async Task ExtendingTheTrialVoidsItsInvoice()
     {
-        var (op, _, _) = await Api.Operator();
+        var (op, _, _, _) = await Api.Operator();
         var o = await Api.SignUp("Loja Prorroga");
         await Api.Exec("update subscription set trial_ends_at = now() - interval '2 days' where company_id = $1", o.CompanyId);
         await Api.Cycle(o.CompanyId, DateTime.UtcNow);
