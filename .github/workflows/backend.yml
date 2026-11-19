@@ -27,15 +27,15 @@ jobs:
     defaults:
       run:
         working-directory: backend
-    # The self-hosted runner cannot write to /usr/share/dotnet (setup-dotnet's default on
-    # Linux): the SDK goes to the runner's tool cache, which it owns and keeps between jobs
-    env:
-      DOTNET_INSTALL_DIR: ${{ runner.tool_cache }}/dotnet
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      # The version of backend/mise.toml
+      # The version of backend/mise.toml. The self-hosted runner cannot write to
+      # /usr/share/dotnet (setup-dotnet's default on Linux): the SDK goes to the runner's tool
+      # cache, which it owns and keeps between jobs (runner.* only exists at the step level)
       - uses: actions/setup-dotnet@v4
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.tool_cache }}/dotnet
         with:
           dotnet-version: '10.0.403'
       - name: Restore
@@ -61,7 +61,6 @@ jobs:
       run:
         working-directory: backend
     env:
-      DOTNET_INSTALL_DIR: ${{ runner.tool_cache }}/dotnet
       SMOKE_IMAGE: decisao-api-dotnet:smoke-${{ github.sha }}
       SMOKE_API_PORT: '18081'
       SMOKE_S3_PORT: '19001'
@@ -70,6 +69,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.tool_cache }}/dotnet
         with:
           dotnet-version: '10.0.403'
       - name: Login to Docker Hub
