@@ -1,6 +1,7 @@
 /**
  * Minha conta (06 §5): the profile with the photo (PUT /auth/me, /auth/me/avatar), the change
- * of password (POST /auth/change-password, which ends the other sessions) and the sessions open
+ * of password (POST /auth/change-password, which ends the other sessions), the second factor
+ * (two-factor-card.tsx) and the sessions open
  * (GET /auth/sessions, DELETE /auth/sessions/{familyId}).
  */
 import { useRef, useState } from 'react';
@@ -22,6 +23,7 @@ import { FormAlert } from '@/components/erp/form-alert';
 import { PasswordInput, PasswordStrength } from '@/components/erp/password-input';
 import { UserAvatar } from '@/components/erp/user-avatar';
 import { PageToolbar } from '@/layouts/app/components/page-header';
+import { TwoFactorCard } from './two-factor-card';
 
 /** The field errors of a 422 (fieldErrors / errors by name). */
 function fieldErrors(error: unknown): Record<string, string> {
@@ -225,6 +227,8 @@ export function SecurityPage() {
           </form>
         </CardContent>
       </Card>
+      <div className="h-4" />
+      <TwoFactorCard />
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 import { errorMessage } from '@/api/client';
-import type { InvitationPreview } from '@/api/types';
+import type { InvitationPreview, MfaChallenge } from '@/api/types';
 import { useT } from '@/i18n/i18n';
 import { applyApiErrors } from '@/lib/forms';
 import { cn } from '@/lib/utils';
@@ -21,6 +21,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { FormAlert } from '@/components/erp/form-alert';
 import { PasswordInput, PasswordStrength } from '@/components/erp/password-input';
 import { useAuth } from '../auth-context';
+import { MfaStep } from './mfa-step';
 
 type Mode = 'new' | 'signedIn' | 'password';
 
@@ -93,6 +94,8 @@ function AcceptInvitationForm({ token, preview, mode }: { token: string; preview
   const navigate = useNavigate();
   const { user, acceptInvitation } = useAuth();
   const [error, setError] = useState<string | null>(null);
+  // Joined already; the account has the second factor, whose code signs in
+  const [challenge, setChallenge] = useState<MfaChallenge | null>(null);
 
   const form = useForm<Values>({
     resolver: zodResolver(schemaFor(mode, preview.email) as unknown as z.ZodType<Values, Values>),
@@ -102,14 +105,29 @@ function AcceptInvitationForm({ token, preview, mode }: { token: string; preview
   async function onSubmit(values: Values) {
     setError(null);
     try {
-      await acceptInvitation(
+      const mfa = await acceptInvitation(
         token,
         mode === 'new' ? { name: values.name.trim(), password: values.password } : mode === 'password' ? { password: values.password } : {},
       );
+      if (mfa) {
+        setChallenge(mfa);
+        return;
+      }
       navigate('/', { replace: true });
     } catch (e) {
       setError(applyApiErrors(form, e));
     }
+  }
+
+  if (challenge) {
+    return (
+      <MfaStep
+        challenge={challenge}
+        remember
+        onDone={() => navigate('/', { replace: true })}
+        onBack={() => navigate(`/auth/signin?email=${encodeURIComponent(preview.email)}`, { replace: true })}
+      />
+    );
   }
 
   return (

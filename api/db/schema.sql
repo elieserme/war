@@ -164,7 +164,11 @@ CREATE TABLE public.custom_user (
     updated_at timestamp with time zone,
     updated_by uuid,
     blocked_at timestamp with time zone,
-    blocked_reason character varying(500)
+    blocked_reason character varying(500),
+    totp_secret character varying(255),
+    totp_enabled_at timestamp with time zone,
+    totp_last_step bigint DEFAULT 0 NOT NULL,
+    totp_recovery_codes text[] DEFAULT '{}'::text[] NOT NULL
 );
 
 CREATE TABLE public.document_sequence (

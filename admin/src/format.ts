@@ -43,6 +43,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "user.blocked": "Conta bloqueada",
   "user.unblocked": "Conta desbloqueada",
   "user.signed_out": "Sessões encerradas",
+  "user.mfa_reset": "Verificação em duas etapas desativada",
   "account.created": "Operador criado",
   "account.updated": "Operador alterado",
   "account.blocked": "Operador bloqueado",

@@ -766,7 +766,8 @@ func (q *Queries) UserByEmail(ctx context.Context, email string) (UserByEmailRow
 
 const userByID = `-- name: UserByID :one
 
-select id, name, email, password_hash, phone, locale, avatar_path, last_tenant_id, failed_login_count, locked_until
+select id, name, email, password_hash, phone, locale, avatar_path, last_tenant_id, failed_login_count, locked_until,
+  (totp_enabled_at is not null)::boolean as mfa_enabled
 from custom_user where id = $1
 `
 
@@ -781,6 +782,7 @@ type UserByIDRow struct {
 	LastTenantID     *string
 	FailedLoginCount int32
 	LockedUntil      *time.Time
+	MfaEnabled       bool
 }
 
 // Users, companies, sessions and password resets: the global tables of the authentication
@@ -798,12 +800,14 @@ func (q *Queries) UserByID(ctx context.Context, id uuid.UUID) (UserByIDRow, erro
 		&i.LastTenantID,
 		&i.FailedLoginCount,
 		&i.LockedUntil,
+		&i.MfaEnabled,
 	)
 	return i, err
 }
 
 const userByIDForUpdate = `-- name: UserByIDForUpdate :one
-select id, name, email, password_hash, phone, locale, avatar_path, last_tenant_id, failed_login_count, locked_until
+select id, name, email, password_hash, phone, locale, avatar_path, last_tenant_id, failed_login_count, locked_until,
+  (totp_enabled_at is not null)::boolean as mfa_enabled
 from custom_user where id = $1 for update
 `
 
@@ -818,6 +822,7 @@ type UserByIDForUpdateRow struct {
 	LastTenantID     *string
 	FailedLoginCount int32
 	LockedUntil      *time.Time
+	MfaEnabled       bool
 }
 
 func (q *Queries) UserByIDForUpdate(ctx context.Context, id uuid.UUID) (UserByIDForUpdateRow, error) {
@@ -834,6 +839,7 @@ func (q *Queries) UserByIDForUpdate(ctx context.Context, id uuid.UUID) (UserByID
 		&i.LastTenantID,
 		&i.FailedLoginCount,
 		&i.LockedUntil,
+		&i.MfaEnabled,
 	)
 	return i, err
 }

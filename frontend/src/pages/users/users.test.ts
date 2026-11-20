@@ -3,7 +3,7 @@ import { memberBody, type Member } from './users-page';
 
 const member: Member = {
   id: 'm1',
-  user: { id: 'u1', name: 'Bruno', email: 'bruno@exemplo.com.br' },
+  user: { id: 'u1', name: 'Bruno', email: 'bruno@exemplo.com.br', mfaEnabled: false },
   roles: [{ id: 'r-seller', code: 'seller', name: 'Vendedor' }],
   storeIds: ['s1'],
   status: 'active',

@@ -19,21 +19,23 @@ type userRow struct {
 	CreatedAt, LastLoginAt *time.Time
 	BlockedAt              *time.Time
 	BlockedReason          *string
+	MFAEnabled             bool
 	Companies              int64
 }
 
 const userColumns = `u.id, u.name, u.email, u.created_at, u.last_login_at, u.blocked_at, u.blocked_reason,
+	u.totp_enabled_at is not null,
 	(select count(*) from user_company uc where uc.user_id = u.id)`
 
 func scanUser(row interface{ Scan(...any) error }) (*userRow, error) {
 	var r userRow
-	err := row.Scan(&r.ID, &r.Name, &r.Email, &r.CreatedAt, &r.LastLoginAt, &r.BlockedAt, &r.BlockedReason, &r.Companies)
+	err := row.Scan(&r.ID, &r.Name, &r.Email, &r.CreatedAt, &r.LastLoginAt, &r.BlockedAt, &r.BlockedReason, &r.MFAEnabled, &r.Companies)
 	return &r, err
 }
 
 func (r *userRow) view() *core.Object {
 	return core.Obj("id", r.ID, "name", r.Name, "email", r.Email, "createdAt", core.InstantPtr(r.CreatedAt), "lastLoginAt", core.InstantPtr(r.LastLoginAt),
-		"blockedAt", core.InstantPtr(r.BlockedAt), "blockedReason", r.BlockedReason, "companies", r.Companies)
+		"blockedAt", core.InstantPtr(r.BlockedAt), "blockedReason", r.BlockedReason, "mfaEnabled", r.MFAEnabled, "companies", r.Companies)
 }
 
 // users is GET /v1/platform/users?q=&blocked=true
@@ -200,5 +202,52 @@ func (h *handlers) setUser(c fiber.Ctx, caller *core.PlatformCaller, action stri
 		return err
 	}
 	h.app.Accesses.Invalidate()
+	return h.user(c)
+}
+
+// resetUserMFA is POST /v1/platform/users/{id}/reset-mfa with the reason: the support turns
+// off the second factor of a user who lost the phone and the recovery codes (02 §5.6), after
+// checking who asks. The sessions end and the user hears of it by e-mail; 409 mfa_disabled
+// when it is not on.
+func (h *handlers) resetUserMFA(c fiber.Ctx) error {
+	caller, err := h.operator(c)
+	if err != nil {
+		return err
+	}
+	reason, err := readReason(c)
+	if err != nil {
+		return err
+	}
+	id, err := core.PathID(c, "id")
+	if err != nil {
+		return err
+	}
+	tx, err := h.begin(c, caller)
+	if err != nil {
+		return err
+	}
+	defer tx.Close()
+	was, err := core.ResetMFA(tx, id)
+	if err != nil {
+		return err
+	}
+	if !was {
+		return core.Conflict("mfa_disabled", "O segundo fator deste usuário não está ativo.")
+	}
+	var name, email string
+	if err := tx.Row("select name, email from custom_user where id = $1", id).Scan(&name, &email); err != nil {
+		return core.DBErr(err)
+	}
+	if err := core.Enqueue(tx, "", email, "mfa_disabled", map[string]string{"name": name,
+		"by": "o suporte da plataforma", "link": h.app.Settings.WebURL + "/account/security"}); err != nil {
+		return err
+	}
+	if err := core.PlatformAudit(tx, caller, "user.mfa_reset", "user", id.String(),
+		map[string]any{"reason": *reason}); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
 	return h.user(c)
 }

@@ -162,6 +162,10 @@ type CustomUser struct {
 	UpdatedBy         *uuid.UUID
 	BlockedAt         *time.Time
 	BlockedReason     *string
+	TotpSecret        *string
+	TotpEnabledAt     *time.Time
+	TotpLastStep      int64
+	TotpRecoveryCodes []string
 }
 
 type DocumentSequence struct {

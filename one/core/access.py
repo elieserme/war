@@ -386,3 +386,48 @@ def validate_platform(text: str, mfa: bool) -> tuple[PlatformClaims | None, str]
         return None, "token_invalid"
     email = claims.get("upn") if isinstance(claims.get("upn"), str) else ""
     return PlatformClaims(account, email, role, session), ""
+
+
+# ---- the second factor of a user (docs/02 §5.6): between the password and the code, a challenge
+# of 5 minutes for {audience}/mfa carries the user and the company asked ("" for the one chosen)
+
+
+def issue_mfa(user: UUID, tenant: str, issued: datetime, expires: datetime) -> str:
+    private, _ = _keys()
+    if private is None:
+        raise RuntimeError("no JWT private key")
+    claims = {
+        "iss": settings.JWT_ISSUER,
+        "aud": settings.JWT_AUDIENCE + "/mfa",
+        "sub": str(user),
+        "tid": tenant,
+        "jti": str(new_id()),
+        "iat": int(issued.timestamp()),
+        "nbf": int(issued.timestamp()),
+        "exp": int(expires.timestamp()),
+    }
+    return jwt.encode(claims, private, algorithm="RS256")
+
+
+def validate_mfa(text: str) -> tuple[tuple[UUID, str] | None, str]:
+    """The user and the company of a valid challenge, or the code of why it is not"""
+    _, public = _keys()
+    try:
+        claims = jwt.decode(
+            text,
+            public,
+            algorithms=["RS256"],
+            audience=settings.JWT_AUDIENCE + "/mfa",
+            issuer=settings.JWT_ISSUER,
+            leeway=60,
+            options={"require": ["exp"]},
+        )
+    except jwt.ExpiredSignatureError:
+        return None, "token_expired"
+    except jwt.PyJWTError:
+        return None, "token_invalid"
+    user = parse_uuid(claims.get("sub"))
+    if user is None:
+        return None, "token_invalid"
+    tenant = claims.get("tid") if isinstance(claims.get("tid"), str) else ""
+    return (user, tenant), ""

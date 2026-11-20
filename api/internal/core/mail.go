@@ -234,6 +234,26 @@ func Render(name, to string, payload map[string]string) (MailMessage, error) {
 			heading:    get("subject"),
 			paragraphs: []string{fmt.Sprintf("A equipe de suporte encerrou o chamado #%s. Esperamos ter ajudado!", get("number"))},
 			action:     "Ver o chamado", note: "Se ainda precisar de ajuda, responda ao chamado em até 7 dias para reabri-lo; depois disso, abra um novo."}
+	// The second factor of the user (02 §5.6): mfa_disabled says by whom (by), mfa_recovery_used
+	// how many recovery codes are left (left)
+	case "mfa_enabled":
+		c = mailContent{subject: "Verificação em duas etapas ativada", eyebrow: "Segurança", tone: "success",
+			heading: "Verificação em duas etapas ativada",
+			paragraphs: []string{"A verificação em duas etapas foi ativada na sua conta: além da senha, o código do aplicativo autenticador será pedido ao entrar.",
+				"Guarde os códigos de recuperação em lugar seguro: são o único jeito de entrar se você perder o celular."},
+			action: "Ver a segurança da conta", note: "Se não foi você, troque a sua senha agora e fale com o proprietário da empresa."}
+	case "mfa_disabled":
+		c = mailContent{subject: "Verificação em duas etapas desativada", eyebrow: "Segurança", tone: "warning",
+			heading:    "Verificação em duas etapas desativada",
+			paragraphs: []string{fmt.Sprintf("A verificação em duas etapas da sua conta foi desativada por %s. Agora basta a senha para entrar.", get("by"))},
+			callout:    "Recomendamos ativá-la de novo: é o que protege a conta se alguém descobrir a sua senha.",
+			action:     "Ativar de novo", note: "Se você não pediu isso, troque a sua senha agora e fale com o suporte."}
+	case "mfa_recovery_used":
+		c = mailContent{subject: "Um código de recuperação foi usado", eyebrow: "Segurança", tone: "warning",
+			heading:    "Um código de recuperação foi usado",
+			paragraphs: []string{fmt.Sprintf("Alguém entrou na sua conta com um código de recuperação. Restam %s códigos.", get("left"))},
+			callout:    "Se você perdeu o celular, gere novos códigos ou reconfigure a verificação em duas etapas.",
+			action:     "Ver a segurança da conta", note: "Se não foi você, troque a sua senha agora e fale com o suporte."}
 	default:
 		return MailMessage{}, fmt.Errorf("unknown e-mail template %s", name)
 	}

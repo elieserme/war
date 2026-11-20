@@ -47,6 +47,7 @@ func Routes(app *core.App, e *core.Router) {
 	g.GET("/:id", h.one)
 	g.PUT("/:id", h.update)
 	g.GET("/:id/revisions", h.revisions)
+	g.POST("/:id/reset-mfa", h.resetMFA)
 	core.Routes(app, e.Group("/v1/roles"), &RoleSpec)
 	e.GET("/v1/permissions", h.permissions)
 }
@@ -70,7 +71,7 @@ func views(ctx context.Context, db core.Querier, list []Membership) ([]any, erro
 	for _, m := range list {
 		var user any
 		if u, ok := users[m.UserID]; ok {
-			user = core.Obj("id", m.UserID.String(), "name", u.Name, "email", u.Email)
+			user = core.Obj("id", m.UserID.String(), "name", u.Name, "email", u.Email, "mfaEnabled", u.MfaEnabled)
 		}
 		stores := []any{}
 		for _, s := range m.StoreIDs {
@@ -571,4 +572,66 @@ func (h *handlers) revoke(c fiber.Ctx) error {
 		return err
 	}
 	return core.NoContent(c)
+}
+
+// resetMFA is POST /v1/users/{id}/reset-mfa: an owner turns off the second factor of a member
+// who lost the phone and the recovery codes (02 §5.6). The member's sessions end, they hear of
+// it by e-mail, and it goes to the history of the membership. Only an owner; not on oneself
+// (that is /auth/mfa/disable, with a code); 409 mfa_disabled when it is not on.
+func (h *handlers) resetMFA(c fiber.Ctx) error {
+	ctx := c.Context()
+	caller, tenant, id, err := h.app.StartWithID(c, "users.update", "id")
+	if err != nil {
+		return err
+	}
+	if !caller.Access().Owner {
+		return core.Forbidden("forbidden", "Só um proprietário pode desativar o segundo fator de outro usuário.")
+	}
+	tx, err := core.Begin(ctx, h.app, tenant, caller.UserID)
+	if err != nil {
+		return err
+	}
+	defer tx.Close()
+	m, err := Find(ctx, tx, id, true)
+	if err != nil {
+		return err
+	}
+	if m == nil {
+		return core.NotFound()
+	}
+	if m.Status != "active" {
+		return core.Conflict("membership_inactive", "Só para um usuário ativo na empresa.")
+	}
+	if m.UserID == caller.UserID {
+		return core.Conflict("self", "Para desativar o seu segundo fator, use Minha conta > Segurança.")
+	}
+	was, err := core.ResetMFA(tx, m.UserID)
+	if err != nil {
+		return err
+	}
+	if !was {
+		return core.Conflict("mfa_disabled", "O segundo fator deste usuário não está ativo.")
+	}
+	if err := tx.Audit(Entity, m.ID, core.RevUpdate, m.Snapshot().Set("mfaResetAt", core.Instant(tx.Now))); err != nil {
+		return err
+	}
+	var name, email, owner string
+	if err := tx.Row("select name, email from custom_user where id = $1", m.UserID).Scan(&name, &email); err != nil {
+		return core.DBErr(err)
+	}
+	if err := tx.Row("select name from custom_user where id = $1", caller.UserID).Scan(&owner); err != nil {
+		return core.DBErr(err)
+	}
+	company, err := dbq.New(tx).CompanyTradeName(ctx, tenant)
+	if err != nil {
+		return core.DBErr(err)
+	}
+	if err := core.Enqueue(tx, tenant, email, "mfa_disabled", map[string]string{"name": name,
+		"by": owner + ", proprietário de " + company, "link": tx.App.Settings.WebURL + "/account/security"}); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return h.answer(c, tenant, id)
 }

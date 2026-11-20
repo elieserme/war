@@ -127,7 +127,13 @@ CREATE TABLE custom_user (
   failed_login_count  INTEGER NOT NULL DEFAULT 0,
   locked_until        TIMESTAMPTZ,
   password_changed_at TIMESTAMPTZ,
-  created_at          TIMESTAMPTZ,
+  -- Verificação em duas etapas (02 §5.6): o segredo TOTP selado (AES-256-GCM), quando foi ligada,
+  -- o último passo aceito (um código vale uma vez) e os SHA-256 dos códigos de recuperação que
+  -- restam. Na API Django, são Authenticator do allauth.mfa (TOTP e RECOVERY_CODES).
+  totp_secret         VARCHAR(255),
+  totp_enabled_at     TIMESTAMPTZ,
+  totp_last_step      BIGINT NOT NULL DEFAULT 0,
+  totp_recovery_codes TEXT[] NOT NULL DEFAULT '{}',
   created_by          UUID,
   updated_at          TIMESTAMPTZ,
   updated_by          UUID,

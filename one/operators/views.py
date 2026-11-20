@@ -206,6 +206,10 @@ def user_rows(rows: list[User]) -> list[dict]:
         .annotate(n=Count("id"))
         .values_list("user_id", "n")
     )
+    from allauth.mfa.models import Authenticator
+
+    totp = Authenticator.objects.filter(user_id__in=[u.id for u in rows], type=Authenticator.Type.TOTP)
+    mfa = {a.user_id for a in totp if a.data.get("enabled_at")}
     return [
         {
             "id": str(u.id),
@@ -215,6 +219,7 @@ def user_rows(rows: list[User]) -> list[dict]:
             "lastLoginAt": opt(u.last_login),
             "blockedAt": opt(u.blocked_at),
             "blockedReason": u.blocked_reason,
+            "mfaEnabled": u.id in mfa,
             "companies": counts.get(u.id, 0),
         }
         for u in rows

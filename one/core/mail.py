@@ -205,6 +205,48 @@ def _content(template: str, get) -> Content:
                 note="Se ainda precisar de ajuda, responda ao chamado em até 7 dias para reabri-lo; "
                 "depois disso, abra um novo.",
             )
+        # The second factor of the user (docs/02 §5.6): mfa_disabled says by whom (by),
+        # mfa_recovery_used how many recovery codes are left (left)
+        case "mfa_enabled":
+            return Content(
+                "Verificação em duas etapas ativada",
+                "Segurança",
+                "success",
+                "Verificação em duas etapas ativada",
+                [
+                    "A verificação em duas etapas foi ativada na sua conta: além da senha, o código do "
+                    "aplicativo autenticador será pedido ao entrar.",
+                    "Guarde os códigos de recuperação em lugar seguro: são o único jeito de entrar se você "
+                    "perder o celular.",
+                ],
+                "Ver a segurança da conta",
+                note="Se não foi você, troque a sua senha agora e fale com o proprietário da empresa.",
+            )
+        case "mfa_disabled":
+            return Content(
+                "Verificação em duas etapas desativada",
+                "Segurança",
+                "warning",
+                "Verificação em duas etapas desativada",
+                [
+                    f"A verificação em duas etapas da sua conta foi desativada por {get('by')}. "
+                    "Agora basta a senha para entrar."
+                ],
+                "Ativar de novo",
+                callout="Recomendamos ativá-la de novo: é o que protege a conta se alguém descobrir a sua senha.",
+                note="Se você não pediu isso, troque a sua senha agora e fale com o suporte.",
+            )
+        case "mfa_recovery_used":
+            return Content(
+                "Um código de recuperação foi usado",
+                "Segurança",
+                "warning",
+                "Um código de recuperação foi usado",
+                [f"Alguém entrou na sua conta com um código de recuperação. Restam {get('left')} códigos."],
+                "Ver a segurança da conta",
+                callout="Se você perdeu o celular, gere novos códigos ou reconfigure a verificação em duas etapas.",
+                note="Se não foi você, troque a sua senha agora e fale com o suporte.",
+            )
     raise ValueError(f"unknown e-mail template {template}")
 
 

@@ -57,6 +57,12 @@ func Routes(app *core.App, e *core.Router) {
 	g.POST("/switch-tenant", h.switchTenant)
 	g.GET("/sessions", h.sessions)
 	g.DELETE("/sessions/:familyId", h.endSession)
+	g.POST("/mfa/verify", h.verify)
+	g.GET("/mfa", h.mfaStatus)
+	g.POST("/mfa/setup", h.mfaSetup)
+	g.POST("/mfa/enable", h.mfaEnable)
+	g.POST("/mfa/disable", h.mfaDisable)
+	g.POST("/mfa/recovery-codes", h.mfaRecoveryCodes)
 	g.GET("/invitations/:token", h.invitation)
 	g.POST("/invitations/:token/accept", h.accept)
 	e.GET("/v1/companies/current", h.getCompany)
@@ -105,7 +111,7 @@ func userByID(tx core.Querier, h *core.Tx, id uuid.UUID, lock bool) (user, error
 
 func (h *handlers) userView(u *user) *core.Object {
 	images := h.app.Images
-	return core.Obj("id", u.ID.String(), "name", u.Name, "email", u.Email, "phone", u.Phone, "locale", u.Locale,
+	return core.Obj("id", u.ID.String(), "name", u.Name, "email", u.Email, "phone", u.Phone, "locale", u.Locale, "mfaEnabled", u.MfaEnabled,
 		"avatarUrl", images.URL(u.AvatarPath), "avatarThumbUrl", images.ThumbnailURL(u.AvatarPath))
 }
 
@@ -538,6 +544,24 @@ func (h *handlers) signin(c fiber.Ctx) error {
 	// password is known to be right
 	if core.NeedsRehash(u.PasswordHash) {
 		u.PasswordHash = h.app.Passwords.Hash(ctx, password)
+	}
+	// With the second factor, the password gives a challenge (mfa.go). The count of failures is
+	// kept: it counts the wrong codes too, which the right password must not clear
+	if u.MfaEnabled {
+		if err := tx.X("update custom_user set password_hash = $2 where id = $1", u.ID, u.PasswordHash); err != nil {
+			return err
+		}
+		if err := checkNotBlocked(tx, u.ID); err != nil {
+			return err
+		}
+		response, err := h.challenge(u.ID, request.TenantID)
+		if err != nil {
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+		return core.OK(c, response)
 	}
 	if err := q.RecordLogin(ctx, dbq.RecordLoginParams{PasswordHash: u.PasswordHash, LastLoginAt: &now, ID: u.ID}); err != nil {
 		return core.DBErr(err)
@@ -1321,6 +1345,8 @@ func (h *handlers) accept(c fiber.Ctx) error {
 	}
 	var userID uuid.UUID
 	var newHash string
+	// An existing user who proves the password, not the session, passes the second factor too
+	byPassword := false
 	if existing == nil {
 		var errs core.Errors
 		if request.Name == nil || strings.TrimSpace(*request.Name) == "" {
@@ -1335,7 +1361,8 @@ func (h *handlers) accept(c fiber.Ctx) error {
 		userID = core.NewID()
 		newHash = h.app.Passwords.Hash(ctx, *request.Password)
 	} else {
-		if signedIn == nil || *signedIn != existing.ID {
+		byPassword = signedIn == nil || *signedIn != existing.ID
+		if byPassword {
 			if request.Password == nil || !h.app.Passwords.Matches(ctx, *request.Password, existing.PasswordHash) {
 				return invalidCredentials()
 			}
@@ -1398,6 +1425,21 @@ func (h *handlers) accept(c fiber.Ctx) error {
 		return err
 	}
 	h.app.Accesses.Invalidate()
+	if byPassword {
+		var mfa bool
+		if err := h.app.DB.Global(ctx, func(db core.Querier) error {
+			return core.DBErr(db.QueryRow(ctx, "select totp_enabled_at is not null from custom_user where id = $1", userID).Scan(&mfa))
+		}); err != nil {
+			return err
+		}
+		if mfa {
+			response, err := h.challenge(userID, &inv.CompanyID)
+			if err != nil {
+				return err
+			}
+			return core.OK(c, response)
+		}
+	}
 	response, err := h.issueFor(c, userID, inv.CompanyID, nil)
 	if err != nil {
 		return err

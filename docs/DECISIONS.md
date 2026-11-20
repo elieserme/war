@@ -31,6 +31,20 @@ O repositório desenvolve **duas soluções do mesmo ERP, lado a lado**, sobre o
 - Os e-mails têm o mesmo layout HTML nas duas (02 §12), com a marca de cada uma: decisao.net na Go e, na Django, a de `MAIL_BRAND_NAME`, `MAIL_BRAND_URL` e `MAIL_BRAND_COLOR` (taligent.com.br, ainda com a cor da decisao.net até a marca ter a sua) e o remetente `MAIL_FROM` da taligent.com.br.
 - A API ASP.NET Core (`backend/`) foi arquivada no mesmo dia (DEPRECATED.md).
 
+## Verificação em duas etapas dos usuários (2026-11-20; 02 §5.6)
+
+- **Opcional, por usuário:** nenhuma empresa a exige por enquanto.
+- **Aplicativo autenticador e códigos de recuperação:** o TOTP já usado pelos operadores, mais 10
+  códigos de uso único, mostrados uma vez. Sem SMS nem e-mail como segundo fator.
+- **Emergência:** um proprietário de qualquer empresa em que a pessoa é membro ativo pode desligar,
+  e o suporte também (com motivo). A pessoa recebe e-mail, as sessões dela acabam e fica no
+  histórico (do vínculo ou da plataforma).
+- **Os dois passos:** a senha dá um desafio de 5 minutos (outra audiência do JWT), trocado pelos
+  tokens com o código. Códigos errados contam no mesmo bloqueio das senhas erradas.
+- **Na Django:** o `Authenticator` do allauth.mfa, como os operadores; os códigos de recuperação
+  são os da API Go (`xxxxx-xxxxx`, SHA-256), não os de 8 dígitos do allauth, para as duas APIs
+  terem o mesmo contrato.
+
 ## Chamados de suporte (2026-11-19; 04 §15)
 
 - **Quem vê:** o usuário vê os seus; `support.manage` (dono e administrador, uma permissão nova

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
 
-import { ArrowBack, BlockOutlined, LockOpenOutlined, LogoutOutlined, SearchOutlined } from "@mui/icons-material";
+import { ArrowBack, BlockOutlined, LockOpenOutlined, LogoutOutlined, SearchOutlined, ShieldOutlined } from "@mui/icons-material";
 import {
   Alert,
   Box,
@@ -36,6 +36,7 @@ interface PlatformUser {
   lastLoginAt: string | null;
   blockedAt: string | null;
   blockedReason: string | null;
+  mfaEnabled: boolean;
   companies: number;
 }
 
@@ -123,7 +124,7 @@ export const UserList = () => {
 export const UserShow = () => {
   const { id = "" } = useParams();
   const { data, setData, error, loading } = useLoad(() => api.get<UserDetail>(`/users/${id}`), [id]);
-  const [dialog, setDialog] = useState<"block" | "unblock" | "signout" | null>(null);
+  const [dialog, setDialog] = useState<"block" | "unblock" | "signout" | "mfa" | null>(null);
   const { show, toast } = useToast();
 
   return (
@@ -143,6 +144,11 @@ export const UserShow = () => {
                 <Button variant="outlined" startIcon={<LogoutOutlined />} onClick={() => setDialog("signout")} disabled={data.sessions === 0}>
                   Encerrar sessões
                 </Button>
+                {data.mfaEnabled && (
+                  <Button color="warning" variant="outlined" startIcon={<ShieldOutlined />} onClick={() => setDialog("mfa")}>
+                    Desativar 2 etapas
+                  </Button>
+                )}
                 {data.blockedAt ? (
                   <Button variant="contained" startIcon={<LockOpenOutlined />} onClick={() => setDialog("unblock")}>
                     Desbloquear
@@ -166,6 +172,9 @@ export const UserShow = () => {
               <Field label="Criada em">{formatDateTime(data.createdAt)}</Field>
               <Field label="Último login">{formatDateTime(data.lastLoginAt)}</Field>
               <Field label="Sessões abertas">{formatInteger(data.sessions)}</Field>
+              <Field label="Verificação em duas etapas">
+                {data.mfaEnabled ? <Chip size="small" color="success" label="Ativa" /> : "Desativada"}
+              </Field>
             </FieldGrid>
           </Section>
           <Section title="Empresas">
@@ -229,6 +238,19 @@ export const UserShow = () => {
         onConfirm={async () => {
           setData(await api.post<UserDetail>(`/users/${id}/signout`));
           show("Sessões encerradas.");
+        }}
+      />
+      <ConfirmDialog
+        open={dialog === "mfa"}
+        title="Desativar a verificação em duas etapas?"
+        text="Só numa emergência, depois de conferir que é a própria pessoa quem pede (perdeu o celular e os códigos de recuperação). A conta passa a entrar só com a senha, as sessões acabam e a pessoa recebe um e-mail."
+        confirm="Desativar"
+        danger
+        reason
+        onClose={() => setDialog(null)}
+        onConfirm={async (reason) => {
+          setData(await api.post<UserDetail>(`/users/${id}/reset-mfa`, { reason }));
+          show("Verificação em duas etapas desativada.");
         }}
       />
       {toast}

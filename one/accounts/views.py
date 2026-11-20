@@ -69,6 +69,14 @@ def client_of(request) -> tuple[str | None, str | None]:
 # ---- the views of the user and the company
 
 
+def mfa_on(user_id) -> bool:
+    """Whether the second factor of the user is on (accounts.mfa)"""
+    from allauth.mfa.models import Authenticator
+
+    row = Authenticator.objects.filter(user_id=user_id, type=Authenticator.Type.TOTP).first()
+    return row is not None and bool(row.data.get("enabled_at"))
+
+
 def user_view(user: User) -> dict:
     return {
         "id": str(user.id),
@@ -78,6 +86,7 @@ def user_view(user: User) -> dict:
         "locale": user.locale,
         "avatarUrl": image_url(user.avatar_path),
         "avatarThumbUrl": thumbnail_url(user.avatar_path),
+        "mfaEnabled": mfa_on(user.id),
     }
 
 
@@ -347,7 +356,7 @@ class Signin(View):
     invalid_credentials. Five wrong passwords in a row lock the account for 15 minutes.
     """
 
-    openapi_request, openapi_response = "SignInRequest", "AuthResponse"
+    openapi_request, openapi_response = "SignInRequest", "SignInResult"
 
     def post(self, request):
         body = required(body_of(request))
@@ -377,6 +386,13 @@ class Signin(View):
                 User.objects.filter(id=user.id).update(failed_login_count=count, locked_until=locked)
         if matched is None:
             raise invalid_credentials()
+        if mfa_on(found.id):
+            # With the second factor, the password gives a challenge (accounts.mfa). The count of
+            # failures is kept: it counts the wrong codes too, which the right password must not clear
+            from accounts.mfa import challenge
+
+            check_not_blocked(found)
+            return ok(challenge(found.id, tenant))
         with transaction.atomic():
             user = User.objects.select_for_update().get(id=found.id)
             User.objects.filter(id=user.id).update(last_login=moment, failed_login_count=0, locked_until=None)

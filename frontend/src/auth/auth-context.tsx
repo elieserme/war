@@ -4,7 +4,7 @@
  */
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api, API_URL, setUnauthorizedHandler } from '@/api/client';
-import type { AuthResponse, CompanyAccess, CompanyView, InvitationPreview, MeResponse, SignUpRequest, UserView } from '@/api/types';
+import type { AuthResponse, CompanyAccess, CompanyView, InvitationPreview, MeResponse, MfaChallenge, SignInResult, SignUpRequest, UserView } from '@/api/types';
 import { clearSession, getRefreshToken, onSession, refreshSession, saveSession } from './session';
 
 export type AuthStatus = 'loading' | 'signedIn' | 'signedOut';
@@ -27,12 +27,15 @@ export interface AuthContextValue extends AuthState {
   can: (permission: string | undefined) => boolean;
   /** admin or owner: sees the link to the admin panel (06 §6). */
   isAdmin: boolean;
-  login: (email: string, password: string, remember: boolean) => Promise<void>;
+  /** The challenge of the second factor when the account has it (then verifyMfa), else null. */
+  login: (email: string, password: string, remember: boolean) => Promise<MfaChallenge | null>;
+  /** The second step of the signin: the challenge and a code of the app or a recovery code. */
+  verifyMfa: (challenge: string, code: string, remember: boolean) => Promise<void>;
   register: (request: SignUpRequest) => Promise<void>;
   logout: (allDevices?: boolean) => Promise<void>;
   switchCompany: (tenantId: string) => Promise<void>;
   previewInvitation: (token: string) => Promise<InvitationPreview>;
-  acceptInvitation: (token: string, data: { name?: string; password?: string }) => Promise<void>;
+  acceptInvitation: (token: string, data: { name?: string; password?: string }) => Promise<MfaChallenge | null>;
   requestPasswordReset: (email: string) => Promise<void>;
   resetPassword: (token: string, newPassword: string) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
@@ -143,7 +146,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       can,
       isAdmin: state.roles.some((role) => role === 'admin' || role === 'owner'),
       async login(email, password, remember) {
-        const auth = await api.post<AuthResponse>('/auth/signin', { email: email.trim(), password }, { auth: false });
+        const result = await api.post<SignInResult>('/auth/signin', { email: email.trim(), password }, { auth: false });
+        if ('mfaRequired' in result) return result;
+        await start(result, remember);
+        return null;
+      },
+      async verifyMfa(challenge, code, remember) {
+        const auth = await api.post<AuthResponse>('/auth/mfa/verify', { challenge, code: code.trim() }, { auth: false });
         await start(auth, remember);
       },
       async register(request) {
@@ -168,10 +177,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         api.get<InvitationPreview>(`/auth/invitations/${encodeURIComponent(token)}`, undefined, { auth: false }),
       async acceptInvitation(token, data) {
         // Signed in, the invitation joins the current user; otherwise name and password create it
-        const auth = await api.post<AuthResponse>(`/auth/invitations/${encodeURIComponent(token)}/accept`, data, {
+        const result = await api.post<SignInResult>(`/auth/invitations/${encodeURIComponent(token)}/accept`, data, {
           auth: state.status === 'signedIn',
         });
-        await start(auth, true);
+        // An existing account with the second factor: the code comes next (verifyMfa)
+        if ('mfaRequired' in result) return result;
+        await start(result, true);
+        return null;
       },
       async requestPasswordReset(email) {
         await api.post('/auth/recover-password', { email: email.trim() }, { auth: false });

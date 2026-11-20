@@ -291,6 +291,36 @@ Não há um objeto de contexto com usuário, tenant, papéis e IP. Cada parte ve
 
 O painel admin chama `GET /auth/me` após o login e só permite acesso se `roles` contiver `admin` ou `owner`. A API **também** valida: rotas de administração (usuários, roles, empresa, configurações) exigem permissões que só as roles `owner`/`admin` têm por padrão.
 
+### 5.6 Verificação em duas etapas
+
+Opcional, por usuário; nenhuma empresa a exige. É o TOTP de um aplicativo autenticador (HMAC-SHA1,
+6 dígitos, passos de 30 s, um passo de tolerância para cada lado; um código vale uma vez), como o
+das contas da plataforma (10 §3.1), mais **10 códigos de recuperação** de uso único (`xxxxx-xxxxx`,
+sem letras e dígitos que se confundem; guardados só como SHA-256).
+
+- **Ativar** (Minha conta > Segurança): `POST /auth/mfa/setup` dá um segredo novo e a URL
+  `otpauth://` do QR code; `POST /auth/mfa/enable { code }` confirma com um código do aplicativo,
+  liga o segundo fator, responde os códigos de recuperação (mostrados só ali), encerra as sessões
+  dos outros aparelhos e manda o e-mail `mfa_enabled`.
+- **Entrar:** com o segundo fator, a senha certa no `signin` (e no aceite de convite de quem já
+  tem conta e prova a senha, não a sessão) responde `{ mfaRequired: true, challenge,
+  challengeExpiresAt }` em vez dos tokens. O desafio é um JWT de 5 minutos para outra audiência
+  (`{JWT_AUDIENCE}/mfa`), que não abre rota nenhuma além de `POST /auth/mfa/verify { challenge,
+  code }`, onde o código do aplicativo ou um de recuperação dá os tokens (a empresa é escolhida
+  como no signin, com o `tenantId` pedido na senha). Usar um código de recuperação manda o e-mail
+  `mfa_recovery_used` com quantos restam. Código errado conta como senha errada: 5 falhas
+  seguidas (senha ou código) travam a conta 15 minutos (`401 account_locked`); a senha certa não
+  zera a contagem, só o código certo.
+- **Desativar** (o próprio usuário): `POST /auth/mfa/disable { code }`, com o código do aplicativo
+  ou um de recuperação; e-mail `mfa_disabled`. `POST /auth/mfa/recovery-codes { code }` (só o
+  código do aplicativo) troca os 10 códigos; os antigos deixam de valer.
+- **Emergência** (perdeu o celular e os códigos): um **proprietário** de qualquer empresa em que
+  a pessoa é membro ativo desliga pela tela de Usuários (`POST /users/{id}/reset-mfa`), ou o
+  **suporte**, com o motivo, pelo painel (`POST /platform/users/{id}/reset-mfa`). As sessões da
+  pessoa acabam, ela recebe o e-mail `mfa_disabled` dizendo quem desligou, e fica registrado no
+  histórico do vínculo (`mfaResetAt`) ou na auditoria da plataforma (`user.mfa_reset`). Quem
+  pede deve ser conferido antes: é a porta de entrada de quem roubou a senha.
+
 ## 6. Multi-tenant
 
 ### 6.1 Regra: as empresas nas mesmas tabelas, filtradas por `tenant_id`

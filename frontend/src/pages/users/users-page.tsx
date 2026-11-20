@@ -5,7 +5,9 @@
  * stores. A member is never removed: blocking is how someone leaves the company. PUT /users/{id} replaces the membership whole, so every change sends
  * the member as it is with the change (memberBody). The invitations (GET /users/invitations, the
  * whole list) are sent, resent and revoked. The API keeps its rules: only an owner gives the
- * owner profile, and the last active owner cannot be blocked nor lose it (409 last_owner).
+ * owner profile, and the last active owner cannot be blocked nor lose it (409 last_owner). In an
+ * emergency (the phone and the recovery codes lost), an owner turns off the second factor of an
+ * active member (POST /users/{id}/reset-mfa): their sessions end and they get an e-mail.
  */
 import { useCallback, useMemo, useState } from 'react';
 import { api, errorMessage } from '@/api/client';
@@ -25,6 +27,8 @@ import {
   Pencil,
   RotateCw,
   Send,
+  ShieldCheck,
+  ShieldOff,
   XCircle,
 } from 'lucide-react';
 import {
@@ -501,13 +505,31 @@ function useMemberActions() {
       }),
     [confirm, done],
   );
-  return { block, approve };
+  const resetMfa = useCallback(
+    (member: Member) =>
+      confirm({
+        title: `Desativar a verificação em duas etapas de ${member.user.name}?`,
+        description:
+          'Use só numa emergência: quando a pessoa perdeu o celular e os códigos de recuperação. Depois de conferir que é mesmo ela quem pede, a conta passa a entrar só com a senha, as sessões abertas são encerradas e ela recebe um e-mail. Fica registrado no histórico.',
+        confirmLabel: 'Desativar',
+        destructive: true,
+        action: async () => {
+          await api.post(`/users/${member.id}/reset-mfa`, {});
+          done(
+            `A verificação em duas etapas de ${member.user.name} foi desativada.`,
+          );
+        },
+      }),
+    [confirm, done],
+  );
+  return { block, approve, resetMfa };
 }
 
 function MembersTab({ onEdit }: { onEdit: (member: Member) => void }) {
-  const { can, user } = useAuth();
+  const { can, user, roles: myRoles } = useAuth();
+  const owner = myRoles.includes(OWNER);
   const { stores } = useStore();
-  const { block, approve } = useMemberActions();
+  const { block, approve, resetMfa } = useMemberActions();
   const columns = useMemo<ColumnDef<Member>[]>(
     () => [
       {
@@ -526,6 +548,14 @@ function MembersTab({ onEdit }: { onEdit: (member: Member) => void }) {
                   <span className="ms-1.5 text-xs font-normal text-muted-foreground">
                     (você)
                   </span>
+                )}
+                {row.original.user.mfaEnabled && (
+                  <ShieldCheck
+                    className="ms-1.5 inline size-3.5 text-emerald-600 dark:text-emerald-400"
+                    aria-label="Verificação em duas etapas ativa"
+                  >
+                    <title>Verificação em duas etapas ativa</title>
+                  </ShieldCheck>
                 )}
               </div>
               <div className="truncate text-xs text-muted-foreground">
@@ -622,6 +652,17 @@ function MembersTab({ onEdit }: { onEdit: (member: Member) => void }) {
                       <CircleCheck /> Aprovar acesso
                     </DropdownMenuItem>
                   )}
+                  {owner &&
+                    !self &&
+                    member.status === 'active' &&
+                    member.user.mfaEnabled && (
+                      <DropdownMenuItem
+                        onSelect={() => resetMfa(member)}
+                        className="text-destructive focus:text-destructive"
+                      >
+                        <ShieldOff /> Desativar verificação em duas etapas
+                      </DropdownMenuItem>
+                    )}
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
@@ -631,7 +672,7 @@ function MembersTab({ onEdit }: { onEdit: (member: Member) => void }) {
         meta: { cellClassName: 'text-end' },
       },
     ],
-    [can, user?.id, stores, block, approve, onEdit],
+    [can, user?.id, owner, stores, block, approve, resetMfa, onEdit],
   );
   return (
     <DataTable<Member>

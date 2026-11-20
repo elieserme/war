@@ -40,6 +40,7 @@ PUBLIC = {
     ("POST", "/v1/auth/reset-password"),
     ("GET", "/v1/auth/invitations/{token}"),
     ("POST", "/v1/auth/invitations/{token}/accept"),
+    ("POST", "/v1/auth/mfa/verify"),
     ("POST", "/v1/billing/mercadopago/webhook"),
     ("GET", "/v1/utils/cep/{cep}"),
     ("GET", "/v1/utils/cnpj/{cnpj}"),

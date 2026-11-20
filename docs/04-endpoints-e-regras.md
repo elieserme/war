@@ -77,7 +77,13 @@ Formato `modulo.recurso.acao` simplificado para `recurso.acao`. Ações: `read`,
 | Método e rota | Acesso | Corpo / resposta |
 |---------------|--------|------------------|
 | `POST /auth/signup` | público | ver exemplo abaixo → `201` + `AuthResponse` |
-| `POST /auth/signin` | público | `{ email, password, tenantId? }` → `AuthResponse` |
+| `POST /auth/signin` | público | `{ email, password, tenantId? }` → `AuthResponse`; com a verificação em duas etapas, `{ mfaRequired: true, challenge, challengeExpiresAt }` (02 §5.6) |
+| `POST /auth/mfa/verify` | público | `{ challenge, code }` (código do aplicativo ou de recuperação) → `AuthResponse`; código errado → `401 invalid_code` (conta para o bloqueio de 15 minutos); desafio vencido → `401 token_expired` |
+| `GET /auth/mfa` | autenticado | `{ enabled, enabledAt, recoveryCodesLeft }` |
+| `POST /auth/mfa/setup` | autenticado | → `{ secret, otpauthUrl }` (um segredo novo a cada chamada); já ativa → `409 mfa_enabled` |
+| `POST /auth/mfa/enable` | autenticado | `{ code }` do aplicativo → `{ recoveryCodes }` (10, mostrados só agora); encerra as outras sessões; sem setup → `409 mfa_setup_required`; código errado → `422 code` |
+| `POST /auth/mfa/disable` | autenticado | `{ code }` do aplicativo ou de recuperação → `204`; desativada → `409 mfa_disabled` |
+| `POST /auth/mfa/recovery-codes` | autenticado | `{ code }` do aplicativo → `{ recoveryCodes }`; os antigos deixam de valer |
 | `POST /auth/refresh` | público | `{ refreshToken }` → `AuthResponse` |
 | `POST /auth/signout` | autenticado | `{ refreshToken, allDevices?: boolean }` → `204` |
 | `POST /auth/recover-password` | público | `{ email }` → `202` |
@@ -90,7 +96,7 @@ Formato `modulo.recurso.acao` simplificado para `recurso.acao`. Ações: `read`,
 | `GET /auth/sessions` | autenticado | sessões ativas (famílias de refresh) |
 | `DELETE /auth/sessions/{familyId}` | autenticado | revoga sessão |
 | `GET /auth/invitations/{token}` | público | `{ companyName, email, hasAccount, expiresAt }` |
-| `POST /auth/invitations/{token}/accept` | público/autenticado | `{ name?, password? }` → `AuthResponse` |
+| `POST /auth/invitations/{token}/accept` | público/autenticado | `{ name?, password? }` → `AuthResponse`; quem já tem conta com a verificação em duas etapas e prova a senha (não a sessão) recebe o desafio, como no signin |
 
 Exemplo `POST /auth/signup`:
 
@@ -144,11 +150,12 @@ Exemplo `POST /auth/signup`:
 | `GET/PUT /companies/current/settings` | `settings.update` | **Prevista:** `settings` JSON validado por schema |
 | `GET/PUT /companies/current/sequences` | `settings.update` | **Prevista:** numeração de documentos |
 | `GET /companies/current/revisions` | `company.read` | **Prevista:** histórico |
-| `GET /users` | `users.read` | memberships do tenant (`id`, `user { id, name, email }`, `roles [{ id, code, name }]`, `storeIds`, `status`, `isOwner`, `jobTitle`, `commissionPercent`, `defaultStoreId`, `joinedAt`). Paginado (`page`, `size`, `X-Total-Count`, `Link`), sempre ordenado por `joinedAt`; **não** aceita filtros nem `sort` |
+| `GET /users` | `users.read` | memberships do tenant (`id`, `user { id, name, email, mfaEnabled }`, `roles [{ id, code, name }]`, `storeIds`, `status`, `isOwner`, `jobTitle`, `commissionPercent`, `defaultStoreId`, `joinedAt`). Paginado (`page`, `size`, `X-Total-Count`, `Link`), sempre ordenado por `joinedAt`; **não** aceita filtros nem `sort` |
 | `GET /users/{membershipId}` | `users.read` | |
 | `PUT /users/{membershipId}` | `users.update` | `{ roleIds, storeIds, status, jobTitle, commissionPercent, defaultStoreId }` → **`200`** com o membro atualizado (não `204` como no CRUD padrão). Só um `owner` dá ou tira o perfil `owner`; o último `owner` ativo não pode ser rebaixado nem suspenso (`409 last_owner`) |
 | ~~`DELETE /users/{membershipId}`~~ | — | **não existe:** um vínculo nunca é excluído, nem vai para lixeira; a pessoa sai da empresa sendo bloqueada (`PUT` com `status: suspended`), o que revoga as sessões desse tenant, e volta sendo aprovada (`status: active`). Não há `users.delete`, `GET /users/trash` nem `POST /users/{id}/restore` |
 | `GET /users/{id}/revisions` | `users.audit` | |
+| `POST /users/{membershipId}/reset-mfa` | `users.update` e ser `owner` | emergência: desliga a verificação em duas etapas do membro (02 §5.6); as sessões dele acabam, ele recebe e-mail e o histórico ganha `mfaResetAt` → `200` com o membro. Não `owner` → `403`; o próprio → `409 self`; vínculo não ativo → `409 membership_inactive`; desativada → `409 mfa_disabled` |
 | `GET /users/invitations` | `users.read` | todos os convites da empresa, mais recentes primeiro, **sem paginação** (array completo, sem `X-Total-Count`) e sem `sort` |
 | `POST /users/invitations` | `users.invite` | `{ email, name?, roleIds[], storeIds[] }` |
 | `POST /users/invitations/{id}/resend` | `users.invite` | gera novo token |
@@ -550,18 +557,19 @@ escrita grava `platform_audit` na mesma transação.
 | `PUT /platform/plans/{id}` | o plano inteiro; não se apaga plano (desativa); o padrão só deixa de ser marcando outro (`422 isDefault`); o preço novo vale a partir da próxima fatura |
 | `POST /platform/companies/{id}/block` | `{ reason }` (1 a 500): `status=suspended`, as sessões da empresa acabam; ninguém entra (`403 company_blocked` no signin; `403 membership_inactive` nas rotas); empresa cancelada → `409 company_cancelled` |
 | `POST /platform/companies/{id}/unblock` | volta a `active` |
-| `GET /platform/users?q=&blocked=` | contas de usuário de todas as empresas, paginada; `companies` é o número de vínculos |
+| `GET /platform/users?q=&blocked=` | contas de usuário de todas as empresas, paginada; `companies` é o número de vínculos; `mfaEnabled` |
 | `GET /platform/users/{id}` | mais `sessions` (abertas) e `memberships` (`companyId, tradeName, companyStatus, status, roles`) |
 | `POST /platform/users/{id}/block` | `{ reason }`: a conta não entra em nenhuma empresa (`403 account_blocked` no signin, só com a senha certa) e as sessões acabam |
 | `POST /platform/users/{id}/unblock` | desbloqueia |
 | `POST /platform/users/{id}/signout` | encerra todas as sessões, sem bloquear |
+| `POST /platform/users/{id}/reset-mfa` | `{ reason }`: emergência, desliga a verificação em duas etapas do usuário (02 §5.6); as sessões acabam e ele recebe e-mail; desativada → `409 mfa_disabled` |
 | `GET /platform/accounts` | as contas da plataforma (lista simples) |
 | `POST /platform/accounts` | `{ email, name, password }` → `201`, um operador; e-mail repetido → `409 email_already_registered` |
 | `PUT /platform/accounts/{id}` | `{ name }` |
 | `POST /platform/accounts/{id}/block` | as sessões acabam; a própria conta → `409 self`; o último operador ativo → `409 last_operator` |
 | `POST /platform/accounts/{id}/unblock` | desbloqueia e destrava as tentativas |
 | `POST /platform/accounts/{id}/reset-mfa` | tira o segundo fator e encerra as sessões; o próximo login faz o `setup` |
-| `GET /platform/audit?accountId=&targetType=&targetId=` | paginada, mais nova primeiro: `action` (`signin`, `mfa.enabled`, `mfa.reset`, `password.changed`, `company.blocked`, `company.unblocked`, `user.blocked`, `user.unblocked`, `user.signed_out`, `account.created`, `account.updated`, `account.blocked`, `account.unblocked`, `plan.created`, `plan.updated`, `subscription.plan_changed`, `subscription.trial_extended`, `subscription.discount_changed`, `credit.granted`, `invoice.refunded`, `invoice.marked_paid`, `invoice.due_changed`, `support.ticket_opened`, `support.ticket_replied`, `support.ticket_closed`), `targetType`, `targetId`, `data`, `ip`, quem (`accountName`, `accountEmail`) |
+| `GET /platform/audit?accountId=&targetType=&targetId=` | paginada, mais nova primeiro: `action` (`signin`, `mfa.enabled`, `mfa.reset`, `password.changed`, `company.blocked`, `company.unblocked`, `user.blocked`, `user.unblocked`, `user.signed_out`, `user.mfa_reset`, `account.created`, `account.updated`, `account.blocked`, `account.unblocked`, `plan.created`, `plan.updated`, `subscription.plan_changed`, `subscription.trial_extended`, `subscription.discount_changed`, `credit.granted`, `invoice.refunded`, `invoice.marked_paid`, `invoice.due_changed`, `support.ticket_opened`, `support.ticket_replied`, `support.ticket_closed`), `targetType`, `targetId`, `data`, `ip`, quem (`accountName`, `accountEmail`) |
 
 ## 15. Suporte (`/v1/support` e `/v1/platform/support`)
 

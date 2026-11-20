@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { useT } from '@/i18n/i18n';
 import { applyApiErrors } from '@/lib/forms';
 import { emailSchema } from '@/shared/schemas';
+import type { MfaChallenge } from '@/api/types';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
@@ -15,6 +16,7 @@ import { FormAlert } from '@/components/erp/form-alert';
 import { PasswordInput } from '@/components/erp/password-input';
 import { useAuth } from '../auth-context';
 import { safeNext } from '../next';
+import { MfaStep } from './mfa-step';
 
 const schema = z.object({
   email: emailSchema,
@@ -31,6 +33,8 @@ export function SignInPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [error, setError] = useState<string | null>(null);
+  // The password was right; the account asks for the code of the second factor
+  const [challenge, setChallenge] = useState<MfaChallenge | null>(null);
   const notice = params.get('expired')
     ? t('auth.signin.expired')
     : params.get('reset')
@@ -45,7 +49,11 @@ export function SignInPage() {
   async function onSubmit(values: Values) {
     setError(null);
     try {
-      await login(values.email, values.password, values.remember);
+      const mfa = await login(values.email, values.password, values.remember);
+      if (mfa) {
+        setChallenge(mfa);
+        return;
+      }
       navigate(safeNext(params.get('next')), { replace: true });
     } catch (e) {
       setError(applyApiErrors(form, e));
@@ -53,6 +61,20 @@ export function SignInPage() {
   }
 
   const busy = form.formState.isSubmitting;
+
+  if (challenge) {
+    return (
+      <MfaStep
+        challenge={challenge}
+        remember={form.getValues('remember')}
+        onDone={() => navigate(safeNext(params.get('next')), { replace: true })}
+        onBack={() => {
+          setChallenge(null);
+          form.setValue('password', '');
+        }}
+      />
+    );
+  }
 
   return (
     <Form {...form}>

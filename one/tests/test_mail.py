@@ -72,6 +72,13 @@ SAMPLES = {
     "support_reply": TICKET | {"name": "Bruno"},
     "support_created": TICKET | {"name": "Bruno"},
     "support_closed": TICKET | {"name": "Bruno", "excerpt": ""},
+    "mfa_enabled": {"name": "Bruno", "link": "https://app.taligent.com.br/account/security"},
+    "mfa_disabled": {
+        "name": "Bruno",
+        "by": "Ana, proprietária de Loja A",
+        "link": "https://app.taligent.com.br/account/security",
+    },
+    "mfa_recovery_used": {"name": "Bruno", "left": "9", "link": "https://app.taligent.com.br/account/security"},
 }
 
 

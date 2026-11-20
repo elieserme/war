@@ -40,3 +40,16 @@ urlpatterns += [
     path("v1/companies/current", company.CurrentCompany.as_view()),
     path("v1/companies/current/logo", company.Logo.as_view()),
 ]
+
+from accounts import mfa  # noqa: E402
+
+urlpatterns += [
+    path("v1/auth/mfa", mfa.Status.as_view()),
+    path("v1/auth/mfa/verify", mfa.Verify.as_view()),
+    path("v1/auth/mfa/setup", mfa.Setup.as_view()),
+    path("v1/auth/mfa/enable", mfa.Enable.as_view()),
+    path("v1/auth/mfa/disable", mfa.Disable.as_view()),
+    path("v1/auth/mfa/recovery-codes", mfa.NewRecoveryCodes.as_view()),
+    path("v1/users/<str:id>/reset-mfa", mfa.ResetMember.as_view()),
+    path("v1/platform/users/<str:id>/reset-mfa", mfa.PlatformReset.as_view()),
+]

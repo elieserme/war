@@ -671,13 +671,14 @@ func (q *Queries) UpdateMembership(ctx context.Context, arg UpdateMembershipPara
 }
 
 const usersByIDs = `-- name: UsersByIDs :many
-select id, name, email from custom_user where id = any($1::uuid[])
+select id, name, email, (totp_enabled_at is not null)::boolean as mfa_enabled from custom_user where id = any($1::uuid[])
 `
 
 type UsersByIDsRow struct {
-	ID    uuid.UUID
-	Name  string
-	Email string
+	ID         uuid.UUID
+	Name       string
+	Email      string
+	MfaEnabled bool
 }
 
 func (q *Queries) UsersByIDs(ctx context.Context, ids []uuid.UUID) ([]UsersByIDsRow, error) {
@@ -689,7 +690,12 @@ func (q *Queries) UsersByIDs(ctx context.Context, ids []uuid.UUID) ([]UsersByIDs
 	var items []UsersByIDsRow
 	for rows.Next() {
 		var i UsersByIDsRow
-		if err := rows.Scan(&i.ID, &i.Name, &i.Email); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Email,
+			&i.MfaEnabled,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

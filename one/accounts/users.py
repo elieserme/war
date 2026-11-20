@@ -14,7 +14,7 @@ from django.db import transaction
 from accounts import catalog, memberships
 from accounts.models import Company, Invitation, Membership, User
 from accounts.passwords import policy_errors
-from accounts.views import client_of, invalid_credentials, issue
+from accounts.views import client_of, invalid_credentials, issue, mfa_on
 from core import access, audit, mail, problems
 from core.audit import Tx, now
 from core.http import body_of, created_json, no_content, ok, optional_object, origin_of, page_response, paging, required
@@ -33,7 +33,9 @@ def view(m: Membership) -> dict:
     user = m.user
     return {
         "id": str(m.id),
-        "user": {"id": str(user.id), "name": user.name, "email": user.email} if user else None,
+        "user": {"id": str(user.id), "name": user.name, "email": user.email, "mfaEnabled": mfa_on(user.id)}
+        if user
+        else None,
         "roles": role_views(m.roles.all()),
         "storeIds": [str(s.id) for s in sorted(m.stores.all(), key=lambda s: s.id)],
         "status": m.status,
@@ -400,6 +402,11 @@ class AcceptInvitation(View):
             stores = list(Store.objects.of(inv.company_id).filter(id__in=inv.store_ids))
             memberships.create(tx, user, roles, stores)
             check_users(tx)
+        # An existing user who proves the password, not the session, passes the second factor too
+        if existing is not None and (signed_in is None or signed_in != existing.id) and mfa_on(user.id):
+            from accounts.mfa import challenge
+
+            return ok(challenge(user.id, inv.company_id))
         with transaction.atomic():
             response, _ = issue(User.objects.get(id=user.id), inv.company_id, None, client_of(request))
         return ok(response)

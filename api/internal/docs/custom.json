@@ -862,7 +862,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthResponse"
+                  "$ref": "#/components/schemas/SignInResult"
                 }
               }
             }
@@ -1457,6 +1457,335 @@
         ]
       }
     },
+    "/v1/auth/mfa/verify": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaVerifyInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Código inválido (invalid_code), desafio expirado ou conta bloqueada",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem acesso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Segundo passo da entrada: o desafio e um código do aplicativo ou de recuperação",
+        "security": []
+      }
+    },
+    "/v1/auth/mfa": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Se a verificação em duas etapas está ativa, e os códigos de recuperação que restam",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/auth/mfa/setup": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaSetup"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária ou conta bloqueada por tentativas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Já está ativa (mfa_enabled)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Começa a ativação: um segredo novo e a URL do QR code",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/auth/mfa/enable": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaCodeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaRecoveryCodes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária ou conta bloqueada por tentativas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Já está ativa (mfa_enabled) ou falta o setup (mfa_setup_required)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Código inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Ativa com um código do aplicativo; responde os códigos de recuperação (mostrados uma vez) e encerra as outras sessões",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/auth/mfa/disable": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaCodeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Feito"
+          },
+          "401": {
+            "description": "Autenticação necessária ou conta bloqueada por tentativas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Não está ativa (mfa_disabled)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Código inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Desativa com um código do aplicativo ou de recuperação",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/auth/mfa/recovery-codes": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaCodeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaRecoveryCodes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária ou conta bloqueada por tentativas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Não está ativa (mfa_disabled)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Código inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Gera 10 códigos de recuperação novos; os antigos deixam de valer",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
     "/v1/auth/invitations/{token}": {
       "get": {
         "responses": {
@@ -1516,7 +1845,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthResponse"
+                  "$ref": "#/components/schemas/SignInResult"
                 }
               }
             }
@@ -2037,6 +2366,82 @@
               "type": "string",
               "format": "uuid"
             }
+          }
+        ]
+      }
+    },
+    "/v1/users/{id}/reset-mfa": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só um proprietário",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Não está ativa (mfa_disabled), é o próprio usuário (self) ou o vínculo não está ativo (membership_inactive)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Users"
+        ],
+        "summary": "Emergência: o proprietário desativa a verificação em duas etapas do usuário; as sessões dele acabam e ele recebe um e-mail",
+        "security": [
+          {
+            "Bearer": []
           }
         ]
       }
@@ -10182,6 +10587,102 @@
         ]
       }
     },
+    "/v1/platform/users/{id}/reset-mfa": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformBlockInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformUserDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Só para operadores",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrada",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Não está ativa (mfa_disabled)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Falta o motivo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Platform"
+        ],
+        "summary": "Emergência: desativa a verificação em duas etapas do usuário; as sessões acabam e ele recebe um e-mail",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
     "/v1/platform/audit": {
       "get": {
         "parameters": [
@@ -12587,9 +13088,129 @@
           "requestId"
         ]
       },
+      "MfaChallenge": {
+        "type": "object",
+        "description": "A senha está certa e a conta tem a verificação em duas etapas: o código vai para /v1/auth/mfa/verify",
+        "properties": {
+          "mfaRequired": {
+            "type": "boolean",
+            "const": true
+          },
+          "challenge": {
+            "type": "string",
+            "description": "Token de 5 minutos para o verify"
+          },
+          "challengeExpiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "mfaRequired",
+          "challenge",
+          "challengeExpiresAt"
+        ]
+      },
+      "SignInResult": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/AuthResponse"
+          },
+          {
+            "$ref": "#/components/schemas/MfaChallenge"
+          }
+        ]
+      },
+      "MfaVerifyInput": {
+        "type": "object",
+        "properties": {
+          "challenge": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "description": "6 dígitos do aplicativo, ou um código de recuperação (xxxxx-xxxxx)"
+          }
+        },
+        "required": [
+          "challenge",
+          "code"
+        ]
+      },
+      "MfaCodeInput": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "6 dígitos do aplicativo (ou, para desativar, um código de recuperação)"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "MfaStatus": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "enabledAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "recoveryCodesLeft": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "enabledAt",
+          "recoveryCodesLeft"
+        ]
+      },
+      "MfaSetup": {
+        "type": "object",
+        "properties": {
+          "secret": {
+            "type": "string",
+            "description": "O segredo em base32, para digitar no aplicativo"
+          },
+          "otpauthUrl": {
+            "type": "string",
+            "description": "A URL otpauth:// do QR code"
+          }
+        },
+        "required": [
+          "secret",
+          "otpauthUrl"
+        ]
+      },
+      "MfaRecoveryCodes": {
+        "type": "object",
+        "properties": {
+          "recoveryCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "10 códigos de uso único; mostrados só agora"
+          }
+        },
+        "required": [
+          "recoveryCodes"
+        ]
+      },
       "UserView": {
         "type": "object",
         "properties": {
+          "mfaEnabled": {
+            "type": "boolean",
+            "description": "Se a verificação em duas etapas está ativa"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -12623,6 +13244,7 @@
           }
         },
         "required": [
+          "mfaEnabled",
           "id",
           "name",
           "email",
@@ -13272,6 +13894,10 @@
           "user": {
             "type": "object",
             "properties": {
+              "mfaEnabled": {
+                "type": "boolean",
+                "description": "Se a verificação em duas etapas está ativa"
+              },
               "id": {
                 "type": "string",
                 "format": "uuid"
@@ -13284,6 +13910,7 @@
               }
             },
             "required": [
+              "mfaEnabled",
               "id",
               "name",
               "email"
@@ -16458,6 +17085,10 @@
       "PlatformUser": {
         "type": "object",
         "properties": {
+          "mfaEnabled": {
+            "type": "boolean",
+            "description": "Se a verificação em duas etapas está ativa"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -16500,6 +17131,7 @@
           }
         },
         "required": [
+          "mfaEnabled",
           "id",
           "name",
           "email",
@@ -16509,6 +17141,10 @@
       "PlatformUserDetail": {
         "type": "object",
         "properties": {
+          "mfaEnabled": {
+            "type": "boolean",
+            "description": "Se a verificação em duas etapas está ativa"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -16588,6 +17224,7 @@
           }
         },
         "required": [
+          "mfaEnabled",
           "id",
           "name",
           "email",
