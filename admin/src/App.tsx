@@ -12,6 +12,7 @@ import { Login } from "./pages/Login";
 import { MyAccount } from "./pages/MyAccount";
 import { OperatorList } from "./pages/Operators";
 import { PlanList } from "./pages/Plans";
+import { SupportList, SupportShow } from "./pages/Support";
 import { UserList, UserShow } from "./pages/Users";
 import { MODE_STORAGE_KEY, theme } from "./theme";
 
@@ -53,6 +54,8 @@ export const App = () => (
               <Route path="/users" element={<UserList />} />
               <Route path="/users/:id" element={<UserShow />} />
               <Route path="/invoices" element={<InvoiceList />} />
+              <Route path="/support" element={<SupportList />} />
+              <Route path="/support/:id" element={<SupportShow />} />
               <Route path="/plans" element={<PlanList />} />
               <Route path="/operators" element={<OperatorList />} />
               <Route path="/audit" element={<AuditList />} />

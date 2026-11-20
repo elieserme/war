@@ -5,7 +5,10 @@ routes. The views are plain APIViews without serializers, so the schemas come fr
 - a resource of core.resources (a view with a spec) gets {Entity} and {Entity}Input from the
   fields of its Spec (kinds, nullability, sizes, the values of an enum, the children);
 - a hand-written view names its schemas with openapi_request / openapi_response (names of SCHEMAS
-  below); without them its body and answer are any JSON object.
+  below); without them its body and answer are any JSON object. openapi_form names the
+  multipart/form-data body it also takes; openapi_response may be a dict by method, and "[Name]"
+  is a page of Name (Link and X-Total-Count); openapi_query is the (name, description) of the
+  parameters of its GET.
 
 Every operation needs the Bearer token but the ones of PUBLIC (security []). The errors answer
 application/problem+json (Problem).
@@ -14,6 +17,7 @@ application/problem+json (Problem).
 from __future__ import annotations
 
 import inspect
+import json
 import re
 import threading
 
@@ -271,7 +275,12 @@ class Schema(AutoSchema):
         return {"$ref": f"#/components/schemas/{name}"}
 
     def named(self, name: str) -> dict:
-        return self.component(name, SCHEMAS[name])
+        """The schema of the name, with the schemas it refers to"""
+        schema = SCHEMAS[name]
+        for other in re.findall(r"#/components/schemas/(\w+)", json.dumps(schema)):
+            if other != name and other in SCHEMAS:
+                self.named(other)
+        return self.component(name, schema)
 
     def entity(self, direction: str) -> dict:
         spec = self.spec()
@@ -323,9 +332,17 @@ class Schema(AutoSchema):
 
     def get_override_parameters(self):
         kind = self.kind()
+        from drf_spectacular.utils import OpenApiParameter
+
+        query = getattr(self.view, "openapi_query", None)
+        if self.method == "GET" and not kind and query:
+            return [
+                OpenApiParameter("page", int, description="Página, a partir de 0"),
+                OpenApiParameter("size", int, description="Itens por página (padrão 20)"),
+                *(OpenApiParameter(name, str, description=description) for name, description in query),
+            ]
         if self.method != "GET" or kind not in ("Collection", "Trash"):
             return []
-        from drf_spectacular.utils import OpenApiParameter
 
         out = [
             OpenApiParameter("page", int, description="Página, a partir de 0"),
@@ -358,7 +375,11 @@ class Schema(AutoSchema):
             schema = self.named(self.view.openapi_request)
         else:
             schema = read_fields(self.view.__class__) or ANY_OBJECT
-        return {"content": {"application/json": {"schema": schema}}}
+        content = {"application/json": {"schema": schema}}
+        form = getattr(self.view, "openapi_form", None)
+        if form:
+            content["multipart/form-data"] = {"schema": self.named(form)}
+        return {"content": content}
 
     def _get_response_bodies(self, direction="response"):
         kind, method = self.kind(), self.method
@@ -396,9 +417,19 @@ class Schema(AutoSchema):
             responses["204"] = {"description": ""}
         else:
             name = getattr(self.view, "openapi_response", None)
-            schema = self.named(name) if name else {}
+            if isinstance(name, dict):
+                name = name.get(method)
             status = "201" if method == "POST" and getattr(self.view, "openapi_created", False) else "200"
-            responses[status] = {"description": "", "content": {"application/json": {"schema": schema}}}
+            if name and name.startswith("["):
+                items = self.named(name.strip("[]"))
+                responses[status] = {
+                    "description": "A página (Link e X-Total-Count nos cabeçalhos)",
+                    "headers": listing,
+                    "content": {"application/json": {"schema": {"type": "array", "items": items}}},
+                }
+            else:
+                schema = self.named(name) if name else {}
+                responses[status] = {"description": "", "content": {"application/json": {"schema": schema}}}
         responses["default"] = {"description": "Um problema (RFC 9457)", **problem}
         return responses
 

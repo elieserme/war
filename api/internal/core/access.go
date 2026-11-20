@@ -288,14 +288,15 @@ func (a *App) StartWithID(c fiber.Ctx, permission, param string) (*Caller, strin
 }
 
 // writes is a request that changes data of the company: any method but GET, HEAD and OPTIONS,
-// outside /v1/auth (the session and the profile of the user) and /v1/billing (to pay)
+// outside /v1/auth (the session and the profile of the user), /v1/billing (to pay) and
+// /v1/support (to ask for help)
 func writes(c fiber.Ctx) bool {
 	switch c.Method() {
 	case fiber.MethodGet, fiber.MethodHead, fiber.MethodOptions:
 		return false
 	}
 	path := c.Path()
-	return !strings.HasPrefix(path, "/v1/auth/") && !strings.HasPrefix(path, "/v1/billing/")
+	return !strings.HasPrefix(path, "/v1/auth/") && !strings.HasPrefix(path, "/v1/billing/") && !strings.HasPrefix(path, "/v1/support/")
 }
 
 // SubscriptionReadOnly is 402 subscription_read_only: the company sees, exports and pays, but does not write

@@ -181,6 +181,12 @@ const CompanyPage = lazyPage(() =>
 const BillingPage = lazyPage(() =>
   import('@/pages/settings/billing-page').then((m) => m.BillingPage),
 );
+const SupportPage = lazyPage(() =>
+  import('@/pages/support/support-pages').then((m) => m.SupportPage),
+);
+const SupportTicketPage = lazyPage(() =>
+  import('@/pages/support/support-pages').then((m) => m.SupportTicketPage),
+);
 const StoresPage = lazyPage(() =>
   import('@/pages/settings/registers').then((m) => m.StoresPage),
 );
@@ -295,6 +301,7 @@ const DONE = new Set([
   '/registry/cost-centers',
   '/settings/company',
   '/settings/billing',
+  '/support',
   '/settings/stores',
   '/settings/warehouses',
   '/settings/payment-methods',
@@ -701,6 +708,9 @@ export function AppRoutingSetup() {
             <Route path="account/profile" element={<ProfilePage />} />
             <Route path="account/security" element={<SecurityPage />} />
             <Route path="account/sessions" element={<SessionsPage />} />
+            {/* Every member opens tickets (04 §15): no permission */}
+            <Route path="support" element={<SupportPage />} />
+            <Route path="support/:id" element={<SupportTicketPage />} />
             <Route path="404" element={<NotFoundPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>

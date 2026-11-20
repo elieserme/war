@@ -5,6 +5,7 @@ import {
   ApartmentOutlined,
   SellOutlined,
   ReceiptLongOutlined,
+  SupportAgentOutlined,
   HistoryOutlined,
   LogoutOutlined,
   ManageAccountsOutlined,
@@ -40,6 +41,7 @@ const WIDTH = 240;
 const MENU: { to: string; label: string; icon: ReactNode }[] = [
   { to: "/companies", label: "Empresas", icon: <ApartmentOutlined /> },
   { to: "/users", label: "Contas de usuário", icon: <PeopleAltOutlined /> },
+  { to: "/support", label: "Suporte", icon: <SupportAgentOutlined /> },
   { to: "/invoices", label: "Faturas", icon: <ReceiptLongOutlined /> },
   { to: "/plans", label: "Planos", icon: <SellOutlined /> },
   { to: "/operators", label: "Operadores", icon: <ShieldOutlined /> },

@@ -42,6 +42,14 @@ def test_a_failure_of_the_smtp_is_retried(monkeypatch):
 # The payloads of every template, as the API enqueues them (the same as api/internal/core/mail_test.go)
 SUBSCRIPTION = "https://app.taligent.com.br/settings/subscription"
 INVOICE = {"name": "Ana", "company": "Loja A", "number": "2026-000123", "total": "R$ 89,90", "link": SUBSCRIPTION}
+TICKET = {
+    "number": "42",
+    "company": "Loja A",
+    "subject": "Erro ao imprimir",
+    "category": "Problema",
+    "excerpt": "A impressão sai em branco.\nSegue a tela.",
+    "link": "https://app.taligent.com.br/support/x",
+}
 SAMPLES = {
     "welcome": {"name": "Ana", "company": "Loja A", "link": "https://app.taligent.com.br/"},
     "invite": {"name": "", "company": "Loja A", "hours": "72", "link": "https://app.taligent.com.br/auth/invite?t=x"},
@@ -59,6 +67,11 @@ SAMPLES = {
     "invoice_overdue": INVOICE | {"dueOn": "10/12/2026", "readOnlyOn": "17/12/2026"},
     "subscription_read_only": INVOICE,
     "invoice_paid": INVOICE,
+    "support_opened": TICKET | {"author": "Bruno", "link": "https://admin.taligent.com.br/support/x"},
+    "support_user_reply": TICKET | {"author": "Bruno", "link": "https://admin.taligent.com.br/support/x"},
+    "support_reply": TICKET | {"name": "Bruno"},
+    "support_created": TICKET | {"name": "Bruno"},
+    "support_closed": TICKET | {"name": "Bruno", "excerpt": ""},
 }
 
 

@@ -135,6 +135,7 @@ INSTALLED_APPS = [
     "reports",
     "billing",
     "operators",
+    "support",
 ]
 
 MIDDLEWARE = [
@@ -325,6 +326,8 @@ DEFAULT_FROM_EMAIL = env("MAIL_FROM", "taligent.com.br <nao-responda@taligent.co
 MAIL_BRAND_NAME = env("MAIL_BRAND_NAME", "taligent.com.br")
 MAIL_BRAND_URL = env("MAIL_BRAND_URL", "https://taligent.com.br")
 MAIL_BRAND_COLOR = env("MAIL_BRAND_COLOR", "#223170")
+# The team of support: a new ticket and each answer of a user (empty: none is sent)
+SUPPORT_EMAIL = env("SUPPORT_EMAIL", "")
 
 # Money (django-money): the company's currency
 DEFAULT_CURRENCY = "BRL"

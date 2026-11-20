@@ -181,6 +181,7 @@ SMTP_USERNAME=
 SMTP_PASSWORD=
 SMTP_TLS=false
 MAIL_FROM="decisao.net <nao-responda@decisao.net>"
+SUPPORT_EMAIL=                              # a equipe de suporte: chamado aberto e resposta do usuário (04 §15); vazio, nenhum e-mail
 
 REPORT_MAX_ROWS=20000                       # acima disso: 422 report_too_large (§17)
 REPORT_TIMEOUT_SECONDS=60

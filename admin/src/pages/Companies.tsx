@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
 
-import { ArrowBack, BlockOutlined, LockOpenOutlined, SearchOutlined } from "@mui/icons-material";
+import { ArrowBack, BlockOutlined, LockOpenOutlined, SearchOutlined, SupportAgentOutlined } from "@mui/icons-material";
 import {
   Alert,
   Box,
@@ -26,6 +26,7 @@ import { ConfirmDialog, Field, FieldGrid, Section, StatusChip, useToast } from "
 import { PageHeader } from "../components/Layout";
 import { formatCnpj, formatDateTime, formatInteger, roleLabel, SUBSCRIPTION_STATUS } from "../format";
 import { type Invoice, InvoiceTable } from "./Invoices";
+import { NewTicketDialog } from "./Support";
 import { type Subscription, SubscriptionChip, SubscriptionSection } from "./SubscriptionSection";
 import { useLoad } from "../useLoad";
 
@@ -166,6 +167,8 @@ export const CompanyShow = () => {
   const { id = "" } = useParams();
   const { data, setData, error, loading, reload } = useLoad(() => api.get<CompanyDetail>(`/companies/${id}`), [id]);
   const [dialog, setDialog] = useState<"block" | "unblock" | null>(null);
+  const [openingTicket, setOpeningTicket] = useState(false);
+  const navigate = useNavigate();
   const { show, toast } = useToast();
 
   return (
@@ -181,7 +184,14 @@ export const CompanyShow = () => {
             title={data.tradeName}
             subtitle={`${data.legalName} · ${formatCnpj(data.cnpj)}`}
             actions={
-              data.status === "active" ? (
+              <>
+                <Button variant="outlined" component={RouterLink} to={`/support?companyId=${data.id}`}>
+                  Chamados
+                </Button>
+                <Button variant="outlined" startIcon={<SupportAgentOutlined />} onClick={() => setOpeningTicket(true)}>
+                  Abrir chamado
+                </Button>
+              {data.status === "active" ? (
                 <Button color="error" variant="outlined" startIcon={<BlockOutlined />} onClick={() => setDialog("block")}>
                   Bloquear empresa
                 </Button>
@@ -189,7 +199,8 @@ export const CompanyShow = () => {
                 <Button variant="contained" startIcon={<LockOpenOutlined />} onClick={() => setDialog("unblock")}>
                   Desbloquear
                 </Button>
-              ) : null
+              ) : null}
+              </>
             }
           />
           {data.status === "suspended" && (
@@ -267,6 +278,13 @@ export const CompanyShow = () => {
           show("Empresa desbloqueada.");
         }}
       />
+      {openingTicket && data && (
+        <NewTicketDialog
+          company={{ id: data.id, cnpj: data.cnpj, tradeName: data.tradeName }}
+          onClose={() => setOpeningTicket(false)}
+          onOpened={(ticket) => navigate(`/support/${ticket.id}`)}
+        />
+      )}
       {toast}
     </>
   );

@@ -6,7 +6,8 @@ permissions are Django's: core.access puts the access on the user and user.has_p
 
   Authenticate  → 401 unauthorized / token_invalid / token_expired
   Require(p)    → 403 membership_inactive, or 403 forbidden "Permissão necessária: p"
-  read-only     → 402 subscription_read_only on a write outside /v1/auth and /v1/billing
+  read-only     → 402 subscription_read_only on a write outside /v1/auth, /v1/billing and
+                  /v1/support (an unpaid company still asks for help)
 """
 
 from __future__ import annotations
@@ -261,7 +262,7 @@ def bearer(request) -> str:
 def _writes(request) -> bool:
     if request.method in ("GET", "HEAD", "OPTIONS"):
         return False
-    return not request.path.startswith(("/v1/auth/", "/v1/billing/"))
+    return not request.path.startswith(("/v1/auth/", "/v1/billing/", "/v1/support/"))
 
 
 def subscription_read_only() -> problems.Problem:

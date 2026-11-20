@@ -45,6 +45,7 @@ x-app: &app
     MAIL_BRAND_NAME: ${MAIL_BRAND_NAME:-taligent.com.br}
     MAIL_BRAND_URL: ${MAIL_BRAND_URL:-https://taligent.com.br}
     MAIL_BRAND_COLOR: ${MAIL_BRAND_COLOR:-#223170}
+    SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
     SMTP_HOST: ${SMTP_HOST:-}
     SMTP_PORT: ${SMTP_PORT:-587}
     SMTP_USERNAME: ${SMTP_USERNAME:-}

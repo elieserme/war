@@ -112,7 +112,7 @@ def test_system_roles_are_protected(api):
     assert at(api.get("/v1/roles/" + seller, o).expect(200), "isSystem") is True
     modules = api.get("/v1/permissions", o).expect(200)
     assert "catalog" in all_of(modules, "module")
-    assert sum(len(m["permissions"]) for m in modules) == 155
+    assert sum(len(m["permissions"]) for m in modules) == 156
     assert all(p["code"] != "users.delete" for m in modules for p in m["permissions"])
 
 

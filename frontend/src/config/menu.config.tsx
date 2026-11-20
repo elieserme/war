@@ -6,6 +6,7 @@
 import {
   BarChart3,
   Boxes,
+  LifeBuoy,
   Settings,
   LayoutDashboard,
   ShoppingBag,
@@ -108,6 +109,8 @@ export const MENU_SIDEBAR: MenuConfig = [
       { title: 'Plano de contas', path: '/settings/financial-categories', permission: 'financial_categories.read' },
     ],
   },
+  // Every member opens tickets (04 §15): no permission
+  { title: 'Suporte', icon: LifeBuoy, path: '/support' },
 ];
 
 export interface MenuAccess {

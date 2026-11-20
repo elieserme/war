@@ -202,6 +202,38 @@ func Render(name, to string, payload map[string]string) (MailMessage, error) {
 			paragraphs: []string{fmt.Sprintf("Recebemos o pagamento da fatura %s de %s. Obrigado!", number, company)},
 			details:    rows("Fatura", number, "Valor", total),
 			action:     "Ver a assinatura"}
+	// The support tickets (04 §15): number, subject, category (its label), author, excerpt (of
+	// the message); to the support team (support_opened, support_user_reply) and to the user
+	case "support_opened":
+		c = mailContent{subject: fmt.Sprintf("Chamado #%s de %s: %s", get("number"), company, get("subject")), eyebrow: "Novo chamado", tone: "info",
+			heading:    get("subject"),
+			paragraphs: []string{fmt.Sprintf("%s abriu o chamado #%s em %s.", get("author"), get("number"), company)},
+			callout:    get("excerpt"),
+			details:    rows("Chamado", "#"+get("number"), "Empresa", company, "Categoria", get("category")),
+			action:     "Abrir no painel"}
+	case "support_user_reply":
+		c = mailContent{subject: fmt.Sprintf("Nova resposta no chamado #%s de %s", get("number"), company), eyebrow: "Resposta do cliente", tone: "info",
+			heading:    get("subject"),
+			paragraphs: []string{fmt.Sprintf("%s respondeu ao chamado #%s de %s.", get("author"), get("number"), company)},
+			callout:    get("excerpt"),
+			action:     "Abrir no painel"}
+	case "support_reply":
+		c = mailContent{subject: fmt.Sprintf("Resposta ao chamado #%s: %s", get("number"), get("subject")), eyebrow: "Suporte", tone: "info",
+			heading:    get("subject"),
+			paragraphs: []string{fmt.Sprintf("A equipe de suporte respondeu ao seu chamado #%s.", get("number"))},
+			callout:    get("excerpt"),
+			action:     "Ver o chamado", note: "Para responder, use o botão acima: as respostas a este e-mail não são lidas."}
+	case "support_created":
+		c = mailContent{subject: fmt.Sprintf("O suporte abriu o chamado #%s: %s", get("number"), get("subject")), eyebrow: "Suporte", tone: "info",
+			heading:    get("subject"),
+			paragraphs: []string{fmt.Sprintf("A equipe de suporte abriu o chamado #%s para você, em %s.", get("number"), company)},
+			callout:    get("excerpt"),
+			action:     "Ver o chamado", note: "Para responder, use o botão acima: as respostas a este e-mail não são lidas."}
+	case "support_closed":
+		c = mailContent{subject: fmt.Sprintf("Chamado #%s encerrado: %s", get("number"), get("subject")), eyebrow: "Chamado encerrado", tone: "success",
+			heading:    get("subject"),
+			paragraphs: []string{fmt.Sprintf("A equipe de suporte encerrou o chamado #%s. Esperamos ter ajudado!", get("number"))},
+			action:     "Ver o chamado", note: "Se ainda precisar de ajuda, responda ao chamado em até 7 dias para reabri-lo; depois disso, abra um novo."}
 	default:
 		return MailMessage{}, fmt.Errorf("unknown e-mail template %s", name)
 	}

@@ -18,6 +18,11 @@ var mailSamples = map[string]map[string]string{
 	"invoice_overdue":        {"name": "Ana", "company": "Loja A", "number": "2026-000123", "total": "R$ 89,90", "dueOn": "10/12/2026", "readOnlyOn": "17/12/2026", "link": "https://app.decisao.net/settings/subscription"},
 	"subscription_read_only": {"name": "Ana", "company": "Loja A", "number": "2026-000123", "total": "R$ 89,90", "link": "https://app.decisao.net/settings/subscription"},
 	"invoice_paid":           {"name": "Ana", "company": "Loja A", "number": "2026-000123", "total": "R$ 89,90", "link": "https://app.decisao.net/settings/subscription"},
+	"support_opened":         {"company": "Loja A", "number": "42", "subject": "Erro ao emitir o orçamento", "category": "Problema", "author": "Ana", "excerpt": "Ao salvar o orçamento aparece um erro.\nJá tentei duas vezes.", "link": "https://admin.decisao.net/support/x"},
+	"support_user_reply":     {"company": "Loja A", "number": "42", "subject": "Erro ao emitir o orçamento", "author": "Ana", "excerpt": "Segue o print.", "link": "https://admin.decisao.net/support/x"},
+	"support_reply":          {"name": "Ana", "company": "Loja A", "number": "42", "subject": "Erro ao emitir o orçamento", "excerpt": "Corrigimos o problema; pode tentar de novo?", "link": "https://app.decisao.net/support/x"},
+	"support_created":        {"name": "Ana", "company": "Loja A", "number": "43", "subject": "Atualização do cadastro", "excerpt": "Precisamos confirmar o endereço da empresa.", "link": "https://app.decisao.net/support/y"},
+	"support_closed":         {"name": "Ana", "company": "Loja A", "number": "42", "subject": "Erro ao emitir o orçamento", "link": "https://app.decisao.net/support/x"},
 }
 
 func TestEveryEmailHasItsHTMLAndText(t *testing.T) {

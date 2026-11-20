@@ -56,6 +56,9 @@ export const ACTION_LABEL: Record<string, string> = {
   "invoice.refunded": "Fatura reembolsada",
   "invoice.marked_paid": "Baixa manual da fatura",
   "invoice.due_changed": "Vencimento alterado",
+  "support.ticket_opened": "Chamado aberto",
+  "support.ticket_replied": "Chamado respondido",
+  "support.ticket_closed": "Chamado encerrado",
 };
 
 const money = new Intl.NumberFormat(LOCALE, { style: "currency", currency: "BRL" });

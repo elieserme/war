@@ -116,13 +116,16 @@ async function problemOf(response: Response): Promise<Problem> {
   }
 }
 
-/** A request to /v1/platform; a 401 refreshes the tokens once and tries again. */
+/** A request to /v1/platform; a 401 refreshes the tokens once and tries again. A FormData body goes as
+ * multipart/form-data (the files of a support ticket), anything else as JSON. */
 export async function request<T>(method: string, path: string, body?: unknown, retry = true): Promise<{ data: T; headers: Headers }> {
   const headers: Record<string, string> = { Accept: "application/json" };
   const token = getAccessToken();
   if (token) headers.Authorization = `Bearer ${token}`;
-  if (body !== undefined) headers["Content-Type"] = "application/json";
-  const response = await fetch(`${BASE}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const form = body instanceof FormData;
+  if (body !== undefined && !form) headers["Content-Type"] = "application/json";
+  const payload = body === undefined ? undefined : form ? body : JSON.stringify(body);
+  const response = await fetch(`${BASE}${path}`, { method, headers, body: payload });
   if (response.status === 401 && retry && token && !path.startsWith("/auth/")) {
     if (await refreshSession()) return request<T>(method, path, body, false);
     onSessionEnd();

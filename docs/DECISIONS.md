@@ -31,6 +31,22 @@ O repositório desenvolve **duas soluções do mesmo ERP, lado a lado**, sobre o
 - Os e-mails têm o mesmo layout HTML nas duas (02 §12), com a marca de cada uma: decisao.net na Go e, na Django, a de `MAIL_BRAND_NAME`, `MAIL_BRAND_URL` e `MAIL_BRAND_COLOR` (taligent.com.br, ainda com a cor da decisao.net até a marca ter a sua) e o remetente `MAIL_FROM` da taligent.com.br.
 - A API ASP.NET Core (`backend/`) foi arquivada no mesmo dia (DEPRECATED.md).
 
+## Chamados de suporte (2026-11-19; 04 §15)
+
+- **Quem vê:** o usuário vê os seus; `support.manage` (dono e administrador, uma permissão nova
+  dada aos administradores das empresas existentes por migração) vê todos os da empresa.
+- **Situações:** `waiting_support`, `waiting_user` e `closed`: a vez de quem responde, sem um
+  "em andamento" que ninguém atualiza. Só o operador encerra; a resposta do usuário reabre até 7
+  dias depois (depois, `409 ticket_closed` e um chamado novo); a do suporte reabre sempre.
+- **Arquivos:** até 5 por mensagem, imagens ou PDF pelo conteúdo, guardados como vieram (sem o
+  processamento das imagens do catálogo) e lidos por links assinados. **10 MB no total por
+  mensagem**, não por arquivo: o limite do corpo (`MAX_BODY_BYTES`, 11 MB) vale para todas as
+  rotas, e subir só o das mensagens não tem como no fiber nem no Django sem ler o corpo antes.
+- **E-mails nos dois sentidos:** à equipe (`SUPPORT_EMAIL`) e ao usuário; responder ao e-mail
+  não chega a lugar nenhum (o texto pede para usar o botão).
+- **Tabelas globais** com `company_id`, como as faturas: o operador lê todas sem trocar de
+  empresa, e a empresa filtra pela sua.
+
 ## Estrutura
 
 - **Pastas na raiz** (01 §3): `api/` (API em Go), `admin/` (painel), `frontend/` (web) e `website/`

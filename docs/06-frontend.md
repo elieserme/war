@@ -109,7 +109,19 @@ Os ícones são do `lucide-react`. Avisos, busca e o menu do usuário ficam no p
   quando a transição pede dados. Um movimento inválido volta com um toast (`sonner`); as regras de
   `moveAction` espelham as `transitions` da API.
 
-### 5.3 Padrão de CRUD
+### 5.3 Suporte (`/support`)
+
+- No menu para todo membro (sem permissão). A lista mostra os chamados do usuário; com
+  `support.manage`, os de todos, com a coluna "Aberto por". Filtro de situação ("Com o suporte",
+  "Aguardando você", "Encerrado").
+- **Novo chamado:** assunto, categoria, mensagem e até 5 imagens ou PDF (10 MB no total),
+  conferidos antes do envio (`filesProblem`, `src/api/support.ts`) e enviados em
+  `multipart/form-data`.
+- O chamado é uma conversa: as mensagens do usuário à direita, as do suporte à esquerda, com as
+  imagens em miniatura e os PDFs para baixar. Encerrado há até 7 dias, a resposta reabre
+  (**Reabrir e enviar**); depois, um aviso leva a um chamado novo.
+
+### 5.4 Padrão de CRUD
 
 - Lista com paginação no servidor (`page` a partir de 0, `size`, total em `X-Total-Count`; 02 §8.1),
   ordenação por coluna, busca com debounce, filtros e estado na URL para links compartilháveis.

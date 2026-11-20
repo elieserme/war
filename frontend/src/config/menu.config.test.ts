@@ -12,11 +12,11 @@ const SELLER = ['dashboard.read', 'sales.read', 'sales.create', 'partners.read',
 describe('menu', () => {
   it('shows only what a seller can open', () => {
     const menu = filterMenu(MENU_SIDEBAR, access(SELLER));
-    expect(menu.map((item) => item.title)).toEqual(['Dashboard', 'Vendas', 'Financeiro', 'Cadastros', 'Relatórios']);
+    expect(menu.map((item) => item.title)).toEqual(['Dashboard', 'Vendas', 'Financeiro', 'Cadastros', 'Relatórios', 'Suporte']);
     expect(menu.find((item) => item.title === 'Financeiro')?.children?.map((item) => item.title)).toEqual(['Caixa']);
   });
-  it('drops every item without permissions', () => {
-    expect(filterMenu(MENU_SIDEBAR, access([]))).toEqual([]);
+  it('drops every item without permissions but the support, open to every member', () => {
+    expect(filterMenu(MENU_SIDEBAR, access([])).map((item) => item.title)).toEqual(['Suporte']);
   });
   it('finds the active item by the longest path', () => {
     const titles = (path: string) => activeTrail(MENU_SIDEBAR, path).map((item) => item.title);

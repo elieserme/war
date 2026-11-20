@@ -34,6 +34,7 @@ func fixtures(t *testing.T, api *API, o *Session) map[string]string {
 	// Before a second store, so the default warehouse of the stock is the one of the head office
 	p := stocked(api, o, "PROD-A", "50")
 	add("/v1/colors", api.create(o, "/v1/colors", M{"name": "Cor de A"}))
+	add("/v1/support/tickets", api.create(o, "/v1/support/tickets", M{"subject": "Chamado de A", "category": "question", "body": "Mensagem de A"}))
 	// One more in the trash of A
 	gone := api.create(o, "/v1/colors", M{"name": "Cor excluída de A"})
 	api.delete("/v1/colors/"+gone, o).Expect(204)
@@ -125,6 +126,8 @@ func bodyFor(method, path string) any {
 		return M{"amount": "1"}
 	case "settle":
 		return M{"accountId": uuidV7()}
+	case "messages":
+		return M{"body": "Isolamento"}
 	case "complete", "deliver":
 		return M{"solution": "Isolamento", "payments": A{}}
 	}

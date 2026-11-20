@@ -18,6 +18,7 @@ urlpatterns = [
     path("", include("reports.urls")),
     path("", include("billing.urls")),
     path("", include("operators.urls")),
+    path("", include("support.urls")),
     path("", include("core.lookups")),
     path("", include("core.openapi")),
     re_path(r"^.*$", views.not_found),

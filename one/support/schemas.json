@@ -1,0 +1,501 @@
+{
+  "PlatformSupportTicketInput": {
+    "properties": {
+      "body": {
+        "maxLength": 10000,
+        "type": "string"
+      },
+      "category": {
+        "enum": [
+          "question",
+          "problem",
+          "billing",
+          "suggestion"
+        ],
+        "type": "string"
+      },
+      "companyId": {
+        "type": "string"
+      },
+      "subject": {
+        "maxLength": 200,
+        "type": "string"
+      },
+      "userId": {
+        "format": "uuid",
+        "type": "string"
+      }
+    },
+    "required": [
+      "companyId",
+      "userId",
+      "subject",
+      "category",
+      "body"
+    ],
+    "type": "object"
+  },
+  "PlatformSupportTicketInputForm": {
+    "properties": {
+      "body": {
+        "maxLength": 10000,
+        "type": "string"
+      },
+      "category": {
+        "enum": [
+          "question",
+          "problem",
+          "billing",
+          "suggestion"
+        ],
+        "type": "string"
+      },
+      "companyId": {
+        "type": "string"
+      },
+      "files": {
+        "description": "Até 5 imagens (JPEG, PNG, GIF, WebP) ou PDF, 10 MB no total",
+        "items": {
+          "format": "binary",
+          "type": "string"
+        },
+        "maxItems": 5,
+        "type": "array"
+      },
+      "subject": {
+        "maxLength": 200,
+        "type": "string"
+      },
+      "userId": {
+        "format": "uuid",
+        "type": "string"
+      }
+    },
+    "required": [
+      "companyId",
+      "userId",
+      "subject",
+      "category",
+      "body"
+    ],
+    "type": "object"
+  },
+  "SupportAttachment": {
+    "properties": {
+      "contentType": {
+        "type": "string"
+      },
+      "fileName": {
+        "type": "string"
+      },
+      "id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "size": {
+        "type": "integer"
+      },
+      "url": {
+        "description": "Link temporário para baixar o arquivo (S3_PRESIGN_TTL_SECONDS)",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "fileName",
+      "contentType",
+      "size",
+      "url"
+    ],
+    "type": "object"
+  },
+  "SupportMessage": {
+    "properties": {
+      "attachments": {
+        "items": {
+          "$ref": "#/components/schemas/SupportAttachment"
+        },
+        "type": "array"
+      },
+      "author": {
+        "enum": [
+          "user",
+          "operator"
+        ],
+        "type": "string"
+      },
+      "authorName": {
+        "type": "string"
+      },
+      "body": {
+        "type": "string"
+      },
+      "createdAt": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "id": {
+        "format": "uuid",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "author",
+      "authorName",
+      "body",
+      "createdAt",
+      "attachments"
+    ],
+    "type": "object"
+  },
+  "SupportMessageInput": {
+    "properties": {
+      "body": {
+        "maxLength": 10000,
+        "type": "string"
+      }
+    },
+    "required": [
+      "body"
+    ],
+    "type": "object"
+  },
+  "SupportMessageInputForm": {
+    "properties": {
+      "body": {
+        "maxLength": 10000,
+        "type": "string"
+      },
+      "files": {
+        "description": "Até 5 imagens (JPEG, PNG, GIF, WebP) ou PDF, 10 MB no total",
+        "items": {
+          "format": "binary",
+          "type": "string"
+        },
+        "maxItems": 5,
+        "type": "array"
+      }
+    },
+    "required": [
+      "body"
+    ],
+    "type": "object"
+  },
+  "SupportTicket": {
+    "properties": {
+      "category": {
+        "enum": [
+          "question",
+          "problem",
+          "billing",
+          "suggestion"
+        ],
+        "type": "string"
+      },
+      "closedAt": {
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "companyId": {
+        "type": "string"
+      },
+      "companyName": {
+        "type": "string"
+      },
+      "createdAt": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "lastAuthor": {
+        "enum": [
+          "user",
+          "operator",
+          null
+        ],
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "lastMessageAt": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "messageCount": {
+        "type": "integer"
+      },
+      "number": {
+        "type": "integer"
+      },
+      "openedBy": {
+        "enum": [
+          "user",
+          "operator"
+        ],
+        "type": "string"
+      },
+      "reopenUntil": {
+        "description": "Até quando uma resposta da empresa reabre o chamado encerrado",
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "status": {
+        "enum": [
+          "waiting_support",
+          "waiting_user",
+          "closed"
+        ],
+        "type": "string"
+      },
+      "subject": {
+        "type": "string"
+      },
+      "user": {
+        "description": "O usuário da empresa a quem o chamado pertence (null se a conta foi excluída)",
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "id",
+      "number",
+      "companyId",
+      "companyName",
+      "user",
+      "subject",
+      "category",
+      "status",
+      "openedBy",
+      "lastAuthor",
+      "lastMessageAt",
+      "messageCount",
+      "createdAt",
+      "closedAt",
+      "reopenUntil"
+    ],
+    "type": "object"
+  },
+  "SupportTicketDetail": {
+    "properties": {
+      "category": {
+        "enum": [
+          "question",
+          "problem",
+          "billing",
+          "suggestion"
+        ],
+        "type": "string"
+      },
+      "closedAt": {
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "companyId": {
+        "type": "string"
+      },
+      "companyName": {
+        "type": "string"
+      },
+      "createdAt": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "lastAuthor": {
+        "enum": [
+          "user",
+          "operator",
+          null
+        ],
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "lastMessageAt": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "messageCount": {
+        "type": "integer"
+      },
+      "messages": {
+        "items": {
+          "$ref": "#/components/schemas/SupportMessage"
+        },
+        "type": "array"
+      },
+      "number": {
+        "type": "integer"
+      },
+      "openedBy": {
+        "enum": [
+          "user",
+          "operator"
+        ],
+        "type": "string"
+      },
+      "reopenUntil": {
+        "description": "Até quando uma resposta da empresa reabre o chamado encerrado",
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "status": {
+        "enum": [
+          "waiting_support",
+          "waiting_user",
+          "closed"
+        ],
+        "type": "string"
+      },
+      "subject": {
+        "type": "string"
+      },
+      "user": {
+        "description": "O usuário da empresa a quem o chamado pertence (null se a conta foi excluída)",
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "id",
+      "number",
+      "companyId",
+      "companyName",
+      "user",
+      "subject",
+      "category",
+      "status",
+      "openedBy",
+      "lastAuthor",
+      "lastMessageAt",
+      "messageCount",
+      "createdAt",
+      "closedAt",
+      "reopenUntil",
+      "messages"
+    ],
+    "type": "object"
+  },
+  "SupportTicketInput": {
+    "properties": {
+      "body": {
+        "maxLength": 10000,
+        "type": "string"
+      },
+      "category": {
+        "enum": [
+          "question",
+          "problem",
+          "billing",
+          "suggestion"
+        ],
+        "type": "string"
+      },
+      "subject": {
+        "maxLength": 200,
+        "type": "string"
+      }
+    },
+    "required": [
+      "subject",
+      "category",
+      "body"
+    ],
+    "type": "object"
+  },
+  "SupportTicketInputForm": {
+    "properties": {
+      "body": {
+        "maxLength": 10000,
+        "type": "string"
+      },
+      "category": {
+        "enum": [
+          "question",
+          "problem",
+          "billing",
+          "suggestion"
+        ],
+        "type": "string"
+      },
+      "files": {
+        "description": "Até 5 imagens (JPEG, PNG, GIF, WebP) ou PDF, 10 MB no total",
+        "items": {
+          "format": "binary",
+          "type": "string"
+        },
+        "maxItems": 5,
+        "type": "array"
+      },
+      "subject": {
+        "maxLength": 200,
+        "type": "string"
+      }
+    },
+    "required": [
+      "subject",
+      "category",
+      "body"
+    ],
+    "type": "object"
+  }
+}

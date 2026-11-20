@@ -893,6 +893,80 @@ CREATE INDEX ix_platform_audit_target ON public.platform_audit USING btree (targ
 
 CREATE INDEX ix_platform_audit_account_id ON public.platform_audit USING btree (account_id);
 
+-- Support tickets (04 §15): global, like the invoices, one company each; the platform reads
+-- them all. A ticket belongs to a user of its company (who opened it, or to whom an operator
+-- opened it); its messages are the user's side or the support's, with their attachments in S3
+-- under {company}/support/ (deleted with the company, tenancy/retention.go)
+CREATE TABLE public.support_ticket (
+    id uuid NOT NULL,
+    number bigint NOT NULL,
+    company_id character varying(14) NOT NULL,
+    user_id uuid,
+    subject character varying(200) NOT NULL,
+    category character varying(20) NOT NULL,
+    status character varying(20) NOT NULL,
+    opened_by character varying(10) NOT NULL,
+    account_id uuid,
+    last_message_at timestamp with time zone NOT NULL,
+    closed_at timestamp with time zone,
+    closed_by uuid,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone,
+    CONSTRAINT pk_support_ticket PRIMARY KEY (id),
+    CONSTRAINT ck_support_ticket_category CHECK (((category)::text = ANY (ARRAY[('question'::character varying)::text, ('problem'::character varying)::text, ('billing'::character varying)::text, ('suggestion'::character varying)::text]))),
+    CONSTRAINT ck_support_ticket_status CHECK (((status)::text = ANY (ARRAY[('waiting_support'::character varying)::text, ('waiting_user'::character varying)::text, ('closed'::character varying)::text]))),
+    CONSTRAINT ck_support_ticket_opened_by CHECK (((opened_by)::text = ANY (ARRAY[('user'::character varying)::text, ('operator'::character varying)::text])))
+);
+
+ALTER TABLE public.support_ticket ALTER COLUMN number ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.support_ticket_number_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+CREATE UNIQUE INDEX uq_support_ticket_number ON public.support_ticket USING btree (number);
+
+CREATE INDEX ix_support_ticket_company_id ON public.support_ticket USING btree (company_id, last_message_at);
+
+CREATE INDEX ix_support_ticket_status ON public.support_ticket USING btree (status, last_message_at);
+
+CREATE INDEX ix_support_ticket_user_id ON public.support_ticket USING btree (user_id);
+
+CREATE TABLE public.support_message (
+    id uuid NOT NULL,
+    ticket_id uuid NOT NULL,
+    author character varying(10) NOT NULL,
+    user_id uuid,
+    account_id uuid,
+    author_name character varying(255) NOT NULL,
+    body text NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    CONSTRAINT pk_support_message PRIMARY KEY (id),
+    CONSTRAINT ck_support_message_author CHECK (((author)::text = ANY (ARRAY[('user'::character varying)::text, ('operator'::character varying)::text])))
+);
+
+CREATE INDEX ix_support_message_ticket_id ON public.support_message USING btree (ticket_id, created_at);
+
+CREATE INDEX ix_support_message_user_id ON public.support_message USING btree (user_id);
+
+CREATE INDEX ix_support_message_account_id ON public.support_message USING btree (account_id);
+
+CREATE TABLE public.support_attachment (
+    id uuid NOT NULL,
+    message_id uuid NOT NULL,
+    file_name character varying(255) NOT NULL,
+    content_type character varying(100) NOT NULL,
+    size_bytes integer NOT NULL,
+    storage_key character varying(500) NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    CONSTRAINT pk_support_attachment PRIMARY KEY (id)
+);
+
+CREATE INDEX ix_support_attachment_message_id ON public.support_attachment USING btree (message_id);
+
 CREATE TABLE public.platform_session (
     id uuid NOT NULL,
     account_id uuid NOT NULL,
@@ -2149,3 +2223,27 @@ ALTER TABLE ONLY public.company_credit
 
 ALTER TABLE ONLY public.company_credit
     ADD CONSTRAINT fk_company_credit_account_id FOREIGN KEY (account_id) REFERENCES public.platform_account(id);
+
+ALTER TABLE ONLY public.support_ticket
+    ADD CONSTRAINT fk_support_ticket_company_id FOREIGN KEY (company_id) REFERENCES public.company(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.support_ticket
+    ADD CONSTRAINT fk_support_ticket_user_id FOREIGN KEY (user_id) REFERENCES public.custom_user(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.support_ticket
+    ADD CONSTRAINT fk_support_ticket_account_id FOREIGN KEY (account_id) REFERENCES public.platform_account(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.support_ticket
+    ADD CONSTRAINT fk_support_ticket_closed_by FOREIGN KEY (closed_by) REFERENCES public.platform_account(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.support_message
+    ADD CONSTRAINT fk_support_message_ticket_id FOREIGN KEY (ticket_id) REFERENCES public.support_ticket(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.support_message
+    ADD CONSTRAINT fk_support_message_user_id FOREIGN KEY (user_id) REFERENCES public.custom_user(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.support_message
+    ADD CONSTRAINT fk_support_message_account_id FOREIGN KEY (account_id) REFERENCES public.platform_account(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.support_attachment
+    ADD CONSTRAINT fk_support_attachment_message_id FOREIGN KEY (message_id) REFERENCES public.support_message(id) ON DELETE CASCADE;

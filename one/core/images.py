@@ -200,3 +200,23 @@ def upload_parts(request) -> tuple[bytes, dict[str, str]]:
         raise problems.invalid("file", "Envie a imagem no campo file.")
     fields = {name: request.data.get(name) for name in request.data if name != "file"}
     return part.read(), {k: v for k, v in fields.items() if isinstance(v, str)}
+
+
+def put(key: str, data: bytes, content_type: str) -> None:
+    """Writes the bytes as they are (the files of a support ticket), with their content type"""
+    content = ContentFile(data)
+    content.content_type = content_type
+    default_storage.save(key, content)
+
+
+def presigned(key: str) -> str:
+    """A link that reads a private file for S3_PRESIGN_TTL_SECONDS: signed even when the storage
+    has a public address (S3_PUBLIC_BASE_URL), as the Go API's PresignedGet"""
+    if not hasattr(default_storage, "bucket_name"):
+        return default_storage.url(key)
+    client = default_storage.connection.meta.client
+    return client.generate_presigned_url(
+        "get_object",
+        Params={"Bucket": default_storage.bucket_name, "Key": key},
+        ExpiresIn=settings.S3_PRESIGN_TTL_SECONDS,
+    )

@@ -37,6 +37,9 @@ class Content:
     note: str = ""
 
 
+SUPPORT_NOTE = "Para responder, use o botão acima: as respostas a este e-mail não são lidas."
+
+
 def rows(*pairs: tuple[str, str]) -> list[tuple[str, str]]:
     return [(label, value) for label, value in pairs if str(value).strip()]
 
@@ -146,6 +149,61 @@ def _content(template: str, get) -> Content:
                 [f"Recebemos o pagamento da fatura {number} de {company}. Obrigado!"],
                 "Ver a assinatura",
                 details=rows(("Fatura", number), ("Valor", total)),
+            )
+        # The support tickets (docs/04 §15): to the team (SUPPORT_EMAIL) and to the user
+        case "support_opened":
+            return Content(
+                f"Chamado #{number} de {company}: {get('subject')}",
+                "Novo chamado",
+                "info",
+                get("subject"),
+                [f"{get('author')} abriu o chamado #{number} em {company}."],
+                "Abrir no painel",
+                callout=get("excerpt"),
+                details=rows(("Chamado", f"#{number}"), ("Empresa", company), ("Categoria", get("category"))),
+            )
+        case "support_user_reply":
+            return Content(
+                f"Nova resposta no chamado #{number} de {company}",
+                "Resposta do cliente",
+                "info",
+                get("subject"),
+                [f"{get('author')} respondeu ao chamado #{number} de {company}."],
+                "Abrir no painel",
+                callout=get("excerpt"),
+            )
+        case "support_reply":
+            return Content(
+                f"Resposta ao chamado #{number}: {get('subject')}",
+                "Suporte",
+                "info",
+                get("subject"),
+                [f"A equipe de suporte respondeu ao seu chamado #{number}."],
+                "Ver o chamado",
+                callout=get("excerpt"),
+                note=SUPPORT_NOTE,
+            )
+        case "support_created":
+            return Content(
+                f"O suporte abriu o chamado #{number}: {get('subject')}",
+                "Suporte",
+                "info",
+                get("subject"),
+                [f"A equipe de suporte abriu o chamado #{number} para você, em {company}."],
+                "Ver o chamado",
+                callout=get("excerpt"),
+                note=SUPPORT_NOTE,
+            )
+        case "support_closed":
+            return Content(
+                f"Chamado #{number} encerrado: {get('subject')}",
+                "Chamado encerrado",
+                "success",
+                get("subject"),
+                [f"A equipe de suporte encerrou o chamado #{number}. Esperamos ter ajudado!"],
+                "Ver o chamado",
+                note="Se ainda precisar de ajuda, responda ao chamado em até 7 dias para reabri-lo; "
+                "depois disso, abra um novo.",
             )
     raise ValueError(f"unknown e-mail template {template}")
 

@@ -13,6 +13,8 @@ const VARIANTS: Record<string, Variant> = {
   partially_received: 'warning',
   counting: 'primary',
   closed: 'success',
+  waiting_support: 'primary',
+  waiting_user: 'warning',
   confirmed: 'primary',
   approved: 'primary',
   diagnosing: 'primary',

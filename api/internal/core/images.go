@@ -137,6 +137,10 @@ func NewImages(storage Storage, s *Settings) *Images {
 		maxUploadBytes: s.MaxUploadBytes, presignTTL: time.Duration(s.S3PresignTTLSeconds) * time.Second}
 }
 
+// Presigned is a link to a private file for a while (S3_PRESIGN_TTL_SECONDS), even where the
+// bucket is public: the attachments of the support tickets
+func (i *Images) Presigned(key string) string { return i.Storage.PresignedGet(key, i.presignTTL) }
+
 // URL of a key (nil for none)
 func (i *Images) URL(key *string) any {
 	if key == nil {

@@ -124,6 +124,9 @@ def fixtures(api, o) -> dict[str, str]:
     Subscription.objects.filter(company_id=o.company_id).update(trial_ends_at=now() + timedelta(days=1))
     cycle(api, o.company_id, now())
     ids["/v1/billing/invoices"] = s(api.get("/v1/billing/invoices", o).expect(200), "[0].id")
+    ids["/v1/support/tickets"] = api.create(
+        o, "/v1/support/tickets", {"subject": "Chamado de A", "category": "question", "body": "Mensagem de A"}
+    )
     return ids
 
 
@@ -152,6 +155,7 @@ def body_for(method: str, path: str):
         "settle": {"accountId": uuid_v7()},
         "complete": {"solution": "Isolamento", "payments": []},
         "deliver": {"solution": "Isolamento", "payments": []},
+        "messages": {"body": "Isolamento"},
     }.get(last, "null")
 
 

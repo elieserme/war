@@ -31,30 +31,32 @@ type Settings struct {
 	ViaCEPURL                  string
 	IBGEURL                    string
 	MailFrom                   string
-	SMTPHost                   string
-	SMTPPort                   int
-	SMTPUsername               string
-	SMTPPassword               string
-	SMTPTLS                    bool
-	MailMock                   bool
-	StorageBackend             string
-	S3Bucket                   string
-	S3PublicBaseURL            string
-	S3Endpoint                 string
-	S3Region                   string
-	S3AccessKeyID              string
-	S3SecretAccessKey          string
-	S3ForcePathStyle           bool
-	S3PresignTTLSeconds        int64
-	MaxUploadBytes             int64
-	MaxBodyBytes               int64
-	ImageMaxConcurrent         int
-	PasswordHashMaxConcurrent  int
-	TenantWriteMaxConcurrent   int
-	JobsEnabled                bool
-	ReportMaxRows              int
-	ReportTimeoutSeconds       int
-	ReportMaxConcurrent        int
+	// Where the support team hears of a ticket opened or answered by a company (empty: no e-mail)
+	SupportEmail              string
+	SMTPHost                  string
+	SMTPPort                  int
+	SMTPUsername              string
+	SMTPPassword              string
+	SMTPTLS                   bool
+	MailMock                  bool
+	StorageBackend            string
+	S3Bucket                  string
+	S3PublicBaseURL           string
+	S3Endpoint                string
+	S3Region                  string
+	S3AccessKeyID             string
+	S3SecretAccessKey         string
+	S3ForcePathStyle          bool
+	S3PresignTTLSeconds       int64
+	MaxUploadBytes            int64
+	MaxBodyBytes              int64
+	ImageMaxConcurrent        int
+	PasswordHashMaxConcurrent int
+	TenantWriteMaxConcurrent  int
+	JobsEnabled               bool
+	ReportMaxRows             int
+	ReportTimeoutSeconds      int
+	ReportMaxConcurrent       int
 	// A company nobody signed in to for this many days is deleted, schema and all
 	TenantInactiveDays    int
 	TenantRetentionEnable bool
@@ -150,6 +152,7 @@ func SettingsFrom(get func(string) string) (*Settings, error) {
 		ViaCEPURL:                  text("VIACEP_URL", "https://viacep.com.br"),
 		IBGEURL:                    text("IBGE_URL", "https://servicodados.ibge.gov.br"),
 		MailFrom:                   text("MAIL_FROM", "decisao.net <nao-responda@decisao.net>"),
+		SupportEmail:               text("SUPPORT_EMAIL", ""),
 		SMTPHost:                   text("SMTP_HOST", "localhost"),
 		SMTPPort:                   int(number("SMTP_PORT", 1025)),
 		SMTPUsername:               get("SMTP_USERNAME"),

@@ -561,5 +561,50 @@ escrita grava `platform_audit` na mesma transação.
 | `POST /platform/accounts/{id}/block` | as sessões acabam; a própria conta → `409 self`; o último operador ativo → `409 last_operator` |
 | `POST /platform/accounts/{id}/unblock` | desbloqueia e destrava as tentativas |
 | `POST /platform/accounts/{id}/reset-mfa` | tira o segundo fator e encerra as sessões; o próximo login faz o `setup` |
-| `GET /platform/audit?accountId=&targetType=&targetId=` | paginada, mais nova primeiro: `action` (`signin`, `mfa.enabled`, `mfa.reset`, `password.changed`, `company.blocked`, `company.unblocked`, `user.blocked`, `user.unblocked`, `user.signed_out`, `account.created`, `account.updated`, `account.blocked`, `account.unblocked`, `plan.created`, `plan.updated`, `subscription.plan_changed`, `subscription.trial_extended`, `subscription.discount_changed`, `credit.granted`, `invoice.refunded`, `invoice.marked_paid`, `invoice.due_changed`), `targetType`, `targetId`, `data`, `ip`, quem (`accountName`, `accountEmail`) |
+| `GET /platform/audit?accountId=&targetType=&targetId=` | paginada, mais nova primeiro: `action` (`signin`, `mfa.enabled`, `mfa.reset`, `password.changed`, `company.blocked`, `company.unblocked`, `user.blocked`, `user.unblocked`, `user.signed_out`, `account.created`, `account.updated`, `account.blocked`, `account.unblocked`, `plan.created`, `plan.updated`, `subscription.plan_changed`, `subscription.trial_extended`, `subscription.discount_changed`, `credit.granted`, `invoice.refunded`, `invoice.marked_paid`, `invoice.due_changed`, `support.ticket_opened`, `support.ticket_replied`, `support.ticket_closed`), `targetType`, `targetId`, `data`, `ip`, quem (`accountName`, `accountEmail`) |
+
+## 15. Suporte (`/v1/support` e `/v1/platform/support`)
+
+Os chamados da empresa com a equipe de suporte (os operadores da plataforma). Um chamado é da
+empresa e de um usuário dela: o usuário vê os seus; quem tem `support.manage` (dono e
+administrador) vê e responde todos os da empresa. Outro chamado, ou de outra empresa → `404`. As
+rotas da empresa gravam mesmo com a empresa somente leitura (quem não pagou ainda pede ajuda) e
+pedem o vínculo ativo (`403 membership_inactive`).
+
+```
+waiting_support ──(o suporte responde)──▶ waiting_user ──(a empresa responde)──▶ waiting_support
+        qualquer ──(o operador encerra)──▶ closed ──(resposta em até 7 dias, ou do suporte)──▶ reaberto
+```
+
+- **Mensagem:** `body` (1 a 10.000 caracteres) e até **5 arquivos** (imagens JPEG, PNG, GIF ou
+  WebP, ou PDF, pelo conteúdo) somando **10 MB**: o limite de uma requisição (`MAX_BODY_BYTES`,
+  11 MB) com o envelope. Em JSON, ou `multipart/form-data` com os arquivos na parte `files` (uma
+  por arquivo) e os outros campos como texto. Mais de 5 → `422 files`; acima de 10 MB →
+  `422 files`; vazio → `422 files[i]`; outro tipo → `415 unsupported_media_type`; o S3 fora →
+  `503 storage_unavailable` (nada é gravado). Os arquivos ficam em
+  `{empresa}/support/{chamado}/{id}/{nome}` (apagados com a empresa) e são lidos por links
+  assinados (`S3_PRESIGN_TTL_SECONDS`), mesmo com `S3_PUBLIC_BASE_URL`.
+- **Abrir:** `subject` (1 a 200) e `category` (`question`, `problem`, `billing`, `suggestion`).
+- **Encerrado:** a resposta da empresa até 7 dias depois (`reopenUntil`) reabre o chamado; depois,
+  `409 ticket_closed` (um chamado novo). A resposta do suporte reabre sempre.
+- **E-mails:** à equipe (`SUPPORT_EMAIL`; vazio, nenhum) quando um chamado é aberto
+  (`support_opened`) ou o usuário responde (`support_user_reply`), com o link do admin; ao
+  usuário quando o suporte responde (`support_reply`), abre um chamado para ele
+  (`support_created`) ou encerra (`support_closed`), com o link do app.
+- **Número:** global e sequencial (`#42`), para citar ao suporte.
+
+| Rota | Observações |
+|------|-------------|
+| `GET /support/tickets?status=&q=&mine=` | paginada, última atividade primeiro; `status` é um, ou `open` (todos menos `closed`); `q` busca no assunto ou pelo número; `mine=true` deixa só os do usuário a quem tem `support.manage`. Itens: `id, number, companyId, companyName, user {id, name, email} (nulo se a conta foi excluída), subject, category, status, openedBy (user/operator), lastAuthor, lastMessageAt, messageCount, createdAt, closedAt, reopenUntil` |
+| `POST /support/tickets` | `{ subject, category, body }` e os arquivos → `201` com o chamado e as mensagens; espera o suporte |
+| `GET /support/tickets/{id}` | o chamado com `messages` (`id, author, authorName, body, createdAt, attachments [{ id, fileName, contentType, size, url }]`), a mais antiga primeiro |
+| `POST /support/tickets/{id}/messages` | `{ body }` e os arquivos → `201` com o chamado; volta a esperar o suporte |
+| `GET /platform/support/tickets?status=&companyId=&category=&q=` | os chamados de todas as empresas; `q` busca no assunto, no nome ou CNPJ da empresa, ou pelo número |
+| `POST /platform/support/tickets` | `{ companyId, userId, subject, category, body }` e os arquivos: abre para um usuário da empresa (`422 userId` se não for), esperando o usuário |
+| `GET /platform/support/tickets/{id}` | o chamado com as mensagens |
+| `POST /platform/support/tickets/{id}/messages` | `{ body }` e os arquivos: espera o usuário (reaberto, se estava encerrado) |
+| `POST /platform/support/tickets/{id}/close` | encerra; já encerrado → `409 ticket_closed` |
+
+As escritas do operador vão para a auditoria (`support.ticket_opened`, `support.ticket_replied`,
+`support.ticket_closed`, alvo `support_ticket`).
 

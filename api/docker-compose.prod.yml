@@ -73,6 +73,7 @@ services:
       S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-false}
       MAIL_MOCK: ${MAIL_MOCK:-false}
       MAIL_FROM: ${MAIL_FROM:-decisao.net <nao-responda@decisao.net>}
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USERNAME: ${SMTP_USERNAME:-}
