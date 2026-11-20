@@ -134,3 +134,8 @@ jobs:
             ${{ secrets.DOCKER_USER }}/api-django:${{ github.sha }}
           cache-from: type=registry,ref=${{ secrets.DOCKER_USER }}/api-django:buildcache
           cache-to: type=registry,ref=${{ secrets.DOCKER_USER }}/api-django:buildcache,mode=max
+
+      - uses: mathio/gha-cleanup@v1
+        with:
+          remove-browsers: true
+          verbose: true

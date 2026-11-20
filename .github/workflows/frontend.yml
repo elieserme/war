@@ -62,3 +62,8 @@ jobs:
           command: pages deploy frontend/dist --project-name=frontend-decisao
           # Optional: Enable this if you want to have GitHub Deployments triggered
           # gitHubToken: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: mathio/gha-cleanup@v1
+        with:
+          remove-browsers: true
+          verbose: true

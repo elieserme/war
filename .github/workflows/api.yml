@@ -185,3 +185,8 @@ jobs:
             ${{ secrets.DOCKER_USER }}/api:${{ github.sha }}
           cache-from: type=registry,ref=${{ secrets.DOCKER_USER }}/api:buildcache
           cache-to: type=registry,ref=${{ secrets.DOCKER_USER }}/api:buildcache,mode=max
+
+      - uses: mathio/gha-cleanup@v1
+        with:
+          remove-browsers: true
+          verbose: true
