@@ -1086,6 +1086,44 @@ type Subscription struct {
 	UpdatedAt       *time.Time
 }
 
+type SupportAttachment struct {
+	ID          uuid.UUID
+	MessageID   uuid.UUID
+	FileName    string
+	ContentType string
+	SizeBytes   int32
+	StorageKey  string
+	CreatedAt   time.Time
+}
+
+type SupportMessage struct {
+	ID         uuid.UUID
+	TicketID   uuid.UUID
+	Author     string
+	UserID     *uuid.UUID
+	AccountID  *uuid.UUID
+	AuthorName string
+	Body       string
+	CreatedAt  time.Time
+}
+
+type SupportTicket struct {
+	ID            uuid.UUID
+	Number        int64
+	CompanyID     string
+	UserID        *uuid.UUID
+	Subject       string
+	Category      string
+	Status        string
+	OpenedBy      string
+	AccountID     *uuid.UUID
+	LastMessageAt time.Time
+	ClosedAt      *time.Time
+	ClosedBy      *uuid.UUID
+	CreatedAt     time.Time
+	UpdatedAt     *time.Time
+}
+
 type Unit struct {
 	TenantID    string
 	ID          uuid.UUID
