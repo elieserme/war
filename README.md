@@ -40,7 +40,7 @@ Uma mudança de regra ou do contrato entra nas duas APIs. Os documentos `02` e `
 - **Relatórios:** lista de preços, posição e valorização de estoque, kardex, curva ABC, vendas, comissões, OS e financeiro, gerados pela API em JSON, CSV ou **PDF** (gerado pela própria API, `api/internal/reports/pdf.go`) para download direto.
 - **Admin:** refine.dev + MUI, acesso restrito a usuários com role `admin` (ou `owner`) no tenant.
 - **Web:** `frontend/`, React 19 + Vite + Tailwind 4 + shadcn/ui (layout dashboard-01), TanStack Query/Table, react-intl e zod.
-- **Mobile (planejado):** Expo a partir do template Soft UI Pro React Native (`examples/mobile/`, React Navigation drawer + stack), com as jornadas de consulta de estoque, venda rápida e abertura/fechamento de OS.
+- **Mobile (`mobile/`, da decisao.net, em início):** Expo SDK 58 a partir do template Soft UI Pro React Native (`examples/mobile/`, React Navigation drawer + stack), com as jornadas de consulta de estoque, venda rápida e abertura/fechamento de OS.
 
 ## Decisões assumidas (revisar)
 

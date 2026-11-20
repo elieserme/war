@@ -31,6 +31,40 @@ O repositório desenvolve **duas soluções do mesmo ERP, lado a lado**, sobre o
 - Os e-mails têm o mesmo layout HTML nas duas (02 §12), com a marca de cada uma: decisao.net na Go e, na Django, a de `MAIL_BRAND_NAME`, `MAIL_BRAND_URL` e `MAIL_BRAND_COLOR` (taligent.com.br, ainda com a cor da decisao.net até a marca ter a sua) e o remetente `MAIL_FROM` da taligent.com.br.
 - A API ASP.NET Core (`backend/`) foi arquivada no mesmo dia (DEPRECATED.md).
 
+## App mobile (2026-11-20; 07)
+
+- **Pasta `mobile/`** (não `app/`), como as outras pastas, que dizem o que são.
+- **Só da decisao.net:** fala com a API Go, ao lado da web, do painel e do site. A taligent.com.br
+  não tem app; se tiver um dia, é outra decisão (outra marca e outra API no mesmo código, ou não).
+- **Expo SDK 58** (o estável de hoje), não o 53 do template: a atualização coube em ajustes de
+  configuração e de tipos (07 §2.3), sem trocar a navegação, os componentes nem o tema.
+- **Só pt-BR**, como o web: sem `en`, `fr` nem troca de idioma (07 §2.4).
+- **Uma loja, sempre:** o web deixa ver "todas as lojas"; o app, onde se vende e se abre OS,
+  pede uma quando a pessoa vê mais de uma (07 §7).
+- **A marca é a do web:** o ícone e as cores saem do `frontend/public/favicon.svg` e do `primary`
+  do web; nada da Creative Tim fica no app.
+- **Lint do Expo** (`eslint-config-expo`, ESLint 9): o do template já não rodava.
+- **Os saldos dos cards numa chamada:** `GET /stock/balances` aceita `productId` repetido (até
+  100, nas duas APIs) em vez de uma chamada por produto ou de um campo de saldo na lista de produtos.
+- **A venda no app é a do PDV do web**, com menos campos: desconto % por linha e geral, sem
+  desconto em valor, frete, vendedor nem condição de pagamento; o preço só muda com
+  `sales.discount_override` (no web, qualquer um digita e o servidor barra acima de 10%).
+- **O carrinho fica no aparelho** (por empresa e loja) e some quando a pessoa sai; nada é concluído
+  sem conexão.
+- **O comprovante é um PDF de 80 mm** feito no aparelho com o layout do web, compartilhado; a
+  impressão Bluetooth fica para depois.
+- **Offline só de leitura e só do que já foi visto:** o detalhe do produto fica no aparelho por uma
+  semana; a busca precisa de conexão.
+- **As OS no app são as do web**, com as mesmas transições; atribuir o técnico depois de aberta fica no web.
+- **Fotos numa fila do aparelho:** a OS abre sem esperar as fotos, que sobem quando houver conexão;
+  uma recusada pela API (OS cancelada) sai da fila, e sair do app a apaga.
+- **A assinatura é opcional no app**, como na API: a obrigatória fica para as configurações da empresa.
+- **O convite abre por cima de tudo:** o aceite aparece em qualquer estado da sessão (saído, conectado
+  ou escolhendo empresa), com as regras do web, em vez de uma rota de cada navegador.
+- **A biometria só destrava a sessão mantida:** é uma preferência do aparelho, pedida ao abrir o app
+  (não ao voltar do segundo plano, por ora), e sair a desliga.
+- **Ainda não:** ativar a verificação em duas etapas pelo app.
+
 ## Verificação em duas etapas dos usuários (2026-11-20; 02 §5.6)
 
 - **Opcional, por usuário:** nenhuma empresa a exige por enquanto.
@@ -66,7 +100,7 @@ O repositório desenvolve **duas soluções do mesmo ERP, lado a lado**, sobre o
 - **Pastas na raiz** (01 §3): `api/` (API em Go), `admin/` (painel), `frontend/` (web) e `website/`
   (site institucional), da solução decisao.net, e `one/` (o monólito Django da taligent.com.br),
   cada uma um projeto independente com o seu workflow em `.github/workflows/`.
-  O app mobile (07) ainda não começou. `examples/` guarda referências que não são build: o template
+  O app mobile (07) fica em `mobile/` e é da decisao.net. `examples/` guarda referências que não são build: o template
   do app mobile (`examples/mobile`), o template de origem do site (`examples/website`) e o serviço de
   documentos fiscais (`examples/dfe`, planejamento da emissão fiscal, fora da v1).
 - O docker-compose de dev da API fica em `api/docker-compose.yml` (PostgreSQL 18, RustFS, a API e o
@@ -354,6 +388,7 @@ O repositório desenvolve **duas soluções do mesmo ERP, lado a lado**, sobre o
 - **Assinaturas** como imagens do storage (`customerSignaturePath`/`technicianSignaturePath`, com a URL
   no JSON); a assinatura obrigatória na entrega fica para as configurações da empresa.
 - **Resumo do parceiro** em `/partners/{id}/summary`.
+- **Anexos só nas OS, por ora (2026-11-20):** uma tabela `attachment` genérica (`entity_type`, `entity_id`) com as rotas em `/service-orders/{id}/attachments`, nas duas APIs; fotos (como as imagens do 02 §9.3) e PDF, até 30 por OS. Os links assinados vêm na lista, sem rota de download; o `DELETE` fica sob a OS (`/service-orders/{id}/attachments/{attachmentId}`), que já confere a visibilidade.
 
 ## Relatórios e dashboard (02 §17; 04 §12)
 
@@ -436,4 +471,4 @@ O repositório desenvolve **duas soluções do mesmo ERP, lado a lado**, sobre o
   a emissão de documentos fiscais (D04; ver `examples/dfe`).
 - Filtro por loja (`membership_store`) nos dados: as lojas do vínculo já vêm em `/auth/me`, mas nenhum
   endpoint as usa ainda.
-- O app mobile (07).
+- O app mobile (07): no SDK 58, limpo, com a entrada, a consulta de estoque, a venda e as OS (07 §2.4 a §2.8), o convite pelo link e a biometria; faltam o EAS, os arquivos de verificação dos links e o teste em aparelho.

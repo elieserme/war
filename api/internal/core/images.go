@@ -42,6 +42,9 @@ func isWebP(b []byte) bool {
 	return len(b) >= 12 && string(b[0:4]) == "RIFF" && string(b[8:12]) == "WEBP"
 }
 
+// IsImage says whether the bytes are an image ProcessImage takes (JPEG, PNG or WebP, by content)
+func IsImage(b []byte) bool { return isJPEG(b) || isPNG(b) || isWebP(b) }
+
 func invalidImage() error { return Invalid("file", "Imagem inválida ou corrompida.") }
 
 // ProcessImage normalizes an uploaded image (02 §9.3): JPEG, PNG or WebP by content, at most

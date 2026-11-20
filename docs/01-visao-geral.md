@@ -35,19 +35,19 @@ Construir um ERP SaaS simples, rápido e acessível para micro e pequenas empres
 
 O ERP tem **duas soluções**, desenvolvidas juntas sobre o mesmo contrato `/v1` (DECISIONS.md, "Duas soluções"):
 
-- **decisao.net**: a API Go (`api/`) e os clientes separados (`frontend/`, `admin/`, `website/`), o desenho abaixo;
+- **decisao.net**: a API Go (`api/`) e os clientes separados (`frontend/`, `admin/`, `website/` e o app `mobile/`), o desenho abaixo;
 - **taligent.com.br**: um monólito Django (`one/`) com a API `/v1`, o site, a web dos usuários e o painel da plataforma no mesmo projeto, servidos pelo mesmo processo (gunicorn), com PostgreSQL 18, Redis e os workers do Celery.
 
 ```
                 ┌──────────────────────┐   ┌──────────────────────┐   ┌──────────────────────┐
                 │ Admin (refine + MUI) │   │ Web (shadcn/ui)      │   │ Mobile (Expo / RN)   │
-                │ admin.dominio.com.br │   │ app.dominio.com.br   │   │ iOS / Android        │
+                │ admin.decisao.net    │   │ app.decisao.net      │   │ iOS / Android        │
                 └──────────┬───────────┘   └──────────┬───────────┘   └──────────┬───────────┘
                            │ HTTPS + JWT (CORS)       │ HTTPS + JWT (CORS)       │ HTTPS + JWT
                            └───────────────┬──────────┴───────────────┬──────────┘
                                            ▼                          ▼
                               ┌─────────────────────────────────────────────┐
-                              │ API Go (fiber)   api.dominio.com.br/v1      │
+                              │ API Go (fiber)   api.decisao.net/v1         │
                               │ CORS, compressão, JWT (rate limit na CDN)   │
                               │ pgx + CRUD genérico (Spec) + histórico      │
                               └──────┬───────────────────┬──────────────┬───┘
@@ -85,9 +85,9 @@ erp/
 ├── frontend/                # web: React 19, Vite, Tailwind 4 e shadcn/ui, npm (06)
 ├── website/                 # site institucional (Hugo)
 ├── one/                     # taligent.com.br: o monólito Django (API /v1 com DRF, e depois o site, a web e o painel)
-├── app/                     # (previsto) mobile Expo, a partir de examples/mobile/, npm (07)
+├── mobile/                  # app Expo da decisao.net, a partir de examples/mobile/, npm (07)
 ├── examples/                # referências fora do build (somente leitura)
-│   ├── mobile/              # template Soft UI Pro React Native (base do app/)
+│   ├── mobile/              # template Soft UI Pro React Native (base do mobile/)
 │   ├── website/             # template de origem do website/
 │   └── dfe/                 # serviço de documentos fiscais (planejamento da emissão fiscal, fora da v1)
 ├── docs/                    # esta especificação, DECISIONS.md e DEPRECATED.md
@@ -126,7 +126,7 @@ Usar a **versão estável mais recente** de cada item na data de geração, resp
 | Build | Go (`go build`, `go test`, `go vet`, `gofmt`) | — |
 | Frontend admin | React 18, MUI 6, MUI X Data Grid, React Router 6 (05) | O painel da plataforma, sem refine desde a P2 (10) |
 | Frontend web | React 19, Vite 7, TypeScript, Tailwind 4, shadcn/ui (Radix), React Router 7, TanStack Table, react-intl, layout do exemplo dashboard do shadcn (06) | — |
-| Mobile (previsto) | Template Soft UI Pro React Native (`examples/mobile/`): Expo, React Native, React Navigation 7 (drawer + stack) | SDK 53 do template; atualizar para o estável mais recente se não quebrar o template |
+| Mobile (`mobile/`, decisao.net) | Template Soft UI Pro React Native (`examples/mobile/`): Expo, React Native, React Navigation 7 (drawer + stack) | Expo SDK 58, React Native 0.88 (New Architecture, sempre ligada), React 19.3, Reanimated 4 (07 §2.3) |
 | Estado servidor (web/mobile) | TanStack Query | 5 |
 | Formulários | react-hook-form + zod | 7 / 3+ |
 | Node | Node.js LTS | 22 |
@@ -169,12 +169,13 @@ Usar a **versão estável mais recente** de cada item na data de geração, resp
 ### 5.4 Qualidade
 
 - Go: `go test ./...` (isolamento das empresas, retenção, contrato OpenAPI, relatórios, empresa de demonstração) sobre um PostgreSQL embarcado, `gofmt` e `go vet`, conferidos no CI (09).
-- TS: ESLint + Prettier, `tsc --noEmit`, testes com Vitest (web/admin) e Jest (mobile).
+- TS: ESLint (no mobile, o `eslint-config-expo`) + Prettier, `tsc --noEmit`, testes com Vitest (web/admin) e Jest (mobile).
 - Commits no padrão Conventional Commits.
 - CI (GitHub Actions, `.github/workflows/`, um workflow por projeto, em push na `main` filtrado pela pasta, e manual):
   - `api.yml` (push na `main` e PRs que alteram `api/**`): `gofmt -l`, `go vet ./...`, `go test ./...` (com os binários do PostgreSQL embarcado em cache) e o build da imagem do `api/Dockerfile` (`linux/arm64`). Em push na `main`, a imagem vai para o Docker Hub como `<DOCKER_USER>/api:latest` e `:<sha>` (secrets `DOCKER_USER` e `DOCKER_TOKEN`), a tag que o servidor usa no `docker-compose.prod.yml` (`API_IMAGE`); um PR só faz o build.
   - `admin.yml` e `frontend.yml`: `npm install` e `npm run build` com `VITE_API_URL` dos secrets, e deploy no Cloudflare Pages. Não rodam lint, typecheck nem testes.
   - `website.yml`: build do Hugo e deploy no Cloudflare Pages.
+  - `mobile.yml` (push na `main` e PRs que alteram `mobile/**`): `tsc`, `expo lint` e os testes do Jest. Sem build: os do app são do EAS Build (07 §3). A `api.yml` confere que `mobile/src/api/openapi.ts` é igual ao do web.
   - **Previstos:** lint, typecheck e testes nos clientes, e a verificação do contrato OpenAPI.
 
 ## 6. Infraestrutura local

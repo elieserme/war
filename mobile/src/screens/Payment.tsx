@@ -1,0 +1,257 @@
+/**
+ * Pagamento (07 §9.3, from the template's Booking.tsx): the methods of the PDV in a Modal, one or
+ * more payments up to the total, what is left, the change of the cash, the installments of the
+ * credit card, the authorization code of a card and the first due date of the crediário (which
+ * needs a customer). Paying in cash needs the cash of the store open. Concluir sends the sale with
+ * complete: true (07 §9.4); a 409 insufficient_stock goes back to the cart showing the lines.
+ */
+import React, {useState} from 'react';
+import {ActivityIndicator} from 'react-native';
+import {useNavigation} from '@react-navigation/native';
+import type {StackNavigationProp} from '@react-navigation/stack';
+import {useMutation, useQueryClient} from '@tanstack/react-query';
+
+import {Block, Button, Input, Modal, Text} from '../components';
+import Notice from '../components/erp/Notice';
+import {api, ApiError, errorMessage, NetworkError} from '../api/client';
+import {useCurrentCash, usePaymentMethods, useServerTotals} from '../api/sales';
+import type {PaymentMethod, SalesOrder} from '../api/types';
+import {useAuth} from '../hooks/useAuth';
+import {useCart} from '../hooks/useCart';
+import {useStore} from '../hooks/useStore';
+import {useTheme, useTranslation} from '../hooks';
+import type {AppStackParams} from '../navigation/types';
+import {addDays, cents, decimalText, formatDate, formatMoney, fromCents, parseDateText, parseDecimal} from '../shared/format';
+import {cartToBody, cartTotals, paymentBalance, rowsToPayments, shortLines, type PaymentRow} from '../shared/sale';
+
+const CARDS = ['credit_card', 'debit_card'];
+let sequence = 0;
+
+export default function Payment() {
+  const {t} = useTranslation();
+  const {can} = useAuth();
+  const {storeId} = useStore();
+  const {cart, clear} = useCart();
+  const {colors, gradients, sizes} = useTheme();
+  const navigation = useNavigation<StackNavigationProp<AppStackParams>>();
+  const queryClient = useQueryClient();
+
+  const methods = usePaymentMethods();
+  const {server, error: calcError} = useServerTotals(cart, storeId);
+  const total = server ? cents(server.total) : cartTotals(cart).total;
+
+  const [rows, setRows] = useState<PaymentRow[]>([]);
+  // The due date as typed (dd/mm/aaaa), by row
+  const [dueText, setDueText] = useState<Record<string, string>>({});
+  const [choosing, setChoosing] = useState(false);
+
+  const payments = rowsToPayments(rows);
+  const {remaining, change} = paymentBalance(total, payments);
+  const hasCash = rows.some((row) => row.method.kind === 'cash');
+  const cash = useCurrentCash(storeId, hasCash);
+  const cashClosed = hasCash && cash.isSuccess && !cash.data;
+  const needsCustomer = rows.find((row) => row.method.generatesReceivable) && !cart.customer;
+  const badDue = rows.some((row) => row.method.generatesReceivable && !row.firstDueDate);
+  const offline = calcError instanceof NetworkError;
+  const ready =
+    rows.length > 0 &&
+    remaining === 0 &&
+    !needsCustomer &&
+    !badDue &&
+    !cashClosed &&
+    !offline &&
+    rows.every((row) => cents(parseDecimal(row.amount)) > 0);
+
+  const add = (method: PaymentMethod) => {
+    const key = `pay-${++sequence}`;
+    const firstDueDate = method.generatesReceivable ? addDays(30) : '';
+    setRows((list) => [
+      ...list,
+      {key, method, amount: decimalText(fromCents(Math.max(remaining, 0))), received: '', installments: 1, authorizationCode: '', firstDueDate},
+    ]);
+    if (firstDueDate) setDueText((d) => ({...d, [key]: formatDate(firstDueDate)}));
+    setChoosing(false);
+  };
+  const patch = (key: string, value: Partial<PaymentRow>) => setRows((list) => list.map((row) => (row.key === key ? {...row, ...value} : row)));
+
+  const finish = useMutation({
+    mutationFn: () => api.post<SalesOrder>('/sales-orders', {...cartToBody(cart, storeId as string), payments, complete: true}),
+    onSuccess: (order) => {
+      clear();
+      queryClient.invalidateQueries({queryKey: ['sales-orders']});
+      queryClient.invalidateQueries({queryKey: ['cash-sessions']});
+      queryClient.invalidateQueries({queryKey: ['availability']});
+      navigation.reset({index: 1, routes: [{name: 'Home'}, {name: 'SaleDone', params: {id: order.id, change: order.changeAmount}}]});
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.code === 'insufficient_stock') {
+        navigation.popTo('Cart', {short: shortLines(error.problem.errors, cart.lines)});
+      } else if (error instanceof ApiError && error.code === 'cash_session_required') {
+        queryClient.invalidateQueries({queryKey: ['cash-sessions']});
+      }
+    },
+  });
+
+  const summary = (label: string, value: number, color?: string) => (
+    <Block align="center">
+      <Text size={12} gray>
+        {label}
+      </Text>
+      <Text p semibold color={color}>
+        {formatMoney(fromCents(value))}
+      </Text>
+    </Block>
+  );
+
+  return (
+    <Block>
+      <Block scroll padding={sizes.padding} keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingBottom: sizes.xxl}}>
+        <Block card row flex={0} marginBottom={sizes.sm}>
+          {summary(t('payment.total'), total)}
+          {summary(t('payment.remaining'), remaining, remaining > 0 ? String(colors.danger) : remaining < 0 ? String(colors.warning) : undefined)}
+          {summary(t('payment.change'), change, String(colors.success))}
+        </Block>
+
+        {offline ? <Notice tone="warning" message={t('cart.offline')} /> : null}
+        {needsCustomer ? <Notice tone="warning" message={t('payment.needsCustomer', {method: rows.find((r) => r.method.generatesReceivable)?.method.name})} /> : null}
+        {cashClosed ? (
+          <Block flex={0} marginBottom={sizes.sm}>
+            <Notice tone="warning" message={t('payment.cashClosed')} />
+            {can('cash_sessions.open') ? (
+              <Button gradient={gradients.secondary} onPress={() => navigation.navigate('OpenCash')}>
+                <Text white semibold>
+                  {t('payment.openCash')}
+                </Text>
+              </Button>
+            ) : (
+              <Text size={12} gray>
+                {t('cash.noPermission')}
+              </Text>
+            )}
+          </Block>
+        ) : null}
+
+        {rows.map((row) => (
+          <Block key={row.key} card flex={0} marginBottom={sizes.sm}>
+            <Block row flex={0} justify="space-between" align="center" marginBottom={sizes.xs}>
+              <Text p semibold>
+                {row.method.name}
+              </Text>
+              <Button flex={0} onPress={() => setRows((list) => list.filter((r) => r.key !== row.key))}>
+                <Text danger semibold>
+                  {t('payment.remove')}
+                </Text>
+              </Button>
+            </Block>
+            <Input
+              label={t('payment.amount')}
+              value={row.amount}
+              keyboardType="decimal-pad"
+              marginBottom={sizes.s}
+              onChangeText={(amount) => patch(row.key, {amount})}
+            />
+            {row.method.allowsChange ? (
+              <Input
+                label={t('payment.received')}
+                value={row.received}
+                keyboardType="decimal-pad"
+                marginBottom={sizes.s}
+                onChangeText={(received) => patch(row.key, {received})}
+              />
+            ) : null}
+            {row.method.maxInstallments > 1 ? (
+              <Block row flex={0} align="center" justify="space-between" marginBottom={sizes.s}>
+                <Text>{t('payment.installments')}</Text>
+                <Block row flex={0} align="center">
+                  <Button flex={0} width={36} onPress={() => patch(row.key, {installments: Math.max(1, row.installments - 1)})} accessibilityLabel="−1">
+                    <Text h5 primary>
+                      −
+                    </Text>
+                  </Button>
+                  <Text p semibold>
+                    {row.installments}x {formatMoney(fromCents(Math.round(cents(parseDecimal(row.amount)) / row.installments)))}
+                  </Text>
+                  <Button
+                    flex={0}
+                    width={36}
+                    onPress={() => patch(row.key, {installments: Math.min(row.method.maxInstallments, row.installments + 1)})}
+                    accessibilityLabel="+1">
+                    <Text h5 primary>
+                      +
+                    </Text>
+                  </Button>
+                </Block>
+              </Block>
+            ) : null}
+            {CARDS.includes(row.method.kind) ? (
+              <Input
+                label={t('payment.authorization')}
+                value={row.authorizationCode}
+                autoCapitalize="characters"
+                marginBottom={sizes.s}
+                onChangeText={(authorizationCode) => patch(row.key, {authorizationCode})}
+              />
+            ) : null}
+            {row.method.generatesReceivable ? (
+              <Input
+                label={t('payment.firstDue')}
+                value={dueText[row.key] ?? ''}
+                placeholder="dd/mm/aaaa"
+                keyboardType="numbers-and-punctuation"
+                danger={!row.firstDueDate}
+                onChangeText={(text) => {
+                  setDueText((d) => ({...d, [row.key]: text}));
+                  patch(row.key, {firstDueDate: parseDateText(text) ?? ''});
+                }}
+              />
+            ) : null}
+          </Block>
+        ))}
+
+        {methods.isError ? <Notice message={errorMessage(methods.error)} /> : null}
+        <Button outlined primary disabled={!methods.data} onPress={() => setChoosing(true)}>
+          {methods.isPending ? (
+            <ActivityIndicator color={String(colors.primary)} />
+          ) : (
+            <Text primary bold>
+              {t('payment.add')}
+            </Text>
+          )}
+        </Button>
+      </Block>
+
+      <Block flex={0} color={colors.card} padding={sizes.padding}>
+        <Notice message={finish.isError ? errorMessage(finish.error) : null} />
+        <Button gradient={gradients.primary} disabled={!ready || finish.isPending} style={{opacity: ready ? 1 : 0.5}} onPress={() => finish.mutate()}>
+          {finish.isPending ? (
+            <ActivityIndicator color={String(colors.white)} />
+          ) : (
+            <Text white bold transform="uppercase">
+              {t('payment.finish')}
+            </Text>
+          )}
+        </Button>
+      </Block>
+
+      <Modal visible={choosing} onRequestClose={() => setChoosing(false)}>
+        <Text p white semibold marginBottom={sizes.sm}>
+          {t('payment.choose')}
+        </Text>
+        {methods.data?.length === 0 ? (
+          <Text white marginBottom={sizes.m}>
+            {t('payment.noMethods')}
+          </Text>
+        ) : null}
+        <Block flex={0} style={{maxHeight: sizes.height * 0.5}} scroll>
+          {(methods.data ?? []).map((method) => (
+            <Button key={method.id} row justify="flex-start" marginBottom={sizes.sm} onPress={() => add(method)}>
+              <Text p white>
+                {method.name}
+              </Text>
+            </Button>
+          ))}
+        </Block>
+      </Modal>
+    </Block>
+  );
+}

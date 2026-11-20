@@ -210,3 +210,36 @@ func TestTheCustomerSignsOnDelivery(t *testing.T) {
 	s(t, delivered, "customerSignatureUrl")
 	truth(t, slices.Contains(all(t, api.get("/v1/service-orders/"+id+"/revisions", o).Expect(200), "type"), "update"), "an update in the history")
 }
+
+func TestPhotosAndPDFsAreAttachedToAnOrder(t *testing.T) {
+	api := start(t)
+	o := api.signup("Loja A")
+	other := api.member(o, "technician")
+	id := api.create(o, "/v1/service-orders", serviceOrder(api, o, customer(api, o), A{}))
+	path := "/v1/service-orders/" + id + "/attachments"
+	// A photo keeps a thumbnail; a PDF is kept as sent; the kind follows the content
+	photo := api.send("POST", path, fileForm(pngImage(), "x.png", "image/png", "description", "Tela trincada", "fileName", "entrada.png"), o.Access).Expect(201)
+	eq(t, s(t, photo, "kind"), "photo")
+	eq(t, s(t, photo, "fileName"), "entrada.png")
+	eq(t, s(t, photo, "description"), "Tela trincada")
+	s(t, photo, "thumbUrl")
+	pdf := api.send("POST", path, fileForm([]byte("%PDF-1.4\n%%EOF\n"), "laudo.pdf", "application/pdf", "fileName", "laudo.pdf"), o.Access).Expect(201)
+	eq(t, s(t, pdf, "kind"), "document")
+	eq(t, s(t, pdf, "contentType"), "application/pdf")
+	truth(t, at(pdf, "thumbUrl") == nil, "a PDF has no thumbnail")
+	eqList(t, all(t, api.get(path, o).Expect(200), "id"), s(t, photo, "id"), s(t, pdf, "id"))
+	// Neither text, nor a kind out of the list
+	api.send("POST", path, fileForm([]byte("hello"), "a.txt", "text/plain"), o.Access).Problem(415, "unsupported_media_type")
+	api.send("POST", path, fileForm(pngImage(), "x.png", "image/png", "kind", "selfie"), o.Access).Invalid("kind")
+	// Who does not see the order does not see its files either
+	api.get(path, other).Expect(404)
+	api.send("POST", path, fileForm(pngImage(), "x.png", "image/png"), other.Access).Expect(404)
+	// Removed, it leaves the list; another order's attachment is not found here
+	api.send("DELETE", path+"/"+s(t, pdf, "id"), nil, o.Access).Expect(204)
+	eqList(t, all(t, api.get(path, o).Expect(200), "id"), s(t, photo, "id"))
+	second := api.create(o, "/v1/service-orders", serviceOrder(api, o, customer(api, o), A{}))
+	api.send("DELETE", "/v1/service-orders/"+second+"/attachments/"+s(t, photo, "id"), nil, o.Access).Expect(404)
+	// A cancelled order takes no more files
+	api.post("/v1/service-orders/"+id+"/cancel", M{"reason": "Desistiu"}, o).Expect(200)
+	api.send("POST", path, fileForm(pngImage(), "x.png", "image/png"), o.Access).Problem(409, "invalid_status")
+}

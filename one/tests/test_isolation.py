@@ -137,7 +137,7 @@ def body_for(method: str, path: str):
         return None
     if last == "signature":
         return ("file", "kind", "technician")
-    if path.endswith("/image") or last == "images":
+    if path.endswith("/image") or last in ("images", "attachments"):
         return ("file",)
     if path.startswith("/v1/inventory-counts/") and last == "items":
         return {"items": [{"productId": uuid_v7(), "countedQuantity": "1"}]}
@@ -218,6 +218,8 @@ def test_isolation_of_every_route_of_the_openapi(api):
             continue
         parameter = path[start + 1 : path.index("}") + 1]
         concrete = path.replace(parameter, ids[base], 1).replace(IMAGE, ids[IMAGE], 1)
+        # An attachment of no one: the order of A is what B must not reach
+        concrete = concrete.replace("{attachment_id}", uuid_v7(), 1).replace("{attachmentId}", uuid_v7(), 1)
         for method in ("get", "post", "put", "patch", "delete"):
             if method not in paths[path]:
                 continue

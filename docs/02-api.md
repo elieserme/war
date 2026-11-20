@@ -79,7 +79,7 @@ api/
     └── demo/                      # seed-demo (08 §4)
 ```
 
-Ainda não há módulo para os anexos (§9.4).
+Os anexos (§9.4) existem só nas OS, em `serviceorders/attachments.go`.
 
 Cada módulo segue um de dois padrões:
 
@@ -326,7 +326,7 @@ sem letras e dígitos que se confundem; guardados só como SHA-256).
 ### 6.1 Regra: as empresas nas mesmas tabelas, filtradas por `tenant_id`
 
 - O tenant é o **id da empresa**: o CNPJ (ou CPF) sem máscara, até 14 caracteres alfanuméricos (`company.id`, já preparado para o CNPJ alfanumérico). O claim `tid` do token leva esse id.
-- **Tudo em `public`.** As **tabelas globais** (`company`, `custom_user`, `permission`, `user_company`, `refresh_token`, `password_reset_token`, `invitation`, `email_outbox`, `company_deletion`) não têm empresa. As **46 tabelas de empresa** (do `role` ao `audit_record`) têm `tenant_id varchar(14) not null`, **sem default**, com FK para `company(id)` `on delete cascade`: todo `insert` informa o `tenant_id`, e um que o esqueça falha no `not null`.
+- **Tudo em `public`.** As **tabelas globais** (`company`, `custom_user`, `permission`, `user_company`, `refresh_token`, `password_reset_token`, `invitation`, `email_outbox`, `company_deletion`) não têm empresa. As **47 tabelas de empresa** (do `role` ao `audit_record`) têm `tenant_id varchar(14) not null`, **sem default**, com FK para `company(id)` `on delete cascade`: todo `insert` informa o `tenant_id`, e um que o esqueça falha no `not null`.
 - **Não há row level security.** O isolamento é do SQL da API: **toda consulta de uma tabela de empresa filtra por `tenant_id`**, e cada `join` também o traz (para usar as chaves `(tenant_id, id)`). O `tenant_id` vem de `tx.Tenant` (escritas), de `q.TenantID()` (leituras, `DB.Read`) ou de `core.Query.BindTenant()` no que um gancho acrescenta. Um `Querier` das tabelas globais (`DB.Global`) usado numa tabela de empresa é recusado (`core.TenantOf`) em vez de ler todas as empresas.
 - **A guarda dos testes** (`core.TenantGuard`, `internal/core/guard.go`): nos testes, todo comando passa por uma heurística que reprova o que cita tabelas de empresa mais vezes do que cita `tenant_id`; a execução inteira reprova se algum escapar (`testguard`). Não é um parser: um comando que passa pode estar errado, mas um que esquece o filtro de uma tabela não passa.
 - **Um papel no banco**, dono do database e das tabelas, que roda as migrations ao subir, sem superusuário (`api/docker/init.sql`, `init-prod.sh`; 03 §13).
@@ -637,6 +637,7 @@ ex.: 12ABC34501DE35/products/0192f5e0-.../0192f6aa-....jpg
 - `POST /{recurso}/{id}/attachments` (multipart: `file`, `description?`, `kind?`), `GET /{recurso}/{id}/attachments`, `DELETE /attachments/{id}`, `GET /attachments/{id}/download` → `302` para URL assinada com `Content-Disposition: attachment; filename="<nome original>"`.
 - Tipos aceitos: imagens, PDF, XML, TXT, CSV, DOCX, XLSX. Máx. 10 MB.
 - Recursos com anexos: `partners`, `products`, `purchase-orders`, `purchase-receipts`, `sales-orders`, `service-orders`, `financial-titles`.
+- **Feito (2026-11-20), nas duas APIs:** a tabela `attachment` e as rotas das OS: `GET` e `POST /service-orders/{id}/attachments` e `DELETE /service-orders/{id}/attachments/{attachmentId}` (com `service_orders.read`/`update`). Por enquanto só fotos (JPEG, PNG ou WebP, tratadas como as imagens do §9.3, com miniatura) e PDF (guardado como veio); outro tipo dá `415`. O `kind` padrão é `photo` para imagem e `document` para PDF; até 30 por OS; uma OS cancelada não recebe anexos (`409`). Em vez de `/attachments/{id}/download`, a lista já traz os links assinados (`url`, `thumbUrl`). Os outros recursos entram com as suas telas.
 
 ### 9.5 Limpeza
 

@@ -48,6 +48,19 @@ def _is_webp(b: bytes) -> bool:
     return len(b) >= 12 and b[0:4] == b"RIFF" and b[8:12] == b"WEBP"
 
 
+def is_image(b: bytes) -> bool:
+    """An image process_image takes (JPEG, PNG or WebP, by content)"""
+    return _is_jpeg(b) or _is_png(b) or _is_webp(b)
+
+
+def delete_file(key: str) -> None:
+    """Removes one object (a PDF); a failure leaves an orphan, never a failed request"""
+    try:
+        default_storage.delete(key)
+    except Exception:
+        log.warning("Could not delete from the storage key=%s", key, exc_info=True)
+
+
 def invalid_image() -> problems.Problem:
     return problems.invalid("file", "Imagem inválida ou corrompida.")
 

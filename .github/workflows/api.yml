@@ -8,11 +8,13 @@ on:
       - '.github/workflows/api.yml'
       - 'api/**'
       - 'frontend/src/api/openapi.ts'
+      - 'mobile/src/api/openapi.ts'
   pull_request:
     paths:
       - '.github/workflows/api.yml'
       - 'api/**'
       - 'frontend/src/api/openapi.ts'
+      - 'mobile/src/api/openapi.ts'
 
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
@@ -71,9 +73,9 @@ jobs:
       - name: Test
         run: go test -timeout 20m ./...
 
-  # The types of the frontend (frontend/src/api/openapi.ts) are generated from the OpenAPI
-  # document of the API (npm run gen:api, 02 §15.3): a change of the document without the
-  # regenerated file fails here
+  # The types of the frontend (frontend/src/api/openapi.ts) and of the app (mobile/src/api/openapi.ts)
+  # are generated from the OpenAPI document of the API (npm run gen:api, 02 §15.3): a change of the
+  # document without the regenerated files fails here
   client-types:
     runs-on: self-hosted
     permissions:
@@ -102,6 +104,12 @@ jobs:
         run: |
           git diff --exit-code -- src/api/openapi.ts || {
             echo "::error file=frontend/src/api/openapi.ts::stale: run 'npm run gen:api' in frontend and commit it"
+            exit 1
+          }
+      - name: The app's types are the same (mobile, 07)
+        run: |
+          cmp src/api/openapi.ts ../mobile/src/api/openapi.ts || {
+            echo "::error file=mobile/src/api/openapi.ts::stale: run 'npm run gen:api' in mobile and commit it"
             exit 1
           }
 

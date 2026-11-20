@@ -2,7 +2,7 @@
 
 ## 1. Escopo
 
-App para uso em balcão e em campo, com três jornadas principais:
+App da solução **decisao.net** (01 §2), ao lado da API Go (`api/`), da web (`frontend/`), do painel (`admin/`) e do site (`website/`): fala só com a API Go (`https://api.decisao.net/v1`). Fica em [`mobile/`](../mobile/). A taligent.com.br não tem app por enquanto. É para uso em balcão e em campo, com três jornadas principais:
 
 1. **Consulta de estoque** (busca e leitura de código de barras).
 2. **Venda rápida** (carrinho, cliente, pagamento, comprovante).
@@ -12,13 +12,13 @@ Fora do escopo do mobile na v1: cadastros completos, compras, financeiro além d
 
 ## 2. Template base (`examples/mobile/`)
 
-O app é construído a partir do template **Soft UI Pro React Native** (Creative Tim, v1.1.4), que está em [`examples/mobile/`](../examples/mobile/). A pasta do template é **somente leitura**: o app em `app/` é criado copiando o template e adaptando-o. Não editar `templates/mobile/`.
+O app é construído a partir do template **Soft UI Pro React Native** (Creative Tim, v1.1.4), que está em [`examples/mobile/`](../examples/mobile/). A pasta do template é **somente leitura**: o app em `mobile/` foi criado copiando o template (2026-11-20) e é adaptado lá. Não editar `examples/mobile/`.
 
 ### 2.1 O que o template traz
 
 | Item | No template |
 |------|-------------|
-| Expo / React Native / React | Expo SDK 53, React Native 0.79 (New Architecture ligada), React 19 |
+| Expo / React Native / React | Expo SDK 53, React Native 0.79 (New Architecture ligada), React 19. **Em `mobile/`: Expo SDK 58, React Native 0.88 (New Architecture, sempre ligada), React 19.3, Reanimated 4** (§2.3) |
 | Entrada | `index.js` → `App.tsx` → `DataProvider` → `src/navigation/App.tsx` |
 | Navegação | React Navigation 7: **drawer** (`src/navigation/Menu.tsx`, menu lateral com animação de escala) + **stack** (`src/navigation/Screens.tsx`). Cabeçalhos padronizados em `src/hooks/useScreenOptions.tsx` (`menu`, `stack`, `back`, `profile`, `components`) |
 | Componentes (`src/components/`) | `Block` (layout com flex, card, gradiente, blur, scroll, safe area, teclado), `Text`, `Button` (gradiente, háptico, vibração), `Input` (label, ícone, estados de validação, busca), `Image`, `Modal`, `Switch`, `Checkbox`, `Calendar`, `Product` (card de produto), `Article` (card de lista). Propriedades documentadas em `templates/mobile/README.md` |
@@ -35,9 +35,81 @@ O app é construído a partir do template **Soft UI Pro React Native** (Creative
 3. **Remover** os dados mockados: `constants/mocks.ts` e os estados de exemplo do `useData` (`users`, `following`, `trending`, `categories`, `articles`, `recommendations`, `basket`, `notifications`). Dados da API ficam no TanStack Query; o `useData` passa a guardar só preferências (modo escuro, tema, loja selecionada).
 4. **Remover** as telas sem uso no ERP (§4) e as dependências que só elas usam (`react-native-gifted-chat`, `react-native-pager-view` se não for usado, `glob`, `rimraf`, `nanoid`, `lodash.isequal` se não forem necessários). Remover links para o GitHub/documentação da Creative Tim no menu.
 5. **Substituir** `constants/regex.ts` de senha pelos schemas zod de `src/shared/`. A regex do template exige maiúscula e minúscula e **rejeita caracteres especiais**, o que diverge da política da API (arquivo 02 §5.2).
-6. **Atualizar** o Expo SDK para a versão estável mais recente (`npx expo install expo@latest` + `npx expo install --fix`) e conferir se o drawer e o reanimated continuam funcionando. Se a atualização quebrar algo do template, ficar no SDK 53 e registrar em `docs/DECISIONS.md`.
+6. **Atualizar** o Expo SDK para a versão estável mais recente: **feito**, ver §2.3. As próximas atualizações seguem o mesmo caminho (`npx expo install expo@^<sdk>` + `npx expo install --fix` + `npx expo-doctor`).
 7. **Identidade:** em `app.json` (ou `app.config.ts`), trocar `name`, `slug`, `description`, `bundleIdentifier`/`package` (`com.softuikit.pro` → id do ERP), ícone, splash e `primaryColor`. Em `light.ts`/`dark.ts`, trocar `primary` e os gradientes para a cor primária do web (um único token). Trocar `assets/logo.png` e `src/assets/images/logo.png`.
 8. Traduções: criar `src/constants/translations/pt-BR.json` (padrão, `i18n.defaultLocale = 'pt-BR'`) e remover `fr.json`. Manter `en.json` como fallback ou remover; todas as chaves novas do ERP entram no `pt-BR.json`.
+
+### 2.3 A atualização para o SDK 58 (2026-11-20)
+
+`mobile/` saiu do SDK 53 do template para o **Expo SDK 58, React Native 0.88 (New Architecture, sempre ligada), React 19.3, Reanimated 4**, com `npx expo install --fix` alinhando o resto (React Navigation 7, gesture-handler 3, screens, safe-area, async-storage, jest-expo, TypeScript 6). `npx expo-doctor` passa nas 20 verificações e `npx expo export` gera os bundles de Android e iOS. Ajustes que a atualização pediu:
+
+- **Config:** `splash` saiu de `app.json` para o plugin `expo-splash-screen` (mesma imagem e cor); `newArchEnabled` saiu (a New Architecture não é mais opcional).
+- **Dependências diretas:** `react-native-worklets` (exigido pelo Reanimated 4; o `babel-preset-expo` já põe o plugin, que saiu do `babel.config.js`), `@expo/vector-icons` e `expo-font` (antes vinham por tabela). Um `overrides` no `package.json` deixa uma cópia só de `react-native-safe-area-context` (o `react-native-calendars` trazia a 4.5).
+- **Código do template:** o React Native 0.88 não exporta mais `FlexStyle` (o `ISpacing` dos componentes passou a `ViewStyle`); o `expo-blur` chama `BlurProps` de `BlurViewProps`; `Localization.locale` virou `getLocales()[0].languageTag`; `StatusBar.setTranslucent` saiu (o Android é sempre de ponta a ponta); estilos achatados são somente leitura (o `Button` redondo faz uma cópia); `MaskedView` e `KeyboardAwareScrollView` recebem um cast, porque os tipos deles são anteriores ao React 19 e ao RN 0.8x.
+- **Tela removida:** `Chat` (e o `react-native-gifted-chat`), que já estava na lista da §4 para sair e não abria mais no SDK 58.
+- **`package-lock.json`** passa a ir para o git (o template o ignorava), e um `npm install` simples resolve (sem `--legacy-peer-deps`).
+- **Node 22** (`.nvmrc` e `engines`): o Expo 58 e o React Native 0.88 pedem 22.13 ou mais novo (o template dizia 20).
+- **Ainda não feito:** abrir o app num aparelho ou emulador (só os bundles foram gerados).
+
+### 2.4 A limpeza do template e a entrada (2026-11-20)
+
+Feitas as regras da §2.2 (menos a 6, já na §2.3) e a §7 até a escolha da loja:
+
+- **Identidade:** `decisao.net`, `net.decisao.app` (iOS e Android), esquema `decisao` e o domínio `app.decisao.net` para o link do convite. O ícone, o ícone adaptativo e a splash vêm da marca do web (`frontend/public/favicon.svg`: os três círculos sobre o azul `#223170`); o `primary` é o violeta do web (matiz 293: `#784CD6` no claro, `#A388F8` no escuro) e o fundo dos cabeçalhos foi redesenhado nessas cores.
+- **Só pt-BR**, como o web: `pt-BR.json` é o único arquivo de traduções (saíram `en` e `fr`, a troca de idioma e o `expo-localization`); o `Calendar` usa os nomes de dias e meses em português.
+- **Saíram** os mocks, o `regex.ts` (no lugar, os schemas zod de `src/shared/`), as telas de exemplo (Articles, Components, Rentals, Rental, Booking, Extras, Register, Shopping, Notifications, NotificationsSettings, Agreement, Privacy; elas seguem em `examples/mobile/` como referência da §4), as imagens de demonstração, os botões sociais, os links da Creative Tim e as dependências sem uso (`glob`, `rimraf`, `nanoid`, `lodash.isequal`, `react-native-pager-view`, `react-native-web`, `react-dom`).
+- **Entrada (§7):** `SignIn` com "manter conectado" e a verificação em duas etapas, `ForgotPassword`, `SelectCompany` e `SelectStore`; Início com os atalhos das jornadas (com permissão, "Em breve" até cada uma existir), Perfil, Configurações (modo escuro, trocar empresa e loja, sair deste aparelho ou de todos, termos e política do site, Sobre) e o menu com a loja, o modo escuro e Sair.
+- **Lint** do Expo (`expo lint`, `eslint-config-expo` com ESLint 9) no lugar do `@react-native-community/eslint-config`, que já não rodava (plugin do prettier antigo); as regras novas de hooks pediram ajustes no `Switch`, no `Calendar` e na animação do menu.
+- **Tipos:** `tsc` sem erros (os 29 do template foram corrigidos) e `src/api/openapi.ts` gerado do documento da API, igual ao do web (`npm run gen:api`).
+- **Testes** (Jest, `jest-expo`): sessão (refresh compartilhado, recusa, sem conexão, "manter conectado"), cliente (401 → refresh → de novo, erros) e os schemas. A CI do app (`.github/workflows/mobile.yml`) roda tipos, lint e testes; a da API confere que o `openapi.ts` do app é o do web.
+- **Ainda não feito:** ativar a verificação em duas etapas pelo app (fica no web por ora). O convite pelo link e a biometria vieram depois (§2.8).
+
+### 2.5 A consulta de estoque (2026-11-20)
+
+A jornada 1 (§8) está feita:
+
+- **Estoque:** a busca por nome, SKU ou código de barras (`q`, com espera de 350 ms), as abas Produtos e Serviços, a lista com páginas de 20 e os cards com o disponível na loja escolhida. Os saldos de uma página de cards vêm numa chamada só: `GET /stock/balances` passou a aceitar `productId` repetido (até 100), nas duas APIs (04 §6).
+- **Escanear:** a câmera (`expo-camera`) com a moldura, a lanterna e o botão fechar; ao ler, vibra e chama `GET /products/lookup`. Encontrado, o detalhe abre no lugar do scanner; não encontrado, a mensagem oferece a busca por texto (o código vira a busca) ou ler de novo.
+- **Detalhe do produto:** a galeria, o preço de agora (o promocional dentro do período), o custo médio só com `products.view_cost`, o saldo por depósito (os da loja escolhida primeiro), o estoque mínimo, a localização e as 10 últimas movimentações (com `stock.read`). **Compartilhar** manda o nome, o SKU e o preço; **Adicionar à venda** fica "Em breve" até a jornada 2.
+- **Offline de leitura:** as consultas do detalhe ficam no aparelho por uma semana (`PersistQueryClientProvider` com o AsyncStorage); sem conexão, um produto já visto abre com "Sem conexão: dados de HH:MM". Sair limpa essa cópia.
+- O atalho **Consultar estoque** do Início e o item **Estoque** do menu pedem `products.read`; o disponível nos cards e no detalhe, `stock.read`.
+- **Ainda não feito:** abrir no aparelho (só os bundles foram gerados) e a câmera num aparelho de verdade.
+
+### 2.6 A venda (2026-11-20)
+
+A jornada 2 (§9) está feita, com as regras do PDV do web (`frontend/src/pages/pos` e `sales/`):
+
+- **Carrinho** (`Cart`): os itens entram pelo detalhe do produto ("Adicionar à venda"), pela busca e pelo scanner abertos do carrinho (um toque ou uma leitura põe o produto na venda; o scanner segue lendo). Cada linha tem a quantidade (−/+ ou digitada; inteira quando o produto não aceita fração), o preço (só muda com `sales.discount_override`) e o desconto %; o desconto geral % fica no rodapé. Os totais são calculados no app na hora e confirmados por `POST /sales-orders/calculate` 400 ms depois; acima de 10% de desconto sem `sales.discount_override` não segue.
+- **O carrinho fica no aparelho** por empresa e loja (AsyncStorage) e sobrevive ao fechamento do app; sair (não a sessão vencida) apaga os carrinhos do aparelho.
+- **Cliente** (`CustomerPicker`): consumidor final, a busca por nome, CPF/CNPJ ou telefone (`partners.read`) e o cadastro rápido com nome, CPF/CNPJ e celular (`partners.create`).
+- **Pagamento** (`Payment`): as formas do PDV (`availableInPos`) num `Modal`, várias formas até o total, o que falta, o troco do dinheiro, as parcelas até o máximo da forma, o código de autorização do cartão e o primeiro vencimento do crediário (que pede cliente). Dinheiro com o caixa fechado mostra **Abrir caixa** (`OpenCash`: a conta de caixa da loja e o troco inicial, com `cash_sessions.open`).
+- **Concluir** manda `POST /sales-orders` com `channel: "mobile"` e `complete: true`; um `409 insufficient_stock` volta ao carrinho marcando as linhas sem saldo. **Sem conexão**, Pagamento e Concluir ficam desabilitados com aviso; o carrinho espera.
+- **Salvar como orçamento**: `status: "quote"` com validade de 15 dias, como o web.
+- **Venda concluída** (`SaleDone`): o código, o total e o troco; **Compartilhar comprovante** gera o PDF de 80 mm do `GET /sales-orders/{id}/print` (`expo-print`, o layout do comprovante do web, "não é documento fiscal") e abre o compartilhamento (`expo-sharing`); **Nova venda** abre o carrinho vazio.
+- O atalho **Nova venda** do Início (ou "Venda em andamento" com o número de itens) e o item **Venda** do menu pedem `sales.create`.
+- **Ainda não feito:** abrir no aparelho e conferir o PDF impresso; o desconto em valor, frete, vendedor e condição de pagamento (ficam no web).
+
+### 2.7 As ordens de serviço (2026-11-20)
+
+A jornada 3 (§10) está feita, com as regras das OS do web (`frontend/src/pages/service-orders`). Antes dela, as duas APIs ganharam os anexos das OS (02 §9.4, 04 §9).
+
+- **Lista** (`ServiceOrders`): **Minhas** (as atribuídas à pessoa; o padrão) ou **Todas** (só com `service_orders.view_all`; sem ele a API já devolve só as da pessoa), **Em aberto**, **Concluídas** ou **Todas**, e a busca por código, cliente, nº de série ou IMEI. O card mostra o código, o status, o cliente, o equipamento, o defeito, a prioridade e o prazo (vermelho quando atrasada). As fotos esperando envio aparecem no topo, com **Enviar agora**.
+- **Nova OS** (`ServiceOrderNew`), em cinco passos: o cliente (o `CustomerPicker` da venda, sem consumidor final) e o telefone de contato; os equipamentos (o nº de série digitado ou lido pelo scanner, a senha num campo protegido); o defeito e as fotos (câmera ou galeria); o técnico (sem, eu ou outro usuário com `users.read`), a prioridade, o local e o prazo (dd/mm/aaaa, às 18h); a revisão. **Abrir OS** manda `POST /service-orders` e as fotos entram na fila do aparelho: a OS abre mesmo que as fotos não subam agora.
+- **Detalhe** (`ServiceOrder`): o status e os próximos passos como botões (as transições da API: iniciar diagnóstico, enviar para aprovação, registrar a aprovação com quem respondeu e o canal, iniciar serviço, aguardando peça, retomar, concluir, entregar, reabrir) e **Cancelar OS** com o motivo (`service_orders.cancel`); o cliente (o telefone liga), o técnico, o prazo, os equipamentos, o defeito, o diagnóstico e a solução, as peças e serviços com os totais, as fotos e PDFs (um toque abre, um toque longo apaga), as fotos na fila e o histórico. Puxar atualiza.
+- **Peças e serviços** (`ServiceOrderItems`): a busca de peças e de serviços e o scanner; cada linha com quantidade, preço e desconto; **Salvar itens** manda `PUT /service-orders/{id}/items` (a linha que fica mantém o id).
+- **Concluir** (`ServiceOrderComplete`): diagnóstico, solução e garantia em dias. **Entregar** (`ServiceOrderDeliver`): os pagamentos do total com as regras da tela de pagamento da venda (dinheiro pede o caixa aberto), ou a condição a prazo da OS quando ela tem uma, e a **assinatura do cliente** na tela (`react-native-signature-canvas`, PNG); depois a OS abre com o aviso de entregue.
+- **Comprovante**: o botão do detalhe gera o PDF A4 do `GET /service-orders/{id}/print` com o layout da impressão do web: de entrada até a entrega, de entrega depois (com as assinaturas).
+- **Fila de fotos** (§10.5, `src/lib/photoQueue.ts`): cada foto é reduzida a 1600 px (JPEG 80%), copiada para a pasta do app e listada no AsyncStorage; sobe por `POST /service-orders/{id}/attachments` ao abrir o app, ao voltar a conexão (`@react-native-community/netinfo`) e depois de cada foto. Sem conexão (ou com 5xx) espera; recusada pela API sai da fila. Sair apaga a fila.
+- **Offline:** a lista e o detalhe já vistos ficam no aparelho por uma semana (como o produto); as mudanças pedem conexão e os botões somem sem ela.
+- O atalho **Nova OS** pede `service_orders.create`; **Minhas OS** e o item **Ordens de serviço** do menu, `service_orders.read`.
+- **Ainda não feito:** abrir no aparelho (câmera, assinatura, PDF); atribuir o técnico de uma OS aberta (fica no web); notificações (v1.1).
+
+### 2.8 O convite pelo link e a biometria (2026-11-20)
+
+- **Convite** (`AcceptInvite`): o link do e-mail (`https://app.decisao.net/auth/accept-invite?token=`, o mesmo nas duas APIs) e `decisao://accept-invite?token=` abrem o app, que lê o token (`src/hooks/useInviteLink.ts`, aberto pelo link ou já aberto) e mostra o aceite por cima de qualquer estado: sem conta, nome e senha (as regras de 02 §5.2) com a confirmação; com conta, a senha dela; conectado com o mesmo e-mail, só o botão. Como no web; com a verificação em duas etapas, pede o código (`MfaStep`, agora em `components/erp`, o mesmo da entrada). A sessão começa mantida. **Agora não** fecha sem aceitar.
+- **O link https abre o app só com os arquivos de verificação** no domínio `app.decisao.net`, servidos pelo web: `/.well-known/apple-app-site-association` (com o Team ID da Apple) e `/.well-known/assetlinks.json` (com a impressão SHA-256 do certificado de assinatura do Android). Eles dependem das contas da Apple e do Google e entram com o primeiro build do EAS; até lá, o link do e-mail abre o web e `decisao://` abre o app.
+- **Biometria** (`expo-local-authentication`): em Configurações > Preferências, **Desbloquear com biometria** aparece quando o aparelho tem biometria cadastrada e a sessão está mantida; ligar pede a biometria uma vez. Ao abrir o app com a sessão mantida, a tela **Desbloquear** pede a digital, o rosto ou o PIN do aparelho antes do refresh; **Entrar com a senha** esquece a sessão guardada (o carrinho e as fotos ficam). Sair desliga a biometria do aparelho.
+- **Ainda não feito:** os arquivos de verificação dos links, o EAS e abrir no aparelho; bloquear de novo quando o app volta do segundo plano.
 
 ## 3. Stack (template + dependências adicionadas)
 
@@ -51,7 +123,7 @@ O app é construído a partir do template **Soft UI Pro React Native** (Creative
 | Ícones | assets PNG do template (`src/assets/icons/`) e `@expo/vector-icons` (Ionicons, já usado pelo `Button social`) para ícones que faltarem |
 | Datas | `dayjs` (já no template) com locale `pt-br` |
 | Armazenamento seguro | `expo-secure-store` (refresh token); `@react-native-async-storage/async-storage` (já no template) para cache e preferências |
-| Código de barras | `expo-camera` (`CameraView` com `barcodeScannerSettings`: ean13, ean8, upc_a, upc_e, code128, qr) |
+| Código de barras | `expo-camera` (`CameraView` com `barcodeScannerSettings`: ean13, ean8, upc_a, upc_e, code128, code39, qr) |
 | Fotos | `expo-image-picker` (câmera e galeria) + `expo-image-manipulator` (redimensionar para 1600 px antes do upload) |
 | Assinatura | `react-native-signature-canvas` (exporta PNG base64) |
 | Comprovantes | `expo-print` (HTML → PDF) + `expo-sharing` (WhatsApp, e-mail) |
@@ -93,33 +165,40 @@ O app é construído a partir do template **Soft UI Pro React Native** (Creative
 ## 5. Estrutura do app
 
 ```
-app/                        # cópia adaptada de examples/mobile/
-├── App.tsx                         # QueryClientProvider + AuthProvider + DataProvider + AppNavigation
+mobile/                     # cópia adaptada de examples/mobile/
+├── App.tsx                         # QueryClientProvider + AuthProvider + StoreProvider + DataProvider + AppNavigation
 ├── index.js
-├── app.config.ts                   # substitui app.json: nome, ids, permissões (câmera, fotos), EXPO_PUBLIC_API_URL
-├── eas.json
+├── app.json                        # nome, ids, ícones, splash, esquema decisao (permissões de câmera e fotos com as jornadas)
+├── .env.example                    # EXPO_PUBLIC_API_URL, EXPO_PUBLIC_WEB_URL, EXPO_PUBLIC_SITE_URL
+├── eas.json                        # (com o primeiro build)
 └── src/
     ├── assets/                     # do template (fontes Open Sans, ícones, imagens) + logo do ERP
     ├── components/                 # do template (Block, Text, Button, Input, Image, Modal, Switch, Checkbox, Calendar, Product, Article)
-    │   └── erp/                    # novos, no mesmo estilo: MoneyText, QuantityStepper, StatusChip, EmptyState, ErrorState,
-    │                               # OfflineBanner, BarcodeScanner, SignaturePad, StoreSwitcher, DocumentInput, MoneyInput
+    │   └── erp/                    # novos, no mesmo estilo: AuthLayout, Notice, ChoiceItem (feitos); MoneyText, QuantityStepper,
+    │                               # StatusChip, EmptyState, ErrorState, OfflineBanner, BarcodeScanner, SignaturePad, DocumentInput, MoneyInput
     ├── constants/
     │   ├── light.ts, dark.ts       # cores do ERP
     │   ├── theme.ts                # assets (ícones novos: barcode, box, cart, tools, cash...)
-    │   ├── translations/           # pt-BR.json (padrão), en.json (opcional)
+    │   ├── translations/           # pt-BR.json (o único)
     │   └── types/                  # tipos do tema e dos componentes (tipos de dados vêm de src/api/)
     ├── hooks/
-    │   ├── useData.tsx             # só preferências: isDark, theme, storeId
+    │   ├── useData.tsx             # só preferências: isDark (o do celular até a pessoa escolher) e o tema
     │   ├── useTheme.tsx, useTranslation.tsx, useScreenOptions.tsx   # do template
-    │   └── useAuth.tsx             # novo: sessão, me, permissões, signIn/signOut/switchTenant
+    │   ├── useAuth.tsx             # novo: sessão, me, permissões, signIn/verifyMfa/signOut/switchCompany
+    │   └── useStore.tsx            # novo: as lojas do vínculo e a escolhida, guardada por empresa no aparelho
     ├── navigation/
-    │   ├── App.tsx                 # do template; decide entre AuthStack e o Menu conforme a sessão
-    │   ├── AuthStack.tsx           # SignIn, ForgotPassword, AcceptInvite, SelectCompany, SelectStore
+    │   ├── App.tsx                 # do template; decide entre AuthStack, a escolha de empresa ou loja e o Menu
+    │   ├── AuthStack.tsx           # SignIn, ForgotPassword (AcceptInvite e Unlock abrem por cima, em App.tsx)
+    │   ├── types.ts                # as rotas
     │   ├── Menu.tsx                # drawer do template com os itens do ERP (§6)
     │   └── Screens.tsx             # stack do template com as telas do ERP
     ├── features/                   # lógica por jornada: stock/, sales/, service-orders/, cash/ (hooks de query e mutation)
     ├── screens/                    # telas do ERP (nomes da coluna "Rota" da §4)
-    └── lib/ (api.ts, auth.ts, query.ts, offline-queue.ts, print-templates/)
+    ├── api/                        # client.ts e errors.ts (as regras do web), stock.ts, sales.ts e serviceOrders.ts (as consultas das jornadas), types.ts, openapi.ts (gerado)
+    ├── auth/session.ts             # tokens: access em memória, refresh no SecureStore com "manter conectado"
+    ├── shared/                     # schemas zod e rótulos (como o src/shared/ do web)
+    ├── config.ts                   # as URLs dos EXPO_PUBLIC_*
+    └── lib/                        # photoQueue.ts (a fila de fotos das OS) e pickPhotos.ts
 ```
 
 ## 6. Navegação e menu
@@ -143,13 +222,14 @@ Sair
 
 - Itens ocultos quando o usuário não tem a permissão (`stock.read`, `sales.create`, `service_orders.read`, `cash_sessions.open`).
 - O `headerRight` do `useScreenOptions` (sino de notificações e carrinho com contador) é mantido: o **carrinho** mostra a quantidade de itens da venda em andamento; o **sino** fica oculto até a v1.1.
-- Deep link `erp://accept-invite?token=` e `https://app.dominio.com.br/auth/accept-invite?token=` abrem `AcceptInvite`.
+- Deep link `decisao://accept-invite?token=` e `https://app.decisao.net/auth/accept-invite?token=` (o link dos e-mails de convite) abrem `AcceptInvite`, em qualquer estado da sessão (o https depende dos arquivos de verificação, §2.8).
 
 ## 7. Autenticação
 
 - `SignIn` (a partir do `Login.tsx`): e-mail, senha, "manter conectado". Sem signup no app (link "Criar conta" abre o web no navegador).
-- Após login: se houver várias empresas → `SelectCompany`. Se o usuário tiver várias lojas → `SelectStore` (salva em `useData` e no AsyncStorage; enviada como `storeId` nas operações).
-- Access token em memória; refresh token no **SecureStore**. Ao abrir o app: se houver refresh token, pedir biometria (se habilitada em Configurações) e chamar `POST /auth/refresh`.
+- **Verificação em duas etapas** (02 §5.6): se o `signin` (ou o aceite de convite com a senha) responder `mfaRequired`, a tela pede o código do aplicativo autenticador, ou um código de recuperação, e troca o `challenge` pelos tokens em `POST /auth/mfa/verify` (5 minutos; vencido, volta para a senha). Ativar, desativar e gerar novos códigos ficam em Configurações > Conta, como na web.
+- Após login: se houver várias empresas → `SelectCompany`. Se o usuário vir várias lojas e nenhuma estiver escolhida → `SelectStore` (sem a opção "todas" do web: venda, caixa e OS são de uma loja; guardada por empresa no AsyncStorage pelo `useStore`; enviada como `storeId` nas operações). Uma loja só é escolhida sozinha.
+- Access token em memória; refresh token no **SecureStore** com "manter conectado" (sem ele, só em memória: fechar o app sai). Ao abrir o app: se houver refresh token, pedir biometria (se habilitada em Configurações, tela `Unlock`) e chamar `POST /auth/refresh`. Sem conexão na abertura, o app vai para `SignIn` e o token guardado fica para a próxima.
 - Mesma lógica de refresh concorrente do web e do admin (`src/api/`).
 - Telas e ações ocultas conforme `permissions` do `GET /auth/me`.
 
@@ -181,7 +261,7 @@ Sair
 
 1. **Cliente**: buscar ou cadastrar rapidamente; telefone de contato.
 2. **Equipamento(s)**: tipo, marca, modelo, nº de série/IMEI (scanner de código de barras/QR para preencher), acessórios, estado de conservação, senha/padrão (campo protegido).
-3. **Defeito relatado** + **fotos de entrada** (câmera, várias; upload em segundo plano após criar a OS via `POST /service-orders/{id}/attachments` com `kind=photo`).
+3. **Defeito relatado** + **fotos de entrada** (câmera, várias; upload em segundo plano após criar a OS via `POST /service-orders/{id}/attachments` com `kind=photo`, nas duas APIs desde 2026-11-20).
 4. **Atendimento**: técnico (se tiver `assign`), prioridade, prazo prometido (`Calendar`), local (loja, no cliente, remoto).
 5. **Revisão** → `POST /service-orders` → tela da OS criada com **Compartilhar comprovante de entrada** (PDF com termos e dados do equipamento).
 
@@ -219,11 +299,14 @@ Templates HTML em `src/lib/print-templates/` (venda, orçamento, OS entrada, OS 
 ## 13. Configuração
 
 ```dotenv
-EXPO_PUBLIC_API_URL=https://api.dominio.com.br/v1
-EXPO_PUBLIC_WEB_URL=https://app.dominio.com.br
+EXPO_PUBLIC_API_URL=https://api.decisao.net/v1
+EXPO_PUBLIC_WEB_URL=https://app.decisao.net
+EXPO_PUBLIC_SITE_URL=https://new.decisao.net    # termos e política (/br/termos-condicoes.html, /br/politica-privacidade.html)
 ```
 
-Permissões declaradas: câmera (scanner e fotos de OS), fotos (anexar da galeria). Textos de permissão em pt-BR. Node conforme `.nvmrc` do template (20+).
+Sem as variáveis, valem esses mesmos endereços; em desenvolvimento, `.env.local` (fora do git, a partir do `.env.example`) aponta para a API da máquina pelo IP dela na rede.
+
+Permissões declaradas: câmera (scanner e fotos de OS), fotos (anexar da galeria). Textos de permissão em pt-BR. Node 22 (`.nvmrc`; o Expo 58 pede 22.13 ou mais novo).
 
 ## 14. Testes
 

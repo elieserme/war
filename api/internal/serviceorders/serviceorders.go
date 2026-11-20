@@ -1333,5 +1333,8 @@ func Routes(app *core.App, e *core.Router) {
 	g.POST("/:id/cancel", h.cancelOrder)
 	g.PUT("/:id/signature", h.signature)
 	g.GET("/:id/print", h.printOrder)
+	g.GET("/:id/attachments", h.attachments)
+	g.POST("/:id/attachments", h.addAttachment)
+	g.DELETE("/:id/attachments/:attachmentId", h.removeAttachment)
 	core.Routes(app, g, &Order)
 }

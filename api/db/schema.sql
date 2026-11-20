@@ -12,6 +12,28 @@
 -- db/prelude.sql, applied before this file and before the migrations: Atlas diffs them only
 -- for logged-in users, so they stay out of what it diffs.
 
+-- The files of a record (02 §9.4): entity_type is its resource ('service_orders' for now) and
+-- entity_id its id, with no foreign key; a photo keeps its thumbnail too (thumb_path)
+CREATE TABLE public.attachment (
+    tenant_id character varying(14) NOT NULL,
+    id uuid NOT NULL,
+    entity_type character varying(40) NOT NULL,
+    entity_id uuid NOT NULL,
+    kind character varying(20) DEFAULT 'document'::character varying NOT NULL,
+    path character varying(500) NOT NULL,
+    thumb_path character varying(500),
+    file_name character varying(255) NOT NULL,
+    mime_type character varying(100) NOT NULL,
+    size_bytes integer NOT NULL,
+    checksum_sha256 character varying(64) NOT NULL,
+    description character varying(255),
+    created_at timestamp with time zone,
+    created_by uuid,
+    updated_at timestamp with time zone,
+    updated_by uuid,
+    CONSTRAINT ck_attachment_kind CHECK (((kind)::text = ANY ((ARRAY['document'::character varying, 'photo'::character varying, 'other'::character varying])::text[])))
+);
+
 CREATE TABLE public.audit_record (
     tenant_id character varying(14) NOT NULL,
     revision_id bigint NOT NULL,
@@ -1325,6 +1347,9 @@ CREATE TABLE public.warehouse (
     updated_by uuid
 );
 
+ALTER TABLE ONLY public.attachment
+    ADD CONSTRAINT pk_attachment PRIMARY KEY (tenant_id, id);
+
 ALTER TABLE ONLY public.audit_record
     ADD CONSTRAINT pk_audit_record PRIMARY KEY (tenant_id, revision_id, entity_type, entity_id);
 
@@ -1601,6 +1626,8 @@ CREATE INDEX ix_product_category_id ON public.product USING btree (tenant_id, ca
 
 CREATE INDEX ix_product_category_parent_id ON public.product_category USING btree (tenant_id, parent_id);
 
+CREATE INDEX ix_attachment_entity ON public.attachment USING btree (tenant_id, entity_type, entity_id);
+
 CREATE INDEX ix_product_image_product_id ON public.product_image USING btree (tenant_id, product_id);
 
 CREATE INDEX ix_product_name ON public.product USING btree (tenant_id, name);
@@ -1801,6 +1828,9 @@ CREATE UNIQUE INDEX uq_warehouse_default ON public.warehouse USING btree (tenant
 
 ALTER TABLE ONLY public.audit_record
     ADD CONSTRAINT fk_audit_record_revision_id FOREIGN KEY (tenant_id, revision_id) REFERENCES public.audit_revision(tenant_id, id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.attachment
+    ADD CONSTRAINT fk_attachment_tenant_id FOREIGN KEY (tenant_id) REFERENCES public.company(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.audit_record
     ADD CONSTRAINT fk_audit_record_tenant_id FOREIGN KEY (tenant_id) REFERENCES public.company(id) ON DELETE CASCADE;

@@ -3,7 +3,7 @@ e2e/service_orders_test.go"""
 
 import base64
 
-from tests.conftest import all_of, at, find, png_image, s
+from tests.conftest import all_of, at, file_form, find, png_image, s
 from tests.test_finance import category
 from tests.test_sales import available, method_id
 from tests.test_stock import balance
@@ -215,3 +215,43 @@ def test_the_customer_signs_on_delivery(api):
     assert s(delivered, "status") == "delivered"
     assert isinstance(at(delivered, "customerSignatureUrl"), str)
     assert "update" in all_of(api.get(f"{SO}/{id_}/revisions", o).expect(200), "type")
+
+
+def test_photos_and_pdfs_are_attached_to_an_order(api):
+    o = api.signup("Loja A")
+    other = api.member(o, "technician")
+    id_ = api.create(o, SO, service_order(api, o, customer(api, o), []))
+    path = f"{SO}/{id_}/attachments"
+
+    def send(session, data: bytes, name: str, kind: str, *fields: str):
+        body, content_type = file_form(data, name, kind, *fields)
+        return api.send("POST", path, data=body, content_type=content_type, token=session.access)
+
+    # A photo keeps a thumbnail; a PDF is kept as sent; the kind follows the content
+    photo = send(
+        o, png_image(), "x.png", "image/png", "description", "Tela trincada", "fileName", "entrada.png"
+    ).expect(201)
+    assert (s(photo, "kind"), s(photo, "fileName"), s(photo, "description")) == (
+        "photo",
+        "entrada.png",
+        "Tela trincada",
+    )
+    assert isinstance(at(photo, "thumbUrl"), str)
+    pdf = send(o, b"%PDF-1.4\n%%EOF\n", "laudo.pdf", "application/pdf", "fileName", "laudo.pdf").expect(201)
+    assert (s(pdf, "kind"), s(pdf, "contentType")) == ("document", "application/pdf")
+    assert at(pdf, "thumbUrl") is None
+    assert all_of(api.get(path, o).expect(200), "id") == [s(photo, "id"), s(pdf, "id")]
+    # Neither text, nor a kind out of the list
+    send(o, b"hello", "a.txt", "text/plain").problem(415, "unsupported_media_type")
+    send(o, png_image(), "x.png", "image/png", "kind", "selfie").invalid("kind")
+    # Who does not see the order does not see its files either
+    api.get(path, other).expect(404)
+    send(other, png_image(), "x.png", "image/png").expect(404)
+    # Removed, it leaves the list; another order's attachment is not found here
+    api.send("DELETE", f"{path}/{s(pdf, 'id')}", token=o.access).expect(204)
+    assert all_of(api.get(path, o).expect(200), "id") == [s(photo, "id")]
+    second = api.create(o, SO, service_order(api, o, customer(api, o), []))
+    api.send("DELETE", f"{SO}/{second}/attachments/{s(photo, 'id')}", token=o.access).expect(404)
+    # A cancelled order takes no more files
+    api.post(f"{SO}/{id_}/cancel", {"reason": "Desistiu"}, o).expect(200)
+    send(o, png_image(), "x.png", "image/png").problem(409, "invalid_status")

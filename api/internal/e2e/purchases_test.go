@@ -115,6 +115,10 @@ func TestAReceiptOfAnOrderMovesTheStockAndTheCosts(t *testing.T) {
 	eq(t, s(t, api.action("/v1/purchase-receipts/"+secondID+"/cancel", o).Expect(200), "status"), "cancelled")
 	eq(t, s(t, api.get("/v1/purchase-orders/"+id, o).Expect(200), "status"), "partially_received")
 	eq(t, s(t, api.get("/v1/stock/balances?productId="+b, o).Expect(200), "[0].quantity"), "0.0000")
+	// Several products in one call (the cards of a list in the app, 07 §8); an id that is not one is a 400
+	ids := all(t, api.get("/v1/stock/balances?productId="+a+"&productId="+b, o).Expect(200), "productId")
+	truth(t, len(ids) == 2 && ids[0] != ids[1] && (ids[0] == a || ids[0] == b) && (ids[1] == a || ids[1] == b), "the balances of both products")
+	api.get("/v1/stock/balances?productId="+a+"&productId=x", o).Expect(400)
 	// With a confirmed receipt the order is no longer cancelled
 	api.post("/v1/purchase-orders/"+id+"/cancel", M{"reason": "Desistência"}, o).Expect(409)
 }

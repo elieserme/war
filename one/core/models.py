@@ -98,3 +98,34 @@ def versioned(model, **options) -> None:
     if reversion.is_registered(model):
         reversion.unregister(model)
     reversion.register(model, **options)
+
+
+class Attachment(TenantModel):
+    """
+    A file of a record (docs/02 §9.4): entity_type is its resource ('service_orders' for now) and
+    entity_id its id, with no foreign key; a photo keeps its thumbnail too (thumb_path)
+    """
+
+    KINDS = ("document", "photo", "other")
+
+    entity_type = models.CharField(max_length=40)
+    entity_id = models.UUIDField()
+    kind = models.CharField(max_length=20, default="document")
+    path = models.CharField(max_length=500)
+    thumb_path = models.CharField(max_length=500, null=True, blank=True)
+    file_name = models.CharField(max_length=255)
+    mime_type = models.CharField(max_length=100)
+    size_bytes = models.IntegerField()
+    checksum_sha256 = models.CharField(max_length=64)
+    description = models.CharField(max_length=255, null=True, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["tenant", "entity_type", "entity_id"], name="ix_attachment_entity")]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(kind__in=("document", "photo", "other")), name="ck_attachment_kind"
+            )
+        ]
+
+    def __str__(self):
+        return self.file_name

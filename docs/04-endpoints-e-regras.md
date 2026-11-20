@@ -188,7 +188,7 @@ Exemplo `POST /auth/signup`:
 | Rota | Permissão | Observações |
 |------|-----------|-------------|
 | `/warehouses` | `warehouses` | CRUD padrão |
-| `GET /stock/balances` | `stock.read` | filtros `warehouseId`, `storeId`, `productId`, `categoryId`, `q`, `belowMin=true`, `nonZero=true` |
+| `GET /stock/balances` | `stock.read` | filtros `warehouseId`, `storeId`, `productId` (pode repetir, até 100: os saldos dos cards de uma lista numa chamada só), `categoryId`, `q`, `belowMin=true`, `nonZero=true` |
 | `GET /stock/movements` | `stock.read` | filtros `productId`, `warehouseId`, `reason`, `direction`, `sourceType`, `sourceId`, `dateFrom`, `dateTo` |
 | `POST /stock/adjustments` | `stock.adjust` | `{ warehouseId, reason: adjustment|loss|internal_use|initial, items: [{ productId, direction?, quantity?, newQuantity?, unitCost?, notes }] }` — `newQuantity` calcula a diferença |
 | `POST /stock/movements/{id}/reverse` | `stock.adjust` | estorno de movimento manual |
@@ -270,7 +270,7 @@ POST /v1/sales-orders
 |------|-----------|-------------|
 | `/service-orders` | `service_orders` + anexos | filtros `status` (múltiplo), `priority`, `customerId`, `technicianId`, `storeId`, `openedFrom/To`, `promisedFrom/To`, `overdue=true`, `q` (código, cliente, equipamento, nº de série/IMEI). Sem `view_all`, técnico vê só as dele |
 | `POST /service-orders` | `service_orders.create` | corpo com `customerId`, `reportedIssue`, `equipments[]`, `items[]?`, `technicianId?`, `promisedAt?`, `priority` |
-| `GET /service-orders/{id}` | `service_orders.read` | inclui equipamentos, itens, histórico de status, anexos |
+| `GET /service-orders/{id}` | `service_orders.read` | inclui equipamentos, itens e histórico de status (os anexos em `/attachments`) |
 | `PUT /service-orders/{id}/items` | `service_orders.update` | substitui itens (upsert aninhado) |
 | `PUT /service-orders/{id}/equipments` | `service_orders.update` | |
 | `POST /service-orders/{id}/assign` | `service_orders.assign` | `{ technicianId }` |
@@ -281,6 +281,9 @@ POST /v1/sales-orders
 | `POST /service-orders/{id}/cancel` | `service_orders.cancel` | `{ reason }` |
 | `PUT /service-orders/{id}/signature` | `service_orders.update` | multipart PNG (`kind=customer|technician`) |
 | `GET /service-orders/{id}/print` | `service_orders.read` | dados para impressão (entrada e entrega) |
+| `GET /service-orders/{id}/attachments` | `service_orders.read` | fotos e PDFs da OS, com links assinados (`url`, `thumbUrl`) |
+| `POST /service-orders/{id}/attachments` | `service_orders.update` | multipart `file` (imagem ou PDF; outro tipo → `415`), `kind?` (`photo`, `document`, `other`), `description?`, `fileName?`; até 30 por OS; cancelada → `409` |
+| `DELETE /service-orders/{id}/attachments/{attachmentId}` | `service_orders.update` | |
 | `GET /service-orders/board` | `service_orders.read` | agrupado por status (kanban), com contagens |
 
 Implementado na F7:

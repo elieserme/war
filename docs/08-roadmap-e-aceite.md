@@ -17,7 +17,7 @@ Cada fase termina com testes passando, OpenAPI em dia (servido em `/openapi/v1.j
 | **F6 — Vendas e financeiro** | Vendas (orçamento → pedido → concluída), pagamentos, caixa, títulos, parcelas, baixas, transferências, extrato, estornos. **Na API, feitos:** todos, com o título a pagar do recebimento e o job de orçamentos vencidos; **faltam:** as configurações da empresa (hoje constantes), o token de aprovação de desconto e as telas | F5 |
 | **F7 — Ordens de serviço** | OS completa (equipamentos, itens, status, aprovação, fotos, assinatura, conclusão, entrega com financeiro). **Na API, feitos:** todos, exceto as fotos (dependem dos anexos, 02 §9.4), com o resumo do parceiro; **faltam:** as fotos, o faturamento como venda e as telas | F6 |
 | **F8 — Web** | `frontend/` em React + Vite + Tailwind + shadcn/ui (layout dashboard-01, `06-frontend.md`), auth (signin, signup wizard, recuperação, convite), dashboard, PDV, vendas, OS (quadro e detalhe), estoque, compras, financeiro, cadastros, impressão, conta | F2 (auth) e F4–F7 (telas) — pode iniciar em paralelo com F4 |
-| **F9 — Mobile** | Cópia e limpeza do template `examples/mobile/` (identidade, pt-BR, remoção de mocks e telas sem uso), auth, consulta de estoque com scanner, venda, OS (abertura, execução, fechamento), comprovantes, offline de leitura e fila de fotos | F7 |
+| **F9 — Mobile** | Cópia do template `examples/mobile/` para `mobile/`, atualização para o Expo SDK 58, limpeza do template (identidade, pt-BR, remoção de mocks e telas sem uso), auth (entrada com duas etapas, recuperação, empresa e loja), consulta de estoque com scanner e offline de leitura do produto, venda com comprovante, OS (abertura, execução, fechamento, comprovantes de entrada e entrega, assinatura e a fila de fotos), o convite pelo link e a biometria (**feitas**, 07 §2.3 a §2.8); faltam o EAS, os arquivos de verificação dos links e o teste em aparelho | F7 |
 | **F10 — Relatórios e acabamento** | Dashboard e relatórios (JSON, CSV e **PDF**: lista de preços, posição e valorização de estoque, kardex, curva ABC, vendas, financeiro etc.), exportações CSV, jobs, observabilidade, hardening de segurança, seeds de demonstração, documentação de deploy. **Na API, feitos:** o dashboard, os 16 relatórios do 04 §12.2 em JSON, CSV e PDF, com testes (`api/internal/reports`), os jobs (e-mails, limpeza, orçamentos vencidos), o seed de demonstração (§4, `api/internal/demo`) e o compose de produção (01 §6); **faltam:** as métricas dos relatórios, a observabilidade e o hardening | F6–F9 |
 
 ## 2. Definition of Done (toda funcionalidade)
@@ -55,7 +55,7 @@ Cada fase termina com testes passando, OpenAPI em dia (servido em `/openapi/v1.j
 | Admin refine + MUI, só role admin | Usuário `seller` não entra no admin; `admin`/`owner` entram |
 | Web com shadcn/ui | `frontend` com o layout dashboard-01 do shadcn/ui como único layout (`06-frontend.md`); signin/signup integrados à API |
 | Testes automatizados da API | Jornada completa (signup → signin → produtos → compra → venda → conferência do estoque), concorrência e isolamento do `09-testes-automatizados-api.md` passam no CI e bloqueiam o merge em caso de falha |
-| Mobile Expo com estoque, venda e OS | `app` derivado de `examples/mobile/` (mesmos componentes, tema e navegação, sem mocks nem telas de exemplo); as três jornadas do arquivo 07 executam de ponta a ponta contra a API |
+| Mobile Expo com estoque, venda e OS | `mobile/` derivado de `examples/mobile/` (mesmos componentes, tema e navegação, sem mocks nem telas de exemplo); as três jornadas do arquivo 07 executam de ponta a ponta contra a API |
 
 ## 4. Dados de demonstração
 
@@ -96,7 +96,7 @@ Use sempre o prefixo:
 | F6 | "Implemente vendas, caixa e financeiro (`04` §8, §10, §11.1, §11.3, §11.6) com testes de ponta a ponta do PDV com múltiplos pagamentos e do cancelamento com estorno." |
 | F7 | "Implemente ordens de serviço (`04` §9 e §11.4) com testes de todas as transições válidas e inválidas." |
 | F8 | "Implemente as telas do `frontend` conforme o `06-frontend.md`, começando por layout e auth." |
-| F9 | "Crie `app` copiando `examples/mobile/` e aplicando as regras do `07-mobile-expo.md` §2.2; depois implemente as telas pela tabela da §4, na ordem: auth, estoque, venda, OS." |
+| F9 | "Em `mobile/` (com as três jornadas, o convite e a biometria, 07 §2.4 a §2.8), configure o EAS (`eas.json` com os perfis da §3) e os arquivos de verificação dos links no web, e confira tudo num aparelho." |
 | Testes | Ao fim de F2, F4, F5 e F6: "Implemente os passos do `09-testes-automatizados-api.md` §4 cobertos pelas fases já concluídas (F2: passos 0–2, 10 e 11; F4: passo 3; F5: passos 4 e 8; F6: passos 5–7 e 9) e os testes da §5 aplicáveis. Não altere valores esperados sem justificar." |
 | F10 | "Implemente dashboard e relatórios (`04` §12) com JSON, CSV e PDF (`02` §17), começando pelo catálogo `GET /reports`, `price-list`, `stock-position` e `abc-curve`; depois jobs (`02` §12), observabilidade (§13) e o seed de demonstração (`08` §4)." |
 

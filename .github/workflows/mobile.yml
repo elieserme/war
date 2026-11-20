@@ -1,0 +1,57 @@
+name: mobile
+
+# The Expo app of decisao.net (docs/07): types, lint and tests. No build here: the builds of the
+# stores are EAS Build (07 §3), outside this repository's runners.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/mobile.yml'
+      - 'mobile/**'
+  pull_request:
+    paths:
+      - '.github/workflows/mobile.yml'
+      - 'mobile/**'
+
+  # Allows you to run this workflow manually from the Actions tab
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: self-hosted
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Types
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test -- --ci
+
+      # The app uses the API types of the web (npm run gen:api writes the same file)
+      - name: The API types are the web's
+        run: |
+          cmp src/api/openapi.ts ../frontend/src/api/openapi.ts || {
+            echo "::error file=mobile/src/api/openapi.ts::stale: run 'npm run gen:api' in mobile and commit it"
+            exit 1
+          }

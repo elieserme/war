@@ -1,0 +1,109 @@
+{
+  "ServiceOrderAttachment": {
+    "type": "object",
+    "required": [
+      "id",
+      "kind",
+      "fileName",
+      "contentType",
+      "size",
+      "description",
+      "url",
+      "thumbUrl",
+      "createdAt",
+      "createdBy"
+    ],
+    "properties": {
+      "id": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "kind": {
+        "type": "string",
+        "enum": [
+          "photo",
+          "document",
+          "other"
+        ]
+      },
+      "fileName": {
+        "type": "string"
+      },
+      "contentType": {
+        "type": "string",
+        "description": "image/jpeg, image/png ou application/pdf"
+      },
+      "size": {
+        "type": "integer",
+        "description": "Bytes enviados"
+      },
+      "description": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "url": {
+        "type": "string",
+        "description": "Link assinado, por um tempo (S3_PRESIGN_TTL_SECONDS)"
+      },
+      "thumbUrl": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "A miniatura de uma foto (link assinado)"
+      },
+      "createdAt": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "format": "date-time"
+      },
+      "createdBy": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "format": "uuid"
+      }
+    }
+  },
+  "ServiceOrderAttachmentForm": {
+    "type": "object",
+    "properties": {
+      "file": {
+        "type": "string",
+        "format": "binary",
+        "description": "Uma foto (JPEG, PNG ou WebP: guardada com no máximo 1600 px e uma miniatura) ou um PDF"
+      },
+      "kind": {
+        "type": "string",
+        "enum": [
+          "photo",
+          "document",
+          "other"
+        ],
+        "description": "Padrão: photo para uma foto, document para um PDF"
+      },
+      "description": {
+        "type": "string",
+        "maxLength": 255
+      },
+      "fileName": {
+        "type": "string",
+        "description": "O nome mostrado"
+      }
+    },
+    "required": [
+      "file"
+    ]
+  },
+  "ServiceOrderAttachmentList": {
+    "type": "array",
+    "items": {
+      "$ref": "#/components/schemas/ServiceOrderAttachment"
+    }
+  }
+}

@@ -1,0 +1,236 @@
+/**
+ * The service orders in the app (07 §10), as the web's api/service-orders.ts and
+ * service-order-model.ts: the labels, the next steps of a status (the server's transitions), the
+ * new order of the wizard and the items being edited, with the totals computed like the API.
+ */
+import type {Priority, Product, ServiceLocation, ServiceOrder, ServiceOrderItem, ServiceOrderStatus} from '../api/types';
+import {cents, currentPrice, decimalText, parseDecimal} from './format';
+
+export const STATUS_LABEL: Record<ServiceOrderStatus, string> = {
+  open: 'Aberta',
+  diagnosing: 'Em diagnóstico',
+  awaiting_approval: 'Aguardando aprovação',
+  approved: 'Aprovada',
+  in_progress: 'Em execução',
+  awaiting_parts: 'Aguardando peças',
+  completed: 'Concluída',
+  delivered: 'Entregue',
+  cancelled: 'Cancelada',
+};
+
+export const PRIORITY_LABEL: Record<Priority, string> = {low: 'Baixa', normal: 'Normal', high: 'Alta', urgent: 'Urgente'};
+export const PRIORITIES = Object.keys(PRIORITY_LABEL) as Priority[];
+
+export const LOCATION_LABEL: Record<ServiceLocation, string> = {in_store: 'Na loja', on_site: 'No cliente', remote: 'Remoto'};
+export const LOCATIONS = Object.keys(LOCATION_LABEL) as ServiceLocation[];
+
+export const APPROVAL_CHANNELS = [
+  {value: 'presencial', label: 'Presencial'},
+  {value: 'whatsapp', label: 'WhatsApp'},
+  {value: 'telefone', label: 'Telefone'},
+  {value: 'email', label: 'E-mail'},
+];
+
+/** The statuses the list filters by (the open ones; the done ones by "Concluídas"). */
+export const OPEN_STATUSES: ServiceOrderStatus[] = ['open', 'diagnosing', 'awaiting_approval', 'approved', 'in_progress', 'awaiting_parts'];
+/** The statuses whose data (items, equipments) can still change */
+export const EDITABLE = OPEN_STATUSES;
+
+/** The tone of a status chip */
+export const STATUS_TONE: Record<ServiceOrderStatus, 'info' | 'warning' | 'success' | 'danger' | 'gray'> = {
+  open: 'info',
+  diagnosing: 'info',
+  awaiting_approval: 'warning',
+  approved: 'success',
+  in_progress: 'info',
+  awaiting_parts: 'warning',
+  completed: 'success',
+  delivered: 'gray',
+  cancelled: 'danger',
+};
+
+/** POST /status may do (the server's transitions, cancel apart) */
+const MOVES: Partial<Record<ServiceOrderStatus, ServiceOrderStatus[]>> = {
+  open: ['diagnosing', 'in_progress'],
+  diagnosing: ['awaiting_approval', 'in_progress'],
+  approved: ['in_progress'],
+  in_progress: ['awaiting_parts'],
+  awaiting_parts: ['in_progress'],
+  completed: ['in_progress'],
+};
+
+export const MOVE_LABEL: Partial<Record<ServiceOrderStatus, string>> = {
+  diagnosing: 'Iniciar diagnóstico',
+  awaiting_approval: 'Enviar para aprovação',
+  in_progress: 'Iniciar serviço',
+  awaiting_parts: 'Aguardando peça',
+};
+
+export type Step = {kind: 'status'; to: ServiceOrderStatus; label: string} | {kind: 'approval'} | {kind: 'complete'} | {kind: 'deliver'};
+
+/** The actions of the detail for the status of now (07 §10.3 and §10.4). */
+export function nextSteps(order: Pick<ServiceOrder, 'status' | 'approvalStatus'>): Step[] {
+  const steps: Step[] = (MOVES[order.status] ?? []).map((to) => ({
+    kind: 'status' as const,
+    to,
+    label: order.status === 'awaiting_parts' && to === 'in_progress' ? 'Retomar' : order.status === 'completed' ? 'Reabrir' : (MOVE_LABEL[to] ?? to),
+  }));
+  if (order.status === 'awaiting_approval' && order.approvalStatus !== 'rejected') steps.push({kind: 'approval'});
+  if (order.status === 'in_progress' || (order.status === 'awaiting_approval' && order.approvalStatus === 'rejected')) steps.push({kind: 'complete'});
+  if (order.status === 'completed') steps.push({kind: 'deliver'});
+  return steps;
+}
+
+/** A line of the items being edited (pt-BR text) */
+export interface ItemLine {
+  key: string;
+  id?: string | null;
+  productId: string;
+  kind: 'product' | 'service';
+  name: string;
+  quantity: string;
+  unitPrice: string;
+  discount: string;
+}
+
+let sequence = 0;
+const newKey = () => `item-${Date.now()}-${++sequence}`;
+
+export const itemLines = (items: ServiceOrderItem[]): ItemLine[] =>
+  items.map((item) => ({
+    key: item.id,
+    id: item.id,
+    productId: item.productId,
+    kind: item.kind,
+    name: item.description,
+    quantity: decimalText(String(Number(item.quantity))),
+    unitPrice: decimalText(item.unitPrice),
+    discount: Number(item.discountAmount) ? decimalText(item.discountAmount) : '',
+  }));
+
+/** A part or a service: one more in its line, or a new line at the price of now. */
+export function addItem(lines: ItemLine[], product: Pick<Product, 'id' | 'name' | 'kind' | 'salePrice' | 'promoPrice' | 'promoStartsAt' | 'promoEndsAt'>): ItemLine[] {
+  const index = lines.findIndex((line) => line.productId === product.id);
+  if (index >= 0) {
+    return lines.map((line, i) => (i === index ? {...line, quantity: decimalText(String((Number(parseDecimal(line.quantity)) || 0) + 1))} : line));
+  }
+  return [
+    ...lines,
+    {key: newKey(), productId: product.id, kind: product.kind, name: product.name, quantity: '1', unitPrice: decimalText(currentPrice(product).price), discount: ''},
+  ];
+}
+
+/** The items as PUT /service-orders/{id}/items takes them (an item kept keeps its id). */
+export const itemsBody = (lines: ItemLine[]) =>
+  lines.map((line) => ({
+    ...(line.id ? {id: line.id} : {}),
+    productId: line.productId,
+    quantity: parseDecimal(line.quantity) ?? '0',
+    unitPrice: parseDecimal(line.unitPrice) ?? '0',
+    discountAmount: parseDecimal(line.discount) ?? '0',
+  }));
+
+/** The totals of the items in cents: products, services and both (the API's rule). */
+export function itemTotals(lines: ItemLine[]) {
+  let products = 0;
+  let services = 0;
+  for (const line of lines) {
+    const quantity = Number(parseDecimal(line.quantity)) || 0;
+    const total = Math.round(Number((quantity * cents(parseDecimal(line.unitPrice))).toPrecision(15))) - cents(parseDecimal(line.discount));
+    if (line.kind === 'service') services += total;
+    else products += total;
+  }
+  return {products, services, total: products + services};
+}
+
+/** An equipment of the wizard (07 §10.2.2) */
+export interface EquipmentDraft {
+  key: string;
+  equipmentType: string;
+  brand: string;
+  model: string;
+  serialNumber: string;
+  imei: string;
+  accessories: string;
+  condition: string;
+  passwordHint: string;
+}
+
+export const emptyEquipment = (): EquipmentDraft => ({
+  key: newKey(),
+  equipmentType: '',
+  brand: '',
+  model: '',
+  serialNumber: '',
+  imei: '',
+  accessories: '',
+  condition: '',
+  passwordHint: '',
+});
+
+/** A photo of the device (expo-image-picker) */
+export interface LocalPhoto {
+  uri: string;
+  width?: number;
+  height?: number;
+}
+
+/** The new order of the wizard */
+export interface NewOrder {
+  customer: {id: string; name: string} | null;
+  contactPhone: string;
+  equipments: EquipmentDraft[];
+  reportedIssue: string;
+  /** The photos taken, to send after the order exists */
+  photos: LocalPhoto[];
+  technicianId: string | null;
+  priority: Priority;
+  /** LocalDate typed as dd/mm/aaaa */
+  promisedAt: string;
+  serviceLocation: ServiceLocation;
+}
+
+export const emptyNewOrder = (): NewOrder => ({
+  customer: null,
+  contactPhone: '',
+  equipments: [emptyEquipment()],
+  reportedIssue: '',
+  photos: [],
+  technicianId: null,
+  priority: 'normal',
+  promisedAt: '',
+  serviceLocation: 'in_store',
+});
+
+const text = (value: string) => (value.trim() ? value.trim() : null);
+
+/**
+ * The body of POST /service-orders. The promised day ends the day: 18:00 in the zone of the
+ * device.
+ */
+export function newOrderBody(order: NewOrder, storeId: string, promisedDay: string | null) {
+  return {
+    customerId: order.customer?.id ?? null,
+    contactPhone: order.contactPhone.replace(/[^0-9]/g, '') || null,
+    storeId,
+    priority: order.priority,
+    serviceLocation: order.serviceLocation,
+    promisedAt: promisedDay ? new Date(`${promisedDay}T18:00:00`).toISOString() : null,
+    technicianId: order.technicianId,
+    reportedIssue: order.reportedIssue.trim(),
+    equipments: order.equipments
+      .filter((equipment) => equipment.equipmentType.trim())
+      .map(({key: _key, ...equipment}) => Object.fromEntries(Object.entries(equipment).map(([name, value]) => [name, text(value)]))),
+    items: [],
+  };
+}
+
+/** The equipments of an order in one line: "Notebook Dell Inspiron · SN 123" */
+export function equipmentSummary(order: Pick<ServiceOrder, 'equipments'>): string {
+  const first = order.equipments[0];
+  if (!first) return '';
+  const name = [first.equipmentType, first.brand, first.model].filter(Boolean).join(' ');
+  const serial = first.serialNumber ? ` · SN ${first.serialNumber}` : first.imei ? ` · IMEI ${first.imei}` : '';
+  const more = order.equipments.length > 1 ? ` (+${order.equipments.length - 1})` : '';
+  return name + serial + more;
+}

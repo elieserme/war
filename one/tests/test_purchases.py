@@ -127,6 +127,10 @@ def test_a_receipt_of_an_order_moves_the_stock_and_the_costs(api):
     assert s(api.action(f"{R}/{second_id}/cancel", o).expect(200), "status") == "cancelled"
     assert s(api.get(f"{P}/{id_}", o).expect(200), "status") == "partially_received"
     assert s(api.get("/v1/stock/balances?productId=" + b, o).expect(200), "[0].quantity") == "0.0000"
+    # Several products in one call (the cards of a list in the app, 07 §8); an id that is not one is a 400
+    both = api.get(f"/v1/stock/balances?productId={a}&productId={b}", o).expect(200)
+    assert sorted(all_of(both, "productId")) == sorted([a, b])
+    api.get(f"/v1/stock/balances?productId={a}&productId=x", o).expect(400)
     # With a confirmed receipt the order is no longer cancelled
     api.post(f"{P}/{id_}/cancel", {"reason": "Desistência"}, o).expect(409)
 

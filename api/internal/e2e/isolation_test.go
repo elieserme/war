@@ -102,7 +102,7 @@ func bodyFor(method, path string) any {
 		return nil
 	case last == "signature":
 		return fileForm(pngImage(), "s.png", "image/png", "kind", "technician")
-	case strings.HasSuffix(path, "/image") || last == "images":
+	case strings.HasSuffix(path, "/image") || last == "images" || last == "attachments":
 		return upload("x.png")
 	case strings.HasPrefix(path, "/v1/inventory-counts/") && last == "items":
 		return M{"items": A{M{"productId": uuidV7(), "countedQuantity": "1"}}}
@@ -210,6 +210,8 @@ func TestIsolationOfEveryRouteOfTheOpenAPI(t *testing.T) {
 			continue
 		}
 		concrete := strings.Replace(strings.Replace(path, path[open+1:strings.Index(path, "}")+1], id, 1), "{imageId}", ids["{imageId}"], 1)
+		// An attachment of no one: the order of A is what B must not reach
+		concrete = strings.Replace(concrete, "{attachmentId}", uuidV7(), 1)
 		for _, method := range []string{"get", "post", "put", "patch", "delete"} {
 			if obj(t, paths[path])[method] == nil {
 				continue

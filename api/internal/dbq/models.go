@@ -12,6 +12,25 @@ import (
 	"github.com/shopspring/decimal"
 )
 
+type Attachment struct {
+	TenantID       string
+	ID             uuid.UUID
+	EntityType     string
+	EntityID       uuid.UUID
+	Kind           string
+	Path           string
+	ThumbPath      *string
+	FileName       string
+	MimeType       string
+	SizeBytes      int32
+	ChecksumSha256 string
+	Description    *string
+	CreatedAt      *time.Time
+	CreatedBy      *uuid.UUID
+	UpdatedAt      *time.Time
+	UpdatedBy      *uuid.UUID
+}
+
 type AuditRecord struct {
 	TenantID   string
 	RevisionID int64

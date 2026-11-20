@@ -48,8 +48,8 @@ def balances(tenant: str, f: dict, page=None, with_cost=False):
         query = query.filter(warehouse_id=f["warehouse"])
     if f.get("store"):
         query = query.filter(warehouse__store_id=f["store"])
-    if f.get("product"):
-        query = query.filter(product_id=f["product"])
+    if f.get("products"):
+        query = query.filter(product_id__in=f["products"])
     if f.get("category"):
         query = query.filter(product__category_id__in=subtree(tenant, f["category"]))
     text = (f.get("q") or "").strip()
@@ -147,6 +147,28 @@ def views_of(caller, ids) -> list[dict]:
     return [by_id[str(i)] for i in ids if str(i) in by_id]
 
 
+# How many productId a list of balances takes
+MAX_PRODUCTS = 100
+
+
+def product_ids(o) -> list:
+    """The productId of the query (repeatable, the cards of a list in one call); 400 for one that is
+    not a UUID or for more than MAX_PRODUCTS"""
+    from core.ids import parse_uuid
+
+    ids = []
+    for text in o.values("productId"):
+        if not text.strip():
+            continue
+        parsed = parse_uuid(text.strip())
+        if parsed is None:
+            raise problems.bad_request("Valor inválido no filtro 'productId'.")
+        ids.append(parsed)
+    if len(ids) > MAX_PRODUCTS:
+        raise problems.bad_request(f"No máximo {MAX_PRODUCTS} valores no filtro 'productId'.")
+    return ids
+
+
 class Balances(View):
     """The balance of each product in each warehouse, by product name"""
 
@@ -157,7 +179,7 @@ class Balances(View):
         f = {
             "warehouse": uuid_param(o, "warehouseId"),
             "store": uuid_param(o, "storeId"),
-            "product": uuid_param(o, "productId"),
+            "products": product_ids(o),
             "category": uuid_param(o, "categoryId"),
             "q": text_param(o, "q"),
             "below_min": flag(o, "belowMin"),
@@ -204,7 +226,7 @@ class ProductStock(View):
     def get(self, request, id):
         caller, tenant, id_ = access.start_with_id(request, "stock.read", id)
         require_product(tenant, id_)
-        items, _ = balances(tenant, {"product": id_}, None, caller.can(VIEW_COST))
+        items, _ = balances(tenant, {"products": [id_]}, None, caller.can(VIEW_COST))
         return ok(items)
 
 

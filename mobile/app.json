@@ -1,0 +1,91 @@
+{
+  "expo": {
+    "name": "decisao.net",
+    "slug": "decisao",
+    "description": "O app da decisao.net: estoque, venda e ordens de serviço",
+    "primaryColor": "#784cd6",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "updates": {
+      "fallbackToCacheTimeout": 0
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "net.decisao.app",
+      "associatedDomains": [
+        "applinks:app.decisao.net"
+      ]
+    },
+    "android": {
+      "package": "net.decisao.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#223170"
+      },
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "app.decisao.net",
+              "pathPrefix": "/auth/accept-invite"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
+      ]
+    },
+    "platforms": [
+      "ios",
+      "android"
+    ],
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 160,
+          "resizeMode": "contain",
+          "backgroundColor": "#223170"
+        }
+      ],
+      "expo-font",
+      "expo-secure-store",
+      "expo-web-browser",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "O decisao.net usa a câmera para ler o código de barras dos produtos.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      "expo-sharing",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "O decisao.net usa a câmera para fotografar os equipamentos das ordens de serviço.",
+          "photosPermission": "O decisao.net usa as suas fotos para anexar às ordens de serviço.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "O decisao.net usa o Face ID para desbloquear o app."
+        }
+      ]
+    ],
+    "scheme": "decisao",
+    "userInterfaceStyle": "automatic"
+  }
+}

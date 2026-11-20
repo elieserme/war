@@ -22,10 +22,15 @@ import (
 func trim(text string) string { return strings.TrimSpace(text) }
 
 type BalanceFilter struct {
-	Warehouse, Store, Product, Category *uuid.UUID
-	Q                                   string
-	BelowMin, NonZero                   bool
+	Warehouse, Store, Category *uuid.UUID
+	// Products: of any of them (productId repeated, the cards of a list in one call)
+	Products          []uuid.UUID
+	Q                 string
+	BelowMin, NonZero bool
 }
+
+// maxProducts is how many productId a list of balances takes
+const maxProducts = 100
 
 type MovementFilter struct {
 	Product, Warehouse, Source    *uuid.UUID
@@ -53,8 +58,8 @@ func balanceWhere(q *core.Query, f *BalanceFilter) {
 	if f.Store != nil {
 		q.Push(" and w.store_id = ").Bind(*f.Store)
 	}
-	if f.Product != nil {
-		q.Push(" and b.product_id = ").Bind(*f.Product)
+	if len(f.Products) > 0 {
+		q.Push(" and b.product_id = any(").Bind(f.Products).Push(")")
 	}
 	if f.Category != nil {
 		q.Push(" and p.category_id in ")
@@ -267,6 +272,25 @@ func (u *uuidParams) date(name string) *time.Time {
 	return d
 }
 
+// productIDs are the productId of the query (repeatable, up to maxProducts); 400 for one that is not a UUID
+func productIDs(o core.Origin) ([]uuid.UUID, error) {
+	var ids []uuid.UUID
+	for _, text := range o.Values("productId") {
+		if trim(text) == "" {
+			continue
+		}
+		id, ok := core.ParseUUID(trim(text))
+		if !ok {
+			return nil, core.BadRequest("Valor inválido no filtro 'productId'.")
+		}
+		ids = append(ids, id)
+	}
+	if len(ids) > maxProducts {
+		return nil, core.BadRequest(fmt.Sprintf("No máximo %d valores no filtro 'productId'.", maxProducts))
+	}
+	return ids, nil
+}
+
 // listBalances is the balance of each product in each warehouse, by product name
 func (h handlers) listBalances(c fiber.Ctx) error {
 	ctx := c.Context()
@@ -280,10 +304,13 @@ func (h handlers) listBalances(c fiber.Ctx) error {
 		return err
 	}
 	p := uuidParams{o: o}
-	f := BalanceFilter{Warehouse: p.get("warehouseId"), Store: p.get("storeId"), Product: p.get("productId"),
-		Category: p.get("categoryId"), Q: text(o, "q"), BelowMin: o.Flag("belowMin"), NonZero: o.Flag("nonZero")}
+	f := BalanceFilter{Warehouse: p.get("warehouseId"), Store: p.get("storeId"), Category: p.get("categoryId"),
+		Q: text(o, "q"), BelowMin: o.Flag("belowMin"), NonZero: o.Flag("nonZero")}
 	if p.err != nil {
 		return p.err
+	}
+	if f.Products, err = productIDs(o); err != nil {
+		return err
 	}
 	var items []any
 	var total int64
@@ -349,7 +376,7 @@ func (h handlers) productStock(c fiber.Ctx) error {
 		if err := h.requireProduct(ctx, q, id); err != nil {
 			return err
 		}
-		items, _, err = Balances(ctx, q, &BalanceFilter{Product: &id}, nil, caller.Can(registers.ViewCost))
+		items, _, err = Balances(ctx, q, &BalanceFilter{Products: []uuid.UUID{id}}, nil, caller.Can(registers.ViewCost))
 		return err
 	}); err != nil {
 		return err
