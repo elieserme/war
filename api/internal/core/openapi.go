@@ -191,7 +191,7 @@ var (
 			"schema": JSONObject{"type": "integer", "minimum": 0}},
 		{"name": "size", "in": "query", "description": "Itens por página (padrão 20)",
 			"schema": JSONObject{"type": "integer", "minimum": 0}},
-		{"name": "sort", "in": "query", "description": "Campo da ordenação, com ,asc ou ,desc; pode repetir",
+		{"name": "sort", "in": "query", "description": "Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir",
 			"schema": JSONObject{"type": "string"}},
 	}
 	pageAnswer = func(items JSONObject) JSONObject {

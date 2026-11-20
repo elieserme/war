@@ -19,7 +19,7 @@ export function usePaymentMethods() {
     enabled: !!company,
     staleTime: 5 * 60_000,
     queryFn: async () =>
-      (await api.get<PaymentMethod[]>('/payment-methods', {size: 200, sort: ['sortOrder,asc', 'name,asc'], active: true})).filter(
+      (await api.get<PaymentMethod[]>('/payment-methods', {size: 200, sort: 'sortOrder,name', active: true})).filter(
         (method) => method.availableInPos,
       ),
   });
@@ -49,7 +49,7 @@ export function useCashAccounts(storeId: string | null) {
     queryKey: ['financial-accounts', company?.id, 'cash', storeId],
     enabled: !!company && !!storeId,
     queryFn: async () => {
-      const rows = await api.get<FinancialAccount[]>('/financial-accounts', {kind: 'cash', active: true, size: 50, sort: 'name,asc'});
+      const rows = await api.get<FinancialAccount[]>('/financial-accounts', {kind: 'cash', active: true, size: 50, sort: 'name'});
       return rows
         .filter((account) => !account.storeId || account.storeId === storeId)
         .sort((a, b) => Number(b.storeId === storeId) - Number(a.storeId === storeId));
@@ -66,7 +66,7 @@ export function useCustomers(q: string) {
     queryKey: ['partners', company?.id, 'customers', q],
     enabled: !!company,
     initialPageParam: 0,
-    queryFn: ({pageParam}) => api.page<Partner>('/partners', {q, isCustomer: true, active: true, page: pageParam, size: PAGE, sort: 'name,asc'}),
+    queryFn: ({pageParam}) => api.page<Partner>('/partners', {q, isCustomer: true, active: true, page: pageParam, size: PAGE, sort: 'name'}),
     getNextPageParam: (last, pages) => (pages.length * PAGE < last.total ? pages.length : undefined),
   });
 }

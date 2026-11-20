@@ -19,7 +19,7 @@ export function useProducts(q: string, kind: ProductKind, companyId: string | un
     queryKey: ['products', companyId, kind, q],
     enabled: !!companyId,
     initialPageParam: 0,
-    queryFn: ({pageParam}) => api.page<Product>('/products', {q, kind, active: true, page: pageParam, size: PAGE, sort: 'name,asc'}),
+    queryFn: ({pageParam}) => api.page<Product>('/products', {q, kind, active: true, page: pageParam, size: PAGE, sort: 'name'}),
     getNextPageParam: (last, pages) => (pages.length * PAGE < last.total ? pages.length : undefined),
   });
 }

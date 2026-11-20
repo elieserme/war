@@ -8,24 +8,30 @@ import Block from '../components/Block';
 import Image from '../components/Image';
 import {ICheckboxProps} from '../constants/types';
 
+/**
+ * The template's checkbox. With `checked` it is controlled by the parent (the template ignored the
+ * prop and always started unchecked); without it, it keeps its own state.
+ */
 const Checkbox = ({
+  checked: controlled,
   onPress,
   haptic = true,
   id = 'Checkbox',
   ...props
 }: ICheckboxProps) => {
   const {colors, icons, sizes} = useTheme();
-  const [checked, setChecked] = useState(false);
+  const [own, setOwn] = useState(false);
+  const checked = controlled ?? own;
 
   const handlePress = useCallback(() => {
     onPress?.(!checked);
-    setChecked(!checked);
+    setOwn(!checked);
 
     /* haptic feedback onPress */
     if (haptic) {
       Haptics.selectionAsync();
     }
-  }, [checked, haptic, setChecked, onPress]);
+  }, [checked, haptic, onPress]);
 
   // generate component testID or accessibilityLabel based on Platform.OS
   const checkboxID =

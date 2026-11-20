@@ -2107,7 +2107,7 @@
           {
             "name": "sort",
             "in": "query",
-            "description": "Campo da ordenação, com ,asc ou ,desc; pode repetir",
+            "description": "Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir",
             "schema": {
               "type": "string"
             }
@@ -3651,7 +3651,7 @@
           {
             "name": "sort",
             "in": "query",
-            "description": "Campo da ordenação, com ,asc ou ,desc; pode repetir",
+            "description": "Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir",
             "schema": {
               "type": "string"
             }
@@ -3799,7 +3799,7 @@
           {
             "name": "sort",
             "in": "query",
-            "description": "Campo da ordenação, com ,asc ou ,desc; pode repetir",
+            "description": "Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir",
             "schema": {
               "type": "string"
             }
@@ -4029,7 +4029,7 @@
           {
             "name": "sort",
             "in": "query",
-            "description": "Campo da ordenação, com ,asc ou ,desc; pode repetir",
+            "description": "Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir",
             "schema": {
               "type": "string"
             }
@@ -5032,7 +5032,7 @@
           {
             "name": "sort",
             "in": "query",
-            "description": "Campo da ordenação, com ,asc ou ,desc; pode repetir",
+            "description": "Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir",
             "schema": {
               "type": "string"
             }
@@ -5440,7 +5440,7 @@
           {
             "name": "sort",
             "in": "query",
-            "description": "Campo da ordenação, com ,asc ou ,desc; pode repetir",
+            "description": "Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir",
             "schema": {
               "type": "string"
             }
@@ -6759,7 +6759,7 @@
           {
             "name": "sort",
             "in": "query",
-            "description": "Campo da ordenação, com ,asc ou ,desc; pode repetir",
+            "description": "Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir",
             "schema": {
               "type": "string"
             }

@@ -39,7 +39,7 @@ export function useServiceOrders(filter: OrderFilter) {
         technicianId: mine,
         page: pageParam,
         size: PAGE,
-        sort: ['promisedAt,asc', 'number,desc'],
+        sort: 'promisedAt,-number',
       }),
     getNextPageParam: (last, pages) => (pages.length * PAGE < last.total ? pages.length : undefined),
   });

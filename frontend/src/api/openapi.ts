@@ -2354,7 +2354,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                     /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
                     filters?: {
@@ -2562,7 +2562,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                 };
                 header?: never;
@@ -3017,7 +3017,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                     /** @description Da loja */
                     storeId?: string;
@@ -3700,7 +3700,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                     /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
                     filters?: {
@@ -3908,7 +3908,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                 };
                 header?: never;
@@ -4601,7 +4601,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                     /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em code, name */
                     q?: string;
@@ -4811,7 +4811,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                 };
                 header?: never;
@@ -5503,7 +5503,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                     /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em name, bankName */
                     q?: string;
@@ -5713,7 +5713,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                 };
                 header?: never;
@@ -6256,7 +6256,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                     /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em code, name */
                     q?: string;
@@ -6466,7 +6466,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                 };
                 header?: never;
@@ -6984,7 +6984,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                     /** @description Busca por texto */
                     q?: string;
@@ -7329,7 +7329,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                     /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em code, description, documentNumber */
                     q?: string;
@@ -7542,7 +7542,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                 };
                 header?: never;
@@ -8093,7 +8093,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                     /** @description Da conta */
                     accountId?: string;
@@ -8400,7 +8400,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                     /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em description */
                     q?: string;
@@ -8610,7 +8610,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                 };
                 header?: never;
@@ -9065,7 +9065,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                     /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em code, notes */
                     q?: string;
@@ -9275,7 +9275,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                 };
                 header?: never;
@@ -10066,7 +10066,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                     /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em name, tradeName, document, email, phone, mobile */
                     q?: string;
@@ -10360,7 +10360,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                 };
                 header?: never;
@@ -10889,7 +10889,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                     /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em name */
                     q?: string;
@@ -11099,7 +11099,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                 };
                 header?: never;
@@ -11554,7 +11554,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                     /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em name */
                     q?: string;
@@ -11764,7 +11764,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                 };
                 header?: never;
@@ -15454,7 +15454,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                     /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em name, slug */
                     q?: string;
@@ -15664,7 +15664,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                 };
                 header?: never;
@@ -16337,7 +16337,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                     /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em name, sku, barcode */
                     q?: string;
@@ -16712,7 +16712,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                 };
                 header?: never;
@@ -17465,7 +17465,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                     /** @description Do depósito */
                     warehouseId?: string;
@@ -17778,7 +17778,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                     /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em code, notes */
                     q?: string;
@@ -17988,7 +17988,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                 };
                 header?: never;
@@ -18696,7 +18696,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                     /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em code, invoiceNumber, invoiceKey */
                     q?: string;
@@ -18906,7 +18906,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                 };
                 header?: never;
@@ -19687,7 +19687,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                     /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em code, name */
                     q?: string;
@@ -19897,7 +19897,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                 };
                 header?: never;
@@ -20352,7 +20352,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                     /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em code, customerName, customerDocument */
                     q?: string;
@@ -20640,7 +20640,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                 };
                 header?: never;
@@ -21619,7 +21619,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                     /** @description Busca por texto, sem diferenciar maiúsculas nem acentos */
                     q?: string;
@@ -21897,7 +21897,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                 };
                 header?: never;
@@ -23643,7 +23643,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                     /** @description Busca por texto */
                     q?: string;
@@ -23729,7 +23729,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                     /** @description Do produto */
                     productId?: string;
@@ -23900,7 +23900,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                     /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em code, notes */
                     q?: string;
@@ -24110,7 +24110,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                 };
                 header?: never;
@@ -24731,7 +24731,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                     /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
                     filters?: {
@@ -24939,7 +24939,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                 };
                 header?: never;
@@ -25749,7 +25749,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                     /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em code, description */
                     q?: string;
@@ -25959,7 +25959,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                 };
                 header?: never;
@@ -26414,7 +26414,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                 };
                 header?: never;
@@ -27279,7 +27279,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                     /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em code, name */
                     q?: string;
@@ -27489,7 +27489,7 @@ export interface paths {
                     page?: number;
                     /** @description Itens por página (padrão 20) */
                     size?: number;
-                    /** @description Campo da ordenação, com ,asc ou ,desc; pode repetir */
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
                 };
                 header?: never;
