@@ -225,16 +225,15 @@ docker compose -f docker-compose.prod.yml exec database psql -U postgres -d deci
 
 Ou torne o usuário da API o dono: `alter database decisao owner to decisao`.
 
-**A atualização da API é automática.** Um push na `main` testa, constrói e publica a imagem (`api.yml`); no servidor, um timer do systemd roda `docker/update.sh` a cada 5 minutos, que baixa `API_IMAGE` e, só quando a imagem mudou, recria o container da API (o banco não é tocado) e espera o healthcheck. A API nova aplica as migrations ao subir. Uma vez, no servidor (a pasta do compose em `/srv/decisao/api`; outra pasta, troque-a nos dois caminhos de `docker/decisao-update.service`):
+**A atualização da API é automática.** Um push na `main` testa, constrói e publica a imagem (`api.yml`); no servidor, o cron roda `docker/update.sh` a cada 5 minutos, que baixa `API_IMAGE` e, só quando a imagem mudou, recria o container da API (o banco não é tocado) e espera o healthcheck. A API nova aplica as migrations ao subir. Uma vez, no servidor (a pasta do compose em `/srv/decisao/api`; outra pasta, troque-a no caminho de `docker/decisao-update.cron`):
 
 ```shell
-sudo cp docker/decisao-update.service docker/decisao-update.timer /etc/systemd/system/
-sudo systemctl daemon-reload && sudo systemctl enable --now decisao-update.timer
-systemctl list-timers decisao-update.timer   # a próxima execução
-journalctl -u decisao-update                 # o que cada execução fez (só escreve quando atualiza ou falha)
+sudo install -m 644 docker/decisao-update.cron /etc/cron.d/decisao-update   # o cron lê sozinho, sem reload
+grep decisao-update /var/log/syslog   # o que cada execução fez (só escreve quando atualiza ou falha)
+journalctl -t decisao-update          # o mesmo, num servidor sem /var/log/syslog
 ```
 
-- Uma imagem nova que não fica saudável em 2 minutos faz a execução falhar (`systemctl status decisao-update`) e fica como está. Para voltar a uma versão boa: `API_IMAGE=<DOCKER_USER>/api:<sha do commit>` no `.env` (o CI marca cada imagem também pelo commit) e `./docker/update.sh`. Voltar para antes de uma migration exige que o código antigo aceite o schema novo: uma migration que só acrescenta (uma tabela, uma coluna opcional) em geral é aceita; uma que remove, renomeia ou torna obrigatória uma coluna não é.
+- Uma imagem nova que não fica saudável em 2 minutos faz a execução falhar (a mensagem vai para o syslog, com a tag `decisao-update`) e fica como está. Uma execução que começa com a anterior ainda em andamento sai sem fazer nada (`flock`). Para voltar a uma versão boa: `API_IMAGE=<DOCKER_USER>/api:<sha do commit>` no `.env` (o CI marca cada imagem também pelo commit) e `./docker/update.sh`. Voltar para antes de uma migration exige que o código antigo aceite o schema novo: uma migration que só acrescenta (uma tabela, uma coluna opcional) em geral é aceita; uma que remove, renomeia ou torna obrigatória uma coluna não é.
 - Depois de uma atualização, as imagens sem tag (as substituídas) são apagadas com `docker image prune`, de todo o servidor.
 - A troca do container derruba a API por alguns segundos (o SIGTERM termina as requisições em andamento): com uma instância só, não há troca sem parada.
 - Só a imagem se atualiza sozinha: uma mudança nos arquivos do servidor (`docker-compose.prod.yml`, o `.env`, `docker/`) continua à mão, seguida de `./docker/update.sh` (o `up -d` recria a API quando a configuração dela mudou).

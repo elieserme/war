@@ -7,3 +7,5 @@ go.mod text eol=lf
 go.sum text eol=lf
 # The git hooks run under sh: LF
 .githooks/* text eol=lf
+# cron refuses a crontab line ending in CR
+*.cron text eol=lf

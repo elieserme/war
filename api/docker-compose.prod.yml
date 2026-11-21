@@ -16,7 +16,7 @@
 #     platform-operator --email you@example.com --name "Your Name"     # the first operator of the admin (docs/05)
 #
 # Then the API updates itself to each image the CI publishes from main: docker/update.sh,
-# every 5 minutes by docker/decisao-update.timer (install it once: docs/01 §6).
+# every 5 minutes by cron, docker/decisao-update.cron (install it once: docs/01 §6).
 name: decisao-go
 
 services:

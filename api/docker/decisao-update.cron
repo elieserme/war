@@ -1,0 +1,12 @@
+# The self-update of the API (docker/update.sh) every 5 minutes. Install once (docs/01 §6), with
+# the folder of docker-compose.prod.yml on the server in place of /srv/decisao/api:
+#
+#   sudo install -m 644 docker/decisao-update.cron /etc/cron.d/decisao-update
+#   grep decisao-update /var/log/syslog      # what each run did (or journalctl -t decisao-update)
+#
+# cron reads /etc/cron.d by itself, no reload. It skips a file whose name has a dot, and a line
+# without a newline at the end.
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+*/5 * * * * root /bin/sh /srv/decisao/api/docker/update.sh 2>&1 | logger -t decisao-update

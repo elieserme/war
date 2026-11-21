@@ -124,8 +124,9 @@ O repositório desenvolve **duas soluções do mesmo ERP, lado a lado**, sobre o
   fonte da verdade, o Atlas escreve a migration pela diferença, e a API aplica as que faltam sob um
   advisory lock, recusando um `atlas.sum` que não confere. Sem serviço `migrate` à parte nem
   superusuário: um papel só, dono do database.
-- **O servidor se atualiza sozinho, por um timer do systemd** (01 §6): `docker/update.sh` baixa a
-  imagem que o CI publica e recria a API quando ela mudou, esperando o healthcheck. Sem acesso do CI
+- **O servidor se atualiza sozinho, pelo cron** (01 §6, `docker/decisao-update.cron`, não um timer
+  do systemd): `docker/update.sh` baixa a imagem que o CI publica e recria a API quando ela mudou,
+  esperando o healthcheck; um `flock` impede duas execuções juntas. Sem acesso do CI
   ao servidor (nenhuma chave SSH nos segredos do GitHub) e sem um container com o socket do Docker
   (Watchtower e afins): o script usa o mesmo `docker compose` do deploy à mão. A volta a uma versão
   é por `API_IMAGE=…:<sha>` no `.env`.
