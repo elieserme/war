@@ -351,7 +351,14 @@ class Schema(AutoSchema):
         ]
         if kind == "Collection":
             out += [
-                OpenApiParameter("sort", str, description="Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir"),
+                OpenApiParameter(
+                    "sort",
+                    str,
+                    description=(
+                        "Campos da ordenação separados por vírgula, com - na frente para decrescente "
+                        "(ex.: name,-createdAt); pode repetir"
+                    ),
+                ),
                 OpenApiParameter("q", str, description="Busca nos campos de texto"),
                 OpenApiParameter(
                     "filters",
