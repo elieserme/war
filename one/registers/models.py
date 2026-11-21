@@ -11,6 +11,8 @@ from core.models import TenantModel
 class Store(TenantModel):
     name = models.CharField(max_length=255)
     cnpj = models.CharField(max_length=14, null=True, blank=True)
+    # Free text printed on the service orders and the quotes, e.g. "Seg a sex 8h às 18h"
+    opening_hours = models.CharField(max_length=500, null=True, blank=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["tenant", "name"], name="uq_store_name")]

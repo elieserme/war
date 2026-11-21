@@ -1,4 +1,4 @@
-h1:IeB9k41sYioD7SR7xukarLxvqDGncibiaKIh0LjRk5Y=
+h1:GTOFDDXJi6EQlU1aq8S86OlXuCQFbF3C9ieDkF+2HeM=
 20261114051359_baseline.sql h1:osqnc89Ui9GH0kEfVdhH513prxEATWWcOBcvAwtCcSg=
 20261116210000_users_no_delete.sql h1:AOiLjNaoivIp7CM46YvWCKXkgMnKy7q4GXkP8aJ1LeY=
 20261117001227_platform.sql h1:YYw6gWGIpJU9zE1k0ugowLRMJ/uZfeDYWrR7cCc6Rd4=
@@ -9,3 +9,4 @@ h1:IeB9k41sYioD7SR7xukarLxvqDGncibiaKIh0LjRk5Y=
 20261119193338_support_manage.sql h1:oTWCM/A51c25+L2gs+80R6t0ixCf/rt/Hnqa/PQoNuo=
 20261120155913_user_mfa.sql h1:QmCL17hbXSZYEUiZc+7ojWNWw682e9FLIGrw1ZUSQMM=
 20261120193920_service_order_attachments.sql h1:xeE+pBDlfVoq9WomEHTQbs5bD6b1zI3FPbCx69ya71k=
+20261121005701_store_opening_hours.sql h1:KRsGXIs20+WB7ggKw/fRM0Bo8xb7LICc6a7RWOldgKA=

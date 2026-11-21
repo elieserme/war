@@ -44,15 +44,18 @@ func StoreParty(ctx context.Context, q core.Querier, store *uuid.UUID) (any, err
 		return nil, nil
 	}
 	var name string
-	var cnpj *string
-	err := q.QueryRow(ctx, "select name, cnpj from store where tenant_id = $1 and id = $2", q.TenantID(), *store).Scan(&name, &cnpj)
+	var cnpj, hours *string
+	err := q.QueryRow(ctx, "select name, cnpj, opening_hours from store where tenant_id = $1 and id = $2", q.TenantID(), *store).
+		Scan(&name, &cnpj, &hours)
 	if core.IsNoRows(err) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, core.DBErr(err)
 	}
-	return party(name, orNil(cnpj), nil, nil, nil), nil
+	result := party(name, orNil(cnpj), nil, nil, nil)
+	result.Set("openingHours", orNil(hours))
+	return result, nil
 }
 
 // Contact is the partner's e-mail and phone, for the customer of the document

@@ -96,7 +96,7 @@ STORE = Spec(
     entity="Store",
     model=models.Store,
     permission="stores",
-    fields=[NAME, F("cnpj").as_(Transform.CNPJ)],
+    fields=[NAME, F("cnpj").as_(Transform.CNPJ), F("openingHours").with_(max_len(500))],
     hooks=StoreHooks(),
 )
 

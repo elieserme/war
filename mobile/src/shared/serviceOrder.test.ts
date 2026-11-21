@@ -94,10 +94,12 @@ test('the receipt escapes the texts and is of entry until the order is delivered
     technicianSignatureUrl: null,
     customerSignatureUrl: null,
   };
-  const data = {order, company: {name: 'Loja & Cia'}, customer: null, store: {}, totalInWords: 'zero reais'} as unknown as ServiceOrderPrint;
+  const data = {order, company: {name: 'Loja & Cia'}, customer: null, store: {name: 'MATRIZ', openingHours: 'Seg a sex, 8h <às> 18h'}, totalInWords: 'zero reais'} as unknown as ServiceOrderPrint;
   const html = serviceOrderReceiptHtml(data);
   expect(html).toContain('Comprovante de entrada');
   expect(html).toContain('&lt;b&gt;não liga&lt;/b&gt;');
   expect(html).toContain('Loja &amp; Cia');
+  expect(html).toContain('Horário: Seg a sex, 8h &lt;às&gt; 18h');
+  expect(serviceOrderReceiptHtml({...data, store: {}} as unknown as ServiceOrderPrint)).not.toContain('Horário');
   expect(serviceOrderReceiptHtml({...data, order: {...data.order, status: 'delivered'}})).toContain('Comprovante de entrega');
 });

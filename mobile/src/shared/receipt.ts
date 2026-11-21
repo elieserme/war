@@ -54,7 +54,8 @@ body { font-family: monospace; font-size: 11px; line-height: 1.35; color: #000; 
 ${company.document ? `<div>${escape(documentLabel(company.document))}</div>` : ''}
 ${company.address ? `<div>${escape(company.address)}</div>` : ''}
 ${contact ? `<div>${escape(contact)}</div>` : ''}
-${data.store.name ? `<div>Loja: ${escape(data.store.name)}</div>` : ''}</div>
+${data.store.name ? `<div>Loja: ${escape(data.store.name)}</div>` : ''}
+${data.store.openingHours ? `<div style="white-space: pre-line">Horário: ${escape(data.store.openingHours)}</div>` : ''}</div>
 ${line}
 <div class="center bold">${quote ? 'ORÇAMENTO' : 'COMPROVANTE DE VENDA'} ${escape(order.code)}</div>
 <div class="center">Não é documento fiscal</div>

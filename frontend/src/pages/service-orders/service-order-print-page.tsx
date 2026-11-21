@@ -10,6 +10,7 @@ import { useParams, useSearchParams } from 'react-router-dom';
 import { api, errorMessage } from '@/api/client';
 import { LOCATIONS, PRIORITY_LABEL, type ServiceOrderPrint, STATUS_LABEL } from '@/api/service-orders';
 import type { PrintParty } from '@/api/sales';
+import { OpeningHours } from '@/pages/sales/sale-print-page';
 import { formatCnpj } from '@/shared/documents';
 import { formatCpf, formatDate, formatDateTime, formatMoney, formatPhone, formatQuantity, toNumber } from '@/shared/format';
 import { Button } from '@/components/ui/button';
@@ -63,7 +64,7 @@ export function ServiceOrderPrintPage() {
 
   if (query.isLoading) return <p className="p-6 text-sm">Carregando…</p>;
   if (query.error || !query.data) return <p className="p-6 text-sm text-destructive">{errorMessage(query.error)}</p>;
-  const { order, company, customer } = query.data;
+  const { order, company, customer, store } = query.data;
 
   return (
     <div className="min-h-screen w-full min-w-0 bg-white py-6 print:py-0">
@@ -77,6 +78,7 @@ export function ServiceOrderPrintPage() {
         <header className="flex items-start justify-between gap-6 border-b-2 border-black pb-3">
           <div>
             <Party party={company} />
+            <OpeningHours hours={store.openingHours} />
           </div>
           <div className="text-end">
             <div className="text-lg font-bold">Ordem de serviço</div>

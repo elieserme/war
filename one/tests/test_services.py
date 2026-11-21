@@ -198,9 +198,14 @@ def test_orders_are_searched_by_the_equipment(api):
     body = {"equipments": [{"equipmentType": "Notebook", "serialNumber": "ABC"}]}
     changed = api.put(f"{SO}/{id_}/equipments", body, o).expect(200)
     assert all_of(at(changed, "equipments"), "equipmentType") == ["Notebook"]
+    # The opening hours of the store go on the print; up to 500 characters
+    store = api.store(o)
+    api.put(f"/v1/stores/{store}", {"name": "Matriz", "openingHours": "x" * 501}, o).expect(422)
+    api.put(f"/v1/stores/{store}", {"name": "Matriz", "openingHours": "Seg a sex, 8h às 18h"}, o).expect(204)
     printed = api.get(f"{SO}/{id_}/print", o).expect(200)
     assert s(printed, "customer.name") == "Carlos"
     assert s(printed, "order.code") == "OS-000001"
+    assert s(printed, "store.openingHours") == "Seg a sex, 8h às 18h"
 
 
 def test_the_customer_signs_on_delivery(api):

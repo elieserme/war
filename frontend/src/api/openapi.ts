@@ -30977,9 +30977,11 @@ export interface components {
             }[];
             store: {
                 address: string | null;
-                document: string;
+                document: string | null;
                 email: string | null;
                 name: string;
+                /** @description O horário de funcionamento da loja, como foi digitado */
+                openingHours: string | null;
                 phone: string | null;
             };
             totalInWords: string;
@@ -31345,9 +31347,11 @@ export interface components {
             order: components["schemas"]["ServiceOrder"];
             store: {
                 address: string | null;
-                document: string;
+                document: string | null;
                 email: string | null;
                 name: string;
+                /** @description O horário de funcionamento da loja, como foi digitado */
+                openingHours: string | null;
                 phone: string | null;
             };
             totalInWords: string;
@@ -31587,6 +31591,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+            openingHours: string | null;
         };
         StoreInput: {
             cnpj?: string | null;
@@ -31596,6 +31601,7 @@ export interface components {
              */
             id?: string;
             name: string;
+            openingHours?: string | null;
         };
         Subscription: {
             /** Format: date-time */

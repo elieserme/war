@@ -5,6 +5,7 @@ package e2e_test
 import (
 	"encoding/base64"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -190,9 +191,14 @@ func TestOrdersAreSearchedByTheEquipment(t *testing.T) {
 	}
 	changed := api.put("/v1/service-orders/"+id+"/equipments", M{"equipments": A{M{"equipmentType": "Notebook", "serialNumber": "ABC"}}}, o).Expect(200)
 	eqList(t, all(t, at(changed, "equipments"), "equipmentType"), "Notebook")
+	// The opening hours of the store go on the print; up to 500 characters
+	store := api.store(o)
+	api.put("/v1/stores/"+store, M{"name": "Matriz", "openingHours": strings.Repeat("x", 501)}, o).Expect(422)
+	api.put("/v1/stores/"+store, M{"name": "Matriz", "openingHours": "Seg a sex, 8h às 18h"}, o).Expect(204)
 	print := api.get("/v1/service-orders/"+id+"/print", o).Expect(200)
 	eq(t, s(t, print, "customer.name"), "Carlos")
 	eq(t, s(t, print, "order.code"), "OS-000001")
+	eq(t, s(t, print, "store.openingHours"), "Seg a sex, 8h às 18h")
 }
 
 func TestTheCustomerSignsOnDelivery(t *testing.T) {

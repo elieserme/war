@@ -1305,6 +1305,7 @@ CREATE TABLE public.store (
     id uuid NOT NULL,
     name character varying(255) NOT NULL,
     cnpj character varying(14),
+    opening_hours character varying(500),
     created_at timestamp with time zone,
     created_by uuid,
     updated_at timestamp with time zone,

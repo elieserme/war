@@ -41,7 +41,7 @@ def company_party(company: str) -> dict | None:
 
 def store_party(tenant: str, store) -> dict | None:
     s = Store.objects.of(tenant).filter(id=store).first() if store else None
-    return party(s.name, s.cnpj) if s else None
+    return {**party(s.name, s.cnpj), "openingHours": s.opening_hours} if s else None
 
 
 def contact(tenant: str, partner) -> tuple:

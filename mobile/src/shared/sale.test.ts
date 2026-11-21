@@ -100,7 +100,7 @@ test('typed values in pt-BR', () => {
 test('the receipt escapes what it prints and says it is not fiscal', () => {
   const data = {
     company: {name: 'Loja <A&B>', document: '11222333000181', email: null, phone: null, address: null},
-    store: {name: 'Centro'},
+    store: {name: 'Centro', openingHours: 'Seg a sáb, 8h às 18h'},
     customer: null,
     payments: [{method: 'Dinheiro', amount: '50.00', installments: 1, receivedAmount: '60.00'}],
     totalInWords: 'cinquenta reais',
@@ -124,4 +124,5 @@ test('the receipt escapes what it prints and says it is not fiscal', () => {
   expect(html).toContain('Não é documento fiscal');
   expect(html).toContain('CNPJ 11.222.333/0001-81');
   expect(html).toContain('Troco');
+  expect(html).toContain('Horário: Seg a sáb, 8h às 18h');
 });

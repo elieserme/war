@@ -15417,7 +15417,10 @@
                 "type": "string"
               },
               "document": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "email": {
                 "type": [
@@ -15436,6 +15439,13 @@
                   "string",
                   "null"
                 ]
+              },
+              "openingHours": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "O horário de funcionamento da loja, como foi digitado"
               }
             },
             "required": [
@@ -15443,7 +15453,8 @@
               "document",
               "email",
               "phone",
-              "address"
+              "address",
+              "openingHours"
             ]
           },
           "customer": {
@@ -16159,7 +16170,10 @@
                 "type": "string"
               },
               "document": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "email": {
                 "type": [
@@ -16178,6 +16192,13 @@
                   "string",
                   "null"
                 ]
+              },
+              "openingHours": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "O horário de funcionamento da loja, como foi digitado"
               }
             },
             "required": [
@@ -16185,7 +16206,8 @@
               "document",
               "email",
               "phone",
-              "address"
+              "address",
+              "openingHours"
             ]
           },
           "customer": {

@@ -24,6 +24,7 @@ import {
   DecimalField,
   SelectField,
   SwitchField,
+  TextareaField,
   TextField,
 } from '@/components/erp/fields';
 import { ActiveBadge, RegisterPage } from '@/components/erp/register-page';
@@ -52,6 +53,7 @@ export interface Store {
   id: string;
   name: string;
   cnpj: string | null;
+  openingHours: string | null;
 }
 
 const storeSchema = z.object({
@@ -62,6 +64,7 @@ const storeSchema = z.object({
       (value) => value.trim() === '' || isValidCnpj(normalizeCnpj(value)),
       'CNPJ inválido.',
     ),
+  openingHours: z.string().max(500, 'Até 500 caracteres.'),
 });
 
 const storeColumns: ColumnDef<Store>[] = [
@@ -102,10 +105,12 @@ export function StoresPage() {
       defaults={(store) => ({
         name: store?.name ?? '',
         cnpj: store?.cnpj ? formatCnpj(store.cnpj) : '',
+        openingHours: store?.openingHours ?? '',
       })}
       body={(values) => ({
         name: values.name.trim(),
         cnpj: values.cnpj.trim() ? normalizeCnpj(values.cnpj) : null,
+        openingHours: text(values.openingHours),
       })}
       fields={(form) => (
         <>
@@ -122,6 +127,13 @@ export function StoresPage() {
             mask={maskCnpj}
             inputMode="text"
             description="Quando a loja tem CNPJ próprio (filial)."
+          />
+          <TextareaField
+            control={form.control}
+            name="openingHours"
+            label="Horário de funcionamento (opcional)"
+            rows={3}
+            description="Sai impresso na ordem de serviço e no orçamento. Ex.: Seg a sex, 8h às 18h · Sáb, 8h às 12h"
           />
         </>
       )}

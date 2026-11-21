@@ -23,6 +23,8 @@ var Store = core.Spec{
 		name,
 		// Optional; checked by the hooks and kept without punctuation
 		core.F("cnpj", "cnpj", core.Text).As(core.CNPJ),
+		// Free text printed on the service orders and the quotes, e.g. "Seg a sex 8h às 18h"
+		core.F("openingHours", "opening_hours", core.Text).With(core.Max(500)),
 	},
 	Hooks: storeHooks{},
 }

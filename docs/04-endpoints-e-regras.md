@@ -162,7 +162,7 @@ Exemplo `POST /auth/signup`:
 | `DELETE /users/invitations/{id}` | `users.invite` | revoga |
 | `GET /permissions` | `roles.read` | catálogo agrupado por módulo |
 | `/roles` | CRUD padrão (`roles`); lixeira e restauração com `roles.delete` (o catálogo não tem `roles.trash`) | corpo `{ code, name, description, permissionCodes[] }`; roles `is_system` não podem ser excluídas; permissões de `owner` não são editáveis |
-| `/stores` | CRUD padrão (`stores`) + imagem | ao criar loja, cria depósito padrão; `name` (obrigatório) é gravado e devolvido em maiúsculas; `cnpj` opcional, validado e guardado sem pontuação (02 §7.1) |
+| `/stores` | CRUD padrão (`stores`) + imagem | ao criar loja, cria depósito padrão; `name` (obrigatório) é gravado e devolvido em maiúsculas; `cnpj` opcional, validado e guardado sem pontuação (02 §7.1); `openingHours` opcional, texto livre até 500 caracteres (o horário de funcionamento, impresso nos documentos) |
 
 ## 5. Cadastros
 
@@ -226,7 +226,7 @@ Implementado na F5, exceto `parse-nfe-xml` (v1.1), os anexos e o título a pagar
 | `POST /sales-orders/{id}/complete` | `sales.complete` | `{ payments: [...] }` → `completed` (§11.3) |
 | `POST /sales-orders/{id}/cancel` | `sales.cancel` | `{ reason }` (§11.3) |
 | `POST /sales-orders/{id}/duplicate` | `sales.create` | copia como `draft` com preços atuais |
-| `GET /sales-orders/{id}/print` | `sales.read` | dados prontos para o layout de impressão (empresa, loja, cliente, itens, pagamentos, totais por extenso) |
+| `GET /sales-orders/{id}/print` | `sales.read` | dados prontos para o layout de impressão (empresa, loja com o `openingHours`, cliente, itens, pagamentos, totais por extenso) |
 | `POST /sales-orders/calculate` | `sales.create` | calcula totais sem persistir (carrinho do PDV/mobile) |
 | `GET /cash-sessions` | `cash_sessions.read_all` (ou próprias) | |
 | `GET /cash-sessions/current?storeId=` | autenticado | sessão aberta do operador ou `404` |
@@ -280,7 +280,7 @@ POST /v1/sales-orders
 | `POST /service-orders/{id}/deliver` | `service_orders.complete` | `{ payments[]?, paymentTermId?, signature?: base64 PNG }` → financeiro + `delivered` |
 | `POST /service-orders/{id}/cancel` | `service_orders.cancel` | `{ reason }` |
 | `PUT /service-orders/{id}/signature` | `service_orders.update` | multipart PNG (`kind=customer|technician`) |
-| `GET /service-orders/{id}/print` | `service_orders.read` | dados para impressão (entrada e entrega) |
+| `GET /service-orders/{id}/print` | `service_orders.read` | dados para impressão (entrada e entrega), com a loja e o seu `openingHours` |
 | `GET /service-orders/{id}/attachments` | `service_orders.read` | fotos e PDFs da OS, com links assinados (`url`, `thumbUrl`) |
 | `POST /service-orders/{id}/attachments` | `service_orders.update` | multipart `file` (imagem ou PDF; outro tipo → `415`), `kind?` (`photo`, `document`, `other`), `description?`, `fileName?`; até 30 por OS; cancelada → `409` |
 | `DELETE /service-orders/{id}/attachments/{attachmentId}` | `service_orders.update` | |

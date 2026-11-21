@@ -36,6 +36,8 @@ const signature = (url: string | null | undefined, label: string) =>
 
 export function serviceOrderReceiptHtml(data: ServiceOrderPrint): string {
   const {order, company} = data;
+  // The opening hours of the store, as typed in its register (one or more lines)
+  const hours = data.store?.openingHours ? `<div style="white-space: pre-line">Horário: ${escape(data.store.openingHours)}</div>` : '';
   const customer = data.customer as Party | null;
   const delivered = order.status === 'delivered';
   const title = delivered ? 'Comprovante de entrega' : order.status === 'completed' ? 'Ordem de serviço concluída' : 'Comprovante de entrada';
@@ -81,7 +83,7 @@ table { width: 100%; border-collapse: collapse; margin-top: 10px; } th, td { bor
 footer { display: flex; gap: 32px; margin-top: 36px; } .signature { flex: 1; text-align: center; }
 .signature img { max-height: 60px; } .blank { height: 60px; } .label { border-top: 1px solid #000; padding-top: 2px; }
 </style></head><body>
-<header><div>${party(company as Party)}</div><div class="right"><div>${escape(title)}</div><div class="code">${escape(order.code)}</div>
+<header><div>${party(company as Party)}${hours}</div><div class="right"><div>${escape(title)}</div><div class="code">${escape(order.code)}</div>
 <div>Abertura: ${escape(formatDateTime(order.openedAt))}</div>${order.promisedAt ? `<div>Previsão: ${escape(formatDateTime(order.promisedAt))}</div>` : ''}
 ${order.deliveredAt ? `<div>Entrega: ${escape(formatDateTime(order.deliveredAt))}</div>` : ''}
 <div>Situação: ${escape(STATUS_LABEL[order.status])} · Prioridade: ${escape(PRIORITY_LABEL[order.priority])}</div></div></header>

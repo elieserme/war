@@ -26,6 +26,11 @@ function Party({ party }: { party: PrintParty }) {
   );
 }
 
+/** The opening hours of the store, as typed in its register (one or more lines). */
+export function OpeningHours({ hours }: { hours: string | null | undefined }) {
+  return hours ? <div className="whitespace-pre-line">Horário: {hours}</div> : null;
+}
+
 function Receipt({ data }: { data: SalesPrint }) {
   const { order } = data;
   const line = <div className="my-1.5 border-t border-dashed border-black" />;
@@ -35,6 +40,7 @@ function Receipt({ data }: { data: SalesPrint }) {
       <div className="text-center">
         <Party party={data.company} />
         {data.store.name && <div>Loja: {data.store.name}</div>}
+        <OpeningHours hours={data.store.openingHours} />
       </div>
       {line}
       <div className="text-center font-semibold">
@@ -105,6 +111,7 @@ function A4({ data }: { data: SalesPrint }) {
       <header className="flex items-start justify-between gap-6 border-b-2 border-black pb-3">
         <div>
           <Party party={data.company} />
+          <OpeningHours hours={data.store.openingHours} />
         </div>
         <div className="text-end">
           <div className="text-lg font-bold">{quote ? 'Orçamento' : 'Pedido de venda'}</div>

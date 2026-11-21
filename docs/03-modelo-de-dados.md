@@ -280,7 +280,9 @@ CREATE TABLE stores (
 );
 CREATE UNIQUE INDEX ux_stores_code ON stores (code);
 CREATE UNIQUE INDEX ux_stores_hq ON stores (is_headquarters) WHERE is_headquarters;   -- uma matriz por empresa
--- Hoje a tabela store tem só id, name, cnpj e as colunas padrão; as demais colunas são previstas.
+-- Hoje a tabela store tem só id, name, cnpj, opening_hours e as colunas padrão; as demais colunas são previstas.
+-- opening_hours VARCHAR(500): o horário de funcionamento, texto livre (ex.: "Seg a sex, 8h às 18h"),
+-- impresso nas OS, nos orçamentos e nos comprovantes de venda.
 ```
 
 ## 4. Parceiros (clientes e fornecedores)

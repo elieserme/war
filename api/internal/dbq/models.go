@@ -1084,14 +1084,15 @@ type StockTransferItem struct {
 }
 
 type Store struct {
-	TenantID  string
-	ID        uuid.UUID
-	Name      string
-	Cnpj      *string
-	CreatedAt *time.Time
-	CreatedBy *uuid.UUID
-	UpdatedAt *time.Time
-	UpdatedBy *uuid.UUID
+	TenantID     string
+	ID           uuid.UUID
+	Name         string
+	Cnpj         *string
+	OpeningHours *string
+	CreatedAt    *time.Time
+	CreatedBy    *uuid.UUID
+	UpdatedAt    *time.Time
+	UpdatedBy    *uuid.UUID
 }
 
 type Subscription struct {
