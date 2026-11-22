@@ -96,7 +96,11 @@ export function NavMain({ items }: { items: MenuConfig }) {
                 <Collapsible key={key} asChild open={isOpen} onOpenChange={(value) => setOpen((state) => ({ ...state, [key]: value }))} className="group/collapsible">
                   <SidebarMenuItem>
                     <CollapsibleTrigger asChild>
-                      <SidebarMenuButton tooltip={item.title}>
+                      {/* The group of the page shows it even closed */}
+                      <SidebarMenuButton
+                        tooltip={item.title}
+                        className={trail.includes(item) ? 'font-medium text-sidebar-primary hover:text-sidebar-primary data-[state=open]:hover:text-sidebar-primary' : undefined}
+                      >
                         {item.icon && <item.icon />}
                         <span>{item.title}</span>
                         <ChevronRight className="ms-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />

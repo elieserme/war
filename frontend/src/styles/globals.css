@@ -1,6 +1,9 @@
 /* The theme of shadcn/ui (new-york, https://ui.shadcn.com/docs/theming), with a subtle violet:
  * the hue 293 of the brand (website, #864ffe) on the primary, the ring and the hover
- * backgrounds; the grays slightly cool (hue 286). The charts and destructive stay as shadcn's. */
+ * backgrounds; the grays slightly cool (hue 286). The charts and destructive stay as shadcn's.
+ * The sidebar is a violet gray of its own around the page (the inset layout). The hover is a
+ * gray; the item of the page is --sidebar-active (in light, the white of the page, raised),
+ * with a bar of --sidebar-primary, and its group takes the --sidebar-primary text. */
 @import 'tailwindcss';
 @import 'tw-animate-css';
 
@@ -42,6 +45,8 @@
   --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
   --color-sidebar-accent: var(--sidebar-accent);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-sidebar-active-foreground: var(--sidebar-active-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 }
@@ -71,13 +76,15 @@
   --chart-3: oklch(0.398 0.07 227.392);
   --chart-4: oklch(0.828 0.189 84.429);
   --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.985 0.003 293);
-  --sidebar-foreground: oklch(0.145 0.012 286);
+  --sidebar: oklch(0.955 0.014 293);
+  --sidebar-foreground: oklch(0.3 0.025 286);
   --sidebar-primary: oklch(0.541 0.2 293);
   --sidebar-primary-foreground: oklch(0.985 0.005 293);
-  --sidebar-accent: oklch(0.955 0.02 293);
-  --sidebar-accent-foreground: oklch(0.3 0.08 293);
-  --sidebar-border: oklch(0.92 0.006 286);
+  --sidebar-accent: oklch(0.92 0.012 293);
+  --sidebar-accent-foreground: oklch(0.2 0.02 286);
+  --sidebar-active: oklch(1 0 0);
+  --sidebar-active-foreground: oklch(0.45 0.21 293);
+  --sidebar-border: oklch(0.89 0.016 293);
   --sidebar-ring: oklch(0.7 0.12 293);
 }
 
@@ -105,12 +112,14 @@
   --chart-3: oklch(0.769 0.188 70.08);
   --chart-4: oklch(0.627 0.265 303.9);
   --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.18 0.01 286);
-  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar: oklch(0.2 0.018 290);
+  --sidebar-foreground: oklch(0.86 0.012 286);
   --sidebar-primary: oklch(0.7 0.16 293);
   --sidebar-primary-foreground: oklch(0.18 0.03 293);
-  --sidebar-accent: oklch(0.27 0.03 293);
+  --sidebar-accent: oklch(0.26 0.012 286);
   --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-active: oklch(0.33 0.12 293);
+  --sidebar-active-foreground: oklch(0.9 0.08 293);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.6 0.12 293);
 }

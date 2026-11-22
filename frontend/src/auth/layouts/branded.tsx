@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import { Card, CardContent } from '@/components/ui/card';
 import { BrandLogo } from '@/components/erp/brand';
 import lightImage from '@/assets/ns-img-25.webp';
-import darkImage from '@/assets/ns-img-374.webp';
+import darkImage from '@/assets/ns-img-221.webp';
 
 const FEATURES = [
   { icon: ShoppingCart, key: 'auth.brand.sales' },
@@ -31,7 +31,8 @@ export function BrandedLayout({ wide = false }: { wide?: boolean }) {
       </div>
 
       <div className="relative order-1 overflow-hidden bg-[#f3f0fb] text-foreground lg:order-2 lg:m-5 lg:rounded-xl dark:bg-[#1a1530] dark:text-white">
-        {/* Images of the website: ns-img-25 (light theme), ns-img-374 (dark, darkened so the white text reads) */}
+        {/* Images of the website: ns-img-25 (light theme), ns-img-221 (dark: a transparent glow on the
+            violet of the panel, darkened so the white text reads) */}
         <img src={lightImage} alt="" aria-hidden decoding="async" className="absolute inset-0 size-full object-cover dark:hidden" />
         <img
           src={darkImage}
@@ -42,7 +43,7 @@ export function BrandedLayout({ wide = false }: { wide?: boolean }) {
         />
         <div
           aria-hidden
-          className="absolute inset-0 bg-white/20 dark:bg-transparent dark:bg-gradient-to-br dark:from-black/75 dark:via-black/50 dark:to-black/30"
+          className="absolute inset-0 bg-white/20 dark:bg-transparent dark:bg-gradient-to-br dark:from-black/40 dark:via-black/20 dark:to-transparent"
         />
         <div className="relative flex h-full flex-col gap-8 p-8 lg:justify-center lg:p-16">
           <Link to="/" aria-label={generalSettings.appName} className="self-start">
