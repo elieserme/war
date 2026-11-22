@@ -201,12 +201,17 @@ func compressed(c fiber.Ctx) error {
 	return nil
 }
 
-// health: live always answers UP; ready (and the whole /health) also asks the database
+// health: live always answers UP; ready (and the whole /health) also asks the database, and
+// is DOWN while the replica drains before shutting down (core.App.Draining)
 func health(app *core.App, r *core.Router) {
 	live := func(c fiber.Ctx) error {
 		return core.OK(c, core.Obj("status", "UP", "checks", []any{}))
 	}
 	ready := func(c fiber.Ctx) error {
+		if app.Draining.Load() {
+			return core.JSONStatus(c, http.StatusServiceUnavailable, core.Obj("status", "DOWN",
+				"checks", []any{core.Obj("name", "Shutting down", "status", "DOWN")}))
+		}
 		ctx, cancel := context.WithTimeout(c.Context(), 5*time.Second)
 		defer cancel()
 		_, err := app.DB.Pool.Exec(ctx, "select 1")

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
@@ -29,6 +30,9 @@ type App struct {
 	WriteSlots *WriteSlots
 	// Seals the TOTP secrets of the platform accounts
 	Sealer *Sealer
+	// Shutting down: /health/ready answers 503 while the requests are still served, so the
+	// proxy takes this replica out first (SHUTDOWN_DELAY, cmd/decisao)
+	Draining atomic.Bool
 }
 
 // Access is what a membership may do in its company: its roles, their permissions and its
@@ -56,12 +60,17 @@ func (a *Access) VisiblePermissions() []string {
 	return list
 }
 
-// Accesses caches the access of a membership for 60 s, invalidated on this instance when
-// roles or memberships change; other replicas catch up within the TTL
+// Accesses caches the access of a membership for 60 s. A write that changes what someone may
+// do calls Invalidate after its commit: it clears this instance and, once Listen runs, the
+// other replicas too (Postgres NOTIFY, accessnotify.go)
 type Accesses struct {
 	mu      sync.Mutex
 	entries map[string]accessEntry
 	flight  singleflight.Group
+	// This instance, in its notifications (its own are not cleared twice)
+	instance string
+	// Where the notifications go (set by Listen); nil, this instance only
+	db atomic.Pointer[DB]
 }
 
 type accessEntry struct {
@@ -69,7 +78,9 @@ type accessEntry struct {
 	expires time.Time
 }
 
-func NewAccesses() *Accesses { return &Accesses{entries: map[string]accessEntry{}} }
+func NewAccesses() *Accesses {
+	return &Accesses{entries: map[string]accessEntry{}, instance: uuid.NewString()}
+}
 
 // Load reads the access, once per key: the requests that miss it together wait for that one
 func (a *Accesses) Load(ctx context.Context, db *DB, company string, membership uuid.UUID) (*Access, error) {
@@ -104,7 +115,13 @@ func (a *Accesses) Load(ctx context.Context, db *DB, company string, membership 
 	return v.(*Access), nil
 }
 
+// Invalidate forgets every cached access, here and in the other replicas
 func (a *Accesses) Invalidate() {
+	a.clear()
+	a.publish()
+}
+
+func (a *Accesses) clear() {
 	a.mu.Lock()
 	a.entries = map[string]accessEntry{}
 	a.mu.Unlock()

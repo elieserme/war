@@ -168,11 +168,12 @@ roda antes de publicar a imagem, e os comandos para rodar à mão estão no cabe
 
 ## Produção
 
-`docker-compose.prod.yml` (projeto `decisao-go`) sobe o PostgreSQL 18 e a imagem que o CI
-(`../.github/workflows/api.yml`) publica da `main` como `<DOCKER_USER>/api:latest`. O servidor
-se atualiza sozinho: `docker/update.sh`, a cada 5 minutos pelo cron (`docker/decisao-update.cron`),
-baixa a imagem e, quando ela mudou, recria a API e espera o healthcheck (instalação e volta a
-uma versão anterior em `../docs/01-visao-geral.md` §6).
+`docker-compose.prod.yml` (projeto `decisao-go`) sobe o PostgreSQL 18, duas réplicas da imagem
+que o CI (`../.github/workflows/api.yml`) publica da `main` como `<DOCKER_USER>/api:latest` e o
+Caddy na frente delas (`docker/caddy/`, o HTTPS por `PROXY_MODE`). O servidor se atualiza
+sozinho: `docker/update.sh`, a cada 5 minutos pelo cron (`docker/decisao-update.cron`), baixa a
+imagem e, quando ela mudou, recria as réplicas uma por vez, cada uma esperando o healthcheck, sem
+parada (instalação e volta a uma versão anterior em `../docs/01-visao-geral.md` §6).
 
 `API_DOMAIN` é obrigatório no `.env`: o nome pelo qual a API é chamada (`api.decisao.net`;
 vários separados por vírgula). Outro `Host` recebe `403 forbidden_host`, fora os `/health*`.

@@ -52,4 +52,10 @@ func TestHealth(t *testing.T) {
 	ready := api.get("/health/ready", nil).Expect(200)
 	eq(t, s(t, ready, "status"), "UP")
 	eq(t, s(t, ready, "checks[0].name"), "Database connections health check")
+	// Draining before the shutdown (SHUTDOWN_DELAY): not ready, though still live and serving
+	api.app.Draining.Store(true)
+	draining := api.get("/health/ready", nil).Expect(503)
+	eq(t, s(t, draining, "checks[0].name"), "Shutting down")
+	api.get("/health/live", nil).Expect(200)
+	api.get("/openapi/v1.json", nil).Expect(200)
 }

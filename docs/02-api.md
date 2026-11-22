@@ -144,6 +144,7 @@ DATABASE_URL=postgres://decisao:decisao@localhost:5432/decisao   # o dono do dat
 DATABASE_MAX_CONNECTIONS=20                 # o pool único, de todas as empresas (§3.2, §6.1)
 DATABASE_ACQUISITION_TIMEOUT=5S             # espera por conexão do pool antes de 503 (5S, 500MS, 2M, 1H)
 MIGRATE_AT_START=true                       # aplica db/migrations ao subir (§18.1)
+SHUTDOWN_DELAY=0S                           # no SIGTERM, serve ainda por este tempo com o /health/ready em 503, para o proxy das réplicas tirá-la da roda (§18.5); produção: 5S
 
 WEB_URL=http://localhost:5174               # links de e-mail (convite, reset) e origem do CORS
 ADMIN_URL=http://localhost:5173             # origem do CORS, com WEB_URL (§3)
@@ -241,7 +242,7 @@ Emissão e validação pela struct `Jwt` (`core/security.go`), com a chave priva
 }
 ```
 
-- **Permissões não vão no token** (para não inflar e para refletir mudanças rápido). O `Accesses` (`core/access.go`) carrega o `Access` da membership (perfis, permissões e lojas, lidos nas tabelas da empresa) e o guarda num cache por 60 s, invalidado nesta instância ao alterar roles/permissões; as requisições que pedem a mesma membership ao mesmo tempo esperam uma leitura só. O handler verifica a **permissão** com `caller.Require("products.read")`. O membro com a role `owner` passa em todas.
+- **Permissões não vão no token** (para não inflar e para refletir mudanças rápido). O `Accesses` (`core/access.go`) carrega o `Access` da membership (perfis, permissões e lojas, lidos nas tabelas da empresa) e o guarda num cache por 60 s, invalidado ao alterar roles/permissões, nesta instância e nas outras réplicas (`NOTIFY decisao_access`, §18.5); as requisições que pedem a mesma membership ao mesmo tempo esperam uma leitura só. O handler verifica a **permissão** com `caller.Require("products.read")`. O membro com a role `owner` passa em todas.
 - O `Require` também confere (pelo mesmo cache) que a membership `mid` continua `active`, que a empresa não está suspensa (bloqueada pela plataforma) e que a conta do usuário não está bloqueada; senão responde `403 membership_inactive`.
 - **Rotação de refresh:** cada `POST /auth/refresh` revoga o token usado e emite outro na mesma `family_id`. Se um token **já revogado** for reapresentado (reuso), **revogar toda a família** (possível roubo) e retornar 401.
 - Signout revoga a família atual. "Sair de todos os dispositivos" revoga todas as famílias do usuário.
@@ -455,7 +456,7 @@ Toda entidade de negócio com `Spec` é auditada. Exceções: tabelas imutáveis
 ### 7.5 Cache
 
 - **Não há cache de segundo nível** de entidades: toda leitura vai ao banco; as consultas repetidas viram prepared statements (§3.2).
-- Os únicos caches são em memória, por instância: as permissões da membership (`Accesses`, 60 s, §5) as assinaturas JWT já conferidas (§18.3) e as consultas externas de CEP/CNPJ/municípios (`Lookups`, `internal/util/lookups.go`). Com várias réplicas, uma mudança de perfil pode levar até 60 s para valer na outra instância.
+- Os únicos caches são em memória, por instância: as permissões da membership (`Accesses`, 60 s, §5) as assinaturas JWT já conferidas (§18.3) e as consultas externas de CEP/CNPJ/municípios (`Lookups`, `internal/util/lookups.go`). Com várias réplicas, uma mudança de perfil limpa o cache de acessos de todas na hora (§18.5); os outros caches não mudam com as escritas.
 
 ## 8. Convenções de requisição e resposta
 
@@ -683,7 +684,8 @@ Cada e-mail vai em texto e em HTML (`multipart/alternative`), montado por `core.
 ## 13. Observabilidade
 
 - **Health**: `GET /health`, `GET /health/live` e `GET /health/ready`, com o JSON `status` e `checks`.
-  - O live responde `UP` sem consultar nada; o ready e o `/health` fazem `select 1` no banco e respondem `503` com `DOWN` se falhar. **Não** há check do storage.
+  - O live responde `UP` sem consultar nada; o ready e o `/health` fazem `select 1` no banco e respondem `503` com `DOWN` se falhar, e também durante o `SHUTDOWN_DELAY` de uma réplica que vai parar (o check `Shutting down`, §18.5). **Não** há check do storage.
+  - O Caddy da produção consulta o `/health/ready` de cada réplica a cada 2 s.
   - O `HEALTHCHECK` da imagem usa `/health/live`.
 - **Logs:** `log/slog` em texto no stderr, com o nível de `LOG_LEVEL` (padrão `info`; `debug` registra cada requisição). Os erros `5xx` levam `request_id`, método e caminho; cada relatório registra linhas, tempo, empresa e usuário. Não há log JSON nem span por requisição com `tenantId` e `userId` (previsto).
 - **Métricas:** não há `/metrics`. Previsto, exposto só na rede interna (OpenTelemetry ou `metrics` com exportador Prometheus).
@@ -748,7 +750,7 @@ A API é um **binário estático** do Go (`CGO_ENABLED=0 go build`), com o GC li
 - Build: `api/Dockerfile`, em dois estágios: `go build` no `golang:<versão>-trixie` (os módulos numa camada própria, refeita só quando `go.mod` ou `go.sum` mudam; as migrations e o OpenAPI entram no binário) e execução no `debian:trixie-slim`, com `ca-certificates` (TLS do S3, SMTP e consultas externas) e `curl` (healthcheck). A imagem é construída para a arquitetura da plataforma; o CI constrói `linux/arm64`, a arquitetura do servidor e do runner.
 - Execução como o usuário `app` (uid `1654`, não root), porta `8080` (`PORT`), `TZ=America/Sao_Paulo`, `HEALTHCHECK` em `/health/live` (por HTTPS quando a API serve TLS, §18.4).
 - As chaves do JWT e as senhas entram por secrets e variáveis (§4), nunca na imagem.
-- **Produção** (`api/docker-compose.prod.yml`, projeto `decisao-go`, arquivo 01 §6): uma instância da API com `mem_limit: 512m` e o PostgreSQL 18, sem balanceador; S3 externo. HTTPS na própria API (`TLS_CERT_FILE`, `TLS_KEY_FILE`, §18.4) ou num proxy na frente.
+- **Produção** (`api/docker-compose.prod.yml`, projeto `decisao-go`, arquivo 01 §6): duas réplicas da API (`api`, `api-2`) com `mem_limit: 512m` cada, atrás do Caddy (§18.5), e o PostgreSQL 18; S3 externo. HTTPS no Caddy (`PROXY_MODE=tls`) ou num proxy na frente dele.
 - **CI** (`.github/workflows/api.yml`): `gofmt -l`, `go vet ./...`, `go test ./...`, o código do sqlc em dia (`sqlc diff`), os tipos do frontend em dia (`api-client-types`, §15.3) e o build da imagem, publicada no Docker Hub (`<DOCKER_USER>/api:latest` e `:<sha>`) só a partir da `main` (arquivo 01 §5); qualquer falha impede a imagem.
 - Metas: inicialização < 5 s; RSS em repouso < 256 MB; jornada completa e carga do benchmark dentro de 512 MB.
 
@@ -840,7 +842,7 @@ Uma empresa que ninguém usa por `TENANT_INACTIVE_DAYS` (90, mínimo 15) dias é
 
 ### 18.4 HTTPS
 
-O servidor (`internal/server/listen.go`) é o fasthttp, pelo fiber: **só HTTP/1.1**, porque o fasthttp não tem HTTP/2 (um proxy ou CDN na frente pode falar HTTP/2 com os clientes). Dois modos:
+O servidor (`internal/server/listen.go`) é o fasthttp, pelo fiber: **só HTTP/1.1**, porque o fasthttp não tem HTTP/2 (um proxy ou CDN na frente pode falar HTTP/2 com os clientes). Na produção o TLS fica no Caddy, na frente das réplicas (`PROXY_MODE`, §18.5, com o mesmo `TLS_CERT_FILE`, `TLS_KEY_FILE` e `TLS_CLIENT_CA_FILE`, e o HSTS), e a API fala texto puro; o TLS na própria API continua para quem a roda sozinha. Dois modos:
 
 | Modo | Quando | Protocolos |
 |------|--------|-----------|
@@ -856,3 +858,12 @@ O servidor (`internal/server/listen.go`) é o fasthttp, pelo fiber: **só HTTP/1
 - Não há redirecionamento da porta 80 para a 443: os clientes (admin, web, app) já usam a URL `https://` da API.
 - **Corpo acima do limite:** o fasthttp responde `413` e fecha a conexão enquanto o cliente ainda envia; o `lingerListener` fecha como o `net/http` faria (envia o fim da resposta e lê o resto por um tempo), para o cliente receber o `413` em vez de um reset.
 - Testes: `internal/server/listen_test.go` (HTTPS e texto puro em HTTP/1.1, a releitura do certificado, o certificado de cliente exigido de fora e não do host, as variáveis que vão juntas e a conexão ociosa fechada em silêncio).
+
+### 18.5 Réplicas
+
+A produção roda duas réplicas atrás do Caddy (arquivo 01 §6), para trocar a imagem sem parada. O que a API faz para isso:
+
+- **Estado compartilhado só no banco:** os jobs e as migrations pegam advisory locks (§12, §18.1); o bloqueio de conta, os refresh tokens e as sessões ficam no banco; os arquivos, no S3. Os caches em memória (§7.5) são por réplica.
+- **Cache de acessos entre réplicas** (`core/accessnotify.go`): `Accesses.Invalidate()`, chamado depois do commit de uma mudança de papel, membro ou assinatura, limpa o cache desta réplica e faz `select pg_notify('decisao_access', <id da réplica>)`. Cada réplica escuta o canal (`Accesses.Listen`, de `cmd/decisao`) numa conexão só dela, fora do pool, e limpa o seu cache ao receber o aviso de outra. Ao perder a conexão, limpa o cache (um aviso pode ter se perdido) e reconecta em 1 s. Sem o `Listen` (os testes), vale só a réplica local.
+- **Saída sem erro** (`SHUTDOWN_DELAY`): no SIGTERM, a réplica marca `App.Draining`, o `/health/ready` passa a `503` (o check `Shutting down`) e ela continua servindo por `SHUTDOWN_DELAY`; o Caddy, que consulta o ready a cada 2 s, a tira da roda. Só então ela fecha o listener e termina as requisições em andamento (até 30 s). Uma requisição que encontra a conexão recusada é repetida pelo Caddy na outra réplica.
+- Testes: `internal/e2e/replicas_test.go` (duas APIs no mesmo banco: um membro suspenso numa perde o acesso na outra na hora, sem esperar os 60 s) e `TestHealth` (o ready em `503` durante a saída, com o live e as rotas ainda respondendo).

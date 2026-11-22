@@ -130,6 +130,14 @@ O repositório desenvolve **duas soluções do mesmo ERP, lado a lado**, sobre o
   ao servidor (nenhuma chave SSH nos segredos do GitHub) e sem um container com o socket do Docker
   (Watchtower e afins): o script usa o mesmo `docker compose` do deploy à mão. A volta a uma versão
   é por `API_IMAGE=…:<sha>` no `.env`.
+- **Duas réplicas da API atrás do Caddy** (01 §6, `docker/caddy/`): para trocar a imagem sem parada,
+  não por vazão (uma réplica já usa todos os núcleos). O Caddy e não o Traefik (que descobre os
+  containers pelo socket do Docker, que nenhum container recebe), o HAProxy (configuração mais
+  longa) ou o nginx (sem healthcheck ativo na versão livre). Réplicas como serviços com nome
+  (`api`, `api-2`, um bloco `x-api`) e não `--scale`: o Caddy só faz healthcheck ativo em
+  upstreams fixos, não nos descobertos por DNS, e o `update.sh` troca um serviço por vez. O
+  cache de acessos de cada réplica é limpo nas outras por `LISTEN/NOTIFY` do PostgreSQL, sem Redis.
+  No SIGTERM, `SHUTDOWN_DELAY` com o `/health/ready` em `503` antes de fechar as conexões.
 - **O Atlas gratuito, sem `atlas login`** (02 §18.1): as extensões e as funções, que o Atlas só
   compara com login, saíram do `schema.sql` e do baseline para `db/prelude.sql`, escrito à mão e
   idempotente, que a API aplica antes das migrations a cada subida. O Atlas compara só as tabelas,

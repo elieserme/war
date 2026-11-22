@@ -15,6 +15,7 @@ type Settings struct {
 	DatabaseMaxConnections     int32
 	DatabaseAcquisitionTimeout time.Duration
 	MigrateAtStart             bool
+	ShutdownDelay              time.Duration
 	JWTPrivateKeyLocation      string
 	JWTPublicKeyLocation       string
 	JWTIssuer                  string
@@ -131,11 +132,16 @@ func SettingsFrom(get func(string) string) (*Settings, error) {
 	if !ok {
 		return nil, fmt.Errorf("DATABASE_ACQUISITION_TIMEOUT must be a duration such as 5S")
 	}
+	shutdownDelay, ok := ParseDuration(text("SHUTDOWN_DELAY", "0S"))
+	if !ok {
+		return nil, fmt.Errorf("SHUTDOWN_DELAY must be a duration such as 5S")
+	}
 	s := &Settings{
 		DatabaseURL:                text("DATABASE_URL", "postgres://decisao:decisao@localhost:5432/decisao"),
 		DatabaseMaxConnections:     int32(number("DATABASE_MAX_CONNECTIONS", 20)),
 		DatabaseAcquisitionTimeout: acquisition,
 		MigrateAtStart:             flag("MIGRATE_AT_START", true),
+		ShutdownDelay:              shutdownDelay,
 		JWTPrivateKeyLocation:      text("JWT_PRIVATE_KEY_LOCATION", "/run/secrets/jwt-private.pem"),
 		JWTPublicKeyLocation:       text("JWT_PUBLIC_KEY_LOCATION", "/run/secrets/jwt-public.pem"),
 		JWTIssuer:                  text("JWT_ISSUER", "https://decisao.net/issuer"),

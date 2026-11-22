@@ -66,6 +66,10 @@ func run() error {
 	if settings.JobsEnabled {
 		server.Jobs(ctx, app)
 	}
+	// The access cache hears the other replicas until the very end, the drain included
+	listening, stopListening := context.WithCancel(context.Background())
+	defer stopListening()
+	app.Accesses.Listen(listening, app.DB)
 	api := server.Fiber(app)
 	listener, err := server.Listen(settings, "")
 	if err != nil {
@@ -82,6 +86,13 @@ func run() error {
 	case err := <-failed:
 		return fmt.Errorf("listen: %w", err)
 	case <-ctx.Done():
+	}
+	// Behind the proxy of the replicas (Caddy, docker-compose.prod.yml): /health/ready answers
+	// 503 while this one still serves, until the proxy has taken it out of the rotation
+	if settings.ShutdownDelay > 0 {
+		app.Draining.Store(true)
+		slog.Info("Draining", "for", settings.ShutdownDelay.String())
+		time.Sleep(settings.ShutdownDelay)
 	}
 	// Ctrl+C, or the SIGTERM of docker stop: the requests in flight finish first
 	slog.Info("Stopping")
