@@ -55,6 +55,8 @@ class Company(models.Model):
     inactivity_warned_at = models.DateTimeField(null=True, blank=True)
     blocked_reason = models.CharField(max_length=500, null=True, blank=True)
     blocked_at = models.DateTimeField(null=True, blank=True)
+    # The inscrição municipal, of the NFS-e (docs/11 §3)
+    municipal_registration = models.CharField(max_length=50, null=True, blank=True)
 
     class Meta:
         verbose_name_plural = "companies"

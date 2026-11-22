@@ -51,6 +51,7 @@ const OWNER = 'owner';
 
 export const MODULE_LABEL: Record<string, string> = {
   company: 'Empresa',
+  fiscal: 'Fiscal',
   users: 'Usuários e perfis',
   stores: 'Lojas e depósitos',
   partners: 'Clientes e fornecedores',

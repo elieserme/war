@@ -127,28 +127,29 @@ func (q *Queries) CompanyByID(ctx context.Context, id string) (CompanyByIDRow, e
 
 const companyDetail = `-- name: CompanyDetail :one
 select id, legal_name, trade_name, tax_regime, state_registration, email, phone, zip_code, street,
-  number, complement, district, city, city_ibge_code, state, logo_path, created_at
+  number, complement, district, city, city_ibge_code, state, municipal_registration, logo_path, created_at
 from company where id = $1
 `
 
 type CompanyDetailRow struct {
-	ID                string
-	LegalName         string
-	TradeName         string
-	TaxRegime         string
-	StateRegistration *string
-	Email             *string
-	Phone             *string
-	ZipCode           *string
-	Street            *string
-	Number            *string
-	Complement        *string
-	District          *string
-	City              *string
-	CityIbgeCode      *string
-	State             *string
-	LogoPath          *string
-	CreatedAt         *time.Time
+	ID                    string
+	LegalName             string
+	TradeName             string
+	TaxRegime             string
+	StateRegistration     *string
+	Email                 *string
+	Phone                 *string
+	ZipCode               *string
+	Street                *string
+	Number                *string
+	Complement            *string
+	District              *string
+	City                  *string
+	CityIbgeCode          *string
+	State                 *string
+	MunicipalRegistration *string
+	LogoPath              *string
+	CreatedAt             *time.Time
 }
 
 func (q *Queries) CompanyDetail(ctx context.Context, id string) (CompanyDetailRow, error) {
@@ -170,6 +171,7 @@ func (q *Queries) CompanyDetail(ctx context.Context, id string) (CompanyDetailRo
 		&i.City,
 		&i.CityIbgeCode,
 		&i.State,
+		&i.MunicipalRegistration,
 		&i.LogoPath,
 		&i.CreatedAt,
 	)
@@ -650,28 +652,30 @@ const updateCompany = `-- name: UpdateCompany :exec
 update company set legal_name = $1, trade_name = $2, tax_regime = $3,
   state_registration = $4, email = $5, phone = $6, zip_code = $7,
   street = $8, number = $9, complement = $10, district = $11, city = $12,
-  city_ibge_code = $13, state = $14, updated_at = $15, updated_by = $16
-where id = $17
+  city_ibge_code = $13, state = $14, municipal_registration = $15,
+  updated_at = $16, updated_by = $17
+where id = $18
 `
 
 type UpdateCompanyParams struct {
-	LegalName         string
-	TradeName         string
-	TaxRegime         string
-	StateRegistration *string
-	Email             *string
-	Phone             *string
-	ZipCode           *string
-	Street            *string
-	Number            *string
-	Complement        *string
-	District          *string
-	City              *string
-	CityIbgeCode      *string
-	State             *string
-	Now               *time.Time
-	UpdatedBy         *uuid.UUID
-	ID                string
+	LegalName             string
+	TradeName             string
+	TaxRegime             string
+	StateRegistration     *string
+	Email                 *string
+	Phone                 *string
+	ZipCode               *string
+	Street                *string
+	Number                *string
+	Complement            *string
+	District              *string
+	City                  *string
+	CityIbgeCode          *string
+	State                 *string
+	MunicipalRegistration *string
+	Now                   *time.Time
+	UpdatedBy             *uuid.UUID
+	ID                    string
 }
 
 func (q *Queries) UpdateCompany(ctx context.Context, arg UpdateCompanyParams) error {
@@ -690,6 +694,7 @@ func (q *Queries) UpdateCompany(ctx context.Context, arg UpdateCompanyParams) er
 		arg.City,
 		arg.CityIbgeCode,
 		arg.State,
+		arg.MunicipalRegistration,
 		arg.Now,
 		arg.UpdatedBy,
 		arg.ID,

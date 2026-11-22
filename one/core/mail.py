@@ -236,6 +236,36 @@ def _content(template: str, get) -> Content:
                 callout="Recomendamos ativá-la de novo: é o que protege a conta se alguém descobrir a sua senha.",
                 note="Se você não pediu isso, troque a sua senha agora e fale com o suporte.",
             )
+        # The certificate A1 of the fiscal emission (docs/11 §3): days, validUntil
+        case "certificate_expiring":
+            when = "amanhã" if get("days") == "1" else f"em {get('days')} dias"
+            return Content(
+                f"O certificado digital de {company} vence {when}",
+                "Emissão fiscal",
+                "warning",
+                f"O certificado digital vence {when}",
+                [
+                    f"O certificado A1 de {company} vence em {get('validUntil')}. "
+                    "Depois disso, as notas fiscais não podem ser emitidas."
+                ],
+                "Enviar o novo certificado",
+                callout="Renove o certificado com a sua certificadora e envie o novo arquivo em "
+                "Configurações › Fiscal.",
+                details=rows(("Empresa", company), ("Validade", get("validUntil"))),
+            )
+        case "certificate_expired":
+            return Content(
+                f"O certificado digital de {company} venceu",
+                "Emissão fiscal",
+                "danger",
+                "O certificado digital venceu",
+                [
+                    f"O certificado A1 de {company} venceu em {get('validUntil')}, e as notas fiscais não podem "
+                    "ser emitidas até o envio de um novo."
+                ],
+                "Enviar o novo certificado",
+                details=rows(("Empresa", company), ("Validade", get("validUntil"))),
+            )
         case "mfa_recovery_used":
             return Content(
                 "Um código de recuperação foi usado",

@@ -179,6 +179,7 @@ def test_the_jobs_are_scheduled():
         "accounts.tasks.retain",
         "sales.tasks.expire_quotes",
         "billing.tasks.run_billing",
+        "fiscal.tasks.warn_certificates",
     }
     from config.celery import app
 

@@ -92,6 +92,12 @@ type Settings struct {
 	MercadoPagoWebhookSecret   string
 	MercadoPagoAPIURL          string
 	MercadoPagoNotificationURL string
+	// The ACBr API, of the NF-e and NFS-e (11 §2): the account of decisao.net. Without the id and
+	// the secret the fiscal routes answer 503 fiscal_unavailable
+	ACBrClientID     string
+	ACBrClientSecret string
+	ACBrBaseURL      string
+	ACBrAuthURL      string
 }
 
 // SettingsFromEnv reads the environment
@@ -198,6 +204,10 @@ func SettingsFrom(get func(string) string) (*Settings, error) {
 		MercadoPagoWebhookSecret:   strings.TrimSpace(get("MERCADOPAGO_WEBHOOK_SECRET")),
 		MercadoPagoAPIURL:          strings.TrimRight(text("MERCADOPAGO_API_URL", "https://api.mercadopago.com"), "/"),
 		MercadoPagoNotificationURL: strings.TrimSpace(get("MERCADOPAGO_NOTIFICATION_URL")),
+		ACBrClientID:               strings.TrimSpace(get("ACBR_CLIENT_ID")),
+		ACBrClientSecret:           strings.TrimSpace(get("ACBR_CLIENT_SECRET")),
+		ACBrBaseURL:                strings.TrimRight(text("ACBR_BASE_URL", "https://prod.acbr.api.br"), "/"),
+		ACBrAuthURL:                text("ACBR_AUTH_URL", "https://auth.acbr.api.br/realms/ACBrAPI/protocol/openid-connect/token"),
 	}
 	if failure != nil {
 		return nil, failure

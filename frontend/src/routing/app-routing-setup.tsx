@@ -181,6 +181,9 @@ const CompanyPage = lazyPage(() =>
 const BillingPage = lazyPage(() =>
   import('@/pages/settings/billing-page').then((m) => m.BillingPage),
 );
+const FiscalPage = lazyPage(() =>
+  import('@/pages/settings/fiscal-page').then((m) => m.FiscalPage),
+);
 const SupportPage = lazyPage(() =>
   import('@/pages/support/support-pages').then((m) => m.SupportPage),
 );
@@ -301,6 +304,7 @@ const DONE = new Set([
   '/registry/cost-centers',
   '/settings/company',
   '/settings/billing',
+  '/settings/fiscal',
   '/support',
   '/settings/stores',
   '/settings/warehouses',
@@ -626,6 +630,7 @@ export function AppRoutingSetup() {
               <CostCenterTrashPage />,
             )}
             {guarded('settings/company', 'company.read', <CompanyPage />)}
+            {guarded('settings/fiscal', 'fiscal.read', <FiscalPage />)}
             {guarded('settings/billing', 'billing.manage', <BillingPage />)}
             {guarded('settings/stores', 'stores.read', <StoresPage />)}
             {guarded(

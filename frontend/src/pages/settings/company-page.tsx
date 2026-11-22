@@ -35,6 +35,7 @@ export interface Company {
   tradeName: string;
   taxRegime: string;
   stateRegistration: string | null;
+  municipalRegistration: string | null;
   email: string | null;
   phone: string | null;
   zipCode: string | null;
@@ -57,6 +58,7 @@ const schema = z.object({
   tradeName: z.string().trim().min(1, 'Informe o nome fantasia.').max(255),
   taxRegime: z.string().min(1),
   stateRegistration: z.string().max(255),
+  municipalRegistration: z.string().max(50),
   email: z.union([
     z.literal(''),
     z.string().trim().email('E-mail inválido.').max(255),
@@ -94,6 +96,7 @@ export function companyValues(company: Company): Values {
     tradeName: company.tradeName,
     taxRegime: company.taxRegime,
     stateRegistration: company.stateRegistration ?? '',
+    municipalRegistration: company.municipalRegistration ?? '',
     email: company.email ?? '',
     phone: company.phone ? shown(formatPhone(company.phone)) : '',
     zipCode: company.zipCode ? shown(formatCep(company.zipCode)) : '',
@@ -115,6 +118,7 @@ export function companyBody(values: Values) {
     tradeName: values.tradeName.trim(),
     taxRegime: values.taxRegime,
     stateRegistration: text(values.stateRegistration),
+    municipalRegistration: text(values.municipalRegistration),
     email: text(values.email),
     phone: digits(values.phone) || null,
     zipCode: digits(values.zipCode) || null,
@@ -333,6 +337,14 @@ function CompanyForm({ company }: { company: Company }) {
                 control={control}
                 name="stateRegistration"
                 label="Inscrição estadual"
+                description="Da NF-e."
+                disabled={disabled}
+              />
+              <TextField
+                control={control}
+                name="municipalRegistration"
+                label="Inscrição municipal"
+                description="Da NFS-e."
                 disabled={disabled}
               />
             </FormSection>

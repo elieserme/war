@@ -23,6 +23,8 @@ var mailSamples = map[string]map[string]string{
 	"support_reply":          {"name": "Ana", "company": "Loja A", "number": "42", "subject": "Erro ao emitir o orçamento", "excerpt": "Corrigimos o problema; pode tentar de novo?", "link": "https://app.decisao.net/support/x"},
 	"support_created":        {"name": "Ana", "company": "Loja A", "number": "43", "subject": "Atualização do cadastro", "excerpt": "Precisamos confirmar o endereço da empresa.", "link": "https://app.decisao.net/support/y"},
 	"support_closed":         {"name": "Ana", "company": "Loja A", "number": "42", "subject": "Erro ao emitir o orçamento", "link": "https://app.decisao.net/support/x"},
+	"certificate_expiring":   {"name": "Ana", "company": "Loja A", "days": "7", "validUntil": "29/11/2026", "link": "https://app.decisao.net/settings/fiscal"},
+	"certificate_expired":    {"name": "Ana", "company": "Loja A", "days": "0", "validUntil": "22/11/2026", "link": "https://app.decisao.net/settings/fiscal"},
 	"mfa_enabled":            {"name": "Ana", "link": "https://app.decisao.net/account/security"},
 	"mfa_disabled":           {"name": "Ana", "by": "Bruno, proprietário de Loja A", "link": "https://app.decisao.net/account/security"},
 	"mfa_recovery_used":      {"name": "Ana", "left": "9", "link": "https://app.decisao.net/account/security"},

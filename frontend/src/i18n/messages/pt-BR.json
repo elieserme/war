@@ -142,6 +142,8 @@
   "layout.notices.payableToday": "Contas a pagar hoje",
   "layout.notices.lowStock": "Estoque abaixo do mínimo",
   "layout.notices.lowStockCount": "{count, plural, one {# produto} other {# produtos}}",
+  "layout.notices.certificateExpiring": "O certificado digital vence em breve",
+  "layout.notices.certificateExpired": "O certificado digital venceu",
 
   "table.search": "Buscar",
   "table.clear": "Limpar a busca",

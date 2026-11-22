@@ -8,6 +8,7 @@ const company: Company = {
   tradeName: 'Loja A',
   taxRegime: 'simples_nacional',
   stateRegistration: null,
+  municipalRegistration: '12345',
   email: 'contato@loja.com.br',
   phone: '11999990000',
   zipCode: '01001000',
@@ -28,6 +29,7 @@ describe('the company form', () => {
     expect(values.phone).toBe('(11) 99999-0000');
     expect(values.zipCode).toBe('01001-000');
     expect(values.stateRegistration).toBe('');
+    expect(values.municipalRegistration).toBe('12345');
   });
 
   it('sends the masks out, blank fields as null and the UF in capitals', () => {
@@ -42,6 +44,7 @@ describe('the company form', () => {
       zipCode: '01001000',
       complement: null,
       stateRegistration: null,
+      municipalRegistration: '12345',
       state: 'SP',
       email: 'contato@loja.com.br',
     });

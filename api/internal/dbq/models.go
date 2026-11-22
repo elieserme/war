@@ -12,6 +12,13 @@ import (
 	"github.com/shopspring/decimal"
 )
 
+type AcbrToken struct {
+	ID          int16
+	AccessToken string
+	ExpiresAt   time.Time
+	UpdatedAt   time.Time
+}
+
 type Attachment struct {
 	TenantID       string
 	ID             uuid.UUID
@@ -101,33 +108,34 @@ type Color struct {
 }
 
 type Company struct {
-	ID                 string
-	CreatedAt          *time.Time
-	CreatedBy          *uuid.UUID
-	UpdatedAt          *time.Time
-	UpdatedBy          *uuid.UUID
-	LegalName          string
-	TradeName          string
-	TaxRegime          string
-	StateRegistration  *string
-	Email              *string
-	Phone              *string
-	ZipCode            *string
-	Street             *string
-	Number             *string
-	Complement         *string
-	District           *string
-	City               *string
-	CityIbgeCode       *string
-	State              *string
-	Status             string
-	TermsVersion       *string
-	LogoPath           *string
-	LastAccessAt       *time.Time
-	InactivityWarnings int16
-	InactivityWarnedAt *time.Time
-	BlockedReason      *string
-	BlockedAt          *time.Time
+	ID                    string
+	CreatedAt             *time.Time
+	CreatedBy             *uuid.UUID
+	UpdatedAt             *time.Time
+	UpdatedBy             *uuid.UUID
+	LegalName             string
+	TradeName             string
+	TaxRegime             string
+	StateRegistration     *string
+	Email                 *string
+	Phone                 *string
+	ZipCode               *string
+	Street                *string
+	Number                *string
+	Complement            *string
+	District              *string
+	City                  *string
+	CityIbgeCode          *string
+	State                 *string
+	Status                string
+	TermsVersion          *string
+	LogoPath              *string
+	LastAccessAt          *time.Time
+	InactivityWarnings    int16
+	InactivityWarnedAt    *time.Time
+	BlockedReason         *string
+	BlockedAt             *time.Time
+	MunicipalRegistration *string
 }
 
 type CompanyCredit struct {
@@ -338,6 +346,44 @@ type FinancialTransfer struct {
 	CreatedBy     *uuid.UUID
 	UpdatedAt     *time.Time
 	UpdatedBy     *uuid.UUID
+}
+
+type FiscalSetting struct {
+	TenantID                 string
+	NfeEnabled               bool
+	NfeEnvironment           string
+	NfeSeries                int16
+	NfeNextNumberHomologacao int32
+	NfeNextNumberProducao    int32
+	NfeOperationNature       string
+	NfeCfopInternal          string
+	NfeCfopInterstate        string
+	NfeAdditionalInfo        *string
+	NfseEnabled              bool
+	NfseEnvironment          string
+	NfseProvider             *string
+	NfseCityEnvironments     []string
+	NfseCityCredentials      []string
+	NfseNationalCode         *string
+	NfseMunicipalCode        *string
+	NfseIssRate              decimal.NullDecimal
+	NfseSpecialRegime        int16
+	NfsePrefectureSealed     *string
+	CertificateSubject       *string
+	CertificateCnpj          *string
+	CertificateIssuer        *string
+	CertificateSerial        *string
+	CertificateThumbprint    *string
+	CertificateValidFrom     *time.Time
+	CertificateValidUntil    *time.Time
+	CertificateUploadedAt    *time.Time
+	CertificateUploadedBy    *uuid.UUID
+	CertificateWarnedDays    *int16
+	AcbrSyncedAt             *time.Time
+	CreatedAt                *time.Time
+	CreatedBy                *uuid.UUID
+	UpdatedAt                *time.Time
+	UpdatedBy                *uuid.UUID
 }
 
 type InventoryCount struct {

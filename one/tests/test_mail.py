@@ -79,6 +79,20 @@ SAMPLES = {
         "link": "https://app.taligent.com.br/account/security",
     },
     "mfa_recovery_used": {"name": "Bruno", "left": "9", "link": "https://app.taligent.com.br/account/security"},
+    "certificate_expiring": {
+        "name": "Ana",
+        "company": "Loja A",
+        "days": "7",
+        "validUntil": "29/11/2026",
+        "link": "https://app.taligent.com.br/settings/fiscal",
+    },
+    "certificate_expired": {
+        "name": "Ana",
+        "company": "Loja A",
+        "days": "0",
+        "validUntil": "22/11/2026",
+        "link": "https://app.taligent.com.br/settings/fiscal",
+    },
 }
 
 

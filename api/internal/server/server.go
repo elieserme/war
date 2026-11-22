@@ -21,6 +21,7 @@ import (
 	"decisao/internal/dashboard"
 	"decisao/internal/docs"
 	"decisao/internal/finance"
+	"decisao/internal/fiscal"
 	"decisao/internal/platform"
 	"decisao/internal/purchases"
 	"decisao/internal/registers"
@@ -139,6 +140,7 @@ func Fiber(app *core.App) *fiber.App {
 	reports.Routes(app, r)
 	platform.Routes(app, r)
 	billing.Routes(app, r)
+	fiscal.Routes(app, r)
 	dashboard.Routes(app, r)
 	support.Routes(app, r)
 	docs.Routes(r)
@@ -261,6 +263,10 @@ func Jobs(ctx context.Context, app *core.App) {
 	})
 	every(time.Hour, "Billing", func() error {
 		_, _, err := billing.Run(ctx, app, core.Now())
+		return err
+	})
+	every(time.Hour, "Fiscal certificates", func() error {
+		_, err := fiscal.Run(ctx, app, core.Now())
 		return err
 	})
 	if app.Settings.TenantRetentionEnable {

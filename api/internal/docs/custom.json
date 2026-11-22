@@ -10,6 +10,473 @@
     }
   ],
   "paths": {
+    "/v1/fiscal/settings": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiscalSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Fiscal"
+        ],
+        "summary": "A configuração fiscal e o certificado (fiscal.read)",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      },
+      "put": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FiscalSettingsInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiscalSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dados inválidos, produção sem confirmProduction, ou recusado pela ACBr API (fiscal_rejected)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A ACBr API não respondeu (fiscal_provider_error)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A conta da ACBr API não está configurada (fiscal_unavailable) ou sem créditos (fiscal_credits_exhausted)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Fiscal"
+        ],
+        "summary": "Grava a configuração fiscal e a envia à ACBr API com o cadastro da empresa (fiscal.manage)",
+        "description": "Com o e-mail ou o endereço da empresa faltando, a configuração é gravada e não é enviada (syncedAt null, missing).",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/fiscal/certificate": {
+      "put": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "O certificado A1 (.pfx ou .p12)"
+                  },
+                  "password": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file",
+                  "password"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiscalSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Arquivo ou senha inválidos, certificado de outro CNPJ ou vencido, recusado pela ACBr API (certificate_invalid), ou cadastro da empresa incompleto (fiscal_company_incomplete)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A ACBr API não respondeu (fiscal_provider_error)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A conta da ACBr API não está configurada (fiscal_unavailable) ou sem créditos (fiscal_credits_exhausted)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Fiscal"
+        ],
+        "summary": "Envia ou troca o certificado digital A1 (fiscal.manage)",
+        "description": "O arquivo e a senha vão para a ACBr API e não são guardados; a API guarda o titular, o CNPJ e a validade.",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "responses": {
+          "204": {
+            "description": "Feito"
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A ACBr API não respondeu (fiscal_provider_error)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A conta da ACBr API não está configurada (fiscal_unavailable) ou sem créditos (fiscal_credits_exhausted)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Fiscal"
+        ],
+        "summary": "Remove o certificado digital (fiscal.manage)",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/fiscal/prefecture-credentials": {
+      "put": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FiscalPrefectureInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiscalSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dados inválidos ou cadastro da empresa incompleto",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A ACBr API não respondeu (fiscal_provider_error)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A conta da ACBr API não está configurada (fiscal_unavailable) ou sem créditos (fiscal_credits_exhausted)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Fiscal"
+        ],
+        "summary": "Grava as credenciais da prefeitura da NFS-e (fiscal.manage)",
+        "description": "Guardadas cifradas e enviadas à ACBr API; nunca são devolvidas (prefectureCredentialsSet).",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/fiscal/cities/{ibge}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ibge",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{7}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiscalCity"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A ACBr API não emite NFS-e no município",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Código IBGE inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A ACBr API não respondeu (fiscal_provider_error)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A conta da ACBr API não está configurada (fiscal_unavailable) ou sem créditos (fiscal_credits_exhausted)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Fiscal"
+        ],
+        "summary": "Como a ACBr API emite a NFS-e do município: provedor, ambientes e credenciais (fiscal.read)",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
     "/v1/platform/support/tickets": {
       "get": {
         "description": "Os chamados de todas as empresas (operador). q é o assunto, o nome ou o CNPJ da empresa, ou o número.",
@@ -12824,6 +13291,436 @@
       }
     },
     "schemas": {
+      "FiscalCertificate": {
+        "type": "object",
+        "description": "O que a ACBr API devolveu do certificado A1 (o arquivo e a senha ficam lá)",
+        "properties": {
+          "subject": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cnpj": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issuer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serialNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "thumbprint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "validFrom": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "validUntil": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "daysLeft": {
+            "type": "integer",
+            "description": "Dias até o vencimento (negativo depois dele)"
+          },
+          "expired": {
+            "type": "boolean"
+          },
+          "uploadedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "subject",
+          "cnpj",
+          "issuer",
+          "serialNumber",
+          "thumbprint",
+          "validFrom",
+          "validUntil",
+          "daysLeft",
+          "expired",
+          "uploadedAt"
+        ]
+      },
+      "FiscalSettings": {
+        "type": "object",
+        "description": "A configuração fiscal da empresa (11 §3)",
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "A emissão está disponível (a conta da ACBr API está configurada)"
+          },
+          "nfe": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "environment": {
+                "type": "string",
+                "enum": [
+                  "homologacao",
+                  "producao"
+                ]
+              },
+              "series": {
+                "type": "integer"
+              },
+              "nextNumberHomologacao": {
+                "type": "integer"
+              },
+              "nextNumberProducao": {
+                "type": "integer"
+              },
+              "operationNature": {
+                "type": "string"
+              },
+              "cfopInternal": {
+                "type": "string"
+              },
+              "cfopInterstate": {
+                "type": "string"
+              },
+              "additionalInfo": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "crt": {
+                "type": "integer",
+                "enum": [
+                  1,
+                  2,
+                  3,
+                  4
+                ],
+                "description": "Código de regime tributário, do regime da empresa"
+              }
+            },
+            "required": [
+              "enabled",
+              "environment",
+              "series",
+              "nextNumberHomologacao",
+              "nextNumberProducao",
+              "operationNature",
+              "cfopInternal",
+              "cfopInterstate",
+              "additionalInfo",
+              "crt"
+            ]
+          },
+          "nfse": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "environment": {
+                "type": "string",
+                "enum": [
+                  "homologacao",
+                  "producao"
+                ]
+              },
+              "nationalCode": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "cTribNac, 6 dígitos"
+              },
+              "municipalCode": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "issRate": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Alíquota do ISS (%)"
+              },
+              "specialRegime": {
+                "type": "integer",
+                "description": "regEspTrib (0 nenhum)"
+              },
+              "provider": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "O provedor da cidade na ACBr API; null: a cidade não é atendida ou a empresa não foi enviada"
+              },
+              "cityEnvironments": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "cityCredentials": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "O que a prefeitura pede além do certificado (login, senha, token)"
+              },
+              "prefectureCredentialsSet": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "enabled",
+              "environment",
+              "nationalCode",
+              "municipalCode",
+              "issRate",
+              "specialRegime",
+              "provider",
+              "cityEnvironments",
+              "cityCredentials",
+              "prefectureCredentialsSet"
+            ]
+          },
+          "certificate": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FiscalCertificate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "syncedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Quando a empresa foi enviada à ACBr API; null depois de uma mudança no cadastro"
+          },
+          "missing": {
+            "type": "array",
+            "description": "O que falta para emitir",
+            "items": {
+              "type": "string",
+              "enum": [
+                "email",
+                "address",
+                "stateRegistration",
+                "taxRegime",
+                "municipalRegistration",
+                "nationalCode",
+                "city",
+                "prefectureCredentials",
+                "certificate",
+                "certificateExpired"
+              ]
+            }
+          }
+        },
+        "required": [
+          "available",
+          "nfe",
+          "nfse",
+          "certificate",
+          "syncedAt",
+          "missing"
+        ]
+      },
+      "FiscalSettingsInput": {
+        "type": "object",
+        "description": "Um campo ausente mantém o valor",
+        "properties": {
+          "nfe": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "environment": {
+                "type": "string",
+                "enum": [
+                  "homologacao",
+                  "producao"
+                ]
+              },
+              "series": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 889
+              },
+              "nextNumberHomologacao": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 999999999
+              },
+              "nextNumberProducao": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 999999999
+              },
+              "operationNature": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "cfopInternal": {
+                "type": "string",
+                "pattern": "^5\\d{3}$"
+              },
+              "cfopInterstate": {
+                "type": "string",
+                "pattern": "^6\\d{3}$"
+              },
+              "additionalInfo": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 2000
+              }
+            }
+          },
+          "nfse": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "environment": {
+                "type": "string",
+                "enum": [
+                  "homologacao",
+                  "producao"
+                ]
+              },
+              "nationalCode": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^\\d{6}$"
+              },
+              "municipalCode": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 20
+              },
+              "issRate": {
+                "type": [
+                  "number",
+                  "string",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 5
+              },
+              "specialRegime": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 6
+              }
+            }
+          },
+          "confirmProduction": {
+            "type": "boolean",
+            "description": "Obrigatório ao passar um documento para produção"
+          }
+        }
+      },
+      "FiscalPrefectureInput": {
+        "type": "object",
+        "description": "As credenciais da prefeitura; todas em branco as removem",
+        "properties": {
+          "login": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 255
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 255
+          },
+          "token": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 255
+          }
+        }
+      },
+      "FiscalCity": {
+        "type": "object",
+        "properties": {
+          "ibgeCode": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "environments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "credentials": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "ibgeCode",
+          "state",
+          "name",
+          "provider",
+          "environments",
+          "credentials"
+        ]
+      },
       "PlatformSupportTicketInput": {
         "properties": {
           "body": {
@@ -13560,6 +14457,12 @@
               "null"
             ]
           },
+          "municipalRegistration": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "email": {
             "type": [
               "string",
@@ -13676,6 +14579,13 @@
               "string",
               "null"
             ]
+          },
+          "municipalRegistration": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 50
           },
           "email": {
             "type": [

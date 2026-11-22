@@ -1,8 +1,9 @@
 import { ReactNode, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, ArrowDownCircle, ArrowUpCircle, BellOff, PackageMinus } from 'lucide-react';
+import { AlertTriangle, ArrowDownCircle, ArrowUpCircle, BellOff, FileKey2, PackageMinus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api } from '@/api/client';
+import { certificateState, type FiscalSettings } from '@/api/fiscal';
 import type { DashboardSummary } from '@/api/types';
 import { useAuth } from '@/auth/auth-context';
 import { useT } from '@/i18n/i18n';
@@ -30,8 +31,26 @@ export function useNotices(): { notices: Notice[]; loading: boolean } {
     enabled: can('dashboard.read'),
     staleTime: 60_000,
   });
+  // The certificate A1 of the fiscal emission, 30 days before it expires (11 §3)
+  const fiscal = useQuery({
+    queryKey: ['fiscal', 'settings'],
+    queryFn: ({ signal }) => api.get<FiscalSettings>('/fiscal/settings', undefined, { signal }),
+    enabled: can('fiscal.read'),
+    staleTime: 5 * 60_000,
+  });
   const summary = query.data;
   const notices: Notice[] = [];
+  const certificate = fiscal.data?.certificate;
+  if (certificate && (certificate.expired || certificate.daysLeft <= 30)) {
+    notices.push({
+      key: 'certificate',
+      icon: FileKey2,
+      tone: certificate.expired ? 'text-red-500' : 'text-amber-500',
+      title: t(certificate.expired ? 'layout.notices.certificateExpired' : 'layout.notices.certificateExpiring'),
+      detail: certificateState(certificate).label,
+      to: '/settings/fiscal',
+    });
+  }
   if (summary?.receivable && toNumber(summary.receivable.overdue) > 0) {
     notices.push({
       key: 'receivable-overdue',

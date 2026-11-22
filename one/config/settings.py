@@ -136,6 +136,7 @@ INSTALLED_APPS = [
     "billing",
     "operators",
     "support",
+    "fiscal",
 ]
 
 MIDDLEWARE = [
@@ -348,6 +349,7 @@ CELERY_BEAT_SCHEDULE = {
         ("company-retention", "accounts.tasks.retain"),
         ("quote-expiry", "sales.tasks.expire_quotes"),
         ("billing", "billing.tasks.run_billing"),
+        ("fiscal-certificates", "fiscal.tasks.warn_certificates"),
     )
     if JOBS_ENABLED
 }
@@ -367,6 +369,12 @@ MERCADOPAGO_PUBLIC_KEY = env("MERCADOPAGO_PUBLIC_KEY")
 MERCADOPAGO_WEBHOOK_SECRET = env("MERCADOPAGO_WEBHOOK_SECRET")
 MERCADOPAGO_API_URL = env("MERCADOPAGO_API_URL", "https://api.mercadopago.com")
 MERCADOPAGO_NOTIFICATION_URL = env("MERCADOPAGO_NOTIFICATION_URL")
+# The ACBr API, of the NF-e and NFS-e (docs/11 §2): without the id and the secret the fiscal routes
+# answer 503 fiscal_unavailable
+ACBR_CLIENT_ID = env("ACBR_CLIENT_ID")
+ACBR_CLIENT_SECRET = env("ACBR_CLIENT_SECRET")
+ACBR_BASE_URL = env("ACBR_BASE_URL", "https://prod.acbr.api.br")
+ACBR_AUTH_URL = env("ACBR_AUTH_URL", "https://auth.acbr.api.br/realms/ACBrAPI/protocol/openid-connect/token")
 TENANT_INACTIVE_DAYS = max(env_int("TENANT_INACTIVE_DAYS", 90), 15)
 TENANT_RETENTION_ENABLED = env_bool("TENANT_RETENTION_ENABLED", True)
 

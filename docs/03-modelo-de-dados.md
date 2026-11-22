@@ -91,6 +91,7 @@ CREATE TABLE company (
   trade_name         VARCHAR(255) NOT NULL,             -- nome fantasia
   tax_regime         VARCHAR(30) NOT NULL DEFAULT 'simples_nacional',
   state_registration VARCHAR(255),                      -- inscrição estadual (ou 'ISENTO')
+  municipal_registration VARCHAR(50),                   -- inscrição municipal (NFS-e)
   email              VARCHAR(255),
   phone              VARCHAR(255),
   zip_code           VARCHAR(8),
@@ -952,6 +953,10 @@ CREATE TABLE financial_transactions (
 CREATE INDEX ix_fin_tx_account ON financial_transactions (account_id, transaction_date DESC);
 CREATE INDEX ix_fin_tx_installment ON financial_transactions (installment_id);
 ```
+
+### 10.1 Configuração fiscal (11 §3)
+
+`fiscal_settings` (uma linha por empresa, `tenant_id` PK com `ON DELETE CASCADE`): a NF-e e a NFS-e (ligada, ambiente `homologacao`/`producao` com `CHECK`, numeração, padrões), o que a cidade pede (`nfse_provider`, `nfse_city_environments`, `nfse_city_credentials`), as credenciais da prefeitura seladas (`nfse_prefecture_sealed`), os dados do certificado que a ACBr devolveu (`certificate_*`, `certificate_warned_days`) e `acbr_synced_at`, com os campos de auditoria. `acbr_token` é global (`id smallint` PK, `CHECK (id = 1)`): o token da conta da ACBr, selado, e a validade. A lista completa está em 11 §3.
 
 ## 11. Anexos e e-mail
 

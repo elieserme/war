@@ -94,7 +94,7 @@ func TestSystemRolesAreProtected(t *testing.T) {
 	for _, m := range arr(t, modules) {
 		total += len(arr(t, at(m, "permissions")))
 	}
-	eq(t, total, 156)
+	eq(t, total, 158)
 	for _, m := range arr(t, modules) {
 		for _, p := range arr(t, at(m, "permissions")) {
 			truth(t, at(p, "code") != "users.delete", "no users.delete")

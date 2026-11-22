@@ -12,6 +12,17 @@
 -- db/prelude.sql, applied before this file and before the migrations: Atlas diffs them only
 -- for logged-in users, so they stay out of what it diffs.
 
+-- The token of the ACBr API (11 §2), one row shared by the replicas: the endpoint of tokens
+-- takes 4 requests an hour, so it is asked again only near the end of its 30 days (or on a
+-- 401). The token is sealed (core.Sealer).
+CREATE TABLE public.acbr_token (
+    id smallint DEFAULT 1 NOT NULL,
+    access_token text NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    CONSTRAINT ck_acbr_token_single CHECK ((id = 1))
+);
+
 -- The files of a record (02 §9.4): entity_type is its resource ('service_orders' for now) and
 -- entity_id its id, with no foreign key; a photo keeps its thumbnail too (thumb_path)
 CREATE TABLE public.attachment (
@@ -142,6 +153,7 @@ CREATE TABLE public.company (
     inactivity_warned_at timestamp with time zone,
     blocked_reason character varying(500),
     blocked_at timestamp with time zone,
+    municipal_registration character varying(50),
     CONSTRAINT ck_company_status CHECK (((status)::text = ANY (ARRAY[('active'::character varying)::text, ('suspended'::character varying)::text, ('cancelled'::character varying)::text]))),
     CONSTRAINT ck_company_tax_regime CHECK (((tax_regime)::text = ANY (ARRAY[('mei'::character varying)::text, ('simples_nacional'::character varying)::text, ('simples_excesso'::character varying)::text, ('lucro_presumido'::character varying)::text, ('lucro_real'::character varying)::text])))
 );
@@ -354,6 +366,50 @@ CREATE TABLE public.financial_transfer (
     updated_at timestamp with time zone,
     updated_by uuid,
     CONSTRAINT ck_financial_transfer_accounts CHECK ((from_account_id <> to_account_id))
+);
+
+-- The fiscal settings of a company (11 §3), one row: what it issues (NF-e, NFS-e), in which
+-- environment, the defaults of the documents and what the ACBr API answered about the
+-- certificate (the .pfx and its password stay at the ACBr). The credentials of the prefecture
+-- are sealed (core.Sealer), to send them again with every change of the NFS-e configuration.
+CREATE TABLE public.fiscal_settings (
+    tenant_id character varying(14) NOT NULL,
+    nfe_enabled boolean DEFAULT false NOT NULL,
+    nfe_environment character varying(20) DEFAULT 'homologacao'::character varying NOT NULL,
+    nfe_series smallint DEFAULT 1 NOT NULL,
+    nfe_next_number_homologacao integer DEFAULT 1 NOT NULL,
+    nfe_next_number_producao integer DEFAULT 1 NOT NULL,
+    nfe_operation_nature character varying(60) DEFAULT 'Venda de mercadoria'::character varying NOT NULL,
+    nfe_cfop_internal character varying(4) DEFAULT '5102'::character varying NOT NULL,
+    nfe_cfop_interstate character varying(4) DEFAULT '6102'::character varying NOT NULL,
+    nfe_additional_info character varying(2000),
+    nfse_enabled boolean DEFAULT false NOT NULL,
+    nfse_environment character varying(20) DEFAULT 'homologacao'::character varying NOT NULL,
+    nfse_provider character varying(100),
+    nfse_city_environments character varying(20)[] DEFAULT '{}'::character varying[] NOT NULL,
+    nfse_city_credentials character varying(30)[] DEFAULT '{}'::character varying[] NOT NULL,
+    nfse_national_code character varying(6),
+    nfse_municipal_code character varying(20),
+    nfse_iss_rate numeric(5,2),
+    nfse_special_regime smallint DEFAULT 0 NOT NULL,
+    nfse_prefecture_sealed text,
+    certificate_subject character varying(500),
+    certificate_cnpj character varying(14),
+    certificate_issuer character varying(500),
+    certificate_serial character varying(100),
+    certificate_thumbprint character varying(100),
+    certificate_valid_from timestamp with time zone,
+    certificate_valid_until timestamp with time zone,
+    certificate_uploaded_at timestamp with time zone,
+    certificate_uploaded_by uuid,
+    certificate_warned_days smallint,
+    acbr_synced_at timestamp with time zone,
+    created_at timestamp with time zone,
+    created_by uuid,
+    updated_at timestamp with time zone,
+    updated_by uuid,
+    CONSTRAINT ck_fiscal_settings_nfe_environment CHECK (((nfe_environment)::text = ANY (ARRAY[('homologacao'::character varying)::text, ('producao'::character varying)::text]))),
+    CONSTRAINT ck_fiscal_settings_nfse_environment CHECK (((nfse_environment)::text = ANY (ARRAY[('homologacao'::character varying)::text, ('producao'::character varying)::text])))
 );
 
 CREATE TABLE public.inventory_count (
@@ -1348,6 +1404,9 @@ CREATE TABLE public.warehouse (
     updated_by uuid
 );
 
+ALTER TABLE ONLY public.acbr_token
+    ADD CONSTRAINT pk_acbr_token PRIMARY KEY (id);
+
 ALTER TABLE ONLY public.attachment
     ADD CONSTRAINT pk_attachment PRIMARY KEY (tenant_id, id);
 
@@ -1404,6 +1463,9 @@ ALTER TABLE ONLY public.financial_transaction
 
 ALTER TABLE ONLY public.financial_transfer
     ADD CONSTRAINT pk_financial_transfer PRIMARY KEY (tenant_id, id);
+
+ALTER TABLE ONLY public.fiscal_settings
+    ADD CONSTRAINT pk_fiscal_settings PRIMARY KEY (tenant_id);
 
 ALTER TABLE ONLY public.inventory_count
     ADD CONSTRAINT pk_inventory_count PRIMARY KEY (tenant_id, id);
@@ -1934,6 +1996,9 @@ ALTER TABLE ONLY public.financial_transfer
 
 ALTER TABLE ONLY public.financial_transfer
     ADD CONSTRAINT fk_financial_transfer_tenant_id FOREIGN KEY (tenant_id) REFERENCES public.company(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.fiscal_settings
+    ADD CONSTRAINT fk_fiscal_settings_tenant_id FOREIGN KEY (tenant_id) REFERENCES public.company(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.financial_transfer
     ADD CONSTRAINT fk_financial_transfer_to_account_id FOREIGN KEY (tenant_id, to_account_id) REFERENCES public.financial_account(tenant_id, id);

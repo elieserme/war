@@ -1,0 +1,449 @@
+{
+  "FiscalCertificate": {
+    "description": "O que a ACBr API devolveu do certificado A1 (o arquivo e a senha ficam lá)",
+    "properties": {
+      "cnpj": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "daysLeft": {
+        "description": "Dias até o vencimento (negativo depois dele)",
+        "type": "integer"
+      },
+      "expired": {
+        "type": "boolean"
+      },
+      "issuer": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "serialNumber": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "subject": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "thumbprint": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "uploadedAt": {
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "validFrom": {
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "validUntil": {
+        "format": "date-time",
+        "type": "string"
+      }
+    },
+    "required": [
+      "subject",
+      "cnpj",
+      "issuer",
+      "serialNumber",
+      "thumbprint",
+      "validFrom",
+      "validUntil",
+      "daysLeft",
+      "expired",
+      "uploadedAt"
+    ],
+    "type": "object"
+  },
+  "FiscalCertificateForm": {
+    "properties": {
+      "file": {
+        "description": "O certificado A1 (.pfx ou .p12)",
+        "format": "binary",
+        "type": "string"
+      },
+      "password": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "file",
+      "password"
+    ],
+    "type": "object"
+  },
+  "FiscalCity": {
+    "properties": {
+      "credentials": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "environments": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "ibgeCode": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "provider": {
+        "type": "string"
+      },
+      "state": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "ibgeCode",
+      "state",
+      "name",
+      "provider",
+      "environments",
+      "credentials"
+    ],
+    "type": "object"
+  },
+  "FiscalPrefectureInput": {
+    "description": "As credenciais da prefeitura; todas em branco as removem",
+    "properties": {
+      "login": {
+        "maxLength": 255,
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "password": {
+        "maxLength": 255,
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "token": {
+        "maxLength": 255,
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
+  },
+  "FiscalSettings": {
+    "description": "A configuração fiscal da empresa (11 §3)",
+    "properties": {
+      "available": {
+        "description": "A emissão está disponível (a conta da ACBr API está configurada)",
+        "type": "boolean"
+      },
+      "certificate": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/FiscalCertificate"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "missing": {
+        "description": "O que falta para emitir",
+        "items": {
+          "enum": [
+            "email",
+            "address",
+            "stateRegistration",
+            "taxRegime",
+            "municipalRegistration",
+            "nationalCode",
+            "city",
+            "prefectureCredentials",
+            "certificate",
+            "certificateExpired"
+          ],
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "nfe": {
+        "properties": {
+          "additionalInfo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cfopInternal": {
+            "type": "string"
+          },
+          "cfopInterstate": {
+            "type": "string"
+          },
+          "crt": {
+            "description": "Código de regime tributário, do regime da empresa",
+            "enum": [
+              1,
+              2,
+              3,
+              4
+            ],
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "environment": {
+            "enum": [
+              "homologacao",
+              "producao"
+            ],
+            "type": "string"
+          },
+          "nextNumberHomologacao": {
+            "type": "integer"
+          },
+          "nextNumberProducao": {
+            "type": "integer"
+          },
+          "operationNature": {
+            "type": "string"
+          },
+          "series": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "environment",
+          "series",
+          "nextNumberHomologacao",
+          "nextNumberProducao",
+          "operationNature",
+          "cfopInternal",
+          "cfopInterstate",
+          "additionalInfo",
+          "crt"
+        ],
+        "type": "object"
+      },
+      "nfse": {
+        "properties": {
+          "cityCredentials": {
+            "description": "O que a prefeitura pede além do certificado (login, senha, token)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "cityEnvironments": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "environment": {
+            "enum": [
+              "homologacao",
+              "producao"
+            ],
+            "type": "string"
+          },
+          "issRate": {
+            "description": "Alíquota do ISS (%)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "municipalCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nationalCode": {
+            "description": "cTribNac, 6 dígitos",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "prefectureCredentialsSet": {
+            "type": "boolean"
+          },
+          "provider": {
+            "description": "O provedor da cidade na ACBr API; null: a cidade não é atendida ou a empresa não foi enviada",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "specialRegime": {
+            "description": "regEspTrib (0 nenhum)",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "environment",
+          "nationalCode",
+          "municipalCode",
+          "issRate",
+          "specialRegime",
+          "provider",
+          "cityEnvironments",
+          "cityCredentials",
+          "prefectureCredentialsSet"
+        ],
+        "type": "object"
+      },
+      "syncedAt": {
+        "description": "Quando a empresa foi enviada à ACBr API; null depois de uma mudança no cadastro",
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "available",
+      "nfe",
+      "nfse",
+      "certificate",
+      "syncedAt",
+      "missing"
+    ],
+    "type": "object"
+  },
+  "FiscalSettingsInput": {
+    "description": "Um campo ausente mantém o valor",
+    "properties": {
+      "confirmProduction": {
+        "description": "Obrigatório ao passar um documento para produção",
+        "type": "boolean"
+      },
+      "nfe": {
+        "properties": {
+          "additionalInfo": {
+            "maxLength": 2000,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cfopInternal": {
+            "pattern": "^5\\d{3}$",
+            "type": "string"
+          },
+          "cfopInterstate": {
+            "pattern": "^6\\d{3}$",
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "environment": {
+            "enum": [
+              "homologacao",
+              "producao"
+            ],
+            "type": "string"
+          },
+          "nextNumberHomologacao": {
+            "maximum": 999999999,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "nextNumberProducao": {
+            "maximum": 999999999,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "operationNature": {
+            "maxLength": 60,
+            "minLength": 1,
+            "type": "string"
+          },
+          "series": {
+            "maximum": 889,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "nfse": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "environment": {
+            "enum": [
+              "homologacao",
+              "producao"
+            ],
+            "type": "string"
+          },
+          "issRate": {
+            "maximum": 5,
+            "minimum": 0,
+            "type": [
+              "number",
+              "string",
+              "null"
+            ]
+          },
+          "municipalCode": {
+            "maxLength": 20,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nationalCode": {
+            "pattern": "^\\d{6}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "specialRegime": {
+            "maximum": 6,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "type": "object"
+  }
+}

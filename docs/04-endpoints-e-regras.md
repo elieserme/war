@@ -528,6 +528,10 @@ restaurar loja além do plano → `409 plan_limit`. Somente leitura: toda escrit
 
 A tela Assinatura abre o pagamento com `?pay=<fatura>` (o link da faixa de aviso) e, com um Pix à espera, chama `confirm` a cada 5 s.
 
+## 13.2 Fiscal (`/v1/fiscal`)
+
+As rotas, as regras e os erros estão em 11 §3: `GET`/`PUT /fiscal/settings`, `PUT`/`DELETE /fiscal/certificate`, `PUT /fiscal/prefecture-credentials`, `GET /fiscal/cities/{ibge}` (`fiscal.read` para ler, `fiscal.manage` para mudar). `PUT /companies/current` aceita `municipalRegistration` (até 50).
+
 ## 14. Plataforma (`/v1/platform`)
 
 Rotas de quem opera o SaaS (10 §3.1), com contas e tokens próprios: um token de empresa não entra

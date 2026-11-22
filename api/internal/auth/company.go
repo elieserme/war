@@ -29,12 +29,16 @@ type companyRequest struct {
 	City              *string `json:"city"`
 	CityIbgeCode      *string `json:"cityIbgeCode"`
 	State             *string `json:"state"`
+
+	// The inscrição municipal, of the NFS-e (11 §3)
+	MunicipalRegistration *string `json:"municipalRegistration"`
 }
 
 func (h *handlers) companyDetailView(c *dbq.CompanyDetailRow) *core.Object {
 	images := h.app.Images
 	return core.Obj("id", c.ID, "cnpj", c.ID, "legalName", c.LegalName, "tradeName", c.TradeName,
-		"taxRegime", c.TaxRegime, "stateRegistration", c.StateRegistration, "email", c.Email, "phone", c.Phone,
+		"taxRegime", c.TaxRegime, "stateRegistration", c.StateRegistration,
+		"municipalRegistration", c.MunicipalRegistration, "email", c.Email, "phone", c.Phone,
 		"zipCode", c.ZipCode, "street", c.Street, "number", c.Number, "complement", c.Complement,
 		"district", c.District, "city", c.City, "cityIbgeCode", c.CityIbgeCode, "state", c.State,
 		"logoUrl", images.URL(c.LogoPath), "logoThumbUrl", images.ThumbnailURL(c.LogoPath),
@@ -107,6 +111,7 @@ func (h *handlers) putCompany(c fiber.Ctx) error {
 	core.Check(&e, "legalName", text(r.LegalName), notBlank255)
 	core.Check(&e, "tradeName", text(r.TradeName), notBlank255)
 	core.Check(&e, "stateRegistration", text(r.StateRegistration), max255)
+	core.Check(&e, "municipalRegistration", text(r.MunicipalRegistration), []core.Rule{core.Max(50)})
 	core.Check(&e, "email", text(email), []core.Rule{core.Email, core.Max(255)})
 	core.Check(&e, "phone", text(r.Phone), max30)
 	for _, f := range []struct {
@@ -140,11 +145,15 @@ func (h *handlers) putCompany(c fiber.Ctx) error {
 	user := caller.UserID
 	if err := dbq.New(tx).UpdateCompany(ctx, dbq.UpdateCompanyParams{ID: tenant, Now: &tx.Now, UpdatedBy: &user,
 		LegalName: strings.TrimSpace(*r.LegalName), TradeName: strings.TrimSpace(*r.TradeName), TaxRegime: taxRegime,
-		StateRegistration: trimmed(r.StateRegistration), Email: email, Phone: trimmed(r.Phone),
+		StateRegistration: trimmed(r.StateRegistration), MunicipalRegistration: trimmed(r.MunicipalRegistration), Email: email, Phone: trimmed(r.Phone),
 		ZipCode: trimmed(r.ZipCode), Street: trimmed(r.Street), Number: trimmed(r.Number),
 		Complement: trimmed(r.Complement), District: trimmed(r.District), City: trimmed(r.City),
 		CityIbgeCode: trimmed(r.CityIbgeCode), State: state}); err != nil {
 		return core.DBErr(err)
+	}
+	// The ACBr API has the company as it was: the next fiscal write sends it again (11 §3)
+	if err := tx.X("update fiscal_settings set acbr_synced_at = null where tenant_id = $1", tenant); err != nil {
+		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return err

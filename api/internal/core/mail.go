@@ -236,6 +236,24 @@ func Render(name, to string, payload map[string]string) (MailMessage, error) {
 			action:     "Ver o chamado", note: "Se ainda precisar de ajuda, responda ao chamado em até 7 dias para reabri-lo; depois disso, abra um novo."}
 	// The second factor of the user (02 §5.6): mfa_disabled says by whom (by), mfa_recovery_used
 	// how many recovery codes are left (left)
+	// The certificate A1 of the fiscal emission (11 §3): days, validUntil
+	case "certificate_expiring":
+		when := "em " + get("days") + " dias"
+		if get("days") == "1" {
+			when = "amanhã"
+		}
+		c = mailContent{subject: fmt.Sprintf("O certificado digital de %s vence %s", company, when), eyebrow: "Emissão fiscal", tone: "warning",
+			heading:    "O certificado digital vence " + when,
+			paragraphs: []string{fmt.Sprintf("O certificado A1 de %s vence em %s. Depois disso, as notas fiscais não podem ser emitidas.", company, get("validUntil"))},
+			callout:    "Renove o certificado com a sua certificadora e envie o novo arquivo em Configurações › Fiscal.",
+			details:    rows("Empresa", company, "Validade", get("validUntil")),
+			action:     "Enviar o novo certificado"}
+	case "certificate_expired":
+		c = mailContent{subject: fmt.Sprintf("O certificado digital de %s venceu", company), eyebrow: "Emissão fiscal", tone: "danger",
+			heading:    "O certificado digital venceu",
+			paragraphs: []string{fmt.Sprintf("O certificado A1 de %s venceu em %s, e as notas fiscais não podem ser emitidas até o envio de um novo.", company, get("validUntil"))},
+			details:    rows("Empresa", company, "Validade", get("validUntil")),
+			action:     "Enviar o novo certificado"}
 	case "mfa_enabled":
 		c = mailContent{subject: "Verificação em duas etapas ativada", eyebrow: "Segurança", tone: "success",
 			heading: "Verificação em duas etapas ativada",
@@ -349,6 +367,7 @@ const (
 	CleanupLock   = 1_002
 	RetentionLock = 1_003
 	BillingLock   = 1_004
+	FiscalLock    = 1_005
 	maxAttempts   = 5
 	sendBatch     = 20
 )

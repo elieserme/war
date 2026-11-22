@@ -1,0 +1,458 @@
+package fiscal
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"decisao/internal/core"
+)
+
+// ACBr is the client of the ACBr API (11 §2): the account of decisao.net, where every company
+// is an empresa with its certificate. The OAuth token lasts 30 days and its endpoint takes 4
+// requests an hour, so it is kept in acbr_token (sealed), shared by the replicas, and asked
+// again only a day before its end or after a 401.
+type ACBr struct {
+	base, auth, id, secret string
+	http                   *http.Client
+	db                     *core.DB
+	sealer                 *core.Sealer
+
+	mu      sync.Mutex
+	token   string
+	expires time.Time
+
+	cities sync.Map // codigo_ibge -> cityEntry
+}
+
+// NewACBr is the client of the settings, or nil when the emission is off (no credentials)
+func NewACBr(s *core.Settings, db *core.DB, sealer *core.Sealer) *ACBr {
+	if s.ACBrClientID == "" || s.ACBrClientSecret == "" {
+		return nil
+	}
+	return &ACBr{base: s.ACBrBaseURL, auth: s.ACBrAuthURL, id: s.ACBrClientID, secret: s.ACBrClientSecret,
+		http: &http.Client{Timeout: 30 * time.Second}, db: db, sealer: sealer}
+}
+
+// Unavailable is 503 fiscal_unavailable: no account of the ACBr API
+func Unavailable() error {
+	return core.NewProblem(http.StatusServiceUnavailable, "fiscal_unavailable", "Emissão fiscal indisponível",
+		"A emissão de notas fiscais não está disponível no momento. Fale com o suporte.")
+}
+
+// acbrError is an answer of the ACBr API other than 2xx
+type acbrError struct {
+	status  int
+	code    string
+	message string
+}
+
+func (e *acbrError) Error() string {
+	return fmt.Sprintf("ACBr API %d %s: %s", e.status, e.code, e.message)
+}
+
+// IsNotFound is a 404 of the ACBr API
+func IsNotFound(err error) bool {
+	var e *acbrError
+	return errors.As(err, &e) && e.status == http.StatusNotFound
+}
+
+// Problem is the error of the ACBr API as the clients read it: what it refused (4xx) is 422
+// with its message; no credits is 503; the rest is 502
+func Problem(err error) error {
+	var e *acbrError
+	if !errors.As(err, &e) {
+		var p *core.Problem
+		if errors.As(err, &p) {
+			return err
+		}
+		slog.Warn("ACBr API", "error", err)
+		return core.NewProblem(http.StatusBadGateway, "fiscal_provider_error", "Falha na ACBr API",
+			"O serviço de emissão não respondeu. Tente de novo em instantes.")
+	}
+	switch {
+	case e.status == http.StatusPaymentRequired:
+		slog.Error("ACBr API: no credits", "code", e.code, "message", e.message)
+		return core.NewProblem(http.StatusServiceUnavailable, "fiscal_credits_exhausted", "Emissão fiscal indisponível",
+			"A emissão de notas está suspensa no momento. Fale com o suporte.")
+	case e.status >= 400 && e.status < 500 && e.status != http.StatusUnauthorized && e.status != http.StatusTooManyRequests:
+		return core.NewProblem(http.StatusUnprocessableEntity, "fiscal_rejected", "Recusado pela ACBr API", e.message)
+	}
+	slog.Warn("ACBr API", "status", e.status, "code", e.code, "message", e.message)
+	return core.NewProblem(http.StatusBadGateway, "fiscal_provider_error", "Falha na ACBr API",
+		"O serviço de emissão não respondeu como esperado. Tente de novo em instantes.")
+}
+
+// errorOf reads the body of an error: {"error": {"code", "message", "errors": [{"message"}]}},
+// or a message at the top
+func errorOf(status int, data []byte) *acbrError {
+	var body struct {
+		Error *struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+			Errors  []struct {
+				Message string `json:"message"`
+			} `json:"errors"`
+		} `json:"error"`
+		Message string `json:"message"`
+		Detail  string `json:"detail"`
+	}
+	e := &acbrError{status: status}
+	if json.Unmarshal(data, &body) == nil {
+		if body.Error != nil {
+			e.code = body.Error.Code
+			parts := []string{}
+			if m := strings.TrimSpace(body.Error.Message); m != "" {
+				parts = append(parts, m)
+			}
+			for _, x := range body.Error.Errors {
+				if m := strings.TrimSpace(x.Message); m != "" {
+					parts = append(parts, m)
+				}
+			}
+			e.message = strings.Join(parts, " ")
+		}
+		if e.message == "" {
+			e.message = strings.TrimSpace(body.Message + " " + body.Detail)
+		}
+	}
+	if e.message == "" {
+		text := strings.TrimSpace(string(data))
+		if len(text) > 300 {
+			text = text[:300]
+		}
+		e.message = text
+	}
+	if e.message == "" {
+		e.message = http.StatusText(status)
+	}
+	return e
+}
+
+// bearer is the token: the one in memory, the one of acbr_token, or a new one (under a lock,
+// so the replicas ask once). stale is a token the API refused, never used again.
+func (a *ACBr) bearer(ctx context.Context, stale string) (string, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	fresh := func(token string, expires time.Time) bool {
+		return token != "" && token != stale && time.Until(expires) > 24*time.Hour
+	}
+	if fresh(a.token, a.expires) {
+		return a.token, nil
+	}
+	tx, err := a.db.Pool.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, "select pg_advisory_xact_lock(hashtext('acbr_token'))"); err != nil {
+		return "", err
+	}
+	var sealed string
+	var expires time.Time
+	err = tx.QueryRow(ctx, "select access_token, expires_at from acbr_token where id = 1").Scan(&sealed, &expires)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", err
+	}
+	if err == nil {
+		if token, err := a.sealer.Open(sealed); err == nil && fresh(token, expires) {
+			a.token, a.expires = token, expires
+			return token, nil
+		}
+	}
+	token, expires, err := a.newToken(ctx)
+	if err != nil {
+		return "", err
+	}
+	if sealed, err := a.sealer.Seal(token); err == nil {
+		if _, err := tx.Exec(ctx, `insert into acbr_token (id, access_token, expires_at, updated_at) values (1, $1, $2, now())
+			on conflict (id) do update set access_token = excluded.access_token, expires_at = excluded.expires_at, updated_at = now()`,
+			sealed, expires); err != nil {
+			return "", err
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return "", err
+		}
+	}
+	a.token, a.expires = token, expires
+	return token, nil
+}
+
+// newToken asks the endpoint of tokens (client_credentials)
+func (a *ACBr) newToken(ctx context.Context) (string, time.Time, error) {
+	form := url.Values{"grant_type": {"client_credentials"}, "client_id": {a.id}, "client_secret": {a.secret},
+		"scope": {"empresa nfe nfse"}}
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, a.auth, strings.NewReader(form.Encode()))
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.Header.Set("Accept", "application/json")
+	response, err := a.http.Do(request)
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	defer response.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	if response.StatusCode != http.StatusOK {
+		// The body of a refused token says why (invalid_client), never the secret
+		return "", time.Time{}, fmt.Errorf("ACBr token: %d %s", response.StatusCode, strings.TrimSpace(string(data)))
+	}
+	var body struct {
+		AccessToken string `json:"access_token"`
+		ExpiresIn   int64  `json:"expires_in"`
+	}
+	if err := json.Unmarshal(data, &body); err != nil || body.AccessToken == "" {
+		return "", time.Time{}, errors.New("ACBr token: no access_token in the answer")
+	}
+	if body.ExpiresIn <= 0 {
+		body.ExpiresIn = 30 * 24 * 3600
+	}
+	return body.AccessToken, time.Now().Add(time.Duration(body.ExpiresIn) * time.Second), nil
+}
+
+// do sends a request with JSON (or none) and decodes the JSON of the answer into out. A 401
+// asks a new token once; a 429 waits for its Retry-After (up to 5 s) once.
+func (a *ACBr) do(ctx context.Context, method, path string, body, out any) error {
+	var payload []byte
+	if body != nil {
+		var err error
+		if payload, err = json.Marshal(body); err != nil {
+			return err
+		}
+	}
+	stale := ""
+	for attempt := 0; ; attempt++ {
+		token, err := a.bearer(ctx, stale)
+		if err != nil {
+			return err
+		}
+		var reader io.Reader
+		if payload != nil {
+			reader = bytes.NewReader(payload)
+		}
+		request, err := http.NewRequestWithContext(ctx, method, a.base+path, reader)
+		if err != nil {
+			return err
+		}
+		request.Header.Set("Authorization", "Bearer "+token)
+		request.Header.Set("Accept", "application/json")
+		if payload != nil {
+			request.Header.Set("Content-Type", "application/json")
+		}
+		response, err := a.http.Do(request)
+		if err != nil {
+			return err
+		}
+		data, err := io.ReadAll(io.LimitReader(response.Body, 8<<20))
+		response.Body.Close()
+		if err != nil {
+			return err
+		}
+		switch {
+		case response.StatusCode == http.StatusUnauthorized && attempt == 0:
+			stale = token
+			continue
+		case response.StatusCode == http.StatusTooManyRequests && attempt == 0:
+			wait, _ := strconv.Atoi(response.Header.Get("Retry-After"))
+			wait = min(max(wait, 1), 5)
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(time.Duration(wait) * time.Second):
+			}
+			continue
+		case response.StatusCode >= 300:
+			e := errorOf(response.StatusCode, data)
+			slog.Info("ACBr API", "method", method, "path", redact(path), "status", e.status, "code", e.code,
+				"request", response.Header.Get("x-request-id"))
+			return e
+		}
+		if out == nil || len(bytes.TrimSpace(data)) == 0 {
+			return nil
+		}
+		return json.Unmarshal(data, out)
+	}
+}
+
+// A CPF, or a CNPJ (alphanumeric from July 2026)
+var cnpjLike = regexp.MustCompile(`^[0-9A-Z]{14}$|^[0-9]{11}$`)
+
+// redact is the path without the CNPJ of the company, for the log
+func redact(path string) string {
+	parts := strings.Split(path, "/")
+	for i, p := range parts {
+		if cnpjLike.MatchString(p) {
+			parts[i] = "{cpf_cnpj}"
+		}
+	}
+	return strings.Join(parts, "/")
+}
+
+// ---- the empresa of a company and its configuration
+
+// Address is the endereco of an empresa
+type Address struct {
+	Street     string `json:"logradouro"`
+	Number     string `json:"numero"`
+	Complement string `json:"complemento,omitempty"`
+	District   string `json:"bairro"`
+	CityCode   string `json:"codigo_municipio"`
+	City       string `json:"cidade,omitempty"`
+	State      string `json:"uf"`
+	Country    string `json:"codigo_pais"`
+	CountryNm  string `json:"pais"`
+	ZipCode    string `json:"cep"`
+}
+
+// Empresa is a company as the ACBr API keeps it
+type Empresa struct {
+	CNPJ                  string  `json:"cpf_cnpj"`
+	StateRegistration     string  `json:"inscricao_estadual,omitempty"`
+	MunicipalRegistration string  `json:"inscricao_municipal,omitempty"`
+	LegalName             string  `json:"nome_razao_social"`
+	TradeName             string  `json:"nome_fantasia,omitempty"`
+	Phone                 string  `json:"fone,omitempty"`
+	Email                 string  `json:"email"`
+	Address               Address `json:"endereco"`
+}
+
+// SaveEmpresa writes the empresa: PUT replaces it, POST creates it when it is not there yet
+func (a *ACBr) SaveEmpresa(ctx context.Context, e *Empresa) error {
+	err := a.do(ctx, http.MethodPut, "/empresas/"+e.CNPJ, e, nil)
+	if IsNotFound(err) {
+		return a.do(ctx, http.MethodPost, "/empresas", e, nil)
+	}
+	return err
+}
+
+// ConfigNFe is the configuration of the NF-e of an empresa
+type ConfigNFe struct {
+	CRT         int    `json:"CRT"`
+	Environment string `json:"ambiente"`
+}
+
+func (a *ACBr) ConfigureNFe(ctx context.Context, cnpj string, c *ConfigNFe) error {
+	return a.do(ctx, http.MethodPut, "/empresas/"+cnpj+"/nfe", c, nil)
+}
+
+// RegTrib is the tax regime of the NFS-e
+type RegTrib struct {
+	OpSimpNac   int  `json:"opSimpNac"`
+	RegApTribSN *int `json:"regApTribSN,omitempty"`
+	RegEspTrib  int  `json:"regEspTrib"`
+}
+
+// Prefecture is the login of the prefecture, for the cities that do not take the certificate
+type Prefecture struct {
+	Login    string `json:"login,omitempty"`
+	Password string `json:"senha,omitempty"`
+	Token    string `json:"token,omitempty"`
+}
+
+// ConfigNFSe is the configuration of the NFS-e of an empresa: the ACBr API numbers the DPS
+type ConfigNFSe struct {
+	RegTrib     RegTrib     `json:"regTrib"`
+	Prefecture  *Prefecture `json:"prefeitura,omitempty"`
+	AutoNumber  bool        `json:"numeracao_automatica"`
+	Environment string      `json:"ambiente"`
+}
+
+func (a *ACBr) ConfigureNFSe(ctx context.Context, cnpj string, c *ConfigNFSe) error {
+	return a.do(ctx, http.MethodPut, "/empresas/"+cnpj+"/nfse", c, nil)
+}
+
+// Certificate is what the ACBr API answers of a certificate
+type Certificate struct {
+	Serial     string    `json:"serial_number"`
+	Issuer     string    `json:"issuer_name"`
+	ValidFrom  time.Time `json:"not_valid_before"`
+	ValidUntil time.Time `json:"not_valid_after"`
+	Thumbprint string    `json:"thumbprint"`
+	Subject    string    `json:"subject_name"`
+	CNPJ       string    `json:"cpf_cnpj"`
+	Name       string    `json:"nome_razao_social"`
+}
+
+// PutCertificate sends the A1 (.pfx) and its password; neither is kept here
+func (a *ACBr) PutCertificate(ctx context.Context, cnpj string, pfx []byte, password string) (*Certificate, error) {
+	var c Certificate
+	err := a.do(ctx, http.MethodPut, "/empresas/"+cnpj+"/certificado",
+		map[string]any{"certificado": pfx, "password": password}, &c)
+	if err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
+// DeleteCertificate removes the certificate (none is fine)
+func (a *ACBr) DeleteCertificate(ctx context.Context, cnpj string) error {
+	err := a.do(ctx, http.MethodDelete, "/empresas/"+cnpj+"/certificado", nil, nil)
+	if IsNotFound(err) {
+		return nil
+	}
+	return err
+}
+
+// City is what the NFS-e of a municipality needs: its provider, environments and credentials
+type City struct {
+	IBGECode     string   `json:"codigo_ibge"`
+	State        string   `json:"uf"`
+	Name         string   `json:"municipio"`
+	Provider     string   `json:"provedor"`
+	Environments []string `json:"ambientes"`
+	Credentials  []string `json:"credenciais"`
+}
+
+type cityEntry struct {
+	city *City // nil: the city is not served
+	at   time.Time
+}
+
+// ErrCityNotServed is a municipality without NFS-e at the ACBr API
+var ErrCityNotServed = errors.New("city not served")
+
+// City is the municipality of the IBGE code, kept a day
+func (a *ACBr) City(ctx context.Context, ibge string) (*City, error) {
+	if v, ok := a.cities.Load(ibge); ok {
+		if e := v.(cityEntry); time.Since(e.at) < 24*time.Hour {
+			if e.city == nil {
+				return nil, ErrCityNotServed
+			}
+			return e.city, nil
+		}
+	}
+	var c City
+	err := a.do(ctx, http.MethodGet, "/nfse/cidades/"+url.PathEscape(ibge), nil, &c)
+	if IsNotFound(err) {
+		a.cities.Store(ibge, cityEntry{at: time.Now()})
+		return nil, ErrCityNotServed
+	}
+	if err != nil {
+		return nil, err
+	}
+	if c.Environments == nil {
+		c.Environments = []string{}
+	}
+	if c.Credentials == nil {
+		c.Credentials = []string{}
+	}
+	a.cities.Store(ibge, cityEntry{city: &c, at: time.Now()})
+	return &c, nil
+}

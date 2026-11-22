@@ -207,6 +207,10 @@ MERCADOPAGO_PUBLIC_KEY=                     # a chave pública, do Payment Brick
 MERCADOPAGO_WEBHOOK_SECRET=                 # confere o x-signature dos webhooks
 MERCADOPAGO_API_URL=https://api.mercadopago.com
 MERCADOPAGO_NOTIFICATION_URL=               # a URL pública de /v1/billing/mercadopago/webhook; vazia, a do painel
+ACBR_CLIENT_ID=                             # a conta da decisao.net na ACBr API; vazio: emissão fiscal desligada (503 fiscal_unavailable)
+ACBR_CLIENT_SECRET=
+ACBR_BASE_URL=https://prod.acbr.api.br      # dev e CI: https://hom.acbr.api.br (11 §2)
+ACBR_AUTH_URL=https://auth.acbr.api.br/realms/ACBrAPI/protocol/openid-connect/token
 PLATFORM_TOTP_KEY=                          # 32 bytes em base64 que cifram os segredos TOTP da plataforma; vazia, derivada da chave do JWT (10 §3.1)
 TENANT_INACTIVE_DAYS=90                     # dias sem uso até excluir a empresa (mínimo 15; avisos 14 e 7 dias antes, §18.2)
 TENANT_RETENTION_ENABLED=true               # o job de retenção (com JOBS_ENABLED)
@@ -557,7 +561,9 @@ Toda falha sai como `application/problem+json`, escrita por `core.ErrorHandler` 
 | 422 | `validation_error`, `invalid_reference`, `report_too_large`, `payment_rejected` (cartão recusado, com o motivo) | Validação |
 | 500 | `internal_error` | Sem detalhes internos; logado com o request id |
 | 502 | `payment_provider_error` | O Mercado Pago falhou ou respondeu o inesperado |
+| 502 | `fiscal_provider_error` | A ACBr API falhou ou respondeu o inesperado (11 §3) |
 | 503 | `billing_unavailable` | Pagamento on-line desligado (sem `MERCADOPAGO_ACCESS_TOKEN`) |
+| 503 | `fiscal_unavailable`, `fiscal_credits_exhausted` | Emissão fiscal desligada (sem `ACBR_CLIENT_ID`), ou sem créditos na ACBr |
 | 503 | `service_unavailable` | Pool de conexões esgotado, ou vagas de escrita da empresa ocupadas (§3.2), por mais de `DATABASE_ACQUISITION_TIMEOUT` (`Retry-After: 1`) |
 
 Mapeamentos (`core/problem.go`):
@@ -667,7 +673,7 @@ O `seeder` (`internal/auth/seeder.go`) grava, na transação do signup, sem hist
 
 ## 12. Tarefas em segundo plano
 
-`server.Jobs` (`internal/server/server.go`) sobe uma goroutine por job, cada uma com o seu intervalo: e-mails a cada 10 s; limpeza, expiração de orçamentos e retenção das empresas (§18.2) a cada hora. Uma falha vai para o log (`warn`) e não para o laço. Com várias réplicas, todas rodam os laços; cada execução pega `pg_try_advisory_xact_lock(<id do job>)` e sai se não conseguir (`core.SendLock` = 1001, `core.CleanupLock` = 1002, `core.RetentionLock` = 1003, `sales.ExpiryLock` = 1101). Jobs por empresa passam por cada uma, na transação dela (`core.Begin` com o seu `tenant_id`). `JOBS_ENABLED=false` desliga todos (testes, que chamam os jobs direto).
+`server.Jobs` (`internal/server/server.go`) sobe uma goroutine por job, cada uma com o seu intervalo: e-mails a cada 10 s; limpeza, expiração de orçamentos e retenção das empresas (§18.2) a cada hora. Uma falha vai para o log (`warn`) e não para o laço. Com várias réplicas, todas rodam os laços; cada execução pega `pg_try_advisory_xact_lock(<id do job>)` e sai se não conseguir (`core.SendLock` = 1001, `core.CleanupLock` = 1002, `core.RetentionLock` = 1003, `core.FiscalLock` = 1005, `sales.ExpiryLock` = 1101). Jobs por empresa passam por cada uma, na transação dela (`core.Begin` com o seu `tenant_id`). `JOBS_ENABLED=false` desliga todos (testes, que chamam os jobs direto).
 
 | Job | Frequência | Ação |
 |-----|-----------|------|
@@ -675,6 +681,7 @@ O `seeder` (`internal/auth/seeder.go`) grava, na transação do signup, sem hist
 | Limpeza de tokens (`core.Cleanup`) | 1 h | apaga refresh/reset/convites expirados há mais de 7 dias |
 | Parcelas vencidas | — | **não existe:** a parcela vencida não muda de status; `overdue` é calculado na leitura (`overdue: true`, filtro `overdue=true`) |
 | Expiração de orçamentos (`sales.ExpireQuotes`) | 1 h | orçamentos com `valid_until` antes de hoje → `expired`, empresa por empresa, por `UPDATE` direto (sem revisão) |
+| Avisos do certificado digital (`fiscal.Run`) | 1 h | e-mail aos donos 30, 7 e 1 dia antes do vencimento e ao vencer (11 §3) |
 | Arquivos órfãos | diário | **previsto** (§9.5) |
 
 E-mails são gravados em `email_outbox` na transação de negócio (`core.Enqueue`) e enviados pelo job com o `net/smtp` (`SMTPMailer`; com `MAIL_MOCK=true`, o `MockMailer` só registra no log; as linhas são tomadas com `FOR UPDATE SKIP LOCKED`). O outbox é commitado junto com o negócio, o que garante o envio mesmo se o SMTP falhar no momento.

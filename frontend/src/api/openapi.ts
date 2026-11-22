@@ -9050,6 +9050,515 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/fiscal/certificate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Envia ou troca o certificado digital A1 (fiscal.manage)
+         * @description O arquivo e a senha vão para a ACBr API e não são guardados; a API guarda o titular, o CNPJ e a validade.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /**
+                         * Format: binary
+                         * @description O certificado A1 (.pfx ou .p12)
+                         */
+                        file: string;
+                        password: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FiscalSettings"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Arquivo ou senha inválidos, certificado de outro CNPJ ou vencido, recusado pela ACBr API (certificate_invalid), ou cadastro da empresa incompleto (fiscal_company_incomplete) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description A ACBr API não respondeu (fiscal_provider_error) */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description A conta da ACBr API não está configurada (fiscal_unavailable) ou sem créditos (fiscal_credits_exhausted) */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Remove o certificado digital (fiscal.manage) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Feito */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description A ACBr API não respondeu (fiscal_provider_error) */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description A conta da ACBr API não está configurada (fiscal_unavailable) ou sem créditos (fiscal_credits_exhausted) */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/fiscal/cities/{ibge}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Como a ACBr API emite a NFS-e do município: provedor, ambientes e credenciais (fiscal.read) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ibge: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FiscalCity"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description A ACBr API não emite NFS-e no município */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Código IBGE inválido */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description A ACBr API não respondeu (fiscal_provider_error) */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description A conta da ACBr API não está configurada (fiscal_unavailable) ou sem créditos (fiscal_credits_exhausted) */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/fiscal/prefecture-credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Grava as credenciais da prefeitura da NFS-e (fiscal.manage)
+         * @description Guardadas cifradas e enviadas à ACBr API; nunca são devolvidas (prefectureCredentialsSet).
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["FiscalPrefectureInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FiscalSettings"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Dados inválidos ou cadastro da empresa incompleto */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description A ACBr API não respondeu (fiscal_provider_error) */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description A conta da ACBr API não está configurada (fiscal_unavailable) ou sem créditos (fiscal_credits_exhausted) */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/fiscal/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A configuração fiscal e o certificado (fiscal.read) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FiscalSettings"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        /**
+         * Grava a configuração fiscal e a envia à ACBr API com o cadastro da empresa (fiscal.manage)
+         * @description Com o e-mail ou o endereço da empresa faltando, a configuração é gravada e não é enviada (syncedAt null, missing).
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["FiscalSettingsInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FiscalSettings"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Dados inválidos, produção sem confirmProduction, ou recusado pela ACBr API (fiscal_rejected) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description A ACBr API não respondeu (fiscal_provider_error) */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description A conta da ACBr API não está configurada (fiscal_unavailable) ou sem créditos (fiscal_credits_exhausted) */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/inventory-counts": {
         parameters: {
             query?: never;
@@ -28133,6 +28642,7 @@ export interface components {
             legalName: string;
             logoThumbUrl?: string | null;
             logoUrl?: string | null;
+            municipalRegistration?: string | null;
             number?: string | null;
             phone?: string | null;
             state?: string | null;
@@ -28150,6 +28660,7 @@ export interface components {
             district?: string | null;
             email?: string | null;
             legalName: string;
+            municipalRegistration?: string | null;
             number?: string | null;
             phone?: string | null;
             state?: string | null;
@@ -28636,6 +29147,111 @@ export interface components {
             toAccountId: string;
             /** Format: date */
             transferDate?: string;
+        };
+        /** @description O que a ACBr API devolveu do certificado A1 (o arquivo e a senha ficam lá) */
+        FiscalCertificate: {
+            cnpj: string | null;
+            /** @description Dias até o vencimento (negativo depois dele) */
+            daysLeft: number;
+            expired: boolean;
+            issuer: string | null;
+            serialNumber: string | null;
+            subject: string | null;
+            thumbprint: string | null;
+            /** Format: date-time */
+            uploadedAt: string | null;
+            /** Format: date-time */
+            validFrom: string | null;
+            /** Format: date-time */
+            validUntil: string;
+        };
+        FiscalCity: {
+            credentials: string[];
+            environments: string[];
+            ibgeCode: string;
+            name: string;
+            provider: string;
+            state: string;
+        };
+        /** @description As credenciais da prefeitura; todas em branco as removem */
+        FiscalPrefectureInput: {
+            login?: string | null;
+            password?: string | null;
+            token?: string | null;
+        };
+        /** @description A configuração fiscal da empresa (11 §3) */
+        FiscalSettings: {
+            /** @description A emissão está disponível (a conta da ACBr API está configurada) */
+            available: boolean;
+            certificate: components["schemas"]["FiscalCertificate"] | null;
+            /** @description O que falta para emitir */
+            missing: ("email" | "address" | "stateRegistration" | "taxRegime" | "municipalRegistration" | "nationalCode" | "city" | "prefectureCredentials" | "certificate" | "certificateExpired")[];
+            nfe: {
+                additionalInfo: string | null;
+                cfopInternal: string;
+                cfopInterstate: string;
+                /**
+                 * @description Código de regime tributário, do regime da empresa
+                 * @enum {integer}
+                 */
+                crt: 1 | 2 | 3 | 4;
+                enabled: boolean;
+                /** @enum {string} */
+                environment: "homologacao" | "producao";
+                nextNumberHomologacao: number;
+                nextNumberProducao: number;
+                operationNature: string;
+                series: number;
+            };
+            nfse: {
+                /** @description O que a prefeitura pede além do certificado (login, senha, token) */
+                cityCredentials: string[];
+                cityEnvironments: string[];
+                enabled: boolean;
+                /** @enum {string} */
+                environment: "homologacao" | "producao";
+                /** @description Alíquota do ISS (%) */
+                issRate: string | null;
+                municipalCode: string | null;
+                /** @description cTribNac, 6 dígitos */
+                nationalCode: string | null;
+                prefectureCredentialsSet: boolean;
+                /** @description O provedor da cidade na ACBr API; null: a cidade não é atendida ou a empresa não foi enviada */
+                provider: string | null;
+                /** @description regEspTrib (0 nenhum) */
+                specialRegime: number;
+            };
+            /**
+             * Format: date-time
+             * @description Quando a empresa foi enviada à ACBr API; null depois de uma mudança no cadastro
+             */
+            syncedAt: string | null;
+        };
+        /** @description Um campo ausente mantém o valor */
+        FiscalSettingsInput: {
+            /** @description Obrigatório ao passar um documento para produção */
+            confirmProduction?: boolean;
+            nfe?: {
+                additionalInfo?: string | null;
+                cfopInternal?: string;
+                cfopInterstate?: string;
+                enabled?: boolean;
+                /** @enum {string} */
+                environment?: "homologacao" | "producao";
+                nextNumberHomologacao?: number;
+                nextNumberProducao?: number;
+                operationNature?: string;
+                series?: number;
+            };
+            nfse?: {
+                enabled?: boolean;
+                /** @enum {string} */
+                environment?: "homologacao" | "producao";
+                issRate?: number | string | null;
+                municipalCode?: string | null;
+                nationalCode?: string | null;
+                specialRegime?: number;
+            };
         };
         ImageOrder: {
             imageIds?: string[];

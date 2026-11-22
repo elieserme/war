@@ -22,6 +22,7 @@ var notTenantScoped = map[string]string{
 	"/v1/reports/{id}":                    "the id of a report of the catalog, the same for every company",
 	"/v1/utils/cep/{cep}":                 "a public lookup",
 	"/v1/utils/cnpj/{cnpj}":               "a public lookup",
+	"/v1/fiscal/cities/{ibge}":            "a municipality of the IBGE, the same for every company",
 }
 
 // fixtures makes one record of each resource in the company and answers the id by the path

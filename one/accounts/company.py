@@ -11,6 +11,7 @@ from core.audit import now
 from core.http import body_of, no_content, ok, required, text_of
 from core.resources import View
 from core.spec import EMAIL, NOT_BLANK, Errors, check, max_len
+from fiscal.models import FiscalSettings
 
 ADDRESS = {
     "zipCode": 8,
@@ -32,6 +33,7 @@ def detail_view(c: Company) -> dict:
         "tradeName": c.trade_name,
         "taxRegime": c.tax_regime,
         "stateRegistration": c.state_registration,
+        "municipalRegistration": c.municipal_registration,
         "email": c.email,
         "phone": c.phone,
         "zipCode": c.zip_code,
@@ -71,7 +73,16 @@ class CurrentCompany(View):
         """The whole registration (a field left out is emptied), answered as GET answers it"""
         caller = access.authenticate(request)
         body = required(body_of(request))
-        names = ("legalName", "tradeName", "taxRegime", "stateRegistration", "email", "phone", *ADDRESS)
+        names = (
+            "legalName",
+            "tradeName",
+            "taxRegime",
+            "stateRegistration",
+            "municipalRegistration",
+            "email",
+            "phone",
+            *ADDRESS,
+        )
         r = {name: text_of(body, name) for name in names}
         tenant = caller.allow("company.update")
         email = trimmed(r["email"])
@@ -81,6 +92,7 @@ class CurrentCompany(View):
         check(e, "legalName", r["legalName"], [NOT_BLANK, max_len(255)])
         check(e, "tradeName", r["tradeName"], [NOT_BLANK, max_len(255)])
         check(e, "stateRegistration", r["stateRegistration"], [max_len(255)])
+        check(e, "municipalRegistration", r["municipalRegistration"], [max_len(50)])
         check(e, "email", email, [EMAIL, max_len(255)])
         check(e, "phone", r["phone"], [max_len(30)])
         for name, size in ADDRESS.items():
@@ -97,6 +109,7 @@ class CurrentCompany(View):
             trade_name=r["tradeName"].strip(),
             tax_regime=tax_regime,
             state_registration=trimmed(r["stateRegistration"]),
+            municipal_registration=trimmed(r["municipalRegistration"]),
             email=email,
             phone=trimmed(r["phone"]),
             zip_code=trimmed(r["zipCode"]),
@@ -108,6 +121,8 @@ class CurrentCompany(View):
             city_ibge_code=trimmed(r["cityIbgeCode"]),
             state=state.upper() if state else None,
         )
+        # The ACBr API has the company as it was: the next fiscal write sends it again (docs/11 §3)
+        FiscalSettings.objects.filter(tenant_id=tenant).update(acbr_synced_at=None)
         return detail(tenant)
 
 
