@@ -212,15 +212,16 @@ class Acbr:
 
     # ---- the requests
 
-    def do(self, method: str, path: str, body=None):
+    def do(self, method: str, path: str, body=None, raw: bool = False):
+        """The JSON of the answer (raw: its bytes, a PDF or an XML)"""
         payload = json.dumps(body).encode() if body is not None else None
         stale = ""
         for attempt in range(2):
             token = self.bearer(stale)
-            headers = {"Authorization": "Bearer " + token, "Accept": "application/json"}
+            headers = {"Authorization": "Bearer " + token, "Accept": "*/*" if raw else "application/json"}
             if payload is not None:
                 headers["Content-Type"] = "application/json"
-            status, answer_headers, raw = transport(method, self.base + path, headers, payload)
+            status, answer_headers, answer = transport(method, self.base + path, headers, payload)
             if status == 401 and attempt == 0:
                 stale = token
                 continue
@@ -232,7 +233,7 @@ class Acbr:
                 time.sleep(min(max(wait, 1), 5))
                 continue
             if status >= 300:
-                error = error_of(status, raw)
+                error = error_of(status, answer)
                 log.info(
                     "ACBr API method=%s path=%s status=%s code=%s request=%s",
                     method,
@@ -242,7 +243,9 @@ class Acbr:
                     answer_headers.get("x-request-id", ""),
                 )
                 raise error
-            return json.loads(raw) if raw.strip() else None
+            if raw:
+                return answer
+            return json.loads(answer) if answer.strip() else None
         raise AcbrError(401, "Unauthorized", "token refused")
 
     # ---- the empresa of a company and its configuration
@@ -298,6 +301,32 @@ class Acbr:
         )
         _cities[ibge] = (city, now())
         return city
+
+    # ---- the NFS-e (docs/11 §6)
+
+    def issue_nfse(self, dps: dict) -> dict:
+        return self.do("POST", "/nfse/dps", dps) or {}
+
+    def nfse(self, acbr_id: str) -> dict:
+        return self.do("GET", "/nfse/" + urllib.parse.quote(acbr_id)) or {}
+
+    def cancel_nfse(self, acbr_id: str, code: str, reason: str) -> dict:
+        body = {"motivo": reason}
+        if code:
+            body["codigo"] = code
+        return self.do("POST", f"/nfse/{urllib.parse.quote(acbr_id)}/cancelamento", body) or {}
+
+    def nfse_cancellation(self, acbr_id: str) -> dict:
+        return self.do("GET", f"/nfse/{urllib.parse.quote(acbr_id)}/cancelamento") or {}
+
+    def nfse_file(self, acbr_id: str, kind: str) -> bytes:
+        """The DANFSe ("pdf") or the XML ("xml") of an authorized nota"""
+        return self.do("GET", f"/nfse/{urllib.parse.quote(acbr_id)}/{kind}", raw=True)
+
+    def email_nfse(self, acbr_id: str, emails: list[str]) -> None:
+        """Sends the nota by e-mail (no address: the one of the tomador)"""
+        body = {"destinatarios": [{"email": e} for e in emails]}
+        self.do("POST", f"/nfse/{urllib.parse.quote(acbr_id)}/email", body)
 
 
 def forget() -> None:

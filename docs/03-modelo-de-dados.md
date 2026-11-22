@@ -958,6 +958,8 @@ CREATE INDEX ix_fin_tx_installment ON financial_transactions (installment_id);
 
 `fiscal_settings` (uma linha por empresa, `tenant_id` PK com `ON DELETE CASCADE`): a NF-e e a NFS-e (ligada, ambiente `homologacao`/`producao` com `CHECK`, numeração, padrões), o que a cidade pede (`nfse_provider`, `nfse_city_environments`, `nfse_city_credentials`), as credenciais da prefeitura seladas (`nfse_prefecture_sealed`), os dados do certificado que a ACBr devolveu (`certificate_*`, `certificate_warned_days`) e `acbr_synced_at`, com os campos de auditoria. `acbr_token` é global (`id smallint` PK, `CHECK (id = 1)`): o token da conta da ACBr, selado, e a validade. A lista completa está em 11 §3.
 
+`fiscal_document` (da empresa, PK `(tenant_id, id)`, `ON DELETE CASCADE`): uma nota emitida pela ACBr, com `kind` (`nfe`/`nfse`), `environment`, a origem (`source_type` `service_order`/`sales_order`, `source_id`, `source_code`), `status` (`pending`, `authorized`, `rejected`, `error`, `cancelling`, `cancelled`, com `CHECK`), o que a ACBr devolveu (`acbr_id`, série, número, chave, código de verificação, link, `messages` jsonb), `amount`, `request` (jsonb, o corpo enviado), os caminhos do XML e do PDF no S3, o cancelamento e `next_check_at`, com os campos de auditoria. `uq_fiscal_document_source` (único parcial: uma nota viva por origem e tipo) e `ix_fiscal_document_next_check_at` (parcial, para o job). Os campos estão em 11 §4.
+
 ## 11. Anexos e e-mail
 
 ```sql

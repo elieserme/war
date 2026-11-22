@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // The routes with a path parameter that do not name a record of the company
@@ -74,6 +76,12 @@ func fixtures(t *testing.T, api *API, o *Session) map[string]string {
 		"items": A{M{"productId": p, "quantity": "1", "unitCost": "10"}}}))
 	add("/v1/sales-orders", api.create(o, "/v1/sales-orders", saleBody(api, o, A{M{"productId": p, "quantity": "1"}})))
 	add("/v1/service-orders", api.create(o, "/v1/service-orders", serviceOrder(api, o, partner, A{})))
+	// An NFS-e of the order, as the issue leaves it (the ACBr API is not in this test)
+	document := uuid.NewString()
+	exec(t, o.CompanyID, `insert into fiscal_document (tenant_id, id, kind, environment, source_type, source_id, source_code,
+		status, amount, request, created_at) values (@tenant, $1, 'nfse', 'homologacao', 'service_order', $2, 'OS-1',
+		'authorized', 10, '{}', now())`, document, ids["/v1/service-orders"])
+	add("/v1/fiscal-documents", document)
 	title := api.create(o, "/v1/financial-titles", M{"kind": "payable", "description": "Conta de A",
 		"categoryId": category(api, o, "2.05"), "totalAmount": "100"})
 	add("/v1/financial-titles", title)

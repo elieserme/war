@@ -9,6 +9,8 @@ from django.contrib.postgres.fields import ArrayField
 from django.db import models
 from django.db.models import Q
 
+from core.models import TenantModel
+
 ENVIRONMENTS = ("homologacao", "producao")
 
 
@@ -78,3 +80,67 @@ class AcbrToken(models.Model):
 
     def __str__(self):
         return f"ACBr token until {self.expires_at}"
+
+
+KINDS = ("nfe", "nfse")
+SOURCES = ("service_order", "sales_order")
+STATUSES = ("pending", "authorized", "rejected", "error", "cancelling", "cancelled")
+
+
+class FiscalDocument(TenantModel):
+    """
+    A fiscal document of the company (docs/11 §4): an NFS-e (later an NF-e) of a service order or a
+    sale, sent to the ACBr API with its id as the referencia (a resend does not duplicate) and
+    followed by the job until its final status. request is the body sent, kept to send it again.
+    """
+
+    kind = models.CharField(max_length=5)
+    environment = models.CharField(max_length=20)
+    source_type = models.CharField(max_length=20)
+    source_id = models.UUIDField()
+    source_code = models.CharField(max_length=30)
+    status = models.CharField(max_length=12, default="pending")
+    acbr_id = models.CharField(max_length=100, null=True, blank=True)
+    series = models.CharField(max_length=5, null=True, blank=True)
+    number = models.CharField(max_length=20, null=True, blank=True)
+    access_key = models.CharField(max_length=60, null=True, blank=True)
+    verification_code = models.CharField(max_length=60, null=True, blank=True)
+    link_url = models.CharField(max_length=1000, null=True, blank=True)
+    customer_name = models.CharField(max_length=300, null=True, blank=True)
+    amount = models.DecimalField(max_digits=15, decimal_places=2)
+    request = models.JSONField()
+    messages = models.JSONField(default=list)
+    issued_at = models.DateTimeField(null=True, blank=True)
+    authorized_at = models.DateTimeField(null=True, blank=True)
+    xml_path = models.CharField(max_length=255, null=True, blank=True)
+    pdf_path = models.CharField(max_length=255, null=True, blank=True)
+    cancel_reason = models.CharField(max_length=255, null=True, blank=True)
+    cancel_requested_at = models.DateTimeField(null=True, blank=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    # When the job asks the ACBr API again (pending and cancelling)
+    next_check_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(kind__in=KINDS), name="ck_fiscal_document_kind"),
+            models.CheckConstraint(condition=Q(environment__in=ENVIRONMENTS), name="ck_fiscal_document_environment"),
+            models.CheckConstraint(condition=Q(source_type__in=SOURCES), name="ck_fiscal_document_source_type"),
+            models.CheckConstraint(condition=Q(status__in=STATUSES), name="ck_fiscal_document_status"),
+            # One live document of a kind per source: after a rejection or an error it is issued again
+            models.UniqueConstraint(
+                fields=["tenant", "source_type", "source_id", "kind"],
+                condition=Q(status__in=("pending", "authorized", "cancelling")),
+                name="uq_fiscal_document_source",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["tenant", "created_at"], name="ix_fiscal_document_created_at"),
+            models.Index(
+                fields=["next_check_at"],
+                condition=Q(status__in=("pending", "cancelling")),
+                name="ix_fiscal_document_next_check",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.kind} {self.number or self.id} ({self.status})"

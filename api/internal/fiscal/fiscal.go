@@ -30,7 +30,7 @@ type handlers struct {
 // Routes adds /v1/fiscal: fiscal.read sees the settings, fiscal.manage changes them and sends
 // the certificate
 func Routes(app *core.App, e *core.Router) {
-	h := &handlers{app: app, acbr: NewACBr(app.Settings, app.DB, app.Sealer)}
+	h := &handlers{app: app, acbr: clientOf(app)}
 	g := e.Group("/v1/fiscal")
 	g.GET("/settings", h.getSettings)
 	g.PUT("/settings", h.putSettings)
@@ -38,6 +38,7 @@ func Routes(app *core.App, e *core.Router) {
 	g.DELETE("/certificate", h.deleteCertificate)
 	g.PUT("/prefecture-credentials", h.putPrefecture)
 	g.GET("/cities/:ibge", h.city)
+	documentRoutes(h, e)
 }
 
 // Environments of the documents

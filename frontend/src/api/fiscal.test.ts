@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  cancelReasonProblem,
   certificateProblem,
+  documentTitle,
   certificateState,
   fiscalBody,
   fiscalValues,
   goesToProduction,
+  hasFiles,
+  isLive,
+  isWaiting,
   type FiscalCertificate,
   type FiscalSettings,
 } from './fiscal';
@@ -97,5 +102,29 @@ describe('the certificate', () => {
     expect(certificateProblem({ name: 'a1.pfx', size: 100_000 }, 'x')).toMatch(/64 KB/);
     expect(certificateProblem({ name: 'A1.PFX', size: 3000 }, '')).toMatch(/senha/);
     expect(certificateProblem({ name: 'a1.p12', size: 3000 }, 'segredo')).toBeNull();
+  });
+});
+
+describe('the fiscal documents', () => {
+  it('waits, blocks a new issue and has files by status', () => {
+    expect(isWaiting({ status: 'pending' })).toBe(true);
+    expect(isWaiting({ status: 'cancelling' })).toBe(true);
+    expect(isWaiting({ status: 'authorized' })).toBe(false);
+    expect(isLive({ status: 'authorized' })).toBe(true);
+    expect(isLive({ status: 'error' })).toBe(false);
+    expect(isLive({ status: 'cancelled' })).toBe(false);
+    expect(hasFiles({ status: 'cancelled' })).toBe(true);
+    expect(hasFiles({ status: 'pending' })).toBe(false);
+  });
+
+  it('names the nota by its number, or by its source before it', () => {
+    expect(documentTitle({ kind: 'nfse', number: '101', series: '1', sourceCode: 'OS-7' })).toBe('NFS-e nº 101 (série 1)');
+    expect(documentTitle({ kind: 'nfse', number: null, series: null, sourceCode: 'OS-7' })).toBe('NFS-e da OS-7');
+  });
+
+  it('asks a reason of 15 to 255 characters to cancel', () => {
+    expect(cancelReasonProblem('  curto  ')).toMatch(/15/);
+    expect(cancelReasonProblem('x'.repeat(256))).toMatch(/255/);
+    expect(cancelReasonProblem('Serviço lançado em duplicidade')).toBeNull();
   });
 });

@@ -1,6 +1,7 @@
 /**
  * The fiscal settings (11 §3): the types of /fiscal, the labels, what is missing to issue, and the
- * form of Configurações › Fiscal (its values and the body of PUT /fiscal/settings).
+ * form of Configurações › Fiscal (its values and the body of PUT /fiscal/settings); the documents
+ * issued (their labels and what can be done with each).
  */
 import type { Schema } from './types';
 
@@ -146,3 +147,51 @@ export function certificateProblem(file: Pick<File, 'name' | 'size'> | null, pas
   if (!password) return 'Informe a senha do certificado.';
   return null;
 }
+
+// ---- the fiscal documents (11 §4)
+
+export type FiscalDocument = Schema<'FiscalDocument'>;
+export type FiscalDocumentStatus = FiscalDocument['status'];
+export type FiscalFile = Schema<'FiscalFile'>;
+
+export const DOCUMENT_STATUS_LABEL: Record<FiscalDocumentStatus, string> = {
+  pending: 'Processando',
+  authorized: 'Autorizada',
+  rejected: 'Rejeitada',
+  error: 'Com erro',
+  cancelling: 'Cancelando',
+  cancelled: 'Cancelada',
+};
+
+export const DOCUMENT_STATUS_VARIANT: Record<FiscalDocumentStatus, 'warning' | 'success' | 'danger' | 'secondary'> = {
+  pending: 'warning',
+  authorized: 'success',
+  rejected: 'danger',
+  error: 'danger',
+  cancelling: 'warning',
+  cancelled: 'secondary',
+};
+
+export const KIND_LABEL: Record<FiscalDocument['kind'], string> = { nfe: 'NF-e', nfse: 'NFS-e' };
+
+/** Still waiting for the SEFAZ or the prefecture: the screen asks again. */
+export const isWaiting = (d: Pick<FiscalDocument, 'status'>) => d.status === 'pending' || d.status === 'cancelling';
+
+/** Blocks a new issue of the same source (uq_fiscal_document_source). */
+export const isLive = (d: Pick<FiscalDocument, 'status'>) => isWaiting(d) || d.status === 'authorized';
+
+/** The PDF and the XML exist once authorized. */
+export const hasFiles = (d: Pick<FiscalDocument, 'status'>) =>
+  d.status === 'authorized' || d.status === 'cancelling' || d.status === 'cancelled';
+
+/** The reason of a cancellation: 15 to 255 characters. */
+export function cancelReasonProblem(reason: string): string | null {
+  const size = reason.trim().length;
+  if (size < 15) return 'O motivo precisa de pelo menos 15 caracteres.';
+  if (size > 255) return 'O motivo tem no máximo 255 caracteres.';
+  return null;
+}
+
+/** "NFS-e nº 101 (série 1)" or, before the number, the source. */
+export const documentTitle = (d: Pick<FiscalDocument, 'kind' | 'number' | 'series' | 'sourceCode'>) =>
+  d.number ? `${KIND_LABEL[d.kind]} nº ${d.number}${d.series ? ` (série ${d.series})` : ''}` : `${KIND_LABEL[d.kind]} da ${d.sourceCode}`;

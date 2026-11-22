@@ -30,13 +30,17 @@ type fakeACBr struct {
 	certs    map[string]bool
 	// unauthorized: the next request with this token answers 401 (a token revoked)
 	revoked string
+	// the NFS-e (fiscal_documents_test.go)
+	notas  map[string]*fakeNota
+	sent   []map[string]any
+	emails int
 }
 
 const acbrClient, acbrSecret = "decisao-e2e", "segredo-e2e"
 
 func newFakeACBr(t *testing.T) *fakeACBr {
 	f := &fakeACBr{empresas: map[string]map[string]any{}, nfe: map[string]map[string]any{},
-		nfse: map[string]map[string]any{}, certs: map[string]bool{}}
+		nfse: map[string]map[string]any{}, certs: map[string]bool{}, notas: map[string]*fakeNota{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /token", func(w http.ResponseWriter, r *http.Request) {
 		r.ParseForm()
@@ -156,6 +160,7 @@ func newFakeACBr(t *testing.T) *fakeACBr {
 			writeJSON(w, 404, `{"error": {"code": "NotFound", "message": "Município não atendido"}}`)
 		}
 	}))
+	f.nfseRoutes(mux, authorized, read)
 	f.server = httptest.NewServer(mux)
 	t.Cleanup(f.server.Close)
 	return f

@@ -265,6 +265,10 @@ func Jobs(ctx context.Context, app *core.App) {
 		_, _, err := billing.Run(ctx, app, core.Now())
 		return err
 	})
+	every(30*time.Second, "Fiscal documents", func() error {
+		_, err := fiscal.Poll(ctx, app, core.Now())
+		return err
+	})
 	every(time.Hour, "Fiscal certificates", func() error {
 		_, err := fiscal.Run(ctx, app, core.Now())
 		return err

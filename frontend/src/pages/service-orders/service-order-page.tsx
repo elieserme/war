@@ -1,7 +1,7 @@
 /**
  * The detail of a service order (/service-orders/:id, 06 §5): the status and the next steps
  * (the same rules of the board), the equipments, the issue and the diagnosis, the parts and
- * services, the progress (status history), the signatures and the audit history.
+ * services, the progress (status history), the signatures, the NFS-e and the audit history.
  */
 import { ReactNode, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -38,6 +38,7 @@ import { FormAlert } from '@/components/erp/form-alert';
 import { SafeImage } from '@/components/erp/safe-image';
 import { StatusBadge } from '@/components/erp/status-badge';
 import { PageToolbar } from '@/layouts/app/components/page-header';
+import { FiscalSection } from '@/pages/fiscal/fiscal-document-card';
 import type { PartnerRow } from '@/pages/registry/partners/partners-page';
 import { ApprovalDialog, AssignDialog, CompleteDialog, DeliverDialog } from './service-order-dialogs';
 
@@ -315,6 +316,7 @@ export function ServiceOrderPage() {
                 </CardContent>
               </Card>
             )}
+            {can('fiscal.read') && <FiscalSection orderId={order.id} orderStatus={order.status} />}
           </div>
         </TabsContent>
 

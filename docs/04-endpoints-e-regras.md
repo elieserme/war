@@ -532,6 +532,8 @@ A tela Assinatura abre o pagamento com `?pay=<fatura>` (o link da faixa de aviso
 
 As rotas, as regras e os erros estão em 11 §3: `GET`/`PUT /fiscal/settings`, `PUT`/`DELETE /fiscal/certificate`, `PUT /fiscal/prefecture-credentials`, `GET /fiscal/cities/{ibge}` (`fiscal.read` para ler, `fiscal.manage` para mudar). `PUT /companies/current` aceita `municipalRegistration` (até 50).
 
+As notas (11 §4): `POST /service-orders/{id}/nfse` (`fiscal.issue`, `202`), `GET /fiscal-documents` (filtros `kind`, `status`, `sourceType`, `sourceId`, `from`, `to`; lista com `Link` e `X-Total-Count`) e `GET /fiscal-documents/{id}` (`fiscal.read`), `POST /fiscal-documents/{id}/refresh` e `/email` (`fiscal.issue`), `POST /fiscal-documents/{id}/cancel` (`fiscal.manage`), `GET /fiscal-documents/{id}/pdf` e `/xml` (`fiscal.read`, um link temporário). Códigos: `fiscal_not_ready`, `fiscal_document_exists`, `fiscal_no_services`, `fiscal_mixed_services`, `fiscal_customer_document`, `fiscal_rejected`, `invalid_status`.
+
 ## 14. Plataforma (`/v1/platform`)
 
 Rotas de quem opera o SaaS (10 §3.1), com contas e tokens próprios: um token de empresa não entra

@@ -353,6 +353,9 @@ CELERY_BEAT_SCHEDULE = {
     )
     if JOBS_ENABLED
 }
+if JOBS_ENABLED:
+    # The fiscal documents are followed every 30 s, as the Go API's job (docs/11 §4)
+    CELERY_BEAT_SCHEDULE["fiscal-documents"] = {"task": "fiscal.tasks.poll_documents", "schedule": 30.0}
 
 # Reports (reportlab), external lookups, billing (docs/02 §4, docs/10)
 REPORT_MAX_ROWS = env_int("REPORT_MAX_ROWS", 20000)

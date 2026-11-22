@@ -37,6 +37,11 @@ class FakeAcbr:
         self.nfe: dict[str, dict] = {}
         self.nfse: dict[str, dict] = {}
         self.certs: set[str] = set()
+        # The NFS-e (test_fiscal_documents.py): processando until asked (then autorizada), unless stuck
+        self.notas: dict[str, dict] = {}
+        self.sent: list[dict] = []
+        self.emails = 0
+        self.stuck = False
 
     def __call__(self, method: str, url: str, headers: dict, body: bytes | None):
         with self.lock:
@@ -125,7 +130,62 @@ class FakeAcbr:
             }
             city = cities.get(parts[2])
             return (200, {}, json.dumps(city).encode()) if city else not_found
+        if parts[0] == "nfse":
+            return self.nfse_answer(method, parts, data) or not_found
         return not_found
+
+    def nota(self, n: dict) -> bytes:
+        body = {"id": n["id"], "status": n["status"], "referencia": n["referencia"], "mensagens": []}
+        if n["status"] in ("autorizada", "cancelada"):
+            body |= {
+                "numero": "101",
+                "codigo_verificacao": "ABC123",
+                "link_url": "https://nfse.example/101",
+                "data_emissao": "2026-11-22T10:00:00-03:00",
+                "DPS": {"serie": "1", "nDPS": "7"},
+            }
+        return json.dumps(body).encode()
+
+    def nfse_answer(self, method, parts, data):
+        if parts == ["nfse", "dps"] and method == "POST":
+            self.sent.append(data)
+            for n in self.notas.values():
+                if n["referencia"] == data.get("referencia"):
+                    return 200, {}, self.nota(n)
+            if data["infDPS"]["serv"]["cServ"]["cTribNac"] == "999999":
+                message = "Código de tributação nacional inexistente"
+                return 400, {}, json.dumps({"error": {"code": "ValidationFailed", "message": message}}).encode()
+            n = {"id": f"nfse-{len(self.notas) + 1}", "referencia": data.get("referencia"), "status": "processando"}
+            self.notas[n["id"]] = n
+            return 200, {}, self.nota(n)
+        n = self.notas.get(parts[1]) if len(parts) > 1 else None
+        if n is None:
+            return None
+        if len(parts) == 2 and method == "GET":
+            if n["status"] == "processando" and not self.stuck:
+                n["status"] = "autorizada"
+            return 200, {}, self.nota(n)
+        what = parts[2]
+        if what == "cancelamento" and method == "POST":
+            if "recusar" in data["motivo"]:
+                refused = {
+                    "id": "c1",
+                    "status": "rejeitado",
+                    "mensagens": [{"codigo": "E1", "descricao": "Prazo expirado"}],
+                }
+                return 200, {}, json.dumps(refused).encode()
+            return 200, {}, b'{"id": "c1", "status": "pendente", "mensagens": []}'
+        if what == "cancelamento":
+            n["status"] = "cancelada"
+            return 200, {}, b'{"id": "c1", "status": "concluido", "mensagens": []}'
+        if what == "pdf":
+            return 200, {"Content-Type": "application/pdf"}, b"%PDF-1.4 danfse"
+        if what == "xml":
+            return 200, {"Content-Type": "application/xml"}, b"<NFSe/>"
+        if what == "email":
+            self.emails += 1
+            return 200, {}, b'{"id": "e1", "status": "pending"}'
+        return None
 
 
 @pytest.fixture

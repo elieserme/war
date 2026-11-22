@@ -445,5 +445,233 @@
       }
     },
     "type": "object"
+  },
+  "FiscalMessage": {
+    "type": "object",
+    "description": "Uma mensagem da SEFAZ, da prefeitura ou da ACBr API sobre o documento",
+    "properties": {
+      "code": {
+        "type": "string"
+      },
+      "description": {
+        "type": "string"
+      },
+      "correction": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "code",
+      "description",
+      "correction"
+    ]
+  },
+  "FiscalDocument": {
+    "type": "object",
+    "description": "Uma nota fiscal emitida pela ACBr API (11 §4)",
+    "properties": {
+      "id": {
+        "type": "string",
+        "format": "uuid",
+        "description": "Também a referência enviada à ACBr API"
+      },
+      "kind": {
+        "type": "string",
+        "enum": [
+          "nfe",
+          "nfse"
+        ]
+      },
+      "environment": {
+        "type": "string",
+        "enum": [
+          "homologacao",
+          "producao"
+        ]
+      },
+      "sourceType": {
+        "type": "string",
+        "enum": [
+          "service_order",
+          "sales_order"
+        ]
+      },
+      "sourceId": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "sourceCode": {
+        "type": "string",
+        "description": "O código da OS ou da venda"
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "authorized",
+          "rejected",
+          "error",
+          "cancelling",
+          "cancelled"
+        ],
+        "description": "pending: enviada, esperando a SEFAZ ou a prefeitura; error: recusada pela ACBr API ou sem resposta em 24 h"
+      },
+      "series": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "number": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "accessKey": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "A chave de acesso (NF-e)"
+      },
+      "verificationCode": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "O código de verificação (NFS-e)"
+      },
+      "linkUrl": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "A consulta pública da NFS-e"
+      },
+      "customerName": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "amount": {
+        "type": "string",
+        "description": "O valor do documento"
+      },
+      "messages": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/FiscalMessage"
+        }
+      },
+      "issuedAt": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "format": "date-time"
+      },
+      "authorizedAt": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "format": "date-time"
+      },
+      "cancelReason": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "cancelledAt": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "format": "date-time"
+      },
+      "createdAt": {
+        "type": "string",
+        "format": "date-time"
+      }
+    },
+    "required": [
+      "id",
+      "kind",
+      "environment",
+      "sourceType",
+      "sourceId",
+      "sourceCode",
+      "status",
+      "series",
+      "number",
+      "accessKey",
+      "verificationCode",
+      "linkUrl",
+      "customerName",
+      "amount",
+      "messages",
+      "issuedAt",
+      "authorizedAt",
+      "cancelReason",
+      "cancelledAt",
+      "createdAt"
+    ]
+  },
+  "FiscalDocumentCancel": {
+    "type": "object",
+    "properties": {
+      "reason": {
+        "type": "string",
+        "minLength": 15,
+        "maxLength": 255
+      },
+      "code": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "maxLength": 10,
+        "description": "O código de cancelamento, onde a prefeitura pede um"
+      }
+    },
+    "required": [
+      "reason"
+    ]
+  },
+  "FiscalDocumentEmail": {
+    "type": "object",
+    "properties": {
+      "emails": {
+        "type": "array",
+        "maxItems": 5,
+        "items": {
+          "type": "string",
+          "format": "email"
+        },
+        "description": "Vazio: o e-mail do cliente"
+      }
+    }
+  },
+  "FiscalFile": {
+    "type": "object",
+    "properties": {
+      "url": {
+        "type": "string",
+        "description": "Link temporário do arquivo"
+      },
+      "fileName": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "url",
+      "fileName"
+    ]
   }
 }

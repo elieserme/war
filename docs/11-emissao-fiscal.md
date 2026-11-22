@@ -70,14 +70,17 @@
 |-------|-|
 | `id` (uuid, também a `referencia` enviada à ACBr: um reenvio não duplica) | |
 | `kind` (`nfe`/`nfse`), `environment`, `source_type` (`sales_order`/`service_order`), `source_id` | |
-| `status`: `pending` → `authorized` / `rejected` / `denied` / `error`; `authorized` → `cancelling` → `cancelled` | o `status` da ACBr traduzido (NF-e `pendente/autorizado/rejeitado/denegado/cancelado/erro`; NFS-e `processando/autorizada/negada/cancelada/erro`) |
-| `acbr_id`, `series`, `number`, `access_key` (44, NF-e), `verification_code`, `link_url` (NFS-e), `protocol` | |
+| `status`: `pending` → `authorized` / `rejected` / `error`; `authorized` → `cancelling` → `cancelled` | o `status` da ACBr traduzido (NFS-e `processando` → `pending`, `autorizada`, `negada` → `rejected`, `cancelada`/`substituida` → `cancelled`, `erro`; a NF-e denegada da F11.3 entra como `rejected` com a mensagem da SEFAZ) |
+| `source_code` (o código da OS ou da venda), `customer_name` | para a lista, sem juntar tabelas |
+| `acbr_id`, `series`, `number`, `access_key` (44, NF-e), `verification_code`, `link_url` (NFS-e) | |
 | `amount`, `issued_at`, `authorized_at`, `messages` (jsonb: código, descrição, correção da SEFAZ/prefeitura) | |
-| `xml_path`, `pdf_path` (S3), `cancel_reason`, `cancelled_at`, `created_by` | |
+| `request` (jsonb) | o corpo enviado, guardado para reenviar o mesmo documento quando a ACBr não o recebeu |
+| `xml_path`, `pdf_path` (S3, `{empresa}/fiscal/{tipo}/{id}.xml/.pdf`), `cancel_reason`, `cancel_requested_at`, `cancelled_at`, `next_check_at`, `created_by` | |
 
-- Um documento `pending` ou `authorized` por origem e tipo (índice único parcial). Depois de `rejected` ou `error`, o usuário corrige o cadastro e emite de novo: **a NF-e rejeitada reusa a mesma série e número** (a rejeição não consome o número); a denegada consome.
+- Um documento `pending`, `authorized` ou `cancelling` por origem e tipo (índice único parcial `uq_fiscal_document_source`; `409 fiscal_document_exists`). Depois de `rejected` ou `error`, o usuário corrige o cadastro e emite de novo: **a NF-e rejeitada reusa a mesma série e número** (a rejeição não consome o número); a denegada consome.
 - `sales_orders.fiscal_document_type/key/status` (03) passam a espelhar o último documento da venda, para a lista de pedidos.
-- **Rotas** (permissão `fiscal.issue`, dada ao `owner`, `admin`, `manager` e ao `seller`/`technician` conforme o documento):
+- **Permissões**: `fiscal.read` vê as notas e baixa os arquivos; `fiscal.issue` (do `admin` e do `manager`; o owner tem todas) emite, consulta de novo e reenvia por e-mail; `fiscal.manage` cancela. Um perfil próprio pode dar `fiscal.issue` ao técnico ou ao vendedor.
+- **Rotas**:
 
 | Rota | Faz |
 |------|-----|
@@ -85,12 +88,13 @@
 | `POST /service-orders/{id}/nfse` | NFS-e dos serviços da OS (`completed`/`delivered`) |
 | `POST /service-orders/{id}/nfe` | NF-e das peças da OS, quando houver |
 | `GET /fiscal-documents` | Lista (filtros: tipo, situação, período, origem); `GET /fiscal-documents/{id}` com as mensagens |
-| `POST /fiscal-documents/{id}/refresh` | Consulta a ACBr agora (`/sincronizar`) |
-| `GET /fiscal-documents/{id}/pdf`, `/xml` | Do S3; na primeira vez, da ACBr |
-| `POST /fiscal-documents/{id}/cancel` | `reason` (15 a 255 caracteres). NF-e até 24 h da autorização (depois, só pela SEFAZ do estado); NFS-e conforme a prefeitura (`codigo`, `motivo`) |
-| `POST /fiscal-documents/{id}/email` | Reenvia ao cliente pela ACBr |
+| `POST /fiscal-documents/{id}/refresh` | Consulta a ACBr agora (o documento ou o cancelamento) |
+| `GET /fiscal-documents/{id}/pdf`, `/xml` | `{url, fileName}`: um link temporário do S3; na primeira vez o arquivo vem da ACBr |
+| `POST /fiscal-documents/{id}/cancel` | `reason` (15 a 255 caracteres) e `code` (até 10, onde a prefeitura pede). NF-e até 24 h da autorização (depois, só pela SEFAZ do estado); NFS-e conforme a prefeitura. A recusa da prefeitura é `422 fiscal_rejected` e a nota segue autorizada |
+| `POST /fiscal-documents/{id}/email` | `emails` (até 5; vazio: o e-mail do cliente), enviado pela ACBr; `204` |
 
-- **Job** a cada 30 s: os documentos `pending`/`cancelling` com mais de 10 s, do mais antigo; após 1 hora sem resposta, a cada 10 min; após 24 h, `error` com a mensagem "sem resposta da SEFAZ/prefeitura". Ao autorizar: guarda o XML no S3, atualiza a venda e avisa quem emitiu (sino).
+- **Fluxo**: a emissão confere a OS (`404` antes do `503`, para não revelar a OS de outra empresa), a conta da ACBr (`503 fiscal_unavailable`) e a configuração (`422 fiscal_not_ready` com o que falta), grava o documento `pending` com o corpo e já o envia; a resposta (`202`) traz o estado que a ACBr deu. Uma recusa da ACBr (4xx, menos 401 e 429) vira `error` com a mensagem dela; uma falha de rede ou 5xx fica `pending` e é reenviada com a mesma `referencia`.
+- **Job** a cada 30 s (trava `1006` no Go; `fiscal.tasks.poll_documents` no Celery), 50 por vez: os documentos `pending`/`cancelling` cujo `next_check_at` chegou, do mais antigo; a cada 30 s na primeira hora, depois a cada 10 min; após 24 h, `error` com o código `timeout` (o cancelamento volta a `authorized`). Ao autorizar, guarda o XML no S3; o PDF, no primeiro download. Atualizar a venda e avisar quem emitiu (sino) ficam para a F11.3.
 
 ## 5. NF-e da venda (Simples Nacional e MEI)
 
@@ -113,14 +117,15 @@ DPS (`POST /nfse/dps`, `provedor` da configuração):
 - **`prest`**: CNPJ e IM da empresa; `regTrib` (Simples: `opSimpNac` 2 ou 3 MEI, `regApTribSN` 1).
 - **`toma`**: o cliente da OS (CPF/CNPJ, nome, endereço, e-mail); opcional para pessoa física sem CPF onde a prefeitura aceita.
 - **`serv.cServ`**: `cTribNac` do `service_code` do serviço (ou o padrão), `cTribMun`, `xDescServ` com os serviços da OS (um por linha) e o equipamento.
-- **`valores`**: `vServ` = total dos serviços da OS; desconto incondicionado; `trib.tribMun` com `tribISSQN` 1 e `pAliq` da configuração (o Simples informa a alíquota do anexo).
+- **`valores`**: `vServ` = o bruto dos serviços da OS (quantidade × preço); `vDescIncond` = os descontos dos serviços mais a parte deles no desconto da OS (desconto × serviços / (peças + serviços)); o valor do documento é a diferença. `trib.tribMun` com `tribISSQN` 1, `tpRetISSQN` 1 e `pAliq` da configuração (o Simples informa a alíquota do anexo).
+- Os serviços da OS com `service_code` de 6 dígitos diferentes não cabem numa NFS-e (`422 fiscal_mixed_services`); sem serviços com valor, `422 fiscal_no_services`; cliente pessoa jurídica sem CNPJ, `422 fiscal_customer_document`. O endereço do tomador vai quando tem o código IBGE e o logradouro (número `S/N` quando falta).
 - Uma OS com peças tem a NF-e das peças à parte (`POST /service-orders/{id}/nfe`, §5 com os itens de produto).
 
 ## 7. Telas (frontend)
 
 - **Configurações › Fiscal** (`fiscal.manage`): os dados que faltam da empresa (IE, IM, regime), o ambiente de cada documento (um selo **Homologação** em laranja enquanto não for produção, e a confirmação ao passar a produção), a numeração da NF-e, os padrões do serviço, as credenciais da prefeitura quando a cidade pede, e o **certificado**: enviar (arquivo + senha), ver titular, CNPJ e validade (com o aviso quando faltar menos de 30 dias), trocar e remover.
 - **Venda e OS**: o botão **Emitir NF-e** / **Emitir NFS-e** (só com a configuração completa; senão, o que falta), o estado do documento (pendente, autorizado, rejeitado com as mensagens), **Baixar DANFE/XML**, **Cancelar**, e o reenvio após corrigir.
-- **Fiscal › Notas emitidas**: a lista com filtros, o total do período e o download dos XML do mês em zip (para o contador).
+- **Notas fiscais** (menu, `fiscal.read`, `/fiscal/documents`): a lista com filtros de situação, tipo e período; a linha abre a nota com as ações. Na OS, o cartão **NFS-e** do Resumo emite, acompanha (a tela consulta a cada 5 s enquanto a nota espera) e mostra a última nota. O total do período e o zip dos XML do mês (para o contador) ficam para depois.
 - Em homologação, os documentos levam a faixa "Sem valor fiscal" na tela e no PDF (a SEFAZ já marca o DANFE).
 
 ## 8. A plataforma emite a NFS-e da mensalidade (admin.decisao.net)

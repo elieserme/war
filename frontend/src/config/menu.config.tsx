@@ -9,6 +9,7 @@ import {
   LifeBuoy,
   Settings,
   LayoutDashboard,
+  ReceiptText,
   ShoppingBag,
   ShoppingCart,
   UserCog,
@@ -77,6 +78,7 @@ export const MENU_SIDEBAR: MenuConfig = [
       { title: 'Transferências', path: '/finance/transfers', permission: 'financial_transfers.read' },
     ],
   },
+  { title: 'Notas fiscais', icon: ReceiptText, path: '/fiscal/documents', permission: 'fiscal.read' },
   {
     title: 'Cadastros',
     icon: Users,

@@ -368,6 +368,46 @@ CREATE TABLE public.financial_transfer (
     CONSTRAINT ck_financial_transfer_accounts CHECK ((from_account_id <> to_account_id))
 );
 
+-- A fiscal document of the company (11 §4): an NFS-e (or, later, an NF-e) of a service order or
+-- a sale, sent to the ACBr API with its id as the referencia (a resend does not duplicate) and
+-- followed by the job until its final status. request is the body sent, kept to send it again.
+CREATE TABLE public.fiscal_document (
+    tenant_id character varying(14) NOT NULL,
+    id uuid NOT NULL,
+    kind character varying(5) NOT NULL,
+    environment character varying(20) NOT NULL,
+    source_type character varying(20) NOT NULL,
+    source_id uuid NOT NULL,
+    source_code character varying(30) NOT NULL,
+    status character varying(12) DEFAULT 'pending'::character varying NOT NULL,
+    acbr_id character varying(100),
+    series character varying(5),
+    number character varying(20),
+    access_key character varying(60),
+    verification_code character varying(60),
+    link_url character varying(1000),
+    customer_name character varying(300),
+    amount numeric(15,2) NOT NULL,
+    request jsonb NOT NULL,
+    messages jsonb DEFAULT '[]'::jsonb NOT NULL,
+    issued_at timestamp with time zone,
+    authorized_at timestamp with time zone,
+    xml_path character varying(255),
+    pdf_path character varying(255),
+    cancel_reason character varying(255),
+    cancel_requested_at timestamp with time zone,
+    cancelled_at timestamp with time zone,
+    next_check_at timestamp with time zone,
+    created_at timestamp with time zone,
+    created_by uuid,
+    updated_at timestamp with time zone,
+    updated_by uuid,
+    CONSTRAINT ck_fiscal_document_kind CHECK (((kind)::text = ANY (ARRAY[('nfe'::character varying)::text, ('nfse'::character varying)::text]))),
+    CONSTRAINT ck_fiscal_document_environment CHECK (((environment)::text = ANY (ARRAY[('homologacao'::character varying)::text, ('producao'::character varying)::text]))),
+    CONSTRAINT ck_fiscal_document_source_type CHECK (((source_type)::text = ANY (ARRAY[('service_order'::character varying)::text, ('sales_order'::character varying)::text]))),
+    CONSTRAINT ck_fiscal_document_status CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('authorized'::character varying)::text, ('rejected'::character varying)::text, ('error'::character varying)::text, ('cancelling'::character varying)::text, ('cancelled'::character varying)::text])))
+);
+
 -- The fiscal settings of a company (11 §3), one row: what it issues (NF-e, NFS-e), in which
 -- environment, the defaults of the documents and what the ACBr API answered about the
 -- certificate (the .pfx and its password stay at the ACBr). The credentials of the prefecture
@@ -1464,6 +1504,9 @@ ALTER TABLE ONLY public.financial_transaction
 ALTER TABLE ONLY public.financial_transfer
     ADD CONSTRAINT pk_financial_transfer PRIMARY KEY (tenant_id, id);
 
+ALTER TABLE ONLY public.fiscal_document
+    ADD CONSTRAINT pk_fiscal_document PRIMARY KEY (tenant_id, id);
+
 ALTER TABLE ONLY public.fiscal_settings
     ADD CONSTRAINT pk_fiscal_settings PRIMARY KEY (tenant_id);
 
@@ -1833,6 +1876,14 @@ CREATE UNIQUE INDEX uq_brand_model_name_brand_id ON public.brand_model USING btr
 
 CREATE UNIQUE INDEX uq_brand_name ON public.brand USING btree (tenant_id, name);
 
+-- One live document of a kind per source: after a rejection or an error it is issued again
+CREATE UNIQUE INDEX uq_fiscal_document_source ON public.fiscal_document USING btree (tenant_id, source_type, source_id, kind) WHERE ((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('authorized'::character varying)::text, ('cancelling'::character varying)::text]));
+
+CREATE INDEX ix_fiscal_document_created_at ON public.fiscal_document USING btree (tenant_id, created_at);
+
+-- The documents the job follows
+CREATE INDEX ix_fiscal_document_next_check_at ON public.fiscal_document USING btree (next_check_at) WHERE ((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('cancelling'::character varying)::text]));
+
 CREATE UNIQUE INDEX uq_cash_session_open ON public.cash_session USING btree (tenant_id, operator_id, store_id) WHERE ((status)::text = 'open'::text);
 
 CREATE UNIQUE INDEX uq_color_name ON public.color USING btree (tenant_id, name);
@@ -1996,6 +2047,9 @@ ALTER TABLE ONLY public.financial_transfer
 
 ALTER TABLE ONLY public.financial_transfer
     ADD CONSTRAINT fk_financial_transfer_tenant_id FOREIGN KEY (tenant_id) REFERENCES public.company(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.fiscal_document
+    ADD CONSTRAINT fk_fiscal_document_tenant_id FOREIGN KEY (tenant_id) REFERENCES public.company(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.fiscal_settings
     ADD CONSTRAINT fk_fiscal_settings_tenant_id FOREIGN KEY (tenant_id) REFERENCES public.company(id) ON DELETE CASCADE;

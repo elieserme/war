@@ -227,7 +227,8 @@ func (a *ACBr) newToken(ctx context.Context) (string, time.Time, error) {
 	return body.AccessToken, time.Now().Add(time.Duration(body.ExpiresIn) * time.Second), nil
 }
 
-// do sends a request with JSON (or none) and decodes the JSON of the answer into out. A 401
+// do sends a request with JSON (or none) and decodes the JSON of the answer into out (a
+// *[]byte takes the body as it is: a PDF, an XML). A 401
 // asks a new token once; a 429 waits for its Retry-After (up to 5 s) once.
 func (a *ACBr) do(ctx context.Context, method, path string, body, out any) error {
 	var payload []byte
@@ -252,7 +253,11 @@ func (a *ACBr) do(ctx context.Context, method, path string, body, out any) error
 			return err
 		}
 		request.Header.Set("Authorization", "Bearer "+token)
-		request.Header.Set("Accept", "application/json")
+		if _, raw := out.(*[]byte); raw {
+			request.Header.Set("Accept", "*/*")
+		} else {
+			request.Header.Set("Accept", "application/json")
+		}
 		if payload != nil {
 			request.Header.Set("Content-Type", "application/json")
 		}
@@ -283,6 +288,10 @@ func (a *ACBr) do(ctx context.Context, method, path string, body, out any) error
 			slog.Info("ACBr API", "method", method, "path", redact(path), "status", e.status, "code", e.code,
 				"request", response.Header.Get("x-request-id"))
 			return e
+		}
+		if raw, ok := out.(*[]byte); ok {
+			*raw = data
+			return nil
 		}
 		if out == nil || len(bytes.TrimSpace(data)) == 0 {
 			return nil
@@ -455,4 +464,79 @@ func (a *ACBr) City(ctx context.Context, ibge string) (*City, error) {
 	}
 	a.cities.Store(ibge, cityEntry{city: &c, at: time.Now()})
 	return &c, nil
+}
+
+// ---- the NFS-e (11 §6)
+
+// Message is a message of the SEFAZ or of the prefecture about a document
+type Message struct {
+	Code        string `json:"codigo"`
+	Description string `json:"descricao"`
+	Correction  string `json:"correcao,omitempty"`
+}
+
+// NFSe is a nota of the ACBr API: status processando, autorizada, negada, cancelada,
+// substituida or erro
+type NFSe struct {
+	ID               string    `json:"id"`
+	Status           string    `json:"status"`
+	Number           string    `json:"numero"`
+	VerificationCode string    `json:"codigo_verificacao"`
+	LinkURL          string    `json:"link_url"`
+	IssuedAt         string    `json:"data_emissao"`
+	Messages         []Message `json:"mensagens"`
+	DPS              *struct {
+		Series string `json:"serie"`
+		Number string `json:"nDPS"`
+	} `json:"DPS"`
+}
+
+// Cancellation is the cancelamento of an NFS-e: pendente, concluido, rejeitado or erro
+type Cancellation struct {
+	ID       string    `json:"id"`
+	Status   string    `json:"status"`
+	Messages []Message `json:"mensagens"`
+}
+
+// IssueNFSe sends a DPS (POST /nfse/dps)
+func (a *ACBr) IssueNFSe(ctx context.Context, dps json.RawMessage) (*NFSe, error) {
+	var n NFSe
+	return &n, a.do(ctx, http.MethodPost, "/nfse/dps", dps, &n)
+}
+
+// NFSe is the nota as the ACBr API has it now
+func (a *ACBr) NFSe(ctx context.Context, id string) (*NFSe, error) {
+	var n NFSe
+	return &n, a.do(ctx, http.MethodGet, "/nfse/"+url.PathEscape(id), nil, &n)
+}
+
+// CancelNFSe asks the cancellation (the code only where the prefecture asks one)
+func (a *ACBr) CancelNFSe(ctx context.Context, id, code, reason string) (*Cancellation, error) {
+	body := map[string]string{"motivo": reason}
+	if code != "" {
+		body["codigo"] = code
+	}
+	var c Cancellation
+	return &c, a.do(ctx, http.MethodPost, "/nfse/"+url.PathEscape(id)+"/cancelamento", body, &c)
+}
+
+// NFSeCancellation is the state of the cancellation asked
+func (a *ACBr) NFSeCancellation(ctx context.Context, id string) (*Cancellation, error) {
+	var c Cancellation
+	return &c, a.do(ctx, http.MethodGet, "/nfse/"+url.PathEscape(id)+"/cancelamento", nil, &c)
+}
+
+// NFSeFile is the DANFSe ("pdf") or the XML ("xml") of an authorized nota
+func (a *ACBr) NFSeFile(ctx context.Context, id, kind string) ([]byte, error) {
+	var data []byte
+	return data, a.do(ctx, http.MethodGet, "/nfse/"+url.PathEscape(id)+"/"+kind, nil, &data)
+}
+
+// EmailNFSe sends the nota by e-mail (no address: the one of the tomador)
+func (a *ACBr) EmailNFSe(ctx context.Context, id string, emails []string) error {
+	to := make([]map[string]string, len(emails))
+	for i, e := range emails {
+		to[i] = map[string]string{"email": e}
+	}
+	return a.do(ctx, http.MethodPost, "/nfse/"+url.PathEscape(id)+"/email", map[string]any{"destinatarios": to}, nil)
 }

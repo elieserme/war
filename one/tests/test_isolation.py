@@ -13,6 +13,7 @@ import pytest
 
 from billing.models import Subscription
 from core.audit import now
+from fiscal.models import FiscalDocument
 from tests.conftest import all_of, s, uuid_v7
 from tests.test_billing import cycle
 from tests.test_finance import category
@@ -127,6 +128,24 @@ def fixtures(api, o) -> dict[str, str]:
     ids["/v1/billing/invoices"] = s(api.get("/v1/billing/invoices", o).expect(200), "[0].id")
     ids["/v1/support/tickets"] = api.create(
         o, "/v1/support/tickets", {"subject": "Chamado de A", "category": "question", "body": "Mensagem de A"}
+    )
+    # An authorized NFS-e of A, made in the table (issuing it needs the ACBr API)
+    order = ids["/v1/service-orders"]
+    ids["/v1/fiscal-documents"] = str(
+        FiscalDocument.objects.create(
+            tenant_id=o.company_id,
+            id=uuid_v7(),
+            kind="nfse",
+            environment="homologacao",
+            source_type="service_order",
+            source_id=order,
+            source_code="OS-A",
+            status="authorized",
+            acbr_id="nfse-a",
+            amount="10",
+            request={},
+            created_at=now(),
+        ).id
     )
     return ids
 
