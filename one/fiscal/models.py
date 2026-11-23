@@ -151,3 +151,159 @@ class FiscalDocument(TenantModel):
 
     def __str__(self):
         return f"{self.kind} {self.number or self.id} ({self.status})"
+
+
+TAX_REGIMES = ("mei", "simples_nacional", "simples_excesso", "lucro_presumido", "lucro_real")
+
+
+class PlatformFiscalSettings(models.Model):
+    """
+    The issuer of the NFS-e of the subscriptions (docs/11 §8), one row (id 1): decisao.net, one more
+    empresa of the same ACBr account, its NFS-e settings and what the ACBr API answered about its
+    certificate (the .pfx and its password stay at the ACBr)
+    """
+
+    id = models.SmallIntegerField(primary_key=True, default=1)
+    cnpj = models.CharField(max_length=14, null=True, blank=True)
+    legal_name = models.CharField(max_length=255, null=True, blank=True)
+    trade_name = models.CharField(max_length=255, null=True, blank=True)
+    municipal_registration = models.CharField(max_length=50, null=True, blank=True)
+    tax_regime = models.CharField(max_length=30, default="simples_nacional")
+    email = models.CharField(max_length=255, null=True, blank=True)
+    phone = models.CharField(max_length=30, null=True, blank=True)
+    zip_code = models.CharField(max_length=8, null=True, blank=True)
+    street = models.CharField(max_length=255, null=True, blank=True)
+    number = models.CharField(max_length=255, null=True, blank=True)
+    complement = models.CharField(max_length=255, null=True, blank=True)
+    district = models.CharField(max_length=255, null=True, blank=True)
+    city = models.CharField(max_length=255, null=True, blank=True)
+    city_ibge_code = models.CharField(max_length=7, null=True, blank=True)
+    state = models.CharField(max_length=2, null=True, blank=True)
+    nfse_enabled = models.BooleanField(default=False)
+    nfse_environment = models.CharField(max_length=20, default="homologacao")
+    nfse_provider = models.CharField(max_length=100, null=True, blank=True)
+    nfse_city_environments = ArrayField(models.CharField(max_length=20), default=list, blank=True)
+    nfse_city_credentials = ArrayField(models.CharField(max_length=30), default=list, blank=True)
+    nfse_national_code = models.CharField(max_length=6, null=True, blank=True)
+    nfse_municipal_code = models.CharField(max_length=20, null=True, blank=True)
+    nfse_iss_rate = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    nfse_special_regime = models.SmallIntegerField(default=0)
+    nfse_description = models.CharField(max_length=500, null=True, blank=True)
+    certificate_subject = models.CharField(max_length=500, null=True, blank=True)
+    certificate_cnpj = models.CharField(max_length=14, null=True, blank=True)
+    certificate_issuer = models.CharField(max_length=500, null=True, blank=True)
+    certificate_serial = models.CharField(max_length=100, null=True, blank=True)
+    certificate_thumbprint = models.CharField(max_length=100, null=True, blank=True)
+    certificate_valid_from = models.DateTimeField(null=True, blank=True)
+    certificate_valid_until = models.DateTimeField(null=True, blank=True)
+    certificate_uploaded_at = models.DateTimeField(null=True, blank=True)
+    certificate_uploaded_by = models.UUIDField(null=True, blank=True)
+    acbr_synced_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(null=True, blank=True)
+    updated_by = models.UUIDField(null=True, blank=True)
+
+    class Meta:
+        db_table = "platform_fiscal_settings"
+        constraints = [
+            models.CheckConstraint(condition=Q(id=1), name="ck_platform_fiscal_settings_one"),
+            models.CheckConstraint(
+                condition=Q(tax_regime__in=TAX_REGIMES), name="ck_platform_fiscal_settings_tax_regime"
+            ),
+            models.CheckConstraint(
+                condition=Q(nfse_environment__in=ENVIRONMENTS), name="ck_platform_fiscal_settings_nfse_environment"
+            ),
+        ]
+
+    def __str__(self):
+        return f"platform fiscal settings {self.cnpj or ''}"
+
+
+PLATFORM_STATUSES = ("pending", "authorized", "rejected", "error", "cancelling", "cancelled")
+
+
+class PlatformFiscalDocument(models.Model):
+    """
+    The NFS-e of a paid invoice (docs/11 §8), issued by decisao.net to the company: the fields of
+    FiscalDocument, the invoice as the source. Kept when the company is deleted (the invoice too).
+    The properties tenant_id, source_type, source_id and source_code let the code of the documents
+    of the companies follow it.
+    """
+
+    platform = True
+
+    id = models.UUIDField(primary_key=True, editable=False)
+    company_id = models.CharField(max_length=14)
+    invoice = models.ForeignKey("billing.Invoice", models.PROTECT, related_name="+", db_index=False)
+    invoice_number = models.BigIntegerField()
+    kind = models.CharField(max_length=5, default="nfse")
+    environment = models.CharField(max_length=20)
+    status = models.CharField(max_length=12, default="pending")
+    acbr_id = models.CharField(max_length=100, null=True, blank=True)
+    series = models.CharField(max_length=5, null=True, blank=True)
+    number = models.CharField(max_length=20, null=True, blank=True)
+    access_key = models.CharField(max_length=60, null=True, blank=True)
+    verification_code = models.CharField(max_length=60, null=True, blank=True)
+    link_url = models.CharField(max_length=1000, null=True, blank=True)
+    customer_name = models.CharField(max_length=300, null=True, blank=True)
+    amount = models.DecimalField(max_digits=15, decimal_places=2)
+    request = models.JSONField()
+    messages = models.JSONField(default=list)
+    issued_at = models.DateTimeField(null=True, blank=True)
+    authorized_at = models.DateTimeField(null=True, blank=True)
+    xml_path = models.CharField(max_length=255, null=True, blank=True)
+    pdf_path = models.CharField(max_length=255, null=True, blank=True)
+    cancel_reason = models.CharField(max_length=255, null=True, blank=True)
+    cancel_requested_at = models.DateTimeField(null=True, blank=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    next_check_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField()
+    created_by = models.UUIDField(null=True, blank=True)
+    updated_at = models.DateTimeField(null=True, blank=True)
+    updated_by = models.UUIDField(null=True, blank=True)
+
+    class Meta:
+        db_table = "platform_fiscal_document"
+        constraints = [
+            models.CheckConstraint(condition=Q(kind="nfse"), name="ck_platform_fiscal_document_kind"),
+            models.CheckConstraint(
+                condition=Q(environment__in=ENVIRONMENTS), name="ck_platform_fiscal_document_environment"
+            ),
+            models.CheckConstraint(
+                condition=Q(status__in=PLATFORM_STATUSES), name="ck_platform_fiscal_document_status"
+            ),
+            # One live NFS-e per invoice: after a rejection, an error or a cancellation it is issued again
+            models.UniqueConstraint(
+                fields=["invoice"],
+                condition=Q(status__in=("pending", "authorized", "cancelling")),
+                name="uq_platform_fiscal_document_invoice",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["invoice", "created_at"], name="ix_platform_fiscal_doc_invoice"),
+            models.Index(fields=["company_id", "created_at"], name="ix_platform_fiscal_doc_company"),
+            models.Index(fields=["created_at"], name="ix_platform_fiscal_doc_created"),
+            models.Index(
+                fields=["next_check_at"],
+                condition=Q(status__in=("pending", "cancelling")),
+                name="ix_platform_fiscal_doc_next",
+            ),
+        ]
+
+    def __str__(self):
+        return f"nfse {self.number or self.id} of invoice {self.invoice_number} ({self.status})"
+
+    @property
+    def tenant_id(self) -> str:
+        return self.company_id
+
+    @property
+    def source_type(self) -> str:
+        return "invoice"
+
+    @property
+    def source_id(self):
+        return self.invoice_id
+
+    @property
+    def source_code(self) -> str:
+        return str(self.invoice_number)

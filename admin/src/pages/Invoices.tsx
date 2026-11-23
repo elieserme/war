@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link as RouterLink, useSearchParams } from "react-router-dom";
 
-import { EventOutlined, PaidOutlined, ReplayOutlined, SearchOutlined } from "@mui/icons-material";
+import { EventOutlined, PaidOutlined, ReceiptOutlined, ReplayOutlined, SearchOutlined } from "@mui/icons-material";
 import {
   Alert,
   Box,
@@ -26,11 +26,12 @@ import {
 import { DataGrid, type GridColDef, type GridPaginationModel } from "@mui/x-data-grid";
 
 import { api } from "../api";
-import { Field, FieldGrid, useToast } from "../components/common";
+import { errorMessage, Field, FieldGrid, useToast } from "../components/common";
 import { endOfDay, FormDialog, moneyInput } from "../components/FormDialog";
 import { PageHeader } from "../components/Layout";
 import { formatDate, formatDateTime, formatInteger, formatMoney, formatPeriod, INVOICE_STATUS, paymentMethod } from "../format";
 import { useLoad } from "../useLoad";
+import { DocumentDialog, NFSeChip } from "./Fiscal";
 
 export interface Invoice {
   id: string;
@@ -54,6 +55,8 @@ export interface Invoice {
   paymentId: string | null;
   note: string | null;
   createdAt: string;
+  /** The latest NFS-e of the invoice, issued by decisao.net (docs/11 §8) */
+  nfse: { id: string; status: string; number: string | null; environment: string } | null;
 }
 
 interface InvoiceDetail extends Invoice {
@@ -189,6 +192,8 @@ export const InvoiceList = () => {
 export const InvoiceDialog = ({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged?: () => void }) => {
   const { data, setData, error, loading } = useLoad(() => api.get<InvoiceDetail>(`/invoices/${id}`), [id]);
   const [action, setAction] = useState<"refund" | "paid" | "due" | null>(null);
+  const [nfse, setNfse] = useState(false);
+  const [issueError, setIssueError] = useState<string | null>(null);
   const { show, toast } = useToast();
   const done = (message: string) => (detail: unknown) => {
     setData(detail as InvoiceDetail);
@@ -205,6 +210,7 @@ export const InvoiceDialog = ({ id, onClose, onChanged }: { id: string; onClose:
       <DialogContent>
         {loading && !data && <LinearProgress />}
         {error && <Alert severity="error">{error}</Alert>}
+        {issueError && <Alert severity="error" sx={{ mb: 2 }}>{issueError}</Alert>}
         {data && (
           <>
             <FieldGrid>
@@ -224,6 +230,15 @@ export const InvoiceDialog = ({ id, onClose, onChanged }: { id: string; onClose:
               <Field label="Pagamento no Mercado Pago">{data.paymentId ?? "—"}</Field>
               <Field label="Reembolsado">{formatMoney(data.refunded)}</Field>
               {data.note && <Field label="Nota">{data.note}</Field>}
+              <Field label="NFS-e">
+                {data.nfse ? (
+                  <Link component="button" type="button" onClick={() => setNfse(true)} sx={{ display: "inline-flex", gap: 1, alignItems: "center" }}>
+                    <NFSeChip status={data.nfse.status} /> {data.nfse.number ?? ""}
+                  </Link>
+                ) : (
+                  "—"
+                )}
+              </Field>
             </FieldGrid>
             {data.refunds.length > 0 && (
               <Table size="small" sx={{ mt: 2 }}>
@@ -262,6 +277,23 @@ export const InvoiceDialog = ({ id, onClose, onChanged }: { id: string; onClose:
               Baixa manual
             </Button>
           </>
+        )}
+        {data?.status === "paid" && Number(data.paidAmount ?? data.total) > 0 && (!data.nfse || ["rejected", "error", "cancelled"].includes(data.nfse.status)) && (
+          <Button
+            startIcon={<ReceiptOutlined />}
+            onClick={async () => {
+              setIssueError(null);
+              try {
+                await api.post(`/invoices/${id}/nfse`);
+                setData(await api.get<InvoiceDetail>(`/invoices/${id}`));
+                show("NFS-e enviada à prefeitura.");
+              } catch (e) {
+                setIssueError(errorMessage(e));
+              }
+            }}
+          >
+            Emitir NFS-e
+          </Button>
         )}
         {data && Number(data.refundable) > 0 && (
           <Button color="error" startIcon={<ReplayOutlined />} onClick={() => setAction("refund")}>
@@ -307,6 +339,13 @@ export const InvoiceDialog = ({ id, onClose, onChanged }: { id: string; onClose:
           confirm="Alterar"
           onClose={() => setAction(null)}
           onSubmit={async (v) => done("Vencimento alterado.")(await api.post(`/invoices/${id}/due-date`, { dueAt: endOfDay(v.date) }))}
+        />
+      )}
+      {data?.nfse && nfse && (
+        <DocumentDialog
+          id={data.nfse.id}
+          onClose={() => setNfse(false)}
+          onChanged={async () => setData(await api.get<InvoiceDetail>(`/invoices/${id}`))}
         />
       )}
       {toast}

@@ -130,10 +130,10 @@ DPS (`POST /nfse/dps`, `provedor` da configuração):
 
 ## 8. A plataforma emite a NFS-e da mensalidade (admin.decisao.net)
 
-- **Emitente da plataforma**: tabela global `platform_fiscal_settings` (uma linha): CNPJ, razão, IM, endereço, regime, ambiente, `cTribNac` do serviço (licenciamento/cessão de software), alíquota do ISS e o certificado (mesmos campos do §3). Na ACBr, a decisao.net é mais uma `empresa` da mesma conta.
-- **Admin › Fiscal** (papel de operador `admin` da plataforma; 05): os dados, o ambiente, o certificado (enviar, ver a validade, trocar), o histórico de NFS-e emitidas.
-- **Emissão**: quando uma fatura da mensalidade fica **paga** (pagamento do Mercado Pago aprovado ou baixa manual, 10 §3.4), um documento `pending` é criado na mesma transação e o job envia a NFS-e: tomador = a empresa cliente (CNPJ, razão, endereço, e-mail do `owner`), serviço = "Assinatura decisao.net — plano X, período Y", valor = o pago. Um estorno da fatura cancela a NFS-e (operador). Tabela global `platform_fiscal_document`, com os campos do §4 e a fatura como origem.
-- **Cliente**: a NFS-e aparece em Configurações › Assinatura, ao lado da fatura (PDF e XML), e vai por e-mail.
+- **Emitente da plataforma**: tabela global `platform_fiscal_settings` (uma linha, `id = 1`): CNPJ, razão, IM, endereço, regime, e-mail, ambiente, `cTribNac` do serviço (licenciamento/cessão de software), alíquota do ISS, regime especial, a descrição (padrão "Licença de uso do software decisao.net (SaaS)") e os dados do certificado (os mesmos do §3). Na ACBr, a decisao.net é mais uma `empresa` da mesma conta; salvar envia a empresa, a cidade e a configuração da NFS-e. As credenciais da prefeitura não são aceitas para a plataforma: uma cidade que as pede entra em `missing` (`prefectureCredentials`). O certificado da plataforma não tem o job de avisos: a tela mostra os dias que faltam.
+- **Admin › Fiscal** (operadores; 05): o que falta, os dados, o ambiente (produção pede a confirmação), o certificado (enviar com a senha, validade, trocar, remover) e as NFS-e emitidas, com consultar, cancelar, PDF e XML. As escritas vão para `platform_audit`.
+- **Emissão**: quando uma fatura da mensalidade fica **paga** com valor acima de zero (pagamento do Mercado Pago aprovado ou baixa manual, 10 §3.4) e a NFS-e da plataforma está ligada e completa, um documento `pending` é criado na mesma transação e o job do §4 o envia. Tomador = a empresa cliente (CNPJ, razão, endereço; e-mail o da empresa, ou o do dono), serviço = a descrição, o plano, o período e o número da fatura, valor = o pago. Fatura paga antes de a emissão estar pronta, ou com a nota rejeitada ou cancelada: o operador emite em `POST /v1/platform/invoices/{id}/nfse`. Um reembolso não cancela a NFS-e sozinho: o operador cancela (o motivo como no §4) e, num reembolso parcial, emite de novo. Tabela global `platform_fiscal_document`, com os campos do §4, `company_id` e a fatura como origem (`sourceType` `invoice`), uma nota viva por fatura.
+- **Cliente**: a fatura traz `nfse` (situação e número da última); Configurações › Assinatura mostra **NFS-e** ao lado da fatura e no comprovante (PDF e XML, `GET /v1/billing/invoices/{id}/nfse/pdf|xml`, `billing.manage`).
 
 ## 9. Fases
 
@@ -142,7 +142,7 @@ DPS (`POST /nfse/dps`, `provedor` da configuração):
 | **F11.1 Base** | Cliente da ACBr (token compartilhado, stub), `company.municipal_registration`, `fiscal_settings`, sincronização da empresa, envio/troca/remoção do certificado e os avisos de vencimento; tela Configurações › Fiscal |
 | **F11.2 NFS-e da OS** | `fiscal_document`, o job de consulta, NFS-e da OS, PDF/XML no S3, cancelamento; botões na OS e a lista Fiscal › Notas emitidas |
 | **F11.3 NF-e da venda** | NF-e (Simples/MEI) da venda e das peças da OS, numeração, conferência prévia do cadastro, cancelamento |
-| **F11.4 Plataforma** | `platform_fiscal_settings`, Admin › Fiscal com o certificado da decisao.net, NFS-e da mensalidade paga, NFS-e na tela de assinatura |
+| **F11.4 Plataforma** | `platform_fiscal_settings`, `platform_fiscal_document`, Admin › Fiscal com o certificado da decisao.net, NFS-e da mensalidade paga, NFS-e na tela de assinatura |
 | Depois | Carta de correção e inutilização; NFC-e no PDV; regime normal (ICMS/PIS/COFINS por CST); filiais com CNPJ próprio; IBS/CBS; emissão pelo app; limite de notas por plano |
 
 Cada fase vale nas duas APIs, com os testes de contrato e os e2e contra o stub, e atualiza 02, 03, 04, 06, 05 (F11.4) e 08.

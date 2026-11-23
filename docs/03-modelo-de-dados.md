@@ -960,6 +960,10 @@ CREATE INDEX ix_fin_tx_installment ON financial_transactions (installment_id);
 
 `fiscal_document` (da empresa, PK `(tenant_id, id)`, `ON DELETE CASCADE`): uma nota emitida pela ACBr, com `kind` (`nfe`/`nfse`), `environment`, a origem (`source_type` `service_order`/`sales_order`, `source_id`, `source_code`), `status` (`pending`, `authorized`, `rejected`, `error`, `cancelling`, `cancelled`, `denied`, com `CHECK`), o que a ACBr devolveu (`acbr_id`, série, número, chave, código de verificação, link, `messages` jsonb), `amount`, `request` (jsonb, o corpo enviado), os caminhos do XML e do PDF no S3, o cancelamento e `next_check_at`, com os campos de auditoria. `uq_fiscal_document_source` (único parcial: uma nota viva por origem e tipo), `uq_fiscal_document_number` (único parcial: o número de uma NF-e, por ambiente e série, fora as rejeitadas e com erro) e `ix_fiscal_document_next_check_at` (parcial, para o job). Os campos estão em 11 §4.
 
+`platform_fiscal_settings` (global, `id smallint` PK com `CHECK (id = 1)`): o emitente da NFS-e das mensalidades, a decisao.net (11 §8): CNPJ, razão social, nome fantasia, IM, regime, e-mail, telefone, endereço, a NFS-e (ligada, ambiente com `CHECK`, `nfse_national_code`, `nfse_municipal_code`, `nfse_iss_rate`, `nfse_special_regime`, `nfse_description`, o que a cidade pede), os dados do certificado e `acbr_synced_at`, com os campos de auditoria.
+
+`platform_fiscal_document` (global, PK `id`): a NFS-e de uma fatura da mensalidade, com os campos do `fiscal_document` (`kind` sempre `nfse`; `status` sem `denied`), `company_id` (o CNPJ do tomador), `invoice_id` (FK para `invoice`) e `invoice_number`. `uq_platform_fiscal_document_invoice` (único parcial: uma NFS-e viva por fatura, fora as rejeitadas, com erro e canceladas), `ix_platform_fiscal_document_company_id` e `ix_platform_fiscal_document_next_check_at` (parcial, para o job).
+
 ## 11. Anexos e e-mail
 
 ```sql

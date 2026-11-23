@@ -94,6 +94,17 @@ type document struct {
 	CancelledAt      *time.Time
 	CreatedAt        time.Time
 	CreatedBy        *uuid.UUID
+	// Platform is a NFS-e of decisao.net (platform_fiscal_document): Tenant is the company it
+	// was issued to, the source its invoice
+	Platform bool
+}
+
+// table is where the document is, and the column of its company
+func (d *document) table() (string, string) {
+	if d.Platform {
+		return "platform_fiscal_document", "company_id"
+	}
+	return "fiscal_document", "tenant_id"
 }
 
 const documentColumns = `tenant_id, id, kind, environment, source_type, source_id, source_code, status, acbr_id, series,
@@ -116,6 +127,28 @@ func scanDocument(row pgx.Row) (*document, error) {
 	return &d, nil
 }
 
+// platformDocumentColumns are documentColumns of platform_fiscal_document
+const platformDocumentColumns = `company_id, id, kind, environment, 'invoice', invoice_id, invoice_number::text, status, acbr_id,
+	series, number, access_key, verification_code, link_url, customer_name, amount, request, messages, issued_at,
+	authorized_at, xml_path, pdf_path, cancel_reason, cancel_requested_at, cancelled_at, created_at, created_by`
+
+// loadPlatformDocument is a NFS-e of decisao.net (of the company, when given)
+func loadPlatformDocument(ctx context.Context, q core.Querier, company string, id uuid.UUID, lock bool) (*document, error) {
+	sql := "select " + platformDocumentColumns + " from platform_fiscal_document where id = $1 and ($2 = '' or company_id = $2)"
+	if lock {
+		sql += " for update"
+	}
+	d, err := scanDocument(q.QueryRow(ctx, sql, id, company))
+	if core.IsNoRows(err) {
+		return nil, core.NotFound()
+	}
+	if err != nil {
+		return nil, core.DBErr(err)
+	}
+	d.Platform = true
+	return d, nil
+}
+
 func loadDocument(ctx context.Context, q core.Querier, tenant string, id uuid.UUID, lock bool) (*document, error) {
 	sql := "select " + documentColumns + " from fiscal_document where tenant_id = $1 and id = $2"
 	if lock {
@@ -134,10 +167,11 @@ func store(tx *core.Tx, d *document, next *time.Time) error {
 	if err != nil {
 		return err
 	}
-	return tx.X(`update fiscal_document set status = $3, acbr_id = $4, series = $5, number = $6, verification_code = $7,
+	table, owner := d.table()
+	return tx.X(`update `+table+` set status = $3, acbr_id = $4, series = $5, number = $6, verification_code = $7,
 		link_url = $8, messages = $9, issued_at = $10, authorized_at = $11, xml_path = $12, pdf_path = $13,
 		cancel_reason = $14, cancel_requested_at = $15, cancelled_at = $16, next_check_at = $17, updated_at = $18,
-		updated_by = $19, access_key = $20 where tenant_id = $1 and id = $2`,
+		updated_by = $19, access_key = $20 where `+owner+` = $1 and id = $2`,
 		d.Tenant, d.ID, d.Status, d.ACBrID, d.Series, d.Number, d.VerificationCode, d.LinkURL, messages, d.IssuedAt,
 		d.AuthorizedAt, d.XMLPath, d.PDFPath, d.CancelReason, d.CancelRequested, d.CancelledAt, next, tx.Now, tx.Actor,
 		d.AccessKey)
@@ -491,7 +525,7 @@ func (h *handlers) issueNFSe(c fiber.Ctx) error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	d, err := h.check(ctx, tenant, docID, caller.UserID, time.Now(), true)
+	d, err := h.check(ctx, false, tenant, docID, caller.UserID, time.Now(), true)
 	if err != nil {
 		return err
 	}
@@ -578,11 +612,15 @@ func following(d *document, now time.Time) *time.Time {
 // first sending (or a sending again, when it never reached it), the nota, its cancellation.
 // After 24 h without an answer the document is an error (a cancellation goes back to
 // authorized). first is the request that created it: an error is answered, not only kept.
-func (h *handlers) check(ctx context.Context, tenant string, id uuid.UUID, actor uuid.UUID, now time.Time, first bool) (*document, error) {
+func (h *handlers) check(ctx context.Context, platform bool, tenant string, id uuid.UUID, actor uuid.UUID, now time.Time, first bool) (*document, error) {
 	var d *document
-	if err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
+	if err := h.app.DB.Global(ctx, func(q core.Querier) error {
 		var err error
-		d, err = loadDocument(ctx, q, tenant, id, false)
+		if platform {
+			d, err = loadPlatformDocument(ctx, q, "", id, false)
+		} else {
+			d, err = loadDocument(ctx, q, tenant, id, false)
+		}
 		return err
 	}); err != nil {
 		return nil, err
@@ -648,7 +686,7 @@ func (h *handlers) check(ctx context.Context, tenant string, id uuid.UUID, actor
 	if d.Status == Authorized && before != Authorized && d.XMLPath == nil {
 		h.keep(ctx, d, "xml")
 	}
-	tx, err := core.Begin(ctx, h.app, tenant, actor)
+	tx, err := h.begin(ctx, d, actor)
 	if err != nil {
 		return nil, err
 	}
@@ -658,6 +696,15 @@ func (h *handlers) check(ctx context.Context, tenant string, id uuid.UUID, actor
 		return nil, err
 	}
 	return d, tx.Commit()
+}
+
+// begin is a transaction of the company of the document, or of the global tables for one of
+// the platform
+func (h *handlers) begin(ctx context.Context, d *document, actor uuid.UUID) (*core.Tx, error) {
+	if d.Platform {
+		return core.Begin(ctx, h.app, "", actor)
+	}
+	return core.Begin(ctx, h.app, d.Tenant, actor)
 }
 
 func (d *document) applyCancellation(c *Cancellation, now time.Time) {
@@ -684,6 +731,9 @@ func (h *handlers) keep(ctx context.Context, d *document, kind string) {
 		return
 	}
 	key := fmt.Sprintf("%s/fiscal/%s/%s.%s", d.Tenant, d.Kind, d.ID, kind)
+	if d.Platform {
+		key = fmt.Sprintf("platform/fiscal/%s/%s.%s", d.Kind, d.ID, kind)
+	}
 	mime := "application/pdf"
 	if kind == "xml" {
 		mime = "application/xml"
@@ -716,25 +766,29 @@ func Poll(ctx context.Context, app *core.App, now time.Time) (int, error) {
 		return 0, err
 	}
 	defer conn.Exec(context.WithoutCancel(ctx), "select pg_advisory_unlock($1)", DocumentsLock)
-	rows, err := conn.Query(ctx, `select tenant_id, id from fiscal_document
-		where status in ('pending', 'cancelling') and next_check_at <= $1 order by next_check_at limit 50`, now)
+	rows, err := conn.Query(ctx, `select * from (select false, tenant_id, id, next_check_at from fiscal_document
+		where status in ('pending', 'cancelling') and next_check_at <= $1
+		union all select true, company_id, id, next_check_at from platform_fiscal_document
+		where status in ('pending', 'cancelling') and next_check_at <= $1) d order by next_check_at limit 50`, now)
 	if err != nil {
 		return 0, core.DBErr(err)
 	}
 	type due struct {
-		tenant string
-		id     uuid.UUID
+		platform bool
+		tenant   string
+		id       uuid.UUID
+		at       time.Time
 	}
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (due, error) {
 		var d due
-		return d, row.Scan(&d.tenant, &d.id)
+		return d, row.Scan(&d.platform, &d.tenant, &d.id, &d.at)
 	})
 	if err != nil {
 		return 0, core.DBErr(err)
 	}
 	h := &handlers{app: app, acbr: acbr}
 	for _, d := range list {
-		if _, err := h.check(ctx, d.tenant, d.id, uuid.Nil, now, false); err != nil {
+		if _, err := h.check(ctx, d.platform, d.tenant, d.id, uuid.Nil, now, false); err != nil {
 			return 0, err
 		}
 	}
@@ -775,7 +829,7 @@ func (h *handlers) refreshDocument(c fiber.Ctx) error {
 	if h.acbr == nil {
 		return Unavailable()
 	}
-	d, err := h.check(ctx, tenant, id, caller.UserID, time.Now(), false)
+	d, err := h.check(ctx, false, tenant, id, caller.UserID, time.Now(), false)
 	if err != nil {
 		return err
 	}
@@ -831,31 +885,40 @@ func (h *handlers) cancelDocument(c fiber.Ctx) error {
 	if err := e.Check(); err != nil {
 		return err
 	}
+	d, err = h.cancel(ctx, d, r.Reason, code, caller.UserID)
+	if err != nil {
+		return err
+	}
+	return core.OK(c, d.view())
+}
+
+// cancel asks the cancellation of an authorized nota; its refusal is 422 fiscal_rejected
+func (h *handlers) cancel(ctx context.Context, d *document, reason, code string, actor uuid.UUID) (*document, error) {
 	if d.Status != Authorized || d.ACBrID == nil {
-		return core.InvalidStatus(d.Status, "cancelar")
+		return nil, core.InvalidStatus(d.Status, "cancelar")
 	}
 	now := time.Now()
 	// The SEFAZ takes the cancellation of an NF-e up to 24 h after its authorization
 	if d.Kind == "nfe" && d.AuthorizedAt != nil && now.Sub(*d.AuthorizedAt) > 24*time.Hour {
-		return core.NewProblem(http.StatusUnprocessableEntity, "fiscal_cancel_expired", "Prazo de cancelamento encerrado",
+		return nil, core.NewProblem(http.StatusUnprocessableEntity, "fiscal_cancel_expired", "Prazo de cancelamento encerrado",
 			"A NF-e só pode ser cancelada até 24 horas depois da autorização. Depois disso, emita uma NF-e de devolução ou procure a SEFAZ do estado.")
 	}
 	if h.acbr == nil {
-		return Unavailable()
+		return nil, Unavailable()
 	}
-	d.CancelReason, d.CancelRequested, d.Status = &r.Reason, &now, Cancelling
+	d.CancelReason, d.CancelRequested, d.Status = &reason, &now, Cancelling
 	var said []Message
 	if d.Kind == "nfe" {
-		event, err := h.acbr.CancelNFe(ctx, *d.ACBrID, r.Reason)
+		event, err := h.acbr.CancelNFe(ctx, *d.ACBrID, reason)
 		if err != nil {
-			return Problem(err)
+			return nil, Problem(err)
 		}
 		d.applyNFeCancellation(event, now)
 		said = event.Messages()
 	} else {
-		cancel, err := h.acbr.CancelNFSe(ctx, *d.ACBrID, code, r.Reason)
+		cancel, err := h.acbr.CancelNFSe(ctx, *d.ACBrID, code, reason)
 		if err != nil {
-			return Problem(err)
+			return nil, Problem(err)
 		}
 		d.applyCancellation(cancel, now)
 		said = cancel.Messages
@@ -873,20 +936,17 @@ func (h *handlers) cancelDocument(c fiber.Ctx) error {
 		if len(messages) > 0 {
 			detail += " " + strings.Join(messages, "; ")
 		}
-		return core.NewProblem(http.StatusUnprocessableEntity, "fiscal_rejected", "Cancelamento recusado", detail)
+		return nil, core.NewProblem(http.StatusUnprocessableEntity, "fiscal_rejected", "Cancelamento recusado", detail)
 	}
-	tx, err := core.Begin(ctx, h.app, tenant, caller.UserID)
+	tx, err := h.begin(ctx, d, actor)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer tx.Close()
 	if err := store(tx, d, following(d, now)); err != nil {
-		return err
+		return nil, err
 	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	return core.OK(c, d.view())
+	return d, tx.Commit()
 }
 
 type emailRequest struct {
@@ -963,6 +1023,13 @@ func (h *handlers) documentFile(c fiber.Ctx, kind string) error {
 	}); err != nil {
 		return err
 	}
+	return h.file(c, d, kind, caller.UserID)
+}
+
+// file is the link of the PDF or the XML of an authorized nota, downloaded into the storage
+// the first time
+func (h *handlers) file(c fiber.Ctx, d *document, kind string, actor uuid.UUID) error {
+	ctx := c.Context()
 	if (d.Status != Authorized && d.Status != Cancelling && d.Status != Cancelled) || d.ACBrID == nil {
 		return core.InvalidStatus(d.Status, "baixar")
 	}
@@ -983,7 +1050,7 @@ func (h *handlers) documentFile(c fiber.Ctx, kind string) error {
 			return core.NewProblem(http.StatusBadGateway, "fiscal_provider_error", "Falha na ACBr API",
 				"O arquivo da nota não pôde ser baixado agora. Tente de novo em instantes.")
 		}
-		tx, err := core.Begin(ctx, h.app, tenant, caller.UserID)
+		tx, err := h.begin(ctx, d, actor)
 		if err != nil {
 			return err
 		}
@@ -992,7 +1059,8 @@ func (h *handlers) documentFile(c fiber.Ctx, kind string) error {
 		if kind == "xml" {
 			column = "xml_path"
 		}
-		if err := tx.X("update fiscal_document set "+column+" = $3 where tenant_id = $1 and id = $2", tenant, id, *path); err != nil {
+		table, owner := d.table()
+		if err := tx.X("update "+table+" set "+column+" = $3 where "+owner+" = $1 and id = $2", d.Tenant, d.ID, *path); err != nil {
 			return err
 		}
 		if err := tx.Commit(); err != nil {

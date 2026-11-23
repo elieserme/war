@@ -686,7 +686,7 @@ O `seeder` (`internal/auth/seeder.go`) grava, na transação do signup, sem hist
 | Parcelas vencidas | — | **não existe:** a parcela vencida não muda de status; `overdue` é calculado na leitura (`overdue: true`, filtro `overdue=true`) |
 | Expiração de orçamentos (`sales.ExpireQuotes`) | 1 h | orçamentos com `valid_until` antes de hoje → `expired`, empresa por empresa, por `UPDATE` direto (sem revisão) |
 | Avisos do certificado digital (`fiscal.Run`) | 1 h | e-mail aos donos 30, 7 e 1 dia antes do vencimento e ao vencer (11 §3) |
-| Documentos fiscais (`fiscal.Poll`, trava `1006`) | 30 s | consulta na ACBr as notas `pending`/`cancelling` cuja hora chegou, 50 por vez; guarda o XML da autorizada; `error` após 24 h sem resposta (11 §4). No Django, `fiscal.tasks.poll_documents` |
+| Documentos fiscais (`fiscal.Poll`, trava `1006`) | 30 s | consulta na ACBr as notas `pending`/`cancelling` cuja hora chegou, das empresas e da plataforma (`platform_fiscal_document`, 11 §8), 50 por vez; guarda o XML da autorizada; `error` após 24 h sem resposta (11 §4). No Django, `fiscal.tasks.poll_documents` |
 | Arquivos órfãos | diário | **previsto** (§9.5) |
 
 E-mails são gravados em `email_outbox` na transação de negócio (`core.Enqueue`) e enviados pelo job com o `net/smtp` (`SMTPMailer`; com `MAIL_MOCK=true`, o `MockMailer` só registra no log; as linhas são tomadas com `FOR UPDATE SKIP LOCKED`). O outbox é commitado junto com o negócio, o que garante o envio mesmo se o SMTP falhar no momento.

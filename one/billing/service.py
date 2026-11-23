@@ -99,7 +99,18 @@ def invoice_view(inv: Invoice) -> dict:
         "paymentId": inv.mp_payment_id,
         "note": inv.note,
         "createdAt": instant(inv.created_at),
+        "nfse": invoice_nfse(inv.id),
     }
+
+
+def invoice_nfse(invoice_id) -> dict | None:
+    """The latest NFS-e of the invoice, issued by decisao.net (docs/11 §8)"""
+    from fiscal.models import PlatformFiscalDocument
+
+    d = PlatformFiscalDocument.objects.filter(invoice_id=invoice_id).order_by("-created_at").first()
+    if d is None:
+        return None
+    return {"id": str(d.id), "status": d.status, "number": d.number, "environment": d.environment}
 
 
 def invoices() -> object:
@@ -350,6 +361,10 @@ def mark_paid(inv: Invoice, method: str, paid: Decimal, payment: str | None, not
     )
     if paid > 0:
         Subscription.objects.filter(company_id=inv.company_id).update(last_paid_at=moment, updated_at=moment)
+        # The NFS-e of decisao.net, pending in this transaction (docs/11 §8)
+        from fiscal.platform import queue_invoice_nfse
+
+        queue_invoice_nfse(inv, moment)
     notify(inv, "invoice_paid", 0)
 
 

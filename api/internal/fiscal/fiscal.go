@@ -39,6 +39,7 @@ func Routes(app *core.App, e *core.Router) {
 	g.PUT("/prefecture-credentials", h.putPrefecture)
 	g.GET("/cities/:ibge", h.city)
 	documentRoutes(h, e)
+	platformRoutes(h, e)
 }
 
 // Environments of the documents

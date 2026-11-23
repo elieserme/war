@@ -10,6 +10,1152 @@
     }
   ],
   "paths": {
+    "/v1/platform/fiscal/settings": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformFiscalSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Platform"
+        ],
+        "summary": "O emitente da NFS-e das mensalidades (decisao.net)",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "description": "Operadores. missing: o que falta para emitir."
+      },
+      "put": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformFiscalSettingsInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformFiscalSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dados inválidos, produção sem confirmProduction, ou recusado pela ACBr API (fiscal_rejected)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A ACBr API não respondeu (fiscal_provider_error)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A conta da ACBr API não está configurada (fiscal_unavailable) ou sem créditos (fiscal_credits_exhausted)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Platform"
+        ],
+        "summary": "Altera o emitente e a NFS-e da plataforma",
+        "description": "Um campo ausente mantém o valor. Completo (CNPJ, razão, e-mail, endereço), o emitente vai à ACBr API como mais uma empresa da conta. O CNPJ não muda com o certificado enviado.",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/platform/fiscal/certificate": {
+      "put": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "O certificado A1 (.pfx ou .p12)"
+                  },
+                  "password": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file",
+                  "password"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformFiscalSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Arquivo ou senha inválidos, certificado de outro CNPJ ou vencido, recusado pela ACBr API (certificate_invalid), ou cadastro da empresa incompleto (fiscal_company_incomplete)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A ACBr API não respondeu (fiscal_provider_error)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A conta da ACBr API não está configurada (fiscal_unavailable) ou sem créditos (fiscal_credits_exhausted)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Platform"
+        ],
+        "summary": "Envia o certificado A1 da decisao.net",
+        "description": "multipart/form-data com file (.pfx/.p12, até 64 KB) e password; os dois vão à ACBr API e não ficam aqui. O certificado tem de ser do CNPJ do emitente e válido.",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "responses": {
+          "204": {
+            "description": "Feito"
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A ACBr API não respondeu (fiscal_provider_error)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A conta da ACBr API não está configurada (fiscal_unavailable) ou sem créditos (fiscal_credits_exhausted)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Platform"
+        ],
+        "summary": "Remove o certificado da decisao.net",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/platform/fiscal-documents": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "authorized",
+                "rejected",
+                "error",
+                "cancelling",
+                "cancelled"
+              ]
+            }
+          },
+          {
+            "name": "companyId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "CNPJ da empresa tomadora"
+          },
+          {
+            "name": "invoiceId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlatformFiscalDocument"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Filtro inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Platform"
+        ],
+        "summary": "As NFS-e emitidas pela plataforma",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "description": "As mais novas primeiro."
+      }
+    },
+    "/v1/platform/fiscal-documents/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "O documento",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformFiscalDocument"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Platform"
+        ],
+        "summary": "Uma NFS-e da plataforma",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/platform/fiscal-documents/{id}/refresh": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "O documento",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformFiscalDocument"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A conta da ACBr API não está configurada (fiscal_unavailable) ou sem créditos (fiscal_credits_exhausted)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Platform"
+        ],
+        "summary": "Consulta a NFS-e na ACBr API agora",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/platform/fiscal-documents/{id}/cancel": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FiscalDocumentCancel"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "O documento: cancelling (a prefeitura ainda responde) ou cancelled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformFiscalDocument"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "O documento não está no status da ação (invalid_status)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Motivo inválido, cancelamento recusado pela SEFAZ ou pela prefeitura (fiscal_rejected), ou NF-e autorizada há mais de 24 h (fiscal_cancel_expired)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A ACBr API não respondeu (fiscal_provider_error)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A conta da ACBr API não está configurada (fiscal_unavailable) ou sem créditos (fiscal_credits_exhausted)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Platform"
+        ],
+        "summary": "Cancela a NFS-e de uma fatura",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "description": "Depois de um estorno da fatura, por exemplo. A recusa da prefeitura é 422 fiscal_rejected."
+      }
+    },
+    "/v1/platform/fiscal-documents/{id}/pdf": {
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "O link do DANFSe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiscalFile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "O documento não está no status da ação (invalid_status)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A ACBr API não respondeu (fiscal_provider_error)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A conta da ACBr API não está configurada (fiscal_unavailable) ou sem créditos (fiscal_credits_exhausted)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Platform"
+        ],
+        "summary": "O PDF da NFS-e",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/platform/fiscal-documents/{id}/xml": {
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "O link do XML",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiscalFile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "O documento não está no status da ação (invalid_status)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A ACBr API não respondeu (fiscal_provider_error)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A conta da ACBr API não está configurada (fiscal_unavailable) ou sem créditos (fiscal_credits_exhausted)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Platform"
+        ],
+        "summary": "O XML da NFS-e",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/platform/invoices/{id}/nfse": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "O documento: pending, ou já final se a ACBr API respondeu na hora (error com as mensagens dela)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformFiscalDocument"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A OS não está concluída ou entregue (invalid_status), ou já tem uma NFS-e viva (fiscal_document_exists)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Emissão incompleta (fiscal_not_ready), sem serviços (fiscal_no_services), serviços de códigos diferentes (fiscal_mixed_services), cliente PJ sem CNPJ (fiscal_customer_document)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A ACBr API não respondeu (fiscal_provider_error)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A conta da ACBr API não está configurada (fiscal_unavailable) ou sem créditos (fiscal_credits_exhausted)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Platform"
+        ],
+        "summary": "Emite a NFS-e de uma fatura paga",
+        "description": "Quando a fatura foi paga antes da emissão estar ligada, ou de novo depois de uma rejeição ou de um cancelamento. 202 com o documento. 409 invoice_not_paid, fiscal_document_exists; 422 fiscal_not_ready.",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/billing/invoices/{id}/nfse/pdf": {
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "O link do DANFSe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiscalFile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "O documento não está no status da ação (invalid_status)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A ACBr API não respondeu (fiscal_provider_error)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A conta da ACBr API não está configurada (fiscal_unavailable) ou sem créditos (fiscal_credits_exhausted)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Billing"
+        ],
+        "summary": "O PDF da NFS-e da fatura",
+        "description": "billing.manage. A última NFS-e autorizada (ou cancelada) da fatura; 404 sem ela.",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/billing/invoices/{id}/nfse/xml": {
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "O link do XML",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiscalFile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "O documento não está no status da ação (invalid_status)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A ACBr API não respondeu (fiscal_provider_error)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A conta da ACBr API não está configurada (fiscal_unavailable) ou sem créditos (fiscal_credits_exhausted)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Billing"
+        ],
+        "summary": "O XML da NFS-e da fatura",
+        "description": "billing.manage. A última NFS-e autorizada (ou cancelada) da fatura; 404 sem ela.",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
     "/v1/service-orders/{id}/nfse": {
       "post": {
         "parameters": [
@@ -20041,9 +21187,635 @@
           "createdAt"
         ]
       },
+      "InvoiceNFSe": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A NFS-e da fatura, emitida pela decisao.net (11 §8): a última",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "authorized",
+                  "rejected",
+                  "error",
+                  "cancelling",
+                  "cancelled"
+                ]
+              },
+              "number": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "environment": {
+                "type": "string",
+                "enum": [
+                  "homologacao",
+                  "producao"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "status",
+              "number",
+              "environment"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "PlatformFiscalDocument": {
+        "type": "object",
+        "description": "Uma NFS-e da plataforma: a fatura é a origem (sourceCode é o número dela)",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Também a referência enviada à ACBr API"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "nfe",
+              "nfse"
+            ]
+          },
+          "environment": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao"
+            ]
+          },
+          "sourceType": {
+            "type": "string",
+            "enum": [
+              "invoice"
+            ]
+          },
+          "sourceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceCode": {
+            "type": "string",
+            "description": "O código da OS ou da venda"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "authorized",
+              "rejected",
+              "error",
+              "cancelling",
+              "cancelled",
+              "denied"
+            ],
+            "description": "pending: enviada, esperando a SEFAZ ou a prefeitura; error: recusada pela ACBr API ou sem resposta em 24 h; denied: NF-e denegada pela SEFAZ (o número fica usado)"
+          },
+          "series": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "accessKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A chave de acesso (NF-e)"
+          },
+          "verificationCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "O código de verificação (NFS-e)"
+          },
+          "linkUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A consulta pública da NFS-e"
+          },
+          "customerName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "amount": {
+            "type": "string",
+            "description": "O valor do documento"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FiscalMessage"
+            }
+          },
+          "issuedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "authorizedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "cancelReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cancelledAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "companyId": {
+            "type": "string",
+            "description": "O CNPJ da empresa tomadora"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "environment",
+          "sourceType",
+          "sourceId",
+          "sourceCode",
+          "status",
+          "series",
+          "number",
+          "accessKey",
+          "verificationCode",
+          "linkUrl",
+          "customerName",
+          "amount",
+          "messages",
+          "issuedAt",
+          "authorizedAt",
+          "cancelReason",
+          "cancelledAt",
+          "createdAt",
+          "companyId"
+        ]
+      },
+      "PlatformFiscalSettings": {
+        "type": "object",
+        "description": "O emitente da NFS-e das mensalidades (11 §8): a decisao.net",
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "A emissão está disponível (a conta da ACBr API está configurada)"
+          },
+          "cnpj": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "legalName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tradeName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "municipalRegistration": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "taxRegime": {
+            "type": "string",
+            "enum": [
+              "mei",
+              "simples_nacional",
+              "simples_excesso",
+              "lucro_presumido",
+              "lucro_real"
+            ]
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "address": {
+            "type": "object",
+            "properties": {
+              "zipCode": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "street": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "number": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "complement": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "district": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "city": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "cityIbgeCode": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "state": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "zipCode",
+              "street",
+              "number",
+              "complement",
+              "district",
+              "city",
+              "cityIbgeCode",
+              "state"
+            ]
+          },
+          "nfse": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "environment": {
+                "type": "string",
+                "enum": [
+                  "homologacao",
+                  "producao"
+                ]
+              },
+              "nationalCode": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "cTribNac, 6 dígitos"
+              },
+              "municipalCode": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "issRate": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Alíquota do ISS (%)"
+              },
+              "specialRegime": {
+                "type": "integer",
+                "description": "regEspTrib (0 nenhum)"
+              },
+              "provider": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "O provedor da cidade na ACBr API; null: a cidade não é atendida ou a empresa não foi enviada"
+              },
+              "cityEnvironments": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "cityCredentials": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "O que a prefeitura pede além do certificado (login, senha, token)"
+              },
+              "description": {
+                "type": "string",
+                "description": "O texto do serviço, antes do plano e do período"
+              }
+            },
+            "required": [
+              "enabled",
+              "environment",
+              "nationalCode",
+              "municipalCode",
+              "issRate",
+              "specialRegime",
+              "provider",
+              "cityEnvironments",
+              "cityCredentials",
+              "description"
+            ]
+          },
+          "certificate": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FiscalCertificate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "syncedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Quando a empresa foi enviada à ACBr API; null depois de uma mudança no cadastro"
+          },
+          "missing": {
+            "type": "array",
+            "description": "O que falta para emitir",
+            "items": {
+              "type": "string",
+              "enum": [
+                "cnpj",
+                "legalName",
+                "email",
+                "address",
+                "municipalRegistration",
+                "nationalCode",
+                "city",
+                "prefectureCredentials",
+                "certificate",
+                "certificateExpired"
+              ]
+            }
+          }
+        },
+        "required": [
+          "available",
+          "cnpj",
+          "legalName",
+          "tradeName",
+          "municipalRegistration",
+          "taxRegime",
+          "email",
+          "phone",
+          "address",
+          "nfse",
+          "certificate",
+          "syncedAt",
+          "missing"
+        ]
+      },
+      "PlatformFiscalSettingsInput": {
+        "type": "object",
+        "description": "Um campo ausente mantém o valor",
+        "properties": {
+          "cnpj": {
+            "type": "string",
+            "description": "Com ou sem pontuação"
+          },
+          "legalName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 255
+          },
+          "tradeName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 255
+          },
+          "municipalRegistration": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 50
+          },
+          "taxRegime": {
+            "type": "string",
+            "enum": [
+              "mei",
+              "simples_nacional",
+              "simples_excesso",
+              "lucro_presumido",
+              "lucro_real"
+            ]
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 255
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 30
+          },
+          "address": {
+            "type": "object",
+            "properties": {
+              "zipCode": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 9
+              },
+              "street": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 255
+              },
+              "number": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 255
+              },
+              "complement": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 255
+              },
+              "district": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 255
+              },
+              "city": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 255
+              },
+              "cityIbgeCode": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^\\d{7}$"
+              },
+              "state": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 2,
+                "maxLength": 2
+              }
+            }
+          },
+          "nfse": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "environment": {
+                "type": "string",
+                "enum": [
+                  "homologacao",
+                  "producao"
+                ]
+              },
+              "nationalCode": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^\\d{6}$"
+              },
+              "municipalCode": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 20
+              },
+              "issRate": {
+                "type": [
+                  "number",
+                  "string",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 5
+              },
+              "specialRegime": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 6
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 500
+              }
+            }
+          },
+          "confirmProduction": {
+            "type": "boolean",
+            "description": "Obrigatório ao passar a NFS-e para produção"
+          }
+        }
+      },
       "Invoice": {
         "type": "object",
         "properties": {
+          "nfse": {
+            "$ref": "#/components/schemas/InvoiceNFSe"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -20171,6 +21943,9 @@
       "InvoiceDetail": {
         "type": "object",
         "properties": {
+          "nfse": {
+            "$ref": "#/components/schemas/InvoiceNFSe"
+          },
           "id": {
             "type": "string",
             "format": "uuid"

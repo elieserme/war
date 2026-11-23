@@ -36,7 +36,7 @@ from core.resources import View
 from core.spec import Errors
 from core.text import is_email, utf16_len
 from fiscal import acbr
-from fiscal.models import STATUSES, FiscalDocument, FiscalSettings
+from fiscal.models import STATUSES, FiscalDocument, FiscalSettings, PlatformFiscalDocument
 from fiscal.views import BRT, DIGITS, NOT_CNPJ, available, company_of, load, missing, synced
 
 log = logging.getLogger("decisao")
@@ -391,6 +391,8 @@ def keep(client: acbr.Acbr, d: FiscalDocument, kind: str) -> None:
         log.warning("The file of a fiscal document was not downloaded: %s %s %s", d.id, kind, error)
         return
     key = f"{d.tenant_id}/fiscal/{d.kind}/{d.id}.{kind}"
+    if getattr(d, "platform", False):
+        key = f"platform/fiscal/{d.kind}/{d.id}.{kind}"
     try:
         images.put(key, data, "application/xml" if kind == "xml" else "application/pdf")
     except Exception as error:  # noqa: BLE001 (any failure of the storage leaves it for later)
@@ -402,11 +404,23 @@ def keep(client: acbr.Acbr, d: FiscalDocument, kind: str) -> None:
         d.pdf_path = key
 
 
-def check(client: acbr.Acbr, tenant: str, id_, actor, moment: datetime) -> FiscalDocument:
+def platform_of(id_, company: str = "") -> PlatformFiscalDocument:
+    """A NFS-e of decisao.net (of the company, when given)"""
+    query = PlatformFiscalDocument.objects.filter(id=id_)
+    if company:
+        query = query.filter(company_id=company)
+    d = query.first()
+    if d is None:
+        raise problems.not_found()
+    return d
+
+
+def check(client: acbr.Acbr, tenant: str, id_, actor, moment: datetime, platform: bool = False) -> FiscalDocument:
     """Asks the ACBr API about a pending or cancelling document and keeps the answer: the first
     sending (or a sending again, when it never reached it), the nota, its cancellation. After 24 h
-    without an answer the document is an error (a cancellation goes back to authorized)."""
-    d = of(tenant, id_)
+    without an answer the document is an error (a cancellation goes back to authorized). platform: a
+    document of platform_fiscal_document."""
+    d = platform_of(id_) if platform else of(tenant, id_)
     if d.status not in (PENDING, CANCELLING):
         return d
     before = d.status
@@ -456,13 +470,25 @@ def poll(moment: datetime | None = None) -> int:
     if client is None:
         return 0
     moment = moment or now()
-    due = list(
-        FiscalDocument.objects.filter(status__in=(PENDING, CANCELLING), next_check_at__lte=moment)
+    due = [
+        (at, False, tenant, id_)
+        for at, tenant, id_ in FiscalDocument.objects.filter(
+            status__in=(PENDING, CANCELLING), next_check_at__lte=moment
+        )
         .order_by("next_check_at")
-        .values_list("tenant_id", "id")[:50]
-    )
-    for tenant, id_ in due:
-        check(client, tenant, id_, None, moment)
+        .values_list("next_check_at", "tenant_id", "id")[:50]
+    ]
+    due += [
+        (at, True, company, id_)
+        for at, company, id_ in PlatformFiscalDocument.objects.filter(
+            status__in=(PENDING, CANCELLING), next_check_at__lte=moment
+        )
+        .order_by("next_check_at")
+        .values_list("next_check_at", "company_id", "id")[:50]
+    ]
+    due = sorted(due, key=lambda x: x[0])[:50]
+    for _, platform, tenant, id_ in due:
+        check(client, tenant, id_, None, moment, platform)
     return len(due)
 
 
@@ -543,57 +569,67 @@ class Cancel(View):
         caller, tenant, id_ = access.start_with_id(request, "fiscal.manage", id)
         # The document of another company is not found, whatever the body
         d = of(tenant, id_)
-        body = required(body_of(request))
-        if not isinstance(body, dict):
-            raise problems.bad_request("JSON inválido: o corpo deve ser um objeto.")
-        e = Errors()
-        reason = body.get("reason")
-        reason = reason.strip() if isinstance(reason, str) else ""
-        if not 15 <= utf16_len(reason) <= 255:
-            e.add("reason", "O motivo tem de 15 a 255 caracteres.")
-        code = body.get("code")
-        code = code.strip() if isinstance(code, str) else ""
-        if utf16_len(code) > 10:
-            e.add("code", "Até 10 caracteres.")
-        e.check()
-        if d.status != AUTHORIZED or not d.acbr_id:
-            raise invalid_status(d.status, "cancelar")
-        moment = now()
-        # The SEFAZ takes the cancellation of an NF-e up to 24 h after its authorization
-        if d.kind == "nfe" and d.authorized_at and moment - d.authorized_at > timedelta(hours=24):
-            raise problems.Problem(
-                422,
-                "fiscal_cancel_expired",
-                "Prazo de cancelamento encerrado",
-                "A NF-e só pode ser cancelada até 24 horas depois da autorização. Depois disso, emita uma NF-e de "
-                "devolução ou procure a SEFAZ do estado.",
-            )
-        client = available()
-        d.cancel_reason, d.cancel_requested_at, d.status = reason, moment, CANCELLING
-        try:
-            if d.kind == "nfe":
-                from fiscal.nfe import apply_nfe_cancellation
+        reason, code = cancel_reason(required(body_of(request)))
+        return ok(view(cancel_document(d, reason, code, caller.user_id)))
 
-                event = client.cancel_nfe(d.acbr_id, reason)
-                apply_nfe_cancellation(d, event, moment)
-                messages = acbr.event_messages(event) or []
-            else:
-                answer = client.cancel_nfse(d.acbr_id, code, reason)
-                apply_cancellation(d, answer, moment)
-                messages = answer.get("mensagens") or []
-        except (acbr.AcbrError, OSError, RuntimeError) as error:
-            raise acbr.problem(error) from None
-        if d.status == AUTHORIZED:
-            # Refused by the SEFAZ or the prefecture: its messages, and the nota stays authorized
-            said = [f"{m.get('codigo', '')} {m.get('descricao', '')}".strip() for m in messages]
-            detail = "A SEFAZ recusou o cancelamento." if d.kind == "nfe" else "A prefeitura recusou o cancelamento."
-            if said:
-                detail += " " + "; ".join(said)
-            raise problems.Problem(422, "fiscal_rejected", "Cancelamento recusado", detail)
-        d.next_check_at = following(d, moment)
-        d.updated_at, d.updated_by = moment, caller.user_id
-        d.save()
-        return ok(view(d))
+
+def cancel_reason(body) -> tuple[str, str]:
+    """The reason (15 to 255 characters) and the code (up to 10) of a cancellation"""
+    if not isinstance(body, dict):
+        raise problems.bad_request("JSON inválido: o corpo deve ser um objeto.")
+    e = Errors()
+    reason = body.get("reason")
+    reason = reason.strip() if isinstance(reason, str) else ""
+    if not 15 <= utf16_len(reason) <= 255:
+        e.add("reason", "O motivo tem de 15 a 255 caracteres.")
+    code = body.get("code")
+    code = code.strip() if isinstance(code, str) else ""
+    if utf16_len(code) > 10:
+        e.add("code", "Até 10 caracteres.")
+    e.check()
+    return reason, code
+
+
+def cancel_document(d, reason: str, code: str, actor):
+    """Asks the cancellation of an authorized nota; its refusal is 422 fiscal_rejected"""
+    if d.status != AUTHORIZED or not d.acbr_id:
+        raise invalid_status(d.status, "cancelar")
+    moment = now()
+    # The SEFAZ takes the cancellation of an NF-e up to 24 h after its authorization
+    if d.kind == "nfe" and d.authorized_at and moment - d.authorized_at > timedelta(hours=24):
+        raise problems.Problem(
+            422,
+            "fiscal_cancel_expired",
+            "Prazo de cancelamento encerrado",
+            "A NF-e só pode ser cancelada até 24 horas depois da autorização. Depois disso, emita uma NF-e de "
+            "devolução ou procure a SEFAZ do estado.",
+        )
+    client = available()
+    d.cancel_reason, d.cancel_requested_at, d.status = reason, moment, CANCELLING
+    try:
+        if d.kind == "nfe":
+            from fiscal.nfe import apply_nfe_cancellation
+
+            event = client.cancel_nfe(d.acbr_id, reason)
+            apply_nfe_cancellation(d, event, moment)
+            messages = acbr.event_messages(event) or []
+        else:
+            answer = client.cancel_nfse(d.acbr_id, code, reason)
+            apply_cancellation(d, answer, moment)
+            messages = answer.get("mensagens") or []
+    except (acbr.AcbrError, OSError, RuntimeError) as error:
+        raise acbr.problem(error) from None
+    if d.status == AUTHORIZED:
+        # Refused by the SEFAZ or the prefecture: its messages, and the nota stays authorized
+        said = [f"{m.get('codigo', '')} {m.get('descricao', '')}".strip() for m in messages]
+        detail = "A SEFAZ recusou o cancelamento." if d.kind == "nfe" else "A prefeitura recusou o cancelamento."
+        if said:
+            detail += " " + "; ".join(said)
+        raise problems.Problem(422, "fiscal_rejected", "Cancelamento recusado", detail)
+    d.next_check_at = following(d, moment)
+    d.updated_at, d.updated_by = moment, actor
+    d.save()
+    return d
 
 
 class Email(View):
@@ -637,25 +673,30 @@ def file_view(kind: str):
 
         def get(self, request, id):
             _, tenant, id_ = access.start_with_id(request, "fiscal.read", id)
-            d = of(tenant, id_)
-            if d.status not in (AUTHORIZED, CANCELLING, CANCELLED) or not d.acbr_id:
-                raise invalid_status(d.status, "baixar")
-            key = d.xml_path if kind == "xml" else d.pdf_path
-            if not key:
-                keep(available(), d, kind)
-                key = d.xml_path if kind == "xml" else d.pdf_path
-                if not key:
-                    raise problems.Problem(
-                        502,
-                        "fiscal_provider_error",
-                        "Falha na ACBr API",
-                        "O arquivo da nota não pôde ser baixado agora. Tente de novo em instantes.",
-                    )
-                FiscalDocument.objects.of(tenant).filter(id=d.id).update(**{f"{kind}_path": key})
-            name = f"{d.kind}-" + (d.number or d.source_code)
-            return ok({"url": images.presigned(key), "fileName": f"{name}.{kind}"})
+            return ok(file_of(of(tenant, id_), kind))
 
     return File
+
+
+def file_of(d, kind: str) -> dict:
+    """The link of the PDF or the XML of an authorized nota, downloaded into the storage the first
+    time"""
+    if d.status not in (AUTHORIZED, CANCELLING, CANCELLED) or not d.acbr_id:
+        raise invalid_status(d.status, "baixar")
+    key = d.xml_path if kind == "xml" else d.pdf_path
+    if not key:
+        keep(available(), d, kind)
+        key = d.xml_path if kind == "xml" else d.pdf_path
+        if not key:
+            raise problems.Problem(
+                502,
+                "fiscal_provider_error",
+                "Falha na ACBr API",
+                "O arquivo da nota não pôde ser baixado agora. Tente de novo em instantes.",
+            )
+        type(d).objects.filter(id=d.id).update(**{f"{kind}_path": key})
+    name = f"{d.kind}-" + (d.number or d.source_code)
+    return {"url": images.presigned(key), "fileName": f"{name}.{kind}"}
 
 
 urlpatterns = [

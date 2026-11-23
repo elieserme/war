@@ -1,8 +1,8 @@
 /**
  * Configurações > Assinatura (10 §4.1): the plan of the company, its trial or period, the usage
  * against the limits, the change of plan, and the invoices with "Pagar" (card or Pix in the
- * page, invoice-payment.tsx) and the receipt (billing.manage, the owner); ?pay=<invoice> opens
- * the payment (the banner). Also the banner of every page.
+ * page, invoice-payment.tsx), the receipt and the NFS-e of decisao.net (11 §8; billing.manage,
+ * the owner); ?pay=<invoice> opens the payment (the banner). Also the banner of every page.
  */
 import { useState } from 'react';
 import { api, errorMessage } from '@/api/client';
@@ -15,6 +15,7 @@ import {
   AlertTriangle,
   Check,
   Clock,
+  FileText,
   LoaderCircle,
   Printer,
   Receipt,
@@ -81,6 +82,44 @@ export interface Invoice {
   paidAt: string | null;
   paymentMethod: string | null;
   paymentId: string | null;
+  /** The latest NFS-e of the invoice, issued by decisao.net */
+  nfse: {
+    id: string;
+    status:
+      | 'pending'
+      | 'authorized'
+      | 'rejected'
+      | 'error'
+      | 'cancelling'
+      | 'cancelled';
+    number: string | null;
+    environment: 'homologacao' | 'producao';
+  } | null;
+}
+
+const NFSE_LABEL: Record<NonNullable<Invoice['nfse']>['status'], string> = {
+  pending: 'em emissão',
+  authorized: 'autorizada',
+  rejected: 'rejeitada',
+  error: 'com erro',
+  cancelling: 'cancelando',
+  cancelled: 'cancelada',
+};
+
+/** The NFS-e has its files (authorized, or cancelled after it) */
+const hasNFSe = (i: Invoice) =>
+  !!i.nfse && ['authorized', 'cancelling', 'cancelled'].includes(i.nfse.status);
+
+/** Opens the PDF or the XML of the NFS-e of the invoice (a link to the storage) */
+async function openNFSe(invoice: Invoice, kind: 'pdf' | 'xml') {
+  try {
+    const file = await api.get<{ url: string; fileName: string }>(
+      `/billing/invoices/${invoice.id}/nfse/${kind}`,
+    );
+    window.open(file.url, '_blank', 'noopener');
+  } catch (e) {
+    toast.error(errorMessage(e));
+  }
 }
 
 export interface Subscription {
@@ -328,6 +367,13 @@ function ReceiptDialog({
     rows.push(['Pagamento Mercado Pago', invoice.paymentId]);
   if (Number(invoice.refunded) > 0)
     rows.push(['Reembolsado', formatMoney(invoice.refunded)]);
+  if (invoice.nfse)
+    rows.push([
+      'NFS-e',
+      [invoice.nfse.number, NFSE_LABEL[invoice.nfse.status]]
+        .filter(Boolean)
+        .join(' · '),
+    ]);
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md">
@@ -343,6 +389,16 @@ function ReceiptDialog({
           ))}
         </dl>
         <DialogFooter className="print:hidden">
+          {hasNFSe(invoice) && (
+            <>
+              <Button variant="outline" onClick={() => openNFSe(invoice, 'xml')}>
+                XML da NFS-e
+              </Button>
+              <Button variant="outline" onClick={() => openNFSe(invoice, 'pdf')}>
+                <FileText /> NFS-e
+              </Button>
+            </>
+          )}
           <Button variant="outline" onClick={() => window.print()}>
             <Printer /> Imprimir
           </Button>
@@ -423,13 +479,24 @@ function Invoices({ manage }: { manage: boolean }) {
                       Pagar
                     </Button>
                   ) : (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setReceipt(invoice)}
-                    >
-                      <Receipt /> Comprovante
-                    </Button>
+                    <div className="flex justify-end gap-2">
+                      {hasNFSe(invoice) && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => openNFSe(invoice, 'pdf')}
+                        >
+                          <FileText /> NFS-e
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setReceipt(invoice)}
+                      >
+                        <Receipt /> Comprovante
+                      </Button>
+                    </div>
                   )}
                 </TableCell>
               </TableRow>

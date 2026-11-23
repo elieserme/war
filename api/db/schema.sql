@@ -939,6 +939,103 @@ CREATE INDEX ix_invoice_refund_invoice_id ON public.invoice_refund USING btree (
 
 CREATE INDEX ix_invoice_refund_account_id ON public.invoice_refund USING btree (account_id);
 
+-- The issuer of the NFS-e of the subscriptions (11 §8), one row (id 1): decisao.net, one more
+-- empresa of the same ACBr account, its NFS-e settings and what the ACBr API answered about its
+-- certificate (the .pfx and its password stay at the ACBr)
+CREATE TABLE public.platform_fiscal_settings (
+    id smallint DEFAULT 1 NOT NULL,
+    cnpj character varying(14),
+    legal_name character varying(255),
+    trade_name character varying(255),
+    municipal_registration character varying(50),
+    tax_regime character varying(30) DEFAULT 'simples_nacional'::character varying NOT NULL,
+    email character varying(255),
+    phone character varying(30),
+    zip_code character varying(8),
+    street character varying(255),
+    number character varying(255),
+    complement character varying(255),
+    district character varying(255),
+    city character varying(255),
+    city_ibge_code character varying(7),
+    state character varying(2),
+    nfse_enabled boolean DEFAULT false NOT NULL,
+    nfse_environment character varying(20) DEFAULT 'homologacao'::character varying NOT NULL,
+    nfse_provider character varying(100),
+    nfse_city_environments character varying(20)[] DEFAULT '{}'::character varying[] NOT NULL,
+    nfse_city_credentials character varying(30)[] DEFAULT '{}'::character varying[] NOT NULL,
+    nfse_national_code character varying(6),
+    nfse_municipal_code character varying(20),
+    nfse_iss_rate numeric(5,2),
+    nfse_special_regime smallint DEFAULT 0 NOT NULL,
+    nfse_description character varying(500),
+    certificate_subject character varying(500),
+    certificate_cnpj character varying(14),
+    certificate_issuer character varying(500),
+    certificate_serial character varying(100),
+    certificate_thumbprint character varying(100),
+    certificate_valid_from timestamp with time zone,
+    certificate_valid_until timestamp with time zone,
+    certificate_uploaded_at timestamp with time zone,
+    certificate_uploaded_by uuid,
+    acbr_synced_at timestamp with time zone,
+    updated_at timestamp with time zone,
+    updated_by uuid,
+    CONSTRAINT pk_platform_fiscal_settings PRIMARY KEY (id),
+    CONSTRAINT ck_platform_fiscal_settings_one CHECK ((id = 1)),
+    CONSTRAINT ck_platform_fiscal_settings_tax_regime CHECK (((tax_regime)::text = ANY (ARRAY[('mei'::character varying)::text, ('simples_nacional'::character varying)::text, ('simples_excesso'::character varying)::text, ('lucro_presumido'::character varying)::text, ('lucro_real'::character varying)::text]))),
+    CONSTRAINT ck_platform_fiscal_settings_nfse_environment CHECK (((nfse_environment)::text = ANY (ARRAY[('homologacao'::character varying)::text, ('producao'::character varying)::text])))
+);
+
+-- The NFS-e of a paid invoice (11 §8), issued by decisao.net to the company: the columns of
+-- fiscal_document, the invoice as the source. Kept when the company is deleted (the invoice too).
+CREATE TABLE public.platform_fiscal_document (
+    id uuid NOT NULL,
+    company_id character varying(14) NOT NULL,
+    invoice_id uuid NOT NULL,
+    invoice_number bigint NOT NULL,
+    kind character varying(5) DEFAULT 'nfse'::character varying NOT NULL,
+    environment character varying(20) NOT NULL,
+    status character varying(12) DEFAULT 'pending'::character varying NOT NULL,
+    acbr_id character varying(100),
+    series character varying(5),
+    number character varying(20),
+    access_key character varying(60),
+    verification_code character varying(60),
+    link_url character varying(1000),
+    customer_name character varying(300),
+    amount numeric(15,2) NOT NULL,
+    request jsonb NOT NULL,
+    messages jsonb DEFAULT '[]'::jsonb NOT NULL,
+    issued_at timestamp with time zone,
+    authorized_at timestamp with time zone,
+    xml_path character varying(255),
+    pdf_path character varying(255),
+    cancel_reason character varying(255),
+    cancel_requested_at timestamp with time zone,
+    cancelled_at timestamp with time zone,
+    next_check_at timestamp with time zone,
+    created_at timestamp with time zone NOT NULL,
+    created_by uuid,
+    updated_at timestamp with time zone,
+    updated_by uuid,
+    CONSTRAINT pk_platform_fiscal_document PRIMARY KEY (id),
+    CONSTRAINT fk_platform_fiscal_document_invoice_id FOREIGN KEY (invoice_id) REFERENCES public.invoice(id),
+    CONSTRAINT ck_platform_fiscal_document_kind CHECK (((kind)::text = 'nfse'::text)),
+    CONSTRAINT ck_platform_fiscal_document_environment CHECK (((environment)::text = ANY (ARRAY[('homologacao'::character varying)::text, ('producao'::character varying)::text]))),
+    CONSTRAINT ck_platform_fiscal_document_status CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('authorized'::character varying)::text, ('rejected'::character varying)::text, ('error'::character varying)::text, ('cancelling'::character varying)::text, ('cancelled'::character varying)::text])))
+);
+
+CREATE UNIQUE INDEX uq_platform_fiscal_document_invoice ON public.platform_fiscal_document USING btree (invoice_id) WHERE ((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('authorized'::character varying)::text, ('cancelling'::character varying)::text]));
+
+CREATE INDEX ix_platform_fiscal_document_invoice_id ON public.platform_fiscal_document USING btree (invoice_id, created_at);
+
+CREATE INDEX ix_platform_fiscal_document_company_id ON public.platform_fiscal_document USING btree (company_id, created_at);
+
+CREATE INDEX ix_platform_fiscal_document_created_at ON public.platform_fiscal_document USING btree (created_at);
+
+CREATE INDEX ix_platform_fiscal_document_next_check_at ON public.platform_fiscal_document USING btree (next_check_at) WHERE ((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('cancelling'::character varying)::text]));
+
 CREATE TABLE public.company_credit (
     id uuid NOT NULL,
     company_id character varying(14) NOT NULL,

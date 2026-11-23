@@ -7,6 +7,7 @@ import { Layout } from "./components/Layout";
 import { ScrollbarsWhileScrolling } from "./components/ScrollbarsWhileScrolling";
 import { AuditList } from "./pages/Audit";
 import { CompanyList, CompanyShow } from "./pages/Companies";
+import { FiscalPage } from "./pages/Fiscal";
 import { InvoiceList } from "./pages/Invoices";
 import { Login } from "./pages/Login";
 import { MyAccount } from "./pages/MyAccount";
@@ -54,6 +55,7 @@ export const App = () => (
               <Route path="/users" element={<UserList />} />
               <Route path="/users/:id" element={<UserShow />} />
               <Route path="/invoices" element={<InvoiceList />} />
+              <Route path="/fiscal" element={<FiscalPage />} />
               <Route path="/support" element={<SupportList />} />
               <Route path="/support/:id" element={<SupportShow />} />
               <Route path="/plans" element={<PlanList />} />

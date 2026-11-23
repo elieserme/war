@@ -2,6 +2,7 @@ package billing
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
+	"decisao/internal/fiscal"
 )
 
 // The invoices (10 §3.4). A subscription is paid through period_end (or, never paid, is in its
@@ -37,19 +39,27 @@ type Invoice struct {
 	PaidAt                                           *time.Time
 	PaymentMethod, PaymentID, PendingPaymentID, Note *string
 	CreatedAt                                        time.Time
+	// NFSe is the latest NFS-e of the invoice (11 §8): id, status, number, environment
+	NFSe map[string]any
 }
 
 // InvoiceColumns are the columns of ScanInvoice, of the table aliased i
 const InvoiceColumns = `i.id, i.number, i.company_id, i.company_name, i.plan_id,
 	(select p.name from public.plan p where p.id = i.plan_id), i.period_start, i.period_end, i.amount, i.discount,
 	i.credit_applied, i.total, i.refunded, i.paid_amount, i.status, i.due_at, i.paid_at, i.payment_method,
-	i.mp_payment_id, i.pending_payment_id, i.note, i.created_at`
+	i.mp_payment_id, i.pending_payment_id, i.note, i.created_at,
+	(select json_build_object('id', d.id, 'status', d.status, 'number', d.number, 'environment', d.environment)
+		from public.platform_fiscal_document d where d.invoice_id = i.id order by d.created_at desc limit 1)`
 
 func ScanInvoice(row pgx.Row) (*Invoice, error) {
 	var i Invoice
+	var nfse []byte
 	err := row.Scan(&i.ID, &i.Number, &i.CompanyID, &i.CompanyName, &i.PlanID, &i.PlanName, &i.PeriodStart, &i.PeriodEnd,
 		&i.Amount, &i.Discount, &i.CreditApplied, &i.Total, &i.Refunded, &i.PaidAmount, &i.Status, &i.DueAt, &i.PaidAt,
-		&i.PaymentMethod, &i.PaymentID, &i.PendingPaymentID, &i.Note, &i.CreatedAt)
+		&i.PaymentMethod, &i.PaymentID, &i.PendingPaymentID, &i.Note, &i.CreatedAt, &nfse)
+	if err == nil && nfse != nil {
+		err = json.Unmarshal(nfse, &i.NFSe)
+	}
 	return &i, err
 }
 
@@ -83,7 +93,15 @@ func (i *Invoice) View() *core.Object {
 		"creditApplied", money(i.CreditApplied), "total", money(i.Total), "refunded", money(i.Refunded),
 		"refundable", money(i.Refundable()), "paidAmount", paid, "status", i.Status, "dueAt", core.Instant(i.DueAt),
 		"paidAt", core.InstantPtr(i.PaidAt), "paymentMethod", i.PaymentMethod, "paymentId", i.PaymentID,
-		"note", i.Note, "createdAt", core.Instant(i.CreatedAt))
+		"note", i.Note, "createdAt", core.Instant(i.CreatedAt), "nfse", nfseOf(i.NFSe))
+}
+
+// nfseOf is the summary of the NFS-e of an invoice, its keys in order
+func nfseOf(m map[string]any) any {
+	if m == nil {
+		return nil
+	}
+	return core.Obj("id", m["id"], "status", m["status"], "number", m["number"], "environment", m["environment"])
 }
 
 // LoadInvoice is the invoice (of the company, when given), or nil
@@ -257,6 +275,12 @@ func MarkPaid(tx *core.Tx, inv *Invoice, method string, amount decimal.Decimal, 
 		}
 	}
 	inv.Status, inv.PaidAmount = "paid", &amount
+	if amount.IsPositive() {
+		// The NFS-e of decisao.net, pending in this transaction (11 §8)
+		if err := fiscal.QueueInvoiceNFSe(tx, inv.ID); err != nil {
+			return err
+		}
+	}
 	return notify(tx, inv, "invoice_paid", 0)
 }
 
@@ -354,7 +378,7 @@ func reminders(tx *core.Tx, company string, grace int) error {
 		var i Invoice
 		err := row.Scan(&i.ID, &i.Number, &i.CompanyID, &i.CompanyName, &i.PlanID, &i.PlanName, &i.PeriodStart, &i.PeriodEnd,
 			&i.Amount, &i.Discount, &i.CreditApplied, &i.Total, &i.Refunded, &i.PaidAmount, &i.Status, &i.DueAt, &i.PaidAt,
-			&i.PaymentMethod, &i.PaymentID, &i.PendingPaymentID, &i.Note, &i.CreatedAt, &o.soon, &o.overdue, &o.locked)
+			&i.PaymentMethod, &i.PaymentID, &i.PendingPaymentID, &i.Note, &i.CreatedAt, new([]byte), &o.soon, &o.overdue, &o.locked)
 		o.inv = &i
 		return o, err
 	})

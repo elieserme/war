@@ -103,7 +103,7 @@ Use sempre o prefixo:
 ## 6. Itens da v1.1 (backlog)
 
 - Importação de XML de NF-e na entrada de compras.
-- Emissão de NFC-e/NF-e/NFS-e via provedor (Focus NFe, PlugNotas, eNotas ou similar).
+- NFC-e no PDV e o que ficou depois da emissão pela ACBr API (NF-e da venda, NFS-e da OS e da mensalidade, feitas: 11 §9).
 - PIX dinâmico com QR Code e conciliação automática; boleto registrado.
 - Conciliação bancária (OFX).
 - 2FA (TOTP), login com Google.

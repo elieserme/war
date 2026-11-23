@@ -674,5 +674,628 @@
       "url",
       "fileName"
     ]
+  },
+  "InvoiceNFSe": {
+    "oneOf": [
+      {
+        "type": "object",
+        "description": "A NFS-e da fatura, emitida pela decisao.net (11 §8): a última",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "authorized",
+              "rejected",
+              "error",
+              "cancelling",
+              "cancelled"
+            ]
+          },
+          "number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "environment": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "number",
+          "environment"
+        ]
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "PlatformFiscalDocument": {
+    "type": "object",
+    "description": "Uma NFS-e da plataforma: a fatura é a origem (sourceCode é o número dela)",
+    "properties": {
+      "id": {
+        "type": "string",
+        "format": "uuid",
+        "description": "Também a referência enviada à ACBr API"
+      },
+      "kind": {
+        "type": "string",
+        "enum": [
+          "nfe",
+          "nfse"
+        ]
+      },
+      "environment": {
+        "type": "string",
+        "enum": [
+          "homologacao",
+          "producao"
+        ]
+      },
+      "sourceType": {
+        "type": "string",
+        "enum": [
+          "invoice"
+        ]
+      },
+      "sourceId": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "sourceCode": {
+        "type": "string",
+        "description": "O código da OS ou da venda"
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "authorized",
+          "rejected",
+          "error",
+          "cancelling",
+          "cancelled",
+          "denied"
+        ],
+        "description": "pending: enviada, esperando a SEFAZ ou a prefeitura; error: recusada pela ACBr API ou sem resposta em 24 h; denied: NF-e denegada pela SEFAZ (o número fica usado)"
+      },
+      "series": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "number": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "accessKey": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "A chave de acesso (NF-e)"
+      },
+      "verificationCode": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "O código de verificação (NFS-e)"
+      },
+      "linkUrl": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "A consulta pública da NFS-e"
+      },
+      "customerName": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "amount": {
+        "type": "string",
+        "description": "O valor do documento"
+      },
+      "messages": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/FiscalMessage"
+        }
+      },
+      "issuedAt": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "format": "date-time"
+      },
+      "authorizedAt": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "format": "date-time"
+      },
+      "cancelReason": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "cancelledAt": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "format": "date-time"
+      },
+      "createdAt": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "companyId": {
+        "type": "string",
+        "description": "O CNPJ da empresa tomadora"
+      }
+    },
+    "required": [
+      "id",
+      "kind",
+      "environment",
+      "sourceType",
+      "sourceId",
+      "sourceCode",
+      "status",
+      "series",
+      "number",
+      "accessKey",
+      "verificationCode",
+      "linkUrl",
+      "customerName",
+      "amount",
+      "messages",
+      "issuedAt",
+      "authorizedAt",
+      "cancelReason",
+      "cancelledAt",
+      "createdAt",
+      "companyId"
+    ]
+  },
+  "PlatformFiscalSettings": {
+    "type": "object",
+    "description": "O emitente da NFS-e das mensalidades (11 §8): a decisao.net",
+    "properties": {
+      "available": {
+        "type": "boolean",
+        "description": "A emissão está disponível (a conta da ACBr API está configurada)"
+      },
+      "cnpj": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "legalName": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "tradeName": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "municipalRegistration": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "taxRegime": {
+        "type": "string",
+        "enum": [
+          "mei",
+          "simples_nacional",
+          "simples_excesso",
+          "lucro_presumido",
+          "lucro_real"
+        ]
+      },
+      "email": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "phone": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "address": {
+        "type": "object",
+        "properties": {
+          "zipCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "street": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "complement": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "district": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cityIbgeCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "zipCode",
+          "street",
+          "number",
+          "complement",
+          "district",
+          "city",
+          "cityIbgeCode",
+          "state"
+        ]
+      },
+      "nfse": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "environment": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao"
+            ]
+          },
+          "nationalCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "cTribNac, 6 dígitos"
+          },
+          "municipalCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issRate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Alíquota do ISS (%)"
+          },
+          "specialRegime": {
+            "type": "integer",
+            "description": "regEspTrib (0 nenhum)"
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "O provedor da cidade na ACBr API; null: a cidade não é atendida ou a empresa não foi enviada"
+          },
+          "cityEnvironments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cityCredentials": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "O que a prefeitura pede além do certificado (login, senha, token)"
+          },
+          "description": {
+            "type": "string",
+            "description": "O texto do serviço, antes do plano e do período"
+          }
+        },
+        "required": [
+          "enabled",
+          "environment",
+          "nationalCode",
+          "municipalCode",
+          "issRate",
+          "specialRegime",
+          "provider",
+          "cityEnvironments",
+          "cityCredentials",
+          "description"
+        ]
+      },
+      "certificate": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/FiscalCertificate"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "syncedAt": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "format": "date-time",
+        "description": "Quando a empresa foi enviada à ACBr API; null depois de uma mudança no cadastro"
+      },
+      "missing": {
+        "type": "array",
+        "description": "O que falta para emitir",
+        "items": {
+          "type": "string",
+          "enum": [
+            "cnpj",
+            "legalName",
+            "email",
+            "address",
+            "municipalRegistration",
+            "nationalCode",
+            "city",
+            "prefectureCredentials",
+            "certificate",
+            "certificateExpired"
+          ]
+        }
+      }
+    },
+    "required": [
+      "available",
+      "cnpj",
+      "legalName",
+      "tradeName",
+      "municipalRegistration",
+      "taxRegime",
+      "email",
+      "phone",
+      "address",
+      "nfse",
+      "certificate",
+      "syncedAt",
+      "missing"
+    ]
+  },
+  "PlatformFiscalSettingsInput": {
+    "type": "object",
+    "description": "Um campo ausente mantém o valor",
+    "properties": {
+      "cnpj": {
+        "type": "string",
+        "description": "Com ou sem pontuação"
+      },
+      "legalName": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "maxLength": 255
+      },
+      "tradeName": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "maxLength": 255
+      },
+      "municipalRegistration": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "maxLength": 50
+      },
+      "taxRegime": {
+        "type": "string",
+        "enum": [
+          "mei",
+          "simples_nacional",
+          "simples_excesso",
+          "lucro_presumido",
+          "lucro_real"
+        ]
+      },
+      "email": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "maxLength": 255
+      },
+      "phone": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "maxLength": 30
+      },
+      "address": {
+        "type": "object",
+        "properties": {
+          "zipCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 9
+          },
+          "street": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 255
+          },
+          "number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 255
+          },
+          "complement": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 255
+          },
+          "district": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 255
+          },
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 255
+          },
+          "cityIbgeCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^\\d{7}$"
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 2,
+            "maxLength": 2
+          }
+        }
+      },
+      "nfse": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "environment": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao"
+            ]
+          },
+          "nationalCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^\\d{6}$"
+          },
+          "municipalCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 20
+          },
+          "issRate": {
+            "type": [
+              "number",
+              "string",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 5
+          },
+          "specialRegime": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 6
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          }
+        }
+      },
+      "confirmProduction": {
+        "type": "boolean",
+        "description": "Obrigatório ao passar a NFS-e para produção"
+      }
+    }
   }
 }

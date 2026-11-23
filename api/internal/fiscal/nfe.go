@@ -607,7 +607,7 @@ func (h *handlers) issueNFe(c fiber.Ctx) error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	d, err := h.check(ctx, tenant, docID, caller.UserID, time.Now(), true)
+	d, err := h.check(ctx, false, tenant, docID, caller.UserID, time.Now(), true)
 	if err != nil {
 		return err
 	}
