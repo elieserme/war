@@ -13,7 +13,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { DataTable, DataTableColumnHeader } from '@/components/erp/data-table';
 import { PageToolbar } from '@/layouts/app/components/page-header';
+import { Ban } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { DocumentBadge, FiscalDocumentDetail } from './fiscal-document-card';
+import { InutilizationsSheet } from './inutilizations-sheet';
 
 const ALL = '__all__';
 
@@ -21,6 +24,7 @@ export function FiscalDocumentsPage() {
   const queryClient = useQueryClient();
   const [params, setParams] = useSearchParams();
   const [open, setOpen] = useState<FiscalDocument | null>(null);
+  const [inutilizations, setInutilizations] = useState(false);
 
   const setFilter = (key: string, value: string | null) => {
     const copy = new URLSearchParams(params);
@@ -93,7 +97,14 @@ export function FiscalDocumentsPage() {
 
   return (
     <div>
-      <PageToolbar />
+      <PageToolbar
+        actions={
+          <Button size="sm" variant="outline" onClick={() => setInutilizations(true)}>
+            <Ban /> Inutilizar numeração
+          </Button>
+        }
+      />
+      <InutilizationsSheet open={inutilizations} onOpenChange={setInutilizations} />
       <DataTable<FiscalDocument>
         resource="/fiscal-documents"
         columns={columns}

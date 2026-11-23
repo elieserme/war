@@ -16,8 +16,10 @@ import (
 // MonthDocuments are the notas of the company in the month of now
 func MonthDocuments(ctx context.Context, q core.Querier, tenant string, now time.Time) (int64, error) {
 	var n int64
-	err := q.QueryRow(ctx, `select count(*) from fiscal_document where tenant_id = $1
-		and created_at >= (date_trunc('month', $2::timestamptz at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo')`,
+	err := q.QueryRow(ctx, `with month as (select date_trunc('month', $2::timestamptz at time zone 'America/Sao_Paulo')
+		at time zone 'America/Sao_Paulo' as start)
+		select (select count(*) from fiscal_document, month where tenant_id = $1 and created_at >= month.start)
+		+ (select count(*) from fiscal_event, month where tenant_id = $1 and created_at >= month.start)`,
 		tenant, now).Scan(&n)
 	return n, core.DBErr(err)
 }

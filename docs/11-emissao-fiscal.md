@@ -147,7 +147,7 @@ DPS (`POST /nfse/dps`, `provedor` da configuração):
 | **F11.6 Códigos de serviço** | A lista de serviços nacional (`GET /utils/service-codes`), o `service_code` do serviço conferido nela e sugerido no cadastro, mostrado na OS (§11.2) |
 | **F11.7 Limite de notas por plano** | `plan.max_fiscal_documents` no Admin › Planos, conferido na emissão; o uso na assinatura (§11.3) |
 | **F11.8 Carta de correção e inutilização** | `fiscal_event`, a CC-e da NF-e autorizada e a inutilização de números da NF-e (§11.4) |
-| Depois | NFC-e no PDV; regime normal (ICMS/PIS/COFINS por CST); filiais com CNPJ próprio; IBS/CBS; emissão pelo app; o teste contra o sandbox real (até lá, só o stub) |
+| Depois | O teste contra o sandbox real (até lá, só o stub), NFC-e no PDV, regime normal, filiais com CNPJ próprio, IBS/CBS, emissão pelo app e o resto do §12 |
 
 Cada fase vale nas duas APIs, com os testes de contrato e os e2e contra o stub, e atualiza 02, 03, 04, 06, 05 (F11.4) e 08.
 
@@ -184,6 +184,24 @@ Decididas em 22/11/2026: a OS passa a registrar os pagamentos; o teste fica só 
 
 - **`fiscal_event`** (da empresa): `kind` (`correction`/`inutilization`), `environment`, `document_id` (a NF-e da CC-e), `sequence` (da CC-e, 1 a 20), `series`, `number_start`, `number_end`, `year` (da inutilização), `text` (a correção ou a justificativa), `status` (`pending` → `registered` / `rejected` / `error`, da ACBr `pendente`, `registrado`, `rejeitado`, `erro`), `acbr_id`, `protocol`, `messages`, `xml_path`, `pdf_path`, `next_check_at`, com os campos de auditoria. Um `pending` entra no job do §4 (`GET /nfe/eventos/{id}` ou `GET /nfe/inutilizacoes/{id}`).
 - **`POST /fiscal-documents/{id}/correction`** (`fiscal.issue`): `{ text }` (15 a 1000 caracteres, sem quebra de linha): a CC-e de uma NF-e `authorized` (outra → `409 invalid_status`; NFS-e → `422 fiscal_correction_nfse`), pela ACBr (`POST /nfe/{id}/carta-correcao`); até 20 por nota (`422 fiscal_correction_limit`), valendo a última. Não corrige valores, impostos, dados do emitente ou do destinatário que mudem quem é, nem a data (a SEFAZ recusa: `rejected` com a mensagem). Responde o documento, que traz `corrections` (a sequência, o texto, a situação, as mensagens, quando).
-- **`POST /fiscal/inutilizations`** (`fiscal.manage`): `{ series, start, end, reason }` (`series` padrão a da configuração; `reason` de 15 a 255): inutiliza na SEFAZ, pela ACBr (`POST /nfe/inutilizacoes`, ano corrente, ambiente da NF-e), números que não foram usados: até o último reservado (`nfe_next_number_{ambiente}` − 1), sem nota viva, autorizada, cancelada ou denegada, nem outra inutilização (`422 numbers`); no máximo 1000 de uma vez. Um número inutilizado (pendente ou registrado) não volta a ser usado pela numeração do §4. `GET /fiscal/inutilizations`: a lista, mais novas primeiro.
+- **`POST /fiscal/inutilizations`** (`fiscal.manage`): `{ series, start, end, reason }` (`series` padrão a da configuração; `reason` de 15 a 255): inutiliza na SEFAZ, pela ACBr (`POST /nfe/inutilizacoes`, ano corrente, ambiente da NF-e), números que não foram usados: até o último reservado (`nfe_next_number_{ambiente}` − 1), sem nota viva, autorizada, cancelada ou denegada, nem outra inutilização (`422` em `start` ou `end`, com o número ou o último usado); no máximo 1000 de uma vez. Um número inutilizado (pendente ou registrado) não volta a ser usado pela numeração do §4. `GET /fiscal/inutilizations`: a lista, mais novas primeiro.
 - **Arquivos**: `GET /fiscal-events/{id}/pdf` e `/xml` (`fiscal.read`), como os da nota (S3 no primeiro pedido).
+- **Ano**: a ACBr pede `ano` como inteiro, sem dizer o formato; vai com 2 dígitos (`26`), como no XML da SEFAZ (`ano` AA). A conferir no teste no sandbox (Depois), junto do resto.
+- **Uma recusa**: a CC-e ou a inutilização que a SEFAZ recusa logo fica `rejected` com as mensagens (e conta no limite do §11.3, porque gastou), e o pedido responde `422 fiscal_rejected`; uma inutilização recusada não ocupa os números. O job consulta as pendentes (`POST /fiscal-events/{id}/refresh` consulta agora).
 - **Telas**: no painel da NF-e autorizada, **Carta de correção** (o texto, o aviso do que não se corrige) e a lista das cartas com PDF; em Notas fiscais, **Inutilizar numeração** (série, do número ao número, motivo) e a lista das inutilizações.
+
+## 12. Próximas etapas
+
+O que ficou de fora das fases F11.1 a F11.8 (atualizado em 22/11/2026, com a F11.8 pronta). A ordem é a sugerida; cada item, quando entrar, vira uma fase do §9 nas duas APIs.
+
+1. **Teste contra o sandbox real da ACBr.** Até aqui tudo foi testado contra o stub das duas APIs. Com as credenciais de sandbox: emitir, consultar, cancelar e baixar NF-e e NFS-e em homologação; a carta de correção e a inutilização, conferindo o formato de `ano` (§11.4, enviado com 2 dígitos); as mensagens reais de rejeição (o stub recusa NCM 99999999, cTribNac 99.01.01 e textos com "recusar"); a NFS-e da mensalidade pelo CNPJ da decisao.net; os créditos (`402`) e o `429`. Ajustar o que a ACBr responder diferente do stub.
+2. **Validação do layout com um contador** antes da primeira nota em produção (CFOP, CSOSN, textos legais do Simples, `infCpl`), como no §10.
+3. **NFC-e no PDV** (modelo 65): a nota do consumidor na venda de balcão, com o CSC da SEFAZ do estado, a numeração e a série próprias, o QR code no cupom e a contingência offline.
+4. **Regime normal** (Lucro Presumido e Real): ICMS, PIS e COFINS por CST no cadastro do produto, as alíquotas por estado e o DIFAL; hoje a NF-e só sai para Simples Nacional e MEI (`taxRegime`).
+5. **IBS e CBS** (reforma tributária): os grupos novos da NF-e e da NFS-e, com as alíquotas de teste de 2026 e a transição até 2033, quando a SEFAZ e a ACBr publicarem o layout definitivo.
+6. **Filiais com CNPJ próprio**: hoje a empresa é um CNPJ (o tenant); uma loja com CNPJ, inscrição e certificado próprios emite em nome dela, com a sua numeração.
+7. **Emissão pelo app** (Expo, `mobile/`): ver as notas da venda e da OS, emitir, baixar o PDF e enviar por e-mail ou WhatsApp, com as mesmas permissões (`fiscal.issue`).
+8. **NF-e de devolução e complementar**: a devolução (CFOP 1202/2202 de entrada ou 5202/6202 de saída), referenciando a chave da nota original, para depois das 24 h do cancelamento (o aviso de `fiscal_cancel_expired` já manda emitir uma devolução).
+9. **Uma NFS-e por código de serviço**: hoje uma OS com serviços de códigos diferentes é recusada (`fiscal_mixed_services`) e o usuário separa em OS diferentes; a OS poderia emitir uma NFS-e por código.
+10. **Credenciais da prefeitura da plataforma**: a NFS-e da mensalidade não guarda login e senha da prefeitura da decisao.net (só funciona em cidades que não pedem); guardar como as da empresa (`prefectureCredentials`, seladas).
+11. **E-mail das cartas de correção** ao cliente, como o da nota (`POST /fiscal-documents/{id}/email`), e o envio automático da nota autorizada, se a empresa quiser.

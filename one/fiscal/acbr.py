@@ -343,6 +343,27 @@ class Acbr:
     def nfe_cancellation(self, acbr_id: str) -> dict:
         return self.do("GET", f"/nfe/{urllib.parse.quote(acbr_id)}/cancelamento") or {}
 
+    # ---- the events of the NF-e (docs/11 §11.4)
+
+    def correct_nfe(self, acbr_id: str, text: str) -> dict:
+        """Asks a carta de correção of an authorized NF-e"""
+        return self.do("POST", f"/nfe/{urllib.parse.quote(acbr_id)}/carta-correcao", {"correcao": text}) or {}
+
+    def nfe_event(self, acbr_id: str) -> dict:
+        """An event of an NF-e (a CC-e) as the ACBr API has it now"""
+        return self.do("GET", "/nfe/eventos/" + urllib.parse.quote(acbr_id)) or {}
+
+    def inutilize(self, body: dict) -> dict:
+        """Asks the inutilização of numbers of NF-e"""
+        return self.do("POST", "/nfe/inutilizacoes", body) or {}
+
+    def inutilization(self, acbr_id: str) -> dict:
+        return self.do("GET", "/nfe/inutilizacoes/" + urllib.parse.quote(acbr_id)) or {}
+
+    def event_file(self, base: str, acbr_id: str, what: str) -> bytes:
+        """The PDF or the XML of an event; base is /nfe/eventos/ or /nfe/inutilizacoes/"""
+        return self.do("GET", f"{base}{urllib.parse.quote(acbr_id)}/{what}", raw=True)
+
 
 def event_messages(event: dict | None) -> list[dict] | None:
     """What the SEFAZ said in an event (the authorization of an NF-e or its cancellation): the

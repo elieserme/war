@@ -756,7 +756,7 @@ func (h *handlers) keep(ctx context.Context, d *document, kind string) {
 }
 
 // Poll is the job of the documents (every 30 s, one replica at a time): the pending and the
-// cancelling whose time came, oldest first
+// cancelling whose time came, and the pending events (11 §11.4), oldest first
 func Poll(ctx context.Context, app *core.App, now time.Time) (int, error) {
 	acbr := clientOf(app)
 	if acbr == nil {
@@ -772,29 +772,37 @@ func Poll(ctx context.Context, app *core.App, now time.Time) (int, error) {
 		return 0, err
 	}
 	defer conn.Exec(context.WithoutCancel(ctx), "select pg_advisory_unlock($1)", DocumentsLock)
-	rows, err := conn.Query(ctx, `select * from (select false, tenant_id, id, next_check_at from fiscal_document
+	rows, err := conn.Query(ctx, `select * from (select 'document', tenant_id, id, next_check_at from fiscal_document
 		where status in ('pending', 'cancelling') and next_check_at <= $1
-		union all select true, company_id, id, next_check_at from platform_fiscal_document
-		where status in ('pending', 'cancelling') and next_check_at <= $1) d order by next_check_at limit 50`, now)
+		union all select 'platform', company_id, id, next_check_at from platform_fiscal_document
+		where status in ('pending', 'cancelling') and next_check_at <= $1
+		union all select 'event', tenant_id, id, next_check_at from fiscal_event
+		where status = 'pending' and next_check_at <= $1) d order by next_check_at limit 50`, now)
 	if err != nil {
 		return 0, core.DBErr(err)
 	}
 	type due struct {
-		platform bool
-		tenant   string
-		id       uuid.UUID
-		at       time.Time
+		kind   string
+		tenant string
+		id     uuid.UUID
+		at     time.Time
 	}
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (due, error) {
 		var d due
-		return d, row.Scan(&d.platform, &d.tenant, &d.id, &d.at)
+		return d, row.Scan(&d.kind, &d.tenant, &d.id, &d.at)
 	})
 	if err != nil {
 		return 0, core.DBErr(err)
 	}
 	h := &handlers{app: app, acbr: acbr}
 	for _, d := range list {
-		if _, err := h.check(ctx, d.platform, d.tenant, d.id, uuid.Nil, now, false); err != nil {
+		if d.kind == "event" {
+			if _, err := h.checkEvent(ctx, d.tenant, d.id, uuid.Nil, now); err != nil {
+				return 0, err
+			}
+			continue
+		}
+		if _, err := h.check(ctx, d.kind == "platform", d.tenant, d.id, uuid.Nil, now, false); err != nil {
 			return 0, err
 		}
 	}
@@ -816,7 +824,11 @@ func (h *handlers) getDocument(c fiber.Ctx) error {
 	}); err != nil {
 		return err
 	}
-	return core.OK(c, d.view())
+	view, err := h.fullView(ctx, d)
+	if err != nil {
+		return err
+	}
+	return core.OK(c, view)
 }
 
 // refreshDocument is POST /v1/fiscal-documents/{id}/refresh: the ACBr API asked now

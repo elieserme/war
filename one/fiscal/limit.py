@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 from billing.models import Subscription
 from core import problems
-from fiscal.models import FiscalDocument
+from fiscal.models import FiscalDocument, FiscalEvent
 
 SAO_PAULO = ZoneInfo("America/Sao_Paulo")
 
@@ -25,7 +25,9 @@ def month_start(moment: datetime) -> datetime:
 
 def month_documents(tenant: str, moment: datetime) -> int:
     """The notas of the company in the month of moment"""
-    return FiscalDocument.objects.of(tenant).filter(created_at__gte=month_start(moment)).count()
+    start = month_start(moment)
+    documents = FiscalDocument.objects.of(tenant).filter(created_at__gte=start).count()
+    return documents + FiscalEvent.objects.of(tenant).filter(created_at__gte=start).count()
 
 
 def check_plan(tenant: str, moment: datetime) -> None:

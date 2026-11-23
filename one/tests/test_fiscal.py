@@ -160,6 +160,9 @@ class FakeAcbr:
         return json.dumps(body).encode()
 
     def nfe_answer(self, method, parts, data):
+        events = self.event_answer(method, parts, data)
+        if events is not None:
+            return events
         if parts == ["nfe"] and method == "POST":
             self.sent.append(data)
             for n in self.nfes.values():
@@ -201,6 +204,37 @@ class FakeAcbr:
         if what == "xml":
             return 200, {"Content-Type": "application/xml"}, b"<nfeProc/>"
         return None
+
+    def event_answer(self, method, parts, data):
+        """The CC-e and the inutilizações (docs/11 §11.4): pendente when sent, registrado when asked; a
+        text with recusar is rejected by the SEFAZ"""
+        sent = (method == "POST" and len(parts) == 3 and parts[2] == "carta-correcao") or (
+            method == "POST" and parts == ["nfe", "inutilizacoes"]
+        )
+        if sent:
+            self.sent.append(data)
+            prefix, text = (
+                ("cce-", data.get("correcao", ""))
+                if parts[-1] == "carta-correcao"
+                else ("inut-", data.get("justificativa", ""))
+            )
+            answer = {"id": f"{prefix}{len(self.sent)}", "status": "pendente"}
+            if "recusar" in text:
+                answer |= {
+                    "status": "rejeitado",
+                    "codigo_status": 573,
+                    "motivo_status": "Rejeição: Duplicidade de evento",
+                }
+            return 200, {}, json.dumps(answer).encode()
+        if len(parts) < 3 or parts[1] not in ("eventos", "inutilizacoes") or method != "GET":
+            return None
+        if len(parts) == 3:
+            answer = {"id": parts[2], "status": "registrado", "codigo_status": 135}
+            answer |= {"motivo_status": "Evento registrado e vinculado a NF-e", "numero_protocolo": "135260000000001"}
+            return 200, {}, json.dumps(answer).encode()
+        if parts[3] == "pdf":
+            return 200, {"Content-Type": "application/pdf"}, b"%PDF-1.4 evento"
+        return 200, {"Content-Type": "application/xml"}, b"<procEventoNFe/>"
 
     def nota(self, n: dict) -> bytes:
         body = {"id": n["id"], "status": n["status"], "referencia": n["referencia"], "mensagens": []}

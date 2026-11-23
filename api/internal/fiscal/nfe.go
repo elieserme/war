@@ -560,7 +560,8 @@ func nfeBody(id uuid.UUID, co *company, s *settings, sale *saleNFe, series, numb
 }
 
 // reserveNumber is the number of the next NF-e, with the settings locked: the lowest one of a
-// rejected NF-e (or of one the ACBr API refused, never sent) not used since, else the next one
+// rejected NF-e (or of one the ACBr API refused, never sent) not used since nor inutilized (11
+// §11.4), else the next one
 func reserveNumber(ctx context.Context, tx *core.Tx, tenant string, s *settings) (int, error) {
 	var number int
 	err := tx.QueryRow(ctx, `select d.number::int from fiscal_document d
@@ -569,6 +570,9 @@ func reserveNumber(ctx context.Context, tx *core.Tx, tenant string, s *settings)
 		and not exists (select 1 from fiscal_document o where o.tenant_id = d.tenant_id and o.kind = 'nfe'
 			and o.environment = d.environment and o.series = d.series and o.number = d.number
 			and o.status not in ('rejected', 'error'))
+		and not exists (select 1 from fiscal_event e where e.tenant_id = d.tenant_id and e.kind = 'inutilization'
+			and e.environment = d.environment and e.series::text = d.series and e.status in ('pending', 'registered')
+			and d.number::int between e.number_start and e.number_end)
 		order by d.number::int limit 1`, tenant, s.NFeEnvironment, strconv.Itoa(int(s.NFeSeries))).Scan(&number)
 	if err == nil {
 		return number, nil

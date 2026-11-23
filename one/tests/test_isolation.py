@@ -13,7 +13,7 @@ import pytest
 
 from billing.models import Subscription
 from core.audit import now
-from fiscal.models import FiscalDocument
+from fiscal.models import FiscalDocument, FiscalEvent
 from tests.conftest import all_of, s, uuid_v7
 from tests.test_billing import cycle
 from tests.test_finance import category
@@ -145,6 +145,22 @@ def fixtures(api, o) -> dict[str, str]:
             acbr_id="nfse-a",
             amount="10",
             request={},
+            created_at=now(),
+        ).id
+    )
+    ids["/v1/fiscal-events"] = str(
+        FiscalEvent.objects.create(
+            tenant_id=o.company_id,
+            id=uuid_v7(),
+            kind="inutilization",
+            environment="homologacao",
+            series=1,
+            number_start=1,
+            number_end=1,
+            year=2026,
+            text="Número pulado na emissão",
+            status="registered",
+            acbr_id="inut-a",
             created_at=now(),
         ).id
     )

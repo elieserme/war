@@ -153,6 +153,67 @@ class FiscalDocument(TenantModel):
         return f"{self.kind} {self.number or self.id} ({self.status})"
 
 
+EVENT_KINDS = ("correction", "inutilization")
+EVENT_STATUSES = ("pending", "registered", "rejected", "error")
+
+
+class FiscalEvent(TenantModel):
+    """
+    An event of an NF-e (docs/11 §11.4): the carta de correção of an authorized NF-e (document,
+    sequence) or the inutilização of numbers never used (series, number_start, number_end, year),
+    sent to the ACBr API and followed by the job until the SEFAZ registers or rejects it.
+    """
+
+    kind = models.CharField(max_length=15)
+    environment = models.CharField(max_length=20)
+    document = models.ForeignKey(
+        FiscalDocument, models.CASCADE, null=True, blank=True, related_name="events", db_index=False
+    )
+    sequence = models.SmallIntegerField(null=True, blank=True)
+    series = models.SmallIntegerField(null=True, blank=True)
+    number_start = models.IntegerField(null=True, blank=True)
+    number_end = models.IntegerField(null=True, blank=True)
+    year = models.SmallIntegerField(null=True, blank=True)
+    # The correction or the justificativa
+    text = models.CharField(max_length=1000)
+    status = models.CharField(max_length=12, default="pending")
+    acbr_id = models.CharField(max_length=100, null=True, blank=True)
+    protocol = models.CharField(max_length=60, null=True, blank=True)
+    messages = models.JSONField(default=list)
+    xml_path = models.CharField(max_length=255, null=True, blank=True)
+    pdf_path = models.CharField(max_length=255, null=True, blank=True)
+    next_check_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(kind__in=EVENT_KINDS), name="ck_fiscal_event_kind"),
+            models.CheckConstraint(condition=Q(environment__in=ENVIRONMENTS), name="ck_fiscal_event_environment"),
+            models.CheckConstraint(condition=Q(status__in=EVENT_STATUSES), name="ck_fiscal_event_status"),
+            models.CheckConstraint(
+                condition=~Q(kind="correction") | Q(document__isnull=False, sequence__gte=1, sequence__lte=20),
+                name="ck_fiscal_event_correction",
+            ),
+            models.CheckConstraint(
+                condition=~Q(kind="inutilization")
+                | Q(
+                    series__isnull=False,
+                    year__isnull=False,
+                    number_start__gte=1,
+                    number_end__gte=models.F("number_start"),
+                ),
+                name="ck_fiscal_event_inutilization",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["tenant", "document", "created_at"], name="ix_fiscal_event_document_id"),
+            models.Index(fields=["tenant", "kind", "created_at"], name="ix_fiscal_event_kind"),
+            models.Index(fields=["next_check_at"], condition=Q(status="pending"), name="ix_fiscal_event_next_check"),
+        ]
+
+    def __str__(self):
+        return f"{self.kind} {self.id} ({self.status})"
+
+
 TAX_REGIMES = ("mei", "simples_nacional", "simples_excesso", "lucro_presumido", "lucro_real")
 
 

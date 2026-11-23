@@ -596,6 +596,13 @@
         ],
         "format": "date-time"
       },
+      "corrections": {
+        "description": "As cartas de correção de uma NF-e, na leitura de uma (GET, correction)",
+        "items": {
+          "$ref": "#/components/schemas/FiscalEvent"
+        },
+        "type": "array"
+      },
       "createdAt": {
         "type": "string",
         "format": "date-time"
@@ -623,6 +630,142 @@
       "cancelledAt",
       "createdAt"
     ]
+  },
+  "FiscalCorrectionRequest": {
+    "properties": {
+      "text": {
+        "description": "Uma linha, sem quebras",
+        "maxLength": 1000,
+        "minLength": 15,
+        "type": "string"
+      }
+    },
+    "required": [
+      "text"
+    ],
+    "type": "object"
+  },
+  "FiscalEvent": {
+    "description": "Um evento da NF-e (11 §11.4): a carta de correção ou a inutilização de números",
+    "properties": {
+      "createdAt": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "documentId": {
+        "description": "A NF-e (carta de correção)",
+        "format": "uuid",
+        "type": "string"
+      },
+      "end": {
+        "description": "Inutilização: o último número",
+        "type": "integer"
+      },
+      "environment": {
+        "enum": [
+          "homologacao",
+          "producao"
+        ],
+        "type": "string"
+      },
+      "id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "kind": {
+        "enum": [
+          "correction",
+          "inutilization"
+        ],
+        "type": "string"
+      },
+      "messages": {
+        "items": {
+          "$ref": "#/components/schemas/FiscalMessage"
+        },
+        "type": "array"
+      },
+      "protocol": {
+        "description": "O protocolo da SEFAZ, registrado",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "sequence": {
+        "description": "A sequência da carta, de 1 a 20",
+        "type": "integer"
+      },
+      "series": {
+        "description": "Inutilização",
+        "type": "integer"
+      },
+      "start": {
+        "description": "Inutilização: o primeiro número",
+        "type": "integer"
+      },
+      "status": {
+        "enum": [
+          "pending",
+          "registered",
+          "rejected",
+          "error"
+        ],
+        "type": "string"
+      },
+      "text": {
+        "description": "A correção ou a justificativa",
+        "type": "string"
+      },
+      "year": {
+        "description": "Inutilização: o ano",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "id",
+      "kind",
+      "environment",
+      "status",
+      "text",
+      "protocol",
+      "messages",
+      "createdAt"
+    ],
+    "type": "object"
+  },
+  "FiscalInutilizationRequest": {
+    "properties": {
+      "end": {
+        "description": "Até 1000 números a partir de start",
+        "minimum": 1,
+        "type": "integer"
+      },
+      "reason": {
+        "maxLength": 255,
+        "minLength": 15,
+        "type": "string"
+      },
+      "series": {
+        "description": "Padrão: a série da configuração",
+        "maximum": 999,
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "start": {
+        "minimum": 1,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "start",
+      "end",
+      "reason"
+    ],
+    "type": "object"
   },
   "FiscalDocumentCancel": {
     "type": "object",

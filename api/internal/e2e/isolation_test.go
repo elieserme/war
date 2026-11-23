@@ -83,6 +83,11 @@ func fixtures(t *testing.T, api *API, o *Session) map[string]string {
 		status, amount, request, created_at) values (@tenant, $1, 'nfse', 'homologacao', 'service_order', $2, 'OS-1',
 		'authorized', 10, '{}', now())`, document, ids["/v1/service-orders"])
 	add("/v1/fiscal-documents", document)
+	event := uuid.NewString()
+	exec(t, o.CompanyID, `insert into fiscal_event (tenant_id, id, kind, environment, series, number_start, number_end, year, text,
+		status, acbr_id, created_at) values (@tenant, $1, 'inutilization', 'homologacao', 1, 1, 1, 2026, 'Número pulado na emissão',
+		'registered', 'inut-1', now())`, event)
+	add("/v1/fiscal-events", event)
 	title := api.create(o, "/v1/financial-titles", M{"kind": "payable", "description": "Conta de A",
 		"categoryId": category(api, o, "2.05"), "totalAmount": "100"})
 	add("/v1/financial-titles", title)

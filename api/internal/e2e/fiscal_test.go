@@ -164,6 +164,7 @@ func newFakeACBr(t *testing.T) *fakeACBr {
 	}))
 	f.nfseRoutes(mux, authorized, read)
 	f.nfeRoutes(mux, authorized, read)
+	f.eventRoutes(mux, authorized, read)
 	f.server = httptest.NewServer(mux)
 	t.Cleanup(f.server.Close)
 	return f

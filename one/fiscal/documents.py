@@ -466,8 +466,8 @@ def check(client: acbr.Acbr, tenant: str, id_, actor, moment: datetime, platform
 
 
 def poll(moment: datetime | None = None) -> int:
-    """The job of the documents (every 30 s): the pending and the cancelling whose time came,
-    oldest first"""
+    """The job of the documents (every 30 s): the pending and the cancelling whose time came, and
+    the pending events (docs/11 §11.4), oldest first"""
     client = acbr.client()
     if client is None:
         return 0
@@ -488,9 +488,15 @@ def poll(moment: datetime | None = None) -> int:
         .order_by("next_check_at")
         .values_list("next_check_at", "company_id", "id")[:50]
     ]
+    from fiscal.events import check_event, due_events
+
+    due += [(at, "event", tenant, id_) for at, tenant, id_ in due_events(moment, 50)]
     due = sorted(due, key=lambda x: x[0])[:50]
     for _, platform, tenant, id_ in due:
-        check(client, tenant, id_, None, moment, platform)
+        if platform == "event":
+            check_event(client, tenant, id_, None, moment)
+        else:
+            check(client, tenant, id_, None, moment, platform)
     return len(due)
 
 
@@ -545,8 +551,10 @@ class Document(View):
     openapi_response = "FiscalDocument"
 
     def get(self, request, id):
+        from fiscal.events import full_view
+
         _, tenant, id_ = access.start_with_id(request, "fiscal.read", id)
-        return ok(view(of(tenant, id_)))
+        return ok(full_view(of(tenant, id_)))
 
 
 class Refresh(View):

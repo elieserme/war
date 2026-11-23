@@ -4,6 +4,8 @@ import {
   certificateProblem,
   documentTitle,
   certificateState,
+  correctionProblem,
+  inutilizationBody,
   fiscalBody,
   fiscalValues,
   goesToProduction,
@@ -126,5 +128,23 @@ describe('the fiscal documents', () => {
     expect(cancelReasonProblem('  curto  ')).toMatch(/15/);
     expect(cancelReasonProblem('x'.repeat(256))).toMatch(/255/);
     expect(cancelReasonProblem('Serviço lançado em duplicidade')).toBeNull();
+  });
+});
+
+describe('the events of the NF-e', () => {
+  it('checks the text of a carta de correção', () => {
+    expect(correctionProblem('Curto')).toContain('15');
+    expect(correctionProblem('Primeira linha da correção\nsegunda')).toContain('uma linha');
+    expect(correctionProblem('Onde se lê Rua A, leia-se Rua B, 50.')).toBeNull();
+  });
+
+  it('makes the body of an inutilização', () => {
+    const reason = 'Número pulado por falha na emissão';
+    expect(inutilizationBody({ series: '', start: '3', end: '5', reason })).toEqual({ body: { series: null, start: 3, end: 5, reason } });
+    expect(inutilizationBody({ series: '2', start: '7', end: '7', reason }).body?.series).toBe(2);
+    expect(inutilizationBody({ series: '', start: '5', end: '3', reason }).problem).toContain('menor');
+    expect(inutilizationBody({ series: '', start: '1', end: '1001', reason }).problem).toContain('1000');
+    expect(inutilizationBody({ series: '', start: '', end: '3', reason }).problem).toContain('primeiro');
+    expect(inutilizationBody({ series: '', start: '3', end: '3', reason: 'Curto' }).problem).toContain('15');
   });
 });

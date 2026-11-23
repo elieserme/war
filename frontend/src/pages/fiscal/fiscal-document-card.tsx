@@ -6,15 +6,18 @@
  */
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Ban, ExternalLink, FileCode, FileText, LoaderCircle, Mail, ReceiptText, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Ban, ExternalLink, FileCode, FilePen, FileText, LoaderCircle, Mail, ReceiptText, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
 import {
   cancelReasonProblem,
+  correctionProblem,
   DOCUMENT_STATUS_LABEL,
   DOCUMENT_STATUS_VARIANT,
   documentTitle,
+  EVENT_STATUS_LABEL,
+  EVENT_STATUS_VARIANT,
   type FiscalDocument,
   type FiscalFile,
   type FiscalSettings,
@@ -44,10 +47,10 @@ export function DocumentBadge({ document }: { document: Pick<FiscalDocument, 'st
 }
 
 /** Opens the temporary link of the PDF or the XML (the tab opened before the await, or it is blocked). */
-async function download(id: string, kind: 'pdf' | 'xml') {
+export async function download(id: string, kind: 'pdf' | 'xml', of: 'fiscal-documents' | 'fiscal-events' = 'fiscal-documents') {
   const tab = window.open('', '_blank');
   try {
-    const file = await api.get<FiscalFile>(`/fiscal-documents/${id}/${kind}`);
+    const file = await api.get<FiscalFile>(`/${of}/${id}/${kind}`);
     if (tab) tab.location.href = file.url;
   } catch (error) {
     tab?.close();
@@ -62,6 +65,46 @@ export function FiscalDocumentDetail({ document: d, onChange }: { document: Fisc
   const reason = useRef('');
   const code = useRef('');
   const emails = useRef('');
+  const correctionText = useRef('');
+  const queryClient = useQueryClient();
+  // The cartas de correção of an NF-e come with the reading of one; asked again while one is pending
+  const withCorrections = d.kind === 'nfe' && hasFiles(d);
+  const full = useQuery({
+    queryKey: ['fiscal-documents', d.id, 'corrections'],
+    queryFn: ({ signal }) => api.get<FiscalDocument>(`/fiscal-documents/${d.id}`, undefined, { signal }),
+    enabled: withCorrections,
+    refetchInterval: (query) => (query.state.data?.corrections?.some((item) => item.status === 'pending') ? 5000 : false),
+  });
+  const corrections = full.data?.corrections ?? [];
+
+  const correct = () => {
+    correctionText.current = '';
+    confirm({
+      title: 'Carta de correção',
+      description: (
+        <span className="mt-2 block space-y-2">
+          <span className="block">
+            A correção vai à SEFAZ e vale a última enviada (até 20 por nota). Não corrige valores, impostos, a data, nem dados que mudem o
+            emitente ou o destinatário: nesses casos, cancele ou emita uma nota de devolução.
+          </span>
+          <Label htmlFor="fiscal-correction">O que corrigir (15 a 1000 caracteres, uma linha)</Label>
+          <Textarea id="fiscal-correction" maxLength={1000} onChange={(event) => (correctionText.current = event.target.value)} />
+        </span>
+      ),
+      confirmLabel: 'Enviar correção',
+      action: async () => {
+        const problem = correctionProblem(correctionText.current);
+        if (problem) throw new Error(problem);
+        try {
+          const next = await api.post<FiscalDocument>(`/fiscal-documents/${d.id}/correction`, { text: correctionText.current.trim() });
+          queryClient.setQueryData(['fiscal-documents', d.id, 'corrections'], next);
+          toast.success('Carta de correção enviada à SEFAZ.');
+        } finally {
+          queryClient.invalidateQueries({ queryKey: ['fiscal-documents', d.id, 'corrections'] });
+        }
+      },
+    });
+  };
 
   const refresh = useMutation({
     mutationFn: () => api.post<FiscalDocument>(`/fiscal-documents/${d.id}/refresh`),
@@ -164,6 +207,42 @@ export function FiscalDocumentDetail({ document: d, onChange }: { document: Fisc
         )}
       </dl>
       {d.cancelReason && <p className="text-muted-foreground">Motivo do cancelamento: {d.cancelReason}</p>}
+      {corrections.length > 0 && (
+        <div className="space-y-2">
+          <p className="font-medium text-foreground">Cartas de correção</p>
+          <ul className="space-y-2">
+            {[...corrections].reverse().map((item) => (
+              <li key={item.id} className="space-y-1 rounded-md border border-border p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium text-foreground">nº {item.sequence}</span>
+                  <Badge variant={EVENT_STATUS_VARIANT[item.status]}>
+                    {item.status === 'pending' && <LoaderCircle className="animate-spin" />}
+                    {EVENT_STATUS_LABEL[item.status]}
+                  </Badge>
+                  <span className="ms-auto text-xs text-muted-foreground">{formatDateTime(item.createdAt)}</span>
+                </div>
+                <p className="text-foreground">{item.text}</p>
+                {item.status !== 'registered' &&
+                  item.messages.map((message, index) => (
+                    <p key={index} className="text-xs text-destructive">
+                      {message.code} {message.description}
+                    </p>
+                  ))}
+                {item.status === 'registered' && (
+                  <div className="flex gap-2">
+                    <Button size="sm" variant="ghost" onClick={() => download(item.id, 'pdf', 'fiscal-events')}>
+                      <FileText /> PDF
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => download(item.id, 'xml', 'fiscal-events')}>
+                      <FileCode /> XML
+                    </Button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {d.messages.length > 0 && (
         <ul className={d.status === 'rejected' || d.status === 'error' ? 'space-y-1 rounded-md bg-destructive/10 p-3 text-destructive' : 'space-y-1 rounded-md bg-muted p-3'}>
           {d.messages.map((message, index) => (
@@ -201,6 +280,11 @@ export function FiscalDocumentDetail({ document: d, onChange }: { document: Fisc
         {d.status === 'authorized' && can('fiscal.issue') && (
           <Button size="sm" variant="outline" onClick={email}>
             <Mail /> E-mail
+          </Button>
+        )}
+        {d.kind === 'nfe' && d.status === 'authorized' && can('fiscal.issue') && (
+          <Button size="sm" variant="outline" onClick={correct}>
+            <FilePen /> Carta de correção
           </Button>
         )}
         {d.status === 'authorized' && can('fiscal.manage') && (

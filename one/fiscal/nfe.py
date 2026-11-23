@@ -41,7 +41,7 @@ from fiscal.documents import (
     view,
 )
 from fiscal.limit import check_plan
-from fiscal.models import FiscalDocument, FiscalSettings
+from fiscal.models import FiscalDocument, FiscalEvent, FiscalSettings
 from fiscal.views import BRT, DIGITS, NOT_CNPJ, available, company_of, crt, load, missing, synced
 
 CENT = Decimal("0.01")
@@ -561,14 +561,19 @@ def nfe_body(doc_id, company, s: FiscalSettings, sale: Source, series: int, numb
 
 def reserve_number(tenant: str, s: FiscalSettings) -> int:
     """The number of the next NF-e, with the settings locked: the lowest one of a rejected NF-e (or
-    of one the ACBr API refused, never sent) not used since, else the next one"""
+    of one the ACBr API refused, never sent) not used since nor inutilized, else the next one"""
     series = str(s.nfe_series)
     mine = FiscalDocument.objects.of(tenant).filter(kind="nfe", environment=s.nfe_environment, series=series)
     used = set(mine.exclude(status__in=(REJECTED, FAILED)).values_list("number", flat=True))
     free = mine.filter(
         Q(status=REJECTED) | (Q(status=FAILED, acbr_id__isnull=True) & ~Q(messages__contains=[{"codigo": "timeout"}]))
     ).values_list("number", flat=True)
-    numbers = sorted(int(n) for n in set(free) - used if n)
+    # Nor a number inutilized (docs/11 §11.4)
+    inutilized = FiscalEvent.objects.of(tenant).filter(
+        kind="inutilization", environment=s.nfe_environment, series=s.nfe_series, status__in=("pending", "registered")
+    )
+    spans = list(inutilized.values_list("number_start", "number_end"))
+    numbers = sorted(int(n) for n in set(free) - used if n and not any(start <= int(n) <= end for start, end in spans))
     if numbers:
         return numbers[0]
     column = "nfe_next_number_producao" if s.nfe_environment == "producao" else "nfe_next_number_homologacao"

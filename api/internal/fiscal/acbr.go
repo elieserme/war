@@ -562,6 +562,9 @@ type Event struct {
 	Reason      string `json:"motivo_status"`
 	MessageCode int    `json:"codigo_mensagem"`
 	Message     string `json:"mensagem"`
+	// Of a registered event (a CC-e, an inutilização)
+	Protocol string `json:"numero_protocolo"`
+	Sequence int    `json:"numero_sequencial"`
 }
 
 // Messages are what the SEFAZ said: the status and its reason, and the message to the issuer
@@ -601,4 +604,34 @@ func (a *ACBr) CancelNFe(ctx context.Context, id, reason string) (*Event, error)
 func (a *ACBr) NFeCancellation(ctx context.Context, id string) (*Event, error) {
 	var e Event
 	return &e, a.do(ctx, http.MethodGet, "/nfe/"+url.PathEscape(id)+"/cancelamento", nil, &e)
+}
+
+// CorrectNFe asks a carta de correção of an authorized NF-e (POST /nfe/{id}/carta-correcao)
+func (a *ACBr) CorrectNFe(ctx context.Context, id, text string) (*Event, error) {
+	var e Event
+	return &e, a.do(ctx, http.MethodPost, "/nfe/"+url.PathEscape(id)+"/carta-correcao", map[string]string{"correcao": text}, &e)
+}
+
+// NFeEvent is an event of an NF-e (a CC-e) as the ACBr API has it now
+func (a *ACBr) NFeEvent(ctx context.Context, id string) (*Event, error) {
+	var e Event
+	return &e, a.do(ctx, http.MethodGet, "/nfe/eventos/"+url.PathEscape(id), nil, &e)
+}
+
+// Inutilize asks the inutilização of numbers of NF-e (POST /nfe/inutilizacoes)
+func (a *ACBr) Inutilize(ctx context.Context, body map[string]any) (*Event, error) {
+	var e Event
+	return &e, a.do(ctx, http.MethodPost, "/nfe/inutilizacoes", body, &e)
+}
+
+// Inutilization is an inutilização as the ACBr API has it now
+func (a *ACBr) Inutilization(ctx context.Context, id string) (*Event, error) {
+	var e Event
+	return &e, a.do(ctx, http.MethodGet, "/nfe/inutilizacoes/"+url.PathEscape(id), nil, &e)
+}
+
+// EventFile is the PDF or the XML of an event; base is "/nfe/eventos/" or "/nfe/inutilizacoes/"
+func (a *ACBr) EventFile(ctx context.Context, base, id, what string) ([]byte, error) {
+	var data []byte
+	return data, a.do(ctx, http.MethodGet, base+url.PathEscape(id)+"/"+what, nil, &data)
 }

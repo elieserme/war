@@ -197,3 +197,52 @@ export function cancelReasonProblem(reason: string): string | null {
 /** "NFS-e nº 101 (série 1)" or, before the number, the source. */
 export const documentTitle = (d: Pick<FiscalDocument, 'kind' | 'number' | 'series' | 'sourceCode'>) =>
   d.number ? `${KIND_LABEL[d.kind]} nº ${d.number}${d.series ? ` (série ${d.series})` : ''}` : `${KIND_LABEL[d.kind]} da ${d.sourceCode}`;
+
+// ---- the events of the NF-e (11 §11.4)
+
+export type FiscalEvent = Schema<'FiscalEvent'>;
+
+export const EVENT_STATUS_LABEL: Record<FiscalEvent['status'], string> = {
+  pending: 'Processando',
+  registered: 'Registrada',
+  rejected: 'Rejeitada',
+  error: 'Com erro',
+};
+
+export const EVENT_STATUS_VARIANT: Record<FiscalEvent['status'], 'warning' | 'success' | 'danger'> = {
+  pending: 'warning',
+  registered: 'success',
+  rejected: 'danger',
+  error: 'danger',
+};
+
+/** The text of a carta de correção: 15 to 1000 characters, in one line. */
+export function correctionProblem(text: string): string | null {
+  const size = text.trim().length;
+  if (size < 15) return 'A correção precisa de pelo menos 15 caracteres.';
+  if (size > 1000) return 'A correção tem no máximo 1000 caracteres.';
+  if (/[\r\n\t]/.test(text.trim())) return 'A correção é uma linha só, sem quebras.';
+  return null;
+}
+
+export interface InutilizationValues {
+  series: string;
+  start: string;
+  end: string;
+  reason: string;
+}
+
+/** The body of POST /fiscal/inutilizations, or the problem of the values. */
+export function inutilizationBody(values: InutilizationValues): { body?: { series: number | null; start: number; end: number; reason: string }; problem?: string } {
+  const whole = (text: string) => (/^\d+$/.test(text.trim()) ? Number(text.trim()) : NaN);
+  const series = values.series.trim() === '' ? null : whole(values.series);
+  const start = whole(values.start);
+  const end = whole(values.end);
+  if (series !== null && (Number.isNaN(series) || series > 999)) return { problem: 'A série vai de 0 a 999.' };
+  if (Number.isNaN(start) || start < 1) return { problem: 'Informe o primeiro número.' };
+  if (Number.isNaN(end) || end < start) return { problem: 'O último número não pode ser menor que o primeiro.' };
+  if (end - start >= 1000) return { problem: 'No máximo 1000 números de uma vez.' };
+  const problem = cancelReasonProblem(values.reason);
+  if (problem) return { problem };
+  return { body: { series, start, end, reason: values.reason.trim() } };
+}
