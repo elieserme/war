@@ -131,6 +131,32 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* The second tone of the duotone icons (components/icons.tsx): the color of the icon, a little
+     stronger than the 20% of Phosphor; the primary color on the icons of the menu and the muted ones,
+     but not on a colored button */
+  svg path[opacity='0.2'] {
+    fill: var(--icon-tone, currentColor);
+    opacity: var(--icon-tone-opacity, 0.25);
+  }
+  [data-sidebar='menu-button'],
+  [data-sidebar='menu-sub-button'],
+  .text-muted-foreground {
+    --icon-tone: var(--primary);
+    --icon-tone-opacity: 0.45;
+  }
+  .dark [data-sidebar='menu-button'],
+  .dark [data-sidebar='menu-sub-button'],
+  .dark .text-muted-foreground {
+    --icon-tone-opacity: 0.55;
+  }
+  /* An icon with its own color (a status, an alert) keeps it in both tones */
+  svg[class*='text-']:not(.text-muted-foreground),
+  [data-variant='default'],
+  [data-variant='destructive'],
+  .text-destructive {
+    --icon-tone: currentColor;
+    --icon-tone-opacity: 0.25;
+  }
 }
 
 /* A scrollbar seen only while the area scrolls (data-scrolling, set by useScrolling): the sidebar, the tables */
