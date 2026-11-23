@@ -348,6 +348,64 @@ type FinancialTransfer struct {
 	UpdatedBy     *uuid.UUID
 }
 
+type FiscalDocument struct {
+	TenantID          string
+	ID                uuid.UUID
+	Kind              string
+	Environment       string
+	SourceType        string
+	SourceID          uuid.UUID
+	SourceCode        string
+	Status            string
+	AcbrID            *string
+	Series            *string
+	Number            *string
+	AccessKey         *string
+	VerificationCode  *string
+	LinkUrl           *string
+	CustomerName      *string
+	Amount            decimal.Decimal
+	Request           []byte
+	Messages          []byte
+	IssuedAt          *time.Time
+	AuthorizedAt      *time.Time
+	XmlPath           *string
+	PdfPath           *string
+	CancelReason      *string
+	CancelRequestedAt *time.Time
+	CancelledAt       *time.Time
+	NextCheckAt       *time.Time
+	CreatedAt         *time.Time
+	CreatedBy         *uuid.UUID
+	UpdatedAt         *time.Time
+	UpdatedBy         *uuid.UUID
+}
+
+type FiscalEvent struct {
+	TenantID    string
+	ID          uuid.UUID
+	Kind        string
+	Environment string
+	DocumentID  *uuid.UUID
+	Sequence    *int16
+	Series      *int16
+	NumberStart *int32
+	NumberEnd   *int32
+	Year        *int16
+	Text        string
+	Status      string
+	AcbrID      *string
+	Protocol    *string
+	Messages    []byte
+	XmlPath     *string
+	PdfPath     *string
+	NextCheckAt *time.Time
+	CreatedAt   time.Time
+	CreatedBy   *uuid.UUID
+	UpdatedAt   *time.Time
+	UpdatedBy   *uuid.UUID
+}
+
 type FiscalSetting struct {
 	TenantID                 string
 	NfeEnabled               bool
@@ -671,6 +729,79 @@ type PlatformAudit struct {
 	Data       []byte
 	Ip         *string
 	CreatedAt  time.Time
+}
+
+type PlatformFiscalDocument struct {
+	ID                uuid.UUID
+	CompanyID         string
+	InvoiceID         uuid.UUID
+	InvoiceNumber     int64
+	Kind              string
+	Environment       string
+	Status            string
+	AcbrID            *string
+	Series            *string
+	Number            *string
+	AccessKey         *string
+	VerificationCode  *string
+	LinkUrl           *string
+	CustomerName      *string
+	Amount            decimal.Decimal
+	Request           []byte
+	Messages          []byte
+	IssuedAt          *time.Time
+	AuthorizedAt      *time.Time
+	XmlPath           *string
+	PdfPath           *string
+	CancelReason      *string
+	CancelRequestedAt *time.Time
+	CancelledAt       *time.Time
+	NextCheckAt       *time.Time
+	CreatedAt         time.Time
+	CreatedBy         *uuid.UUID
+	UpdatedAt         *time.Time
+	UpdatedBy         *uuid.UUID
+}
+
+type PlatformFiscalSetting struct {
+	ID                    int16
+	Cnpj                  *string
+	LegalName             *string
+	TradeName             *string
+	MunicipalRegistration *string
+	TaxRegime             string
+	Email                 *string
+	Phone                 *string
+	ZipCode               *string
+	Street                *string
+	Number                *string
+	Complement            *string
+	District              *string
+	City                  *string
+	CityIbgeCode          *string
+	State                 *string
+	NfseEnabled           bool
+	NfseEnvironment       string
+	NfseProvider          *string
+	NfseCityEnvironments  []string
+	NfseCityCredentials   []string
+	NfseNationalCode      *string
+	NfseMunicipalCode     *string
+	NfseIssRate           decimal.NullDecimal
+	NfseSpecialRegime     int16
+	NfseDescription       *string
+	CertificateSubject    *string
+	CertificateCnpj       *string
+	CertificateIssuer     *string
+	CertificateSerial     *string
+	CertificateThumbprint *string
+	CertificateValidFrom  *time.Time
+	CertificateValidUntil *time.Time
+	CertificateUploadedAt *time.Time
+	CertificateUploadedBy *uuid.UUID
+	AcbrSyncedAt          *time.Time
+	UpdatedAt             *time.Time
+	UpdatedBy             *uuid.UUID
 }
 
 type PlatformSession struct {
@@ -1055,6 +1186,26 @@ type ServiceOrderItem struct {
 	CreatedBy      *uuid.UUID
 	UpdatedAt      *time.Time
 	UpdatedBy      *uuid.UUID
+	ServiceCode    *string
+}
+
+type ServiceOrderPayment struct {
+	TenantID          string
+	ID                uuid.UUID
+	ServiceOrderID    uuid.UUID
+	PaymentMethodID   uuid.UUID
+	Amount            decimal.Decimal
+	Installments      int16
+	ReceivedAmount    decimal.NullDecimal
+	AuthorizationCode *string
+	CardBrand         *string
+	PixTxid           *string
+	FirstDueDate      pgtype.Date
+	Notes             *string
+	CreatedAt         *time.Time
+	CreatedBy         *uuid.UUID
+	UpdatedAt         *time.Time
+	UpdatedBy         *uuid.UUID
 }
 
 type ServiceOrderStatusHistory struct {
