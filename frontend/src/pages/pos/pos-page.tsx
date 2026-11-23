@@ -20,6 +20,7 @@ import { Kbd } from '@/components/ui/kbd';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useConfirm } from '@/components/erp/confirm-dialog';
+import { useScrolling } from '@/hooks/use-scrolling';
 import { FormAlert } from '@/components/erp/form-alert';
 import { CustomerPicker, ProductSearch, type ProductSearchHandle } from '@/components/erp/pickers';
 import { SafeImage } from '@/components/erp/safe-image';
@@ -77,6 +78,10 @@ function ProductGrid({ categoryId, onPick }: { categoryId: string; onPick: (prod
 }
 
 export function PosPage() {
+  // The scrollbars of the categories, the products and the cart show only while they scroll
+  const categoriesScrolling = useScrolling();
+  const productsScrolling = useScrolling();
+  const cartScrolling = useScrolling();
   const { user, can } = useAuth();
   const { stores, storeId, store, setStoreId } = useStore();
   const confirm = useConfirm();
@@ -242,7 +247,7 @@ export function PosPage() {
             <ProductSearch ref={search} onPick={pick} className="grow" autoFocus />
             <Kbd className="hidden sm:inline-flex">F2</Kbd>
           </div>
-          <div className="flex shrink-0 gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Categorias">
+          <div className="scrollbar-on-scroll flex shrink-0 gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Categorias" {...categoriesScrolling}>
             {[{ id: ALL, name: 'Todos' }, ...roots].map((item) => (
               <Button
                 key={item.id}
@@ -258,7 +263,7 @@ export function PosPage() {
               </Button>
             ))}
           </div>
-          <div className="min-h-0 grow overflow-y-auto">
+          <div className="scrollbar-on-scroll min-h-0 grow overflow-y-auto" {...productsScrolling}>
             <ProductGrid categoryId={category} onPick={pick} />
           </div>
         </section>
@@ -269,7 +274,7 @@ export function PosPage() {
             <CustomerPicker value={draft.customer} onChange={(customer) => setDraft((current) => ({ ...current, customer }))} open={customerOpen} onOpenChange={setCustomerOpen} className="grow" />
             <Kbd className="hidden sm:inline-flex">F4</Kbd>
           </div>
-          <div className="min-h-0 grow overflow-y-auto">
+          <div className="scrollbar-on-scroll min-h-0 grow overflow-y-auto" {...cartScrolling}>
             {draft.items.length === 0 ? (
               <div className="flex flex-col items-center gap-2 px-6 py-16 text-center text-sm text-muted-foreground">
                 <ShoppingCart className="size-10 opacity-40" />
