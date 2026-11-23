@@ -119,7 +119,7 @@ DPS (`POST /nfse/dps`, `provedor` da configuração):
 - **`serv.cServ`**: `cTribNac` do `service_code` do serviço (ou o padrão), `cTribMun`, `xDescServ` com os serviços da OS (um por linha) e o equipamento.
 - **`valores`**: `vServ` = o bruto dos serviços da OS (quantidade × preço); `vDescIncond` = os descontos dos serviços mais a parte deles no desconto da OS (desconto × serviços / (peças + serviços)); o valor do documento é a diferença. `trib.tribMun` com `tribISSQN` 1, `tpRetISSQN` 1 e `pAliq` da configuração (o Simples informa a alíquota do anexo).
 - Os serviços da OS com `service_code` de 6 dígitos diferentes não cabem numa NFS-e (`422 fiscal_mixed_services`); sem serviços com valor, `422 fiscal_no_services`; cliente pessoa jurídica sem CNPJ, `422 fiscal_customer_document`. O endereço do tomador vai quando tem o código IBGE e o logradouro (número `S/N` quando falta).
-- A NF-e das peças de uma OS (`POST /service-orders/{id}/nfe`) ficou para depois: a OS não guarda os pagamentos como a venda (`detPag`).
+- A NF-e das peças de uma OS (`POST /service-orders/{id}/nfe`) é da F11.5 (§11.1): a OS passa a guardar os pagamentos da entrega.
 
 ## 7. Telas (frontend)
 
@@ -143,13 +143,46 @@ DPS (`POST /nfse/dps`, `provedor` da configuração):
 | **F11.2 NFS-e da OS** | `fiscal_document`, o job de consulta, NFS-e da OS, PDF/XML no S3, cancelamento; botões na OS e a lista Fiscal › Notas emitidas |
 | **F11.3 NF-e da venda** | NF-e (Simples/MEI) da venda e das peças da OS, numeração, conferência prévia do cadastro, cancelamento |
 | **F11.4 Plataforma** | `platform_fiscal_settings`, `platform_fiscal_document`, Admin › Fiscal com o certificado da decisao.net, NFS-e da mensalidade paga, NFS-e na tela de assinatura |
-| Depois | Carta de correção e inutilização; NFC-e no PDV; regime normal (ICMS/PIS/COFINS por CST); filiais com CNPJ próprio; IBS/CBS; emissão pelo app; limite de notas por plano |
+| **F11.5 Pagamentos e NF-e da OS** | `service_order_payment` gravado na entrega; NF-e das peças da OS entregue (§11.1) |
+| **F11.6 Códigos de serviço** | A lista de serviços nacional (`GET /utils/service-codes`), o `service_code` do serviço conferido nela e sugerido no cadastro, mostrado na OS (§11.2) |
+| **F11.7 Limite de notas por plano** | `plan.max_fiscal_documents` no Admin › Planos, conferido na emissão; o uso na assinatura (§11.3) |
+| **F11.8 Carta de correção e inutilização** | `fiscal_event`, a CC-e da NF-e autorizada e a inutilização de números da NF-e (§11.4) |
+| Depois | NFC-e no PDV; regime normal (ICMS/PIS/COFINS por CST); filiais com CNPJ próprio; IBS/CBS; emissão pelo app; o teste contra o sandbox real (até lá, só o stub) |
 
 Cada fase vale nas duas APIs, com os testes de contrato e os e2e contra o stub, e atualiza 02, 03, 04, 06, 05 (F11.4) e 08.
 
 ## 10. Em aberto
 
-- **Créditos**: a decisao.net paga 1 crédito por documento; falta decidir se o plano limita as notas por mês ou se há cobrança por excedente (10).
-- **Código do serviço da OS**: o `service_code` de cada serviço precisa do `cTribNac` (6 dígitos da lista nacional); a tela do serviço passa a sugerir os códigos da LC 116.
 - **Cidades sem homologação**: algumas prefeituras não têm ambiente de homologação na ACBr (erro `X999`); a tela avisa e só deixa produção.
 - **Validação do layout com um contador** antes da primeira nota em produção (CFOP, CSOSN, textos legais).
+
+## 11. Segunda etapa (F11.5 a F11.8)
+
+Decididas em 22/11/2026: a OS passa a registrar os pagamentos; o teste fica só no stub por enquanto; o limite de notas é configurável por plano no Admin; os códigos de serviço são sugeridos e cadastrados no serviço e usados na OS; carta de correção e inutilização. O resto fica para as próximas etapas (§9).
+
+### 11.1 Pagamentos da OS e NF-e das peças (F11.5)
+
+- **`service_order_payment`** (da empresa, como `sales_order_payment`): forma, valor, parcelas, valor entregue, autorização, bandeira, txid do Pix, primeiro vencimento e observações. A entrega (`POST /service-orders/{id}/deliver`) grava os pagamentos que recebeu, na mesma transação dos títulos; entregue só com a condição de pagamento, não há linhas. O detalhe da OS traz `payments` (só leitura, com o nome e o tipo da forma).
+- **`POST /service-orders/{id}/nfe`** (`fiscal.issue`, `202`): a NF-e das peças de uma OS **entregue**, com as regras do §5. `det` = os itens `product` com valor (sem eles, `422 fiscal_no_products`); o desconto e as outras despesas da OS são rateados entre serviços e peças (a parte das peças = valor × peças / (peças + serviços), como na NFS-e do §6) e, nas peças, pelos itens; `dest` = o cliente da OS; `indPres` 1 no balcão (`in_store`), 9 fora; `detPag` = os pagamentos da OS na proporção da nota (o último leva os centavos, sem troco); sem pagamentos, `05` a prazo com condição de pagamento, ou `99`; `infCpl` com o código da OS. A OS tem uma NF-e e uma NFS-e vivas (`uq_fiscal_document_source` é por origem e tipo).
+- **Tela**: o Resumo da OS ganha o cartão **NF-e** (como o da venda) quando a OS tem peças.
+
+### 11.2 Códigos de serviço (F11.6)
+
+- **A lista**: a lista de serviços nacional da NFS-e (Anexo B, `ANEXO_B-NBS2-LISTA_SERVICO_NACIONAL-SNNFSe-v1.01-20260122`, do portal da NFS-e), embutida nas duas APIs: os códigos de tributação nacional de 6 dígitos (item, subitem e desdobro), com a descrição e a do item.
+- **`GET /utils/service-codes?q=`** (qualquer usuário): até 20 códigos que começam pelos dígitos de `q` (com ou sem pontos) ou cuja descrição tem todas as palavras (sem acento); sem `q`, os primeiros. `GET /utils/service-codes/{code}`: um código, ou `404`.
+- **Cadastro**: o `service_code` de um serviço, quando informado, é um código da lista (`01.05.01` vira `010501`; fora dela, `422 serviceCode`). A tela do serviço sugere os códigos ao digitar (código ou palavras) e mostra a descrição do escolhido; o padrão da NFS-e em Configurações › Fiscal usa a mesma sugestão.
+- **OS**: os itens de serviço mostram o código do serviço; o cartão da NFS-e avisa quando um serviço não tem código (vai o padrão) ou quando os códigos diferem (`fiscal_mixed_services`).
+
+### 11.3 Limite de notas por plano (F11.7)
+
+- **`plan.max_fiscal_documents`** (inteiro, nulo = sem limite, ≥ 1): as notas por mês do calendário (America/Sao_Paulo). Conta o que vai à ACBr em nome da empresa e gasta crédito: as NF-e e NFS-e criadas no mês (em qualquer situação, porque a rejeitada também gasta) e os eventos (CC-e e inutilizações, F11.8). A NFS-e da mensalidade (§8) não conta.
+- **Emissão**: no limite, `409 plan_limit` ("O plano X permite N notas por mês"), conferido antes de reservar o número, na transação que cria o documento. Consultar de novo, baixar e reenviar por e-mail não contam.
+- **Admin › Planos**: o campo "Notas fiscais por mês" (vazio = sem limite). **Assinatura**: `plan.maxFiscalDocuments` e `usage.fiscalDocuments` (as do mês) em `GET /billing/subscription`; a tela mostra o uso como o de usuários e lojas, e o plano mostra o limite.
+
+### 11.4 Carta de correção e inutilização (F11.8)
+
+- **`fiscal_event`** (da empresa): `kind` (`correction`/`inutilization`), `environment`, `document_id` (a NF-e da CC-e), `sequence` (da CC-e, 1 a 20), `series`, `number_start`, `number_end`, `year` (da inutilização), `text` (a correção ou a justificativa), `status` (`pending` → `registered` / `rejected` / `error`, da ACBr `pendente`, `registrado`, `rejeitado`, `erro`), `acbr_id`, `protocol`, `messages`, `xml_path`, `pdf_path`, `next_check_at`, com os campos de auditoria. Um `pending` entra no job do §4 (`GET /nfe/eventos/{id}` ou `GET /nfe/inutilizacoes/{id}`).
+- **`POST /fiscal-documents/{id}/correction`** (`fiscal.issue`): `{ text }` (15 a 1000 caracteres, sem quebra de linha): a CC-e de uma NF-e `authorized` (outra → `409 invalid_status`; NFS-e → `422 fiscal_correction_nfse`), pela ACBr (`POST /nfe/{id}/carta-correcao`); até 20 por nota (`422 fiscal_correction_limit`), valendo a última. Não corrige valores, impostos, dados do emitente ou do destinatário que mudem quem é, nem a data (a SEFAZ recusa: `rejected` com a mensagem). Responde o documento, que traz `corrections` (a sequência, o texto, a situação, as mensagens, quando).
+- **`POST /fiscal/inutilizations`** (`fiscal.manage`): `{ series, start, end, reason }` (`series` padrão a da configuração; `reason` de 15 a 255): inutiliza na SEFAZ, pela ACBr (`POST /nfe/inutilizacoes`, ano corrente, ambiente da NF-e), números que não foram usados: até o último reservado (`nfe_next_number_{ambiente}` − 1), sem nota viva, autorizada, cancelada ou denegada, nem outra inutilização (`422 numbers`); no máximo 1000 de uma vez. Um número inutilizado (pendente ou registrado) não volta a ser usado pela numeração do §4. `GET /fiscal/inutilizations`: a lista, mais novas primeiro.
+- **Arquivos**: `GET /fiscal-events/{id}/pdf` e `/xml` (`fiscal.read`), como os da nota (S3 no primeiro pedido).
+- **Telas**: no painel da NF-e autorizada, **Carta de correção** (o texto, o aviso do que não se corrige) e a lista das cartas com PDF; em Notas fiscais, **Inutilizar numeração** (série, do número ao número, motivo) e a lista das inutilizações.

@@ -9,7 +9,7 @@
 - **FKs:** são compostas, `(tenant_id, <coluna>)`, então o banco recusa uma referência ao registro de outra empresa. As referências a `custom_user` (`created_by`, `seller_id`, `membership.user_id`...) não têm FK, porque o usuário é global (02 §6.1).
 - **Enums e faixas:** a coluna é `VARCHAR` com o `CHECK` dos valores do DDL abaixo, declarado nas migrations com o nome `ck_<tabela>_<coluna>`; os valores e labels de `GET /v1/enums` são os de `api/internal/util/enums.go`, que precisam acompanhar os `CHECK`.
 - **Histórico:** todo o histórico fica em `audit_revision` e `audit_record`, tabelas de empresa (§12).
-- **Nomes:** as tabelas já implementadas usam o nome no singular (`company`, `custom_user`, `role`, `membership`, `store`, `brand`, `color` e, desde a F4, `partner`, `partner_address`, `partner_contact`, `unit`, `product_category`, `product`, `product_image`, `payment_term`, `payment_method`, `financial_account`, `financial_category`, `cost_center` e, desde a F5, `document_sequence`, `warehouse`, `stock_balance`, `stock_movement`, `stock_transfer(_item)`, `inventory_count(_item)`, `purchase_order(_item)`, `purchase_receipt(_item)` e, desde a F6, `cash_session`, `sales_order(_item, _payment)`, `financial_title`, `financial_installment`, `financial_transfer`, `financial_transaction` e, desde a F7, `service_order`, `service_order_equipment`, `service_order_item`, `service_order_status_history`). As tabelas ainda não implementadas aparecem abaixo com o nome planejado, no plural, e passam ao singular quando forem criadas.
+- **Nomes:** as tabelas já implementadas usam o nome no singular (`company`, `custom_user`, `role`, `membership`, `store`, `brand`, `color` e, desde a F4, `partner`, `partner_address`, `partner_contact`, `unit`, `product_category`, `product`, `product_image`, `payment_term`, `payment_method`, `financial_account`, `financial_category`, `cost_center` e, desde a F5, `document_sequence`, `warehouse`, `stock_balance`, `stock_movement`, `stock_transfer(_item)`, `inventory_count(_item)`, `purchase_order(_item)`, `purchase_receipt(_item)` e, desde a F6, `cash_session`, `sales_order(_item, _payment)`, `financial_title`, `financial_installment`, `financial_transfer`, `financial_transaction` e, desde a F7, `service_order`, `service_order_equipment`, `service_order_item`, `service_order_status_history` e, desde a F11.5, `service_order_payment`). As tabelas ainda não implementadas aparecem abaixo com o nome planejado, no plural, e passam ao singular quando forem criadas.
 - **Cadastros da F4**: seguem as colunas das §4, §5, §8 e §10, com estas diferenças da implementação:
   - `TEXT` vira `VARCHAR` com o tamanho validado pela API (nomes 255, códigos 10–60, observações 5.000);
   - sem `citext`: o e-mail é gravado em minúsculas pela entidade. `pg_trgm` e `unaccent` entraram em 2026-11-02 (§1): as buscas usam os índices GIN trigram de `public.search_text`, e os B-tree `ix_partner_name` e `ix_product_name` continuam para a ordenação por nome;
@@ -827,6 +827,21 @@ CREATE TABLE service_order_status_history (
   changed_at       TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX ix_so_status_history ON service_order_status_history (service_order_id, changed_at);
+
+-- Os pagamentos da entrega (F11.5, 11 §11.1), com as colunas de sales_order_payment; a NF-e
+-- das peças os leva no detPag. A entrega só com a condição de pagamento não grava linhas.
+CREATE TABLE service_order_payment (
+  service_order_id   UUID NOT NULL REFERENCES service_order(id) ON DELETE CASCADE,
+  payment_method_id  UUID NOT NULL REFERENCES payment_method(id),
+  amount             NUMERIC(15,2) NOT NULL,
+  installments       SMALLINT NOT NULL DEFAULT 1,
+  received_amount    NUMERIC(15,2),
+  authorization_code VARCHAR(60),
+  card_brand         VARCHAR(30),
+  pix_txid           VARCHAR(100),
+  first_due_date     DATE,
+  notes              VARCHAR(1000)
+);
 ```
 
 ## 10. Financeiro

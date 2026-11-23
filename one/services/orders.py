@@ -185,6 +185,37 @@ def histories(tenant: str, ids: list) -> dict:
     return found
 
 
+def order_payments(tenant: str, ids: list) -> dict:
+    """The payments of the delivery of the orders, with the name and the kind of the method"""
+    found: dict = {id_: [] for id_ in ids}
+    rows = (
+        models.ServiceOrderPayment.objects.of(tenant)
+        .filter(service_order_id__in=ids)
+        .select_related("payment_method")
+        .order_by("service_order_id", "id")
+    )
+    for p in rows:
+        found[p.service_order_id].append(
+            {
+                "id": str(p.id),
+                "paymentMethodId": str(p.payment_method_id),
+                "paymentMethodName": p.payment_method.name,
+                "paymentMethodKind": p.payment_method.kind,
+                "amount": to_json(Kind.DECIMAL, p.amount.amount, 2),
+                "installments": p.installments,
+                "receivedAmount": None
+                if p.received_amount is None
+                else to_json(Kind.DECIMAL, p.received_amount.amount, 2),
+                "authorizationCode": p.authorization_code,
+                "cardBrand": p.card_brand,
+                "pixTxid": p.pix_txid,
+                "firstDueDate": p.first_due_date.isoformat() if p.first_due_date else None,
+                "notes": p.notes,
+            }
+        )
+    return found
+
+
 def default_warehouse(tx, record, store) -> None:
     warehouses = Warehouse.objects.of(tx.tenant)
     if record.get("warehouseId") is None:
@@ -257,9 +288,10 @@ class OrderHooks(NoHooks):
             raise problems.conflict("invalid_status", "Só uma OS aberta é excluída; cancele as demais.")
 
     def preload(self, caller, records):
-        found = histories(caller.company(), [r.id for r in records])
+        ids = [r.id for r in records]
+        found, paid = histories(caller.company(), ids), order_payments(caller.company(), ids)
         for r in records:
-            r.preloaded = found.get(r.id, [])
+            r.preloaded = (found.get(r.id, []), paid.get(r.id, []))
 
     def present(self, caller, record, view):
         """Passwords only for the technician; costs need view_cost; the history and the
@@ -274,10 +306,13 @@ class OrderHooks(NoHooks):
         view["customerSignatureUrl"] = images.url(record.get("customerSignaturePath"))
         view["technicianSignatureUrl"] = images.url(record.get("technicianSignaturePath"))
         view["overdue"] = overdue(record.get("promisedAt"), record.get("status"))
-        entries = getattr(record, "preloaded", None)
-        if entries is None:
-            entries = histories(caller.company(), [record.id]).get(record.id, [])
-        view["history"] = entries
+        loaded = getattr(record, "preloaded", None)
+        if loaded is None:
+            loaded = (
+                histories(caller.company(), [record.id]).get(record.id, []),
+                order_payments(caller.company(), [record.id]).get(record.id, []),
+            )
+        view["history"], view["payments"] = loaded
 
     def owner(self, caller):
         return None if caller.can(VIEW_ALL) else ["technicianId", "attendantId"]

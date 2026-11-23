@@ -128,6 +128,25 @@ class ServiceOrderItem(TenantModel):
         return f"{self.line}: {self.description} × {self.quantity}"
 
 
+class ServiceOrderPayment(TenantModel):
+    """A payment of the delivery (docs/11 §11.1), as the payments of a sale: kept for the NF-e
+    of the parts"""
+
+    service_order = models.ForeignKey(ServiceOrder, models.CASCADE, related_name="payments")
+    payment_method = models.ForeignKey("registers.PaymentMethod", models.PROTECT, related_name="+")
+    amount = money()
+    installments = models.SmallIntegerField(default=1)
+    received_amount = money(null=True, blank=True)
+    authorization_code = models.CharField(max_length=60, null=True, blank=True)
+    card_brand = models.CharField(max_length=30, null=True, blank=True)
+    pix_txid = models.CharField(max_length=100, null=True, blank=True)
+    first_due_date = models.DateField(null=True, blank=True)
+    notes = models.CharField(max_length=1000, null=True, blank=True)
+
+    def __str__(self):
+        return f"{self.payment_method_id}: {self.amount}"
+
+
 class ServiceOrderStatusHistory(TenantModel):
     """A change of status: written by the actions, never changed"""
 

@@ -19,7 +19,9 @@ import (
 
 // The NF-e of a sale (11 §5), for the Simples Nacional and the MEI (CSOSN): the products of the
 // sale with their discounts, the freight and the other expenses apportioned, the customer as
-// the destinatário (required), the payments of the sale. The series and the number are reserved
+// the destinatário (required), the payments of the sale. The NF-e of the parts of a delivered
+// service order (11 §11.1) is the same nota, with the share of the parts in the discount and the
+// other expenses of the order, and the payments of its delivery. The series and the number are reserved
 // in fiscal_settings in the transaction of the document; the number of a rejected NF-e (or of
 // one the ACBr API refused) is used again, as the SEFAZ did not use it.
 
@@ -52,6 +54,8 @@ type destinatario struct {
 }
 
 type saleNFe struct {
+	// "sales_order" or "service_order"
+	Source                string
 	Code, Status, Channel string
 	Freight, Other        decimal.Decimal
 	Notes                 *string
@@ -85,6 +89,7 @@ func loadSaleNFe(ctx context.Context, q core.Querier, tenant string, id uuid.UUI
 	err := q.QueryRow(ctx, `select code, status, channel, freight_amount, other_amount, notes, payment_term_id is not null,
 		customer_id from sales_order where tenant_id = $1 and id = $2`, tenant, id).
 		Scan(&s.Code, &s.Status, &s.Channel, &s.Freight, &s.Other, &s.Notes, &s.HasTerm, &customer)
+	s.Source = "sales_order"
 	if core.IsNoRows(err) {
 		return nil, core.NotFound()
 	}
@@ -126,6 +131,80 @@ func loadSaleNFe(ctx context.Context, q core.Querier, tenant string, id uuid.UUI
 		}
 	}
 	return &s, nil
+}
+
+// loadOrderNFe is a service order as its NF-e needs it: the parts (the items of kind product)
+// with their discounts, the share of the parts in the discount and the other expenses of the
+// order (the rest goes with the services, as the NFS-e takes it), the payments of the delivery
+func loadOrderNFe(ctx context.Context, q core.Querier, tenant string, id uuid.UUID) (*saleNFe, error) {
+	s := saleNFe{Source: "service_order"}
+	var customer uuid.UUID
+	var location string
+	var products, services, discount decimal.Decimal
+	err := q.QueryRow(ctx, `select code, status, service_location, subtotal_products, subtotal_services, discount_amount,
+		other_amount, customer_notes, payment_term_id is not null, customer_id from service_order where tenant_id = $1 and id = $2`,
+		tenant, id).Scan(&s.Code, &s.Status, &location, &products, &services, &discount, &s.Other, &s.Notes, &s.HasTerm, &customer)
+	if core.IsNoRows(err) {
+		return nil, core.NotFound()
+	}
+	if err != nil {
+		return nil, core.DBErr(err)
+	}
+	if location != "in_store" {
+		s.Channel = "field"
+	}
+	partsShare := func(amount decimal.Decimal) decimal.Decimal {
+		all := products.Add(services)
+		if !amount.IsPositive() || !all.IsPositive() {
+			return decimal.Zero
+		}
+		return amount.Sub(amount.Mul(services).Div(all).Round(2))
+	}
+	s.Other = partsShare(s.Other)
+	rows, err := q.Query(ctx, `select p.sku, i.description, p.kind, u.code, p.barcode, p.ncm, p.cest, p.cfop_default,
+		p.cst_csosn, p.origin, i.quantity, i.unit_price, round(i.quantity * i.unit_price, 2), i.discount_amount
+		from service_order_item i join product p on p.tenant_id = i.tenant_id and p.id = i.product_id
+		left join unit u on u.tenant_id = p.tenant_id and u.id = p.unit_id
+		where i.tenant_id = $1 and i.service_order_id = $2 and i.kind = 'product' order by i.line`, tenant, id)
+	if err != nil {
+		return nil, core.DBErr(err)
+	}
+	s.Lines, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (goodsLine, error) {
+		var l goodsLine
+		return l, row.Scan(&l.SKU, &l.Description, &l.Kind, &l.Unit, &l.Barcode, &l.NCM, &l.CEST, &l.CFOP, &l.CSOSN,
+			&l.Origin, &l.Quantity, &l.UnitPrice, &l.Gross, &l.Discount)
+	})
+	if err != nil {
+		return nil, core.DBErr(err)
+	}
+	if len(s.Lines) > 0 {
+		apportion(partsShare(discount), s.Lines, func(l *goodsLine, v decimal.Decimal) { l.Discount = l.Discount.Add(v) })
+	}
+	rows, err = q.Query(ctx, `select m.kind, m.name, p.amount, p.received_amount, p.installments, p.authorization_code,
+		p.card_brand from service_order_payment p join payment_method m on m.tenant_id = p.tenant_id and m.id = p.payment_method_id
+		where p.tenant_id = $1 and p.service_order_id = $2 order by p.created_at, p.id`, tenant, id)
+	if err != nil {
+		return nil, core.DBErr(err)
+	}
+	s.Payments, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (salePayment, error) {
+		var p salePayment
+		return p, row.Scan(&p.Kind, &p.Name, &p.Amount, &p.Received, &p.Installments, &p.Authorization, &p.Brand)
+	})
+	if err != nil {
+		return nil, core.DBErr(err)
+	}
+	if s.Customer, err = loadCustomer(ctx, q, tenant, customer); err != nil {
+		return nil, err
+	}
+	return &s, nil
+}
+
+// label is the source of the nota in its notes: "Venda PV-000001", "OS OS-000001"
+func (s *saleNFe) label() string {
+	if s.Source == "service_order" {
+		return "OS " + s.Code
+	}
+	return "Venda " + s.Code
 }
 
 func unprocessable(code, title, detail string) error {
@@ -368,8 +447,12 @@ func nfeBody(id uuid.UUID, co *company, s *settings, sale *saleNFe, series, numb
 		}
 	}
 	if len(lines) == 0 {
+		noun := "A venda não tem produtos"
+		if sale.Source == "service_order" {
+			noun = "A OS não tem peças"
+		}
 		return nil, decimal.Zero, unprocessable("fiscal_no_products", "Sem produtos",
-			"A venda não tem produtos: a NF-e é das mercadorias (os serviços vão na NFS-e).")
+			noun+": a NF-e é das mercadorias (os serviços vão na NFS-e).")
 	}
 	var problems []string
 	for _, l := range lines {
@@ -424,7 +507,7 @@ func nfeBody(id uuid.UUID, co *company, s *settings, sale *saleNFe, series, numb
 	}
 	total := gross.Sub(discount).Add(sale.Freight).Add(sale.Other)
 	if !total.IsPositive() {
-		return nil, total, unprocessable("fiscal_no_products", "Sem produtos", "Os produtos da venda não têm valor.")
+		return nil, total, unprocessable("fiscal_no_products", "Sem produtos", "Os produtos não têm valor.")
 	}
 	zero := json.Number("0.00")
 	icmsTot := map[string]any{"vBC": zero, "vICMS": zero, "vICMSDeson": zero, "vFCP": zero, "vBCST": zero, "vST": zero,
@@ -464,7 +547,7 @@ func nfeBody(id uuid.UUID, co *company, s *settings, sale *saleNFe, series, numb
 	if n := strings.TrimSpace(str(sale.Notes)); n != "" {
 		notes = append(notes, n)
 	}
-	notes = append(notes, "Venda "+sale.Code)
+	notes = append(notes, sale.label())
 	inf := map[string]any{"versao": "4.00", "ide": ide, "emit": map[string]any{"CNPJ": co.ID, "CRT": CRT(co.TaxRegime)},
 		"dest": destination, "det": det, "total": map[string]any{"ICMSTot": icmsTot},
 		"transp": map[string]any{"modFrete": modFrete}, "pag": pag,
@@ -508,18 +591,33 @@ var nfeMissing = map[string]string{
 	"certificate": "o certificado digital", "certificateExpired": "um certificado digital dentro da validade",
 }
 
-// issueNFe is POST /v1/sales-orders/{id}/nfe: the NF-e of the products of a completed sale.
-// 202 with the document: pending, or final if the ACBr API answered so.
-func (h *handlers) issueNFe(c fiber.Ctx) error {
+// nfeSource is what differs between the NF-e of a sale and the one of the parts of an order
+type nfeSource struct {
+	Table, Status, Exists string
+	Load                  func(context.Context, core.Querier, string, uuid.UUID) (*saleNFe, error)
+}
+
+var nfeSources = map[string]nfeSource{
+	"sales_order": {Table: "sales_order", Status: "completed", Load: loadSaleNFe,
+		Exists: "A venda já tem uma NF-e emitida ou em processamento."},
+	"service_order": {Table: "service_order", Status: "delivered", Load: loadOrderNFe,
+		Exists: "A OS já tem uma NF-e emitida ou em processamento."},
+}
+
+// issueNFe is POST /v1/sales-orders/{id}/nfe (the products of a completed sale) and
+// POST /v1/service-orders/{id}/nfe (the parts of a delivered order). 202 with the document:
+// pending, or final if the ACBr API answered so.
+func (h *handlers) issueNFe(c fiber.Ctx, source string) error {
 	ctx := c.Context()
+	src := nfeSources[source]
 	caller, tenant, id, err := h.app.StartWithID(c, "fiscal.issue", "id")
 	if err != nil {
 		return err
 	}
-	// The sale of another company is not found, before anything else is said
+	// The sale or the order of another company is not found, before anything else is said
 	if err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
 		var found bool
-		err := q.QueryRow(ctx, "select true from sales_order where tenant_id = $1 and id = $2", tenant, id).Scan(&found)
+		err := q.QueryRow(ctx, "select true from "+src.Table+" where tenant_id = $1 and id = $2", tenant, id).Scan(&found)
 		if core.IsNoRows(err) {
 			return core.NotFound()
 		}
@@ -566,20 +664,20 @@ func (h *handlers) issueNFe(c fiber.Ctx) error {
 	if s, err = load(ctx, tx, tenant, true); err != nil {
 		return err
 	}
-	sale, err := loadSaleNFe(ctx, tx, tenant, id)
+	sale, err := src.Load(ctx, tx, tenant, id)
 	if err != nil {
 		return err
 	}
-	if sale.Status != "completed" {
+	if sale.Status != src.Status {
 		return core.InvalidStatus(sale.Status, "emitir a NF-e de")
 	}
 	var live bool
-	if err := tx.QueryRow(ctx, `select exists (select 1 from fiscal_document where tenant_id = $1 and source_type = 'sales_order'
-		and source_id = $2 and kind = 'nfe' and status in ('pending', 'authorized', 'cancelling'))`, tenant, id).Scan(&live); err != nil {
+	if err := tx.QueryRow(ctx, `select exists (select 1 from fiscal_document where tenant_id = $1 and source_type = $3
+		and source_id = $2 and kind = 'nfe' and status in ('pending', 'authorized', 'cancelling'))`, tenant, id, source).Scan(&live); err != nil {
 		return core.DBErr(err)
 	}
 	if live {
-		return core.Conflict("fiscal_document_exists", "A venda já tem uma NF-e emitida ou em processamento.")
+		return core.Conflict("fiscal_document_exists", src.Exists)
 	}
 	number, err := reserveNumber(ctx, tx, tenant, s)
 	if err != nil {
@@ -595,11 +693,11 @@ func (h *handlers) issueNFe(c fiber.Ctx) error {
 	}
 	err = tx.X(`insert into fiscal_document (tenant_id, id, kind, environment, source_type, source_id, source_code, status,
 		series, number, customer_name, amount, request, next_check_at, created_at, created_by, updated_at, updated_by)
-		values ($1, $2, 'nfe', $3, 'sales_order', $4, $5, 'pending', $6, $7, $8, $9, $10, $11, $11, $12, $11, $12)`,
+		values ($1, $2, 'nfe', $3, $13, $4, $5, 'pending', $6, $7, $8, $9, $10, $11, $11, $12, $11, $12)`,
 		tenant, docID, s.NFeEnvironment, id, sale.Code, strconv.Itoa(int(s.NFeSeries)), strconv.Itoa(number),
-		sale.Customer.Name, amount, request, tx.Now, caller.UserID)
+		sale.Customer.Name, amount, request, tx.Now, caller.UserID, source)
 	if errors.Is(err, core.ErrConflict) {
-		return core.Conflict("fiscal_document_exists", "A venda já tem uma NF-e emitida ou em processamento.")
+		return core.Conflict("fiscal_document_exists", src.Exists)
 	}
 	if err != nil {
 		return err

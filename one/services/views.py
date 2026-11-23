@@ -263,10 +263,12 @@ class Complete(View):
         return documents.run(request, id, ORDER, "service_orders.complete", run)
 
 
-def deliver_work(tx, order, term, payments: list) -> None:
+def deliver_work(tx, order, term, rows: list) -> None:
     """Delivers a completed order: payments covering the total or a payment term (one
     receivable), with the rules of the sale (docs/04 §11.3), in the category of what weighs more
-    (services or parts)"""
+    (services or parts). The payments are kept in service_order_payment (docs/11 §11.1), for the
+    NF-e of the parts"""
+    payments = charges.payments_of(rows)
     if order.get("status") != "completed":
         raise documents.invalid_status(order.get("status"), "entregar")
     services, products = dec(order.get("subtotalServices")), dec(order.get("subtotalProducts"))
@@ -293,9 +295,30 @@ def deliver_work(tx, order, term, payments: list) -> None:
     elif payments:
         checked = charges.check_payments(tx, charge, payments)
         charges.collect(tx, charge, payments, checked)
+        keep_payments(tx, order.id, rows)
     order.set("paidAmount", round_to(total, 2))
     order.set("deliveredAt", tx.now)
     move_to(tx, order, "delivered")
+
+
+def keep_payments(tx, order_id, rows: list) -> None:
+    """Writes the payments of the delivery, with the columns of the payments of a sale"""
+    for row in rows:
+        models.ServiceOrderPayment.objects.create(
+            tenant_id=tx.tenant,
+            created_at=tx.now,
+            created_by=tx.actor,
+            service_order_id=order_id,
+            payment_method_id=row.get("paymentMethodId"),
+            amount=row.get("amount"),
+            installments=row.get("installments") or 1,
+            received_amount=row.get("receivedAmount"),
+            authorization_code=row.get("authorizationCode"),
+            card_brand=row.get("cardBrand"),
+            pix_txid=row.get("pixTxid"),
+            first_due_date=row.get("firstDueDate"),
+            notes=row.get("notes"),
+        )
 
 
 def lock(caller, tx, id_):
@@ -320,7 +343,6 @@ class Deliver(View):
         errs = Errors()
         check_rows(PAYMENTS, rows, errs)
         errs.check()
-        payments = charges.payments_of(rows)
         id_ = path_id(id)
         tenant = caller.allow("service_orders.complete")
         data = None
@@ -334,7 +356,7 @@ class Deliver(View):
             with Tx(tenant, caller.user_id) as tx:
                 existing = lock(caller, tx, id_)
                 order = existing.clone()
-                deliver_work(tx, order, term, payments)
+                deliver_work(tx, order, term, rows)
                 previous = None
                 if data is not None:
                     previous = existing.get("customerSignaturePath")

@@ -25601,6 +25601,119 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/service-orders/{id}/nfe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Emite a NF-e das peças da OS
+         * @description As peças de uma OS entregue, com as regras da NF-e da venda (Simples Nacional e MEI). O desconto e as outras despesas da OS são rateados entre peças e serviços (a parte dos serviços vai na NFS-e) e, nas peças, pelos itens; os pagamentos da entrega vão na proporção da nota. O job acompanha o documento até o status final.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description O documento: pending, ou já final se a ACBr API respondeu na hora (error com as mensagens dela) */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FiscalDocument"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Não encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description A OS não está entregue (invalid_status), ou já tem uma NF-e viva (fiscal_document_exists) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Emissão incompleta (fiscal_not_ready), cliente sem CPF/CNPJ (fiscal_customer_document), sem endereço completo (fiscal_customer_address) ou contribuinte sem IE (fiscal_customer_ie), sem peças (fiscal_no_products), peças sem NCM ou com CSOSN não emitido (fiscal_products) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description A ACBr API não respondeu (fiscal_provider_error) */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description A conta da ACBr API não está configurada (fiscal_unavailable) ou sem créditos (fiscal_credits_exhausted) */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/service-orders/{id}/nfse": {
         parameters: {
             query?: never;
@@ -33956,6 +34069,8 @@ export interface components {
             readonly paidAmount: string;
             /** Format: uuid */
             paymentTermId: string | null;
+            /** @description Os pagamentos da entrega (11 §11.1); vazia antes dela ou na entrega a prazo */
+            readonly payments: components["schemas"]["ServiceOrderPayment"][];
             /**
              * @default normal
              * @enum {string}
@@ -34243,6 +34358,32 @@ export interface components {
         };
         ServiceOrderItems: {
             items?: components["schemas"]["ServiceOrderItemInput"][];
+        };
+        ServiceOrderPayment: {
+            /**
+             * Format: decimal
+             * @example 100.00
+             */
+            amount: string;
+            authorizationCode?: string | null;
+            cardBrand?: string | null;
+            /** Format: date */
+            firstDueDate?: string | null;
+            /** Format: uuid */
+            id: string;
+            installments: number;
+            notes?: string | null;
+            /** Format: uuid */
+            paymentMethodId: string;
+            /** @description O tipo da forma (cash, pix, credit_card...) */
+            paymentMethodKind: string;
+            paymentMethodName: string;
+            pixTxid?: string | null;
+            /**
+             * Format: decimal
+             * @description O dinheiro entregue (o troco é a diferença)
+             */
+            receivedAmount?: string | null;
         };
         ServiceOrderPrint: {
             company: {

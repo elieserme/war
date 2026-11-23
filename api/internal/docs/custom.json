@@ -1263,6 +1263,113 @@
         ]
       }
     },
+    "/v1/service-orders/{id}/nfe": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "O documento: pending, ou já final se a ACBr API respondeu na hora (error com as mensagens dela)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiscalDocument"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A OS não está entregue (invalid_status), ou já tem uma NF-e viva (fiscal_document_exists)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Emissão incompleta (fiscal_not_ready), cliente sem CPF/CNPJ (fiscal_customer_document), sem endereço completo (fiscal_customer_address) ou contribuinte sem IE (fiscal_customer_ie), sem peças (fiscal_no_products), peças sem NCM ou com CSOSN não emitido (fiscal_products)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A ACBr API não respondeu (fiscal_provider_error)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A conta da ACBr API não está configurada (fiscal_unavailable) ou sem créditos (fiscal_credits_exhausted)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Fiscal"
+        ],
+        "summary": "Emite a NF-e das peças da OS",
+        "description": "As peças de uma OS entregue, com as regras da NF-e da venda (Simples Nacional e MEI). O desconto e as outras despesas da OS são rateados entre peças e serviços (a parte dos serviços vai na NFS-e) e, nas peças, pelos itens; os pagamentos da entrega vão na proporção da nota. O job acompanha o documento até o status final.",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
     "/v1/sales-orders/{id}/nfe": {
       "post": {
         "parameters": [
@@ -17710,6 +17817,14 @@
             "readOnly": true,
             "description": "Prometida para antes de agora e não concluída"
           },
+          "payments": {
+            "type": "array",
+            "readOnly": true,
+            "description": "Os pagamentos da entrega (11 §11.1); vazia antes dela ou na entrega a prazo",
+            "items": {
+              "$ref": "#/components/schemas/ServiceOrderPayment"
+            }
+          },
           "history": {
             "type": "array",
             "readOnly": true,
@@ -18976,6 +19091,83 @@
           },
           "notes": {
             "type": "string"
+          }
+        }
+      },
+      "ServiceOrderPayment": {
+        "type": "object",
+        "required": [
+          "id",
+          "paymentMethodId",
+          "paymentMethodName",
+          "paymentMethodKind",
+          "amount",
+          "installments"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "paymentMethodId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "paymentMethodName": {
+            "type": "string"
+          },
+          "paymentMethodKind": {
+            "type": "string",
+            "description": "O tipo da forma (cash, pix, credit_card...)"
+          },
+          "amount": {
+            "type": "string",
+            "format": "decimal",
+            "examples": [
+              "100.00"
+            ]
+          },
+          "installments": {
+            "type": "integer"
+          },
+          "receivedAmount": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "decimal",
+            "description": "O dinheiro entregue (o troco é a diferença)"
+          },
+          "authorizationCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cardBrand": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pixTxid": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "firstDueDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

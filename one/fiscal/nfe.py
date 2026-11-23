@@ -166,12 +166,101 @@ def apportion(amount: Decimal, lines: list[Line], field: str) -> None:
         setattr(x, field, share)
 
 
-def payments(sale, total: Decimal) -> tuple[list[dict], Decimal]:
+@dataclass
+class Source:
+    """What the NF-e takes of a sale, or of a delivered service order (docs/11 §11.1)"""
+
+    kind: str
+    code: str
+    label: str
+    channel: str
+    notes: str | None
+    customer: object
+    lines: list[Line]
+    paid: list
+    payment_term_id: object
+    freight: Decimal
+    other: Decimal
+
+
+def sale_source(sale) -> Source:
+    return Source(
+        "sales_order",
+        sale.code,
+        "Venda " + sale.code,
+        sale.channel,
+        sale.notes,
+        sale.customer,
+        lines_of(sale),
+        list(sale.payments.select_related("payment_method").order_by("created_at", "id")),
+        sale.payment_term_id,
+        amount_of(sale.freight_amount),
+        amount_of(sale.other_amount),
+    )
+
+
+def order_source(order) -> Source:
+    """A service order as its NF-e needs it: the parts with their discounts, the share of the parts
+    in the discount and the other expenses of the order (the rest goes with the services, as the
+    NFS-e takes it), the payments of the delivery"""
+    products, services = amount_of(order.subtotal_products), amount_of(order.subtotal_services)
+    whole = products + services
+
+    def parts_share(value: Decimal) -> Decimal:
+        if value <= 0 or whole <= 0:
+            return Decimal(0)
+        return value - (value * services / whole).quantize(CENT, ROUND_HALF_UP)
+
+    lines = []
+    for item in order.items.select_related("product", "product__unit").order_by("line"):
+        p = item.product
+        if item.kind != "product":
+            continue
+        gross = (item.quantity * amount_of(item.unit_price)).quantize(CENT, ROUND_HALF_UP)
+        lines.append(
+            Line(
+                sku=p.sku,
+                description=item.description,
+                unit=p.unit.code if p.unit_id else None,
+                barcode=p.barcode,
+                ncm=p.ncm,
+                cest=p.cest,
+                cfop=p.cfop_default,
+                csosn=p.cst_csosn,
+                origin=p.origin,
+                quantity=item.quantity,
+                unit_price=amount_of(item.unit_price),
+                gross=gross,
+                discount=amount_of(item.discount_amount),
+            )
+        )
+    if lines:
+        extra = parts_share(amount_of(order.discount_amount))
+        before = [x.discount for x in lines]
+        apportion(extra, lines, "discount")
+        for x, given in zip(lines, before, strict=True):
+            x.discount += given
+    return Source(
+        "service_order",
+        order.code,
+        "OS " + order.code,
+        "" if order.service_location == "in_store" else "field",
+        order.customer_notes,
+        order.customer,
+        lines,
+        list(order.payments.select_related("payment_method").order_by("created_at", "id")),
+        order.payment_term_id,
+        Decimal(0),
+        parts_share(amount_of(order.other_amount)),
+    )
+
+
+def payments(src: Source, total: Decimal) -> tuple[list[dict], Decimal]:
     """The detPag of the sale: its payments as they are when they add up to the nota (the cash
     given and the change), else in proportion to it (a sale with services)"""
-    paid = list(sale.payments.select_related("payment_method").order_by("created_at", "id"))
+    paid = src.paid
     if not paid:
-        if sale.payment_term_id:
+        if src.payment_term_id:
             return [{"indPag": 1, "tPag": "05", "vPag": money(total)}], Decimal(0)
         return [{"indPag": 0, "tPag": "99", "xPag": "Outros", "vPag": money(total)}], Decimal(0)
     amounts = [amount_of(p.amount) for p in paid]
@@ -318,15 +407,17 @@ def lines_of(sale) -> list[Line]:
     return out
 
 
-def nfe_body(doc_id, company, s: FiscalSettings, sale, series: int, number: int, moment: datetime):
-    """The body of POST /nfe for the products of the sale; the amount is its vNF"""
+def nfe_body(doc_id, company, s: FiscalSettings, sale: Source, series: int, number: int, moment: datetime):
+    """The body of POST /nfe for the products of the sale (or the parts of the order); the amount is
+    its vNF"""
     destination, contributor = dest(sale.customer, s.nfe_environment)
-    lines = lines_of(sale)
+    lines = sale.lines
     if not lines:
+        noun = "A OS não tem peças" if sale.kind == "service_order" else "A venda não tem produtos"
         raise unprocessable(
             "fiscal_no_products",
             "Sem produtos",
-            "A venda não tem produtos: a NF-e é das mercadorias (os serviços vão na NFS-e).",
+            noun + ": a NF-e é das mercadorias (os serviços vão na NFS-e).",
         )
     said = []
     for x in lines:
@@ -340,7 +431,7 @@ def nfe_body(doc_id, company, s: FiscalSettings, sale, series: int, number: int,
             "Produtos sem os dados fiscais",
             "Complete o cadastro dos produtos para emitir a NF-e: " + "; ".join(said) + ".",
         )
-    freight, other = amount_of(sale.freight_amount), amount_of(sale.other_amount)
+    freight, other = sale.freight, sale.other
     apportion(freight, lines, "freight")
     apportion(other, lines, "other")
     interstate = (destination["enderDest"]["UF"] or "").upper() != (company.state or "").upper()
@@ -444,7 +535,7 @@ def nfe_body(doc_id, company, s: FiscalSettings, sale, series: int, number: int,
         notes.append(s.nfe_additional_info.strip())
     if (sale.notes or "").strip():
         notes.append(sale.notes.strip())
-    notes.append("Venda " + sale.code)
+    notes.append(sale.label)
     inf: dict = {
         "versao": "4.00",
         "ide": ide,
@@ -485,18 +576,38 @@ def reserve_number(tenant: str, s: FiscalSettings) -> int:
     return number
 
 
+def load_sale(tenant, id_):
+    from sales.models import SalesOrder
+
+    return SalesOrder.objects.of(tenant).select_related("customer").filter(id=id_).first()
+
+
+def load_order(tenant, id_):
+    from services.models import ServiceOrder
+
+    return ServiceOrder.objects.of(tenant).select_related("customer").filter(id=id_).first()
+
+
+# What differs between the NF-e of a sale and the one of the parts of an order
+SOURCES = {
+    "sales_order": (load_sale, "completed", sale_source, "A venda já tem uma NF-e emitida ou em processamento."),
+    "service_order": (load_order, "delivered", order_source, "A OS já tem uma NF-e emitida ou em processamento."),
+}
+
+
 class IssueNFe(View):
-    """POST /v1/sales-orders/{id}/nfe: the NF-e of the products of a completed sale. 202 with the
-    document: pending, or final if the ACBr API answered so."""
+    """POST /v1/sales-orders/{id}/nfe (the products of a completed sale) and
+    POST /v1/service-orders/{id}/nfe (the parts of a delivered order). 202 with the document:
+    pending, or final if the ACBr API answered so."""
 
     openapi_response = "FiscalDocument"
+    source = "sales_order"
 
     def post(self, request, id):
-        from sales.models import SalesOrder
-
-        caller, tenant, sale_id = access.start_with_id(request, "fiscal.issue", id)
-        # The sale of another company is not found, before anything else is said
-        if not SalesOrder.objects.of(tenant).filter(id=sale_id).exists():
+        loader, wanted, source_of, said = SOURCES[self.source]
+        caller, tenant, source_id = access.start_with_id(request, "fiscal.issue", id)
+        # The sale or the order of another company is not found, before anything else is said
+        if loader(tenant, source_id) is None:
             raise problems.not_found()
         client = available()
         company = company_of(tenant)
@@ -509,36 +620,37 @@ class IssueNFe(View):
         synced(client, tenant, caller.user_id)
         doc_id = new_id()
         moment = now()
-        exists = problems.conflict("fiscal_document_exists", "A venda já tem uma NF-e emitida ou em processamento.")
+        exists = problems.conflict("fiscal_document_exists", said)
         try:
             with transaction.atomic():
                 # The settings locked: the numbers of two NF-e at the same time do not clash
                 s = load(tenant, lock=True)
-                sale = SalesOrder.objects.of(tenant).select_related("customer").get(id=sale_id)
-                if sale.status != "completed":
-                    raise invalid_status(sale.status, "emitir a NF-e de")
+                record = loader(tenant, source_id)
+                if record.status != wanted:
+                    raise invalid_status(record.status, "emitir a NF-e de")
                 live = FiscalDocument.objects.of(tenant).filter(
-                    source_type="sales_order",
-                    source_id=sale.id,
+                    source_type=self.source,
+                    source_id=record.id,
                     kind="nfe",
                     status__in=(PENDING, AUTHORIZED, "cancelling"),
                 )
                 if live.exists():
                     raise exists
+                src = source_of(record)
                 number = reserve_number(tenant, s)
-                body, total = nfe_body(doc_id, company, s, sale, s.nfe_series, number, moment)
+                body, total = nfe_body(doc_id, company, s, src, s.nfe_series, number, moment)
                 FiscalDocument.objects.create(
                     tenant_id=tenant,
                     id=doc_id,
                     kind="nfe",
                     environment=s.nfe_environment,
-                    source_type="sales_order",
-                    source_id=sale.id,
-                    source_code=sale.code,
+                    source_type=self.source,
+                    source_id=record.id,
+                    source_code=record.code,
                     status=PENDING,
                     series=str(s.nfe_series),
                     number=str(number),
-                    customer_name=sale.customer.name,
+                    customer_name=record.customer.name,
                     amount=total,
                     request=body,
                     next_check_at=moment,
@@ -551,6 +663,10 @@ class IssueNFe(View):
             raise exists from None
         d = check(client, tenant, doc_id, caller.user_id, now())
         return json_response(view(d), 202)
+
+
+class IssueOrderNFe(IssueNFe):
+    source = "service_order"
 
 
 # ---- following an NF-e
@@ -610,4 +726,7 @@ def check_nfe(client: acbr.Acbr, d: FiscalDocument, moment: datetime) -> None:
         apply_nfe_cancellation(d, client.nfe_cancellation(d.acbr_id), moment)
 
 
-urlpatterns = [path("v1/sales-orders/<str:id>/nfe", IssueNFe.as_view())]
+urlpatterns = [
+    path("v1/sales-orders/<str:id>/nfe", IssueNFe.as_view()),
+    path("v1/service-orders/<str:id>/nfe", IssueOrderNFe.as_view()),
+]

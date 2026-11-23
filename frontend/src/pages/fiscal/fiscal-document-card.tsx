@@ -212,7 +212,8 @@ export function FiscalDocumentDetail({ document: d, onChange }: { document: Fisc
   );
 }
 
-/** What each source issues: the NFS-e of the services of an OS, the NF-e of the products of a sale. */
+/** What each source issues: the NFS-e of the services of an OS, the NF-e of its parts (once delivered, with
+ * the payments of the delivery) and the NF-e of the products of a sale. */
 const SOURCES = {
   service_order: {
     kind: 'nfse',
@@ -222,6 +223,16 @@ const SOURCES = {
     sent: 'NFS-e enviada à prefeitura.',
     none: 'A NFS-e dos serviços ainda não foi emitida.',
     later: 'A NFS-e é emitida depois que a OS é concluída.',
+    of: 'da OS',
+  },
+  service_order_nfe: {
+    kind: 'nfe',
+    label: 'NF-e das peças',
+    path: (id: string) => `/service-orders/${id}/nfe`,
+    ready: ['delivered'],
+    sent: 'NF-e enviada à SEFAZ.',
+    none: 'A NF-e das peças ainda não foi emitida.',
+    later: 'A NF-e das peças é emitida depois que a OS é entregue, com os pagamentos da entrega.',
     of: 'da OS',
   },
   sales_order: {
@@ -242,7 +253,7 @@ export function FiscalSection({ source, sourceId, sourceStatus }: { source: keyo
   const { can, company } = useAuth();
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
-  const key = ['fiscal-documents', company?.id, 'source', sourceId];
+  const key = ['fiscal-documents', company?.id, 'source', sourceId, config.kind];
   const settings = useQuery({
     queryKey: ['fiscal', 'settings'],
     queryFn: ({ signal }) => api.get<FiscalSettings>('/fiscal/settings', undefined, { signal }),

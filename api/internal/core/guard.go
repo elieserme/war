@@ -18,7 +18,7 @@ func init() {
 		membership membership_role membership_store partner partner_address partner_contact
 		payment_method payment_term product product_category product_image purchase_order
 		purchase_order_item purchase_receipt purchase_receipt_item role sales_order sales_order_item
-		sales_order_payment service_order service_order_equipment service_order_item
+		sales_order_payment service_order service_order_equipment service_order_item service_order_payment
 		service_order_status_history stock_balance stock_movement stock_transfer stock_transfer_item
 		store unit warehouse`) {
 		companyTables[t] = true

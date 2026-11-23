@@ -52,8 +52,10 @@ func clientOf(app *core.App) *ACBr {
 
 // documentRoutes adds the issue on the service order and /v1/fiscal-documents
 func documentRoutes(h *handlers, e *core.Router) {
-	e.Group("/v1/service-orders").POST("/:id/nfse", h.issueNFSe)
-	e.Group("/v1/sales-orders").POST("/:id/nfe", h.issueNFe)
+	so := e.Group("/v1/service-orders")
+	so.POST("/:id/nfse", h.issueNFSe)
+	so.POST("/:id/nfe", func(c fiber.Ctx) error { return h.issueNFe(c, "service_order") })
+	e.Group("/v1/sales-orders").POST("/:id/nfe", func(c fiber.Ctx) error { return h.issueNFe(c, "sales_order") })
 	g := e.Group("/v1/fiscal-documents")
 	g.GET("", h.listDocuments)
 	g.GET("/:id", h.getDocument)

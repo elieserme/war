@@ -456,37 +456,103 @@ func (orderHooks) Present(app *core.App, caller *core.Caller, record *core.Recor
 		promised = &at
 	}
 	view.Set("overdue", overdue(promised, status(record)))
-	entries, ok := record.Preloaded.([]any)
+	loaded, ok := record.Preloaded.(preloaded)
 	if !ok {
-		histories, err := statusHistories(app, caller, []uuid.UUID{record.Id()})
+		all, err := preload(app, caller, []uuid.UUID{record.Id()})
 		if err != nil {
 			return err
 		}
-		entries = histories[record.Id()]
+		loaded = all[record.Id()]
 	}
-	if entries == nil {
-		entries = []any{}
-	}
-	view.Set("history", entries)
+	view.Set("history", orEmpty(loaded.history))
+	view.Set("payments", orEmpty(loaded.payments))
 	return nil
 }
 
-// Preload is the status history of a page of orders in one query (core.Preloader)
+// preloaded is the status history and the payments of an order
+type preloaded struct{ history, payments []any }
+
+func orEmpty(list []any) []any {
+	if list == nil {
+		return []any{}
+	}
+	return list
+}
+
+// preload is the history and the payments of the orders
+func preload(app *core.App, caller *core.Caller, ids []uuid.UUID) (map[uuid.UUID]preloaded, error) {
+	histories, err := statusHistories(app, caller, ids)
+	if err != nil {
+		return nil, err
+	}
+	payments, err := orderPayments(app, caller, ids)
+	if err != nil {
+		return nil, err
+	}
+	all := map[uuid.UUID]preloaded{}
+	for _, id := range ids {
+		all[id] = preloaded{histories[id], payments[id]}
+	}
+	return all, nil
+}
+
+// orderPayments are the payments of the delivery of the orders, with the name and the kind of
+// the method
+func orderPayments(app *core.App, caller *core.Caller, orders []uuid.UUID) (map[uuid.UUID][]any, error) {
+	payments := map[uuid.UUID][]any{}
+	ctx := context.Background()
+	err := app.DB.Read(ctx, caller.CompanyID, func(q core.Querier) error {
+		rows, err := q.Query(ctx, `select p.id, p.service_order_id, p.payment_method_id, m.name, m.kind, p.amount, p.installments,
+			p.received_amount, p.authorization_code, p.card_brand, p.pix_txid, p.first_due_date, p.notes
+			from service_order_payment p join payment_method m on m.tenant_id = p.tenant_id and m.id = p.payment_method_id
+			where p.tenant_id = $2 and p.service_order_id = any($1) order by p.service_order_id, p.id`, orders, q.TenantID())
+		if err != nil {
+			return core.DBErr(err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id, order, method uuid.UUID
+			var name, kind string
+			var value decimal.Decimal
+			var installments int16
+			var received *decimal.Decimal
+			var authorization, brand, txid, notes *string
+			var due *time.Time
+			if err := rows.Scan(&id, &order, &method, &name, &kind, &value, &installments, &received, &authorization,
+				&brand, &txid, &due, &notes); err != nil {
+				return core.DBErr(err)
+			}
+			var receivedAmount, firstDue any
+			if received != nil {
+				receivedAmount = received.StringFixed(2)
+			}
+			if due != nil {
+				firstDue = due.Format(time.DateOnly)
+			}
+			payments[order] = append(payments[order], core.Obj("id", id, "paymentMethodId", method,
+				"paymentMethodName", name, "paymentMethodKind", kind, "amount", value.StringFixed(2),
+				"installments", installments, "receivedAmount", receivedAmount,
+				"authorizationCode", optionalText(authorization), "cardBrand", optionalText(brand),
+				"pixTxid", optionalText(txid), "firstDueDate", firstDue, "notes", optionalText(notes)))
+		}
+		return core.DBErr(rows.Err())
+	})
+	return payments, err
+}
+
+// Preload is the status history and the payments of a page of orders, in two queries
+// (core.Preloader)
 func (orderHooks) Preload(app *core.App, caller *core.Caller, records []*core.Record) error {
 	ids := make([]uuid.UUID, len(records))
 	for i, r := range records {
 		ids[i] = r.Id()
 	}
-	histories, err := statusHistories(app, caller, ids)
+	all, err := preload(app, caller, ids)
 	if err != nil {
 		return err
 	}
 	for _, r := range records {
-		entries := histories[r.Id()]
-		if entries == nil {
-			entries = []any{}
-		}
-		r.Preloaded = entries
+		r.Preloaded = all[r.Id()]
 	}
 	return nil
 }
@@ -922,8 +988,10 @@ func (h handlers) complete(c fiber.Ctx) error {
 
 // deliverWork delivers a completed order: payments covering the total or a payment term
 // (one receivable), with the rules of the sale (04 §11.3), in the category of what weighs
-// more (services or parts)
-func deliverWork(tx *core.Tx, order *core.Record, term *uuid.UUID, payments []sales.Payment) error {
+// more (services or parts). The payments are kept in service_order_payment (11 §11.1), for
+// the NF-e of the parts
+func deliverWork(tx *core.Tx, order *core.Record, term *uuid.UUID, rows []core.ChildRecord) error {
+	payments := sales.PaymentsOf(rows)
 	if s := status(order); s != "completed" {
 		return core.InvalidStatus(s, "entregar")
 	}
@@ -964,11 +1032,38 @@ func deliverWork(tx *core.Tx, order *core.Record, term *uuid.UUID, payments []sa
 		if err := sales.Collect(tx, charge, payments, checked); err != nil {
 			return err
 		}
+		if err := keepPayments(tx, order.Id(), rows); err != nil {
+			return err
+		}
 	}
 	order.Set("paidAmount", total.Round(2))
 	order.Set("deliveredAt", tx.Now)
 	return moveTo(tx, order, "delivered", nil)
 }
+
+// keepPayments writes the payments of the delivery, with the columns of the payments of a sale
+func keepPayments(tx *core.Tx, order uuid.UUID, rows []core.ChildRecord) error {
+	child := sales.PaymentsChild()
+	for _, row := range rows {
+		values := []any{tx.Tenant, core.NewID(), order, tx.Now, tx.Actor}
+		for _, name := range paymentFields {
+			value := row.Get(child, name)
+			if name == "installments" && value == nil {
+				value = int64(1)
+			}
+			values = append(values, value)
+		}
+		if err := tx.X(`insert into service_order_payment (tenant_id, id, service_order_id, created_at, created_by,
+			payment_method_id, amount, installments, received_amount, authorization_code, card_brand, pix_txid,
+			first_due_date, notes) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`, values...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+var paymentFields = []string{"paymentMethodId", "amount", "installments", "receivedAmount", "authorizationCode",
+	"cardBrand", "pixTxid", "firstDueDate", "notes"}
 
 // lock is the order in the transaction, locked, for the signature swaps
 func (h handlers) lock(caller *core.Caller, tx *core.Tx, id uuid.UUID) (*core.Record, error) {
@@ -1018,7 +1113,6 @@ func (h handlers) deliver(c fiber.Ctx) error {
 	if err := errs.Check(); err != nil {
 		return err
 	}
-	payments := sales.PaymentsOf(rows)
 	id, err := core.PathID(c, "id")
 	if err != nil {
 		return err
@@ -1045,7 +1139,7 @@ func (h handlers) deliver(c fiber.Ctx) error {
 			return nil, err
 		}
 		order := existing.Clone()
-		if err := deliverWork(tx, order, r.PaymentTermID, payments); err != nil {
+		if err := deliverWork(tx, order, r.PaymentTermID, rows); err != nil {
 			return nil, err
 		}
 		var previous *string

@@ -1417,6 +1417,25 @@ CREATE TABLE public.service_order_item (
     CONSTRAINT ck_service_order_item_kind CHECK (((kind)::text = ANY (ARRAY[('product'::character varying)::text, ('service'::character varying)::text])))
 );
 
+CREATE TABLE public.service_order_payment (
+    tenant_id character varying(14) NOT NULL,
+    id uuid NOT NULL,
+    service_order_id uuid NOT NULL,
+    payment_method_id uuid NOT NULL,
+    amount numeric(15,2) NOT NULL,
+    installments smallint DEFAULT 1 NOT NULL,
+    received_amount numeric(15,2),
+    authorization_code character varying(60),
+    card_brand character varying(30),
+    pix_txid character varying(100),
+    first_due_date date,
+    notes character varying(1000),
+    created_at timestamp with time zone,
+    created_by uuid,
+    updated_at timestamp with time zone,
+    updated_by uuid
+);
+
 CREATE TABLE public.service_order_status_history (
     tenant_id character varying(14) NOT NULL,
     id uuid NOT NULL,
@@ -1691,6 +1710,9 @@ ALTER TABLE ONLY public.service_order_equipment
 ALTER TABLE ONLY public.service_order_item
     ADD CONSTRAINT pk_service_order_item PRIMARY KEY (tenant_id, id);
 
+ALTER TABLE ONLY public.service_order_payment
+    ADD CONSTRAINT pk_service_order_payment PRIMARY KEY (tenant_id, id);
+
 ALTER TABLE ONLY public.service_order_status_history
     ADD CONSTRAINT pk_service_order_status_history PRIMARY KEY (tenant_id, id);
 
@@ -1934,6 +1956,10 @@ CREATE INDEX ix_service_order_search_contact_name ON public.service_order USING 
 CREATE INDEX ix_service_order_search_reported_issue ON public.service_order USING gin (public.search_text((reported_issue)::text) public.gin_trgm_ops);
 
 CREATE INDEX ix_service_order_status ON public.service_order USING btree (tenant_id, status);
+
+CREATE INDEX ix_service_order_payment_service_order_id ON public.service_order_payment USING btree (tenant_id, service_order_id);
+
+CREATE INDEX ix_service_order_payment_tenant_id_payment_method_id ON public.service_order_payment USING btree (tenant_id, payment_method_id);
 
 CREATE INDEX ix_service_order_status_history_service_order_id ON public.service_order_status_history USING btree (tenant_id, service_order_id, changed_at);
 
@@ -2378,6 +2404,15 @@ ALTER TABLE ONLY public.service_order
 
 ALTER TABLE ONLY public.service_order
     ADD CONSTRAINT fk_service_order_sales_order_id FOREIGN KEY (tenant_id, sales_order_id) REFERENCES public.sales_order(tenant_id, id);
+
+ALTER TABLE ONLY public.service_order_payment
+    ADD CONSTRAINT fk_service_order_payment_payment_method_id FOREIGN KEY (tenant_id, payment_method_id) REFERENCES public.payment_method(tenant_id, id);
+
+ALTER TABLE ONLY public.service_order_payment
+    ADD CONSTRAINT fk_service_order_payment_service_order_id FOREIGN KEY (tenant_id, service_order_id) REFERENCES public.service_order(tenant_id, id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.service_order_payment
+    ADD CONSTRAINT fk_service_order_payment_tenant_id FOREIGN KEY (tenant_id) REFERENCES public.company(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.service_order_status_history
     ADD CONSTRAINT fk_service_order_status_history_service_order_id FOREIGN KEY (tenant_id, service_order_id) REFERENCES public.service_order(tenant_id, id) ON DELETE CASCADE;

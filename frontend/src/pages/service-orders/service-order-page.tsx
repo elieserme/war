@@ -317,6 +317,9 @@ export function ServiceOrderPage() {
               </Card>
             )}
             {can('fiscal.read') && <FiscalSection source="service_order" sourceId={order.id} sourceStatus={order.status} />}
+            {can('fiscal.read') && order.items.some((item) => item.kind === 'product') && (
+              <FiscalSection source="service_order_nfe" sourceId={order.id} sourceStatus={order.status} />
+            )}
           </div>
         </TabsContent>
 
@@ -393,6 +396,15 @@ export function ServiceOrderPage() {
                     <span>{formatMoney(order.paidAmount)}</span>
                   </div>
                 )}
+                {order.payments.map((payment) => (
+                  <div key={payment.id} className="flex justify-between pl-3 text-xs text-muted-foreground">
+                    <span>
+                      {payment.paymentMethodName}
+                      {payment.installments > 1 && ` em ${payment.installments}x`}
+                    </span>
+                    <span>{formatMoney(payment.amount)}</span>
+                  </div>
+                ))}
               </CardContent>
             </Card>
           </div>

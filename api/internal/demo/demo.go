@@ -41,7 +41,7 @@ var (
 	saleTables     = []string{"sales_order", "sales_order_payment", "stock_movement", "financial_title", "financial_installment", "financial_transaction"}
 	cashTables     = []string{"cash_session", "financial_transaction"}
 	purchaseTables = []string{"purchase_order", "purchase_receipt", "stock_movement", "financial_title", "financial_installment", "financial_transaction"}
-	serviceTables  = []string{"service_order", "service_order_status_history", "stock_movement", "financial_title", "financial_installment", "financial_transaction"}
+	serviceTables  = []string{"service_order", "service_order_payment", "service_order_status_history", "stock_movement", "financial_title", "financial_installment", "financial_transaction"}
 )
 
 // Options is the choices of a demonstration company
