@@ -25,6 +25,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AuditTimeline } from '@/components/erp/audit-timeline';
 import { useConfirm } from '@/components/erp/confirm-dialog';
 import { DecimalField, FormSection, SelectField, SwitchField, TextareaField, TextField } from '@/components/erp/fields';
+import { ServiceCodeField } from '@/components/erp/service-code-field';
 import { FormAlert } from '@/components/erp/form-alert';
 import { PageToolbar } from '@/layouts/app/components/page-header';
 import { ProductImages } from './product-images';
@@ -182,7 +183,14 @@ function ProductForm({ product, readOnly }: { product: Product | null; readOnly:
                     <SelectField control={control} name="origin" label="Origem" options={ORIGINS} className="sm:col-span-2" disabled={disabled} />
                   </>
                 ) : (
-                  <TextField control={control} name="serviceCode" label="Código do serviço (LC 116)" />
+                  <ServiceCodeField
+                    control={control}
+                    name="serviceCode"
+                    label="Código de serviço da NFS-e"
+                    description="Da lista de serviços nacional (cTribNac). Usado na NFS-e das ordens de serviço."
+                    className="sm:col-span-2"
+                    disabled={disabled}
+                  />
                 )}
                 <TextField control={control} name="cfopDefault" label="CFOP padrão" inputMode="numeric" mask={(text) => text.replace(/\D/g, '').slice(0, 4)} />
                 <TextField control={control} name="cstCsosn" label="CST/CSOSN" maxLength={4} />

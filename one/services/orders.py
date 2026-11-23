@@ -99,7 +99,7 @@ def totals(tx, order) -> None:
         p[0]: p[1:]
         for p in Product.objects.of(tx.tenant)
         .filter(id__in=ids)
-        .values_list("id", "kind", "name", "sale_price", "active")
+        .values_list("id", "kind", "name", "sale_price", "active", "service_code")
     }
     products = services = Decimal(0)
     for i, row in enumerate(rows):
@@ -113,6 +113,7 @@ def totals(tx, order) -> None:
         row["line"] = i + 1
         kind = "service" if kind == "service" else "product"
         row["kind"] = kind
+        row["serviceCode"] = (product[4] or None) if kind == "service" else None
         row["description"] = name if blank(row.get("description")) else row["description"].strip()
         if isinstance(row.get("unitPrice"), Decimal):
             price = row["unitPrice"]
@@ -441,6 +442,8 @@ ORDER = Spec(
                 F("kind").in_(Mode.READ_ONLY).value("product").of("product", "service"),
                 F("productId", Kind.UUID, attr="product_id").with_(NOT_NULL),
                 F("description").with_(max_len(255)),
+                # The código de tributação nacional of the service when the item was saved (docs/11 §11.2)
+                F("serviceCode").in_(Mode.READ_ONLY),
                 Dec("quantity", 4).with_(NOT_NULL, decimal_min("0", False), digits(11, 4)),
                 # The current price of the product when not given
                 Dec("unitPrice", 2).with_(*OPTIONAL),

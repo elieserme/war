@@ -14,7 +14,7 @@ import (
 )
 
 // fakeNota is an NFS-e at the fake: processando until the job asks (then autorizada), unless
-// stuck. A cTribNac 999999 is refused; a motivo with "recusar" has its cancellation refused.
+// stuck. A cTribNac 990101 (no ISSQN) is refused; a motivo with "recusar" has its cancellation refused.
 type fakeNota struct {
 	id, referencia string
 	status         string
@@ -49,7 +49,7 @@ func (f *fakeACBr) nfseRoutes(mux *http.ServeMux, authorized func(http.HandlerFu
 			}
 		}
 		code, _ := at(body, "infDPS.serv.cServ.cTribNac").(string)
-		if code == "999999" {
+		if code == "990101" {
 			writeJSON(w, 400, `{"error": {"code": "ValidationFailed", "message": "Código de tributação nacional inexistente"}}`)
 			return
 		}
@@ -220,7 +220,7 @@ func TestARefusedNFSeIsAnErrorAndIssuedAgain(t *testing.T) {
 	open := api.create(o, "/v1/service-orders", serviceOrder(api, o, customer(api, o), A{}))
 	api.post("/v1/service-orders/"+open+"/nfse", M{}, o).Problem(409, "invalid_status")
 	// Refused by the ACBr API: an error with its message, and nothing live
-	api.put("/v1/fiscal/settings", M{"nfse": M{"nationalCode": "999999"}}, o).Expect(200)
+	api.put("/v1/fiscal/settings", M{"nfse": M{"nationalCode": "99.01.01"}}, o).Expect(200)
 	refused := api.post("/v1/service-orders/"+id+"/nfse", M{}, o).Expect(202)
 	eq(t, s(t, refused, "status"), "error")
 	eq(t, s(t, refused, "messages[0].description"), "Código de tributação nacional inexistente")

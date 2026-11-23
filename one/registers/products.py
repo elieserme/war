@@ -9,7 +9,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.db.models import F as Col
 from django.urls import path
 
-from core import access, images, problems, resources
+from core import access, images, problems, resources, service_codes
 from core.audit import Tx
 from core.hooks import NoHooks
 from core.http import body_of, created, no_content, ok, origin_of, required, uuid_param
@@ -86,6 +86,14 @@ class ProductHooks(NoHooks):
             raise problems.invalid("maxStock", "O estoque máximo deve ser maior que o mínimo.")
         if record.get("kind") == "service":
             record.set("controlsStock", False)
+        code = record.get("serviceCode")
+        if code:
+            found = service_codes.find(code)
+            if found is None:
+                raise problems.invalid(
+                    "serviceCode", "Código de serviço fora da lista nacional da NFS-e (6 dígitos, como 14.01.01)."
+                )
+            record.set("serviceCode", found["code"])
 
         # Kept by the stock and by their own endpoints; the cost only with products.view_cost
         def stored(name):

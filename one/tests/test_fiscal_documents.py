@@ -128,7 +128,7 @@ def test_a_refused_nfse_is_an_error_and_issued_again(api, fake):
     open_ = api.create(o, SO, service_order(api, o, customer(api, o), []))
     api.post(f"{SO}/{open_}/nfse", {}, o).problem(409, "invalid_status")
     # Refused by the ACBr API: an error with its message, and nothing live
-    api.put("/v1/fiscal/settings", {"nfse": {"nationalCode": "999999"}}, o).expect(200)
+    api.put("/v1/fiscal/settings", {"nfse": {"nationalCode": "99.01.01"}}, o).expect(200)
     refused = api.post(f"{SO}/{id_}/nfse", {}, o).expect(202)
     assert s(refused, "status") == "error"
     assert s(refused, "messages[0].description") == "Código de tributação nacional inexistente"

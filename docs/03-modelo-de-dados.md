@@ -407,7 +407,7 @@ CREATE TABLE products (
   cfop_default    CHAR(4),
   origin          SMALLINT NOT NULL DEFAULT 0 CHECK (origin BETWEEN 0 AND 8),
   cst_csosn       TEXT,
-  service_code    TEXT,                                 -- código LC 116 (serviços)
+  service_code    TEXT,                                 -- código de tributação nacional da NFS-e, 6 dígitos da lista nacional (serviços; 11 §11.2)
   warranty_days   INTEGER,
   allow_fraction  BOOLEAN NOT NULL DEFAULT false,
   tags            TEXT[] NOT NULL DEFAULT '{}',
@@ -815,7 +815,8 @@ CREATE TABLE service_order_items (
   total            NUMERIC(15,2) NOT NULL,
   unit_cost        NUMERIC(15,4) NOT NULL DEFAULT 0,
   technician_id    UUID,  -- custom_user (sem FK)
-  stock_applied    BOOLEAN NOT NULL DEFAULT false        -- baixa de estoque já realizada
+  stock_applied    BOOLEAN NOT NULL DEFAULT false,       -- baixa de estoque já realizada
+  service_code     TEXT   -- F11.6: o código do serviço quando o item foi salvo (só leitura; vai na NFS-e)
 );
 
 CREATE TABLE service_order_status_history (

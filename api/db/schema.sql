@@ -1414,6 +1414,7 @@ CREATE TABLE public.service_order_item (
     created_by uuid,
     updated_at timestamp with time zone,
     updated_by uuid,
+    service_code character varying(10),
     CONSTRAINT ck_service_order_item_kind CHECK (((kind)::text = ANY (ARRAY[('product'::character varying)::text, ('service'::character varying)::text])))
 );
 

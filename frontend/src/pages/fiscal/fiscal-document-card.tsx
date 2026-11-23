@@ -6,7 +6,7 @@
  */
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, ExternalLink, FileCode, FileText, LoaderCircle, Mail, ReceiptText, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Ban, ExternalLink, FileCode, FileText, LoaderCircle, Mail, ReceiptText, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
@@ -24,6 +24,7 @@ import {
 } from '@/api/fiscal';
 import { useAuth } from '@/auth/auth-context';
 import { formatDateTime, formatMoney } from '@/shared/format';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -248,7 +249,22 @@ const SOURCES = {
 } as const;
 
 /** The card of the nota of a service order (NFS-e) or of a sale (NF-e), shown when its emission is on. */
-export function FiscalSection({ source, sourceId, sourceStatus }: { source: keyof typeof SOURCES; sourceId: string; sourceStatus: string }) {
+/**
+ * The nota of a sale or an order. warnings are shown while it can still be issued (for the NFS-e
+ * of an order: services without a código de serviço, or with different ones); they receive the
+ * settings, as they may depend on the defaults.
+ */
+export function FiscalSection({
+  source,
+  sourceId,
+  sourceStatus,
+  warnings,
+}: {
+  source: keyof typeof SOURCES;
+  sourceId: string;
+  sourceStatus: string;
+  warnings?: (settings: FiscalSettings) => string[];
+}) {
   const config = SOURCES[source];
   const { can, company } = useAuth();
   const queryClient = useQueryClient();
@@ -285,6 +301,7 @@ export function FiscalSection({ source, sourceId, sourceStatus }: { source: keyo
   if (!enabled && list.length === 0) return null;
   const ready = (config.ready as readonly string[]).includes(sourceStatus);
   const canIssue = can('fiscal.issue') && enabled && ready && !list.some(isLive);
+  const notices = settings.data && enabled && !list.some(isLive) ? (warnings?.(settings.data) ?? []) : [];
 
   return (
     <Card>
@@ -295,6 +312,12 @@ export function FiscalSection({ source, sourceId, sourceStatus }: { source: keyo
       </CardHeader>
       <CardContent className="space-y-4">
         {error && <FormAlert message={error} onClose={() => setError(null)} />}
+        {notices.map((notice) => (
+          <Alert key={notice}>
+            <AlertTriangle />
+            <AlertDescription>{notice}</AlertDescription>
+          </Alert>
+        ))}
         {latest ? <FiscalDocumentDetail document={latest} onChange={changed} /> : <p className="text-sm text-muted-foreground">{ready ? config.none : config.later}</p>}
         <div className="flex flex-wrap items-center gap-3">
           {canIssue && (

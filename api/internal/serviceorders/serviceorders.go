@@ -148,6 +148,8 @@ var Order = core.Spec{
 				core.F("kind", "kind", core.Text).In(core.ReadOnly).Value("product").OneOf("product", "service"),
 				core.F("productId", "product_id", core.UUID).With(core.NotNull),
 				core.F("description", "description", core.Text).With(core.Max(255)),
+				// The código de tributação nacional of the service when the item was saved (11 §11.2)
+				core.F("serviceCode", "service_code", core.Text).In(core.ReadOnly),
 				core.Dec("quantity", "quantity", 4).With(core.NotNull, core.DecimalMin("0", false), core.DigitsRule(11, 4)),
 				// The current price of the product when not given
 				core.Dec("unitPrice", "unit_price", 2).With(optional...),
@@ -225,10 +227,12 @@ func totals(tx *core.Tx, order *core.Record) error {
 		field := fmt.Sprintf("items[%d]", i)
 		row := &order.Children[1][i]
 		var kind, name string
+		var code *string
 		var price decimal.Decimal
 		active := false
 		if id := uuidOf(row.Get(child, "productId")); id != nil {
-			err := tx.Row("select kind, name, sale_price, active from product where tenant_id = $1 and id = $2", tx.Tenant, *id).Scan(&kind, &name, &price, &active)
+			err := tx.Row("select kind, name, sale_price, active, service_code from product where tenant_id = $1 and id = $2",
+				tx.Tenant, *id).Scan(&kind, &name, &price, &active, &code)
 			if err != nil && !core.IsNoRows(err) {
 				return core.DBErr(err)
 			}
@@ -246,6 +250,11 @@ func totals(tx *core.Tx, order *core.Record) error {
 			kind = "product"
 		}
 		row.Set(child, "kind", kind)
+		if kind == "service" && code != nil && *code != "" {
+			row.Set(child, "serviceCode", *code)
+		} else {
+			row.Set(child, "serviceCode", nil)
+		}
 		if text, ok := row.Get(child, "description").(string); ok && strings.TrimSpace(text) != "" {
 			row.Set(child, "description", strings.TrimSpace(text))
 		} else {

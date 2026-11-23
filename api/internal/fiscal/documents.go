@@ -243,7 +243,8 @@ func loadOrderNFSe(ctx context.Context, q core.Querier, tenant string, id uuid.U
 	if err != nil {
 		return nil, core.DBErr(err)
 	}
-	rows, err := q.Query(ctx, `select i.description, i.quantity, round(i.quantity * i.unit_price, 2), i.discount_amount, p.service_code
+	rows, err := q.Query(ctx, `select i.description, i.quantity, round(i.quantity * i.unit_price, 2), i.discount_amount,
+		coalesce(i.service_code, p.service_code)
 		from service_order_item i join product p on p.tenant_id = i.tenant_id and p.id = i.product_id
 		where i.tenant_id = $1 and i.service_order_id = $2 and i.kind = 'service' order by i.line`, tenant, id)
 	if err != nil {

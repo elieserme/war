@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { moveAction, nextSteps, type ServiceOrder } from '@/api/service-orders';
 import { addItem, draftToBody, emptyServiceOrder, orderToDraft, orderTotals } from './service-order-model';
-import { statusMessage } from './service-order-page';
+import { serviceCodeWarnings, statusMessage } from './service-order-page';
 
 describe('the moves of the board', () => {
   it('follow the transitions of the API', () => {
@@ -92,5 +92,17 @@ describe('the message of the status', () => {
     );
     expect(statusMessage({ code: 'OS-1', status: 'completed', total: '10', contactName: null })).toMatch(/^Olá! Sua OS OS-1 está pronta para retirada/);
     expect(statusMessage({ code: 'OS-1', status: 'in_progress', total: '0', contactName: null })).toBe('Olá! Sua OS OS-1 está em execução.');
+  });
+});
+
+describe('the código de serviço of the NFS-e', () => {
+  const item = (kind: 'product' | 'service', description: string, serviceCode: string | null) => ({ kind, description, serviceCode }) as ServiceOrder['items'][number];
+
+  it('warns of services without a code or with different codes', () => {
+    expect(serviceCodeWarnings({ items: [item('product', 'Cabo', null)] }, null)).toEqual([]);
+    expect(serviceCodeWarnings({ items: [item('service', 'Reparo', '140101'), item('service', 'Visita', null)] }, null)).toEqual([]);
+    expect(serviceCodeWarnings({ items: [item('service', 'Reparo', null)] }, null)[0]).toContain('Configurações › Fiscal');
+    expect(serviceCodeWarnings({ items: [item('service', 'Reparo', null)] }, '140201')[0]).toContain('código padrão 14.02.01');
+    expect(serviceCodeWarnings({ items: [item('service', 'Reparo', '140101'), item('service', 'Instalação', '140601')] }, null)[0]).toContain('14.01.01, 14.06.01');
   });
 });

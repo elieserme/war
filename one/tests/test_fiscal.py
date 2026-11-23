@@ -220,7 +220,7 @@ class FakeAcbr:
             for n in self.notas.values():
                 if n["referencia"] == data.get("referencia"):
                     return 200, {}, self.nota(n)
-            if data["infDPS"]["serv"]["cServ"]["cTribNac"] == "999999":
+            if data["infDPS"]["serv"]["cServ"]["cTribNac"] == "990101":
                 message = "Código de tributação nacional inexistente"
                 return 400, {}, json.dumps({"error": {"code": "ValidationFailed", "message": message}}).encode()
             n = {"id": f"nfse-{len(self.notas) + 1}", "referencia": data.get("referencia"), "status": "processando"}

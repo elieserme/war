@@ -25,6 +25,7 @@ import { useAuth } from '@/auth/auth-context';
 import { cn } from '@/lib/utils';
 import { formatDate, formatDateTime, formatMoney, formatPhone, formatQuantity, toNumber } from '@/shared/format';
 import { Badge } from '@/components/ui/badge';
+import { formatServiceCode } from '@/components/erp/service-code-field';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
@@ -316,7 +317,7 @@ export function ServiceOrderPage() {
                 </CardContent>
               </Card>
             )}
-            {can('fiscal.read') && <FiscalSection source="service_order" sourceId={order.id} sourceStatus={order.status} />}
+            {can('fiscal.read') && <FiscalSection source="service_order" sourceId={order.id} sourceStatus={order.status} warnings={(settings) => serviceCodeWarnings(order, settings.nfse.nationalCode)} />}
             {can('fiscal.read') && order.items.some((item) => item.kind === 'product') && (
               <FiscalSection source="service_order_nfe" sourceId={order.id} sourceStatus={order.status} />
             )}
@@ -348,6 +349,9 @@ export function ServiceOrderPage() {
                             <Badge variant={item.kind === 'service' ? 'info' : 'secondary'}>
                               {item.kind === 'service' ? 'Serviço' : 'Peça'}
                             </Badge>
+                            {item.kind === 'service' && (
+                              <span className="text-xs text-muted-foreground">{item.serviceCode ? `cód. ${formatServiceCode(item.serviceCode)}` : 'sem código de serviço'}</span>
+                            )}
                             {item.stockApplied && <span className="text-xs text-muted-foreground">baixada do estoque</span>}
                           </div>
                         </TableCell>
@@ -447,4 +451,22 @@ export function ServiceOrderPage() {
       <AssignDialog order={dialog === 'assign' ? order : null} current={order.technicianId} onOpenChange={() => setDialog(null)} onDone={refreshed} />
     </div>
   );
+}
+
+/** The código de serviço of the NFS-e (docs/11 §11.2): one per nota, from the services or the default */
+export function serviceCodeWarnings(order: Pick<ServiceOrder, 'items'>, fallback: string | null): string[] {
+  const services = order.items.filter((item) => item.kind === 'service');
+  if (services.length === 0) return [];
+  const codes = [...new Set(services.map((item) => item.serviceCode).filter((code): code is string => !!code))];
+  const missing = services.filter((item) => !item.serviceCode).map((item) => item.description);
+  const out: string[] = [];
+  if (codes.length > 1) {
+    out.push(`Os serviços têm códigos diferentes (${codes.map(formatServiceCode).join(', ')}) e a NFS-e tem um só: separe-os em ordens de serviço diferentes.`);
+  }
+  if (missing.length > 0) {
+    const names = missing.join(', ');
+    if (codes.length === 0 && !fallback) out.push(`Sem código de serviço: ${names}. Cadastre o código no serviço ou o código padrão em Configurações › Fiscal.`);
+    else if (codes.length === 0) out.push(`Sem código de serviço no cadastro: ${names}. A NFS-e sai com o código padrão ${formatServiceCode(fallback)}.`);
+  }
+  return out;
 }

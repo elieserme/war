@@ -118,7 +118,7 @@ def service_code(lines, s: FiscalSettings) -> str:
     default of the settings"""
     code = ""
     for item in lines:
-        c = DIGITS.sub("", item.product.service_code or "")
+        c = DIGITS.sub("", item.service_code or item.product.service_code or "")
         if len(c) != 6:
             continue
         if code and c != code:

@@ -171,7 +171,8 @@ Decididas em 22/11/2026: a OS passa a registrar os pagamentos; o teste fica só 
 - **A lista**: a lista de serviços nacional da NFS-e (Anexo B, `ANEXO_B-NBS2-LISTA_SERVICO_NACIONAL-SNNFSe-v1.01-20260122`, do portal da NFS-e), embutida nas duas APIs: os códigos de tributação nacional de 6 dígitos (item, subitem e desdobro), com a descrição e a do item.
 - **`GET /utils/service-codes?q=`** (qualquer usuário): até 20 códigos que começam pelos dígitos de `q` (com ou sem pontos) ou cuja descrição tem todas as palavras (sem acento); sem `q`, os primeiros. `GET /utils/service-codes/{code}`: um código, ou `404`.
 - **Cadastro**: o `service_code` de um serviço, quando informado, é um código da lista (`01.05.01` vira `010501`; fora dela, `422 serviceCode`). A tela do serviço sugere os códigos ao digitar (código ou palavras) e mostra a descrição do escolhido; o padrão da NFS-e em Configurações › Fiscal usa a mesma sugestão.
-- **OS**: os itens de serviço mostram o código do serviço; o cartão da NFS-e avisa quando um serviço não tem código (vai o padrão) ou quando os códigos diferem (`fiscal_mixed_services`).
+- **OS**: o item de serviço guarda o código do serviço quando é salvo (`items[].serviceCode`, só leitura; mudar o cadastro depois não muda a OS) e é ele que vai na NFS-e. Os itens de serviço mostram o código; o cartão da NFS-e avisa quando um serviço não tem código (vai o padrão) ou quando os códigos diferem (`fiscal_mixed_services`).
+- **Configurações › Fiscal**: o código padrão também tem de estar na lista (`422 nfse.nationalCode`). Os simuladores de teste recusam o `99.01.01` (serviços sem incidência de ISSQN) para testar a recusa.
 
 ### 11.3 Limite de notas por plano (F11.7)
 

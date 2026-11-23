@@ -22,7 +22,7 @@ from django.db import transaction
 from django.urls import path
 
 from accounts.models import Company, Membership
-from core import access, images, mail, problems
+from core import access, images, mail, problems, service_codes
 from core.audit import now
 from core.http import body_of, no_content, ok, required
 from core.json import instant
@@ -391,6 +391,8 @@ def apply(s: FiscalSettings, body: dict, e: Errors) -> None:
             s.nfse_national_code = DIGITS.sub("", code) if code else None
             if s.nfse_national_code is not None and not NATIONAL_CODE.match(s.nfse_national_code):
                 e.add("nfse.nationalCode", "O código de tributação nacional tem 6 dígitos.")
+            elif s.nfse_national_code is not None and service_codes.find(s.nfse_national_code) is None:
+                e.add("nfse.nationalCode", "Código fora da lista de serviços nacional da NFS-e.")
         municipal = typed(n, "municipalCode", str, "um texto", p)
         if municipal is not None:
             s.nfse_municipal_code = blank(municipal)

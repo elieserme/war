@@ -20,6 +20,7 @@ from django.urls import path
 from core import access, problems
 from core.http import ok, origin_of
 from core.resources import View
+from core.service_codes import urlpatterns as service_codes
 from core.text import is_valid_cnpj, is_valid_state, is_valid_zip, normalize_cnpj, only_digits
 
 log = logging.getLogger("decisao")
@@ -252,4 +253,5 @@ urlpatterns = [
     path("v1/utils/cnpj/<str:cnpj>", Cnpj.as_view()),
     path("v1/utils/ibge/cities", Cities.as_view()),
     path("v1/utils/banks", Banks.as_view()),
+    *service_codes,
 ]

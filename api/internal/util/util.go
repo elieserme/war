@@ -85,6 +85,7 @@ func Routes(app *core.App, lookups *Lookups, e *core.Router) {
 		}
 		return core.OK(c, found)
 	})
+	serviceCodeRoutes(app, e)
 	e.GET("/v1/enums", func(c fiber.Ctx) error {
 		if _, err := app.Authenticate(c); err != nil {
 			return err

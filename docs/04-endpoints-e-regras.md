@@ -500,6 +500,8 @@ Implementado na F10:
 | `GET /utils/cep/{cep}` | público (usado no signup; rate limit na CDN, 02 §8.3) | `{ zipCode, street, district, city, cityIbgeCode, state }`; BrasilAPI e, se ela falhar (que não seja CEP inexistente), ViaCEP; CEP com ou sem hífen, 8 dígitos (`422`); inexistente → `404`; cache 30 dias |
 | `GET /utils/cnpj/{cnpj}` | idem | `{ cnpj, legalName, tradeName, status, openedAt, cnae { code, description }, email, phone, address { zipCode, street, number, complement, district, city, cityIbgeCode, state } }` da BrasilAPI; CNPJ sem pontuação (a `/` não cabe no caminho) e válido (`422`); inexistente → `404`; cache 7 dias. O CNPJ alfanumérico só é encontrado quando a BrasilAPI passar a tê-lo |
 | `GET /utils/ibge/cities?state=SP` | autenticado | `[{ ibgeCode, name }]` por nome, da API do IBGE; UF inválida → `422`; cache 30 dias |
+| `GET /utils/service-codes?q=` | autenticado | Até 20 `[{ code, description, item }]` da lista de serviços nacional da NFS-e (Anexo B v1.01, embutida): pelo começo do código (com ou sem pontos) ou por todas as palavras da descrição, sem acento (11 §11.2) |
+| `GET /utils/service-codes/{code}` | autenticado | Um código da lista (`14.01.01` ou `140101`), ou `404` |
 | `GET /utils/banks` | autenticado | `[{ code, name, fullName, ispb }]` com código COMPE de 3 dígitos, por código (da BrasilAPI; bancos sem código ficam de fora); cache 30 dias |
 | `GET /enums` | autenticado | `{ nome: [{ value, label }] }` com os enums dos cadastros e as UFs, rótulos pt-BR (`Util/Enums.cs`; o teste `UtilTest.EnumsHaveLabels` confere que exige token e que os enums têm rótulo). Cresce a cada fase |
 

@@ -11920,6 +11920,132 @@
         ]
       }
     },
+    "/v1/utils/service-codes": {
+      "get": {
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Os primeiros dígitos do código (com ou sem pontos) ou palavras da descrição (sem acento)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Até 20 códigos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ServiceCode"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Utils"
+        ],
+        "summary": "Códigos de serviço da NFS-e",
+        "description": "A lista de serviços nacional da NFS-e (Anexo B v1.01): os códigos de tributação nacional de 6 dígitos (item, subitem e desdobro), para o cadastro do serviço e o padrão da NFS-e (11 §11.2).",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/utils/service-codes/{code}": {
+      "get": {
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "O código, com ou sem pontos (14.01.01 ou 140101)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceCode"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Fora da lista",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Utils"
+        ],
+        "summary": "Um código de serviço da NFS-e",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
     "/v1/utils/banks": {
       "get": {
         "responses": {
@@ -19091,6 +19217,31 @@
           },
           "notes": {
             "type": "string"
+          }
+        }
+      },
+      "ServiceCode": {
+        "type": "object",
+        "required": [
+          "code",
+          "description",
+          "item"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^\\d{6}$",
+            "examples": [
+              "140101"
+            ]
+          },
+          "description": {
+            "type": "string",
+            "description": "A descrição do desdobro (ou do subitem)"
+          },
+          "item": {
+            "type": "string",
+            "description": "A descrição do item da lista"
           }
         }
       },

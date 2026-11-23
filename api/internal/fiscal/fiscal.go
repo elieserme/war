@@ -20,6 +20,7 @@ import (
 
 	"decisao/internal/core"
 	"decisao/internal/dbq"
+	"decisao/internal/util"
 )
 
 type handlers struct {
@@ -437,6 +438,8 @@ func apply(s *settings, r *settingsRequest, e *core.Errors) {
 				*s.NFSeNationalCode = digits.ReplaceAllString(*s.NFSeNationalCode, "")
 				if !nationalCode.MatchString(*s.NFSeNationalCode) {
 					e.Add("nfse.nationalCode", "O código de tributação nacional tem 6 dígitos.")
+				} else if _, known := util.FindServiceCode(*s.NFSeNationalCode); !known {
+					e.Add("nfse.nationalCode", "Código fora da lista de serviços nacional da NFS-e.")
 				}
 			}
 		}

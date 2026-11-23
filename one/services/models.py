@@ -111,6 +111,8 @@ class ServiceOrderItem(TenantModel):
     kind = models.CharField(max_length=10)
     product = models.ForeignKey("registers.Product", models.PROTECT, related_name="+")
     description = models.CharField(max_length=255)
+    # The código de tributação nacional of the service when the item was saved (docs/11 §11.2)
+    service_code = models.CharField(max_length=10, null=True, blank=True)
     quantity = models.DecimalField(max_digits=15, decimal_places=4)
     unit_price = money()
     discount_amount = money(default=0)

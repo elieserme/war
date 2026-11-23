@@ -12,6 +12,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
+	"decisao/internal/util"
 )
 
 // Products and services of the catalog (03 §5), with their main image and a gallery.
@@ -69,6 +70,7 @@ var Product = core.Spec{
 		core.F("origin", "origin", core.SmallInt).With(core.Min(0), core.MaxValue(8)).Value(0),
 		core.F("cstCsosn", "cst_csosn", core.Text).With(core.Max(4)),
 		// LC 116 code of a service
+		// The código de tributação nacional of a service (6 digits of the national list, 11 §11.2)
 		core.F("serviceCode", "service_code", core.Text).With(core.Max(10)),
 		core.F("warrantyDays", "warranty_days", core.Int).With(core.Min(0)),
 		core.F("allowFraction", "allow_fraction", core.Bool).Value(false),
@@ -129,6 +131,13 @@ func (productHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing 
 	}
 	if kind, _ := record.Text("kind"); kind == "service" {
 		record.Set("controlsStock", false)
+	}
+	if code, ok := record.Text("serviceCode"); ok {
+		found, known := util.FindServiceCode(code)
+		if !known {
+			return core.Invalid("serviceCode", "Código de serviço fora da lista nacional da NFS-e (6 dígitos, como 14.01.01).")
+		}
+		record.Set("serviceCode", found.Code)
 	}
 	// Kept by the stock and by its own endpoints; the cost only with products.view_cost
 	stored := func(name string) any {

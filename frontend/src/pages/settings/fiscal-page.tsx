@@ -57,6 +57,7 @@ import {
   TextField,
 } from '@/components/erp/fields';
 import { FormAlert } from '@/components/erp/form-alert';
+import { ServiceCodeField } from '@/components/erp/service-code-field';
 
 const KEY = ['fiscal', 'settings'];
 const environments = Object.entries(ENVIRONMENT_LABEL).map(([value, label]) => ({ value, label }));
@@ -506,11 +507,11 @@ function FiscalForm({ settings }: { settings: FiscalSettings }) {
                     options={SPECIAL_REGIME}
                     disabled={disabled}
                   />
-                  <TextField
+                  <ServiceCodeField
                     control={control}
                     name="nfse.nationalCode"
-                    label="Código de tributação nacional"
-                    description="Os 6 dígitos do serviço na lista nacional (cTribNac), por exemplo 14.01.01."
+                    label="Código de tributação nacional padrão"
+                    description="Usado quando os serviços da OS não têm código no cadastro."
                     disabled={disabled}
                   />
                   <TextField
