@@ -1,0 +1,290 @@
+object LoginForm: TLoginForm
+  Left = 400
+  Height = 520
+  Top = 200
+  Width = 420
+  BorderStyle = bsDialog
+  Caption = 'decisao.net'
+  ClientHeight = 520
+  ClientWidth = 420
+  DesignTimePPI = 96
+  Font.Height = -12
+  Font.Name = 'Segoe UI'
+  Position = poScreenCenter
+  OnCreate = FormCreate
+  OnShow = FormShow
+  LCLVersion = '4.8.0.0'
+  object HeaderPanel: TPanel
+    Left = 0
+    Height = 84
+    Top = 0
+    Width = 420
+    Align = alTop
+    AutoSize = True
+    BevelOuter = bvNone
+    ChildSizing.LeftRightSpacing = 24
+    ChildSizing.TopBottomSpacing = 20
+    ClientHeight = 84
+    ClientWidth = 420
+    TabOrder = 0
+    object TitleLabel: TLabel
+      Left = 24
+      Height = 30
+      Top = 20
+      Width = 372
+      Align = alTop
+      Caption = 'Entrar'
+      Font.Height = -24
+      Font.Style = [fsBold]
+      ParentFont = False
+    end
+    object SubtitleLabel: TLabel
+      Left = 24
+      Height = 15
+      Top = 54
+      Width = 372
+      Align = alTop
+      BorderSpacing.Top = 4
+      Caption = 'Acesse a sua empresa no decisao.net'
+      Font.Color = clGrayText
+      ParentFont = False
+      WordWrap = True
+    end
+  end
+  object FooterPanel: TPanel
+    Left = 0
+    Height = 76
+    Top = 444
+    Width = 420
+    Align = alBottom
+    AutoSize = True
+    BevelOuter = bvNone
+    ChildSizing.LeftRightSpacing = 24
+    ChildSizing.TopBottomSpacing = 16
+    ClientHeight = 76
+    ClientWidth = 420
+    TabOrder = 5
+    object ErrorLabel: TLabel
+      Left = 24
+      Height = 15
+      Top = 16
+      Width = 372
+      Align = alTop
+      Caption = ''
+      Font.Color = clRed
+      ParentFont = False
+      WordWrap = True
+    end
+    object ServerLabel: TLabel
+      Left = 24
+      Height = 15
+      Top = 39
+      Width = 372
+      Align = alTop
+      BorderSpacing.Top = 8
+      Caption = 'Servidor'
+      Cursor = crHandPoint
+      Font.Color = clGrayText
+      ParentFont = False
+      OnClick = ServerLabelClick
+    end
+  end
+  object CredentialsPanel: TPanel
+    Left = 0
+    Height = 360
+    Top = 84
+    Width = 420
+    Align = alClient
+    BevelOuter = bvNone
+    ChildSizing.LeftRightSpacing = 24
+    ClientHeight = 360
+    ClientWidth = 420
+    TabOrder = 1
+    object EmailLabel: TLabel
+      Left = 24
+      Height = 15
+      Top = 0
+      Width = 372
+      Align = alTop
+      Caption = 'E-mail'
+      FocusControl = EmailEdit
+    end
+    object EmailEdit: TEdit
+      Left = 24
+      Height = 28
+      Top = 19
+      Width = 372
+      Align = alTop
+      BorderSpacing.Top = 4
+      TabOrder = 0
+    end
+    object PasswordLabel: TLabel
+      Left = 24
+      Height = 15
+      Top = 59
+      Width = 372
+      Align = alTop
+      BorderSpacing.Top = 12
+      Caption = 'Senha'
+      FocusControl = PasswordEdit
+    end
+    object PasswordEdit: TEdit
+      Left = 24
+      Height = 28
+      Top = 78
+      Width = 372
+      Align = alTop
+      BorderSpacing.Top = 4
+      EchoMode = emPassword
+      PasswordChar = '*'
+      TabOrder = 1
+    end
+    object SignInButton: TButton
+      Left = 24
+      Height = 36
+      Top = 126
+      Width = 372
+      Align = alTop
+      BorderSpacing.Top = 20
+      Caption = 'Entrar'
+      Default = True
+      TabOrder = 2
+      OnClick = SignInButtonClick
+    end
+  end
+  object MfaPanel: TPanel
+    Left = 0
+    Height = 360
+    Top = 84
+    Width = 420
+    Align = alClient
+    BevelOuter = bvNone
+    ChildSizing.LeftRightSpacing = 24
+    ClientHeight = 360
+    ClientWidth = 420
+    TabOrder = 2
+    Visible = False
+    object MfaLabel: TLabel
+      Left = 24
+      Height = 30
+      Top = 0
+      Width = 372
+      Align = alTop
+      Caption = 'Digite o código do aplicativo de autenticação, ou um código de recuperação.'
+      FocusControl = MfaEdit
+      WordWrap = True
+    end
+    object MfaEdit: TEdit
+      Left = 24
+      Height = 28
+      Top = 34
+      Width = 372
+      Align = alTop
+      BorderSpacing.Top = 8
+      MaxLength = 20
+      TabOrder = 0
+    end
+    object MfaButton: TButton
+      Left = 24
+      Height = 36
+      Top = 82
+      Width = 372
+      Align = alTop
+      BorderSpacing.Top = 20
+      Caption = 'Verificar'
+      Default = True
+      TabOrder = 1
+      OnClick = MfaButtonClick
+    end
+  end
+  object CompanyPanel: TPanel
+    Left = 0
+    Height = 360
+    Top = 84
+    Width = 420
+    Align = alClient
+    BevelOuter = bvNone
+    ChildSizing.LeftRightSpacing = 24
+    ClientHeight = 360
+    ClientWidth = 420
+    TabOrder = 3
+    Visible = False
+    object CompanyLabel: TLabel
+      Left = 24
+      Height = 15
+      Top = 0
+      Width = 372
+      Align = alTop
+      Caption = 'Empresa'
+      FocusControl = CompanyList
+    end
+    object CompanyButton: TButton
+      Left = 24
+      Height = 36
+      Top = 324
+      Width = 372
+      Align = alBottom
+      BorderSpacing.Top = 16
+      Caption = 'Continuar'
+      Default = True
+      TabOrder = 1
+      OnClick = CompanyButtonClick
+    end
+    object CompanyList: TListBox
+      Left = 24
+      Height = 285
+      Top = 19
+      Width = 372
+      Align = alClient
+      BorderSpacing.Top = 4
+      ItemHeight = 0
+      TabOrder = 0
+      OnDblClick = CompanyButtonClick
+    end
+  end
+  object StorePanel: TPanel
+    Left = 0
+    Height = 360
+    Top = 84
+    Width = 420
+    Align = alClient
+    BevelOuter = bvNone
+    ChildSizing.LeftRightSpacing = 24
+    ClientHeight = 360
+    ClientWidth = 420
+    TabOrder = 4
+    Visible = False
+    object StoreLabel: TLabel
+      Left = 24
+      Height = 15
+      Top = 0
+      Width = 372
+      Align = alTop
+      Caption = 'Loja deste caixa'
+      FocusControl = StoreList
+    end
+    object StoreButton: TButton
+      Left = 24
+      Height = 36
+      Top = 324
+      Width = 372
+      Align = alBottom
+      BorderSpacing.Top = 16
+      Caption = 'Continuar'
+      Default = True
+      TabOrder = 1
+      OnClick = StoreButtonClick
+    end
+    object StoreList: TListBox
+      Left = 24
+      Height = 285
+      Top = 19
+      Width = 372
+      Align = alClient
+      BorderSpacing.Top = 4
+      ItemHeight = 0
+      TabOrder = 0
+      OnDblClick = StoreButtonClick
+    end
+  end
+end

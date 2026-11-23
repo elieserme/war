@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CONFIG>
+  <ProjectOptions>
+    <Version Value="12"/>
+    <PathDelim Value="\"/>
+    <General>
+      <Flags>
+        <MainUnitHasCreateFormStatements Value="False"/>
+        <MainUnitHasTitleStatement Value="False"/>
+        <MainUnitHasScaledStatement Value="False"/>
+        <CompatibilityMode Value="True"/>
+      </Flags>
+      <SessionStorage Value="InProjectDir"/>
+      <Title Value="decisao.net"/>
+      <Scaled Value="True"/>
+      <ResourceType Value="res"/>
+      <UseXPManifest Value="True"/>
+      <XPManifest>
+        <DpiAware Value="True/PM_V2"/>
+        <TextName Value="net.decisao.desktop"/>
+        <TextDesc Value="decisao.net desktop"/>
+      </XPManifest>
+    </General>
+    <VersionInfo>
+      <UseVersionInfo Value="True"/>
+      <MinorVersionNr Value="1"/>
+      <StringTable CompanyName="decisao.net" FileDescription="decisao.net desktop" ProductName="decisao.net"/>
+    </VersionInfo>
+    <BuildModes Count="2">
+      <Item1 Name="Debug" Default="True"/>
+      <Item2 Name="Release">
+        <CompilerOptions>
+          <Version Value="11"/>
+          <PathDelim Value="\"/>
+          <Target>
+            <Filename Value="bin\$(TargetCPU)-$(TargetOS)\decisao"/>
+          </Target>
+          <SearchPaths>
+            <IncludeFiles Value="$(ProjOutDir)"/>
+            <OtherUnitFiles Value="src\app;src\api;src\data;src\sync;src\forms"/>
+            <UnitOutputDirectory Value="build\$(TargetCPU)-$(TargetOS)\release"/>
+          </SearchPaths>
+          <CodeGeneration>
+            <SmartLinkUnit Value="True"/>
+            <Optimizations>
+              <OptimizationLevel Value="2"/>
+            </Optimizations>
+          </CodeGeneration>
+          <Linking>
+            <Debugging>
+              <GenerateDebugInfo Value="False"/>
+            </Debugging>
+            <LinkSmart Value="True"/>
+            <Options>
+              <Win32>
+                <GraphicApplication Value="True"/>
+              </Win32>
+            </Options>
+          </Linking>
+        </CompilerOptions>
+      </Item2>
+    </BuildModes>
+    <PublishOptions>
+      <Version Value="2"/>
+    </PublishOptions>
+    <RunParams>
+      <FormatVersion Value="2"/>
+    </RunParams>
+    <RequiredPackages Count="1">
+      <Item1>
+        <PackageName Value="LCL"/>
+      </Item1>
+    </RequiredPackages>
+    <Units Count="12">
+      <Unit0>
+        <Filename Value="decisao.lpr"/>
+        <IsPartOfProject Value="True"/>
+      </Unit0>
+      <Unit1>
+        <Filename Value="src\app\ulibs.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="uLibs"/>
+      </Unit1>
+      <Unit2>
+        <Filename Value="src\app\uconfig.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="uConfig"/>
+      </Unit2>
+      <Unit3>
+        <Filename Value="src\app\udpapi.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="uDpapi"/>
+      </Unit3>
+      <Unit4>
+        <Filename Value="src\app\usession.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="uSession"/>
+      </Unit4>
+      <Unit5>
+        <Filename Value="src\app\uicons.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="uIcons"/>
+      </Unit5>
+      <Unit6>
+        <Filename Value="src\api\utls.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="uTls"/>
+      </Unit6>
+      <Unit7>
+        <Filename Value="src\api\uapi.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="uApi"/>
+      </Unit7>
+      <Unit8>
+        <Filename Value="src\data\udb.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="uDb"/>
+      </Unit8>
+      <Unit9>
+        <Filename Value="src\data\uschema.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="uSchema"/>
+      </Unit9>
+      <Unit10>
+        <Filename Value="src\forms\flogin.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="LoginForm"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Form"/>
+        <UnitName Value="fLogin"/>
+      </Unit10>
+      <Unit11>
+        <Filename Value="src\forms\fmain.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="MainForm"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Form"/>
+        <UnitName Value="fMain"/>
+      </Unit11>
+    </Units>
+  </ProjectOptions>
+  <CompilerOptions>
+    <Version Value="11"/>
+    <PathDelim Value="\"/>
+    <Target>
+      <Filename Value="bin\$(TargetCPU)-$(TargetOS)\decisao"/>
+    </Target>
+    <SearchPaths>
+      <IncludeFiles Value="$(ProjOutDir)"/>
+      <OtherUnitFiles Value="src\app;src\api;src\data;src\sync;src\forms"/>
+      <UnitOutputDirectory Value="build\$(TargetCPU)-$(TargetOS)\debug"/>
+    </SearchPaths>
+    <Parsing>
+      <SyntaxOptions>
+        <IncludeAssertionCode Value="True"/>
+      </SyntaxOptions>
+    </Parsing>
+    <CodeGeneration>
+      <Checks>
+        <IOChecks Value="True"/>
+        <RangeChecks Value="True"/>
+        <OverflowChecks Value="True"/>
+        <StackChecks Value="True"/>
+      </Checks>
+    </CodeGeneration>
+    <Linking>
+      <Debugging>
+        <DebugInfoType Value="dsDwarf3"/>
+        <UseHeaptrc Value="True"/>
+      </Debugging>
+      <Options>
+        <Win32>
+          <GraphicApplication Value="True"/>
+        </Win32>
+      </Options>
+    </Linking>
+  </CompilerOptions>
+  <Debugging>
+    <Exceptions>
+      <Item>
+        <Name Value="EAbort"/>
+      </Item>
+      <Item>
+        <Name Value="ECodetoolError"/>
+      </Item>
+      <Item>
+        <Name Value="EFOpenError"/>
+      </Item>
+    </Exceptions>
+  </Debugging>
+</CONFIG>

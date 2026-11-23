@@ -1,0 +1,8 @@
+The native libraries of the desktop app (docs/12-desktop-lazarus.md section 2), 32-bit:
+
+sqlite3.dll       SQLite 3.54.1, sqlite-dll-win-x86-3540100.zip from https://sqlite.org/download.html (public domain)
+libcrypto-3.dll   OpenSSL 3.5.9 LTS, FireDaemon build (openssl-3.5.9.zip, folder x86/bin),
+libssl-3.dll      Apache License 2.0, see OPENSSL-LICENSE.txt
+1e44f2cd0e45f6e7f8f8ec20d6fd67c0877d50c0870ad7f9452fd6ecc5d81c90 *libcrypto-3.dll
+064aa04bd67408423c5546a6085ae3adc3925330c37e2f4a89c076679918e443 *libssl-3.dll
+bcdd589d95be8ff0fe38e3e610ed585d8bf6393ad69224e7ef6adbbb9bf913e2 *sqlite3.dll

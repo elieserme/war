@@ -1,0 +1,11 @@
+# Build output (lazbuild)
+bin/
+build/
+lib/
+tests/bin/
+*.res
+*.lps
+*.compiled
+backup/
+*.bak
+*.dbg
