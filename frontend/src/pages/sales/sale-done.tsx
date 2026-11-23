@@ -3,7 +3,7 @@
  * the change, and print (80 mm receipt or A4), WhatsApp and a new sale.
  */
 import { useState } from 'react';
-import { CheckCircle2, FileText, LoaderCircle, MessageCircle, Plus, Printer } from 'lucide-react';
+import { CheckCircle2, FileText, LoaderCircle, MessageCircle, Plus, Printer } from '@/components/icons';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
 import type { SalesOrder, SalesPrint } from '@/api/sales';

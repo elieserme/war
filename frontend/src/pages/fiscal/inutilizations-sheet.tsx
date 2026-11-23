@@ -4,7 +4,7 @@
  */
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, FileCode, FileText, LoaderCircle } from 'lucide-react';
+import { Ban, FileCode, FileText, LoaderCircle } from '@/components/icons';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
 import { EVENT_STATUS_LABEL, EVENT_STATUS_VARIANT, type FiscalEvent, inutilizationBody, type InutilizationValues } from '@/api/fiscal';

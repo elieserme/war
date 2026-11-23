@@ -5,7 +5,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { LoaderCircle } from 'lucide-react';
+import { LoaderCircle } from '@/components/icons';
 import { toast } from 'sonner';
 import { api, ApiError, errorMessage } from '@/api/client';
 import type { CashSession, FinancialAccount } from '@/api/sales';

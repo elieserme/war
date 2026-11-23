@@ -9,7 +9,7 @@ import { api, ApiError, errorMessage } from '@/api/client';
 import { formatDateTime, formatMoney } from '@/shared/format';
 import { initMercadoPago, Payment } from '@mercadopago/sdk-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, CreditCard, LoaderCircle } from 'lucide-react';
+import { Check, Copy, CreditCard, LoaderCircle } from '@/components/icons';
 import { useTheme } from 'next-themes';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';

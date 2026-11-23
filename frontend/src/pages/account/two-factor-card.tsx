@@ -6,7 +6,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, Download, LoaderCircle, ShieldCheck, ShieldOff } from 'lucide-react';
+import { Copy, Download, LoaderCircle, ShieldCheck, ShieldOff } from '@/components/icons';
 import QRCode from 'qrcode';
 import { toast } from 'sonner';
 import { api, ApiError, errorMessage } from '@/api/client';

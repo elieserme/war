@@ -4,7 +4,7 @@
  * challenge lasts 5 minutes; past it, back to the password.
  */
 import { useState } from 'react';
-import { LoaderCircle, ShieldCheck } from 'lucide-react';
+import { LoaderCircle, ShieldCheck } from '@/components/icons';
 import { ApiError, errorMessage } from '@/api/client';
 import type { MfaChallenge } from '@/api/types';
 import { useT } from '@/i18n/i18n';

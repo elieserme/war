@@ -1,5 +1,5 @@
 import { ReactNode } from 'react';
-import { ShieldAlert } from 'lucide-react';
+import { ShieldAlert } from '@/components/icons';
 import { Link } from 'react-router-dom';
 import { useT } from '@/i18n/i18n';
 import { Button } from '@/components/ui/button';

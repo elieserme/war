@@ -4,7 +4,7 @@
  */
 import { useMemo, useState } from 'react';
 import { ColumnDef } from '@tanstack/react-table';
-import { HandCoins, Plus } from 'lucide-react';
+import { HandCoins, Plus } from '@/components/icons';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { INSTALLMENT_STATUS, type InstallmentView, type TitleKind } from '@/api/finance';
 import { useAuth } from '@/auth/auth-context';

@@ -4,7 +4,7 @@
  */
 import { ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, Mail, MapPin, MessageCircle, Pencil, Phone, Star, Trash2, UserRound } from 'lucide-react';
+import { Building2, Mail, MapPin, MessageCircle, Pencil, Phone, Star, Trash2, UserRound } from '@/components/icons';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api } from '@/api/client';

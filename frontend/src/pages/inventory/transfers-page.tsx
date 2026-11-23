@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ColumnDef } from '@tanstack/react-table';
-import { ArrowRight, Ban, CheckCheck, LoaderCircle, Pencil, Plus, Save, Trash2 } from 'lucide-react';
+import { ArrowRight, Ban, CheckCheck, LoaderCircle, Pencil, Plus, Save, Trash2 } from '@/components/icons';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';

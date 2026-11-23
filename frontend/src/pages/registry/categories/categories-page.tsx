@@ -5,7 +5,7 @@
 import { useMemo, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ChevronRight, FolderTree, LoaderCircle, MoreHorizontal, Pencil, Plus, Trash, Trash2 } from 'lucide-react';
+import { ChevronRight, FolderTree, LoaderCircle, MoreHorizontal, Pencil, Plus, Trash, Trash2 } from '@/components/icons';
 import { useForm } from 'react-hook-form';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';

@@ -5,7 +5,7 @@
  */
 import { ReactNode, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, CheckCheck, PackageOpen, Pencil, Send, Trash2 } from 'lucide-react';
+import { Ban, CheckCheck, PackageOpen, Pencil, Send, Trash2 } from '@/components/icons';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';

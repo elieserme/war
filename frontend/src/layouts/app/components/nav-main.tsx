@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from 'react';
-import { ChevronRight, CirclePlus, ExternalLink, MonitorSmartphone } from 'lucide-react';
+import { ChevronRight, CirclePlus, ExternalLink, MonitorSmartphone } from '@/components/icons';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/auth/auth-context';
 import type { MenuConfig, MenuItem } from '@/config/types';

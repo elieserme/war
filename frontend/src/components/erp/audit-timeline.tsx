@@ -3,7 +3,7 @@
  * first, with who did it and the fields that changed from the revision before.
  */
 import { useQuery } from '@tanstack/react-query';
-import { History, Pencil, Plus, Trash2 } from 'lucide-react';
+import { History, Pencil, Plus, Trash2 } from '@/components/icons';
 import { api } from '@/api/client';
 import { useAuth } from '@/auth/auth-context';
 import { formatDateTime } from '@/shared/format';

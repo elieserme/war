@@ -6,7 +6,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ColumnDef } from '@tanstack/react-table';
-import { ArrowDownToLine, ArrowUpFromLine, Lock, LoaderCircle, Unlock } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpFromLine, Lock, LoaderCircle, Unlock } from '@/components/icons';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';

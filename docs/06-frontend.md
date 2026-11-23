@@ -86,7 +86,7 @@ Configurações         Empresa · Assinatura · Fiscal · Lojas · Depósitos �
                       Condições de pagamento · Plano de contas
 ```
 
-Os ícones são do `lucide-react`. Avisos, busca e o menu do usuário ficam no pé da sidebar.
+Os ícones são do Phosphor (`@phosphor-icons/react`), sempre importados de `src/components/icons.tsx`, que os nomeia e dá o peso: duotone nos de destaque (menu, títulos, cartões, estados vazios, botões com rótulo), bold nos controles pequenos (setas, check, mais, menos, fechar, o spinner) e fill no ponto do radio; um ícone novo entra lá. Uma tela pode trocar o peso (`weight="fill"`). Avisos, busca e o menu do usuário ficam no pé da sidebar.
 
 ## 5. Telas próprias
 

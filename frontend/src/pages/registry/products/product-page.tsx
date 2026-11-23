@@ -5,7 +5,7 @@
 import { useMemo, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Calculator, LoaderCircle, Trash2 } from 'lucide-react';
+import { Calculator, LoaderCircle, Trash2 } from '@/components/icons';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';

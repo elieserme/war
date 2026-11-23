@@ -5,7 +5,7 @@
 import { ReactNode, useEffect, useMemo, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ColumnDef, flexRender, getCoreRowModel, PaginationState, SortingState, useReactTable } from '@tanstack/react-table';
-import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Search, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Search, X } from '@/components/icons';
 import { useSearchParams } from 'react-router-dom';
 import { api, errorMessage } from '@/api/client';
 import { useAuth } from '@/auth/auth-context';

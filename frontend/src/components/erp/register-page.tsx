@@ -11,7 +11,7 @@ import { PageToolbar } from '@/layouts/app/components/page-header';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ColumnDef } from '@tanstack/react-table';
-import { LoaderCircle, Plus, Trash, Trash2 } from 'lucide-react';
+import { LoaderCircle, Plus, Trash, Trash2 } from '@/components/icons';
 import {
   DefaultValues,
   FieldValues,

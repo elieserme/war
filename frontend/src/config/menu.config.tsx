@@ -16,7 +16,7 @@ import {
   Users,
   Wallet,
   Wrench,
-} from 'lucide-react';
+} from '@/components/icons';
 import { type MenuConfig, type MenuItem } from './types';
 
 // The price list asks products.read only: whoever sees the products can print it

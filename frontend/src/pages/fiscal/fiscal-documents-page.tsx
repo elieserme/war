@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { DataTable, DataTableColumnHeader } from '@/components/erp/data-table';
 import { PageToolbar } from '@/layouts/app/components/page-header';
-import { Ban } from 'lucide-react';
+import { Ban } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { DocumentBadge, FiscalDocumentDetail } from './fiscal-document-card';
 import { InutilizationsSheet } from './inutilizations-sheet';

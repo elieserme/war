@@ -4,7 +4,7 @@
  */
 import { forwardRef, KeyboardEvent, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Check, ChevronsUpDown, Search, UserRound, X } from 'lucide-react';
+import { Check, ChevronsUpDown, Search, UserRound, X } from '@/components/icons';
 import { toast } from 'sonner';
 import { api, ApiError, errorMessage } from '@/api/client';
 import { useAuth } from '@/auth/auth-context';

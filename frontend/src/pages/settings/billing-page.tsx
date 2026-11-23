@@ -19,7 +19,7 @@ import {
   LoaderCircle,
   Printer,
   Receipt,
-} from 'lucide-react';
+} from '@/components/icons';
 import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';

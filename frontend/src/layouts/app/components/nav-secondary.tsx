@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { Bell, Search } from 'lucide-react';
+import { Bell, Search } from '@/components/icons';
 import { useT } from '@/i18n/i18n';
 import { Kbd } from '@/components/ui/kbd';
 import { SidebarGroup, SidebarGroupContent, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';

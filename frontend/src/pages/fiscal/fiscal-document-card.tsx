@@ -6,7 +6,7 @@
  */
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Ban, ExternalLink, FileCode, FilePen, FileText, LoaderCircle, Mail, ReceiptText, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Ban, ExternalLink, FileCode, FilePen, FileText, LoaderCircle, Mail, ReceiptText, RefreshCw } from '@/components/icons';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';

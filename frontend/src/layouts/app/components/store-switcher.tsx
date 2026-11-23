@@ -1,4 +1,4 @@
-import { Check, ChevronsUpDown, Store as StoreIcon } from 'lucide-react';
+import { Check, ChevronsUpDown, Store as StoreIcon } from '@/components/icons';
 import { useT } from '@/i18n/i18n';
 import { useStore } from '@/providers/store-provider';
 import { Button } from '@/components/ui/button';

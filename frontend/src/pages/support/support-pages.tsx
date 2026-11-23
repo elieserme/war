@@ -7,7 +7,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ColumnDef } from '@tanstack/react-table';
-import { ArrowLeft, FileText, Headset, LifeBuoy, LoaderCircle, Paperclip, Plus, Send, X } from 'lucide-react';
+import { ArrowLeft, FileText, Headset, LifeBuoy, LoaderCircle, Paperclip, Plus, Send, X } from '@/components/icons';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';

@@ -5,7 +5,7 @@
 import { useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ColumnDef } from '@tanstack/react-table';
-import { ArrowDownLeft, ArrowUpRight, Undo2 } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Undo2 } from '@/components/icons';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api } from '@/api/client';

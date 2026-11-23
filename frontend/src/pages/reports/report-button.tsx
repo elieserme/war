@@ -4,7 +4,7 @@
  * does not have the report.
  */
 import { useState } from 'react';
-import { LoaderCircle, Printer } from 'lucide-react';
+import { LoaderCircle, Printer } from '@/components/icons';
 import { toast } from 'sonner';
 import { errorMessage } from '@/api/client';
 import { emitFile, useReportCatalog } from '@/api/reports';

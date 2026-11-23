@@ -10,7 +10,7 @@ import { useAuth } from '@/auth/auth-context';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ColumnDef, HeaderContext } from '@tanstack/react-table';
-import { LoaderCircle, Lock } from 'lucide-react';
+import { LoaderCircle, Lock } from '@/components/icons';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';

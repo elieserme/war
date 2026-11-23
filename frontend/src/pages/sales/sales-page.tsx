@@ -4,7 +4,7 @@
  */
 import { useMemo } from 'react';
 import { ColumnDef } from '@tanstack/react-table';
-import { Monitor, Plus } from 'lucide-react';
+import { Monitor, Plus } from '@/components/icons';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { CHANNELS, SALES_STATUS, type SalesOrder, type SalesStatus } from '@/api/sales';
 import { useAuth } from '@/auth/auth-context';

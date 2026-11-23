@@ -1,5 +1,5 @@
 /** The lines of a purchase order or receipt: search a product, then quantity, cost and discount. */
-import { Trash2 } from 'lucide-react';
+import { Trash2 } from '@/components/icons';
 import { ApiError, errorMessage } from '@/api/client';
 import { addLine, type PurchaseLine, purchaseTotals } from '@/api/purchases';
 import { fromCents } from '@/api/sales';

@@ -12,7 +12,7 @@ import { DRE_GROUP, optionsOf, PAYMENT_METHOD_KIND } from '@/shared/labels';
 import { maskCnpj } from '@/shared/masks';
 import { useQuery } from '@tanstack/react-query';
 import { ColumnDef, HeaderContext } from '@tanstack/react-table';
-import { Plus, X } from 'lucide-react';
+import { Plus, X } from '@/components/icons';
 import { useFieldArray, UseFormReturn } from 'react-hook-form';
 import { z } from 'zod';
 import { useStore } from '@/providers/store-provider';

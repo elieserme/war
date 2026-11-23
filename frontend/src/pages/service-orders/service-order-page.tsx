@@ -5,7 +5,7 @@
  */
 import { ReactNode, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, Ban, CheckCheck, MessageCircle, PackageCheck, Pencil, Printer, ThumbsUp, UserCog } from 'lucide-react';
+import { ArrowRight, Ban, CheckCheck, MessageCircle, PackageCheck, Pencil, Printer, ThumbsUp, UserCog } from '@/components/icons';
 import { Link, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';

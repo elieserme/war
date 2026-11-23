@@ -25,7 +25,7 @@ import { formatCnpj } from '@/shared/documents';
 import { formatDate } from '@/shared/format';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, FileKey2, LoaderCircle, ShieldCheck, Trash2, Upload } from 'lucide-react';
+import { AlertTriangle, FileKey2, LoaderCircle, ShieldCheck, Trash2, Upload } from '@/components/icons';
 import { useForm } from 'react-hook-form';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';

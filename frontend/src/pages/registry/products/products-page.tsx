@@ -1,7 +1,7 @@
 /** Cadastros > Produtos e serviços (06 §5): the grid with image, price and category. */
 import { useMemo } from 'react';
 import { ColumnDef } from '@tanstack/react-table';
-import { Plus, Trash } from 'lucide-react';
+import { Plus, Trash } from '@/components/icons';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { flattenTree, useCategoryTree } from '@/api/registers';
 import { useAuth } from '@/auth/auth-context';

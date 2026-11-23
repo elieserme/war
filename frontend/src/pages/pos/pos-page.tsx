@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, CircleDollarSign, LoaderCircle, Minus, Plus, ShoppingCart, Store, Trash2 } from 'lucide-react';
+import { ArrowLeft, CircleDollarSign, LoaderCircle, Minus, Plus, ShoppingCart, Store, Trash2 } from '@/components/icons';
 import { BrandMark } from '@/components/erp/brand';
 import { Link } from 'react-router-dom';
 import { api, ApiError, errorMessage } from '@/api/client';

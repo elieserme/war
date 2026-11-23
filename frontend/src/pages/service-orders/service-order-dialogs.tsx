@@ -5,7 +5,7 @@
  */
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Eraser, LoaderCircle } from 'lucide-react';
+import { Eraser, LoaderCircle } from '@/components/icons';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
 import { APPROVAL_CHANNELS, type DeliverBody, type ServiceOrder } from '@/api/service-orders';

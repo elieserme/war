@@ -6,7 +6,7 @@
 import { ReactNode, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { Control, FieldPath, FieldValues } from 'react-hook-form';
-import { Check, ChevronsUpDown, X } from 'lucide-react';
+import { Check, ChevronsUpDown, X } from '@/components/icons';
 import { api } from '@/api/client';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';

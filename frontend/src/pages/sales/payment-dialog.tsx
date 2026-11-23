@@ -4,7 +4,7 @@
  * the PDV and by "Concluir" of an order.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { Banknote, CreditCard, Landmark, LoaderCircle, QrCode, Receipt, Ticket, Trash2, Wallet } from 'lucide-react';
+import { Banknote, CreditCard, Landmark, LoaderCircle, QrCode, Receipt, Ticket, Trash2, Wallet } from '@/components/icons';
 import { cents, fromCents, paymentBalance, type PaymentKind, type PaymentMethod, type SalesPayment, usePaymentMethods } from '@/api/sales';
 import { decimalText, formatMoney, parseDecimal } from '@/shared/format';
 import { cn } from '@/lib/utils';

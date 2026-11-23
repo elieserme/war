@@ -13,7 +13,7 @@ import { optionsOf, TAX_REGIME } from '@/shared/labels';
 import { maskCep, maskPhone } from '@/shared/masks';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, ImagePlus, LoaderCircle, Trash2 } from 'lucide-react';
+import { Building2, ImagePlus, LoaderCircle, Trash2 } from '@/components/icons';
 import { useForm, UseFormReturn } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';

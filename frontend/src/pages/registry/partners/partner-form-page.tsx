@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { LoaderCircle, Plus, Star, Trash2 } from 'lucide-react';
+import { LoaderCircle, Plus, Star, Trash2 } from '@/components/icons';
 import { useFieldArray, useForm, UseFormReturn } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -84,7 +84,7 @@ function AddressFields({ form, index, onRemove, onDefault }: { form: UseFormRetu
         <span className="text-sm font-medium text-foreground">Endereço {index + 1}</span>
         <div className="flex gap-1">
           <Button type="button" variant={isDefault ? 'secondary' : 'ghost'} size="sm" onClick={onDefault} aria-pressed={isDefault}>
-            <Star className={isDefault ? 'fill-amber-400 text-amber-400' : ''} /> {isDefault ? 'Padrão' : 'Tornar padrão'}
+            <Star weight={isDefault ? 'fill' : undefined} className={isDefault ? 'text-amber-400' : ''} /> {isDefault ? 'Padrão' : 'Tornar padrão'}
           </Button>
           <Button type="button" variant="ghost" size="icon-sm" onClick={onRemove} aria-label={`Remover o endereço ${index + 1}`}>
             <Trash2 />

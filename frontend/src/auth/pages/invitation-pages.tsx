@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Building2, Check, LoaderCircle, MailX } from 'lucide-react';
+import { Building2, Check, LoaderCircle, MailX } from '@/components/icons';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';

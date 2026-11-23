@@ -4,7 +4,7 @@
  */
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDownLeft, ArrowUpRight, Landmark, LoaderCircle, Plus, Undo2 } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Landmark, LoaderCircle, Plus, Undo2 } from '@/components/icons';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';

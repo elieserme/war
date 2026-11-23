@@ -5,7 +5,7 @@
  */
 import { ReactNode, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowDownCircle, ArrowUpCircle, PackageMinus, Receipt, ShoppingCart, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
+import { ArrowDownCircle, ArrowUpCircle, PackageMinus, Receipt, ShoppingCart, TrendingDown, TrendingUp, Wallet } from '@/components/icons';
 import { Link } from 'react-router-dom';
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts';
 import { api } from '@/api/client';

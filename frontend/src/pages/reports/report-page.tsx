@@ -4,7 +4,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { FileDown, FileSpreadsheet, LoaderCircle, Play, Printer } from 'lucide-react';
+import { FileDown, FileSpreadsheet, LoaderCircle, Play, Printer } from '@/components/icons';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';

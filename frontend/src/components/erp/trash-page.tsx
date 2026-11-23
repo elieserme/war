@@ -5,7 +5,7 @@
 import { useMemo } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ColumnDef } from '@tanstack/react-table';
-import { ArchiveRestore, ArrowLeft } from 'lucide-react';
+import { ArchiveRestore, ArrowLeft } from '@/components/icons';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';

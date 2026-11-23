@@ -1,5 +1,5 @@
 import { forwardRef, useState } from 'react';
-import { Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff } from '@/components/icons';
 import { useT } from '@/i18n/i18n';
 import { cn } from '@/lib/utils';
 import { passwordStrength } from '@/shared/schemas';

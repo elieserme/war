@@ -5,7 +5,7 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Command as CommandPrimitive } from 'cmdk';
-import { FileText, LoaderCircle, Package, UserRound } from 'lucide-react';
+import { FileText, LoaderCircle, Package, UserRound } from '@/components/icons';
 import { useNavigate } from 'react-router-dom';
 import { api } from '@/api/client';
 import { useAuth } from '@/auth/auth-context';

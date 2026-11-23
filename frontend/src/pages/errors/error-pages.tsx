@@ -1,5 +1,5 @@
 import { Component, ErrorInfo, ReactNode } from 'react';
-import { Construction, FileQuestion, ServerCrash } from 'lucide-react';
+import { Construction, FileQuestion, ServerCrash } from '@/components/icons';
 import { Link } from 'react-router-dom';
 import { useT } from '@/i18n/i18n';
 import { Button } from '@/components/ui/button';

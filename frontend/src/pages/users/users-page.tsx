@@ -30,7 +30,7 @@ import {
   ShieldCheck,
   ShieldOff,
   XCircle,
-} from 'lucide-react';
+} from '@/components/icons';
 import {
   useForm,
   type Control,

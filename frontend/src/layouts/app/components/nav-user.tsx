@@ -1,4 +1,4 @@
-import { Building2, EllipsisVertical, KeyRound, LogOut, Monitor, Moon, ShieldCheck, Sun, UserCircle } from 'lucide-react';
+import { Building2, EllipsisVertical, KeyRound, LogOut, Monitor, Moon, ShieldCheck, Sun, UserCircle } from '@/components/icons';
 import { useTheme } from 'next-themes';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/auth/auth-context';

@@ -5,7 +5,7 @@
  */
 import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Printer } from 'lucide-react';
+import { Printer } from '@/components/icons';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { api, errorMessage } from '@/api/client';
 import { SALES_STATUS, type PrintParty, type SalesPrint } from '@/api/sales';

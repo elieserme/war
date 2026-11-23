@@ -5,7 +5,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ColumnDef } from '@tanstack/react-table';
-import { ArrowRight, LoaderCircle, Plus, Trash2 } from 'lucide-react';
+import { ArrowRight, LoaderCircle, Plus, Trash2 } from '@/components/icons';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
 import { type Transfer, useAccounts } from '@/api/finance';

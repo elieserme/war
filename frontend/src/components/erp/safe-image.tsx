@@ -1,5 +1,5 @@
 import { ImgHTMLAttributes, useState } from 'react';
-import { ImageOff } from 'lucide-react';
+import { ImageOff } from '@/components/icons';
 import { cn } from '@/lib/utils';
 
 /** An image that shows a placeholder when it does not load (the storage down, or the memory storage of the tests). */

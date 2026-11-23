@@ -1,10 +1,10 @@
-import { type LucideIcon } from 'lucide-react';
+import { type IconComponent } from '@/components/icons';
 
 export interface MenuItem {
   title?: string;
   desc?: string;
   img?: string;
-  icon?: LucideIcon;
+  icon?: IconComponent;
   path?: string;
   rootPath?: string;
   childrenIndex?: number;
