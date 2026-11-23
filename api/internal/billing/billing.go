@@ -17,6 +17,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	"decisao/internal/core"
+	"decisao/internal/fiscal"
 )
 
 // Plan is a row of public.plan
@@ -32,16 +33,18 @@ type Plan struct {
 	IsDefault   bool
 	SortOrder   int32
 	CreatedAt   time.Time
+	// The notas a month (11 §11.3); nil: no limit
+	MaxFiscalDocuments *int32
 }
 
 // PlanColumns are the columns of ScanPlan, of the table aliased p
 const PlanColumns = `p.id, p.code, p.name, p.description, p.price, p.max_users, p.max_stores, p.active, p.public,
-	p.is_default, p.sort_order, p.created_at`
+	p.is_default, p.sort_order, p.created_at, p.max_fiscal_documents`
 
 func ScanPlan(row pgx.Row) (*Plan, error) {
 	var p Plan
 	err := row.Scan(&p.ID, &p.Code, &p.Name, &p.Description, &p.Price, &p.MaxUsers, &p.MaxStores, &p.Active, &p.Public,
-		&p.IsDefault, &p.SortOrder, &p.CreatedAt)
+		&p.IsDefault, &p.SortOrder, &p.CreatedAt, &p.MaxFiscalDocuments)
 	return &p, err
 }
 
@@ -55,7 +58,8 @@ func limit(n *int32) any {
 // View is the plan as the clients read it
 func (p *Plan) View() *core.Object {
 	return core.Obj("id", p.ID, "code", p.Code, "name", p.Name, "description", p.Description, "price", core.Scaled(p.Price, 2),
-		"maxUsers", limit(p.MaxUsers), "maxStores", limit(p.MaxStores), "active", p.Active, "public", p.Public,
+		"maxUsers", limit(p.MaxUsers), "maxStores", limit(p.MaxStores), "maxFiscalDocuments", limit(p.MaxFiscalDocuments),
+		"active", p.Active, "public", p.Public,
 		"isDefault", p.IsDefault, "sortOrder", p.SortOrder)
 }
 
@@ -75,6 +79,8 @@ type Subscription struct {
 	DiscountUntil   *time.Time
 	Users           int64
 	Stores          int64
+	// The notas of the month (11 §11.3)
+	FiscalDocuments int64
 	// The balance of the credits, and the open invoice due first
 	Credit    decimal.Decimal
 	Open      *Invoice
@@ -110,6 +116,9 @@ func Load(ctx context.Context, q core.Querier, company string, lock bool) (*Subs
 		}
 	}
 	if s.Users, s.Stores, err = Usage(ctx, q, company); err != nil {
+		return nil, err
+	}
+	if s.FiscalDocuments, err = fiscal.MonthDocuments(ctx, q, company, time.Now()); err != nil {
 		return nil, err
 	}
 	if s.Credit, err = Credit(ctx, q, company); err != nil {
@@ -151,7 +160,7 @@ func (s *Subscription) View() *core.Object {
 	return core.Obj("status", s.Status, "readOnly", s.Status == "read_only", "plan", s.Plan.View(), "nextPlan", next,
 		"trialEndsAt", core.InstantPtr(s.TrialEndsAt), "periodStart", core.InstantPtr(s.PeriodStart),
 		"periodEnd", core.InstantPtr(s.PeriodEnd), "lastPaidAt", core.InstantPtr(s.LastPaidAt),
-		"usage", core.Obj("users", s.Users, "stores", s.Stores), "discountPercent", discount,
+		"usage", core.Obj("users", s.Users, "stores", s.Stores, "fiscalDocuments", s.FiscalDocuments), "discountPercent", discount,
 		"discountUntil", core.InstantPtr(s.DiscountUntil), "credit", money(s.Credit), "openInvoice", open,
 		"createdAt", core.Instant(s.CreatedAt))
 }

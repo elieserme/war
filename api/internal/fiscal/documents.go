@@ -507,6 +507,9 @@ func (h *handlers) issueNFSe(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	if err := checkPlan(ctx, tx, tenant); err != nil {
+		return err
+	}
 	body, amount, err := dps(docID, co, s, o, code, tx.Now)
 	if err != nil {
 		return err

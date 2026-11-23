@@ -19,7 +19,7 @@ export interface Subscription {
   periodStart: string | null;
   periodEnd: string | null;
   lastPaidAt: string | null;
-  usage: { users: number; stores: number };
+  usage: { users: number; stores: number; fiscalDocuments: number };
   discountPercent: string | null;
   discountUntil: string | null;
   credit: string;
@@ -90,6 +90,11 @@ export const SubscriptionSection = ({
         <Field label="Lojas">
           <Box component="span" sx={{ color: over(s.usage.stores, s.plan.maxStores) ? "error.main" : undefined }}>
             {usage(s.usage.stores, s.plan.maxStores)}
+          </Box>
+        </Field>
+        <Field label="Notas no mês">
+          <Box component="span" sx={{ color: over(s.usage.fiscalDocuments, s.plan.maxFiscalDocuments) ? "error.main" : undefined }}>
+            {usage(s.usage.fiscalDocuments, s.plan.maxFiscalDocuments)}
           </Box>
         </Field>
         <Field label="Último pagamento">{formatDateTime(s.lastPaidAt)}</Field>

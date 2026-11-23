@@ -838,10 +838,12 @@ CREATE TABLE public.plan (
     sort_order integer DEFAULT 0 NOT NULL,
     created_at timestamp with time zone NOT NULL,
     updated_at timestamp with time zone,
+    max_fiscal_documents integer,
     CONSTRAINT pk_plan PRIMARY KEY (id),
     CONSTRAINT ck_plan_price CHECK ((price >= (0)::numeric)),
     CONSTRAINT ck_plan_max_users CHECK (((max_users IS NULL) OR (max_users >= 1))),
     CONSTRAINT ck_plan_max_stores CHECK (((max_stores IS NULL) OR (max_stores >= 1))),
+    CONSTRAINT ck_plan_max_fiscal_documents CHECK (((max_fiscal_documents IS NULL) OR (max_fiscal_documents >= 1))),
     CONSTRAINT ck_plan_default CHECK (((NOT is_default) OR (active AND public)))
 );
 

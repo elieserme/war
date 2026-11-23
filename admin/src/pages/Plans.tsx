@@ -40,6 +40,7 @@ export interface Plan {
   price: string;
   maxUsers: number | null;
   maxStores: number | null;
+  maxFiscalDocuments: number | null;
   active: boolean;
   public: boolean;
   isDefault: boolean;
@@ -76,6 +77,7 @@ export const PlanList = () => {
                   <TableCell align="right">Preço mensal</TableCell>
                   <TableCell align="right">Usuários</TableCell>
                   <TableCell align="right">Lojas</TableCell>
+                  <TableCell align="right">Notas/mês</TableCell>
                   <TableCell align="right">Empresas</TableCell>
                   <TableCell>Situação</TableCell>
                   <TableCell width={56} />
@@ -101,6 +103,7 @@ export const PlanList = () => {
                     <TableCell align="right">{formatMoney(plan.price)}</TableCell>
                     <TableCell align="right">{limitText(plan.maxUsers)}</TableCell>
                     <TableCell align="right">{limitText(plan.maxStores)}</TableCell>
+                    <TableCell align="right">{limitText(plan.maxFiscalDocuments)}</TableCell>
                     <TableCell align="right">{formatInteger(plan.companies)}</TableCell>
                     <TableCell>
                       <Box sx={{ display: "flex", gap: 0.5, flexWrap: "wrap" }}>
@@ -147,6 +150,7 @@ const PlanDialog = ({ plan, onClose, onSaved }: { plan: Plan | null; onClose: ()
     price: plan ? plan.price.replace(".", ",") : "",
     maxUsers: limitInput(plan?.maxUsers ?? null),
     maxStores: limitInput(plan?.maxStores ?? null),
+    maxFiscalDocuments: limitInput(plan?.maxFiscalDocuments ?? null),
     sortOrder: String(plan?.sortOrder ?? 0),
     active: plan?.active ?? true,
     public: plan?.public ?? true,
@@ -168,6 +172,7 @@ const PlanDialog = ({ plan, onClose, onSaved }: { plan: Plan | null; onClose: ()
       price: form.price.replace(/\./g, "").replace(",", ".").trim(),
       maxUsers: limitValue(form.maxUsers),
       maxStores: limitValue(form.maxStores),
+      maxFiscalDocuments: limitValue(form.maxFiscalDocuments),
       sortOrder: Number(form.sortOrder) || 0,
       active: form.active,
       public: form.public,
@@ -205,6 +210,13 @@ const PlanDialog = ({ plan, onClose, onSaved }: { plan: Plan | null; onClose: ()
             <TextField label="Ordem" type="number" value={form.sortOrder} onChange={text("sortOrder")} />
             <TextField label="Máximo de usuários" type="number" value={form.maxUsers} onChange={text("maxUsers")} helperText="Vazio: sem limite" />
             <TextField label="Máximo de lojas" type="number" value={form.maxStores} onChange={text("maxStores")} helperText="Vazio: sem limite" />
+            <TextField
+              label="Notas fiscais por mês"
+              type="number"
+              value={form.maxFiscalDocuments}
+              onChange={text("maxFiscalDocuments")}
+              helperText="NF-e, NFS-e, cartas de correção e inutilizações. Vazio: sem limite"
+            />
           </Box>
           <Box sx={{ display: "flex", flexDirection: "column", mt: 1 }}>
             <FormControlLabel control={<Switch checked={form.active} onChange={flag("active")} />} label="Ativo (pode ser escolhido)" />

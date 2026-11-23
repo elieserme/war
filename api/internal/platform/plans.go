@@ -35,7 +35,7 @@ func (h *handlers) plans(c fiber.Ctx) error {
 			var p billing.Plan
 			var companies int64
 			if err := rows.Scan(&p.ID, &p.Code, &p.Name, &p.Description, &p.Price, &p.MaxUsers, &p.MaxStores, &p.Active,
-				&p.Public, &p.IsDefault, &p.SortOrder, &p.CreatedAt, &companies); err != nil {
+				&p.Public, &p.IsDefault, &p.SortOrder, &p.CreatedAt, &p.MaxFiscalDocuments, &companies); err != nil {
 				return core.DBErr(err)
 			}
 			items = append(items, p.View().Set("companies", companies))
@@ -54,10 +54,12 @@ type planRequest struct {
 	Price       *decimal.Decimal `json:"price"`
 	MaxUsers    *int32           `json:"maxUsers"`
 	MaxStores   *int32           `json:"maxStores"`
-	Active      *bool            `json:"active"`
-	Public      *bool            `json:"public"`
-	IsDefault   *bool            `json:"isDefault"`
-	SortOrder   *int32           `json:"sortOrder"`
+	// The notas a month (11 §11.3); null: no limit
+	MaxFiscalDocuments *int32 `json:"maxFiscalDocuments"`
+	Active             *bool  `json:"active"`
+	Public             *bool  `json:"public"`
+	IsDefault          *bool  `json:"isDefault"`
+	SortOrder          *int32 `json:"sortOrder"`
 }
 
 func readPlan(c fiber.Ctx) (*planRequest, error) {
@@ -89,6 +91,9 @@ func readPlan(c fiber.Ctx) (*planRequest, error) {
 	}
 	if r.MaxStores != nil && *r.MaxStores < 1 {
 		e.Add("maxStores", "deve ser maior que ou igual à 1, ou nulo (sem limite)")
+	}
+	if r.MaxFiscalDocuments != nil && *r.MaxFiscalDocuments < 1 {
+		e.Add("maxFiscalDocuments", "deve ser maior que ou igual à 1, ou nulo (sem limite)")
 	}
 	if r.Active == nil {
 		r.Active = ptr(true)
@@ -139,12 +144,14 @@ func savePlan(tx *core.Tx, id uuid.UUID, r *planRequest, create bool) error {
 	}
 	if create {
 		return tx.X(`insert into plan (id, code, name, description, price, max_users, max_stores, active, public, is_default,
-			sort_order, created_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`, id, *r.Code, *r.Name,
-			r.Description, *r.Price, r.MaxUsers, r.MaxStores, *r.Active, *r.Public, *r.IsDefault, *r.SortOrder, tx.Now)
+			sort_order, created_at, max_fiscal_documents) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`, id,
+			*r.Code, *r.Name, r.Description, *r.Price, r.MaxUsers, r.MaxStores, *r.Active, *r.Public, *r.IsDefault, *r.SortOrder,
+			tx.Now, r.MaxFiscalDocuments)
 	}
 	return tx.X(`update plan set code = $2, name = $3, description = $4, price = $5, max_users = $6, max_stores = $7,
-		active = $8, public = $9, is_default = $10, sort_order = $11, updated_at = $12 where id = $1`, id, *r.Code, *r.Name,
-		r.Description, *r.Price, r.MaxUsers, r.MaxStores, *r.Active, *r.Public, *r.IsDefault, *r.SortOrder, tx.Now)
+		active = $8, public = $9, is_default = $10, sort_order = $11, updated_at = $12, max_fiscal_documents = $13 where id = $1`,
+		id, *r.Code, *r.Name, r.Description, *r.Price, r.MaxUsers, r.MaxStores, *r.Active, *r.Public, *r.IsDefault, *r.SortOrder,
+		tx.Now, r.MaxFiscalDocuments)
 }
 
 func planView(tx *core.Tx, id uuid.UUID) (*core.Object, error) {

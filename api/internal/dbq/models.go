@@ -627,19 +627,20 @@ type Permission struct {
 }
 
 type Plan struct {
-	ID          uuid.UUID
-	Code        string
-	Name        string
-	Description *string
-	Price       decimal.Decimal
-	MaxUsers    *int32
-	MaxStores   *int32
-	Active      bool
-	Public      bool
-	IsDefault   bool
-	SortOrder   int32
-	CreatedAt   time.Time
-	UpdatedAt   *time.Time
+	ID                 uuid.UUID
+	Code               string
+	Name               string
+	Description        *string
+	Price              decimal.Decimal
+	MaxUsers           *int32
+	MaxStores          *int32
+	Active             bool
+	Public             bool
+	IsDefault          bool
+	SortOrder          int32
+	CreatedAt          time.Time
+	UpdatedAt          *time.Time
+	MaxFiscalDocuments *int32
 }
 
 type PlatformAccount struct {

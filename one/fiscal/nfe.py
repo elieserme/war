@@ -40,6 +40,7 @@ from fiscal.documents import (
     parse_instant,
     view,
 )
+from fiscal.limit import check_plan
 from fiscal.models import FiscalDocument, FiscalSettings
 from fiscal.views import BRT, DIGITS, NOT_CNPJ, available, company_of, crt, load, missing, synced
 
@@ -637,6 +638,7 @@ class IssueNFe(View):
                 if live.exists():
                     raise exists
                 src = source_of(record)
+                check_plan(tenant, moment)
                 number = reserve_number(tenant, s)
                 body, total = nfe_body(doc_id, company, s, src, s.nfe_series, number, moment)
                 FiscalDocument.objects.create(

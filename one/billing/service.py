@@ -55,6 +55,7 @@ def plan_view(p: Plan) -> dict:
         "price": money(p.price),
         "maxUsers": p.max_users,
         "maxStores": p.max_stores,
+        "maxFiscalDocuments": p.max_fiscal_documents,
         "active": p.active,
         "public": p.public,
         "isDefault": p.is_default,
@@ -157,6 +158,8 @@ class Loaded:
     stores: int
     credit: Decimal
     open: Invoice | None
+    # The notas of the month (docs/11 §11.3)
+    fiscal_documents: int = 0
 
     @property
     def company_id(self) -> str:
@@ -193,7 +196,9 @@ def load(company: str, lock: bool = False) -> Loaded | None:
         return None
     users, stores = usage(company)
     first = invoices().filter(company_id=company, status="open").order_by("due_at", "number").first()
-    return Loaded(row, users, stores, credit(company), first)
+    from fiscal.limit import month_documents
+
+    return Loaded(row, users, stores, credit(company), first, month_documents(company, clock()))
 
 
 def subscription_view(s: Loaded) -> dict:
@@ -207,7 +212,7 @@ def subscription_view(s: Loaded) -> dict:
         "periodStart": instant(r.period_start) if r.period_start else None,
         "periodEnd": instant(r.period_end) if r.period_end else None,
         "lastPaidAt": instant(r.last_paid_at) if r.last_paid_at else None,
-        "usage": {"users": s.users, "stores": s.stores},
+        "usage": {"users": s.users, "stores": s.stores, "fiscalDocuments": s.fiscal_documents},
         "discountPercent": scaled(r.discount_percent, 2) if r.discount_percent is not None else None,
         "discountUntil": instant(r.discount_until) if r.discount_until else None,
         "credit": money(s.credit),

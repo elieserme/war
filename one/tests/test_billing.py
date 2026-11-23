@@ -52,7 +52,7 @@ def test_a_signup_starts_a_trial(api):
     assert sub["status"] == "trialing"
     assert sub["readOnly"] is False
     assert sub["plan"]["isDefault"] is True
-    assert sub["usage"] == {"users": 1, "stores": 1}
+    assert sub["usage"] == {"users": 1, "stores": 1, "fiscalDocuments": 0}
     left = instant(sub["trialEndsAt"]) - datetime.now(UTC)
     assert timedelta(days=13) < left < timedelta(days=15)
     plans = api.get("/v1/billing/plans", o).expect(200)
@@ -90,7 +90,7 @@ def test_the_plan_limits_users_and_stores(api):
     # The operator sees it on the company
     detail = api.get("/v1/platform/companies/" + o.company_id, op).expect(200)
     assert detail["subscription"]["plan"]["name"] == "Grande"
-    assert detail["subscription"]["usage"] == {"users": 3, "stores": 2}
+    assert detail["subscription"]["usage"] == {"users": 3, "stores": 2, "fiscalDocuments": 0}
     assert api.get("/v1/platform/companies?q=" + o.company_id, op).expect(200)[0]["plan"] == "Grande"
 
 

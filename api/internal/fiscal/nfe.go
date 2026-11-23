@@ -679,6 +679,9 @@ func (h *handlers) issueNFe(c fiber.Ctx, source string) error {
 	if live {
 		return core.Conflict("fiscal_document_exists", src.Exists)
 	}
+	if err := checkPlan(ctx, tx, tenant); err != nil {
+		return err
+	}
 	number, err := reserveNumber(ctx, tx, tenant, s)
 	if err != nil {
 		return err

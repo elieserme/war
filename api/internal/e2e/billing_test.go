@@ -20,7 +20,7 @@ func TestASignupStartsATrial(t *testing.T) {
 	eq(t, s(t, sub, "status"), "trialing")
 	eqJSON(t, at(sub, "readOnly"), "false")
 	eqJSON(t, at(sub, "plan.isDefault"), "true")
-	eqJSON(t, at(sub, "usage"), `{"users":1,"stores":1}`)
+	eqJSON(t, at(sub, "usage"), `{"users":1,"stores":1,"fiscalDocuments":0}`)
 	ends, err := time.Parse(time.RFC3339, s(t, sub, "trialEndsAt"))
 	truth(t, err == nil && ends.Sub(time.Now()) > 13*24*time.Hour && ends.Sub(time.Now()) < 15*24*time.Hour, "trial end", ends)
 	plans := api.get("/v1/billing/plans", o).Expect(200)
@@ -61,7 +61,7 @@ func TestThePlanLimitsUsersAndStores(t *testing.T) {
 	// The operator sees it on the company
 	detail := api.get("/v1/platform/companies/"+o.CompanyID, op).Expect(200)
 	eq(t, s(t, detail, "subscription.plan.name"), "Grande")
-	eqJSON(t, at(detail, "subscription.usage"), `{"users":3,"stores":2}`)
+	eqJSON(t, at(detail, "subscription.usage"), `{"users":3,"stores":2,"fiscalDocuments":0}`)
 	eq(t, s(t, api.get("/v1/platform/companies?q="+o.CompanyID, op).Expect(200), "[0].plan"), "Grande")
 }
 

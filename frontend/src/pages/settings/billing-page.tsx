@@ -61,6 +61,7 @@ export interface Plan {
   price: string;
   maxUsers: number | null;
   maxStores: number | null;
+  maxFiscalDocuments: number | null;
   isDefault: boolean;
 }
 
@@ -130,7 +131,7 @@ export interface Subscription {
   trialEndsAt: string | null;
   periodStart: string | null;
   periodEnd: string | null;
-  usage: { users: number; stores: number };
+  usage: { users: number; stores: number; fiscalDocuments: number };
   discountPercent?: string | null;
   discountUntil?: string | null;
   credit?: string;
@@ -636,7 +637,7 @@ export function BillingPage() {
             <CardHeader>
               <CardTitle>Uso</CardTitle>
               <CardDescription>
-                Os convites pendentes contam como usuários.
+                Os convites pendentes contam como usuários. As notas fiscais são as do mês.
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
@@ -649,6 +650,11 @@ export function BillingPage() {
                 label="Lojas"
                 used={s.usage.stores}
                 max={s.plan.maxStores}
+              />
+              <Usage
+                label="Notas fiscais no mês"
+                used={s.usage.fiscalDocuments}
+                max={s.plan.maxFiscalDocuments}
               />
             </CardContent>
           </Card>
@@ -691,6 +697,11 @@ export function BillingPage() {
                   <li className="flex items-center gap-2">
                     <Check className="size-4 text-primary" />{' '}
                     {limitText(plan.maxStores, 'loja', 'lojas')}
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <Check className="size-4 text-primary" />{' '}
+                    {limitText(plan.maxFiscalDocuments, 'nota fiscal', 'notas fiscais')}
+                    {plan.maxFiscalDocuments !== null && ' por mês'}
                   </li>
                 </ul>
                 {manage && s && (

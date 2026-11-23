@@ -31,6 +31,8 @@ class Plan(models.Model):
     sort_order = models.IntegerField(default=0)
     created_at = models.DateTimeField()
     updated_at = models.DateTimeField(null=True, blank=True)
+    # The notas a month (docs/11 §11.3); null: no limit
+    max_fiscal_documents = models.IntegerField(null=True, blank=True)
 
     class Meta:
         constraints = [
@@ -38,6 +40,10 @@ class Plan(models.Model):
             models.CheckConstraint(condition=Q(max_users__isnull=True) | Q(max_users__gte=1), name="ck_plan_max_users"),
             models.CheckConstraint(
                 condition=Q(max_stores__isnull=True) | Q(max_stores__gte=1), name="ck_plan_max_stores"
+            ),
+            models.CheckConstraint(
+                condition=Q(max_fiscal_documents__isnull=True) | Q(max_fiscal_documents__gte=1),
+                name="ck_plan_max_fiscal_documents",
             ),
             models.CheckConstraint(condition=Q(is_default=False) | Q(active=True, public=True), name="ck_plan_default"),
             models.UniqueConstraint(fields=["is_default"], condition=Q(is_default=True), name="uq_plan_default"),

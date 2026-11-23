@@ -24,7 +24,7 @@ em `numeric(12,2)`, sempre em reais.
 
 | Tabela | Campos principais |
 |--------|-------------------|
-| `plan` | `id`, `code` (único), `name`, `description`, `price` (mensal), `max_users`, `max_stores` (nulos = sem limite), `active`, `sort_order`, `public` (aparece para o dono escolher) |
+| `plan` | `id`, `code` (único), `name`, `description`, `price` (mensal), `max_users`, `max_stores`, `max_fiscal_documents` (notas por mês, F11.7; nulos = sem limite), `active`, `sort_order`, `public` (aparece para o dono escolher) |
 | `subscription` | `company_id` (PK), `plan_id`, `status` (`trialing`, `active`, `past_due`, `read_only`, `canceled`), `trial_ends_at`, `period_start`, `period_end`, `next_plan_id` (descida agendada), `discount_percent`, `discount_until`, `partner_id`, `partner_since` |
 | `invoice` | `id`, `number` (sequencial da plataforma), `company_id`, `plan_id`, `period_start`, `period_end`, `amount`, `discount`, `credit_applied`, `total`, `refunded`, `status` (`open`, `paid`, `void`, `refunded`), `due_date`, `paid_at`, `payment_method`, `mp_payment_id`, `pending_payment_id` (o Pix à espera), `note` |
 | `invoice_refund` | `id`, `invoice_id`, `amount`, `reason`, `mp_refund_id`, `account_id` (operador), `created_at` |
@@ -73,7 +73,7 @@ Colunas novas: `company.status` (que já aceita `active`, `suspended` e `cancell
 ### 3.3 Assinatura
 
 - O signup cria a assinatura `trialing` no plano padrão, com `trial_ends_at` = agora + `BILLING_TRIAL_DAYS` (14).
-- Limites: `max_users` conta vínculos ativos e convites pendentes; `max_stores` conta lojas ativas.
+- Limites: `max_users` conta vínculos ativos e convites pendentes; `max_stores` conta lojas ativas; `max_fiscal_documents` conta as notas criadas no mês do calendário (11 §11.3), conferido a cada emissão.
   Passar do limite (convidar, aceitar convite, criar ou reativar loja) → `409 plan_limit`.
 - Troca de plano pelo dono:
   - subir vale na hora, e a próxima fatura já vem com o preço novo (sem pró-rata);

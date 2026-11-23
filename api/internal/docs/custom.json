@@ -910,7 +910,7 @@
             }
           },
           "409": {
-            "description": "A OS não está concluída ou entregue (invalid_status), ou já tem uma NFS-e viva (fiscal_document_exists)",
+            "description": "A OS não está concluída ou entregue (invalid_status), ou já tem uma NFS-e viva (fiscal_document_exists), ou o plano chegou às notas do mês (plan_limit)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1211,7 +1211,7 @@
             }
           },
           "409": {
-            "description": "A OS não está concluída ou entregue (invalid_status), ou já tem uma NFS-e viva (fiscal_document_exists)",
+            "description": "A OS não está concluída ou entregue (invalid_status), ou já tem uma NFS-e viva (fiscal_document_exists), ou o plano chegou às notas do mês (plan_limit)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1318,7 +1318,7 @@
             }
           },
           "409": {
-            "description": "A OS não está entregue (invalid_status), ou já tem uma NF-e viva (fiscal_document_exists)",
+            "description": "A OS não está entregue (invalid_status), ou já tem uma NF-e viva (fiscal_document_exists), ou o plano chegou às notas do mês (plan_limit)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1425,7 +1425,7 @@
             }
           },
           "409": {
-            "description": "A venda não está concluída (invalid_status), ou já tem uma NF-e viva (fiscal_document_exists)",
+            "description": "A venda não está concluída (invalid_status), ou já tem uma NF-e viva (fiscal_document_exists), ou o plano chegou às notas do mês (plan_limit)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -21241,6 +21241,13 @@
             ],
             "description": "Nulo: sem limite"
           },
+          "maxFiscalDocuments": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Notas fiscais por mês (NF-e, NFS-e e eventos); nulo: sem limite"
+          },
           "active": {
             "type": "boolean"
           },
@@ -21301,6 +21308,13 @@
               "null"
             ],
             "description": "Nulo: sem limite"
+          },
+          "maxFiscalDocuments": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Notas fiscais por mês (NF-e, NFS-e e eventos); nulo: sem limite"
           },
           "active": {
             "type": "boolean"
@@ -21365,6 +21379,13 @@
               "null"
             ],
             "description": "Nulo: sem limite"
+          },
+          "maxFiscalDocuments": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Notas fiscais por mês (NF-e, NFS-e e eventos); nulo: sem limite"
           },
           "active": {
             "type": "boolean",
@@ -21510,11 +21531,16 @@
               },
               "stores": {
                 "type": "integer"
+              },
+              "fiscalDocuments": {
+                "type": "integer",
+                "description": "As notas fiscais do mês (11 §11.3)"
               }
             },
             "required": [
               "users",
-              "stores"
+              "stores",
+              "fiscalDocuments"
             ]
           },
           "createdAt": {

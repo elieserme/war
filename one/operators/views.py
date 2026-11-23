@@ -507,6 +507,7 @@ def read_plan(request) -> dict:
         "price": decimal_of(body, "price"),
         "maxUsers": int_of(body, "maxUsers"),
         "maxStores": int_of(body, "maxStores"),
+        "maxFiscalDocuments": int_of(body, "maxFiscalDocuments"),
         "active": bool_of(body, "active"),
         "public": bool_of(body, "public"),
         "isDefault": bool_of(body, "isDefault"),
@@ -530,7 +531,7 @@ def read_plan(request) -> dict:
         e.add("price", "no máximo 2 casas decimais")
     elif p >= Decimal(10) ** 10:
         e.add("price", "grande demais")
-    for name in ("maxUsers", "maxStores"):
+    for name in ("maxUsers", "maxStores", "maxFiscalDocuments"):
         if r[name] is not None and r[name] < 1:
             e.add(name, "deve ser maior que ou igual à 1, ou nulo (sem limite)")
     r["active"] = True if r["active"] is None else r["active"]
@@ -555,6 +556,7 @@ def save_plan(plan: Plan, r: dict, create: bool, moment) -> None:
     plan.code, plan.name, plan.description, plan.price = r["code"], r["name"], r["description"], r["price"]
     plan.max_users, plan.max_stores, plan.active, plan.public = r["maxUsers"], r["maxStores"], r["active"], r["public"]
     plan.is_default, plan.sort_order = r["isDefault"], r["sortOrder"]
+    plan.max_fiscal_documents = r["maxFiscalDocuments"]
     if create:
         plan.created_at = moment
         plan.save(force_insert=True)

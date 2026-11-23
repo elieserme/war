@@ -36,6 +36,7 @@ from core.resources import View
 from core.spec import Errors
 from core.text import is_email, utf16_len
 from fiscal import acbr
+from fiscal.limit import check_plan
 from fiscal.models import STATUSES, FiscalDocument, FiscalSettings, PlatformFiscalDocument
 from fiscal.views import BRT, DIGITS, NOT_CNPJ, available, company_of, load, missing, synced
 
@@ -283,6 +284,7 @@ class IssueNFSe(View):
                 order = ServiceOrder.objects.of(tenant).select_related("customer").get(id=order_id)
                 if order.status not in ("completed", "delivered"):
                     raise invalid_status(order.status, "emitir a NFS-e de")
+                check_plan(tenant, moment)
                 body, total = dps(doc_id, company, s, order, moment)
                 FiscalDocument.objects.create(
                     tenant_id=tenant,

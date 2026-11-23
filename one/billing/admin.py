@@ -7,7 +7,17 @@ from billing import models
 
 @admin.register(models.Plan)
 class PlanAdmin(admin.ModelAdmin):
-    list_display = ("code", "name", "price", "max_users", "max_stores", "active", "public", "is_default")
+    list_display = (
+        "code",
+        "name",
+        "price",
+        "max_users",
+        "max_stores",
+        "max_fiscal_documents",
+        "active",
+        "public",
+        "is_default",
+    )
 
 
 @admin.register(models.Subscription)

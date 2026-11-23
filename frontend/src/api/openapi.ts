@@ -16512,7 +16512,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description A OS não está concluída ou entregue (invalid_status), ou já tem uma NFS-e viva (fiscal_document_exists) */
+                /** @description A OS não está concluída ou entregue (invalid_status), ou já tem uma NFS-e viva (fiscal_document_exists), ou o plano chegou às notas do mês (plan_limit) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -23718,7 +23718,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description A venda não está concluída (invalid_status), ou já tem uma NF-e viva (fiscal_document_exists) */
+                /** @description A venda não está concluída (invalid_status), ou já tem uma NF-e viva (fiscal_document_exists), ou o plano chegou às notas do mês (plan_limit) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -25661,7 +25661,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description A OS não está entregue (invalid_status), ou já tem uma NF-e viva (fiscal_document_exists) */
+                /** @description A OS não está entregue (invalid_status), ou já tem uma NF-e viva (fiscal_document_exists), ou o plano chegou às notas do mês (plan_limit) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -25774,7 +25774,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description A OS não está concluída ou entregue (invalid_status), ou já tem uma NFS-e viva (fiscal_document_exists) */
+                /** @description A OS não está concluída ou entregue (invalid_status), ou já tem uma NFS-e viva (fiscal_document_exists), ou o plano chegou às notas do mês (plan_limit) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -32303,6 +32303,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             isDefault: boolean;
+            /** @description Notas fiscais por mês (NF-e, NFS-e e eventos); nulo: sem limite */
+            maxFiscalDocuments?: number | null;
             /** @description Nulo: sem limite */
             maxStores?: number | null;
             /** @description Nulo: sem limite */
@@ -32324,6 +32326,8 @@ export interface components {
             description?: string | null;
             /** @default false */
             isDefault?: boolean;
+            /** @description Notas fiscais por mês (NF-e, NFS-e e eventos); nulo: sem limite */
+            maxFiscalDocuments?: number | null;
             /** @description Nulo: sem limite */
             maxStores?: number | null;
             /** @description Nulo: sem limite */
@@ -32605,6 +32609,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             isDefault: boolean;
+            /** @description Notas fiscais por mês (NF-e, NFS-e e eventos); nulo: sem limite */
+            maxFiscalDocuments?: number | null;
             /** @description Nulo: sem limite */
             maxStores?: number | null;
             /** @description Nulo: sem limite */
@@ -34841,6 +34847,8 @@ export interface components {
             /** Format: date-time */
             trialEndsAt?: string | null;
             usage: {
+                /** @description As notas fiscais do mês (11 §11.3) */
+                fiscalDocuments: number;
                 stores: number;
                 /** @description Vínculos ativos e convites pendentes */
                 users: number;

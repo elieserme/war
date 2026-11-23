@@ -11,6 +11,7 @@ const plan = {
   price: '79.90',
   maxUsers: 3,
   maxStores: 1,
+  maxFiscalDocuments: null,
   isDefault: true,
 };
 const sub = (over: Partial<Subscription>): Subscription => ({
@@ -21,7 +22,7 @@ const sub = (over: Partial<Subscription>): Subscription => ({
   trialEndsAt: null,
   periodStart: null,
   periodEnd: null,
-  usage: { users: 1, stores: 1 },
+  usage: { users: 1, stores: 1, fiscalDocuments: 0 },
   ...over,
 });
 
