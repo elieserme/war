@@ -316,7 +316,7 @@ export function ServiceOrderPage() {
                 </CardContent>
               </Card>
             )}
-            {can('fiscal.read') && <FiscalSection orderId={order.id} orderStatus={order.status} />}
+            {can('fiscal.read') && <FiscalSection source="service_order" sourceId={order.id} sourceStatus={order.status} />}
           </div>
         </TabsContent>
 

@@ -1,0 +1,4 @@
+-- Modify "fiscal_document" table
+ALTER TABLE "fiscal_document" DROP CONSTRAINT "ck_fiscal_document_status", ADD CONSTRAINT "ck_fiscal_document_status" CHECK ((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('authorized'::character varying)::text, ('rejected'::character varying)::text, ('error'::character varying)::text, ('cancelling'::character varying)::text, ('cancelled'::character varying)::text, ('denied'::character varying)::text]));
+-- Create index "uq_fiscal_document_number" to table: "fiscal_document"
+CREATE UNIQUE INDEX "uq_fiscal_document_number" ON "fiscal_document" ("tenant_id", "environment", "series", "number") WHERE (((kind)::text = 'nfe'::text) AND ((status)::text <> ALL (ARRAY[('rejected'::character varying)::text, ('error'::character varying)::text])));

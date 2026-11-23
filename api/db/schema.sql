@@ -405,7 +405,7 @@ CREATE TABLE public.fiscal_document (
     CONSTRAINT ck_fiscal_document_kind CHECK (((kind)::text = ANY (ARRAY[('nfe'::character varying)::text, ('nfse'::character varying)::text]))),
     CONSTRAINT ck_fiscal_document_environment CHECK (((environment)::text = ANY (ARRAY[('homologacao'::character varying)::text, ('producao'::character varying)::text]))),
     CONSTRAINT ck_fiscal_document_source_type CHECK (((source_type)::text = ANY (ARRAY[('service_order'::character varying)::text, ('sales_order'::character varying)::text]))),
-    CONSTRAINT ck_fiscal_document_status CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('authorized'::character varying)::text, ('rejected'::character varying)::text, ('error'::character varying)::text, ('cancelling'::character varying)::text, ('cancelled'::character varying)::text])))
+    CONSTRAINT ck_fiscal_document_status CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('authorized'::character varying)::text, ('rejected'::character varying)::text, ('error'::character varying)::text, ('cancelling'::character varying)::text, ('cancelled'::character varying)::text, ('denied'::character varying)::text])))
 );
 
 -- The fiscal settings of a company (11 §3), one row: what it issues (NF-e, NFS-e), in which
@@ -1882,6 +1882,9 @@ CREATE UNIQUE INDEX uq_fiscal_document_source ON public.fiscal_document USING bt
 CREATE INDEX ix_fiscal_document_created_at ON public.fiscal_document USING btree (tenant_id, created_at);
 
 -- The documents the job follows
+-- A number of an NF-e is used once; a rejected one (or one the ACBr API refused) is issued again
+CREATE UNIQUE INDEX uq_fiscal_document_number ON public.fiscal_document USING btree (tenant_id, environment, series, number) WHERE (((kind)::text = 'nfe'::text) AND ((status)::text <> ALL (ARRAY[('rejected'::character varying)::text, ('error'::character varying)::text])));
+
 CREATE INDEX ix_fiscal_document_next_check_at ON public.fiscal_document USING btree (next_check_at) WHERE ((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('cancelling'::character varying)::text]));
 
 CREATE UNIQUE INDEX uq_cash_session_open ON public.cash_session USING btree (tenant_id, operator_id, store_id) WHERE ((status)::text = 'open'::text);

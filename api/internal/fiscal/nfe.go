@@ -1,0 +1,702 @@
+package fiscal
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/shopspring/decimal"
+
+	"decisao/internal/core"
+)
+
+// The NF-e of a sale (11 §5), for the Simples Nacional and the MEI (CSOSN): the products of the
+// sale with their discounts, the freight and the other expenses apportioned, the customer as
+// the destinatário (required), the payments of the sale. The series and the number are reserved
+// in fiscal_settings in the transaction of the document; the number of a rejected NF-e (or of
+// one the ACBr API refused) is used again, as the SEFAZ did not use it.
+
+// goodsLine is a product of the sale as the NF-e needs it
+type goodsLine struct {
+	SKU, Description, Kind   string
+	Unit, Barcode, NCM, CEST *string
+	CFOP, CSOSN              *string
+	Origin                   int16
+	Quantity, UnitPrice      decimal.Decimal
+	Gross, Discount          decimal.Decimal
+	Freight, Other           decimal.Decimal
+}
+
+type salePayment struct {
+	Kind, Name    string
+	Amount        decimal.Decimal
+	Received      *decimal.Decimal
+	Installments  int16
+	Authorization *string
+	Brand         *string
+}
+
+// destinatario is the customer: the partner and its address
+type destinatario struct {
+	PersonType, Name, IEIndicator   string
+	Document, IE, Email, Phone      *string
+	Street, Number, Compl, District *string
+	City, IBGE, State, ZipCode      *string
+}
+
+type saleNFe struct {
+	Code, Status, Channel string
+	Freight, Other        decimal.Decimal
+	Notes                 *string
+	HasTerm               bool
+	Lines                 []goodsLine
+	Payments              []salePayment
+	Customer              *destinatario
+}
+
+func loadCustomer(ctx context.Context, q core.Querier, tenant string, id uuid.UUID) (*destinatario, error) {
+	var d destinatario
+	err := q.QueryRow(ctx, `select person_type, name, ie_indicator, document, state_registration, email, coalesce(phone, mobile)
+		from partner where tenant_id = $1 and id = $2`, tenant, id).
+		Scan(&d.PersonType, &d.Name, &d.IEIndicator, &d.Document, &d.IE, &d.Email, &d.Phone)
+	if err != nil {
+		return nil, core.DBErr(err)
+	}
+	err = q.QueryRow(ctx, `select street, number, complement, district, city, city_ibge_code, state, zip_code from partner_address
+		where tenant_id = $1 and partner_id = $2 and country = 'BR'
+		order by is_default desc, (kind = 'billing') desc, (kind = 'main') desc, created_at limit 1`, tenant, id).
+		Scan(&d.Street, &d.Number, &d.Compl, &d.District, &d.City, &d.IBGE, &d.State, &d.ZipCode)
+	if err != nil && !core.IsNoRows(err) {
+		return nil, core.DBErr(err)
+	}
+	return &d, nil
+}
+
+func loadSaleNFe(ctx context.Context, q core.Querier, tenant string, id uuid.UUID) (*saleNFe, error) {
+	var s saleNFe
+	var customer *uuid.UUID
+	err := q.QueryRow(ctx, `select code, status, channel, freight_amount, other_amount, notes, payment_term_id is not null,
+		customer_id from sales_order where tenant_id = $1 and id = $2`, tenant, id).
+		Scan(&s.Code, &s.Status, &s.Channel, &s.Freight, &s.Other, &s.Notes, &s.HasTerm, &customer)
+	if core.IsNoRows(err) {
+		return nil, core.NotFound()
+	}
+	if err != nil {
+		return nil, core.DBErr(err)
+	}
+	rows, err := q.Query(ctx, `select p.sku, i.description, p.kind, i.unit_code, p.barcode, p.ncm, p.cest, p.cfop_default,
+		p.cst_csosn, p.origin, i.quantity, i.unit_price, round(i.quantity * i.unit_price, 2),
+		i.discount_amount + i.apportioned_discount
+		from sales_order_item i join product p on p.tenant_id = i.tenant_id and p.id = i.product_id
+		where i.tenant_id = $1 and i.sales_order_id = $2 order by i.line`, tenant, id)
+	if err != nil {
+		return nil, core.DBErr(err)
+	}
+	s.Lines, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (goodsLine, error) {
+		var l goodsLine
+		return l, row.Scan(&l.SKU, &l.Description, &l.Kind, &l.Unit, &l.Barcode, &l.NCM, &l.CEST, &l.CFOP, &l.CSOSN,
+			&l.Origin, &l.Quantity, &l.UnitPrice, &l.Gross, &l.Discount)
+	})
+	if err != nil {
+		return nil, core.DBErr(err)
+	}
+	rows, err = q.Query(ctx, `select m.kind, m.name, p.amount, p.received_amount, p.installments, p.authorization_code,
+		p.card_brand from sales_order_payment p join payment_method m on m.tenant_id = p.tenant_id and m.id = p.payment_method_id
+		where p.tenant_id = $1 and p.sales_order_id = $2 order by p.created_at, p.id`, tenant, id)
+	if err != nil {
+		return nil, core.DBErr(err)
+	}
+	s.Payments, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (salePayment, error) {
+		var p salePayment
+		return p, row.Scan(&p.Kind, &p.Name, &p.Amount, &p.Received, &p.Installments, &p.Authorization, &p.Brand)
+	})
+	if err != nil {
+		return nil, core.DBErr(err)
+	}
+	if customer != nil {
+		if s.Customer, err = loadCustomer(ctx, q, tenant, *customer); err != nil {
+			return nil, err
+		}
+	}
+	return &s, nil
+}
+
+func unprocessable(code, title, detail string) error {
+	return core.NewProblem(http.StatusUnprocessableEntity, code, title, detail)
+}
+
+// gtin is the barcode when it is a GTIN (8, 12, 13 or 14 digits), else SEM GTIN
+func gtin(barcode *string) string {
+	b := digits.ReplaceAllString(str(barcode), "")
+	switch len(b) {
+	case 8, 12, 13, 14:
+		return b
+	}
+	return "SEM GTIN"
+}
+
+// cfop is the one of the product, or the default of the settings; the first digit follows the
+// destination (5 within the state, 6 to another)
+func cfop(l *goodsLine, s *settings, interstate bool) string {
+	c := digits.ReplaceAllString(str(l.CFOP), "")
+	if len(c) != 4 {
+		if interstate {
+			return s.NFeCFOPInterstate
+		}
+		return s.NFeCFOPInternal
+	}
+	switch {
+	case interstate && c[0] == '5':
+		return "6" + c[1:]
+	case !interstate && c[0] == '6':
+		return "5" + c[1:]
+	}
+	return c
+}
+
+// icms is the group of the CSOSN of the product (102 when empty); 101 and 201 need the credit
+// rate of the Simples, which the settings do not have yet
+func icms(l *goodsLine) (map[string]any, bool) {
+	csosn := strings.TrimSpace(str(l.CSOSN))
+	switch csosn {
+	case "", "102", "103", "300", "400":
+		if csosn == "" {
+			csosn = "102"
+		}
+		return map[string]any{"ICMSSN102": map[string]any{"orig": l.Origin, "CSOSN": csosn}}, true
+	case "500":
+		return map[string]any{"ICMSSN500": map[string]any{"orig": l.Origin, "CSOSN": csosn}}, true
+	case "900":
+		return map[string]any{"ICMSSN900": map[string]any{"orig": l.Origin, "CSOSN": csosn}}, true
+	}
+	return nil, false
+}
+
+// apportion splits amount between the lines by their totals; the last takes the cents
+func apportion(amount decimal.Decimal, lines []goodsLine, set func(*goodsLine, decimal.Decimal)) {
+	total := decimal.Zero
+	for _, l := range lines {
+		total = total.Add(l.Gross.Sub(l.Discount))
+	}
+	given := decimal.Zero
+	for i := range lines {
+		share := decimal.Zero
+		switch {
+		case i == len(lines)-1:
+			share = amount.Sub(given)
+		case total.IsPositive():
+			share = amount.Mul(lines[i].Gross.Sub(lines[i].Discount)).DivRound(total, 2)
+		}
+		given = given.Add(share)
+		set(&lines[i], share)
+	}
+}
+
+// tPag is the code of the SEFAZ for a kind of payment method
+var tPag = map[string]string{
+	"cash": "01", "credit_card": "03", "debit_card": "04", "store_credit": "05", "bank_slip": "15",
+	"pix": "17", "bank_transfer": "18", "voucher": "99", "other": "99",
+}
+
+// tBand is the code of a card brand, when the sale named it
+var tBand = map[string]string{
+	"visa": "01", "mastercard": "02", "master": "02", "amex": "03", "american express": "03", "sorocred": "04",
+	"diners": "05", "elo": "06", "hipercard": "07", "aura": "08", "cabal": "09",
+}
+
+// payments are the detPag of the sale: its payments as they are when they add up to the nota
+// (the cash given and the change), else in proportion to it (a sale with services)
+func payments(sale *saleNFe, total decimal.Decimal) ([]any, decimal.Decimal) {
+	if len(sale.Payments) == 0 {
+		pay := map[string]any{"indPag": 0, "tPag": "99", "xPag": "Outros", "vPag": money(total)}
+		if sale.HasTerm {
+			pay = map[string]any{"indPag": 1, "tPag": "05", "vPag": money(total)}
+		}
+		return []any{pay}, decimal.Zero
+	}
+	sum := decimal.Zero
+	for _, p := range sale.Payments {
+		sum = sum.Add(p.Amount)
+	}
+	exact := sum.Equal(total)
+	list := []any{}
+	change, given := decimal.Zero, decimal.Zero
+	for i, p := range sale.Payments {
+		value := p.Amount
+		if !exact {
+			if i == len(sale.Payments)-1 {
+				value = total.Sub(given)
+			} else if sum.IsPositive() {
+				value = p.Amount.Mul(total).DivRound(sum, 2)
+			}
+		}
+		given = given.Add(value)
+		if exact && p.Received != nil && p.Received.GreaterThan(p.Amount) {
+			change = change.Add(p.Received.Sub(p.Amount))
+			value = *p.Received
+		}
+		code := tPag[p.Kind]
+		if code == "" {
+			code = "99"
+		}
+		pay := map[string]any{"indPag": 0, "tPag": code, "vPag": money(value)}
+		if p.Installments > 1 || p.Kind == "bank_slip" || p.Kind == "store_credit" {
+			pay["indPag"] = 1
+		}
+		if code == "99" {
+			// The SEFAZ asks the name of an other method
+			name := strings.TrimSpace(p.Name)
+			if core.Length(name) < 2 {
+				name = "Outros"
+			}
+			pay["xPag"] = limit(name, 60)
+		}
+		if code == "03" || code == "04" || code == "17" {
+			card := map[string]any{"tpIntegra": 2}
+			if b := tBand[strings.ToLower(strings.TrimSpace(str(p.Brand)))]; b != "" {
+				card["tBand"] = b
+			}
+			if a := strings.TrimSpace(str(p.Authorization)); a != "" {
+				card["cAut"] = limit(a, 128)
+			}
+			pay["card"] = card
+		}
+		list = append(list, pay)
+	}
+	return list, change
+}
+
+// indPres is the presence of the buyer by the channel of the sale
+func indPres(channel string) int {
+	switch channel {
+	case "online":
+		return 2
+	case "phone":
+		return 3
+	case "field":
+		return 9
+	}
+	return 1
+}
+
+// simplesText is the legal text of the Simples Nacional (LC 123, art. 23) in the notes
+const simplesText = "DOCUMENTO EMITIDO POR ME OU EPP OPTANTE PELO SIMPLES NACIONAL. NÃO GERA DIREITO A CRÉDITO FISCAL DE IPI."
+
+// homologationName is the name of the destinatário that the SEFAZ requires in homologação
+const homologationName = "NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL"
+
+// dest is the customer of the sale: required, with its CPF or CNPJ and its full address
+func dest(sale *saleNFe, environment string) (map[string]any, bool, error) {
+	c := sale.Customer
+	if c == nil {
+		return nil, false, unprocessable("fiscal_customer_required", "Venda sem cliente",
+			"A NF-e precisa de um cliente cadastrado, com CPF ou CNPJ e endereço. Informe o cliente na venda.")
+	}
+	document := notCNPJ.ReplaceAllString(strings.ToUpper(str(c.Document)), "")
+	if document == "" {
+		return nil, false, unprocessable("fiscal_customer_document", "Cliente sem CPF ou CNPJ",
+			"Informe o CPF ou o CNPJ do cliente no cadastro para emitir a NF-e.")
+	}
+	if str(c.Street) == "" || str(c.District) == "" || str(c.City) == "" || str(c.IBGE) == "" || str(c.State) == "" {
+		return nil, false, unprocessable("fiscal_customer_address", "Cliente sem endereço completo",
+			"Complete o endereço do cliente no cadastro (logradouro, bairro, cidade com o código IBGE e UF) para emitir a NF-e.")
+	}
+	ie := digits.ReplaceAllString(str(c.IE), "")
+	indicator := 9
+	switch c.IEIndicator {
+	case "contributor":
+		indicator = 1
+		if ie == "" {
+			return nil, false, unprocessable("fiscal_customer_ie", "Cliente sem inscrição estadual",
+				"O cliente é contribuinte do ICMS: informe a inscrição estadual no cadastro, ou mude o indicador da IE.")
+		}
+	case "exempt":
+		indicator = 2
+	}
+	number := strings.TrimSpace(str(c.Number))
+	if number == "" {
+		number = "S/N"
+	}
+	address := map[string]any{"xLgr": limit(str(c.Street), 60), "nro": limit(number, 60), "xBairro": limit(str(c.District), 60),
+		"cMun": str(c.IBGE), "xMun": limit(str(c.City), 60), "UF": str(c.State), "cPais": "1058", "xPais": "Brasil"}
+	if zip := digits.ReplaceAllString(str(c.ZipCode), ""); zip != "" {
+		address["CEP"] = zip
+	}
+	if compl := strings.TrimSpace(str(c.Compl)); compl != "" {
+		address["xCpl"] = limit(compl, 60)
+	}
+	if phone := digits.ReplaceAllString(str(c.Phone), ""); len(phone) >= 10 {
+		address["fone"] = phone
+	}
+	name := limit(c.Name, 60)
+	if environment == "homologacao" {
+		name = homologationName
+	}
+	d := map[string]any{"xNome": name, "enderDest": address, "indIEDest": indicator}
+	if len(document) == 11 {
+		d["CPF"] = document
+	} else {
+		d["CNPJ"] = document
+	}
+	if indicator == 1 {
+		d["IE"] = ie
+	}
+	if email := strings.TrimSpace(str(c.Email)); email != "" && core.Length(email) <= 60 {
+		d["email"] = email
+	}
+	return d, indicator == 1, nil
+}
+
+// nfeBody is the body of POST /nfe for the products of the sale; the amount is its vNF
+func nfeBody(id uuid.UUID, co *company, s *settings, sale *saleNFe, series, number int, tech *core.Settings,
+	now time.Time) (map[string]any, decimal.Decimal, error) {
+	destination, contributor, err := dest(sale, s.NFeEnvironment)
+	if err != nil {
+		return nil, decimal.Zero, err
+	}
+	var lines []goodsLine
+	for _, l := range sale.Lines {
+		if l.Kind == "product" {
+			lines = append(lines, l)
+		}
+	}
+	if len(lines) == 0 {
+		return nil, decimal.Zero, unprocessable("fiscal_no_products", "Sem produtos",
+			"A venda não tem produtos: a NF-e é das mercadorias (os serviços vão na NFS-e).")
+	}
+	var problems []string
+	for _, l := range lines {
+		if len(digits.ReplaceAllString(str(l.NCM), "")) != 8 {
+			problems = append(problems, l.SKU+": sem NCM")
+		}
+		if _, ok := icms(&l); !ok {
+			problems = append(problems, l.SKU+": CSOSN "+str(l.CSOSN)+" não emitido (use 102, 103, 300, 400, 500 ou 900)")
+		}
+	}
+	if len(problems) > 0 {
+		return nil, decimal.Zero, unprocessable("fiscal_products", "Produtos sem os dados fiscais",
+			"Complete o cadastro dos produtos para emitir a NF-e: "+strings.Join(problems, "; ")+".")
+	}
+	apportion(sale.Freight, lines, func(l *goodsLine, v decimal.Decimal) { l.Freight = v })
+	apportion(sale.Other, lines, func(l *goodsLine, v decimal.Decimal) { l.Other = v })
+	interstate := !strings.EqualFold(str(sale.Customer.State), str(co.State))
+	gross, discount := decimal.Zero, decimal.Zero
+	det := []any{}
+	for i, l := range lines {
+		tax, _ := icms(&l)
+		unit := strings.TrimSpace(str(l.Unit))
+		if unit == "" {
+			unit = "UN"
+		}
+		unit = limit(unit, 6)
+		quantity := json.Number(l.Quantity.Round(4).String())
+		price := json.Number(l.UnitPrice.String())
+		prod := map[string]any{"cProd": limit(l.SKU, 60), "cEAN": gtin(l.Barcode), "xProd": limit(l.Description, 120),
+			"NCM": digits.ReplaceAllString(str(l.NCM), ""), "CFOP": cfop(&l, s, interstate), "uCom": unit, "qCom": quantity,
+			"vUnCom": price, "vProd": money(l.Gross), "cEANTrib": gtin(l.Barcode), "uTrib": unit, "qTrib": quantity,
+			"vUnTrib": price, "indTot": 1}
+		if cest := digits.ReplaceAllString(str(l.CEST), ""); len(cest) == 7 {
+			prod["CEST"] = cest
+		}
+		if l.Discount.IsPositive() {
+			prod["vDesc"] = money(l.Discount)
+		}
+		if l.Freight.IsPositive() {
+			prod["vFrete"] = money(l.Freight)
+		}
+		if l.Other.IsPositive() {
+			prod["vOutro"] = money(l.Other)
+		}
+		zero := json.Number("0.00")
+		det = append(det, map[string]any{"nItem": i + 1, "prod": prod, "imposto": map[string]any{
+			"ICMS":   tax,
+			"PIS":    map[string]any{"PISOutr": map[string]any{"CST": "49", "vBC": zero, "pPIS": zero, "vPIS": zero}},
+			"COFINS": map[string]any{"COFINSOutr": map[string]any{"CST": "49", "vBC": zero, "pCOFINS": zero, "vCOFINS": zero}},
+		}})
+		gross, discount = gross.Add(l.Gross), discount.Add(l.Discount)
+	}
+	total := gross.Sub(discount).Add(sale.Freight).Add(sale.Other)
+	if !total.IsPositive() {
+		return nil, total, unprocessable("fiscal_no_products", "Sem produtos", "Os produtos da venda não têm valor.")
+	}
+	zero := json.Number("0.00")
+	icmsTot := map[string]any{"vBC": zero, "vICMS": zero, "vICMSDeson": zero, "vFCP": zero, "vBCST": zero, "vST": zero,
+		"vFCPST": zero, "vFCPSTRet": zero, "vProd": money(gross), "vFrete": money(sale.Freight), "vSeg": zero,
+		"vDesc": money(discount), "vII": zero, "vIPI": zero, "vIPIDevol": zero, "vPIS": zero, "vCOFINS": zero,
+		"vOutro": money(sale.Other), "vNF": money(total)}
+	idDest := 1
+	if interstate {
+		idDest = 2
+	}
+	indFinal := 1
+	if contributor {
+		indFinal = 0
+	}
+	presence := indPres(sale.Channel)
+	ibge := str(co.CityIbgeCode)
+	uf, _ := strconv.Atoi(ibge[:2])
+	ide := map[string]any{"cUF": uf, "natOp": limit(s.NFeOperationNature, 60), "mod": 55, "serie": series, "nNF": number,
+		"dhEmi": now.In(brt).Format("2006-01-02T15:04:05-07:00"), "tpNF": 1, "idDest": idDest, "cMunFG": ibge, "tpImp": 1,
+		"tpEmis": 1, "finNFe": 1, "indFinal": indFinal, "indPres": presence, "procEmi": 0, "verProc": "decisao.net"}
+	if presence != 1 {
+		ide["indIntermed"] = 0
+	}
+	detPag, change := payments(sale, total)
+	pag := map[string]any{"detPag": detPag}
+	if change.IsPositive() {
+		pag["vTroco"] = money(change)
+	}
+	modFrete := 9
+	if sale.Freight.IsPositive() {
+		modFrete = 0
+	}
+	notes := []string{simplesText}
+	if info := strings.TrimSpace(str(s.NFeAdditionalInfo)); info != "" {
+		notes = append(notes, info)
+	}
+	if n := strings.TrimSpace(str(sale.Notes)); n != "" {
+		notes = append(notes, n)
+	}
+	notes = append(notes, "Venda "+sale.Code)
+	inf := map[string]any{"versao": "4.00", "ide": ide, "emit": map[string]any{"CNPJ": co.ID, "CRT": CRT(co.TaxRegime)},
+		"dest": destination, "det": det, "total": map[string]any{"ICMSTot": icmsTot},
+		"transp": map[string]any{"modFrete": modFrete}, "pag": pag,
+		"infAdic": map[string]any{"infCpl": limit(strings.Join(notes, " | "), 5000)}}
+	if tech.FiscalTechCNPJ != "" && tech.FiscalTechContact != "" && tech.FiscalTechEmail != "" && tech.FiscalTechPhone != "" {
+		inf["infRespTec"] = map[string]any{"CNPJ": tech.FiscalTechCNPJ, "xContato": limit(tech.FiscalTechContact, 60),
+			"email": limit(tech.FiscalTechEmail, 60), "fone": digits.ReplaceAllString(tech.FiscalTechPhone, "")}
+	}
+	return map[string]any{"ambiente": s.NFeEnvironment, "referencia": id.String(), "infNFe": inf}, total, nil
+}
+
+// reserveNumber is the number of the next NF-e, with the settings locked: the lowest one of a
+// rejected NF-e (or of one the ACBr API refused, never sent) not used since, else the next one
+func reserveNumber(ctx context.Context, tx *core.Tx, tenant string, s *settings) (int, error) {
+	var number int
+	err := tx.QueryRow(ctx, `select d.number::int from fiscal_document d
+		where d.tenant_id = $1 and d.kind = 'nfe' and d.environment = $2 and d.series = $3
+		and (d.status = 'rejected' or (d.status = 'error' and d.acbr_id is null and not d.messages @> '[{"codigo": "timeout"}]'))
+		and not exists (select 1 from fiscal_document o where o.tenant_id = d.tenant_id and o.kind = 'nfe'
+			and o.environment = d.environment and o.series = d.series and o.number = d.number
+			and o.status not in ('rejected', 'error'))
+		order by d.number::int limit 1`, tenant, s.NFeEnvironment, strconv.Itoa(int(s.NFeSeries))).Scan(&number)
+	if err == nil {
+		return number, nil
+	}
+	if !core.IsNoRows(err) {
+		return 0, core.DBErr(err)
+	}
+	column := "nfe_next_number_homologacao"
+	number = int(s.NFeNextNumberHomologacao)
+	if s.NFeEnvironment == "producao" {
+		column, number = "nfe_next_number_producao", int(s.NFeNextNumberProducao)
+	}
+	return number, tx.X("update fiscal_settings set "+column+" = $2 where tenant_id = $1", tenant, number+1)
+}
+
+// nfeMissing are the codes of missing (GET /fiscal/settings) that stop an NF-e
+var nfeMissing = map[string]string{
+	"email": "o e-mail da empresa", "address": "o endereço completo da empresa",
+	"stateRegistration": "a inscrição estadual", "taxRegime": "o regime Simples Nacional ou MEI",
+	"certificate": "o certificado digital", "certificateExpired": "um certificado digital dentro da validade",
+}
+
+// issueNFe is POST /v1/sales-orders/{id}/nfe: the NF-e of the products of a completed sale.
+// 202 with the document: pending, or final if the ACBr API answered so.
+func (h *handlers) issueNFe(c fiber.Ctx) error {
+	ctx := c.Context()
+	caller, tenant, id, err := h.app.StartWithID(c, "fiscal.issue", "id")
+	if err != nil {
+		return err
+	}
+	// The sale of another company is not found, before anything else is said
+	if err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
+		var found bool
+		err := q.QueryRow(ctx, "select true from sales_order where tenant_id = $1 and id = $2", tenant, id).Scan(&found)
+		if core.IsNoRows(err) {
+			return core.NotFound()
+		}
+		return core.DBErr(err)
+	}); err != nil {
+		return err
+	}
+	if h.acbr == nil {
+		return Unavailable()
+	}
+	co, err := h.company(ctx, tenant)
+	if err != nil {
+		return err
+	}
+	var s *settings
+	if err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
+		s, err = load(ctx, q, tenant, false)
+		return err
+	}); err != nil {
+		return err
+	}
+	if !s.NFeEnabled {
+		return notReady("A emissão de NF-e não está ligada em Configurações › Fiscal.")
+	}
+	var lacks []string
+	for _, m := range missing(co, s, time.Now()) {
+		if text, ok := nfeMissing[m]; ok {
+			lacks = append(lacks, text)
+		}
+	}
+	if len(lacks) > 0 {
+		return notReady("Para emitir a NF-e, falta " + strings.Join(lacks, ", ") + ". Complete em Configurações › Fiscal.")
+	}
+	if err := h.synced(ctx, tenant, caller.UserID); err != nil {
+		return err
+	}
+	docID := core.NewID()
+	tx, err := core.Begin(ctx, h.app, tenant, caller.UserID)
+	if err != nil {
+		return err
+	}
+	defer tx.Close()
+	// The settings locked: the numbers of two NF-e at the same time do not clash
+	if s, err = load(ctx, tx, tenant, true); err != nil {
+		return err
+	}
+	sale, err := loadSaleNFe(ctx, tx, tenant, id)
+	if err != nil {
+		return err
+	}
+	if sale.Status != "completed" {
+		return core.InvalidStatus(sale.Status, "emitir a NF-e de")
+	}
+	var live bool
+	if err := tx.QueryRow(ctx, `select exists (select 1 from fiscal_document where tenant_id = $1 and source_type = 'sales_order'
+		and source_id = $2 and kind = 'nfe' and status in ('pending', 'authorized', 'cancelling'))`, tenant, id).Scan(&live); err != nil {
+		return core.DBErr(err)
+	}
+	if live {
+		return core.Conflict("fiscal_document_exists", "A venda já tem uma NF-e emitida ou em processamento.")
+	}
+	number, err := reserveNumber(ctx, tx, tenant, s)
+	if err != nil {
+		return err
+	}
+	body, amount, err := nfeBody(docID, co, s, sale, int(s.NFeSeries), number, h.app.Settings, tx.Now)
+	if err != nil {
+		return err
+	}
+	request, err := json.Marshal(body)
+	if err != nil {
+		return err
+	}
+	err = tx.X(`insert into fiscal_document (tenant_id, id, kind, environment, source_type, source_id, source_code, status,
+		series, number, customer_name, amount, request, next_check_at, created_at, created_by, updated_at, updated_by)
+		values ($1, $2, 'nfe', $3, 'sales_order', $4, $5, 'pending', $6, $7, $8, $9, $10, $11, $11, $12, $11, $12)`,
+		tenant, docID, s.NFeEnvironment, id, sale.Code, strconv.Itoa(int(s.NFeSeries)), strconv.Itoa(number),
+		sale.Customer.Name, amount, request, tx.Now, caller.UserID)
+	if errors.Is(err, core.ErrConflict) {
+		return core.Conflict("fiscal_document_exists", "A venda já tem uma NF-e emitida ou em processamento.")
+	}
+	if err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	d, err := h.check(ctx, tenant, docID, caller.UserID, time.Now(), true)
+	if err != nil {
+		return err
+	}
+	return core.JSONStatus(c, http.StatusAccepted, d.view())
+}
+
+// ---- following an NF-e
+
+// nfeStatus is the status of the document for the one of the ACBr API
+func nfeStatus(status string) string {
+	switch status {
+	case "autorizado", "encerrado":
+		return Authorized
+	case "rejeitado":
+		return Rejected
+	case "denegado":
+		return Denied
+	case "cancelado":
+		return Cancelled
+	case "erro":
+		return Failed
+	}
+	return Pending
+}
+
+func (d *document) applyNFe(n *NFe, now time.Time) {
+	if n.ID != "" {
+		d.ACBrID = &n.ID
+	}
+	before := d.Status
+	d.Status = nfeStatus(n.Status)
+	if n.Key != "" {
+		d.AccessKey = &n.Key
+	}
+	if n.Series > 0 {
+		series := strconv.Itoa(n.Series)
+		d.Series = &series
+	}
+	if n.Number > 0 {
+		number := strconv.Itoa(n.Number)
+		d.Number = &number
+	}
+	if t, err := time.Parse(time.RFC3339, n.IssuedAt); err == nil {
+		d.IssuedAt = &t
+	}
+	if messages := n.Authorization.Messages(); messages != nil {
+		d.Messages = messages
+	}
+	if d.Status == Authorized && before != Authorized {
+		d.AuthorizedAt = &now
+	}
+	if d.Status == Cancelled && d.CancelledAt == nil {
+		d.CancelledAt = &now
+	}
+}
+
+func (d *document) applyNFeCancellation(e *Event, now time.Time) {
+	if messages := e.Messages(); messages != nil {
+		d.Messages = messages
+	}
+	switch e.Status {
+	case "registrado":
+		d.Status, d.CancelledAt = Cancelled, &now
+	case "rejeitado", "erro":
+		d.Status, d.CancelRequested, d.CancelReason = Authorized, nil, nil
+	}
+}
+
+// checkNFe is check for an NF-e: the first sending, the nota, its cancellation
+func (h *handlers) checkNFe(ctx context.Context, d *document, now time.Time) error {
+	switch {
+	case d.Status == Pending && d.ACBrID == nil:
+		n, err := h.acbr.IssueNFe(ctx, d.Request)
+		if err != nil {
+			return err
+		}
+		d.applyNFe(n, now)
+	case d.Status == Pending:
+		n, err := h.acbr.NFe(ctx, *d.ACBrID)
+		if err != nil {
+			return err
+		}
+		d.applyNFe(n, now)
+	default:
+		e, err := h.acbr.NFeCancellation(ctx, *d.ACBrID)
+		if err != nil {
+			return err
+		}
+		d.applyNFeCancellation(e, now)
+	}
+	return nil
+}

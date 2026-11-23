@@ -161,6 +161,7 @@ export const DOCUMENT_STATUS_LABEL: Record<FiscalDocumentStatus, string> = {
   error: 'Com erro',
   cancelling: 'Cancelando',
   cancelled: 'Cancelada',
+  denied: 'Denegada',
 };
 
 export const DOCUMENT_STATUS_VARIANT: Record<FiscalDocumentStatus, 'warning' | 'success' | 'danger' | 'secondary'> = {
@@ -170,6 +171,7 @@ export const DOCUMENT_STATUS_VARIANT: Record<FiscalDocumentStatus, 'warning' | '
   error: 'danger',
   cancelling: 'warning',
   cancelled: 'secondary',
+  denied: 'danger',
 };
 
 export const KIND_LABEL: Record<FiscalDocument['kind'], string> = { nfe: 'NF-e', nfse: 'NFS-e' };

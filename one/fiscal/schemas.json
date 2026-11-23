@@ -515,9 +515,10 @@
           "rejected",
           "error",
           "cancelling",
-          "cancelled"
+          "cancelled",
+          "denied"
         ],
-        "description": "pending: enviada, esperando a SEFAZ ou a prefeitura; error: recusada pela ACBr API ou sem resposta em 24 h"
+        "description": "pending: enviada, esperando a SEFAZ ou a prefeitura; error: recusada pela ACBr API ou sem resposta em 24 h; denied: NF-e denegada pela SEFAZ (o número fica usado)"
       },
       "series": {
         "type": [

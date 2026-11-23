@@ -9064,7 +9064,7 @@ export interface paths {
                     page?: number;
                     size?: number;
                     kind?: "nfe" | "nfse";
-                    status?: "pending" | "authorized" | "rejected" | "error" | "cancelling" | "cancelled";
+                    status?: "pending" | "authorized" | "rejected" | "error" | "cancelling" | "cancelled" | "denied";
                     sourceType?: "service_order" | "sales_order";
                     sourceId?: string;
                     from?: string;
@@ -9275,7 +9275,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Motivo inválido, ou cancelamento recusado pela prefeitura (fiscal_rejected) */
+                /** @description Motivo inválido, cancelamento recusado pela SEFAZ ou pela prefeitura (fiscal_rejected), ou NF-e autorizada há mais de 24 h (fiscal_cancel_expired) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -22465,6 +22465,119 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sales-orders/{id}/nfe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Emite a NF-e dos produtos da venda (fiscal.issue)
+         * @description Simples Nacional e MEI (CSOSN). A série e o número vêm da configuração; o número de uma NF-e rejeitada é usado de novo. Os serviços da venda ficam de fora; o frete e as outras despesas são rateados pelos produtos, e os pagamentos vão na proporção da nota quando a venda tem serviços. O job acompanha o documento até o status final.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description O documento: pending, ou já final se a ACBr API respondeu na hora (error com as mensagens dela) */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FiscalDocument"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Não encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description A venda não está concluída (invalid_status), ou já tem uma NF-e viva (fiscal_document_exists) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Emissão incompleta (fiscal_not_ready), venda sem cliente (fiscal_customer_required), cliente sem CPF/CNPJ (fiscal_customer_document), sem endereço completo (fiscal_customer_address) ou contribuinte sem IE (fiscal_customer_ie), sem produtos (fiscal_no_products), produtos sem NCM ou com CSOSN não emitido (fiscal_products) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description A ACBr API não respondeu (fiscal_provider_error) */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description A conta da ACBr API não está configurada (fiscal_unavailable) ou sem créditos (fiscal_credits_exhausted) */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sales-orders/{id}/print": {
         parameters: {
             query?: never;
@@ -29998,10 +30111,10 @@ export interface components {
             /** @enum {string} */
             sourceType: "service_order" | "sales_order";
             /**
-             * @description pending: enviada, esperando a SEFAZ ou a prefeitura; error: recusada pela ACBr API ou sem resposta em 24 h
+             * @description pending: enviada, esperando a SEFAZ ou a prefeitura; error: recusada pela ACBr API ou sem resposta em 24 h; denied: NF-e denegada pela SEFAZ (o número fica usado)
              * @enum {string}
              */
-            status: "pending" | "authorized" | "rejected" | "error" | "cancelling" | "cancelled";
+            status: "pending" | "authorized" | "rejected" | "error" | "cancelling" | "cancelled" | "denied";
             /** @description O código de verificação (NFS-e) */
             verificationCode: string | null;
         };

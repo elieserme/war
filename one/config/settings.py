@@ -372,6 +372,12 @@ MERCADOPAGO_PUBLIC_KEY = env("MERCADOPAGO_PUBLIC_KEY")
 MERCADOPAGO_WEBHOOK_SECRET = env("MERCADOPAGO_WEBHOOK_SECRET")
 MERCADOPAGO_API_URL = env("MERCADOPAGO_API_URL", "https://api.mercadopago.com")
 MERCADOPAGO_NOTIFICATION_URL = env("MERCADOPAGO_NOTIFICATION_URL")
+# The responsável técnico of the NF-e (infRespTec, docs/11 §5): decisao.net; empty, left out
+FISCAL_TECH_CNPJ = env("FISCAL_TECH_CNPJ", "").strip()
+FISCAL_TECH_CONTACT = env("FISCAL_TECH_CONTACT", "").strip()
+FISCAL_TECH_EMAIL = env("FISCAL_TECH_EMAIL", "").strip()
+FISCAL_TECH_PHONE = env("FISCAL_TECH_PHONE", "").strip()
+
 # The ACBr API, of the NF-e and NFS-e (docs/11 §2): without the id and the secret the fiscal routes
 # answer 503 fiscal_unavailable
 ACBR_CLIENT_ID = env("ACBR_CLIENT_ID")

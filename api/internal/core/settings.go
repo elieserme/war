@@ -98,6 +98,8 @@ type Settings struct {
 	ACBrClientSecret string
 	ACBrBaseURL      string
 	ACBrAuthURL      string
+	// The responsável técnico of the NF-e (infRespTec, 11 §5): decisao.net; empty, left out
+	FiscalTechCNPJ, FiscalTechContact, FiscalTechEmail, FiscalTechPhone string
 }
 
 // SettingsFromEnv reads the environment
@@ -208,6 +210,10 @@ func SettingsFrom(get func(string) string) (*Settings, error) {
 		ACBrClientSecret:           strings.TrimSpace(get("ACBR_CLIENT_SECRET")),
 		ACBrBaseURL:                strings.TrimRight(text("ACBR_BASE_URL", "https://prod.acbr.api.br"), "/"),
 		ACBrAuthURL:                text("ACBR_AUTH_URL", "https://auth.acbr.api.br/realms/ACBrAPI/protocol/openid-connect/token"),
+		FiscalTechCNPJ:             strings.TrimSpace(get("FISCAL_TECH_CNPJ")),
+		FiscalTechContact:          strings.TrimSpace(get("FISCAL_TECH_CONTACT")),
+		FiscalTechEmail:            strings.TrimSpace(get("FISCAL_TECH_EMAIL")),
+		FiscalTechPhone:            strings.TrimSpace(get("FISCAL_TECH_PHONE")),
 	}
 	if failure != nil {
 		return nil, failure

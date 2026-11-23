@@ -52,19 +52,20 @@ export function FiscalDocumentsPage() {
       {
         id: 'source',
         header: ({ column }) => <DataTableColumnHeader column={column} title="Origem" />,
-        cell: ({ row }) =>
-          row.original.sourceType === 'service_order' ? (
-            <Link to={`/service-orders/${row.original.sourceId}`} className="text-primary hover:underline" onClick={(event) => event.stopPropagation()}>
-              {row.original.sourceCode}
-            </Link>
-          ) : (
-            row.original.sourceCode
-          ),
+        cell: ({ row }) => (
+          <Link
+            to={row.original.sourceType === 'service_order' ? `/service-orders/${row.original.sourceId}` : `/sales/orders/${row.original.sourceId}`}
+            className="text-primary hover:underline"
+            onClick={(event) => event.stopPropagation()}
+          >
+            {row.original.sourceCode}
+          </Link>
+        ),
         size: 120,
       },
       {
         id: 'customerName',
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Tomador" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Cliente" />,
         cell: ({ row }) => <span className="block truncate">{row.original.customerName ?? '—'}</span>,
         size: 220,
       },

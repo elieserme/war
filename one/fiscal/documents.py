@@ -42,7 +42,7 @@ from fiscal.views import BRT, DIGITS, NOT_CNPJ, available, company_of, load, mis
 log = logging.getLogger("decisao")
 
 PENDING, AUTHORIZED, REJECTED, FAILED = "pending", "authorized", "rejected", "error"
-CANCELLING, CANCELLED = "cancelling", "cancelled"
+CANCELLING, CANCELLED, DENIED = "cancelling", "cancelled", "denied"
 CENT = Decimal("0.01")
 
 # The codes of missing (GET /fiscal/settings) that stop an NFS-e
@@ -386,7 +386,7 @@ def keep(client: acbr.Acbr, d: FiscalDocument, kind: str) -> None:
     if not d.acbr_id:
         return
     try:
-        data = client.nfse_file(d.acbr_id, kind)
+        data = client.file(d.kind, d.acbr_id, kind)
     except (acbr.AcbrError, OSError, RuntimeError) as error:
         log.warning("The file of a fiscal document was not downloaded: %s %s %s", d.id, kind, error)
         return
@@ -411,7 +411,11 @@ def check(client: acbr.Acbr, tenant: str, id_, actor, moment: datetime) -> Fisca
         return d
     before = d.status
     try:
-        if d.status == PENDING and not d.acbr_id:
+        if d.kind == "nfe":
+            from fiscal.nfe import check_nfe
+
+            check_nfe(client, d, moment)
+        elif d.status == PENDING and not d.acbr_id:
             apply_nfse(d, client.issue_nfse(d.request), moment)
         elif d.status == PENDING:
             apply_nfse(d, client.nfse(d.acbr_id), moment)
@@ -554,18 +558,35 @@ class Cancel(View):
         e.check()
         if d.status != AUTHORIZED or not d.acbr_id:
             raise invalid_status(d.status, "cancelar")
+        moment = now()
+        # The SEFAZ takes the cancellation of an NF-e up to 24 h after its authorization
+        if d.kind == "nfe" and d.authorized_at and moment - d.authorized_at > timedelta(hours=24):
+            raise problems.Problem(
+                422,
+                "fiscal_cancel_expired",
+                "Prazo de cancelamento encerrado",
+                "A NF-e só pode ser cancelada até 24 horas depois da autorização. Depois disso, emita uma NF-e de "
+                "devolução ou procure a SEFAZ do estado.",
+            )
         client = available()
+        d.cancel_reason, d.cancel_requested_at, d.status = reason, moment, CANCELLING
         try:
-            answer = client.cancel_nfse(d.acbr_id, code, reason)
+            if d.kind == "nfe":
+                from fiscal.nfe import apply_nfe_cancellation
+
+                event = client.cancel_nfe(d.acbr_id, reason)
+                apply_nfe_cancellation(d, event, moment)
+                messages = acbr.event_messages(event) or []
+            else:
+                answer = client.cancel_nfse(d.acbr_id, code, reason)
+                apply_cancellation(d, answer, moment)
+                messages = answer.get("mensagens") or []
         except (acbr.AcbrError, OSError, RuntimeError) as error:
             raise acbr.problem(error) from None
-        moment = now()
-        d.cancel_reason, d.cancel_requested_at, d.status = reason, moment, CANCELLING
-        apply_cancellation(d, answer, moment)
         if d.status == AUTHORIZED:
-            # Refused by the prefecture: its messages, and the nota stays authorized
-            said = [f"{m.get('codigo', '')} {m.get('descricao', '')}".strip() for m in answer.get("mensagens") or []]
-            detail = "A prefeitura recusou o cancelamento."
+            # Refused by the SEFAZ or the prefecture: its messages, and the nota stays authorized
+            said = [f"{m.get('codigo', '')} {m.get('descricao', '')}".strip() for m in messages]
+            detail = "A SEFAZ recusou o cancelamento." if d.kind == "nfe" else "A prefeitura recusou o cancelamento."
             if said:
                 detail += " " + "; ".join(said)
             raise problems.Problem(422, "fiscal_rejected", "Cancelamento recusado", detail)
@@ -601,7 +622,7 @@ class Email(View):
             raise invalid_status(d.status, "enviar por e-mail")
         client = available()
         try:
-            client.email_nfse(d.acbr_id, emails)
+            client.email(d.kind, d.acbr_id, emails)
         except (acbr.AcbrError, OSError, RuntimeError) as error:
             raise acbr.problem(error) from None
         return no_content()
@@ -631,7 +652,7 @@ def file_view(kind: str):
                         "O arquivo da nota não pôde ser baixado agora. Tente de novo em instantes.",
                     )
                 FiscalDocument.objects.of(tenant).filter(id=d.id).update(**{f"{kind}_path": key})
-            name = "nfse-" + (d.number or d.source_code)
+            name = f"{d.kind}-" + (d.number or d.source_code)
             return ok({"url": images.presigned(key), "fileName": f"{name}.{kind}"})
 
     return File

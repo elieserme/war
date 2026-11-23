@@ -42,6 +42,8 @@ class FakeAcbr:
         self.sent: list[dict] = []
         self.emails = 0
         self.stuck = False
+        # The NF-e (test_fiscal_nfe.py): pendente until asked (then autorizado)
+        self.nfes: dict[str, dict] = {}
 
     def __call__(self, method: str, url: str, headers: dict, body: bytes | None):
         with self.lock:
@@ -132,7 +134,73 @@ class FakeAcbr:
             return (200, {}, json.dumps(city).encode()) if city else not_found
         if parts[0] == "nfse":
             return self.nfse_answer(method, parts, data) or not_found
+        if parts[0] == "nfe":
+            return self.nfe_answer(method, parts, data) or not_found
         return not_found
+
+    def nfe_of(self, n: dict) -> bytes:
+        body = {"id": n["id"], "status": n["status"], "referencia": n["referencia"], "modelo": 55}
+        body |= {"serie": n["serie"], "numero": n["numero"]}
+        if n["status"] in ("autorizado", "cancelado"):
+            body |= {
+                "chave": "35261112345678000195550010000000011000000017",
+                "data_emissao": "2026-11-22T10:00:00-03:00",
+                "autorizacao": {
+                    "status": "registrado",
+                    "codigo_status": 100,
+                    "motivo_status": "Autorizado o uso da NF-e",
+                },
+            }
+        elif n["status"] == "rejeitado":
+            body["autorizacao"] = {
+                "status": "rejeitado",
+                "codigo_status": 778,
+                "motivo_status": "Rejeição: Informado NCM inexistente",
+            }
+        return json.dumps(body).encode()
+
+    def nfe_answer(self, method, parts, data):
+        if parts == ["nfe"] and method == "POST":
+            self.sent.append(data)
+            for n in self.nfes.values():
+                if n["referencia"] == data.get("referencia"):
+                    return 200, {}, self.nfe_of(n)
+            ide = data["infNFe"]["ide"]
+            n = {"id": f"nfe-{len(self.nfes) + 1}", "referencia": data.get("referencia"), "status": "pendente"}
+            n |= {"serie": ide["serie"], "numero": ide["nNF"]}
+            if any(item["prod"]["NCM"] == "99999999" for item in data["infNFe"]["det"]):
+                n["status"] = "rejeitado"
+            self.nfes[n["id"]] = n
+            return 200, {}, self.nfe_of(n)
+        n = self.nfes.get(parts[1]) if len(parts) > 1 else None
+        if n is None:
+            return None
+        if len(parts) == 2 and method == "GET":
+            if n["status"] == "pendente":
+                n["status"] = "autorizado"
+            return 200, {}, self.nfe_of(n)
+        what = parts[2]
+        if what == "cancelamento" and method == "POST":
+            if "recusar" in data["justificativa"]:
+                reason = "Rejeição: prazo de cancelamento superior ao previsto"
+                refused = {"id": "e1", "status": "rejeitado", "codigo_status": 501, "motivo_status": reason}
+                return 200, {}, json.dumps(refused).encode()
+            return 200, {}, b'{"id": "e1", "status": "pendente"}'
+        if what == "cancelamento":
+            n["status"] = "cancelado"
+            reason = "Evento registrado e vinculado a NF-e"
+            return (
+                200,
+                {},
+                json.dumps(
+                    {"id": "e1", "status": "registrado", "codigo_status": 135, "motivo_status": reason}
+                ).encode(),
+            )
+        if what == "pdf":
+            return 200, {"Content-Type": "application/pdf"}, b"%PDF-1.4 danfe"
+        if what == "xml":
+            return 200, {"Content-Type": "application/xml"}, b"<nfeProc/>"
+        return None
 
     def nota(self, n: dict) -> bytes:
         body = {"id": n["id"], "status": n["status"], "referencia": n["referencia"], "mensagens": []}

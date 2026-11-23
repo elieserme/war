@@ -70,15 +70,15 @@
 |-------|-|
 | `id` (uuid, também a `referencia` enviada à ACBr: um reenvio não duplica) | |
 | `kind` (`nfe`/`nfse`), `environment`, `source_type` (`sales_order`/`service_order`), `source_id` | |
-| `status`: `pending` → `authorized` / `rejected` / `error`; `authorized` → `cancelling` → `cancelled` | o `status` da ACBr traduzido (NFS-e `processando` → `pending`, `autorizada`, `negada` → `rejected`, `cancelada`/`substituida` → `cancelled`, `erro`; a NF-e denegada da F11.3 entra como `rejected` com a mensagem da SEFAZ) |
+| `status`: `pending` → `authorized` / `rejected` / `denied` / `error`; `authorized` → `cancelling` → `cancelled` | o `status` da ACBr traduzido (NF-e `pendente`, `autorizado`, `rejeitado`, `denegado` → `denied`, `cancelado`, `erro`; NFS-e `processando` → `pending`, `autorizada`, `negada` → `rejected`, `cancelada`/`substituida` → `cancelled`, `erro`). As mensagens da NF-e vêm de `autorizacao` (`codigo_status`, `motivo_status`, `mensagem`) |
 | `source_code` (o código da OS ou da venda), `customer_name` | para a lista, sem juntar tabelas |
 | `acbr_id`, `series`, `number`, `access_key` (44, NF-e), `verification_code`, `link_url` (NFS-e) | |
 | `amount`, `issued_at`, `authorized_at`, `messages` (jsonb: código, descrição, correção da SEFAZ/prefeitura) | |
 | `request` (jsonb) | o corpo enviado, guardado para reenviar o mesmo documento quando a ACBr não o recebeu |
 | `xml_path`, `pdf_path` (S3, `{empresa}/fiscal/{tipo}/{id}.xml/.pdf`), `cancel_reason`, `cancel_requested_at`, `cancelled_at`, `next_check_at`, `created_by` | |
 
-- Um documento `pending`, `authorized` ou `cancelling` por origem e tipo (índice único parcial `uq_fiscal_document_source`; `409 fiscal_document_exists`). Depois de `rejected` ou `error`, o usuário corrige o cadastro e emite de novo: **a NF-e rejeitada reusa a mesma série e número** (a rejeição não consome o número); a denegada consome.
-- `sales_orders.fiscal_document_type/key/status` (03) passam a espelhar o último documento da venda, para a lista de pedidos.
+- Um documento `pending`, `authorized` ou `cancelling` por origem e tipo (índice único parcial `uq_fiscal_document_source`; `409 fiscal_document_exists`). Depois de `rejected`, `denied` ou `error`, o usuário corrige o cadastro e emite de novo.
+- **Numeração da NF-e**: a série e o número saem de `fiscal_settings` (`nfe_series`, `nfe_next_number_{ambiente}`) com a linha travada, na transação do documento. O número de uma NF-e `rejected` (a rejeição não o consome), ou de uma `error` que a ACBr recusou sem guardar (`acbr_id` vazio, e não por `timeout`), volta a ser usado, o menor primeiro; a denegada o consome. `uq_fiscal_document_number` (único parcial por ambiente, série e número, fora `rejected`/`error`) garante que um número não é usado duas vezes.
 - **Permissões**: `fiscal.read` vê as notas e baixa os arquivos; `fiscal.issue` (do `admin` e do `manager`; o owner tem todas) emite, consulta de novo e reenvia por e-mail; `fiscal.manage` cancela. Um perfil próprio pode dar `fiscal.issue` ao técnico ou ao vendedor.
 - **Rotas**:
 
@@ -86,11 +86,10 @@
 |------|-----|
 | `POST /sales-orders/{id}/nfe` | NF-e da venda (`completed`). `202` com o documento `pending` (ou já final, se a ACBr respondeu na hora) |
 | `POST /service-orders/{id}/nfse` | NFS-e dos serviços da OS (`completed`/`delivered`) |
-| `POST /service-orders/{id}/nfe` | NF-e das peças da OS, quando houver |
 | `GET /fiscal-documents` | Lista (filtros: tipo, situação, período, origem); `GET /fiscal-documents/{id}` com as mensagens |
 | `POST /fiscal-documents/{id}/refresh` | Consulta a ACBr agora (o documento ou o cancelamento) |
 | `GET /fiscal-documents/{id}/pdf`, `/xml` | `{url, fileName}`: um link temporário do S3; na primeira vez o arquivo vem da ACBr |
-| `POST /fiscal-documents/{id}/cancel` | `reason` (15 a 255 caracteres) e `code` (até 10, onde a prefeitura pede). NF-e até 24 h da autorização (depois, só pela SEFAZ do estado); NFS-e conforme a prefeitura. A recusa da prefeitura é `422 fiscal_rejected` e a nota segue autorizada |
+| `POST /fiscal-documents/{id}/cancel` | `reason` (15 a 255 caracteres; na NF-e, a `justificativa`) e `code` (até 10, onde a prefeitura pede). NF-e até 24 h da autorização (`422 fiscal_cancel_expired`; depois, NF-e de devolução ou a SEFAZ do estado); NFS-e conforme a prefeitura. A recusa da SEFAZ ou da prefeitura é `422 fiscal_rejected` e a nota segue autorizada |
 | `POST /fiscal-documents/{id}/email` | `emails` (até 5; vazio: o e-mail do cliente), enviado pela ACBr; `204` |
 
 - **Fluxo**: a emissão confere a OS (`404` antes do `503`, para não revelar a OS de outra empresa), a conta da ACBr (`503 fiscal_unavailable`) e a configuração (`422 fiscal_not_ready` com o que falta), grava o documento `pending` com o corpo e já o envia; a resposta (`202`) traz o estado que a ACBr deu. Uma recusa da ACBr (4xx, menos 401 e 429) vira `error` com a mensagem dela; uma falha de rede ou 5xx fica `pending` e é reenviada com a mesma `referencia`.
@@ -98,15 +97,16 @@
 
 ## 5. NF-e da venda (Simples Nacional e MEI)
 
-Montada a partir da venda (o JSON segue o MOC, `infNFe`, campos com os nomes da SEFAZ):
+`POST /sales-orders/{id}/nfe` (venda `completed`), montada a partir da venda (o JSON segue o MOC, `infNFe` versão 4.00, campos com os nomes da SEFAZ):
 
-- **`ide`**: `cUF`/`cMunFG` da empresa; `natOp` da configuração; `mod` 55; `serie`/`nNF` reservados; `dhEmi` agora (America/Sao_Paulo); `tpNF` 1; `idDest` 1 (mesma UF) ou 2; `tpImp` 1; `tpEmis` 1; `finNFe` 1; `indFinal` 1 se o cliente é pessoa física ou não tem IE; `indPres` 1 (balcão) ou 2/4 pelo canal da venda; `procEmi` 0; `verProc` "decisao.net".
-- **`emit`**: CNPJ, razão, fantasia, endereço, IE, `CRT`.
-- **`dest`**: o cliente da venda, **obrigatório na NF-e**: CPF/CNPJ, nome e endereço completo (com o código IBGE); `indIEDest` 1/2/9. Venda a "Consumidor final" sem cadastro não tem NF-e (`422 fiscal_customer_required`; a NFC-e do PDV é de outra fase).
-- **`det`** por item: `prod` (código, GTIN do `barcode` ou `SEM GTIN`, descrição, **NCM obrigatório**, CEST, CFOP do produto ou o padrão interno/interestadual, unidade, quantidade, valor unitário, total, desconto rateado, `indTot` 1); `imposto.ICMS.ICMSSN102` (ou o `ICMSSN` do `cst_csosn` do produto: 101, 102, 103, 300, 400, 500, 900), `orig` do produto; `PIS`/`COFINS` com CST 49 (outras operações de saída), valores zerados.
-- **`total.ICMSTot`** somado dos itens (produtos, descontos, frete, outras despesas, total); **`transp.modFrete`** 9 (sem frete) ou 0 com frete; **`pag.detPag`** dos pagamentos da venda (`tPag` pela forma: 01 dinheiro, 03 crédito, 04 débito, 17 PIX, 15 boleto, 05 crediário/loja, 99 outros), `vTroco` do troco.
-- **`infAdic.infCpl`**: as observações da venda e "Documento emitido por ME ou EPP optante pelo Simples Nacional..." (texto da LC 123); **`infRespTec`**: a decisao.net como responsável técnico.
-- O que falta no cadastro (NCM, endereço do cliente, IBGE) é conferido **antes** de enviar, com `422` por campo e o link para o cadastro: o crédito só é gasto com um documento completo.
+- **`ide`**: `cUF` (os 2 primeiros dígitos do IBGE da empresa) e `cMunFG`; `natOp` da configuração; `mod` 55; `serie`/`nNF` reservados; `dhEmi` agora (America/Sao_Paulo); `tpNF` 1; `idDest` 1 (mesma UF) ou 2; `tpImp` 1; `tpEmis` 1; `finNFe` 1; `indFinal` 0 só para cliente contribuinte do ICMS, senão 1; `indPres` pelo canal (balcão, PDV e app 1, online 2, telefone 3, externa 9; fora o 1, `indIntermed` 0); `procEmi` 0; `verProc` "decisao.net".
+- **`emit`**: CNPJ e `CRT` (Simples 1, excesso de sublimite 2, MEI 4); razão, endereço e IE a ACBr completa do cadastro da empresa sincronizado.
+- **`dest`**: o cliente da venda, **obrigatório na NF-e**: CPF/CNPJ, nome e endereço completo (logradouro, bairro, cidade com o código IBGE, UF; número `S/N` quando falta), e-mail (até 60); `indIEDest` 1 (contribuinte, com a IE: senão `422 fiscal_customer_ie`), 2 (isento) ou 9. Em homologação, `xNome` é o texto que a SEFAZ exige ("NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL"). Venda sem cliente não tem NF-e (`422 fiscal_customer_required`; a NFC-e do PDV é de outra fase); sem CPF/CNPJ, `fiscal_customer_document`; sem endereço, `fiscal_customer_address`.
+- **`det`**: só os produtos (`kind` `product`; os serviços da venda ficam de fora, sem produtos é `422 fiscal_no_products`). Por item: `prod` (SKU, GTIN do `barcode` ou `SEM GTIN`, descrição, **NCM obrigatório**, CEST de 7 dígitos, CFOP do produto com o primeiro dígito pelo destino (5 na UF, 6 fora) ou o padrão interno/interestadual, unidade (ou `UN`), quantidade, valor unitário, bruto, `vDesc` = desconto do item + o rateado, `vFrete`/`vOutro` rateados pelos itens (o último leva os centavos), `indTot` 1); `imposto.ICMS`: `ICMSSN102` para os CSOSN 102 (o padrão), 103, 300 e 400, `ICMSSN500`, `ICMSSN900`; `orig` do produto. O 101 e o 201 pedem a alíquota de crédito do Simples, que a configuração ainda não tem: são recusados. `PIS`/`COFINS` com `PISOutr`/`COFINSOutr` CST 49, zerados.
+- **`total.ICMSTot`** somado dos itens (produtos, descontos, frete, outras despesas; `vNF` = produtos − descontos + frete + outras), o resto zerado; **`transp.modFrete`** 9 (sem frete) ou 0 com frete.
+- **`pag.detPag`**: os pagamentos da venda (`tPag` pela forma: 01 dinheiro, 03 crédito, 04 débito, 05 crédito loja, 15 boleto, 17 PIX, 18 transferência, 99 outros com `xPag` = o nome da forma; `indPag` 1 para parcelado, boleto e crédito loja; `card` com `tpIntegra` 2, `tBand` e `cAut` quando a venda os tem). Quando somam o `vNF`, vão como estão, com o dinheiro entregue e o `vTroco`; quando a venda tem serviços, vão na proporção da nota (o último leva os centavos), sem troco. Sem pagamentos, um `05` a prazo (com condição de pagamento) ou `99`.
+- **`infAdic.infCpl`**: o texto do Simples (LC 123), as informações da configuração, as observações da venda e o código da venda; **`infRespTec`**: a decisao.net como responsável técnico, de `FISCAL_TECH_CNPJ/CONTACT/EMAIL/PHONE` (sem elas, o grupo não vai; alguns estados o exigem).
+- O que falta no cadastro (NCM, CSOSN, cliente, endereço, IE) é conferido **antes** de reservar o número e enviar, com `422` e o que corrigir (`fiscal_products` lista os SKUs): o crédito só é gasto com um documento completo.
 - IBS/CBS (reforma tributária): fora desta fase; o optante do Simples não destaca em 2026.
 
 ## 6. NFS-e da ordem de serviço
@@ -119,12 +119,12 @@ DPS (`POST /nfse/dps`, `provedor` da configuração):
 - **`serv.cServ`**: `cTribNac` do `service_code` do serviço (ou o padrão), `cTribMun`, `xDescServ` com os serviços da OS (um por linha) e o equipamento.
 - **`valores`**: `vServ` = o bruto dos serviços da OS (quantidade × preço); `vDescIncond` = os descontos dos serviços mais a parte deles no desconto da OS (desconto × serviços / (peças + serviços)); o valor do documento é a diferença. `trib.tribMun` com `tribISSQN` 1, `tpRetISSQN` 1 e `pAliq` da configuração (o Simples informa a alíquota do anexo).
 - Os serviços da OS com `service_code` de 6 dígitos diferentes não cabem numa NFS-e (`422 fiscal_mixed_services`); sem serviços com valor, `422 fiscal_no_services`; cliente pessoa jurídica sem CNPJ, `422 fiscal_customer_document`. O endereço do tomador vai quando tem o código IBGE e o logradouro (número `S/N` quando falta).
-- Uma OS com peças tem a NF-e das peças à parte (`POST /service-orders/{id}/nfe`, §5 com os itens de produto).
+- A NF-e das peças de uma OS (`POST /service-orders/{id}/nfe`) ficou para depois: a OS não guarda os pagamentos como a venda (`detPag`).
 
 ## 7. Telas (frontend)
 
 - **Configurações › Fiscal** (`fiscal.manage`): os dados que faltam da empresa (IE, IM, regime), o ambiente de cada documento (um selo **Homologação** em laranja enquanto não for produção, e a confirmação ao passar a produção), a numeração da NF-e, os padrões do serviço, as credenciais da prefeitura quando a cidade pede, e o **certificado**: enviar (arquivo + senha), ver titular, CNPJ e validade (com o aviso quando faltar menos de 30 dias), trocar e remover.
-- **Venda e OS**: o botão **Emitir NF-e** / **Emitir NFS-e** (só com a configuração completa; senão, o que falta), o estado do documento (pendente, autorizado, rejeitado com as mensagens), **Baixar DANFE/XML**, **Cancelar**, e o reenvio após corrigir.
+- **Venda e OS**: o cartão **NF-e** na coluna da venda (concluída) e **NFS-e** no Resumo da OS, com o botão de emitir (só com a emissão ligada; o que falta vem na mensagem), o estado do documento (pendente, autorizado, rejeitado ou denegado com as mensagens), **PDF/XML**, **Cancelar** e a emissão de novo após corrigir.
 - **Notas fiscais** (menu, `fiscal.read`, `/fiscal/documents`): a lista com filtros de situação, tipo e período; a linha abre a nota com as ações. Na OS, o cartão **NFS-e** do Resumo emite, acompanha (a tela consulta a cada 5 s enquanto a nota espera) e mostra a última nota. O total do período e o zip dos XML do mês (para o contador) ficam para depois.
 - Em homologação, os documentos levam a faixa "Sem valor fiscal" na tela e no PDF (a SEFAZ já marca o DANFE).
 

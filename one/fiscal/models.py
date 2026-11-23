@@ -84,7 +84,8 @@ class AcbrToken(models.Model):
 
 KINDS = ("nfe", "nfse")
 SOURCES = ("service_order", "sales_order")
-STATUSES = ("pending", "authorized", "rejected", "error", "cancelling", "cancelled")
+# denied: an NF-e the SEFAZ denied (denegada); its number is used
+STATUSES = ("pending", "authorized", "rejected", "error", "cancelling", "cancelled", "denied")
 
 
 class FiscalDocument(TenantModel):
@@ -131,6 +132,12 @@ class FiscalDocument(TenantModel):
                 fields=["tenant", "source_type", "source_id", "kind"],
                 condition=Q(status__in=("pending", "authorized", "cancelling")),
                 name="uq_fiscal_document_source",
+            ),
+            # A number of an NF-e is used once; a rejected one (or one the ACBr API refused) is issued again
+            models.UniqueConstraint(
+                fields=["tenant", "environment", "series", "number"],
+                condition=Q(kind="nfe") & ~Q(status__in=("rejected", "error")),
+                name="uq_fiscal_document_number",
             ),
         ]
         indexes = [

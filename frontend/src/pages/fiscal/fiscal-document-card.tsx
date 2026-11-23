@@ -1,8 +1,8 @@
 /**
  * A fiscal document and what can be done with it (06 §5, 11 §4): its status and the messages of the
  * SEFAZ or the prefecture, the PDF and the XML, the public link, asking the ACBr API again, the
- * e-mail and the cancellation. FiscalSection is the card of a service order: the issue of its NFS-e
- * and the latest one, followed every few seconds while it waits.
+ * e-mail and the cancellation. FiscalSection is the card of a service order (its NFS-e) or of a sale
+ * (its NF-e): the issue and the latest one, followed every few seconds while it waits.
  */
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -75,11 +75,17 @@ export function FiscalDocumentDetail({ document: d, onChange }: { document: Fisc
       title: `Cancelar a ${documentTitle(d)}?`,
       description: (
         <span className="mt-2 block space-y-2">
-          <span className="block">O cancelamento é enviado à prefeitura e não pode ser desfeito.</span>
+          <span className="block">
+            {d.kind === 'nfe' ? 'O cancelamento vai à SEFAZ (até 24 horas depois da autorização)' : 'O cancelamento vai à prefeitura'} e não pode ser desfeito.
+          </span>
           <Label htmlFor="fiscal-cancel-reason">Motivo (15 a 255 caracteres)</Label>
           <Textarea id="fiscal-cancel-reason" maxLength={255} onChange={(event) => (reason.current = event.target.value)} />
-          <Label htmlFor="fiscal-cancel-code">Código do cancelamento (se a prefeitura pedir)</Label>
-          <Input id="fiscal-cancel-code" maxLength={10} onChange={(event) => (code.current = event.target.value)} />
+          {d.kind === 'nfse' && (
+            <>
+              <Label htmlFor="fiscal-cancel-code">Código do cancelamento (se a prefeitura pedir)</Label>
+              <Input id="fiscal-cancel-code" maxLength={10} onChange={(event) => (code.current = event.target.value)} />
+            </>
+          )}
         </span>
       ),
       confirmLabel: 'Cancelar nota',
@@ -131,7 +137,7 @@ export function FiscalDocumentDetail({ document: d, onChange }: { document: Fisc
         <dd className="text-end font-medium text-foreground">{formatMoney(d.amount)}</dd>
         {d.customerName && (
           <>
-            <dt>Tomador</dt>
+            <dt>Cliente</dt>
             <dd className="truncate text-end text-foreground">{d.customerName}</dd>
           </>
         )}
@@ -206,20 +212,45 @@ export function FiscalDocumentDetail({ document: d, onChange }: { document: Fisc
   );
 }
 
-/** The NFS-e card of a service order: issued when completed or delivered. */
-export function FiscalSection({ orderId, orderStatus }: { orderId: string; orderStatus: string }) {
+/** What each source issues: the NFS-e of the services of an OS, the NF-e of the products of a sale. */
+const SOURCES = {
+  service_order: {
+    kind: 'nfse',
+    label: 'NFS-e',
+    path: (id: string) => `/service-orders/${id}/nfse`,
+    ready: ['completed', 'delivered'],
+    sent: 'NFS-e enviada à prefeitura.',
+    none: 'A NFS-e dos serviços ainda não foi emitida.',
+    later: 'A NFS-e é emitida depois que a OS é concluída.',
+    of: 'da OS',
+  },
+  sales_order: {
+    kind: 'nfe',
+    label: 'NF-e',
+    path: (id: string) => `/sales-orders/${id}/nfe`,
+    ready: ['completed'],
+    sent: 'NF-e enviada à SEFAZ.',
+    none: 'A NF-e dos produtos ainda não foi emitida.',
+    later: 'A NF-e é emitida depois que a venda é concluída.',
+    of: 'da venda',
+  },
+} as const;
+
+/** The card of the nota of a service order (NFS-e) or of a sale (NF-e), shown when its emission is on. */
+export function FiscalSection({ source, sourceId, sourceStatus }: { source: keyof typeof SOURCES; sourceId: string; sourceStatus: string }) {
+  const config = SOURCES[source];
   const { can, company } = useAuth();
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
-  const key = ['fiscal-documents', company?.id, 'source', orderId];
+  const key = ['fiscal-documents', company?.id, 'source', sourceId];
   const settings = useQuery({
     queryKey: ['fiscal', 'settings'],
     queryFn: ({ signal }) => api.get<FiscalSettings>('/fiscal/settings', undefined, { signal }),
   });
   const documents = useQuery({
     queryKey: key,
-    queryFn: ({ signal }) => api.get<FiscalDocument[]>('/fiscal-documents', { sourceId: orderId, kind: 'nfse' }, { signal }),
-    // While it waits for the prefecture the job asks every 30 s; the screen follows it
+    queryFn: ({ signal }) => api.get<FiscalDocument[]>('/fiscal-documents', { sourceId, kind: config.kind }, { signal }),
+    // While it waits for the SEFAZ or the prefecture the job asks every 30 s; the screen follows it
     refetchInterval: (query) => (query.state.data?.some(isWaiting) ? 5000 : false),
   });
   const changed = (next: FiscalDocument) => {
@@ -227,47 +258,42 @@ export function FiscalSection({ orderId, orderStatus }: { orderId: string; order
     queryClient.invalidateQueries({ queryKey: ['fiscal-documents'] });
   };
   const issue = useMutation({
-    mutationFn: () => api.post<FiscalDocument>(`/service-orders/${orderId}/nfse`),
+    mutationFn: () => api.post<FiscalDocument>(config.path(sourceId)),
     onSuccess: (next) => {
       setError(null);
       changed(next);
-      if (next.status === 'pending') toast.success('NFS-e enviada à prefeitura.');
-      else if (next.status === 'authorized') toast.success('NFS-e autorizada.');
+      if (next.status === 'pending') toast.success(config.sent);
+      else if (next.status === 'authorized') toast.success(`${config.label} autorizada.`);
     },
     onError: (e) => setError(errorMessage(e)),
   });
 
   const list = documents.data ?? [];
   const latest = list[0];
-  const enabled = settings.data?.nfse.enabled ?? false;
+  const enabled = settings.data?.[config.kind].enabled ?? false;
   if (!enabled && list.length === 0) return null;
-  const canIssue = can('fiscal.issue') && enabled && (orderStatus === 'completed' || orderStatus === 'delivered') && !list.some(isLive);
+  const ready = (config.ready as readonly string[]).includes(sourceStatus);
+  const canIssue = can('fiscal.issue') && enabled && ready && !list.some(isLive);
 
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <ReceiptText className="size-4" /> NFS-e
+          <ReceiptText className="size-4" /> {config.label}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         {error && <FormAlert message={error} onClose={() => setError(null)} />}
-        {latest ? (
-          <FiscalDocumentDetail document={latest} onChange={changed} />
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            {orderStatus === 'completed' || orderStatus === 'delivered' ? 'A NFS-e dos serviços ainda não foi emitida.' : 'A NFS-e é emitida depois que a OS é concluída.'}
-          </p>
-        )}
+        {latest ? <FiscalDocumentDetail document={latest} onChange={changed} /> : <p className="text-sm text-muted-foreground">{ready ? config.none : config.later}</p>}
         <div className="flex flex-wrap items-center gap-3">
           {canIssue && (
             <Button size="sm" disabled={issue.isPending} onClick={() => issue.mutate()}>
-              {issue.isPending ? <LoaderCircle className="animate-spin" /> : <ReceiptText />} {latest ? 'Emitir de novo' : 'Emitir NFS-e'}
+              {issue.isPending ? <LoaderCircle className="animate-spin" /> : <ReceiptText />} {latest ? 'Emitir de novo' : `Emitir ${config.label}`}
             </Button>
           )}
           {list.length > 1 && (
-            <Link to={`/fiscal/documents?sourceId=${orderId}`} className="text-sm text-primary underline-offset-4 hover:underline">
-              Ver as {list.length} notas da OS
+            <Link to={`/fiscal/documents?sourceId=${sourceId}`} className="text-sm text-primary underline-offset-4 hover:underline">
+              Ver as {list.length} notas {config.of}
             </Link>
           )}
         </div>

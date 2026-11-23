@@ -319,14 +319,42 @@ class Acbr:
     def nfse_cancellation(self, acbr_id: str) -> dict:
         return self.do("GET", f"/nfse/{urllib.parse.quote(acbr_id)}/cancelamento") or {}
 
-    def nfse_file(self, acbr_id: str, kind: str) -> bytes:
-        """The DANFSe ("pdf") or the XML ("xml") of an authorized nota"""
-        return self.do("GET", f"/nfse/{urllib.parse.quote(acbr_id)}/{kind}", raw=True)
+    def file(self, kind: str, acbr_id: str, what: str) -> bytes:
+        """The PDF (DANFE, DANFSe) or the XML of an authorized nota; kind is nfe or nfse"""
+        return self.do("GET", f"/{kind}/{urllib.parse.quote(acbr_id)}/{what}", raw=True)
 
-    def email_nfse(self, acbr_id: str, emails: list[str]) -> None:
-        """Sends the nota by e-mail (no address: the one of the tomador)"""
+    def email(self, kind: str, acbr_id: str, emails: list[str]) -> None:
+        """Sends the nota by e-mail (no address: the one of the customer)"""
         body = {"destinatarios": [{"email": e} for e in emails]}
-        self.do("POST", f"/nfse/{urllib.parse.quote(acbr_id)}/email", body)
+        self.do("POST", f"/{kind}/{urllib.parse.quote(acbr_id)}/email", body)
+
+    # ---- the NF-e (docs/11 §5)
+
+    def issue_nfe(self, body: dict) -> dict:
+        return self.do("POST", "/nfe", body) or {}
+
+    def nfe(self, acbr_id: str) -> dict:
+        return self.do("GET", "/nfe/" + urllib.parse.quote(acbr_id)) or {}
+
+    def cancel_nfe(self, acbr_id: str, reason: str) -> dict:
+        """Asks the SEFAZ the cancellation, with the justificativa (15 to 255 characters)"""
+        return self.do("POST", f"/nfe/{urllib.parse.quote(acbr_id)}/cancelamento", {"justificativa": reason}) or {}
+
+    def nfe_cancellation(self, acbr_id: str) -> dict:
+        return self.do("GET", f"/nfe/{urllib.parse.quote(acbr_id)}/cancelamento") or {}
+
+
+def event_messages(event: dict | None) -> list[dict] | None:
+    """What the SEFAZ said in an event (the authorization of an NF-e or its cancellation): the
+    status and its reason, and the message to the issuer"""
+    if not event:
+        return None
+    said = []
+    if event.get("motivo_status"):
+        said.append({"codigo": str(event.get("codigo_status", 0)), "descricao": event["motivo_status"]})
+    if event.get("mensagem"):
+        said.append({"codigo": str(event.get("codigo_mensagem", 0)), "descricao": event["mensagem"]})
+    return said or None
 
 
 def forget() -> None:

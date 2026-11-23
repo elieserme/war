@@ -117,6 +117,113 @@
         ]
       }
     },
+    "/v1/sales-orders/{id}/nfe": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "O documento: pending, ou já final se a ACBr API respondeu na hora (error com as mensagens dela)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiscalDocument"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A venda não está concluída (invalid_status), ou já tem uma NF-e viva (fiscal_document_exists)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Emissão incompleta (fiscal_not_ready), venda sem cliente (fiscal_customer_required), cliente sem CPF/CNPJ (fiscal_customer_document), sem endereço completo (fiscal_customer_address) ou contribuinte sem IE (fiscal_customer_ie), sem produtos (fiscal_no_products), produtos sem NCM ou com CSOSN não emitido (fiscal_products)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A ACBr API não respondeu (fiscal_provider_error)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A conta da ACBr API não está configurada (fiscal_unavailable) ou sem créditos (fiscal_credits_exhausted)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Fiscal"
+        ],
+        "summary": "Emite a NF-e dos produtos da venda (fiscal.issue)",
+        "description": "Simples Nacional e MEI (CSOSN). A série e o número vêm da configuração; o número de uma NF-e rejeitada é usado de novo. Os serviços da venda ficam de fora; o frete e as outras despesas são rateados pelos produtos, e os pagamentos vão na proporção da nota quando a venda tem serviços. O job acompanha o documento até o status final.",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
     "/v1/fiscal-documents": {
       "get": {
         "parameters": [
@@ -158,7 +265,8 @@
                 "rejected",
                 "error",
                 "cancelling",
-                "cancelled"
+                "cancelled",
+                "denied"
               ]
             }
           },
@@ -472,7 +580,7 @@
             }
           },
           "422": {
-            "description": "Motivo inválido, ou cancelamento recusado pela prefeitura (fiscal_rejected)",
+            "description": "Motivo inválido, cancelamento recusado pela SEFAZ ou pela prefeitura (fiscal_rejected), ou NF-e autorizada há mais de 24 h (fiscal_cancel_expired)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -14165,9 +14273,10 @@
               "rejected",
               "error",
               "cancelling",
-              "cancelled"
+              "cancelled",
+              "denied"
             ],
-            "description": "pending: enviada, esperando a SEFAZ ou a prefeitura; error: recusada pela ACBr API ou sem resposta em 24 h"
+            "description": "pending: enviada, esperando a SEFAZ ou a prefeitura; error: recusada pela ACBr API ou sem resposta em 24 h; denied: NF-e denegada pela SEFAZ (o número fica usado)"
           },
           "series": {
             "type": [

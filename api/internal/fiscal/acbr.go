@@ -526,17 +526,79 @@ func (a *ACBr) NFSeCancellation(ctx context.Context, id string) (*Cancellation, 
 	return &c, a.do(ctx, http.MethodGet, "/nfse/"+url.PathEscape(id)+"/cancelamento", nil, &c)
 }
 
-// NFSeFile is the DANFSe ("pdf") or the XML ("xml") of an authorized nota
-func (a *ACBr) NFSeFile(ctx context.Context, id, kind string) ([]byte, error) {
+// File is the PDF (DANFE, DANFSe) or the XML of an authorized nota; kind is "nfe" or "nfse"
+func (a *ACBr) File(ctx context.Context, kind, id, what string) ([]byte, error) {
 	var data []byte
-	return data, a.do(ctx, http.MethodGet, "/nfse/"+url.PathEscape(id)+"/"+kind, nil, &data)
+	return data, a.do(ctx, http.MethodGet, "/"+kind+"/"+url.PathEscape(id)+"/"+what, nil, &data)
 }
 
-// EmailNFSe sends the nota by e-mail (no address: the one of the tomador)
-func (a *ACBr) EmailNFSe(ctx context.Context, id string, emails []string) error {
+// Email sends the nota by e-mail (no address: the one of the customer)
+func (a *ACBr) Email(ctx context.Context, kind, id string, emails []string) error {
 	to := make([]map[string]string, len(emails))
 	for i, e := range emails {
 		to[i] = map[string]string{"email": e}
 	}
-	return a.do(ctx, http.MethodPost, "/nfse/"+url.PathEscape(id)+"/email", map[string]any{"destinatarios": to}, nil)
+	return a.do(ctx, http.MethodPost, "/"+kind+"/"+url.PathEscape(id)+"/email", map[string]any{"destinatarios": to}, nil)
+}
+
+// NFe is an NF-e of the ACBr API (a Dfe): status pendente, autorizado, rejeitado, denegado,
+// cancelado or erro; the answer of the SEFAZ in autorizacao
+type NFe struct {
+	ID            string `json:"id"`
+	Status        string `json:"status"`
+	Series        int    `json:"serie"`
+	Number        int    `json:"numero"`
+	Key           string `json:"chave"`
+	IssuedAt      string `json:"data_emissao"`
+	Authorization *Event `json:"autorizacao"`
+}
+
+// Event is an answer of the SEFAZ: the authorization of an NF-e or its cancellation, with
+// status pendente, registrado, rejeitado or erro
+type Event struct {
+	ID          string `json:"id"`
+	Status      string `json:"status"`
+	StatusCode  int    `json:"codigo_status"`
+	Reason      string `json:"motivo_status"`
+	MessageCode int    `json:"codigo_mensagem"`
+	Message     string `json:"mensagem"`
+}
+
+// Messages are what the SEFAZ said: the status and its reason, and the message to the issuer
+func (e *Event) Messages() []Message {
+	if e == nil {
+		return nil
+	}
+	var list []Message
+	if e.Reason != "" {
+		list = append(list, Message{Code: strconv.Itoa(e.StatusCode), Description: e.Reason})
+	}
+	if e.Message != "" {
+		list = append(list, Message{Code: strconv.Itoa(e.MessageCode), Description: e.Message})
+	}
+	return list
+}
+
+// IssueNFe sends an NF-e (POST /nfe)
+func (a *ACBr) IssueNFe(ctx context.Context, body json.RawMessage) (*NFe, error) {
+	var n NFe
+	return &n, a.do(ctx, http.MethodPost, "/nfe", body, &n)
+}
+
+// NFe is the NF-e as the ACBr API has it now
+func (a *ACBr) NFe(ctx context.Context, id string) (*NFe, error) {
+	var n NFe
+	return &n, a.do(ctx, http.MethodGet, "/nfe/"+url.PathEscape(id), nil, &n)
+}
+
+// CancelNFe asks the SEFAZ the cancellation, with the justificativa (15 to 255 characters)
+func (a *ACBr) CancelNFe(ctx context.Context, id, reason string) (*Event, error) {
+	var e Event
+	return &e, a.do(ctx, http.MethodPost, "/nfe/"+url.PathEscape(id)+"/cancelamento", map[string]string{"justificativa": reason}, &e)
+}
+
+// NFeCancellation is the state of the cancellation asked
+func (a *ACBr) NFeCancellation(ctx context.Context, id string) (*Event, error) {
+	var e Event
+	return &e, a.do(ctx, http.MethodGet, "/nfe/"+url.PathEscape(id)+"/cancelamento", nil, &e)
 }

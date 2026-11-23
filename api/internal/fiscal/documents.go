@@ -19,9 +19,10 @@ import (
 	"decisao/internal/core"
 )
 
-// The documents (11 §4): an NFS-e of a service order is kept as pending, sent to the ACBr API
-// with its id as the referencia, and followed (by the request itself, then by the job) until
-// it is authorized, rejected or an error. Authorized, its XML goes to the storage.
+// The documents (11 §4): an NFS-e of a service order or an NF-e of a sale (nfe.go) is kept as
+// pending, sent to the ACBr API with its id as the referencia, and followed (by the request
+// itself, then by the job) until it is authorized, rejected, denied or an error. Authorized,
+// its XML goes to the storage.
 
 // Statuses of a fiscal document
 const (
@@ -31,6 +32,8 @@ const (
 	Failed     = "error"
 	Cancelling = "cancelling"
 	Cancelled  = "cancelled"
+	// Denied is an NF-e the SEFAZ denied (denegada): its number is used, and the sale can have another
+	Denied = "denied"
 )
 
 // DocumentsLock is the advisory lock of the job of the documents
@@ -50,6 +53,7 @@ func clientOf(app *core.App) *ACBr {
 // documentRoutes adds the issue on the service order and /v1/fiscal-documents
 func documentRoutes(h *handlers, e *core.Router) {
 	e.Group("/v1/service-orders").POST("/:id/nfse", h.issueNFSe)
+	e.Group("/v1/sales-orders").POST("/:id/nfe", h.issueNFe)
 	g := e.Group("/v1/fiscal-documents")
 	g.GET("", h.listDocuments)
 	g.GET("/:id", h.getDocument)
@@ -133,9 +137,10 @@ func store(tx *core.Tx, d *document, next *time.Time) error {
 	return tx.X(`update fiscal_document set status = $3, acbr_id = $4, series = $5, number = $6, verification_code = $7,
 		link_url = $8, messages = $9, issued_at = $10, authorized_at = $11, xml_path = $12, pdf_path = $13,
 		cancel_reason = $14, cancel_requested_at = $15, cancelled_at = $16, next_check_at = $17, updated_at = $18,
-		updated_by = $19 where tenant_id = $1 and id = $2`,
+		updated_by = $19, access_key = $20 where tenant_id = $1 and id = $2`,
 		d.Tenant, d.ID, d.Status, d.ACBrID, d.Series, d.Number, d.VerificationCode, d.LinkURL, messages, d.IssuedAt,
-		d.AuthorizedAt, d.XMLPath, d.PDFPath, d.CancelReason, d.CancelRequested, d.CancelledAt, next, tx.Now, tx.Actor)
+		d.AuthorizedAt, d.XMLPath, d.PDFPath, d.CancelReason, d.CancelRequested, d.CancelledAt, next, tx.Now, tx.Actor,
+		d.AccessKey)
 }
 
 func (d *document) view() *core.Object {
@@ -588,6 +593,8 @@ func (h *handlers) check(ctx context.Context, tenant string, id uuid.UUID, actor
 	before := d.Status
 	var err error
 	switch {
+	case d.Kind == "nfe":
+		err = h.checkNFe(ctx, d, now)
 	case d.Status == Pending && d.ACBrID == nil:
 		var n *NFSe
 		n, err = h.acbr.IssueNFSe(ctx, d.Request)
@@ -671,7 +678,7 @@ func (h *handlers) keep(ctx context.Context, d *document, kind string) {
 	if d.ACBrID == nil {
 		return
 	}
-	data, err := h.acbr.NFSeFile(ctx, *d.ACBrID, kind)
+	data, err := h.acbr.File(ctx, d.Kind, *d.ACBrID, kind)
 	if err != nil {
 		slog.Warn("The file of a fiscal document was not downloaded", "document", d.ID, "kind", kind, "error", err)
 		return
@@ -827,23 +834,42 @@ func (h *handlers) cancelDocument(c fiber.Ctx) error {
 	if d.Status != Authorized || d.ACBrID == nil {
 		return core.InvalidStatus(d.Status, "cancelar")
 	}
+	now := time.Now()
+	// The SEFAZ takes the cancellation of an NF-e up to 24 h after its authorization
+	if d.Kind == "nfe" && d.AuthorizedAt != nil && now.Sub(*d.AuthorizedAt) > 24*time.Hour {
+		return core.NewProblem(http.StatusUnprocessableEntity, "fiscal_cancel_expired", "Prazo de cancelamento encerrado",
+			"A NF-e só pode ser cancelada até 24 horas depois da autorização. Depois disso, emita uma NF-e de devolução ou procure a SEFAZ do estado.")
+	}
 	if h.acbr == nil {
 		return Unavailable()
 	}
-	cancel, err := h.acbr.CancelNFSe(ctx, *d.ACBrID, code, r.Reason)
-	if err != nil {
-		return Problem(err)
-	}
-	now := time.Now()
 	d.CancelReason, d.CancelRequested, d.Status = &r.Reason, &now, Cancelling
-	d.applyCancellation(cancel, now)
+	var said []Message
+	if d.Kind == "nfe" {
+		event, err := h.acbr.CancelNFe(ctx, *d.ACBrID, r.Reason)
+		if err != nil {
+			return Problem(err)
+		}
+		d.applyNFeCancellation(event, now)
+		said = event.Messages()
+	} else {
+		cancel, err := h.acbr.CancelNFSe(ctx, *d.ACBrID, code, r.Reason)
+		if err != nil {
+			return Problem(err)
+		}
+		d.applyCancellation(cancel, now)
+		said = cancel.Messages
+	}
 	if d.Status == Authorized {
-		// Refused by the prefecture: its messages, and the nota stays authorized
+		// Refused by the SEFAZ or the prefecture: its messages, and the nota stays authorized
 		messages := []string{}
-		for _, m := range cancel.Messages {
+		for _, m := range said {
 			messages = append(messages, strings.TrimSpace(m.Code+" "+m.Description))
 		}
 		detail := "A prefeitura recusou o cancelamento."
+		if d.Kind == "nfe" {
+			detail = "A SEFAZ recusou o cancelamento."
+		}
 		if len(messages) > 0 {
 			detail += " " + strings.Join(messages, "; ")
 		}
@@ -916,7 +942,7 @@ func (h *handlers) emailDocument(c fiber.Ctx) error {
 	if h.acbr == nil {
 		return Unavailable()
 	}
-	if err := h.acbr.EmailNFSe(ctx, *d.ACBrID, r.Emails); err != nil {
+	if err := h.acbr.Email(ctx, d.Kind, *d.ACBrID, r.Emails); err != nil {
 		return Problem(err)
 	}
 	return core.NoContent(c)
@@ -973,9 +999,9 @@ func (h *handlers) documentFile(c fiber.Ctx, kind string) error {
 			return err
 		}
 	}
-	name := "nfse-" + d.SourceCode
+	name := d.Kind + "-" + d.SourceCode
 	if d.Number != nil {
-		name = "nfse-" + *d.Number
+		name = d.Kind + "-" + *d.Number
 	}
 	return core.OK(c, core.Obj("url", h.app.Images.Presigned(*path), "fileName", name+"."+kind))
 }
@@ -1000,7 +1026,7 @@ func (h *handlers) listDocuments(c fiber.Ctx) error {
 	}
 	var e core.Errors
 	for name, values := range map[string][]string{
-		"kind": {"nfe", "nfse"}, "status": {Pending, Authorized, Rejected, Failed, Cancelling, Cancelled},
+		"kind": {"nfe", "nfse"}, "status": {Pending, Authorized, Rejected, Failed, Cancelling, Cancelled, Denied},
 		"sourceType": {"service_order", "sales_order"},
 	} {
 		if v, ok := origin.Param(name); ok && v != "" {

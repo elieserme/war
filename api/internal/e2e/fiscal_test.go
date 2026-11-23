@@ -32,6 +32,7 @@ type fakeACBr struct {
 	revoked string
 	// the NFS-e (fiscal_documents_test.go)
 	notas  map[string]*fakeNota
+	nfes   map[string]*fakeNFe
 	sent   []map[string]any
 	emails int
 }
@@ -40,7 +41,8 @@ const acbrClient, acbrSecret = "decisao-e2e", "segredo-e2e"
 
 func newFakeACBr(t *testing.T) *fakeACBr {
 	f := &fakeACBr{empresas: map[string]map[string]any{}, nfe: map[string]map[string]any{},
-		nfse: map[string]map[string]any{}, certs: map[string]bool{}, notas: map[string]*fakeNota{}}
+		nfse: map[string]map[string]any{}, certs: map[string]bool{}, notas: map[string]*fakeNota{},
+		nfes: map[string]*fakeNFe{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /token", func(w http.ResponseWriter, r *http.Request) {
 		r.ParseForm()
@@ -161,6 +163,7 @@ func newFakeACBr(t *testing.T) *fakeACBr {
 		}
 	}))
 	f.nfseRoutes(mux, authorized, read)
+	f.nfeRoutes(mux, authorized, read)
 	f.server = httptest.NewServer(mux)
 	t.Cleanup(f.server.Close)
 	return f
