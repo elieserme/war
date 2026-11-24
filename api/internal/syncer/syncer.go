@@ -123,6 +123,8 @@ func init() {
 				e.permission = e.spec.Action("read")
 			}
 		}
+		// Its writes reach the event streams (events.go)
+		core.SyncTable(e.table, e.name)
 	}
 }
 
@@ -212,6 +214,8 @@ func Routes(app *core.App, r *core.Router) {
 	g := r.Group("/v1/sync")
 	g.GET("/changes", func(c fiber.Ctx) error { return changes(app, c) })
 	g.Document("GET", "/changes", document())
+	g.GET("/events", func(c fiber.Ctx) error { return events(app, c) })
+	g.Document("GET", "/events", eventsDocument())
 }
 
 func changes(app *core.App, c fiber.Ctx) error {

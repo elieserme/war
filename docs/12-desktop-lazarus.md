@@ -80,11 +80,12 @@ Cada linha desce no mesmo formato do `GET /{recurso}/{id}` (o JSON da API), para
 
 ### 3.3 `GET /v1/sync/events` (SSE)
 
-- `text/event-stream`, autenticado pelo `Authorization` (o app manda o header; não há token na URL). Manda `event: change` com `data: {"entities":["product","stock_balance"]}` quando uma linha da empresa muda, agrupando o que muda em 1 s, e um comentário `: ping` a cada 25 s.
+- `text/event-stream`, autenticado pelo `Authorization` (o app manda o header; não há token na URL), com `products.read`. Abre com `retry: 5000` e o comentário `: ok`; manda `event: change` com `data: {"entities":["product","stock_balance"]}` quando uma linha da empresa muda, agrupando o que muda em 1 s e só as entidades que o usuário lê, e um comentário `: ping` a cada 25 s. Sem compressão.
 - Recebe-se só o que é da empresa do token. O app, ao receber, chama `/sync/changes`.
 - O token vence: o servidor fecha a conexão no `accessTokenExpiresAt`; o app renova e reconecta.
-- **Go**: os comandos que gravam nas entidades sincronizadas chamam `syncer.Touch(ctx, tenant, entities...)` (o pacote é `syncer`, para não brigar com o `sync` da biblioteca) ao confirmar a transação; ele publica um `pg_notify('sync', tenant|entidades)`, e cada instância repassa aos clientes conectados dela.
-- **Django**: o mesmo `sync.touch()` no `transaction.on_commit`, publicando no Redis (`sync:{tenant}`); o serviço `events` (uvicorn, a mesma imagem, `config/asgi_events.py`, só essa rota) assina o canal e repassa. O proxy manda `/v1/sync/events` para ele. Nada de SQL cru.
+- **Go**: não há chamada espalhada pelos comandos. Um tracer do pgx vê cada SQL da conexão de um `core.Tx` e marca as entidades das tabelas sincronizadas que ele grava (`update`, `insert into`, `delete from`; o `syncer` registra as tabelas com `core.SyncTable`). Antes do commit, o `Tx` manda um `pg_notify('decisao_sync', 'tenant|entidade,entidade')`, que o Postgres só entrega se o commit der certo. O que grava fora de um `Tx` (o job dos orçamentos vencidos) chama `core.NotifyChanges`. Cada réplica escuta numa conexão própria (`core.Changes` em `internal/core/changes.go`, como o cache de acesso) e repassa aos streams abertos nela; ao reconectar, avisa "tudo" (`*`), porque pode ter perdido algo. Ao parar, a réplica fecha os streams antes de drenar, e os apps reconectam em outra. A rota está em `internal/syncer/events.go` (`syncer.Gather` e `syncer.Ping`, que os testes encurtam).
+- **Django**: os sinais `post_save` e `post_delete` dos modelos sincronizados chamam `core.events.touch()`, que junta as entidades da transação e publica uma vez no `on_commit`, no Redis (`sync:{tenant}`). O que pula os sinais (`queryset.update`, `bulk_create`) chama `touch` (o job dos orçamentos vencidos). O serviço `events` (uvicorn, a mesma imagem, `config/asgi_events.py`) é um app ASGI cru (`core/events.py`): só essa rota e `/health`, sem os middlewares (o gzip seguraria o stream). Ele assina o canal e repassa. Nos composes, `events` sai na porta 8082 (`EVENTS_PORT`); o proxy na frente da API manda `/v1/sync/events` para ele, sem buffer. Nada de SQL cru. Esta rota não está no OpenAPI do Django (é de outro serviço); a do Go está.
+- **Testes**: `e2e/events_test.go` (duas réplicas no mesmo banco: o stream numa, as gravações na outra) e `tests/test_events.py` (o que um commit publica, com um broker em memória, e o stream no app ASGI).
 
 ### 3.4 Envio do que foi feito offline
 
@@ -152,7 +153,7 @@ Um envio recusado (4xx que não seja de rede ou `401`) para de tentar e vira con
 |------|---------|
 | **F12.1 Base do app** | `desktop/` com o projeto, high DPI (manifesto, 96 DPI, ícones, checador), SQLite e migrações, cliente HTTP com refresh e DPAPI, entrada (duas etapas, empresa, loja), janela principal; FPCUnit (26 testes: UUIDv7, banco, DPAPI, problem+json, sessão contra API falsa, high DPI). **Feita**, menos a CI (§10) |
 | **F12.2 Sync na API** | As exclusões pelo histórico; `GET /v1/sync/changes` com cursor, escopo e `410`; ids do cliente e idempotência em vendas, OS e parceiros; `channel: desktop`, `offlineAt`, `stock_review` e o caixa da venda offline (§3, §4.2); o pai carimbado quando só os filhos mudam. **Feita** nas duas APIs, com 4 testes em cada |
-| **F12.3 Eventos** | `GET /v1/sync/events` (SSE): `pg_notify` no Go; Redis e o serviço uvicorn no Django (compose e proxy) |
+| **F12.3 Eventos** | `GET /v1/sync/events` (SSE): `pg_notify` no Go; Redis e o serviço uvicorn no Django (compose e proxy). **Feita** nas duas APIs, com testes em cada |
 | **F12.4 Motor de sincronização** | As duas threads, a carga inicial e os incrementos, a fila de envio, o estado na barra e a tela da fila |
 | **F12.5 PDV** | O PDV offline e online, o pagamento, o código provisório, o comprovante impresso |
 | **F12.6 OS e produtos** | A lista e o detalhe das OS, a abertura offline com o comprovante de entrada; a consulta de produtos e estoque |

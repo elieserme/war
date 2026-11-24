@@ -75,6 +75,8 @@ type Claims struct {
 	CompanyID    string
 	MembershipID *uuid.UUID
 	SessionID    *uuid.UUID
+	// When the token stops being valid (without the leeway)
+	ExpiresAt time.Time
 }
 
 func NewJWT(s *Settings) (*JWT, error) {
@@ -126,8 +128,9 @@ func (j *JWT) verify(text string) (*Claims, string, time.Time) {
 	}
 	claims, _ := parsed.Claims.(jwt.MapClaims)
 	// Valid until the expiry, with the leeway of the parse
-	var expires time.Time
+	var expires, at time.Time
 	if exp, err := claims.GetExpirationTime(); err == nil && exp != nil {
+		at = exp.Time
 		expires = exp.Add(60 * time.Second)
 	}
 	str := func(name string) string { s, _ := claims[name].(string); return s }
@@ -143,7 +146,7 @@ func (j *JWT) verify(text string) (*Claims, string, time.Time) {
 		return nil, "token_invalid", time.Time{}
 	}
 	return &Claims{UserID: *user, Email: str("upn"), CompanyID: str("tid"), MembershipID: id("mid"),
-		SessionID: id("sid")}, "", expires
+		SessionID: id("sid"), ExpiresAt: at}, "", expires
 }
 
 // Argon2id password hashes (02 §5.2) as PHC strings, with the OWASP parameters:

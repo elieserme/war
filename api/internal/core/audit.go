@@ -92,6 +92,8 @@ type Tx struct {
 	Now      time.Time
 	revision *int64
 	done     bool
+	// The synced entities it wrote (changes.go)
+	touched map[string]bool
 }
 
 // Begin takes the write slot of the company, then a connection, then opens the transaction
@@ -120,8 +122,10 @@ func Begin(ctx context.Context, app *App, tenant string, actor uuid.UUID) (*Tx, 
 		release()
 		return nil, DBErr(err)
 	}
-	return &Tx{Tx: tx, ctx: ctx, conn: conn, release: release, App: app, Tenant: tenant, Actor: actor,
-		Auditing: true, Now: Now()}, nil
+	t := &Tx{Tx: tx, ctx: ctx, conn: conn, release: release, App: app, Tenant: tenant, Actor: actor,
+		Auditing: true, Now: Now()}
+	watched.Store(conn.Conn(), t)
+	return t, nil
 }
 
 func (t *Tx) Ctx() context.Context { return t.ctx }
@@ -131,6 +135,10 @@ func (t *Tx) TenantID() string { return t.Tenant }
 
 // Commit ends the transaction, giving back its connection and slot
 func (t *Tx) Commit() error {
+	if err := t.notifyChanges(); err != nil {
+		t.Close()
+		return err
+	}
 	err := t.Tx.Commit(t.ctx)
 	t.finish()
 	return DBErr(err)
@@ -148,6 +156,7 @@ func (t *Tx) Close() {
 func (t *Tx) finish() {
 	if !t.done {
 		t.done = true
+		watched.Delete(t.conn.Conn())
 		t.conn.Release()
 		t.release()
 	}

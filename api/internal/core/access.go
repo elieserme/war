@@ -30,6 +30,8 @@ type App struct {
 	WriteSlots *WriteSlots
 	// Seals the TOTP secrets of the platform accounts
 	Sealer *Sealer
+	// The changes of the synced tables, for the event streams (changes.go)
+	Changes *Changes
 	// Shutting down: /health/ready answers 503 while the requests are still served, so the
 	// proxy takes this replica out first (SHUTDOWN_DELAY, cmd/decisao)
 	Draining atomic.Bool
@@ -204,7 +206,9 @@ type Caller struct {
 	CompanyID    string
 	MembershipID *uuid.UUID
 	SessionID    *uuid.UUID
-	access       *Access
+	// When the token expires
+	ExpiresAt time.Time
+	access    *Access
 }
 
 // Company is the company of the token, or 401
@@ -259,7 +263,7 @@ func (a *App) Authenticate(c fiber.Ctx) (*Caller, error) {
 		return nil, Unauthorized(code, "Token de acesso inválido ou expirado.")
 	}
 	caller := &Caller{UserID: claims.UserID, Email: claims.Email, CompanyID: claims.CompanyID,
-		MembershipID: claims.MembershipID, SessionID: claims.SessionID}
+		MembershipID: claims.MembershipID, SessionID: claims.SessionID, ExpiresAt: claims.ExpiresAt}
 	caller.access = &Access{Permissions: map[string]bool{}}
 	if caller.CompanyID != "" && caller.MembershipID != nil {
 		if err := CheckTenant(caller.CompanyID); err != nil {

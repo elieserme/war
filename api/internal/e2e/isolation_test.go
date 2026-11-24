@@ -190,6 +190,11 @@ func TestIsolationOfEveryRouteOfTheOpenAPI(t *testing.T) {
 		if strings.Contains(path, "{") || !strings.HasPrefix(path, "/v1/") || obj(t, paths[path])["get"] == nil {
 			continue
 		}
+		// A stream (the events of the sync) answers until the token expires: its isolation is
+		// TestTheEventsTellWhatChangedOnEveryReplica
+		if at(paths[path], "get.responses.200.content.text/event-stream") != nil {
+			continue
+		}
 		reply := api.get(path, b)
 		truth(t, reply.Status < 500, path, ": ", reply.Status)
 		if id := leaks(reply.Text()); id != "" {

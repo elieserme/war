@@ -55,26 +55,34 @@ func Unscoped(sql string) string {
 // TenantGuard, when set (by the tests), hears of every statement Unscoped refuses
 var TenantGuard func(sql, why string)
 
-type guardTracer struct{}
+// tracer sees every statement: the writes of a Tx to the synced tables (changes.go) and, in the
+// tests, the guard of the companies
+type tracer struct{ guard bool }
 
-func (guardTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
-	if why := Unscoped(data.SQL); why != "" {
-		TenantGuard(data.SQL, why)
+func (g tracer) TraceQueryStart(ctx context.Context, conn *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	noteWrites(conn, data.SQL)
+	if g.guard {
+		if why := Unscoped(data.SQL); why != "" {
+			TenantGuard(data.SQL, why)
+		}
 	}
 	return ctx
 }
 
-func (guardTracer) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+func (tracer) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
 
 // The statements of a batch (Tx.Send) go through the guard as well
-func (guardTracer) TraceBatchStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceBatchStartData) context.Context {
+func (tracer) TraceBatchStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceBatchStartData) context.Context {
 	return ctx
 }
 
-func (guardTracer) TraceBatchQuery(_ context.Context, _ *pgx.Conn, data pgx.TraceBatchQueryData) {
-	if why := Unscoped(data.SQL); why != "" {
-		TenantGuard(data.SQL, why)
+func (g tracer) TraceBatchQuery(_ context.Context, conn *pgx.Conn, data pgx.TraceBatchQueryData) {
+	noteWrites(conn, data.SQL)
+	if g.guard {
+		if why := Unscoped(data.SQL); why != "" {
+			TenantGuard(data.SQL, why)
+		}
 	}
 }
 
-func (guardTracer) TraceBatchEnd(context.Context, *pgx.Conn, pgx.TraceBatchEndData) {}
+func (tracer) TraceBatchEnd(context.Context, *pgx.Conn, pgx.TraceBatchEndData) {}

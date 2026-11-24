@@ -18,7 +18,7 @@ import logging
 import re
 import secrets
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID
 
@@ -80,6 +80,8 @@ class Claims:
     company_id: str
     membership_id: UUID | None
     session_id: UUID | None
+    # When the token stops being valid (without the leeway)
+    expires_at: datetime | None = None
 
 
 def validate_token(text: str) -> tuple[Claims | None, str]:
@@ -110,6 +112,7 @@ def validate_token(text: str) -> tuple[Claims | None, str]:
             company_id=text_of("tid"),
             membership_id=parse_uuid(text_of("mid")),
             session_id=parse_uuid(text_of("sid")),
+            expires_at=datetime.fromtimestamp(claims["exp"], UTC) if isinstance(claims.get("exp"), int) else None,
         ),
         "",
     )
@@ -208,6 +211,7 @@ class Caller:
         self.company_id = claims.company_id
         self.membership_id = claims.membership_id
         self.session_id = claims.session_id
+        self.expires_at = claims.expires_at
         self.access = access
         self._user = None
 

@@ -70,6 +70,8 @@ func run() error {
 	listening, stopListening := context.WithCancel(context.Background())
 	defer stopListening()
 	app.Accesses.Listen(listening, app.DB)
+	// The changes of every replica, for the event streams of the sync open here
+	app.Changes.Listen(listening, app.DB)
 	api := server.Fiber(app)
 	listener, err := server.Listen(settings, "")
 	if err != nil {
@@ -89,6 +91,8 @@ func run() error {
 	}
 	// Behind the proxy of the replicas (Caddy, docker-compose.prod.yml): /health/ready answers
 	// 503 while this one still serves, until the proxy has taken it out of the rotation
+	// The event streams end first: their clients connect again, to a replica that stays
+	app.Changes.Close()
 	if settings.ShutdownDelay > 0 {
 		app.Draining.Store(true)
 		slog.Info("Draining", "for", settings.ShutdownDelay.String())

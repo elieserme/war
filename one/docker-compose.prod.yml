@@ -94,6 +94,18 @@ services:
     ports:
       - "${API_PORT:-8080}:8080"
 
+  # GET /v1/sync/events (docs/12 §3.3): the streams of the desktop, on uvicorn. The proxy in front
+  # of the API sends /v1/sync/events here (EVENTS_PORT) and the rest to the api (API_PORT); it must
+  # not buffer the answer (text/event-stream) nor cut it before 60 s (a ping every 25 s).
+  events:
+    <<: *app
+    command: ["uvicorn", "config.asgi_events:application", "--host", "0.0.0.0", "--port", "8080",
+      "--timeout-graceful-shutdown", "3", "--proxy-headers", "--no-access-log"]
+    mem_limit: 256m
+    stop_grace_period: 10s
+    ports:
+      - "${EVENTS_PORT:-8082}:8080"
+
   worker:
     <<: *app
     command: ["celery", "-A", "config", "worker", "-l", "info", "--concurrency", "2"]

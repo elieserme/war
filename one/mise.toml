@@ -1,8 +1,8 @@
 # Everything runs in Docker (docker-compose.yml): Smart App Control on Windows blocks unsigned
 # native modules, so Python never runs on the host.
 [tasks.dev]
-description = "The API on :8081, the worker, beat, PostgreSQL and Redis"
-run = "docker compose up --build api worker beat"
+description = "The API on :8081, the events of the sync on :8082, the worker, beat, PostgreSQL and Redis"
+run = "docker compose up --build api events worker beat"
 
 [tasks.test]
 description = "All the tests (pytest; `mise run test -- -k name` for some)"

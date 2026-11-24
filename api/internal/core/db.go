@@ -68,9 +68,7 @@ func Connect(ctx context.Context, s *Settings) (*DB, error) {
 		registerTypes(c.TypeMap())
 		return nil
 	}
-	if TenantGuard != nil {
-		config.ConnConfig.Tracer = guardTracer{}
-	}
+	config.ConnConfig.Tracer = tracer{guard: TenantGuard != nil}
 	db := &DB{AcquireTimeout: s.DatabaseAcquisitionTimeout}
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {

@@ -1071,6 +1071,11 @@ func ExpireQuotes(ctx context.Context, db *core.DB) (int64, error) {
 		if err != nil {
 			return expired, core.DBErr(err)
 		}
+		if tag.RowsAffected() > 0 {
+			if err := core.NotifyChanges(ctx, tx, company, "sales_order"); err != nil {
+				return expired, err
+			}
+		}
 		expired += tag.RowsAffected()
 	}
 	return expired, core.DBErr(tx.Commit(ctx))

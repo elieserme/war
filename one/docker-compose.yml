@@ -35,6 +35,11 @@ services:
     <<: *app
     command: python manage.py runserver 0.0.0.0:8080
     ports: ["127.0.0.1:8081:8080"]
+  # GET /v1/sync/events (docs/12 §3.3): the streams of the desktop, on uvicorn
+  events:
+    <<: *app
+    command: uvicorn config.asgi_events:application --host 0.0.0.0 --port 8080 --reload
+    ports: ["127.0.0.1:8082:8080"]
   worker:
     <<: *app
     command: celery -A config worker -l info

@@ -161,14 +161,24 @@ func Serve(f *fiber.App, listener net.Listener) error {
 }
 
 // serverLog takes the log of fasthttp to slog. A failed TLS handshake (scanners, clients
-// without TLS 1.2, clear text on the TLS port) is routine on a public port: debug; the rest
-// is a warning.
+// without TLS 1.2, clear text on the TLS port) is routine on a public port, and so is a write to a
+// client that left (an event stream of the sync closed by its app): debug; the rest is a warning.
 type serverLog struct{}
+
+// gone: the client closed the connection while it was written to
+func gone(message string) bool {
+	for _, s := range []string{"broken pipe", "connection reset", "wsasend", "forcibly closed"} {
+		if strings.Contains(message, s) {
+			return true
+		}
+	}
+	return false
+}
 
 func (serverLog) Printf(format string, args ...any) {
 	message := strings.TrimSpace(fmt.Sprintf(format, args...))
 	level := slog.LevelWarn
-	if strings.Contains(message, "tls: ") || strings.Contains(message, "TLS handshake") {
+	if strings.Contains(message, "tls: ") || strings.Contains(message, "TLS handshake") || gone(message) {
 		level = slog.LevelDebug
 	}
 	slog.Log(context.Background(), level, message, "source", "fasthttp")

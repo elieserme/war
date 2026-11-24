@@ -336,6 +336,8 @@ CURRENCIES = ("BRL",)
 
 # Tasks (Celery on Redis, the schedule in django-celery-beat)
 CELERY_BROKER_URL = env("REDIS_URL", "redis://localhost:6379/0")
+# The changes of the synced tables, to the events service (core/events.py, docs/12 §3.3)
+SYNC_REDIS_URL = env("REDIS_URL", "redis://localhost:6379/0")
 CELERY_TASK_ALWAYS_EAGER = env_bool("CELERY_TASK_ALWAYS_EAGER", False)
 CELERY_TIMEZONE = "UTC"
 CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
