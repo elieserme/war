@@ -4,6 +4,8 @@
  * service (technician, priority, promised date, where) and the review. Abrir OS sends POST
  * /service-orders; the photos go into the queue of the device and up from there (07 §10.5), so the
  * order opens even when the photos cannot go up now. Then the order opens with the receipt of entry.
+ * Without connection, who has service_orders.offline opens it on the device (13 §4.3): kept with a
+ * provisional code and sent by the sync, before its photos.
  */
 import React, {useState} from 'react';
 import {ActivityIndicator, ScrollView} from 'react-native';
@@ -14,7 +16,7 @@ import {useMutation, useQueryClient} from '@tanstack/react-query';
 import {Block, Button, Image, Input, Text} from '../components';
 import Chips from '../components/erp/Chips';
 import Notice from '../components/erp/Notice';
-import {api, errorMessage} from '../api/client';
+import {api, errorMessage, NetworkError} from '../api/client';
 import {useMembers} from '../api/serviceOrders';
 import type {ServiceOrder} from '../api/types';
 import {useAuth} from '../hooks/useAuth';
@@ -35,6 +37,10 @@ import {
   type EquipmentDraft,
   type NewOrder,
 } from '../shared/serviceOrder';
+import {useOfflineWriter} from '../hooks/useSync';
+import {useOffline} from '../sync/context';
+import {recordServiceOrder, type OrderBody} from '../sync/serviceOrder';
+import {uuid7} from '../sync/uuid7';
 
 const LAST = 4;
 
@@ -47,6 +53,8 @@ export default function ServiceOrderNew() {
   const route = useRoute<RouteProp<AppStackParams, 'ServiceOrderNew'>>();
   const queryClient = useQueryClient();
   const queue = usePhotoQueue();
+  const writer = useOfflineWriter('service_orders.offline');
+  const noConnection = useOffline();
   const members = useMembers();
 
   const [step, setStep] = useState(0);
@@ -82,7 +90,28 @@ export default function ServiceOrderNew() {
   const problem = problems[step];
 
   const create = useMutation({
-    mutationFn: () => api.post<ServiceOrder>('/service-orders', newOrderBody(order, storeId as string, promisedDay)),
+    mutationFn: async () => {
+      const body = newOrderBody(order, storeId as string, promisedDay);
+      // The id of the app: sent again (the answer lost), the same order
+      const id = uuid7();
+      if (!noConnection || !writer) {
+        try {
+          return await api.post<ServiceOrder>('/service-orders', {...body, id});
+        } catch (error) {
+          if (!(error instanceof NetworkError) || !writer) throw error;
+        }
+      }
+      if (!writer) throw new NetworkError();
+      const kept = await recordServiceOrder(writer.db, writer.engine, {
+        id,
+        body: body as unknown as OrderBody,
+        userId: writer.userId,
+        deviceNumber: writer.deviceNumber,
+        now: new Date(),
+      });
+      writer.wake();
+      return kept;
+    },
     onSuccess: async (created) => {
       queryClient.invalidateQueries({queryKey: ['service-orders']});
       for (const photo of order.photos) {
@@ -306,6 +335,7 @@ export default function ServiceOrderNew() {
         {steps[step]}
       </Block>
       <Block flex={0} color={colors.card} padding={sizes.padding}>
+        {noConnection && writer ? <Notice tone="warning" message={t('wizard.offline')} /> : null}
         <Notice message={create.isError ? errorMessage(create.error) : tried && problem ? problem : null} />
         <Block row flex={0}>
           {step > 0 ? (

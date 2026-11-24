@@ -15,6 +15,9 @@ import {read} from '../sync/mirror';
 import type {Schema, ServiceOrder, ServiceOrderAttachment, ServiceOrderPrint, ServiceOrderStatus} from './types';
 import {useAuth} from '../hooks/useAuth';
 import {serviceOrderReceiptHtml} from '../shared/serviceOrderReceipt';
+import type {Db} from '../db/types';
+import {keepHeading, type CompanyFallback} from '../sync/sale';
+import {localOrderPrint} from '../sync/serviceOrder';
 
 const PAGE = 20;
 const persist = {persist: true};
@@ -66,10 +69,11 @@ export function useServiceOrder(id: string) {
   });
 }
 
-export function useAttachments(id: string) {
+export function useAttachments(id: string, enabled = true) {
   return useQuery({
     queryKey: ['service-orders', 'one', id, 'attachments'],
     meta: persist,
+    enabled,
     // The links are signed for a while: read again after some minutes
     staleTime: 5 * 60_000,
     queryFn: () => api.get<ServiceOrderAttachment[]>(`/service-orders/${id}/attachments`),
@@ -111,10 +115,22 @@ export function useMembers() {
 
 export const serviceOrderPrint = (id: string) => api.get<ServiceOrderPrint>(`/service-orders/${id}/print`);
 
-/** The receipt of the order of now (entry, or delivery once delivered) as an A4 PDF, to the share sheet. */
-export async function shareServiceOrderReceipt(id: string, title: string) {
-  const data = await serviceOrderPrint(id);
-  const {uri} = await Print.printToFileAsync({html: serviceOrderReceiptHtml(data)});
+/**
+ * The receipt of the order of now (entry, or delivery once delivered) as an A4 PDF, to the share
+ * sheet. An order kept on the device and not sent yet (13 §4.3) has its receipt of entry made here.
+ */
+export async function shareServiceOrderReceipt(id: string, title: string, local?: {db: Db; waiting: boolean; fallback: CompanyFallback}) {
+  let data: ServiceOrderPrint | null = null;
+  let provisional = false;
+  if (local?.waiting) {
+    data = await localOrderPrint(local.db, id, local.fallback);
+    provisional = data !== null;
+  }
+  if (!data) {
+    data = await serviceOrderPrint(id);
+    if (local) await keepHeading(local.db, data).catch(() => undefined);
+  }
+  const {uri} = await Print.printToFileAsync({html: serviceOrderReceiptHtml(data, provisional)});
   if (await Sharing.isAvailableAsync()) {
     await Sharing.shareAsync(uri, {mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: title});
   } else {

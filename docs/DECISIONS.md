@@ -57,8 +57,8 @@ O repositório desenvolve **duas soluções do mesmo ERP, lado a lado**, sobre o
   semana; a busca precisa de conexão. A F13 (13) troca isso pelo modelo do desktop: banco local,
   venda e OS offline para quem tem `sales.offline` e `service_orders.offline`; a F13.1 (APIs) está
   feita; a F13.2 e a F13.3 trouxeram o banco local às telas de leitura (estoque, clientes, OS), a
-  fila de envio e a entrada sem conexão. Concluir a venda e abrir a OS sem conexão vêm na F13.4 e
-  na F13.5.
+  fila de envio e a entrada sem conexão. A F13.4 e a F13.5 trouxeram a venda e a abertura de OS sem
+  conexão; o resto da OS segue online.
 - **A venda online não passa pela fila** (13 §4.1): sobe direto, com o id do app, e um erro da API
   aparece na tela; só sem conexão (ou com a conexão caindo no envio) ela fica no aparelho, e o mesmo
   id evita a venda dobrada. Assim a fila só guarda o que não tinha como subir.

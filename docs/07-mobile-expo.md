@@ -283,7 +283,8 @@ Sair
 
 - A lista e o detalhe das OS do técnico ficam em cache para leitura.
 - Fotos tiradas sem conexão ficam em fila local (arquivo no sandbox do app + metadados no AsyncStorage) e são enviadas quando a conexão voltar (`OfflineBanner` mostra a fila).
-- Mudanças de status e itens exigem conexão na v1.
+- Sem conexão, quem tem `service_orders.offline` abre a OS no aparelho, com código provisório e o comprovante de entrada provisório (13 §4.3).
+- Mudanças de status e itens exigem conexão.
 
 ## 11. Comprovantes (PDF)
 

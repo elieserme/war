@@ -216,13 +216,35 @@ interface Heading {
   stores: Record<string, SalesPrint['store']>;
 }
 
+/** The parts of a receipt printed online (of a sale or a service order) the heading keeps */
+export interface PrintedHeading {
+  company: SalesPrint['company'];
+  store: SalesPrint['store'];
+  order: {storeId: string};
+}
+
 /** Keeps the company and the store of a receipt printed online, for the receipts made offline */
-export async function keepHeading(db: Db, print: SalesPrint): Promise<void> {
+export async function keepHeading(db: Db, print: PrintedHeading): Promise<void> {
   const text = await getMeta(db, 'receipt_heading');
   const heading: Heading = text ? (JSON.parse(text) as Heading) : {company: print.company, stores: {}};
   heading.company = print.company;
   if (print.order.storeId) heading.stores[print.order.storeId] = print.store;
   await setMeta(db, 'receipt_heading', JSON.stringify(heading));
+}
+
+/** The company and the store of the receipts made offline: the kept heading, or what the device knows */
+export async function headingOf(
+  db: Db,
+  storeId: string,
+  fallback: CompanyFallback,
+): Promise<{company: SalesPrint['company']; store: SalesPrint['store']}> {
+  const text = await getMeta(db, 'receipt_heading');
+  const heading: Heading | null = text ? (JSON.parse(text) as Heading) : null;
+  const store = await read<{name: string}>(db, 'store', storeId);
+  return {
+    company: heading?.company ?? {name: fallback.name, document: fallback.document, address: null, email: null, phone: null},
+    store: heading?.stores[storeId] ?? {name: store?.name ?? '', address: null, document: null, email: null, phone: null, openingHours: null},
+  };
 }
 
 export interface CompanyFallback {
