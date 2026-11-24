@@ -30,7 +30,8 @@ desktop/
     data/       uDb (conexão, pragmas, migrações, meta), uSchema (o SQL das migrações), os repositórios
     api/        uTls (OpenSSL 3 com verificação do certificado), uApi (TFPHTTPClient, refresh do token,
                 problem+json)
-    sync/       uUuid (UUIDv7); uSyncThread (puxar e enviar), uEventsThread (SSE), uOutbox (F12.4)
+    sync/       uUuid (UUIDv7); uMirror (as tabelas espelho e o upsert), uSyncEngine (puxar, a fila e os
+                conflitos, sem thread), uSyncService (TSyncThread, TEventsThread e o dono das duas)
     forms/      fLogin, fMain; fPos (PDV), fPayment, fServiceOrders, fServiceOrder, fProducts, fSyncStatus
     print/      o comprovante da venda e o da entrada da OS
   res/          ícones (PNG em 16 a 64 px, gerados do Phosphor duotone, §6) e as raízes da Mozilla
@@ -122,12 +123,14 @@ Cada linha desce no mesmo formato do `GET /{recurso}/{id}` (o JSON da API), para
 - **Fila de envio**: o que espera subir, o que subiu e os conflitos, com "tentar de novo" e "descartar" (só a venda nunca enviada, com confirmação).
 
 ### 5.2 Threads
-- `TSyncThread`: puxa as mudanças e envia a fila; acorda pelo SSE, por um timer de 30 s e quando a tela grava algo. Tem a sua conexão SQLite; avisa a tela pelo `TThread.Queue`.
-- `TEventsThread`: mantém o SSE, com espera crescente entre as reconexões (1 s a 60 s). Sem rede, as duas dormem e o app segue offline.
+- `TSyncThread`: envia a fila e depois puxa as mudanças (o `TSyncEngine`); acorda pelo SSE, por um timer de 30 s e quando a tela grava algo (`Wake`). Tem a sua conexão SQLite; avisa a tela pelo `TThread.Queue` (online, na fila, recusados, a última sincronização, a sessão encerrada).
+- Cada evento (e a abertura do stream) puxa na hora **e de novo 5,5 s depois**: a API só responde uma linha com 5 s (`Settle`, para não pular uma transação que ainda faz commit), e o evento chega antes disso, até 1 s depois da gravação. Medido contra a API Go: a marca criada lá chega no banco local em uns 7 s.
+- `TEventsThread`: mantém o SSE, com espera crescente entre as reconexões (1 s a 60 s); um `401` renova o token e reconecta na hora; um minuto sem nada (o ping vem a cada 25 s) é conexão morta. Sem rede, as duas seguem tentando e o app segue offline.
+- Sair (ou trocar de operador) para as duas na hora: o Windows não acorda um `recv` bloqueado com `shutdown`, então os sockets do stream esperam com `select` de 250 ms em 250 ms e veem o corte entre duas esperas (`TCuttableHttpClient`, no `uTls`); fechar o socket de fora poderia fechar o de outra thread que recebesse o mesmo número.
 - As telas leem e gravam pela conexão da thread principal; o SQLite em WAL deixa as duas lerem enquanto uma grava.
 
 ### 5.3 Conflitos
-Um envio recusado (4xx que não seja de rede ou `401`) para de tentar e vira conflito, com a mensagem da API em português. 5xx e falta de rede tentam de novo com espera crescente.
+A fila sobe na ordem em que foi feita (o cliente novo antes da venda dele). Enviado, a resposta da API (com o código final) substitui o registro local. Um envio recusado (4xx que não seja `401`, `408` ou `429`) para de tentar e vira conflito, com a mensagem da API em português e os campos; os itens seguintes continuam. 5xx, `408` e `429` tentam de novo com espera crescente (5 s, 10 s, 20 s até 5 min) e seguram os itens seguintes, para não inverter a ordem. Sem rede nada conta como tentativa. Um `401` (a sessão acabou) para tudo até entrar de novo, sem perder a fila. Na tela da fila, o conflito pode ser reenviado (depois de corrigido) ou descartado: some da fila e da tabela local, porque nunca chegou na API.
 
 ## 6. Alta resolução (high DPI)
 
@@ -139,12 +142,12 @@ Um envio recusado (4xx que não seja de rede ou `401`) para de tentar e vira con
 
 ## 7. Banco local
 
-`meta` (versão do esquema, estação, empresa, usuário, refresh token cifrado), `sync_state` (cursor, `scope`, última sincronização), as tabelas espelho (`store`, `warehouse`, `category`, `unit`, `brand`, `payment_method`, `payment_term`, `product`, `stock_balance`, `partner`, `sales_order`, `sales_order_item`, `sales_payment`, `service_order`, `service_order_equipment`, `service_order_item`, `cash_session`, `settings`), com as colunas que as telas usam mais o `json` completo, e a `outbox` (`id`, `kind`, `entity_id`, `body`, `status` `pending`/`sent`/`conflict`, `attempts`, `next_try_at`, `error`, `created_at`, `sent_at`). Os valores em dinheiro são texto decimal (como na API) e somados com `Currency` do Pascal (4 casas fixas), nunca `Double`.
+`meta` (versão do esquema, estação, empresa, usuário, refresh token cifrado), `sync_state` (o cursor e a última sincronização; o `410` esvazia os espelhos e carrega tudo de novo), as tabelas espelho, uma por entidade do `/sync/changes` e com o mesmo nome (`store`, `warehouse`, `category`, `unit`, `brand`, `payment_method`, `payment_term`, `product`, `stock_balance`, `partner`, `cash_session`, `sales_order`, `service_order`; `settings` quando a API a sincronizar), com as colunas que as telas filtram mais o `json` completo como a API respondeu (os filhos, itens, pagamentos e equipamentos, vão no `json`). Cada página de mudanças e o seu cursor entram numa transação. As vendas e as OS encerradas de mais de 90 dias saem do banco local, menos as que esperam na fila. Uma entidade que o app não conhece (API mais nova) é ignorada. Por fim, e a `outbox` (`id`, `kind`, `entity_id`, `body`, `status` `pending`/`sent`/`conflict`, `attempts`, `next_try_at`, `error`, `created_at`, `sent_at`). Os valores em dinheiro são texto decimal (como na API) e somados com `Currency` do Pascal (4 casas fixas), nunca `Double`.
 
 ## 8. Testes
 
 - **APIs**: e2e nas duas, como o resto: a carga inicial e os incrementos, as exclusões, o `410`, o escopo por loja e permissão, o isolamento entre empresas; o id do cliente (repetido responde o mesmo, de outra empresa `409`); a venda offline sem estoque (`stock_review`), o caixa fechado; o SSE (recebe a mudança da sua empresa e não a de outra).
-- **Desktop (FPCUnit, console, na CI)**: o UUIDv7, os totais da venda (os mesmos exemplos da API), o cursor e o upsert do sync contra um servidor falso, a fila (ordem, retentativas, conflito), as migrações do SQLite e o checador dos `.lfm`.
+- **Desktop (FPCUnit, console, na CI)**: o UUIDv7, os totais da venda (os mesmos exemplos da API), o cursor e o upsert do sync contra um servidor falso, a fila (ordem, retentativas, conflito), as migrações do SQLite e o checador dos `.lfm`. Com `DESKTOP_LIVE_API`, `DESKTOP_LIVE_EMAIL` e `DESKTOP_LIVE_PASSWORD`, o `TLiveSyncTest` roda contra uma API de desenvolvimento: a carga inicial e uma marca criada e excluída lá, que chegam pelo SSE.
 - **Manual**: high DPI a 100/150/200% e com dois monitores; tirar o cabo de rede no meio de uma venda; vender offline, voltar e conferir a venda, o estoque e o caixa no frontend.
 
 ## 9. Fases
@@ -154,7 +157,7 @@ Um envio recusado (4xx que não seja de rede ou `401`) para de tentar e vira con
 | **F12.1 Base do app** | `desktop/` com o projeto, high DPI (manifesto, 96 DPI, ícones, checador), SQLite e migrações, cliente HTTP com refresh e DPAPI, entrada (duas etapas, empresa, loja), janela principal; FPCUnit (26 testes: UUIDv7, banco, DPAPI, problem+json, sessão contra API falsa, high DPI). **Feita**, menos a CI (§10) |
 | **F12.2 Sync na API** | As exclusões pelo histórico; `GET /v1/sync/changes` com cursor, escopo e `410`; ids do cliente e idempotência em vendas, OS e parceiros; `channel: desktop`, `offlineAt`, `stock_review` e o caixa da venda offline (§3, §4.2); o pai carimbado quando só os filhos mudam. **Feita** nas duas APIs, com 4 testes em cada |
 | **F12.3 Eventos** | `GET /v1/sync/events` (SSE): `pg_notify` no Go; Redis e o serviço uvicorn no Django (compose e proxy). **Feita** nas duas APIs, com testes em cada |
-| **F12.4 Motor de sincronização** | As duas threads, a carga inicial e os incrementos, a fila de envio, o estado na barra e a tela da fila |
+| **F12.4 Motor de sincronização** | As duas threads, a carga inicial e os incrementos, a fila de envio, o estado na barra e a tela da fila. **Feita**: espelhos (migração 2), `TSyncEngine`, `TSyncService`, a barra (sincronizado, enviando, offline, recusados) e a tela da fila (reenviar, descartar); 13 testes novos contra a API falsa (39 no total) e o teste ao vivo, conferido na API Go |
 | **F12.5 PDV** | O PDV offline e online, o pagamento, o código provisório, o comprovante impresso |
 | **F12.6 OS e produtos** | A lista e o detalhe das OS, a abertura offline com o comprovante de entrada; a consulta de produtos e estoque |
 | Depois | Windows 64 bits; o instalador e a atualização automática; o caixa offline; as ações da OS e os cadastros offline; NFC-e no desktop (11 §12); Linux |

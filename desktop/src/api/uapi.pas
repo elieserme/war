@@ -64,6 +64,9 @@ type
     function Call(const Method, Path: string; Body: TJSONData = nil; Auth: Boolean = True): TJSONData;
     function Get(const Path: string): TJSONData;
     function Post(const Path: string; Body: TJSONData; Auth: Boolean = True): TJSONData;
+    { A new access token after UsedToken was refused (the stream of the events): False when the
+      session is over or the API did not answer. }
+    function RefreshAfter(const UsedToken: string): Boolean;
     { The X-Total-Count of the last list. }
     property LastTotal: Int64 read FLastTotal;
     property BaseUrl: string read FBaseUrl write FBaseUrl;
@@ -333,6 +336,16 @@ end;
 function TApiClient.Get(const Path: string): TJSONData;
 begin
   Result := Call('GET', Path);
+end;
+
+function TApiClient.RefreshAfter(const UsedToken: string): Boolean;
+begin
+  try
+    Result := TryRefresh(UsedToken);
+  except
+    on ENetworkError do
+      Result := False;
+  end;
 end;
 
 function TApiClient.Post(const Path: string; Body: TJSONData; Auth: Boolean): TJSONData;

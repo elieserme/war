@@ -16,15 +16,30 @@ uses
 
 { Writes the roots (Windows and the bundle) to RootsFile and loads OpenSSL; call once at start. }
 procedure SetupTls(const RootsFile: string);
-{ An HTTP client whose HTTPS connections are verified (the caller frees it). }
-function NewHttpClient: TFPHTTPClient;
+type
+  THttpClientClass = class of TFPHTTPClient;
+
+  { A client whose read can be ended from another thread (the stream of the events): Windows does
+    not wake a blocked recv on a shutdown, so its sockets wait with select, a quarter of a second
+    at a time, and Cut is seen between two waits. }
+  TCuttableHttpClient = class(TFPHTTPClient)
+  private
+    FCut: LongInt;
+  public
+    { From another thread: the read in progress fails within 250 ms, and so does the next. }
+    procedure Cut;
+    function IsCut: Boolean;
+  end;
+
+{ An HTTP client whose HTTPS connections are verified (the caller frees it); of AClass when given. }
+function NewHttpClient(AClass: THttpClientClass = nil): TFPHTTPClient;
 { How many roots SetupTls wrote (for the tests and the log). }
 function RootCount: Integer;
 
 implementation
 
 uses
-  Windows, base64, LResources, openssl, fpopenssl, sslsockets, opensslsockets;
+  Windows, WinSock2, base64, LResources, openssl, fpopenssl, sslsockets, opensslsockets;
 
 type
   PCertContext = ^TCertContext;
@@ -42,8 +57,20 @@ type
 
   { The OpenSSL handler that also checks the host name of the certificate. }
   TVerifiedHandler = class(TOpenSSLSocketHandler)
+  private
+    FClient: TCuttableHttpClient;
   protected
     function DoVerifyCert: Boolean; override;
+  public
+    function Recv(const Buffer; Count: Integer): Integer; override;
+  end;
+
+  { Plain HTTP (the tests, a local API), cuttable as well. }
+  TPlainHandler = class(TSocketHandler)
+  private
+    FClient: TCuttableHttpClient;
+  public
+    function Recv(const Buffer; Count: Integer): Integer; override;
   end;
 
   THandlerFactory = class
@@ -172,13 +199,72 @@ begin
   Result := Result and inherited DoVerifyCert;
 end;
 
+procedure TCuttableHttpClient.Cut;
+begin
+  InterLockedExchange(FCut, 1);
+  Terminate;
+end;
+
+function TCuttableHttpClient.IsCut: Boolean;
+begin
+  Result := InterLockedCompareExchange(FCut, 0, 0) = 1;
+end;
+
+{ True when there is something to read (or the socket failed, which recv then reports); False when
+  the client was cut or nothing came within the IOTimeout of the socket. }
+function ReadyToRead(Handler: TSocketHandler; Client: TCuttableHttpClient): Boolean;
+var
+  Fds: TFDSet;
+  Wait: TTimeVal;
+  Waited, Limit: Integer;
+begin
+  if Client = nil then
+    Exit(True);
+  Waited := 0;
+  Limit := Handler.Socket.IOTimeout;
+  repeat
+    if Client.IsCut then
+      Exit(False);
+    // Bytes OpenSSL already decrypted are not seen by select
+    if Handler.BytesAvailable > 0 then
+      Exit(True);
+    FD_ZERO(Fds);
+    FD_SET(Handler.Socket.Handle, Fds);
+    Wait.tv_sec := 0;
+    Wait.tv_usec := 250000;
+    if select(0, @Fds, nil, nil, @Wait) <> 0 then
+      Exit(not Client.IsCut);
+    Inc(Waited, 250);
+  until (Limit > 0) and (Waited >= Limit);
+  Result := False;
+end;
+
+function TVerifiedHandler.Recv(const Buffer; Count: Integer): Integer;
+begin
+  if not ReadyToRead(Self, FClient) then
+    Exit(-1);
+  Result := inherited Recv(Buffer, Count);
+end;
+
+function TPlainHandler.Recv(const Buffer; Count: Integer): Integer;
+begin
+  if not ReadyToRead(Self, FClient) then
+    Exit(-1);
+  Result := inherited Recv(Buffer, Count);
+end;
+
 procedure THandlerFactory.GetHandler(Sender: TObject; const UseSSL: Boolean; out AHandler: TSocketHandler);
 var
   Handler: TVerifiedHandler;
+  Client: TCuttableHttpClient;
 begin
+  Client := nil;
+  if Sender is TCuttableHttpClient then
+    Client := TCuttableHttpClient(Sender);
   if not UseSSL then
   begin
-    AHandler := TSocketHandler.Create;
+    AHandler := TPlainHandler.Create;
+    TPlainHandler(AHandler).FClient := Client;
     Exit;
   end;
   if Roots = '' then
@@ -187,12 +273,15 @@ begin
   Handler.VerifyPeerCert := True;
   Handler.SendHostAsSNI := True;
   Handler.CertificateData.CertCA.FileName := Roots;
+  Handler.FClient := Client;
   AHandler := Handler;
 end;
 
-function NewHttpClient: TFPHTTPClient;
+function NewHttpClient(AClass: THttpClientClass): TFPHTTPClient;
 begin
-  Result := TFPHTTPClient.Create(nil);
+  if AClass = nil then
+    AClass := TFPHTTPClient;
+  Result := AClass.Create(nil);
   Result.OnGetSocketHandler := @Factory.GetHandler;
   Result.ConnectTimeout := 10000;
   Result.IOTimeout := 30000;

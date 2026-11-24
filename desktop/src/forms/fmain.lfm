@@ -14,6 +14,7 @@ object MainForm: TMainForm
   Position = poScreenCenter
   WindowState = wsMaximized
   OnCreate = FormCreate
+  OnDestroy = FormDestroy
   OnShow = FormShow
   LCLVersion = '4.8.0.0'
   object StatusPanel: TPanel
@@ -268,6 +269,101 @@ object MainForm: TMainForm
         Font.Color = clGrayText
         ParentFont = False
         WordWrap = True
+      end
+      object QueuePanel: TPanel
+        Left = 32
+        Height = 445
+        Top = 93
+        Width = 740
+        Align = alClient
+        BorderSpacing.Left = 32
+        BorderSpacing.Top = 16
+        BorderSpacing.Right = 32
+        BorderSpacing.Bottom = 20
+        BevelOuter = bvNone
+        ClientHeight = 445
+        ClientWidth = 740
+        TabOrder = 0
+        Visible = False
+        object QueueTools: TPanel
+          Left = 0
+          Height = 40
+          Top = 0
+          Width = 740
+          Align = alTop
+          BevelOuter = bvNone
+          ClientHeight = 40
+          ClientWidth = 740
+          TabOrder = 0
+          object RetryButton: TButton
+            Left = 0
+            Height = 30
+            Top = 0
+            Width = 120
+            Caption = 'Reenviar'
+            Enabled = False
+            OnClick = RetryButtonClick
+            TabOrder = 0
+          end
+          object DiscardButton: TButton
+            AnchorSideLeft.Control = RetryButton
+            AnchorSideLeft.Side = asrBottom
+            Left = 128
+            Height = 30
+            Top = 0
+            Width = 120
+            BorderSpacing.Left = 8
+            Caption = 'Descartar'
+            Enabled = False
+            OnClick = DiscardButtonClick
+            TabOrder = 1
+          end
+          object SyncNowButton: TButton
+            AnchorSideRight.Control = QueueTools
+            AnchorSideRight.Side = asrBottom
+            Left = 600
+            Height = 30
+            Top = 0
+            Width = 140
+            Anchors = [akTop, akRight]
+            Caption = 'Sincronizar agora'
+            OnClick = SyncNowButtonClick
+            TabOrder = 2
+          end
+        end
+        object QueueList: TListView
+          Left = 0
+          Height = 405
+          Top = 40
+          Width = 740
+          Align = alClient
+          Columns = <
+            item
+              Caption = 'Situação'
+              Width = 110
+            end
+            item
+              Caption = 'O quê'
+              Width = 130
+            end
+            item
+              Caption = 'Feito em'
+              Width = 140
+            end
+            item
+              Caption = 'Tentativas'
+              Width = 80
+            end
+            item
+              AutoSize = True
+              Caption = 'Motivo'
+            end>
+          ReadOnly = True
+          RowSelect = True
+          TabOrder = 1
+          ViewStyle = vsReport
+          OnSelectItem = QueueListSelectItem
+        end
       end
     end
   end

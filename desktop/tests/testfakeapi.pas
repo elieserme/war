@@ -22,6 +22,17 @@ type
     FSerial: Integer;
     FRefreshes: Integer;
     FRefuseRefresh: Boolean;
+    // The sync (docs/12 §3): the feed of changes, its scope, what was posted and how to fail
+    FFeed: TStringList;
+    FScope: string;
+    FPosts: TStringList;
+    FFailures: TStringList;
+    FEvents: string;
+    FEventsServed: Integer;
+    FHang: Boolean;
+    FChangesServed: Integer;
+    procedure Changes(ARequest: TFPHTTPConnectionRequest; AResponse: TFPHTTPConnectionResponse);
+    procedure Posted(const Path: string; ARequest: TFPHTTPConnectionRequest; AResponse: TFPHTTPConnectionResponse);
     procedure Handle(Sender: TObject; var ARequest: TFPHTTPConnectionRequest; var AResponse: TFPHTTPConnectionResponse);
     function Issue(const Company: string): string;
     function Authorized(ARequest: TFPHTTPConnectionRequest): Boolean;
@@ -34,6 +45,21 @@ type
     property Refreshes: Integer read FRefreshes;
     property RefuseRefresh: Boolean read FRefuseRefresh write FRefuseRefresh;
     property CurrentRefresh: string read FRefresh;
+    { A change in the feed: op upsert with the record, or delete. }
+    procedure AddChange(const Entity, Id, Data: string);
+    procedure AddDelete(const Entity, Id: string);
+    { The next POSTs answer these statuses, in order (then 201 again). }
+    procedure FailNext(Status: Integer);
+    { The kind and body of each POST, in order (kind=body). }
+    function Posts: TStringList;
+    { The cursors of another scope are refused with 410 from now on. }
+    property Scope: string read FScope write FScope;
+    { The body of GET /v1/sync/events (sent whole, then closed). }
+    property Events: string read FEvents write FEvents;
+    property EventsServed: Integer read FEventsServed;
+    property ChangesServed: Integer read FChangesServed;
+    { GET /v1/sync/events answers nothing while set (a stream that waits). }
+    property Hang: Boolean read FHang write FHang;
   end;
 
 implementation
@@ -77,6 +103,11 @@ constructor TFakeApi.Create;
 begin
   FLock := TCriticalSection.Create;
   FAccess := TStringList.Create;
+  FFeed := TStringList.Create;
+  FPosts := TStringList.Create;
+  FFailures := TStringList.Create;
+  FScope := 's1';
+  FEvents := 'retry: 5000' + #10 + ': ok' + #10#10;
   FPort := 41000 + Random(8000);
   FServer := TLoopbackServer.Create(nil);
   TLoopbackServer(FServer).Address := '127.0.0.1';
@@ -101,6 +132,9 @@ begin
   FThread.Free;
   FServer.Free;
   FAccess.Free;
+  FFeed.Free;
+  FPosts.Free;
+  FFailures.Free;
   FLock.Free;
   inherited Destroy;
 end;
@@ -115,6 +149,131 @@ begin
   FLock.Enter;
   try
     FAccess.Clear;
+  finally
+    FLock.Leave;
+  end;
+end;
+
+procedure TFakeApi.AddChange(const Entity, Id, Data: string);
+begin
+  FLock.Enter;
+  try
+    FFeed.Add(Format('{"entity":"%s","op":"upsert","id":"%s","data":%s}', [Entity, Id, Data]));
+  finally
+    FLock.Leave;
+  end;
+end;
+
+procedure TFakeApi.AddDelete(const Entity, Id: string);
+begin
+  FLock.Enter;
+  try
+    FFeed.Add(Format('{"entity":"%s","op":"delete","id":"%s"}', [Entity, Id]));
+  finally
+    FLock.Leave;
+  end;
+end;
+
+procedure TFakeApi.FailNext(Status: Integer);
+begin
+  FLock.Enter;
+  try
+    FFailures.Add(IntToStr(Status));
+  finally
+    FLock.Leave;
+  end;
+end;
+
+function TFakeApi.Posts: TStringList;
+begin
+  Result := FPosts;
+end;
+
+function QueryValue(const Query, Name: string): string;
+var
+  Part: string;
+begin
+  Result := '';
+  for Part in Query.Split(['&']) do
+    if Copy(Part, 1, Length(Name) + 1) = Name + '=' then
+      Exit(Copy(Part, Length(Name) + 2, MaxInt));
+end;
+
+procedure TFakeApi.Changes(ARequest: TFPHTTPConnectionRequest; AResponse: TFPHTTPConnectionResponse);
+var
+  Query, Since, Page: string;
+  From, Limit, I: Integer;
+begin
+  // The cursor is scope:position, as opaque to the app as the real one
+  Query := Copy(ARequest.URI, Pos('?', ARequest.URI) + 1, MaxInt);
+  Since := StringReplace(QueryValue(Query, 'since'), '%3A', ':', [rfReplaceAll, rfIgnoreCase]);
+  Limit := StrToIntDef(QueryValue(Query, 'limit'), 500);
+  FLock.Enter;
+  try
+    InterLockedIncrement(FChangesServed);
+    From := 0;
+    if Since <> '' then
+    begin
+      if Copy(Since, 1, Pos(':', Since) - 1) <> FScope then
+      begin
+        AResponse.Code := 410;
+        AResponse.ContentType := 'application/problem+json';
+        AResponse.Content := '{"status":410,"code":"sync_reset","detail":"Carregue tudo de novo."}';
+        Exit;
+      end;
+      From := StrToInt(Copy(Since, Pos(':', Since) + 1, MaxInt));
+    end;
+    Page := '';
+    I := From;
+    while (I < FFeed.Count) and (I < From + Limit) do
+    begin
+      if Page <> '' then
+        Page := Page + ',';
+      Page := Page + FFeed[I];
+      Inc(I);
+    end;
+    AResponse.Code := 200;
+    AResponse.ContentType := 'application/json';
+    AResponse.Content := Format('{"cursor":"%s:%d","more":%s,"scope":"%s","changes":[%s]}',
+      [FScope, I, BoolToStr(I < FFeed.Count, 'true', 'false'), FScope, Page]);
+  finally
+    FLock.Leave;
+  end;
+end;
+
+procedure TFakeApi.Posted(const Path: string; ARequest: TFPHTTPConnectionRequest; AResponse: TFPHTTPConnectionResponse);
+var
+  Status: Integer;
+  Body: TJSONObject;
+begin
+  FLock.Enter;
+  try
+    Status := 201;
+    if FFailures.Count > 0 then
+    begin
+      Status := StrToInt(FFailures[0]);
+      FFailures.Delete(0);
+    end;
+    if Status <> 201 then
+    begin
+      AResponse.Code := Status;
+      AResponse.ContentType := 'application/problem+json';
+      AResponse.Content := Format('{"status":%d,"code":"refused","detail":"Recusado %d.",' +
+        '"errors":{"items":["Sem estoque."]}}', [Status, Status]);
+      Exit;
+    end;
+    FPosts.Add(Copy(Path, 5, MaxInt) + '=' + ARequest.Content);
+    // The API gives the final code
+    Body := TJSONObject(GetJSON(ARequest.Content));
+    try
+      Body.Delete('code');
+      Body.Add('code', Format('V-%d', [FPosts.Count]));
+      AResponse.Code := 201;
+      AResponse.ContentType := 'application/json';
+      AResponse.Content := Body.AsJSON;
+    finally
+      Body.Free;
+    end;
   finally
     FLock.Leave;
   end;
@@ -233,6 +392,20 @@ begin
       Answer(200, '[{"id":"s1","name":"Loja Centro","active":true},{"id":"s2","name":"Loja Sul","active":true},' +
         '{"id":"s3","name":"Loja Fechada","active":false}]');
     end
+    else if Copy(Path, 1, 16) = '/v1/sync/changes' then
+      Changes(ARequest, AResponse)
+    else if Path = '/v1/sync/events' then
+    begin
+      InterLockedIncrement(FEventsServed);
+      while FHang do
+        Sleep(20);
+      AResponse.Code := 200;
+      AResponse.ContentType := 'text/event-stream';
+      AResponse.Content := FEvents;
+    end
+    else if (ARequest.Method = 'POST') and ((Path = '/v1/sales-orders') or (Path = '/v1/service-orders') or
+      (Path = '/v1/partners')) then
+      Posted(Path, ARequest, AResponse)
     else if Path = '/v1/auth/signout' then
       Answer(204, '')
     else
