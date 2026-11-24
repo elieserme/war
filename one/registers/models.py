@@ -156,6 +156,7 @@ class Product(TenantModel):
                 condition=Q(warranty_days__isnull=True) | Q(warranty_days__gte=0), name="ck_product_warranty_days"
             ),
         ]
+        indexes = [models.Index(fields=["tenant", "updated_at", "id"], name="ix_product_sync")]
 
     def __str__(self):
         return f"{self.sku} {self.name}"
@@ -237,6 +238,7 @@ class Partner(TenantModel):
                 condition=Q(person_type__in=("individual", "company")), name="ck_partner_person_type"
             ),
         ]
+        indexes = [models.Index(fields=["tenant", "updated_at", "id"], name="ix_partner_sync")]
 
     def __str__(self):
         return self.name

@@ -6,7 +6,7 @@ from djmoney.models.fields import MoneyField
 
 from core.models import TenantModel
 
-CHANNELS = ("counter", "pos", "mobile", "phone", "online", "field")
+CHANNELS = ("counter", "pos", "mobile", "phone", "online", "field", "desktop")
 STATUSES = ("draft", "quote", "confirmed", "completed", "cancelled", "expired")
 
 
@@ -56,10 +56,15 @@ class SalesOrder(TenantModel):
     completed_at = models.DateTimeField(null=True, blank=True)
     cancelled_at = models.DateTimeField(null=True, blank=True)
     cancel_reason = models.CharField(max_length=1000, null=True, blank=True)
+    # Made at a counter without connection (the desktop, docs/12 §4.2)
+    offline_at = models.DateTimeField(null=True, blank=True)
+    # Made offline, it took more stock than there was: to be checked
+    stock_review = models.BooleanField(default=False)
 
     class Meta:
         indexes = [
             models.Index(fields=["tenant", "issue_date"], name="ix_sales_order_issue"),
+            models.Index(fields=["tenant", "updated_at", "id"], name="ix_sales_order_sync"),
             models.Index(fields=["tenant", "status", "valid_until"], name="ix_sales_order_validity"),
         ]
         constraints = [

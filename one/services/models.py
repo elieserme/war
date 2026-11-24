@@ -47,6 +47,8 @@ class ServiceOrder(TenantModel):
     delivered_at = models.DateTimeField(null=True, blank=True)
     cancelled_at = models.DateTimeField(null=True, blank=True)
     cancel_reason = models.CharField(max_length=1000, null=True, blank=True)
+    # Opened at a counter without connection (the desktop, docs/12 §4.3)
+    offline_at = models.DateTimeField(null=True, blank=True)
     reported_issue = models.CharField(max_length=5000)
     diagnosis = models.CharField(max_length=5000, null=True, blank=True)
     solution = models.CharField(max_length=5000, null=True, blank=True)
@@ -83,7 +85,10 @@ class ServiceOrder(TenantModel):
                 name="ck_service_order_approval_status",
             ),
         ]
-        indexes = [models.Index(fields=["tenant", "status"], name="ix_service_order_status")]
+        indexes = [
+            models.Index(fields=["tenant", "status"], name="ix_service_order_status"),
+            models.Index(fields=["tenant", "updated_at", "id"], name="ix_service_order_sync"),
+        ]
 
     def __str__(self):
         return self.code

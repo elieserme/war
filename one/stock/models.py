@@ -53,6 +53,7 @@ class StockBalance(models.Model):
                 fields=["tenant", "product", "warehouse"], name="uq_stock_balance_product_warehouse"
             )
         ]
+        indexes = [models.Index(fields=["tenant", "updated_at", "id"], name="ix_stock_balance_sync")]
 
     def __str__(self):
         return f"{self.product_id} @ {self.warehouse_id}: {self.quantity}"

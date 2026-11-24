@@ -90,6 +90,9 @@ var Order = core.Spec{
 		core.F("deliveredAt", "delivered_at", core.InstantKind).In(core.ReadOnly),
 		core.F("cancelledAt", "cancelled_at", core.InstantKind).In(core.ReadOnly),
 		core.F("cancelReason", "cancel_reason", core.Text).In(core.ReadOnly),
+		// When it was opened at a counter without connection (the desktop, 12 §4.3): taken on
+		// create only, it gives the openedAt
+		core.F("offlineAt", "offline_at", core.InstantKind),
 		// What the customer reported
 		core.F("reportedIssue", "reported_issue", core.Text).With(core.NotBlank, core.Max(5000)),
 		core.F("diagnosis", "diagnosis", core.Text).With(core.Max(5000)),
@@ -167,6 +170,8 @@ var Order = core.Spec{
 	// q is handled by the filter: it also looks in the customer and the equipments
 	Extra: []string{"q", "openedFrom", "openedTo", "promisedFrom", "promisedTo", "overdue"},
 	Hooks: orderHooks{},
+	// The desktop sends the orders it opened offline again until it gets an answer
+	ClientIDs: true,
 }
 
 func equipments() *core.Child { return &Order.Children[0] }
@@ -318,6 +323,7 @@ func (orderHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing *c
 		record.Set("attendantId", existing.Get("attendantId"))
 		// The technician changes by /assign
 		record.Set("technicianId", existing.Get("technicianId"))
+		record.Set("offlineAt", existing.Get("offlineAt"))
 	} else {
 		numbered, err := core.Number(tx, record, "service_order")
 		if err != nil {
@@ -334,6 +340,14 @@ func (orderHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing *c
 				}
 			}
 			record.Set("openedAt", tx.Now)
+			if at, ok := record.Get("offlineAt").(time.Time); ok {
+				// A clock ahead of the server's is taken as now
+				if at.After(tx.Now) {
+					at = tx.Now
+					record.Set("offlineAt", at)
+				}
+				record.Set("openedAt", at)
+			}
 			for _, name := range []string{"startedAt", "approvalStatus", "approvedAt", "approvedByName", "approvalChannel",
 				"customerSignaturePath", "technicianSignaturePath", "salesOrderId"} {
 				record.Set(name, nil)

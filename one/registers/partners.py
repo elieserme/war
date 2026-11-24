@@ -112,6 +112,8 @@ PARTNER = Spec(
     ],
     search=["name", "tradeName", "document", "email", "phone", "mobile"],
     hooks=PartnerHooks(),
+    # The desktop creates customers offline and sends them again until it gets an answer
+    client_ids=True,
 )
 
 

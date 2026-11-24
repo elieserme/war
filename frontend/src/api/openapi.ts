@@ -29017,6 +29017,95 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sync/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * O que mudou desde o cursor (o app desktop, offline)
+         * @description Cada linha como o GET do recurso a responde; as excluídas com op delete. Sem since, a carga inicial. Com more, chame de novo com o cursor. 410 sync_reset: o escopo mudou (lojas, permissões) ou o cursor é de outra versão; carregue tudo de novo.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description O cursor da chamada anterior */
+                    since?: string;
+                    /** @description Quantas mudanças (1 a 1000, padrão 500) */
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description As mudanças */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SyncChanges"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Carregue tudo de novo */
+                410: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Cursor ou limite inválido */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/units": {
         parameters: {
             query?: never;
@@ -34240,7 +34329,7 @@ export interface components {
              * @default counter
              * @enum {string}
              */
-            channel: "counter" | "pos" | "mobile" | "phone" | "online" | "field";
+            channel: "counter" | "pos" | "mobile" | "phone" | "online" | "field" | "desktop";
             readonly code: string;
             /** Format: date-time */
             readonly completedAt: string | null;
@@ -34284,6 +34373,8 @@ export interface components {
             notes: string | null;
             /** Format: int64 */
             readonly number: number;
+            /** Format: date-time */
+            offlineAt: string | null;
             /**
              * Format: decimal
              * @description No mínimo 0
@@ -34308,6 +34399,8 @@ export interface components {
              * @enum {string}
              */
             status: "draft" | "quote" | "confirmed" | "completed" | "cancelled" | "expired";
+            /** @default false */
+            readonly stockReview: boolean;
             /** Format: uuid */
             storeId: string;
             /**
@@ -34347,7 +34440,7 @@ export interface components {
              * @default counter
              * @enum {string}
              */
-            channel: "counter" | "pos" | "mobile" | "phone" | "online" | "field";
+            channel: "counter" | "pos" | "mobile" | "phone" | "online" | "field" | "desktop";
             readonly code: string | null;
             /** Format: date-time */
             readonly completedAt: string | null;
@@ -34391,6 +34484,8 @@ export interface components {
             notes: string | null;
             /** Format: int64 */
             readonly number: number | null;
+            /** Format: date-time */
+            offlineAt: string | null;
             /**
              * Format: decimal
              * @description No mínimo 0
@@ -34415,6 +34510,8 @@ export interface components {
              * @enum {string}
              */
             status: "draft" | "quote" | "confirmed" | "completed" | "cancelled" | "expired";
+            /** @default false */
+            readonly stockReview: boolean;
             /** Format: uuid */
             storeId: string;
             /**
@@ -34442,7 +34539,7 @@ export interface components {
              * @default counter
              * @enum {string}
              */
-            channel?: "counter" | "pos" | "mobile" | "phone" | "online" | "field";
+            channel?: "counter" | "pos" | "mobile" | "phone" | "online" | "field" | "desktop";
             /** @description No POST: conclui a venda com os pagamentos */
             complete?: boolean;
             customerDocument?: string | null;
@@ -34479,6 +34576,8 @@ export interface components {
             issueDate?: string;
             items?: components["schemas"]["SalesOrderItemInput"][];
             notes?: string | null;
+            /** Format: date-time */
+            offlineAt?: string | null;
             /**
              * Format: decimal
              * @description No mínimo 0
@@ -34824,6 +34923,8 @@ export interface components {
             /** Format: int64 */
             readonly number: number;
             /** Format: date-time */
+            offlineAt: string | null;
+            /** Format: date-time */
             readonly openedAt: string;
             /**
              * Format: decimal
@@ -35017,6 +35118,8 @@ export interface components {
             id?: string;
             internalNotes?: string | null;
             items?: components["schemas"]["ServiceOrderItemInput"][];
+            /** Format: date-time */
+            offlineAt?: string | null;
             /**
              * Format: decimal
              * @description No mínimo 0
@@ -35582,6 +35685,27 @@ export interface components {
         };
         SwitchTenantRequest: {
             tenantId?: string;
+        };
+        SyncChange: {
+            /** @description A linha, como o GET do recurso (só no upsert) */
+            data?: {
+                [key: string]: unknown;
+            };
+            /** @enum {string} */
+            entity: "store" | "warehouse" | "category" | "unit" | "brand" | "payment_method" | "payment_term" | "product" | "stock_balance" | "partner" | "cash_session" | "sales_order" | "service_order";
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            op: "upsert" | "delete";
+        };
+        SyncChanges: {
+            changes: components["schemas"]["SyncChange"][];
+            /** @description O since da próxima chamada */
+            cursor: string;
+            /** @description Há mais: chame de novo */
+            more: boolean;
+            /** @description O que o usuário vê (lojas e permissões), em hash */
+            scope: string;
         };
         TrialInput: {
             /** Format: date-time */

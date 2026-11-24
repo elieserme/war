@@ -30,6 +30,7 @@ import (
 	"decisao/internal/serviceorders"
 	"decisao/internal/stock"
 	"decisao/internal/support"
+	"decisao/internal/syncer"
 	"decisao/internal/tenancy"
 	"decisao/internal/users"
 	"decisao/internal/util"
@@ -137,6 +138,7 @@ func Fiber(app *core.App) *fiber.App {
 	purchases.Routes(app, r)
 	sales.Routes(app, r)
 	serviceorders.Routes(app, r)
+	syncer.Routes(app, r)
 	reports.Routes(app, r)
 	platform.Routes(app, r)
 	billing.Routes(app, r)

@@ -1053,6 +1053,8 @@ type SalesOrder struct {
 	CreatedBy             *uuid.UUID
 	UpdatedAt             *time.Time
 	UpdatedBy             *uuid.UUID
+	OfflineAt             *time.Time
+	StockReview           bool
 }
 
 type SalesOrderItem struct {
@@ -1146,6 +1148,7 @@ type ServiceOrder struct {
 	CreatedBy               *uuid.UUID
 	UpdatedAt               *time.Time
 	UpdatedBy               *uuid.UUID
+	OfflineAt               *time.Time
 }
 
 type ServiceOrderEquipment struct {

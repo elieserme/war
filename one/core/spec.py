@@ -511,6 +511,9 @@ class Spec:
     trash_permission: str = ""  # roles: roles.delete
     guard: str = ""  # one permission for every action (stock.transfer)
     inputs: list[Field] = field(default_factory=list)  # body fields the hooks read (the document only)
+    # A POST with the id of a record the company already has answers 200 with it rather than 409:
+    # a client that creates offline (the desktop, 12 §3.4) sends again safely
+    client_ids: bool = False
 
     def __post_init__(self):
         from core.hooks import NoHooks

@@ -44,7 +44,7 @@ from core.spec import (
     minimum,
     pattern,
 )
-from core.text import sao_paulo_today
+from core.text import SAO_PAULO, sao_paulo_today
 from finance.service import SALES_CATEGORY, amount
 from registers.models import Partner, PaymentTerm, Product, Store, Warehouse
 from sales import charges, models
@@ -121,7 +121,11 @@ def complete(tx, order, was_confirmed: bool) -> None:
     if was_confirmed:
         release(tx, order)
     source = source_of("sale", "sales_order", order.id)
-    moved = stock.move_lines(tx, order.get("warehouseId"), OUT, source, lines(order))
+    # A sale made offline (the desktop, docs/12 §4.2) is not refused for the stock: it is checked
+    offline = order.get("offlineAt") is not None
+    moved = stock.move_lines(tx, order.get("warehouseId"), OUT, source, lines(order), allow_negative=offline)
+    if offline:
+        order.set("stockReview", below_zero(tx, order.get("warehouseId"), lines(order)))
     total_cost = Decimal(0)
     for i, m in enumerate(moved):
         row = order.children["items"][i]
@@ -137,6 +141,20 @@ def complete(tx, order, was_confirmed: bool) -> None:
     order.set("paidAmount", round2(dec(order.get("total"))))
     order.set("status", "completed")
     order.set("completedAt", tx.now)
+
+
+def below_zero(tx, warehouse, order_lines: list[Line]) -> bool:
+    """The sale left a product of the warehouse with less available than nothing"""
+    from django.db.models import F as Column
+
+    from stock.models import StockBalance
+
+    products = [line.product for line in order_lines]
+    return (
+        StockBalance.objects.of(tx.tenant)
+        .filter(warehouse_id=warehouse, product_id__in=products, quantity__lt=Column("reserved_quantity"))
+        .exists()
+    )
 
 
 def cancel_completed(tx, order) -> None:
@@ -275,9 +293,17 @@ class OrderHooks(NoHooks):
         if existing is not None:
             documents.require_editable(existing, *EDITABLE)
             record.set("status", existing.get("status"))
+            record.set("offlineAt", existing.get("offlineAt"))
             if not view_all or record.get("sellerId") is None:
                 record.set("sellerId", existing.get("sellerId"))
         elif numbering:
+            offline_at = record.get("offlineAt")
+            if offline_at is not None:
+                # A clock ahead of the server's is taken as now
+                if offline_at > tx.now:
+                    offline_at = tx.now
+                    record.set("offlineAt", offline_at)
+                record.set("issueDate", offline_at.astimezone(SAO_PAULO).date())
             if record.get("status") != "quote":
                 record.set("status", "draft")
             # Only who sees every sale sells in another's name
@@ -287,6 +313,7 @@ class OrderHooks(NoHooks):
                 record.set(name, None)
         for name in ("completedAt", "cancelledAt", "cancelReason"):
             record.set(name, None)
+        record.set("stockReview", existing.get("stockReview") if existing is not None else False)
         for name in ("paidAmount", "changeAmount", "totalCost"):
             record.set(name, ZERO2)
         for row in record.children["items"]:
@@ -419,6 +446,11 @@ ORDER = Spec(
         F("completedAt", Kind.INSTANT).in_(Mode.READ_ONLY),
         F("cancelledAt", Kind.INSTANT).in_(Mode.READ_ONLY),
         F("cancelReason").in_(Mode.READ_ONLY),
+        # When it was made at a counter without connection (the desktop, docs/12 §4.2): taken on
+        # create only, it gives the issueDate, and the stock may go below zero
+        F("offlineAt", Kind.INSTANT),
+        # A sale made offline that took more stock than there was: to be checked
+        F("stockReview", Kind.BOOL).in_(Mode.READ_ONLY).value(False),
     ],
     # On create, "complete": true (write only) completes the sale with its payments
     children=[
@@ -474,6 +506,8 @@ ORDER = Spec(
     search=["code", "customerName", "customerDocument"],
     extra=["dateFrom", "dateTo"],
     hooks=OrderHooks(),
+    # The desktop sends the sales it made offline again until it gets an answer
+    client_ids=True,
 )
 
 PAYMENTS = ORDER.children[1]

@@ -60,8 +60,8 @@ O app procura as DLLs ao lado do exe (instalado) ou em `dll/<cpu>-<os>/` (o exe 
 | `partner` | os clientes (`is_customer`) |
 | `sales_order` | as dos últimos 90 dias que o usuário vê (sem `sales.view_all`, as dele), com itens e pagamentos |
 | `service_order` | as abertas (até `completed`) e as dos últimos 90 dias que o usuário vê, com equipamentos, itens e pagamentos |
-| `cash_session` | a sessão aberta do usuário em cada loja |
-| `settings` | `allowNegativeStock`, o desconto máximo sem aprovação e o que o PDV precisa |
+| `cash_session` | as sessões do usuário (operador) nas lojas dele: as abertas e as abertas nos últimos 90 dias |
+| `settings` | `allowNegativeStock`, o desconto máximo sem aprovação e o que o PDV precisa. **Adiado** até as configurações da empresa existirem (02 §11): hoje são constantes, iguais no app |
 
 Cada linha desce no mesmo formato do `GET /{recurso}/{id}` (o JSON da API), para o app reaproveitar a leitura.
 
@@ -70,25 +70,27 @@ Cada linha desce no mesmo formato do `GET /{recurso}/{id}` (o JSON da API), para
 `?since=<cursor>&limit=500` (`limit` até 1000) → `{ cursor, more, scope, changes: [{ entity, op, id, data? }] }`.
 
 - `op` é `upsert` (com `data`) ou `delete`. Sem `since`, é a carga inicial (tudo, em páginas). Com `more = true`, o app chama de novo com o `cursor` novo, até `false`.
-- O **cursor** é opaco (base64 de `{ entidade: [updated_at, id] }`): cada entidade avança pelo par `(updated_at, id)`, em ordem. Para não perder uma transação que gravou um `updated_at` antigo e terminou depois, o cursor nunca passa de `now() − 5 s`. As linhas repetidas são inofensivas, porque o app faz upsert.
-- **Exclusões**: as linhas apagadas das entidades sincronizadas vão para `sync_tombstone (tenant_id, entity, entity_id, deleted_at)`, gravada no mesmo lugar que apaga, nas duas APIs. A linha fica 90 dias. Um cursor mais velho que isso responde `410 sync_reset` e o app refaz a carga.
+- O **cursor** é opaco (base64url do JSON `{ v, s: escopo, e: { entidade: { t: updated_at, i: id } }, d: revisão }`): cada entidade avança pelo par `(updated_at, id)`, em ordem. Para não perder uma transação que gravou um `updated_at` antigo e terminou depois, o cursor nunca passa de `now() − 5 s`. As linhas repetidas são inofensivas, porque o app faz upsert.
+- **Exclusões**: vêm do histórico (02 §7.2), o único lugar onde toda exclusão já é gravada: as revisões com `rev_type = 2` (`audit_record` no Go, `AuditEntry` no Django) depois da revisão `d` do cursor, pelo índice parcial `(tenant_id, revision_id) WHERE rev_type = 2`. Um registro excluído e depois restaurado não desce como exclusão. Sem tabela `sync_tombstone`: o histórico já guarda tudo, e o prazo dele vale para o cursor.
 - **Saída do escopo**: uma venda ou OS que sai dos 90 dias não desce como exclusão. O app apaga as suas pelo mesmo prazo (as enviadas, nunca as da fila).
-- **Escopo**: `scope` é um hash das lojas do vínculo, das permissões e do `view_all`. Quando muda (o usuário perdeu uma loja, ganhou `view_cost`), o app refaz a carga.
-- Permissão: autenticado; cada entidade só desce com a permissão de leitura dela (`products.read`, `stock.read`, `sales.read`, `service_orders.read`, `partners.read`).
+- **Escopo**: `scope` é um hash (sha256, 16 hex) das lojas do vínculo, das entidades que o usuário lê e de `products.view_cost`, `sales.view_all` e `service_orders.view_all`. Quando muda (o usuário perdeu uma loja, ganhou `view_cost`), um cursor do escopo velho, ou de outra versão, responde `410 sync_reset` e o app refaz a carga. Um cursor que não se lê é `422` em `since`; `limit` fora de 1 a 1000, `422` em `limit`.
+- Permissão: `products.read` (sem catálogo não há PDV); cada entidade só desce com a permissão de leitura dela (`stores.read`, `stock.read`, `sales.read`, `service_orders.read`, `partners.read`…), e a sessão de caixa com `cash_sessions.open`.
+- **Onde está**: Go `internal/syncer` (`syncer.Settle` é o atraso de 5 s; os testes o zeram), Django `core/sync.py` (`SETTLE`). Testes: `e2e/sync_test.go` e `tests/test_sync.py`, os mesmos casos.
+- **O registro pai muda quando só os filhos mudam**: um `PUT` que troca só os itens de uma venda carimba o `updated_at` da venda, para ela descer de novo (as duas APIs, no CRUD genérico).
 
 ### 3.3 `GET /v1/sync/events` (SSE)
 
 - `text/event-stream`, autenticado pelo `Authorization` (o app manda o header; não há token na URL). Manda `event: change` com `data: {"entities":["product","stock_balance"]}` quando uma linha da empresa muda, agrupando o que muda em 1 s, e um comentário `: ping` a cada 25 s.
 - Recebe-se só o que é da empresa do token. O app, ao receber, chama `/sync/changes`.
 - O token vence: o servidor fecha a conexão no `accessTokenExpiresAt`; o app renova e reconecta.
-- **Go**: os comandos que gravam nas entidades sincronizadas chamam `sync.Touch(ctx, tenant, entities...)` ao confirmar a transação; ele publica um `pg_notify('sync', tenant|entidades)`, e cada instância repassa aos clientes conectados dela.
+- **Go**: os comandos que gravam nas entidades sincronizadas chamam `syncer.Touch(ctx, tenant, entities...)` (o pacote é `syncer`, para não brigar com o `sync` da biblioteca) ao confirmar a transação; ele publica um `pg_notify('sync', tenant|entidades)`, e cada instância repassa aos clientes conectados dela.
 - **Django**: o mesmo `sync.touch()` no `transaction.on_commit`, publicando no Redis (`sync:{tenant}`); o serviço `events` (uvicorn, a mesma imagem, `config/asgi_events.py`, só essa rota) assina o canal e repassa. O proxy manda `/v1/sync/events` para ele. Nada de SQL cru.
 
 ### 3.4 Envio do que foi feito offline
 
-- **Ids do cliente**: `POST /sales-orders`, `POST /service-orders` e `POST /partners` aceitam `id` (UUID). Se já existe na empresa, respondem `200` com o registro existente, sem criar outro (a fila pode reenviar sem medo). Um id de outra empresa não se revela: `409 id_conflict`.
+- **Ids do cliente**: `POST /sales-orders`, `POST /service-orders` e `POST /partners` aceitam `id` (UUID). Se já existe na empresa, respondem `200` com o registro existente, como está agora, sem criar outro nem validar de novo (a fila pode reenviar sem medo). A chave é `(tenant_id, id)`: o mesmo id em outra empresa não colide no Go, e o Django (chave só `id`) responde `409` como qualquer conflito; não há `id_conflict` (o v7 do cliente não se repete na prática). O que liga isso é `Spec.ClientIDs` / `Spec.client_ids`.
 - **`channel: "desktop"`** nas vendas (e no `CHECK`).
-- **`offlineAt`** (data e hora em que foi feito no balcão): a venda e a OS ficam com essa data (`issued_at` / `opened_at`), e guardam `offline_at`.
+- **`offlineAt`** (data e hora em que foi feito no balcão), só na criação: a venda fica com o dia dele em São Paulo como `issueDate` e a OS com ele como `openedAt`; ambas guardam `offline_at`. Um relógio adiantado vale como agora. Um `PUT` não o muda.
 - A fila sobe em ordem: o cliente novo antes da venda dele.
 
 ## 4. Regras do offline
@@ -100,7 +102,8 @@ Cada linha desce no mesmo formato do `GET /{recurso}/{id}` (o JSON da API), para
 
 ### 4.2 Ao chegar no servidor
 - **Estoque**: uma venda com `offlineAt` não é recusada por falta de estoque (o saldo fica negativo mesmo sem `allowNegativeStock`) e grava `stock_review = true`, com o aviso no sino e um filtro "Para revisar" nas vendas do frontend.
-- **Caixa**: entra na sessão informada se ainda está aberta; senão, na sessão aberta do operador naquela loja; sem nenhuma, `409 cash_session_closed`, e a venda fica na fila como conflito.
+- **Caixa**: como online, a venda entra na sessão aberta do operador naquela loja; sem nenhuma, `409 cash_session_required` (o código que já existe), e a venda fica na fila como conflito. Como fechar o caixa pede a fila vazia (§4.1), a sessão em que a venda foi feita é a que está aberta.
+- **Revisar**: `stockReview` é só leitura e filtra (`?stockReview=true`). A ação de marcar como revisada, o aviso no sino e o filtro no frontend ficam para a F12.5.
 - **Desconto acima do permitido**, produto ou forma de pagamento excluídos: o erro da API fica na venda da fila (conflito), que o operador resolve no app (§5.3).
 
 ### 4.3 OS
@@ -148,7 +151,7 @@ Um envio recusado (4xx que não seja de rede ou `401`) para de tentar e vira con
 | Fase | Entrega |
 |------|---------|
 | **F12.1 Base do app** | `desktop/` com o projeto, high DPI (manifesto, 96 DPI, ícones, checador), SQLite e migrações, cliente HTTP com refresh e DPAPI, entrada (duas etapas, empresa, loja), janela principal; FPCUnit (26 testes: UUIDv7, banco, DPAPI, problem+json, sessão contra API falsa, high DPI). **Feita**, menos a CI (§10) |
-| **F12.2 Sync na API** | `sync_tombstone` e as exclusões; `GET /v1/sync/changes` com cursor, escopo e `410`; ids do cliente e idempotência em vendas, OS e parceiros; `channel: desktop`, `offlineAt`, `stock_review` e o caixa da venda offline (§3, §4.2) |
+| **F12.2 Sync na API** | As exclusões pelo histórico; `GET /v1/sync/changes` com cursor, escopo e `410`; ids do cliente e idempotência em vendas, OS e parceiros; `channel: desktop`, `offlineAt`, `stock_review` e o caixa da venda offline (§3, §4.2); o pai carimbado quando só os filhos mudam. **Feita** nas duas APIs, com 4 testes em cada |
 | **F12.3 Eventos** | `GET /v1/sync/events` (SSE): `pg_notify` no Go; Redis e o serviço uvicorn no Django (compose e proxy) |
 | **F12.4 Motor de sincronização** | As duas threads, a carga inicial e os incrementos, a fila de envio, o estado na barra e a tela da fila |
 | **F12.5 PDV** | O PDV offline e online, o pagamento, o código provisório, o comprovante impresso |

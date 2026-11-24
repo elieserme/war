@@ -207,12 +207,12 @@ def write(tx: Tx, existing: Record, record: Record) -> None:
     record.id = existing.id
     instance = existing.instance
     record.instance = instance
-    wrote = False
+    wrote = stamped = False
     if not _same(spec.fields, record.values, existing.values):
         _assign(instance, spec.fields, record.values)
         instance.updated_at, instance.updated_by = tx.now, tx.actor
         instance.save()
-        wrote = True
+        wrote = stamped = True
         spec.hooks.store(tx, record, existing)
     for child in spec.children:
         stored = {row["id"]: row for row in existing.children.get(child.name, [])}
@@ -238,6 +238,11 @@ def write(tx: Tx, existing: Record, record: Record) -> None:
         for row in fresh:
             _insert_child(tx, child, record.id, row)
             wrote = True
+    if wrote and not stamped:
+        # Only children changed: the record is stamped all the same, as the sync (GET
+        # /v1/sync/changes) follows the updated_at of the record
+        instance.updated_at, instance.updated_by = tx.now, tx.actor
+        instance.save(update_fields=["updated_at", "updated_by"])
     if wrote and record.snapshot() != existing.snapshot():
         tx.audit(spec.entity, record.id, RevType.UPDATE, record.snapshot(), _rows(record))
 
@@ -292,16 +297,21 @@ def answer(caller, spec: Spec, id_: UUID) -> dict:
     return present(caller, record)
 
 
-def list_records(spec: Spec, caller, tenant: str, origin, page: int, size: int):
-    queryset = spec.model.objects.of(tenant)
+def owner_filter(spec: Spec, caller, queryset):
+    """The queryset of the records the caller sees, when they see only their own"""
     owner = spec.hooks.owner(caller)
-    if owner is not None:
-        from django.db.models import Q
+    if owner is None:
+        return queryset
+    from django.db.models import Q
 
-        condition = Q(pk__in=[])
-        for name in owner:
-            condition |= Q(**{spec.field(name).model_attr: caller.user_id})
-        queryset = queryset.filter(condition)
+    condition = Q(pk__in=[])
+    for name in owner:
+        condition |= Q(**{spec.field(name).model_attr: caller.user_id})
+    return queryset.filter(condition)
+
+
+def list_records(spec: Spec, caller, tenant: str, origin, page: int, size: int):
+    queryset = owner_filter(spec, caller, spec.model.objects.of(tenant))
     columns = columns_of(spec)
     search = [spec.field(name).model_attr for name in spec.search]
     queryset = apply_filters(queryset, columns, origin.params, spec.extra, search)
@@ -336,6 +346,12 @@ class Collection(View):
         record = read_body(spec, request)
         check_v7(record.id)
         tenant = caller.allow(spec.action("create"))
+        if spec.client_ids and record.id is not None:
+            existing = find(spec, tenant, record.id)
+            if existing is not None:
+                # Sent again: what was created the first time, as it is now
+                require_visible(caller, existing)
+                return ok(present(caller, existing))
         with Tx(tenant, caller.user_id) as tx:
             spec.hooks.validate(tx, caller, record, None)
             insert(tx, record)

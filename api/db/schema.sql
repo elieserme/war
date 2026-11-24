@@ -1317,7 +1317,9 @@ CREATE TABLE public.sales_order (
     created_by uuid,
     updated_at timestamp with time zone,
     updated_by uuid,
-    CONSTRAINT ck_sales_order_channel CHECK (((channel)::text = ANY (ARRAY[('counter'::character varying)::text, ('pos'::character varying)::text, ('mobile'::character varying)::text, ('phone'::character varying)::text, ('online'::character varying)::text, ('field'::character varying)::text]))),
+    offline_at timestamp with time zone,
+    stock_review boolean DEFAULT false NOT NULL,
+    CONSTRAINT ck_sales_order_channel CHECK (((channel)::text = ANY (ARRAY[('counter'::character varying)::text, ('pos'::character varying)::text, ('mobile'::character varying)::text, ('phone'::character varying)::text, ('online'::character varying)::text, ('field'::character varying)::text, ('desktop'::character varying)::text]))),
     CONSTRAINT ck_sales_order_status CHECK (((status)::text = ANY (ARRAY[('draft'::character varying)::text, ('quote'::character varying)::text, ('confirmed'::character varying)::text, ('completed'::character varying)::text, ('cancelled'::character varying)::text, ('expired'::character varying)::text])))
 );
 
@@ -1412,6 +1414,7 @@ CREATE TABLE public.service_order (
     created_by uuid,
     updated_at timestamp with time zone,
     updated_by uuid,
+    offline_at timestamp with time zone,
     CONSTRAINT ck_service_order_approval_status CHECK (((approval_status)::text = ANY (ARRAY[('pending'::character varying)::text, ('approved'::character varying)::text, ('rejected'::character varying)::text]))),
     CONSTRAINT ck_service_order_priority CHECK (((priority)::text = ANY (ARRAY[('low'::character varying)::text, ('normal'::character varying)::text, ('high'::character varying)::text, ('urgent'::character varying)::text]))),
     CONSTRAINT ck_service_order_service_location CHECK (((service_location)::text = ANY (ARRAY[('in_store'::character varying)::text, ('on_site'::character varying)::text, ('remote'::character varying)::text]))),
@@ -1790,6 +1793,8 @@ CREATE INDEX ix_audit_record_entity ON public.audit_record USING btree (tenant_i
 
 CREATE INDEX ix_audit_record_rev_type ON public.audit_record USING btree (tenant_id, entity_type, rev_type);
 
+CREATE INDEX ix_audit_record_sync_delete ON public.audit_record USING btree (tenant_id, revision_id) WHERE (rev_type = 2);
+
 CREATE INDEX ix_audit_revision_user_id ON public.audit_revision USING btree (tenant_id, user_id);
 
 CREATE INDEX ix_brand_model_brand_id ON public.brand_model USING btree (tenant_id, brand_id);
@@ -1886,6 +1891,8 @@ CREATE INDEX ix_partner_search_trade_name ON public.partner USING gin (public.se
 
 CREATE INDEX ix_partner_tenant_id_default_payment_term_id ON public.partner USING btree (tenant_id, default_payment_term_id);
 
+CREATE INDEX ix_partner_sync ON public.partner USING btree (tenant_id, updated_at, id);
+
 CREATE INDEX ix_password_reset_token_user_id ON public.password_reset_token USING btree (user_id);
 
 CREATE INDEX ix_payment_method_tenant_id_financial_account_id ON public.payment_method USING btree (tenant_id, financial_account_id);
@@ -1899,6 +1906,8 @@ CREATE INDEX ix_attachment_entity ON public.attachment USING btree (tenant_id, e
 CREATE INDEX ix_product_image_product_id ON public.product_image USING btree (tenant_id, product_id);
 
 CREATE INDEX ix_product_name ON public.product USING btree (tenant_id, name);
+
+CREATE INDEX ix_product_sync ON public.product USING btree (tenant_id, updated_at, id);
 
 CREATE INDEX ix_product_search_barcode ON public.product USING gin (public.search_text((barcode)::text) public.gin_trgm_ops);
 
@@ -1945,6 +1954,8 @@ CREATE INDEX ix_refresh_token_family_id ON public.refresh_token USING btree (fam
 CREATE INDEX ix_refresh_token_user_id ON public.refresh_token USING btree (user_id) WHERE (revoked_at IS NULL);
 
 CREATE INDEX ix_sales_order_cash_session_id ON public.sales_order USING btree (tenant_id, cash_session_id);
+
+CREATE INDEX ix_sales_order_sync ON public.sales_order USING btree (tenant_id, updated_at, id);
 
 CREATE INDEX ix_sales_order_completed_at ON public.sales_order USING btree (tenant_id, completed_at) WHERE ((status)::text = 'completed'::text);
 
@@ -1998,6 +2009,8 @@ CREATE INDEX ix_service_order_search_contact_name ON public.service_order USING 
 
 CREATE INDEX ix_service_order_search_reported_issue ON public.service_order USING gin (public.search_text((reported_issue)::text) public.gin_trgm_ops);
 
+CREATE INDEX ix_service_order_sync ON public.service_order USING btree (tenant_id, updated_at, id);
+
 CREATE INDEX ix_service_order_status ON public.service_order USING btree (tenant_id, status);
 
 CREATE INDEX ix_service_order_payment_service_order_id ON public.service_order_payment USING btree (tenant_id, service_order_id);
@@ -2019,6 +2032,8 @@ CREATE INDEX ix_service_order_tenant_id_warehouse_id ON public.service_order USI
 CREATE INDEX ix_stock_balance_warehouse_id ON public.stock_balance USING btree (tenant_id, warehouse_id);
 
 CREATE INDEX ix_stock_movement_product_id_occurred_at ON public.stock_movement USING btree (tenant_id, product_id, occurred_at);
+
+CREATE INDEX ix_stock_balance_sync ON public.stock_balance USING btree (tenant_id, updated_at, id);
 
 CREATE INDEX ix_stock_movement_reversal_of ON public.stock_movement USING btree (tenant_id, reversal_of);
 

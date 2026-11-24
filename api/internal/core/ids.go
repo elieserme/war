@@ -89,3 +89,9 @@ func Today() time.Time {
 func StartOfDay(date time.Time) time.Time {
 	return time.Date(date.Year(), date.Month(), date.Day(), 3, 0, 0, 0, time.UTC)
 }
+
+// LocalDate is the day of an instant in São Paulo, as a date (midnight UTC, as Today)
+func LocalDate(at time.Time) time.Time {
+	y, m, d := at.In(saoPaulo).Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+}

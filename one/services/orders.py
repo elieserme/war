@@ -236,6 +236,7 @@ class OrderHooks(NoHooks):
             record.set("attendantId", existing.get("attendantId"))
             # The technician changes by /assign
             record.set("technicianId", existing.get("technicianId"))
+            record.set("offlineAt", existing.get("offlineAt"))
         elif documents.number(tx, record, "service_order"):
             record.set("status", "open")
             if record.get("attendantId") is None or not caller.can(VIEW_ALL):
@@ -243,6 +244,13 @@ class OrderHooks(NoHooks):
             if record.get("technicianId") is not None:
                 caller.require("service_orders.assign")
             record.set("openedAt", tx.now)
+            offline_at = record.get("offlineAt")
+            if offline_at is not None:
+                # A clock ahead of the server's is taken as now
+                if offline_at > tx.now:
+                    offline_at = tx.now
+                    record.set("offlineAt", offline_at)
+                record.set("openedAt", offline_at)
             for name in (
                 "startedAt",
                 "approvalStatus",
@@ -380,6 +388,9 @@ ORDER = Spec(
         F("deliveredAt", Kind.INSTANT).in_(Mode.READ_ONLY),
         F("cancelledAt", Kind.INSTANT).in_(Mode.READ_ONLY),
         F("cancelReason").in_(Mode.READ_ONLY),
+        # When it was opened at a counter without connection (the desktop, docs/12 §4.3): taken on
+        # create only, it gives the openedAt
+        F("offlineAt", Kind.INSTANT),
         # What the customer reported
         F("reportedIssue").with_(NOT_BLANK, max_len(5000)),
         F("diagnosis").with_(max_len(5000)),
@@ -462,6 +473,8 @@ ORDER = Spec(
     # q is handled by the filter: it also looks in the customer and the equipments
     extra=["q", "openedFrom", "openedTo", "promisedFrom", "promisedTo", "overdue"],
     hooks=OrderHooks(),
+    # The desktop sends the orders it opened offline again until it gets an answer
+    client_ids=True,
 )
 
 EQUIPMENTS, ITEMS = ORDER.children

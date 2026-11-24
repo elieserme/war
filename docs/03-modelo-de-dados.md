@@ -660,7 +660,7 @@ CREATE TABLE sales_orders (
   -- @std
   number            BIGINT NOT NULL,
   code              TEXT NOT NULL,
-  channel           TEXT NOT NULL DEFAULT 'counter' CHECK (channel IN ('counter','pos','mobile','phone','online','field')),
+  channel           TEXT NOT NULL DEFAULT 'counter' CHECK (channel IN ('counter','pos','mobile','phone','online','field','desktop')),
   status            TEXT NOT NULL DEFAULT 'draft'
                     CHECK (status IN ('draft','quote','confirmed','completed','cancelled','expired')),
   customer_id       UUID REFERENCES partners(id),        -- NULL = consumidor final
@@ -692,6 +692,8 @@ CREATE TABLE sales_orders (
   completed_at      TIMESTAMPTZ,
   cancelled_at      TIMESTAMPTZ,
   cancel_reason     TEXT,
+  offline_at        TIMESTAMPTZ,                      -- feita no desktop sem conexão (12 §4.2)
+  stock_review      BOOLEAN NOT NULL DEFAULT false,   -- feita offline, deixou saldo negativo: revisar
   -- fiscal (futuro)
   fiscal_document_type TEXT CHECK (fiscal_document_type IN ('none','nfe','nfce','nfse')),
   fiscal_document_key  CHAR(44),
@@ -761,6 +763,7 @@ CREATE TABLE service_orders (
   delivered_at       TIMESTAMPTZ,
   cancelled_at       TIMESTAMPTZ,
   cancel_reason      TEXT,
+  offline_at         TIMESTAMPTZ,                       -- aberta no desktop sem conexão (12 §4.3)
   reported_issue     TEXT NOT NULL,                     -- defeito/solicitação relatada pelo cliente
   diagnosis          TEXT,                              -- laudo técnico
   solution           TEXT,                              -- serviço executado

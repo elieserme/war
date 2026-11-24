@@ -68,6 +68,10 @@ class AuditEntry(models.Model):
         indexes = [
             models.Index(fields=["tenant", "entity", "object_id"], name="ix_audit_entry_object"),
             models.Index(fields=["tenant", "entity", "rev_type"], name="ix_audit_entry_trash"),
+            # The deletes the sync reads (GET /v1/sync/changes), in the order of the revisions
+            models.Index(
+                fields=["tenant", "revision"], name="ix_audit_entry_sync_delete", condition=models.Q(rev_type=2)
+            ),
         ]
 
     def __str__(self):

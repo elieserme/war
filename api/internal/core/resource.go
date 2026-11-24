@@ -77,7 +77,10 @@ type Spec struct {
 	Search []string
 	// Parameters of Hooks.Filter, skipped by the generic filters
 	Extra []string
-	Hooks Hooks
+	// A POST with the id of a record the company already has answers 200 with it rather
+	// than 409: a client that creates offline (the desktop, 12 §3.4) sends again safely
+	ClientIDs bool
+	Hooks     Hooks
 }
 
 // checkNames panics on a JSON name used twice in the record or in a child: Record.json adds
@@ -416,7 +419,8 @@ func Write(tx *Tx, existing, record *Record) error {
 	id := existing.Id()
 	record.ID = existing.ID
 	batch := &pgx.Batch{}
-	if !equalValues(record.Values, existing.Values) {
+	stamped := !equalValues(record.Values, existing.Values)
+	if stamped {
 		q := updateQuery(tx, spec.Table, spec.Fields, record.Values).Push(" where tenant_id = ").Bind(tx.Tenant).Push(" and id = ").Bind(id)
 		batch.Queue(q.SQL(), q.Args...)
 	}
@@ -465,6 +469,12 @@ func Write(tx *Tx, existing, record *Record) error {
 	if batch.Len() == 0 {
 		return nil
 	}
+	// Only children changed: the record is stamped all the same, as the sync (GET
+	// /v1/sync/changes) follows the updated_at of the record
+	if !stamped {
+		q := updateQuery(tx, spec.Table, nil, nil).Push(" where tenant_id = ").Bind(tx.Tenant).Push(" and id = ").Bind(id)
+		batch.Queue(q.SQL(), q.Args...)
+	}
 	if err := tx.Send(batch); err != nil {
 		return err
 	}
@@ -499,7 +509,8 @@ func Present(app *App, caller *Caller, record *Record) (*Object, error) {
 	return view, nil
 }
 
-func presentAll(app *App, caller *Caller, records []*Record) ([]any, error) {
+// PresentAll is Present of each record, with the Preload of their hooks in one query
+func PresentAll(app *App, caller *Caller, records []*Record) ([]any, error) {
 	if len(records) > 0 {
 		if preloader, ok := records[0].Spec.Hooks.(Preloader); ok {
 			if err := preloader.Preload(app, caller, records); err != nil {
@@ -532,6 +543,22 @@ func ReadRecord(spec *Spec, body Body) (*Record, error) {
 	record.CheckRules(&errs)
 	spec.Hooks.Check(record, &errs)
 	return record, errs.Check()
+}
+
+// OwnerFilter pushes " and (...)" when the caller sees only their own records of the spec
+func OwnerFilter(app *App, caller *Caller, spec *Spec, q *Query) {
+	owner := spec.Hooks.Owner(app, caller)
+	if owner == nil {
+		return
+	}
+	q.Push(" and (")
+	for i, name := range owner {
+		if i > 0 {
+			q.Push(" or ")
+		}
+		q.Push(spec.column(name) + " = ").Bind(caller.UserID)
+	}
+	q.Push(")")
 }
 
 // RequireVisible is 404 when the record belongs to another user and the caller sees only
@@ -661,19 +688,9 @@ func (r *resource) list(c fiber.Ctx) error {
 	for _, name := range spec.Search {
 		search = append(search, spec.column(name))
 	}
-	owner := spec.Hooks.Owner(r.app, caller)
 	filter := func(q *Query) error {
 		q.Push(" where tenant_id = ").Bind(tenant)
-		if owner != nil {
-			q.Push(" and (")
-			for i, name := range owner {
-				if i > 0 {
-					q.Push(" or ")
-				}
-				q.Push(spec.column(name) + " = ").Bind(caller.UserID)
-			}
-			q.Push(")")
-		}
+		OwnerFilter(r.app, caller, spec, q)
 		if err := ApplyFilters(q, columns, origin.Params, spec.Extra, search); err != nil {
 			return err
 		}
@@ -713,7 +730,7 @@ func (r *resource) list(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	items, err := presentAll(r.app, caller, records)
+	items, err := PresentAll(r.app, caller, records)
 	if err != nil {
 		return err
 	}
@@ -796,6 +813,23 @@ func (r *resource) create(c fiber.Ctx) error {
 		return err
 	}
 	defer tx.Close()
+	if spec.ClientIDs && record.ID != nil {
+		existing, err := Find(ctx, tx, spec, *record.ID, false)
+		if err != nil {
+			return err
+		}
+		if existing != nil {
+			// Sent again: what was created the first time, as it is now
+			if err := RequireVisible(r.app, caller, existing); err != nil {
+				return err
+			}
+			view, err := Present(r.app, caller, existing)
+			if err != nil {
+				return err
+			}
+			return OK(c, view)
+		}
+	}
 	if err := spec.Hooks.Validate(tx, caller, record, nil); err != nil {
 		return err
 	}

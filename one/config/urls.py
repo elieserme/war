@@ -21,6 +21,7 @@ urlpatterns = [
     path("", include("support.urls")),
     path("", include("fiscal.urls")),
     path("", include("core.lookups")),
+    path("", include("core.sync")),
     path("", include("core.openapi")),
     re_path(r"^.*$", views.not_found),
 ]

@@ -220,7 +220,7 @@ Implementado na F5, exceto `parse-nfe-xml` (v1.1), os anexos e o título a pagar
 | `/payment-methods` | `payment_methods` | CRUD padrão; `q` (nome); `kind` entre os tipos do 03 §8; `financialAccountId` deve existir |
 | `/payment-terms` | `payment_terms` | CRUD padrão; `q` (nome); `installments` de 1 a 48 `{ days, percent }`, percentuais somando exatamente 100 e prazos crescentes |
 | `/sales-orders` | `sales` + anexos | filtros `status`, `customerId`, `sellerId`, `storeId`, `channel`, `dateFrom`, `dateTo`, `q` (código, cliente). Sem `sales.view_all`, filtra `seller_id = usuário` |
-| `POST /sales-orders` | `sales.create` | cria `draft` ou `quote` (`"status": "quote"`). Com `"complete": true` + `payments[]` cria e conclui na mesma transação (PDV/mobile) |
+| `POST /sales-orders` | `sales.create` | cria `draft` ou `quote` (`"status": "quote"`). Com `"complete": true` + `payments[]` cria e conclui na mesma transação (PDV/mobile). Aceita o `id` do cliente: se já existe, `200` com a venda (reenvio do desktop). `offlineAt` (desktop): `issueDate` = o dia dele, o estoque pode ficar negativo e `stockReview` marca a venda (12 §4.2) |
 | `POST /sales-orders/{id}/quote` | `sales.update` | `draft → quote` (define `validUntil`) |
 | `POST /sales-orders/{id}/confirm` | `sales.update` | `draft|quote → confirmed`, reserva estoque |
 | `POST /sales-orders/{id}/complete` | `sales.complete` | `{ payments: [...] }` → `completed` (§11.3) |
@@ -269,7 +269,7 @@ POST /v1/sales-orders
 | Rota | Permissão | Observações |
 |------|-----------|-------------|
 | `/service-orders` | `service_orders` + anexos | filtros `status` (múltiplo), `priority`, `customerId`, `technicianId`, `storeId`, `openedFrom/To`, `promisedFrom/To`, `overdue=true`, `q` (código, cliente, equipamento, nº de série/IMEI). Sem `view_all`, técnico vê só as dele |
-| `POST /service-orders` | `service_orders.create` | corpo com `customerId`, `reportedIssue`, `equipments[]`, `items[]?`, `technicianId?`, `promisedAt?`, `priority` |
+| `POST /service-orders` | `service_orders.create` | corpo com `customerId`, `reportedIssue`, `equipments[]`, `items[]?`, `technicianId?`, `promisedAt?`, `priority`. Aceita o `id` do cliente (já existe → `200`) e `offlineAt`, que vira o `openedAt` (12 §4.3) |
 | `GET /service-orders/{id}` | `service_orders.read` | inclui equipamentos, itens e histórico de status (os anexos em `/attachments`) |
 | `PUT /service-orders/{id}/items` | `service_orders.update` | substitui itens (upsert aninhado) |
 | `PUT /service-orders/{id}/equipments` | `service_orders.update` | |
@@ -494,6 +494,8 @@ Implementado na F10:
 5. Percentuais com 2 casas (HALF_UP); o último produto absorve a diferença de arredondamento para o acumulado fechar em 100,00%.
 
 ## 13. Utilitários
+
+> A sincronização do desktop (`GET /v1/sync/changes`, e depois `/v1/sync/events`) está no 12 §3.
 
 | Rota | Acesso | Observações |
 |------|--------|-------------|

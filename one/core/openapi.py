@@ -59,6 +59,47 @@ COMPANY = {
 
 # The schemas of the hand-written views, by name
 SCHEMAS: dict[str, dict] = {
+    "SyncChanges": {
+        "type": "object",
+        "required": ["cursor", "more", "scope", "changes"],
+        "properties": {
+            "cursor": {"type": "string", "description": "O since da próxima chamada"},
+            "more": {"type": "boolean", "description": "Há mais: chame de novo"},
+            "scope": {"type": "string", "description": "O que o usuário vê (lojas e permissões), em hash"},
+            "changes": {"type": "array", "items": {"$ref": "#/components/schemas/SyncChange"}},
+        },
+    },
+    "SyncChange": {
+        "type": "object",
+        "required": ["entity", "op", "id"],
+        "properties": {
+            "entity": {
+                "type": "string",
+                "enum": [
+                    "store",
+                    "warehouse",
+                    "category",
+                    "unit",
+                    "brand",
+                    "payment_method",
+                    "payment_term",
+                    "product",
+                    "stock_balance",
+                    "partner",
+                    "cash_session",
+                    "sales_order",
+                    "service_order",
+                ],
+            },
+            "op": {"type": "string", "enum": ["upsert", "delete"]},
+            "id": {"type": "string", "format": "uuid"},
+            "data": {
+                "type": "object",
+                "additionalProperties": True,
+                "description": "A linha, como o GET do recurso (só no upsert)",
+            },
+        },
+    },
     "Problem": {
         "type": "object",
         "description": "RFC 9457: the errors of the API (application/problem+json)",

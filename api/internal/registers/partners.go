@@ -78,6 +78,8 @@ var Partner = core.Spec{
 	},
 	Search: []string{"name", "tradeName", "document", "email", "phone", "mobile"},
 	Hooks:  partnerHooks{},
+	// The desktop creates customers offline and sends them again until it gets an answer
+	ClientIDs: true,
 }
 
 type partnerHooks struct{ core.NoHooks }

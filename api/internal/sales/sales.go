@@ -64,7 +64,7 @@ var Order = core.Spec{
 		core.F("number", "number", core.BigInt).In(core.ReadOnly),
 		// PV-000001
 		core.F("code", "code", core.Text).In(core.ReadOnly),
-		core.F("channel", "channel", core.Text).With(core.NotNull, core.Pattern("counter|pos|mobile|phone|online|field")).Or("counter"),
+		core.F("channel", "channel", core.Text).With(core.NotNull, core.Pattern("counter|pos|mobile|phone|online|field|desktop")).Or("counter"),
 		// On create draft (default) or quote; afterwards changed by the actions only
 		core.F("status", "status", core.Text).With(core.Pattern("draft|quote|confirmed|completed|cancelled|expired")).Or("draft"),
 		// null: the final consumer
@@ -110,6 +110,11 @@ var Order = core.Spec{
 		core.F("completedAt", "completed_at", core.InstantKind).In(core.ReadOnly),
 		core.F("cancelledAt", "cancelled_at", core.InstantKind).In(core.ReadOnly),
 		core.F("cancelReason", "cancel_reason", core.Text).In(core.ReadOnly),
+		// When it was made at a counter without connection (the desktop, 12 §4.2): taken on
+		// create only, it gives the issueDate, and the stock may go below zero
+		core.F("offlineAt", "offline_at", core.InstantKind),
+		// A sale made offline that took more stock than there was: to be checked
+		core.F("stockReview", "stock_review", core.Bool).In(core.ReadOnly).Value(false),
 	},
 	// On create, "complete": true (write only) completes the sale with its payments
 	Children: []core.Child{
@@ -160,6 +165,8 @@ var Order = core.Spec{
 	Search: []string{"code", "customerName", "customerDocument"},
 	Extra:  []string{"dateFrom", "dateTo"},
 	Hooks:  orderHooks{},
+	// The desktop sends the sales it made offline again until it gets an answer
+	ClientIDs: true,
 }
 
 func items() *core.Child         { return &Order.Children[0] }
@@ -263,9 +270,17 @@ func Complete(tx *core.Tx, order *core.Record, wasConfirmed bool) error {
 			return err
 		}
 	}
-	moved, err := stock.MoveLines(tx, warehouse(order), stock.Out, stock.SourceOf("sale", "sales_order", order.Id()), Lines(order), false)
+	offline := order.Get("offlineAt") != nil
+	moved, err := stock.MoveLines(tx, warehouse(order), stock.Out, stock.SourceOf("sale", "sales_order", order.Id()), Lines(order), offline)
 	if err != nil {
 		return err
+	}
+	if offline {
+		short, err := belowZero(tx, warehouse(order), Lines(order))
+		if err != nil {
+			return err
+		}
+		order.Set("stockReview", short)
 	}
 	child := items()
 	totalCost := decimal.Zero
@@ -313,6 +328,18 @@ func cancelCompleted(tx *core.Tx, order *core.Record) error {
 	}
 	_, err := stock.MoveLines(tx, warehouse(order), stock.In, stock.SourceOf("sale_return", "sales_order", order.Id()), back, false)
 	return err
+}
+
+// belowZero: the sale left a product of the warehouse with less available than nothing
+func belowZero(tx *core.Tx, warehouse uuid.UUID, lines []stock.Line) (bool, error) {
+	products := make([]uuid.UUID, len(lines))
+	for i, l := range lines {
+		products[i] = l.Product
+	}
+	var short bool
+	err := tx.Row("select exists (select 1 from stock_balance where tenant_id = $1 and warehouse_id = $2 and product_id = any($3) and quantity - reserved_quantity < 0)",
+		tx.Tenant, warehouse, products).Scan(&short)
+	return short, core.DBErr(err)
 }
 
 func percentOf(value, percent decimal.Decimal) decimal.Decimal {
@@ -485,10 +512,19 @@ func (orderHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing *c
 			return err
 		}
 		record.Set("status", existing.Get("status"))
+		record.Set("offlineAt", existing.Get("offlineAt"))
 		if !viewAll || record.Get("sellerId") == nil {
 			record.Set("sellerId", existing.Get("sellerId"))
 		}
 	} else if numbering {
+		if at, ok := record.Get("offlineAt").(time.Time); ok {
+			// A clock ahead of the server's is taken as now
+			if at.After(tx.Now) {
+				at = tx.Now
+				record.Set("offlineAt", at)
+			}
+			record.Set("issueDate", core.Date{Time: core.LocalDate(at)})
+		}
 		if status(record) != "quote" {
 			record.Set("status", "draft")
 		}
@@ -502,6 +538,11 @@ func (orderHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing *c
 	}
 	for _, name := range []string{"completedAt", "cancelledAt", "cancelReason"} {
 		record.Set(name, nil)
+	}
+	if existing != nil {
+		record.Set("stockReview", existing.Get("stockReview"))
+	} else {
+		record.Set("stockReview", false)
 	}
 	for _, name := range []string{"paidAmount", "changeAmount", "totalCost"} {
 		record.Set(name, decimal.New(0, -2))
