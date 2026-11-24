@@ -6,9 +6,11 @@
 //
 //   node tools/release.mjs keygen            makes the signing key (once; keep a backup of it)
 //   node tools/release.mjs pubkey            the public key of that key, for uupdate.pas
-//   node tools/release.mjs version 0.2.0     writes the version in the source (commit it, then tag
-//                                            desktop-v0.2.0: the CI of .github/workflows/desktop.yml
-//                                            builds, signs and publishes the tag)
+//   node tools/release.mjs version 0.2.0     writes the version in the source (build does it too)
+//   node tools/release.mjs current           the version in the source
+//
+// The usual release is the CI (.github/workflows/desktop.yml): the "Run workflow" button picks the
+// next version from the last tag desktop-v*, builds, signs, publishes and tags the commit.
 //   node tools/release.mjs build 0.2.0 "notes"   version, Release build, installer, signed manifest
 //   node tools/release.mjs publish 0.2.0     the GitHub release (gh, with your login)
 //
