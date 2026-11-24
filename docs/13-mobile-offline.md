@@ -1,0 +1,156 @@
+# 13 — Mobile offline (o modelo do desktop no app)
+
+> Plano da F13. Leva ao app mobile (`mobile/`, 07) o modelo do desktop (12): um banco local
+> sincronizado pela API, a **venda e a abertura de OS sem conexão**, uma fila de envio idempotente e a
+> revisão do que chega com divergência. Por fim, a sincronização com o app em segundo plano, que no
+> celular é limitada pelo sistema (§7). Substitui o "offline só de leitura e só do que já foi visto"
+> do DECISIONS e do 07 §8, §9.7 e §10.5 quando as fases forem feitas.
+
+## 1. Decisões
+
+| Tema | Decisão |
+|------|---------|
+| O que muda | O app passa a ler do **SQLite local** e não mais das consultas guardadas (TanStack Query + AsyncStorage). A API continua sendo a fonte da verdade: o banco local é um espelho do `GET /v1/sync/changes` (12 §3) mais a fila do que foi feito aqui. |
+| Offline | **Vende e abre OS sem conexão**, como o desktop (12 §4): id do app (UUIDv7), código provisório, fila de envio idempotente, o estoque da última sincronização e a venda sem estoque marcada para revisão (`stockReview`). O resto (abrir e fechar o caixa, as ações da OS, os cadastros além do cliente novo) pede conexão. |
+| Quem vende offline | **Nova permissão `sales.offline`** (e `service_orders.offline` para abrir OS). O DECISIONS escolheu "nada concluído sem conexão" para evitar divergência de estoque e caixa; com vários aparelhos, esse risco cresce, então a empresa decide quem pode. Sem a permissão, o app segue como hoje: lê do banco local, mas concluir pede conexão. |
+| Aparelhos | **Cadastro de aparelhos na API** (`sync_device`, §3.1): o número curto do código provisório, a fila pendente que o aparelho informa e o token de push. Resolve o que o `config.ini` resolve no desktop (12 §4.1), sem números repetidos entre dezenas de celulares. |
+| Código provisório | `M{aparelho}-{n}` para a venda e `M{aparelho}-OS{n}` para a OS (ex.: `M014-000031`, `M014-OS000007`), com o número do aparelho dado pela API e o `n` em `meta`. O definitivo (`PV-…`, `OS-…`) aparece depois do envio. |
+| Escopo | **Perfil `mobile` no sync** (§3.2): o catálogo e o saldo das lojas do usuário, como no desktop, mas só as vendas e OS **do próprio usuário** dos últimos **30 dias** e as OS abertas atribuídas a ele. A carga inicial tem de caber num 4G. |
+| Caixa | **A venda offline entra na sessão aberta no `offlineAt`** do operador naquela loja, mesmo que já tenha sido fechada (§4.2). Fechar o caixa avisa quando um aparelho do operador tem fila. **A confirmar** antes da F13.1 (§10). |
+| Banco local | **`expo-sqlite` com SQLCipher**, um arquivo por usuário e empresa, com a chave no `expo-secure-store`. O celular guarda CPF, telefone e vendas de clientes (LGPD) e se perde mais que um PC de balcão. |
+| Segundo plano | **Garantido com o app aberto** (SSE + pull, a conexão que volta, o app que volta para a frente). Com o app minimizado ou fechado, **o melhor possível**: tarefa de segundo plano e push silencioso (§7), sem prometer tempo. |
+| APIs | O mobile fala só com a API Go (07 §1), mas as rotas do sync valem para as duas (12), então o que muda aqui muda no Go e no Django, com os mesmos testes. |
+
+## 2. O que já existe
+
+- **Nas APIs (F12.2 e F12.3)**: `GET /v1/sync/changes` (cursor, exclusões, escopo, `410 sync_reset`), `GET /v1/sync/events` (SSE), o `id` do cliente em vendas, OS e parceiros (repetido responde `200`), o `offlineAt` (não preso ao canal `desktop`: `api/internal/sales/sales.go`), o `stockReview`, o `POST /sales-orders/{id}/review` e o `salesToReview` no painel e no sino do frontend.
+- **No mobile**: os totais da venda já são calculados no aparelho com as regras da API (`src/shared/sale.ts`; o `/sales-orders/calculate` confirma), o carrinho já fica no aparelho, a fila de fotos (`src/lib/photoQueue.ts`) já envia quando a conexão volta, e o `@react-native-community/netinfo` já está instalado.
+- **No desktop**: o desenho do motor (12 §5.2, §5.3, §7), que aqui é refeito em TypeScript; nada de código é compartilhado.
+
+## 3. Mudanças nas APIs
+
+### 3.1 Aparelhos
+
+- Tabela `sync_device` (de empresa, no histórico): `id` (UUID do app), `user_id`, `number` (curto, sequencial por empresa, a partir de 1), `platform` (`ios`, `android`, `windows`), `app_version`, `push_token` (opcional), `pending` (itens na fila, informado pelo app), `last_seen_at`.
+- `PUT /v1/sync/devices/{id}`: o app se registra no primeiro login e informa a fila a cada sincronização; responde o `number`. Idempotente; o `number` não muda. Permissão: `products.read`, como o sync.
+- `GET /v1/sync/devices?userId=` para o aviso do fechamento do caixa (§4.2) e para o frontend listar os aparelhos (Configurações > Usuários), com "desconectar" (`DELETE`, que faz o próximo `PUT` e o sync responderem `401 device_revoked`).
+- O desktop pode passar a usar o mesmo cadastro no lugar do `[pos] station` (fica em "Depois", §8).
+
+### 3.2 Perfil `mobile` no sync
+
+- `GET /v1/sync/changes?profile=mobile`: `sales_order` só do usuário (mesmo com `sales.view_all`) e dos últimos 30 dias; `service_order` as abertas atribuídas ao usuário mais as dele dos últimos 30 dias; `cash_session` só as abertas. O resto como no desktop (12 §3.1).
+- O perfil entra no hash do `scope`: trocar de perfil com o mesmo cursor responde `410`.
+- `partner`: todos os clientes, como no desktop, **a medir** (§10). Se a carga passar do limite, descem só os com movimento nos últimos 12 meses e a busca dos outros pede conexão.
+
+### 3.3 Caixa da venda offline
+
+- Hoje, sem sessão aberta, a venda responde `409 cash_session_required` (12 §4.2). Com `offlineAt`, a API procura a **sessão do operador naquela loja que estava aberta no `offlineAt`**: se existe, a venda entra nela, aberta ou fechada.
+- Entrar numa sessão fechada grava `late_entry = true` na venda e soma no `late_total` da sessão, que o frontend mostra no caixa ("R$ 120,00 entraram depois do fechamento") e no sino. Não muda o valor contado no fechamento: a diferença aparece, não é escondida.
+- Sem nenhuma sessão que cubra o `offlineAt` (o caixa foi aberto depois da venda): segue o `409`, a venda fica como conflito na fila (§5.4).
+- **Fechar o caixa** (web, desktop e mobile) avisa quando o operador tem aparelhos com `pending > 0`: "Há 3 vendas no celular M014, visto há 2 h". Avisa e não bloqueia: o aparelho pode estar perdido ou sem bateria.
+
+### 3.4 Push (F13.7)
+
+- O app grava o `push_token` no `PUT /v1/sync/devices/{id}`.
+- Um serviço envia um push silencioso ao aparelho quando muda algo do escopo dele: no Go, um ouvinte do `pg_notify('decisao_sync')`, como o `core.Changes`; no Django, um assinante do Redis (`sync:{tenant}`), como o serviço `events`. Agrupa por aparelho e manda no máximo um push a cada 5 min por aparelho (o iOS descarta o excesso).
+- Pelo serviço de push da Expo (as credenciais do APNs e do FCM ficam nele, e a API guarda só o token de acesso da Expo como segredo). Token inválido responde `DeviceNotRegistered` e a API limpa o `push_token`.
+
+## 4. Regras do offline
+
+### 4.1 Venda
+- Vende offline quem tem `sales.offline` e o caixa aberto na loja (aberto online e guardado na sincronização), quando a empresa exige caixa.
+- O app calcula os totais com `src/shared/sale.ts` (em inteiros, HALF_UP, como o `uSaleMath`), que passa a ser a fonte dos totais offline; online, o `/calculate` continua confirmando. Preço, promoção, desconto máximo e formas de pagamento vêm do que desceu.
+- A venda é gravada numa transação só: a venda (`completed`, código provisório), o item da fila com o corpo do `POST /sales-orders` (`channel: mobile`, `offlineAt`, `complete: true`) e a baixa do saldo local.
+- O comprovante (PDF de 80 mm) sai com o código provisório e a marca "provisório"; o definitivo pode ser compartilhado de novo depois do envio.
+- Online, o fluxo é o mesmo (grava, entra na fila e envia na hora). A tela de sucesso espera o envio por até 5 s para mostrar o código definitivo; depois disso mostra o provisório. Um caminho só, online e offline.
+
+### 4.2 Ao chegar no servidor
+- Estoque: como o desktop (12 §4.2), a venda entra e fica com `stockReview`.
+- Caixa: §3.3.
+- Desconto acima do permitido, produto ou forma de pagamento excluídos: conflito na fila (§5.4).
+
+### 4.3 OS
+- Abre offline quem tem `service_orders.offline`: cliente (sincronizado ou novo, que sobe antes), equipamentos, defeito, prioridade, prazo e fotos. O comprovante de entrada sai com `M{aparelho}-OS{n}`.
+- As fotos entram na fila depois da OS a que pertencem, no lugar do `photoQueue` atual (os arquivos continuam na pasta do app).
+- Diagnóstico, aprovação, peças, conclusão e entrega pedem conexão, como no desktop. Os botões dessas ações ficam desabilitados sem conexão, com o aviso.
+
+### 4.4 Entrada e saída
+- **Entrar sem conexão**: hoje, sem conexão na abertura, o app vai para o `SignIn` (07 §7). Passa a entrar com a sessão guardada (com "manter conectado" e a biometria, se ligada) e a trabalhar offline até a conexão voltar, quando renova o token.
+- **Sair com fila**: hoje o `signOut` apaga tudo (`useAuth.tsx`). Com itens na fila, o app avisa e pede para esperar o envio; "Sair mesmo assim" pede uma segunda confirmação e descarta a fila (o aparelho informa `pending` antes, para o aviso do caixa).
+- **Trocar de empresa**: o banco é por usuário e empresa, então a fila da outra fica guardada e sobe quando ela for escolhida de novo.
+- Com `401 device_revoked`, o app apaga o banco, a fila e a chave, e volta ao `SignIn`.
+
+## 5. O app
+
+### 5.1 Estrutura
+
+```
+mobile/src/
+  db/        o SQLite (abrir com a chave, pragmas, WAL), as migrações numeradas, os repositórios
+  sync/      uuid7, mirror (espelhos e upsert), engine (puxar, fila, conflitos; sem tela, testável),
+             service (o dono: SSE, timer, NetInfo, AppState, a trava), background (§7)
+  features/  as consultas das telas passam a ler do db/ (hooks com o mesmo formato de hoje)
+```
+
+### 5.2 Banco local
+O mesmo desenho do desktop (12 §7): `meta` (versão, aparelho e o número dele, usuário, empresa, o `n` dos códigos), `sync_state` (cursor e perfil), as tabelas espelho com as colunas filtradas mais o `json` da API, e a `outbox` (`id`, `kind`, `entity_id`, `body`, `status`, `attempts`, `next_try_at`, `error`, `created_at`, `sent_at`), com `kind = photo` para as fotos (o `body` aponta o arquivo). Valores em dinheiro em texto decimal; contas em inteiros.
+
+### 5.3 Sincronização com o app aberto
+- O motor envia a fila e depois puxa as mudanças, como o `TSyncThread` (12 §5.2), acordado pelo SSE, por um timer de 30 s, pela conexão que volta (NetInfo), pelo app que volta para a frente (AppState) e quando uma tela grava algo. Cada evento puxa na hora e de novo 5,5 s depois (o `Settle` da API).
+- O SSE usa o `fetch` do `expo/fetch`, que lê o corpo em stream; com o app em segundo plano, a conexão é fechada e reaberta ao voltar.
+- Uma trava no `meta` (com prazo) impede que o motor do app e a tarefa de segundo plano (§7) rodem juntos.
+
+### 5.4 Telas
+- **Barra de estado** no cabeçalho, como no desktop: sincronizado, enviando, offline (com "dados de HH:MM"), com conflito.
+- **Fila de envio** (nova, no menu): o que espera, o que subiu e os conflitos com a mensagem da API, com "tentar de novo" e "descartar" (só o que nunca chegou à API, com confirmação). O `OfflineBanner` passa a mostrar a fila inteira, não só as fotos.
+- **Estoque, Produto, Cliente, OS**: leem do banco local, com a busca local (nome, SKU, código de barras, CPF, IMEI). Online, o que não está no escopo (uma OS de outro técnico, um cliente fora dos 12 meses) cai na busca da API.
+- **Conflitos**: as regras do desktop (12 §5.3): 4xx (menos `401`, `408`, `429`) vira conflito e não segura os seguintes; 5xx, `408` e `429` tentam de novo com espera crescente e seguram os seguintes; sem rede, nada conta como tentativa; `401` para tudo até renovar o token.
+
+## 6. Segurança
+- Banco cifrado (SQLCipher) com a chave de 256 bits no SecureStore (`WHEN_UNLOCKED_THIS_DEVICE_ONLY`), fora do backup do aparelho.
+- O custo só desce com `products.view_cost`, como hoje.
+- Desconectar o aparelho pelo web (§3.1) apaga o banco na próxima vez que ele falar com a API. Um aparelho perdido e nunca mais conectado guarda os dados cifrados; com o bloqueio do celular e a biometria, é o limite do que o app faz.
+- Atualizar `SECURITY_AUDIT.md` com o banco local e o cadastro de aparelhos.
+
+## 7. Segundo plano
+
+O iOS e o Android não deixam um app fechado manter conexão. O que dá:
+
+| Situação | Como | Garantia |
+|----------|------|----------|
+| App aberto | §5.3 | Alta: a fila sobe segundos depois de a conexão voltar |
+| App minimizado ou fechado | `expo-background-task` (BGTaskScheduler no iOS, WorkManager no Android): envia a fila, informa o `pending` e puxa as mudanças, com até 25 s por execução | Baixa: o sistema decide quando roda, no mínimo a cada ~15 min; no iOS pode levar horas, e não roda depois de o app ser fechado à força |
+| Avisar que mudou | Push silencioso (§3.4), que acorda a mesma tarefa | Média: o iOS limita e descarta com o app fechado à força |
+
+- No Android, a tarefa só roda com rede (`NetworkType.CONNECTED`); a puxada em segundo plano só no Wi-Fi, e a fila sobe em qualquer rede.
+- O app nunca diz "enviado" pelo segundo plano sem a resposta da API; a barra mostra a hora do último envio.
+- O que sobe pelo segundo plano chega com o `offlineAt` certo: a hora em que foi feito, não a do envio.
+
+## 8. Fases
+
+| Fase | Entrega |
+|------|---------|
+| **F13.1 APIs** | `sync_device` e as rotas (§3.1), o perfil `mobile` (§3.2), a venda offline no caixa fechado (`late_entry`, `late_total`) e o aviso de fila ao fechar (§3.3), as permissões `sales.offline` e `service_orders.offline`; nas duas APIs, com os testes; no frontend, os aparelhos do usuário e o aviso de "entrou depois do fechamento" |
+| **F13.2 Base local** | `expo-sqlite` com SQLCipher, migrações, espelhos, `outbox`, UUIDv7, o motor sem tela e o serviço com SSE, NetInfo e AppState; o registro do aparelho; testes do motor contra uma API falsa |
+| **F13.3 Telas no local** | Estoque, produto, cliente e OS lendo do banco local, a busca local com o fallback online, a barra de estado, a tela da fila, a entrada sem conexão e a saída com fila (§4.4); a fila de fotos migrada para a `outbox` |
+| **F13.4 Venda offline** | O caixa guardado, a venda gravada com fila, código `M{aparelho}-{n}` e baixa local, o comprovante provisório, os totais locais como fonte (§4.1) |
+| **F13.5 OS offline** | A abertura com o cliente novo antes na fila, as fotos depois da OS, o comprovante de entrada provisório |
+| **F13.6 Segundo plano** | `expo-background-task` com a trava (§5.3, §7) |
+| **F13.7 Push** | O token no aparelho, o serviço de push nas duas APIs (§3.4) e o tratamento no app |
+| Depois | O desktop no cadastro de aparelhos (no lugar do `[pos] station`); as ações da OS offline; o caixa offline (junto com o desktop, 12 §9) |
+
+Cada fase atualiza 01, 03, 04, 07, 08, DECISIONS e este documento. A F13.1 vem antes de tudo porque a regra do caixa e o número do aparelho mudam o que o app grava.
+
+## 9. Testes
+
+- **APIs** (Go e Django, os mesmos casos): o registro do aparelho (repetido mantém o `number`; de outra empresa `409`; revogado `401 device_revoked`), o perfil `mobile` (só as do usuário, os 30 dias, o `410` ao trocar de perfil), a venda offline em sessão fechada (`late_entry`, o `late_total`, o `409` sem sessão que cubra o `offlineAt`), o aviso de fila ao fechar, as permissões novas; o push com um envio falso (agrupado por aparelho, o limite de 5 min, o token inválido).
+- **Mobile (Jest)**: o motor contra uma API falsa, como o desktop (carga inicial, incrementos, exclusões, `410`, ordem da fila, retentativas, conflitos, `401`); as migrações; os totais com os exemplos da API; a trava entre o app e a tarefa; a entrada sem conexão e a saída com fila.
+- **Manual**: modo avião no meio de uma venda e de uma OS com fotos; vender offline em dois celulares o último item do estoque e conferir as duas em "Para revisar"; fechar o caixa pelo web com a fila no celular e conferir o aviso e o `late_entry`; a tarefa de segundo plano no iOS e no Android (o app minimizado e o app fechado à força); a carga inicial num 4G numa empresa com o catálogo grande.
+
+## 10. Em aberto
+
+- **A regra do caixa** (§3.3): a proposta aceita a venda numa sessão já fechada e mostra a diferença. Alternativas: recusar e deixar como conflito (o dinheiro foi recebido, então o conflito não tem solução no app), ou bloquear o fechamento enquanto houver fila (um aparelho perdido trava o caixa). Decidir antes da F13.1.
+- **Tamanho da carga inicial**: medir numa empresa grande (produtos, clientes, imagens). O alvo é caber em 20 MB e 1 min num 4G; acima disso, limitar os clientes (§3.2) e baixar as imagens só sob demanda.
+- **Dois aparelhos do mesmo operador**: o caixa é do operador na loja, então dois celulares vendem na mesma sessão. Funciona, mas o "fechar pede a fila vazia" do desktop não vale entre aparelhos; o aviso do §3.3 é o que sobra.
+- **Expo Go**: SQLCipher e a tarefa de segundo plano pedem o dev client (já usado, `expo-dev-client`) e um build novo; conferir o plugin do `expo-sqlite` no SDK 58.
+- **Cota do push da Expo** e o custo, se o número de aparelhos crescer; a alternativa é falar direto com o APNs e o FCM.
