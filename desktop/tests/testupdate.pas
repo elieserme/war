@@ -29,6 +29,9 @@ type
     { With DESKTOP_RELEASE_DIR (release<version> of tools/release.mjs): the manifest signed by node
       checks with the key built in the app, and the installer with its SHA-256. }
     procedure TheReleaseBuiltIsTrusted;
+    { With DESKTOP_LIVE_UPDATE=1: the real feed on GitHub (TLS, the redirects, the signature) and
+      the download of the real installer. }
+    procedure TheLiveFeedIsTrusted;
   end;
 
 implementation
@@ -317,6 +320,28 @@ begin
   AssertEquals(Info.Sha256, FileSha256(Dir + 'decisao-setup-' + Info.Version + '.exe'));
   AssertEquals(Info.Size, SizeOf(Dir + 'decisao-setup-' + Info.Version + '.exe'));
   AssertEquals('the version of the app built', AppVersion, Info.Version);
+end;
+
+procedure TUpdateTest.TheLiveFeedIsTrusted;
+var
+  Info: TUpdateInfo;
+  Dir, Path: string;
+begin
+  if GetEnvironmentVariable('DESKTOP_LIVE_UPDATE') = '' then
+    Exit;
+  AssertTrue('a version newer than 0.0.0', CheckUpdate(DefaultFeed, '0.0.0', Info));
+  // The CI, after publishing: the feed is already the new version
+  if GetEnvironmentVariable('DESKTOP_LIVE_VERSION') <> '' then
+    AssertEquals('the latest release', GetEnvironmentVariable('DESKTOP_LIVE_VERSION'), Info.Version);
+  AssertTrue(Pos('https://github.com/decisao/atende-windows/releases/download/v', Info.Url) = 1);
+  Dir := TempDir;
+  try
+    Path := DownloadUpdate(Info, Dir);
+    AssertEquals(Info.Sha256, FileSha256(Path));
+    DeleteFile(Path);
+  finally
+    RemoveDir(Dir);
+  end;
 end;
 
 initialization

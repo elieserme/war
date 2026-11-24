@@ -1,0 +1,174 @@
+name: desktop
+
+# The desktop app (docs/12-desktop-lazarus.md §11), 32 bits, on the Windows runners of GitHub (the
+# self-hosted one is Linux ARM64). Each push or pull request to desktop/ builds the app and runs the
+# FPCUnit tests. A tag desktop-v<version> (made after "node tools/release.mjs version <version>"
+# was committed) also builds the installer, signs the manifest and publishes the release on
+# decisao/atende-windows, where the installed apps look for updates.
+#
+# Secrets of this repository:
+#   DESKTOP_RELEASE_KEY     the Ed25519 signing key (the whole PEM file of tools/release.mjs keygen)
+#   DESKTOP_RELEASES_TOKEN  a fine-grained token with Contents: write on decisao/atende-windows only
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/desktop.yml'
+      - 'desktop/**'
+    tags:
+      - 'desktop-v*'
+  pull_request:
+    paths:
+      - '.github/workflows/desktop.yml'
+      - 'desktop/**'
+
+  # Allows you to run this workflow manually from the Actions tab
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  # Lazarus 4.8 with FPC 3.2.2, 32 bits (the version of the development machine)
+  LAZARUS_URL: https://sourceforge.net/projects/lazarus/files/Lazarus%20Windows%2032%20bits/Lazarus%204.8/lazarus-4.8-fpc-3.2.2-win32.exe/download
+  LAZARUS_SHA256: 81da36a9aeafee55eae29aaa636ccdb009f2bceee3215a87ec99f6f3f81b709e
+  LAZARUS_DIR: C:\lazarus
+  INNO_URL: https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe
+  INNO_SHA256: 9c73c3bae7ed48d44112a0f48e66742c00090bdb5bef71d9d3c056c66e97b732
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: desktop
+    env:
+      LAZBUILD: C:\lazarus\lazbuild.exe
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Lazarus
+        id: lazarus
+        uses: actions/cache@v4
+        with:
+          path: C:\lazarus
+          key: lazarus-4.8-fpc-3.2.2-win32-${{ env.LAZARUS_SHA256 }}
+
+      - name: Install Lazarus 32 bits
+        if: steps.lazarus.outputs.cache-hit != 'true'
+        run: |
+          $setup = Join-Path $env:RUNNER_TEMP 'lazarus.exe'
+          Invoke-WebRequest -Uri $env:LAZARUS_URL -OutFile $setup -UserAgent 'Wget' -MaximumRetryCount 3 -RetryIntervalSec 10
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne $env:LAZARUS_SHA256) { throw "Lazarus installer SHA-256 $hash is not the pinned one" }
+          $p = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/DIR=$env:LAZARUS_DIR" -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "Lazarus setup exited with $($p.ExitCode)" }
+
+      - name: Lazarus version
+        run: |
+          & $env:LAZBUILD --version
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Build the tests
+        run: |
+          & $env:LAZBUILD -B tests/decisao_tests.lpi
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Run the tests
+        run: |
+          & tests/bin/i386-win32/decisao_tests.exe --all --format=plain
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Build the app
+        run: |
+          & $env:LAZBUILD -B decisao.lpi
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      # From here on, only for a tag desktop-v<version>
+
+      - name: Version of the tag
+        id: version
+        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ($env:TAG -notmatch '^desktop-v\d{1,4}\.\d{1,4}\.\d{1,4}$') { throw "The tag $env:TAG is not desktop-v<major.minor.patch>" }
+          $version = $env:TAG.Substring('desktop-v'.Length)
+          $source = node tools/release.mjs current
+          if ($version -ne $source) { throw "The tag is $version but src/app/version.inc is $source: run node tools/release.mjs version $version and commit" }
+          # The notes are the message of the annotated tag
+          git fetch --force origin "refs/tags/${env:TAG}:refs/tags/${env:TAG}"
+          $notes = (git tag -l --format='%(contents)' $env:TAG | Out-String).Trim()
+          "version=$version" >> $env:GITHUB_OUTPUT
+          $delimiter = [guid]::NewGuid().ToString()
+          "notes<<$delimiter" >> $env:GITHUB_OUTPUT
+          $notes >> $env:GITHUB_OUTPUT
+          $delimiter >> $env:GITHUB_OUTPUT
+
+      - name: Install Inno Setup 6
+        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        run: |
+          $setup = Join-Path $env:RUNNER_TEMP 'innosetup.exe'
+          Invoke-WebRequest -Uri $env:INNO_URL -OutFile $setup -MaximumRetryCount 3 -RetryIntervalSec 10
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne $env:INNO_SHA256) { throw "Inno Setup installer SHA-256 $hash is not the pinned one" }
+          $dir = Join-Path $env:RUNNER_TEMP 'innosetup'
+          $p = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/CURRENTUSER', "/DIR=$dir" -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "Inno Setup exited with $($p.ExitCode)" }
+          "ISCC=$dir\ISCC.exe" >> $env:GITHUB_ENV
+
+      - name: Build and sign the release
+        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        env:
+          RELEASE_KEY: ${{ secrets.DESKTOP_RELEASE_KEY }}
+          NOTES: ${{ steps.version.outputs.notes }}
+        run: |
+          if (-not $env:RELEASE_KEY) { throw 'The secret DESKTOP_RELEASE_KEY is missing' }
+          $key = Join-Path $env:RUNNER_TEMP 'release.pem'
+          Set-Content -Path $key -Value $env:RELEASE_KEY -NoNewline
+          try {
+            $env:DECISAO_RELEASE_KEY = $key
+            node tools/release.mjs build '${{ steps.version.outputs.version }}' $env:NOTES
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          } finally {
+            Remove-Item $key -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Check the release with the code of the app
+        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        run: |
+          $env:DESKTOP_RELEASE_DIR = Join-Path (Get-Location) 'release\${{ steps.version.outputs.version }}'
+          & tests/bin/i386-win32/decisao_tests.exe --suite=TheReleaseBuiltIsTrusted --format=plain
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Publish on decisao/atende-windows
+        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        env:
+          GH_TOKEN: ${{ secrets.DESKTOP_RELEASES_TOKEN }}
+        run: |
+          if (-not $env:GH_TOKEN) { throw 'The secret DESKTOP_RELEASES_TOKEN is missing' }
+          node tools/release.mjs publish '${{ steps.version.outputs.version }}'
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: The installed apps find it
+        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        run: |
+          $env:DESKTOP_LIVE_UPDATE = '1'
+          $env:DESKTOP_LIVE_VERSION = '${{ steps.version.outputs.version }}'
+          & tests/bin/i386-win32/decisao_tests.exe --suite=TheLiveFeedIsTrusted --format=plain
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Keep the installer
+        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: decisao-setup-${{ steps.version.outputs.version }}
+          path: desktop/release/${{ steps.version.outputs.version }}/

@@ -6,6 +6,9 @@
 //
 //   node tools/release.mjs keygen            makes the signing key (once; keep a backup of it)
 //   node tools/release.mjs pubkey            the public key of that key, for uupdate.pas
+//   node tools/release.mjs version 0.2.0     writes the version in the source (commit it, then tag
+//                                            desktop-v0.2.0: the CI of .github/workflows/desktop.yml
+//                                            builds, signs and publishes the tag)
 //   node tools/release.mjs build 0.2.0 "notes"   version, Release build, installer, signed manifest
 //   node tools/release.mjs publish 0.2.0     the GitHub release (gh, with your login)
 //
@@ -103,6 +106,12 @@ if (command === "keygen") {
   console.log(`PublisherKey = '${rawPublic(key)}'`);
 } else if (command === "pubkey") {
   console.log(rawPublic(privateKey()));
+} else if (command === "version") {
+  setVersion(checkVersion(version));
+  console.log(`Version ${version} in src/app/version.inc and decisao.lpi. Commit, then: git tag -a desktop-v${version} -m "notes" && git push origin desktop-v${version}`);
+} else if (command === "current") {
+  // The version of the source (the CI compares it with the tag)
+  console.log(/'([^']*)'/.exec(fs.readFileSync(path.join(Desktop, "src", "app", "version.inc"), "utf8"))[1]);
 } else if (command === "build") {
   checkVersion(version);
   const key = privateKey();
@@ -141,5 +150,5 @@ if (command === "keygen") {
   run("gh", ["release", "create", `v${version}`, "--repo", Repo, "--title", `decisao.net ${version}`,
     "--notes", manifest.notes || `decisao.net ${version}`, "--latest", p.setup, p.manifest, p.signature]);
 } else {
-  fail("Usage: node tools/release.mjs keygen | pubkey | build <version> [notes] | publish <version>");
+  fail("Usage: node tools/release.mjs keygen | pubkey | version <version> | current | build <version> [notes] | publish <version>");
 }
