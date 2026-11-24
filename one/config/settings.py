@@ -374,6 +374,10 @@ MERCADOPAGO_PUBLIC_KEY = env("MERCADOPAGO_PUBLIC_KEY")
 MERCADOPAGO_WEBHOOK_SECRET = env("MERCADOPAGO_WEBHOOK_SECRET")
 MERCADOPAGO_API_URL = env("MERCADOPAGO_API_URL", "https://api.mercadopago.com")
 MERCADOPAGO_NOTIFICATION_URL = env("MERCADOPAGO_NOTIFICATION_URL")
+# The silent push to the phones (docs/13 §3.4, core/push.py), by the push service of Expo: without
+# the access token it is off
+EXPO_PUSH_ACCESS_TOKEN = env("EXPO_PUSH_ACCESS_TOKEN").strip()
+EXPO_PUSH_URL = env("EXPO_PUSH_URL", "https://exp.host/--/api/v2/push/send")
 # The responsável técnico of the NF-e (infRespTec, docs/11 §5): decisao.net; empty, left out
 FISCAL_TECH_CNPJ = env("FISCAL_TECH_CNPJ", "").strip()
 FISCAL_TECH_CONTACT = env("FISCAL_TECH_CONTACT", "").strip()

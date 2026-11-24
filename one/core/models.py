@@ -157,6 +157,8 @@ class SyncDevice(models.Model):
     last_seen_at = models.DateTimeField()
     revoked_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField()
+    # The last silent push (docs/13 §3.4, core/push.py): at most one every 5 minutes
+    pushed_at = models.DateTimeField(null=True, blank=True)
 
     objects = TenantQuerySet.as_manager()
 
