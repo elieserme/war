@@ -14,7 +14,9 @@ caller reads,
     data: {"entities":["sales_order","stock_balance"]}
 
 with a comment (": ping") every 25 s. It ends when the access token expires (the client renews
-it and connects again), when the client leaves and when Redis is lost.
+it and connects again), when the client leaves and when Redis is lost. With ?deviceId= (the
+mobile, docs/13 §3.1) a revoked device answers 401 device_revoked and another user's 409
+device_conflict, as GET /v1/sync/changes.
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ import logging
 import time
 import uuid
 from collections import defaultdict
+from urllib.parse import parse_qs
 
 from django.conf import settings
 from django.db import transaction
@@ -187,6 +190,7 @@ class _Request:
     def __init__(self, scope):
         self.method = scope["method"]
         self.path = scope["path"]
+        self.query = parse_qs(scope.get("query_string", b"").decode("latin-1"), keep_blank_values=True)
         self.headers = {k.decode("latin-1").title(): v.decode("latin-1") for k, v in scope["headers"]}
         given = self.headers.get("X-Request-Id", "")
         from core.middleware import SAFE_ID
@@ -199,13 +203,15 @@ def _start(request: _Request):
     from django.db import close_old_connections
 
     from core import access
-    from core.sync import entities
+    from core.sync import check_device, entities
 
     close_old_connections()
     try:
         caller = access.authenticate(request)
         tenant = caller.company()
         caller.require("products.read")
+        # The device that names itself (deviceId): revoked 401, another user's 409
+        check_device(caller, tenant, (request.query.get("deviceId") or [None])[0])
         return caller, tenant, [e.name for e in entities() if caller.can(e.permission)]
     finally:
         close_old_connections()

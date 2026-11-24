@@ -181,6 +181,8 @@ class CashSession(TenantModel):
     difference = money(null=True, blank=True)
     closing_summary = models.JSONField(null=True, blank=True)
     notes = models.CharField(max_length=5000, null=True, blank=True)
+    # The cash of the sales made offline that arrived after the closing (docs/13 §3.3)
+    late_cash = money(default=0)
 
     class Meta:
         constraints = [

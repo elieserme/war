@@ -123,6 +123,8 @@ def fixtures(api, o) -> dict[str, str]:
     )
     ids["/v1/stock/movements"] = s(api.get("/v1/stock/movements?productId=" + p, o).expect(200), "[0].id")
     ids["/v1/cash-sessions"] = open_cash(api, o, "10")
+    device = api.put("/v1/sync/devices/" + uuid_v7(), {"platform": "android", "pending": 1}, o).expect(201)
+    ids["/v1/sync/devices"] = device["id"]
     # An invoice of A: its trial near the end
     Subscription.objects.filter(company_id=o.company_id).update(trial_ends_at=now() + timedelta(days=1))
     cycle(api, o.company_id, now())

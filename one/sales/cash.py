@@ -2,7 +2,8 @@
 Cash sessions (docs/04 §8, §11.6), as the Go API's sales/cash.go: an operator opens one per store
 in a cash account; the cash sales, withdrawals and supplies move it; closing compares the amount
 counted with the expected one and posts the difference. Without cash_sessions.read_all an
-operator only sees their own sessions.
+operator only sees their own sessions. A sale made offline while a session was open joins it even
+when it arrives after the closing (late, docs/13 §3.3).
 """
 
 from decimal import Decimal
@@ -14,7 +15,7 @@ from core import access, problems, resources
 from core.audit import Tx
 from core.http import body_of, created, ok, origin_of, page_response, paging, required, text_param, uuid_param
 from core.ids import path_id
-from core.json import scaled
+from core.json import instant, scaled
 from core.resources import View
 from core.spec import NOT_NULL, Dec, Errors, F, Kind, Spec, check, decimal_min, digits, max_len, typed
 from finance import service as finance
@@ -47,6 +48,8 @@ CASH_SESSION = Spec(
         # Totals of the sales by payment method
         F("closingSummary", Kind.JSON),
         F("notes"),
+        # The cash of the sales made offline that arrived after the closing (late)
+        Dec("lateCash", 2).value("0.00"),
     ],
 )
 
@@ -256,15 +259,75 @@ def summary_of(tenant: str, session) -> tuple[dict, Decimal, list]:
     return view, expected, methods
 
 
+def late(tx, id_) -> None:
+    """Joins a document made offline to a session closed before it arrived (docs/13 §3.3): the
+    money was in the cash when it was counted, so the expected amount grows by its cash and the
+    difference of the closing shrinks by it (a surplus is explained, or a shortage shows). The
+    adjustment of the closing is corrected by the same amount, so the account keeps the amount
+    counted. Called after the document's money was collected, with the session locked."""
+    stored = resources.find(CASH_SESSION, tx.tenant, id_, lock=True)
+    if stored is None:
+        raise RuntimeError(f"no cash session {id_}")
+    # The totals by method of the closing stay as they were (the sale is not written yet); the
+    # summary of the session (GET .../summary) has it
+    _, expected, _ = summary_of(tx.tenant, stored)
+    before = cents(stored.get("closingAmountExpected") or 0)
+    declared = cents(stored.get("closingAmountDeclared") or 0)
+    delta = cents(expected - before)
+    if not delta:
+        return
+    session = stored.clone()
+    # More cash expected: the surplus posted at the closing was this money, taken back
+    t = finance.new_transaction(
+        session.get("financialAccountId"),
+        DEBIT if delta > 0 else CREDIT,
+        abs(delta),
+        "cash_closing_adjustment",
+        "Venda offline depois do fechamento",
+        cash_session_id=session.id,
+    )
+    finance.post(tx, t)
+    session.set("closingAmountExpected", expected)
+    session.set("difference", cents(declared - expected))
+    session.set("lateCash", cents(cents(stored.get("lateCash") or 0) + delta))
+    resources.write(tx, stored, session)
+
+
+def pending_devices(tenant: str, session) -> list[dict]:
+    """The devices of the operator with sales still in their queue (docs/13 §3.3), for the closing
+    to warn about them; it does not stop the closing (a phone may be lost)"""
+    from core.models import SyncDevice
+
+    rows = SyncDevice.objects.of(tenant).filter(
+        user_id=session.get("operatorId"), pending__gt=0, revoked_at__isnull=True
+    )
+    return [
+        {
+            "id": str(d.id),
+            "number": d.number,
+            "name": d.name,
+            "platform": d.platform,
+            "pending": d.pending,
+            "lastSeenAt": instant(d.last_seen_at),
+        }
+        for d in rows.order_by("number")
+    ]
+
+
 class Summary(View):
-    """The totals by payment method and the cash expected"""
+    """The totals by payment method and the cash expected, and the devices of the operator with
+    sales still to send (pendingDevices: the closing warns, it does not stop)"""
+
+    openapi_response = "CashSummary"
 
     def get(self, request, id):
         caller = access.authenticate(request)
         id_ = path_id(id)
         caller.require("cash_sessions.open")
         session = session_of(caller, id_)
-        return ok(summary_of(caller.company(), session)[0])
+        summary = summary_of(caller.company(), session)[0]
+        summary["pendingDevices"] = pending_devices(caller.company(), session)
+        return ok(summary)
 
 
 class Close(View):

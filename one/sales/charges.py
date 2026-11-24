@@ -3,14 +3,18 @@ The money of a sale or a service order (docs/04 §11.3), as the Go API's sales/c
 payments must add up to the total (cash may give change); cash needs the operator's open cash
 session in the store. Each payment becomes a receivable of the document: open (store credit,
 bank slip) or settled at once in the account of its method (cash in the session's), less the fee.
+A document made offline joins the session that was open when it was made, even one closed since
+(session_at, docs/13 §3.3).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
+
+from django.db.models import Q
 
 from core import problems, resources
 from core.text import sao_paulo_today
@@ -36,6 +40,9 @@ class Charge:
     payment_term: UUID | None
     total: Decimal
     category_code: str
+    # When the document was made without connection (a sale of the desktop or the mobile): it
+    # joins the session open at that time, even one closed since (docs/13 §3.3)
+    offline_at: datetime | None = None
 
 
 @dataclass
@@ -101,11 +108,15 @@ def check_payments(tx, charge: Charge, payments: list[Payment]) -> Checked:
             "payments",
             f"A soma dos pagamentos ({finance.plain(paid)}) deve ser igual ao total ({finance.plain(charge.total)}).",
         )
-    # The document joins the operator's open session; its cash goes to the session's account
+    # The document joins the operator's open session (made offline, the one open then); its cash
+    # goes to the session's account
     cash = any(m.kind == "cash" for m in checked.methods)
-    checked.session = (
-        open_session(tx, charge.store) if cash and REQUIRE_CASH_SESSION else find_session(tx, charge.store)
-    )
+    if charge.offline_at is not None:
+        checked.session = session_at(tx, charge.store, charge.offline_at)
+    if checked.session is None:
+        checked.session = (
+            open_session(tx, charge.store) if cash and REQUIRE_CASH_SESSION else find_session(tx, charge.store)
+        )
     checked.change = cents(change)
     return checked
 
@@ -115,6 +126,15 @@ def find_session(tx, store) -> CashSession | None:
     document takes its money"""
     rows = CashSession.objects.of(tx.tenant).filter(operator_id=tx.actor, store_id=store, status="open")
     return rows.select_for_update(no_key=True).first()
+
+
+def session_at(tx, store, at: datetime) -> CashSession | None:
+    """The session of the user in the store that was open at the time (None: none), the newest.
+    Locked for update, not as in find_session: a closed one is changed when a document joins it
+    late (sales.cash.late), and two of them sharing it would deadlock."""
+    rows = CashSession.objects.of(tx.tenant).filter(operator_id=tx.actor, store_id=store, opened_at__lte=at)
+    rows = rows.filter(Q(closed_at__isnull=True) | Q(closed_at__gte=at))
+    return rows.order_by("-opened_at").select_for_update().first()
 
 
 def open_session(tx, store) -> CashSession:
