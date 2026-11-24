@@ -28,6 +28,7 @@ export const CHANNELS: Record<Channel, string> = {
   phone: 'Telefone',
   online: 'Online',
   field: 'Externa',
+  desktop: 'Desktop (balcão)',
 };
 
 /** The statuses whose order can still be changed (sales.go editable). */

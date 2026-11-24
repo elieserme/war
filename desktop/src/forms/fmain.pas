@@ -2,7 +2,8 @@
   envio), the company, the store and the operator on top, and the state of the sync at the bottom:
   synced, items in the queue, offline (working on the data kept here) or conflicts to look at. The
   sync runs in the background from the moment the window opens (TSyncService) to the sign out. The
-  screens of the PDV, the service orders and the products come in F12.5 and F12.6. }
+  PDV is a frame (fPos) that takes the function keys; the service orders and the products come in
+  F12.6. }
 unit fMain;
 
 {$mode objfpc}{$H+}
@@ -10,7 +11,7 @@ unit fMain;
 interface
 
 uses
-  Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, Buttons, ComCtrls, uSession, uSyncService;
+  Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, Buttons, ComCtrls, uSession, uSyncService, fPos;
 
 type
   TMainForm = class(TForm)
@@ -41,6 +42,7 @@ type
     procedure DiscardButtonClick(Sender: TObject);
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
+    procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure FormShow(Sender: TObject);
     procedure NavClick(Sender: TObject);
     procedure QueueListSelectItem(Sender: TObject; Item: TListItem; Selected: Boolean);
@@ -54,6 +56,8 @@ type
     FPage: Integer;
     FStatus: TSyncStatus;
     FIds: array of string; // the outbox id of each row of QueueList
+    FPos: TPosFrame;
+    procedure PosSaved(Sender: TObject);
     function SelectedId: string;
     procedure ShowPage(Index: Integer);
     procedure ShowStatus;
@@ -64,6 +68,7 @@ type
     procedure SignInAgain;
   public
     property Session: TSession read FSession write FSession;
+    property PosFrame: TPosFrame read FPos;
   end;
 
 const
@@ -80,11 +85,12 @@ uses
   DateUtils, Dialogs, ImgList, uIcons, uSyncEngine, fLogin;
 
 const
+  PosPage = 0;
   QueuePage = 3;
   Pages: array[0..3] of record
     Title, Info: string;
   end = (
-    (Title: 'PDV'; Info: 'A venda no balcão, com ou sem internet, chega na F12.5.'),
+    (Title: 'PDV'; Info: ''),
     (Title: 'Ordens de serviço'; Info: 'A lista e a abertura de OS, também offline, chegam na F12.6.'),
     (Title: 'Produtos e estoque'; Info: 'A consulta de produtos e saldos chega na F12.6.'),
     (Title: 'Fila de envio'; Info: 'O que foi feito neste computador e ainda não chegou na API. Um item ' +
@@ -176,6 +182,28 @@ begin
   Glyph(SyncButton, SmallIcons, icSynced, 16);
   SyncButton.OnClick := @SyncButtonClick;
   VersionLabel.Caption := 'Versão ' + AppVersion;
+  FPos := TPosFrame.Create(Self);
+  FPos.Parent := ContentPanel;
+  FPos.Align := alClient;
+  FPos.BorderSpacing.Around := 16;
+  FPos.Visible := False;
+  FPos.OnSaved := @PosSaved;
+  KeyPreview := True;
+  OnKeyDown := @FormKeyDown;
+end;
+
+procedure TMainForm.FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+begin
+  // Esc and the F keys of the PDV, but not over a dialog of it (those are other forms)
+  if (FPage = PosPage) and FPos.Visible and FPos.HandleKey(Key, Shift) then
+    Key := 0;
+end;
+
+procedure TMainForm.PosSaved(Sender: TObject);
+begin
+  // The sale is in the queue: send it now if there is a connection
+  if FSync <> nil then
+    FSync.Wake;
 end;
 
 procedure TMainForm.FormDestroy(Sender: TObject);
@@ -247,7 +275,15 @@ begin
   FPage := Index;
   PageTitleLabel.Caption := Pages[Index].Title;
   PageInfoLabel.Caption := Pages[Index].Info;
+  PageInfoLabel.Visible := Pages[Index].Info <> '';
   QueuePanel.Visible := Index = QueuePage;
+  FPos.Visible := Index = PosPage;
+  if Index = PosPage then
+  begin
+    FPos.Start(FSession);
+    if FPos.SearchEdit.CanFocus then
+      FPos.SearchEdit.SetFocus;
+  end;
   if Index = QueuePage then
     LoadQueue;
 end;

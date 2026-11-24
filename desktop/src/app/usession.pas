@@ -59,7 +59,10 @@ type
     property Config: TAppConfig read FConfig;
     property Stores: TStoreList read FStores;
     function UserName: string;
+    function UserId: string;
     function CompanyId: string;
+    { The CNPJ (or CPF) of the company, formatted. }
+    function CompanyDocument: string;
     function CompanyName: string;
     function StoreId: string;
     function StoreName: string;
@@ -374,6 +377,24 @@ end;
 function TSession.UserName: string;
 begin
   Result := Str('user.name');
+end;
+
+function TSession.UserId: string;
+begin
+  Result := Str('user.id');
+end;
+
+function TSession.CompanyDocument: string;
+var
+  D: string;
+begin
+  D := Str('company.cnpj');
+  if Length(D) = 14 then
+    Result := Format('CNPJ %s.%s.%s/%s-%s', [Copy(D, 1, 2), Copy(D, 3, 3), Copy(D, 6, 3), Copy(D, 9, 4), Copy(D, 13, 2)])
+  else if Length(D) = 11 then
+    Result := Format('CPF %s.%s.%s-%s', [Copy(D, 1, 3), Copy(D, 4, 3), Copy(D, 7, 3), Copy(D, 10, 2)])
+  else
+    Result := D;
 end;
 
 function TSession.CompanyId: string;

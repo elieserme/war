@@ -24,10 +24,13 @@
     <RunParams>
       <FormatVersion Value="2"/>
     </RunParams>
-    <RequiredPackages Count="1">
+    <RequiredPackages Count="2">
       <Item1>
-        <PackageName Value="LCL"/>
+        <PackageName Value="Printer4Lazarus"/>
       </Item1>
+      <Item2>
+        <PackageName Value="LCL"/>
+      </Item2>
     </RequiredPackages>
     <Units Count="5">
       <Unit0>
@@ -64,7 +67,7 @@
     </Target>
     <SearchPaths>
       <IncludeFiles Value="$(ProjOutDir)"/>
-      <OtherUnitFiles Value="..\src\app;..\src\api;..\src\data;..\src\sync;..\src\forms"/>
+      <OtherUnitFiles Value="..\src\app;..\src\api;..\src\data;..\src\sync;..\src\sale;..\src\forms"/>
       <UnitOutputDirectory Value="..\build\$(TargetCPU)-$(TargetOS)\tests"/>
     </SearchPaths>
     <CodeGeneration>

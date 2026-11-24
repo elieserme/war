@@ -66,6 +66,10 @@ class SalesOrder(TenantModel):
             models.Index(fields=["tenant", "issue_date"], name="ix_sales_order_issue"),
             models.Index(fields=["tenant", "updated_at", "id"], name="ix_sales_order_sync"),
             models.Index(fields=["tenant", "status", "valid_until"], name="ix_sales_order_validity"),
+            # The offline sales still to check (the bell, docs/12 §4.2)
+            models.Index(
+                fields=["tenant", "store"], name="ix_sales_order_stock_review", condition=models.Q(stock_review=True)
+            ),
         ]
         constraints = [
             models.UniqueConstraint(fields=["tenant", "number"], name="uq_sales_order_number"),

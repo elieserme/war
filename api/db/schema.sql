@@ -1971,6 +1971,8 @@ CREATE INDEX ix_sales_order_payment_sales_order_id ON public.sales_order_payment
 
 CREATE INDEX ix_sales_order_payment_tenant_id_payment_method_id ON public.sales_order_payment USING btree (tenant_id, payment_method_id);
 
+CREATE INDEX ix_sales_order_stock_review ON public.sales_order USING btree (tenant_id, store_id) WHERE stock_review;
+
 CREATE INDEX ix_sales_order_search_code ON public.sales_order USING gin (public.search_text((code)::text) public.gin_trgm_ops);
 
 CREATE INDEX ix_sales_order_search_customer_document ON public.sales_order USING gin (public.search_text((customer_document)::text) public.gin_trgm_ops);

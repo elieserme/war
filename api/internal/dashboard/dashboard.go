@@ -197,6 +197,25 @@ func lowStock(b *pgx.Batch, tenant string, store *uuid.UUID) *int64 {
 	return n
 }
 
+// toReview is the sales made offline that took more stock than there was, not checked yet
+// (docs/12 §4.2), that the caller sees
+func toReview(b *pgx.Batch, caller *core.Caller, store *uuid.UUID) *int64 {
+	n := new(int64)
+	if !caller.Can("sales.read") {
+		return n
+	}
+	query := core.NewQuery("select count(*) from sales_order o where o.tenant_id = ").Bind(caller.CompanyID).
+		Push(" and o.stock_review and o.status <> 'cancelled'")
+	if store != nil {
+		query.Push(" and o.store_id = ").Bind(*store)
+	}
+	if !caller.Can("sales.view_all") {
+		query.Push(" and o.seller_id = ").Bind(caller.UserID)
+	}
+	b.Queue(query.SQL(), query.Args...).QueryRow(func(row pgx.Row) error { return row.Scan(n) })
+	return n
+}
+
 func top(b *pgx.Batch, caller *core.Caller, p period, store *uuid.UUID) *any {
 	out := new(any)
 	query := sales(caller, `select p.id, p.sku, p.name, sum(i.quantity), sum(i.total - i.apportioned_discount)
@@ -254,6 +273,7 @@ func (h handlers) summary(c fiber.Ctx) error {
 	}
 	orders := serviceOrders(b, tenant, caller, store)
 	low := lowStock(b, tenant, store)
+	review := toReview(b, caller, store)
 	products := top(b, caller, current, store)
 	err = h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
 		return core.DBErr(q.SendBatch(ctx, b).Close())
@@ -268,7 +288,7 @@ func (h handlers) summary(c fiber.Ctx) error {
 	out := core.Obj("dateFrom", core.FormatDate(current.from), "dateTo", core.FormatDate(current.to),
 		"sales", core.Obj("current", now.json(), "previous", before.json(), "totalChangePercent", change),
 		"serviceOrders", *orders, "receivable", value(receivable), "payable", value(payable), "accounts", value(balances),
-		"lowStock", *low, "topProducts", *products)
+		"lowStock", *low, "salesToReview", *review, "topProducts", *products)
 	return core.OK(c, out)
 }
 

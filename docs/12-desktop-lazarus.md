@@ -100,12 +100,15 @@ Cada linha desce no mesmo formato do `GET /{recurso}/{id}` (o JSON da API), para
 ### 4.1 Venda
 - Vende offline quem tem a sessão de caixa aberta na loja (aberta online, guardada na sincronização). Abrir, sangrar, suprir e fechar o caixa pedem conexão, e **fechar pede a fila vazia** daquele caixa.
 - Preço, promoção, desconto máximo e formas de pagamento vêm do que desceu; o app calcula os totais com as mesmas regras (04 §11.1), testadas contra os exemplos da API.
-- O código provisório é `D{estação}-{n}` (ex.: `D03-000124`), mostrado no comprovante como "provisório"; o definitivo (`PV-…`) aparece depois do envio.
+- O código provisório é `D{estação}-{n}` (ex.: `D03-000124`), mostrado no comprovante como "provisório"; o definitivo (`PV-…`) aparece depois do envio. A estação é `[pos] station` no `config.ini` do computador (01 a 99, padrão 01), e o número segue em `meta`; a impressora do comprovante é `[pos] printer` (vazia: a padrão do Windows).
+- A venda é gravada numa transação só: a venda (`completed`, com o código provisório), o item da fila com o corpo do `POST /sales-orders` (`channel: desktop`, `offlineAt`, `complete: true`, os pagamentos com `receivedAmount` só no dinheiro com troco) e a baixa do saldo local do depósito padrão da loja, até a sincronização trazer o da API.
+- Sem o caixa aberto a venda não fecha; o botão "Abrir caixa" (online, com `cash_sessions.open`) usa a conta caixa da loja, ou a da empresa, e guarda a sessão na hora. O desconto acima de 10% pede `sales.discount_override`, como na API.
+- O comprovante não é documento fiscal e diz isso; sai pela impressora do Windows (Printer4Lazarus), em 42 colunas.
 
 ### 4.2 Ao chegar no servidor
 - **Estoque**: uma venda com `offlineAt` não é recusada por falta de estoque (o saldo fica negativo mesmo sem `allowNegativeStock`) e grava `stock_review = true`, com o aviso no sino e um filtro "Para revisar" nas vendas do frontend.
 - **Caixa**: como online, a venda entra na sessão aberta do operador naquela loja; sem nenhuma, `409 cash_session_required` (o código que já existe), e a venda fica na fila como conflito. Como fechar o caixa pede a fila vazia (§4.1), a sessão em que a venda foi feita é a que está aberta.
-- **Revisar**: `stockReview` é só leitura e filtra (`?stockReview=true`). A ação de marcar como revisada, o aviso no sino e o filtro no frontend ficam para a F12.5.
+- **Revisar**: `stockReview` filtra (`?stockReview=true`) e sai com `POST /v1/sales-orders/{id}/review` (`sales.update`), que o desmarca (repetir responde `200`). O resumo do painel conta as pendentes (`salesToReview`, no escopo do vendedor); o frontend mostra o aviso no sino, o selo "Revisar" e o filtro "Para revisar" na lista e o alerta com "Marcar como revisada" na venda.
 - **Desconto acima do permitido**, produto ou forma de pagamento excluídos: o erro da API fica na venda da fila (conflito), que o operador resolve no app (§5.3).
 
 ### 4.3 OS
@@ -158,7 +161,7 @@ A fila sobe na ordem em que foi feita (o cliente novo antes da venda dele). Envi
 | **F12.2 Sync na API** | As exclusões pelo histórico; `GET /v1/sync/changes` com cursor, escopo e `410`; ids do cliente e idempotência em vendas, OS e parceiros; `channel: desktop`, `offlineAt`, `stock_review` e o caixa da venda offline (§3, §4.2); o pai carimbado quando só os filhos mudam. **Feita** nas duas APIs, com 4 testes em cada |
 | **F12.3 Eventos** | `GET /v1/sync/events` (SSE): `pg_notify` no Go; Redis e o serviço uvicorn no Django (compose e proxy). **Feita** nas duas APIs, com testes em cada |
 | **F12.4 Motor de sincronização** | As duas threads, a carga inicial e os incrementos, a fila de envio, o estado na barra e a tela da fila. **Feita**: espelhos (migração 2), `TSyncEngine`, `TSyncService`, a barra (sincronizado, enviando, offline, recusados) e a tela da fila (reenviar, descartar); 13 testes novos contra a API falsa (39 no total) e o teste ao vivo, conferido na API Go |
-| **F12.5 PDV** | O PDV offline e online, o pagamento, o código provisório, o comprovante impresso |
+| **F12.5 PDV** | O PDV offline e online, o pagamento, o código provisório, o comprovante impresso. **Feita**: `uSaleMath` (totais em inteiros, HALF_UP, com os exemplos da API), `uSale` (rascunho, preço com promoção, busca, gravação com fila, código e baixa local, abertura do caixa), `uReceipt`, o frame do PDV e os diálogos de pagamento e cliente; nas duas APIs a revisão (`/review`, `salesToReview`) e no frontend o sino, o filtro e a ação; 12 testes novos (51 no total) |
 | **F12.6 OS e produtos** | A lista e o detalhe das OS, a abertura offline com o comprovante de entrada; a consulta de produtos e estoque |
 | Depois | Windows 64 bits; o instalador e a atualização automática; o caixa offline; as ações da OS e os cadastros offline; NFC-e no desktop (11 §12); Linux |
 

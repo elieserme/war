@@ -869,6 +869,19 @@ func (h handlers) cancel(c fiber.Ctx) error {
 	return a.Finish(h.app, c)
 }
 
+// review marks as checked a sale made offline that took more stock than there was (docs/12
+// §4.2): the stock was looked at and adjusted where needed. Again on one already checked, it
+// answers the sale as it is.
+func (h handlers) review(c fiber.Ctx) error {
+	a, err := h.begin(c, "sales.update")
+	if err != nil {
+		return err
+	}
+	defer a.Tx.Close()
+	a.Record.Set("stockReview", false)
+	return a.Finish(h.app, c)
+}
+
 // duplicate is a new draft with the items at the current prices
 func (h handlers) duplicate(c fiber.Ctx) error {
 	ctx := c.Context()
@@ -1091,6 +1104,7 @@ func Routes(app *core.App, e *core.Router) {
 	g.POST("/:id/confirm", h.confirm)
 	g.POST("/:id/complete", h.completeOrder)
 	g.POST("/:id/cancel", h.cancel)
+	g.POST("/:id/review", h.review)
 	g.POST("/:id/duplicate", h.duplicate)
 	g.GET("/:id/print", h.printOrder)
 	core.Routes(app, g, &Order)

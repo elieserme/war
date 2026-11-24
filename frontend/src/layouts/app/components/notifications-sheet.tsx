@@ -91,6 +91,17 @@ export function useNotices(): { notices: Notice[]; loading: boolean } {
       to: '/finance/payables?due=today',
     });
   }
+  // The sales made offline that took more stock than there was (docs/12 §4.2)
+  if (summary && summary.salesToReview > 0) {
+    notices.push({
+      key: 'sales-to-review',
+      icon: AlertTriangle,
+      tone: 'text-amber-500',
+      title: t('layout.notices.salesToReview'),
+      detail: t('layout.notices.salesToReviewCount', { count: summary.salesToReview }),
+      to: '/sales/orders?stockReview=true',
+    });
+  }
   if (summary && summary.lowStock > 0) {
     notices.push({
       key: 'low-stock',

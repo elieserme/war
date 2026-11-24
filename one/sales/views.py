@@ -51,6 +51,12 @@ def quote(a: documents.Action) -> None:
         a.record.set("validUntil", sao_paulo_today() + timedelta(days=QUOTE_VALIDITY_DAYS))
 
 
+def review(a: documents.Action) -> None:
+    """A sale made offline that took more stock than there was, checked (docs/12 §4.2): stockReview
+    back to false; again on one already checked, the sale as it is"""
+    a.record.set("stockReview", False)
+
+
 def confirm(a: documents.Action) -> None:
     """draft or quote → confirmed, reserving the stock"""
     if a.status not in ("draft", "quote"):
@@ -234,6 +240,7 @@ urlpatterns = [
     path("v1/sales-orders/<str:id>/confirm", action_view("sales.update", confirm)),
     path("v1/sales-orders/<str:id>/complete", Complete.as_view()),
     path("v1/sales-orders/<str:id>/cancel", Cancel.as_view()),
+    path("v1/sales-orders/<str:id>/review", action_view("sales.update", review)),
     path("v1/sales-orders/<str:id>/duplicate", Duplicate.as_view()),
     path("v1/sales-orders/<str:id>/print", Print.as_view()),
     *routes("sales-orders", ORDER),

@@ -8,7 +8,7 @@ program decisao_tests;
 uses
   Interfaces, Forms, SysUtils, consoletestrunner,
   uLibs, uConfig, uTls,
-  testCore, testSession, testSync, testForms;
+  testCore, testSession, testSync, testSale, testForms;
 
 var
   App: TTestRunner;

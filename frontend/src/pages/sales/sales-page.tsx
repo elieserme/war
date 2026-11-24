@@ -4,11 +4,12 @@
  */
 import { useMemo } from 'react';
 import { ColumnDef } from '@tanstack/react-table';
-import { Monitor, Plus } from '@/components/icons';
+import { AlertTriangle, Monitor, Plus } from '@/components/icons';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { CHANNELS, SALES_STATUS, type SalesOrder, type SalesStatus } from '@/api/sales';
 import { useAuth } from '@/auth/auth-context';
 import { formatDate, formatMoney } from '@/shared/format';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DataTableColumnHeader, DataTable } from '@/components/erp/data-table';
 import { Input } from '@/components/ui/input';
@@ -41,7 +42,16 @@ export function SalesPage({ quotes = false }: { quotes?: boolean }) {
         id: 'number',
         accessorKey: 'code',
         header: ({ column }) => <DataTableColumnHeader column={column} title="Código" />,
-        cell: ({ row }) => <span className="font-medium text-foreground">{row.original.code}</span>,
+        cell: ({ row }) => (
+          <span className="flex items-center gap-2 font-medium text-foreground">
+            {row.original.code}
+            {row.original.stockReview && (
+              <Badge variant="outline" className="border-amber-500/50 text-amber-600" title="Feita offline com mais estoque do que havia">
+                Revisar
+              </Badge>
+            )}
+          </span>
+        ),
         size: 120,
         enableSorting: true,
       },
@@ -171,6 +181,17 @@ export function SalesPage({ quotes = false }: { quotes?: boolean }) {
               value={params.get('issueDate:lte') ?? ''}
               onChange={(event) => setFilter('issueDate:lte', event.target.value || null)}
             />
+            {!quotes && (
+              <Button
+                type="button"
+                size="sm"
+                variant={params.get('stockReview') === 'true' ? 'secondary' : 'outline'}
+                aria-pressed={params.get('stockReview') === 'true'}
+                onClick={() => setFilter('stockReview', params.get('stockReview') === 'true' ? null : 'true')}
+              >
+                <AlertTriangle /> Para revisar
+              </Button>
+            )}
           </>
         }
       />

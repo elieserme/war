@@ -142,6 +142,8 @@
   "layout.notices.payableToday": "Contas a pagar hoje",
   "layout.notices.lowStock": "Estoque abaixo do mínimo",
   "layout.notices.lowStockCount": "{count, plural, one {# produto} other {# produtos}}",
+  "layout.notices.salesToReview": "Vendas offline para revisar o estoque",
+  "layout.notices.salesToReviewCount": "{count, plural, one {# venda} other {# vendas}}",
   "layout.notices.certificateExpiring": "O certificado digital vence em breve",
   "layout.notices.certificateExpired": "O certificado digital venceu",
 

@@ -20,6 +20,8 @@ type
     procedure SetApiUrl(const Value: string);
     function GetLastCompany: string;
     procedure SetLastCompany(const Value: string);
+    function GetStation: string;
+    function GetPrinter: string;
   public
     { Dir '' is the folder of the user; the tests pass a temporary one. }
     constructor Create(const Dir: string = '');
@@ -30,6 +32,11 @@ type
     property ApiUrl: string read GetApiUrl write SetApiUrl;
     { The company of the last session, opened first (also offline). }
     property LastCompany: string read GetLastCompany write SetLastCompany;
+    { The number of this computer in the provisional codes of its sales (D03-000124): two digits,
+      [pos] station in config.ini, 01 when not set. Each computer of a store gets its own. }
+    property Station: string read GetStation;
+    { The printer of the receipts ([pos] printer), '' for the default one of Windows. }
+    property ReceiptPrinter: string read GetPrinter;
   end;
 
 { The id of a company is its CNPJ or CPF, digits and capital letters only: anything else is refused
@@ -108,6 +115,21 @@ end;
 procedure TAppConfig.SetLastCompany(const Value: string);
 begin
   SetIni('session', 'company', Value);
+end;
+
+function TAppConfig.GetStation: string;
+var
+  N: Integer;
+begin
+  N := StrToIntDef(Trim(Ini('pos', 'station', '1')), 1);
+  if (N < 1) or (N > 99) then
+    N := 1;
+  Result := Format('%.2d', [N]);
+end;
+
+function TAppConfig.GetPrinter: string;
+begin
+  Result := Trim(Ini('pos', 'printer', ''));
 end;
 
 function TAppConfig.DatabaseFile(const CompanyId: string): string;

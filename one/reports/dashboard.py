@@ -159,6 +159,20 @@ def low_stock(tenant: str, store) -> int:
     )
 
 
+def to_review(caller, store) -> int:
+    """The sales made offline that took more stock than there was, not checked yet (docs/12 §4.2)"""
+    from sales.models import SalesOrder
+
+    if not caller.can("sales.read"):
+        return 0
+    query = SalesOrder.objects.of(caller.company_id).filter(stock_review=True).exclude(status="cancelled")
+    if store is not None:
+        query = query.filter(store_id=store)
+    if not caller.can("sales.view_all"):
+        query = query.filter(seller_id=caller.user_id)
+    return query.count()
+
+
 def top(caller, p: Period, store) -> list:
     from sales.models import SalesOrderItem
 
@@ -209,6 +223,7 @@ class Summary(View):
                 "payable": due(tenant, "payable") if can_titles else None,
                 "accounts": accounts(tenant, store) if caller.can("financial_accounts.read") else None,
                 "lowStock": low_stock(tenant, store),
+                "salesToReview": to_review(caller, store),
                 "topProducts": top(caller, current, store),
             }
         )

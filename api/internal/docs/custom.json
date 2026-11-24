@@ -9791,6 +9791,92 @@
         ]
       }
     },
+    "/v1/sales-orders/{id}/review": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "A venda",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesOrder"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SalesOrders"
+        ],
+        "summary": "Marca como revisada a venda offline que pegou mais estoque do que havia: stockReview volta a false (sales.update)",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
     "/v1/sales-orders/{id}/duplicate": {
       "post": {
         "responses": {
@@ -20896,6 +20982,10 @@
           "lowStock": {
             "type": "integer"
           },
+          "salesToReview": {
+            "type": "integer",
+            "description": "As vendas offline com stockReview, ainda não revisadas, que o usuário vê"
+          },
           "topProducts": {
             "type": "array",
             "items": {
@@ -20939,6 +21029,7 @@
           "payable",
           "accounts",
           "lowStock",
+          "salesToReview",
           "topProducts"
         ]
       },

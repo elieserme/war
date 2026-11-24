@@ -222,6 +222,7 @@ Implementado na F5, exceto `parse-nfe-xml` (v1.1), os anexos e o título a pagar
 | `/sales-orders` | `sales` + anexos | filtros `status`, `customerId`, `sellerId`, `storeId`, `channel`, `dateFrom`, `dateTo`, `q` (código, cliente). Sem `sales.view_all`, filtra `seller_id = usuário` |
 | `POST /sales-orders` | `sales.create` | cria `draft` ou `quote` (`"status": "quote"`). Com `"complete": true` + `payments[]` cria e conclui na mesma transação (PDV/mobile). Aceita o `id` do cliente: se já existe, `200` com a venda (reenvio do desktop). `offlineAt` (desktop): `issueDate` = o dia dele, o estoque pode ficar negativo e `stockReview` marca a venda (12 §4.2) |
 | `POST /sales-orders/{id}/quote` | `sales.update` | `draft → quote` (define `validUntil`) |
+| `POST /sales-orders/{id}/review` | `sales.update` | desmarca `stockReview` (a venda offline sem estoque foi conferida, 12 §4.2); idempotente |
 | `POST /sales-orders/{id}/confirm` | `sales.update` | `draft|quote → confirmed`, reserva estoque |
 | `POST /sales-orders/{id}/complete` | `sales.complete` | `{ payments: [...] }` → `completed` (§11.3) |
 | `POST /sales-orders/{id}/cancel` | `sales.cancel` | `{ reason }` (§11.3) |
@@ -422,7 +423,7 @@ Confirmar recebimento:
 
 | Rota | Permissão | Parâmetros | Retorno |
 |------|-----------|------------|---------|
-| `GET /dashboard/summary` | `dashboard.read` | `storeId?`, `period=today|7d|30d|month|custom` | vendas (qtd, total, ticket médio, comparação com período anterior), OS por status, contas a receber/pagar do dia e vencidas, saldo das contas, produtos abaixo do mínimo, top 5 produtos |
+| `GET /dashboard/summary` | `dashboard.read` | `storeId?`, `period=today|7d|30d|month|custom` | vendas (qtd, total, ticket médio, comparação com período anterior), vendas para revisar (`salesToReview`), OS por status, contas a receber/pagar do dia e vencidas, saldo das contas, produtos abaixo do mínimo, top 5 produtos |
 | `GET /dashboard/sales-chart` | `dashboard.read` | `period`, `groupBy=day|week|month` | série temporal de vendas |
 
 Implementado na F10:

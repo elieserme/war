@@ -5,13 +5,14 @@
  */
 import { ReactNode, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, CheckCheck, ChevronDown, Copy, FileText, Pencil, Printer, Send, Trash2, Wallet } from '@/components/icons';
+import { AlertTriangle, Ban, CheckCheck, ChevronDown, PackageCheck, Copy, FileText, Pencil, Printer, Send, Trash2, Wallet } from '@/components/icons';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
 import { CHANNELS, EDITABLE, SALES_STATUS, type SalesOrder, type SalesPayment, usePaymentMethods, usePaymentTerms } from '@/api/sales';
 import { useAuth } from '@/auth/auth-context';
 import { formatDate, formatDateTime, formatMoney, formatQuantity, toNumber } from '@/shared/format';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -192,6 +193,17 @@ export function SalePage() {
           </>
         }
       />
+
+      {/* Made offline at the counter, it took more stock than there was (docs/12 §4.2) */}
+      {order.stockReview && (
+        <Alert className="mb-5">
+          <AlertTriangle />
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+            <span>Feita sem conexão no balcão, esta venda pegou mais estoque do que havia. Confira o saldo dos itens e marque como revisada.</span>
+            {can('sales.update') && simple('Marcar como revisada', 'review', <PackageCheck />, 'Venda marcada como revisada.')}
+          </AlertDescription>
+        </Alert>
+      )}
 
       {/* The actions of the status */}
       <div className="mb-5 flex flex-wrap gap-2">

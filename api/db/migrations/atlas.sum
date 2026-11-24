@@ -1,4 +1,4 @@
-h1:FeUnw700bZNsTCoxOPtEZC10g1k4UbuQTZ5n+71ZIaM=
+h1:0Wzo9vyAyBnBlBlwD/uh/jYmVrfHyWn14Lt06nZiLX8=
 20261114051359_baseline.sql h1:osqnc89Ui9GH0kEfVdhH513prxEATWWcOBcvAwtCcSg=
 20261116210000_users_no_delete.sql h1:AOiLjNaoivIp7CM46YvWCKXkgMnKy7q4GXkP8aJ1LeY=
 20261117001227_platform.sql h1:YYw6gWGIpJU9zE1k0ugowLRMJ/uZfeDYWrR7cCc6Rd4=
@@ -19,3 +19,4 @@ h1:FeUnw700bZNsTCoxOPtEZC10g1k4UbuQTZ5n+71ZIaM=
 20261123012856_plan_fiscal_documents.sql h1:S2uoPMzmPbveVV+vtr2qj4Vx871lc78g80jdLw3ZHIY=
 20261123015140_fiscal_event.sql h1:bGPhCXwierMrhQPGvHDagYDnGCwX3anYnyQrsNxspew=
 20261123201909_desktop_sync.sql h1:eY9vORnknjFmorAyDTmnp5SSOJYtxTZPhap5Tweqeck=
+20261124033654_stock_review.sql h1:7Ndt3JRyQLQFz0zYjOk4Lh/Hk4H2/KCljcpeRpHWUZc=

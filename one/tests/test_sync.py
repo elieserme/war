@@ -156,6 +156,14 @@ def test_an_offline_sale_is_kept_once_and_may_take_more_than_the_stock(api):
     assert SalesOrder.objects.of(o.company_id).count() == 1
     # The filter of the ones to check
     assert all_of(api.get("/v1/sales-orders?stockReview=true", o).expect(200), "id") == [id_]
+    # The bell counts it until someone checks the stock (the review); again, the same sale
+    assert api.get("/v1/dashboard/summary", o).expect(200)["salesToReview"] == 1
+    reviewed = api.post(f"/v1/sales-orders/{id_}/review", None, o).expect(200)
+    assert reviewed["stockReview"] is False
+    assert reviewed["status"] == "completed"
+    assert api.get("/v1/dashboard/summary", o).expect(200)["salesToReview"] == 0
+    assert all_of(api.get("/v1/sales-orders?stockReview=true", o).expect(200), "id") == []
+    api.post(f"/v1/sales-orders/{id_}/review", None, o).expect(200)
     # Within the stock, nothing to check; a clock ahead is taken as now
     b = sale_body(api, o, [{"productId": stocked(api, o, "B", "5"), "quantity": "1"}]) | {
         "id": uuid_v7(),

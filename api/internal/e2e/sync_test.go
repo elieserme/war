@@ -175,6 +175,14 @@ func TestAnOfflineSaleIsKeptOnceAndMayTakeMoreThanTheStock(t *testing.T) {
 	eq(t, count(t, o.CompanyID, "select count(*) from sales_order where tenant_id = @tenant"), int64(1))
 	// The filter of the ones to check
 	eqList(t, all(t, api.get("/v1/sales-orders?stockReview=true", o).Expect(200), "id"), id)
+	// The bell counts it until someone checks the stock (the review); again, the same sale
+	eq(t, s(t, api.get("/v1/dashboard/summary", o).Expect(200), "salesToReview"), "1")
+	reviewed := api.post("/v1/sales-orders/"+id+"/review", nil, o).Expect(200)
+	eq(t, at(reviewed, "stockReview"), any(false))
+	eq(t, s(t, reviewed, "status"), "completed")
+	eq(t, s(t, api.get("/v1/dashboard/summary", o).Expect(200), "salesToReview"), "0")
+	eqList(t, all(t, api.get("/v1/sales-orders?stockReview=true", o).Expect(200), "id"))
+	api.post("/v1/sales-orders/"+id+"/review", nil, o).Expect(200)
 	// Within the stock, nothing to check; a clock ahead is taken as now
 	b := saleBody(api, o, A{M{"productId": stocked(api, o, "B", "5"), "quantity": "1"}})
 	b["id"], b["complete"] = core.NewID().String(), true
