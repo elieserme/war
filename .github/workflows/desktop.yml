@@ -181,6 +181,9 @@ jobs:
       - name: Check the release with the code of the app
         if: steps.version.outputs.version != ''
         run: |
+          # The tests again with the version the build wrote in src/app/version.inc
+          & $env:LAZBUILD -B tests/decisao_tests.lpi
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           $env:DESKTOP_RELEASE_DIR = Join-Path (Get-Location) 'release\${{ steps.version.outputs.version }}'
           & tests/bin/i386-win32/decisao_tests.exe --suite=TheReleaseBuiltIsTrusted --format=plain
           if ($LASTEXITCODE -ne 0) { exit 1 }
