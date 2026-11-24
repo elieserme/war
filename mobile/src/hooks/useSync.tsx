@@ -21,6 +21,7 @@ import type {StreamFetch} from '../sync/events';
 import {apiHttp} from '../sync/http';
 import {SyncService} from '../sync/service';
 import {setActiveSync} from '../sync/background';
+import {pushToken} from '../sync/push';
 import {registerSync, unregisterSync} from '../sync/task';
 import {useAuth} from './useAuth';
 import {useTranslation} from './useTranslation';
@@ -77,6 +78,7 @@ export function SyncProvider({children}: {children: React.ReactNode}) {
         appVersion: Constants.expoConfig?.version ?? null,
         // The file of a photo that went up or was discarded
         onDone: deletePhotoFile,
+        pushToken,
       });
       const deviceId = await engine.deviceId();
       const service = new SyncService({

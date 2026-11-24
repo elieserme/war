@@ -87,6 +87,10 @@ type Settings struct {
 	// frontend) the payment is off (503 billing_unavailable); the secret checks the signature of
 	// the webhooks; the notification URL, when set, goes in each payment (otherwise the one of
 	// the panel of Mercado Pago)
+	// The silent push to the phones (docs/13 §3.4), by the push service of Expo: without the
+	// access token it is off
+	ExpoPushAccessToken        string
+	ExpoPushURL                string
 	MercadoPagoAccessToken     string
 	MercadoPagoPublicKey       string
 	MercadoPagoWebhookSecret   string
@@ -201,6 +205,8 @@ func SettingsFrom(get func(string) string) (*Settings, error) {
 		BillingTrialDays:           atLeastOne("BILLING_TRIAL_DAYS", 14),
 		BillingInvoiceDaysBefore:   atLeastOne("BILLING_INVOICE_DAYS_BEFORE", 5),
 		BillingGraceDays:           atLeastOne("BILLING_GRACE_DAYS", 7),
+		ExpoPushAccessToken:        strings.TrimSpace(get("EXPO_PUSH_ACCESS_TOKEN")),
+		ExpoPushURL:                text("EXPO_PUSH_URL", "https://exp.host/--/api/v2/push/send"),
 		MercadoPagoAccessToken:     strings.TrimSpace(get("MERCADOPAGO_ACCESS_TOKEN")),
 		MercadoPagoPublicKey:       strings.TrimSpace(get("MERCADOPAGO_PUBLIC_KEY")),
 		MercadoPagoWebhookSecret:   strings.TrimSpace(get("MERCADOPAGO_WEBHOOK_SECRET")),

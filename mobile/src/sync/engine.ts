@@ -115,6 +115,8 @@ export interface EngineOptions {
   owner?: string;
   /** An item went up or was discarded: the app erases what it kept for it (the file of a photo) */
   onDone?: (item: OutboxItem) => void | Promise<void>;
+  /** The token of the silent push (13 §3.4); null when there is none (the API keeps the one it has) */
+  pushToken?: () => Promise<string | null>;
 }
 
 const PROFILE = 'mobile';
@@ -250,6 +252,7 @@ export class SyncEngine {
 
   async register(pending: number): Promise<number> {
     const id = await this.deviceId();
+    const pushToken = await this.options.pushToken?.().catch(() => null);
     let device: DeviceView;
     try {
       device = await this.http.request<DeviceView>('PUT', `/sync/devices/${id}`, {
@@ -258,6 +261,7 @@ export class SyncEngine {
           name: this.options.deviceName ?? null,
           appVersion: this.options.appVersion ?? null,
           pending,
+          ...(pushToken ? {pushToken} : {}),
         },
       });
     } catch (error) {

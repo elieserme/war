@@ -90,7 +90,13 @@
           "useSQLCipher": true
         }
       ],
-      "expo-background-task"
+      "expo-background-task",
+      [
+        "expo-notifications",
+        {
+          "enableBackgroundRemoteNotifications": true
+        }
+      ]
     ],
     "scheme": "decisao",
     "userInterfaceStyle": "automatic"

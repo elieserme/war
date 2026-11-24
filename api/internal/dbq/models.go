@@ -1364,6 +1364,7 @@ type SyncDevice struct {
 	LastSeenAt time.Time
 	RevokedAt  *time.Time
 	CreatedAt  time.Time
+	PushedAt   *time.Time
 }
 
 type Unit struct {

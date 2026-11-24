@@ -1585,6 +1585,7 @@ CREATE TABLE public.sync_device (
     last_seen_at timestamp with time zone NOT NULL,
     revoked_at timestamp with time zone,
     created_at timestamp with time zone NOT NULL,
+    pushed_at timestamp with time zone,
     CONSTRAINT ck_sync_device_pending CHECK ((pending >= 0)),
     CONSTRAINT ck_sync_device_platform CHECK (((platform)::text = ANY (ARRAY[('ios'::character varying)::text, ('android'::character varying)::text, ('windows'::character varying)::text])))
 );

@@ -1,4 +1,4 @@
-h1:LMcoViSbaHfy1dkWG/BDwMkY9oFoAL5pLWroe/Imhqw=
+h1:T09H4GWnc4dlOWlI7yyppXjwLYCDh1dqMO8s4t3qpE0=
 20261114051359_baseline.sql h1:osqnc89Ui9GH0kEfVdhH513prxEATWWcOBcvAwtCcSg=
 20261116210000_users_no_delete.sql h1:AOiLjNaoivIp7CM46YvWCKXkgMnKy7q4GXkP8aJ1LeY=
 20261117001227_platform.sql h1:YYw6gWGIpJU9zE1k0ugowLRMJ/uZfeDYWrR7cCc6Rd4=
@@ -21,3 +21,4 @@ h1:LMcoViSbaHfy1dkWG/BDwMkY9oFoAL5pLWroe/Imhqw=
 20261123201909_desktop_sync.sql h1:eY9vORnknjFmorAyDTmnp5SSOJYtxTZPhap5Tweqeck=
 20261124033654_stock_review.sql h1:7Ndt3JRyQLQFz0zYjOk4Lh/Hk4H2/KCljcpeRpHWUZc=
 20261124180000_sync_device.sql h1:D7dh5MYxzdpX0YsMqwcD/wbIGIYTJ0kEluvx90pWjm0=
+20261124200000_sync_device_push.sql h1:4Fa0D3mxVoFsrrXPYkcusoCAY0tuusumyzA6vkqzC1s=

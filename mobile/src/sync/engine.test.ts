@@ -419,3 +419,14 @@ describe('searchText', () => {
     expect(searchText('Ação', null, 'PÃO', undefined, '')).toBe('acao pao');
   });
 });
+
+describe('the push token', () => {
+  it('goes with the registration when the device has one', async () => {
+    const {http, calls} = fakeApi(routes());
+    await new SyncEngine({db, http, platform: 'ios', now, pushToken: async () => 'ExponentPushToken[x]'}).sync();
+    expect((calls.find((c) => c.method === 'PUT')?.body as {pushToken?: string}).pushToken).toBe('ExponentPushToken[x]');
+    calls.length = 0;
+    await new SyncEngine({db, http, platform: 'ios', now, pushToken: async () => null}).sync();
+    expect(calls.find((c) => c.method === 'PUT')?.body).not.toHaveProperty('pushToken');
+  });
+});
