@@ -1,0 +1,382 @@
+import {ApiError, NetworkError} from '../api/errors';
+import {getMeta, migrate, MIGRATIONS} from '../db/schema';
+import {memoryDb} from '../db/testing';
+import type {Db} from '../db/types';
+import {backoff, type OutboxItem, SyncEngine, type SyncHttp} from './engine';
+import {read, searchText} from './mirror';
+import {uuid7} from './uuid7';
+
+type Handler = (method: string, path: string, options: {query?: Record<string, unknown>; body?: unknown}) => unknown;
+
+/** A fake API: the calls in order and a handler per call */
+function fakeApi(handler: Handler) {
+  const calls: {method: string; path: string; query?: Record<string, unknown>; body?: unknown}[] = [];
+  const http: SyncHttp = {
+    async request<T>(method: string, path: string, options: {query?: Record<string, unknown>; body?: unknown} = {}) {
+      calls.push({method, path, ...options});
+      return handler(method, path, options) as T;
+    },
+    async upload<T>(path: string, file: unknown) {
+      calls.push({method: 'UPLOAD', path, body: file});
+      return handler('UPLOAD', path, {body: file}) as T;
+    },
+  };
+  return {http, calls};
+}
+
+const problem = (status: number, code: string, detail = 'Recusado.') => new ApiError(status, {status, code, detail});
+const device = (pending: unknown) => ({id: 'd', number: 14, pending});
+const empty = {cursor: 'c0', more: false, changes: []};
+
+let db: Db & {close: () => void};
+let clock: Date;
+const now = () => clock;
+
+beforeEach(async () => {
+  db = memoryDb();
+  await migrate(db);
+  clock = new Date('2026-11-24T12:00:00Z');
+});
+afterEach(() => db.close());
+
+function engine(http: SyncHttp, owner = 'app') {
+  return new SyncEngine({db, http, platform: 'android', deviceName: 'Celular', appVersion: '1.0.0', now, pageSize: 2, owner});
+}
+
+/** The routes of a sync with nothing to change but what the test answers */
+function routes(more: Partial<Record<string, Handler>> = {}): Handler {
+  return (method, path, options) => {
+    for (const [prefix, handler] of Object.entries(more)) {
+      if (`${method} ${path}`.startsWith(prefix)) return handler!(method, path, options);
+    }
+    if (method === 'PUT' && path.startsWith('/sync/devices/')) return device((options.body as {pending: number}).pending);
+    if (method === 'GET' && path === '/sync/changes') return empty;
+    throw new Error(`unexpected ${method} ${path}`);
+  };
+}
+
+describe('the local database', () => {
+  it('applies the migrations once', async () => {
+    expect(await migrate(db)).toBe(MIGRATIONS.length);
+    expect((await db.first<{user_version: number}>('pragma user_version'))?.user_version).toBe(MIGRATIONS.length);
+    expect(await db.first('select cursor from sync_state where id = 1')).toEqual({cursor: null});
+  });
+
+  it('rolls a transaction back when it throws', async () => {
+    await expect(
+      db.transaction(async (tx) => {
+        await tx.run("insert into meta (key, value) values ('a', '1')");
+        throw new Error('no');
+      }),
+    ).rejects.toThrow('no');
+    expect(await getMeta(db, 'a')).toBeNull();
+  });
+});
+
+describe('uuid7', () => {
+  it('is a v7 that sorts by time', () => {
+    const a = uuid7(1_700_000_000_000);
+    const b = uuid7(1_700_000_000_001);
+    expect(a).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(a < b).toBe(true);
+    expect(a.slice(0, 13)).toBe('018bcfe5-6800');
+  });
+});
+
+describe('the pull', () => {
+  it('loads everything in pages, then only what changed', async () => {
+    const pages: Record<string, unknown> = {
+      '': {
+        cursor: 'c1',
+        more: true,
+        changes: [
+          {entity: 'product', op: 'upsert', id: 'p1', data: {id: 'p1', name: 'Café Pilão', sku: 'CAF', barcode: '789', active: true}},
+          {entity: 'store', op: 'upsert', id: 's1', data: {id: 's1', name: 'Loja'}},
+        ],
+      },
+      c1: {
+        cursor: 'c2',
+        more: false,
+        changes: [
+          {entity: 'partner', op: 'upsert', id: 'c1', data: {id: 'c1', name: 'José', document: '12345678909', mobile: '(11) 98888-7777'}},
+          // A newer API: skipped
+          {entity: 'coupon', op: 'upsert', id: 'x', data: {id: 'x'}},
+        ],
+      },
+      c2: {cursor: 'c3', more: false, changes: [{entity: 'product', op: 'delete', id: 'p1'}]},
+    };
+    const {http, calls} = fakeApi(routes({'GET /sync/changes': (_m, _p, o) => pages[String(o.query?.since ?? '')]}));
+    const report = await engine(http).sync();
+    expect(report).toMatchObject({outcome: 'synced', pending: 0, conflicts: 0, syncedAt: clock.toISOString()});
+    const changes = calls.filter((c) => c.path === '/sync/changes');
+    expect(changes.map((c) => c.query)).toEqual([
+      {profile: 'mobile', limit: 2, since: undefined, deviceId: await getMeta(db, 'device_id')},
+      {profile: 'mobile', limit: 2, since: 'c1', deviceId: await getMeta(db, 'device_id')},
+    ]);
+    expect(await read(db, 'product', 'p1')).toMatchObject({name: 'Café Pilão'});
+    expect(await db.first('select sku, barcode, active, search from product')).toEqual({
+      sku: 'CAF',
+      barcode: '789',
+      active: 1,
+      search: 'cafe pilao caf 789',
+    });
+    expect(await db.first('select search from partner')).toEqual({search: 'jose 12345678909 11988887777'});
+    expect(await db.first('select cursor from sync_state')).toEqual({cursor: 'c2'});
+    // The next sync from the cursor: the delete
+    await engine(http).sync();
+    expect(await read(db, 'product', 'p1')).toBeNull();
+  });
+
+  it('loads everything again on 410, keeping what waits in the queue', async () => {
+    let reset = false;
+    const {http} = fakeApi(
+      routes({
+        'GET /sync/changes': (_m, _p, o) => {
+          if (o.query?.since === 'old' && !reset) {
+            reset = true;
+            throw problem(410, 'sync_reset');
+          }
+          return {cursor: 'new', more: false, changes: [{entity: 'store', op: 'upsert', id: 's2', data: {id: 's2', name: 'Nova'}}]};
+        },
+        'POST /sales-orders': () => {
+          throw problem(500, 'internal_error');
+        },
+      }),
+    );
+    const e = engine(http);
+    await db.run("update sync_state set cursor = 'old'");
+    await db.run(`insert into store (id, name, json) values ('s1', 'Velha', '{"id":"s1"}')`);
+    // A sale made here, still in the queue
+    await db.run(`insert into sales_order (id, code, json) values ('v1', 'M014-000001', '{"id":"v1"}')`);
+    await e.enqueue({kind: 'sales_order', entityId: 'v1', method: 'POST', path: '/sales-orders', body: {id: 'v1'}});
+    await e.sync();
+    expect(await read(db, 'store', 's1')).toBeNull();
+    expect(await read(db, 'store', 's2')).toMatchObject({name: 'Nova'});
+    expect(await read(db, 'sales_order', 'v1')).toEqual({id: 'v1'});
+    expect(await db.first('select cursor from sync_state')).toEqual({cursor: 'new'});
+  });
+});
+
+describe('the device', () => {
+  it('registers with its queue and keeps its number', async () => {
+    const {http, calls} = fakeApi(routes());
+    const e = engine(http);
+    await e.enqueue({kind: 'partner', entityId: 'c1', method: 'POST', path: '/partners', body: {id: 'c1'}});
+    // The customer cannot go now: the queue holds
+    const {http: offline} = fakeApi(
+      routes({
+        'POST /partners': () => {
+          throw new NetworkError();
+        },
+      }),
+    );
+    expect((await engine(offline).sync()).outcome).toBe('offline');
+    expect(await e.deviceNumber()).toBe(14);
+    const id = await e.deviceId();
+    expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(await e.deviceId()).toBe(id);
+    calls.length = 0;
+    // Sent, the device tells the queue again: 1, then 0
+    const sent = fakeApi(routes({'POST /partners': () => ({id: 'c1', name: 'José'})}));
+    await engine(sent.http).sync();
+    const puts = sent.calls.filter((c) => c.method === 'PUT');
+    expect(puts.map((c) => c.path)).toEqual([`/sync/devices/${id}`, `/sync/devices/${id}`]);
+    expect(puts.map((c) => (c.body as {pending: number}).pending)).toEqual([1, 0]);
+    expect(puts[0].body).toEqual({platform: 'android', name: 'Celular', appVersion: '1.0.0', pending: 1});
+  });
+
+  it('stops when the device was disconnected or the session ended', async () => {
+    const revoked = fakeApi(
+      routes({
+        'PUT /sync/devices': () => {
+          throw problem(401, 'device_revoked');
+        },
+      }),
+    );
+    expect((await engine(revoked.http).sync()).outcome).toBe('revoked');
+    const ended = fakeApi(
+      routes({
+        'GET /sync/changes': () => {
+          throw problem(401, 'unauthorized');
+        },
+      }),
+    );
+    expect((await engine(ended.http).sync()).outcome).toBe('signedOut');
+    // The lock was let go
+    expect(await getMeta(db, 'sync_lock')).toBeNull();
+  });
+});
+
+describe('the queue', () => {
+  const sale = (id: string) => ({kind: 'sales_order', entityId: id, method: 'POST' as const, path: '/sales-orders', body: {id}});
+  const items = () => db.all<OutboxItem>('select * from outbox order by seq');
+
+  it('sends in order and the answer replaces the record made here', async () => {
+    const {http, calls} = fakeApi(
+      routes({
+        'POST /partners': (_m, _p, o) => ({...(o.body as object), code: 'CLI-1'}),
+        'POST /sales-orders': (_m, _p, o) => ({...(o.body as object), code: 'PV-000101', status: 'completed'}),
+      }),
+    );
+    const e = engine(http);
+    await db.transaction(async (tx) => {
+      await tx.run(`insert into sales_order (id, code, json) values ('v1', 'M014-000001', '{"id":"v1"}')`);
+      await e.enqueue({kind: 'partner', entityId: 'c1', method: 'POST', path: '/partners', body: {id: 'c1'}}, tx);
+      await e.enqueue(sale('v1'), tx);
+    });
+    const report = await e.sync();
+    expect(report).toMatchObject({outcome: 'synced', pending: 0, conflicts: 0, held: false});
+    expect(calls.filter((c) => c.method === 'POST').map((c) => c.path)).toEqual(['/partners', '/sales-orders']);
+    expect(await read(db, 'sales_order', 'v1')).toMatchObject({code: 'PV-000101'});
+    expect(await db.first("select code from sales_order where id = 'v1'")).toEqual({code: 'PV-000101'});
+    expect((await items()).map((i) => i.status)).toEqual(['sent', 'sent']);
+  });
+
+  it('keeps a refused item as a conflict and goes on with the next', async () => {
+    const {http} = fakeApi(
+      routes({
+        'POST /sales-orders': (_m, _p, o) => {
+          if ((o.body as {id: string}).id === 'v1') {
+            throw new ApiError(422, {status: 422, code: 'validation_error', errors: {payments: ['A soma não confere.']}});
+          }
+          return o.body;
+        },
+      }),
+    );
+    const e = engine(http);
+    await e.enqueue(sale('v1'));
+    await e.enqueue(sale('v2'));
+    const report = await e.sync();
+    expect(report).toMatchObject({outcome: 'synced', pending: 0, conflicts: 1});
+    const [refused, sent] = await items();
+    expect(refused.status).toBe('conflict');
+    expect(JSON.parse(refused.error!)).toEqual({
+      status: 422,
+      code: 'validation_error',
+      message: 'A soma não confere.',
+      errors: {payments: ['A soma não confere.']},
+    });
+    expect(sent.status).toBe('sent');
+  });
+
+  it('holds the queue on a 5xx and tries again later', async () => {
+    let fail = true;
+    const {http, calls} = fakeApi(
+      routes({
+        'POST /sales-orders': (_m, _p, o) => {
+          if (fail) throw problem(503, 'unavailable');
+          return o.body;
+        },
+      }),
+    );
+    const e = engine(http);
+    await e.enqueue(sale('v1'));
+    await e.enqueue(sale('v2'));
+    expect(await e.sync()).toMatchObject({outcome: 'synced', pending: 2, held: true});
+    let [first, second] = await items();
+    expect(first).toMatchObject({status: 'pending', attempts: 1, next_try_at: '2026-11-24T12:00:05.000Z'});
+    expect(second.attempts).toBe(0);
+    // Before its time nothing is sent
+    calls.length = 0;
+    await e.sync();
+    expect(calls.filter((c) => c.method === 'POST')).toEqual([]);
+    clock = new Date('2026-11-24T12:00:06Z');
+    await e.sync();
+    [first] = await items();
+    expect(first).toMatchObject({attempts: 2, next_try_at: '2026-11-24T12:00:16.000Z'});
+    fail = false;
+    clock = new Date('2026-11-24T12:00:20Z');
+    expect(await e.sync()).toMatchObject({pending: 0, held: false});
+    [first, second] = await items();
+    expect([first.status, second.status]).toEqual(['sent', 'sent']);
+    expect([backoff(1), backoff(2), backoff(3), backoff(10)]).toEqual([5_000, 10_000, 20_000, 300_000]);
+  });
+
+  it('counts no try without connection and keeps the queue when the session ends', async () => {
+    const offline = fakeApi(
+      routes({
+        'POST /sales-orders': () => {
+          throw new NetworkError();
+        },
+      }),
+    );
+    const e = engine(offline.http);
+    await e.enqueue(sale('v1'));
+    expect((await e.sync()).outcome).toBe('offline');
+    expect((await items())[0]).toMatchObject({status: 'pending', attempts: 0, next_try_at: null});
+    const ended = fakeApi(
+      routes({
+        'POST /sales-orders': () => {
+          throw problem(401, 'unauthorized');
+        },
+      }),
+    );
+    expect((await engine(ended.http).sync()).outcome).toBe('signedOut');
+    expect((await items())[0]).toMatchObject({status: 'pending', attempts: 0});
+  });
+
+  it('sends a photo as an upload', async () => {
+    const {http, calls} = fakeApi(routes({UPLOAD: () => ({id: 'a1'})}));
+    const e = engine(http);
+    const file = {uri: 'file:///app/photo-queue/1.jpg', name: '1.jpg', type: 'image/jpeg'};
+    await e.enqueue({kind: 'photo', entityId: 'o1', method: 'POST', path: '/service-orders/o1/attachments', body: file});
+    await e.sync();
+    expect(calls.find((c) => c.method === 'UPLOAD')).toEqual({method: 'UPLOAD', path: '/service-orders/o1/attachments', body: file});
+  });
+});
+
+describe('the purge and the lock', () => {
+  it('drops what left the window, never what waits', async () => {
+    const {http} = fakeApi(
+      routes({
+        'POST /sales-orders': () => {
+          throw new NetworkError();
+        },
+      }),
+    );
+    const e = engine(http);
+    await db.exec(`
+      insert into sales_order (id, issue_date, json) values ('old', '2026-10-01', '{}'), ('new', '2026-11-20', '{}'), ('queued', '2026-10-01', '{}');
+      insert into service_order (id, status, opened_at, json) values
+        ('closed', 'delivered', '2026-10-01T10:00:00Z', '{}'), ('open', 'open', '2026-09-01T10:00:00Z', '{}');
+      insert into outbox (id, seq, kind, entity_id, method, path, status, created_at, sent_at)
+        values ('i1', 1, 'sales_order', 'x', 'POST', '/sales-orders', 'sent', '2026-10-01', '2026-10-01T10:00:00Z');
+    `);
+    await e.enqueue({kind: 'sales_order', entityId: 'queued', method: 'POST', path: '/sales-orders', body: {}});
+    await e.purge();
+    expect((await db.all<{id: string}>('select id from sales_order order by id')).map((r) => r.id)).toEqual(['new', 'queued']);
+    expect((await db.all<{id: string}>('select id from service_order')).map((r) => r.id)).toEqual(['open']);
+    expect(await db.first("select id from outbox where id = 'i1'")).toBeNull();
+  });
+
+  it('lets one sync run at a time across the app and the background task', async () => {
+    let release!: () => void;
+    const waiting = new Promise<void>((resolve) => (release = resolve));
+    const {http} = fakeApi(
+      routes({
+        'GET /sync/changes': async () => {
+          await waiting;
+          return empty;
+        },
+      }),
+    );
+    const app = engine(http, 'app');
+    const first = app.sync();
+    // The same process shares the running sync
+    expect(app.sync()).toBe(first);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    // The background task finds the lock
+    expect((await engine(http, 'task').sync()).outcome).toBe('busy');
+    release();
+    expect((await first).outcome).toBe('synced');
+    // A lock left by a killed task expires
+    await db.run(`insert into meta (key, value) values ('sync_lock', ?)`, [JSON.stringify({owner: 'task', until: clock.getTime() - 1})]);
+    expect((await app.sync()).outcome).toBe('synced');
+  });
+});
+
+describe('searchText', () => {
+  it('is lowercase without accents', () => {
+    expect(searchText('Ação', null, 'PÃO', undefined, '')).toBe('acao pao');
+  });
+});

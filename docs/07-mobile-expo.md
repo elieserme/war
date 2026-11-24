@@ -198,6 +198,8 @@ mobile/                     # cópia adaptada de examples/mobile/
     ├── auth/session.ts             # tokens: access em memória, refresh no SecureStore com "manter conectado"
     ├── shared/                     # schemas zod e rótulos (como o src/shared/ do web)
     ├── config.ts                   # as URLs dos EXPO_PUBLIC_*
+    ├── db/                         # o banco local (13 §5.2): Db, o esquema e as migrações, o SQLCipher do aparelho (expo.ts)
+    ├── sync/                       # o motor e o serviço da sincronização offline (13 §5.3)
     └── lib/                        # photoQueue.ts (a fila de fotos das OS) e pickPhotos.ts
 ```
 
