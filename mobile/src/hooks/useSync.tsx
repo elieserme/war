@@ -178,3 +178,14 @@ export function useSignOut(): (allDevices?: boolean) => Promise<void> {
     [engine, erase, signOut, t],
   );
 }
+
+/**
+ * What a sale or an order made without connection needs (13 §4.1): the permission, the local
+ * database loaded and the device's number for the provisional code; null when it cannot be.
+ */
+export function useOfflineWriter(permission: 'sales.offline' | 'service_orders.offline') {
+  const {db, engine, state, wake} = useSync();
+  const {can, user} = useAuth();
+  const ready = !!db && !!engine && !!state?.syncedAt && state.deviceNumber !== null && !!user && can(permission);
+  return ready ? {db: db!, engine: engine!, deviceNumber: state!.deviceNumber!, userId: user!.id, wake} : null;
+}

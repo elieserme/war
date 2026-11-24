@@ -250,7 +250,7 @@ Sair
 4. **Concluir** → `POST /sales-orders` com `channel: "mobile"`, `complete: true`. Tratar `409 insufficient_stock` destacando os itens.
 5. **Sucesso** (`SaleDone`): número da venda, total, botões **Compartilhar comprovante** (PDF via `expo-print` + `expo-sharing`), **Nova venda**.
 6. Alternativa: **Salvar como orçamento** (`status: "quote"`) e compartilhar PDF do orçamento.
-7. Carrinho persistido localmente (sobrevive ao fechamento do app). Venda **não** é concluída offline na v1: sem conexão, o botão Concluir fica desabilitado com aviso (evita divergência de estoque e caixa).
+7. Carrinho persistido localmente (sobrevive ao fechamento do app). Sem conexão, quem tem `sales.offline` conclui a venda no aparelho, com código provisório, e ela sobe com a sincronização (13 §4.1); sem a permissão, o botão Concluir fica desabilitado com aviso, como antes.
 
 ## 10. Jornada 3 — Ordens de serviço
 

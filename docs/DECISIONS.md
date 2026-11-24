@@ -59,6 +59,9 @@ O repositório desenvolve **duas soluções do mesmo ERP, lado a lado**, sobre o
   feita; a F13.2 e a F13.3 trouxeram o banco local às telas de leitura (estoque, clientes, OS), a
   fila de envio e a entrada sem conexão. Concluir a venda e abrir a OS sem conexão vêm na F13.4 e
   na F13.5.
+- **A venda online não passa pela fila** (13 §4.1): sobe direto, com o id do app, e um erro da API
+  aparece na tela; só sem conexão (ou com a conexão caindo no envio) ela fica no aparelho, e o mesmo
+  id evita a venda dobrada. Assim a fila só guarda o que não tinha como subir.
 - **Sair apaga o banco local** da empresa (e pergunta antes quando há itens que não chegaram); a
   sessão que vence sozinha não apaga, para a fila subir quando o usuário entrar de novo.
 - **As OS no app são as do web**, com as mesmas transições; atribuir o técnico depois de aberta fica no web.

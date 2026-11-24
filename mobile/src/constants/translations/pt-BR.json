@@ -278,7 +278,8 @@
     "offline": "Sem conexão: a venda só é concluída com internet. O carrinho fica guardado.",
     "short": "Sem saldo",
     "added": "{{name}} na venda.",
-    "quoteSaved": "Orçamento {{code}} salvo."
+    "quoteSaved": "Orçamento {{code}} salvo.",
+    "offlineSale": "Sem conexão: a venda fica neste aparelho, com um código provisório, e sobe quando a conexão voltar."
   },
   "customer": {
     "search": "Nome, CPF/CNPJ ou telefone",
@@ -289,7 +290,8 @@
     "document": "CPF ou CNPJ (opcional)",
     "mobile": "Celular (opcional)",
     "save": "Salvar e usar",
-    "nameRequired": "Informe o nome."
+    "nameRequired": "Informe o nome.",
+    "offlineSaved": "Sem conexão: o cliente fica neste aparelho e sobe antes da venda."
   },
   "payment": {
     "total": "Total",
@@ -326,7 +328,8 @@
     "change": "Troco: {{value}}",
     "share": "Compartilhar comprovante",
     "newSale": "Nova venda",
-    "home": "Início"
+    "home": "Início",
+    "provisional": "Código provisório: o definitivo vem quando a venda chegar ao sistema."
   },
   "orders": {
     "search": "Código, cliente, nº de série ou IMEI",
