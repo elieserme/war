@@ -43,6 +43,8 @@ import (
 const (
 	ViewAll  = "sales.view_all"
 	ViewCost = "products.view_cost"
+	// Who sells without connection (the desktop, the mobile): sends offlineAt
+	Offline = "sales.offline"
 	// Until the company settings exist (02 §11)
 	QuoteValidityDays = 15
 	CancelWindowDays  = 7
@@ -115,6 +117,8 @@ var Order = core.Spec{
 		core.F("offlineAt", "offline_at", core.InstantKind),
 		// A sale made offline that took more stock than there was: to be checked
 		core.F("stockReview", "stock_review", core.Bool).In(core.ReadOnly).Value(false),
+		// A sale made offline that joined its cash session after the closing (13 §3.3)
+		core.F("lateEntry", "late_entry", core.Bool).In(core.ReadOnly).Value(false),
 	},
 	// On create, "complete": true (write only) completes the sale with its payments
 	Children: []core.Child{
@@ -236,7 +240,14 @@ func chargeOf(order *core.Record) *Charge {
 	return &Charge{SourceType: "sales_order", SourceID: order.Id(), Label: "Venda " + code,
 		Customer: uuidOf(order.Get("customerId")), Store: store, IssueDate: issue,
 		PaymentTerm: uuidOf(order.Get("paymentTermId")), Total: dec(order.Get("total")),
-		CategoryCode: finance.SalesCategory}
+		CategoryCode: finance.SalesCategory, OfflineAt: instantOf(order.Get("offlineAt"))}
+}
+
+func instantOf(v any) *time.Time {
+	if t, ok := v.(time.Time); ok {
+		return &t
+	}
+	return nil
 }
 
 func quoteExpired(order *core.Record) error {
@@ -301,6 +312,12 @@ func Complete(tx *core.Tx, order *core.Record, wasConfirmed bool) error {
 	order.Set("totalCost", totalCost.Round(2))
 	if err := Collect(tx, charge, payments, checked); err != nil {
 		return err
+	}
+	order.Set("lateEntry", checked.Session != nil && checked.Session.Closed)
+	if checked.Session != nil && checked.Session.Closed {
+		if err := Late(tx, checked.Session.ID); err != nil {
+			return err
+		}
 	}
 	order.Set("paidAmount", dec(order.Get("total")).Round(2))
 	order.Set("status", "completed")
@@ -518,6 +535,10 @@ func (orderHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing *c
 		}
 	} else if numbering {
 		if at, ok := record.Get("offlineAt").(time.Time); ok {
+			// Sold without connection: who may (13 §1)
+			if err := caller.Require(Offline); err != nil {
+				return err
+			}
 			// A clock ahead of the server's is taken as now
 			if at.After(tx.Now) {
 				at = tx.Now

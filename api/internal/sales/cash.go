@@ -3,6 +3,7 @@ package sales
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
@@ -16,7 +17,8 @@ import (
 // Cash sessions (04 §8, §11.6): an operator opens one per store in a cash account; the cash
 // sales, withdrawals and supplies move it; closing compares the amount counted with the
 // expected one and posts the difference. Without cash_sessions.read_all an operator only sees
-// their own sessions.
+// their own sessions. A sale made offline while a session was open joins it even when it
+// arrives after the closing (Late, 13 §3.3).
 
 const ReadAll = "cash_sessions.read_all"
 
@@ -42,6 +44,8 @@ var CashSession = core.Spec{
 		// Totals of the sales by payment method
 		core.F("closingSummary", "closing_summary", core.JSONKind),
 		core.F("notes", "notes", core.Text),
+		// The cash of the sales made offline that arrived after the closing (Late)
+		core.Dec("lateCash", "late_cash", 2).Value("0.00"),
 	},
 	Hooks: core.NoHooks{},
 }
@@ -473,6 +477,50 @@ func SummaryOf(ctx context.Context, q core.Querier, session *core.Record) (*core
 		"methods", methods), expected, methods, nil
 }
 
+// Late joins a document made offline to a session closed before it arrived (13 §3.3): the
+// money was in the cash when it was counted, so the expected amount grows by its cash and the
+// difference of the closing shrinks by it (a surplus is explained, or a shortage shows). The
+// adjustment of the closing is corrected by the same amount, so the account keeps the amount
+// counted. Called after the document's money was collected, with the session locked.
+func Late(tx *core.Tx, id uuid.UUID) error {
+	stored, err := core.Find(tx.Ctx(), tx, &CashSession, id, true)
+	if err != nil {
+		return err
+	}
+	if stored == nil {
+		return core.Internalf("no cash session %s", id)
+	}
+	// The totals by method of the closing stay as they were (the sale is not written yet); the
+	// summary of the session (GET .../summary) has it
+	_, expected, _, err := SummaryOf(tx.Ctx(), tx, stored)
+	if err != nil {
+		return err
+	}
+	before, _ := stored.DecimalOf("closingAmountExpected")
+	declared, _ := stored.DecimalOf("closingAmountDeclared")
+	late, _ := stored.DecimalOf("lateCash")
+	delta := expected.Sub(before).Round(2)
+	if delta.IsZero() {
+		return nil
+	}
+	session := stored.Clone()
+	account, _ := session.UUIDOf("financialAccountId")
+	// More cash expected: the surplus posted at the closing was this money, taken back
+	direction := finance.Debit
+	if delta.IsNegative() {
+		direction = finance.Credit
+	}
+	t := finance.NewTransaction(account, direction, delta.Abs(), "cash_closing_adjustment", "Venda offline depois do fechamento")
+	t.CashSessionID = session.ID
+	if _, err := finance.Post(tx, t); err != nil {
+		return err
+	}
+	session.Set("closingAmountExpected", expected)
+	session.Set("difference", declared.Sub(expected).Round(2))
+	session.Set("lateCash", late.Add(delta).Round(2))
+	return core.Write(tx, stored, session)
+}
+
 // summary is the totals by payment method and the cash expected
 func (h cash) summary(c fiber.Ctx) error {
 	ctx := c.Context()
@@ -494,12 +542,42 @@ func (h cash) summary(c fiber.Ctx) error {
 	var summary *core.Object
 	if err := h.app.DB.Read(ctx, caller.CompanyID, func(q core.Querier) error {
 		var err error
-		summary, _, _, err = SummaryOf(ctx, q, session)
+		if summary, _, _, err = SummaryOf(ctx, q, session); err != nil {
+			return err
+		}
+		devices, err := pendingDevices(ctx, q, session)
+		summary.Set("pendingDevices", devices)
 		return err
 	}); err != nil {
 		return err
 	}
 	return core.OK(c, summary)
+}
+
+// pendingDevices: the devices of the operator with sales still in their queue (13 §3.3), for
+// the closing to warn about them; it does not stop the closing (a phone may be lost)
+func pendingDevices(ctx context.Context, q core.Querier, session *core.Record) ([]any, error) {
+	operator, _ := session.UUIDOf("operatorId")
+	rows, err := q.Query(ctx, `select id, number, name, platform, pending, last_seen_at from sync_device
+		where tenant_id = $1 and user_id = $2 and pending > 0 and revoked_at is null order by number`, q.TenantID(), operator)
+	if err != nil {
+		return nil, core.DBErr(err)
+	}
+	defer rows.Close()
+	out := []any{}
+	for rows.Next() {
+		var id uuid.UUID
+		var number, pending int32
+		var name *string
+		var platform string
+		var seen time.Time
+		if err := rows.Scan(&id, &number, &name, &platform, &pending, &seen); err != nil {
+			return nil, core.DBErr(err)
+		}
+		out = append(out, core.Obj("id", id, "number", number, "name", name, "platform", platform, "pending", pending,
+			"lastSeenAt", core.Instant(seen)))
+	}
+	return out, core.DBErr(rows.Err())
 }
 
 type closeRequest struct {

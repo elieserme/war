@@ -68,7 +68,7 @@ Cada linha desce no mesmo formato do `GET /{recurso}/{id}` (o JSON da API), para
 
 ### 3.2 `GET /v1/sync/changes`
 
-`?since=<cursor>&limit=500` (`limit` até 1000) → `{ cursor, more, scope, changes: [{ entity, op, id, data? }] }`.
+`?since=<cursor>&limit=500` (`limit` até 1000) → `{ cursor, more, scope, changes: [{ entity, op, id, data? }] }`. `profile=mobile` (o celular) guarda menos e `deviceId` recusa o aparelho desconectado (13 §3.1, §3.2); sem eles, como aqui.
 
 - `op` é `upsert` (com `data`) ou `delete`. Sem `since`, é a carga inicial (tudo, em páginas). Com `more = true`, o app chama de novo com o `cursor` novo, até `false`.
 - O **cursor** é opaco (base64url do JSON `{ v, s: escopo, e: { entidade: { t: updated_at, i: id } }, d: revisão }`): cada entidade avança pelo par `(updated_at, id)`, em ordem. Para não perder uma transação que gravou um `updated_at` antigo e terminou depois, o cursor nunca passa de `now() − 5 s`. As linhas repetidas são inofensivas, porque o app faz upsert.
@@ -98,7 +98,7 @@ Cada linha desce no mesmo formato do `GET /{recurso}/{id}` (o JSON da API), para
 ## 4. Regras do offline
 
 ### 4.1 Venda
-- Vende offline quem tem a sessão de caixa aberta na loja (aberta online, guardada na sincronização). Abrir, sangrar, suprir e fechar o caixa pedem conexão, e **fechar pede a fila vazia** daquele caixa.
+- Vende offline quem tem a permissão `sales.offline` (os perfis que criavam vendas a ganharam na migração da F13.1) e a sessão de caixa aberta na loja (aberta online, guardada na sincronização). Abrir, sangrar, suprir e fechar o caixa pedem conexão, e **fechar pede a fila vazia** daquele caixa.
 - Preço, promoção, desconto máximo e formas de pagamento vêm do que desceu; o app calcula os totais com as mesmas regras (04 §11.1), testadas contra os exemplos da API.
 - O código provisório é `D{estação}-{n}` (ex.: `D03-000124`), mostrado no comprovante como "provisório"; o definitivo (`PV-…`) aparece depois do envio. A estação é `[pos] station` no `config.ini` do computador (01 a 99, padrão 01), e o número segue em `meta`; a impressora do comprovante é `[pos] printer` (vazia: a padrão do Windows).
 - A venda é gravada numa transação só: a venda (`completed`, com o código provisório), o item da fila com o corpo do `POST /sales-orders` (`channel: desktop`, `offlineAt`, `complete: true`, os pagamentos com `receivedAmount` só no dinheiro com troco) e a baixa do saldo local do depósito padrão da loja, até a sincronização trazer o da API.
@@ -107,12 +107,12 @@ Cada linha desce no mesmo formato do `GET /{recurso}/{id}` (o JSON da API), para
 
 ### 4.2 Ao chegar no servidor
 - **Estoque**: uma venda com `offlineAt` não é recusada por falta de estoque (o saldo fica negativo mesmo sem `allowNegativeStock`) e grava `stock_review = true`, com o aviso no sino e um filtro "Para revisar" nas vendas do frontend.
-- **Caixa**: como online, a venda entra na sessão aberta do operador naquela loja; sem nenhuma, `409 cash_session_required` (o código que já existe), e a venda fica na fila como conflito. Como fechar o caixa pede a fila vazia (§4.1), a sessão em que a venda foi feita é a que está aberta.
+- **Caixa**: a venda entra na sessão do operador naquela loja que estava aberta no `offlineAt`, mesmo que já tenha sido fechada (a regra é do celular, 13 §3.3; no desktop, como fechar pede a fila vazia, §4.1, é quase sempre a aberta). Sem sessão que cubra o `offlineAt`, a aberta agora; sem nenhuma, `409 cash_session_required`, e a venda fica na fila como conflito.
 - **Revisar**: `stockReview` filtra (`?stockReview=true`) e sai com `POST /v1/sales-orders/{id}/review` (`sales.update`), que o desmarca (repetir responde `200`). O resumo do painel conta as pendentes (`salesToReview`, no escopo do vendedor); o frontend mostra o aviso no sino, o selo "Revisar" e o filtro "Para revisar" na lista e o alerta com "Marcar como revisada" na venda.
 - **Desconto acima do permitido**, produto ou forma de pagamento excluídos: o erro da API fica na venda da fila (conflito), que o operador resolve no app (§5.3).
 
 ### 4.3 OS
-- Abre offline com o cliente (um já sincronizado ou um novo, que sobe antes), os equipamentos, o defeito, a prioridade e o prazo; o comprovante de entrada sai com o código provisório `D{estação}-OS{n}` (ex.: `D03-OS000012`, numeração própria em `meta`) e a linha da assinatura do cliente.
+- Abre offline (com `service_orders.offline`) com o cliente (um já sincronizado ou um novo, que sobe antes), os equipamentos, o defeito, a prioridade e o prazo; o comprovante de entrada sai com o código provisório `D{estação}-OS{n}` (ex.: `D03-OS000012`, numeração própria em `meta`) e a linha da assinatura do cliente.
 - O cliente novo (nome, CPF ou CNPJ, celular) entra na fila antes da OS, na mesma transação, e já aparece na busca de clientes deste computador; a OS e o cliente guardam o id daqui, então o reenvio não duplica.
 - O resto (diagnóstico, aprovação, peças, conclusão, entrega, fotos) pede conexão nesta fase.
 

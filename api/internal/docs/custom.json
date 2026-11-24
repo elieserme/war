@@ -19840,6 +19840,11 @@
               "null"
             ]
           },
+          "lateCash": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+            "description": "O dinheiro das vendas offline que chegaram depois do fechamento (já somado ao esperado)"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -19870,7 +19875,8 @@
           "closingAmountExpected",
           "difference",
           "closingSummary",
-          "notes"
+          "notes",
+          "lateCash"
         ]
       },
       "MethodTotal": {
@@ -19978,6 +19984,13 @@
             "items": {
               "$ref": "#/components/schemas/MethodTotal"
             }
+          },
+          "pendingDevices": {
+            "type": "array",
+            "description": "Os aparelhos do operador com vendas na fila de envio: o fechamento avisa, não bloqueia",
+            "items": {
+              "$ref": "#/components/schemas/PendingDevice"
+            }
           }
         },
         "required": [
@@ -19988,7 +20001,49 @@
           "supplies",
           "withdrawals",
           "expected",
-          "methods"
+          "methods",
+          "pendingDevices"
+        ]
+      },
+      "PendingDevice": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "integer"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "ios",
+              "android",
+              "windows"
+            ]
+          },
+          "pending": {
+            "type": "integer"
+          },
+          "lastSeenAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "name",
+          "platform",
+          "pending",
+          "lastSeenAt"
         ]
       },
       "CloseCash": {
