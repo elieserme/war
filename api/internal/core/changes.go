@@ -121,6 +121,16 @@ type Changes struct {
 	listening sync.Once
 	// A LISTEN was on before: one again may have missed notifications
 	again bool
+	// Told of every change of every company (the push to the phones, syncer.Pusher)
+	watchers []func(tenant string, entities []string)
+}
+
+// Watch calls fn with every change of a company heard here (not the "everything" of a LISTEN
+// opened again); fn must not block
+func (c *Changes) Watch(fn func(tenant string, entities []string)) {
+	c.mu.Lock()
+	c.watchers = append(c.watchers, fn)
+	c.mu.Unlock()
 }
 
 func NewChanges() *Changes {
@@ -199,6 +209,11 @@ func (c *Changes) Open() int {
 func (c *Changes) deliver(tenant string, entities []string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if tenant != "" {
+		for _, watch := range c.watchers {
+			watch(tenant, entities)
+		}
+	}
 	if tenant == "" {
 		for _, subs := range c.subs {
 			for s := range subs {

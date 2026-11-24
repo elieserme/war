@@ -21,6 +21,7 @@ import {addProduct} from '../shared/sale';
 import {useStore} from '../hooks/useStore';
 import {useTheme, useTranslation} from '../hooks';
 import type {AppStackParams} from '../navigation/types';
+import {useLocalDb} from '../sync/context';
 
 /** The text after the user stops typing for a moment. */
 function useDebounced(value: string, ms = 350) {
@@ -34,6 +35,7 @@ function useDebounced(value: string, ms = 350) {
 
 export default function Stock() {
   const {t} = useTranslation();
+  const db = useLocalDb();
   const {company, can} = useAuth();
   const {storeId} = useStore();
   const {assets, colors, fonts, gradients, sizes} = useTheme();
@@ -60,7 +62,7 @@ export default function Stock() {
   // The balances of each page of cards, in the store of now
   const seeStock = can('stock.read') && kind === 'product';
   const balances = useQueries({
-    queries: pages.map((page) => availabilityQuery(page.rows.filter((p) => p.controlsStock).map((p) => p.id), storeId, seeStock)),
+    queries: pages.map((page) => availabilityQuery(page.rows.filter((p) => p.controlsStock).map((p) => p.id), storeId, seeStock, db)),
   });
   const pageOf = useMemo(() => new Map(pages.flatMap((page, index) => page.rows.map((p) => [p.id, index] as const))), [pages]);
   // undefined while the balances of its page load (or without stock.read); no row is 0

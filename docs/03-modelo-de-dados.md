@@ -651,10 +651,28 @@ CREATE TABLE cash_sessions (                              -- abertura/fechamento
   closing_amount_expected NUMERIC(15,2),
   difference              NUMERIC(15,2),
   closing_summary         JSONB,                       -- totais por forma de pagamento
-  notes                   TEXT
+  notes                   TEXT,
+  late_cash               NUMERIC(15,2) NOT NULL DEFAULT 0  -- dinheiro das vendas offline que chegaram depois do fechamento (13 §3.3)
 );
 CREATE UNIQUE INDEX ux_cash_session_open ON cash_sessions (operator_id, store_id)
   WHERE status = 'open';
+
+CREATE TABLE sync_device (                                -- os aparelhos que sincronizam offline (13 §3.1)
+  tenant_id     VARCHAR(14) NOT NULL REFERENCES company(id) ON DELETE CASCADE,
+  id            UUID NOT NULL,                          -- criado pelo aparelho
+  user_id       UUID NOT NULL REFERENCES custom_user(id),
+  number        INTEGER NOT NULL,                       -- curto, sequencial na empresa: o M014 do código provisório
+  platform      VARCHAR(10) NOT NULL CHECK (platform IN ('ios','android','windows')),
+  name          VARCHAR(100),
+  app_version   VARCHAR(30),
+  push_token    VARCHAR(255),                           -- o push silencioso (F13.7); nunca respondido
+  pending       INTEGER NOT NULL DEFAULT 0 CHECK (pending >= 0),  -- itens na fila, informados pelo aparelho
+  last_seen_at  TIMESTAMPTZ NOT NULL,
+  revoked_at    TIMESTAMPTZ,                            -- desconectado: 401 device_revoked
+  created_at    TIMESTAMPTZ NOT NULL,
+  PRIMARY KEY (tenant_id, id)
+);
+CREATE UNIQUE INDEX uq_sync_device_number ON sync_device (tenant_id, number);
 
 CREATE TABLE sales_orders (
   -- @std
@@ -692,8 +710,9 @@ CREATE TABLE sales_orders (
   completed_at      TIMESTAMPTZ,
   cancelled_at      TIMESTAMPTZ,
   cancel_reason     TEXT,
-  offline_at        TIMESTAMPTZ,                      -- feita no desktop sem conexão (12 §4.2)
+  offline_at        TIMESTAMPTZ,                      -- feita sem conexão, no desktop ou no celular (12 §4.2)
   stock_review      BOOLEAN NOT NULL DEFAULT false,   -- feita offline, deixou saldo negativo: revisar
+  late_entry        BOOLEAN NOT NULL DEFAULT false,   -- feita offline, entrou no caixa depois do fechamento (13 §3.3)
   -- fiscal (futuro)
   fiscal_document_type TEXT CHECK (fiscal_document_type IN ('none','nfe','nfce','nfse')),
   fiscal_document_key  CHAR(44),
@@ -1098,7 +1117,7 @@ CREATE INDEX ON audit_record (entity_type, rev_type);                 -- lixeira
 
 **Entidades auditadas:** todas as `-- @std` das §2 a §11 que já existem (perfis, membros, lojas, cores, marcas, cadastros da F4, depósitos, transferências, inventários, compras, recebimentos, caixas, vendas, OS, contas, títulos, transferências financeiras).
 
-**Não auditadas:** `stock_movement`, `service_order_status_history`, `financial_transaction` (imutáveis), `stock_balance`, `document_sequence` (derivadas), `permission` (seed fixo), `user_company`, `refresh_token`, `password_reset_token`, `invitation`, `email_outbox` (técnicas). O seed do signup é gravado sem histórico.
+**Não auditadas:** `stock_movement`, `service_order_status_history`, `financial_transaction` (imutáveis), `stock_balance`, `document_sequence` (derivadas), `permission` (seed fixo), `user_company`, `refresh_token`, `password_reset_token`, `invitation`, `email_outbox`, `sync_device` (técnicas). O seed do signup é gravado sem histórico.
 
 ## 13. Usuários e permissões do banco
 

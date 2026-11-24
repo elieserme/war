@@ -18,12 +18,14 @@ import {useAuth} from '../hooks/useAuth';
 import {useStore} from '../hooks/useStore';
 import {useData, useTheme, useTranslation} from '../hooks';
 import type {AppStackParams} from '../navigation/types';
+import {useSignOut} from '../hooks/useSync';
 
 export default function Settings() {
   const navigation = useNavigation<StackNavigationProp<AppStackParams>>();
   const {isDark, handleIsDark} = useData();
   const {t} = useTranslation();
-  const {companies, company, signOut} = useAuth();
+  const {companies, company} = useAuth();
+  const signOut = useSignOut();
   const {stores, store} = useStore();
   const {assets, sizes} = useTheme();
 

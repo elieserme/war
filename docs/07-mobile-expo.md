@@ -99,7 +99,7 @@ A jornada 3 (§10) está feita, com as regras das OS do web (`frontend/src/pages
 - **Peças e serviços** (`ServiceOrderItems`): a busca de peças e de serviços e o scanner; cada linha com quantidade, preço e desconto; **Salvar itens** manda `PUT /service-orders/{id}/items` (a linha que fica mantém o id).
 - **Concluir** (`ServiceOrderComplete`): diagnóstico, solução e garantia em dias. **Entregar** (`ServiceOrderDeliver`): os pagamentos do total com as regras da tela de pagamento da venda (dinheiro pede o caixa aberto), ou a condição a prazo da OS quando ela tem uma, e a **assinatura do cliente** na tela (`react-native-signature-canvas`, PNG); depois a OS abre com o aviso de entregue.
 - **Comprovante**: o botão do detalhe gera o PDF A4 do `GET /service-orders/{id}/print` com o layout da impressão do web: de entrada até a entrega, de entrega depois (com as assinaturas). O comprovante da OS e o da venda trazem o horário de funcionamento da loja, quando ele está no cadastro.
-- **Fila de fotos** (§10.5, `src/lib/photoQueue.ts`): cada foto é reduzida a 1600 px (JPEG 80%), copiada para a pasta do app e listada no AsyncStorage; sobe por `POST /service-orders/{id}/attachments` ao abrir o app, ao voltar a conexão (`@react-native-community/netinfo`) e depois de cada foto. Sem conexão (ou com 5xx) espera; recusada pela API sai da fila. Sair apaga a fila.
+- **Fila de fotos** (§10.5, `src/lib/photoQueue.ts`): cada foto é reduzida a 1600 px (JPEG 80%), copiada para a pasta do app e posta na fila de envio do banco local (13 §4.3), depois da OS a que pertence; sobe por `POST /service-orders/{id}/attachments` com a sincronização (ao abrir o app, ao voltar a conexão, depois de cada foto). Sem conexão (ou com 5xx) espera; recusada pela API fica na "Fila de envio", para tentar de novo ou descartar. Sair apaga a fila (perguntando antes).
 - **Offline:** a lista e o detalhe já vistos ficam no aparelho por uma semana (como o produto); as mudanças pedem conexão e os botões somem sem ela.
 - O atalho **Nova OS** pede `service_orders.create`; **Minhas OS** e o item **Ordens de serviço** do menu, `service_orders.read`.
 - **Ainda não feito:** abrir no aparelho (câmera, assinatura, PDF); atribuir o técnico de uma OS aberta (fica no web); notificações (v1.1).
@@ -198,6 +198,8 @@ mobile/                     # cópia adaptada de examples/mobile/
     ├── auth/session.ts             # tokens: access em memória, refresh no SecureStore com "manter conectado"
     ├── shared/                     # schemas zod e rótulos (como o src/shared/ do web)
     ├── config.ts                   # as URLs dos EXPO_PUBLIC_*
+    ├── db/                         # o banco local (13 §5.2): Db, o esquema e as migrações, o SQLCipher do aparelho (expo.ts)
+    ├── sync/                       # o motor e o serviço da sincronização offline (13 §5.3)
     └── lib/                        # photoQueue.ts (a fila de fotos das OS) e pickPhotos.ts
 ```
 
@@ -229,7 +231,7 @@ Sair
 - `SignIn` (a partir do `Login.tsx`): e-mail, senha, "manter conectado". Sem signup no app (link "Criar conta" abre o web no navegador).
 - **Verificação em duas etapas** (02 §5.6): se o `signin` (ou o aceite de convite com a senha) responder `mfaRequired`, a tela pede o código do aplicativo autenticador, ou um código de recuperação, e troca o `challenge` pelos tokens em `POST /auth/mfa/verify` (5 minutos; vencido, volta para a senha). Ativar, desativar e gerar novos códigos ficam em Configurações > Conta, como na web.
 - Após login: se houver várias empresas → `SelectCompany`. Se o usuário vir várias lojas e nenhuma estiver escolhida → `SelectStore` (sem a opção "todas" do web: venda, caixa e OS são de uma loja; guardada por empresa no AsyncStorage pelo `useStore`; enviada como `storeId` nas operações). Uma loja só é escolhida sozinha.
-- Access token em memória; refresh token no **SecureStore** com "manter conectado" (sem ele, só em memória: fechar o app sai). Ao abrir o app: se houver refresh token, pedir biometria (se habilitada em Configurações, tela `Unlock`) e chamar `POST /auth/refresh`. Sem conexão na abertura, o app vai para `SignIn` e o token guardado fica para a próxima.
+- Access token em memória; refresh token no **SecureStore** com "manter conectado" (sem ele, só em memória: fechar o app sai). Ao abrir o app: se houver refresh token, pedir biometria (se habilitada em Configurações, tela `Unlock`) e chamar `POST /auth/refresh`. Sem conexão na abertura, uma sessão mantida entra sem conexão com o último `/auth/me` (13 §4.4) e renova o token quando a conexão volta; sem ele, o app vai para `SignIn` e o token guardado fica para a próxima.
 - Mesma lógica de refresh concorrente do web e do admin (`src/api/`).
 - Telas e ações ocultas conforme `permissions` do `GET /auth/me`.
 
@@ -248,7 +250,7 @@ Sair
 4. **Concluir** → `POST /sales-orders` com `channel: "mobile"`, `complete: true`. Tratar `409 insufficient_stock` destacando os itens.
 5. **Sucesso** (`SaleDone`): número da venda, total, botões **Compartilhar comprovante** (PDF via `expo-print` + `expo-sharing`), **Nova venda**.
 6. Alternativa: **Salvar como orçamento** (`status: "quote"`) e compartilhar PDF do orçamento.
-7. Carrinho persistido localmente (sobrevive ao fechamento do app). Venda **não** é concluída offline na v1: sem conexão, o botão Concluir fica desabilitado com aviso (evita divergência de estoque e caixa).
+7. Carrinho persistido localmente (sobrevive ao fechamento do app). Sem conexão, quem tem `sales.offline` conclui a venda no aparelho, com código provisório, e ela sobe com a sincronização (13 §4.1); sem a permissão, o botão Concluir fica desabilitado com aviso, como antes.
 
 ## 10. Jornada 3 — Ordens de serviço
 
@@ -281,7 +283,8 @@ Sair
 
 - A lista e o detalhe das OS do técnico ficam em cache para leitura.
 - Fotos tiradas sem conexão ficam em fila local (arquivo no sandbox do app + metadados no AsyncStorage) e são enviadas quando a conexão voltar (`OfflineBanner` mostra a fila).
-- Mudanças de status e itens exigem conexão na v1.
+- Sem conexão, quem tem `service_orders.offline` abre a OS no aparelho, com código provisório e o comprovante de entrada provisório (13 §4.3).
+- Mudanças de status e itens exigem conexão.
 
 ## 11. Comprovantes (PDF)
 

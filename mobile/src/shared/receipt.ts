@@ -19,7 +19,8 @@ const documentLabel = (document: string | null | undefined) =>
 const row = (label: string, value: string, bold = false) =>
   `<div class="row${bold ? ' bold' : ''}"><span>${escape(label)}</span><span>${escape(value)}</span></div>`;
 
-export function receiptHtml(data: SalesPrint): string {
+/** provisional: a sale kept on the device, not sent yet; its code changes when it arrives (13 §4.1) */
+export function receiptHtml(data: SalesPrint, provisional = false): string {
   const {order, company} = data;
   const quote = order.status === 'quote';
   const items = order.items
@@ -58,6 +59,7 @@ ${data.store.name ? `<div>Loja: ${escape(data.store.name)}</div>` : ''}
 ${data.store.openingHours ? `<div style="white-space: pre-line">Horário: ${escape(data.store.openingHours)}</div>` : ''}</div>
 ${line}
 <div class="center bold">${quote ? 'ORÇAMENTO' : 'COMPROVANTE DE VENDA'} ${escape(order.code)}</div>
+${provisional ? '<div class="center bold">CÓDIGO PROVISÓRIO</div>' : ''}
 <div class="center">Não é documento fiscal</div>
 <div class="center">${escape(formatDateTime(order.completedAt ?? order.confirmedAt ?? order.issueDate))}</div>
 ${quote && order.validUntil ? `<div class="center">Válido até ${escape(order.validUntil.split('-').reverse().join('/'))}</div>` : ''}

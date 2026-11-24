@@ -6,7 +6,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ColumnDef } from '@tanstack/react-table';
-import { ArrowDownToLine, ArrowUpFromLine, Lock, LoaderCircle, Unlock } from '@/components/icons';
+import { AlertTriangle, ArrowDownToLine, ArrowUpFromLine, Lock, LoaderCircle, Smartphone, Unlock } from '@/components/icons';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
@@ -16,6 +16,7 @@ import { useAuth } from '@/auth/auth-context';
 import { cn } from '@/lib/utils';
 import { useStore } from '@/providers/store-provider';
 import { formatDateTime, formatMoney, parseDecimal, toNumber } from '@/shared/format';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { DataTableColumnHeader, DataTable } from '@/components/erp/data-table';
@@ -97,8 +98,32 @@ function MoveDialog({ kind, sessionId, onOpenChange }: { kind: 'withdrawal' | 's
   );
 }
 
-function CloseDialog({ open, onOpenChange, session, expected }: { open: boolean; onOpenChange: (open: boolean) => void; session: CashSessionView; expected: string }) {
+/** The devices of the operator with sales still to send (13 §3.3): the closing warns, it does not stop. */
+export function PendingDevicesAlert({ devices }: { devices: CashSummary['pendingDevices'] }) {
+  if (!devices.length) return null;
+  const total = devices.reduce((sum, device) => sum + device.pending, 0);
+  return (
+    <Alert data-testid="pending-devices">
+      <Smartphone />
+      <AlertDescription className="space-y-1">
+        <span>
+          {total === 1 ? 'Há 1 venda feita sem conexão que ainda não chegou' : `Há ${total} vendas feitas sem conexão que ainda não chegaram`}. Se chegarem depois do fechamento, entram neste caixa e a diferença é refeita.
+        </span>
+        <ul className="list-disc ps-4">
+          {devices.map((device) => (
+            <li key={device.id}>
+              {device.name ?? 'Aparelho'} {String(device.number).padStart(3, '0')}: {device.pending} na fila, visto em {formatDateTime(device.lastSeenAt)}
+            </li>
+          ))}
+        </ul>
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+function CloseDialog({ open, onOpenChange, session, summary }: { open: boolean; onOpenChange: (open: boolean) => void; session: CashSessionView; summary: CashSummary }) {
   const queryClient = useQueryClient();
+  const expected = summary.expected;
   const [declared, setDeclared] = useState('');
   const [notes, setNotes] = useState('');
   const difference = closingDifference(declared, expected);
@@ -121,6 +146,7 @@ function CloseDialog({ open, onOpenChange, session, expected }: { open: boolean;
           <DialogDescription>Conte o dinheiro da gaveta e informe o total.</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
+          <PendingDevicesAlert devices={summary.pendingDevices} />
           <div className="flex justify-between text-sm">
             <span className="text-muted-foreground">Esperado em dinheiro</span>
             <span className="font-semibold text-foreground">{formatMoney(expected)}</span>
@@ -188,6 +214,12 @@ function SummaryCard({ summary, session }: { summary: CashSummary | undefined; s
               <span>Diferença</span>
               <span>{formatMoney(session.difference)}</span>
             </div>
+            {toNumber(session.lateCash) !== 0 && (
+              <div className="flex items-start gap-2 pt-2 text-xs text-amber-700 dark:text-amber-500" data-testid="late-cash">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                <span>{formatMoney(session.lateCash)} de vendas feitas sem conexão chegaram depois do fechamento: já estão no esperado e a diferença foi refeita.</span>
+              </div>
+            )}
           </>
         )}
         {summary.methods.length > 0 && (
@@ -344,7 +376,7 @@ export function CashPage() {
             <SummaryCard summary={summary.data} session={session} />
           </div>
           <MoveDialog kind={move} sessionId={session.id} onOpenChange={(open) => !open && setMove(null)} />
-          {summary.data && <CloseDialog open={closing} onOpenChange={setClosing} session={session} expected={summary.data.expected} />}
+          {summary.data && <CloseDialog open={closing} onOpenChange={setClosing} session={session} summary={summary.data} />}
         </>
       )}
       {storeId && <OpenCashDialog open={opening} onOpenChange={setOpening} storeId={storeId} />}

@@ -29117,8 +29117,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * O que mudou desde o cursor (o app desktop, offline)
-         * @description Cada linha como o GET do recurso a responde; as excluídas com op delete. Sem since, a carga inicial. Com more, chame de novo com o cursor. 410 sync_reset: o escopo mudou (lojas, permissões) ou o cursor é de outra versão; carregue tudo de novo.
+         * O que mudou desde o cursor (os apps desktop e mobile, offline)
+         * @description Cada linha como o GET do recurso a responde; as excluídas com op delete. Sem since, a carga inicial. Com more, chame de novo com o cursor. 410 sync_reset: o escopo mudou (lojas, permissões, perfil) ou o cursor é de outra versão; carregue tudo de novo. O perfil mobile guarda menos: só as vendas do usuário dos últimos 30 dias, as OS abertas dele e as dele dos últimos 30 dias e só os caixas abertos. Com deviceId, um aparelho desconectado recebe 401 device_revoked e o de outro usuário 409 device_conflict.
          */
         get: {
             parameters: {
@@ -29127,6 +29127,10 @@ export interface paths {
                     since?: string;
                     /** @description Quantas mudanças (1 a 1000, padrão 500) */
                     limit?: number;
+                    /** @description O que o app guarda (padrão desktop) */
+                    profile?: "desktop" | "mobile";
+                    /** @description O aparelho que sincroniza (PUT /v1/sync/devices/{id}) */
+                    deviceId?: string;
                 };
                 header?: never;
                 path?: never;
@@ -29143,7 +29147,7 @@ export interface paths {
                         "application/json": components["schemas"]["SyncChanges"];
                     };
                 };
-                /** @description Autenticação necessária */
+                /** @description Autenticação necessária, ou o aparelho foi desconectado */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -29161,6 +29165,15 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
+                /** @description O aparelho é de outro usuário */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
                 /** @description Carregue tudo de novo */
                 410: {
                     headers: {
@@ -29170,7 +29183,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Cursor ou limite inválido */
+                /** @description Cursor, limite, perfil ou aparelho inválido */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -29198,6 +29211,297 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sync/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Os aparelhos de um usuário
+         * @description Sem userId, os do usuário; os de outro pedem users.read. Os desconectados vêm com revokedAt.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description O usuário (padrão: quem chama) */
+                    userId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Os aparelhos, pelo número */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SyncDevice"][];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description userId inválido */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sync/devices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Um aparelho
+         * @description O do usuário, ou o de outro com users.read.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description O id do aparelho, criado por ele */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description O aparelho */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SyncDevice"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Não encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        /**
+         * Registra o aparelho ou atualiza a fila dele
+         * @description O id é do aparelho. Na primeira vez, 201 com o número curto (sequencial na empresa); depois, 200, com o mesmo número. A cada sincronização o aparelho informa pending (os itens da sua fila). pushToken ausente mantém o guardado; vazio o apaga. Desconectado: 401 device_revoked. De outro usuário: 409 device_conflict.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description O id do aparelho, criado por ele */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SyncDeviceInput"];
+                };
+            };
+            responses: {
+                /** @description O aparelho */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SyncDevice"];
+                    };
+                };
+                /** @description O aparelho registrado */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SyncDevice"];
+                    };
+                };
+                /** @description Autenticação necessária, ou o aparelho foi desconectado */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description O aparelho é de outro usuário */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Dados inválidos */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /**
+         * Desconecta o aparelho
+         * @description O próprio, ou o de outro usuário com users.update. Depois disso o aparelho recebe 401 device_revoked e apaga o que guarda. Repetir responde 204.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description O id do aparelho, criado por ele */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Desconectado */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Não encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sync/events": {
         parameters: {
             query?: never;
@@ -29206,12 +29510,15 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * As mudanças da empresa, em tempo real (o app desktop)
+         * As mudanças da empresa, em tempo real (os apps desktop e mobile)
          * @description text/event-stream. A cada mudança (agrupadas em 1 s), event: change com data {"entities":[...]}, só as entidades que o usuário lê; ao receber, chame /v1/sync/changes. Um comentário : ping a cada 25 s. A conexão fecha quando o token de acesso vence: renove e conecte de novo.
          */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description O aparelho que sincroniza (PUT /v1/sync/devices/{id}) */
+                    deviceId?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -29227,7 +29534,7 @@ export interface paths {
                         "text/event-stream": string;
                     };
                 };
-                /** @description Autenticação necessária */
+                /** @description Autenticação necessária, ou o aparelho foi desconectado */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -29238,6 +29545,24 @@ export interface paths {
                 };
                 /** @description Sem a permissão */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description O aparelho é de outro usuário */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Aparelho inválido */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -31700,6 +32025,8 @@ export interface components {
             financialAccountId: string;
             /** Format: uuid */
             id: string;
+            /** @description O dinheiro das vendas offline que chegaram depois do fechamento (já somado ao esperado) */
+            lateCash: string;
             notes: string | null;
             /** Format: date-time */
             openedAt: string;
@@ -31722,6 +32049,8 @@ export interface components {
             id: string;
             methods: components["schemas"]["MethodTotal"][];
             openingAmount: string;
+            /** @description Os aparelhos do operador com vendas na fila de envio: o fechamento avisa, não bloqueia */
+            pendingDevices: components["schemas"]["PendingDevice"][];
             status: string;
             supplies: string;
             withdrawals: string;
@@ -33158,6 +33487,17 @@ export interface components {
             installments?: unknown;
             name: string;
         };
+        PendingDevice: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            lastSeenAt: string;
+            name: string | null;
+            number: number;
+            pending: number;
+            /** @enum {string} */
+            platform: "ios" | "android" | "windows";
+        };
         Plan: {
             active: boolean;
             code: string;
@@ -34530,6 +34870,8 @@ export interface components {
             /** Format: date */
             issueDate: string;
             items: components["schemas"]["SalesOrderItem"][];
+            /** @default false */
+            readonly lateEntry: boolean;
             notes: string | null;
             /** Format: int64 */
             readonly number: number;
@@ -34641,6 +34983,8 @@ export interface components {
             /** Format: date */
             issueDate: string;
             items: components["schemas"]["SalesOrderItemDraft"][];
+            /** @default false */
+            readonly lateEntry: boolean;
             notes: string | null;
             /** Format: int64 */
             readonly number: number | null;
@@ -35866,6 +36210,36 @@ export interface components {
             more: boolean;
             /** @description O que o usuário vê (lojas e permissões), em hash */
             scope: string;
+        };
+        /** @description Um aparelho que sincroniza */
+        SyncDevice: {
+            appVersion: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            hasPushToken: boolean;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            lastSeenAt: string;
+            name: string | null;
+            /** @description O número curto do aparelho na empresa, para o código provisório */
+            number: number;
+            /** @description Itens na fila de envio, informados pelo aparelho */
+            pending: number;
+            /** @enum {string} */
+            platform: "ios" | "android" | "windows";
+            /** Format: date-time */
+            revokedAt: string | null;
+            /** Format: uuid */
+            userId: string;
+        };
+        SyncDeviceInput: {
+            appVersion?: string | null;
+            name?: string | null;
+            pending?: number;
+            /** @enum {string} */
+            platform: "ios" | "android" | "windows";
+            pushToken?: string | null;
         };
         TrialInput: {
             /** Format: date-time */

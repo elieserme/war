@@ -11,8 +11,26 @@ comes from the history (AuditEntry, rev_type 2), the one place every delete of a
 a record deleted and then restored is not answered as deleted.
 
 The scope is a hash of what the caller sees (the stores of their membership, the permissions the
-entities need and the ones that hide parts of them): when it changes, a cursor made for the old one
-answers 410 sync_reset and the client loads everything again.
+entities need and the ones that hide parts of them, the profile): when it changes, a cursor made
+for the old one answers 410 sync_reset and the client loads everything again.
+
+The profile mobile (?profile=mobile, docs/13 §3.2) keeps less, for a phone: only the caller's own
+sales of the last 30 days (even with sales.view_all), the open service orders that are theirs and
+theirs of the last 30 days, and only the open cash sessions.
+
+The devices of the offline clients (docs/13 §3.1) are below too: each install of the mobile (and
+later of the desktop) registers itself with an id of its own and gets a short number of the
+company, which goes in its provisional codes (M014-000031). On every sync it tells how many items
+wait in its queue, so the closing of a cash session warns about the sales still on a phone. A
+device revoked by its user (or by who edits the users) answers 401 device_revoked from then on, and
+the app erases what it keeps.
+
+    PUT    /v1/sync/devices/{id}   register or refresh (201 the first time, 200 after)
+    GET    /v1/sync/devices        the caller's devices (?userId= another's, with users.read)
+    DELETE /v1/sync/devices/{id}   revoke (the caller's, or another's with users.update)
+
+The id of a device is its primary key alone, as the other ids made by a client (docs/12 §3.4): the
+same id in another company is a conflict, not another device.
 """
 
 from __future__ import annotations
@@ -25,16 +43,19 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from django.db.models import Q
+from django.db import connection, transaction
+from django.db.models import Max, Q
 from django.urls import path
 from django.utils import timezone
 
-from core import access, problems
-from core.http import ok, origin_of
+from core import access, audit, problems
+from core.http import body_of, no_content, ok, origin_of, required
+from core.http import created as created_response
+from core.ids import parse_uuid, path_id
 from core.json import instant, scaled
 from core.models import AuditEntry, RevType
 from core.resources import View, from_instance, load_children, owner_filter, present_all
-from core.spec import Spec
+from core.spec import NOT_NULL, Errors, Kind, Spec, check, max_len, pattern, typed
 from core.text import sao_paulo_today
 
 # What a client takes per call by default and at most
@@ -44,6 +65,8 @@ DEFAULT_LIMIT, MAX_LIMIT = 500, 1000
 SETTLE = timedelta(seconds=5)
 # Sales and service orders older than this stay on the server
 WINDOW = 90
+# The same of the profile mobile
+MOBILE_WINDOW = 30
 CURSOR_VERSION = 1
 # What hides part of a record (the costs) or widens what is seen: changing it reloads
 SCOPE_PERMISSIONS = ("products.view_cost", "sales.view_all", "service_orders.view_all")
@@ -54,6 +77,8 @@ class Session:
     caller: object
     tenant: str
     stores: list[UUID]
+    # The profile mobile
+    mobile: bool = False
 
     def store_in(self, queryset, attr: str):
         return queryset.filter(**{f"{attr}__in": self.stores}) if self.stores else queryset
@@ -88,21 +113,27 @@ def _entities() -> list[Entity]:
         return s.store_in(q, "warehouse__store_id")
 
     def cash_sessions(s, q):
+        q = s.store_in(q, "store_id").filter(operator_id=s.caller.user_id)
+        if s.mobile:
+            return q.filter(status="open")
         since = timezone.now() - timedelta(days=WINDOW)
-        return (
-            s.store_in(q, "store_id")
-            .filter(operator_id=s.caller.user_id)
-            .filter(Q(status="open") | Q(opened_at__gte=since))
-        )
+        return q.filter(Q(status="open") | Q(opened_at__gte=since))
 
     def sales(s, q):
+        if s.mobile:
+            q = s.store_in(q, "store_id").filter(seller_id=s.caller.user_id)
+            return q.filter(issue_date__gte=sao_paulo_today() - timedelta(days=MOBILE_WINDOW))
         return own(orders.ORDER)(s, q).filter(issue_date__gte=sao_paulo_today() - timedelta(days=WINDOW))
 
     def services(s, q):
-        since = timezone.now() - timedelta(days=WINDOW)
-        return own(service_orders.ORDER)(s, q).filter(
-            ~Q(status__in=("delivered", "cancelled")) | Q(opened_at__gte=since)
-        )
+        days = WINDOW
+        if s.mobile:
+            q = s.store_in(q, "store_id").filter(Q(technician_id=s.caller.user_id) | Q(attendant_id=s.caller.user_id))
+            days = MOBILE_WINDOW
+        else:
+            q = own(service_orders.ORDER)(s, q)
+        since = timezone.now() - timedelta(days=days)
+        return q.filter(~Q(status__in=("delivered", "cancelled")) | Q(opened_at__gte=since))
 
     # The order is the one of the references: a store before its warehouses, a product before its
     # balances, a customer before their sales
@@ -132,9 +163,11 @@ def entities() -> list[Entity]:
     return _cache
 
 
-def scope_of(caller, stores: list[UUID]) -> str:
+def scope_of(caller, stores: list[UUID], mobile: bool = False) -> str:
     """The hash of what the caller sees"""
     h = hashlib.sha256()
+    if mobile:
+        h.update(b"mobile|")
     h.update((",".join(sorted(str(s) for s in stores)) + "|").encode())
     for e in entities():
         if caller.can(e.permission):
@@ -266,10 +299,13 @@ def deletes(s: Session, cursor: dict, horizon: datetime, limit: int):
 
 
 class Changes(View):
-    """O que mudou desde o cursor (o app desktop, offline). Cada linha como o GET do recurso a
-    responde; as excluídas com op delete. Sem since, a carga inicial. Com more, chame de novo com o
-    cursor. 410 sync_reset: o escopo mudou (lojas, permissões) ou o cursor é de outra versão;
-    carregue tudo de novo."""
+    """O que mudou desde o cursor (os apps desktop e mobile, offline). Cada linha como o GET do
+    recurso a responde; as excluídas com op delete. Sem since, a carga inicial. Com more, chame de
+    novo com o cursor. 410 sync_reset: o escopo mudou (lojas, permissões, perfil) ou o cursor é de
+    outra versão; carregue tudo de novo. O perfil mobile (profile=mobile; padrão desktop) guarda
+    menos: só as vendas do usuário dos últimos 30 dias, as OS abertas dele e as dele dos últimos 30
+    dias e só os caixas abertos. Com deviceId, um aparelho desconectado recebe 401 device_revoked e
+    o de outro usuário 409 device_conflict."""
 
     openapi_response = "SyncChanges"
 
@@ -278,6 +314,13 @@ class Changes(View):
         tenant = caller.company()
         caller.require("products.read")
         o = origin_of(request)
+        check_device(caller, tenant, o.param("deviceId"))
+        mobile = False
+        profile = o.param("profile")
+        if profile is not None:
+            if profile not in ("desktop", "mobile"):
+                raise problems.invalid("profile", "Informe desktop ou mobile.")
+            mobile = profile == "mobile"
         limit = DEFAULT_LIMIT
         text = o.param("limit")
         if text is not None:
@@ -287,8 +330,8 @@ class Changes(View):
                 limit = 0
             if not 1 <= limit <= MAX_LIMIT:
                 raise problems.invalid("limit", "Informe um limite de 1 a 1000.")
-        s = Session(caller, tenant, list(caller.access.store_ids))
-        scope = scope_of(caller, s.stores)
+        s = Session(caller, tenant, list(caller.access.store_ids), mobile)
+        scope = scope_of(caller, s.stores, mobile)
         cursor = decode(o.param("since"), scope)
         horizon = timezone.now() - SETTLE
         out, more, remaining = [], False, limit
@@ -311,4 +354,177 @@ class Changes(View):
         return ok({"cursor": encode(cursor), "more": more, "scope": scope, "changes": out})
 
 
-urlpatterns = [path("v1/sync/changes", Changes.as_view())]
+# ---- the devices (docs/13 §3.1)
+
+USERS_READ, USERS_UPDATE = "users.read", "users.update"
+MAX_PENDING = 1_000_000
+
+
+def device_revoked() -> problems.Problem:
+    return problems.unauthorized("device_revoked", "Este aparelho foi desconectado: entre de novo.")
+
+
+def device_conflict() -> problems.Problem:
+    return problems.conflict("device_conflict", "Este aparelho está registrado para outro usuário.")
+
+
+def device_json(d) -> dict:
+    """The device as the API answers it: never its push token, only whether it has one"""
+    return {
+        "id": str(d.id),
+        "userId": str(d.user_id),
+        "number": d.number,
+        "platform": d.platform,
+        "name": d.name,
+        "appVersion": d.app_version,
+        "hasPushToken": bool(d.push_token),
+        "pending": d.pending,
+        "lastSeenAt": instant(d.last_seen_at),
+        "revokedAt": instant(d.revoked_at) if d.revoked_at else None,
+        "createdAt": instant(d.created_at),
+    }
+
+
+def check_device(caller, tenant: str, text: str | None) -> None:
+    """A sync that names its device (deviceId) is refused once the device is revoked (401) or when
+    it is another user's (409); an unknown one (of this company) is let through"""
+    from core.models import SyncDevice
+
+    if text is None:
+        return
+    id_ = parse_uuid(text)
+    if id_ is None:
+        raise problems.invalid("deviceId", "Informe um id válido.")
+    found = SyncDevice.objects.of(tenant).filter(id=id_).values_list("user_id", "revoked_at").first()
+    if found is None:
+        return
+    user, revoked_at = found
+    if revoked_at is not None:
+        raise device_revoked()
+    if user != caller.user_id:
+        raise device_conflict()
+
+
+class Device(View):
+    """GET um aparelho (o do usuário, ou o de outro com users.read).
+
+    PUT registra o aparelho ou atualiza a fila dele: o id é do aparelho. Na primeira vez, 201 com
+    o número curto (sequencial na empresa); depois, 200, com o mesmo número. A cada sincronização o
+    aparelho informa pending (os itens da sua fila). pushToken ausente mantém o guardado; vazio o
+    apaga. Desconectado: 401 device_revoked. De outro usuário (ou de outra empresa): 409
+    device_conflict. DELETE desconecta o aparelho: o próprio, ou o de outro usuário com
+    users.update; depois disso ele recebe 401 device_revoked e apaga o que guarda. Repetir responde
+    204."""
+
+    openapi_request = "SyncDeviceInput"
+    openapi_response = "SyncDevice"
+
+    def put(self, request, id):
+        from core.models import SyncDevice
+
+        caller = access.authenticate(request)
+        id_ = path_id(id)
+        body = required(body_of(request), "device")
+        platform = typed(body, "platform", Kind.TEXT)
+        name = typed(body, "name", Kind.TEXT)
+        app_version = typed(body, "appVersion", Kind.TEXT)
+        push_token = typed(body, "pushToken", Kind.TEXT)
+        pending = typed(body, "pending", Kind.BIGINT)
+        errs = Errors()
+        check(errs, "platform", platform, [NOT_NULL, pattern("|".join(SyncDevice.PLATFORMS))])
+        check(errs, "name", name, [max_len(100)])
+        check(errs, "appVersion", app_version, [max_len(30)])
+        check(errs, "pushToken", push_token, [max_len(255)])
+        if pending is not None and not 0 <= pending <= MAX_PENDING:
+            errs.add("pending", f"Informe de 0 a {MAX_PENDING}.")
+        errs.check()
+        tenant = caller.allow("products.read")
+        now = audit.now()
+        with transaction.atomic():
+            d = SyncDevice.objects.select_for_update().filter(id=id_).first()
+            created_ = d is None
+            if created_:
+                # The numbers of the company, one at a time
+                with connection.cursor() as cursor:
+                    cursor.execute("select pg_advisory_xact_lock(hashtext('sync_device:' || %s))", [tenant])
+                number = SyncDevice.objects.of(tenant).aggregate(n=Max("number"))["n"] or 0
+                d = SyncDevice(id=id_, tenant_id=tenant, user_id=caller.user_id, number=number + 1, created_at=now)
+            elif d.tenant_id != tenant:
+                # The id is the key alone: another company's device is not this one
+                raise device_conflict()
+            elif d.revoked_at is not None:
+                raise device_revoked()
+            elif d.user_id != caller.user_id:
+                raise device_conflict()
+            d.platform, d.name, d.app_version = platform, name, app_version
+            # The push token is kept when not sent ("" clears it)
+            if push_token is not None:
+                d.push_token = push_token or None
+            d.pending = pending or 0
+            d.last_seen_at = now
+            d.save(force_insert=created_)
+        view = device_json(d)
+        if created_:
+            return created_response(view, origin_of(request).base + "/v1/sync/devices/" + str(id_))
+        return ok(view)
+
+    def get(self, request, id):
+        """GET um aparelho: o do usuário, ou o de outro com users.read"""
+        from core.models import SyncDevice
+
+        caller = access.authenticate(request)
+        id_ = path_id(id)
+        d = SyncDevice.objects.of(caller.company()).filter(id=id_).first()
+        if d is None or (d.user_id != caller.user_id and not caller.can(USERS_READ)):
+            raise problems.not_found()
+        return ok(device_json(d))
+
+    def delete(self, request, id):
+        from core.models import SyncDevice
+
+        caller = access.authenticate(request)
+        id_ = path_id(id)
+        tenant = caller.company()
+        with transaction.atomic():
+            d = SyncDevice.objects.of(tenant).select_for_update().filter(id=id_).first()
+            if d is None:
+                raise problems.not_found()
+            if d.user_id != caller.user_id:
+                # Who does not see the users does not learn the device exists
+                if not caller.can(USERS_READ):
+                    raise problems.not_found()
+                caller.require(USERS_UPDATE)
+            if d.revoked_at is None:
+                d.revoked_at, d.push_token = audit.now(), None
+                d.save(update_fields=["revoked_at", "push_token"])
+        return no_content()
+
+
+class Devices(View):
+    """Os aparelhos de um usuário, pelo número. Sem userId, os de quem chama; os de outro pedem
+    users.read. Os desconectados vêm com revokedAt."""
+
+    openapi_response = "SyncDevices"
+
+    def get(self, request):
+        from core.models import SyncDevice
+
+        caller = access.authenticate(request)
+        tenant = caller.company()
+        user = caller.user_id
+        text = origin_of(request).param("userId")
+        if text is not None:
+            user = parse_uuid(text)
+            if user is None:
+                raise problems.invalid("userId", "Informe um id válido.")
+        if user != caller.user_id:
+            caller.require(USERS_READ)
+        rows = SyncDevice.objects.of(tenant).filter(user_id=user).order_by("number")
+        return ok([device_json(d) for d in rows])
+
+
+urlpatterns = [
+    path("v1/sync/changes", Changes.as_view()),
+    path("v1/sync/devices", Devices.as_view()),
+    path("v1/sync/devices/<str:id>", Device.as_view()),
+]

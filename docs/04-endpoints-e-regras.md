@@ -42,8 +42,8 @@ Formato `modulo.recurso.acao` simplificado para `recurso.acao`. Ações: `read`,
 | Catálogo | `units.*`, `brands.*`, `categories.*`, `products.*`, `products.view_cost`, `colors.*` (cadastro de exemplo) |
 | Estoque | `warehouses.*`, `stock.read`, `stock.adjust`, `stock.transfer`, `stock.inventory` |
 | Compras | `purchase_orders.*`, `purchase_orders.approve`, `purchase_receipts.*`, `purchase_receipts.confirm` |
-| Vendas | `sales.*`, `sales.complete`, `sales.cancel`, `sales.discount_override`, `sales.view_all` (sem ela, vendedor só vê as próprias), `payment_methods.*`, `payment_terms.*`, `cash_sessions.open`, `cash_sessions.close`, `cash_sessions.read_all` |
-| OS | `service_orders.*`, `service_orders.assign`, `service_orders.complete`, `service_orders.cancel`, `service_orders.view_all` (sem ela, técnico só vê as atribuídas a ele) |
+| Vendas | `sales.*`, `sales.complete`, `sales.cancel`, `sales.discount_override`, `sales.view_all` (sem ela, vendedor só vê as próprias), `sales.offline` (vender sem conexão, com `offlineAt`), `payment_methods.*`, `payment_terms.*`, `cash_sessions.open`, `cash_sessions.close`, `cash_sessions.read_all` |
+| OS | `service_orders.*`, `service_orders.assign`, `service_orders.complete`, `service_orders.cancel`, `service_orders.view_all` (sem ela, técnico só vê as atribuídas a ele), `service_orders.offline` (abrir sem conexão, com `offlineAt`) |
 | Financeiro | `financial_accounts.*`, `financial_categories.*`, `cost_centers.*`, `financial_titles.*`, `financial_titles.settle`, `financial_titles.cancel`, `financial_transactions.read`, `financial_transactions.create`, `financial_transactions.reverse`, `financial_transfers.*` |
 | Relatórios | `reports.sales`, `reports.stock`, `reports.financial`, `dashboard.read` |
 | Auditoria | `audit.read` |
@@ -220,7 +220,7 @@ Implementado na F5, exceto `parse-nfe-xml` (v1.1), os anexos e o título a pagar
 | `/payment-methods` | `payment_methods` | CRUD padrão; `q` (nome); `kind` entre os tipos do 03 §8; `financialAccountId` deve existir |
 | `/payment-terms` | `payment_terms` | CRUD padrão; `q` (nome); `installments` de 1 a 48 `{ days, percent }`, percentuais somando exatamente 100 e prazos crescentes |
 | `/sales-orders` | `sales` + anexos | filtros `status`, `customerId`, `sellerId`, `storeId`, `channel`, `dateFrom`, `dateTo`, `q` (código, cliente). Sem `sales.view_all`, filtra `seller_id = usuário` |
-| `POST /sales-orders` | `sales.create` | cria `draft` ou `quote` (`"status": "quote"`). Com `"complete": true` + `payments[]` cria e conclui na mesma transação (PDV/mobile). Aceita o `id` do cliente: se já existe, `200` com a venda (reenvio do desktop). `offlineAt` (desktop): `issueDate` = o dia dele, o estoque pode ficar negativo e `stockReview` marca a venda (12 §4.2) |
+| `POST /sales-orders` | `sales.create` | cria `draft` ou `quote` (`"status": "quote"`). Com `"complete": true` + `payments[]` cria e conclui na mesma transação (PDV/mobile). Aceita o `id` do cliente: se já existe, `200` com a venda (reenvio do desktop). `offlineAt` (desktop e celular, com `sales.offline`): `issueDate` = o dia dele, o estoque pode ficar negativo e `stockReview` marca a venda (12 §4.2); entra no caixa aberto naquela hora, mesmo já fechado (`lateEntry`, 13 §3.3) |
 | `POST /sales-orders/{id}/quote` | `sales.update` | `draft → quote` (define `validUntil`) |
 | `POST /sales-orders/{id}/review` | `sales.update` | desmarca `stockReview` (a venda offline sem estoque foi conferida, 12 §4.2); idempotente |
 | `POST /sales-orders/{id}/confirm` | `sales.update` | `draft|quote → confirmed`, reserva estoque |
@@ -234,14 +234,14 @@ Implementado na F5, exceto `parse-nfe-xml` (v1.1), os anexos e o título a pagar
 | `POST /cash-sessions/open` | `cash_sessions.open` | `{ storeId, financialAccountId, openingAmount }` |
 | `POST /cash-sessions/{id}/withdrawal` | `cash_sessions.open` | sangria `{ amount, description }` |
 | `POST /cash-sessions/{id}/supply` | `cash_sessions.open` | suprimento `{ amount, description }` |
-| `GET /cash-sessions/{id}/summary` | `cash_sessions.open` | totais por forma de pagamento, esperado em dinheiro |
+| `GET /cash-sessions/{id}/summary` | `cash_sessions.open` | totais por forma de pagamento, esperado em dinheiro e `pendingDevices` (os aparelhos do operador com vendas na fila: o fechamento avisa, 13 §3.3) |
 | `POST /cash-sessions/{id}/close` | `cash_sessions.close` | `{ closingAmountDeclared, notes }` |
 
 Implementado na F6:
 - Criação com `status: "quote"` ou rascunho; `complete: true` exige também `sales.complete`. `generalDiscountAmount` (ou `discountPercent`) é o desconto geral; `discountAmount` volta como o total dos descontos. `unitPrice` ausente = preço atual (promoção vigente). `sellerId` é o usuário, salvo para quem tem `sales.view_all`.
 - Desconto total acima de 10% do subtotal sem `sales.discount_override` → `403 discount_requires_approval`; quem aprova fica em `approvedDiscountBy`. O token de aprovação do gerente (`/auth/verify-approval`) segue previsto.
 - Sem `sales.view_all`, a venda de outro vendedor responde `404`; `totalCost` e `unitCost` voltam `null` sem `products.view_cost`.
-- `GET /cash-sessions` mostra só as do operador sem `cash_sessions.read_all`. `POST /cash-sessions/open` aceita `fromAccountId`, que transfere a abertura de outra conta (`cash_opening`). A venda entra na sessão aberta do operador na loja; o dinheiro cai na conta da sessão.
+- `GET /cash-sessions` mostra só as do operador sem `cash_sessions.read_all`. `POST /cash-sessions/open` aceita `fromAccountId`, que transfere a abertura de outra conta (`cash_opening`). A venda entra na sessão aberta do operador na loja; o dinheiro cai na conta da sessão. A venda com `offlineAt` entra na sessão do operador na loja que estava aberta naquela hora (a mais nova, se houver duas); se ela já foi fechada, a venda fica com `lateEntry`, o esperado do fechamento cresce pelo dinheiro dela, a diferença é refeita, o ajuste do fechamento é corrigido pelo mesmo valor (a conta fica com o contado) e `lateCash` da sessão soma esse dinheiro. Sem sessão que cubra o `offlineAt`, a aberta agora; sem nenhuma, `409 cash_session_required` (13 §3.3).
 
 Exemplo de venda rápida (PDV/mobile):
 
@@ -270,7 +270,7 @@ POST /v1/sales-orders
 | Rota | Permissão | Observações |
 |------|-----------|-------------|
 | `/service-orders` | `service_orders` + anexos | filtros `status` (múltiplo), `priority`, `customerId`, `technicianId`, `storeId`, `openedFrom/To`, `promisedFrom/To`, `overdue=true`, `q` (código, cliente, equipamento, nº de série/IMEI). Sem `view_all`, técnico vê só as dele |
-| `POST /service-orders` | `service_orders.create` | corpo com `customerId`, `reportedIssue`, `equipments[]`, `items[]?`, `technicianId?`, `promisedAt?`, `priority`. Aceita o `id` do cliente (já existe → `200`) e `offlineAt`, que vira o `openedAt` (12 §4.3) |
+| `POST /service-orders` | `service_orders.create` | corpo com `customerId`, `reportedIssue`, `equipments[]`, `items[]?`, `technicianId?`, `promisedAt?`, `priority`. Aceita o `id` do cliente (já existe → `200`) e `offlineAt` (com `service_orders.offline`), que vira o `openedAt` (12 §4.3) |
 | `GET /service-orders/{id}` | `service_orders.read` | inclui equipamentos, itens e histórico de status (os anexos em `/attachments`) |
 | `PUT /service-orders/{id}/items` | `service_orders.update` | substitui itens (upsert aninhado) |
 | `PUT /service-orders/{id}/equipments` | `service_orders.update` | |
@@ -496,7 +496,7 @@ Implementado na F10:
 
 ## 13. Utilitários
 
-> A sincronização do desktop (`GET /v1/sync/changes`, e depois `/v1/sync/events`) está no 12 §3.
+> A sincronização dos apps offline (`GET /v1/sync/changes`, `/v1/sync/events`) está no 12 §3; o perfil `mobile` e os aparelhos (`/v1/sync/devices`), no 13 §3.
 
 | Rota | Acesso | Observações |
 |------|--------|-------------|

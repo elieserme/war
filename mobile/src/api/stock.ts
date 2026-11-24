@@ -1,11 +1,16 @@
 /**
  * The data of the stock journey (07 §8): the products, a code read by the scanner, the balances
- * and the last movements. The detail queries are kept on the device (persist: true in App.tsx),
- * so a product already seen opens offline, read only.
+ * and the last movements. Once the local database has the company (13 §5.4), the products, the
+ * codes and the balances come from it, with or without connection; the movements and the images
+ * come from the API, kept on the device (persist: true in App.tsx) once seen.
  */
 import {queryOptions, useInfiniteQuery, useQuery} from '@tanstack/react-query';
 
-import {api} from './client';
+import {api, NetworkError} from './client';
+import {availability, productBalances, productByCode, searchProducts} from '../db/queries';
+import type {Db} from '../db/types';
+import {LOCAL, useLocalDb} from '../sync/context';
+import {read} from '../sync/mirror';
 import type {Product, ProductImage, StockBalance, StockMovement} from './types';
 import {toNumber} from '../shared/format';
 
@@ -15,11 +20,15 @@ export type ProductKind = 'product' | 'service';
 
 /** The products of a search, page by page (the FlatList asks for the next one at the end). */
 export function useProducts(q: string, kind: ProductKind, companyId: string | undefined) {
+  const db = useLocalDb();
   return useInfiniteQuery({
-    queryKey: ['products', companyId, kind, q],
+    queryKey: ['products', companyId, kind, q, db ? LOCAL : 'api'],
     enabled: !!companyId,
     initialPageParam: 0,
-    queryFn: ({pageParam}) => api.page<Product>('/products', {q, kind, active: true, page: pageParam, size: PAGE, sort: 'name'}),
+    queryFn: ({pageParam}) =>
+      db
+        ? searchProducts(db, q, kind, pageParam, PAGE)
+        : api.page<Product>('/products', {q, kind, active: true, page: pageParam, size: PAGE, sort: 'name'}),
     getNextPageParam: (last, pages) => (pages.length * PAGE < last.total ? pages.length : undefined),
   });
 }
@@ -28,11 +37,14 @@ export function useProducts(q: string, kind: ProductKind, companyId: string | un
  * The available quantity (physical − reserved) of each product in the store: one call per page of
  * cards (productId repeats, up to 100; 04 §6).
  */
-export function availabilityQuery(productIds: string[], storeId: string | null, enabled: boolean) {
+export function availabilityQuery(productIds: string[], storeId: string | null, enabled: boolean, db: Db | null = null) {
   return queryOptions({
-    queryKey: ['availability', storeId, productIds],
+    queryKey: ['availability', storeId, productIds, db ? LOCAL : 'api'],
     enabled: enabled && productIds.length > 0,
-    queryFn: async () => availableByProduct(await api.get<StockBalance[]>('/stock/balances', {productId: productIds, storeId, size: 200})),
+    queryFn: async () =>
+      db
+        ? availability(db, productIds, storeId)
+        : availableByProduct(await api.get<StockBalance[]>('/stock/balances', {productId: productIds, storeId, size: 200})),
   });
 }
 
@@ -43,20 +55,42 @@ export function availableByProduct(rows: Pick<StockBalance, 'productId' | 'avail
   return sums;
 }
 
-/** The product of a barcode or SKU; null when there is none (404). */
-export async function lookupProduct(code: string): Promise<Product | null> {
+/**
+ * The product of a barcode or SKU; null when there is none (404). With the local database, read
+ * there first; one made after the last sync is asked to the API, when there is connection.
+ */
+export async function lookupProduct(code: string, db: Db | null = null): Promise<Product | null> {
+  if (db) {
+    const local = await productByCode(db, code);
+    if (local) return local;
+  }
   try {
     return await api.get<Product>('/products/lookup', {code: code.trim()});
   } catch (error) {
     if ((error as {status?: number}).status === 404) return null;
+    if (db && error instanceof NetworkError) return null;
     throw error;
   }
 }
 
 const persist = {persist: true};
 
+/** Reads the local database, else (a record it does not have) the API */
+async function localFirst<T>(db: Db | null, local: (db: Db) => Promise<T | null>, remote: () => Promise<T>): Promise<T> {
+  if (db) {
+    const found = await local(db);
+    if (found !== null) return found;
+  }
+  return remote();
+}
+
 export function useProduct(id: string) {
-  return useQuery({queryKey: ['product', id], meta: persist, queryFn: () => api.get<Product>(`/products/${id}`)});
+  const db = useLocalDb();
+  return useQuery({
+    queryKey: ['product', id, db ? LOCAL : 'api'],
+    meta: persist,
+    queryFn: () => localFirst(db, (d) => read<Product>(d, 'product', id), () => api.get<Product>(`/products/${id}`)),
+  });
 }
 
 export function useProductImages(id: string) {
@@ -64,11 +98,17 @@ export function useProductImages(id: string) {
 }
 
 export function useProductStock(id: string, enabled: boolean) {
+  const db = useLocalDb();
   return useQuery({
-    queryKey: ['product', id, 'stock'],
+    queryKey: ['product', id, 'stock', db ? LOCAL : 'api'],
     meta: persist,
     enabled,
-    queryFn: () => api.get<StockBalance[]>(`/products/${id}/stock`),
+    queryFn: () =>
+      localFirst(
+        db,
+        async (d) => ((await read(d, 'product', id)) ? productBalances(d, id) : null),
+        () => api.get<StockBalance[]>(`/products/${id}/stock`),
+      ),
   });
 }
 

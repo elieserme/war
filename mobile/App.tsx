@@ -10,6 +10,7 @@ import {AuthProvider} from './src/hooks/useAuth';
 import {StoreProvider} from './src/hooks/useStore';
 import {CartProvider} from './src/hooks/useCart';
 import {PhotoQueueProvider} from './src/hooks/usePhotoQueue';
+import {SyncProvider} from './src/hooks/useSync';
 import AppNavigation from './src/navigation/App';
 
 // The data of the API (07 §3); a 4xx is not retried, the screens show it
@@ -37,15 +38,17 @@ export default function App() {
   return (
     <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
       <AuthProvider>
-        <StoreProvider>
-          <CartProvider>
-            <PhotoQueueProvider>
-              <DataProvider>
-                <AppNavigation />
-              </DataProvider>
-            </PhotoQueueProvider>
-          </CartProvider>
-        </StoreProvider>
+        <SyncProvider>
+          <StoreProvider>
+            <CartProvider>
+              <PhotoQueueProvider>
+                <DataProvider>
+                  <AppNavigation />
+                </DataProvider>
+              </PhotoQueueProvider>
+            </CartProvider>
+          </StoreProvider>
+        </SyncProvider>
       </AuthProvider>
     </PersistQueryClientProvider>
   );

@@ -2,7 +2,8 @@
  * Venda concluída (07 §9.5, from the template's Extras.tsx layout of a message): the code, the
  * total and the change; Compartilhar comprovante makes the PDF of the receipt (expo-print) and
  * opens the share sheet (expo-sharing); Nova venda opens an empty cart. A quote (07 §9.6) shows
- * the same with its own title.
+ * the same with its own title. A sale kept on the device (13 §4.1) shows its provisional code and
+ * a receipt made here until the sync sends it; then the API's, with the final code.
  */
 import React from 'react';
 import {ActivityIndicator, Share} from 'react-native';
@@ -20,20 +21,42 @@ import {useTheme, useTranslation} from '../hooks';
 import type {AppStackParams} from '../navigation/types';
 import {formatMoney, toNumber} from '../shared/format';
 import {receiptHtml} from '../shared/receipt';
+import type {SalesPrint} from '../api/types';
+import {useAuth} from '../hooks/useAuth';
+import {useSync} from '../sync/context';
+import {keepHeading, localPrint} from '../sync/sale';
 
 export default function SaleDone() {
   const {t} = useTranslation();
   const {assets, colors, gradients, sizes} = useTheme();
   const navigation = useNavigation<StackNavigationProp<AppStackParams>>();
-  const {id, quote, change} = useRoute<RouteProp<AppStackParams, 'SaleDone'>>().params;
-  const print = useQuery({queryKey: ['sales-orders', id, 'print'], queryFn: () => salePrint(id)});
-  const order = print.data?.order;
+  const {id, quote, change, local} = useRoute<RouteProp<AppStackParams, 'SaleDone'>>().params;
+  const {db, engine} = useSync();
+  const {company} = useAuth();
+  const print = useQuery({
+    queryKey: ['sales-orders', id, 'print', local ? 'local' : 'api'],
+    queryFn: async (): Promise<{data: SalesPrint; provisional: boolean}> => {
+      if (local && db && engine) {
+        const waiting = (await engine.items(0)).some((item) => item.entity_id === id);
+        const kept = waiting ? await localPrint(db, id, {name: company?.tradeName ?? '', document: company?.cnpj ?? ''}) : null;
+        if (kept) return {data: kept, provisional: true};
+      }
+      const data = await salePrint(id);
+      // The heading of the receipts made offline later
+      if (db) await keepHeading(db, data).catch(() => undefined);
+      return {data, provisional: false};
+    },
+    // Until the sync sends it: the final code shows up by itself
+    refetchInterval: (query) => (query.state.data?.provisional ? 2_000 : false),
+  });
+  const order = print.data?.data.order;
+  const provisional = print.data?.provisional ?? false;
 
   const share = useMutation({
     mutationFn: async () => {
       if (!print.data) return;
       // 80 mm at 72 points per inch
-      const {uri} = await Print.printToFileAsync({html: receiptHtml(print.data), width: 227});
+      const {uri} = await Print.printToFileAsync({html: receiptHtml(print.data.data, print.data.provisional), width: 227});
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(uri, {mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: t('saleDone.share')});
       } else {
@@ -61,6 +84,11 @@ export default function SaleDone() {
             <Text h3 semibold primary marginVertical={sizes.s}>
               {formatMoney(order.total)}
             </Text>
+            {provisional ? (
+              <Text size={12} gray center marginBottom={sizes.s}>
+                {t('saleDone.provisional')}
+              </Text>
+            ) : null}
             {toNumber(change) > 0 ? (
               <Text p semibold success>
                 {t('saleDone.change', {value: formatMoney(change)})}

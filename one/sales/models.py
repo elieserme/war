@@ -60,6 +60,8 @@ class SalesOrder(TenantModel):
     offline_at = models.DateTimeField(null=True, blank=True)
     # Made offline, it took more stock than there was: to be checked
     stock_review = models.BooleanField(default=False)
+    # Made offline, it joined its cash session after the closing (docs/13 §3.3)
+    late_entry = models.BooleanField(default=False)
 
     class Meta:
         indexes = [

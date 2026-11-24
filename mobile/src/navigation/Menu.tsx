@@ -14,6 +14,8 @@ import {useData, useTheme, useTranslation} from '../hooks';
 import {useAuth} from '../hooks/useAuth';
 import {useStore} from '../hooks/useStore';
 import type {AppStackParams} from './types';
+import {useSignOut, useSync} from '../hooks/useSync';
+import SyncLine from '../components/erp/SyncLine';
 
 const Drawer = createDrawerNavigator();
 
@@ -71,7 +73,9 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
   const {navigation, state} = props;
   const {isDark, handleIsDark} = useData();
   const {t} = useTranslation();
-  const {company, signOut, can} = useAuth();
+  const {company, can} = useAuth();
+  const signOut = useSignOut();
+  const {db, state: sync} = useSync();
   const {stores, store} = useStore();
   const {assets, colors, gradients, sizes} = useTheme();
   const labelColor = isDark ? colors.white : colors.text;
@@ -143,6 +147,17 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
         })}
 
         <Block flex={0} height={1} marginRight={sizes.md} marginVertical={sizes.sm} gradient={gradients.menu} />
+
+        {db ? (
+          <Button row justify="flex-start" marginBottom={sizes.s} onPress={() => handleNavigation('SyncQueue')} accessibilityRole="button">
+            <Block>
+              <Text color={labelColor} semibold={active === 'SyncQueue'}>
+                {t('menu.syncQueue')}
+              </Text>
+              <SyncLine state={sync} />
+            </Block>
+          </Button>
+        ) : null}
 
         {store ? (
           <Button

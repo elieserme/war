@@ -42,6 +42,9 @@ func events(app *core.App, c fiber.Ctx) error {
 	if err := caller.Require("products.read"); err != nil {
 		return err
 	}
+	if err := checkDevice(app, c, caller, tenant); err != nil {
+		return err
+	}
 	var readable []string
 	for _, e := range entities {
 		if caller.Can(e.permission) {
@@ -121,14 +124,17 @@ func eventsDocument() core.Doc {
 	}
 	return core.Doc{Op: core.JSONObject{
 		"tags":        []any{"Sync"},
-		"summary":     "As mudanças da empresa, em tempo real (o app desktop)",
+		"summary":     "As mudanças da empresa, em tempo real (os apps desktop e mobile)",
 		"description": "text/event-stream. A cada mudança (agrupadas em 1 s), event: change com data {\"entities\":[...]}, só as entidades que o usuário lê; ao receber, chame /v1/sync/changes. Um comentário : ping a cada 25 s. A conexão fecha quando o token de acesso vence: renove e conecte de novo.",
 		"security":    []any{core.JSONObject{"Bearer": []any{}}},
+		"parameters":  []any{deviceIDParameter()},
 		"responses": core.JSONObject{
 			"200": core.JSONObject{"description": "O fluxo de eventos", "content": core.JSONObject{
 				"text/event-stream": core.JSONObject{"schema": core.JSONObject{"type": "string"}}}},
-			"401": problem("Autenticação necessária"),
+			"401": problem("Autenticação necessária, ou o aparelho foi desconectado"),
 			"403": problem("Sem a permissão"),
+			"409": problem("O aparelho é de outro usuário"),
+			"422": problem("Aparelho inválido"),
 		},
 	}}
 }

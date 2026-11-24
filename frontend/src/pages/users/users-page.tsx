@@ -83,6 +83,7 @@ import { FormAlert } from '@/components/erp/form-alert';
 import { UserAvatar } from '@/components/erp/user-avatar';
 
 export type Member = Schema<'MemberView'>;
+type Device = Schema<'SyncDevice'>;
 export type Invitation = Schema<'InvitationView'>;
 type Role = Schema<'Role'>;
 
@@ -442,6 +443,7 @@ function AccessDialog({
                   }))}
                 />
               )}
+              <DevicesSection member={member} />
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={onClose}>
@@ -456,6 +458,85 @@ function AccessDialog({
         </Form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+const PLATFORM: Record<Device['platform'], string> = {
+  android: 'Android',
+  ios: 'iPhone',
+  windows: 'Windows',
+};
+
+const deviceNumber = (device: Device) => String(device.number).padStart(3, '0');
+
+/**
+ * The devices that keep the company offline for the member (docs/13 §3.1): the desktop and the
+ * phones, with their queue. Disconnecting one makes it erase what it keeps the next time it
+ * talks to the API; what was in its queue and never arrived is lost.
+ */
+function DevicesSection({ member }: { member: Member }) {
+  const { company, can } = useAuth();
+  const confirm = useConfirm();
+  const queryClient = useQueryClient();
+  const devices = useQuery({
+    queryKey: ['sync-devices', company?.id, member.user.id],
+    queryFn: ({ signal }) =>
+      api.get<Device[]>(
+        '/sync/devices',
+        { userId: member.user.id },
+        { signal },
+      ),
+  });
+  const active = (devices.data ?? []).filter((device) => !device.revokedAt);
+  if (devices.isLoading) return <Skeleton className="h-12 w-full" />;
+  if (!active.length) return null;
+  const revoke = (device: Device) =>
+    confirm({
+      title: `Desconectar ${device.name ?? 'o aparelho'} ${deviceNumber(device)}?`,
+      description:
+        device.pending > 0
+          ? `O aparelho tem ${device.pending} ${device.pending === 1 ? 'item' : 'itens'} na fila que ainda não chegaram e serão perdidos. Na próxima vez que falar com o sistema, ele apaga o que guarda e pede para entrar de novo.`
+          : 'Na próxima vez que falar com o sistema, o aparelho apaga o que guarda e pede para entrar de novo.',
+      confirmLabel: 'Desconectar',
+      destructive: true,
+      action: async () => {
+        await api.delete(`/sync/devices/${device.id}`);
+        queryClient.invalidateQueries({ queryKey: ['sync-devices'] });
+        toast.success('Aparelho desconectado.');
+      },
+    });
+  return (
+    <div className="space-y-2" data-testid="member-devices">
+      <div className="text-sm font-medium text-foreground">
+        Aparelhos que trabalham sem conexão
+      </div>
+      <ul className="divide-y divide-border rounded-md border border-border">
+        {active.map((device) => (
+          <li key={device.id} className="flex items-center gap-3 px-3 py-2 text-sm">
+            <div className="min-w-0 grow">
+              <div className="truncate font-medium text-foreground">
+                {device.name ?? PLATFORM[device.platform]} · {deviceNumber(device)}
+              </div>
+              <div className="text-xs text-muted-foreground">
+                {PLATFORM[device.platform]} · visto em{' '}
+                {formatDateTime(device.lastSeenAt)}
+                {device.pending > 0 && ` · ${device.pending} na fila`}
+              </div>
+            </div>
+            {can('users.update') && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => revoke(device)}
+              >
+                Desconectar
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

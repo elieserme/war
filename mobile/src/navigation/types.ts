@@ -14,6 +14,8 @@ export type AppStackParams = {
   SelectCompany: undefined;
   SelectStore: undefined;
   About: undefined;
+  /** The items made here that did not reach the system (13 §5.4) */
+  SyncQueue: undefined;
   /** q: a code the scanner did not find, as the search; pick: a tap adds the product to the sale */
   Stock: {q?: string; pick?: boolean} | undefined;
   /** returnTo: the code read goes back to that screen as scanned (a serial number, a part) */
@@ -26,7 +28,8 @@ export type AppStackParams = {
   CustomerPicker: {returnTo?: 'ServiceOrderNew'} | undefined;
   Payment: undefined;
   OpenCash: undefined;
-  SaleDone: {id: string; quote?: boolean; change?: string};
+  /** local: kept on the device with a provisional code, not sent yet (13 §4.1) */
+  SaleDone: {id: string; quote?: boolean; change?: string; local?: boolean};
   ServiceOrders: undefined;
   ServiceOrderNew: {customer?: {id: string; name: string}; scanned?: Scanned} | undefined;
   /** done: the order was just opened or delivered (the receipt to share) */

@@ -2,6 +2,7 @@ package sales
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
@@ -26,6 +27,9 @@ type Charge struct {
 	PaymentTerm  *uuid.UUID
 	Total        decimal.Decimal
 	CategoryCode string
+	// When the document was made without connection (a sale of the desktop or the mobile): it
+	// joins the session open at that time, even one closed since (13 §3.3)
+	OfflineAt *time.Time
 }
 
 // Payment is a payment of the document
@@ -50,10 +54,12 @@ type Method struct {
 	Active              bool
 }
 
-// Session is the open cash session a document joins
+// Session is the cash session a document joins: the open one, or for a document made offline
+// the one open at that time, which may be closed by now (Closed)
 type Session struct {
 	ID                 uuid.UUID
 	FinancialAccountID uuid.UUID
+	Closed             bool
 }
 
 // Checked is the checked payments: their methods, the change and the cash session they join
@@ -125,10 +131,15 @@ func CheckPayments(tx *core.Tx, charge *Charge, payments []Payment) (*Checked, e
 	}
 	var session *Session
 	var err error
-	if cash && RequireCashSession {
-		session, err = OpenSession(tx, charge.Store)
-	} else {
-		session, err = FindSession(tx, charge.Store)
+	if charge.OfflineAt != nil {
+		session, err = SessionAt(tx, charge.Store, *charge.OfflineAt)
+	}
+	if err == nil && session == nil {
+		if cash && RequireCashSession {
+			session, err = OpenSession(tx, charge.Store)
+		} else {
+			session, err = FindSession(tx, charge.Store)
+		}
 	}
 	if err != nil {
 		return nil, err
@@ -156,6 +167,25 @@ func FindSession(tx *core.Tx, store uuid.UUID) (*Session, error) {
 	if err != nil {
 		return nil, core.DBErr(err)
 	}
+	return &s, nil
+}
+
+// SessionAt is the session of the user in the store that was open at the time (null: none).
+// Locked for update, not shared as in FindSession: a closed one is changed when a document
+// joins it late (Late), and two of them sharing it would deadlock.
+func SessionAt(tx *core.Tx, store uuid.UUID, at time.Time) (*Session, error) {
+	var s Session
+	var status string
+	err := tx.Row(`select id, financial_account_id, status from cash_session where tenant_id = $3 and operator_id = $1
+		and store_id = $2 and opened_at <= $4 and (closed_at is null or closed_at >= $4)
+		order by opened_at desc limit 1 for update`, tx.Actor, store, tx.Tenant, at).Scan(&s.ID, &s.FinancialAccountID, &status)
+	if core.IsNoRows(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, core.DBErr(err)
+	}
+	s.Closed = status == "closed"
 	return &s, nil
 }
 

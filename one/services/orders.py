@@ -44,6 +44,8 @@ from stock.service import Line
 
 VIEW_ALL = "service_orders.view_all"
 VIEW_COST = "products.view_cost"
+# Who opens orders without connection (the desktop, the mobile): sends offlineAt
+OFFLINE = "service_orders.offline"
 
 DONE = ("completed", "delivered", "cancelled")
 EDITABLE = ("open", "diagnosing", "awaiting_approval", "approved", "in_progress", "awaiting_parts")
@@ -246,6 +248,8 @@ class OrderHooks(NoHooks):
             record.set("openedAt", tx.now)
             offline_at = record.get("offlineAt")
             if offline_at is not None:
+                # Opened without connection: who may (docs/13 §1)
+                caller.require(OFFLINE)
                 # A clock ahead of the server's is taken as now
                 if offline_at > tx.now:
                     offline_at = tx.now
