@@ -89,7 +89,8 @@
         {
           "useSQLCipher": true
         }
-      ]
+      ],
+      "expo-background-task"
     ],
     "scheme": "decisao",
     "userInterfaceStyle": "automatic"

@@ -20,6 +20,8 @@ import {SyncEngine} from '../sync/engine';
 import type {StreamFetch} from '../sync/events';
 import {apiHttp} from '../sync/http';
 import {SyncService} from '../sync/service';
+import {setActiveSync} from '../sync/background';
+import {registerSync, unregisterSync} from '../sync/task';
 import {useAuth} from './useAuth';
 import {useTranslation} from './useTranslation';
 import {LOCAL, SyncContext, type SyncContextValue, useSync} from '../sync/context';
@@ -52,6 +54,8 @@ export function SyncProvider({children}: {children: React.ReactNode}) {
     if (!current) return;
     open.current = null;
     setValue(closed);
+    await setActiveSync(null);
+    await unregisterSync();
     await current.close();
     await deleteLocalDb(current.companyId, current.userId);
   }, []);
@@ -116,6 +120,9 @@ export function SyncProvider({children}: {children: React.ReactNode}) {
       };
       setValue({db: local.db, engine, state: service.state, wake: () => service.wake(), erase});
       service.start();
+      // The background task syncs this session while the app is not open (13 §7)
+      await setActiveSync({companyId, userId});
+      await registerSync();
     })().catch(() => {
       // The database could not be opened (a key lost with a restored backup): the app goes on
       // online, as before the local database

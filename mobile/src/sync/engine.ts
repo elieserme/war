@@ -199,9 +199,13 @@ export class SyncEngine {
   }
 
   /** One sync at a time in this process; the lock keeps out the other process */
-  sync(): Promise<SyncReport> {
+  /**
+   * pull false: only the queue goes up and the device registers (the background task on a
+   * metered network, 13 §7)
+   */
+  sync(options: {pull?: boolean} = {}): Promise<SyncReport> {
     if (!this.running) {
-      this.running = this.syncOnce().finally(() => {
+      this.running = this.syncOnce(options.pull ?? true).finally(() => {
         this.running = null;
       });
     }
@@ -212,7 +216,7 @@ export class SyncEngine {
     return {outcome, held, ...(await this.counts()), syncedAt: await this.syncedAt()};
   }
 
-  private async syncOnce(): Promise<SyncReport> {
+  private async syncOnce(pull: boolean): Promise<SyncReport> {
     if (!(await this.lock())) return this.report('busy');
     try {
       const before = await this.counts();
@@ -222,8 +226,10 @@ export class SyncEngine {
       if (after.pending + after.conflicts !== before.pending + before.conflicts) {
         await this.register(after.pending + after.conflicts);
       }
-      await this.pull();
-      await this.purge();
+      if (pull) {
+        await this.pull();
+        await this.purge();
+      }
       return this.report('synced', held);
     } catch (error) {
       if (error instanceof Stop) return this.report(error.outcome);
