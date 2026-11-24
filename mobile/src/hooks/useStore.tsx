@@ -10,6 +10,8 @@ import {useQuery} from '@tanstack/react-query';
 import {api} from '../api/client';
 import type {Store} from '../api/types';
 import {useAuth} from './useAuth';
+import {NetworkError} from '../api/errors';
+import {useSync} from '../sync/context';
 
 interface StoreContextValue {
   stores: Store[];
@@ -31,9 +33,22 @@ const key = (companyId: string) => `decisao.store.${companyId}`;
 export function StoreProvider({children}: {children: React.ReactNode}) {
   const {status, company, stores: allowed} = useAuth();
   const companyId = status === 'signedIn' ? company?.id : undefined;
+  const {db} = useSync();
   const query = useQuery({
-    queryKey: ['stores', companyId, 'switcher'],
-    queryFn: ({signal}) => api.page<Store>('/stores', {page: 0, size: 100, sort: 'name'}, signal),
+    queryKey: ['stores', companyId, 'switcher', db ? 'db' : 'api'],
+    queryFn: async ({signal}) => {
+      try {
+        return await api.page<Store>('/stores', {page: 0, size: 100, sort: 'name'}, signal);
+      } catch (error) {
+        // Without connection, the stores the local database keeps (13 §4.4)
+        if (!(error instanceof NetworkError) || !db) throw error;
+        const rows = (await db.all<{json: string}>('select json from store order by name collate nocase')).map(
+          (row) => JSON.parse(row.json) as Store,
+        );
+        if (!rows.length) throw error;
+        return {rows, total: rows.length};
+      }
+    },
     enabled: !!companyId,
     staleTime: 10 * 60_000,
   });

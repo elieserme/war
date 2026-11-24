@@ -29,7 +29,7 @@ export type Query = Record<string, string | number | undefined>;
 export interface SyncHttp {
   request<T>(method: string, path: string, options?: {query?: Query; body?: unknown}): Promise<T>;
   /** A photo of a service order (multipart), for the outbox items of kind photo */
-  upload<T>(path: string, file: {uri: string; name: string; type: string}): Promise<T>;
+  upload<T>(path: string, photo: PhotoBody): Promise<T>;
 }
 
 export interface OutboxItem {
@@ -54,6 +54,12 @@ export interface OutboxError {
   code?: string;
   message: string;
   errors?: Record<string, string[]>;
+}
+
+/** The body of an outbox item of kind photo: the file kept by the app and the other fields */
+export interface PhotoBody {
+  file: {uri: string; name: string; type: string};
+  fields?: Record<string, string>;
 }
 
 export interface NewItem {
@@ -107,6 +113,8 @@ export interface EngineOptions {
   pageSize?: number;
   /** Who holds the lock: the app or the background task */
   owner?: string;
+  /** An item went up or was discarded: the app erases what it kept for it (the file of a photo) */
+  onDone?: (item: OutboxItem) => void | Promise<void>;
 }
 
 const PROFILE = 'mobile';
@@ -298,8 +306,59 @@ export class SyncEngine {
           await upsert(tx, item.kind, answer as Record<string, unknown>);
         }
       });
+      await this.done(item);
     }
     return false;
+  }
+
+  private async done(item: OutboxItem): Promise<void> {
+    try {
+      await this.options.onDone?.(item);
+    } catch {
+      // A file that could not be erased stays in the app's folder
+    }
+  }
+
+  /** What has not arrived (pending and refused) and the last items sent, newest first */
+  async items(sentLimit = 20): Promise<OutboxItem[]> {
+    const waiting = await this.db.all<OutboxItem>("select * from outbox where status <> 'sent' order by seq");
+    const sent = await this.db.all<OutboxItem>("select * from outbox where status = 'sent' order by seq desc limit ?", [
+      sentLimit,
+    ]);
+    return [...waiting, ...sent];
+  }
+
+  /** A refused item goes back to the queue (corrected, or to try again) */
+  async retry(id: string): Promise<void> {
+    await this.db.run(
+      "update outbox set status = 'pending', attempts = 0, next_try_at = null, error = null where id = ? and status <> 'sent'",
+      [id],
+    );
+  }
+
+  /**
+   * Drops an item that never reached the API (13 §5.4), with the record made here for it: it
+   * never existed for the API. A sent item is not dropped.
+   */
+  async discard(id: string): Promise<boolean> {
+    const item = await this.db.first<OutboxItem>("select * from outbox where id = ? and status <> 'sent'", [id]);
+    if (!item) return false;
+    await this.db.transaction(async (tx) => {
+      await tx.run('delete from outbox where id = ?', [id]);
+      const others = await tx.first<{n: number}>("select count(*) as n from outbox where entity_id = ? and status <> 'sent'", [
+        item.entity_id,
+      ]);
+      if (knows(item.kind) && !Number(others?.n)) await remove(tx, item.kind, item.entity_id);
+    });
+    await this.done(item);
+    return true;
+  }
+
+  /** Signing out anyway (13 §4.4): everything that did not arrive is dropped */
+  async discardAll(): Promise<void> {
+    for (const item of await this.db.all<OutboxItem>("select * from outbox where status <> 'sent'")) {
+      await this.discard(item.id);
+    }
   }
 
   private send(item: OutboxItem): Promise<unknown> {

@@ -21,9 +21,11 @@ import {useTheme, useTranslation} from '../hooks';
 import type {AppStackParams} from '../navigation/types';
 import {formatMoney, fromCents} from '../shared/format';
 import {addItem, itemLines, itemsBody, itemTotals, type ItemLine} from '../shared/serviceOrder';
+import {useLocalDb} from '../sync/context';
 
 export default function ServiceOrderItems() {
   const {t} = useTranslation();
+  const db = useLocalDb();
   const {company} = useAuth();
   const {colors, gradients, sizes} = useTheme();
   const navigation = useNavigation<StackNavigationProp<AppStackParams>>();
@@ -53,7 +55,7 @@ export default function ServiceOrderItems() {
   useEffect(() => {
     if (!code || !at) return;
     let alive = true;
-    lookupProduct(code)
+    lookupProduct(code, db)
       .then((product) => {
         if (!alive) return;
         if (product) setLines((list) => addItem(list ?? [], product));
@@ -63,7 +65,7 @@ export default function ServiceOrderItems() {
     return () => {
       alive = false;
     };
-  }, [code, at, t]);
+  }, [code, at, t, db]);
 
   const patch = (key: string, value: Partial<ItemLine>) => setLines((list) => (list ?? []).map((line) => (line.key === key ? {...line, ...value} : line)));
   const totals = itemTotals(current);

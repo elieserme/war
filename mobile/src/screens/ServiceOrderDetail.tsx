@@ -26,9 +26,11 @@ import {pickPhotos} from '../lib/pickPhotos';
 import type {AppStackParams} from '../navigation/types';
 import {formatDateTime, formatMoney, formatPhone, formatQuantity, toNumber} from '../shared/format';
 import {APPROVAL_CHANNELS, EDITABLE, LOCATION_LABEL, nextSteps, PRIORITY_LABEL, STATUS_LABEL, type Step} from '../shared/serviceOrder';
+import {useOffline} from '../sync/context';
 
 export default function ServiceOrderDetail() {
   const {t} = useTranslation();
+  const noConnection = useOffline();
   const {can} = useAuth();
   const {colors, gradients, sizes} = useTheme();
   const navigation = useNavigation<StackNavigationProp<AppStackParams>>();
@@ -75,7 +77,7 @@ export default function ServiceOrderDetail() {
     );
   }
 
-  const offline = query.error instanceof NetworkError;
+  const offline = query.error instanceof NetworkError || noConnection;
   const editable = EDITABLE.includes(order.status);
   const canUpdate = can('service_orders.update') && !offline;
   const canComplete = can('service_orders.complete') && !offline;

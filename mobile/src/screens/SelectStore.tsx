@@ -13,10 +13,12 @@ import {useAuth} from '../hooks/useAuth';
 import {useStore} from '../hooks/useStore';
 import {useTheme, useTranslation} from '../hooks';
 import {formatCnpj} from '../shared/labels';
+import {useSignOut} from '../hooks/useSync';
 
 export default function SelectStore() {
   const {t} = useTranslation();
-  const {company, signOut} = useAuth();
+  const {company} = useAuth();
+  const signOut = useSignOut();
   const {stores, storeId, setStoreId, choosing, error, retry} = useStore();
   const navigation = useNavigation();
   const {gradients, sizes} = useTheme();

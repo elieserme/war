@@ -3,12 +3,14 @@
  * permissions and stores; and the calls of /v1/auth. The same rules as the web's auth-context.
  */
 import React, {createContext, useCallback, useContext, useEffect, useMemo, useState} from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {useQueryClient} from '@tanstack/react-query';
 
 import {api, setUnauthorizedHandler} from '../api/client';
 import type {AuthResponse, CompanyAccess, CompanyView, InvitationPreview, MeResponse, MfaChallenge, SignInResult, UserView} from '../api/types';
 import {biometricsAvailable, biometricsEnabled, setBiometricsEnabled} from '../auth/biometrics';
-import {clearSession, getRefreshToken, loadStoredSession, onSession, refreshSession, saveSession} from '../auth/session';
+import {clearSession, getRefreshToken, isRemembered, loadStoredSession, onSession, refreshSession, saveSession} from '../auth/session';
+import {NetworkError} from '../api/errors';
 
 /** locked: a kept session waits for the biometrics (07 §7) */
 export type AuthStatus = 'loading' | 'locked' | 'signedIn' | 'signedOut';
@@ -26,6 +28,11 @@ export interface AuthState {
   companies: CompanyAccess[];
   /** Right after the signin of a user of several companies: SelectCompany comes first. */
   choosingCompany: boolean;
+  /**
+   * Signed in without connection (13 §4.4): the kept session and the last /auth/me; the token is
+   * renewed when the connection comes back.
+   */
+  offline: boolean;
 }
 
 export interface AuthContextValue extends AuthState {
@@ -65,7 +72,20 @@ const signedOut: AuthState = {
   stores: [],
   companies: [],
   choosingCompany: false,
+  offline: false,
 };
+
+/** The last /auth/me of a kept session, to sign in without connection (13 §4.4) */
+const LAST_ME = 'decisao.lastMe';
+
+async function readLastMe(): Promise<MeResponse | null> {
+  try {
+    const text = await AsyncStorage.getItem(LAST_ME);
+    return text ? (JSON.parse(text) as MeResponse) : null;
+  } catch {
+    return null;
+  }
+}
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -81,6 +101,7 @@ function fromAuth(auth: AuthResponse | MeResponse, current?: AuthState): AuthSta
     stores: 'stores' in auth ? auth.stores : current?.company?.id === auth.company.id ? current.stores : [],
     companies: auth.companies,
     choosingCompany: current?.choosingCompany ?? false,
+    offline: false,
   };
 }
 
@@ -103,9 +124,12 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
       }
       const me = await api.get<MeResponse>('/auth/me');
       if (alive()) setState(fromAuth(me));
-    } catch {
-      // No connection: SignIn says so when tried; the stored token stays for the next opening
-      if (alive()) setState(signedOut);
+    } catch (error) {
+      // No connection: the kept session goes on offline with the last /auth/me (13 §4.4); without
+      // one, SignIn says so when tried and the stored token stays for the next opening
+      const last = error instanceof NetworkError ? await readLastMe() : null;
+      if (!alive()) return;
+      setState(last ? {...fromAuth(last), offline: true} : signedOut);
     }
   }, []);
 
@@ -134,6 +158,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
       onSession((event) => {
         if (event.type === 'signout') {
           queryClient.clear();
+          AsyncStorage.removeItem(LAST_ME).catch(() => undefined);
           // Signing out turns the biometrics of the device off (the next person chooses again)
           if (event.reason === 'signout') setBiometricsEnabled(false).catch(() => undefined);
           setState({...signedOut, endedBy: event.reason});
@@ -142,6 +167,23 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
       }),
     [queryClient],
   );
+
+  // A kept session remembers its /auth/me for the next opening without connection
+  useEffect(() => {
+    if (state.status !== 'signedIn' || state.offline || !state.user || !state.company || !isRemembered()) return;
+    const {user, company, roles, permissions, stores, companies} = state;
+    AsyncStorage.setItem(LAST_ME, JSON.stringify({user, company, roles, permissions, stores, companies})).catch(() => undefined);
+  }, [state]);
+
+  // Back online after signing in without connection: /auth/me again (roles, stores may have changed)
+  const wasOffline = React.useRef(false);
+  useEffect(() => {
+    if (state.offline) wasOffline.current = true;
+    else if (wasOffline.current && state.status === 'signedIn') {
+      wasOffline.current = false;
+      loadMe().catch(() => undefined);
+    }
+  }, [state.offline, state.status, loadMe]);
 
   useEffect(() => {
     setUnauthorizedHandler(() => setState({...signedOut, endedBy: 'expired'}));

@@ -16,9 +16,9 @@ function fakeApi(handler: Handler) {
       calls.push({method, path, ...options});
       return handler(method, path, options) as T;
     },
-    async upload<T>(path: string, file: unknown) {
-      calls.push({method: 'UPLOAD', path, body: file});
-      return handler('UPLOAD', path, {body: file}) as T;
+    async upload<T>(path: string, photo: unknown) {
+      calls.push({method: 'UPLOAD', path, body: photo});
+      return handler('UPLOAD', path, {body: photo}) as T;
     },
   };
   return {http, calls};
@@ -315,13 +315,52 @@ describe('the queue', () => {
     expect((await items())[0]).toMatchObject({status: 'pending', attempts: 0});
   });
 
-  it('sends a photo as an upload', async () => {
+  it('sends a photo as an upload and lets the app erase its file', async () => {
     const {http, calls} = fakeApi(routes({UPLOAD: () => ({id: 'a1'})}));
-    const e = engine(http);
-    const file = {uri: 'file:///app/photo-queue/1.jpg', name: '1.jpg', type: 'image/jpeg'};
-    await e.enqueue({kind: 'photo', entityId: 'o1', method: 'POST', path: '/service-orders/o1/attachments', body: file});
+    const done: string[] = [];
+    const e = new SyncEngine({db, http, platform: 'ios', now, onDone: (item) => void done.push(item.kind)});
+    const photo = {file: {uri: 'file:///app/photo-queue/1.jpg', name: '1.jpg', type: 'image/jpeg'}, fields: {kind: 'photo'}};
+    await e.enqueue({kind: 'photo', entityId: 'o1', method: 'POST', path: '/service-orders/o1/attachments', body: photo});
     await e.sync();
-    expect(calls.find((c) => c.method === 'UPLOAD')).toEqual({method: 'UPLOAD', path: '/service-orders/o1/attachments', body: file});
+    expect(calls.find((c) => c.method === 'UPLOAD')).toEqual({method: 'UPLOAD', path: '/service-orders/o1/attachments', body: photo});
+    expect(done).toEqual(['photo']);
+  });
+
+  it('tries a refused item again, or drops it with the record made here', async () => {
+    let refuse = true;
+    const {http} = fakeApi(
+      routes({
+        'POST /partners': (_m, _p, o) => o.body,
+        'POST /sales-orders': (_m, _p, o) => {
+          if (refuse) throw problem(422, 'validation_error');
+          return o.body;
+        },
+      }),
+    );
+    const done: string[] = [];
+    const e = new SyncEngine({db, http, platform: 'ios', now, onDone: (item) => void done.push(item.entity_id)});
+    await db.run(`insert into sales_order (id, json) values ('v1', '{"id":"v1"}'), ('v2', '{"id":"v2"}')`);
+    await e.enqueue(sale('v1'));
+    await e.enqueue(sale('v2'));
+    await e.sync();
+    expect((await e.counts()).conflicts).toBe(2);
+    const [first, second] = await e.items();
+    // Corrected: back in the queue, from zero
+    refuse = false;
+    await e.retry(first.id);
+    expect((await items())[0]).toMatchObject({status: 'pending', attempts: 0, error: null});
+    await e.sync();
+    // Dropped: it never reached the API, so its sale goes too
+    expect(await e.discard(second.id)).toBe(true);
+    expect(await read(db, 'sales_order', 'v2')).toBeNull();
+    expect(await read(db, 'sales_order', 'v1')).toEqual({id: 'v1'});
+    // A sent item stays
+    expect(await e.discard(first.id)).toBe(false);
+    expect((await e.items()).map((i) => i.status)).toEqual(['sent']);
+    expect(done).toEqual(['v1', 'v2']);
+    await e.enqueue({kind: 'partner', entityId: 'c9', method: 'POST', path: '/partners', body: {id: 'c9'}});
+    await e.discardAll();
+    expect(await e.counts()).toEqual({pending: 0, conflicts: 0});
   });
 });
 

@@ -78,12 +78,14 @@
     "newServiceOrder": "Nova OS",
     "serviceOrderItems": "Peças e serviços",
     "serviceOrderComplete": "Concluir OS",
-    "serviceOrderDeliver": "Entregar OS"
+    "serviceOrderDeliver": "Entregar OS",
+    "syncQueue": "Fila de envio"
   },
   "menu": {
     "store": "Loja: {{name}}",
     "darkMode": "Modo escuro",
-    "signOut": "Sair"
+    "signOut": "Sair",
+    "syncQueue": "Fila de envio"
   },
   "auth": {
     "backToSignin": "Voltar para o login",
@@ -468,5 +470,53 @@
     "submit": "Desbloquear",
     "failed": "Não foi possível confirmar. Tente de novo ou entre com a senha.",
     "password": "Entrar com a senha"
+  },
+  "sync": {
+    "synced": "Sincronizado às {{time}}",
+    "syncing": "Sincronizando…",
+    "starting": "Carregando os dados da empresa…",
+    "offline": "Sem conexão: dados de {{time}}",
+    "offlineNever": "Sem conexão",
+    "pending": {
+      "one": "1 item aguardando envio",
+      "other": "{{count}} itens aguardando envio"
+    },
+    "conflicts": {
+      "one": "1 item recusado",
+      "other": "{{count}} itens recusados"
+    },
+    "held": "O servidor falhou: nova tentativa em instantes",
+    "device": "Aparelho {{number}}",
+    "syncNow": "Sincronizar agora",
+    "empty": "Nada na fila: tudo o que foi feito aqui já chegou.",
+    "waitingTitle": "Aguardando envio",
+    "sentTitle": "Enviados",
+    "kind": {
+      "sales_order": "Venda",
+      "service_order": "OS",
+      "partner": "Cliente",
+      "photo": "Foto da OS"
+    },
+    "status": {
+      "pending": "Aguardando",
+      "sent": "Enviado",
+      "conflict": "Recusado"
+    },
+    "retryAt": "Nova tentativa às {{time}}",
+    "madeAt": "Feito às {{time}}",
+    "retry": "Tentar de novo",
+    "discard": "Descartar",
+    "discardTitle": "Descartar este item?",
+    "discardText": "Ele nunca chegou ao sistema: o que foi feito aqui para ele some deste aparelho.",
+    "signOutTitle": "Há itens que ainda não chegaram",
+    "signOutText": {
+      "one": "1 item feito neste aparelho ainda não chegou ao sistema. Espere a conexão para não perdê-lo.",
+      "other": "{{count}} itens feitos neste aparelho ainda não chegaram ao sistema. Espere a conexão para não perdê-los."
+    },
+    "signOutWait": "Esperar",
+    "signOutAnyway": "Sair mesmo assim",
+    "signOutSureTitle": "Perder o que não chegou?",
+    "signOutSureText": "Ao sair, o que ainda não chegou é apagado deste aparelho e não pode ser recuperado.",
+    "signOutDiscard": "Apagar e sair"
   }
 }

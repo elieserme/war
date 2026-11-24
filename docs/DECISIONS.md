@@ -56,7 +56,11 @@ O repositório desenvolve **duas soluções do mesmo ERP, lado a lado**, sobre o
 - **Offline só de leitura e só do que já foi visto:** o detalhe do produto fica no aparelho por uma
   semana; a busca precisa de conexão. A F13 (13) troca isso pelo modelo do desktop: banco local,
   venda e OS offline para quem tem `sales.offline` e `service_orders.offline`; a F13.1 (APIs) está
-  feita, o app ainda é o de leitura.
+  feita; a F13.2 e a F13.3 trouxeram o banco local às telas de leitura (estoque, clientes, OS), a
+  fila de envio e a entrada sem conexão. Concluir a venda e abrir a OS sem conexão vêm na F13.4 e
+  na F13.5.
+- **Sair apaga o banco local** da empresa (e pergunta antes quando há itens que não chegaram); a
+  sessão que vence sozinha não apaga, para a fila subir quando o usuário entrar de novo.
 - **As OS no app são as do web**, com as mesmas transições; atribuir o técnico depois de aberta fica no web.
 - **Fotos numa fila do aparelho:** a OS abre sem esperar as fotos, que sobem quando houver conexão;
   uma recusada pela API (OS cancelada) sai da fila, e sair do app a apaga.

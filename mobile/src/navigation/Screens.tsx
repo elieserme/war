@@ -4,6 +4,7 @@ import {createStackNavigator} from '@react-navigation/stack';
 
 import {
   About,
+  SyncQueue,
   Cart,
   CustomerPicker,
   Home,
@@ -67,6 +68,7 @@ export default function Screens() {
       />
       <Stack.Screen name="ServiceOrderDeliver" component={ServiceOrderDeliver} options={(props) => ({...options.back(props), title: t('navigation.serviceOrderDeliver')})} />
       <Stack.Screen name="About" component={About} options={(props) => ({...options.back(props), title: t('navigation.about')})} />
+      <Stack.Screen name="SyncQueue" component={SyncQueue} options={(props) => ({...options.back(props), title: t('navigation.syncQueue')})} />
     </Stack.Navigator>
   );
 }

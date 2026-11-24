@@ -19,6 +19,7 @@ import {useTheme, useTranslation} from '../hooks';
 import {useCart} from '../hooks/useCart';
 import {addProduct} from '../shared/sale';
 import type {AppStackParams} from '../navigation/types';
+import {useLocalDb} from '../sync/context';
 
 // The codes of products: EAN, UPC, Code 128/39 (internal SKUs) and QR
 const BARCODES = ['ean13', 'ean8', 'upc_a', 'upc_e', 'code128', 'code39', 'qr'] as const;
@@ -27,6 +28,7 @@ type Reading = {status: 'idle'} | {status: 'added'; name: string} | {status: 'lo
 
 export default function Scan() {
   const {t} = useTranslation();
+  const db = useLocalDb();
   const {assets, colors, gradients, sizes} = useTheme();
   const navigation = useNavigation<StackNavigationProp<AppStackParams>>();
   const params = useRoute<RouteProp<AppStackParams, 'Scan'>>().params;
@@ -52,7 +54,7 @@ export default function Scan() {
     }
     setReading({status: 'looking', code});
     try {
-      const product = await lookupProduct(code);
+      const product = await lookupProduct(code, db);
       if (product && pick) {
         update((cart) => ({...cart, lines: addProduct(cart.lines, product)}));
         setReading({status: 'added', name: product.name});

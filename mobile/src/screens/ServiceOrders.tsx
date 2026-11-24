@@ -24,12 +24,14 @@ import {useTheme, useTranslation} from '../hooks';
 import type {AppStackParams} from '../navigation/types';
 import {formatDate} from '../shared/format';
 import {equipmentSummary, OPEN_STATUSES, PRIORITY_LABEL} from '../shared/serviceOrder';
+import {useOffline} from '../sync/context';
 
 type Situation = 'open' | 'completed' | 'any';
 const STATUSES: Record<Situation, ServiceOrderStatus[]> = {open: OPEN_STATUSES, completed: ['completed'], any: []};
 
 export default function ServiceOrders() {
   const {t} = useTranslation();
+  const noConnection = useOffline();
   const {can} = useAuth();
   const {colors, gradients, sizes} = useTheme();
   const navigation = useNavigation<StackNavigationProp<AppStackParams>>();
@@ -47,7 +49,7 @@ export default function ServiceOrders() {
   const list = useServiceOrders({scope, statuses: STATUSES[situation], q});
   const orders = useMemo(() => list.data?.pages.flatMap((page) => page.rows) ?? [], [list.data]);
   const names = usePartnerNames(orders.map((order) => order.customerId));
-  const offline = list.error instanceof NetworkError && !!list.data;
+  const offline = (list.error instanceof NetworkError || noConnection) && !!list.data;
 
   return (
     <Block>

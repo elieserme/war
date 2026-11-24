@@ -14,6 +14,8 @@ export type AppStackParams = {
   SelectCompany: undefined;
   SelectStore: undefined;
   About: undefined;
+  /** The items made here that did not reach the system (13 §5.4) */
+  SyncQueue: undefined;
   /** q: a code the scanner did not find, as the search; pick: a tap adds the product to the sale */
   Stock: {q?: string; pick?: boolean} | undefined;
   /** returnTo: the code read goes back to that screen as scanned (a serial number, a part) */
