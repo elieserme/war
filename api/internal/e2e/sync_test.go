@@ -204,16 +204,23 @@ func TestAnOfflineServiceOrderAndCustomerAreKeptOnce(t *testing.T) {
 	api := start(t)
 	o := api.signup("Loja A")
 	customer := core.NewID().String()
-	partner := M{"id": customer, "personType": "individual", "name": "Cliente do balcão", "isCustomer": true}
+	// The bodies as the desktop sends them (userviceorder.pas)
+	partner := M{"id": customer, "personType": "individual", "name": "Cliente do balcão", "document": nil,
+		"mobile": "(11) 98888-7777", "isCustomer": true}
 	eq(t, s(t, api.post("/v1/partners", partner, o).Expect(201), "id"), customer)
 	eq(t, s(t, api.post("/v1/partners", partner, o).Expect(200), "name"), "Cliente do balcão")
 	order := core.NewID().String()
 	opened := time.Now().Add(-3 * time.Hour).UTC().Truncate(time.Second)
 	body := M{"id": order, "storeId": api.store(o), "customerId": customer, "reportedIssue": "Não liga",
+		"priority": "urgent", "contactPhone": "(11) 98888-7777", "promisedAt": time.Now().Add(72 * time.Hour).UTC().Format(time.RFC3339),
+		"equipments": []M{{"equipmentType": "Celular", "brand": "Motorola", "model": "G8", "serialNumber": nil,
+			"imei": "359876543210987", "accessories": "Capa", "condition": nil}},
 		"offlineAt": opened.Format(time.RFC3339)}
 	first := api.post("/v1/service-orders", body, o).Expect(201)
 	openedAt, _ := time.Parse(time.RFC3339Nano, s(t, first, "openedAt"))
 	truth(t, openedAt.Equal(opened), "openedAt", openedAt, opened)
+	eq(t, s(t, first, "priority"), "urgent")
+	eq(t, len(arr(t, at(first, "equipments"))), 1)
 	eq(t, s(t, api.post("/v1/service-orders", body, o).Expect(200), "code"), s(t, first, "code"))
 	eq(t, count(t, o.CompanyID, "select count(*) from service_order where tenant_id = @tenant"), int64(1))
 }

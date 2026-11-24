@@ -31,6 +31,9 @@ type
     FEventsServed: Integer;
     FHang: Boolean;
     FChangesServed: Integer;
+    // The files it serves, as GitHub the releases (path=content), and its redirects (path=url)
+    FFiles: TStringList;
+    FRedirects: TStringList;
     procedure Changes(ARequest: TFPHTTPConnectionRequest; AResponse: TFPHTTPConnectionResponse);
     procedure Posted(const Path: string; ARequest: TFPHTTPConnectionRequest; AResponse: TFPHTTPConnectionResponse);
     procedure Handle(Sender: TObject; var ARequest: TFPHTTPConnectionRequest; var AResponse: TFPHTTPConnectionResponse);
@@ -60,6 +63,10 @@ type
     property ChangesServed: Integer read FChangesServed;
     { GET /v1/sync/events answers nothing while set (a stream that waits). }
     property Hang: Boolean read FHang write FHang;
+    { GET Path answers Data (no token), as a file of a release. }
+    procedure AddFile(const Path: string; const Data: RawByteString);
+    { GET Path answers 302 to Target, as the latest/download links of GitHub. }
+    procedure AddRedirect(const Path, Target: string);
   end;
 
 implementation
@@ -105,6 +112,8 @@ begin
   FAccess := TStringList.Create;
   FFeed := TStringList.Create;
   FPosts := TStringList.Create;
+  FFiles := TStringList.Create;
+  FRedirects := TStringList.Create;
   FFailures := TStringList.Create;
   FScope := 's1';
   FEvents := 'retry: 5000' + #10 + ': ok' + #10#10;
@@ -134,6 +143,8 @@ begin
   FAccess.Free;
   FFeed.Free;
   FPosts.Free;
+  FFiles.Free;
+  FRedirects.Free;
   FFailures.Free;
   FLock.Free;
   inherited Destroy;
@@ -179,6 +190,26 @@ begin
   FLock.Enter;
   try
     FFailures.Add(IntToStr(Status));
+  finally
+    FLock.Leave;
+  end;
+end;
+
+procedure TFakeApi.AddFile(const Path: string; const Data: RawByteString);
+begin
+  FLock.Enter;
+  try
+    FFiles.Values[Path] := Data;
+  finally
+    FLock.Leave;
+  end;
+end;
+
+procedure TFakeApi.AddRedirect(const Path, Target: string);
+begin
+  FLock.Enter;
+  try
+    FRedirects.Values[Path] := Target;
   finally
     FLock.Leave;
   end;
@@ -327,6 +358,8 @@ procedure TFakeApi.Handle(Sender: TObject; var ARequest: TFPHTTPConnectionReques
 var
   Body: TJSONData;
   Path: string;
+  I: Integer;
+  Raw: RawByteString;
 
   procedure Answer(Status: Integer; const Json: string);
   begin
@@ -354,6 +387,39 @@ begin
   try
     if ARequest.Content <> '' then
       Body := GetJSON(ARequest.Content);
+    FLock.Enter;
+    try
+      I := FRedirects.IndexOfName(Path);
+      if I >= 0 then
+      begin
+        AResponse.Code := 302;
+        AResponse.Location := FRedirects.ValueFromIndex[I];
+        Exit;
+      end;
+      I := FFiles.IndexOfName(Path);
+      if I >= 0 then
+      begin
+        AResponse.Code := 200;
+        AResponse.ContentType := 'application/octet-stream';
+        // The bytes as they are (Content goes through a TStrings, which changes the line breaks)
+        Raw := FFiles.ValueFromIndex[I];
+        AResponse.ContentStream := TMemoryStream.Create;
+        AResponse.FreeContentStream := True;
+        if Raw <> '' then
+          AResponse.ContentStream.WriteBuffer(Raw[1], Length(Raw));
+        AResponse.ContentStream.Position := 0;
+        AResponse.ContentLength := Length(Raw);
+        Exit;
+      end;
+      // Outside the API, a file that is not there (as GitHub)
+      if Copy(Path, 1, 4) <> '/v1/' then
+      begin
+        Problem(404, 'not_found', 'Arquivo inexistente.');
+        Exit;
+      end;
+    finally
+      FLock.Leave;
+    end;
     if Path = '/v1/auth/signin' then
     begin
       if Field('email') = 'mfa@loja.test' then

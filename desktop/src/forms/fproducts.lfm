@@ -1,0 +1,142 @@
+object ProductsFrame: TProductsFrame
+  Left = 0
+  Height = 520
+  Top = 0
+  Width = 860
+  ClientHeight = 520
+  ClientWidth = 860
+  DesignTimePPI = 96
+  ParentFont = True
+  TabOrder = 0
+  object SearchPanel: TPanel
+    Left = 0
+    Height = 44
+    Top = 0
+    Width = 860
+    Align = alTop
+    BevelOuter = bvNone
+    ClientHeight = 44
+    ClientWidth = 860
+    TabOrder = 0
+    object SearchEdit: TEdit
+      AnchorSideLeft.Control = SearchPanel
+      AnchorSideTop.Control = SearchPanel
+      AnchorSideTop.Side = asrCenter
+      AnchorSideRight.Control = CategoryBox
+      Left = 0
+      Height = 25
+      Top = 10
+      Width = 652
+      Anchors = [akTop, akLeft, akRight]
+      BorderSpacing.Right = 8
+      TabOrder = 0
+      TextHint = 'Nome, SKU ou código de barras (F3)'
+      OnChange = SearchEditChange
+    end
+    object CategoryBox: TComboBox
+      AnchorSideTop.Control = SearchPanel
+      AnchorSideTop.Side = asrCenter
+      AnchorSideRight.Control = SearchPanel
+      AnchorSideRight.Side = asrBottom
+      Left = 660
+      Height = 25
+      Top = 10
+      Width = 200
+      Anchors = [akTop, akRight]
+      ItemHeight = 17
+      Style = csDropDownList
+      TabOrder = 1
+      OnChange = CategoryBoxChange
+    end
+  end
+  object ProductsList: TListView
+    Left = 0
+    Height = 296
+    Top = 44
+    Width = 860
+    Align = alClient
+    Columns = <
+      item
+        Caption = 'Produto'
+        Width = 300
+      end
+      item
+        Caption = 'SKU'
+        Width = 120
+      end
+      item
+        Caption = 'Código de barras'
+        Width = 130
+      end
+      item
+        Alignment = taRightJustify
+        Caption = 'Preço'
+        Width = 140
+      end
+      item
+        Alignment = taRightJustify
+        Caption = 'Disponível na loja'
+        Width = 120
+      end>
+    ReadOnly = True
+    RowSelect = True
+    TabOrder = 1
+    ViewStyle = vsReport
+    OnSelectItem = ProductsListSelectItem
+  end
+  object StockPanel: TPanel
+    Left = 0
+    Height = 172
+    Top = 348
+    Width = 860
+    Align = alBottom
+    BorderSpacing.Top = 8
+    BevelOuter = bvNone
+    ClientHeight = 172
+    ClientWidth = 860
+    TabOrder = 2
+    object StockLabel: TLabel
+      Left = 0
+      Height = 17
+      Top = 0
+      Width = 860
+      Align = alTop
+      Caption = 'Saldo por depósito'
+      Font.Style = [fsBold]
+      ParentFont = False
+    end
+    object StockList: TListView
+      Left = 0
+      Height = 151
+      Top = 21
+      Width = 860
+      Align = alClient
+      BorderSpacing.Top = 4
+      Columns = <
+        item
+          Caption = 'Depósito'
+          Width = 260
+        end
+        item
+          Alignment = taRightJustify
+          Caption = 'Quantidade'
+          Width = 110
+        end
+        item
+          Alignment = taRightJustify
+          Caption = 'Reservado'
+          Width = 110
+        end
+        item
+          Alignment = taRightJustify
+          Caption = 'Disponível'
+          Width = 110
+        end>
+      ReadOnly = True
+      RowSelect = True
+      TabOrder = 0
+      TabStop = False
+      ViewStyle = vsReport
+    end
+  end
+end

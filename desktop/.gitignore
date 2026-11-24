@@ -9,3 +9,8 @@ tests/bin/
 backup/
 *.bak
 *.dbg
+
+# The releases (tools/release.mjs) and, never, a signing key
+release/
+*.pem
+!res/cacert.pem

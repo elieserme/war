@@ -1,0 +1,325 @@
+{ The automatic update (docs/12 §11): the versions, SHA-256 and Ed25519 from OpenSSL (with the
+  vector of RFC 8032, the same Ed25519 of node in tools/release.mjs), the manifest, and the whole
+  path against the fake server playing GitHub (the latest/download redirects): a newer signed
+  version is found and its installer downloaded and checked; the same or an older one is no update;
+  a forged manifest and a tampered installer are refused. }
+unit testUpdate;
+
+{$mode objfpc}{$H+}
+
+interface
+
+uses
+  Classes, SysUtils, fpcunit, testregistry;
+
+type
+  TUpdateTest = class(TTestCase)
+  private
+    function Seed: RawByteString;
+    function Manifest(const Version, Url: string; const Installer: RawByteString): string;
+  published
+    procedure TheVersionsCompare;
+    procedure TheHashAndTheSignature;
+    procedure TheManifestIsChecked;
+    procedure TheBuiltInKeyAndFeed;
+    procedure ANewerSignedVersionIsDownloaded;
+    procedure TheSameOrAnOlderVersionIsNoUpdate;
+    procedure AForgedManifestIsRefused;
+    procedure ATamperedInstallerIsRefused;
+    { With DESKTOP_RELEASE_DIR (release<version> of tools/release.mjs): the manifest signed by node
+      checks with the key built in the app, and the installer with its SHA-256. }
+    procedure TheReleaseBuiltIsTrusted;
+  end;
+
+implementation
+
+uses
+  base64, testCore, testFakeApi, uSignature, uUpdate;
+
+const
+  Installer: RawByteString = 'MZ' + #0#1#2#3 + 'o instalador de teste' + #13#10#0#255;
+
+function TUpdateTest.Seed: RawByteString;
+begin
+  Result := HexToBytes('4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb');
+end;
+
+function TUpdateTest.Manifest(const Version, Url: string; const Installer: RawByteString): string;
+begin
+  Result := Format('{"version":"%s","url":"%s","sha256":"%s","size":%d,"notes":"Correções no PDV."}' + #10,
+    [Version, Url, Sha256Hex(Installer), Length(Installer)]);
+end;
+
+function Root(Fake: TFakeApi): string;
+begin
+  // The fake answers at /v1 for the API; the files are at its root
+  Result := Fake.Url;
+  if Copy(Result, Length(Result) - 2, 3) = '/v1' then
+    SetLength(Result, Length(Result) - 3);
+end;
+
+function SizeOf(const Path: string): Int64;
+var
+  Stream: TFileStream;
+begin
+  Stream := TFileStream.Create(Path, fmOpenRead or fmShareDenyNone);
+  try
+    Result := Stream.Size;
+  finally
+    Stream.Free;
+  end;
+end;
+
+{ The fake server as the releases of GitHub: latest/download redirects to the files of v<Version>. }
+procedure Publish(Fake: TFakeApi; const Text: string; const Signature: RawByteString; const Setup: RawByteString;
+  const Version: string);
+var
+  Base: string;
+begin
+  Base := '/releases/download/v' + Version + '/';
+  Fake.AddRedirect('/releases/latest/download/latest.json', Root(Fake) + Base + 'latest.json');
+  Fake.AddRedirect('/releases/latest/download/latest.json.sig', Root(Fake) + Base + 'latest.json.sig');
+  Fake.AddFile(Base + 'latest.json', Text);
+  if Signature <> '' then
+    Fake.AddFile(Base + 'latest.json.sig', EncodeStringBase64(Signature) + #10);
+  Fake.AddFile(Base + 'decisao-setup-' + Version + '.exe', Setup);
+end;
+
+
+
+procedure TUpdateTest.TheVersionsCompare;
+begin
+  AssertTrue(CompareVersions('0.10.0', '0.9.1') > 0);
+  AssertTrue(CompareVersions('0.1.0', '0.1.1') < 0);
+  AssertEquals(0, CompareVersions('1.2.3', '1.2.3'));
+  AssertTrue(CompareVersions('2.0.0', '1.99.99') > 0);
+end;
+
+procedure TUpdateTest.TheHashAndTheSignature;
+var
+  Signature, Key: RawByteString;
+begin
+  AssertEquals('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad', Sha256Hex('abc'));
+  AssertEquals('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', Sha256Hex(''));
+  // RFC 8032, 7.1, test 1 (the empty message)
+  AssertTrue('RFC 8032', VerifyEd25519('',
+    HexToBytes('e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b'),
+    HexToBytes('d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a')));
+  AssertTrue('the public key of the RFC seed',
+    PublicKeyOf(HexToBytes('9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60')) =
+    HexToBytes('d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a'));
+  AssertTrue('the signature of the RFC',
+    SignEd25519('', HexToBytes('9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60')) =
+    HexToBytes('e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b'));
+  Key := PublicKeyOf(Seed);
+  AssertEquals(32, Length(Key));
+  Signature := SignEd25519('{"version":"0.2.0"}', Seed);
+  AssertEquals(64, Length(Signature));
+  AssertTrue(VerifyEd25519('{"version":"0.2.0"}', Signature, Key));
+  AssertFalse('a changed byte', VerifyEd25519('{"version":"0.3.0"}', Signature, Key));
+  AssertFalse('another key', VerifyEd25519('{"version":"0.2.0"}', Signature,
+    HexToBytes('d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a')));
+  AssertFalse('a short signature', VerifyEd25519('{"version":"0.2.0"}', Copy(Signature, 1, 63), Key));
+end;
+
+procedure TUpdateTest.TheManifestIsChecked;
+var
+  Info: TUpdateInfo;
+
+  procedure Refused(const Json, Why: string);
+  begin
+    try
+      ParseManifest(Json);
+      Fail('taken: ' + Why);
+    except
+      on EUpdate do
+        ;
+    end;
+  end;
+
+begin
+  Info := ParseManifest(Manifest('0.2.0', 'https://github.com/decisao/atende-windows/releases/download/v0.2.0/decisao-setup-0.2.0.exe', Installer));
+  AssertEquals('0.2.0', Info.Version);
+  AssertEquals(Length(Installer), Info.Size);
+  AssertEquals('Correções no PDV.', Info.Notes);
+  Refused(Manifest('0.2.0', 'http://exemplo.com/setup.exe', Installer), 'http');
+  Refused(Manifest('0.2', 'https://exemplo.com/setup.exe', Installer), 'version');
+  Refused(Manifest('0.2.0-beta', 'https://exemplo.com/setup.exe', Installer), 'version');
+  Refused('{"version":"0.2.0","url":"https://exemplo.com/s.exe","sha256":"abc","size":10}', 'sha256');
+  Refused(Manifest('0.2.0', 'https://exemplo.com/setup.exe', ''), 'size');
+  Refused('[1,2]', 'array');
+  Refused('nada', 'not json');
+end;
+
+procedure TUpdateTest.TheBuiltInKeyAndFeed;
+begin
+  AssertEquals('an Ed25519 key', 32, Length(DecodeStringBase64(PublisherKey)));
+  AssertEquals('https://github.com/decisao/atende-windows/releases/latest/download/latest.json', DefaultFeed);
+  AssertEquals(3, Length(AppVersion.Split(['.'])));
+end;
+
+procedure TUpdateTest.ANewerSignedVersionIsDownloaded;
+var
+  Fake: TFakeApi;
+  Text, Dir, Path: string;
+  Info: TUpdateInfo;
+begin
+  Fake := TFakeApi.Create;
+  Dir := TempDir;
+  try
+    Text := Manifest('0.9.0', Root(Fake) + '/releases/download/v0.9.0/decisao-setup-0.9.0.exe', Installer);
+    Publish(Fake, Text, SignEd25519(Text, Seed), Installer, '0.9.0');
+    AssertTrue(CheckUpdate(Root(Fake) + '/releases/latest/download/latest.json', '0.1.0', Info,
+      EncodeStringBase64(PublicKeyOf(Seed))));
+    AssertEquals('0.9.0', Info.Version);
+    Path := DownloadUpdate(Info, Dir);
+    AssertEquals(Dir + 'decisao-setup-0.9.0.exe', Path);
+    AssertEquals(Sha256Hex(Installer), FileSha256(Path));
+    AssertFalse('no part left', FileExists(Path + '.part'));
+    AssertEquals(Length(Installer), SizeOf(Path));
+  finally
+    DeleteFile(Dir + 'decisao-setup-0.9.0.exe');
+    RemoveDir(Dir);
+    Fake.Free;
+  end;
+end;
+
+procedure TUpdateTest.TheSameOrAnOlderVersionIsNoUpdate;
+var
+  Fake: TFakeApi;
+  Text: string;
+  Info: TUpdateInfo;
+  Key: string;
+begin
+  Fake := TFakeApi.Create;
+  try
+    Key := EncodeStringBase64(PublicKeyOf(Seed));
+    // No release of the app yet (the latest release has no latest.json): no update, no error
+    AssertFalse(CheckUpdate(Root(Fake) + '/releases/latest/download/latest.json', '0.1.0', Info, Key));
+    Text := Manifest('0.9.0', Root(Fake) + '/releases/download/v0.9.0/decisao-setup-0.9.0.exe', Installer);
+    Publish(Fake, Text, SignEd25519(Text, Seed), Installer, '0.9.0');
+    AssertFalse('the same', CheckUpdate(Root(Fake) + '/releases/latest/download/latest.json', '0.9.0', Info, Key));
+    AssertFalse('older', CheckUpdate(Root(Fake) + '/releases/latest/download/latest.json', '1.0.0', Info, Key));
+    AssertEquals('0.9.0', Info.Version);
+  finally
+    Fake.Free;
+  end;
+end;
+
+procedure TUpdateTest.AForgedManifestIsRefused;
+var
+  Fake: TFakeApi;
+  Text, Feed: string;
+  Info: TUpdateInfo;
+  Other: RawByteString;
+begin
+  Fake := TFakeApi.Create;
+  try
+    Feed := Root(Fake) + '/releases/latest/download/latest.json';
+    Other := HexToBytes('9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60');
+    Text := Manifest('0.9.0', Root(Fake) + '/releases/download/v0.9.0/decisao-setup-0.9.0.exe', Installer);
+    // Signed by another key
+    Publish(Fake, Text, SignEd25519(Text, Other), Installer, '0.9.0');
+    try
+      CheckUpdate(Feed, '0.1.0', Info, EncodeStringBase64(PublicKeyOf(Seed)));
+      Fail('a manifest of another key was taken');
+    except
+      on E: EUpdate do
+        AssertTrue(E.Message, Pos('assinatura', E.Message) > 0);
+    end;
+    // Without a signature
+    Fake.Free;
+    Fake := TFakeApi.Create;
+    Feed := Root(Fake) + '/releases/latest/download/latest.json';
+    Publish(Fake, Text, '', Installer, '0.9.0');
+    try
+      CheckUpdate(Feed, '0.1.0', Info, EncodeStringBase64(PublicKeyOf(Seed)));
+      Fail('a manifest without signature was taken');
+    except
+      on E: EUpdate do
+        AssertTrue(E.Message, Pos('assinatura', E.Message) > 0);
+    end;
+  finally
+    Fake.Free;
+  end;
+end;
+
+procedure TUpdateTest.ATamperedInstallerIsRefused;
+var
+  Fake: TFakeApi;
+  Text, Dir: string;
+  Info: TUpdateInfo;
+  Tampered: RawByteString;
+begin
+  Fake := TFakeApi.Create;
+  Dir := TempDir;
+  try
+    Text := Manifest('0.9.0', Root(Fake) + '/releases/download/v0.9.0/decisao-setup-0.9.0.exe', Installer);
+    // The same size, another content
+    Tampered := Installer;
+    Tampered[3] := 'X';
+    Publish(Fake, Text, SignEd25519(Text, Seed), Tampered, '0.9.0');
+    AssertTrue(CheckUpdate(Root(Fake) + '/releases/latest/download/latest.json', '0.1.0', Info,
+      EncodeStringBase64(PublicKeyOf(Seed))));
+    try
+      DownloadUpdate(Info, Dir);
+      Fail('a tampered installer was taken');
+    except
+      on E: EUpdate do
+        AssertTrue(E.Message, Pos('SHA-256', E.Message) > 0);
+    end;
+    AssertFalse(FileExists(Dir + 'decisao-setup-0.9.0.exe'));
+    AssertFalse(FileExists(Dir + 'decisao-setup-0.9.0.exe.part'));
+    // Another size
+    Fake.AddFile('/releases/download/v0.9.0/decisao-setup-0.9.0.exe', Installer + 'mais');
+    try
+      DownloadUpdate(Info, Dir);
+      Fail('an installer of another size was taken');
+    except
+      on E: EUpdate do
+        AssertTrue(E.Message, Pos('bytes', E.Message) > 0);
+    end;
+  finally
+    RemoveDir(Dir);
+    Fake.Free;
+  end;
+end;
+
+procedure TUpdateTest.TheReleaseBuiltIsTrusted;
+var
+  Dir: string;
+  Text, Signature: RawByteString;
+  Info: TUpdateInfo;
+  Stream: TFileStream;
+
+  function Load(const Name: string): RawByteString;
+  begin
+    Result := '';
+    Stream := TFileStream.Create(Dir + Name, fmOpenRead or fmShareDenyNone);
+    try
+      SetLength(Result, Stream.Size);
+      if Stream.Size > 0 then
+        Stream.ReadBuffer(Result[1], Stream.Size);
+    finally
+      Stream.Free;
+    end;
+  end;
+
+begin
+  Dir := GetEnvironmentVariable('DESKTOP_RELEASE_DIR');
+  if Dir = '' then
+    Exit;
+  Dir := IncludeTrailingPathDelimiter(Dir);
+  Text := Load('latest.json');
+  Signature := DecodeStringBase64(Trim(Load('latest.json.sig')));
+  AssertTrue('signed by the key of the app', VerifyEd25519(Text, Signature, DecodeStringBase64(PublisherKey)));
+  Info := ParseManifest(Text);
+  AssertEquals(Info.Sha256, FileSha256(Dir + 'decisao-setup-' + Info.Version + '.exe'));
+  AssertEquals(Info.Size, SizeOf(Dir + 'decisao-setup-' + Info.Version + '.exe'));
+  AssertEquals('the version of the app built', AppVersion, Info.Version);
+end;
+
+initialization
+  RegisterTest(TUpdateTest);
+
+end.

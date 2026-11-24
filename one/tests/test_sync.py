@@ -184,7 +184,15 @@ def test_an_offline_sale_is_kept_once_and_may_take_more_than_the_stock(api):
 def test_an_offline_service_order_and_customer_are_kept_once(api):
     o = api.signup("Loja A")
     customer = uuid_v7()
-    partner = {"id": customer, "personType": "individual", "name": "Cliente do balcão", "isCustomer": True}
+    # The bodies as the desktop sends them (userviceorder.pas)
+    partner = {
+        "id": customer,
+        "personType": "individual",
+        "name": "Cliente do balcão",
+        "document": None,
+        "mobile": "(11) 98888-7777",
+        "isCustomer": True,
+    }
     assert api.post("/v1/partners", partner, o).expect(201)["id"] == customer
     assert api.post("/v1/partners", partner, o).expect(200)["name"] == "Cliente do balcão"
     order = uuid_v7()
@@ -194,10 +202,26 @@ def test_an_offline_service_order_and_customer_are_kept_once(api):
         "storeId": api.store(o),
         "customerId": customer,
         "reportedIssue": "Não liga",
+        "priority": "urgent",
+        "contactPhone": "(11) 98888-7777",
+        "promisedAt": (datetime.now(UTC) + timedelta(hours=72)).replace(microsecond=0).isoformat(),
+        "equipments": [
+            {
+                "equipmentType": "Celular",
+                "brand": "Motorola",
+                "model": "G8",
+                "serialNumber": None,
+                "imei": "359876543210987",
+                "accessories": "Capa",
+                "condition": None,
+            }
+        ],
         "offlineAt": opened.isoformat(),
     }
     first = api.post("/v1/service-orders", body, o).expect(201)
     assert datetime.fromisoformat(first["openedAt"]) == opened
+    assert first["priority"] == "urgent"
+    assert len(first["equipments"]) == 1
     assert api.post("/v1/service-orders", body, o).expect(200)["code"] == first["code"]
     from services.models import ServiceOrder
 

@@ -19,7 +19,7 @@ type
 implementation
 
 uses
-  Windows, Forms, Controls, Graphics, uConfig, uSession, uSale, uSaleMath, fLogin, fMain, fPayment, fCustomer,
+  Windows, Forms, Controls, Graphics, uConfig, uSession, uSale, uSaleMath, fLogin, fMain, fPayment, fCustomer, fServiceOrder,
   testCore;
 
 { Shows a dialog off the screen at a DPI, as on a monitor of that scale. }
@@ -66,6 +66,7 @@ var
   Main: TMainForm;
   Payment: TPaymentForm;
   Customer: TCustomerForm;
+  Order: TServiceOrderForm;
   Draft: TSaleDraft;
   Product: TProductInfo;
   Methods: TPaymentMethods;
@@ -135,6 +136,16 @@ begin
         AssertTrue('the PDV is the first page', Main.PosFrame.Visible);
         AssertEquals('cart at ' + IntToStr(Ppi), MulDiv(360, Ppi, 96), Main.PosFrame.CartPanel.Width);
         Snapshot(Main, 'main', Ppi);
+        Main.OrdersButton.Click;
+        Application.ProcessMessages;
+        AssertTrue('the orders page', Main.OrdersFrame.Visible and not Main.PosFrame.Visible);
+        AssertEquals('order detail at ' + IntToStr(Ppi), MulDiv(320, Ppi, 96), Main.OrdersFrame.DetailMemo.Width);
+        Snapshot(Main, 'orders', Ppi);
+        Main.ProductsButton.Click;
+        Application.ProcessMessages;
+        AssertTrue('the products page', Main.ProductsFrame.Visible and not Main.OrdersFrame.Visible);
+        AssertEquals('stock at ' + IntToStr(Ppi), MulDiv(172, Ppi, 96), Main.ProductsFrame.StockPanel.Height);
+        Snapshot(Main, 'products', Ppi);
       finally
         Main.Free;
       end;
@@ -158,6 +169,16 @@ begin
         Snapshot(Customer, 'customer', Ppi);
       finally
         Customer.Free;
+      end;
+
+      Order := TServiceOrderForm.Create(nil);
+      try
+        ShowAt(Order, Ppi);
+        AssertEquals('order form at ' + IntToStr(Ppi), MulDiv(780, Ppi, 96), Order.Width);
+        AssertEquals('Normal', Order.PriorityBox.Text);
+        Snapshot(Order, 'order', Ppi);
+      finally
+        Order.Free;
       end;
     end;
   finally

@@ -67,7 +67,7 @@
     </Target>
     <SearchPaths>
       <IncludeFiles Value="$(ProjOutDir)"/>
-      <OtherUnitFiles Value="..\src\app;..\src\api;..\src\data;..\src\sync;..\src\sale;..\src\forms"/>
+      <OtherUnitFiles Value="..\src\app;..\src\api;..\src\data;..\src\sync;..\src\sale;..\src\service;..\src\forms"/>
       <UnitOutputDirectory Value="..\build\$(TargetCPU)-$(TargetOS)\tests"/>
     </SearchPaths>
     <CodeGeneration>

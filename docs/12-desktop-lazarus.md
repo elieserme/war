@@ -112,7 +112,8 @@ Cada linha desce no mesmo formato do `GET /{recurso}/{id}` (o JSON da API), para
 - **Desconto acima do permitido**, produto ou forma de pagamento excluídos: o erro da API fica na venda da fila (conflito), que o operador resolve no app (§5.3).
 
 ### 4.3 OS
-- Abre offline com o cliente (um já sincronizado ou um novo, que sobe antes), os equipamentos, o defeito, a prioridade e o prazo; o comprovante de entrada sai com o código provisório.
+- Abre offline com o cliente (um já sincronizado ou um novo, que sobe antes), os equipamentos, o defeito, a prioridade e o prazo; o comprovante de entrada sai com o código provisório `D{estação}-OS{n}` (ex.: `D03-OS000012`, numeração própria em `meta`) e a linha da assinatura do cliente.
+- O cliente novo (nome, CPF ou CNPJ, celular) entra na fila antes da OS, na mesma transação, e já aparece na busca de clientes deste computador; a OS e o cliente guardam o id daqui, então o reenvio não duplica.
 - O resto (diagnóstico, aprovação, peças, conclusão, entrega, fotos) pede conexão nesta fase.
 
 ## 5. O app
@@ -145,7 +146,7 @@ A fila sobe na ordem em que foi feita (o cliente novo antes da venda dele). Envi
 
 ## 7. Banco local
 
-`meta` (versão do esquema, estação, empresa, usuário, refresh token cifrado), `sync_state` (o cursor e a última sincronização; o `410` esvazia os espelhos e carrega tudo de novo), as tabelas espelho, uma por entidade do `/sync/changes` e com o mesmo nome (`store`, `warehouse`, `category`, `unit`, `brand`, `payment_method`, `payment_term`, `product`, `stock_balance`, `partner`, `cash_session`, `sales_order`, `service_order`; `settings` quando a API a sincronizar), com as colunas que as telas filtram mais o `json` completo como a API respondeu (os filhos, itens, pagamentos e equipamentos, vão no `json`). Cada página de mudanças e o seu cursor entram numa transação. As vendas e as OS encerradas de mais de 90 dias saem do banco local, menos as que esperam na fila. Uma entidade que o app não conhece (API mais nova) é ignorada. Por fim, e a `outbox` (`id`, `kind`, `entity_id`, `body`, `status` `pending`/`sent`/`conflict`, `attempts`, `next_try_at`, `error`, `created_at`, `sent_at`). Os valores em dinheiro são texto decimal (como na API) e somados com `Currency` do Pascal (4 casas fixas), nunca `Double`.
+`meta` (versão do esquema, estação, empresa, usuário, refresh token cifrado), `sync_state` (o cursor e a última sincronização; o `410` esvazia os espelhos e carrega tudo de novo), as tabelas espelho, uma por entidade do `/sync/changes` e com o mesmo nome (`store`, `warehouse`, `category`, `unit`, `brand`, `payment_method`, `payment_term`, `product`, `stock_balance`, `partner`, `cash_session`, `sales_order`, `service_order`; `settings` quando a API a sincronizar), com as colunas que as telas filtram mais o `json` completo como a API respondeu (os filhos, itens, pagamentos e equipamentos, vão no `json`). Cada página de mudanças e o seu cursor entram numa transação. As vendas e as OS encerradas de mais de 90 dias saem do banco local, menos as que esperam na fila. Uma entidade que o app não conhece (API mais nova) é ignorada. Por fim, e a `outbox` (`id`, `kind`, `entity_id`, `body`, `status` `pending`/`sent`/`conflict`, `attempts`, `next_try_at`, `error`, `created_at`, `sent_at`). Os valores em dinheiro são texto decimal (como na API) e as contas são em inteiros (`uSaleMath`: centavos, quantidade ×10000, percentual ×100, arredondamento HALF_UP), nunca `Double`.
 
 ## 8. Testes
 
@@ -162,15 +163,28 @@ A fila sobe na ordem em que foi feita (o cliente novo antes da venda dele). Envi
 | **F12.3 Eventos** | `GET /v1/sync/events` (SSE): `pg_notify` no Go; Redis e o serviço uvicorn no Django (compose e proxy). **Feita** nas duas APIs, com testes em cada |
 | **F12.4 Motor de sincronização** | As duas threads, a carga inicial e os incrementos, a fila de envio, o estado na barra e a tela da fila. **Feita**: espelhos (migração 2), `TSyncEngine`, `TSyncService`, a barra (sincronizado, enviando, offline, recusados) e a tela da fila (reenviar, descartar); 13 testes novos contra a API falsa (39 no total) e o teste ao vivo, conferido na API Go |
 | **F12.5 PDV** | O PDV offline e online, o pagamento, o código provisório, o comprovante impresso. **Feita**: `uSaleMath` (totais em inteiros, HALF_UP, com os exemplos da API), `uSale` (rascunho, preço com promoção, busca, gravação com fila, código e baixa local, abertura do caixa), `uReceipt`, o frame do PDV e os diálogos de pagamento e cliente; nas duas APIs a revisão (`/review`, `salesToReview`) e no frontend o sino, o filtro e a ação; 12 testes novos (51 no total) |
-| **F12.6 OS e produtos** | A lista e o detalhe das OS, a abertura offline com o comprovante de entrada; a consulta de produtos e estoque |
-| Depois | Windows 64 bits; o instalador e a atualização automática; o caixa offline; as ações da OS e os cadastros offline; NFC-e no desktop (11 §12); Linux |
+| **F12.6 OS e produtos** | A lista e o detalhe das OS, a abertura offline com o comprovante de entrada; a consulta de produtos e estoque. **Feita**: `uServiceOrder` (abertura com o cliente novo antes na fila, busca por código, cliente, equipamento, série e IMEI, detalhe, comprovante de entrada, saldo por depósito), as páginas de OS e de produtos e o diálogo da nova OS; os corpos do desktop conferidos nos testes das duas APIs; 7 testes novos (58 no total) |
+| **Instalador e atualização** | Inno Setup 6 por usuário, a atualização pelo GitHub com manifesto assinado (§11). **Feita**, em 32 bits: `installer/decisao.iss`, `tools/release.mjs`, `uUpdate` e `uSignature` (SHA-256 e Ed25519 do OpenSSL 3), o botão na barra; 9 testes novos (67 no total), a instalação silenciosa, a troca com o app aberto e a desinstalação conferidas |
+| Depois | Windows 64 bits; o caixa offline; as ações da OS e os cadastros offline; NFC-e no desktop (11 §12); Linux |
 
 Cada fase vale nas duas APIs (as que mexem nelas), com os testes, e atualiza 01, 02, 03, 04, 08 e este documento.
 
 ## 10. Em aberto
 
-- **Instalador** (Inno Setup ou MSI) e **atualização automática**: escolha na fase do instalador.
+- **Assinatura de código** (Authenticode): sem certificado por ora, o Windows (SmartScreen) avisa na primeira instalação; com um, o `release.mjs` assina o exe e o instalador com `signtool` antes do manifesto (§11).
 - **Windows 64 bits**: instalar o Lazarus win64 (ou o cross-compiler) e pôr as DLLs x64 em `dll/x86_64-win64/`.
 - **CI do desktop**: um job Windows com o Lazarus 32 bits, `lazbuild` do app e dos testes e o runner FPCUnit (sai com 1 se algum teste falhar). Fica para quando o alvo for decidido (o setup do Lazarus na CI instala o 64 bits por padrão).
 - **Retomar sem rede**: com a rede caída a conexão falha logo, mas com a API fora do ar e a rede de pé o app espera o tempo de conexão (10 s) antes de abrir offline; medir e, se incomodar, abrir offline já e confirmar a sessão em segundo plano.
 - **Imagens dos produtos offline**: baixadas sob demanda e guardadas; o limite de espaço fica para medir.
+
+## 11. Instalação e atualização
+
+- **Instalador**: Inno Setup 6 (`desktop/installer/decisao.iss`), 32 bits, **por usuário e sem administrador**, em `%LOCALAPPDATA%\Programs\decisao.net`, com o assistente em português, atalho no menu Iniciar e, se marcado, na área de trabalho. Leva o exe, `sqlite3.dll`, as DLLs do OpenSSL 3 e a licença delas. O `AppId` não muda nunca (senão a atualização instala uma segunda cópia). Os dados (banco, fila, `config.ini`) ficam em `%LOCALAPPDATA%\decisao\desktop`: nem a atualização nem a desinstalação os tocam.
+- **Onde ficam as versões**: nas releases do GitHub do repositório **público** `decisao/atende-windows` (o código fica no privado; o app baixa sem token). Cada release `v{versão}` tem `decisao-setup-{versão}.exe`, `latest.json` (`version`, `url`, `sha256`, `size`, `notes`, `publishedAt`) e `latest.json.sig` (Ed25519, base64). As releases antigas do Atende (`instalar.exe`) não têm esses nomes, então um Atende instalado não pega o app novo.
+- **Confiança**: o app lê `https://github.com/decisao/atende-windows/releases/latest/download/latest.json` (o GitHub redireciona para a release mais nova), só aceita o manifesto assinado pela chave pública embutida (`PublisherKey` em `uUpdate`) e o instalador com o tamanho e o SHA-256 do manifesto, só por HTTPS e só versão maior que a sua. Sem `latest.json` (404) não há atualização; assinatura errada é ignorada. SHA-256 e Ed25519 vêm do `libcrypto-3.dll` que o app já leva.
+- **No app**: olha 10 s depois de abrir e a cada 6 horas, em segundo plano; achando, aparece "Atualizar para a versão X" na barra de baixo. O clique mostra as notas e pede confirmação (não com uma venda em andamento), baixa para a pasta temporária, confere, para a sincronização, roda o instalador com `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS` e fecha; o instalador troca os arquivos e abre o app de novo. A fila de envio continua no banco. `[update] feed` no `config.ini` (ou `DECISAO_UPDATE_FEED`) troca o endereço; `off` desliga (máquinas atualizadas pela TI).
+- **Publicar** (`desktop/tools/release.mjs`, Node):
+  - `keygen` cria a chave de assinatura uma vez, em `%USERPROFILE%\.decisao\desktop-release-ed25519.pem` (ou `DECISAO_RELEASE_KEY`), **fora do repositório, com cópia de segurança**: sem ela nenhuma atualização chega aos apps instalados, e trocar a chave pede reinstalar à mão.
+  - `build 0.2.0 "notas"` grava a versão (`src/app/version.inc` e a versão do exe no `decisao.lpi`), compila em Release, gera o instalador e o manifesto assinado em `desktop/release/0.2.0/` (fora do git); recusa se a chave não for a do app.
+  - `publish 0.2.0` confere a assinatura e cria a release com o `gh` (a sua conta, com escrita no repositório).
+  - Antes de publicar: `DESKTOP_RELEASE_DIR=desktop\release\0.2.0` no runner dos testes confere a release com o código do app.

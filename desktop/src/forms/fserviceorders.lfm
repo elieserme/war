@@ -1,0 +1,132 @@
+object ServiceOrdersFrame: TServiceOrdersFrame
+  Left = 0
+  Height = 520
+  Top = 0
+  Width = 860
+  ClientHeight = 520
+  ClientWidth = 860
+  DesignTimePPI = 96
+  ParentFont = True
+  TabOrder = 0
+  object ListPanel: TPanel
+    Left = 0
+    Height = 520
+    Top = 0
+    Width = 492
+    Align = alClient
+    BorderSpacing.Right = 8
+    BevelOuter = bvNone
+    ClientHeight = 520
+    ClientWidth = 492
+    TabOrder = 0
+    object SearchPanel: TPanel
+      Left = 0
+      Height = 44
+      Top = 0
+      Width = 492
+      Align = alTop
+      BevelOuter = bvNone
+      ClientHeight = 44
+      ClientWidth = 492
+      TabOrder = 0
+      object SearchEdit: TEdit
+        AnchorSideLeft.Control = SearchPanel
+        AnchorSideTop.Control = SearchPanel
+        AnchorSideTop.Side = asrCenter
+        AnchorSideRight.Control = StatusBox
+        Left = 0
+        Height = 25
+        Top = 10
+        Width = 186
+        Anchors = [akTop, akLeft, akRight]
+        BorderSpacing.Right = 8
+        TabOrder = 0
+        TextHint = 'Código, cliente, equipamento, série ou IMEI (F3)'
+        OnChange = SearchEditChange
+      end
+      object StatusBox: TComboBox
+        AnchorSideTop.Control = SearchPanel
+        AnchorSideTop.Side = asrCenter
+        AnchorSideRight.Control = NewButton
+        Left = 194
+        Height = 25
+        Top = 10
+        Width = 140
+        Anchors = [akTop, akRight]
+        BorderSpacing.Right = 8
+        ItemHeight = 17
+        Style = csDropDownList
+        TabOrder = 1
+        OnChange = StatusBoxChange
+      end
+      object NewButton: TButton
+        AnchorSideTop.Control = SearchPanel
+        AnchorSideTop.Side = asrCenter
+        AnchorSideRight.Control = SearchPanel
+        AnchorSideRight.Side = asrBottom
+        Left = 362
+        Height = 30
+        Top = 7
+        Width = 130
+        Anchors = [akTop, akRight]
+        Caption = 'Nova OS (F2)'
+        Font.Style = [fsBold]
+        ParentFont = False
+        TabOrder = 2
+        OnClick = NewButtonClick
+      end
+    end
+    object OrdersList: TListView
+      Left = 0
+      Height = 476
+      Top = 44
+      Width = 492
+      Align = alClient
+      Columns = <
+        item
+          Caption = 'Código'
+          Width = 110
+        end
+        item
+          Caption = 'Situação'
+          Width = 120
+        end
+        item
+          Caption = 'Prioridade'
+          Width = 70
+        end
+        item
+          Caption = 'Cliente'
+          Width = 150
+        end
+        item
+          Caption = 'Equipamento'
+          Width = 150
+        end
+        item
+          Caption = 'Aberta'
+          Width = 110
+        end
+        item
+          Caption = 'Prazo'
+          Width = 110
+        end>
+      ReadOnly = True
+      RowSelect = True
+      TabOrder = 1
+      ViewStyle = vsReport
+      OnSelectItem = OrdersListSelectItem
+    end
+  end
+  object DetailMemo: TMemo
+    Left = 540
+    Height = 520
+    Top = 0
+    Width = 320
+    Align = alRight
+    ReadOnly = True
+    ScrollBars = ssAutoVertical
+    TabOrder = 1
+    TabStop = False
+  end
+end

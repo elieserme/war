@@ -2,8 +2,8 @@
   envio), the company, the store and the operator on top, and the state of the sync at the bottom:
   synced, items in the queue, offline (working on the data kept here) or conflicts to look at. The
   sync runs in the background from the moment the window opens (TSyncService) to the sign out. The
-  PDV is a frame (fPos) that takes the function keys; the service orders and the products come in
-  F12.6. }
+  PDV, the service orders and the products are frames (fPos, fServiceOrders, fProducts) that take
+  the function keys of their page. }
 unit fMain;
 
 {$mode objfpc}{$H+}
@@ -11,7 +11,7 @@ unit fMain;
 interface
 
 uses
-  Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, Buttons, ComCtrls, uSession, uSyncService, fPos;
+  Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, Buttons, ComCtrls, uSession, uSyncService, uUpdate, fPos, fServiceOrders, fProducts;
 
 type
   TMainForm = class(TForm)
@@ -32,6 +32,8 @@ type
     SidePanel: TPanel;
     SignOutButton: TSpeedButton;
     StatusPanel: TPanel;
+    UpdateButton: TSpeedButton;
+    UpdateTimer: TTimer;
     BodyPanel: TPanel;
     StoreButton: TSpeedButton;
     SyncButton: TSpeedButton;
@@ -50,14 +52,27 @@ type
     procedure SignOutButtonClick(Sender: TObject);
     procedure SyncButtonClick(Sender: TObject);
     procedure SyncNowButtonClick(Sender: TObject);
+    procedure UpdateButtonClick(Sender: TObject);
+    procedure UpdateTimerTimer(Sender: TObject);
   private
+    FUpdate: TUpdateInfo;
+    FUpdateFound: Boolean;
+    FUpdateError: string;
+    FChecking: Boolean;
+    FInstaller: string;
     FSession: TSession;
     FSync: TSyncService;
     FPage: Integer;
     FStatus: TSyncStatus;
     FIds: array of string; // the outbox id of each row of QueueList
     FPos: TPosFrame;
+    FOrders: TServiceOrdersFrame;
+    FProducts: TProductsFrame;
     procedure PosSaved(Sender: TObject);
+    procedure CheckUpdateWork;
+    procedure CheckUpdateDone(Sender: TObject);
+    procedure DownloadWork;
+    procedure DownloadDone(Sender: TObject);
     function SelectedId: string;
     procedure ShowPage(Index: Integer);
     procedure ShowStatus;
@@ -69,10 +84,9 @@ type
   public
     property Session: TSession read FSession write FSession;
     property PosFrame: TPosFrame read FPos;
+    property OrdersFrame: TServiceOrdersFrame read FOrders;
+    property ProductsFrame: TProductsFrame read FProducts;
   end;
-
-const
-  AppVersion = '0.1.0';
 
 { The line of the status bar for a state of the sync (the tests check it). }
 function StatusText(const Status: TSyncStatus): string;
@@ -86,13 +100,15 @@ uses
 
 const
   PosPage = 0;
+  OrdersPage = 1;
+  ProductsPage = 2;
   QueuePage = 3;
   Pages: array[0..3] of record
     Title, Info: string;
   end = (
     (Title: 'PDV'; Info: ''),
-    (Title: 'Ordens de serviço'; Info: 'A lista e a abertura de OS, também offline, chegam na F12.6.'),
-    (Title: 'Produtos e estoque'; Info: 'A consulta de produtos e saldos chega na F12.6.'),
+    (Title: 'Ordens de serviço'; Info: ''),
+    (Title: 'Produtos e estoque'; Info: ''),
     (Title: 'Fila de envio'; Info: 'O que foi feito neste computador e ainda não chegou na API. Um item ' +
       'recusado fica parado com o motivo: corrija e reenvie, ou descarte.')
   );
@@ -188,14 +204,124 @@ begin
   FPos.BorderSpacing.Around := 16;
   FPos.Visible := False;
   FPos.OnSaved := @PosSaved;
+  FOrders := TServiceOrdersFrame.Create(Self);
+  FOrders.Parent := ContentPanel;
+  FOrders.Align := alClient;
+  FOrders.BorderSpacing.Around := 16;
+  FOrders.Visible := False;
+  FOrders.OnSaved := @PosSaved;
+  FProducts := TProductsFrame.Create(Self);
+  FProducts.Parent := ContentPanel;
+  FProducts.Align := alClient;
+  FProducts.BorderSpacing.Around := 16;
+  FProducts.Visible := False;
   KeyPreview := True;
   OnKeyDown := @FormKeyDown;
+end;
+
+procedure TMainForm.UpdateTimerTimer(Sender: TObject);
+begin
+  UpdateTimer.Interval := CheckInterval;
+  if FChecking or FUpdateFound or (FSession = nil) or (FSession.Config.UpdateFeed = '') then
+    Exit;
+  FChecking := True;
+  TThread.ExecuteInThread(@CheckUpdateWork, @CheckUpdateDone);
+end;
+
+procedure TMainForm.CheckUpdateWork;
+begin
+  FUpdateError := '';
+  try
+    FUpdateFound := CheckUpdate(FSession.Config.UpdateFeed, AppVersion, FUpdate);
+  except
+    // Offline, GitHub out or a bad signature: the app goes on, and looks again later
+    on E: Exception do
+    begin
+      FUpdateFound := False;
+      FUpdateError := E.Message;
+    end;
+  end;
+end;
+
+procedure TMainForm.CheckUpdateDone(Sender: TObject);
+begin
+  FChecking := False;
+  UpdateButton.Visible := FUpdateFound;
+  if FUpdateFound then
+    UpdateButton.Caption := 'Atualizar para a versão ' + FUpdate.Version;
+end;
+
+procedure TMainForm.UpdateButtonClick(Sender: TObject);
+var
+  Prompt: string;
+begin
+  if not FUpdateFound or FChecking then
+    Exit;
+  if FPos.Draft.Count > 0 then
+  begin
+    MessageDlg('Atualizar', 'Conclua ou cancele a venda em andamento antes de atualizar.', mtInformation, [mbOK], 0);
+    Exit;
+  end;
+  Prompt := Format('A versão %s está disponível (esta é a %s).', [FUpdate.Version, AppVersion]);
+  if FUpdate.Notes <> '' then
+    Prompt := Prompt + LineEnding + LineEnding + FUpdate.Notes;
+  Prompt := Prompt + LineEnding + LineEnding + 'O app fecha, instala e abre de novo. A fila de envio e os dados ' +
+    'deste computador continuam. Atualizar agora?';
+  if MessageDlg('Atualizar', Prompt, mtConfirmation, [mbYes, mbNo], 0) <> mrYes then
+    Exit;
+  FChecking := True;
+  UpdateButton.Enabled := False;
+  UpdateButton.Caption := 'Baixando a versão ' + FUpdate.Version + '...';
+  Screen.Cursor := crAppStart;
+  TThread.ExecuteInThread(@DownloadWork, @DownloadDone);
+end;
+
+procedure TMainForm.DownloadWork;
+begin
+  FUpdateError := '';
+  FInstaller := '';
+  try
+    FInstaller := DownloadUpdate(FUpdate, UpdateDir);
+  except
+    on E: Exception do
+      FUpdateError := E.Message;
+  end;
+end;
+
+procedure TMainForm.DownloadDone(Sender: TObject);
+begin
+  FChecking := False;
+  Screen.Cursor := crDefault;
+  UpdateButton.Enabled := True;
+  UpdateButton.Caption := 'Atualizar para a versão ' + FUpdate.Version;
+  if FInstaller = '' then
+  begin
+    MessageDlg('Atualizar', 'A atualização não foi baixada: ' + FUpdateError, mtWarning, [mbOK], 0);
+    Exit;
+  end;
+  // The threads end first: the installer replaces the exe and the DLLs
+  StopSync;
+  try
+    StartInstaller(FInstaller);
+  except
+    on E: Exception do
+    begin
+      MessageDlg('Atualizar', 'O instalador não abriu: ' + E.Message, mtWarning, [mbOK], 0);
+      StartSync;
+      Exit;
+    end;
+  end;
+  Application.Terminate;
 end;
 
 procedure TMainForm.FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
 begin
   // Esc and the F keys of the PDV, but not over a dialog of it (those are other forms)
   if (FPage = PosPage) and FPos.Visible and FPos.HandleKey(Key, Shift) then
+    Key := 0
+  else if (FPage = OrdersPage) and FOrders.Visible and FOrders.HandleKey(Key, Shift) then
+    Key := 0
+  else if (FPage = ProductsPage) and FProducts.Visible and FProducts.HandleKey(Key, Shift) then
     Key := 0;
 end;
 
@@ -221,6 +347,12 @@ begin
   ShowStatus;
   ShowPage(0);
   StartSync;
+  // The first look for a new version 10 s after opening, then every CheckInterval
+  if (FSession <> nil) and FSession.SignedIn and not UpdateTimer.Enabled then
+  begin
+    UpdateTimer.Interval := 10000;
+    UpdateTimer.Enabled := True;
+  end;
 end;
 
 procedure TMainForm.StartSync;
@@ -241,7 +373,10 @@ begin
   FStatus := Status;
   ShowStatus;
   if FPage = QueuePage then
-    LoadQueue;
+    LoadQueue
+  else if FPage = OrdersPage then
+    // The final code of an order sent, or one changed on the web
+    FOrders.LoadOrders;
   if Status.SessionEnded then
   begin
     StopSync;
@@ -278,11 +413,21 @@ begin
   PageInfoLabel.Visible := Pages[Index].Info <> '';
   QueuePanel.Visible := Index = QueuePage;
   FPos.Visible := Index = PosPage;
+  FOrders.Visible := Index = OrdersPage;
+  FProducts.Visible := Index = ProductsPage;
   if Index = PosPage then
   begin
     FPos.Start(FSession);
     if FPos.SearchEdit.CanFocus then
       FPos.SearchEdit.SetFocus;
+  end
+  else if Index = OrdersPage then
+    FOrders.Start(FSession)
+  else if Index = ProductsPage then
+  begin
+    FProducts.Start(FSession);
+    if FProducts.SearchEdit.CanFocus then
+      FProducts.SearchEdit.SetFocus;
   end;
   if Index = QueuePage then
     LoadQueue;

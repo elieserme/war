@@ -41,6 +41,23 @@ object MainForm: TMainForm
       Flat = True
       Spacing = 6
     end
+    object UpdateButton: TSpeedButton
+      AnchorSideTop.Control = StatusPanel
+      AnchorSideTop.Side = asrCenter
+      AnchorSideRight.Control = VersionLabel
+      Left = 760
+      Height = 24
+      Top = 3
+      Width = 188
+      Anchors = [akTop, akRight]
+      AutoSize = True
+      BorderSpacing.Right = 12
+      Caption = 'Atualizar'
+      Font.Style = [fsBold]
+      ParentFont = False
+      Visible = False
+      OnClick = UpdateButtonClick
+    end
     object VersionLabel: TLabel
       AnchorSideTop.Control = StatusPanel
       AnchorSideTop.Side = asrCenter
@@ -56,6 +73,12 @@ object MainForm: TMainForm
       Font.Color = clGrayText
       ParentFont = False
     end
+  end
+  object UpdateTimer: TTimer
+    Enabled = False
+    OnTimer = UpdateTimerTimer
+    Left = 400
+    Top = 300
   end
   object SidePanel: TPanel
     Left = 0

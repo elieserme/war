@@ -115,6 +115,12 @@ function PosPaymentMethods(Db: TLocalDb): TPaymentMethods;
 function OpenCashSession(Db: TLocalDb; const StoreId, OperatorId: string): string;
 { Saves the sale and queues it; Station is the number of this computer (two digits). }
 function SaveSale(Db: TLocalDb; Draft: TSaleDraft; const StoreId, Station: string): TSavedSale;
+{ The next number of a counter of this computer kept in meta, inside the transaction of the
+  caller (TLocalDb.Meta and SetMeta commit). }
+function NextSequence(Db: TLocalDb; const Key: string): Integer;
+{ A record made here into the queue, inside the transaction of the caller (TSyncEngine.Enqueue
+  commits). }
+procedure QueueRecord(Db: TLocalDb; const Kind, EntityId: string; Body: TJSONObject);
 { Now in UTC, ISO with the Z. }
 function IsoNow: string;
 
@@ -630,13 +636,13 @@ begin
   Db.Commit;
 end;
 
-{ The next number of the provisional code of this computer, kept in meta. }
-function NextNumber(Db: TLocalDb): Integer;
+function NextSequence(Db: TLocalDb; const Key: string): Integer;
 var
   Q: TSQLQuery;
 begin
-  Q := Db.Query('SELECT value FROM meta WHERE key = ''sale_number''');
+  Q := Db.Query('SELECT value FROM meta WHERE key = :key');
   try
+    Q.ParamByName('key').AsString := Key;
     Q.Open;
     if Q.EOF then
       Result := 1
@@ -646,8 +652,9 @@ begin
   finally
     Q.Free;
   end;
-  Q := Db.Query('INSERT INTO meta (key, value) VALUES (''sale_number'', :n) ON CONFLICT (key) DO UPDATE SET value = excluded.value');
+  Q := Db.Query('INSERT INTO meta (key, value) VALUES (:key, :n) ON CONFLICT (key) DO UPDATE SET value = excluded.value');
   try
+    Q.ParamByName('key').AsString := Key;
     Q.ParamByName('n').AsString := IntToStr(Result);
     Q.ExecSQL;
   finally
@@ -712,6 +719,24 @@ begin
   end;
 end;
 
+procedure QueueRecord(Db: TLocalDb; const Kind, EntityId: string; Body: TJSONObject);
+var
+  Q: TSQLQuery;
+begin
+  OutboxPath(Kind);
+  Q := Db.Query('INSERT INTO outbox (id, kind, entity_id, body, created_at) VALUES (:id, :kind, :entity, :body, :at)');
+  try
+    Q.ParamByName('id').AsString := NewUuidV7;
+    Q.ParamByName('kind').AsString := Kind;
+    Q.ParamByName('entity').AsString := EntityId;
+    Q.ParamByName('body').AsString := Body.AsJSON;
+    Q.ParamByName('at').AsString := UtcStamp;
+    Q.ExecSQL;
+  finally
+    Q.Free;
+  end;
+end;
+
 function SaveSale(Db: TLocalDb; Draft: TSaleDraft; const StoreId, Station: string): TSavedSale;
 var
   Body, Local: TJSONObject;
@@ -731,7 +756,7 @@ begin
   Body := Draft.Body(Result.Id, StoreId, At);
   try
     try
-      Result.Code := Format('D%s-%.6d', [Station, NextNumber(Db)]);
+      Result.Code := Format('D%s-%.6d', [Station, NextSequence(Db, 'sale_number')]);
       // The local record, as the screens read it until the API answers
       Local := TJSONObject(Body.Clone);
       try
@@ -766,16 +791,7 @@ begin
         Local.Free;
       end;
       TakeStock(Db, Draft, StoreId);
-      Q := Db.Query('INSERT INTO outbox (id, kind, entity_id, body, created_at) VALUES (:id, ''sales_order'', :entity, :body, :at)');
-      try
-        Q.ParamByName('id').AsString := NewUuidV7;
-        Q.ParamByName('entity').AsString := Result.Id;
-        Q.ParamByName('body').AsString := Body.AsJSON;
-        Q.ParamByName('at').AsString := UtcStamp;
-        Q.ExecSQL;
-      finally
-        Q.Free;
-      end;
+      QueueRecord(Db, 'sales_order', Result.Id, Body);
       Db.Commit;
     except
       Db.Connection.Transaction.Rollback;

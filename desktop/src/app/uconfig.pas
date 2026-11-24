@@ -22,6 +22,7 @@ type
     procedure SetLastCompany(const Value: string);
     function GetStation: string;
     function GetPrinter: string;
+    function GetUpdateFeed: string;
   public
     { Dir '' is the folder of the user; the tests pass a temporary one. }
     constructor Create(const Dir: string = '');
@@ -37,6 +38,9 @@ type
     property Station: string read GetStation;
     { The printer of the receipts ([pos] printer), '' for the default one of Windows. }
     property ReceiptPrinter: string read GetPrinter;
+    { The manifest of the updates (docs/12 §11): DECISAO_UPDATE_FEED, else [update] feed, else the
+      latest release on GitHub; "off" turns the check off (a computer updated by its IT). }
+    property UpdateFeed: string read GetUpdateFeed;
   end;
 
 { The id of a company is its CNPJ or CPF, digits and capital letters only: anything else is refused
@@ -46,7 +50,7 @@ function IsCompanyId(const Id: string): Boolean;
 implementation
 
 uses
-  SysUtils, IniFiles;
+  SysUtils, IniFiles, uUpdate;
 
 function IsCompanyId(const Id: string): Boolean;
 var
@@ -125,6 +129,17 @@ begin
   if (N < 1) or (N > 99) then
     N := 1;
   Result := Format('%.2d', [N]);
+end;
+
+function TAppConfig.GetUpdateFeed: string;
+begin
+  Result := Trim(GetEnvironmentVariable('DECISAO_UPDATE_FEED'));
+  if Result = '' then
+    Result := Trim(Ini('update', 'feed', ''));
+  if Result = '' then
+    Result := DefaultFeed
+  else if SameText(Result, 'off') then
+    Result := '';
 end;
 
 function TAppConfig.GetPrinter: string;
