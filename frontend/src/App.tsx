@@ -7,6 +7,7 @@ import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import { LoadingBarContainer } from 'react-top-loading-bar';
 import { QueryProvider } from '@/providers/query-provider';
 import { Toaster } from '@/components/ui/sonner';
+import { ThemeToggle } from '@/components/erp/theme-toggle';
 
 const { BASE_URL } = import.meta.env;
 
@@ -23,6 +24,7 @@ const router = createBrowserRouter(
         <>
           <Toaster richColors position="top-right" />
           <AppRouting />
+          <ThemeToggle />
         </>
       ),
     },

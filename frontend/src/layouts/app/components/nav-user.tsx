@@ -1,5 +1,4 @@
-import { Building2, EllipsisVertical, KeyRound, LogOut, Monitor, Moon, ShieldCheck, Sun, UserCircle } from '@/components/icons';
-import { useTheme } from 'next-themes';
+import { Building2, EllipsisVertical, KeyRound, LogOut, ShieldCheck, UserCircle } from '@/components/icons';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/auth/auth-context';
 import { useT } from '@/i18n/i18n';
@@ -12,12 +11,7 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '@/components/ui/sidebar';
@@ -29,7 +23,6 @@ export function NavUser() {
   const navigate = useNavigate();
   const { isMobile, setOpenMobile } = useSidebar();
   const { user, company, roles, companies, logout } = useAuth();
-  const { theme, setTheme } = useTheme();
   const close = () => isMobile && setOpenMobile(false);
 
   async function signOut() {
@@ -101,25 +94,6 @@ export function NavUser() {
                   </Link>
                 </DropdownMenuItem>
               )}
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger>
-                  {theme === 'dark' ? <Moon /> : theme === 'light' ? <Sun /> : <Monitor />}
-                  {t('layout.user.theme')}
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="w-44">
-                  <DropdownMenuRadioGroup value={theme ?? 'system'} onValueChange={setTheme}>
-                    <DropdownMenuRadioItem value="light">
-                      <Sun /> {t('layout.user.themeLight')}
-                    </DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="dark">
-                      <Moon /> {t('layout.user.themeDark')}
-                    </DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="system">
-                      <Monitor /> {t('layout.user.themeSystem')}
-                    </DropdownMenuRadioItem>
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onSelect={signOut}>

@@ -168,3 +168,39 @@
     scrollbar-color: color-mix(in oklab, var(--foreground) 25%, transparent) transparent;
   }
 }
+
+/* The theme tab (ThemeToggle), as on the website: two concave corners in its color join it to the
+   edge of the screen, and the icon slides in from the right on each switch */
+.theme-toggle::before,
+.theme-toggle::after {
+  content: '';
+  position: absolute;
+  width: 14px;
+  height: 7px;
+  background-image: radial-gradient(circle at 0 100%, transparent 6px, var(--foreground) 7px);
+  background-repeat: no-repeat;
+  background-size: 50% 100%;
+}
+.theme-toggle::before {
+  top: -3px;
+  right: -4px;
+  rotate: 90deg;
+}
+.theme-toggle::after {
+  bottom: -7px;
+  right: -7px;
+}
+.theme-toggle-icon {
+  animation: theme-toggle-in 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94) 0.2s both;
+}
+@keyframes theme-toggle-in {
+  from {
+    transform: translateX(100px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .theme-toggle-icon {
+    animation: none;
+  }
+}
