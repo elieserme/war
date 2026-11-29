@@ -9,7 +9,7 @@ import React from 'react';
 import {ActivityIndicator, Alert, FlatList} from 'react-native';
 import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {StackNavigationProp} from '@react-navigation/stack';
-import {useMutation, useQueryClient} from '@tanstack/react-query';
+import {useQueryClient} from '@tanstack/react-query';
 
 import {Block, Button, Image, Input, Text} from '../components';
 import Notice from '../components/erp/Notice';
@@ -20,6 +20,7 @@ import {useAuth} from '../hooks/useAuth';
 import {useCart} from '../hooks/useCart';
 import {useStore} from '../hooks/useStore';
 import {useTheme, useTranslation} from '../hooks';
+import {useSubmit} from '../hooks/useSubmit';
 import type {AppStackParams} from '../navigation/types';
 import {addDays, cents, fromCents, formatMoney} from '../shared/format';
 import {
@@ -59,7 +60,7 @@ export default function Cart() {
   const setLine = (key: string, patch: Partial<CartLine>) =>
     update((current) => ({...current, lines: current.lines.map((line) => (line.key === key ? {...line, ...patch} : line))}));
 
-  const quote = useMutation({
+  const quote = useSubmit({
     mutationFn: () =>
       api.post<SalesOrder>('/sales-orders', {...cartToBody(cart, storeId as string), status: 'quote', validUntil: addDays(15)}),
     onSuccess: (order) => {

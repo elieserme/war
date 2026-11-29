@@ -11,7 +11,7 @@ import React, {useState} from 'react';
 import {ActivityIndicator} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {StackNavigationProp} from '@react-navigation/stack';
-import {useMutation, useQueryClient} from '@tanstack/react-query';
+import {useQueryClient} from '@tanstack/react-query';
 
 import {Block, Button, Input, Modal, Text} from '../components';
 import Notice from '../components/erp/Notice';
@@ -25,6 +25,7 @@ import {useOfflineWriter} from '../hooks/useSync';
 import {recordSale} from '../sync/sale';
 import {uuid7} from '../sync/uuid7';
 import {useTheme, useTranslation} from '../hooks';
+import {useSubmit} from '../hooks/useSubmit';
 import type {AppStackParams} from '../navigation/types';
 import {addDays, cents, decimalText, formatDate, formatMoney, fromCents, parseDateText, parseDecimal} from '../shared/format';
 import {cartToBody, cartTotals, paymentBalance, rowsToPayments, shortLines, type PaymentRow} from '../shared/sale';
@@ -81,7 +82,7 @@ export default function Payment() {
   };
   const patch = (key: string, value: Partial<PaymentRow>) => setRows((list) => list.map((row) => (row.key === key ? {...row, ...value} : row)));
 
-  const finish = useMutation({
+  const finish = useSubmit({
     mutationFn: async (): Promise<{order: SalesOrder; local: boolean}> => {
       // The id of the app: a sale sent again (the answer lost) is the same sale
       const id = uuid7();

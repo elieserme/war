@@ -100,7 +100,7 @@ export default function Profile() {
               .filter(([, value]) => value)
               .map(([label, value]) => (
                 <Block key={label} flex={0} marginBottom={sizes.s}>
-                  <Text size={12} gray>
+                  <Text size={12} opacity={0.7}>
                     {label}
                   </Text>
                   <Text p>{value}</Text>

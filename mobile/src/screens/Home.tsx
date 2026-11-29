@@ -35,7 +35,7 @@ export default function Home() {
     {key: 'stock', permission: 'products.read', icon: assets.search, to: 'Stock' as const},
     {key: count ? 'cart' : 'sale', permission: 'sales.create', icon: assets.basket, to: 'Cart' as const},
     {key: 'newServiceOrder', permission: 'service_orders.create', icon: assets.document, to: 'ServiceOrderNew' as const},
-    {key: 'serviceOrders', permission: 'service_orders.read', icon: assets.clock, to: 'ServiceOrders' as const},
+    {key: 'serviceOrders', permission: 'service_orders.read', icon: assets.settings, to: 'ServiceOrders' as const},
   ].filter((item) => can(item.permission));
 
   const width = (sizes.width - sizes.padding * 2 - sizes.sm) / 2;

@@ -11,7 +11,7 @@ import React, {useState} from 'react';
 import {ActivityIndicator, ScrollView} from 'react-native';
 import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {StackNavigationProp} from '@react-navigation/stack';
-import {useMutation, useQueryClient} from '@tanstack/react-query';
+import {useQueryClient} from '@tanstack/react-query';
 
 import {Block, Button, Image, Input, Text} from '../components';
 import Chips from '../components/erp/Chips';
@@ -23,6 +23,7 @@ import {useAuth} from '../hooks/useAuth';
 import {usePhotoQueue} from '../hooks/usePhotoQueue';
 import {useStore} from '../hooks/useStore';
 import {useTheme, useTranslation} from '../hooks';
+import {useSubmit} from '../hooks/useSubmit';
 import {pickPhotos} from '../lib/pickPhotos';
 import type {AppStackParams} from '../navigation/types';
 import {formatDate, formatPhone, parseDateText} from '../shared/format';
@@ -89,7 +90,7 @@ export default function ServiceOrderNew() {
   const stepOf = [0, 1, 2, 3];
   const problem = problems[step];
 
-  const create = useMutation({
+  const create = useSubmit({
     mutationFn: async () => {
       const body = newOrderBody(order, storeId as string, promisedDay);
       // The id of the app: sent again (the answer lost), the same order
