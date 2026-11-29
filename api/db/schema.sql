@@ -111,6 +111,7 @@ CREATE TABLE public.cash_session (
     created_by uuid,
     updated_at timestamp with time zone,
     updated_by uuid,
+    late_cash numeric(15,2) DEFAULT 0 NOT NULL,
     CONSTRAINT ck_cash_session_status CHECK (((status)::text = ANY (ARRAY[('open'::character varying)::text, ('closed'::character varying)::text])))
 );
 
@@ -1319,6 +1320,7 @@ CREATE TABLE public.sales_order (
     updated_by uuid,
     offline_at timestamp with time zone,
     stock_review boolean DEFAULT false NOT NULL,
+    late_entry boolean DEFAULT false NOT NULL,
     CONSTRAINT ck_sales_order_channel CHECK (((channel)::text = ANY (ARRAY[('counter'::character varying)::text, ('pos'::character varying)::text, ('mobile'::character varying)::text, ('phone'::character varying)::text, ('online'::character varying)::text, ('field'::character varying)::text, ('desktop'::character varying)::text]))),
     CONSTRAINT ck_sales_order_status CHECK (((status)::text = ANY (ARRAY[('draft'::character varying)::text, ('quote'::character varying)::text, ('confirmed'::character varying)::text, ('completed'::character varying)::text, ('cancelled'::character varying)::text, ('expired'::character varying)::text])))
 );
@@ -1570,6 +1572,24 @@ CREATE TABLE public.store (
     updated_by uuid
 );
 
+CREATE TABLE public.sync_device (
+    tenant_id character varying(14) NOT NULL,
+    id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    number integer NOT NULL,
+    platform character varying(10) NOT NULL,
+    name character varying(100),
+    app_version character varying(30),
+    push_token character varying(255),
+    pending integer DEFAULT 0 NOT NULL,
+    last_seen_at timestamp with time zone NOT NULL,
+    revoked_at timestamp with time zone,
+    created_at timestamp with time zone NOT NULL,
+    pushed_at timestamp with time zone,
+    CONSTRAINT ck_sync_device_pending CHECK ((pending >= 0)),
+    CONSTRAINT ck_sync_device_platform CHECK (((platform)::text = ANY (ARRAY[('ios'::character varying)::text, ('android'::character varying)::text, ('windows'::character varying)::text])))
+);
+
 CREATE TABLE public.unit (
     tenant_id character varying(14) NOT NULL,
     id uuid NOT NULL,
@@ -1776,6 +1796,9 @@ ALTER TABLE ONLY public.stock_transfer_item
 
 ALTER TABLE ONLY public.store
     ADD CONSTRAINT pk_store PRIMARY KEY (tenant_id, id);
+
+ALTER TABLE ONLY public.sync_device
+    ADD CONSTRAINT pk_sync_device PRIMARY KEY (tenant_id, id);
 
 ALTER TABLE ONLY public.unit
     ADD CONSTRAINT pk_unit PRIMARY KEY (tenant_id, id);
@@ -2069,6 +2092,10 @@ CREATE INDEX ix_fiscal_document_created_at ON public.fiscal_document USING btree
 CREATE UNIQUE INDEX uq_fiscal_document_number ON public.fiscal_document USING btree (tenant_id, environment, series, number) WHERE (((kind)::text = 'nfe'::text) AND ((status)::text <> ALL (ARRAY[('rejected'::character varying)::text, ('error'::character varying)::text])));
 
 CREATE INDEX ix_fiscal_document_next_check_at ON public.fiscal_document USING btree (next_check_at) WHERE ((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('cancelling'::character varying)::text]));
+
+CREATE UNIQUE INDEX uq_sync_device_number ON public.sync_device USING btree (tenant_id, number);
+
+CREATE INDEX ix_sync_device_user_id ON public.sync_device USING btree (tenant_id, user_id);
 
 CREATE UNIQUE INDEX uq_cash_session_open ON public.cash_session USING btree (tenant_id, operator_id, store_id) WHERE ((status)::text = 'open'::text);
 
@@ -2536,6 +2563,12 @@ ALTER TABLE ONLY public.stock_transfer
 
 ALTER TABLE ONLY public.store
     ADD CONSTRAINT fk_store_tenant_id FOREIGN KEY (tenant_id) REFERENCES public.company(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.sync_device
+    ADD CONSTRAINT fk_sync_device_tenant_id FOREIGN KEY (tenant_id) REFERENCES public.company(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.sync_device
+    ADD CONSTRAINT fk_sync_device_user_id FOREIGN KEY (user_id) REFERENCES public.custom_user(id);
 
 ALTER TABLE ONLY public.unit
     ADD CONSTRAINT fk_unit_tenant_id FOREIGN KEY (tenant_id) REFERENCES public.company(id) ON DELETE CASCADE;

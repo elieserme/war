@@ -1,0 +1,200 @@
+/**
+ * The local database and its sync while signed in (13 §5): one database per user and company,
+ * opened when the session starts and closed when it ends; the service keeps it in step with the
+ * API (sync/service.ts). The screens read the database (F13.3) and wake the service after a
+ * write. Signing out erases the database (asking first when something did not arrive); a device
+ * disconnected by its user or an admin erases it too and signs out (13 §4.4).
+ */
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useQueryClient} from '@tanstack/react-query';
+import {Alert, AppState, Platform} from 'react-native';
+import NetInfo from '@react-native-community/netinfo';
+import Constants from 'expo-constants';
+import {fetch as streamFetch} from 'expo/fetch';
+
+import {API_URL} from '../config';
+import {getAccessToken, refreshSession} from '../auth/session';
+import {deleteLocalDb, openLocalDb} from '../db/expo';
+import {deletePhotoFile} from '../lib/photoQueue';
+import {SyncEngine} from '../sync/engine';
+import type {StreamFetch} from '../sync/events';
+import {apiHttp} from '../sync/http';
+import {SyncService} from '../sync/service';
+import {setActiveSync} from '../sync/background';
+import {pushToken} from '../sync/push';
+import {registerSync, unregisterSync} from '../sync/task';
+import {useAuth} from './useAuth';
+import {useTranslation} from './useTranslation';
+import {LOCAL, SyncContext, type SyncContextValue, useSync} from '../sync/context';
+
+export {LOCAL, useLocalDb, useSync} from '../sync/context';
+
+const closed: SyncContextValue = {db: null, engine: null, state: null, wake: () => {}, erase: async () => {}};
+
+interface Open {
+  close: () => Promise<void>;
+  companyId: string;
+  userId: string;
+}
+
+export function SyncProvider({children}: {children: React.ReactNode}) {
+  const {status, user, company, signOut} = useAuth();
+  const [value, setValue] = useState<SyncContextValue>(closed);
+  const userId = status === 'signedIn' ? user?.id : undefined;
+  const companyId = status === 'signedIn' ? company?.id : undefined;
+  // signOut changes with every state of the session; the database must not
+  const signOutRef = useRef(signOut);
+  useEffect(() => {
+    signOutRef.current = signOut;
+  }, [signOut]);
+  const open = useRef<Open | null>(null);
+
+  /** Closes the database of the session and erases it with its key */
+  const erase = useCallback(async () => {
+    const current = open.current;
+    if (!current) return;
+    open.current = null;
+    setValue(closed);
+    await setActiveSync(null);
+    await unregisterSync();
+    await current.close();
+    await deleteLocalDb(current.companyId, current.userId);
+  }, []);
+
+  useEffect(() => {
+    if (!userId || !companyId) return;
+    let ended = false;
+    (async () => {
+      const local = await openLocalDb(companyId, userId);
+      if (ended) {
+        await local.close();
+        return;
+      }
+      const engine = new SyncEngine({
+        db: local.db,
+        http: apiHttp,
+        platform: Platform.OS === 'ios' ? 'ios' : 'android',
+        deviceName: Constants.deviceName ?? null,
+        appVersion: Constants.expoConfig?.version ?? null,
+        // The file of a photo that went up or was discarded
+        onDone: deletePhotoFile,
+        pushToken,
+      });
+      const deviceId = await engine.deviceId();
+      const service = new SyncService({
+        engine,
+        events: {
+          url: `${API_URL}/sync/events?deviceId=${deviceId}`,
+          fetch: streamFetch as unknown as StreamFetch,
+          token: getAccessToken,
+          refresh: async () => {
+            try {
+              return (await refreshSession(getAccessToken())) !== null;
+            } catch {
+              return true;
+            }
+          },
+        },
+        onNetwork: (listener) => NetInfo.addEventListener((s) => listener(!!s.isConnected)),
+        onAppState: (listener) => {
+          const subscription = AppState.addEventListener('change', (next) => listener(next === 'active'));
+          return () => subscription.remove();
+        },
+        onEnd: (outcome) => {
+          if (outcome !== 'revoked') return;
+          // Disconnected: what the device keeps is erased (13 §4.4)
+          void erase()
+            .catch(() => undefined)
+            .then(() => signOutRef.current());
+        },
+      });
+      const off = service.subscribe((state) => setValue((v) => (v.engine === engine ? {...v, state} : v)));
+      let closing: Promise<void> | null = null;
+      open.current = {
+        companyId,
+        userId,
+        close: () =>
+          (closing ??= (async () => {
+            off();
+            service.stop();
+            await local.close().catch(() => undefined);
+          })()),
+      };
+      setValue({db: local.db, engine, state: service.state, wake: () => service.wake(), erase});
+      service.start();
+      // The background task syncs this session while the app is not open (13 §7)
+      await setActiveSync({companyId, userId});
+      await registerSync();
+    })().catch(() => {
+      // The database could not be opened (a key lost with a restored backup): the app goes on
+      // online, as before the local database
+    });
+    return () => {
+      ended = true;
+      const current = open.current;
+      open.current = null;
+      void current?.close();
+      setValue(closed);
+    };
+  }, [userId, companyId, erase]);
+
+  // A sync that ended reads again what the screens read from the database
+  const queryClient = useQueryClient();
+  const syncedAt = useRef<string | null>(null);
+  useEffect(() => {
+    const at = value.state?.syncedAt ?? null;
+    if (at && at !== syncedAt.current) {
+      syncedAt.current = at;
+      void queryClient.invalidateQueries({predicate: (query) => query.queryKey.includes(LOCAL)});
+    }
+  }, [value.state?.syncedAt, queryClient]);
+
+  const memo = useMemo(() => value, [value]);
+  return <SyncContext.Provider value={memo}>{children}</SyncContext.Provider>;
+}
+
+/**
+ * Signing out of this device (13 §4.4): with items that did not arrive, it asks to wait for the
+ * connection; "Sair mesmo assim" asks again and drops them. Then the database is erased and the
+ * session ends.
+ */
+export function useSignOut(): (allDevices?: boolean) => Promise<void> {
+  const {engine, erase} = useSync();
+  const {signOut} = useAuth();
+  const {t} = useTranslation();
+  return useCallback(
+    async (allDevices = false) => {
+      const go = async () => {
+        await erase().catch(() => undefined);
+        await signOut(allDevices);
+      };
+      const counts = engine ? await engine.counts().catch(() => ({pending: 0, conflicts: 0})) : {pending: 0, conflicts: 0};
+      const count = counts.pending + counts.conflicts;
+      if (!count) return go();
+      Alert.alert(t('sync.signOutTitle'), t('sync.signOutText', {count}), [
+        {text: t('sync.signOutWait'), style: 'cancel'},
+        {
+          text: t('sync.signOutAnyway'),
+          style: 'destructive',
+          onPress: () =>
+            Alert.alert(t('sync.signOutSureTitle'), t('sync.signOutSureText'), [
+              {text: t('common.cancel'), style: 'cancel'},
+              {text: t('sync.signOutDiscard'), style: 'destructive', onPress: () => void go()},
+            ]),
+        },
+      ]);
+    },
+    [engine, erase, signOut, t],
+  );
+}
+
+/**
+ * What a sale or an order made without connection needs (13 §4.1): the permission, the local
+ * database loaded and the device's number for the provisional code; null when it cannot be.
+ */
+export function useOfflineWriter(permission: 'sales.offline' | 'service_orders.offline') {
+  const {db, engine, state, wake} = useSync();
+  const {can, user} = useAuth();
+  const ready = !!db && !!engine && !!state?.syncedAt && state.deviceNumber !== null && !!user && can(permission);
+  return ready ? {db: db!, engine: engine!, deviceNumber: state!.deviceNumber!, userId: user!.id, wake} : null;
+}

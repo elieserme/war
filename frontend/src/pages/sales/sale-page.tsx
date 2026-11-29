@@ -205,6 +205,24 @@ export function SalePage() {
         </Alert>
       )}
 
+      {/* Made offline, it arrived after its cash session was closed (docs/13 §3.3) */}
+      {order.lateEntry && (
+        <Alert className="mb-5">
+          <AlertTriangle />
+          <AlertDescription>
+            Feita sem conexão, esta venda chegou depois do fechamento do caixa em que foi feita: entrou nele e a diferença do fechamento foi refeita.
+            {order.cashSessionId && (
+              <>
+                {' '}
+                <Link className="font-medium underline" to={`/finance/cash-sessions/${order.cashSessionId}`}>
+                  Ver o caixa
+                </Link>
+              </>
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
+
       {/* The actions of the status */}
       <div className="mb-5 flex flex-wrap gap-2">
         {editable && can('sales.update') && (

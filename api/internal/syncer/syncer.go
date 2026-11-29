@@ -10,8 +10,12 @@
 // delete of a record is written; a record deleted and then restored is not answered as deleted.
 //
 // The scope is a hash of what the caller sees (the stores of their membership, the permissions
-// the entities need and the ones that hide parts of them): when it changes, a cursor made for
-// the old one answers 410 sync_reset and the client loads everything again.
+// the entities need and the ones that hide parts of them, the profile): when it changes, a
+// cursor made for the old one answers 410 sync_reset and the client loads everything again.
+//
+// The profile mobile (?profile=mobile, docs/13 §3.2) keeps less, for a phone: only the caller's
+// own sales of the last 30 days (even with sales.view_all), the open service orders that are
+// theirs and theirs of the last 30 days, and only the open cash sessions.
 package syncer
 
 import (
@@ -41,6 +45,8 @@ const (
 	maxLimit     = 1000
 	// Sales and service orders older than this stay on the server
 	window = 90
+	// The same of the profile mobile
+	mobileWindow = 30
 	// The version of the cursor: another one answers 410
 	cursorVersion = 1
 )
@@ -64,6 +70,8 @@ type session struct {
 	app    *core.App
 	caller *core.Caller
 	stores []uuid.UUID
+	// The profile mobile
+	mobile bool
 }
 
 func (s *session) storeIn(q *core.Query, column string) {
@@ -102,15 +110,32 @@ var entities = []entity{
 	{name: "cash_session", spec: &sales.CashSession, permission: "cash_sessions.open", scope: func(s *session, q *core.Query) {
 		s.storeIn(q, "store_id")
 		q.Push(" and operator_id = ").Bind(s.caller.UserID)
+		if s.mobile {
+			q.Push(" and status = 'open'")
+			return
+		}
 		q.Push(" and (status = 'open' or opened_at >= ").Bind(core.Now().AddDate(0, 0, -window)).Push(")")
 	}},
 	{name: "sales_order", spec: &sales.Order, scope: func(s *session, q *core.Query) {
+		if s.mobile {
+			s.storeIn(q, "store_id")
+			q.Push(" and seller_id = ").Bind(s.caller.UserID)
+			q.Push(" and issue_date >= ").Bind(core.Today().AddDate(0, 0, -mobileWindow))
+			return
+		}
 		owner(&sales.Order)(s, q)
 		q.Push(" and issue_date >= ").Bind(core.Today().AddDate(0, 0, -window))
 	}},
 	{name: "service_order", spec: &serviceorders.Order, scope: func(s *session, q *core.Query) {
-		owner(&serviceorders.Order)(s, q)
-		q.Push(" and (status not in ('delivered', 'cancelled') or opened_at >= ").Bind(core.Now().AddDate(0, 0, -window)).Push(")")
+		days := window
+		if s.mobile {
+			s.storeIn(q, "store_id")
+			q.Push(" and (technician_id = ").Bind(s.caller.UserID).Push(" or attendant_id = ").Bind(s.caller.UserID).Push(")")
+			days = mobileWindow
+		} else {
+			owner(&serviceorders.Order)(s, q)
+		}
+		q.Push(" and (status not in ('delivered', 'cancelled') or opened_at >= ").Bind(core.Now().AddDate(0, 0, -days)).Push(")")
 	}},
 }
 
@@ -187,8 +212,11 @@ func decode(text, scope string) (*cursor, error) {
 }
 
 // scopeOf is the hash of what the caller sees
-func scopeOf(caller *core.Caller, stores []uuid.UUID) string {
+func scopeOf(caller *core.Caller, stores []uuid.UUID, mobile bool) string {
 	h := sha256.New()
+	if mobile {
+		h.Write([]byte("mobile|"))
+	}
 	ids := make([]string, len(stores))
 	for i, s := range stores {
 		ids[i] = s.String()
@@ -209,9 +237,10 @@ func scopeOf(caller *core.Caller, stores []uuid.UUID) string {
 	return hex.EncodeToString(h.Sum(nil))[:16]
 }
 
-// Routes: GET /v1/sync/changes
+// Routes: GET /v1/sync/changes, GET /v1/sync/events and the devices (devices.go)
 func Routes(app *core.App, r *core.Router) {
 	g := r.Group("/v1/sync")
+	deviceRoutes(app, g)
 	g.GET("/changes", func(c fiber.Ctx) error { return changes(app, c) })
 	g.Document("GET", "/changes", document())
 	g.GET("/events", func(c fiber.Ctx) error { return events(app, c) })
@@ -231,7 +260,20 @@ func changes(app *core.App, c fiber.Ctx) error {
 	if err := caller.Require("products.read"); err != nil {
 		return err
 	}
+	if err := checkDevice(app, c, caller, tenant); err != nil {
+		return err
+	}
 	o := core.OriginOf(c)
+	mobile := false
+	if profile, ok := o.Param("profile"); ok {
+		switch profile {
+		case "desktop":
+		case "mobile":
+			mobile = true
+		default:
+			return core.Invalid("profile", "Informe desktop ou mobile.")
+		}
+	}
 	limit := defaultLimit
 	if text, ok := o.Param("limit"); ok {
 		n, err := strconv.Atoi(text)
@@ -240,8 +282,8 @@ func changes(app *core.App, c fiber.Ctx) error {
 		}
 		limit = n
 	}
-	s := &session{app: app, caller: caller, stores: caller.Access().StoreIDs}
-	scope := scopeOf(caller, s.stores)
+	s := &session{app: app, caller: caller, stores: caller.Access().StoreIDs, mobile: mobile}
+	scope := scopeOf(caller, s.stores, mobile)
 	since, _ := o.Param("since")
 	cur, err := decode(since, scope)
 	if err != nil {
@@ -491,22 +533,26 @@ func document() core.Doc {
 	return core.Doc{
 		Op: core.JSONObject{
 			"tags":        []any{"Sync"},
-			"summary":     "O que mudou desde o cursor (o app desktop, offline)",
-			"description": "Cada linha como o GET do recurso a responde; as excluídas com op delete. Sem since, a carga inicial. Com more, chame de novo com o cursor. 410 sync_reset: o escopo mudou (lojas, permissões) ou o cursor é de outra versão; carregue tudo de novo.",
+			"summary":     "O que mudou desde o cursor (os apps desktop e mobile, offline)",
+			"description": "Cada linha como o GET do recurso a responde; as excluídas com op delete. Sem since, a carga inicial. Com more, chame de novo com o cursor. 410 sync_reset: o escopo mudou (lojas, permissões, perfil) ou o cursor é de outra versão; carregue tudo de novo. O perfil mobile guarda menos: só as vendas do usuário dos últimos 30 dias, as OS abertas dele e as dele dos últimos 30 dias e só os caixas abertos. Com deviceId, um aparelho desconectado recebe 401 device_revoked e o de outro usuário 409 device_conflict.",
 			"security":    []any{core.JSONObject{"Bearer": []any{}}},
 			"parameters": []any{
 				core.JSONObject{"name": "since", "in": "query", "description": "O cursor da chamada anterior",
 					"schema": core.JSONObject{"type": "string"}},
 				core.JSONObject{"name": "limit", "in": "query", "description": "Quantas mudanças (1 a 1000, padrão 500)",
 					"schema": core.JSONObject{"type": "integer", "minimum": 1, "maximum": maxLimit}},
+				core.JSONObject{"name": "profile", "in": "query", "description": "O que o app guarda (padrão desktop)",
+					"schema": core.JSONObject{"type": "string", "enum": []any{"desktop", "mobile"}}},
+				deviceIDParameter(),
 			},
 			"responses": core.JSONObject{
 				"200": core.JSONObject{"description": "As mudanças", "content": core.JSONObject{
 					"application/json": core.JSONObject{"schema": ref("SyncChanges")}}},
-				"401": problem("Autenticação necessária"),
+				"401": problem("Autenticação necessária, ou o aparelho foi desconectado"),
 				"403": problem("Sem a permissão"),
+				"409": problem("O aparelho é de outro usuário"),
 				"410": problem("Carregue tudo de novo"),
-				"422": problem("Cursor ou limite inválido"),
+				"422": problem("Cursor, limite, perfil ou aparelho inválido"),
 			},
 		},
 		Schemas: map[string]core.JSONObject{
@@ -533,4 +579,9 @@ func document() core.Doc {
 			},
 		},
 	}
+}
+
+func deviceIDParameter() core.JSONObject {
+	return core.JSONObject{"name": "deviceId", "in": "query", "description": "O aparelho que sincroniza (PUT /v1/sync/devices/{id})",
+		"schema": core.JSONObject{"type": "string", "format": "uuid"}}
 }

@@ -86,6 +86,8 @@ As variáveis de ambiente são as de `../docs/02-api.md` §4, entre elas:
 | `BILLING_TRIAL_DAYS` | 14 | os dias do teste grátis de uma empresa nova (`../docs/10-plataforma-e-cobranca.md` §3.3) |
 | `BILLING_INVOICE_DAYS_BEFORE` | 5 | a fatura sai estes dias antes do fim do período (§3.4) |
 | `BILLING_GRACE_DAYS` | 7 | dias de atraso até a empresa ficar somente leitura |
+| `EXPO_PUSH_ACCESS_TOKEN` | vazia | o token de acesso da Expo do projeto do app; vazio, o push silencioso aos celulares fica desligado (`../docs/13-mobile-offline.md` §3.4) |
+| `EXPO_PUSH_URL` | `https://exp.host/--/api/v2/push/send` | trocada nos testes |
 | `MERCADOPAGO_ACCESS_TOKEN` | vazia | o token do Mercado Pago; vazio, o pagamento on-line fica desligado (`503 billing_unavailable`) |
 | `MERCADOPAGO_PUBLIC_KEY` | vazia | a chave pública da conta, entregue ao Payment Brick do frontend; vazia, pagamento desligado |
 | `MERCADOPAGO_WEBHOOK_SECRET` | vazia | a chave que confere o `x-signature` dos webhooks |

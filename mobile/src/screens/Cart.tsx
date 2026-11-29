@@ -31,9 +31,11 @@ import {
   validQuantity,
   type CartLine,
 } from '../shared/sale';
+import {useOfflineWriter} from '../hooks/useSync';
 
 export default function Cart() {
   const {t} = useTranslation();
+  const writer = useOfflineWriter('sales.offline');
   const {can} = useAuth();
   const {storeId} = useStore();
   const {cart, update, clear} = useCart();
@@ -48,8 +50,11 @@ export default function Cart() {
   const total = server ? cents(server.total) : local.total;
   const overLimit = discountPercentOf(local) > MAX_DISCOUNT_WITHOUT_APPROVAL + 1e-9 && !editPrice;
   const offline = error instanceof NetworkError;
+  // Without connection, who may sells with the totals of the app (13 §4.1)
+  const offlineSale = offline && !!writer;
   const invalid = cart.lines.find((line) => !validQuantity(line));
-  const ready = !!storeId && cart.lines.length > 0 && !error && !overLimit && !invalid && !calculating;
+  const ready = !!storeId && cart.lines.length > 0 && (!error || offlineSale) && !overLimit && !invalid && (!calculating || offlineSale);
+  const quoteReady = ready && !error;
 
   const setLine = (key: string, patch: Partial<CartLine>) =>
     update((current) => ({...current, lines: current.lines.map((line) => (line.key === key ? {...line, ...patch} : line))}));
@@ -216,7 +221,7 @@ export default function Cart() {
       {cart.lines.length ? (
         <Block flex={0} color={colors.card} padding={sizes.padding} style={{borderTopWidth: 1, borderTopColor: String(colors.light)}}>
           {offline ? (
-            <Notice tone="warning" message={t('cart.offline')} />
+            <Notice tone="warning" message={offlineSale ? t('cart.offlineSale') : t('cart.offline')} />
           ) : error ? (
             <Notice message={errorMessage(error)} />
           ) : overLimit ? (
@@ -252,8 +257,8 @@ export default function Cart() {
             </Text>
           </Button>
           <Block row flex={0} justify="space-between" marginTop={sizes.xs}>
-            <Button flex={0} disabled={!ready || quote.isPending} onPress={() => quote.mutate()}>
-              <Text primary semibold style={{opacity: ready ? 1 : 0.5}}>
+            <Button flex={0} disabled={!quoteReady || quote.isPending} onPress={() => quote.mutate()}>
+              <Text primary semibold style={{opacity: quoteReady ? 1 : 0.5}}>
                 {quote.isPending ? '…' : t('cart.saveQuote')}
               </Text>
             </Button>

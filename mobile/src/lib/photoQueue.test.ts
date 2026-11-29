@@ -1,9 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system/legacy';
 
-import {api} from '../api/client';
-import {ApiError, NetworkError} from '../api/errors';
-import {clearQueue, enqueuePhoto, flushQueue, readQueue} from './photoQueue';
+import type {OutboxItem} from '../sync/engine';
+import {deletePhotoFile, legacyPhotos, photoItem, photoOf, preparePhoto} from './photoQueue';
 
 jest.mock('@react-native-async-storage/async-storage', () => {
   const store = new Map<string, string>();
@@ -29,40 +28,51 @@ jest.mock('expo-image-manipulator', () => ({
     }),
   },
 }));
-jest.mock('../api/client', () => ({api: {post: jest.fn()}}));
-jest.mock('expo-secure-store', () => ({}));
 
-const post = api.post as jest.Mock;
+beforeEach(() => mockResize.mockReset());
 
-beforeEach(async () => {
-  await clearQueue();
-  post.mockReset();
-  mockResize.mockReset();
-});
-
-test('a photo is resized to 1600 px, copied to the app folder and waits in the queue', async () => {
-  await enqueuePhoto('c1', 'o1', 'file:///camera/1.jpg', 4000, 3000);
+test('a photo is resized to 1600 px and copied to the app folder', async () => {
+  const photo = await preparePhoto('file:///camera/1.jpg', 4000, 3000);
   expect(mockResize).toHaveBeenCalledWith({width: 1600});
-  const [photo] = await readQueue();
-  expect(photo).toMatchObject({companyId: 'c1', orderId: 'o1'});
-  expect(photo.uri).toMatch(/^file:\/\/\/app\/photo-queue\/.+\.jpg$/);
+  expect(photo.uri).toBe(`file:///app/photo-queue/${photo.id}.jpg`);
   expect(FileSystem.copyAsync).toHaveBeenCalledWith({from: 'file:///cache/resized.jpg', to: photo.uri});
+  await preparePhoto('file:///camera/2.jpg', 800, 600);
+  expect(mockResize).toHaveBeenCalledTimes(1);
 });
 
-test('without connection the photos stay; sent, or refused by the API, they leave', async () => {
-  await enqueuePhoto('c1', 'o1', 'file:///a.jpg');
-  await enqueuePhoto('c1', 'o2', 'file:///b.jpg');
-  await enqueuePhoto('c2', 'o3', 'file:///c.jpg');
+test('a photo is an outbox item of its order, and back', async () => {
+  const item = photoItem('o1', 'p1', 'file:///app/photo-queue/p1.jpg');
+  expect(item).toEqual({
+    kind: 'photo',
+    entityId: 'o1',
+    method: 'POST',
+    path: '/service-orders/o1/attachments',
+    body: {file: {uri: 'file:///app/photo-queue/p1.jpg', name: 'p1.jpg', type: 'image/jpeg'}, fields: {kind: 'photo', fileName: 'foto-p1.jpg'}},
+  });
+  const stored = {
+    id: 'i1',
+    kind: 'photo',
+    entity_id: 'o1',
+    body: JSON.stringify(item.body),
+    status: 'conflict',
+    created_at: '2026-11-24T12:00:00.000Z',
+  } as OutboxItem;
+  expect(photoOf(stored)).toEqual({id: 'i1', orderId: 'o1', uri: 'file:///app/photo-queue/p1.jpg', createdAt: Date.parse('2026-11-24T12:00:00.000Z'), refused: true});
+  expect(photoOf({...stored, kind: 'sales_order'})).toBeNull();
+  await deletePhotoFile(stored);
+  expect(FileSystem.deleteAsync).toHaveBeenCalledWith('file:///app/photo-queue/p1.jpg', {idempotent: true});
+});
 
-  post.mockRejectedValueOnce(new NetworkError());
-  expect(await flushQueue('c1')).toBe(2);
-  expect(post).toHaveBeenCalledTimes(1);
-
-  post.mockResolvedValueOnce({}).mockRejectedValueOnce(new ApiError(409, {status: 409, errors: {}}));
-  expect(await flushQueue('c1')).toBe(0);
-  expect(post.mock.calls[1][0]).toBe('/service-orders/o1/attachments');
-  expect(post.mock.calls[2][0]).toBe('/service-orders/o2/attachments');
-  // The other company's photo is not sent
-  expect((await readQueue()).map((photo) => photo.orderId)).toEqual(['o3']);
-  expect(AsyncStorage.setItem).toHaveBeenCalled();
+test('the old queue of the company is taken once; the other companies wait', async () => {
+  await AsyncStorage.setItem(
+    'decisao.photoQueue',
+    JSON.stringify([
+      {id: 'a', companyId: 'c1', orderId: 'o1', uri: 'file:///a.jpg'},
+      {id: 'b', companyId: 'c2', orderId: 'o2', uri: 'file:///b.jpg'},
+    ]),
+  );
+  expect((await legacyPhotos('c1')).map((p) => p.id)).toEqual(['a']);
+  expect(await legacyPhotos('c1')).toEqual([]);
+  expect((await legacyPhotos('c2')).map((p) => p.id)).toEqual(['b']);
+  expect(await AsyncStorage.getItem('decisao.photoQueue')).toBeNull();
 });

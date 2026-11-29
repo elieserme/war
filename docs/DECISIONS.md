@@ -54,7 +54,16 @@ O repositório desenvolve **duas soluções do mesmo ERP, lado a lado**, sobre o
 - **O comprovante é um PDF de 80 mm** feito no aparelho com o layout do web, compartilhado; a
   impressão Bluetooth fica para depois.
 - **Offline só de leitura e só do que já foi visto:** o detalhe do produto fica no aparelho por uma
-  semana; a busca precisa de conexão.
+  semana; a busca precisa de conexão. A F13 (13) troca isso pelo modelo do desktop: banco local,
+  venda e OS offline para quem tem `sales.offline` e `service_orders.offline`; a F13.1 (APIs) está
+  feita; a F13.2 e a F13.3 trouxeram o banco local às telas de leitura (estoque, clientes, OS), a
+  fila de envio e a entrada sem conexão. A F13.4 e a F13.5 trouxeram a venda e a abertura de OS sem
+  conexão; o resto da OS segue online.
+- **A venda online não passa pela fila** (13 §4.1): sobe direto, com o id do app, e um erro da API
+  aparece na tela; só sem conexão (ou com a conexão caindo no envio) ela fica no aparelho, e o mesmo
+  id evita a venda dobrada. Assim a fila só guarda o que não tinha como subir.
+- **Sair apaga o banco local** da empresa (e pergunta antes quando há itens que não chegaram); a
+  sessão que vence sozinha não apaga, para a fila subir quando o usuário entrar de novo.
 - **As OS no app são as do web**, com as mesmas transições; atribuir o técnico depois de aberta fica no web.
 - **Fotos numa fila do aparelho:** a OS abre sem esperar as fotos, que sobem quando houver conexão;
   uma recusada pela API (OS cancelada) sai da fila, e sair do app a apaga.
@@ -376,6 +385,17 @@ O repositório desenvolve **duas soluções do mesmo ERP, lado a lado**, sobre o
 - **Caixa:** esperado = abertura + vendas em dinheiro (líquidas do troco, menos estornos) +
   suprimentos − sangrias; a diferença no fechamento vira `cash_closing_adjustment`. A venda trava a
   sessão em modo compartilhado (`for share`), para o fechamento não correr junto com ela.
+- **Venda offline no caixa já fechado** (13 §3.3): entra na sessão que estava aberta no `offlineAt`,
+  mesmo fechada, porque o dinheiro estava na gaveta quando ela foi contada. O esperado cresce, a
+  diferença é refeita e o ajuste do fechamento é corrigido pelo mesmo valor (a conta fica com o
+  contado); `lateEntry` na venda e `lateCash` na sessão mostram o que chegou depois. Recusar deixaria
+  na fila um conflito sem solução (o dinheiro foi recebido); bloquear o fechamento até a fila esvaziar
+  travaria o caixa por um celular perdido, então o fechamento só avisa (`pendingDevices`). Essa
+  sessão é travada para alteração (`for update`), não compartilhada: duas vendas atrasadas mudam a
+  mesma sessão.
+- **Vender e abrir OS offline pede permissão** (`sales.offline`, `service_orders.offline`), conferida
+  em todo `offlineAt`; os perfis que criavam vendas e OS a ganharam na migração, para o desktop seguir
+  como estava.
 - **Orçamentos vencidos** viram `expired` por um job de hora em hora (`sales.ExpireQuotes`, `UPDATE`
   direto, sem revisão); antes disso, confirmar ou concluir um orçamento vencido dá `409 quote_expired`.
 - **Impressão** (`/sales-orders/{id}/print`): JSON com empresa, loja, cliente, venda, pagamentos e o

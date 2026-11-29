@@ -4,6 +4,8 @@
  * credit card, the authorization code of a card and the first due date of the crediário (which
  * needs a customer). Paying in cash needs the cash of the store open. Concluir sends the sale with
  * complete: true (07 §9.4); a 409 insufficient_stock goes back to the cart showing the lines.
+ * Without connection, who has sales.offline concludes it on the device (13 §4.1): kept with a
+ * provisional code and sent by the sync; the same when the connection drops while sending.
  */
 import React, {useState} from 'react';
 import {ActivityIndicator} from 'react-native';
@@ -19,6 +21,9 @@ import type {PaymentMethod, SalesOrder} from '../api/types';
 import {useAuth} from '../hooks/useAuth';
 import {useCart} from '../hooks/useCart';
 import {useStore} from '../hooks/useStore';
+import {useOfflineWriter} from '../hooks/useSync';
+import {recordSale} from '../sync/sale';
+import {uuid7} from '../sync/uuid7';
 import {useTheme, useTranslation} from '../hooks';
 import type {AppStackParams} from '../navigation/types';
 import {addDays, cents, decimalText, formatDate, formatMoney, fromCents, parseDateText, parseDecimal} from '../shared/format';
@@ -29,7 +34,8 @@ let sequence = 0;
 
 export default function Payment() {
   const {t} = useTranslation();
-  const {can} = useAuth();
+  const {can, user} = useAuth();
+  const writer = useOfflineWriter('sales.offline');
   const {storeId} = useStore();
   const {cart, clear} = useCart();
   const {colors, gradients, sizes} = useTheme();
@@ -53,13 +59,14 @@ export default function Payment() {
   const needsCustomer = rows.find((row) => row.method.generatesReceivable) && !cart.customer;
   const badDue = rows.some((row) => row.method.generatesReceivable && !row.firstDueDate);
   const offline = calcError instanceof NetworkError;
+  const offlineSale = offline && !!writer;
   const ready =
     rows.length > 0 &&
     remaining === 0 &&
     !needsCustomer &&
     !badDue &&
     !cashClosed &&
-    !offline &&
+    (!offline || offlineSale) &&
     rows.every((row) => cents(parseDecimal(row.amount)) > 0);
 
   const add = (method: PaymentMethod) => {
@@ -75,13 +82,36 @@ export default function Payment() {
   const patch = (key: string, value: Partial<PaymentRow>) => setRows((list) => list.map((row) => (row.key === key ? {...row, ...value} : row)));
 
   const finish = useMutation({
-    mutationFn: () => api.post<SalesOrder>('/sales-orders', {...cartToBody(cart, storeId as string), payments, complete: true}),
-    onSuccess: (order) => {
+    mutationFn: async (): Promise<{order: SalesOrder; local: boolean}> => {
+      // The id of the app: a sale sent again (the answer lost) is the same sale
+      const id = uuid7();
+      if (!offlineSale) {
+        try {
+          return {order: await api.post<SalesOrder>('/sales-orders', {...cartToBody(cart, storeId as string), id, payments, complete: true}), local: false};
+        } catch (error) {
+          if (!(error instanceof NetworkError) || !writer || !user) throw error;
+        }
+      }
+      if (!writer || !user) throw new NetworkError();
+      const order = await recordSale(writer.db, writer.engine, {
+        id,
+        cart,
+        storeId: storeId as string,
+        sellerId: user.id,
+        payments,
+        deviceNumber: writer.deviceNumber,
+        now: new Date(),
+      });
+      writer.wake();
+      return {order, local: true};
+    },
+    onSuccess: ({order, local}) => {
       clear();
       queryClient.invalidateQueries({queryKey: ['sales-orders']});
       queryClient.invalidateQueries({queryKey: ['cash-sessions']});
       queryClient.invalidateQueries({queryKey: ['availability']});
-      navigation.reset({index: 1, routes: [{name: 'Home'}, {name: 'SaleDone', params: {id: order.id, change: order.changeAmount}}]});
+      queryClient.invalidateQueries({queryKey: ['product']});
+      navigation.reset({index: 1, routes: [{name: 'Home'}, {name: 'SaleDone', params: {id: order.id, change: order.changeAmount, local}}]});
     },
     onError: (error) => {
       if (error instanceof ApiError && error.code === 'insufficient_stock') {
@@ -112,7 +142,7 @@ export default function Payment() {
           {summary(t('payment.change'), change, String(colors.success))}
         </Block>
 
-        {offline ? <Notice tone="warning" message={t('cart.offline')} /> : null}
+        {offline ? <Notice tone="warning" message={offlineSale ? t('cart.offlineSale') : t('cart.offline')} /> : null}
         {needsCustomer ? <Notice tone="warning" message={t('payment.needsCustomer', {method: rows.find((r) => r.method.generatesReceivable)?.method.name})} /> : null}
         {cashClosed ? (
           <Block flex={0} marginBottom={sizes.sm}>

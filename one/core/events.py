@@ -4,6 +4,7 @@ The events of the sync (docs/12 §3.3), as the Go API's core/changes.go and sync
 What changed: a save or delete of a synced model (core.sync.entities) marks its entity, and when
 the transaction commits the entities of each company are published on Redis (sync:{tenant}),
 once per transaction. A write that skips the signals (a queryset update, bulk_create) calls touch.
+The same commit queues the silent push to the company's phones (core/push.py), with the push on.
 
 The stream: GET /v1/sync/events, served by the events service (uvicorn on config.asgi_events,
 the same image, only this route and /health), never by gunicorn. A text/event-stream that
@@ -14,7 +15,9 @@ caller reads,
     data: {"entities":["sales_order","stock_balance"]}
 
 with a comment (": ping") every 25 s. It ends when the access token expires (the client renews
-it and connects again), when the client leaves and when Redis is lost.
+it and connects again), when the client leaves and when Redis is lost. With ?deviceId= (the
+mobile, docs/13 §3.1) a revoked device answers 401 device_revoked and another user's 409
+device_conflict, as GET /v1/sync/changes.
 """
 
 from __future__ import annotations
@@ -25,10 +28,13 @@ import logging
 import time
 import uuid
 from collections import defaultdict
+from urllib.parse import parse_qs
 
 from django.conf import settings
 from django.db import transaction
 from django.db.models.signals import post_delete, post_save
+
+from core import push
 
 log = logging.getLogger("decisao")
 
@@ -140,6 +146,11 @@ class _Batch:
             except Exception as error:  # noqa: BLE001
                 # The clients catch up on their next pull
                 log.warning("Sync events: not published: %s", error)
+            try:
+                # The silent push to the phones (docs/13 §3.4), with the push on
+                push.changed(tenant)
+            except Exception as error:  # noqa: BLE001
+                log.warning("Push: not queued: %s", error)
 
 
 def touch(tenant: str, *entities: str) -> None:
@@ -187,6 +198,7 @@ class _Request:
     def __init__(self, scope):
         self.method = scope["method"]
         self.path = scope["path"]
+        self.query = parse_qs(scope.get("query_string", b"").decode("latin-1"), keep_blank_values=True)
         self.headers = {k.decode("latin-1").title(): v.decode("latin-1") for k, v in scope["headers"]}
         given = self.headers.get("X-Request-Id", "")
         from core.middleware import SAFE_ID
@@ -199,13 +211,15 @@ def _start(request: _Request):
     from django.db import close_old_connections
 
     from core import access
-    from core.sync import entities
+    from core.sync import check_device, entities
 
     close_old_connections()
     try:
         caller = access.authenticate(request)
         tenant = caller.company()
         caller.require("products.read")
+        # The device that names itself (deviceId): revoked 401, another user's 409
+        check_device(caller, tenant, (request.query.get("deviceId") or [None])[0])
         return caller, tenant, [e.name for e in entities() if caller.can(e.permission)]
     finally:
         close_old_connections()

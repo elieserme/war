@@ -21,3 +21,16 @@ def send_mail(to: str, template: str, payload: dict) -> None:
     message.send()
     if settings.MAIL_MOCK:
         log.info("E-mail (mock) to=%s subject=%s", to, subject)
+
+
+@shared_task
+def push_devices(tenant: str) -> int:
+    """The silent push to the phones of the company (core/push.py); a failure is logged: the devices
+    were stamped, the next change after EVERY pushes them again"""
+    from core import push
+
+    try:
+        return push.push(tenant)
+    except Exception as error:  # noqa: BLE001
+        log.warning("Push: tenant=%s: %s", tenant, error)
+        return 0

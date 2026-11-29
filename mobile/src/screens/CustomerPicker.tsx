@@ -12,7 +12,7 @@ import {useMutation, useQueryClient} from '@tanstack/react-query';
 
 import {Block, Button, Input, Text} from '../components';
 import Notice from '../components/erp/Notice';
-import {api, errorMessage} from '../api/client';
+import {api, errorMessage, NetworkError} from '../api/client';
 import {useCustomers} from '../api/sales';
 import type {Partner} from '../api/types';
 import {useAuth} from '../hooks/useAuth';
@@ -21,6 +21,9 @@ import {useTheme, useTranslation} from '../hooks';
 import type {AppStackParams} from '../navigation/types';
 import {formatDocument, formatPhone} from '../shared/format';
 import {customerOf, personTypeOf, type CartCustomer} from '../shared/sale';
+import {useOfflineWriter} from '../hooks/useSync';
+import {recordCustomer} from '../sync/partner';
+import {uuid7} from '../sync/uuid7';
 
 const onlyDigits = (text: string) => text.replace(/[^0-9]/g, '');
 
@@ -32,6 +35,8 @@ export default function CustomerPicker() {
   const navigation = useNavigation<StackNavigationProp<AppStackParams>>();
   const returnTo = useRoute<RouteProp<AppStackParams, 'CustomerPicker'>>().params?.returnTo;
   const queryClient = useQueryClient();
+  const salesWriter = useOfflineWriter('sales.offline');
+  const ordersWriter = useOfflineWriter('service_orders.offline');
 
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
@@ -55,14 +60,26 @@ export default function CustomerPicker() {
   };
 
   const create = useMutation({
-    mutationFn: () =>
-      api.post<Partner>('/partners', {
-        personType: personTypeOf(form.document),
+    mutationFn: async () => {
+      // The id of the app: sent again, the same customer (12 §3.4)
+      const customer = {
+        id: uuid7(),
+        personType: personTypeOf(form.document) as 'individual' | 'company',
         name: form.name.trim(),
         document: onlyDigits(form.document) || null,
         mobile: onlyDigits(form.mobile) || null,
-        isCustomer: true,
-      }),
+      };
+      try {
+        return await api.post<Partner>('/partners', {...customer, isCustomer: true});
+      } catch (error) {
+        // Without connection, kept here and sent before the sale or the order (13 §4.1)
+        const writer = salesWriter ?? ordersWriter;
+        if (!(error instanceof NetworkError) || !writer) throw error;
+        const partner = await recordCustomer(writer.db, writer.engine, customer);
+        writer.wake();
+        return partner;
+      }
+    },
     onSuccess: (partner) => {
       queryClient.invalidateQueries({queryKey: ['partners']});
       choose(customerOf(partner));

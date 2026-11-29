@@ -13,6 +13,7 @@ import (
 
 	"decisao/internal/core"
 	"decisao/internal/server"
+	"decisao/internal/syncer"
 )
 
 func main() {
@@ -72,6 +73,10 @@ func run() error {
 	app.Accesses.Listen(listening, app.DB)
 	// The changes of every replica, for the event streams of the sync open here
 	app.Changes.Listen(listening, app.DB)
+	// The silent push to the phones of the companies whose data changed (docs/13 §3.4)
+	if pusher := syncer.NewPusher(app); pusher != nil {
+		pusher.Start(listening)
+	}
 	api := server.Fiber(app)
 	listener, err := server.Listen(settings, "")
 	if err != nil {

@@ -72,12 +72,18 @@ def test_the_expired_quotes_are_told(api, broker):
 class Stream:
     """A GET /v1/sync/events on the ASGI app, run on a loop of its own thread"""
 
-    def __init__(self, token: str | None, method: str = "GET"):
+    def __init__(self, token: str | None, method: str = "GET", query: str = ""):
         self.messages = queue.Queue()
         self.loop = asyncio.new_event_loop()
         self.left = None
         headers = [(b"authorization", b"Bearer " + token.encode())] if token else []
-        scope = {"type": "http", "method": method, "path": "/v1/sync/events", "headers": headers}
+        scope = {
+            "type": "http",
+            "method": method,
+            "path": "/v1/sync/events",
+            "query_string": query.encode(),
+            "headers": headers,
+        }
         self.thread = threading.Thread(target=lambda: self.loop.run_until_complete(self._drive(scope)), daemon=True)
         self.thread.start()
         self.start = self.messages.get(timeout=10)

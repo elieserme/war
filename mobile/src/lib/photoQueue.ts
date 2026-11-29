@@ -1,104 +1,92 @@
 /**
  * The photos of the service orders waiting to go up (07 §10.5): each one is resized to 1600 px
- * (JPEG 80%), copied into the app's own folder and listed in the AsyncStorage, then sent by
- * POST /service-orders/{id}/attachments. Without connection it stays in the queue for the next
- * try; refused by the API (the order cancelled, no longer seen) it leaves the queue.
+ * (JPEG 80%) and copied into the app's own folder; the queue is the outbox of the local database
+ * (13 §4.3, kind photo), which sends it by POST /service-orders/{id}/attachments in its order:
+ * after the order it belongs to, when there is connection. Sent or discarded, the file is erased.
+ *
+ * Before the local database the queue was a list in the AsyncStorage: what is left there goes to
+ * the outbox once (legacyPhotos).
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {ImageManipulator, SaveFormat} from 'expo-image-manipulator';
 import * as FileSystem from 'expo-file-system/legacy';
 
-import {api} from '../api/client';
-import {ApiError, NetworkError} from '../api/errors';
+import type {NewItem, OutboxItem, PhotoBody} from '../sync/engine';
+import {uuid7} from '../sync/uuid7';
 
 export interface QueuedPhoto {
   id: string;
-  companyId: string;
   orderId: string;
   /** file:// in the app's folder */
   uri: string;
   createdAt: number;
+  /** The API refused it (the order cancelled, no longer seen): in the queue screen */
+  refused: boolean;
 }
 
-const KEY = 'decisao.photoQueue';
+const LEGACY_KEY = 'decisao.photoQueue';
 const DIRECTORY = `${FileSystem.documentDirectory ?? ''}photo-queue/`;
 const MAX_SIDE = 1600;
 
-let sequence = 0;
-const newId = () => `${Date.now()}-${++sequence}`;
-
-export async function readQueue(): Promise<QueuedPhoto[]> {
-  try {
-    const text = await AsyncStorage.getItem(KEY);
-    return text ? (JSON.parse(text) as QueuedPhoto[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-async function writeQueue(queue: QueuedPhoto[]) {
-  await AsyncStorage.setItem(KEY, JSON.stringify(queue));
-}
-
-// One change of the queue at a time: an enqueue during a flush is not lost
-let chain: Promise<unknown> = Promise.resolve();
-function serial<T>(task: () => Promise<T>): Promise<T> {
-  const next = chain.then(task, task);
-  chain = next.catch(() => undefined);
-  return next;
-}
-
-/** Resizes a photo just taken and puts it in the queue of the order. */
-export async function enqueuePhoto(companyId: string, orderId: string, sourceUri: string, width?: number, height?: number) {
+/** Resizes a photo just taken and keeps it in the app's folder: its id and file */
+export async function preparePhoto(sourceUri: string, width?: number, height?: number): Promise<{id: string; uri: string}> {
   const context = ImageManipulator.manipulate(sourceUri);
   if (width && height && Math.max(width, height) > MAX_SIDE) {
     context.resize(width >= height ? {width: MAX_SIDE} : {height: MAX_SIDE});
   }
   const image = await (await context.renderAsync()).saveAsync({compress: 0.8, format: SaveFormat.JPEG});
   await FileSystem.makeDirectoryAsync(DIRECTORY, {intermediates: true}).catch(() => undefined);
-  const id = newId();
+  const id = uuid7();
   const uri = `${DIRECTORY}${id}.jpg`;
   await FileSystem.copyAsync({from: image.uri, to: uri});
-  await serial(async () => writeQueue([...(await readQueue()), {id, companyId, orderId, uri, createdAt: Date.now()}]));
+  return {id, uri};
 }
 
-async function forget(photo: QueuedPhoto) {
-  await FileSystem.deleteAsync(photo.uri, {idempotent: true}).catch(() => undefined);
-  await writeQueue((await readQueue()).filter((item) => item.id !== photo.id));
+/** The outbox item of a photo of the order */
+export function photoItem(orderId: string, id: string, uri: string): NewItem {
+  const body: PhotoBody = {
+    file: {uri, name: `${id}.jpg`, type: 'image/jpeg'},
+    fields: {kind: 'photo', fileName: `foto-${id}.jpg`},
+  };
+  return {kind: 'photo', entityId: orderId, method: 'POST', path: `/service-orders/${orderId}/attachments`, body};
 }
 
-/** Sends one photo: true when it left the queue (sent or refused), false without connection. */
-export async function sendPhoto(photo: QueuedPhoto): Promise<boolean> {
-  const form = new FormData();
-  // React Native sends a file of the device as {uri, name, type}
-  form.append('file', {uri: photo.uri, name: `${photo.id}.jpg`, type: 'image/jpeg'} as unknown as Blob);
-  form.append('kind', 'photo');
-  form.append('fileName', `foto-${photo.id}.jpg`);
+/** The photo of an outbox item, null for another kind */
+export function photoOf(item: OutboxItem): QueuedPhoto | null {
+  if (item.kind !== 'photo' || !item.body) return null;
+  const {file} = JSON.parse(item.body) as PhotoBody;
+  return {id: item.id, orderId: item.entity_id, uri: file.uri, createdAt: Date.parse(item.created_at), refused: item.status === 'conflict'};
+}
+
+/** Erases the file of a photo that went up or was discarded */
+export async function deletePhotoFile(item: OutboxItem): Promise<void> {
+  const photo = photoOf(item);
+  if (photo) await FileSystem.deleteAsync(photo.uri, {idempotent: true});
+}
+
+interface LegacyPhoto {
+  id: string;
+  companyId: string;
+  orderId: string;
+  uri: string;
+}
+
+/**
+ * The photos of the company left in the old queue, taken out of it: the caller puts them in the
+ * outbox. The ones of other companies stay for when they are chosen.
+ */
+export async function legacyPhotos(companyId: string): Promise<LegacyPhoto[]> {
+  let queue: LegacyPhoto[];
   try {
-    await api.post(`/service-orders/${photo.orderId}/attachments`, form);
-  } catch (error) {
-    if (error instanceof NetworkError) return false;
-    // 5xx: another try later; any 4xx will not change
-    if (error instanceof ApiError && error.status >= 500) return false;
+    const text = await AsyncStorage.getItem(LEGACY_KEY);
+    queue = text ? (JSON.parse(text) as LegacyPhoto[]) : [];
+  } catch {
+    return [];
   }
-  await forget(photo);
-  return true;
-}
-
-/** Sends the photos of the company, oldest first, until one finds no connection; answers how many are left. */
-export function flushQueue(companyId: string): Promise<number> {
-  return serial(async () => {
-    for (const photo of (await readQueue()).filter((item) => item.companyId === companyId)) {
-      if (!(await sendPhoto(photo))) break;
-    }
-    return (await readQueue()).filter((item) => item.companyId === companyId).length;
-  });
-}
-
-/** Signing out forgets the photos of the device (the next user cannot send them). */
-export function clearQueue(): Promise<void> {
-  return serial(async () => {
-    await FileSystem.deleteAsync(DIRECTORY, {idempotent: true}).catch(() => undefined);
-    await AsyncStorage.removeItem(KEY);
-  });
+  const mine = queue.filter((photo) => photo.companyId === companyId);
+  if (!mine.length) return [];
+  const rest = queue.filter((photo) => photo.companyId !== companyId);
+  if (rest.length) await AsyncStorage.setItem(LEGACY_KEY, JSON.stringify(rest));
+  else await AsyncStorage.removeItem(LEGACY_KEY);
+  return mine;
 }

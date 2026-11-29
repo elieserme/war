@@ -94,6 +94,7 @@ type CashSession struct {
 	CreatedBy             *uuid.UUID
 	UpdatedAt             *time.Time
 	UpdatedBy             *uuid.UUID
+	LateCash              decimal.Decimal
 }
 
 type Color struct {
@@ -1055,6 +1056,7 @@ type SalesOrder struct {
 	UpdatedBy             *uuid.UUID
 	OfflineAt             *time.Time
 	StockReview           bool
+	LateEntry             bool
 }
 
 type SalesOrderItem struct {
@@ -1347,6 +1349,22 @@ type SupportTicket struct {
 	ClosedBy      *uuid.UUID
 	CreatedAt     time.Time
 	UpdatedAt     *time.Time
+}
+
+type SyncDevice struct {
+	TenantID   string
+	ID         uuid.UUID
+	UserID     uuid.UUID
+	Number     int32
+	Platform   string
+	Name       *string
+	AppVersion *string
+	PushToken  *string
+	Pending    int32
+	LastSeenAt time.Time
+	RevokedAt  *time.Time
+	CreatedAt  time.Time
+	PushedAt   *time.Time
 }
 
 type Unit struct {

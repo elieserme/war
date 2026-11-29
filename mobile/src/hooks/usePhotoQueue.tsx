@@ -1,15 +1,13 @@
 /**
- * The queue of photos of the service orders (07 §10.5) for the screens: what is waiting (all of
- * the company, and by order), enqueue a photo, and a send when the connection comes back, when the
- * app opens and after each photo. Signing out empties it.
+ * The queue of photos of the service orders (07 §10.5) for the screens: what waits (all, and by
+ * order), enqueue a photo, and a send now. The queue is the outbox of the local database (13
+ * §4.3): the sync sends it, in order, when there is connection.
  */
 import React, {useCallback, useContext, useEffect, useMemo, useState} from 'react';
-import NetInfo from '@react-native-community/netinfo';
-import {useQueryClient} from '@tanstack/react-query';
 
-import {onSession} from '../auth/session';
-import {clearQueue, enqueuePhoto, flushQueue, readQueue, type QueuedPhoto} from '../lib/photoQueue';
+import {legacyPhotos, photoItem, photoOf, preparePhoto, type QueuedPhoto} from '../lib/photoQueue';
 import {useAuth} from './useAuth';
+import {useSync} from '../sync/context';
 
 interface PhotoQueueValue {
   waiting: QueuedPhoto[];
@@ -22,63 +20,61 @@ const PhotoQueueContext = React.createContext<PhotoQueueValue | null>(null);
 
 export function PhotoQueueProvider({children}: {children: React.ReactNode}) {
   const {company} = useAuth();
+  const {engine, state, wake} = useSync();
   const companyId = company?.id;
-  const queryClient = useQueryClient();
-  const [all, setAll] = useState<QueuedPhoto[]>([]);
-  const [sending, setSending] = useState(false);
+  const [waiting, setWaiting] = useState<QueuedPhoto[]>([]);
 
-  const reload = useCallback(async () => setAll(await readQueue()), []);
+  const reload = useCallback(async () => {
+    if (!engine) return;
+    const items = await engine.items(0);
+    setWaiting(items.map(photoOf).filter((photo): photo is QueuedPhoto => photo !== null));
+  }, [engine]);
 
-  const flush = useCallback(async () => {
-    if (!companyId) return;
-    setSending(true);
-    try {
-      const before = (await readQueue()).length;
-      await flushQueue(companyId);
-      const after = await readQueue();
-      setAll(after);
-      if (after.length < before) queryClient.invalidateQueries({queryKey: ['service-orders', 'one']});
-    } finally {
-      setSending(false);
-    }
-  }, [companyId, queryClient]);
+  // The old queue (before the local database) goes to the outbox once
+  useEffect(() => {
+    if (!engine || !companyId) return;
+    let alive = true;
+    (async () => {
+      for (const photo of await legacyPhotos(companyId)) await engine.enqueue(photoItem(photo.orderId, photo.id, photo.uri));
+      if (alive) {
+        await reload();
+        wake();
+      }
+    })().catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [engine, companyId, reload, wake]);
+
+  // Each sync may have sent some
+  useEffect(() => {
+    if (!engine) return;
+    let alive = true;
+    engine
+      .items(0)
+      .then((items) => alive && setWaiting(items.map(photoOf).filter((photo): photo is QueuedPhoto => photo !== null)))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [engine, state?.pending, state?.conflicts, state?.syncedAt]);
 
   const add = useCallback(
     async (orderId: string, uri: string, width?: number, height?: number) => {
-      if (!companyId) return;
-      await enqueuePhoto(companyId, orderId, uri, width, height);
+      if (!engine) throw new Error('local database not open');
+      const photo = await preparePhoto(uri, width, height);
+      await engine.enqueue(photoItem(orderId, photo.id, photo.uri));
       await reload();
-      flush().catch(() => undefined);
+      wake();
     },
-    [companyId, reload, flush],
+    [engine, reload, wake],
   );
 
-  // At the start (NetInfo calls the listener with the state of now) and each time the connection comes back
-  useEffect(() => {
-    let alive = true;
-    readQueue().then((queue) => alive && setAll(queue));
-    const stop = NetInfo.addEventListener((state) => {
-      if (state.isConnected && state.isInternetReachable !== false) flush().catch(() => undefined);
-    });
-    return () => {
-      alive = false;
-      stop();
-    };
-  }, [flush]);
-
-  useEffect(
-    () =>
-      onSession((event) => {
-        if (event.type === 'signout' && event.reason === 'signout') {
-          setAll([]);
-          clearQueue().catch(() => undefined);
-        }
-      }),
-    [],
+  const flush = useCallback(async () => wake(), [wake]);
+  const value = useMemo(
+    () => ({waiting: engine ? waiting : [], add, flush, sending: state?.status === 'syncing'}),
+    [engine, waiting, add, flush, state?.status],
   );
-
-  const waiting = useMemo(() => all.filter((photo) => photo.companyId === companyId), [all, companyId]);
-  const value = useMemo(() => ({waiting, add, flush, sending}), [waiting, add, flush, sending]);
   return <PhotoQueueContext.Provider value={value}>{children}</PhotoQueueContext.Provider>;
 }
 

@@ -83,6 +83,19 @@
         {
           "faceIDPermission": "O decisao.net usa o Face ID para desbloquear o app."
         }
+      ],
+      [
+        "expo-sqlite",
+        {
+          "useSQLCipher": true
+        }
+      ],
+      "expo-background-task",
+      [
+        "expo-notifications",
+        {
+          "enableBackgroundRemoteNotifications": true
+        }
       ]
     ],
     "scheme": "decisao",

@@ -28,6 +28,8 @@ import (
 const (
 	ViewAll  = "service_orders.view_all"
 	ViewCost = "products.view_cost"
+	// Who opens orders without connection (the desktop, the mobile): sends offlineAt
+	Offline = "service_orders.offline"
 )
 
 var (
@@ -341,6 +343,10 @@ func (orderHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing *c
 			}
 			record.Set("openedAt", tx.Now)
 			if at, ok := record.Get("offlineAt").(time.Time); ok {
+				// Opened without connection: who may (13 §1)
+				if err := caller.Require(Offline); err != nil {
+					return err
+				}
 				// A clock ahead of the server's is taken as now
 				if at.After(tx.Now) {
 					at = tx.Now

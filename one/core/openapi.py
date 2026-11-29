@@ -51,6 +51,7 @@ PUBLIC = {
 }
 
 NULLABLE_TEXT = {"type": ["string", "null"]}
+DECIMAL = {"type": "string", "format": "decimal", "pattern": r"^-?\d+(\.\d+)?$"}
 ANY_OBJECT = {"type": "object", "additionalProperties": True}
 COMPANY = {
     "type": "object",
@@ -65,7 +66,7 @@ SCHEMAS: dict[str, dict] = {
         "properties": {
             "cursor": {"type": "string", "description": "O since da próxima chamada"},
             "more": {"type": "boolean", "description": "Há mais: chame de novo"},
-            "scope": {"type": "string", "description": "O que o usuário vê (lojas e permissões), em hash"},
+            "scope": {"type": "string", "description": "O que o usuário vê (lojas, permissões e perfil), em hash"},
             "changes": {"type": "array", "items": {"$ref": "#/components/schemas/SyncChange"}},
         },
     },
@@ -98,6 +99,102 @@ SCHEMAS: dict[str, dict] = {
                 "additionalProperties": True,
                 "description": "A linha, como o GET do recurso (só no upsert)",
             },
+        },
+    },
+    "SyncDevice": {
+        "type": "object",
+        "description": "Um aparelho que sincroniza",
+        "required": [
+            "id",
+            "userId",
+            "number",
+            "platform",
+            "name",
+            "appVersion",
+            "hasPushToken",
+            "pending",
+            "lastSeenAt",
+            "revokedAt",
+            "createdAt",
+        ],
+        "properties": {
+            "id": {"type": "string", "format": "uuid"},
+            "userId": {"type": "string", "format": "uuid"},
+            "number": {
+                "type": "integer",
+                "description": "O número curto do aparelho na empresa, para o código provisório",
+            },
+            "platform": {"type": "string", "enum": ["ios", "android", "windows"]},
+            "name": NULLABLE_TEXT,
+            "appVersion": NULLABLE_TEXT,
+            "hasPushToken": {"type": "boolean"},
+            "pending": {"type": "integer", "description": "Itens na fila de envio, informados pelo aparelho"},
+            "lastSeenAt": {"type": "string", "format": "date-time"},
+            "revokedAt": {"type": ["string", "null"], "format": "date-time"},
+            "createdAt": {"type": "string", "format": "date-time"},
+        },
+    },
+    "SyncDeviceInput": {
+        "type": "object",
+        "required": ["platform"],
+        "properties": {
+            "platform": {"type": "string", "enum": ["ios", "android", "windows"]},
+            "name": {"type": ["string", "null"], "maxLength": 100},
+            "appVersion": {"type": ["string", "null"], "maxLength": 30},
+            "pushToken": {"type": ["string", "null"], "maxLength": 255},
+            "pending": {"type": "integer", "minimum": 0, "maximum": 1000000},
+        },
+    },
+    "SyncDevices": {"type": "array", "items": {"$ref": "#/components/schemas/SyncDevice"}},
+    "CashSummary": {
+        "type": "object",
+        "required": [
+            "id",
+            "status",
+            "openingAmount",
+            "cashSales",
+            "supplies",
+            "withdrawals",
+            "expected",
+            "methods",
+            "pendingDevices",
+        ],
+        "properties": {
+            "id": {"type": "string", "format": "uuid"},
+            "status": {"type": "string"},
+            "openingAmount": DECIMAL,
+            "cashSales": DECIMAL,
+            "supplies": DECIMAL,
+            "withdrawals": DECIMAL,
+            "expected": DECIMAL,
+            "methods": {"type": "array", "items": {"$ref": "#/components/schemas/MethodTotal"}},
+            "pendingDevices": {
+                "type": "array",
+                "description": "Os aparelhos do operador com vendas na fila de envio: o fechamento avisa, não bloqueia",
+                "items": {"$ref": "#/components/schemas/PendingDevice"},
+            },
+        },
+    },
+    "MethodTotal": {
+        "type": "object",
+        "required": ["paymentMethodId", "name", "kind", "amount"],
+        "properties": {
+            "paymentMethodId": {"type": "string", "format": "uuid"},
+            "name": {"type": "string"},
+            "kind": {"type": "string"},
+            "amount": DECIMAL,
+        },
+    },
+    "PendingDevice": {
+        "type": "object",
+        "required": ["id", "number", "name", "platform", "pending", "lastSeenAt"],
+        "properties": {
+            "id": {"type": "string", "format": "uuid"},
+            "number": {"type": "integer"},
+            "name": NULLABLE_TEXT,
+            "platform": {"type": "string", "enum": ["ios", "android", "windows"]},
+            "pending": {"type": "integer"},
+            "lastSeenAt": {"type": "string", "format": "date-time"},
         },
     },
     "Problem": {

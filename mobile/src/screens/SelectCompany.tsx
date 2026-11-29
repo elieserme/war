@@ -12,10 +12,12 @@ import Notice from '../components/erp/Notice';
 import {useAuth} from '../hooks/useAuth';
 import {useTheme, useTranslation} from '../hooks';
 import {formatCnpj, roleLabel} from '../shared/labels';
+import {useSignOut} from '../hooks/useSync';
 
 export default function SelectCompany() {
   const {t} = useTranslation();
-  const {companies, company, choosingCompany, switchCompany, signOut} = useAuth();
+  const {companies, company, choosingCompany, switchCompany} = useAuth();
+  const signOut = useSignOut();
   const navigation = useNavigation();
   const {sizes} = useTheme();
   const [busy, setBusy] = useState<string | null>(null);

@@ -53,6 +53,8 @@ from stock.service import IN, OUT, Line, source_of
 
 VIEW_ALL = "sales.view_all"
 VIEW_COST = "products.view_cost"
+# Who sells without connection (the desktop, the mobile): sends offlineAt
+OFFLINE = "sales.offline"
 # Until the company settings exist (docs/02 §11)
 QUOTE_VALIDITY_DAYS = 15
 CANCEL_WINDOW_DAYS = 7
@@ -100,6 +102,7 @@ def charge_of(order) -> charges.Charge:
         order.get("paymentTermId"),
         dec(order.get("total")),
         SALES_CATEGORY,
+        order.get("offlineAt"),
     )
 
 
@@ -138,6 +141,13 @@ def complete(tx, order, was_confirmed: bool) -> None:
         row["unitCost"] = round4(unit_cost)
     order.set("totalCost", round2(total_cost))
     charges.collect(tx, charge, payments, checked)
+    # Made offline in a session closed since: it joins it late (docs/13 §3.3)
+    late_entry = checked.session is not None and checked.session.status == "closed"
+    order.set("lateEntry", late_entry)
+    if late_entry:
+        from sales import cash
+
+        cash.late(tx, checked.session.id)
     order.set("paidAmount", round2(dec(order.get("total"))))
     order.set("status", "completed")
     order.set("completedAt", tx.now)
@@ -299,6 +309,8 @@ class OrderHooks(NoHooks):
         elif numbering:
             offline_at = record.get("offlineAt")
             if offline_at is not None:
+                # Sold without connection: who may (docs/13 §1)
+                caller.require(OFFLINE)
                 # A clock ahead of the server's is taken as now
                 if offline_at > tx.now:
                     offline_at = tx.now
@@ -314,6 +326,7 @@ class OrderHooks(NoHooks):
         for name in ("completedAt", "cancelledAt", "cancelReason"):
             record.set(name, None)
         record.set("stockReview", existing.get("stockReview") if existing is not None else False)
+        record.set("lateEntry", existing.get("lateEntry") if existing is not None else False)
         for name in ("paidAmount", "changeAmount", "totalCost"):
             record.set(name, ZERO2)
         for row in record.children["items"]:
@@ -451,6 +464,8 @@ ORDER = Spec(
         F("offlineAt", Kind.INSTANT),
         # A sale made offline that took more stock than there was: to be checked
         F("stockReview", Kind.BOOL).in_(Mode.READ_ONLY).value(False),
+        # A sale made offline that joined its cash session after the closing (docs/13 §3.3)
+        F("lateEntry", Kind.BOOL).in_(Mode.READ_ONLY).value(False),
     ],
     # On create, "complete": true (write only) completes the sale with its payments
     children=[

@@ -133,3 +133,44 @@ class Attachment(TenantModel):
 
     def __str__(self):
         return self.file_name
+
+
+class SyncDevice(models.Model):
+    """
+    A device of an offline client (docs/13 §3.1): the id is made by the app (the primary key alone,
+    as the other client ids, docs/12 §3.4), the number is short and sequential in the company (it
+    goes in the provisional codes), pending is how many items wait in its queue, as it last told.
+    Not audited: it is not a record of the company's business.
+    """
+
+    PLATFORMS = ("ios", "android", "windows")
+
+    id = models.UUIDField(primary_key=True, editable=False)
+    tenant = models.ForeignKey("accounts.Company", on_delete=models.CASCADE, related_name="+", db_index=False)
+    user = models.ForeignKey("accounts.User", models.PROTECT, related_name="+")
+    number = models.IntegerField()
+    platform = models.CharField(max_length=10)
+    name = models.CharField(max_length=100, null=True, blank=True)
+    app_version = models.CharField(max_length=30, null=True, blank=True)
+    push_token = models.CharField(max_length=255, null=True, blank=True)
+    pending = models.IntegerField(default=0)
+    last_seen_at = models.DateTimeField()
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField()
+    # The last silent push (docs/13 §3.4, core/push.py): at most one every 5 minutes
+    pushed_at = models.DateTimeField(null=True, blank=True)
+
+    objects = TenantQuerySet.as_manager()
+
+    class Meta:
+        indexes = [models.Index(fields=["tenant", "user"], name="ix_sync_device_user_id")]
+        constraints = [
+            models.UniqueConstraint(fields=["tenant", "number"], name="uq_sync_device_number"),
+            models.CheckConstraint(condition=models.Q(pending__gte=0), name="ck_sync_device_pending"),
+            models.CheckConstraint(
+                condition=models.Q(platform__in=("ios", "android", "windows")), name="ck_sync_device_platform"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.tenant_id} #{self.number}"

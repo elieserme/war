@@ -26,9 +26,11 @@ import {pickPhotos} from '../lib/pickPhotos';
 import type {AppStackParams} from '../navigation/types';
 import {formatDateTime, formatMoney, formatPhone, formatQuantity, toNumber} from '../shared/format';
 import {APPROVAL_CHANNELS, EDITABLE, LOCATION_LABEL, nextSteps, PRIORITY_LABEL, STATUS_LABEL, type Step} from '../shared/serviceOrder';
+import {useOffline, useSync} from '../sync/context';
 
 export default function ServiceOrderDetail() {
   const {t} = useTranslation();
+  const noConnection = useOffline();
   const {can} = useAuth();
   const {colors, gradients, sizes} = useTheme();
   const navigation = useNavigation<StackNavigationProp<AppStackParams>>();
@@ -37,8 +39,12 @@ export default function ServiceOrderDetail() {
   const queue = usePhotoQueue();
 
   const query = useServiceOrder(id);
-  const attachments = useAttachments(id);
   const order = query.data;
+  // Opened here without connection and not sent yet (13 §4.3)
+  const provisional = !!(order as {provisional?: boolean} | undefined)?.provisional;
+  const attachments = useAttachments(id, !!order && !provisional);
+  const {db, engine} = useSync();
+  const {company} = useAuth();
   const names = usePartnerNames([order?.customerId]);
   const members = useMembers();
   const technician = members.data?.find((m) => m.user.id === order?.technicianId)?.user.name;
@@ -61,7 +67,13 @@ export default function ServiceOrderDetail() {
       setCancelling(false);
     },
   });
-  const share = useMutation({mutationFn: () => shareServiceOrderReceipt(id, t('order.shareReceipt'))});
+  const share = useMutation({
+    mutationFn: async () => {
+      const waiting = engine ? (await engine.items(0)).some((item) => item.entity_id === id && item.kind === 'service_order') : false;
+      const local = db ? {db, waiting, fallback: {name: company?.tradeName ?? '', document: company?.cnpj ?? ''}} : undefined;
+      return shareServiceOrderReceipt(id, t('order.shareReceipt'), local);
+    },
+  });
   const remove = useMutation({
     mutationFn: (attachmentId: string) => api.delete(`/service-orders/${id}/attachments/${attachmentId}`),
     onSuccess: () => queryClient.invalidateQueries({queryKey: ['service-orders', 'one', id, 'attachments']}),
@@ -75,7 +87,7 @@ export default function ServiceOrderDetail() {
     );
   }
 
-  const offline = query.error instanceof NetworkError;
+  const offline = query.error instanceof NetworkError || noConnection || provisional;
   const editable = EDITABLE.includes(order.status);
   const canUpdate = can('service_orders.update') && !offline;
   const canComplete = can('service_orders.complete') && !offline;
@@ -122,6 +134,7 @@ export default function ServiceOrderDetail() {
         contentContainerStyle={{paddingBottom: sizes.xxl}}
         refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void Promise.all([query.refetch(), attachments.refetch()])} />}>
         {offline ? <OfflineNotice error={query.error} updatedAt={query.dataUpdatedAt} /> : null}
+        {provisional ? <Notice tone="warning" message={t('order.provisional')} /> : null}
         {done ? <Notice tone="success" message={t(done === 'created' ? 'order.created' : 'order.delivered', {code: order.code})} /> : null}
         {order.status === 'awaiting_approval' && order.approvalStatus === 'rejected' ? <Notice tone="warning" message={t('order.approvalRejected')} /> : null}
 

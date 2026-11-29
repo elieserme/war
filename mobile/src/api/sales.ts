@@ -6,36 +6,47 @@ import {useEffect, useState} from 'react';
 import {useInfiniteQuery, useQuery} from '@tanstack/react-query';
 
 import {api} from './client';
-import {ApiError} from './errors';
+import {ApiError, NetworkError} from './errors';
 import type {CashSession, FinancialAccount, Partner, PaymentMethod, SalesOrder, SalesPrint} from './types';
 import {useAuth} from '../hooks/useAuth';
+import {searchCustomers} from '../db/queries';
+import {openSession, posMethods} from '../sync/sale';
+import {LOCAL, useLocalDb} from '../sync/context';
 import {cartToBody, type Cart} from '../shared/sale';
 
-/** The active methods of the PDV (available_in_pos), in their order. */
+/** The active methods of the PDV (available_in_pos), in their order: the local database's once loaded. */
 export function usePaymentMethods() {
   const {company} = useAuth();
+  const db = useLocalDb();
   return useQuery({
-    queryKey: ['payment-methods', company?.id, 'pos'],
+    queryKey: ['payment-methods', company?.id, 'pos', db ? LOCAL : 'api'],
     enabled: !!company,
     staleTime: 5 * 60_000,
     queryFn: async () =>
-      (await api.get<PaymentMethod[]>('/payment-methods', {size: 200, sort: 'sortOrder,name', active: true})).filter(
-        (method) => method.availableInPos,
-      ),
+      db
+        ? posMethods(db)
+        : (await api.get<PaymentMethod[]>('/payment-methods', {size: 200, sort: 'sortOrder,name', active: true})).filter(
+            (method) => method.availableInPos,
+          ),
   });
 }
 
-/** The open cash session of the user in the store; null when there is none (404). */
+/**
+ * The open cash session of the user in the store; null when there is none (404). Without
+ * connection, the one the last sync brought (13 §4.1).
+ */
 export function useCurrentCash(storeId: string | null, enabled = true) {
-  const {company} = useAuth();
+  const {company, user} = useAuth();
+  const db = useLocalDb();
   return useQuery({
-    queryKey: ['cash-sessions', company?.id, 'current', storeId],
+    queryKey: ['cash-sessions', company?.id, 'current', storeId, db ? LOCAL : 'api'],
     enabled: enabled && !!company && !!storeId,
     queryFn: async () => {
       try {
         return await api.get<CashSession>('/cash-sessions/current', {storeId});
       } catch (error) {
         if (error instanceof ApiError && error.status === 404) return null;
+        if (error instanceof NetworkError && db && user && storeId) return openSession(db, storeId, user.id);
         throw error;
       }
     },
@@ -59,14 +70,18 @@ export function useCashAccounts(storeId: string | null) {
 
 const PAGE = 20;
 
-/** The customers of a search by name, CPF/CNPJ or phone. */
+/** The customers of a search by name, CPF/CNPJ or phone: from the local database once it has them (13 §5.4). */
 export function useCustomers(q: string) {
   const {company} = useAuth();
+  const db = useLocalDb();
   return useInfiniteQuery({
-    queryKey: ['partners', company?.id, 'customers', q],
+    queryKey: ['partners', company?.id, 'customers', q, db ? LOCAL : 'api'],
     enabled: !!company,
     initialPageParam: 0,
-    queryFn: ({pageParam}) => api.page<Partner>('/partners', {q, isCustomer: true, active: true, page: pageParam, size: PAGE, sort: 'name'}),
+    queryFn: ({pageParam}) =>
+      db
+        ? searchCustomers(db, q, pageParam, PAGE)
+        : api.page<Partner>('/partners', {q, isCustomer: true, active: true, page: pageParam, size: PAGE, sort: 'name'}),
     getNextPageParam: (last, pages) => (pages.length * PAGE < last.total ? pages.length : undefined),
   });
 }

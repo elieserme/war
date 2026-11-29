@@ -1,4 +1,5 @@
 export {default as About} from './About';
+export {default as SyncQueue} from './SyncQueue';
 export {default as AcceptInvite} from './AcceptInvite';
 export {default as Cart} from './Cart';
 export {default as CustomerPicker} from './CustomerPicker';

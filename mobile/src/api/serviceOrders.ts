@@ -9,9 +9,15 @@ import * as Sharing from 'expo-sharing';
 import {useInfiniteQuery, useQuery} from '@tanstack/react-query';
 
 import {api} from './client';
+import {listServiceOrders, partnerNames} from '../db/queries';
+import {LOCAL, useLocalDb} from '../sync/context';
+import {read} from '../sync/mirror';
 import type {Schema, ServiceOrder, ServiceOrderAttachment, ServiceOrderPrint, ServiceOrderStatus} from './types';
 import {useAuth} from '../hooks/useAuth';
 import {serviceOrderReceiptHtml} from '../shared/serviceOrderReceipt';
+import type {Db} from '../db/types';
+import {keepHeading, type CompanyFallback} from '../sync/sale';
+import {localOrderPrint} from '../sync/serviceOrder';
 
 const PAGE = 20;
 const persist = {persist: true};
@@ -23,17 +29,25 @@ export interface OrderFilter {
   q: string;
 }
 
+/**
+ * The local database keeps the user's orders (13 §3.2): "mine", and everything for who sees only
+ * their own, come from it; "all" of who sees every order comes from the API.
+ */
 export function useServiceOrders(filter: OrderFilter) {
   const {company, user, can} = useAuth();
   // Without view_all the API already answers only the user's orders
   const mine = filter.scope === 'mine' && can('service_orders.view_all') ? user?.id : undefined;
+  const localDb = useLocalDb();
+  const db = filter.scope === 'all' && can('service_orders.view_all') ? null : localDb;
   return useInfiniteQuery({
-    queryKey: ['service-orders', company?.id, 'list', filter, mine],
+    queryKey: ['service-orders', company?.id, 'list', filter, mine, db ? LOCAL : 'api'],
     enabled: !!company,
     meta: persist,
     initialPageParam: 0,
     queryFn: ({pageParam}) =>
-      api.page<ServiceOrder>('/service-orders', {
+      db
+        ? listServiceOrders(db, {statuses: filter.statuses, q: filter.q, technicianId: mine}, pageParam, PAGE)
+        : api.page<ServiceOrder>('/service-orders', {
         q: filter.q,
         'status:in': filter.statuses,
         technicianId: mine,
@@ -45,14 +59,21 @@ export function useServiceOrders(filter: OrderFilter) {
   });
 }
 
+/** An order: the local database's, else (another technician's) the API's */
 export function useServiceOrder(id: string) {
-  return useQuery({queryKey: ['service-orders', 'one', id], meta: persist, queryFn: () => api.get<ServiceOrder>(`/service-orders/${id}`)});
+  const db = useLocalDb();
+  return useQuery({
+    queryKey: ['service-orders', 'one', id, db ? LOCAL : 'api'],
+    meta: persist,
+    queryFn: async () => (db && (await read<ServiceOrder>(db, 'service_order', id))) || api.get<ServiceOrder>(`/service-orders/${id}`),
+  });
 }
 
-export function useAttachments(id: string) {
+export function useAttachments(id: string, enabled = true) {
   return useQuery({
     queryKey: ['service-orders', 'one', id, 'attachments'],
     meta: persist,
+    enabled,
     // The links are signed for a while: read again after some minutes
     staleTime: 5 * 60_000,
     queryFn: () => api.get<ServiceOrderAttachment[]>(`/service-orders/${id}/attachments`),
@@ -63,12 +84,20 @@ export function useAttachments(id: string) {
 export function usePartnerNames(ids: (string | null | undefined)[]) {
   const {company, can} = useAuth();
   const unique = [...new Set(ids.filter((id): id is string => !!id))].sort();
+  const db = useLocalDb();
   const query = useQuery({
-    queryKey: ['partners', company?.id, 'names', unique],
+    queryKey: ['partners', company?.id, 'names', unique, db ? LOCAL : 'api'],
     enabled: unique.length > 0 && can('partners.read'),
     meta: persist,
     staleTime: 10 * 60_000,
-    queryFn: () => api.get<{id: string; name: string}[]>('/partners', {'id:in': unique, size: unique.length}),
+    queryFn: async () => {
+      const local = db ? await partnerNames(db, unique) : new Map<string, string>();
+      const missing = unique.filter((id) => !local.has(id));
+      const remote = missing.length
+        ? await api.get<{id: string; name: string}[]>('/partners', {'id:in': missing, size: missing.length}).catch(() => [])
+        : [];
+      return [...[...local].map(([id, name]) => ({id, name})), ...remote];
+    },
   });
   return new Map((query.data ?? []).map((partner) => [partner.id, partner.name]));
 }
@@ -86,10 +115,22 @@ export function useMembers() {
 
 export const serviceOrderPrint = (id: string) => api.get<ServiceOrderPrint>(`/service-orders/${id}/print`);
 
-/** The receipt of the order of now (entry, or delivery once delivered) as an A4 PDF, to the share sheet. */
-export async function shareServiceOrderReceipt(id: string, title: string) {
-  const data = await serviceOrderPrint(id);
-  const {uri} = await Print.printToFileAsync({html: serviceOrderReceiptHtml(data)});
+/**
+ * The receipt of the order of now (entry, or delivery once delivered) as an A4 PDF, to the share
+ * sheet. An order kept on the device and not sent yet (13 §4.3) has its receipt of entry made here.
+ */
+export async function shareServiceOrderReceipt(id: string, title: string, local?: {db: Db; waiting: boolean; fallback: CompanyFallback}) {
+  let data: ServiceOrderPrint | null = null;
+  let provisional = false;
+  if (local?.waiting) {
+    data = await localOrderPrint(local.db, id, local.fallback);
+    provisional = data !== null;
+  }
+  if (!data) {
+    data = await serviceOrderPrint(id);
+    if (local) await keepHeading(local.db, data).catch(() => undefined);
+  }
+  const {uri} = await Print.printToFileAsync({html: serviceOrderReceiptHtml(data, provisional)});
   if (await Sharing.isAvailableAsync()) {
     await Sharing.shareAsync(uri, {mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: title});
   } else {
