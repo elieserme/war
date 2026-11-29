@@ -114,7 +114,9 @@ const Button = ({
       justifyContent: 'center',
       backgroundColor: buttonColor,
       borderRadius: rounded ? sizes.s : sizes.buttonRadius,
+      // Outlined, the inside is transparent: Android would draw the shadow in it
       ...(shadow &&
+        outlined !== true &&
         buttonColor !== 'transparent' && {
           shadowColor: colors.shadow,
           shadowOffset: {

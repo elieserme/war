@@ -5,7 +5,7 @@
  * the totals, computed here at once and confirmed by POST /sales-orders/calculate. Pagamento goes
  * on; Salvar como orçamento saves it as a quote (07 §9.6).
  */
-import React from 'react';
+import React, {useState} from 'react';
 import {ActivityIndicator, Alert, FlatList} from 'react-native';
 import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {StackNavigationProp} from '@react-navigation/stack';
@@ -21,6 +21,7 @@ import {useCart} from '../hooks/useCart';
 import {useStore} from '../hooks/useStore';
 import {useTheme, useTranslation} from '../hooks';
 import {useSubmit} from '../hooks/useSubmit';
+import {resendId} from '../lib/resendId';
 import type {AppStackParams} from '../navigation/types';
 import {addDays, cents, fromCents, formatMoney} from '../shared/format';
 import {
@@ -60,10 +61,14 @@ export default function Cart() {
   const setLine = (key: string, patch: Partial<CartLine>) =>
     update((current) => ({...current, lines: current.lines.map((line) => (line.key === key ? {...line, ...patch} : line))}));
 
+  const [quoteId] = useState(resendId);
   const quote = useSubmit({
-    mutationFn: () =>
-      api.post<SalesOrder>('/sales-orders', {...cartToBody(cart, storeId as string), status: 'quote', validUntil: addDays(15)}),
+    mutationFn: () => {
+      const body = {...cartToBody(cart, storeId as string), status: 'quote', validUntil: addDays(15)};
+      return api.post<SalesOrder>('/sales-orders', {...body, id: quoteId.of(body)});
+    },
     onSuccess: (order) => {
+      quoteId.clear();
       clear();
       queryClient.invalidateQueries({queryKey: ['sales-orders']});
       navigation.replace('SaleDone', {id: order.id, quote: true});
