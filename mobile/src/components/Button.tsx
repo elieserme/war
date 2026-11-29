@@ -161,7 +161,8 @@ const Button = ({
         height: sizes.socialSize,
         borderRadius: sizes.socialRadius,
       }),
-      ...(disabled && {opacity: 0.5}),
+      // A disabled gradient turns into a solid color instead: white text over a faded one is unreadable
+      ...(disabled && {opacity: gradient ? 1 : 0.5}),
       ...(position && {position}),
       ...(right !== undefined && {right}),
       ...(left !== undefined && {left}),
@@ -220,12 +221,17 @@ const Button = ({
       <TouchableOpacity
         {...buttonID}
         activeOpacity={activeOpacity}
+        disabled={disabled}
         onPress={handlePress}
         {...props}
         style={buttonStyles}>
         <LinearGradient
           style={gradientStyles}
-          colors={gradient as unknown as LinearGradientProps['colors']}
+          colors={
+            (disabled
+              ? [colors.secondary, colors.secondary]
+              : gradient) as unknown as LinearGradientProps['colors']
+          }
           start={[0, 1]}
           end={[1, 0]}>
           {children}
@@ -246,6 +252,7 @@ const Button = ({
       <TouchableOpacity
         {...buttonID}
         activeOpacity={activeOpacity}
+        disabled={disabled}
         onPress={handlePress}
         {...props}
         style={buttonStyles}>
@@ -262,6 +269,7 @@ const Button = ({
     <TouchableOpacity
       {...buttonID}
       activeOpacity={activeOpacity}
+      disabled={disabled}
       onPress={handlePress}
       {...props}
       style={buttonStyles}>
