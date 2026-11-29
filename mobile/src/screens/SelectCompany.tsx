@@ -4,6 +4,7 @@
  */
 import React, {useState} from 'react';
 import {useNavigation} from '@react-navigation/native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {errorMessage} from '../api/client';
 import {Block, Button, Text} from '../components';
@@ -19,6 +20,7 @@ export default function SelectCompany() {
   const {companies, company, choosingCompany, switchCompany} = useAuth();
   const signOut = useSignOut();
   const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
   const {sizes} = useTheme();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -38,7 +40,8 @@ export default function SelectCompany() {
   }
 
   return (
-    <Block safe>
+    // Before the app there is no header, and SafeAreaView does nothing on Android
+    <Block paddingTop={choosingCompany ? insets.top : 0}>
       <Block scroll padding={sizes.padding} contentContainerStyle={{paddingBottom: sizes.xxl}}>
         <Text h5 semibold marginBottom={sizes.xs}>
           {t('choose.company.title')}

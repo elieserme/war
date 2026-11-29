@@ -5,7 +5,7 @@
 import React, {useState} from 'react';
 import {ActivityIndicator} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
-import {useMutation, useQueryClient} from '@tanstack/react-query';
+import {useQueryClient} from '@tanstack/react-query';
 
 import {Block, Button, Input, Text} from '../components';
 import ChoiceItem from '../components/erp/ChoiceItem';
@@ -15,6 +15,7 @@ import {useCashAccounts} from '../api/sales';
 import type {CashSession} from '../api/types';
 import {useStore} from '../hooks/useStore';
 import {useTheme, useTranslation} from '../hooks';
+import {useSubmit} from '../hooks/useSubmit';
 import {parseDecimal} from '../shared/format';
 
 export default function OpenCash() {
@@ -28,7 +29,7 @@ export default function OpenCash() {
   const [amount, setAmount] = useState('');
   const accountId = picked ?? accounts.data?.[0]?.id ?? null;
 
-  const open = useMutation({
+  const open = useSubmit({
     mutationFn: () => api.post<CashSession>('/cash-sessions/open', {storeId, financialAccountId: accountId, openingAmount: parseDecimal(amount) ?? '0'}),
     onSuccess: () => {
       queryClient.invalidateQueries({queryKey: ['cash-sessions']});

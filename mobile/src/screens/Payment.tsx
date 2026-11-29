@@ -11,7 +11,7 @@ import React, {useState} from 'react';
 import {ActivityIndicator} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {StackNavigationProp} from '@react-navigation/stack';
-import {useMutation, useQueryClient} from '@tanstack/react-query';
+import {useQueryClient} from '@tanstack/react-query';
 
 import {Block, Button, Input, Modal, Text} from '../components';
 import Notice from '../components/erp/Notice';
@@ -23,8 +23,9 @@ import {useCart} from '../hooks/useCart';
 import {useStore} from '../hooks/useStore';
 import {useOfflineWriter} from '../hooks/useSync';
 import {recordSale} from '../sync/sale';
-import {uuid7} from '../sync/uuid7';
 import {useTheme, useTranslation} from '../hooks';
+import {useSubmit} from '../hooks/useSubmit';
+import {resendId} from '../lib/resendId';
 import type {AppStackParams} from '../navigation/types';
 import {addDays, cents, decimalText, formatDate, formatMoney, fromCents, parseDateText, parseDecimal} from '../shared/format';
 import {cartToBody, cartTotals, paymentBalance, rowsToPayments, shortLines, type PaymentRow} from '../shared/sale';
@@ -81,13 +82,15 @@ export default function Payment() {
   };
   const patch = (key: string, value: Partial<PaymentRow>) => setRows((list) => list.map((row) => (row.key === key ? {...row, ...value} : row)));
 
-  const finish = useMutation({
+  const [saleId] = useState(resendId);
+  const finish = useSubmit({
     mutationFn: async (): Promise<{order: SalesOrder; local: boolean}> => {
       // The id of the app: a sale sent again (the answer lost) is the same sale
-      const id = uuid7();
+      const body = {...cartToBody(cart, storeId as string), payments, complete: true};
+      const id = saleId.of(body);
       if (!offlineSale) {
         try {
-          return {order: await api.post<SalesOrder>('/sales-orders', {...cartToBody(cart, storeId as string), id, payments, complete: true}), local: false};
+          return {order: await api.post<SalesOrder>('/sales-orders', {...body, id}), local: false};
         } catch (error) {
           if (!(error instanceof NetworkError) || !writer || !user) throw error;
         }
@@ -106,6 +109,7 @@ export default function Payment() {
       return {order, local: true};
     },
     onSuccess: ({order, local}) => {
+      saleId.clear();
       clear();
       queryClient.invalidateQueries({queryKey: ['sales-orders']});
       queryClient.invalidateQueries({queryKey: ['cash-sessions']});

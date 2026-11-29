@@ -9,7 +9,7 @@ import React, {useRef, useState} from 'react';
 import {ActivityIndicator, Modal as NativeModal} from 'react-native';
 import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {StackNavigationProp} from '@react-navigation/stack';
-import {useMutation, useQueryClient} from '@tanstack/react-query';
+import {useQueryClient} from '@tanstack/react-query';
 import SignatureScreen, {type SignatureViewRef} from 'react-native-signature-canvas';
 
 import {Block, Button, Image, Input, Modal, Text} from '../components';
@@ -21,6 +21,7 @@ import {useServiceOrder} from '../api/serviceOrders';
 import type {PaymentMethod, ServiceOrder} from '../api/types';
 import {useAuth} from '../hooks/useAuth';
 import {useTheme, useTranslation} from '../hooks';
+import {useSubmit} from '../hooks/useSubmit';
 import type {AppStackParams} from '../navigation/types';
 import {addDays, cents, decimalText, formatDate, formatMoney, fromCents, parseDateText, parseDecimal} from '../shared/format';
 import {paymentBalance, rowsToPayments, type PaymentRow} from '../shared/sale';
@@ -69,7 +70,7 @@ export default function ServiceOrderDeliver() {
   };
   const patch = (key: string, value: Partial<PaymentRow>) => setRows((list) => list.map((row) => (row.key === key ? {...row, ...value} : row)));
 
-  const deliver = useMutation({
+  const deliver = useSubmit({
     mutationFn: () =>
       api.post<ServiceOrder>(`/service-orders/${id}/deliver`, {
         payments,

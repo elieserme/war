@@ -8,7 +8,7 @@ import React, {useEffect, useMemo, useState} from 'react';
 import {ActivityIndicator, FlatList} from 'react-native';
 import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {StackNavigationProp} from '@react-navigation/stack';
-import {useMutation, useQueryClient} from '@tanstack/react-query';
+import {useQueryClient} from '@tanstack/react-query';
 
 import {Block, Button, Input, Text} from '../components';
 import Notice from '../components/erp/Notice';
@@ -18,6 +18,7 @@ import type {Partner} from '../api/types';
 import {useAuth} from '../hooks/useAuth';
 import {useCart} from '../hooks/useCart';
 import {useTheme, useTranslation} from '../hooks';
+import {useSubmit} from '../hooks/useSubmit';
 import type {AppStackParams} from '../navigation/types';
 import {formatDocument, formatPhone} from '../shared/format';
 import {customerOf, personTypeOf, type CartCustomer} from '../shared/sale';
@@ -59,7 +60,7 @@ export default function CustomerPicker() {
     navigation.goBack();
   };
 
-  const create = useMutation({
+  const create = useSubmit({
     mutationFn: async () => {
       // The id of the app: sent again, the same customer (12 §3.4)
       const customer = {

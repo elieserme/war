@@ -3,7 +3,6 @@
  * of now, and the roles. The template's posts, followers and album are gone.
  */
 import React from 'react';
-import {Platform} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {StackNavigationProp} from '@react-navigation/stack';
 
@@ -13,8 +12,6 @@ import {useStore} from '../hooks/useStore';
 import {useTheme, useTranslation} from '../hooks';
 import type {AppStackParams} from '../navigation/types';
 import {initials, roleLabel} from '../shared/labels';
-
-const isAndroid = Platform.OS === 'android';
 
 export default function Profile() {
   const {t} = useTranslation();
@@ -90,24 +87,20 @@ export default function Profile() {
         <Block
           flex={0}
           radius={sizes.sm}
-          shadow={!isAndroid}
+          shadow
           marginTop={-sizes.l}
           marginHorizontal="8%"
-          color="rgba(255,255,255,0.2)">
+          color={colors.card}>
           <Block
-            blur
             flex={0}
-            intensity={100}
             radius={sizes.sm}
             overflow="hidden"
-            tint={colors.blurTint}
-            padding={sizes.sm}
-            renderToHardwareTextureAndroid>
+            padding={sizes.sm}>
             {rows
               .filter(([, value]) => value)
               .map(([label, value]) => (
                 <Block key={label} flex={0} marginBottom={sizes.s}>
-                  <Text size={12} gray>
+                  <Text size={12} opacity={0.7}>
                     {label}
                   </Text>
                   <Text p>{value}</Text>
