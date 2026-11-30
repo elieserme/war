@@ -304,7 +304,7 @@ Templates HTML em `src/lib/print-templates/` (venda, orçamento, OS entrada, OS 
 ```dotenv
 EXPO_PUBLIC_API_URL=https://api.decisao.net/v1
 EXPO_PUBLIC_WEB_URL=https://app.decisao.net
-EXPO_PUBLIC_SITE_URL=https://new.decisao.net    # termos e política (/br/termos-condicoes.html, /br/politica-privacidade.html)
+EXPO_PUBLIC_SITE_URL=https://decisao.net        # termos e política (/br/termos-condicoes.html, /br/politica-privacidade.html)
 ```
 
 Sem as variáveis, valem esses mesmos endereços; em desenvolvimento, `.env.local` (fora do git, a partir do `.env.example`) aponta para a API da máquina pelo IP dela na rede.
