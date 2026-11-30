@@ -6,7 +6,7 @@ sudo apt-get install build-essential make python3-dev pkg-config libjpeg-dev zli
 curl -s https://ohmyposh.dev/install.sh | bash -s -- -d
 oh-my-posh init bash --config $HOME/.cache/oh-my-posh/themes/agnoster.omp.json
 echo 'export PATH=$PATH:$HOME/.local/bin' >> ~/.bashrc
-echo 'eval "$(oh-my-posh init bash --config agnoster)"' >> ~/.bashrc
+echo 'eval "$(oh-my-posh init bash)"' >> ~/.bashrc
 source ~/.bashrc
 
 # ble.sh
@@ -50,6 +50,13 @@ sudo tee /usr/local/bin/site-download > /dev/null << YZS1
 wget --mirror --convert-links --adjust-extension --page-requisites --no-parent -r -erobots=off --user-agent="Mozilla/5.0 (X11; Fedora; Linux x86_64; rv:52.0) Gecko/20100101 Firefox/52.0" \$1
 YZS1
 sudo chmod +x /usr/local/bin/site-download
+
+# ia
+curl -fsSL https://claude.ai/install.sh | bash
+curl -fsSL https://opencode.ai/v2/install | bash
+curl -fsSL https://antigravity.google/cli/install.sh | bash
+curl -fsSL https://github.com/akitaonrails/ai-memory/releases/latest/download/install.sh | sh
+ai-memory setup
 
 # python config
 cat >> ~/.bashrc << EZS3
