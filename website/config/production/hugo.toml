@@ -1,5 +1,5 @@
 # Production environment (used by `hugo` / `hugo build`, e.g. on Cloudflare Pages).
-baseURL = "https://new.decisao.net/"
+baseURL = "https://decisao.net/"
 
 [params]
   # The ERP (frontend): where "Começar" leads, to its signup (layouts/shortcodes/app-signup.html)
