@@ -62,7 +62,7 @@ hugo/
 ├── config/                      # environment-aware Hugo configuration
 │   ├── _default/hugo.toml       # shared settings (languages, params, markup, ...)
 │   ├── development/hugo.toml    # baseURL = http://localhost:1313/, appURL = http://localhost:5174   (hugo server)
-│   └── production/hugo.toml     # baseURL = https://new.decisao.net/, appURL = https://app.decisao.net (hugo build / CI)
+│   └── production/hugo.toml     # baseURL = https://decisao.net/, appURL = https://app.decisao.net (hugo build / CI)
 └── scripts/
     ├── migrate.sh             # recreates the static tree from ../dist
     ├── to-baseof.py           # converts static/*.html into content/*.md
@@ -266,7 +266,7 @@ Use `###` and `####` headings inside the body: the theme's `.details-body` style
 ## Build & preview
 
 ```bash
-hugo                 # production build -> ./public (baseURL = https://new.decisao.net/)
+hugo                 # production build -> ./public (baseURL = https://decisao.net/)
 hugo server          # local preview -> http://localhost:1313/ (development baseURL)
 hugo server -D       # local preview including drafts
 ```
@@ -278,11 +278,11 @@ Hugo picks the environment automatically: `hugo build` (a.k.a. `hugo`) uses **pr
 config/
 ├── _default/hugo.toml      # shared settings (languages, params, markup, ...)
 ├── development/hugo.toml   # baseURL = "http://localhost:1313/"
-└── production/hugo.toml    # baseURL = "https://new.decisao.net/"
+└── production/hugo.toml    # baseURL = "https://decisao.net/"
 ```
 
 So local development always resolves URLs to `localhost:1313`, and a plain `hugo` build resolves
-them to `new.decisao.net`. You can force an environment with `hugo --environment <name>`, or
+them to `decisao.net`. You can force an environment with `hugo --environment <name>`, or
 override `baseURL` ad hoc with `hugo --baseURL https://...` or the `HUGO_BASEURL` env var.
 
 Requires Hugo ≥ 0.156 (`layouts/sitemapindex.xml` uses `hugo.Sites`).
@@ -298,7 +298,7 @@ Connect the repository and use these build settings:
 - **Environment variable:** `HUGO_VERSION = 0.165.0`
 
 No `baseURL` variable is needed: `hugo` runs in the production environment, so
-`config/production/hugo.toml` supplies `https://new.decisao.net/`.
+`config/production/hugo.toml` supplies `https://decisao.net/`.
 
 Pin `HUGO_VERSION` (or set `HUGO_VERSION` to any ≥ 0.156 release) because Cloudflare's default
 Hugo may be older than the `hugo.Sites` feature the sitemap template relies on.
@@ -317,7 +317,7 @@ hugo --gc --minify
 ## Notes
 
 - `baseURL` is environment-specific: `config/development/hugo.toml` (`http://localhost:1313/`)
-  for `hugo server`, `config/production/hugo.toml` (`https://new.decisao.net/`) for `hugo` builds.
+  for `hugo server`, `config/production/hugo.toml` (`https://decisao.net/`) for `hugo` builds.
 - Pagination uses `[pagination] pagersize = 4` (the top-level `paginate` key was removed in Hugo
   v0.163). Adjust it in `config/_default/hugo.toml`.
 - The language switcher (`layouts/partials/lang-switcher.html`) iterates `hugo.Sites` and links to

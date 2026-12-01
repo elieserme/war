@@ -12,7 +12,7 @@ export const API_URL = clean(process.env.EXPO_PUBLIC_API_URL, 'https://api.decis
 export const WEB_URL = clean(process.env.EXPO_PUBLIC_WEB_URL, 'https://app.decisao.net');
 
 /** The website: terms of use and privacy policy. */
-export const SITE_URL = clean(process.env.EXPO_PUBLIC_SITE_URL, 'https://new.decisao.net');
+export const SITE_URL = clean(process.env.EXPO_PUBLIC_SITE_URL, 'https://decisao.net');
 
 export const TERMS_URL = `${SITE_URL}/br/termos-condicoes.html`;
 export const PRIVACY_URL = `${SITE_URL}/br/politica-privacidade.html`;
