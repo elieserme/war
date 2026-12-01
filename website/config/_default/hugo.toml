@@ -2,7 +2,7 @@
 #
 # `baseURL` is environment-specific and lives in:
 #   config/development/hugo.toml  -> http://localhost:1313/  (hugo server)
-#   config/production/hugo.toml   -> https://new.decisao.net/ (hugo build / CI)
+#   config/production/hugo.toml   -> https://decisao.net/ (hugo build / CI)
 enableRobotsTXT = true
 
 defaultContentLanguage = "en"
