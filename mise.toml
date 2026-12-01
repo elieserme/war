@@ -1,5 +1,6 @@
 [tools]
 atlas = "latest"
+node = "22"
 
 [tasks.hooks]
 description = "Use the git hooks of .githooks (checks before a commit, tests before a push)"
