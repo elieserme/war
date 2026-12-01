@@ -96,7 +96,9 @@
         {
           "enableBackgroundRemoteNotifications": true
         }
-      ]
+      ],
+      "expo-system-ui",
+      "./plugins/withRoomKeepRule"
     ],
     "scheme": "decisao",
     "userInterfaceStyle": "automatic"
