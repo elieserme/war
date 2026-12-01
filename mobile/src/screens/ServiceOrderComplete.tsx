@@ -6,7 +6,7 @@ import React, {useState} from 'react';
 import {ActivityIndicator} from 'react-native';
 import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {StackNavigationProp} from '@react-navigation/stack';
-import {useMutation, useQueryClient} from '@tanstack/react-query';
+import {useQueryClient} from '@tanstack/react-query';
 
 import {Block, Button, Input, Text} from '../components';
 import Notice from '../components/erp/Notice';
@@ -14,6 +14,7 @@ import {api, errorMessage} from '../api/client';
 import {useServiceOrder} from '../api/serviceOrders';
 import type {ServiceOrder} from '../api/types';
 import {useTheme, useTranslation} from '../hooks';
+import {useSubmit} from '../hooks/useSubmit';
 import type {AppStackParams} from '../navigation/types';
 
 export default function ServiceOrderComplete() {
@@ -27,7 +28,7 @@ export default function ServiceOrderComplete() {
   const [form, setForm] = useState<{diagnosis: string; solution: string; warrantyDays: string} | null>(null);
   if (form === null && order) setForm({diagnosis: order.diagnosis ?? '', solution: order.solution ?? '', warrantyDays: String(order.warrantyDays)});
 
-  const complete = useMutation({
+  const complete = useSubmit({
     mutationFn: () =>
       api.post<ServiceOrder>(`/service-orders/${id}/complete`, {
         diagnosis: form?.diagnosis.trim() || null,

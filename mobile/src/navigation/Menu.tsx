@@ -85,7 +85,11 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
   const active = stack?.routes?.[stack.index ?? 0]?.name ?? 'Home';
 
   const handleNavigation = useCallback(
-    (to: keyof AppStackParams) => navigation.navigate('Screens', {screen: to}),
+    (to: keyof AppStackParams) => {
+      navigation.navigate('Screens', {screen: to});
+      // Every item is in the same drawer route, already focused: navigating does not close it
+      navigation.closeDrawer();
+    },
     [navigation],
   );
 

@@ -11,7 +11,7 @@ import React, {useState} from 'react';
 import {ActivityIndicator, ScrollView} from 'react-native';
 import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {StackNavigationProp} from '@react-navigation/stack';
-import {useMutation, useQueryClient} from '@tanstack/react-query';
+import {useQueryClient} from '@tanstack/react-query';
 
 import {Block, Button, Image, Input, Text} from '../components';
 import Chips from '../components/erp/Chips';
@@ -23,6 +23,8 @@ import {useAuth} from '../hooks/useAuth';
 import {usePhotoQueue} from '../hooks/usePhotoQueue';
 import {useStore} from '../hooks/useStore';
 import {useTheme, useTranslation} from '../hooks';
+import {useSubmit} from '../hooks/useSubmit';
+import {resendId} from '../lib/resendId';
 import {pickPhotos} from '../lib/pickPhotos';
 import type {AppStackParams} from '../navigation/types';
 import {formatDate, formatPhone, parseDateText} from '../shared/format';
@@ -40,7 +42,6 @@ import {
 import {useOfflineWriter} from '../hooks/useSync';
 import {useOffline} from '../sync/context';
 import {recordServiceOrder, type OrderBody} from '../sync/serviceOrder';
-import {uuid7} from '../sync/uuid7';
 
 const LAST = 4;
 
@@ -89,11 +90,12 @@ export default function ServiceOrderNew() {
   const stepOf = [0, 1, 2, 3];
   const problem = problems[step];
 
-  const create = useMutation({
+  const [orderId] = useState(resendId);
+  const create = useSubmit({
     mutationFn: async () => {
       const body = newOrderBody(order, storeId as string, promisedDay);
       // The id of the app: sent again (the answer lost), the same order
-      const id = uuid7();
+      const id = orderId.of(body);
       if (!noConnection || !writer) {
         try {
           return await api.post<ServiceOrder>('/service-orders', {...body, id});
@@ -113,6 +115,7 @@ export default function ServiceOrderNew() {
       return kept;
     },
     onSuccess: async (created) => {
+      orderId.clear();
       queryClient.invalidateQueries({queryKey: ['service-orders']});
       for (const photo of order.photos) {
         await queue.add(created.id, photo.uri, photo.width, photo.height).catch(() => undefined);

@@ -8,7 +8,7 @@ import React, {useEffect, useMemo, useState} from 'react';
 import {ActivityIndicator, FlatList} from 'react-native';
 import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {StackNavigationProp} from '@react-navigation/stack';
-import {useMutation, useQueryClient} from '@tanstack/react-query';
+import {useQueryClient} from '@tanstack/react-query';
 
 import {Block, Button, Input, Modal, Text} from '../components';
 import Notice from '../components/erp/Notice';
@@ -18,6 +18,7 @@ import {lookupProduct, useProducts, type ProductKind} from '../api/stock';
 import type {ServiceOrder} from '../api/types';
 import {useAuth} from '../hooks/useAuth';
 import {useTheme, useTranslation} from '../hooks';
+import {useSubmit} from '../hooks/useSubmit';
 import type {AppStackParams} from '../navigation/types';
 import {formatMoney, fromCents} from '../shared/format';
 import {addItem, itemLines, itemsBody, itemTotals, type ItemLine} from '../shared/serviceOrder';
@@ -70,7 +71,7 @@ export default function ServiceOrderItems() {
   const patch = (key: string, value: Partial<ItemLine>) => setLines((list) => (list ?? []).map((line) => (line.key === key ? {...line, ...value} : line)));
   const totals = itemTotals(current);
 
-  const save = useMutation({
+  const save = useSubmit({
     mutationFn: () => api.put<ServiceOrder>(`/service-orders/${id}/items`, {items: itemsBody(current)}),
     onSuccess: (order) => {
       queryClient.setQueryData(['service-orders', 'one', id], order);

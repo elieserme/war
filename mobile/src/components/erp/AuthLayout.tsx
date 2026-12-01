@@ -1,6 +1,6 @@
 /**
  * The frame of the auth screens (07 §4, from the template's Login.tsx): the header image with
- * the title, and the blurred card over it with the form.
+ * the title, and the solid card over it with the form.
  */
 import React from 'react';
 import {Platform} from 'react-native';
@@ -68,16 +68,13 @@ export default function AuthLayout({
             flex={0}
             radius={sizes.sm}
             marginHorizontal="8%"
-            shadow={!isAndroid} // no shadow on Android: blur overlay + elevation issue
-          >
+            shadow
+            color={colors.card}>
             <Block
-              blur
               flex={0}
-              intensity={90}
               radius={sizes.sm}
               overflow="hidden"
               justify="space-evenly"
-              tint={colors.blurTint}
               paddingVertical={sizes.sm}>
               {subtitle ? (
                 <Text p semibold center marginBottom={sizes.m} paddingHorizontal={sizes.sm}>

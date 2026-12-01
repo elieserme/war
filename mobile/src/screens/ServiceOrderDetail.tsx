@@ -22,6 +22,7 @@ import type {ServiceOrder, ServiceOrderStatus} from '../api/types';
 import {useAuth} from '../hooks/useAuth';
 import {usePhotoQueue} from '../hooks/usePhotoQueue';
 import {useTheme, useTranslation} from '../hooks';
+import {useSubmit} from '../hooks/useSubmit';
 import {pickPhotos} from '../lib/pickPhotos';
 import type {AppStackParams} from '../navigation/types';
 import {formatDateTime, formatMoney, formatPhone, formatQuantity, toNumber} from '../shared/format';
@@ -58,7 +59,7 @@ export default function ServiceOrderDetail() {
   const refresh = () => {
     queryClient.invalidateQueries({queryKey: ['service-orders']});
   };
-  const action = useMutation({
+  const action = useSubmit({
     mutationFn: ({path, body}: {path: string; body: unknown}) => api.post<ServiceOrder>(`/service-orders/${id}/${path}`, body),
     onSuccess: (updated) => {
       queryClient.setQueryData(['service-orders', 'one', id], updated);
