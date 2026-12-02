@@ -1,15 +1,16 @@
 /**
  * Nova OS and the edit of an order (/service-orders/new, /service-orders/:id/edit; 06 §5): the
- * customer and the contact, the equipments left, the issue, the parts and services, the
- * deadline, the technician and the values.
+ * customer and the contact, the equipments left, the issue, the questionnaire of the company
+ * (the required questions answered to open it), the photos of the entry (sent once the order
+ * exists), the parts and services, the deadline, the technician and the values.
  */
-import { ReactNode, useEffect, useState } from 'react';
+import { ReactNode, useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle, Plus, Save, Trash2 } from '@/components/icons';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api, ApiError, errorMessage } from '@/api/client';
-import { EDITABLE, LOCATIONS, PRIORITIES, type ServiceOrder } from '@/api/service-orders';
+import { answersBody, EDITABLE, LOCATIONS, missingAnswers, PRIORITIES, type ServiceOrder, useServiceOrderQuestions } from '@/api/service-orders';
 import { fromCents, usePaymentTerms } from '@/api/sales';
 import { useAuth } from '@/auth/auth-context';
 import { useStore } from '@/providers/store-provider';
@@ -31,6 +32,7 @@ import { PageToolbar } from '@/layouts/app/components/page-header';
 import type { PartnerRow } from '@/pages/registry/partners/partners-page';
 import { addItem, draftToBody, emptyEquipment, emptyServiceOrder, type EquipmentDraft, orderToDraft, orderTotals, type ServiceOrderDraft } from './service-order-model';
 import { useDraftChanged, useUnsavedChanges } from '@/hooks/use-unsaved-changes';
+import { type PendingPhoto, PhotosCard, QuestionnaireCard, uploadPhotos } from './service-order-extras';
 
 const NONE = '__none__';
 
@@ -63,6 +65,10 @@ export function ServiceOrderFormPage() {
   const queryClient = useQueryClient();
   const users = useUserNames();
   const terms = usePaymentTerms();
+  const questions = useServiceOrderQuestions();
+  const [photos, setPhotos] = useState<PendingPhoto[]>([]);
+  const [tried, setTried] = useState(false);
+  const [uploading, setUploading] = useState<{ sent: number; total: number } | null>(null);
 
   const existing = useQuery({
     queryKey: ['service-orders', company?.id, id],
@@ -89,17 +95,29 @@ export function ServiceOrderFormPage() {
   }, [id, storeId, chosenStore]);
 
   const save = useMutation({
-    mutationFn: () => {
-      const body = draftToBody(draft!, storeId!);
-      return id ? api.put<ServiceOrder>(`/service-orders/${id}`, body) : api.post<ServiceOrder>('/service-orders', body);
+    mutationFn: async () => {
+      // Without the questionnaire (not loaded, or not readable) a PUT keeps the answers
+      const answers = questions.data ? answersBody(questions.data, draft!.answers, existing.data?.answers) : undefined;
+      const body = draftToBody(draft!, storeId!, answers);
+      const order = id ? await api.put<ServiceOrder>(`/service-orders/${id}`, body).then(() => existing.data!) : await api.post<ServiceOrder>('/service-orders', body);
+      // The order is open: the photos go up now, a failure does not undo it
+      let failed: string[] = [];
+      if (!id && photos.length) {
+        setUploading({ sent: 0, total: photos.length });
+        failed = await uploadPhotos(order.id, photos, (sent) => setUploading({ sent, total: photos.length }));
+        setUploading(null);
+      }
+      return { order, failed };
     },
-    onSuccess: (order) => {
+    onSuccess: ({ order, failed }) => {
       allowLeave();
       queryClient.invalidateQueries({ queryKey: ['service-orders'] });
       toast.success(id ? 'OS salva.' : `OS ${order.code} aberta.`);
+      if (failed.length) toast.error(`Fotos não enviadas (anexe de novo na OS): ${failed.join('; ')}`, { duration: 10000 });
       navigate(`/service-orders/${order.id}`);
     },
   });
+  const asked = useMemo(() => questions.data ?? [], [questions.data]);
 
   if (id && (existing.isLoading || customer.isLoading)) return <Skeleton className="h-96" />;
   if (existing.data && !EDITABLE.includes(existing.data.status)) {
@@ -113,20 +131,33 @@ export function ServiceOrderFormPage() {
 
   const fieldErrors = save.error instanceof ApiError ? save.error.fieldErrors : {};
   const error = (name: string) => fieldErrors[name]?.[0];
-  const general = save.error && !Object.keys(fieldErrors).length ? errorMessage(save.error) : Object.keys(fieldErrors).some((name) => !['customerId', 'reportedIssue'].includes(name)) ? Object.values(fieldErrors)[0]?.[0] : null;
+  const answerError = Object.entries(fieldErrors).find(([name]) => name.startsWith('answers'))?.[1]?.[0];
+  const others = Object.entries(fieldErrors).filter(([name]) => !['customerId', 'reportedIssue'].includes(name) && !name.startsWith('answers'));
+  const general = save.error && !Object.keys(fieldErrors).length ? errorMessage(save.error) : others[0]?.[1]?.[0] ?? null;
+  // The required questions are asked when the order is opened (the API checks them too)
+  const missing = new Set(!id ? missingAnswers(asked, draft.answers).map((question) => question.id) : []);
+  const submit = () => {
+    setTried(true);
+    if (missing.size) {
+      toast.error('Responda as perguntas obrigatórias do questionário.');
+      return;
+    }
+    save.mutate();
+  };
   const set = <K extends keyof ServiceOrderDraft>(name: K, value: ServiceOrderDraft[K]) => setDraft((current) => (current ? { ...current, [name]: value } : current));
   const setEquipment = (key: string, patch: Partial<EquipmentDraft>) => set('equipments', draft.equipments.map((item) => (item.key === key ? { ...item, ...patch } : item)));
   const setItem = (key: string, patch: Partial<ServiceOrderDraft['items'][number]>) => set('items', draft.items.map((item) => (item.key === key ? { ...item, ...patch } : item)));
   const totals = orderTotals(draft);
-  const ready = !!storeId && !!draft.customer && !!draft.reportedIssue.trim() && !save.isPending;
+  const ready = !!storeId && !!draft.customer && !!draft.reportedIssue.trim() && !save.isPending && !questions.isLoading;
 
   return (
     <div>
       <PageToolbar
         title={id ? `Editar ${existing.data?.code ?? ''}` : 'Nova OS'}
         actions={
-          <Button type="button" disabled={!ready} onClick={() => save.mutate()}>
-            {save.isPending ? <LoaderCircle className="animate-spin" /> : <Save />} {id ? 'Salvar' : 'Abrir OS'}
+          <Button type="button" disabled={!ready} onClick={submit}>
+            {save.isPending ? <LoaderCircle className="animate-spin" /> : <Save />}{' '}
+            {uploading ? `Enviando fotos ${uploading.sent}/${uploading.total}` : id ? 'Salvar' : 'Abrir OS'}
           </Button>
         }
       />
@@ -221,6 +252,17 @@ export function ServiceOrderFormPage() {
               </Field>
             </CardContent>
           </Card>
+
+          <QuestionnaireCard
+            questions={asked}
+            answers={draft.answers}
+            onChange={(questionId, answer) => setDraft((current) => (current ? { ...current, answers: { ...current.answers, [questionId]: answer } } : current))}
+            missing={tried ? missing : new Set()}
+            error={answerError}
+          />
+          {questions.error && <FormAlert message={`O questionário não carregou: ${errorMessage(questions.error)}`} />}
+
+          {!id && <PhotosCard photos={photos} onChange={setPhotos} />}
 
           <Card>
             <CardHeader>

@@ -4,7 +4,7 @@
  * (items: quantity × price − discount; total: items − discount + other amounts).
  */
 import { cents, fromCents } from '@/api/sales';
-import type { Priority, ServiceLocation, ServiceOrder, ServiceOrderEquipment } from '@/api/service-orders';
+import { type AnswerDraft, answersToDraft, type Priority, type ServiceLocation, type ServiceOrder, type ServiceOrderEquipment } from '@/api/service-orders';
 import { decimalText, instantInput, parseDecimal } from '@/shared/format';
 import type { CustomerChoice } from '@/components/erp/pickers';
 import { currentPrice, type Product } from '@/pages/registry/products/product-model';
@@ -44,6 +44,8 @@ export interface ServiceOrderDraft {
   other: string;
   warrantyDays: string;
   paymentTermId: string;
+  /** The questionnaire of the opening, by the id of the question */
+  answers: AnswerDraft;
 }
 
 let sequence = 0;
@@ -80,6 +82,7 @@ export const emptyServiceOrder = (): ServiceOrderDraft => ({
   other: '',
   warrantyDays: '90',
   paymentTermId: '',
+  answers: {},
 });
 
 /** A part or a service: one more of the same line, or a new line at the current price. */
@@ -93,8 +96,13 @@ export function addItem(items: OrderItemDraft[], product: Pick<Product, 'id' | '
 
 const text = (value: string) => (value.trim() ? value.trim() : null);
 
-export function draftToBody(draft: ServiceOrderDraft, storeId: string) {
+/**
+ * The body of POST/PUT /service-orders. answers (answersBody) goes when the questionnaire is
+ * known; without it a PUT keeps the answers the order has.
+ */
+export function draftToBody(draft: ServiceOrderDraft, storeId: string, answers?: { questionId: string; answer: string }[]) {
   return {
+    ...(answers ? { answers } : {}),
     customerId: draft.customer?.id ?? null,
     contactName: text(draft.contactName),
     contactPhone: draft.contactPhone.replace(/\D/g, '') || null,
@@ -163,6 +171,7 @@ export function orderToDraft(order: ServiceOrder, customerName?: string): Servic
     other: money(order.otherAmount),
     warrantyDays: String(order.warrantyDays ?? 90),
     paymentTermId: order.paymentTermId ?? '',
+    answers: answersToDraft(order.answers),
   };
 }
 

@@ -43,6 +43,7 @@ export const MENU_SIDEBAR: MenuConfig = [
       { title: 'Quadro', path: '/service-orders/board', permission: 'service_orders.read' },
       { title: 'Lista', path: '/service-orders', permission: 'service_orders.read' },
       { title: 'Nova OS', path: '/service-orders/new', permission: 'service_orders.create' },
+      { title: 'Questionário', path: '/service-orders/questions', permission: 'service_order_questions.read' },
     ],
   },
   {

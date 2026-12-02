@@ -126,6 +126,18 @@ export function ServiceOrderPrintPage() {
           )}
         </Section>
 
+        {order.answers?.length > 0 && (
+          <Section title="Questionário">
+            <div className="grid grid-cols-2 gap-x-6 gap-y-1">
+              {order.answers.map((answer) => (
+                <div key={answer.id ?? answer.questionId}>
+                  {answer.question}: <span className="font-semibold">{answer.answer}</span>
+                </div>
+              ))}
+            </div>
+          </Section>
+        )}
+
         {order.items.length > 0 && (
           <table className="mt-4 w-full border-collapse">
             <thead>
