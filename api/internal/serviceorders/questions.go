@@ -39,8 +39,9 @@ var Question = core.Spec{
 		core.F("question", "question", core.Text).With(core.NotBlank, core.Max(500)),
 		// text, yes_no (answered Sim or Não) or choice (one of the options)
 		core.F("answerType", "answer_type", core.Text).With(core.NotNull, core.Pattern(strings.Join(answerTypes, "|"))).Or("text"),
-		// The options of a choice (2 to 20, each up to 100 characters); empty for the others
-		core.F("options", "options", core.TextList).With(core.Elements(true, maxOptionLen)).OrEmpty(),
+		// The options of a choice (2 to 20, each up to 100 characters; the blank ones dropped); empty
+		// for the others
+		core.F("options", "options", core.TextList).With(core.Elements(false, maxOptionLen)).OrEmpty(),
 		// Must be answered when the order is opened
 		core.F("required", "required", core.Bool).Value(false),
 		// The order of the questionnaire (then the id)

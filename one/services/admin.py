@@ -1,7 +1,14 @@
 from django.contrib import admin
 
 from core.admin import TenantAdmin
-from services.models import ServiceOrder, ServiceOrderEquipment, ServiceOrderItem, ServiceOrderStatusHistory
+from services.models import (
+    ServiceOrder,
+    ServiceOrderAnswer,
+    ServiceOrderEquipment,
+    ServiceOrderItem,
+    ServiceOrderQuestion,
+    ServiceOrderStatusHistory,
+)
 
 
 class EquipmentInline(admin.StackedInline):
@@ -14,6 +21,13 @@ class ItemInline(admin.TabularInline):
     model = ServiceOrderItem
     extra = 0
     raw_id_fields = ("product", "technician")
+    exclude = ("tenant", "created_by", "updated_by")
+
+
+class AnswerInline(admin.TabularInline):
+    model = ServiceOrderAnswer
+    extra = 0
+    raw_id_fields = ("question",)
     exclude = ("tenant", "created_by", "updated_by")
 
 
@@ -34,4 +48,11 @@ class ServiceOrderAdmin(TenantAdmin):
     list_filter = ("tenant", "status", "priority")
     search_fields = ("code", "contact_name", "reported_issue")
     raw_id_fields = ("customer", "store", "warehouse", "technician", "attendant", "sales_order", "payment_term")
-    inlines = [EquipmentInline, ItemInline, HistoryInline]
+    inlines = [EquipmentInline, ItemInline, AnswerInline, HistoryInline]
+
+
+@admin.register(ServiceOrderQuestion)
+class ServiceOrderQuestionAdmin(TenantAdmin):
+    list_display = ("question", "answer_type", "required", "position", "active", "tenant")
+    list_filter = ("tenant", "answer_type", "active")
+    search_fields = ("question",)

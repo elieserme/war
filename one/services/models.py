@@ -1,5 +1,6 @@
 """The service orders (docs/04 §9): equipments left for a service, its parts and labor"""
 
+from django.contrib.postgres.fields import ArrayField
 from django.db import models
 from django.db.models import Q
 from djmoney.models.fields import MoneyField
@@ -20,6 +21,8 @@ STATUSES = (
 PRIORITIES = ("low", "normal", "high", "urgent")
 LOCATIONS = ("in_store", "on_site", "remote")
 APPROVALS = ("pending", "approved", "rejected")
+# The kinds of a question of the opening: a free text, Sim or Não, one of the options
+ANSWER_TYPES = ("text", "yes_no", "choice")
 
 
 def money(places: int = 2, **options):
@@ -165,3 +168,51 @@ class ServiceOrderStatusHistory(TenantModel):
 
     def __str__(self):
         return f"{self.from_status or '—'} → {self.to_status}"
+
+
+class ServiceOrderQuestion(TenantModel):
+    """A question of the questionnaire of the opening of the orders (docs/04 §11.4), of the company"""
+
+    question = models.CharField(max_length=500)
+    answer_type = models.CharField(max_length=10, default="text")
+    # The options of a choice (2 to 20); empty for the other types
+    options = ArrayField(models.TextField(), default=list, blank=True)
+    required = models.BooleanField(default=False)
+    # The order of the questionnaire (then the id)
+    position = models.SmallIntegerField(default=0)
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(answer_type__in=ANSWER_TYPES), name="ck_service_order_question_answer_type"
+            )
+        ]
+        indexes = [models.Index(fields=["tenant", "position"], name="ix_service_order_question_position")]
+
+    def __str__(self):
+        return self.question
+
+
+class ServiceOrderAnswer(TenantModel):
+    """The answer of an order to a question, with the text and the type of the question when it was
+    answered: a question changed or deactivated later leaves the order as it was. A question with
+    answers is not deleted (PROTECT: 409)"""
+
+    service_order = models.ForeignKey(ServiceOrder, models.CASCADE, related_name="answers")
+    line = models.SmallIntegerField()
+    question = models.ForeignKey(ServiceOrderQuestion, models.PROTECT, related_name="+")
+    # The text of the question (the column "question" of the Go API)
+    question_text = models.CharField(max_length=500)
+    answer_type = models.CharField(max_length=10)
+    answer = models.CharField(max_length=2000)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(answer_type__in=ANSWER_TYPES), name="ck_service_order_answer_answer_type"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.line}: {self.question_text} {self.answer}"
