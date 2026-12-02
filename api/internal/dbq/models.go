@@ -1153,6 +1153,21 @@ type ServiceOrder struct {
 	OfflineAt               *time.Time
 }
 
+type ServiceOrderAnswer struct {
+	TenantID       string
+	ID             uuid.UUID
+	ServiceOrderID uuid.UUID
+	Line           int16
+	QuestionID     uuid.UUID
+	Question       string
+	AnswerType     string
+	Answer         string
+	CreatedAt      *time.Time
+	CreatedBy      *uuid.UUID
+	UpdatedAt      *time.Time
+	UpdatedBy      *uuid.UUID
+}
+
 type ServiceOrderEquipment struct {
 	TenantID       string
 	ID             uuid.UUID
@@ -1211,6 +1226,21 @@ type ServiceOrderPayment struct {
 	CreatedBy         *uuid.UUID
 	UpdatedAt         *time.Time
 	UpdatedBy         *uuid.UUID
+}
+
+type ServiceOrderQuestion struct {
+	TenantID   string
+	ID         uuid.UUID
+	Question   string
+	AnswerType string
+	Options    []string
+	Required   bool
+	Position   int16
+	Active     bool
+	CreatedAt  *time.Time
+	CreatedBy  *uuid.UUID
+	UpdatedAt  *time.Time
+	UpdatedBy  *uuid.UUID
 }
 
 type ServiceOrderStatusHistory struct {

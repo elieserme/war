@@ -65,7 +65,7 @@ func TestAnOrderIsOpenedWithTheQuestionnaire(t *testing.T) {
 	eqList(t, all(t, at(api.get("/v1/service-orders/"+id+"/print", o).Expect(200), "order.answers"), "answer"), "Sim", "Branco")
 	// A question changed or deactivated later leaves the answers as they were; one with
 	// answers is not deleted
-	api.put("/v1/service-order-questions/"+color, M{"question": "Cor do aparelho", "answerType": "choice", "options": A{"Preto", "Branco"}, "active": false}, o).Expect(204)
+	api.put("/v1/service-order-questions/"+color, M{"question": "Cor do aparelho", "answerType": "choice", "options": A{"Preto", "Branco"}, "position": 2, "active": false}, o).Expect(204)
 	api.delete("/v1/service-order-questions/"+color, o).Expect(409)
 	stored := api.get("/v1/service-orders/"+id, o).Expect(200)
 	eqList(t, all(t, at(stored, "answers"), "question"), "O aparelho liga?", "Cor")

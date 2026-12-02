@@ -81,7 +81,13 @@ def test_an_order_is_opened_with_the_questionnaire(api):
     assert all_of(at(printed, "order.answers"), "answer") == ["Sim", "Branco"]
     # A question changed or deactivated later leaves the answers as they were; one with answers is
     # not deleted
-    changed = {"question": "Cor do aparelho", "answerType": "choice", "options": ["Preto", "Branco"], "active": False}
+    changed = {
+        "question": "Cor do aparelho",
+        "answerType": "choice",
+        "options": ["Preto", "Branco"],
+        "position": 2,
+        "active": False,
+    }
     api.put(f"{SOQ}/{color}", changed, o).expect(204)
     api.delete(f"{SOQ}/{color}", o).expect(409)
     stored = api.get(f"{SO}/{id_}", o).expect(200)
