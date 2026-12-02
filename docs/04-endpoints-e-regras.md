@@ -43,7 +43,7 @@ Formato `modulo.recurso.acao` simplificado para `recurso.acao`. Ações: `read`,
 | Estoque | `warehouses.*`, `stock.read`, `stock.adjust`, `stock.transfer`, `stock.inventory` |
 | Compras | `purchase_orders.*`, `purchase_orders.approve`, `purchase_receipts.*`, `purchase_receipts.confirm` |
 | Vendas | `sales.*`, `sales.complete`, `sales.cancel`, `sales.discount_override`, `sales.view_all` (sem ela, vendedor só vê as próprias), `sales.offline` (vender sem conexão, com `offlineAt`), `payment_methods.*`, `payment_terms.*`, `cash_sessions.open`, `cash_sessions.close`, `cash_sessions.read_all` |
-| OS | `service_orders.*`, `service_orders.assign`, `service_orders.complete`, `service_orders.cancel`, `service_orders.view_all` (sem ela, técnico só vê as atribuídas a ele), `service_orders.offline` (abrir sem conexão, com `offlineAt`) |
+| OS | `service_orders.*`, `service_orders.assign`, `service_orders.complete`, `service_orders.cancel`, `service_orders.view_all` (sem ela, técnico só vê as atribuídas a ele), `service_orders.offline` (abrir sem conexão, com `offlineAt`), `service_order_questions.*` (o questionário de abertura: `read` para quem abre e atende OS, as demais para quem cadastra as perguntas) |
 | Financeiro | `financial_accounts.*`, `financial_categories.*`, `cost_centers.*`, `financial_titles.*`, `financial_titles.settle`, `financial_titles.cancel`, `financial_transactions.read`, `financial_transactions.create`, `financial_transactions.reverse`, `financial_transfers.*` |
 | Relatórios | `reports.sales`, `reports.stock`, `reports.financial`, `dashboard.read` |
 | Auditoria | `audit.read` |
@@ -64,6 +64,7 @@ Formato `modulo.recurso.acao` simplificado para `recurso.acao`. Ações: `read`,
 | Compras | ✔ | ✔ | ✔ + aprovar | — | — | criar, receber | ler |
 | Vendas | ✔ | ✔ | ✔ + view_all + discount_override | criar, concluir, ler próprias, caixa | — | — | ler |
 | OS | ✔ | ✔ | ✔ + view_all + assign | abrir, ler | ler atribuídas, editar, concluir | — | ler |
+| Questionário de abertura da OS | ✔ | ✔ | ✔ | ler | ler | — | — |
 | Financeiro | ✔ | ✔ | ✔ | — | — | — | ✔ |
 | Relatórios / dashboard | ✔ | ✔ | ✔ | vendas próprias | OS próprias | estoque | financeiro |
 | Lixeira / auditoria | ✔ | ✔ | ✔ | — | — | — | — |
@@ -270,7 +271,7 @@ POST /v1/sales-orders
 | Rota | Permissão | Observações |
 |------|-----------|-------------|
 | `/service-orders` | `service_orders` + anexos | filtros `status` (múltiplo), `priority`, `customerId`, `technicianId`, `storeId`, `openedFrom/To`, `promisedFrom/To`, `overdue=true`, `q` (código, cliente, equipamento, nº de série/IMEI). Sem `view_all`, técnico vê só as dele |
-| `POST /service-orders` | `service_orders.create` | corpo com `customerId`, `reportedIssue`, `equipments[]`, `items[]?`, `technicianId?`, `promisedAt?`, `priority`. Aceita o `id` do cliente (já existe → `200`) e `offlineAt` (com `service_orders.offline`), que vira o `openedAt` (12 §4.3) |
+| `POST /service-orders` | `service_orders.create` | corpo com `customerId`, `reportedIssue`, `equipments[]`, `items[]?`, `answers[]?` (o questionário, §11.4.1), `technicianId?`, `promisedAt?`, `priority`. Aceita o `id` do cliente (já existe → `200`) e `offlineAt` (com `service_orders.offline`), que vira o `openedAt` (12 §4.3) |
 | `GET /service-orders/{id}` | `service_orders.read` | inclui equipamentos, itens e histórico de status (os anexos em `/attachments`) |
 | `PUT /service-orders/{id}/items` | `service_orders.update` | substitui itens (upsert aninhado) |
 | `PUT /service-orders/{id}/equipments` | `service_orders.update` | |
@@ -286,6 +287,7 @@ POST /v1/sales-orders
 | `POST /service-orders/{id}/attachments` | `service_orders.update` | multipart `file` (imagem ou PDF; outro tipo → `415`), `kind?` (`photo`, `document`, `other`), `description?`, `fileName?`; até 30 por OS; cancelada → `409` |
 | `DELETE /service-orders/{id}/attachments/{attachmentId}` | `service_orders.update` | |
 | `GET /service-orders/board` | `service_orders.read` | agrupado por status (kanban), com contagens |
+| `/service-order-questions` | `service_order_questions` + lixeira e histórico | as perguntas do questionário de abertura da empresa (§11.4.1): `question`, `answerType` (`text`, `yes_no`, `choice`), `options[]` (2 a 20, só na escolha), `required`, `position`, `active`; `q` procura na pergunta |
 
 Implementado na F7:
 - Sem `service_orders.view_all`, a OS é visível só para o técnico atribuído e para quem a abriu (`attendantId`); a outra responde `404`. `passwordHint` só vai para o técnico (e `view_all`); `unitCost` só com `products.view_cost`. Atribuir na criação também exige `service_orders.assign`.
@@ -385,6 +387,28 @@ Efeitos:
 - `→ delivered`: exige pagamento(s) cobrindo o total **ou** condição de pagamento (gera títulos a receber), com as mesmas regras de financeiro da venda (§11.3). Assinatura do cliente opcional (configurável como obrigatória). Categoria financeira: "Prestação de serviços" para itens de serviço e "Vendas de mercadorias" para peças (um título com a categoria predominante na v1).
 - `→ cancelled`: libera reservas; se `completed` com peças baixadas, gera `service_order_return` (in).
 - Reabrir de `completed` estorna a baixa de estoque das peças.
+
+#### 11.4.1 Questionário e fotos da abertura
+
+- Cada empresa cadastra as perguntas da abertura da OS em `/service-order-questions` (quem tem
+  `service_order_questions.create/update`: o owner, o admin e o gerente por padrão). A pergunta é de
+  texto livre, sim/não (respondida `Sim` ou `Não`; a API aceita também sim/não/yes/no/true/false) ou
+  escolha entre 2 e 20 opções distintas; `position` dá a ordem. Uma pergunta respondida não é
+  excluída (`409`, a FK): é desativada (`active = false`) e deixa de ser perguntada.
+- A OS guarda as respostas em `answers[]` (`service_order_answer`): `questionId`, `answer` e, só
+  leitura, `line` e o texto e o tipo da pergunta quando foi respondida (`question`, `answerType`),
+  para a pergunta mudada depois não alterar as OS. Resposta em branco é descartada; a mesma
+  pergunta duas vezes, uma pergunta de outra empresa ou inativa (salvo se a OS já a tinha), ou a
+  resposta fora do tipo → `422` em `answers[i].*`. As respostas saem na ordem do questionário, no
+  `GET`, nas listas, no `/print` e na sincronização.
+- Na criação **com conexão** (sem `offlineAt`), toda pergunta ativa obrigatória precisa de resposta
+  (`422` em `answers`). A OS aberta sem conexão (desktop, celular) fica dispensada: o aparelho pode
+  não ter tido as perguntas novas. O `PUT` sem `answers` mantém as respostas; com `answers`, as
+  substitui.
+- As perguntas vão para os clientes offline pela sincronização (entidade `service_order_question`).
+- As fotos da abertura (várias) sobem por `POST /service-orders/{id}/attachments`, uma por arquivo,
+  logo depois de a OS ser criada: a web as escolhe no formulário e as envia em seguida; o celular as
+  põe na fila (07 §10.5). A falha de uma foto não desfaz a OS.
 
 ### 11.5 Compras
 
