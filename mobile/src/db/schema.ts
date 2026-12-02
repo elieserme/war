@@ -5,7 +5,8 @@
  * - meta: key and value (the device, its number, the user, the company, the counters of the codes)
  * - sync_state: the cursor of GET /v1/sync/changes and when the last sync ended
  * - the mirrors, one table per entity of the sync with the same name: the columns the screens
- *   filter by and the whole json as the API answered it
+ *   filter by and the whole json as the API answered it (a new entity comes in a migration of its
+ *   own, which also loads everything again)
  * - outbox: what was made here and waits to go up, in order
  *
  * Money stays as the decimal text of the API; nothing here is a REAL.
@@ -55,6 +56,13 @@ export const MIGRATIONS: string[] = [
      customer_id text, issue_date text, json text not null);
    create table service_order (id text primary key, code text, status text, store_id text,
      customer_id text, technician_id text, opened_at text, search text, json text not null);`,
+  // 3: the questionnaire of the opening of the service orders. The sync loads everything again
+  // once (the cursor goes back to the start, the mirrors stay): the app skipped the questions it
+  // did not know, and the cursor had passed them. The load from the start brings every delete as
+  // well, so nothing is left behind.
+  `create table service_order_question (id text primary key, position integer, active integer,
+     json text not null);
+   update sync_state set cursor = null where id = 1;`,
 ];
 
 /** Applies the migrations not applied yet, each in its own transaction. */

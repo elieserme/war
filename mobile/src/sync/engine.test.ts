@@ -62,6 +62,26 @@ describe('the local database', () => {
     expect(await db.first('select cursor from sync_state where id = 1')).toEqual({cursor: null});
   });
 
+  it('loads everything again once when the questionnaire of the orders arrives (migration 3)', async () => {
+    const old = memoryDb();
+    try {
+      // A database of the app before the questionnaire, synced up to a cursor
+      for (const [index, sql] of MIGRATIONS.slice(0, 2).entries()) {
+        await old.exec(sql);
+        await old.exec(`pragma user_version = ${index + 1}`);
+      }
+      await old.run("update sync_state set cursor = 'c9', synced_at = '2026-11-20T10:00:00Z' where id = 1");
+      await old.run("insert into product (id, name, json) values ('p1', 'Café', '{}')");
+      expect(await migrate(old)).toBe(MIGRATIONS.length);
+      // The cursor goes back to the start; what was loaded stays (the screens still read it)
+      expect(await old.first('select cursor, synced_at from sync_state where id = 1')).toEqual({cursor: null, synced_at: '2026-11-20T10:00:00Z'});
+      expect(await old.first("select name from product where id = 'p1'")).toEqual({name: 'Café'});
+      expect(await old.all('select * from service_order_question')).toEqual([]);
+    } finally {
+      old.close();
+    }
+  });
+
   it('rolls a transaction back when it throws', async () => {
     await expect(
       db.transaction(async (tx) => {
@@ -99,6 +119,8 @@ describe('the pull', () => {
         more: false,
         changes: [
           {entity: 'partner', op: 'upsert', id: 'c1', data: {id: 'c1', name: 'José', document: '12345678909', mobile: '(11) 98888-7777'}},
+          // The questionnaire of the orders
+          {entity: 'service_order_question', op: 'upsert', id: 'q1', data: {id: 'q1', question: 'Liga?', answerType: 'yes_no', options: [], required: true, position: 3, active: true}},
           // A newer API: skipped
           {entity: 'coupon', op: 'upsert', id: 'x', data: {id: 'x'}},
         ],
@@ -114,6 +136,8 @@ describe('the pull', () => {
       {profile: 'mobile', limit: 2, since: 'c1', deviceId: await getMeta(db, 'device_id')},
     ]);
     expect(await read(db, 'product', 'p1')).toMatchObject({name: 'Café Pilão'});
+    expect(await db.first('select id, position, active from service_order_question')).toEqual({id: 'q1', position: 3, active: 1});
+    expect(await read(db, 'service_order_question', 'q1')).toMatchObject({question: 'Liga?', answerType: 'yes_no', required: true});
     expect(await db.first('select sku, barcode, active, search from product')).toEqual({
       sku: 'CAF',
       barcode: '789',

@@ -1,11 +1,12 @@
 /**
  * The service order opened on the phone without connection (13 §4.3), as the desktop's
  * uServiceOrder (12 §4.3): kept in one transaction with its outbox item and its provisional code
- * (M014-OS000007), the customer (one made here waits in the queue before it) and the equipments.
- * The photos go into the queue after it. Diagnosis, approval, parts, completion and delivery need
+ * (M014-OS000007), the customer (one made here waits in the queue before it), the equipments and
+ * the answers of the questionnaire (with the text and the type of the question, as the API keeps
+ * them). The photos go into the queue after it. Diagnosis, approval, parts, completion and delivery need
  * connection. The receipt of entry of an order not sent yet is made here too.
  */
-import type {ServiceOrder, ServiceOrderPrint} from '../api/types';
+import type {ServiceOrder, ServiceOrderPrint, ServiceOrderQuestion} from '../api/types';
 import type {Db} from '../db/types';
 import {getMeta, setMeta} from '../db/schema';
 import type {SyncEngine} from './engine';
@@ -28,7 +29,11 @@ export interface OrderBody {
   reportedIssue: string;
   equipments: Record<string, string | null>[];
   items: unknown[];
+  /** The answers given (blank ones left out), in the order of the questionnaire */
+  answers?: {questionId: string; answer: string}[];
 }
+
+type Snapshot = Pick<ServiceOrderQuestion, 'id' | 'question' | 'answerType'>;
 
 export interface OfflineOrder {
   id: string;
@@ -37,6 +42,25 @@ export interface OfflineOrder {
   userId: string;
   deviceNumber: number;
   now: Date;
+  /** The questions the wizard asked; a question not among them is read from the mirror */
+  questions?: Snapshot[];
+}
+
+/** The answers of the order as the API answers them: the question and its type kept, the lines in order */
+async function localAnswers(db: Db, orderId: string, body: OrderBody, questions: Snapshot[]) {
+  const answers = [];
+  for (const given of body.answers ?? []) {
+    const question = questions.find((q) => q.id === given.questionId) ?? (await read<Snapshot>(db, 'service_order_question', given.questionId));
+    answers.push({
+      id: `${orderId}-answer-${answers.length + 1}`,
+      line: answers.length + 1,
+      questionId: given.questionId,
+      question: question?.question ?? '',
+      answerType: question?.answerType ?? 'text',
+      answer: given.answer,
+    });
+  }
+  return answers;
 }
 
 export async function recordServiceOrder(db: Db, engine: SyncEngine, input: OfflineOrder): Promise<ServiceOrder> {
@@ -45,6 +69,7 @@ export async function recordServiceOrder(db: Db, engine: SyncEngine, input: Offl
   return db.transaction(async (tx) => {
     const n = Number((await getMeta(tx, 'order_sequence')) ?? '0') + 1;
     await setMeta(tx, 'order_sequence', String(n));
+    const answers = await localAnswers(tx, input.id, body, input.questions ?? []);
     const order = {
       ...body,
       id: input.id,
@@ -56,6 +81,7 @@ export async function recordServiceOrder(db: Db, engine: SyncEngine, input: Offl
       offlineAt,
       equipments: body.equipments.map((equipment, i) => ({...equipment, id: `${input.id}-${i + 1}`})),
       items: [],
+      answers,
       payments: [],
       history: [],
       subtotalProducts: '0.00',

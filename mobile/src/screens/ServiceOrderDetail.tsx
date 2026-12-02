@@ -1,7 +1,7 @@
 /**
  * Detalhe da OS (07 §10.3): the status and its next steps (diagnosis, approval of the customer,
  * the service, waiting for a part, complete, deliver, cancel), the customer, the equipments, the
- * defect, the parts and services, the photos (taken here go through the queue of the device, 07
+ * defect, the answers of the questionnaire of the opening, the parts and services, the photos (taken here go through the queue of the device, 07
  * §10.5) and the history. The receipt (entry, or delivery once delivered) goes to the share sheet.
  * Without connection it shows what the device kept, and the changes wait for the connection.
  */
@@ -234,6 +234,22 @@ export default function ServiceOrderDetail() {
           {line(t('order.diagnosis'), order.diagnosis ?? '')}
           {line(t('order.solution'), order.solution ?? '')}
         </Block>
+
+        {order.answers?.length ? (
+          <>
+            {title(t('order.questionnaire'))}
+            <Block card flex={0}>
+              {order.answers.map((answer) => (
+                <Block key={answer.id} flex={0} marginBottom={sizes.s}>
+                  <Text size={12} gray>
+                    {answer.question}
+                  </Text>
+                  <Text>{answer.answer}</Text>
+                </Block>
+              ))}
+            </Block>
+          </>
+        ) : null}
 
         {title(t('order.items'))}
         <Block card flex={0}>

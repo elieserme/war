@@ -137,9 +137,10 @@ func normalizeAnswer(q question, given string) (string, bool) {
 
 // checkAnswers takes the answers of the order: each one of a question of the company (an active
 // one, unless the order already had it), once, answered as its type asks, with the text and the
-// type of the question kept; a blank answer is dropped. An order opened with connection answers
-// every required question; one opened offline (offlineAt, 13 §4.3) may lack them, as the device
-// may not have had them.
+// type of the question kept; a blank answer is dropped. An answer the order already had, the
+// same, stays as it was answered (the question may have changed since). An order opened with
+// connection answers every required question; one opened offline (offlineAt, 13 §4.3) may lack
+// them, as the device may not have had them.
 func checkAnswers(tx *core.Tx, record, existing *core.Record) error {
 	child := answers()
 	if existing != nil && record.Children[2] == nil {
@@ -149,11 +150,12 @@ func checkAnswers(tx *core.Tx, record, existing *core.Record) error {
 			record.Children[2] = append(record.Children[2], core.ChildRecord{ID: row.ID, Values: slices.Clone(row.Values)})
 		}
 	}
-	had := map[uuid.UUID]bool{}
+	// The answers the order had, by question
+	had := map[uuid.UUID]core.ChildRecord{}
 	if existing != nil {
 		for _, row := range existing.Children[2] {
 			if id := uuidOf(row.Get(child, "questionId")); id != nil {
-				had[*id] = true
+				had[*id] = row
 			}
 		}
 	}
@@ -178,7 +180,8 @@ func checkAnswers(tx *core.Tx, record, existing *core.Record) error {
 			return core.Invalid(field+".questionId", "não deve ser nulo")
 		}
 		q, found := byID[*id]
-		if !found || (!q.active && !had[*id]) {
+		stored, answered := had[*id]
+		if !found || (!q.active && !answered) {
 			return core.Invalid(field+".questionId", "Pergunta não encontrada ou inativa.")
 		}
 		if seen[*id] {
@@ -187,6 +190,13 @@ func checkAnswers(tx *core.Tx, record, existing *core.Record) error {
 		seen[*id] = true
 		given := strings.TrimSpace(textOf(row.Get(child, "answer")))
 		if given == "" {
+			continue
+		}
+		if answered && given == textOf(stored.Get(child, "answer")) {
+			for _, name := range []string{"answer", "question", "answerType"} {
+				row.Set(child, name, stored.Get(child, name))
+			}
+			kept = append(kept, row)
 			continue
 		}
 		answer, ok := normalizeAnswer(q, given)

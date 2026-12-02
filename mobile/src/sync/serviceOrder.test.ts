@@ -3,10 +3,13 @@ import {memoryDb} from '../db/testing';
 import {listServiceOrders} from '../db/queries';
 import type {Db} from '../db/types';
 import {SyncEngine, type OutboxItem, type SyncHttp} from './engine';
-import {upsert} from './mirror';
+import {read, upsert} from './mirror';
 import {recordCustomer} from './partner';
 import {keepHeading} from './sale';
 import {localOrderPrint, provisionalOrderCode, recordServiceOrder, type OrderBody} from './serviceOrder';
+import {answersBody} from '../shared/serviceOrder';
+import {serviceOrderReceiptHtml} from '../shared/serviceOrderReceipt';
+import type {ServiceOrder} from '../api/types';
 
 let db: Db & {close: () => void};
 let engine: SyncEngine;
@@ -62,4 +65,44 @@ test('an order opened offline is kept after its new customer, found and printed'
   });
   expect((await localOrderPrint(db, 'o1', {name: '', document: ''}))?.company.name).toBe('Loja A Ltda');
   expect(await localOrderPrint(db, 'nada', {name: '', document: ''})).toBeNull();
+});
+
+test('an order opened offline carries the answers of the questionnaire, with the question and its type', async () => {
+  const asked = [
+    {id: 'q1', question: 'Liga?', answerType: 'yes_no' as const, options: [], required: true, position: 1, active: true},
+    {id: 'q2', question: 'Cor', answerType: 'choice' as const, options: ['Preto', 'Branco'], required: false, position: 2, active: true},
+    {id: 'q3', question: 'Observação', answerType: 'text' as const, options: [], required: false, position: 3, active: true},
+  ];
+  // q2 is read from the mirror (the wizard did not pass it)
+  await upsert(db, 'service_order_question', asked[1]);
+  const answers = answersBody(asked, {q1: 'não', q2: 'Branco', q3: '  '});
+  const withAnswers = {...body('c1'), answers};
+  const order = await recordServiceOrder(db, engine, {
+    id: 'o1',
+    body: withAnswers,
+    userId: 'u2',
+    deviceNumber: 14,
+    now,
+    questions: [asked[0]],
+  });
+  const expected = [
+    {id: 'o1-answer-1', line: 1, questionId: 'q1', question: 'Liga?', answerType: 'yes_no', answer: 'Não'},
+    {id: 'o1-answer-2', line: 2, questionId: 'q2', question: 'Cor', answerType: 'choice', answer: 'Branco'},
+  ];
+  expect(order.answers).toEqual(expected);
+  // The detail reads the order kept here, with the answers
+  expect((await read<ServiceOrder>(db, 'service_order', 'o1'))?.answers).toEqual(expected);
+  // The API gets the answers as given (it keeps the question and the type itself)
+  const [item] = await db.all<OutboxItem>("select * from outbox where kind = 'service_order'");
+  expect(JSON.parse(item.body!)).toEqual({...withAnswers, id: 'o1', offlineAt: '2026-11-24T16:00:00.000Z'});
+  expect(JSON.parse(item.body!).answers).toEqual([
+    {questionId: 'q1', answer: 'Não'},
+    {questionId: 'q2', answer: 'Branco'},
+  ]);
+  // And the provisional receipt shows them
+  const print = await localOrderPrint(db, 'o1', {name: 'Loja A', document: '11222333000181'});
+  expect(serviceOrderReceiptHtml(print!, true)).toContain('<span class="bold">Liga?</span> Não');
+
+  // An order without answers (no questionnaire) keeps an empty list
+  expect((await recordServiceOrder(db, engine, {id: 'o2', body: body('c1'), userId: 'u2', deviceNumber: 14, now})).answers).toEqual([]);
 });
