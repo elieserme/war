@@ -102,7 +102,7 @@ class Migration(migrations.Migration):
         migrations.AddIndex(
             model_name="serviceorderquestion",
             index=models.Index(
-                fields=["tenant", "position"], name="ix_service_order_question_position"
+                fields=["tenant", "position"], name="ix_service_order_question_pos"
             ),
         ),
         migrations.AddConstraint(

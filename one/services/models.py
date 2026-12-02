@@ -188,7 +188,7 @@ class ServiceOrderQuestion(TenantModel):
                 condition=Q(answer_type__in=ANSWER_TYPES), name="ck_service_order_question_answer_type"
             )
         ]
-        indexes = [models.Index(fields=["tenant", "position"], name="ix_service_order_question_position")]
+        indexes = [models.Index(fields=["tenant", "position"], name="ix_service_order_question_pos")]
 
     def __str__(self):
         return self.question
