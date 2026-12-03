@@ -1,9 +1,11 @@
 /**
  * The print of a service order (/print/service-orders/:id, A4) from GET /service-orders/{id}/print:
- * the receipt of the equipment when it is left and the report when it is delivered. The print
- * dialog opens when it is ready (?auto=0 does not open it).
+ * the receipt of the equipment when it is left and the report when it is delivered, followed by
+ * the contract of provision of services of the company (04 §8.1) on a page of its own, filled by
+ * the API, for the customer to sign (?contract=0, or the box above the page, leaves it out). The
+ * print dialog opens when it is ready (?auto=0 does not open it).
  */
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Printer } from '@/components/icons';
 import { useParams, useSearchParams } from 'react-router-dom';
@@ -14,6 +16,9 @@ import { OpeningHours } from '@/pages/sales/sale-print-page';
 import { formatCnpj } from '@/shared/documents';
 import { formatCpf, formatDate, formatDateTime, formatMoney, formatPhone, formatQuantity, toNumber } from '@/shared/format';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
+import { PrintedContract } from '@/components/erp/contract-text';
 
 const doc = (document: string | null | undefined) => (!document ? null : document.length === 11 ? `CPF ${formatCpf(document)}` : `CNPJ ${formatCnpj(document)}`);
 
@@ -49,6 +54,7 @@ function Signature({ url, label }: { url: string | null; label: string }) {
 export function ServiceOrderPrintPage() {
   const { id } = useParams();
   const [params] = useSearchParams();
+  const [withContract, setWithContract] = useState(params.get('contract') !== '0');
   const query = useQuery({
     queryKey: ['service-orders', 'print', id],
     queryFn: ({ signal }) => api.get<ServiceOrderPrint>(`/service-orders/${id}/print`, undefined, { signal }),
@@ -64,14 +70,19 @@ export function ServiceOrderPrintPage() {
 
   if (query.isLoading) return <p className="p-6 text-sm">Carregando…</p>;
   if (query.error || !query.data) return <p className="p-6 text-sm text-destructive">{errorMessage(query.error)}</p>;
-  const { order, company, customer, store } = query.data;
+  const { order, company, customer, store, contract } = query.data;
+  const customerName = customer?.name ?? order.contactName ?? 'Cliente';
 
   return (
     <div className="min-h-screen w-full min-w-0 bg-white py-6 print:py-0">
-      <div className="mb-4 flex justify-center print:hidden">
+      <div className="mb-4 flex items-center justify-center gap-4 print:hidden">
         <Button type="button" onClick={() => window.print()}>
           <Printer /> Imprimir
         </Button>
+        <div className="flex items-center gap-2">
+          <Checkbox id="with-contract" checked={withContract} onCheckedChange={(checked) => setWithContract(checked === true)} />
+          <Label htmlFor="with-contract">Com o contrato</Label>
+        </div>
       </div>
       <div className="mx-auto max-w-[190mm] text-[12px] leading-relaxed text-black">
         <style>{'@page { size: A4; margin: 12mm; }'}</style>
@@ -200,9 +211,13 @@ export function ServiceOrderPrintPage() {
 
         <footer className="mt-10 grid grid-cols-2 gap-16">
           <Signature url={order.technicianSignatureUrl} label={company.name} />
-          <Signature url={order.customerSignatureUrl} label={customer?.name ?? order.contactName ?? 'Cliente'} />
+          <Signature url={order.customerSignatureUrl} label={customerName} />
         </footer>
         <p className="mt-6 text-center text-[10px] text-black/60">Documento sem valor fiscal.</p>
+
+        {withContract && (
+          <PrintedContract name={contract.name} body={contract.body} reference={`Ordem de serviço ${order.code}`} company={company.name} customer={customerName} />
+        )}
       </div>
     </div>
   );

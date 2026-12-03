@@ -1,6 +1,6 @@
 """The actions of a sale, the cart of the POS, the duplicate and the printed sale (Go's sales.go)"""
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 from django.urls import path
@@ -13,7 +13,7 @@ from core.resources import View, routes
 from core.spec import NOT_BLANK, Child, Errors, Kind, check, check_rows, max_len, read_rows, typed
 from core.text import sao_paulo_today
 from registers.models import PaymentMethod
-from sales import printing
+from sales import contracts, printing
 from sales.orders import (
     EDITABLE,
     ORDER,
@@ -230,8 +230,44 @@ class Print(View):
                 "order": resources.present(caller, order),
                 "payments": payments,
                 "totalInWords": printing.in_words(dec(order.get("total"))),
+                "contract": contracts.filled(tenant, contracts.SALE, contract_values(tenant, order, payments)),
             }
         )
+
+
+def contract_values(tenant: str, order, payments: list[dict]) -> dict[str, str]:
+    """The fields of the contract of sale (docs/04 §8.1): the company, the store, the customer (as on
+    the sale: consumer final without one) and the sale"""
+    values: dict[str, str] = {}
+    contracts.today(datetime.now(UTC), values)
+    contracts.company(tenant, values)
+    contracts.store(tenant, order.get("storeId"), values)
+    contracts.customer(tenant, order.get("customerId"), values)
+    # The name and the document on the sale
+    if order.get("customerName"):
+        values["cliente.nome"] = order.get("customerName")
+    elif not values.get("cliente.nome"):
+        values["cliente.nome"] = "Consumidor final"
+    if order.get("customerDocument"):
+        values["cliente.documento"] = contracts.document(order.get("customerDocument"))
+    values["venda.numero"] = order.get("code") or ""
+    values["venda.data"] = contracts.day(order.get("issueDate"))
+    values["venda.entrega"] = contracts.day(order.get("deliveryDate"))
+    items = []
+    for row in order.children["items"]:
+        quantity = format(dec(row.get("quantity")).normalize(), "f").replace(".", ",")
+        items.append(" ".join(f"{quantity} {row.get('unitCode') or ''} {row.get('description') or ''}".split()))
+    values["venda.itens"] = "; ".join(items)
+    methods = []
+    for payment in payments:
+        name = payment["method"] or ""
+        if (payment["installments"] or 0) > 1:
+            name += f" em {payment['installments']}x"
+        methods.append(f"{name.strip()}: {contracts.money(payment['amount'])}")
+    values["venda.pagamento"] = "; ".join(methods)
+    values["venda.total"] = contracts.money(dec(order.get("total")))
+    values["venda.total_extenso"] = printing.in_words(dec(order.get("total")))
+    return values
 
 
 urlpatterns = [

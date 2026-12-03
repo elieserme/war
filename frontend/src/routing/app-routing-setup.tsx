@@ -197,6 +197,9 @@ const FiscalDocumentsPage = lazyPage(() =>
 const FiscalPage = lazyPage(() =>
   import('@/pages/settings/fiscal-page').then((m) => m.FiscalPage),
 );
+const ContractsPage = lazyPage(() =>
+  import('@/pages/settings/contracts-page').then((m) => m.ContractsPage),
+);
 const SupportPage = lazyPage(() =>
   import('@/pages/support/support-pages').then((m) => m.SupportPage),
 );
@@ -320,6 +323,7 @@ const DONE = new Set([
   '/settings/company',
   '/settings/billing',
   '/settings/fiscal',
+  '/settings/contracts',
   '/support',
   '/settings/stores',
   '/settings/warehouses',
@@ -656,6 +660,11 @@ export function AppRoutingSetup() {
             )}
             {guarded('settings/company', 'company.read', <CompanyPage />)}
             {guarded('settings/fiscal', 'fiscal.read', <FiscalPage />)}
+            {guarded(
+              'settings/contracts',
+              'contract_templates.read',
+              <ContractsPage />,
+            )}
             {guarded('fiscal/documents', 'fiscal.read', <FiscalDocumentsPage />)}
             {guarded('settings/billing', 'billing.manage', <BillingPage />)}
             {guarded('settings/stores', 'stores.read', <StoresPage />)}

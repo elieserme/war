@@ -17,6 +17,7 @@ import (
 
 	"decisao/internal/auth"
 	"decisao/internal/billing"
+	"decisao/internal/contracts"
 	"decisao/internal/core"
 	"decisao/internal/dashboard"
 	"decisao/internal/docs"
@@ -138,6 +139,7 @@ func Fiber(app *core.App) *fiber.App {
 	purchases.Routes(app, r)
 	sales.Routes(app, r)
 	serviceorders.Routes(app, r)
+	contracts.Routes(app, r)
 	syncer.Routes(app, r)
 	reports.Routes(app, r)
 	platform.Routes(app, r)

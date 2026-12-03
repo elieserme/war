@@ -34,6 +34,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 
+	"decisao/internal/contracts"
 	"decisao/internal/core"
 	"decisao/internal/finance"
 	"decisao/internal/registers"
@@ -1008,7 +1009,7 @@ func (h handlers) printOrder(c fiber.Ctx) error {
 		return err
 	}
 	var order *core.Record
-	var company, store, customer any
+	var company, store, customer, contract any
 	payments := []any{}
 	err = h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
 		var err error
@@ -1035,6 +1036,7 @@ func (h handlers) printOrder(c fiber.Ctx) error {
 		document, _ := order.Text("customerDocument")
 		customer = Customer(name, document, email, phone)
 		child := PaymentsChild()
+		var paid []payment
 		for _, row := range order.Children[1] {
 			var method *string
 			err := q.QueryRow(ctx, "select name from payment_method where tenant_id = $1 and id = $2", q.TenantID(), row.Get(child, "paymentMethodId")).Scan(&method)
@@ -1049,8 +1051,14 @@ func (h handlers) printOrder(c fiber.Ctx) error {
 			}
 			payments = append(payments, core.Obj("method", method, "amount", money("amount"),
 				"installments", row.Get(child, "installments"), "receivedAmount", money("receivedAmount")))
+			paid = append(paid, payment{method: orNil(method), installments: row.Get(child, "installments"), amount: dec(row.Get(child, "amount"))})
 		}
-		return nil
+		values, err := contractValues(ctx, q, order, paid)
+		if err != nil {
+			return err
+		}
+		contract, err = contracts.Filled(ctx, q, contracts.Sale, values)
+		return err
 	})
 	if err != nil {
 		return err
@@ -1060,7 +1068,62 @@ func (h handlers) printOrder(c fiber.Ctx) error {
 		return err
 	}
 	return core.OK(c, core.Obj("company", company, "store", store, "customer", customer, "order", view,
-		"payments", payments, "totalInWords", InWords(dec(order.Get("total")))))
+		"payments", payments, "totalInWords", InWords(dec(order.Get("total"))), "contract", contract))
+}
+
+type payment struct {
+	method       any
+	installments any
+	amount       decimal.Decimal
+}
+
+// contractValues are the fields of the contract of sale (04 §8.1): the company, the store,
+// the customer (as on the sale: consumer final without one) and the sale
+func contractValues(ctx context.Context, q core.Querier, order *core.Record, paid []payment) (contracts.Values, error) {
+	values := contracts.Values{}
+	contracts.Today(time.Now(), values)
+	if err := contracts.Company(ctx, q, values); err != nil {
+		return nil, err
+	}
+	if err := contracts.Store(ctx, q, uuidOf(order.Get("storeId")), values); err != nil {
+		return nil, err
+	}
+	if err := contracts.Customer(ctx, q, uuidOf(order.Get("customerId")), values); err != nil {
+		return nil, err
+	}
+	// The name and the document on the sale
+	if name, _ := order.Text("customerName"); name != "" {
+		values["cliente.nome"] = name
+	} else if values["cliente.nome"] == "" {
+		values["cliente.nome"] = "Consumidor final"
+	}
+	if document, _ := order.Text("customerDocument"); document != "" {
+		values["cliente.documento"] = contracts.Document(document)
+	}
+	values["venda.numero"], _ = order.Text("code")
+	values["venda.data"] = contracts.Day(order.Get("issueDate"))
+	values["venda.entrega"] = contracts.Day(order.Get("deliveryDate"))
+	child := &Order.Children[0]
+	var items []string
+	for _, row := range order.Children[0] {
+		quantity := strings.ReplaceAll(dec(row.Get(child, "quantity")).String(), ".", ",")
+		unit, _ := row.Get(child, "unitCode").(string)
+		description, _ := row.Get(child, "description").(string)
+		items = append(items, strings.Join(strings.Fields(quantity+" "+unit+" "+description), " "))
+	}
+	values["venda.itens"] = strings.Join(items, "; ")
+	var methods []string
+	for _, p := range paid {
+		name, _ := p.method.(string)
+		if n, _ := p.installments.(int64); n > 1 {
+			name += fmt.Sprintf(" em %dx", n)
+		}
+		methods = append(methods, strings.TrimSpace(name)+": "+contracts.Money(p.amount))
+	}
+	values["venda.pagamento"] = strings.Join(methods, "; ")
+	values["venda.total"] = contracts.Money(dec(order.Get("total")))
+	values["venda.total_extenso"] = InWords(dec(order.Get("total")))
+	return values, nil
 }
 
 // ExpiryLock is the advisory lock of the expiry of the quotes

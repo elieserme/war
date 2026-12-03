@@ -2,7 +2,9 @@
  * Nova OS and the edit of an order (/service-orders/new, /service-orders/:id/edit; 06 §5): the
  * customer and the contact, the equipments left, the issue, the questionnaire of the company
  * (the required questions answered to open it), the photos of the entry (sent once the order
- * exists), the parts and services, the deadline, the technician and the values.
+ * exists), the parts and services, the deadline, the technician and the values. A new order
+ * opens its print in a new tab (the entry, the questionnaire answered and the contract of
+ * provision of services, 04 §8.1) for the customer to sign.
  */
 import { ReactNode, useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -95,11 +97,14 @@ export function ServiceOrderFormPage() {
   }, [id, storeId, chosenStore]);
 
   const save = useMutation({
-    mutationFn: async () => {
+    // tab: the tab of the print of a new order, opened on the click (a tab opened after the
+    // answer would be blocked as a pop-up), pointed at the print once the order exists
+    mutationFn: async (tab: Window | null) => {
       // Without the questionnaire (not loaded, or not readable) a PUT keeps the answers
       const answers = questions.data ? answersBody(questions.data, draft!.answers, existing.data?.answers) : undefined;
       const body = draftToBody(draft!, storeId!, answers);
       const order = id ? await api.put<ServiceOrder>(`/service-orders/${id}`, body).then(() => existing.data!) : await api.post<ServiceOrder>('/service-orders', body);
+      if (tab) tab.location.href = `/print/service-orders/${order.id}`;
       // The order is open: the photos go up now, a failure does not undo it
       let failed: string[] = [];
       if (!id && photos.length) {
@@ -109,10 +114,19 @@ export function ServiceOrderFormPage() {
       }
       return { order, failed };
     },
-    onSuccess: ({ order, failed }) => {
+    onError: (_, tab) => tab?.close(),
+    onSuccess: ({ order, failed }, tab) => {
       allowLeave();
       queryClient.invalidateQueries({ queryKey: ['service-orders'] });
-      toast.success(id ? 'OS salva.' : `OS ${order.code} aberta.`);
+      if (!id && !tab) {
+        // The browser blocked the tab of the print: it opens from here
+        toast.success(`OS ${order.code} aberta. Imprima o contrato para o cliente assinar.`, {
+          duration: 15000,
+          action: { label: 'Imprimir', onClick: () => window.open(`/print/service-orders/${order.id}`, '_blank', 'noopener') },
+        });
+      } else {
+        toast.success(id ? 'OS salva.' : `OS ${order.code} aberta.`);
+      }
       if (failed.length) toast.error(`Fotos não enviadas (anexe de novo na OS): ${failed.join('; ')}`, { duration: 10000 });
       navigate(`/service-orders/${order.id}`);
     },
@@ -142,7 +156,15 @@ export function ServiceOrderFormPage() {
       toast.error('Responda as perguntas obrigatórias do questionário.');
       return;
     }
-    save.mutate();
+    let tab: Window | null = null;
+    if (!id) {
+      tab = window.open('', '_blank');
+      if (tab) {
+        tab.opener = null;
+        tab.document.title = 'Imprimindo a OS…';
+      }
+    }
+    save.mutate(tab);
   };
   const set = <K extends keyof ServiceOrderDraft>(name: K, value: ServiceOrderDraft[K]) => setDraft((current) => (current ? { ...current, [name]: value } : current));
   const setEquipment = (key: string, patch: Partial<EquipmentDraft>) => set('equipments', draft.equipments.map((item) => (item.key === key ? { ...item, ...patch } : item)));

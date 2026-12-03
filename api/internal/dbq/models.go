@@ -158,6 +158,18 @@ type CompanyDeletion struct {
 	FilesDeleted int32
 }
 
+type ContractTemplate struct {
+	TenantID  string
+	ID        uuid.UUID
+	Kind      string
+	Name      string
+	Body      string
+	CreatedAt *time.Time
+	CreatedBy *uuid.UUID
+	UpdatedAt *time.Time
+	UpdatedBy *uuid.UUID
+}
+
 type CostCenter struct {
 	TenantID  string
 	ID        uuid.UUID

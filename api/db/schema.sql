@@ -168,6 +168,19 @@ CREATE TABLE public.company_deletion (
     files_deleted integer NOT NULL
 );
 
+CREATE TABLE public.contract_template (
+    tenant_id character varying(14) NOT NULL,
+    id uuid NOT NULL,
+    kind character varying(20) NOT NULL,
+    name character varying(255) NOT NULL,
+    body character varying(50000) NOT NULL,
+    created_at timestamp with time zone,
+    created_by uuid,
+    updated_at timestamp with time zone,
+    updated_by uuid,
+    CONSTRAINT ck_contract_template_kind CHECK (((kind)::text = ANY (ARRAY[('sale'::character varying)::text, ('service_order'::character varying)::text])))
+);
+
 CREATE TABLE public.cost_center (
     tenant_id character varying(14) NOT NULL,
     id uuid NOT NULL,
@@ -1688,6 +1701,9 @@ ALTER TABLE ONLY public.company
 ALTER TABLE ONLY public.company_deletion
     ADD CONSTRAINT pk_company_deletion PRIMARY KEY (company_id, deleted_at);
 
+ALTER TABLE ONLY public.contract_template
+    ADD CONSTRAINT pk_contract_template PRIMARY KEY (tenant_id, id);
+
 ALTER TABLE ONLY public.cost_center
     ADD CONSTRAINT pk_cost_center PRIMARY KEY (tenant_id, id);
 
@@ -2145,6 +2161,8 @@ CREATE UNIQUE INDEX uq_cash_session_open ON public.cash_session USING btree (ten
 
 CREATE UNIQUE INDEX uq_color_name ON public.color USING btree (tenant_id, name);
 
+CREATE UNIQUE INDEX uq_contract_template_kind ON public.contract_template USING btree (tenant_id, kind);
+
 CREATE UNIQUE INDEX uq_custom_user_email ON public.custom_user USING btree (email);
 
 CREATE UNIQUE INDEX uq_financial_title_number ON public.financial_title USING btree (tenant_id, number);
@@ -2229,6 +2247,9 @@ ALTER TABLE ONLY public.cash_session
 
 ALTER TABLE ONLY public.color
     ADD CONSTRAINT fk_color_tenant_id FOREIGN KEY (tenant_id) REFERENCES public.company(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.contract_template
+    ADD CONSTRAINT fk_contract_template_tenant_id FOREIGN KEY (tenant_id) REFERENCES public.company(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.cost_center
     ADD CONSTRAINT fk_cost_center_tenant_id FOREIGN KEY (tenant_id) REFERENCES public.company(id) ON DELETE CASCADE;

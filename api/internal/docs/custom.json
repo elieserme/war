@@ -19755,6 +19755,9 @@
           },
           "totalInWords": {
             "type": "string"
+          },
+          "contract": {
+            "$ref": "#/components/schemas/PrintContract"
           }
         },
         "required": [
@@ -19763,7 +19766,8 @@
           "customer",
           "order",
           "payments",
-          "totalInWords"
+          "totalInWords",
+          "contract"
         ]
       },
       "CashSession": {
@@ -20608,7 +20612,10 @@
                 ]
               },
               "phone": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "address": {
                 "type": [
@@ -20630,6 +20637,9 @@
           },
           "totalInWords": {
             "type": "string"
+          },
+          "contract": {
+            "$ref": "#/components/schemas/PrintContract"
           }
         },
         "required": [
@@ -20637,7 +20647,8 @@
           "store",
           "customer",
           "order",
-          "totalInWords"
+          "totalInWords",
+          "contract"
         ]
       },
       "PartnerSummary": {
@@ -23572,6 +23583,31 @@
         "required": [
           "amount",
           "reason"
+        ]
+      },
+      "PrintContract": {
+        "type": "object",
+        "description": "O contrato do documento (04 §8.1): o da empresa ou o padrão, com os campos já preenchidos",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "sale",
+              "service_order"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string",
+            "description": "Texto simples: uma linha com \"# \" é um título, **x** é negrito e uma linha em branco separa os parágrafos"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "body"
         ]
       }
     }

@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import binascii
 import re
+from datetime import UTC, datetime
 
 from django.db.models import Count, F, Window
 from django.db.models.functions import RowNumber
@@ -19,7 +20,7 @@ from core.spec import NOT_NULL, Errors, Kind, check, check_rows, max_len, maximu
 from core.text import sao_paulo_today
 from finance import service as finance
 from registers.models import Partner, Product
-from sales import charges, printing
+from sales import charges, contracts, printing
 from sales.orders import PAYMENTS
 from sales.views import read_reason, replacing_rows
 from services import models
@@ -453,10 +454,12 @@ class Print(View):
             raise problems.not_found()
         resources.require_visible(caller, order)
         partner = Partner.objects.of(tenant).filter(id=order.get("customerId")).first()
+        values = contract_values(tenant, order)
         customer = None
         if partner is not None:
-            phone = order.get("contactPhone") or partner.phone
-            customer = printing.party(partner.name, partner.document, partner.email, phone)
+            phone = order.get("contactPhone") or partner.phone or partner.mobile
+            address = values.get("cliente.endereco") or None
+            customer = printing.party(partner.name, partner.document, partner.email, phone, address)
         return ok(
             {
                 "company": printing.company_party(tenant),
@@ -464,8 +467,46 @@ class Print(View):
                 "customer": customer,
                 "order": resources.present(caller, order),
                 "totalInWords": printing.in_words(dec(order.get("total"))),
+                "contract": contracts.filled(tenant, contracts.SERVICE_ORDER, values),
             }
         )
+
+
+def contract_values(tenant: str, order) -> dict[str, str]:
+    """The fields of the contract of provision of services (docs/04 §8.1): the company, the store,
+    the customer and the order"""
+    values: dict[str, str] = {}
+    contracts.today(datetime.now(UTC), values)
+    contracts.company(tenant, values)
+    contracts.store(tenant, order.get("storeId"), values)
+    contracts.customer(tenant, order.get("customerId"), values)
+    if order.get("contactPhone") and not values.get("cliente.telefone"):
+        values["cliente.telefone"] = contracts.phone(order.get("contactPhone"))
+    values["os.numero"] = order.get("code") or ""
+    values["os.abertura"] = contracts.moment(order.get("openedAt"))
+    values["os.previsao"] = contracts.day(order.get("promisedAt"))
+    values["os.problema"] = order.get("reportedIssue") or ""
+    equipments = []
+    for row in order.children["equipments"]:
+        equipment = " ".join(
+            (row.get(name) or "").strip()
+            for name in ("equipmentType", "brand", "model")
+            if (row.get(name) or "").strip()
+        )
+        marks = []
+        if row.get("serialNumber"):
+            marks.append("série " + row.get("serialNumber"))
+        if row.get("imei"):
+            marks.append("IMEI " + row.get("imei"))
+        if marks:
+            equipment += f" ({', '.join(marks)})"
+        equipments.append(equipment)
+    values["os.equipamentos"] = "; ".join(equipments)
+    if order.get("warrantyDays") is not None:
+        values["os.garantia_dias"] = str(order.get("warrantyDays"))
+    values["os.total"] = contracts.money(dec(order.get("total")))
+    values["os.total_extenso"] = printing.in_words(dec(order.get("total")))
+    return values
 
 
 urlpatterns = [

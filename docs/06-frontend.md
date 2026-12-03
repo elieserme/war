@@ -64,7 +64,7 @@ frontend/
 | Financeiro e caixa | `src/pages/finance/` | contas a receber e a pagar por parcela, baixa com juros, multa e desconto, título avulso, extrato por conta com saldo corrido e estorno, transferências entre contas, caixa da loja (abrir, suprimento, sangria, fechamento com a diferença) e histórico dos caixas |
 | Relatórios | `src/pages/reports/` | catálogo de `GET /reports` por seção (só os permitidos), filtros gerados dos parâmetros de cada relatório e guardados na URL, prévia em tabela com grupos e totais, **Baixar PDF** e **Exportar CSV** |
 | Usuários | `src/pages/users/` | membros da empresa (perfis, lojas, situação, o escudo de quem tem a verificação em duas etapas), bloquear e aprovar de novo, convidar, reenviar e revogar convites; o proprietário desliga a verificação em duas etapas de um membro numa emergência |
-| Configurações | `src/pages/settings/` | empresa (dados, logo, endereço pelo CEP), assinatura (plano, teste, uso × limites, troca de plano, faturas com **Pagar** pelo Checkout Transparente do Mercado Pago (Payment Brick de `@mercadopago/sdk-react` num diálogo, `invoice-payment.tsx`: cartão aprovado na hora, ou Pix com QR code e a espera do pagamento) e o comprovante para imprimir, com a NFS-e da decisao.net (PDF e XML, 11 §8); só o dono, `billing.manage`; a faixa de aviso em todas as telas no fim do teste, com fatura vencida ou somente leitura), fiscal (`fiscal-page.tsx`, `fiscal.read`; 11 §3: o que falta para emitir, a NF-e e a NFS-e com o selo do ambiente e a confirmação ao passar a produção, o certificado A1 num diálogo com arquivo e senha, e as credenciais da prefeitura quando a cidade pede; o sino avisa nos 30 dias antes do vencimento), lojas, depósitos, perfis e permissões, formas e condições de pagamento, plano de contas; e, em Cadastros, unidades, marcas e modelos e cores. Cada cadastro é um `RegisterPage` (`src/components/erp/register-page.tsx`): lista, diálogo de novo e editar, excluir e lixeira |
+| Configurações | `src/pages/settings/` | empresa (dados, logo, endereço pelo CEP), assinatura (plano, teste, uso × limites, troca de plano, faturas com **Pagar** pelo Checkout Transparente do Mercado Pago (Payment Brick de `@mercadopago/sdk-react` num diálogo, `invoice-payment.tsx`: cartão aprovado na hora, ou Pix com QR code e a espera do pagamento) e o comprovante para imprimir, com a NFS-e da decisao.net (PDF e XML, 11 §8); só o dono, `billing.manage`; a faixa de aviso em todas as telas no fim do teste, com fatura vencida ou somente leitura), fiscal (`fiscal-page.tsx`, `fiscal.read`; 11 §3: o que falta para emitir, a NF-e e a NFS-e com o selo do ambiente e a confirmação ao passar a produção, o certificado A1 num diálogo com arquivo e senha, e as credenciais da prefeitura quando a cidade pede; o sino avisa nos 30 dias antes do vencimento), contratos (`contracts-page.tsx`, `contract_templates.read`; §5.2.1), lojas, depósitos, perfis e permissões, formas e condições de pagamento, plano de contas; e, em Cadastros, unidades, marcas e modelos e cores. Cada cadastro é um `RegisterPage` (`src/components/erp/register-page.tsx`): lista, diálogo de novo e editar, excluir e lixeira |
 | Minha conta | `src/pages/account/` | perfil e foto; Segurança: troca de senha (encerra as outras sessões) e verificação em duas etapas (QR code e chave, os 10 códigos de recuperação para copiar ou baixar, novos códigos, desativar); sessões abertas com encerrar uma ou todas as outras |
 | Porta | `5174` | a do `WEB_URL` da API (links dos e-mails); o admin usa `5173` |
 
@@ -82,7 +82,7 @@ Cadastros             Clientes e fornecedores · Produtos e serviços · Categor
                       Contas financeiras · Centros de custo · Unidades · Marcas e modelos · Cores
 Relatórios
 Usuários
-Configurações         Empresa · Assinatura · Fiscal · Lojas · Depósitos · Perfis e permissões · Formas de pagamento ·
+Configurações         Empresa · Assinatura · Fiscal · Contratos · Lojas · Depósitos · Perfis e permissões · Formas de pagamento ·
                       Condições de pagamento · Plano de contas
 ```
 
@@ -119,6 +119,25 @@ Os ícones são do Phosphor (`@phosphor-icons/react`), sempre importados de `src
   OS não for cancelada); a impressão traz as respostas.
 - **Questionário** (`/service-orders/questions`) é o cadastro das perguntas, um `RegisterPage` com a
   lixeira (`service_order_questions.*`).
+- Ao abrir uma OS, a impressão (`/print/service-orders/:id`) abre numa aba nova, com o cliente, os
+  equipamentos, o questionário respondido e, numa página própria, o contrato de prestação de
+  serviços preenchido, para o cliente assinar. A aba é aberta no clique (antes do `POST`, para o
+  navegador não a bloquear) e recebe o endereço quando a OS é criada; bloqueada mesmo assim, o
+  aviso de OS aberta traz **Imprimir**.
+
+#### 5.2.1 Contratos (`/settings/contracts`)
+
+- Uma aba para cada contrato (04 §8.1): **Prestação de serviços (OS)** e **Compra e venda**. Cada
+  uma tem o título e o texto (uma área de texto com a fonte fixa), os botões **Título** e
+  **Negrito** e os campos do tipo agrupados (Cliente, Ordem de serviço ou Venda, Empresa, Outros),
+  que entram no cursor como `{{campo}}`; um campo que não é do tipo é avisado e não deixa salvar.
+- Ao lado, a prévia com os exemplos de `/contract-templates/defaults`, como sai impressa
+  (`src/components/erp/contract-text.tsx`). O selo diz se o texto é **Personalizado** ou o
+  **Padrão da plataforma**; **Voltar ao padrão** exclui o da empresa. Sair com alterações pede
+  confirmação.
+- As impressões A4 da OS e da venda trazem o contrato depois do documento, a partir de uma página
+  nova, com as assinaturas da empresa e do cliente; **Com o contrato** (fora da impressão, ou
+  `?contract=0|1`) tira ou põe. Na venda, só no A4 e, por padrão, fora dos orçamentos.
 
 ### 5.3 Suporte (`/support`)
 
