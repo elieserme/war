@@ -12,3 +12,4 @@ class SalesConfig(AppConfig):
         versioned(models.SalesOrder, follow=["items", "payments"])
         versioned(models.SalesOrderItem)
         versioned(models.SalesOrderPayment)
+        versioned(models.ContractTemplate)

@@ -67,6 +67,9 @@ def fixtures(api, o) -> dict[str, str]:
         o, "/v1/payment-terms", {"name": "15 dias de A", "installments": [{"days": 15, "percent": "100"}]}
     )
     ids["/v1/service-order-questions"] = api.create(o, "/v1/service-order-questions", {"question": "Pergunta de A"})
+    ids["/v1/contract-templates"] = api.create(
+        o, "/v1/contract-templates", {"kind": "sale", "name": "Contrato de A", "body": "Texto de A"}
+    )
     product_category = api.create(o, "/v1/product-categories", {"name": "Categoria de A"})
     api.upload("PUT", f"/v1/product-categories/{product_category}/image", o, "c.png").expect(200)
     ids["/v1/product-categories"] = product_category

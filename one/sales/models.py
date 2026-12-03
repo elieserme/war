@@ -117,3 +117,24 @@ class SalesOrderPayment(TenantModel):
 
     def __str__(self):
         return f"{self.payment_method_id}: {self.amount}"
+
+
+# The kinds of a contract (docs/04 §8.1): of the sale, of the provision of services of the order
+CONTRACT_KINDS = ("sale", "service_order")
+
+
+class ContractTemplate(TenantModel):
+    """The text of a contract the company personalized, one per kind (sales/contracts.py)"""
+
+    kind = models.CharField(max_length=20)
+    name = models.CharField(max_length=255)
+    body = models.CharField(max_length=50000)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(kind__in=CONTRACT_KINDS), name="ck_contract_template_kind"),
+            models.UniqueConstraint(fields=["tenant", "kind"], name="uq_contract_template_kind"),
+        ]
+
+    def __str__(self):
+        return self.name

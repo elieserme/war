@@ -1,7 +1,7 @@
 package contracts
 
 // The texts of the platform, used by a company that did not personalize its own. Kept the
-// same in one/services/contracts.py (the Django API): a change goes to both.
+// same in one/sales/contracts.py (the Django API): a change goes to both.
 
 // Default is the text of the platform for a kind
 type Default struct {

@@ -1,7 +1,7 @@
 from django.contrib import admin
 
 from core.admin import TenantAdmin
-from sales.models import SalesOrder, SalesOrderItem, SalesOrderPayment
+from sales.models import ContractTemplate, SalesOrder, SalesOrderItem, SalesOrderPayment
 
 
 class ItemInline(admin.TabularInline):
@@ -25,3 +25,10 @@ class SalesOrderAdmin(TenantAdmin):
     search_fields = ("code", "customer_name", "customer_document")
     raw_id_fields = ("customer", "store", "warehouse", "seller", "cash_session", "payment_term")
     inlines = [ItemInline, PaymentInline]
+
+
+@admin.register(ContractTemplate)
+class ContractTemplateAdmin(TenantAdmin):
+    list_display = ("name", "kind", "tenant")
+    list_filter = ("tenant", "kind")
+    search_fields = ("name",)

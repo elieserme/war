@@ -1,3 +1,3 @@
-from sales import cash, views
+from sales import cash, contracts, views
 
-urlpatterns = [*views.urlpatterns, *cash.urlpatterns]
+urlpatterns = [*views.urlpatterns, *cash.urlpatterns, *contracts.urlpatterns]

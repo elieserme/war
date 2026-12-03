@@ -147,6 +147,27 @@ SCHEMAS: dict[str, dict] = {
         },
     },
     "SyncDevices": {"type": "array", "items": {"$ref": "#/components/schemas/SyncDevice"}},
+    "ContractTemplateDefault": {
+        "type": "object",
+        "required": ["kind", "name", "body", "fields"],
+        "properties": {
+            "kind": {"type": "string", "enum": ["sale", "service_order"]},
+            "name": {"type": "string"},
+            "body": {"type": "string"},
+            "fields": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "required": ["key", "label", "example"],
+                    "properties": {
+                        "key": {"type": "string"},
+                        "label": {"type": "string"},
+                        "example": {"type": "string"},
+                    },
+                },
+            },
+        },
+    },
     "CashSummary": {
         "type": "object",
         "required": [
