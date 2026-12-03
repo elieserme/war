@@ -105,6 +105,7 @@ export const MENU_SIDEBAR: MenuConfig = [
       { title: 'Empresa', path: '/settings/company', permission: 'company.read' },
       { title: 'Assinatura', path: '/settings/billing', permission: 'billing.manage' },
       { title: 'Fiscal', path: '/settings/fiscal', permission: 'fiscal.read' },
+      { title: 'Contratos', path: '/settings/contracts', permission: 'contract_templates.read' },
       { title: 'Lojas', path: '/settings/stores', permission: 'stores.read' },
       { title: 'Depósitos', path: '/settings/warehouses', permission: 'warehouses.read' },
       { title: 'Perfis e permissões', path: '/settings/roles', permission: 'roles.read' },
