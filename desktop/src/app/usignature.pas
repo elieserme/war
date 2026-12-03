@@ -1,6 +1,8 @@
-{ SHA-256 and Ed25519 for the updates (docs/12 §11), from the OpenSSL 3 the app already ships
-  (libcrypto-3.dll), so no other library comes in: the manifest of a release is signed with the
-  Ed25519 key of the publisher, and the installer it points to is checked by its SHA-256. Signing
+{ SHA-256, Ed25519 and ML-DSA-65 for the updates (docs/12 §11), from the OpenSSL 3.5 the app
+  already ships (libcrypto-3.dll), so no other library comes in: the manifest of a release is signed
+  twice, with the Ed25519 key and with the ML-DSA-65 key (FIPS 204, post-quantum) of the publisher,
+  and the installer it points to is checked by its SHA-256. A forged manifest then needs both keys:
+  ML-DSA holds against a quantum computer, Ed25519 against a flaw found in the young ML-DSA. Signing
   is here only for the tests; the releases are signed by tools/release.mjs. }
 unit uSignature;
 
@@ -25,6 +27,28 @@ function SignEd25519(const Data, Seed: RawByteString): RawByteString;
 function PublicKeyOf(const Seed: RawByteString): RawByteString;
 function HexToBytes(const Hex: string): RawByteString;
 
+const
+  MLDSA65PublicKeySize = 1952;
+  MLDSA65SignatureSize = 3309;
+
+{ True when Signature (3309 bytes) is the ML-DSA-65 signature of Data (pure ML-DSA, empty context)
+  by PublicKey (1952 bytes, the raw key). }
+function VerifyMLDSA65(const Data, Signature, PublicKey: RawByteString): Boolean;
+
+type
+  { A new ML-DSA-65 key pair, to sign (for the tests: OpenSSL does not import a raw ML-DSA private
+    key, so the tests make a key at each run). }
+  TMLDSA65Key = class
+  private
+    FKey: Pointer;
+  public
+    constructor Create;
+    destructor Destroy; override;
+    { The raw public key (1952 bytes). }
+    function PublicKey: RawByteString;
+    function Sign(const Data: RawByteString): RawByteString;
+  end;
+
 implementation
 
 uses
@@ -33,6 +57,7 @@ uses
 const
   CryptoDll = {$IFDEF WIN64}'libcrypto-3-x64.dll'{$ELSE}'libcrypto-3.dll'{$ENDIF};
   NID_ED25519 = 1087;
+  MLDSA65 = 'ML-DSA-65';
 
 type
   TSize = PtrUInt;
@@ -49,6 +74,12 @@ type
   TDigestInit = function(Ctx: Pointer; Md: Pointer; Engine: Pointer): Integer; cdecl;
   TDigestUpdate = function(Ctx: Pointer; Data: Pointer; Count: TSize): Integer; cdecl;
   TDigestFinal = function(Ctx: Pointer; Md: PByte; Size: PCardinal): Integer; cdecl;
+  { The keys of OpenSSL 3 by name (ML-DSA has no NID of the old API) }
+  TNewRawKeyEx = function(LibCtx: Pointer; KeyType, PropQuery: PAnsiChar; Key: PByte; KeyLen: TSize): Pointer; cdecl;
+  TNewKeyCtx = function(LibCtx: Pointer; Name, PropQuery: PAnsiChar): Pointer; cdecl;
+  TKeygenInit = function(Ctx: Pointer): Integer; cdecl;
+  TGenerate = function(Ctx: Pointer; Key: PPointer): Integer; cdecl;
+  TFreeKeyCtx = procedure(Ctx: Pointer); cdecl;
 
 var
   Lib: HMODULE = 0;
@@ -64,6 +95,11 @@ var
   DigestInit: TDigestInit;
   DigestUpdate: TDigestUpdate;
   DigestFinal: TDigestFinal;
+  NewPublicEx: TNewRawKeyEx;
+  NewKeyCtx: TNewKeyCtx;
+  KeygenInit: TKeygenInit;
+  Generate: TGenerate;
+  FreeKeyCtx: TFreeKeyCtx;
 
 procedure Load;
 
@@ -95,6 +131,12 @@ begin
   DigestInit := TDigestInit(Find('EVP_DigestInit_ex'));
   DigestUpdate := TDigestUpdate(Find('EVP_DigestUpdate'));
   DigestFinal := TDigestFinal(Find('EVP_DigestFinal_ex'));
+  // OpenSSL 3.5 or newer (ML-DSA)
+  NewPublicEx := TNewRawKeyEx(Find('EVP_PKEY_new_raw_public_key_ex'));
+  NewKeyCtx := TNewKeyCtx(Find('EVP_PKEY_CTX_new_from_name'));
+  KeygenInit := TKeygenInit(Find('EVP_PKEY_keygen_init'));
+  Generate := TGenerate(Find('EVP_PKEY_generate'));
+  FreeKeyCtx := TFreeKeyCtx(Find('EVP_PKEY_CTX_free'));
 end;
 
 function HexOf(const Bytes: RawByteString): string;
@@ -252,6 +294,81 @@ begin
       raise ESignature.Create('A chave pública não saiu.');
   finally
     FreeKey(Key);
+  end;
+end;
+
+function VerifyMLDSA65(const Data, Signature, PublicKey: RawByteString): Boolean;
+var
+  Key, Ctx: Pointer;
+begin
+  Load;
+  if (Length(Signature) <> MLDSA65SignatureSize) or (Length(PublicKey) <> MLDSA65PublicKeySize) then
+    Exit(False);
+  Key := NewPublicEx(nil, MLDSA65, nil, Bytes(PublicKey), MLDSA65PublicKeySize);
+  if Key = nil then
+    Exit(False);
+  Ctx := NewCtx();
+  try
+    // No digest: ML-DSA signs the message itself, as Ed25519
+    Result := (VerifyInit(Ctx, nil, nil, nil, Key) = 1) and
+      (DigestVerify(Ctx, Bytes(Signature), MLDSA65SignatureSize, Bytes(Data), Length(Data)) = 1);
+  finally
+    FreeCtx(Ctx);
+    FreeKey(Key);
+  end;
+end;
+
+constructor TMLDSA65Key.Create;
+var
+  Ctx: Pointer;
+begin
+  inherited Create;
+  Load;
+  Ctx := NewKeyCtx(nil, MLDSA65, nil);
+  if Ctx = nil then
+    raise ESignature.Create('ML-DSA-65 indisponível.');
+  try
+    if (KeygenInit(Ctx) <> 1) or (Generate(Ctx, @FKey) <> 1) then
+      raise ESignature.Create('A chave ML-DSA-65 não foi gerada.');
+  finally
+    FreeKeyCtx(Ctx);
+  end;
+end;
+
+destructor TMLDSA65Key.Destroy;
+begin
+  if FKey <> nil then
+    FreeKey(FKey);
+  inherited Destroy;
+end;
+
+function TMLDSA65Key.PublicKey: RawByteString;
+var
+  Size: TSize;
+begin
+  Result := '';
+  SetLength(Result, MLDSA65PublicKeySize);
+  Size := MLDSA65PublicKeySize;
+  if (GetPublic(FKey, Bytes(Result), @Size) <> 1) or (Size <> MLDSA65PublicKeySize) then
+    raise ESignature.Create('A chave pública ML-DSA-65 não saiu.');
+end;
+
+function TMLDSA65Key.Sign(const Data: RawByteString): RawByteString;
+var
+  Ctx: Pointer;
+  Size: TSize;
+begin
+  Ctx := NewCtx();
+  try
+    Result := '';
+    SetLength(Result, MLDSA65SignatureSize);
+    Size := MLDSA65SignatureSize;
+    if (SignInit(Ctx, nil, nil, nil, FKey) <> 1) or
+      (DigestSign(Ctx, Bytes(Result), @Size, Bytes(Data), Length(Data)) <> 1) then
+      raise ESignature.Create('A assinatura ML-DSA-65 falhou.');
+    SetLength(Result, Size);
+  finally
+    FreeCtx(Ctx);
   end;
 end;
 

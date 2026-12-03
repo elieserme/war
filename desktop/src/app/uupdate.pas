@@ -1,6 +1,8 @@
 { The automatic update (docs/12 §11): the app reads the manifest of the latest release on GitHub
-  (latest.json and its Ed25519 signature, in the public repository decisao/atende-windows), trusts
-  it only when signed by the key of the publisher built in here, and when the version is newer
+  (latest.json and its two signatures, in the public repository decisao/atende-windows), trusts it
+  only when signed by both keys of the publisher built in here (Ed25519 in latest.json.sig and the
+  post-quantum ML-DSA-65 in latest.json.mldsa.sig: a missing or wrong one is refused, never
+  skipped; the apps before ML-DSA still read only the first), and when the version is newer
   downloads the installer, checks its size and SHA-256 and runs it silently. The installer is per
   user (no administrator), closes the app, replaces it and opens it again; the data of the app
   (the database, the queue, the config) is in another folder and stays. A release made by
@@ -19,6 +21,12 @@ const
   DefaultFeed = 'https://github.com/decisao/atende-windows/releases/latest/download/latest.json';
   { The public Ed25519 key of the releases (node tools/release.mjs pubkey). }
   PublisherKey = 'BNdJWbRwvzXlAF+00EMi1ujY5ycFVgbksNWCPjycu8w=';
+  { The public ML-DSA-65 key of the releases, the raw 1952 bytes in base64, written here by
+    node tools/release.mjs keygen-mldsa. Empty, the app takes no update (and build refuses). }
+  PublisherMLDSAKey = '';
+  { The suffixes of the signatures, after the address of the manifest. }
+  SignatureSuffix = '.sig';
+  MLDSASignatureSuffix = '.mldsa.sig';
   { How often the app looks for a new version while open. }
   CheckInterval = 6 * 60 * 60 * 1000;
 
@@ -34,9 +42,15 @@ type
 function CompareVersions(const A, B: string): Integer;
 { The fields of a manifest; raises EUpdate on one that is not whole. }
 function ParseManifest(const Json: string): TUpdateInfo;
-{ True when the feed has a version newer than Current, signed by Key (base64). A feed without a
-  manifest (404: no release of the app yet) is no update; a bad signature raises EUpdate. }
-function CheckUpdate(const Feed, Current: string; out Info: TUpdateInfo; const Key: string = PublisherKey): Boolean;
+{ True when the manifest is signed by both keys (base64): Signature by the Ed25519 Key and
+  MLDSASignature by the ML-DSA-65 MLDSAKey. }
+function SignedByPublisher(const Manifest, Signature, MLDSASignature: RawByteString; const Key: string = PublisherKey;
+  const MLDSAKey: string = PublisherMLDSAKey): Boolean;
+{ True when the feed has a version newer than Current, signed by Key and MLDSAKey (base64). A feed
+  without a manifest (404: no release of the app yet) is no update; a missing or bad signature
+  raises EUpdate. }
+function CheckUpdate(const Feed, Current: string; out Info: TUpdateInfo; const Key: string = PublisherKey;
+  const MLDSAKey: string = PublisherMLDSAKey): Boolean;
 { Downloads the installer into Dir and checks it; answers its path. }
 function DownloadUpdate(const Info: TUpdateInfo; const Dir: string): string;
 { The folder of the downloads (in the temporary folder of the user). }
@@ -160,25 +174,40 @@ begin
   end;
 end;
 
-function CheckUpdate(const Feed, Current: string; out Info: TUpdateInfo; const Key: string): Boolean;
+function SignedByPublisher(const Manifest, Signature, MLDSASignature: RawByteString; const Key: string;
+  const MLDSAKey: string): Boolean;
+begin
+  // Both, always: one alone is a forgery as good as none
+  Result := (MLDSAKey <> '') and
+    VerifyEd25519(Manifest, DecodeStringBase64(Trim(Signature)), DecodeStringBase64(Key)) and
+    VerifyMLDSA65(Manifest, DecodeStringBase64(Trim(MLDSASignature)), DecodeStringBase64(MLDSAKey));
+end;
+
+function CheckUpdate(const Feed, Current: string; out Info: TUpdateInfo; const Key: string;
+  const MLDSAKey: string): Boolean;
 var
   Client: TFPHTTPClient;
-  Manifest, Signature: RawByteString;
+  Manifest, Signature, MLDSASignature: RawByteString;
   Found: Boolean;
 begin
   Info := Default(TUpdateInfo);
+  if MLDSAKey = '' then
+    raise EUpdate.Create('Este app não tem a chave pós-quântica das atualizações (ML-DSA).');
   Client := NewClient;
   try
     Manifest := Fetch(Client, Feed, Found);
     if not Found then
       Exit(False);
-    Signature := Fetch(Client, Feed + '.sig', Found);
+    Signature := Fetch(Client, Feed + SignatureSuffix, Found);
     if not Found then
       raise EUpdate.Create('A atualização não tem assinatura.');
+    MLDSASignature := Fetch(Client, Feed + MLDSASignatureSuffix, Found);
+    if not Found then
+      raise EUpdate.Create('A atualização não tem a assinatura pós-quântica (ML-DSA): ela foi ignorada.');
   finally
     Client.Free;
   end;
-  if not VerifyEd25519(Manifest, DecodeStringBase64(Trim(Signature)), DecodeStringBase64(Key)) then
+  if not SignedByPublisher(Manifest, Signature, MLDSASignature, Key, MLDSAKey) then
     raise EUpdate.Create('A assinatura da atualização não confere: ela foi ignorada.');
   Info := ParseManifest(Manifest);
   Result := CompareVersions(Info.Version, Current) > 0;

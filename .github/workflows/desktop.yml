@@ -9,8 +9,10 @@ name: desktop
 #   - or pushing a tag desktop-v<version> (annotated: its message is the notes)
 #
 # Secrets of this repository:
-#   DESKTOP_RELEASE_KEY     the Ed25519 signing key (the whole PEM file of tools/release.mjs keygen)
-#   DESKTOP_RELEASES_TOKEN  a fine-grained token with Contents: write on decisao/atende-windows only
+#   DESKTOP_RELEASE_KEY        the Ed25519 signing key (the whole PEM file of tools/release.mjs keygen)
+#   DESKTOP_RELEASE_MLDSA_KEY  the ML-DSA-65 signing key (the whole PEM file of tools/release.mjs
+#                              keygen-mldsa, which also writes its public key in src/app/uupdate.pas)
+#   DESKTOP_RELEASES_TOKEN     a fine-grained token with Contents: write on decisao/atende-windows only
 
 on:
   push:
@@ -91,6 +93,17 @@ jobs:
           $p = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/DIR=$env:LAZARUS_DIR" -PassThru -Wait
           if ($p.ExitCode -ne 0) { throw "Lazarus setup exited with $($p.ExitCode)" }
 
+      # Node 24.7 or newer: the ML-DSA of tools/release.mjs (its OpenSSL 3.5)
+      - name: Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Signatures of the release tool
+        run: |
+          node tools/release.mjs selftest (Join-Path $env:RUNNER_TEMP 'signtest')
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
       - name: Lazarus version
         run: |
           & $env:LAZBUILD --version
@@ -103,6 +116,8 @@ jobs:
 
       - name: Run the tests
         run: |
+          # The signatures of node (the step above), checked by the code of the app
+          $env:DESKTOP_SIGNTEST_DIR = Join-Path $env:RUNNER_TEMP 'signtest'
           & tests/bin/i386-win32/decisao_tests.exe --all --format=plain
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
@@ -165,17 +180,22 @@ jobs:
         if: steps.version.outputs.version != ''
         env:
           RELEASE_KEY: ${{ secrets.DESKTOP_RELEASE_KEY }}
+          RELEASE_MLDSA_KEY: ${{ secrets.DESKTOP_RELEASE_MLDSA_KEY }}
           NOTES: ${{ steps.version.outputs.notes }}
         run: |
           if (-not $env:RELEASE_KEY) { throw 'The secret DESKTOP_RELEASE_KEY is missing' }
+          if (-not $env:RELEASE_MLDSA_KEY) { throw 'The secret DESKTOP_RELEASE_MLDSA_KEY is missing' }
           $key = Join-Path $env:RUNNER_TEMP 'release.pem'
+          $mldsaKey = Join-Path $env:RUNNER_TEMP 'release-mldsa.pem'
           Set-Content -Path $key -Value $env:RELEASE_KEY -NoNewline
+          Set-Content -Path $mldsaKey -Value $env:RELEASE_MLDSA_KEY -NoNewline
           try {
             $env:DECISAO_RELEASE_KEY = $key
+            $env:DECISAO_RELEASE_MLDSA_KEY = $mldsaKey
             node tools/release.mjs build '${{ steps.version.outputs.version }}' $env:NOTES
             if ($LASTEXITCODE -ne 0) { exit 1 }
           } finally {
-            Remove-Item $key -Force -ErrorAction SilentlyContinue
+            Remove-Item $key, $mldsaKey -Force -ErrorAction SilentlyContinue
           }
 
       - name: Check the release with the code of the app
