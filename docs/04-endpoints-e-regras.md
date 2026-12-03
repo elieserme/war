@@ -35,7 +35,7 @@ Formato `modulo.recurso.acao` simplificado para `recurso.acao`. Ações: `read`,
 
 | Grupo | Permissões |
 |-------|-----------|
-| Empresa | `company.read`, `company.update`, `settings.update` |
+| Empresa | `company.read`, `company.update`, `settings.update`, `contract_templates.*` (os contratos da venda e da OS, §8.1) |
 | Usuários | `users.read`, `users.invite`, `users.update`, `users.audit`, `roles.read`, `roles.create`, `roles.update`, `roles.delete`, `roles.audit` |
 | Lojas | `stores.*` |
 | Parceiros | `partners.*` |
@@ -65,6 +65,7 @@ Formato `modulo.recurso.acao` simplificado para `recurso.acao`. Ações: `read`,
 | Vendas | ✔ | ✔ | ✔ + view_all + discount_override | criar, concluir, ler próprias, caixa | — | — | ler |
 | OS | ✔ | ✔ | ✔ + view_all + assign | abrir, ler | ler atribuídas, editar, concluir | — | ler |
 | Questionário de abertura da OS | ✔ | ✔ | ✔ | ler | ler | — | — |
+| Contratos (§8.1) | ✔ | ✔ | ✔ | — | — | — | — |
 | Financeiro | ✔ | ✔ | ✔ | — | — | — | ✔ |
 | Relatórios / dashboard | ✔ | ✔ | ✔ | vendas próprias | OS próprias | estoque | financeiro |
 | Lixeira / auditoria | ✔ | ✔ | ✔ | — | — | — | — |
@@ -228,7 +229,7 @@ Implementado na F5, exceto `parse-nfe-xml` (v1.1), os anexos e o título a pagar
 | `POST /sales-orders/{id}/complete` | `sales.complete` | `{ payments: [...] }` → `completed` (§11.3) |
 | `POST /sales-orders/{id}/cancel` | `sales.cancel` | `{ reason }` (§11.3) |
 | `POST /sales-orders/{id}/duplicate` | `sales.create` | copia como `draft` com preços atuais |
-| `GET /sales-orders/{id}/print` | `sales.read` | dados prontos para o layout de impressão (empresa, loja com o `openingHours`, cliente, itens, pagamentos, totais por extenso) |
+| `GET /sales-orders/{id}/print` | `sales.read` | dados prontos para o layout de impressão (empresa, loja com o `openingHours`, cliente, itens, pagamentos, totais por extenso) e o `contract` de compra e venda preenchido (§8.1) |
 | `POST /sales-orders/calculate` | `sales.create` | calcula totais sem persistir (carrinho do PDV/mobile) |
 | `GET /cash-sessions` | `cash_sessions.read_all` (ou próprias) | |
 | `GET /cash-sessions/current?storeId=` | autenticado | sessão aberta do operador ou `404` |
@@ -266,6 +267,39 @@ POST /v1/sales-orders
 }
 ```
 
+### 8.1 Contratos
+
+A venda tem o **contrato de compra e venda** e a OS o **contrato de prestação de serviços**. Cada
+empresa pode personalizar o texto de cada um; sem o seu, vale o texto padrão da plataforma
+(`api/internal/contracts/defaults.go`, igual em `one/sales/contracts.py`).
+
+| Rota | Permissão | Observações |
+|------|-----------|-------------|
+| `/contract-templates` | `contract_templates` + lixeira e histórico | CRUD padrão; `kind` (`sale` ou `service_order`, um por empresa: o segundo → `409`; não muda no `PUT`), `name` (o título impresso, até 255), `body` (até 50.000) |
+| `GET /contract-templates/defaults` | `contract_templates.read` | os textos padrão `[{ kind, name, body, fields: [{ key, label, example }] }]`: o editor parte deles e mostra os campos de cada tipo |
+
+O texto:
+- `{{campo}}` é um campo, sem diferença de maiúsculas e com espaços dentro das chaves aceitos
+  (`{{ Cliente.Nome }}`). Um campo que não é do tipo → `422` em `body` ("Campo desconhecido no
+  contrato: {{...}}"); um campo sem valor no documento sai como `________________`, para ser
+  preenchido à mão.
+- Uma linha que começa com `# ` é um título; `**texto**` é negrito; uma linha em branco separa os
+  parágrafos. O título do contrato é o `name`.
+
+Os campos:
+
+| Campo | Tipo | Valor |
+|-------|------|-------|
+| `cliente.nome`, `cliente.documento` (`CPF …`/`CNPJ …`), `cliente.rg_ie`, `cliente.endereco`, `cliente.telefone` (o celular, senão o fixo), `cliente.email` | os dois | do cliente; o endereço é o padrão, senão o principal, senão o primeiro. Na venda sem cliente, o nome é "Consumidor final" |
+| `empresa.nome`, `empresa.fantasia`, `empresa.documento`, `empresa.endereco`, `empresa.telefone`, `empresa.email`, `empresa.cidade` | os dois | da empresa (a cidade é a do foro dos textos padrão) |
+| `loja.nome`, `data`, `data_extenso` | os dois | a loja do documento e o dia da impressão |
+| `os.numero`, `os.abertura`, `os.previsao`, `os.problema`, `os.equipamentos`, `os.garantia_dias`, `os.total`, `os.total_extenso` | OS | os equipamentos como "Celular Samsung A54 (série X, IMEI Y)", separados por `; ` |
+| `venda.numero`, `venda.data`, `venda.entrega`, `venda.itens`, `venda.pagamento`, `venda.total`, `venda.total_extenso` | venda | os itens como "2 UN Produto"; os pagamentos como "Cartão de crédito em 3x: R$ 300,00" |
+
+O `/print` da venda e o da OS trazem `contract: { kind, name, body }` com os campos já preenchidos
+(o texto da empresa, senão o padrão); o cliente imprime o texto como vem. A reimpressão usa o texto
+atual, não o de quando o documento foi emitido.
+
 ## 9. Ordens de serviço
 
 | Rota | Permissão | Observações |
@@ -282,7 +316,7 @@ POST /v1/sales-orders
 | `POST /service-orders/{id}/deliver` | `service_orders.complete` | `{ payments[]?, paymentTermId?, signature?: base64 PNG }` → financeiro + `delivered` |
 | `POST /service-orders/{id}/cancel` | `service_orders.cancel` | `{ reason }` |
 | `PUT /service-orders/{id}/signature` | `service_orders.update` | multipart PNG (`kind=customer|technician`) |
-| `GET /service-orders/{id}/print` | `service_orders.read` | dados para impressão (entrada e entrega), com a loja e o seu `openingHours` |
+| `GET /service-orders/{id}/print` | `service_orders.read` | dados para impressão (entrada e entrega), com a loja e o seu `openingHours`, o endereço do cliente e o `contract` de prestação de serviços preenchido (§8.1) |
 | `GET /service-orders/{id}/attachments` | `service_orders.read` | fotos e PDFs da OS, com links assinados (`url`, `thumbUrl`) |
 | `POST /service-orders/{id}/attachments` | `service_orders.update` | multipart `file` (imagem ou PDF; outro tipo → `415`), `kind?` (`photo`, `document`, `other`), `description?`, `fileName?`; até 30 por OS; cancelada → `409` |
 | `DELETE /service-orders/{id}/attachments/{attachmentId}` | `service_orders.update` | |

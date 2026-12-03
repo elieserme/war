@@ -89,6 +89,29 @@ O repositório desenvolve **duas soluções do mesmo ERP, lado a lado**, sobre o
 - **As fotos continuam em `/attachments`**, enviadas depois do `POST` (a web no mesmo clique, o
   celular pela fila), em vez de multipart na criação: a OS abre mesmo se uma foto falhar.
 
+## Contratos da venda e da OS (2026-12-03; 04 §8.1)
+
+- **Um contrato por tipo e por empresa** (`contract_template`, índice único em `kind`), sem
+  versões nem um por loja; sem ele, o texto padrão da plataforma. Os textos padrão ficam no código
+  (`api/internal/contracts/defaults.go` e `one/sales/contracts.py`, iguais), não no banco, para
+  melhorarem para todas as empresas que não personalizaram. Devem passar por uma revisão jurídica.
+- **Preenchido pela API**, como o total por extenso: o `/print` traz o texto pronto, e todo cliente
+  que o imprimir sai igual, sem repetir a formatação (CPF, endereço, valores) em cada um. O editor só substitui os exemplos na prévia.
+- **Texto simples, não HTML:** `# título`, `**negrito**` e parágrafos. Imprime igual em qualquer
+  cliente, não precisa de sanitização e cabe numa área de texto; tabelas, listas e imagens ficam
+  de fora.
+- **Campo desconhecido é recusado** (`422`) ao salvar, em vez de sair em branco na impressão; o
+  campo sem valor no documento sai como uma linha para preencher à mão.
+- **Sem cópia no documento:** a reimpressão usa o texto atual da empresa e os dados atuais do
+  cliente. O contrato assinado é o papel (ou a sua foto em `/attachments`).
+- **Permissões próprias** (`contract_templates.*`) para o owner, o admin e o gerente, dadas pela
+  migration aos perfis que já existiam; ler o contrato pronto vem com a impressão (`sales.read`,
+  `service_orders.read`).
+- **A impressão da OS abre sozinha ao abrir a OS** na web, numa aba nova; a da venda, não (o
+  contrato vem no A4, por padrão fora dos orçamentos).
+- **Ainda não:** o contrato na impressão do celular e do desktop, e na OS aberta offline (o
+  desktop e o celular não têm o texto da empresa no aparelho).
+
 ## Verificação em duas etapas dos usuários (2026-11-20; 02 §5.6)
 
 - **Opcional, por usuário:** nenhuma empresa a exige por enquanto.
