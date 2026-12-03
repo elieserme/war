@@ -212,7 +212,7 @@ docker compose up --build                 # API em http://localhost:8080, pgAdmi
 
 O HTTPS (a API fala só HTTP/1.1; 02 §18.4) fica com o Caddy, de um destes três jeitos (`PROXY_MODE` no `.env`, que escolhe `docker/caddy/<PROXY_MODE>.caddyfile`):
 
-- **`tls`, no Caddy:** `TLS_CERT_FILE` e `TLS_KEY_FILE` no `.env`, apontando para os PEM em `TLS_DIR` (montado em `/run/secrets/tls`), e `API_PORT=443`. O Caddy fala HTTP/1.1 e HTTP/2 com os clientes. Um certificado renovado vale depois de `docker compose -f docker-compose.prod.yml exec proxy caddy reload --force --adapter caddyfile --config /etc/caddy/tls.caddyfile` (o deploy hook do certbot, abaixo, faz isso). Com o Cloudflare na frente, um **certificado de origem** dele (Origin CA, válido por até 15 anos, sem certbot) com o SSL em *Full (strict)*;
+- **`tls`, no Caddy:** `TLS_CERT_FILE` e `TLS_KEY_FILE` no `.env`, apontando para os PEM em `TLS_DIR` (montado em `/run/secrets/tls`), e `API_PORT=443`. O Caddy fala HTTP/1.1 e HTTP/2 com os clientes. Um certificado renovado vale depois de `docker compose -f docker-compose.prod.yml exec proxy caddy reload --force --adapter caddyfile --config /etc/caddy/tls.caddyfile` (no `tls-client-ca`, o `tls-client-ca.caddyfile`; o deploy hook do certbot, abaixo, usa o do `.env`). Com o Cloudflare na frente, um **certificado de origem** dele (Origin CA, válido por até 15 anos, sem certbot) com o SSL em *Full (strict)*;
 - **`tls-client-ca`:** o `tls` com o **Authenticated Origin Pulls**, para que só o Cloudflare chegue à API: a CA de origin pull do Cloudflare em `TLS_DIR` e `TLS_CLIENT_CA_FILE=/run/secrets/tls/<arquivo>` no `.env`, com a opção ligada no painel do Cloudflare (SSL/TLS → Origin Server) *antes* de reiniciar o Caddy, ou o Cloudflare, sem apresentar o certificado, recebe erro de handshake;
 - **`http` (o padrão do compose, para um servidor sem certificado), num proxy ou CDN na frente**, que termina o TLS e encaminha para a porta `API_PORT` (padrão `8081`): as variáveis `TLS_*` ficam vazias. O Caddy só mantém o `X-Forwarded-For`, o `X-Forwarded-Proto` e o `X-Forwarded-Host` de quem está em `TRUSTED_PROXIES` (padrão: os endereços privados); de outro, põe os seus. Um proxy com endereço público entra nessa lista. O `CF-Connecting-IP` do Cloudflare passa sem mudança.
 
@@ -262,33 +262,39 @@ journalctl -t decisao-update          # o mesmo, num servidor sem /var/log/syslo
   3. se um proxy ou CDN na frente trocar o `Host` (um *origin rule* com *host header override*, ou um proxy que encaminha para o nome interno do servidor), ponha também esse nome na lista;
   4. depois do `up -d`, `curl -s -o /dev/null -w '%{http_code}' https://<domínio>/v1/enums` responde `401` (chegou à API) e o mesmo pelo IP do servidor responde `403`.
   Um valor errado não impede a API de subir: todas as rotas, fora os `/health*`, passam a responder `403`, então o healthcheck do container continua verde.
-- **Certificado do Let's Encrypt no Caddy** (`PROXY_MODE=tls`): o certbot grava em `/etc/letsencrypt/live/<domínio>/` links simbólicos fora do `TLS_DIR`. Um deploy hook copia o par para `TLS_DIR` e recarrega o Caddy, a cada emissão e renovação:
+- **Certificado do Let's Encrypt no Caddy** (`PROXY_MODE=tls` ou `tls-client-ca`): o certbot grava em `/etc/letsencrypt/live/<domínio>/` links simbólicos fora do `TLS_DIR`. Um deploy hook copia o par para `TLS_DIR` e recarrega o Caddy, a cada emissão e renovação:
 
   ```shell
   sudo certbot certonly --standalone -d api.decisao.net \
-    --deploy-hook 'install -m 0644 $RENEWED_LINEAGE/fullchain.pem /srv/decisao/api/tls/ && install -m 0600 $RENEWED_LINEAGE/privkey.pem /srv/decisao/api/tls/ && cd /srv/decisao/api && docker compose -f docker-compose.prod.yml exec -T proxy caddy reload --force --adapter caddyfile --config /etc/caddy/tls.caddyfile'
+    --deploy-hook 'install -m 0644 $RENEWED_LINEAGE/fullchain.pem /srv/decisao/api/tls/ && install -m 0600 $RENEWED_LINEAGE/privkey.pem /srv/decisao/api/tls/ && cd /srv/decisao/api && docker compose -f docker-compose.prod.yml exec -T proxy caddy reload --force --adapter caddyfile --config /etc/caddy/$(sed -n "s/^PROXY_MODE=//p" .env).caddyfile'
   ```
 
   (`--standalone` usa a porta 80 só durante a emissão; com o Caddy na 443, que não abre a 80, a renovação do certbot funciona sem pará-lo.) O `tls/`, como o `jwt/`, fica fora do git e da imagem.
-- **Produção: `PROXY_MODE=tls-client-ca` atrás do Cloudflare** (o padrão de `.env.prod.example` nas duas soluções). No modo `http`, o trecho do Cloudflare até o servidor vai em texto claro, e qualquer um chega à API pelo IP do servidor. No `tls-client-ca`, esse trecho passa a ser TLS 1.3 com a troca de chaves pós-quântica (X25519MLKEM768, padrão do Caddy 2.11), e só o Cloudflare se conecta. A troca é feita uma vez em cada servidor (`api/`, da decisao.net, e `one/`, da taligent.com.br, ficam em servidores e domínios diferentes):
-  1. **Certificado de origem** (Cloudflare → SSL/TLS → Origin Server → *Create Certificate*, chave ECDSA, o nome da API do servidor, por exemplo `api.decisao.net`): o certificado vai em `tls/fullchain.pem` e a chave em `tls/privkey.pem` (`chmod 600`).
-  2. **CA do Authenticated Origin Pulls**, a que assina o certificado de cliente que o Cloudflare apresenta:
+- **Produção: `PROXY_MODE=tls-client-ca` atrás do Cloudflare** (o padrão de `.env.prod.example` nas duas soluções). O Cloudflare em *Full* já fala HTTPS com a origem (`PROXY_MODE=tls`), mas não confere o certificado dela (quem estiver no caminho se passa pelo servidor), e qualquer um chega à API pelo IP do servidor. Com *Full (strict)* e `tls-client-ca`, o Cloudflare só aceita um certificado válido para o nome da API, só o Cloudflare se conecta à origem, e o trecho é TLS 1.3 com a troca de chaves pós-quântica (X25519MLKEM768, padrão do Caddy 2.11). A troca é feita uma vez em cada servidor (`api/`, da decisao.net, e `one/`, da taligent.com.br, ficam em servidores e domínios diferentes), na pasta do compose, e só o passo 5 tira a API do ar, pelos segundos em que o Caddy é recriado:
+  1. **Ponto de partida:** `grep -E '^(PROXY_MODE|API_PORT|TLS_)' .env` mostra `PROXY_MODE=tls`, `API_PORT=443` e os caminhos do certificado em `/run/secrets/tls`.
+  2. **Um certificado que o *Full (strict)* aceita:**
+     ```shell
+     openssl x509 -in tls/fullchain.pem -noout -subject -issuer -enddate -ext subjectAltName
+     ```
+     Serve um certificado dentro da validade, com o nome da API (por exemplo `api.decisao.net`) no `subjectAltName`, emitido por uma CA pública (Let's Encrypt) ou pelo Cloudflare (`CloudFlare Origin SSL`). Senão, crie um certificado de origem (Cloudflare → SSL/TLS → Origin Server → *Create Certificate*, chave ECDSA, o nome da API; vale até 15 anos e dispensa o certbot), grave-o em `tls/fullchain.pem` e a chave em `tls/privkey.pem` (`chmod 600`) e recarregue o Caddy:
+     ```shell
+     docker compose -f docker-compose.prod.yml exec proxy caddy reload --force --adapter caddyfile --config /etc/caddy/tls.caddyfile
+     ```
+  3. **SSL/TLS do Cloudflare em *Full (strict)*.** Com o certificado do passo 2, nada para. Um `526` no domínio é o Cloudflare recusando o certificado: volte para *Full* e refaça o passo 2.
+  4. **Authenticated Origin Pulls:** baixe a CA que assina o certificado de cliente do Cloudflare e depois ligue a opção (SSL/TLS → Origin Server). A origem em `tls` ignora o certificado que o Cloudflare passa a apresentar: nada muda ainda.
      ```shell
      curl -fsSL https://developers.cloudflare.com/ssl/static/authenticated_origin_pull_ca.pem -o tls/origin-pull-ca.pem
      ```
-  3. **Porta:** `API_PORT=443` no `.env`: o Cloudflare conecta na origem pela porta que o visitante usou (443). Outra porta só com uma *Origin Rule* (Rules → Origin Rules) com *Destination Port* = `API_PORT`.
-  4. **Authenticated Origin Pulls ligado** (SSL/TLS → Origin Server). Com a origem ainda em `http` ele não muda nada: o certificado de cliente só vai numa conexão TLS.
-  5. **No servidor**, no `.env`: `API_PORT=443`, `PROXY_MODE=tls-client-ca`, `TLS_CERT_FILE=/run/secrets/tls/fullchain.pem`, `TLS_KEY_FILE=/run/secrets/tls/privkey.pem` e `TLS_CLIENT_CA_FILE=/run/secrets/tls/origin-pull-ca.pem`; depois `docker compose -f docker-compose.prod.yml up -d proxy`.
-  6. **Logo em seguida**, o SSL/TLS do Cloudflare em *Full (strict)*. Entre o passo 5 e o 6, o Cloudflare ainda fala HTTP com uma origem que só aceita TLS e responde erro: são segundos, mas faça num horário de pouco uso.
-  7. **Conferir:**
+  5. **No servidor**, no `.env`: `PROXY_MODE=tls-client-ca` e `TLS_CLIENT_CA_FILE=/run/secrets/tls/origin-pull-ca.pem`; depois `docker compose -f docker-compose.prod.yml up -d proxy`. Faça num horário de pouco uso: até o Caddy novo subir, o Cloudflare responde `521`.
+  6. **Conferir:**
      ```shell
      curl -s -o /dev/null -w '%{http_code}\n' https://api.decisao.net/v1/enums                     # 401: chegou à API pelo Cloudflare
      curl -sv --resolve api.decisao.net:443:<IP do servidor> https://api.decisao.net/v1/enums  # falha no handshake (certificate required): ninguém entra sem o Cloudflare
      docker compose -f docker-compose.prod.yml logs --tail 50 proxy
      ```
-  8. **Para voltar:** o SSL/TLS do Cloudflare como estava, `PROXY_MODE=http` e os `TLS_*` vazios no `.env`, e `docker compose -f docker-compose.prod.yml up -d proxy`.
+  7. **Para voltar:** `PROXY_MODE=tls` e `TLS_CLIENT_CA_FILE=` vazio no `.env`, e `docker compose -f docker-compose.prod.yml up -d proxy`. O Authenticated Origin Pulls e o *Full (strict)* podem ficar ligados.
 
-  O certificado de origem vale até 15 anos e não precisa de certbot. O Authenticated Origin Pulls *da zona* usa um certificado de cliente comum a todas as contas do Cloudflare: outra conta que aponte um domínio para o IP do servidor também passa no TLS mútuo. O `API_DOMAIN` ainda recusa outro `Host` (`403 forbidden_host`), mas a garantia completa é o Authenticated Origin Pulls *por hostname*, com um certificado de cliente próprio enviado ao Cloudflare e a CA dele em `TLS_CLIENT_CA_FILE`.
+  Com o certificado do Let's Encrypt, o deploy hook do certbot (acima) recarrega o Caddy com o `PROXY_MODE` do `.env`; com um `--config /etc/caddy/tls.caddyfile` fixo, a primeira renovação desligaria o TLS mútuo sem aviso. O Authenticated Origin Pulls *da zona* usa um certificado de cliente comum a todas as contas do Cloudflare: outra conta que aponte um domínio para o IP do servidor também passa no TLS mútuo. O `API_DOMAIN` ainda recusa outro `Host` (`403 forbidden_host`), mas a garantia completa é o Authenticated Origin Pulls *por hostname*, com um certificado de cliente próprio enviado ao Cloudflare e a CA dele em `TLS_CLIENT_CA_FILE`.
 - O storage em produção é um S3 externo (AWS, R2, B2, MinIO...; variáveis `S3_*`, 02 §4, com `S3_ENDPOINT` sempre informado); o compose de produção não sobe RustFS nem Mailpit.
 - A API aplica as migrations que faltam ao subir (sob um advisory lock: as réplicas que sobem juntas esperam a vez) e sincroniza o catálogo de permissões com o código.
 - O banco usa **um papel**, o dono do database, sem superusuário, que roda as migrations e as consultas (arquivo 03 §13).
