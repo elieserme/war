@@ -7,7 +7,7 @@ The sign-in of a platform account (docs/10 §3.1), in two steps:
   2. POST /auth/verify with the challenge and the code answers the tokens of the session; on
      "setup" the code proves the app holds the secret, which is then turned on.
 
-The second factor is allauth.mfa's Authenticator (TOTP), its secret encrypted by allauth's adapter;
+The second factor is allauth.mfa's Authenticator (TOTP), its secret sealed by accounts.mfa_adapter;
 its data also keeps the last step used (a code is taken once) and when it was turned on. Five wrong
 passwords or codes in a row lock the account for 15 minutes. The refresh tokens rotate as the
 companies' do; a session lasts 12 hours at most.

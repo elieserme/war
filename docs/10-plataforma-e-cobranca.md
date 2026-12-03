@@ -57,6 +57,8 @@ Colunas novas: `company.status` (que já aceita `active`, `suspended` e `cancell
 - TOTP da RFC 6238 (HMAC-SHA1, 6 dígitos, 30 s), na biblioteca padrão; aceita um passo antes e depois,
   e nunca o mesmo passo duas vezes (`totp_last_step`). O segredo fica cifrado (AES-256-GCM) com
   `PLATFORM_TOTP_KEY` ou, sem ela, com uma chave derivada da chave privada do JWT.
+  Na Django (`one/`), o segredo é cifrado do mesmo modo (AES-256-GCM) pelo adaptador de MFA
+  `accounts.mfa_adapter`, e o login do Django admin também pede o código (DECISIONS, "Duas soluções").
 - Tokens: as mesmas chaves RSA do JWT, com `aud` `{JWT_AUDIENCE}/platform` (acesso) e
   `{JWT_AUDIENCE}/platform-mfa` (o desafio de 5 minutos entre a senha e o código). Cada pedido lê de
   novo a conta e a sessão: bloquear ou encerrar vale na hora. Sessão de no máximo 12 h.

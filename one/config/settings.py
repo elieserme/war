@@ -106,7 +106,8 @@ API_DOMAIN = api_domains(env("API_DOMAIN"))
 ALLOWED_HOSTS = ["*"]  # the Host check is DomainMiddleware's (403 forbidden_host, docs/02 §3)
 
 INSTALLED_APPS = [
-    "django.contrib.admin",
+    # django.contrib.admin, its login with the second factor (operators.admin_site)
+    "operators.admin_apps.PlatformAdminConfig",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
@@ -217,6 +218,8 @@ HEADLESS_FRONTEND_URLS = {
     "account_reset_password_from_key": env("WEB_URL", "http://localhost:5174") + "/auth/change-password?token={key}",
 }
 MFA_SUPPORTED_TYPES = ["totp"]
+# The TOTP secrets sealed in the database (AES-256-GCM, core.sealer), not in the clear
+MFA_ADAPTER = "accounts.mfa_adapter.MFAAdapter"
 MFA_TOTP_ISSUER = "decisao.net"
 
 LANGUAGE_CODE = "pt-br"

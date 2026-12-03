@@ -22,6 +22,16 @@ O repositório desenvolve **duas soluções do mesmo ERP, lado a lado**, sobre o
   drf-spectacular) e o Django admin em `/django-admin/`. O site, a web e o painel da plataforma da
   taligent.com.br ainda vão para dentro dele, como apps do mesmo projeto Django; cada um, quando
   começar, registra aqui a sua decisão de stack.
+- O login do Django admin (`/django-admin/`, `operators.admin_site`) pede, além da senha, o código do
+  aplicativo autenticador, como o login da plataforma (10 §3.1): uma conta sem o 2FA ativo (ativado no
+  primeiro acesso ao painel da plataforma) não entra, os erros de senha e de código contam para o
+  mesmo bloqueio da conta, um código vale uma vez e uma conta bloqueada perde o admin na hora. Antes
+  a senha bastava, e o admin, com os dados de todas as empresas, ficava fora do 2FA da plataforma.
+- Na Django os segredos TOTP (usuários das empresas e operadores) ficam cifrados no banco
+  (AES-256-GCM, `core.sealer`, com a chave derivada de `DJANGO_SECRET_KEY`) pelo adaptador de MFA
+  `accounts.mfa_adapter`: o adaptador padrão do allauth os guardava em claro. A migration
+  `accounts/0010_seal_mfa_secrets` cifrou os que já existiam. Trocar a `DJANGO_SECRET_KEY` exige
+  ativar o 2FA de novo, como já valia para o token da ACBr.
 - Diferença conhecida: na Django os ids são chaves primárias globais, e o PUT de uma empresa com o id
   de um registro de outra responde 409 (na Go, 201 com um registro próprio da empresa).
 - A stack da Django: allauth (headless + mfa), django-money, django-reversion (histórico e lixeira),

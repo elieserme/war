@@ -350,3 +350,34 @@ func TestTheClientCANeedsTLSAndAFileOfCertificates(t *testing.T) {
 		}
 	}
 }
+
+// The key exchange of HTTPS is post-quantum: Go's crypto/tls offers and prefers the hybrid
+// X25519MLKEM768 (ML-KEM-768, FIPS 203, with X25519) when the tls.Config leaves
+// CurvePreferences empty, as Listen does. A recorded session cannot then be decrypted later by a
+// quantum computer ("harvest now, decrypt later"). This test fails if the config (or a
+// GODEBUG=tlsmlkem=0) takes it away; a client without ML-KEM still gets the classical X25519.
+func TestTheKeyExchangeIsPostQuantum(t *testing.T) {
+	dir := t.TempDir()
+	roots := x509.NewCertPool()
+	roots.AddCert(writeCertificate(t, dir, 1, time.Now()))
+	addr := start(t, tlsSettings(dir))
+
+	handshake := func(curves []tls.CurveID) tls.ConnectionState {
+		t.Helper()
+		conn, err := tls.Dial("tcp", addr, &tls.Config{RootCAs: roots, CurvePreferences: curves})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		return conn.ConnectionState()
+	}
+
+	state := handshake(nil)
+	if state.Version != tls.VersionTLS13 || state.CurveID != tls.X25519MLKEM768 {
+		t.Fatalf("a client of today: %s with %s, want TLS 1.3 with X25519MLKEM768",
+			tls.VersionName(state.Version), state.CurveID)
+	}
+	if state := handshake([]tls.CurveID{tls.X25519}); state.CurveID != tls.X25519 {
+		t.Fatalf("a client without ML-KEM: %s, want X25519", state.CurveID)
+	}
+}

@@ -6,10 +6,10 @@ user turns it on (setup, then enable with a code of the app) and off (with a cod
 company of the user, or the support, turns it off when the phone and the codes are lost.
 
 The TOTP is allauth.mfa's Authenticator, as the platform accounts' (operators.auth): its secret
-encrypted by allauth's adapter, its data with the last step taken and when it was turned on. The
-recovery codes are an Authenticator of RECOVERY_CODES whose data keeps their hashes (the codes of
-the Go API: xxxxx-xxxxx, SHA-256). Wrong codes count as wrong passwords: five in a row lock the
-account for 15 minutes.
+sealed by the MFA adapter (accounts.mfa_adapter, AES-256-GCM), its data with the last step taken
+and when it was turned on. The recovery codes are an Authenticator of RECOVERY_CODES whose data
+keeps their hashes (the codes of the Go API: xxxxx-xxxxx, SHA-256). Wrong codes count as wrong
+passwords: five in a row lock the account for 15 minutes.
 """
 
 from __future__ import annotations
