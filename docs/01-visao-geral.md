@@ -270,20 +270,20 @@ journalctl -t decisao-update          # o mesmo, num servidor sem /var/log/syslo
   ```
 
   (`--standalone` usa a porta 80 só durante a emissão; com o Caddy na 443, que não abre a 80, a renovação do certbot funciona sem pará-lo.) O `tls/`, como o `jwt/`, fica fora do git e da imagem.
-- **Produção: `PROXY_MODE=tls-client-ca` atrás do Cloudflare** (o padrão de `.env.prod.example` nas duas soluções). No modo `http`, o trecho do Cloudflare até o servidor vai em texto claro, e qualquer um chega à API pelo IP do servidor. No `tls-client-ca`, esse trecho passa a ser TLS 1.3 com a troca de chaves pós-quântica (X25519MLKEM768, padrão do Caddy 2.11), e só o Cloudflare se conecta. A troca é feita uma vez por domínio (`api/` e `one/`, cada um na sua pasta do servidor):
-  1. **Certificado de origem** (Cloudflare → SSL/TLS → Origin Server → *Create Certificate*, chave ECDSA, o nome da API, por exemplo `api.decisao.net`): o certificado vai em `tls/fullchain.pem` e a chave em `tls/privkey.pem` (`chmod 600`).
+- **Produção: `PROXY_MODE=tls-client-ca` atrás do Cloudflare** (o padrão de `.env.prod.example` nas duas soluções). No modo `http`, o trecho do Cloudflare até o servidor vai em texto claro, e qualquer um chega à API pelo IP do servidor. No `tls-client-ca`, esse trecho passa a ser TLS 1.3 com a troca de chaves pós-quântica (X25519MLKEM768, padrão do Caddy 2.11), e só o Cloudflare se conecta. A troca é feita uma vez em cada servidor (`api/`, da decisao.net, e `one/`, da taligent.com.br, ficam em servidores e domínios diferentes):
+  1. **Certificado de origem** (Cloudflare → SSL/TLS → Origin Server → *Create Certificate*, chave ECDSA, o nome da API do servidor, por exemplo `api.decisao.net`): o certificado vai em `tls/fullchain.pem` e a chave em `tls/privkey.pem` (`chmod 600`).
   2. **CA do Authenticated Origin Pulls**, a que assina o certificado de cliente que o Cloudflare apresenta:
      ```shell
      curl -fsSL https://developers.cloudflare.com/ssl/static/authenticated_origin_pull_ca.pem -o tls/origin-pull-ca.pem
      ```
-  3. **Porta:** o Cloudflare conecta na porta que o visitante usou (443). Com `API_PORT=443`, nada a fazer. Com outra porta (as duas APIs no mesmo servidor: `api/` na 8081 e `one/` na 8080), uma *Origin Rule* (Rules → Origin Rules) para o hostname da API com *Destination Port* = `API_PORT`.
+  3. **Porta:** `API_PORT=443` no `.env`: o Cloudflare conecta na origem pela porta que o visitante usou (443). Outra porta só com uma *Origin Rule* (Rules → Origin Rules) com *Destination Port* = `API_PORT`.
   4. **Authenticated Origin Pulls ligado** (SSL/TLS → Origin Server). Com a origem ainda em `http` ele não muda nada: o certificado de cliente só vai numa conexão TLS.
-  5. **No servidor**, no `.env`: `PROXY_MODE=tls-client-ca`, `TLS_CERT_FILE=/run/secrets/tls/fullchain.pem`, `TLS_KEY_FILE=/run/secrets/tls/privkey.pem` e `TLS_CLIENT_CA_FILE=/run/secrets/tls/origin-pull-ca.pem`; depois `docker compose -f docker-compose.prod.yml up -d proxy`.
+  5. **No servidor**, no `.env`: `API_PORT=443`, `PROXY_MODE=tls-client-ca`, `TLS_CERT_FILE=/run/secrets/tls/fullchain.pem`, `TLS_KEY_FILE=/run/secrets/tls/privkey.pem` e `TLS_CLIENT_CA_FILE=/run/secrets/tls/origin-pull-ca.pem`; depois `docker compose -f docker-compose.prod.yml up -d proxy`.
   6. **Logo em seguida**, o SSL/TLS do Cloudflare em *Full (strict)*. Entre o passo 5 e o 6, o Cloudflare ainda fala HTTP com uma origem que só aceita TLS e responde erro: são segundos, mas faça num horário de pouco uso.
   7. **Conferir:**
      ```shell
      curl -s -o /dev/null -w '%{http_code}\n' https://api.decisao.net/v1/enums                     # 401: chegou à API pelo Cloudflare
-     curl -sv --resolve api.decisao.net:<API_PORT>:<IP do servidor> https://api.decisao.net:<API_PORT>/v1/enums  # falha no handshake (certificate required): ninguém entra sem o Cloudflare
+     curl -sv --resolve api.decisao.net:443:<IP do servidor> https://api.decisao.net/v1/enums  # falha no handshake (certificate required): ninguém entra sem o Cloudflare
      docker compose -f docker-compose.prod.yml logs --tail 50 proxy
      ```
   8. **Para voltar:** o SSL/TLS do Cloudflare como estava, `PROXY_MODE=http` e os `TLS_*` vazios no `.env`, e `docker compose -f docker-compose.prod.yml up -d proxy`.
