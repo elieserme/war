@@ -24,7 +24,7 @@ type
     function TestKey: string;
     function TestMLDSAKey: string;
     { The fake as the releases of GitHub, the manifest signed by both keys of the tests. }
-    procedure PublishSigned(Fake: TFakeApi; const Text: string; const Setup: RawByteString; const Version: string);
+    procedure PublishSigned(Fake: TFakeApi; const Text: string; const Payload: RawByteString; const Version: string);
   protected
     procedure SetUp; override;
     procedure TearDown; override;
@@ -144,10 +144,10 @@ begin
   Result := EncodeStringBase64(FSigner.PublicKey);
 end;
 
-procedure TUpdateTest.PublishSigned(Fake: TFakeApi; const Text: string; const Setup: RawByteString;
+procedure TUpdateTest.PublishSigned(Fake: TFakeApi; const Text: string; const Payload: RawByteString;
   const Version: string);
 begin
-  Publish(Fake, Text, SignEd25519(Text, Seed), FSigner.Sign(Text), Setup, Version);
+  Publish(Fake, Text, SignEd25519(Text, Seed), FSigner.Sign(Text), Payload, Version);
 end;
 
 
