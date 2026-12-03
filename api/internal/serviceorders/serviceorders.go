@@ -168,6 +168,20 @@ var Order = core.Spec{
 			},
 			Rules: []core.Rule{core.Max(500)},
 		},
+		// The questionnaire of the opening (questions.go): the answer to a question of the
+		// company, with the text and the type of the question when it was answered
+		{
+			Name: "answers", Table: "service_order_answer", ParentColumn: "service_order_id", Order: "line, id",
+			Fields: []core.Field{
+				core.F("line", "line", core.SmallInt).In(core.ReadOnly).Value(0),
+				core.F("questionId", "question_id", core.UUID).With(core.NotNull),
+				core.F("question", "question", core.Text).In(core.ReadOnly).Value(""),
+				core.F("answerType", "answer_type", core.Text).In(core.ReadOnly).Value("text").OneOf(answerTypes...),
+				// A yes_no is answered Sim or Não; a choice, one of the options
+				core.F("answer", "answer", core.Text).With(core.Max(2000)),
+			},
+			Rules: []core.Rule{core.Max(100)},
+		},
 	},
 	// q is handled by the filter: it also looks in the customer and the equipments
 	Extra: []string{"q", "openedFrom", "openedTo", "promisedFrom", "promisedTo", "overdue"},
@@ -178,6 +192,7 @@ var Order = core.Spec{
 
 func equipments() *core.Child { return &Order.Children[0] }
 func items() *core.Child      { return &Order.Children[1] }
+func answers() *core.Child    { return &Order.Children[2] }
 
 func status(order *core.Record) string { s, _ := order.Text("status"); return s }
 
@@ -425,6 +440,9 @@ func (orderHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing *c
 		if !found {
 			return core.Invalid("paymentTermId", "Condição de pagamento não encontrada.")
 		}
+	}
+	if err := checkAnswers(tx, record, existing); err != nil {
+		return err
 	}
 	if err := totals(tx, record); err != nil {
 		return err
@@ -1460,4 +1478,5 @@ func Routes(app *core.App, e *core.Router) {
 	g.POST("/:id/attachments", h.addAttachment)
 	g.DELETE("/:id/attachments/:attachmentId", h.removeAttachment)
 	core.Routes(app, g, &Order)
+	core.Routes(app, e.Group("/v1/service-order-questions"), &Question)
 }

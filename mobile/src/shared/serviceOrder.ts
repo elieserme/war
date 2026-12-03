@@ -1,9 +1,10 @@
 /**
  * The service orders in the app (07 §10), as the web's api/service-orders.ts and
  * service-order-model.ts: the labels, the next steps of a status (the server's transitions), the
- * new order of the wizard and the items being edited, with the totals computed like the API.
+ * new order of the wizard (with the answers of the questionnaire of the company) and the items
+ * being edited, with the totals computed like the API.
  */
-import type {Priority, Product, ServiceLocation, ServiceOrder, ServiceOrderItem, ServiceOrderStatus} from '../api/types';
+import type {Priority, Product, ServiceLocation, ServiceOrder, ServiceOrderItem, ServiceOrderQuestion, ServiceOrderStatus} from '../api/types';
 import {cents, currentPrice, decimalText, parseDecimal} from './format';
 
 export const STATUS_LABEL: Record<ServiceOrderStatus, string> = {
@@ -170,6 +171,8 @@ export const emptyEquipment = (): EquipmentDraft => ({
 
 /** A photo of the device (expo-image-picker) */
 export interface LocalPhoto {
+  /** Unique in the wizard, even when the same file is picked twice */
+  key: string;
   uri: string;
   width?: number;
   height?: number;
@@ -183,6 +186,8 @@ export interface NewOrder {
   reportedIssue: string;
   /** The photos taken, to send after the order exists */
   photos: LocalPhoto[];
+  /** The answers of the questionnaire by the id of the question (a yes_no as Sim or Não) */
+  answers: Record<string, string>;
   technicianId: string | null;
   priority: Priority;
   /** LocalDate typed as dd/mm/aaaa */
@@ -196,6 +201,7 @@ export const emptyNewOrder = (): NewOrder => ({
   equipments: [emptyEquipment()],
   reportedIssue: '',
   photos: [],
+  answers: {},
   technicianId: null,
   priority: 'normal',
   promisedAt: '',
@@ -204,11 +210,66 @@ export const emptyNewOrder = (): NewOrder => ({
 
 const text = (value: string) => (value.trim() ? value.trim() : null);
 
+/** The answers of a yes_no question, as the API keeps them */
+export const YES = 'Sim';
+export const NO = 'Não';
+
+/** The questions of the questionnaire as the wizard asks them: the active ones, by position (then id, as the API) */
+export function activeQuestions<Q extends Pick<ServiceOrderQuestion, 'id' | 'active' | 'position'>>(questions: Q[]): Q[] {
+  return questions
+    .filter((question) => question.active)
+    .sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+type Asked = Pick<ServiceOrderQuestion, 'id' | 'question' | 'answerType' | 'options' | 'required'>;
+
+/** An answer as sent: trimmed; a yes_no in its words (Sim or Não); blank, '' */
+function answerOf(question: Asked, given: string | undefined): string {
+  const answer = (given ?? '').trim();
+  if (question.answerType !== 'yes_no' || !answer) return answer;
+  const word = answer.toLowerCase();
+  if (['sim', 's', 'yes', 'y', 'true'].includes(word)) return YES;
+  if (['não', 'nao', 'n', 'no', 'false'].includes(word)) return NO;
+  return answer;
+}
+
+/** The answers of the body: only the questions asked and answered, in the order of the questionnaire */
+export function answersBody(questions: Asked[], answers: Record<string, string>): {questionId: string; answer: string}[] {
+  return questions
+    .map((question) => ({questionId: question.id, answer: answerOf(question, answers[question.id])}))
+    .filter((answer) => answer.answer !== '');
+}
+
+/** The first required question without an answer (the wizard stops on it), else null */
+export function missingAnswer<Q extends Asked>(questions: Q[], answers: Record<string, string>): Q | null {
+  return questions.find((question) => question.required && !answerOf(question, answers[question.id])) ?? null;
+}
+
+/**
+ * The message of a 422 of the API on the answers ("answers" or "answers[i].answer"), with the
+ * question of the answer refused when it is known; null when the error is of another field.
+ */
+export function answersError(
+  errors: Record<string, string[]> | undefined,
+  sent: {questionId: string}[],
+  questions: Pick<ServiceOrderQuestion, 'id' | 'question'>[],
+): string | null {
+  for (const [field, messages] of Object.entries(errors ?? {})) {
+    const match = /^answers(?:\[(\d+)\])?(?:\.|$)/.exec(field);
+    if (!match) continue;
+    const message = messages[0] ?? 'Confira as respostas do questionário.';
+    const index = match[1] === undefined ? -1 : Number(match[1]);
+    const question = index >= 0 ? questions.find((q) => q.id === sent[index]?.questionId) : undefined;
+    return question ? `${question.question}: ${message}` : message;
+  }
+  return null;
+}
+
 /**
  * The body of POST /service-orders. The promised day ends the day: 18:00 in the zone of the
- * device.
+ * device. The answers are the ones of the questions asked (the active ones of the company).
  */
-export function newOrderBody(order: NewOrder, storeId: string, promisedDay: string | null) {
+export function newOrderBody(order: NewOrder, storeId: string, promisedDay: string | null, questions: Asked[] = []) {
   return {
     customerId: order.customer?.id ?? null,
     contactPhone: order.contactPhone.replace(/[^0-9]/g, '') || null,
@@ -222,6 +283,7 @@ export function newOrderBody(order: NewOrder, storeId: string, promisedDay: stri
       .filter((equipment) => equipment.equipmentType.trim())
       .map(({key: _key, ...equipment}) => Object.fromEntries(Object.entries(equipment).map(([name, value]) => [name, text(value)]))),
     items: [],
+    answers: answersBody(questions, order.answers),
   };
 }
 

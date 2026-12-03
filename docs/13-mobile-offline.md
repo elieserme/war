@@ -39,6 +39,7 @@
 
 ### 3.2 Perfil `mobile` no sync
 
+- As perguntas do questionário da OS vêm como a entidade `service_order_question` (todas, com `service_order_questions.read`); a migração 3 do banco local cria o espelho e zera o cursor uma vez, porque o app antigo pulava a entidade desconhecida e o cursor já tinha passado por ela.
 - `GET /v1/sync/changes?profile=mobile`: `sales_order` só do usuário (mesmo com `sales.view_all`) e dos últimos 30 dias; `service_order` as abertas atribuídas ao usuário mais as dele dos últimos 30 dias; `cash_session` só as abertas. O resto como no desktop (12 §3.1).
 - O perfil entra no hash do `scope`: trocar de perfil com o mesmo cursor responde `410`.
 - `partner`: todos os clientes, como no desktop, **a medir** (§10). Se a carga passar do limite, descem só os com movimento nos últimos 12 meses e a busca dos outros pede conexão.

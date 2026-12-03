@@ -100,6 +100,8 @@ var entities = []entity{
 	{name: "payment_method", spec: &registers.PaymentMethod, scope: all},
 	{name: "payment_term", spec: &registers.PaymentTerm, scope: all},
 	{name: "product", spec: &registers.Product, scope: all},
+	// The questionnaire of the opening of the orders
+	{name: "service_order_question", spec: &serviceorders.Question, scope: all},
 	{name: "stock_balance", table: "stock_balance", permission: "stock.read", scope: func(s *session, q *core.Query) {
 		if len(s.stores) > 0 {
 			q.Push(" and warehouse_id in (select id from warehouse where tenant_id = ").Bind(s.caller.CompanyID).

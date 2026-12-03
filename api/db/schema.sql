@@ -1423,6 +1423,22 @@ CREATE TABLE public.service_order (
     CONSTRAINT ck_service_order_status CHECK (((status)::text = ANY (ARRAY[('open'::character varying)::text, ('diagnosing'::character varying)::text, ('awaiting_approval'::character varying)::text, ('approved'::character varying)::text, ('in_progress'::character varying)::text, ('awaiting_parts'::character varying)::text, ('completed'::character varying)::text, ('delivered'::character varying)::text, ('cancelled'::character varying)::text])))
 );
 
+CREATE TABLE public.service_order_answer (
+    tenant_id character varying(14) NOT NULL,
+    id uuid NOT NULL,
+    service_order_id uuid NOT NULL,
+    line smallint NOT NULL,
+    question_id uuid NOT NULL,
+    question character varying(500) NOT NULL,
+    answer_type character varying(10) NOT NULL,
+    answer character varying(2000) NOT NULL,
+    created_at timestamp with time zone,
+    created_by uuid,
+    updated_at timestamp with time zone,
+    updated_by uuid,
+    CONSTRAINT ck_service_order_answer_answer_type CHECK (((answer_type)::text = ANY (ARRAY[('text'::character varying)::text, ('yes_no'::character varying)::text, ('choice'::character varying)::text])))
+);
+
 CREATE TABLE public.service_order_equipment (
     tenant_id character varying(14) NOT NULL,
     id uuid NOT NULL,
@@ -1482,6 +1498,22 @@ CREATE TABLE public.service_order_payment (
     created_by uuid,
     updated_at timestamp with time zone,
     updated_by uuid
+);
+
+CREATE TABLE public.service_order_question (
+    tenant_id character varying(14) NOT NULL,
+    id uuid NOT NULL,
+    question character varying(500) NOT NULL,
+    answer_type character varying(10) DEFAULT 'text'::character varying NOT NULL,
+    options text[] DEFAULT '{}'::text[] NOT NULL,
+    required boolean DEFAULT false NOT NULL,
+    "position" smallint DEFAULT 0 NOT NULL,
+    active boolean DEFAULT true NOT NULL,
+    created_at timestamp with time zone,
+    created_by uuid,
+    updated_at timestamp with time zone,
+    updated_by uuid,
+    CONSTRAINT ck_service_order_question_answer_type CHECK (((answer_type)::text = ANY (ARRAY[('text'::character varying)::text, ('yes_no'::character varying)::text, ('choice'::character varying)::text])))
 );
 
 CREATE TABLE public.service_order_status_history (
@@ -1770,6 +1802,9 @@ ALTER TABLE ONLY public.sales_order_payment
 ALTER TABLE ONLY public.service_order
     ADD CONSTRAINT pk_service_order PRIMARY KEY (tenant_id, id);
 
+ALTER TABLE ONLY public.service_order_answer
+    ADD CONSTRAINT pk_service_order_answer PRIMARY KEY (tenant_id, id);
+
 ALTER TABLE ONLY public.service_order_equipment
     ADD CONSTRAINT pk_service_order_equipment PRIMARY KEY (tenant_id, id);
 
@@ -1778,6 +1813,9 @@ ALTER TABLE ONLY public.service_order_item
 
 ALTER TABLE ONLY public.service_order_payment
     ADD CONSTRAINT pk_service_order_payment PRIMARY KEY (tenant_id, id);
+
+ALTER TABLE ONLY public.service_order_question
+    ADD CONSTRAINT pk_service_order_question PRIMARY KEY (tenant_id, id);
 
 ALTER TABLE ONLY public.service_order_status_history
     ADD CONSTRAINT pk_service_order_status_history PRIMARY KEY (tenant_id, id);
@@ -2014,6 +2052,10 @@ CREATE INDEX ix_sales_order_tenant_id_warehouse_id ON public.sales_order USING b
 
 CREATE INDEX ix_service_order_customer_id ON public.service_order USING btree (tenant_id, customer_id);
 
+CREATE INDEX ix_service_order_answer_question_id ON public.service_order_answer USING btree (tenant_id, question_id);
+
+CREATE INDEX ix_service_order_answer_service_order_id ON public.service_order_answer USING btree (tenant_id, service_order_id);
+
 CREATE INDEX ix_service_order_equipment_search_imei ON public.service_order_equipment USING gin (public.search_text((imei)::text) public.gin_trgm_ops);
 
 CREATE INDEX ix_service_order_equipment_search_model ON public.service_order_equipment USING gin (public.search_text((model)::text) public.gin_trgm_ops);
@@ -2041,6 +2083,8 @@ CREATE INDEX ix_service_order_status ON public.service_order USING btree (tenant
 CREATE INDEX ix_service_order_payment_service_order_id ON public.service_order_payment USING btree (tenant_id, service_order_id);
 
 CREATE INDEX ix_service_order_payment_tenant_id_payment_method_id ON public.service_order_payment USING btree (tenant_id, payment_method_id);
+
+CREATE INDEX ix_service_order_question_position ON public.service_order_question USING btree (tenant_id, "position");
 
 CREATE INDEX ix_service_order_status_history_service_order_id ON public.service_order_status_history USING btree (tenant_id, service_order_id, changed_at);
 
@@ -2477,6 +2521,15 @@ ALTER TABLE ONLY public.sales_order
 ALTER TABLE ONLY public.service_order
     ADD CONSTRAINT fk_service_order_customer_id FOREIGN KEY (tenant_id, customer_id) REFERENCES public.partner(tenant_id, id);
 
+ALTER TABLE ONLY public.service_order_answer
+    ADD CONSTRAINT fk_service_order_answer_question_id FOREIGN KEY (tenant_id, question_id) REFERENCES public.service_order_question(tenant_id, id);
+
+ALTER TABLE ONLY public.service_order_answer
+    ADD CONSTRAINT fk_service_order_answer_service_order_id FOREIGN KEY (tenant_id, service_order_id) REFERENCES public.service_order(tenant_id, id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.service_order_answer
+    ADD CONSTRAINT fk_service_order_answer_tenant_id FOREIGN KEY (tenant_id) REFERENCES public.company(id) ON DELETE CASCADE;
+
 ALTER TABLE ONLY public.service_order_equipment
     ADD CONSTRAINT fk_service_order_equipment_service_order_id FOREIGN KEY (tenant_id, service_order_id) REFERENCES public.service_order(tenant_id, id) ON DELETE CASCADE;
 
@@ -2506,6 +2559,9 @@ ALTER TABLE ONLY public.service_order_payment
 
 ALTER TABLE ONLY public.service_order_payment
     ADD CONSTRAINT fk_service_order_payment_tenant_id FOREIGN KEY (tenant_id) REFERENCES public.company(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.service_order_question
+    ADD CONSTRAINT fk_service_order_question_tenant_id FOREIGN KEY (tenant_id) REFERENCES public.company(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.service_order_status_history
     ADD CONSTRAINT fk_service_order_status_history_service_order_id FOREIGN KEY (tenant_id, service_order_id) REFERENCES public.service_order(tenant_id, id) ON DELETE CASCADE;

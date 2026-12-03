@@ -98,6 +98,7 @@ def _entities() -> list[Entity]:
     from registers import catalog, partners, products, specs
     from sales import cash, orders
     from services import orders as service_orders
+    from services import questions as service_order_questions
     from stock.models import StockBalance
 
     def of(name, spec, scope, permission=""):
@@ -146,6 +147,8 @@ def _entities() -> list[Entity]:
         of("payment_method", catalog.PAYMENT_METHOD, all_),
         of("payment_term", catalog.PAYMENT_TERM, all_),
         of("product", products.PRODUCT, all_),
+        # The questionnaire of the opening of the orders
+        of("service_order_question", service_order_questions.QUESTION, all_),
         Entity("stock_balance", None, "stock.read", StockBalance, balances),
         of("partner", partners.PARTNER, lambda s, q: q.filter(is_customer=True)),
         of("cash_session", cash.CASH_SESSION, cash_sessions, "cash_sessions.open"),

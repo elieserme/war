@@ -39,6 +39,7 @@ from core.text import sao_paulo_today, start_of_day
 from finance.service import amount
 from registers.models import Partner, PaymentTerm, Product, Store, Warehouse
 from services import models
+from services.questions import check_answers
 from stock import service as stock
 from stock.service import Line
 
@@ -287,6 +288,7 @@ class OrderHooks(NoHooks):
         term = record.get("paymentTermId")
         if term is not None and not PaymentTerm.objects.of(tx.tenant).filter(id=term).exists():
             raise problems.invalid("paymentTermId", "Condição de pagamento não encontrada.")
+        check_answers(tx, record, existing)
         totals(tx, record)
         # While the work is on, the reservation follows the parts
         if existing is not None and existing.get("stockReserved"):
@@ -473,6 +475,23 @@ ORDER = Spec(
             order=("line", "id"),
             rules=(max_len(500),),
         ),
+        # The questionnaire of the opening (services.questions): the answer to a question of the
+        # company, with the text and the type of the question when it was answered
+        Child(
+            "answers",
+            models.ServiceOrderAnswer,
+            "service_order",
+            [
+                F("line", Kind.SMALLINT).in_(Mode.READ_ONLY).value(0),
+                F("questionId", Kind.UUID, attr="question_id").with_(NOT_NULL),
+                F("question", attr="question_text").in_(Mode.READ_ONLY).value(""),
+                F("answerType").in_(Mode.READ_ONLY).value("text").of(*models.ANSWER_TYPES),
+                # A yes_no is answered Sim or Não; a choice, one of the options
+                F("answer").with_(max_len(2000)),
+            ],
+            order=("line", "id"),
+            rules=(max_len(100),),
+        ),
     ],
     # q is handled by the filter: it also looks in the customer and the equipments
     extra=["q", "openedFrom", "openedTo", "promisedFrom", "promisedTo", "overdue"],
@@ -481,7 +500,7 @@ ORDER = Spec(
     client_ids=True,
 )
 
-EQUIPMENTS, ITEMS = ORDER.children
+EQUIPMENTS, ITEMS, ANSWERS = ORDER.children
 
 
 def today_plus(days: int):

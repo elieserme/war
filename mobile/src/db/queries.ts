@@ -1,9 +1,9 @@
 /**
  * What the screens read from the local database (13 §5.4), in the shapes the API answers, so the
  * screens do not care where the data came from: the products of a search, a code read by the
- * scanner, the balances of a product, the customers, the service orders.
+ * scanner, the balances of a product, the customers, the service orders and their questionnaire.
  */
-import type {Partner, Product, ServiceOrder, ServiceOrderStatus, StockBalance} from '../api/types';
+import type {Partner, Product, ServiceOrder, ServiceOrderQuestion, ServiceOrderStatus, StockBalance} from '../api/types';
 import {searchText} from '../sync/mirror';
 import type {Db, Param} from './types';
 
@@ -170,5 +170,12 @@ export function listServiceOrders(db: Db, filter: LocalOrderFilter, page: number
     page,
     size,
     'o.json',
+  );
+}
+
+/** The active questions of the questionnaire of the opening, by position (then id, as the API) */
+export async function serviceOrderQuestions(db: Db): Promise<ServiceOrderQuestion[]> {
+  return parse<ServiceOrderQuestion>(
+    await db.all<{json: string}>('select json from service_order_question where active = 1 order by position, id'),
   );
 }

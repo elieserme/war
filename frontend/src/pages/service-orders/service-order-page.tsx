@@ -42,6 +42,7 @@ import { PageToolbar } from '@/layouts/app/components/page-header';
 import { FiscalSection } from '@/pages/fiscal/fiscal-document-card';
 import type { PartnerRow } from '@/pages/registry/partners/partners-page';
 import { ApprovalDialog, AssignDialog, CompleteDialog, DeliverDialog } from './service-order-dialogs';
+import { AnswersCard, AttachmentsCard } from './service-order-extras';
 
 const FIELDS: Record<string, string> = {
   priority: 'Prioridade',
@@ -296,6 +297,10 @@ export function ServiceOrderPage() {
                 </CardContent>
               </Card>
             ))}
+            <AnswersCard answers={order.answers} />
+            <div className="lg:col-span-2">
+              <AttachmentsCard orderId={order.id} editable={order.status !== 'cancelled'} />
+            </div>
             {(order.customerSignatureUrl || order.technicianSignatureUrl) && (
               <Card>
                 <CardHeader>

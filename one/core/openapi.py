@@ -85,6 +85,7 @@ SCHEMAS: dict[str, dict] = {
                     "payment_method",
                     "payment_term",
                     "product",
+                    "service_order_question",
                     "stock_balance",
                     "partner",
                     "cash_session",

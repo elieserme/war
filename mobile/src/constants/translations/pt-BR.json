@@ -414,13 +414,15 @@
     "remaining": "A receber",
     "deliverButton": "Registrar entrega",
     "needsSignature": "Peça a assinatura do cliente.",
-    "provisional": "Aberta sem conexão: o código é provisório e as ações esperam a OS chegar ao sistema."
+    "provisional": "Aberta sem conexão: o código é provisório e as ações esperam a OS chegar ao sistema.",
+    "questionnaire": "Questionário"
   },
   "wizard": {
     "steps": [
       "Cliente",
       "Equipamento",
       "Defeito e fotos",
+      "Questionário",
       "Atendimento",
       "Revisão"
     ],
@@ -447,7 +449,14 @@
     "invalidDate": "Data inválida",
     "me": "Eu",
     "noTechnician": "Sem técnico",
-    "photosLater": "As fotos sobem depois de abrir a OS, mesmo sem internet agora.",
+    "photosLater": "As fotos sobem depois de abrir a OS, mesmo sem internet agora. Toque em Tirar foto de novo para a próxima; segure uma foto para removê-la.",
+    "questionnaire": "Questionário",
+    "questionsHint": "As perguntas com * são obrigatórias.",
+    "questionsLoading": "Carregando o questionário…",
+    "answerRequired": "Responda: \"{{question}}\"",
+    "answerPlaceholder": "Resposta",
+    "yes": "Sim",
+    "no": "Não",
     "offline": "Sem conexão: a OS fica neste aparelho, com um código provisório, e sobe quando a conexão voltar."
   },
   "invite": {

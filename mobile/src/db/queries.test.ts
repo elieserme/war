@@ -1,5 +1,14 @@
 import {upsert} from '../sync/mirror';
-import {availability, listServiceOrders, partnerNames, productBalances, productByCode, searchCustomers, searchProducts} from './queries';
+import {
+  availability,
+  listServiceOrders,
+  partnerNames,
+  productBalances,
+  productByCode,
+  searchCustomers,
+  searchProducts,
+  serviceOrderQuestions,
+} from './queries';
 import {migrate} from './schema';
 import {memoryDb} from './testing';
 import type {Db} from './types';
@@ -25,6 +34,10 @@ beforeEach(async () => {
     ['partner', {id: 'c3', name: 'José Inativo', active: false}],
     ['service_order', {id: 'o1', number: 1, code: 'OS-000001', status: 'open', customerId: 'c1', technicianId: 'u1', promisedAt: '2026-11-26T12:00:00Z', equipments: [{brand: 'Motorola', model: 'G8', imei: '359876543210987'}]}],
     ['service_order', {id: 'o2', number: 2, code: 'OS-000002', status: 'in_progress', customerId: 'c2', technicianId: 'u2', promisedAt: '2026-11-25T12:00:00Z', equipments: []}],
+    ['service_order_question', {id: 'q2', question: 'Cor', answerType: 'choice', options: ['Preto', 'Branco'], required: false, position: 2, active: true}],
+    ['service_order_question', {id: 'q1', question: 'Liga?', answerType: 'yes_no', options: [], required: true, position: 1, active: true}],
+    ['service_order_question', {id: 'q0', question: 'Antiga', answerType: 'text', options: [], required: true, position: 0, active: false}],
+    ['service_order_question', {id: 'q3', question: 'Senha', answerType: 'text', options: [], required: false, position: 2, active: true}],
     ['service_order', {id: 'o3', number: 3, code: 'OS-000003', status: 'open', customerId: 'c2', technicianId: 'u1', promisedAt: null, equipments: []}],
   ];
   for (const [entity, row] of rows) await upsert(db, entity, row);
@@ -80,5 +93,11 @@ describe('the local reads', () => {
     expect((await listServiceOrders(db, {statuses: [], q: '3598765'}, 0, 20)).rows.map((o) => o.id)).toEqual(['o1']);
     expect((await listServiceOrders(db, {statuses: [], q: 'os-000003'}, 0, 20)).rows.map((o) => o.id)).toEqual(['o3']);
     expect((await listServiceOrders(db, {statuses: [], q: 'maria'}, 0, 20)).rows.map((o) => o.id)).toEqual(['o2', 'o3']);
+  });
+
+  it('reads the active questions of the questionnaire by position, then id', async () => {
+    const questions = await serviceOrderQuestions(db);
+    expect(questions.map((q) => q.id)).toEqual(['q1', 'q2', 'q3']);
+    expect(questions[1]).toEqual({id: 'q2', question: 'Cor', answerType: 'choice', options: ['Preto', 'Branco'], required: false, position: 2, active: true});
   });
 });

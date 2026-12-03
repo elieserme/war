@@ -1,7 +1,8 @@
 /**
  * The receipt of a service order as an A4 HTML page for expo-print (07 §10.2.5 and §10.4.3), from
  * GET /service-orders/{id}/print, with the layout of the web's print page: the receipt of the
- * equipment when it is left, and of the delivery once it is delivered (with the signatures).
+ * equipment when it is left, and of the delivery once it is delivered (with the signatures). The
+ * answers of the questionnaire of the opening, when there are any, follow the reported problem.
  */
 import type {ServiceOrderPrint} from '../api/types';
 import {formatDate, formatDateTime, formatDocument, formatMoney, formatPhone, formatQuantity, toNumber} from './format';
@@ -54,6 +55,13 @@ export function serviceOrderReceiptHtml(data: ServiceOrderPrint, provisional = f
       ),
     )
     .join('');
+  const answers = order.answers ?? [];
+  const questionnaire = answers.length
+    ? section(
+        'Questionário',
+        answers.map((a) => `<div class="answer"><span class="bold">${escape(/[?:]$/.test(a.question.trim()) ? a.question.trim() : `${a.question.trim()}:`)}</span> ${escape(a.answer)}</div>`).join(''),
+      )
+    : '';
   const items = order.items.length
     ? `<table><thead><tr><th>Peça / serviço</th><th>Qtd.</th><th>Preço</th><th>Desconto</th><th>Total</th></tr></thead><tbody>${order.items
         .map(
@@ -82,6 +90,7 @@ table { width: 100%; border-collapse: collapse; margin-top: 10px; } th, td { bor
 .totals { margin-left: auto; width: 45%; margin-top: 8px; } .row { display: flex; justify-content: space-between; }
 .words { text-align: right; font-style: italic; } .warranty { margin-top: 14px; font-size: 10px; }
 footer { display: flex; gap: 32px; margin-top: 36px; } .signature { flex: 1; text-align: center; }
+.answer { margin-bottom: 2px; white-space: pre-line; }
 .signature img { max-height: 60px; } .blank { height: 60px; } .label { border-top: 1px solid #000; padding-top: 2px; }
 </style></head><body>
 <header><div>${party(company as Party)}${hours}</div><div class="right"><div>${escape(title)}</div><div class="code">${escape(order.code)}</div>${provisional ? '<div class="bold">CÓDIGO PROVISÓRIO</div>' : ''}
@@ -101,6 +110,7 @@ ${section(
     (order.diagnosis ? `<div class="bold">Diagnóstico</div><div>${escape(order.diagnosis)}</div>` : '') +
     (order.solution ? `<div class="bold">Solução</div><div>${escape(order.solution)}</div>` : ''),
 )}
+${questionnaire}
 ${items}${totals}
 ${order.customerNotes ? section('Observações', `<div>${escape(order.customerNotes)}</div>`) : ''}
 <p class="warranty">${escape(warranty)}</p>

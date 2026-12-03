@@ -1,5 +1,18 @@
-import type {ServiceOrderItem, ServiceOrderPrint} from '../api/types';
-import {addItem, emptyNewOrder, equipmentSummary, itemLines, itemsBody, itemTotals, newOrderBody, nextSteps} from './serviceOrder';
+import type {ServiceOrderItem, ServiceOrderPrint, ServiceOrderQuestion} from '../api/types';
+import {
+  activeQuestions,
+  addItem,
+  answersBody,
+  answersError,
+  emptyNewOrder,
+  equipmentSummary,
+  itemLines,
+  itemsBody,
+  itemTotals,
+  missingAnswer,
+  newOrderBody,
+  nextSteps,
+} from './serviceOrder';
 import {serviceOrderReceiptHtml} from './serviceOrderReceipt';
 
 const part = {id: 'p1', name: 'Tela', kind: 'product' as const, salePrice: '150.00', promoPrice: null, promoStartsAt: null, promoEndsAt: null};
@@ -60,6 +73,64 @@ test('the new order: the empty equipments are left out and the promised day ends
   ]);
   expect(new Date(body.promisedAt as string).getHours()).toBe(18);
   expect(newOrderBody(order, 'store1', null).promisedAt).toBeNull();
+  // Without questions, no answers
+  expect(body.answers).toEqual([]);
+});
+
+const question = (id: string, more: Partial<ServiceOrderQuestion> = {}): ServiceOrderQuestion => ({
+  id,
+  question: `Pergunta ${id}`,
+  answerType: 'text',
+  options: [],
+  required: false,
+  position: 0,
+  active: true,
+  ...more,
+});
+const questions = [
+  question('q1', {question: 'Liga?', answerType: 'yes_no', required: true, position: 1}),
+  question('q2', {question: 'Cor', answerType: 'choice', options: ['Preto', 'Branco'], position: 2}),
+  question('q3', {question: 'Senha do Wi-Fi', position: 3, required: true}),
+  question('q4', {question: 'Observação', position: 4}),
+];
+
+test('the questionnaire: the active questions by position, then id', () => {
+  const list = [question('b', {position: 2}), question('c', {position: 1}), question('a', {position: 2}), question('x', {position: 0, active: false})];
+  expect(activeQuestions(list).map((q) => q.id)).toEqual(['c', 'a', 'b']);
+});
+
+test('the answers of the body: trimmed, blank ones left out, yes or no in its words, in the order of the questions', () => {
+  const answers = {q4: '  ', q3: ' abc123 ', q1: 'sim', q2: 'Preto', gone: 'resposta de pergunta que não existe mais'};
+  expect(answersBody(questions, answers)).toEqual([
+    {questionId: 'q1', answer: 'Sim'},
+    {questionId: 'q2', answer: 'Preto'},
+    {questionId: 'q3', answer: 'abc123'},
+  ]);
+  expect(answersBody(questions, {q1: 'NÃO'})).toEqual([{questionId: 'q1', answer: 'Não'}]);
+  expect(answersBody(questions, {q1: 'Não'})).toEqual([{questionId: 'q1', answer: 'Não'}]);
+
+  const order = {...emptyNewOrder(), answers};
+  expect(newOrderBody(order, 'store1', null, questions).answers).toEqual(answersBody(questions, answers));
+});
+
+test('a required question blocks the wizard until answered', () => {
+  expect(missingAnswer(questions, {})?.id).toBe('q1');
+  expect(missingAnswer(questions, {q1: 'Não'})?.id).toBe('q3');
+  // A blank text is not an answer
+  expect(missingAnswer(questions, {q1: 'Não', q3: '   '})?.id).toBe('q3');
+  expect(missingAnswer(questions, {q1: 'Não', q3: 'x'})).toBeNull();
+  expect(missingAnswer([], {})).toBeNull();
+});
+
+test('a 422 of the API on the answers names the question', () => {
+  const sent = answersBody(questions, {q1: 'Sim', q2: 'Preto'});
+  expect(answersError({'answers[1].answer': ['Escolha uma das opções: Preto, Branco.']}, sent, questions)).toBe('Cor: Escolha uma das opções: Preto, Branco.');
+  expect(answersError({answers: ['Responda a pergunta obrigatória "Senha do Wi-Fi".']}, sent, questions)).toBe('Responda a pergunta obrigatória "Senha do Wi-Fi".');
+  // A question the device does not know: the message alone
+  expect(answersError({'answers[5].questionId': ['Pergunta não encontrada ou inativa.']}, sent, questions)).toBe('Pergunta não encontrada ou inativa.');
+  expect(answersError({customerId: ['Cliente não encontrado.']}, sent, questions)).toBeNull();
+  expect(answersError({answersExtra: ['x']}, sent, questions)).toBeNull();
+  expect(answersError(undefined, sent, questions)).toBeNull();
 });
 
 test('the equipment in one line', () => {
@@ -102,4 +173,19 @@ test('the receipt escapes the texts and is of entry until the order is delivered
   expect(html).toContain('Horário: Seg a sex, 8h &lt;às&gt; 18h');
   expect(serviceOrderReceiptHtml({...data, store: {}} as unknown as ServiceOrderPrint)).not.toContain('Horário');
   expect(serviceOrderReceiptHtml({...data, order: {...data.order, status: 'delivered'}})).toContain('Comprovante de entrega');
+  // The questionnaire only when it was answered
+  expect(html).not.toContain('Questionário');
+  const answered = serviceOrderReceiptHtml({
+    ...data,
+    order: {
+      ...data.order,
+      answers: [
+        {id: 'a1', line: 1, questionId: 'q1', question: 'Liga?', answerType: 'yes_no', answer: 'Não'},
+        {id: 'a2', line: 2, questionId: 'q3', question: 'Senha <do> Wi-Fi', answerType: 'text', answer: 'abc'},
+      ],
+    },
+  });
+  expect(answered).toContain('Questionário');
+  expect(answered).toContain('<span class="bold">Liga?</span> Não');
+  expect(answered).toContain('<span class="bold">Senha &lt;do&gt; Wi-Fi:</span> abc');
 });

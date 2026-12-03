@@ -74,6 +74,21 @@ O repositório desenvolve **duas soluções do mesmo ERP, lado a lado**, sobre o
   (não ao voltar do segundo plano, por ora), e sair a desliga.
 - **Ainda não:** ativar a verificação em duas etapas pelo app.
 
+## Questionário e fotos da abertura da OS (2026-12-02; 04 §11.4.1)
+
+- **Perguntas por empresa, com permissões próprias** (`service_order_questions.*`): o owner, o
+  admin e o gerente cadastram; quem abre ou atende OS (vendedor, técnico) só lê. Os perfis das
+  empresas que já existiam ganharam as permissões pela migration.
+- **Três tipos:** texto livre, sim/não (guardado `Sim`/`Não`, para sair igual em toda tela e
+  impressão) e escolha entre opções. Sem número, data ou múltipla escolha por enquanto.
+- **A resposta guarda o texto e o tipo da pergunta**, para a OS continuar como foi respondida quando
+  a pergunta muda. A pergunta respondida não é excluída (FK): é desativada.
+- **Obrigatória só na abertura com conexão:** a OS aberta offline (`offlineAt`) não é recusada por
+  falta de resposta, porque o desktop e o celular podem não ter as perguntas novas, e o desktop ainda
+  não tem o questionário. Editar a OS não volta a exigir.
+- **As fotos continuam em `/attachments`**, enviadas depois do `POST` (a web no mesmo clique, o
+  celular pela fila), em vez de multipart na criação: a OS abre mesmo se uma foto falhar.
+
 ## Verificação em duas etapas dos usuários (2026-11-20; 02 §5.6)
 
 - **Opcional, por usuário:** nenhuma empresa a exige por enquanto.

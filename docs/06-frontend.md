@@ -73,7 +73,7 @@ frontend/
 ```
 Dashboard
 Vendas                PDV · Nova venda · Pedidos · Orçamentos
-Ordens de serviço     Quadro · Lista · Nova OS
+Ordens de serviço     Quadro · Lista · Nova OS · Questionário
 Estoque               Saldos · Movimentações · Ajustes · Transferências · Inventários
 Compras               Pedidos de compra · Recebimentos
 Financeiro            Contas a receber · Contas a pagar · Contas e extratos · Caixa · Transferências
@@ -110,6 +110,15 @@ Os ícones são do Phosphor (`@phosphor-icons/react`), sempre importados de `src
 - Arrastar chama `POST /service-orders/{id}/status`, ou abre os diálogos de aprovação e conclusão
   quando a transição pede dados. Um movimento inválido volta com um toast (`sonner`); as regras de
   `moveAction` espelham as `transitions` da API.
+
+- **Nova OS** (`/service-orders/new`) traz o questionário da empresa (`/service-order-questions`
+  ativas, por `position`: texto, Sim/Não ou opções), com as obrigatórias marcadas e conferidas antes
+  de abrir, e o cartão **Fotos** (várias de uma vez, também da câmera do celular), enviadas uma a uma
+  para `/attachments` depois do `POST`; a que falhar é avisada e anexada de novo no detalhe. O
+  detalhe mostra o questionário respondido e **Fotos e anexos** (ver, anexar e remover enquanto a
+  OS não for cancelada); a impressão traz as respostas.
+- **Questionário** (`/service-orders/questions`) é o cadastro das perguntas, um `RegisterPage` com a
+  lixeira (`service_order_questions.*`).
 
 ### 5.3 Suporte (`/support`)
 

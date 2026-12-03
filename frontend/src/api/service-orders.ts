@@ -3,7 +3,10 @@
  * on the board means: POST /status for the moves without data, the approval and the
  * completion dialogs for the moves that need them (api/internal/serviceorders transitions).
  */
+import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '@/auth/auth-context';
 import { SERVICE_ORDER_STATUS } from '@/shared/labels';
+import { api } from './client';
 import type { Schema } from './types';
 
 export type ServiceOrderStatus = Schema<'ServiceOrder'>['status'];
@@ -101,3 +104,65 @@ export const MOVE_LABEL: Partial<Record<ServiceOrderStatus, string>> = {
   in_progress: 'Iniciar execução',
   awaiting_parts: 'Aguardar peças',
 };
+
+/** A question of the questionnaire of the opening (GET /service-order-questions). */
+export type ServiceOrderQuestion = Schema<'ServiceOrderQuestion'>;
+export type AnswerType = ServiceOrderQuestion['answerType'];
+/** An answer kept in the order, with the text and the type of the question when answered. */
+export type ServiceOrderAnswer = Schema<'ServiceOrderAnswer'>;
+/** A file of the order (GET /service-orders/{id}/attachments). */
+export type ServiceOrderAttachment = Schema<'ServiceOrderAttachment'>;
+
+export const ANSWER_TYPES: { value: AnswerType; label: string }[] = [
+  { value: 'text', label: 'Texto livre' },
+  { value: 'yes_no', label: 'Sim ou não' },
+  { value: 'choice', label: 'Escolha entre opções' },
+];
+export const ANSWER_TYPE_LABEL = Object.fromEntries(ANSWER_TYPES.map((item) => [item.value, item.label])) as Record<AnswerType, string>;
+/** The answers of a yes_no question, as the API keeps them. */
+export const YES_NO = ['Sim', 'Não'] as const;
+
+/** The answers typed in the form, by the id of the question. */
+export type AnswerDraft = Record<string, string>;
+
+/** The active questions in the order of the questionnaire. */
+export function activeQuestions(questions: ServiceOrderQuestion[]): ServiceOrderQuestion[] {
+  return questions.filter((question) => question.active).sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
+}
+
+/** The draft of the answers an order has. */
+export function answersToDraft(answers: ServiceOrderAnswer[] | undefined): AnswerDraft {
+  return Object.fromEntries((answers ?? []).map((answer) => [answer.questionId, answer.answer]));
+}
+
+/**
+ * The answers of the body of POST/PUT: those typed, in the order of the questionnaire; the ones
+ * of questions no longer active that the order had are kept as they were.
+ */
+export function answersBody(questions: ServiceOrderQuestion[], draft: AnswerDraft, stored: ServiceOrderAnswer[] = []): { questionId: string; answer: string }[] {
+  const asked = activeQuestions(questions);
+  const body = asked.map((question) => ({ questionId: question.id, answer: (draft[question.id] ?? '').trim() })).filter((answer) => answer.answer);
+  for (const answer of stored) {
+    if (!asked.some((question) => question.id === answer.questionId)) body.push({ questionId: answer.questionId, answer: answer.answer });
+  }
+  return body;
+}
+
+/** The required questions without an answer. */
+export function missingAnswers(questions: ServiceOrderQuestion[], draft: AnswerDraft): ServiceOrderQuestion[] {
+  return activeQuestions(questions).filter((question) => question.required && !(draft[question.id] ?? '').trim());
+}
+
+/**
+ * The active questions of the company, in the order of the questionnaire; none for who cannot
+ * read them (service_order_questions.read).
+ */
+export function useServiceOrderQuestions() {
+  const { can, company } = useAuth();
+  const allowed = can('service_order_questions.read');
+  return useQuery({
+    queryKey: ['service-order-questions', company?.id, 'active'],
+    queryFn: ({ signal }) => api.get<ServiceOrderQuestion[]>('/service-order-questions', { size: 200, sort: 'position', active: 'true' }, { signal }).then(activeQuestions),
+    enabled: !!company && allowed,
+  });
+}

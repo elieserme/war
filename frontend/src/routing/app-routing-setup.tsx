@@ -104,6 +104,16 @@ const ServiceOrdersPage = lazyPage(() =>
     (m) => m.ServiceOrdersPage,
   ),
 );
+const ServiceOrderQuestionsPage = lazyPage(() =>
+  import('@/pages/service-orders/questions-page').then(
+    (m) => m.ServiceOrderQuestionsPage,
+  ),
+);
+const ServiceOrderQuestionTrashPage = lazyPage(() =>
+  import('@/pages/service-orders/questions-page').then(
+    (m) => m.ServiceOrderQuestionTrashPage,
+  ),
+);
 const AdjustmentPage = lazyPage(() =>
   import('@/pages/inventory/adjustment-page').then((m) => m.AdjustmentPage),
 );
@@ -290,6 +300,7 @@ const DONE = new Set([
   '/service-orders/board',
   '/service-orders',
   '/service-orders/new',
+  '/service-orders/questions',
   '/inventory/balances',
   '/inventory/movements',
   '/inventory/adjustments',
@@ -462,6 +473,16 @@ export function AppRoutingSetup() {
               'service-orders/new',
               'service_orders.create',
               <ServiceOrderFormPage />,
+            )}
+            {guarded(
+              'service-orders/questions',
+              'service_order_questions.read',
+              <ServiceOrderQuestionsPage />,
+            )}
+            {guarded(
+              'service-orders/questions/trash',
+              'service_order_questions.trash',
+              <ServiceOrderQuestionTrashPage />,
             )}
             {guarded(
               'service-orders/:id',

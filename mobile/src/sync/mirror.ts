@@ -21,6 +21,7 @@ export function searchText(...parts: unknown[]): string {
 
 const text = (value: unknown): Param => (value === null || value === undefined ? null : String(value));
 const flag = (value: unknown): Param => (value === null || value === undefined ? null : value ? 1 : 0);
+const integer = (value: unknown): Param => (typeof value === 'number' ? value : null);
 const digits = (value: unknown): Param => (typeof value === 'string' ? value.replace(/\D/g, '') || null : null);
 
 interface Mirror {
@@ -53,6 +54,11 @@ export const MIRRORS: Record<string, Mirror> = {
       flag(r.active),
       searchText(r.name, r.sku, r.barcode),
     ],
+  },
+  // The questionnaire of the opening of the orders, asked by position
+  service_order_question: {
+    columns: ['position', 'active'],
+    values: (r) => [integer(r.position), flag(r.active)],
   },
   stock_balance: {
     columns: ['product_id', 'warehouse_id', 'store_id'],

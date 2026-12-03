@@ -55,6 +55,7 @@ func fixtures(t *testing.T, api *API, o *Session) map[string]string {
 	add("/v1/financial-categories", api.create(o, "/v1/financial-categories", M{"code": "1.98", "name": "Receita de A", "kind": "income", "parentId": income}))
 	add("/v1/payment-methods", api.create(o, "/v1/payment-methods", M{"name": "Vale de A", "kind": "voucher", "financialAccountId": bank}))
 	add("/v1/payment-terms", api.create(o, "/v1/payment-terms", M{"name": "15 dias de A", "installments": A{M{"days": 15, "percent": "100"}}}))
+	add("/v1/service-order-questions", api.create(o, "/v1/service-order-questions", M{"question": "Pergunta de A"}))
 	productCategory := api.create(o, "/v1/product-categories", M{"name": "Categoria de A"})
 	api.send("PUT", "/v1/product-categories/"+productCategory+"/image", upload("c.png"), o.Access).Expect(200)
 	add("/v1/product-categories", productCategory)
