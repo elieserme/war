@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 
+	"decisao/internal/contracts"
 	"decisao/internal/core"
 	"decisao/internal/finance"
 	"decisao/internal/registers"
@@ -1416,7 +1418,7 @@ func (h handlers) printOrder(c fiber.Ctx) error {
 		return err
 	}
 	var order *core.Record
-	var customer, company, store any
+	var customer, company, store, contract any
 	err = h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
 		var err error
 		if order, err = core.Find(ctx, q, &Order, id, false); err != nil {
@@ -1430,7 +1432,7 @@ func (h handlers) printOrder(c fiber.Ctx) error {
 		}
 		var name string
 		var document, email, phone *string
-		err = q.QueryRow(ctx, "select name, document, email, phone from partner where tenant_id = $1 and id = $2", q.TenantID(), order.Get("customerId")).
+		err = q.QueryRow(ctx, "select name, document, email, coalesce(phone, mobile) from partner where tenant_id = $1 and id = $2", q.TenantID(), order.Get("customerId")).
 			Scan(&name, &document, &email, &phone)
 		if err != nil && !core.IsNoRows(err) {
 			return core.DBErr(err)
@@ -1446,7 +1448,17 @@ func (h handlers) printOrder(c fiber.Ctx) error {
 		if company, err = sales.CompanyParty(ctx, q, tenant); err != nil {
 			return err
 		}
-		store, err = sales.StoreParty(ctx, q, uuidOf(order.Get("storeId")))
+		if store, err = sales.StoreParty(ctx, q, uuidOf(order.Get("storeId"))); err != nil {
+			return err
+		}
+		values, err := contractValues(ctx, q, order)
+		if err != nil {
+			return err
+		}
+		if customer != nil {
+			customer.(*core.Object).Set("address", blankNil(values["cliente.endereco"]))
+		}
+		contract, err = contracts.Filled(ctx, q, contracts.ServiceOrder, values)
 		return err
 	})
 	if err != nil {
@@ -1457,7 +1469,66 @@ func (h handlers) printOrder(c fiber.Ctx) error {
 		return err
 	}
 	return core.OK(c, core.Obj("company", company, "store", store, "customer", customer, "order", view,
-		"totalInWords", sales.InWords(amount(order, "total"))))
+		"totalInWords", sales.InWords(amount(order, "total")), "contract", contract))
+}
+
+func blankNil(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+// contractValues are the fields of the contract of provision of services (04 §8.1): the
+// company, the store, the customer and the order
+func contractValues(ctx context.Context, q core.Querier, order *core.Record) (contracts.Values, error) {
+	values := contracts.Values{}
+	contracts.Today(time.Now(), values)
+	if err := contracts.Company(ctx, q, values); err != nil {
+		return nil, err
+	}
+	if err := contracts.Store(ctx, q, uuidOf(order.Get("storeId")), values); err != nil {
+		return nil, err
+	}
+	if err := contracts.Customer(ctx, q, uuidOf(order.Get("customerId")), values); err != nil {
+		return nil, err
+	}
+	if phone, ok := order.Text("contactPhone"); ok && values["cliente.telefone"] == "" {
+		values["cliente.telefone"] = contracts.Phone(phone)
+	}
+	values["os.numero"], _ = order.Text("code")
+	values["os.abertura"] = contracts.Moment(order.Get("openedAt"))
+	values["os.previsao"] = contracts.Day(order.Get("promisedAt"))
+	values["os.problema"], _ = order.Text("reportedIssue")
+	child := equipments()
+	var list []string
+	for _, row := range order.Children[0] {
+		var parts []string
+		for _, name := range []string{"equipmentType", "brand", "model"} {
+			if s, _ := row.Get(child, name).(string); strings.TrimSpace(s) != "" {
+				parts = append(parts, strings.TrimSpace(s))
+			}
+		}
+		equipment := strings.Join(parts, " ")
+		var marks []string
+		if s, _ := row.Get(child, "serialNumber").(string); s != "" {
+			marks = append(marks, "série "+s)
+		}
+		if s, _ := row.Get(child, "imei").(string); s != "" {
+			marks = append(marks, "IMEI "+s)
+		}
+		if len(marks) > 0 {
+			equipment += " (" + strings.Join(marks, ", ") + ")"
+		}
+		list = append(list, equipment)
+	}
+	values["os.equipamentos"] = strings.Join(list, "; ")
+	if days, ok := order.Get("warrantyDays").(int64); ok {
+		values["os.garantia_dias"] = strconv.FormatInt(days, 10)
+	}
+	values["os.total"] = contracts.Money(amount(order, "total"))
+	values["os.total_extenso"] = sales.InWords(amount(order, "total"))
+	return values, nil
 }
 
 func Routes(app *core.App, e *core.Router) {
