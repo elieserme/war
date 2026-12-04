@@ -43,7 +43,6 @@ export const MENU_SIDEBAR: MenuConfig = [
       { title: 'Quadro', path: '/service-orders/board', permission: 'service_orders.read' },
       { title: 'Lista', path: '/service-orders', permission: 'service_orders.read' },
       { title: 'Nova OS', path: '/service-orders/new', permission: 'service_orders.create' },
-      { title: 'Questionário', path: '/service-orders/questions', permission: 'service_order_questions.read' },
     ],
   },
   {
@@ -106,6 +105,12 @@ export const MENU_SIDEBAR: MenuConfig = [
       { title: 'Assinatura', path: '/settings/billing', permission: 'billing.manage' },
       { title: 'Fiscal', path: '/settings/fiscal', permission: 'fiscal.read' },
       { title: 'Contratos', path: '/settings/contracts', permission: 'contract_templates.read' },
+      // Who opens orders reads the questions (to answer them); the item is for who registers them
+      {
+        title: 'Questionário da OS',
+        path: '/settings/service-order-questions',
+        permission: ['service_order_questions.create', 'service_order_questions.update'],
+      },
       { title: 'Lojas', path: '/settings/stores', permission: 'stores.read' },
       { title: 'Depósitos', path: '/settings/warehouses', permission: 'warehouses.read' },
       { title: 'Perfis e permissões', path: '/settings/roles', permission: 'roles.read' },

@@ -303,7 +303,6 @@ const DONE = new Set([
   '/service-orders/board',
   '/service-orders',
   '/service-orders/new',
-  '/service-orders/questions',
   '/inventory/balances',
   '/inventory/movements',
   '/inventory/adjustments',
@@ -324,6 +323,7 @@ const DONE = new Set([
   '/settings/billing',
   '/settings/fiscal',
   '/settings/contracts',
+  '/settings/service-order-questions',
   '/support',
   '/settings/stores',
   '/settings/warehouses',
@@ -477,16 +477,6 @@ export function AppRoutingSetup() {
               'service-orders/new',
               'service_orders.create',
               <ServiceOrderFormPage />,
-            )}
-            {guarded(
-              'service-orders/questions',
-              'service_order_questions.read',
-              <ServiceOrderQuestionsPage />,
-            )}
-            {guarded(
-              'service-orders/questions/trash',
-              'service_order_questions.trash',
-              <ServiceOrderQuestionTrashPage />,
             )}
             {guarded(
               'service-orders/:id',
@@ -664,6 +654,16 @@ export function AppRoutingSetup() {
               'settings/contracts',
               'contract_templates.read',
               <ContractsPage />,
+            )}
+            {guarded(
+              'settings/service-order-questions',
+              'service_order_questions.read',
+              <ServiceOrderQuestionsPage />,
+            )}
+            {guarded(
+              'settings/service-order-questions/trash',
+              'service_order_questions.trash',
+              <ServiceOrderQuestionTrashPage />,
             )}
             {guarded('fiscal/documents', 'fiscal.read', <FiscalDocumentsPage />)}
             {guarded('settings/billing', 'billing.manage', <BillingPage />)}
