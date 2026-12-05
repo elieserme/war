@@ -1,6 +1,6 @@
 # Índice do que foi abandonado
 
-Tudo aqui saiu da árvore e **não é mais especificação**: os documentos `01` a `10`, o `DECISIONS.md` e o `README.md` descrevem só o que está em uso (a solução decisao.net: API Go em `api/`, admin em `admin/`, frontend shadcn em `frontend/`, site Hugo em `website/`; a solução taligent.com.br: o monólito Django em `one/`) e o planejamento do app mobile (`07`). O código abandonado continua no histórico do Git, nos commits abaixo.
+Tudo aqui saiu da árvore e **não é mais especificação**: os documentos `01` a `10`, o `DECISIONS.md` e o `README.md` descrevem só o que está em uso (a solução decisao.net: API Go em `api/`, admin em `admin/`, frontend shadcn em `frontend/`, site Hugo em `website/`, o app `mobile/` e o app `desktop/`). O código abandonado continua no histórico do Git, nos commits abaixo.
 
 Para ver ou recuperar uma pasta de um commit, sem mexer no resto da árvore:
 
@@ -23,11 +23,38 @@ git worktree add ../antigo <commit>               # a árvore inteira daquele mo
 | Tentativa de recomeçar em Quarkus | 2026-11-03 a 2026-11-04 | `backend/README`, `backend/mise.toml` | `31a3fc36` | `ba9a9440` "rollback qbackend" |
 | **API ASP.NET Core**, de novo (FastEndpoints, EF Core/Npgsql, .NET 10, `tenant_id` sem RLS), para o benchmark contra a Go | 2026-11-12 a 2026-11-14 | `backend/` (restaurada de `b4d4b05b` em `83c58573`) | `dea152a4`, tag `archive/aspnet-api` | "repo: archive the ASP.NET Core and Rust APIs"; de volta em `backend/` em 2026-11-18 (da tag `archive/aspnet-api`, ao lado da API Go em `api/`) |
 | **API ASP.NET Core**, terceira vez (a mesma da linha acima, com o seu workflow `backend.yml` e a imagem `api-dotnet`) | 2026-11-18 a 2026-11-19 | `backend/` e `.github/workflows/backend.yml` | `549159a6`, tag `archive/aspnet-api-2026-11-19` | arquivada em 2026-11-19, quando o projeto passou a ter duas soluções: a Go (decisao.net) e a Django (`one/`, taligent.com.br); DECISIONS.md "Duas soluções" |
+| **API Django** da taligent.com.br (Django 6 + DRF, Python 3.14, o mesmo contrato `/v1` da Go, desenvolvida ao lado dela) | 2026-11-19 a 2026-12-05 | `one/` e `.github/workflows/one.yml` (imagem `api-django`) | `415798e9`, tag `archive/django-api-2026-12-05` | arquivada em 2026-12-05: o repositório voltou a ser uma solução só, a decisao.net (DECISIONS.md "API Django arquivada") |
 | **API Rust**, de novo (axum 0.8, SeaORM 2, `tenant_id` sem RLS), para o benchmark contra a Go | 2026-11-14 | `core/` (de `api/rust-no-rls` em `2a2fedb5`) | `dea152a4`, tag `archive/rust-api` | "repo: archive the ASP.NET Core and Rust APIs" |
 
 Para recuperar a API Rust de `backend/`: `git checkout 851cfc9b -- backend`. As duas do benchmark:
 `git checkout archive/aspnet-api -- backend` e `git checkout archive/rust-api -- core`.
 A última da ASP.NET Core, com o seu workflow: `git checkout archive/aspnet-api-2026-11-19 -- backend .github/workflows/backend.yml`.
+A Django, com o seu workflow: `git checkout archive/django-api-2026-12-05 -- one .github/workflows/one.yml`.
+
+**A API Django (`one/`) ao ser arquivada.** Um monólito Django + DRF com o contrato `/v1` completo,
+em paridade com a Go até 2026-12-05 (as fases F1 a F13.7, a emissão fiscal F11 e os contratos da
+venda e da OS), feito para ser a API da marca taligent.com.br, que também ia receber o site, a web e
+o painel da plataforma como apps Django. 283 arquivos, 41 módulos de testes pytest em `one/tests`
+(portados dos e2e da Go, `api/internal/e2e`). Para retomar:
+
+- **Stack**: django-allauth (headless + mfa, por baixo das mesmas rotas e JWTs RS256 da Go),
+  grupos e permissões do Django por papel da empresa, django-money, django-reversion e
+  django-reversion-compare (histórico e lixeira), Celery + django-celery-beat (jobs) com Redis
+  (broker, cache e o pub/sub do SSE), reportlab (PDF), drf-spectacular (OpenAPI), gunicorn com
+  workers gthread, um serviço uvicorn só para `/v1/sync/events`, o Caddy na frente em produção
+  (`one/docker-compose.prod.yml`), PostgreSQL 18 e **só o ORM** (sem SQL escrito à mão).
+- **Roda em Docker**: dev, testes e lint por `docker compose run --rm --no-deps api ...` em `one/`
+  (Python 3.14, uv, ruff, pytest-django), porque o Smart App Control desta máquina bloqueia o
+  Python do mise. O CI (`one.yml`) testava e publicava a imagem `<DOCKER_USER>/api-django`; a
+  produção nunca saiu da Go.
+- **Diferenças conhecidas da Go**: o id UUIDv7 é chave primária global (o `PUT` ou o id do cliente
+  de outra empresa responde `409`; na Go, a chave é `(tenant_id, id)`); os e-mails com a marca
+  de `MAIL_BRAND_NAME`, `MAIL_BRAND_URL` e `MAIL_BRAND_COLOR`; a verificação em duas etapas pelo
+  `Authenticator` do allauth.mfa, com os códigos de recuperação no formato da Go.
+- **O que mudou na Go depois** não está nela: ao recuperá-la, comparar o OpenAPI das duas
+  (`/openapi/v1.json`) e portar as rotas e os testes novos. Os documentos de antes do arquivamento
+  (`git show archive/django-api-2026-12-05:docs/DECISIONS.md`, seção "Duas soluções") descrevem
+  como as duas andavam juntas.
 
 **Por que a Go ficou.** No benchmark de 2026-11-14 (`bench/README-rust-go-aspnet.md` e
 `bench/results/rust-go-aspnet-i3-12100t/`: as três APIs com os mesmos dados, 15 endpoints) a

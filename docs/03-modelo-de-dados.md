@@ -130,7 +130,7 @@ CREATE TABLE custom_user (
   password_changed_at TIMESTAMPTZ,
   -- Verificação em duas etapas (02 §5.6): o segredo TOTP selado (AES-256-GCM), quando foi ligada,
   -- o último passo aceito (um código vale uma vez) e os SHA-256 dos códigos de recuperação que
-  -- restam. Na API Django, são Authenticator do allauth.mfa (TOTP e RECOVERY_CODES).
+  -- restam.
   totp_secret         VARCHAR(255),
   totp_enabled_at     TIMESTAMPTZ,
   totp_last_step      BIGINT NOT NULL DEFAULT 0,
@@ -1075,8 +1075,7 @@ CREATE INDEX idx_email_outbox_pending ON email_outbox (send_after) WHERE status 
 ### 11.1 Chamados de suporte (04 §15)
 
 Tabelas globais, como as faturas (sem `tenant_id`): toda consulta da empresa filtra por
-`company_id`. No Django, `support_supportticket`, `support_supportmessage` e
-`support_supportattachment`, com o número tirado de `billing_counter` (`support_ticket`).
+`company_id`.
 
 ```sql
 CREATE TABLE support_ticket (

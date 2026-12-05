@@ -45,8 +45,7 @@ func Enqueue(tx *Tx, company string, to, template string, payload map[string]str
 
 type MailMessage struct{ To, Subject, Text, HTML string }
 
-// The e-mail of the decisao.net brand: the layout (mail.html) is the same in the Django API
-// (one/core/templates/mail/message.html), with the brand of taligent.com.br
+// The e-mail of the decisao.net brand (the layout is mail.html)
 const (
 	mailBrand    = "decisao.net"
 	mailBrandURL = "https://decisao.net"

@@ -271,7 +271,7 @@ POST /v1/sales-orders
 
 A venda tem o **contrato de compra e venda** e a OS o **contrato de prestação de serviços**. Cada
 empresa pode personalizar o texto de cada um; sem o seu, vale o texto padrão da plataforma
-(`api/internal/contracts/defaults.go`, igual em `one/sales/contracts.py`).
+(`api/internal/contracts/defaults.go`).
 
 | Rota | Permissão | Observações |
 |------|-----------|-------------|

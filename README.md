@@ -18,16 +18,9 @@
 | — | [DECISIONS.md](docs/DECISIONS.md) | Decisões de implementação em vigor |
 | — | [DEPRECATED.md](docs/DEPRECATED.md) | Índice do que foi abandonado (APIs anteriores, templates, documentos) e onde encontrar no Git |
 
-## Duas soluções
+## A solução
 
-O mesmo ERP (o contrato `/v1` e as regras de negócio desta especificação) é desenvolvido em duas soluções, lado a lado:
-
-| Solução | Pastas | Forma |
-|---------|--------|-------|
-| **decisao.net** | `api/` (API Go), `frontend/` (web), `admin/` (painel da plataforma), `website/` (site) | Projetos separados, a API servindo os clientes |
-| **taligent.com.br** | `one/` (Django + DRF) | Um monólito Django: a API, o site, a web e o painel da plataforma no mesmo projeto |
-
-Uma mudança de regra ou do contrato entra nas duas APIs. Os documentos `02` e `03` descrevem a implementação Go; a Django segue o mesmo contrato, com as suas decisões em [DECISIONS.md](docs/DECISIONS.md) ("Duas soluções").
+O ERP é a **decisao.net**: a API Go (`api/`), a web (`frontend/`), o painel da plataforma (`admin/`), o site (`website/`), o app `mobile/` e o app `desktop/`. A API Django (`one/`, da taligent.com.br) foi arquivada em 2026-12-05 ([DEPRECATED.md](docs/DEPRECATED.md)).
 
 ## Resumo em uma página
 

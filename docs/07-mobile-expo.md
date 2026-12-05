@@ -2,7 +2,7 @@
 
 ## 1. Escopo
 
-App da solução **decisao.net** (01 §2), ao lado da API Go (`api/`), da web (`frontend/`), do painel (`admin/`) e do site (`website/`): fala só com a API Go (`https://api.decisao.net/v1`). Fica em [`mobile/`](../mobile/). A taligent.com.br não tem app por enquanto. É para uso em balcão e em campo, com três jornadas principais:
+App da solução **decisao.net** (01 §2), ao lado da API Go (`api/`), da web (`frontend/`), do painel (`admin/`) e do site (`website/`): fala só com a API Go (`https://api.decisao.net/v1`). Fica em [`mobile/`](../mobile/). É para uso em balcão e em campo, com três jornadas principais:
 
 1. **Consulta de estoque** (busca e leitura de código de barras).
 2. **Venda rápida** (carrinho, cliente, pagamento, comprovante).
@@ -68,7 +68,7 @@ Feitas as regras da §2.2 (menos a 6, já na §2.3) e a §7 até a escolha da lo
 
 A jornada 1 (§8) está feita:
 
-- **Estoque:** a busca por nome, SKU ou código de barras (`q`, com espera de 350 ms), as abas Produtos e Serviços, a lista com páginas de 20 e os cards com o disponível na loja escolhida. Os saldos de uma página de cards vêm numa chamada só: `GET /stock/balances` passou a aceitar `productId` repetido (até 100), nas duas APIs (04 §6).
+- **Estoque:** a busca por nome, SKU ou código de barras (`q`, com espera de 350 ms), as abas Produtos e Serviços, a lista com páginas de 20 e os cards com o disponível na loja escolhida. Os saldos de uma página de cards vêm numa chamada só: `GET /stock/balances` passou a aceitar `productId` repetido (até 100) (04 §6).
 - **Escanear:** a câmera (`expo-camera`) com a moldura, a lanterna e o botão fechar; ao ler, vibra e chama `GET /products/lookup`. Encontrado, o detalhe abre no lugar do scanner; não encontrado, a mensagem oferece a busca por texto (o código vira a busca) ou ler de novo.
 - **Detalhe do produto:** a galeria, o preço de agora (o promocional dentro do período), o custo médio só com `products.view_cost`, o saldo por depósito (os da loja escolhida primeiro), o estoque mínimo, a localização e as 10 últimas movimentações (com `stock.read`). **Compartilhar** manda o nome, o SKU e o preço; **Adicionar à venda** fica "Em breve" até a jornada 2.
 - **Offline de leitura:** as consultas do detalhe ficam no aparelho por uma semana (`PersistQueryClientProvider` com o AsyncStorage); sem conexão, um produto já visto abre com "Sem conexão: dados de HH:MM". Sair limpa essa cópia.
@@ -91,7 +91,7 @@ A jornada 2 (§9) está feita, com as regras do PDV do web (`frontend/src/pages/
 
 ### 2.7 As ordens de serviço (2026-11-20)
 
-A jornada 3 (§10) está feita, com as regras das OS do web (`frontend/src/pages/service-orders`). Antes dela, as duas APIs ganharam os anexos das OS (02 §9.4, 04 §9).
+A jornada 3 (§10) está feita, com as regras das OS do web (`frontend/src/pages/service-orders`). Antes dela, a API ganhou os anexos das OS (02 §9.4, 04 §9).
 
 - **Lista** (`ServiceOrders`): **Minhas** (as atribuídas à pessoa; o padrão) ou **Todas** (só com `service_orders.view_all`; sem ele a API já devolve só as da pessoa), **Em aberto**, **Concluídas** ou **Todas**, e a busca por código, cliente, nº de série ou IMEI. O card mostra o código, o status, o cliente, o equipamento, o defeito, a prioridade e o prazo (vermelho quando atrasada). As fotos esperando envio aparecem no topo, com **Enviar agora**.
 - **Nova OS** (`ServiceOrderNew`), em seis passos: o cliente (o `CustomerPicker` da venda, sem consumidor final) e o telefone de contato; os equipamentos (o nº de série digitado ou lido pelo scanner, a senha num campo protegido); o defeito e as fotos (câmera, uma por toque e quantas quiser, ou várias da galeria); o questionário da empresa (só quando há perguntas ativas; texto, Sim/Não ou opções, as obrigatórias conferidas antes de seguir; offline, das perguntas do banco local); o técnico (sem, eu ou outro usuário com `users.read`), a prioridade, o local e o prazo (dd/mm/aaaa, às 18h); a revisão. **Abrir OS** manda `POST /service-orders` e as fotos entram na fila do aparelho: a OS abre mesmo que as fotos não subam agora.
@@ -106,7 +106,7 @@ A jornada 3 (§10) está feita, com as regras das OS do web (`frontend/src/pages
 
 ### 2.8 O convite pelo link e a biometria (2026-11-20)
 
-- **Convite** (`AcceptInvite`): o link do e-mail (`https://app.decisao.net/auth/accept-invite?token=`, o mesmo nas duas APIs) e `decisao://accept-invite?token=` abrem o app, que lê o token (`src/hooks/useInviteLink.ts`, aberto pelo link ou já aberto) e mostra o aceite por cima de qualquer estado: sem conta, nome e senha (as regras de 02 §5.2) com a confirmação; com conta, a senha dela; conectado com o mesmo e-mail, só o botão. Como no web; com a verificação em duas etapas, pede o código (`MfaStep`, agora em `components/erp`, o mesmo da entrada). A sessão começa mantida. **Agora não** fecha sem aceitar.
+- **Convite** (`AcceptInvite`): o link do e-mail (`https://app.decisao.net/auth/accept-invite?token=`) e `decisao://accept-invite?token=` abrem o app, que lê o token (`src/hooks/useInviteLink.ts`, aberto pelo link ou já aberto) e mostra o aceite por cima de qualquer estado: sem conta, nome e senha (as regras de 02 §5.2) com a confirmação; com conta, a senha dela; conectado com o mesmo e-mail, só o botão. Como no web; com a verificação em duas etapas, pede o código (`MfaStep`, agora em `components/erp`, o mesmo da entrada). A sessão começa mantida. **Agora não** fecha sem aceitar.
 - **O link https abre o app só com os arquivos de verificação** no domínio `app.decisao.net`, servidos pelo web: `/.well-known/apple-app-site-association` (com o Team ID da Apple) e `/.well-known/assetlinks.json` (com a impressão SHA-256 do certificado de assinatura do Android). Eles dependem das contas da Apple e do Google e entram com o primeiro build do EAS; até lá, o link do e-mail abre o web e `decisao://` abre o app.
 - **Biometria** (`expo-local-authentication`): em Configurações > Preferências, **Desbloquear com biometria** aparece quando o aparelho tem biometria cadastrada e a sessão está mantida; ligar pede a biometria uma vez. Ao abrir o app com a sessão mantida, a tela **Desbloquear** pede a digital, o rosto ou o PIN do aparelho antes do refresh; **Entrar com a senha** esquece a sessão guardada (o carrinho e as fotos ficam). Sair desliga a biometria do aparelho.
 - **Ainda não feito:** os arquivos de verificação dos links, o EAS e abrir no aparelho; bloquear de novo quando o app volta do segundo plano.
@@ -263,7 +263,7 @@ Sair
 
 1. **Cliente**: buscar ou cadastrar rapidamente; telefone de contato.
 2. **Equipamento(s)**: tipo, marca, modelo, nº de série/IMEI (scanner de código de barras/QR para preencher), acessórios, estado de conservação, senha/padrão (campo protegido).
-3. **Defeito relatado** + **fotos de entrada** (câmera, várias; upload em segundo plano após criar a OS via `POST /service-orders/{id}/attachments` com `kind=photo`, nas duas APIs desde 2026-11-20).
+3. **Defeito relatado** + **fotos de entrada** (câmera, várias; upload em segundo plano após criar a OS via `POST /service-orders/{id}/attachments` com `kind=photo`, desde 2026-11-20).
 4. **Questionário** (04 §11.4.1): as perguntas ativas da empresa por `position` (`GET /service-order-questions`, ou o espelho `service_order_question` sem conexão), as obrigatórias antes de seguir; as respostas vão em `answers` do `POST`, aparecem na revisão, no detalhe e no comprovante. Sem perguntas, o passo some.
 5. **Atendimento**: técnico (se tiver `assign`), prioridade, prazo prometido (`Calendar`), local (loja, no cliente, remoto).
 6. **Revisão** → `POST /service-orders` → tela da OS criada com **Compartilhar comprovante de entrada** (PDF com termos e dados do equipamento).

@@ -2,40 +2,21 @@
 
 Decisões tomadas durante a implementação que não estavam na especificação ou que se afastam dela.
 Cada item cita a seção afetada. Só entra aqui o que vale para o código em uso; as stacks e decisões
-abandonadas (APIs Quarkus, ASP.NET Core e Rust, frontend Metronic, PgBouncer) estão em
+abandonadas (APIs Quarkus, ASP.NET Core, Rust e Django, frontend Metronic, PgBouncer) estão em
 [DEPRECATED.md](DEPRECATED.md).
 
-## Duas soluções (2026-11-19)
+## API Django arquivada (2026-12-05)
 
-O repositório desenvolve **duas soluções do mesmo ERP, lado a lado**, sobre o mesmo contrato `/v1`
-(04) e as mesmas regras de negócio:
-
-| Solução | Pastas | Forma |
-|---------|--------|-------|
-| **decisao.net** | `api/` (API Go), `frontend/` (web), `admin/` (painel da plataforma), `website/` (site Hugo) | Projetos separados: a API serve os clientes por HTTPS + JWT (01 §2) |
-| **taligent.com.br** | `one/` (Django + DRF) | **Um monólito Django**: a API `/v1`, o site, a aplicação web dos usuários e o painel da plataforma no mesmo projeto |
-
-- As duas evoluem juntas: uma regra de negócio, uma rota ou uma mudança do contrato entra nas duas
-  APIs, com os testes de cada uma (`api/internal/e2e` em Go, `one/tests` em pytest, portados um do
-  outro). Uma diferença de comportamento entre elas é registrada aqui.
-- `one/` hoje tem a API `/v1` completa (o mesmo contrato da Go, com o OpenAPI gerado pelo
-  drf-spectacular) e o Django admin em `/django-admin/`. O site, a web e o painel da plataforma da
-  taligent.com.br ainda vão para dentro dele, como apps do mesmo projeto Django; cada um, quando
-  começar, registra aqui a sua decisão de stack.
-- Diferença conhecida: na Django os ids são chaves primárias globais, e o PUT de uma empresa com o id
-  de um registro de outra responde 409 (na Go, 201 com um registro próprio da empresa).
-- A stack da Django: allauth (headless + mfa), django-money, django-reversion (histórico e lixeira),
-  Celery + django-celery-beat (jobs), reportlab (PDF), Redis (cache compartilhado e broker), gunicorn
-  com workers gthread, PostgreSQL 18 e só o ORM (sem SQL escrito à mão). O CI é
-  `.github/workflows/one.yml`, a imagem `api-django`, e a produção `one/docker-compose.prod.yml`.
-- Os e-mails têm o mesmo layout HTML nas duas (02 §12), com a marca de cada uma: decisao.net na Go e, na Django, a de `MAIL_BRAND_NAME`, `MAIL_BRAND_URL` e `MAIL_BRAND_COLOR` (taligent.com.br, ainda com a cor da decisao.net até a marca ter a sua) e o remetente `MAIL_FROM` da taligent.com.br.
-- A API ASP.NET Core (`backend/`) foi arquivada no mesmo dia (DEPRECATED.md).
+De 2026-11-19 a 2026-12-05 o repositório desenvolveu duas soluções do mesmo ERP lado a lado: a
+**decisao.net** (API Go em `api/` e os clientes separados) e a **taligent.com.br** (`one/`, um
+monólito Django + DRF com o mesmo contrato `/v1`). Em 2026-12-05 a API Django foi **arquivada** e
+o repositório voltou a ser uma solução só, a decisao.net. Uma regra ou uma rota nova entra só na API
+Go. Como recuperar a `one/`, a sua stack e as diferenças conhecidas: DEPRECATED.md §1.
 
 ## App mobile (2026-11-20; 07)
 
 - **Pasta `mobile/`** (não `app/`), como as outras pastas, que dizem o que são.
-- **Só da decisao.net:** fala com a API Go, ao lado da web, do painel e do site. A taligent.com.br
-  não tem app; se tiver um dia, é outra decisão (outra marca e outra API no mesmo código, ou não).
+- **Fala com a API Go**, ao lado da web, do painel e do site.
 - **Expo SDK 58** (o estável de hoje), não o 53 do template: a atualização coube em ajustes de
   configuração e de tipos (07 §2.3), sem trocar a navegação, os componentes nem o tema.
 - **Só pt-BR**, como o web: sem `en`, `fr` nem troca de idioma (07 §2.4).
@@ -45,7 +26,7 @@ O repositório desenvolve **duas soluções do mesmo ERP, lado a lado**, sobre o
   do web; nada da Creative Tim fica no app.
 - **Lint do Expo** (`eslint-config-expo`, ESLint 9): o do template já não rodava.
 - **Os saldos dos cards numa chamada:** `GET /stock/balances` aceita `productId` repetido (até
-  100, nas duas APIs) em vez de uma chamada por produto ou de um campo de saldo na lista de produtos.
+  100) em vez de uma chamada por produto ou de um campo de saldo na lista de produtos.
 - **A venda no app é a do PDV do web**, com menos campos: desconto % por linha e geral, sem
   desconto em valor, frete, vendedor nem condição de pagamento; o preço só muda com
   `sales.discount_override` (no web, qualquer um digita e o servidor barra acima de 10%).
@@ -93,7 +74,7 @@ O repositório desenvolve **duas soluções do mesmo ERP, lado a lado**, sobre o
 
 - **Um contrato por tipo e por empresa** (`contract_template`, índice único em `kind`), sem
   versões nem um por loja; sem ele, o texto padrão da plataforma. Os textos padrão ficam no código
-  (`api/internal/contracts/defaults.go` e `one/sales/contracts.py`, iguais), não no banco, para
+  (`api/internal/contracts/defaults.go`), não no banco, para
   melhorarem para todas as empresas que não personalizaram. Devem passar por uma revisão jurídica.
 - **Preenchido pela API**, como o total por extenso: o `/print` traz o texto pronto, e todo cliente
   que o imprimir sai igual, sem repetir a formatação (CPF, endereço, valores) em cada um. O editor só substitui os exemplos na prévia.
@@ -122,9 +103,6 @@ O repositório desenvolve **duas soluções do mesmo ERP, lado a lado**, sobre o
   histórico (do vínculo ou da plataforma).
 - **Os dois passos:** a senha dá um desafio de 5 minutos (outra audiência do JWT), trocado pelos
   tokens com o código. Códigos errados contam no mesmo bloqueio das senhas erradas.
-- **Na Django:** o `Authenticator` do allauth.mfa, como os operadores; os códigos de recuperação
-  são os da API Go (`xxxxx-xxxxx`, SHA-256), não os de 8 dígitos do allauth, para as duas APIs
-  terem o mesmo contrato.
 
 ## Chamados de suporte (2026-11-19; 04 §15)
 
@@ -136,7 +114,7 @@ O repositório desenvolve **duas soluções do mesmo ERP, lado a lado**, sobre o
 - **Arquivos:** até 5 por mensagem, imagens ou PDF pelo conteúdo, guardados como vieram (sem o
   processamento das imagens do catálogo) e lidos por links assinados. **10 MB no total por
   mensagem**, não por arquivo: o limite do corpo (`MAX_BODY_BYTES`, 11 MB) vale para todas as
-  rotas, e subir só o das mensagens não tem como no fiber nem no Django sem ler o corpo antes.
+  rotas, e subir só o das mensagens não tem como no fiber sem ler o corpo antes.
 - **E-mails nos dois sentidos:** à equipe (`SUPPORT_EMAIL`) e ao usuário; responder ao e-mail
   não chega a lugar nenhum (o texto pede para usar o botão).
 - **Tabelas globais** com `company_id`, como as faturas: o operador lê todas sem trocar de
@@ -145,9 +123,8 @@ O repositório desenvolve **duas soluções do mesmo ERP, lado a lado**, sobre o
 ## Estrutura
 
 - **Pastas na raiz** (01 §3): `api/` (API em Go), `admin/` (painel), `frontend/` (web) e `website/`
-  (site institucional), da solução decisao.net, e `one/` (o monólito Django da taligent.com.br),
-  cada uma um projeto independente com o seu workflow em `.github/workflows/`.
-  O app mobile (07) fica em `mobile/` e é da decisao.net. `examples/` guarda referências que não são build: o template
+  (site institucional), cada uma um projeto independente com o seu workflow em `.github/workflows/`.
+  O app mobile (07) fica em `mobile/` e o desktop (12) em `desktop/`. `examples/` guarda referências que não são build: o template
   do app mobile (`examples/mobile`), o template de origem do site (`examples/website`) e o serviço de
   documentos fiscais (`examples/dfe`, planejamento da emissão fiscal, fora da v1).
 - O docker-compose de dev da API fica em `api/docker-compose.yml` (PostgreSQL 18, RustFS, a API e o
@@ -455,7 +432,7 @@ O repositório desenvolve **duas soluções do mesmo ERP, lado a lado**, sobre o
 - **Assinaturas** como imagens do storage (`customerSignaturePath`/`technicianSignaturePath`, com a URL
   no JSON); a assinatura obrigatória na entrega fica para as configurações da empresa.
 - **Resumo do parceiro** em `/partners/{id}/summary`.
-- **Anexos só nas OS, por ora (2026-11-20):** uma tabela `attachment` genérica (`entity_type`, `entity_id`) com as rotas em `/service-orders/{id}/attachments`, nas duas APIs; fotos (como as imagens do 02 §9.3) e PDF, até 30 por OS. Os links assinados vêm na lista, sem rota de download; o `DELETE` fica sob a OS (`/service-orders/{id}/attachments/{attachmentId}`), que já confere a visibilidade.
+- **Anexos só nas OS, por ora (2026-11-20):** uma tabela `attachment` genérica (`entity_type`, `entity_id`) com as rotas em `/service-orders/{id}/attachments`; fotos (como as imagens do 02 §9.3) e PDF, até 30 por OS. Os links assinados vêm na lista, sem rota de download; o `DELETE` fica sob a OS (`/service-orders/{id}/attachments/{attachmentId}`), que já confere a visibilidade.
 
 ## Relatórios e dashboard (02 §17; 04 §12)
 

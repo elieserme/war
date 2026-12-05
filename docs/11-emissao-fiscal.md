@@ -2,8 +2,7 @@
 
 > Plano da F11. A emissão é feita pela [ACBr API](https://dev.acbr.api.br/docs/) (v3, OpenAPI em
 > `https://dev.acbr.api.br/openapi/acbrapi-v3.json`), não por um serviço próprio: o `examples/dfe`
-> (Free Pascal + ACBrNFe) fica como referência e não sobe. Vale para as duas APIs (Go `api/` e
-> Django `one/`), com as mesmas rotas, regras e testes; o app mobile não emite nesta fase.
+> (Free Pascal + ACBrNFe) fica como referência e não sobe. Vale para a API Go (`api/`); o app mobile não emite nesta fase.
 
 ## 1. Decisões
 
@@ -15,7 +14,7 @@
 | Ambientes | Cada empresa escolhe **homologação** ou **produção** por documento (NF-e e NFS-e separados): a base `https://prod.acbr.api.br` aceita os dois (`ambiente` no corpo). A base de sandbox (`https://hom.acbr.api.br`, só homologação) é a do desenvolvimento e da CI. |
 | Tributação da NF-e | **Simples Nacional e MEI** nesta fase (CRT 1, 2 e 4; ICMS por CSOSN, PIS/COFINS sem destaque). Lucro presumido e real emitem NFS-e, e a NF-e responde `422 fiscal_regime_unsupported` até a fase de regime normal. |
 | Emitente | **A empresa** (o CNPJ dela é o `company.id`). Uma loja com CNPJ próprio (filial) emite pelo CNPJ da empresa até a fase de filiais (§9). |
-| Resultado | Assíncrono e sem webhook (a ACBr não documenta webhooks): a API grava o documento, envia e consulta até o estado final por um job (`pg_try_advisory_xact_lock`, como os outros, 02 §12; no Django, uma tarefa do Celery beat). |
+| Resultado | Assíncrono e sem webhook (a ACBr não documenta webhooks): a API grava o documento, envia e consulta até o estado final por um job (`pg_try_advisory_xact_lock`, como os outros, 02 §12). |
 | XML | O XML autorizado é **guardado no S3** da empresa logo após a autorização (o primeiro download na ACBr é grátis; os seguintes custam 1 crédito), porque o emitente precisa guardá-lo por 5 anos. O PDF (DANFE/DANFSe, 0,1 crédito) é baixado uma vez e também guardado. |
 
 ## 2. Conta da ACBr na API
@@ -23,7 +22,7 @@
 - **Variáveis** (02 §4): `ACBR_CLIENT_ID`, `ACBR_CLIENT_SECRET`, `ACBR_BASE_URL` (padrão `https://prod.acbr.api.br`; dev e CI `https://hom.acbr.api.br` ou o stub dos testes), `ACBR_AUTH_URL` (padrão `https://auth.acbr.api.br/realms/ACBrAPI/protocol/openid-connect/token`). Sem as duas credenciais, as rotas fiscais respondem `503 fiscal_unavailable` (como o `billing_unavailable`).
 - **Token** OAuth2 `client_credentials`, escopos `empresa nfe nfse`, válido por 30 dias. O endpoint de token aceita **4 pedidos por hora**: o token fica numa tabela global (`acbr_token`: o token, a validade), compartilhado pelas réplicas, e é renovado sob `pg_advisory_xact_lock` quando faltar menos de 1 dia ou quando a ACBr responder `401`.
 - **Limites**: 240 req/min nos POST/PUT, 360 nos GET; um `429` é repetido após o `Retry-After`. `402 InsufficientCredits`/`QuotaExceeded` viram `503 fiscal_credits_exhausted` (a mensagem pede para falar com o suporte) e um aviso aos operadores da plataforma.
-- **Cliente** num pacote só (`internal/fiscal/acbr` no Go; `fiscal/acbr.py` no Django, com `urllib` como o `billing/mercadopago.py`): o token, os retries, o `x-request-id` da ACBr no log, e nunca o corpo do certificado nem senhas.
+- **Cliente** num pacote só (`internal/fiscal/acbr`): o token, os retries, o `x-request-id` da ACBr no log, e nunca o corpo do certificado nem senhas.
 - **Testes**: um stub HTTP da ACBr (como os da BrasilAPI e do Mercado Pago), com documentos que ficam `pendente` e depois `autorizado`, `rejeitado` ou `erro`; um teste opcional contra o sandbox real com `ACBR_SANDBOX_*` (fora da CI).
 
 ## 3. Dados da empresa e configuração fiscal
@@ -60,7 +59,7 @@
 
 **Erros da ACBr**: `402` → `503 fiscal_credits_exhausted`; outro `4xx` (fora `401` e `429`) → `422 fiscal_rejected` com a mensagem dela; o resto → `502 fiscal_provider_error`; sem credenciais → `503 fiscal_unavailable`. Um `401` pede um token novo e repete uma vez; um `429` espera o `Retry-After` (até 5 s) e repete uma vez.
 
-**Avisos do certificado**: o job de hora em hora (`FiscalLock` = 1005; no Django, `fiscal.tasks.warn_certificates`) manda e-mail aos donos (`certificate_expiring`, `certificate_expired`, pelo outbox) 30, 7 e 1 dia antes do vencimento e ao vencer, uma vez por nível; o sino do frontend mostra o aviso nos últimos 30 dias; um certificado vencido bloqueia a emissão (`422 certificate_expired`).
+**Avisos do certificado**: o job de hora em hora (`FiscalLock` = 1005) manda e-mail aos donos (`certificate_expiring`, `certificate_expired`, pelo outbox) 30, 7 e 1 dia antes do vencimento e ao vencer, uma vez por nível; o sino do frontend mostra o aviso nos últimos 30 dias; um certificado vencido bloqueia a emissão (`422 certificate_expired`).
 
 ## 4. Documentos fiscais
 
@@ -93,7 +92,7 @@
 | `POST /fiscal-documents/{id}/email` | `emails` (até 5; vazio: o e-mail do cliente), enviado pela ACBr; `204` |
 
 - **Fluxo**: a emissão confere a OS (`404` antes do `503`, para não revelar a OS de outra empresa), a conta da ACBr (`503 fiscal_unavailable`) e a configuração (`422 fiscal_not_ready` com o que falta), grava o documento `pending` com o corpo e já o envia; a resposta (`202`) traz o estado que a ACBr deu. Uma recusa da ACBr (4xx, menos 401 e 429) vira `error` com a mensagem dela; uma falha de rede ou 5xx fica `pending` e é reenviada com a mesma `referencia`.
-- **Job** a cada 30 s (trava `1006` no Go; `fiscal.tasks.poll_documents` no Celery), 50 por vez: os documentos `pending`/`cancelling` cujo `next_check_at` chegou, do mais antigo; a cada 30 s na primeira hora, depois a cada 10 min; após 24 h, `error` com o código `timeout` (o cancelamento volta a `authorized`). Ao autorizar, guarda o XML no S3; o PDF, no primeiro download. Atualizar a venda e avisar quem emitiu (sino) ficam para a F11.3.
+- **Job** a cada 30 s (trava `1006`), 50 por vez: os documentos `pending`/`cancelling` cujo `next_check_at` chegou, do mais antigo; a cada 30 s na primeira hora, depois a cada 10 min; após 24 h, `error` com o código `timeout` (o cancelamento volta a `authorized`). Ao autorizar, guarda o XML no S3; o PDF, no primeiro download. Atualizar a venda e avisar quem emitiu (sino) ficam para a F11.3.
 
 ## 5. NF-e da venda (Simples Nacional e MEI)
 
@@ -149,7 +148,7 @@ DPS (`POST /nfse/dps`, `provedor` da configuração):
 | **F11.8 Carta de correção e inutilização** | `fiscal_event`, a CC-e da NF-e autorizada e a inutilização de números da NF-e (§11.4) |
 | Depois | O teste contra o sandbox real (até lá, só o stub), NFC-e no PDV, regime normal, filiais com CNPJ próprio, IBS/CBS, emissão pelo app e o resto do §12 |
 
-Cada fase vale nas duas APIs, com os testes de contrato e os e2e contra o stub, e atualiza 02, 03, 04, 06, 05 (F11.4) e 08.
+Cada fase vale na API, com os testes de contrato e os e2e contra o stub, e atualiza 02, 03, 04, 06, 05 (F11.4) e 08.
 
 ## 10. Em aberto
 
@@ -168,7 +167,7 @@ Decididas em 22/11/2026: a OS passa a registrar os pagamentos; o teste fica só 
 
 ### 11.2 Códigos de serviço (F11.6)
 
-- **A lista**: a lista de serviços nacional da NFS-e (Anexo B, `ANEXO_B-NBS2-LISTA_SERVICO_NACIONAL-SNNFSe-v1.01-20260122`, do portal da NFS-e), embutida nas duas APIs: os códigos de tributação nacional de 6 dígitos (item, subitem e desdobro), com a descrição e a do item.
+- **A lista**: a lista de serviços nacional da NFS-e (Anexo B, `ANEXO_B-NBS2-LISTA_SERVICO_NACIONAL-SNNFSe-v1.01-20260122`, do portal da NFS-e), embutida na API: os códigos de tributação nacional de 6 dígitos (item, subitem e desdobro), com a descrição e a do item.
 - **`GET /utils/service-codes?q=`** (qualquer usuário): até 20 códigos que começam pelos dígitos de `q` (com ou sem pontos) ou cuja descrição tem todas as palavras (sem acento); sem `q`, os primeiros. `GET /utils/service-codes/{code}`: um código, ou `404`.
 - **Cadastro**: o `service_code` de um serviço, quando informado, é um código da lista (`01.05.01` vira `010501`; fora dela, `422 serviceCode`). A tela do serviço sugere os códigos ao digitar (código ou palavras) e mostra a descrição do escolhido; o padrão da NFS-e em Configurações › Fiscal usa a mesma sugestão.
 - **OS**: o item de serviço guarda o código do serviço quando é salvo (`items[].serviceCode`, só leitura; mudar o cadastro depois não muda a OS) e é ele que vai na NFS-e. Os itens de serviço mostram o código; o cartão da NFS-e avisa quando um serviço não tem código (vai o padrão) ou quando os códigos diferem (`fiscal_mixed_services`).
@@ -192,9 +191,9 @@ Decididas em 22/11/2026: a OS passa a registrar os pagamentos; o teste fica só 
 
 ## 12. Próximas etapas
 
-O que ficou de fora das fases F11.1 a F11.8 (atualizado em 22/11/2026, com a F11.8 pronta). A ordem é a sugerida; cada item, quando entrar, vira uma fase do §9 nas duas APIs.
+O que ficou de fora das fases F11.1 a F11.8 (atualizado em 22/11/2026, com a F11.8 pronta). A ordem é a sugerida; cada item, quando entrar, vira uma fase do §9.
 
-1. **Teste contra o sandbox real da ACBr.** Até aqui tudo foi testado contra o stub das duas APIs. Com as credenciais de sandbox: emitir, consultar, cancelar e baixar NF-e e NFS-e em homologação; a carta de correção e a inutilização, conferindo o formato de `ano` (§11.4, enviado com 2 dígitos); as mensagens reais de rejeição (o stub recusa NCM 99999999, cTribNac 99.01.01 e textos com "recusar"); a NFS-e da mensalidade pelo CNPJ da decisao.net; os créditos (`402`) e o `429`. Ajustar o que a ACBr responder diferente do stub.
+1. **Teste contra o sandbox real da ACBr.** Até aqui tudo foi testado contra o stub da API. Com as credenciais de sandbox: emitir, consultar, cancelar e baixar NF-e e NFS-e em homologação; a carta de correção e a inutilização, conferindo o formato de `ano` (§11.4, enviado com 2 dígitos); as mensagens reais de rejeição (o stub recusa NCM 99999999, cTribNac 99.01.01 e textos com "recusar"); a NFS-e da mensalidade pelo CNPJ da decisao.net; os créditos (`402`) e o `429`. Ajustar o que a ACBr responder diferente do stub.
 2. **Validação do layout com um contador** antes da primeira nota em produção (CFOP, CSOSN, textos legais do Simples, `infCpl`), como no §10.
 3. **NFC-e no PDV** (modelo 65): a nota do consumidor na venda de balcão, com o CSC da SEFAZ do estado, a numeração e a série próprias, o QR code no cupom e a contingência offline.
 4. **Regime normal** (Lucro Presumido e Real): ICMS, PIS e COFINS por CST no cadastro do produto, as alíquotas por estado e o DIFAL; hoje a NF-e só sai para Simples Nacional e MEI (`taxRegime`).

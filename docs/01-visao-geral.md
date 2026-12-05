@@ -33,10 +33,7 @@ Construir um ERP SaaS simples, rápido e acessível para micro e pequenas empres
 
 ## 2. Arquitetura
 
-O ERP tem **duas soluções**, desenvolvidas juntas sobre o mesmo contrato `/v1` (DECISIONS.md, "Duas soluções"):
-
-- **decisao.net**: a API Go (`api/`) e os clientes separados (`frontend/`, `admin/`, `website/`, o app `mobile/` e o app `desktop/`), o desenho abaixo;
-- **taligent.com.br**: um monólito Django (`one/`) com a API `/v1`, o site, a web dos usuários e o painel da plataforma no mesmo projeto, servidos pelo mesmo processo (gunicorn), com PostgreSQL 18, Redis e os workers do Celery.
+O ERP é a **decisao.net**: a API Go (`api/`) e os clientes separados (`frontend/`, `admin/`, `website/`, o app `mobile/` e o app `desktop/`), no desenho abaixo. A API Django (`one/`, da taligent.com.br) foi arquivada em 2026-12-05 (DEPRECATED.md).
 
 ```
                 ┌──────────────────────┐   ┌──────────────────────┐   ┌──────────────────────┐
@@ -84,7 +81,6 @@ erp/
 ├── admin/                   # refine.dev + React + MUI (Vite), npm (05)
 ├── frontend/                # web: React 19, Vite, Tailwind 4 e shadcn/ui, npm (06)
 ├── website/                 # site institucional (Hugo)
-├── one/                     # taligent.com.br: o monólito Django (API /v1 com DRF, e depois o site, a web e o painel)
 ├── mobile/                  # app Expo da decisao.net, a partir de examples/mobile/, npm (07)
 ├── desktop/                 # app Lazarus (Windows) da decisao.net, offline first com SQLite (12)
 ├── examples/                # referências fora do build (somente leitura)
