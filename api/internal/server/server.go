@@ -75,7 +75,8 @@ func Build(s *core.Settings, db *core.DB) (*core.App, error) {
 // Migrate brings the schema to the newest migration, then the catalog of permissions in step
 // with the code
 func Migrate(ctx context.Context, app *core.App) error {
-	conn, err := app.DB.Pool.Acquire(ctx)
+	// As the owner of the tables (core.DB.Acquire), whatever the session of the connection
+	conn, err := app.DB.Acquire(ctx)
 	if err != nil {
 		return fmt.Errorf("migrations: %w", err)
 	}

@@ -2,8 +2,8 @@
 
 A API do ERP, em Go com fiber v3 (fasthttp), pgx/v5 (pgxpool), sqlc, shopspring/decimal e
 go-playground/validator, sobre PostgreSQL 18. As empresas dividem as mesmas tabelas, em
-`public`, pela coluna `tenant_id` (o CNPJ), sem row level security: cada consulta filtra por
-ela. Uma empresa sem uso por 90 dias é avisada e excluída. Especificação:
+`public`, pela coluna `tenant_id` (o CNPJ): cada consulta filtra por ela, e a row level security
+do PostgreSQL confere o filtro (`db/security.sql`, `db/privileged.sql`, 02 §6.1). Uma empresa sem uso por 90 dias é avisada e excluída. Especificação:
 `../docs/02-api.md` e `../docs/04-endpoints-e-regras.md`. As APIs anteriores (Quarkus,
 ASP.NET Core, Rust) estão em `../docs/DEPRECATED.md`.
 

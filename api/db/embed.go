@@ -19,6 +19,18 @@ var Schema string
 //go:embed prelude.sql
 var Prelude string
 
+// Security is security.sql: the row level security of the company tables and the grants of
+// their role, applied after the migrations at every start (internal/tenancy/security.go)
+//
+//go:embed security.sql
+var Security string
+
+// Privileged is privileged.sql: the role of the companies and the LEAKPROOF of the searches,
+// what only a superuser does (run by the API when it is one, and by the tests' setup)
+//
+//go:embed privileged.sql
+var Privileged string
+
 // Migrations are migrations/*.sql, in the order of their versions (the timestamp their name
 // starts with), and migrations/atlas.sum, the hash of the directory Atlas keeps
 //

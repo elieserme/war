@@ -20,6 +20,8 @@ services:
       POSTGRES_PASSWORD: postgres
     volumes:
       - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      # Run by init.sql in the database of the API (the row level security, 02 §6.1)
+      - ./db/privileged.sql:/privileged.sql:ro
     tmpfs:
       - /var/lib/postgresql
     healthcheck:

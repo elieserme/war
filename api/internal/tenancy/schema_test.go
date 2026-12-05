@@ -71,6 +71,11 @@ func TestTheMigrationsMakeTheSchema(t *testing.T) {
 	if _, err := schema.Exec(ctx, db.Prelude+db.Schema); err != nil {
 		t.Fatalf("db/schema.sql: %v", err)
 	}
+	// And what the API applies after the migrations (security.go): the row level security, and
+	// the LEAKPROOF of search_text, which shows in its definition
+	if _, err := schema.Exec(ctx, db.Privileged+db.Security); err != nil {
+		t.Fatalf("db/privileged.sql, db/security.sql: %v", err)
+	}
 	want, got := catalog(t, schema), catalog(t, migrated)
 	for _, line := range want {
 		if _, found := slices.BinarySearch(got, line); !found {

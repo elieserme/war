@@ -108,12 +108,13 @@ func Begin(ctx context.Context, app *App, tenant string, actor uuid.UUID) (*Tx, 
 			return nil, err
 		}
 	}
-	conn, err := app.DB.Acquire(ctx)
+	conn, err := app.DB.acquire(ctx)
 	if err != nil {
 		release()
 		return nil, err
 	}
-	tx, err := conn.Begin(ctx)
+	// The role and the company of the row level security in the BEGIN (session.go)
+	tx, err := conn.BeginTx(ctx, pgx.TxOptions{BeginQuery: beginSQL(tenant)})
 	if err != nil {
 		if tx != nil {
 			tx.Rollback(ctx)

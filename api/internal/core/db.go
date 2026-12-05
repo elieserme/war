@@ -68,6 +68,7 @@ func Connect(ctx context.Context, s *Settings) (*DB, error) {
 		registerTypes(c.TypeMap())
 		return nil
 	}
+	config.BeforeClose = func(c *pgx.Conn) { sessions.Delete(c) }
 	config.ConnConfig.Tracer = tracer{guard: TenantGuard != nil}
 	db := &DB{AcquireTimeout: s.DatabaseAcquisitionTimeout}
 	pool, err := pgxpool.NewWithConfig(ctx, config)
@@ -78,8 +79,24 @@ func Connect(ctx context.Context, s *Settings) (*DB, error) {
 	return db, nil
 }
 
-// Acquire takes a connection, waiting at most AcquireTimeout (503 after it)
+// Acquire takes a connection of the global contexts (the login role, no company: every
+// company's rows, as the jobs read them), waiting at most AcquireTimeout (503 after it)
 func (d *DB) Acquire(ctx context.Context) (*pgxpool.Conn, error) {
+	c, err := d.acquire(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if sessionOf(c.Conn()) != "" {
+		if err := setSession(ctx, c, ""); err != nil {
+			c.Release()
+			return nil, err
+		}
+	}
+	return c, nil
+}
+
+// acquire takes a connection as its session is (row level security: session.go)
+func (d *DB) acquire(ctx context.Context) (*pgxpool.Conn, error) {
 	wait, cancel := context.WithTimeout(ctx, d.AcquireTimeout)
 	defer cancel()
 	conn, err := d.Pool.Acquire(wait)
@@ -103,19 +120,24 @@ func CheckTenant(company string) error {
 }
 
 // Read runs fn on a connection for the statements of the company (each in its own
-// snapshot): q.TenantID() is the company, for the filters of its statements
+// snapshot): q.TenantID() is the company, for the filters of its statements, and the row level
+// security shows it only the rows of that company. Without a company, the login role: every
+// company's rows (the global contexts).
 func (d *DB) Read(ctx context.Context, company string, fn func(q Querier) error) error {
 	if company != "" {
 		if err := CheckTenant(company); err != nil {
 			return err
 		}
 	}
-	c, err := d.Acquire(ctx)
+	c, err := d.acquire(ctx)
 	if err != nil {
 		return err
 	}
 	defer c.Release()
-	return fn(conn{Conn: c, tenant: company})
+	if sessionOf(c.Conn()) == company {
+		return fn(conn{Conn: c, tenant: company})
+	}
+	return fn(&pendingConn{Conn: c, tenant: company, pending: true})
 }
 
 // Global runs fn on a connection of the global tables

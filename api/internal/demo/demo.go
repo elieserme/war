@@ -1235,8 +1235,13 @@ func (s *seed) settle() error {
 }
 
 func (s *seed) finish() error {
-	// The last movement of each balance, now in the past
-	_, err := s.db.Pool.Exec(s.ctx, `update stock_balance b set last_movement_at = m.at
+	// The last movement of each balance, now in the past (as the owner: core.DB.Acquire)
+	conn, err := s.db.Acquire(s.ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Release()
+	_, err = conn.Exec(s.ctx, `update stock_balance b set last_movement_at = m.at
 		from (select product_id, warehouse_id, max(occurred_at) as at from stock_movement where tenant_id = $1 group by 1, 2) m
 		where b.tenant_id = $1 and b.product_id = m.product_id and b.warehouse_id = m.warehouse_id`, s.tenant)
 	return err
@@ -1296,7 +1301,13 @@ func (s *seed) moved(since, when time.Time, tables []string) error {
 		}
 		sort.Strings(tables)
 	}
-	tx, err := s.db.Pool.Begin(s.ctx)
+	// The company tables as the owner (core.DB.Acquire), whatever the session of the connection
+	conn, err := s.db.Acquire(s.ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Release()
+	tx, err := conn.Begin(s.ctx)
 	if err != nil {
 		return err
 	}

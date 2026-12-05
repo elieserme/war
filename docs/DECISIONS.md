@@ -137,7 +137,7 @@ Go. Como recuperar a `one/`, a sua stack e as diferenças conhecidas: DEPRECATED
   (`internal/core/resource.go`) atende os cadastros, e as consultas fixas são SQL escrito à mão,
   geradas pelo sqlc em `internal/dbq`. Escolhida contra a API ASP.NET Core e a Rust no benchmark de
   2026-11-14 (1,45× e 1,7× as requisições, a menor CPU por requisição; DEPRECATED.md).
-- **As empresas nas mesmas tabelas, filtradas por `tenant_id`, sem row level security** (02 §6),
+- **As empresas nas mesmas tabelas, filtradas por `tenant_id`** (02 §6), com row level security desde 2026-12-05 (abaixo),
   em vez de um schema por empresa: `tenant_id` em cada tabela de empresa, sem default (todo `insert`
   o informa), chaves e FKs compostas começando por ele, e toda consulta da API filtrando por ele. As
   migrations rodam uma vez, e não uma vez por empresa, e um prepared statement serve a todas. O
@@ -146,8 +146,17 @@ Go. Como recuperar a `one/`, a sua stack e as diferenças conhecidas: DEPRECATED
   empresa. As leituras não abrem transação.
 - **Migrations pelo Atlas, aplicadas pela própria API ao subir** (02 §18.1): `db/schema.sql` é a
   fonte da verdade, o Atlas escreve a migration pela diferença, e a API aplica as que faltam sob um
-  advisory lock, recusando um `atlas.sum` que não confere. Sem serviço `migrate` à parte nem
-  superusuário: um papel só, dono do database.
+  advisory lock, recusando um `atlas.sum` que não confere. Sem serviço `migrate` à parte: um papel
+  com login, dono do database, e um superusuário só uma vez por banco (`db/privileged.sql`).
+- **Row level security por baixo do filtro (2026-12-05; 02 §6.1)**, do jeito mais barato medido em
+  `bench/README-rls.md`: a política estrita (`tenant_id = app.tenant_id`, cerca de 0,06 µs por
+  linha lida, contra 0,15 µs da que também abria tudo com a empresa vazia); os contextos globais
+  como o dono das tabelas, que não está sob ela (tabelas sem `force`), em vez de um segundo pool
+  ou de `BYPASSRLS`; a troca de papel e de empresa no mesmo pipeline do primeiro comando (leitura) ou
+  no `BEGIN` (escrita), só quando a conexão muda de empresa; e o `LEAKPROOF` das buscas, para elas
+  ficarem nos índices trigram. A política e os grants saem de `db/security.sql`, aplicado pela API
+  depois das migrations (o Atlas grátis não escreve políticas), e cobrem sozinhos uma tabela nova
+  com `tenant_id`. O filtro explícito fica: ele usa o índice; a política só confere.
 - **O servidor se atualiza sozinho, pelo cron** (01 §6, `docker/decisao-update.cron`, não um timer
   do systemd): `docker/update.sh` baixa a imagem que o CI publica e recria a API quando ela mudou,
   esperando o healthcheck; um `flock` impede duas execuções juntas. Sem acesso do CI

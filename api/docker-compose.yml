@@ -19,6 +19,8 @@ services:
       TZ: America/Sao_Paulo
     volumes:
       - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      # Run by init.sql in the database of the API (the row level security, 02 §6.1)
+      - ./db/privileged.sql:/privileged.sql:ro
       - pgdata:/var/lib/postgresql
     ports:
       - "5432:5432"

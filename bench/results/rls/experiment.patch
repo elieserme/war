@@ -1,0 +1,178 @@
+diff --git a/api/cmd/rlsbench/main.go b/api/cmd/rlsbench/main.go
+new file mode 100644
+index 00000000..5578e9b9
+--- /dev/null
++++ b/api/cmd/rlsbench/main.go
+@@ -0,0 +1,84 @@
++// rlsbench: the PostgreSQL of the row level security benchmark (bench/README-rls.md), a
++// temporary tool. "start <dir>" starts an embedded PostgreSQL 18.6, makes the role bench
++// (nosuperuser, nobypassrls) and the databases rls_off and rls_on owned by it, prints the URL
++// of the superuser and waits; "sql <url> <file>" runs a file.
++package main
++
++import (
++	"context"
++	"fmt"
++	"os"
++	"os/signal"
++	"strings"
++
++	"decisao/internal/testpg"
++
++	"github.com/jackc/pgx/v5"
++	"github.com/jackc/pgx/v5/pgconn"
++)
++
++func main() {
++	ctx := context.Background()
++	switch os.Args[1] {
++	case "start":
++		url, stop, err := testpg.Start(os.Args[2], map[string]string{"max_connections": "200"})
++		if err != nil {
++			fail(err)
++		}
++		defer stop()
++		c, err := pgx.Connect(ctx, url)
++		if err != nil {
++			fail(err)
++		}
++		for _, s := range []string{
++			"create role bench login password 'bench' nosuperuser nobypassrls",
++			"create database rls_off owner bench",
++			"create database rls_on owner bench",
++		} {
++			if _, err := c.Exec(ctx, s); err != nil {
++				fail(err)
++			}
++		}
++		c.Close(ctx)
++		fmt.Println("READY", url)
++		wait := make(chan os.Signal, 1)
++		signal.Notify(wait, os.Interrupt)
++		<-wait
++	case "sql":
++		config, err := pgx.ParseConfig(os.Args[2])
++		if err != nil {
++			fail(err)
++		}
++		config.OnNotice = func(_ *pgconn.PgConn, n *pgconn.Notice) { fmt.Println("NOTICE", n.Message) }
++		c, err := pgx.ConnectConfig(ctx, config)
++		if err != nil {
++			fail(err)
++		}
++		text, err := os.ReadFile(os.Args[3])
++		if err != nil {
++			fail(err)
++		}
++		// One statement after another, separated by a line --;;
++		for _, s := range strings.Split(string(text), "--;;") {
++			if strings.TrimSpace(s) == "" {
++				continue
++			}
++			rows, err := c.Query(ctx, s, pgx.QueryExecModeSimpleProtocol)
++			if err != nil {
++				fail(err)
++			}
++			for rows.Next() {
++				v, _ := rows.Values()
++				fmt.Println(v...)
++			}
++			if err := rows.Err(); err != nil {
++				fail(err)
++			}
++		}
++	}
++}
++
++func fail(err error) {
++	fmt.Fprintln(os.Stderr, err)
++	os.Exit(1)
++}
+diff --git a/api/internal/core/audit.go b/api/internal/core/audit.go
+index 4c0b6c96..05038836 100644
+--- a/api/internal/core/audit.go
++++ b/api/internal/core/audit.go
+@@ -113,7 +113,13 @@ func Begin(ctx context.Context, app *App, tenant string, actor uuid.UUID) (*Tx,
+ 		release()
+ 		return nil, err
+ 	}
+-	tx, err := conn.Begin(ctx)
++	var tx pgx.Tx
++	if app.DB.RowSecurity != "" {
++		// BEGIN and the company in one round trip (the company checked by CheckTenant)
++		tx, err = conn.BeginTx(ctx, pgx.TxOptions{BeginQuery: "begin; set local app.tenant_id = '" + tenant + "'"})
++	} else {
++		tx, err = conn.Begin(ctx)
++	}
+ 	if err != nil {
+ 		if tx != nil {
+ 			tx.Rollback(ctx)
+diff --git a/api/internal/core/db.go b/api/internal/core/db.go
+index a3cda653..79a0373f 100644
+--- a/api/internal/core/db.go
++++ b/api/internal/core/db.go
+@@ -4,8 +4,10 @@ import (
+ 	"context"
+ 	"errors"
+ 	"fmt"
++	"os"
+ 	"regexp"
+ 	"strings"
++	"sync"
+ 	"time"
+ 
+ 	"github.com/google/uuid"
+@@ -42,6 +44,11 @@ func TenantOf(q Querier) (string, error) {
+ type DB struct {
+ 	Pool           *pgxpool.Pool
+ 	AcquireTimeout time.Duration
++	// RowSecurity (the experiment of bench/README-rls.md, DATABASE_ROW_SECURITY): "" off;
++	// "cached" sets the app.tenant_id of a connection when its company changes; "always" on
++	// every read. The write transactions set it in their BEGIN.
++	RowSecurity string
++	tenants     sync.Map
+ }
+ 
+ // conn is a connection of the pool for the statements of a company (or of the global tables)
+@@ -69,7 +76,7 @@ func Connect(ctx context.Context, s *Settings) (*DB, error) {
+ 		return nil
+ 	}
+ 	config.ConnConfig.Tracer = tracer{guard: TenantGuard != nil}
+-	db := &DB{AcquireTimeout: s.DatabaseAcquisitionTimeout}
++	db := &DB{AcquireTimeout: s.DatabaseAcquisitionTimeout, RowSecurity: os.Getenv("DATABASE_ROW_SECURITY")}
+ 	pool, err := pgxpool.NewWithConfig(ctx, config)
+ 	if err != nil {
+ 		return nil, err
+@@ -115,9 +122,32 @@ func (d *DB) Read(ctx context.Context, company string, fn func(q Querier) error)
+ 		return err
+ 	}
+ 	defer c.Release()
++	if err := d.setTenant(ctx, c, company); err != nil {
++		return err
++	}
+ 	return fn(conn{Conn: c, tenant: company})
+ }
+ 
++// setTenant gives the connection the app.tenant_id of the company, for the policies of the
++// row level security (RowSecurity)
++func (d *DB) setTenant(ctx context.Context, c *pgxpool.Conn, company string) error {
++	if d.RowSecurity == "" {
++		return nil
++	}
++	raw := c.Conn()
++	if d.RowSecurity != "always" {
++		if current, ok := d.tenants.Load(raw); ok && current.(string) == company {
++			return nil
++		}
++	}
++	if _, err := c.Exec(ctx, "select set_config('app.tenant_id', $1, false)", company); err != nil {
++		d.tenants.Delete(raw)
++		return DBErr(err)
++	}
++	d.tenants.Store(raw, company)
++	return nil
++}
++
+ // Global runs fn on a connection of the global tables
+ func (d *DB) Global(ctx context.Context, fn func(q Querier) error) error {
+ 	return d.Read(ctx, "", fn)

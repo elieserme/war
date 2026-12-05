@@ -4,9 +4,10 @@
 -- A company table carries tenant_id (the CNPJ of the company, company.id), with no default:
 -- an insert names it, and one that forgets it fails on NOT NULL. Its key and its foreign keys
 -- lead with tenant_id, so a row can only reference rows of its own company, and tenant_id
--- references company (id) on delete cascade, so deleting a company deletes its rows. There
--- is no row level security: every statement of the API filters each company table it reads
--- or writes by tenant_id (core.TenantGuard checks it in the tests).
+-- references company (id) on delete cascade, so deleting a company deletes its rows. Every
+-- statement of the API filters each company table it reads or writes by tenant_id
+-- (core.TenantGuard checks it in the tests), and the row level security checks it below: its
+-- policies and grants are db/security.sql, applied by the API after the migrations.
 --
 -- The extensions (pg_trgm, unaccent) and the functions (public.search_text) are in
 -- db/prelude.sql, applied before this file and before the migrations: Atlas diffs them only

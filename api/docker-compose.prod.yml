@@ -98,6 +98,8 @@ services:
     volumes:
       # Run only on the first start, with an empty volume
       - ./docker/init-prod.sh:/docker-entrypoint-initdb.d/init.sh:ro
+      # Run by init-prod.sh in the database of the API (the row level security, 02 §6.1)
+      - ./db/privileged.sql:/privileged.sql:ro
       - pgdata:/var/lib/postgresql
     # Only from the server itself (backups, psql); the API reaches it by the compose network
     ports:
