@@ -73,7 +73,7 @@ frontend/
 ```
 Dashboard
 Vendas                PDV · Nova venda · Pedidos · Orçamentos
-Ordens de serviço     Quadro · Lista · Nova OS · Questionário
+Ordens de serviço     Quadro · Lista · Nova OS
 Estoque               Saldos · Movimentações · Ajustes · Transferências · Inventários
 Compras               Pedidos de compra · Recebimentos
 Financeiro            Contas a receber · Contas a pagar · Contas e extratos · Caixa · Transferências
@@ -82,8 +82,8 @@ Cadastros             Clientes e fornecedores · Produtos e serviços · Categor
                       Contas financeiras · Centros de custo · Unidades · Marcas e modelos · Cores
 Relatórios
 Usuários
-Configurações         Empresa · Assinatura · Fiscal · Contratos · Lojas · Depósitos · Perfis e permissões · Formas de pagamento ·
-                      Condições de pagamento · Plano de contas
+Configurações         Empresa · Assinatura · Fiscal · Contratos · Questionário da OS · Lojas · Depósitos ·
+                      Perfis e permissões · Formas de pagamento · Condições de pagamento · Plano de contas
 ```
 
 Os ícones são do Phosphor (`@phosphor-icons/react`), sempre importados de `src/components/icons.tsx`, que os nomeia e dá o peso: duotone nos de destaque (menu, títulos, cartões, estados vazios, botões com rótulo), bold nos controles pequenos (setas, check, mais, menos, fechar, o spinner) e fill no ponto do radio; um ícone novo entra lá. Uma tela pode trocar o peso (`weight="fill"`). Avisos, busca e o menu do usuário ficam no pé da sidebar.
@@ -117,8 +117,9 @@ Os ícones são do Phosphor (`@phosphor-icons/react`), sempre importados de `src
   para `/attachments` depois do `POST`; a que falhar é avisada e anexada de novo no detalhe. O
   detalhe mostra o questionário respondido e **Fotos e anexos** (ver, anexar e remover enquanto a
   OS não for cancelada); a impressão traz as respostas.
-- **Questionário** (`/service-orders/questions`) é o cadastro das perguntas, um `RegisterPage` com a
-  lixeira (`service_order_questions.*`).
+- **Questionário da OS** (`/settings/service-order-questions`, em Configurações) é o cadastro das
+  perguntas, um `RegisterPage` com a lixeira (`service_order_questions.*`). O item do menu aparece a quem
+  cria ou altera perguntas; quem só as lê (o vendedor e o técnico, para responder ao abrir a OS) não o vê.
 - Ao abrir uma OS, a impressão (`/print/service-orders/:id`) abre numa aba nova, com o cliente, os
   equipamentos, o questionário respondido e, numa página própria, o contrato de prestação de
   serviços preenchido, para o cliente assinar. A aba é aberta no clique (antes do `POST`, para o

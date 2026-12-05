@@ -15,6 +15,18 @@ describe('menu', () => {
     expect(menu.map((item) => item.title)).toEqual(['Dashboard', 'Vendas', 'Financeiro', 'Cadastros', 'Relatórios', 'Suporte']);
     expect(menu.find((item) => item.title === 'Financeiro')?.children?.map((item) => item.title)).toEqual(['Caixa']);
   });
+  it('shows the questionnaire in the settings to who registers it, not to who only answers it', () => {
+    const settings = (permissions: string[]) =>
+      filterMenu(MENU_SIDEBAR, access(permissions))
+        .find((item) => item.title === 'Configurações')
+        ?.children?.map((item) => item.title);
+    expect(settings(['service_order_questions.update'])).toEqual(['Questionário da OS']);
+    expect(settings(['service_orders.create', 'service_order_questions.read'])).toBeUndefined();
+    expect(activeTrail(MENU_SIDEBAR, '/settings/service-order-questions/trash').map((item) => item.title)).toEqual([
+      'Configurações',
+      'Questionário da OS',
+    ]);
+  });
   it('drops every item without permissions but the support, open to every member', () => {
     expect(filterMenu(MENU_SIDEBAR, access([])).map((item) => item.title)).toEqual(['Suporte']);
   });

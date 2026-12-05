@@ -1,5 +1,5 @@
 /**
- * The questionnaire of the opening of the orders (/service-orders/questions; 04 §11.4): the
+ * The questionnaire of the opening of the orders (/settings/service-order-questions; 04 §11.4): the
  * questions each company asks when an order is opened, registered by who has
  * service_order_questions.create/update (the owner and the admin by default). A question is a
  * free text, a yes or no, or a choice among its options; the required ones must be answered to
@@ -132,7 +132,7 @@ export function ServiceOrderQuestionsPage() {
     <RegisterPage<ServiceOrderQuestion, QuestionValues>
       resource="/service-order-questions"
       permission="service_order_questions"
-      trashPath="/service-orders/questions/trash"
+      trashPath="/settings/service-order-questions/trash"
       newLabel="Nova pergunta"
       titles={{ create: 'Nova pergunta', edit: 'Editar pergunta' }}
       dialogDescription="Perguntada na abertura de cada ordem de serviço, na web e no celular. Uma pergunta já respondida não é excluída: desative-a."
@@ -173,7 +173,7 @@ export function ServiceOrderQuestionTrashPage() {
     <TrashPage<ServiceOrderQuestion>
       resource="/service-order-questions"
       title="Lixeira de perguntas"
-      backTo="/service-orders/questions"
+      backTo="/settings/service-order-questions"
       describe={(question) => ({ name: question.question, detail: ANSWER_TYPE_LABEL[question.answerType] })}
     />
   );
