@@ -7,6 +7,8 @@ create database :"name" owner :"user";
 SQL
 # What only a superuser does for the row level security (db/privileged.sql, 02 §6.1): the role
 # of the companies and the LEAKPROOF of the searches, in the database of the API. A volume made
-# before it: docker compose -f docker-compose.prod.yml exec database sh -c
-# 'psql -U "$POSTGRES_USER" -d "$DB_NAME" -f /privileged.sql'
+# before it, from this folder (POSTGRES_USER is set only inside the entrypoint; the superuser
+# is postgres, and the database DB_NAME):
+#   docker compose -f docker-compose.prod.yml exec -T database psql -v ON_ERROR_STOP=1 \
+#     -U postgres -d decisao < db/privileged.sql
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$DB_NAME" -f /privileged.sql

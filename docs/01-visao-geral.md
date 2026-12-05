@@ -228,10 +228,18 @@ docker compose -f docker-compose.prod.yml run --rm -e PLATFORM_OPERATOR_PASSWORD
 **As extensões do banco** (`pg_trgm`, `unaccent`, de `db/prelude.sql`): o usuário da API as cria sozinho quando é o dono do database, como o `docker/init-prod.sh` o faz num volume novo. Num database que ele não é dono (um volume de antes desse script), a API não sobe com `permission denied to create extension`: crie-as uma vez como superusuário, e a API passa a pular as duas (`if not exists`):
 
 ```sh
-docker compose -f docker-compose.prod.yml exec database psql -U postgres -d decisao \n  -c "create extension if not exists pg_trgm" -c "create extension if not exists unaccent"
+docker compose -f docker-compose.prod.yml exec database psql -U postgres -d decisao \
+  -c "create extension if not exists pg_trgm" -c "create extension if not exists unaccent"
 ```
 
 Ou torne o usuário da API o dono: `alter database decisao owner to decisao`.
+
+**A row level security** (02 §6.1): o papel `decisao_tenant` e o `LEAKPROOF` das buscas são de um superusuário (`db/privileged.sql`). O `docker/init-prod.sh` os faz num volume novo; num banco de antes dele (ou depois de restaurar um dump), rode uma vez, da pasta do compose, antes de a API nova subir (sem o papel ela não sobe). O superusuário é `postgres`, não `$POSTGRES_USER`, que só existe dentro do entrypoint da imagem:
+
+```sh
+docker compose -f docker-compose.prod.yml exec -T database psql -v ON_ERROR_STOP=1 \
+  -U postgres -d decisao < db/privileged.sql
+```
 
 **A atualização da API é automática.** Um push na `main` testa, constrói e publica a imagem (`api.yml`); no servidor, o cron roda `docker/update.sh` a cada 5 minutos, que baixa `API_IMAGE` e, só quando a imagem mudou, recria as réplicas uma por vez (o banco não é tocado), cada uma esperando o healthcheck, enquanto o Caddy manda as requisições à outra. A primeira réplica nova aplica as migrations ao subir, com a antiga ainda servindo: uma migration precisa servir também ao código anterior (só acrescentar: uma tabela, uma coluna opcional). Uma vez, no servidor (a pasta do compose em `/srv/decisao/api`; outra pasta, troque-a no caminho de `docker/decisao-update.cron`):
 
