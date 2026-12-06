@@ -8,12 +8,12 @@ import (
 
 // The marks of decisao.net, the same as the website's and the apps' (docs/branding): the logo
 // drawn in currentColor, its rings (.brand-ring) and name (.brand-word) colored by the page,
-// and the icon of the favicon (brand-favicon.svg in the pages, brand-favicon.ico at
-// /favicon.ico; website/static and website/assets have the same).
+// and the favicon: docs/branding/favicon.png (brand-favicon.png, in the pages) and its
+// favicon.ico (brand-favicon.ico, at /favicon.ico), as in the website and the apps.
 var (
 	//go:embed brand-logo.svg
 	brandLogo string
-	//go:embed brand-favicon.svg
+	//go:embed brand-favicon.png
 	brandFavicon []byte
 	// BrandFaviconICO is the favicon.ico of the website, at /favicon.ico: a browser asks for it
 	// on any page of the API, also a JSON one
@@ -25,7 +25,7 @@ var (
 var BrandLogo = template.HTML(brandLogo)
 
 // BrandFavicon is the favicon as a data URI, so the pages need no route of their own for it
-var BrandFavicon = template.URL("data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString(brandFavicon))
+var BrandFavicon = template.URL("data:image/png;base64," + base64.StdEncoding.EncodeToString(brandFavicon))
 
 // Brand colors: the navy of the logo and, on dark backgrounds, a light tint of it
 const (

@@ -50,7 +50,7 @@ var scalar = template.Must(template.New("docs").Parse(`<!doctype html>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="theme-color" content="#223170" />
-<link rel="icon" type="image/svg+xml" href="{{.Favicon}}" />
+<link rel="icon" type="image/png" href="{{.Favicon}}" />
 <style>
   :root { --scalar-custom-header-height: 56px; }
   body { margin: 0; }
