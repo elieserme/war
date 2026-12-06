@@ -98,7 +98,8 @@
         }
       ],
       "expo-system-ui",
-      "./plugins/withRoomKeepRule"
+      "./plugins/withRoomKeepRule",
+      "./plugins/withWindowsNativeBuild"
     ],
     "scheme": "decisao",
     "userInterfaceStyle": "automatic"
