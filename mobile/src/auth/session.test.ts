@@ -121,3 +121,27 @@ test('signing out forgets everything', async () => {
   expect(getRefreshToken()).toBeNull();
   expect(secure.has(KEY)).toBe(false);
 });
+
+test('a transient 503 during refresh preserves tokens instead of signing out', async () => {
+  await saveSession(auth(1), true);
+  fetchMock.mockResolvedValueOnce(answer(503, {code: 'service_unavailable'}));
+
+  await expect(refreshSession('access-1')).rejects.toBeInstanceOf(NetworkError);
+  expect(getRefreshToken()).toBe('refresh-1');
+  expect(secure.get(KEY)).toBe('refresh-1');
+});
+
+test('an in-flight refresh does not resurrect a session cleared by signOut', async () => {
+  await saveSession(auth(1), true);
+  let resolveFetch!: (res: Response) => void;
+  fetchMock.mockReturnValueOnce(new Promise<Response>((r) => (resolveFetch = r)));
+
+  const pending = refreshSession('access-1');
+  await clearSession('signout');
+  resolveFetch(answer(200, auth(2)));
+  await pending;
+
+  expect(getAccessToken()).toBeNull();
+  expect(getRefreshToken()).toBeNull();
+  expect(secure.has(KEY)).toBe(false);
+});

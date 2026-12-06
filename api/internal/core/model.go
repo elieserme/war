@@ -127,6 +127,8 @@ type Field struct {
 	Transform     Transform
 	Default       Default
 	Mode          Mode
+	// Permission required to filter or sort by this field (matching redaction in Hooks.Present)
+	ReadPermission string
 	// The values a field the API keeps can take, for the OpenAPI document (the enum)
 	OneOfValues []string
 }
@@ -139,9 +141,10 @@ func Dec(name, column string, scale int32) Field {
 	return Field{Name: name, Column: column, Kind: Decimal, Scale: scale}
 }
 
-func (f Field) With(rules ...Rule) Field { f.Rules = rules; return f }
-func (f Field) As(t Transform) Field     { f.Transform = t; return f }
-func (f Field) In(mode Mode) Field       { f.Mode = mode; return f }
+func (f Field) With(rules ...Rule) Field      { f.Rules = rules; return f }
+func (f Field) As(t Transform) Field          { f.Transform = t; return f }
+func (f Field) In(mode Mode) Field            { f.Mode = mode; return f }
+func (f Field) Guard(permission string) Field { f.ReadPermission = permission; return f }
 
 // OneOf documents the values of a field the API keeps (a status): the enum of the document,
 // which the e2e tests check against every answer
@@ -432,6 +435,8 @@ type Child struct {
 	Fields []Field
 	// Rules of the list itself (Size(max = 50))
 	Rules []Rule
+	// Precomputed JSON field name -> index in Fields (built by Spec.Init / Routes)
+	fieldIdx map[string]int
 }
 
 // ChildRecord is a row of a child collection; ID nil when new
@@ -441,6 +446,12 @@ type ChildRecord struct {
 }
 
 func (c *Child) Index(name string) int {
+	if c.fieldIdx != nil {
+		if i, ok := c.fieldIdx[name]; ok {
+			return i
+		}
+		panic("no field " + name + " in " + c.Name)
+	}
 	for i, f := range c.Fields {
 		if f.Name == name {
 			return i
@@ -525,6 +536,24 @@ func (c *Child) Row() ChildRecord {
 func (r *ChildRecord) Get(c *Child, name string) any    { return r.Values[c.Index(name)] }
 func (r *ChildRecord) Set(c *Child, name string, v any) { r.Values[c.Index(name)] = v }
 
+func (r *ChildRecord) Text(c *Child, name string) (string, bool) {
+	s, ok := r.Get(c, name).(string)
+	return s, ok
+}
+
+func (r *ChildRecord) Bool(c *Child, name string) bool {
+	b, _ := r.Get(c, name).(bool)
+	return b
+}
+
+func (r *ChildRecord) UUIDPtr(c *Child, name string) *uuid.UUID {
+	return UUIDPtr(r.Get(c, name))
+}
+
+func (r *ChildRecord) DecimalOrZero(c *Child, name string) decimal.Decimal {
+	return DecimalOrZero(r.Get(c, name))
+}
+
 func (r ChildRecord) equal(o ChildRecord) bool {
 	if (r.ID == nil) != (o.ID == nil) || r.ID != nil && *r.ID != *o.ID {
 		return false
@@ -568,6 +597,12 @@ func (r *Record) Clone() *Record {
 }
 
 func (r *Record) index(name string) int {
+	if r.Spec.fieldIdx != nil {
+		if i, ok := r.Spec.fieldIdx[name]; ok {
+			return i
+		}
+		panic("no field " + name + " in " + r.Spec.Entity)
+	}
 	for i, f := range r.Spec.Fields {
 		if f.Name == name {
 			return i
@@ -589,11 +624,35 @@ func (r *Record) UUIDOf(name string) (uuid.UUID, bool) {
 	return id, ok
 }
 
+func (r *Record) UUIDPtr(name string) *uuid.UUID {
+	return UUIDPtr(r.Get(name))
+}
+
 func (r *Record) Bool(name string) bool { b, _ := r.Get(name).(bool); return b }
 
 func (r *Record) DecimalOf(name string) (decimal.Decimal, bool) {
 	d, ok := r.Get(name).(decimal.Decimal)
 	return d, ok
+}
+
+func (r *Record) DecimalOrZero(name string) decimal.Decimal {
+	return DecimalOrZero(r.Get(name))
+}
+
+// UUIDPtr extracts a *uuid.UUID from a record value, returning nil when absent or not a UUID.
+func UUIDPtr(v any) *uuid.UUID {
+	if id, ok := v.(uuid.UUID); ok {
+		return &id
+	}
+	return nil
+}
+
+// DecimalOrZero extracts a decimal.Decimal from a record value, returning decimal.Zero when absent.
+func DecimalOrZero(v any) decimal.Decimal {
+	if d, ok := v.(decimal.Decimal); ok {
+		return d
+	}
+	return decimal.Zero
 }
 
 // Id is the id of a stored record

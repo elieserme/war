@@ -174,7 +174,7 @@ func (h *handlers) detail(ctx context.Context, q core.Querier, t *ticket) (*core
 		}
 		if m := messages[message]; m != nil {
 			m.files = append(m.files, core.Obj("id", id, "fileName", name, "contentType", kind, "size", size,
-				"url", h.app.Images.Presigned(key)))
+				"url", h.app.Images.Presigned(ctx, key)))
 		}
 	}
 	if err := files.Err(); err != nil {

@@ -277,11 +277,11 @@ export function deviceOf(userAgent: string | null | undefined): { label: string;
 }
 
 export function SessionsPage() {
-  const { company } = useAuth();
+  const { company, user } = useAuth();
   const confirm = useConfirm();
   const queryClient = useQueryClient();
   const sessions = useQuery({
-    queryKey: ['auth-sessions', company?.id],
+    queryKey: ['auth-sessions', user?.id, company?.id],
     queryFn: ({ signal }) => api.get<SessionView[]>('/auth/sessions', undefined, { signal }),
   });
   const others = (sessions.data ?? []).filter((session) => !session.current);

@@ -26,24 +26,14 @@ jobs:
           cache: 'npm'
           cache-dependency-path: admin/package-lock.json
 
-      - name: Get npm cache directory
-        id: npm-cache-dir
-        shell: bash
-        run: cd admin && echo "dir=$(npm config get cache)" >> ${GITHUB_OUTPUT}
-
       - name: Install dependencies
-        run: cd admin && npm install --force
+        run: cd admin && npm ci
 
-      - uses: actions/cache@v6
-        id: npm-cache # use this to check for `cache-hit` ==> if: steps.npm-cache.outputs.cache-hit != 'true'
-        with:
-          path: ${{ steps.npm-cache-dir.outputs.dir }}
-          key: ${{ runner.os }}-node-${{ hashFiles('**/admin/package-lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-node-
+      - name: Type-check
+        run: cd admin && npm run type-check
 
-      - name: Build with Vite
-        run: echo "VITE_API_URL=${{ secrets.VITE_API_URL }}" > admin/.env.local 
+      - name: Configure environment
+        run: echo "VITE_API_URL=${{ secrets.VITE_API_URL }}" > admin/.env.local
 
       - name: Build with Vite
         run: cd admin && npm run build

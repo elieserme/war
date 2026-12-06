@@ -11,7 +11,7 @@ import {useQueryClient} from '@tanstack/react-query';
 import {Block, Button, Input, Text} from '../components';
 import Notice from '../components/erp/Notice';
 import {api, errorMessage} from '../api/client';
-import {useServiceOrder} from '../api/serviceOrders';
+import {useCacheServiceOrder, useServiceOrder} from '../api/serviceOrders';
 import type {ServiceOrder} from '../api/types';
 import {useTheme, useTranslation} from '../hooks';
 import {useSubmit} from '../hooks/useSubmit';
@@ -28,6 +28,7 @@ export default function ServiceOrderComplete() {
   const [form, setForm] = useState<{diagnosis: string; solution: string; warrantyDays: string} | null>(null);
   if (form === null && order) setForm({diagnosis: order.diagnosis ?? '', solution: order.solution ?? '', warrantyDays: String(order.warrantyDays)});
 
+  const cacheOrder = useCacheServiceOrder();
   const complete = useSubmit({
     mutationFn: () =>
       api.post<ServiceOrder>(`/service-orders/${id}/complete`, {
@@ -35,9 +36,8 @@ export default function ServiceOrderComplete() {
         solution: form?.solution.trim() || null,
         warrantyDays: form?.warrantyDays.trim() ? Number(form.warrantyDays) : null,
       }),
-    onSuccess: (updated) => {
-      queryClient.setQueryData(['service-orders', 'one', id], updated);
-      queryClient.invalidateQueries({queryKey: ['service-orders']});
+    onSuccess: async (updated) => {
+      await cacheOrder(updated);
       navigation.goBack();
     },
   });

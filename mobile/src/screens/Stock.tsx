@@ -4,7 +4,7 @@
  * (the balances of a page of cards in one call). The scanner button opens Scan. Opened by the cart
  * (pick), a tap puts the product in the sale and goes back to it (07 §9.1).
  */
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useMemo, useState} from 'react';
 import {ActivityIndicator, FlatList, RefreshControl} from 'react-native';
 import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {StackNavigationProp} from '@react-navigation/stack';
@@ -17,21 +17,12 @@ import {errorMessage} from '../api/client';
 import {availabilityQuery, useProducts, type ProductKind} from '../api/stock';
 import {useAuth} from '../hooks/useAuth';
 import {useCart} from '../hooks/useCart';
+import {useDebounced} from '../hooks/useDebounced';
 import {addProduct} from '../shared/sale';
 import {useStore} from '../hooks/useStore';
 import {useTheme, useTranslation} from '../hooks';
 import type {AppStackParams} from '../navigation/types';
 import {useLocalDb} from '../sync/context';
-
-/** The text after the user stops typing for a moment. */
-function useDebounced(value: string, ms = 350) {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), ms);
-    return () => clearTimeout(timer);
-  }, [value, ms]);
-  return debounced;
-}
 
 export default function Stock() {
   const {t} = useTranslation();

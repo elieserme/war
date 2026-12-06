@@ -46,7 +46,7 @@ export async function preparePhoto(sourceUri: string, width?: number, height?: n
 export function photoItem(orderId: string, id: string, uri: string): NewItem {
   const body: PhotoBody = {
     file: {uri, name: `${id}.jpg`, type: 'image/jpeg'},
-    fields: {kind: 'photo', fileName: `foto-${id}.jpg`},
+    fields: {id, kind: 'photo', fileName: `foto-${id}.jpg`},
   };
   return {kind: 'photo', entityId: orderId, method: 'POST', path: `/service-orders/${orderId}/attachments`, body};
 }
@@ -62,6 +62,12 @@ export function photoOf(item: OutboxItem): QueuedPhoto | null {
 export async function deletePhotoFile(item: OutboxItem): Promise<void> {
   const photo = photoOf(item);
   if (photo) await FileSystem.deleteAsync(photo.uri, {idempotent: true});
+}
+
+/** Erases all queued unencrypted photo files on sign-out / device revocation */
+export async function clearPhotoQueueDir(): Promise<void> {
+  if (!FileSystem.documentDirectory) return;
+  await FileSystem.deleteAsync(DIRECTORY, {idempotent: true}).catch(() => undefined);
 }
 
 interface LegacyPhoto {

@@ -13,9 +13,9 @@ import Constants from 'expo-constants';
 import {fetch as streamFetch} from 'expo/fetch';
 
 import {API_URL} from '../config';
-import {getAccessToken, refreshSession} from '../auth/session';
+import {getAccessToken, onSession, refreshSession} from '../auth/session';
 import {deleteLocalDb, openLocalDb} from '../db/expo';
-import {deletePhotoFile} from '../lib/photoQueue';
+import {clearPhotoQueueDir, deletePhotoFile} from '../lib/photoQueue';
 import {SyncEngine} from '../sync/engine';
 import type {StreamFetch} from '../sync/events';
 import {apiHttp} from '../sync/http';
@@ -48,18 +48,41 @@ export function SyncProvider({children}: {children: React.ReactNode}) {
     signOutRef.current = signOut;
   }, [signOut]);
   const open = useRef<Open | null>(null);
+  const visited = useRef<Map<string, {companyId: string; userId: string}>>(new Map());
 
-  /** Closes the database of the session and erases it with its key */
+  /** Closes the database of the session and erases every company DB opened on this session + queued photos */
   const erase = useCallback(async () => {
     const current = open.current;
-    if (!current) return;
     open.current = null;
     setValue(closed);
     await setActiveSync(null);
     await unregisterSync();
-    await current.close();
-    await deleteLocalDb(current.companyId, current.userId);
+    if (current) {
+      visited.current.set(`${current.companyId}:${current.userId}`, {
+        companyId: current.companyId,
+        userId: current.userId,
+      });
+      await current.close();
+    }
+    const toDelete = Array.from(visited.current.values());
+    visited.current.clear();
+    for (const pair of toDelete) {
+      await deleteLocalDb(pair.companyId, pair.userId).catch(() => undefined);
+    }
+    await clearPhotoQueueDir();
   }, []);
+
+  // Ensure background sync stops on any session end (including expiration / forgetLocked), not only explicit signOut
+  useEffect(
+    () =>
+      onSession((event) => {
+        if (event.type === 'signout') {
+          void setActiveSync(null).catch(() => undefined);
+          void unregisterSync().catch(() => undefined);
+        }
+      }),
+    [],
+  );
 
   useEffect(() => {
     if (!userId || !companyId) return;
@@ -110,6 +133,7 @@ export function SyncProvider({children}: {children: React.ReactNode}) {
       });
       const off = service.subscribe((state) => setValue((v) => (v.engine === engine ? {...v, state} : v)));
       let closing: Promise<void> | null = null;
+      visited.current.set(`${companyId}:${userId}`, {companyId, userId});
       open.current = {
         companyId,
         userId,

@@ -3,6 +3,7 @@
  * permissions and stores; and the calls of /v1/auth. The pages use useAuth().
  */
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { api, API_URL, setUnauthorizedHandler } from '@/api/client';
 import type { AuthResponse, CompanyAccess, CompanyView, InvitationPreview, MeResponse, MfaChallenge, SignInResult, SignUpRequest, UserView } from '@/api/types';
 import { clearSession, getRefreshToken, onSession, refreshSession, saveSession } from './session';
@@ -104,38 +105,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const queryClient = useQueryClient();
   // The other tabs (and a refresh refused in this one)
   const companyId = useRef<string | null>(null);
+  const userId = useRef<string | null>(null);
   companyId.current = state.company?.id ?? null;
+  userId.current = state.user?.id ?? null;
   useEffect(
     () =>
       onSession((event) => {
         if (event.type === 'signout') {
+          queryClient.clear();
           setState({ ...signedOut, endedBy: event.reason });
           return;
         }
         const switched = companyId.current !== null && companyId.current !== event.auth.company.id;
+        const userChanged = userId.current !== null && userId.current !== event.auth.user.id;
+        if (switched || userChanged) queryClient.clear();
         setState((current) => fromAuth(event.auth, switched ? [] : current.stores));
         // A switch of company in another tab: the stores of the new membership
         if (switched) void loadMe().catch(() => {});
       }),
-    [loadMe],
+    [loadMe, queryClient],
   );
 
   useEffect(() => {
-    setUnauthorizedHandler(() => setState({ ...signedOut, endedBy: 'expired' }));
+    setUnauthorizedHandler(() => {
+      queryClient.clear();
+      setState({ ...signedOut, endedBy: 'expired' });
+    });
     return () => setUnauthorizedHandler(null);
-  }, []);
+  }, [queryClient]);
 
   // remember undefined: as the current session (a switch of company keeps "remember me")
   const start = useCallback(
     async (auth: AuthResponse, remember?: boolean) => {
+      queryClient.clear();
       saveSession(auth, remember);
       setState(fromAuth(auth));
       // The stores of the membership come only from /auth/me
       await loadMe().catch(() => {});
     },
-    [loadMe],
+    [loadMe, queryClient],
   );
 
   const value = useMemo<AuthContextValue>(() => {

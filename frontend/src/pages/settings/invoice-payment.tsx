@@ -179,7 +179,10 @@ export function InvoicePaymentDialog({
     [queryClient, onClose],
   );
 
-  if (checkout.data) initialize(checkout.data.publicKey);
+  const publicKey = checkout.data?.publicKey;
+  useEffect(() => {
+    if (publicKey) initialize(publicKey);
+  }, [publicKey]);
 
   const submit = async ({
     selectedPaymentMethod,

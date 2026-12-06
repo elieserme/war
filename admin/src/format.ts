@@ -10,23 +10,34 @@ export const formatInteger = (value: unknown): string => (empty(value) ? "—" :
 export const formatDateTime = (value: unknown): string =>
   empty(value) ? "—" : new Date(String(value)).toLocaleString(LOCALE, { dateStyle: "short", timeStyle: "short" });
 
-export const formatDate = (value: unknown): string =>
-  empty(value) ? "—" : new Date(String(value)).toLocaleDateString(LOCALE);
+/** Calendar date (YYYY-MM-DD) formatted directly without UTC timezone shift; timestamps formatted in local time. */
+export const formatDate = (value: unknown): string => {
+  if (empty(value)) return "—";
+  const text = String(value);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+    const [year, month, day] = text.split("-");
+    return `${day}/${month}/${year}`;
+  }
+  return new Date(text).toLocaleDateString(LOCALE);
+};
 
 /** A CNPJ (numeric or alphanumeric) as 00.000.000/0000-00. */
 export const formatCnpj = (value: unknown): string => {
-  const text = String(value ?? "");
-  return text.length === 14 ? `${text.slice(0, 2)}.${text.slice(2, 5)}.${text.slice(5, 8)}/${text.slice(8, 12)}-${text.slice(12)}` : text || "—";
+  const raw = String(value ?? "").trim();
+  const clean = raw.replace(/[^0-9A-Za-z]/g, "").toUpperCase();
+  return clean.length === 14 ? `${clean.slice(0, 2)}.${clean.slice(2, 5)}.${clean.slice(5, 8)}/${clean.slice(8, 12)}-${clean.slice(12)}` : raw || "—";
 };
 
 export const ROLE_LABEL: Record<string, string> = {
-  owner: "Dono",
+  owner: "Proprietário",
   admin: "Administrador",
   manager: "Gerente",
   seller: "Vendedor",
   cashier: "Caixa",
   technician: "Técnico",
+  stock_keeper: "Estoquista",
   stockist: "Estoquista",
+  finance: "Financeiro",
   financial: "Financeiro",
   buyer: "Comprador",
 };

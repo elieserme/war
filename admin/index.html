@@ -13,17 +13,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
     <meta name="theme-color" content="#223170" />
-    <script>
-      // The theme before React loads (no white flash); the key is MODE_STORAGE_KEY of src/theme.ts
-      (function () {
-        try {
-          var mode = localStorage.getItem('decisao-admin-mode') || 'system';
-          var dark = mode === 'dark' || (mode !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-          document.documentElement.classList.add(dark ? 'dark' : 'light');
-          document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
-        } catch (e) {}
-      })();
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>

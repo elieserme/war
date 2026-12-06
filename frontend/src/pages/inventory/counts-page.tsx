@@ -183,13 +183,16 @@ export function CountFormPage() {
 
 /** The lines typed that differ from the saved counts (only those go to PUT /items). */
 export function changedCounts(items: Pick<InventoryCountItem, 'productId' | 'countedQuantity'>[], typed: Record<string, string>) {
+  const byProduct = new Map(items.map((item) => [item.productId, item.countedQuantity]));
   return Object.entries(typed).flatMap(([productId, text]) => {
     const value = parseDecimal(text);
     if (value === null) return [];
-    const saved = items.find((item) => item.productId === productId)?.countedQuantity;
+    const saved = byProduct.get(productId);
     return saved !== null && saved !== undefined && Number(saved) === Number(value) ? [] : [{ productId, countedQuantity: value }];
   });
 }
+
+const COUNT_PAGE_SIZE = 100;
 
 export function CountPage() {
   const { id } = useParams();
@@ -200,10 +203,12 @@ export function CountPage() {
   const key = ['inventory-counts', company?.id, id];
   const query = useQuery({ queryKey: key, queryFn: ({ signal }) => api.get<InventoryCount>(`/inventory-counts/${id}`, undefined, { signal }) });
   const count = query.data;
-  const names = useProductNames(count?.items.map((item) => item.productId) ?? []);
+  const productIds = useMemo(() => count?.items.map((item) => item.productId) ?? [], [count?.items]);
+  const names = useProductNames(productIds);
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [extra, setExtra] = useState<{ id: string; name: string }[]>([]);
   const [filter, setFilter] = useState('');
+  const [page, setPage] = useState(0);
 
   const changed = (next: InventoryCount, message?: string) => {
     queryClient.setQueryData(key, next);
@@ -218,7 +223,7 @@ export function CountPage() {
     },
     onError: (error) => toast.error(errorMessage(error)),
   });
-  const pending = count ? changedCounts(count.items, typed) : [];
+  const pending = useMemo(() => (count ? changedCounts(count.items, typed) : []), [count, typed]);
   const saveCounts = useMutation({
     mutationFn: () => api.put<InventoryCount>(`/inventory-counts/${id}/items`, { items: pending }),
     onSuccess: (next) => {
@@ -229,18 +234,46 @@ export function CountPage() {
     onError: (error) => toast.error(errorMessage(error)),
   });
 
+  const rows = useMemo(() => {
+    if (!count) return [];
+    const existingIds = new Set(count.items.map((item) => item.productId));
+    return [
+      ...count.items.map((item) => ({ ...item, name: names.get(item.productId)?.name ?? '…', sku: names.get(item.productId)?.sku ?? '' })),
+      ...extra
+        .filter((product) => !existingIds.has(product.id))
+        .map((product) => ({
+          productId: product.id,
+          name: product.name,
+          sku: '',
+          expectedQuantity: null,
+          countedQuantity: null,
+          difference: null,
+          countedBy: null,
+          countedAt: null,
+        })),
+    ];
+  }, [count, names, extra]);
+  const shown = useMemo(() => {
+    const q = filter.trim().toLowerCase();
+    return q ? rows.filter((row) => `${row.name} ${row.sku}`.toLowerCase().includes(q)) : rows;
+  }, [rows, filter]);
+  const countedRows = useMemo(() => (count ? count.items.filter((item) => item.countedQuantity !== null) : []), [count]);
+  const differences = useMemo(
+    () => countedRows.filter((item) => toNumber(item.countedQuantity) !== toNumber(item.expectedQuantity)),
+    [countedRows],
+  );
+  const pageCount = Math.max(1, Math.ceil(shown.length / COUNT_PAGE_SIZE));
+  const safePage = Math.min(page, pageCount - 1);
+  const visibleRows = useMemo(
+    () => (shown.length > COUNT_PAGE_SIZE ? shown.slice(safePage * COUNT_PAGE_SIZE, (safePage + 1) * COUNT_PAGE_SIZE) : shown),
+    [shown, safePage],
+  );
+
   if (query.isLoading) return <Skeleton className="h-96" />;
   if (!count) return <div>{query.error && <FormAlert message={errorMessage(query.error)} />}</div>;
 
   const manage = can('stock.inventory');
   const counting = count.status === 'counting';
-  const rows = [
-    ...count.items.map((item) => ({ ...item, name: names.get(item.productId)?.name ?? '…', sku: names.get(item.productId)?.sku ?? '' })),
-    ...extra.filter((product) => !count.items.some((item) => item.productId === product.id)).map((product) => ({ productId: product.id, name: product.name, sku: '', expectedQuantity: null, countedQuantity: null, difference: null, countedBy: null, countedAt: null })),
-  ];
-  const shown = filter.trim() ? rows.filter((row) => `${row.name} ${row.sku}`.toLowerCase().includes(filter.trim().toLowerCase())) : rows;
-  const countedRows = count.items.filter((item) => item.countedQuantity !== null);
-  const differences = countedRows.filter((item) => toNumber(item.countedQuantity) !== toNumber(item.expectedQuantity));
 
   const close = () =>
     confirm({
@@ -308,7 +341,14 @@ export function CountPage() {
               <InputGroupAddon>
                 <Search />
               </InputGroupAddon>
-              <InputGroupInput placeholder="Filtrar produtos" value={filter} onChange={(event) => setFilter(event.target.value)} />
+              <InputGroupInput
+                placeholder="Filtrar produtos"
+                value={filter}
+                onChange={(event) => {
+                  setFilter(event.target.value);
+                  setPage(0);
+                }}
+              />
             </InputGroup>
             <div className="flex items-center gap-4 text-sm text-muted-foreground">
               <span>
@@ -334,7 +374,7 @@ export function CountPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {shown.map((row) => {
+              {visibleRows.map((row) => {
                 const text = typed[row.productId] ?? (row.countedQuantity === null ? '' : decimalText(String(Number(row.countedQuantity))));
                 const value = parseDecimal(text);
                 const difference = value === null || row.expectedQuantity === null ? null : Number(value) - toNumber(row.expectedQuantity);
@@ -347,7 +387,13 @@ export function CountPage() {
                     <TableCell className="text-end text-muted-foreground">{row.expectedQuantity === null ? '—' : formatQuantity(row.expectedQuantity)}</TableCell>
                     <TableCell className="text-end">
                       {counting && manage ? (
-                        <Input className="h-8 text-end" inputMode="decimal" aria-label={`Contado de ${row.name}`} value={text} onChange={(event) => setTyped({ ...typed, [row.productId]: event.target.value })} />
+                        <Input
+                          className="h-8 text-end"
+                          inputMode="decimal"
+                          aria-label={`Contado de ${row.name}`}
+                          value={text}
+                          onChange={(event) => setTyped((prev) => ({ ...prev, [row.productId]: event.target.value }))}
+                        />
                       ) : (
                         formatQuantity(row.countedQuantity)
                       )}
@@ -360,6 +406,21 @@ export function CountPage() {
               })}
             </TableBody>
           </Table>
+        )}
+        {pageCount > 1 && (
+          <div className="flex items-center justify-between border-t border-border px-4 py-3 text-sm text-muted-foreground">
+            <span>
+              Página {safePage + 1} de {pageCount} ({shown.length} produtos)
+            </span>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" disabled={safePage === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>
+                Anterior
+              </Button>
+              <Button variant="outline" size="sm" disabled={safePage >= pageCount - 1} onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}>
+                Próxima
+              </Button>
+            </div>
+          </div>
         )}
       </Card>
       {count.notes && <p className="mt-4 whitespace-pre-line text-sm text-muted-foreground">{count.notes}</p>}

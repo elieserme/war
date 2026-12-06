@@ -6,7 +6,6 @@ import {
   Alert,
   Box,
   Button,
-  Card,
   Chip,
   InputAdornment,
   LinearProgress,
@@ -19,16 +18,17 @@ import {
   TableRow,
   TextField,
 } from "@mui/material";
-import { DataGrid, type GridColDef, type GridPaginationModel } from "@mui/x-data-grid";
+import { type GridColDef, type GridPaginationModel } from "@mui/x-data-grid";
 
 import { api } from "../api";
 import { ConfirmDialog, Field, FieldGrid, Section, StatusChip, useToast } from "../components/common";
 import { PageHeader } from "../components/Layout";
+import { ServerDataGrid } from "../components/ServerDataGrid";
 import { formatCnpj, formatDateTime, formatInteger, roleLabel, SUBSCRIPTION_STATUS } from "../format";
 import { type Invoice, InvoiceTable } from "./Invoices";
 import { NewTicketDialog } from "./Support";
 import { type Subscription, SubscriptionChip, SubscriptionSection } from "./SubscriptionSection";
-import { useLoad } from "../useLoad";
+import { useDebounced, useLoad } from "../useLoad";
 
 export interface PlatformCompany {
   id: string;
@@ -85,12 +85,13 @@ const columns: GridColDef<PlatformCompany>[] = [
 export const CompanyList = () => {
   const navigate = useNavigate();
   const [q, setQ] = useState("");
+  const debouncedQ = useDebounced(q);
   const [status, setStatus] = useState("");
   const [subscription, setSubscription] = useState("");
   const [paging, setPaging] = useState<GridPaginationModel>({ page: 0, pageSize: 25 });
   const { data, error, loading } = useLoad(
-    () => api.page<PlatformCompany>("/companies", { q, status, subscription, page: paging.page, size: paging.pageSize }),
-    [q, status, subscription, paging.page, paging.pageSize],
+    (signal) => api.page<PlatformCompany>("/companies", { q: debouncedQ, status, subscription, page: paging.page, size: paging.pageSize }, signal),
+    [debouncedQ, status, subscription, paging.page, paging.pageSize],
   );
 
   return (
@@ -141,23 +142,15 @@ export const CompanyList = () => {
         </TextField>
       </Box>
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-      <Card>
-        <DataGrid
-          autoHeight
-          rows={data?.items ?? []}
-          columns={columns}
-          rowCount={data?.total ?? 0}
-          loading={loading}
-          paginationMode="server"
-          paginationModel={paging}
-          onPaginationModelChange={setPaging}
-          pageSizeOptions={[25, 50, 100]}
-          disableColumnMenu
-          disableRowSelectionOnClick
-          onRowClick={({ row }) => navigate(`/companies/${row.id}`)}
-          sx={{ border: 0, "& .MuiDataGrid-row": { cursor: "pointer" } }}
-        />
-      </Card>
+      <ServerDataGrid
+        rows={data?.items ?? []}
+        columns={columns}
+        total={data?.total ?? 0}
+        loading={loading}
+        paging={paging}
+        onPagingChange={setPaging}
+        onRowSelect={(row) => navigate(`/companies/${row.id}`)}
+      />
     </>
   );
 };

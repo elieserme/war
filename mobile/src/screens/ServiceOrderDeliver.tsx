@@ -17,7 +17,7 @@ import Chips from '../components/erp/Chips';
 import Notice from '../components/erp/Notice';
 import {api, errorMessage} from '../api/client';
 import {useCurrentCash, usePaymentMethods} from '../api/sales';
-import {useServiceOrder} from '../api/serviceOrders';
+import {useCacheServiceOrder, useServiceOrder} from '../api/serviceOrders';
 import type {PaymentMethod, ServiceOrder} from '../api/types';
 import {useAuth} from '../hooks/useAuth';
 import {useTheme, useTranslation} from '../hooks';
@@ -70,6 +70,7 @@ export default function ServiceOrderDeliver() {
   };
   const patch = (key: string, value: Partial<PaymentRow>) => setRows((list) => list.map((row) => (row.key === key ? {...row, ...value} : row)));
 
+  const cacheOrder = useCacheServiceOrder();
   const deliver = useSubmit({
     mutationFn: () =>
       api.post<ServiceOrder>(`/service-orders/${id}/deliver`, {
@@ -77,9 +78,8 @@ export default function ServiceOrderDeliver() {
         ...(term ? {paymentTermId: order?.paymentTermId} : {}),
         signature,
       }),
-    onSuccess: (updated) => {
-      queryClient.setQueryData(['service-orders', 'one', id], updated);
-      queryClient.invalidateQueries({queryKey: ['service-orders']});
+    onSuccess: async (updated) => {
+      await cacheOrder(updated);
       queryClient.invalidateQueries({queryKey: ['cash-sessions']});
       navigation.popTo('ServiceOrder', {id, code: updated.code, done: 'delivered'});
     },

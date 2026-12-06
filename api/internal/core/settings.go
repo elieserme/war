@@ -54,10 +54,12 @@ type Settings struct {
 	ImageMaxConcurrent        int
 	PasswordHashMaxConcurrent int
 	TenantWriteMaxConcurrent  int
-	JobsEnabled               bool
-	ReportMaxRows             int
-	ReportTimeoutSeconds      int
-	ReportMaxConcurrent       int
+	// Max public auth requests per IP per minute (AUTH_RATE_LIMIT_PER_MINUTE; 0 disables)
+	AuthRateLimitPerMinute int
+	JobsEnabled            bool
+	ReportMaxRows          int
+	ReportTimeoutSeconds   int
+	ReportMaxConcurrent    int
 	// A company nobody signed in to for this many days is deleted, schema and all
 	TenantInactiveDays    int
 	TenantRetentionEnable bool
@@ -191,6 +193,7 @@ func SettingsFrom(get func(string) string) (*Settings, error) {
 		ImageMaxConcurrent:         atLeastOne("IMAGE_MAX_CONCURRENT", 4),
 		PasswordHashMaxConcurrent:  atLeastOne("PASSWORD_HASH_MAX_CONCURRENT", 4),
 		TenantWriteMaxConcurrent:   atLeastOne("TENANT_WRITE_MAX_CONCURRENT", 4),
+		AuthRateLimitPerMinute:     int(max(number("AUTH_RATE_LIMIT_PER_MINUTE", 30), 0)),
 		JobsEnabled:                flag("JOBS_ENABLED", true),
 		ReportMaxRows:              atLeastOne("REPORT_MAX_ROWS", 20_000),
 		ReportTimeoutSeconds:       atLeastOne("REPORT_TIMEOUT_SECONDS", 60),

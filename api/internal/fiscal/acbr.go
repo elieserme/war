@@ -142,8 +142,9 @@ func errorOf(status int, data []byte) *acbrError {
 	return e
 }
 
-// bearer is the token: the one in memory, the one of acbr_token, or a new one (under a lock,
-// so the replicas ask once). stale is a token the API refused, never used again.
+// bearer is the token: the one in memory, the one of acbr_token, or a new one. stale is a
+// token the API refused, never used again. The OAuth HTTP call runs outside any DB transaction
+// so pool connections and advisory locks are never held across network I/O.
 func (a *ACBr) bearer(ctx context.Context, stale string) (string, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -153,37 +154,53 @@ func (a *ACBr) bearer(ctx context.Context, stale string) (string, error) {
 	if fresh(a.token, a.expires) {
 		return a.token, nil
 	}
-	tx, err := a.db.Pool.Begin(ctx)
-	if err != nil {
+	// Short read outside any transaction
+	if conn, err := a.db.Acquire(ctx); err != nil {
 		return "", err
-	}
-	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, "select pg_advisory_xact_lock(hashtext('acbr_token'))"); err != nil {
-		return "", err
-	}
-	var sealed string
-	var expires time.Time
-	err = tx.QueryRow(ctx, "select access_token, expires_at from acbr_token where id = 1").Scan(&sealed, &expires)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return "", err
-	}
-	if err == nil {
-		if token, err := a.sealer.Open(sealed); err == nil && fresh(token, expires) {
-			a.token, a.expires = token, expires
-			return token, nil
+	} else {
+		var sealed string
+		var expires time.Time
+		qErr := conn.QueryRow(ctx, "select access_token, expires_at from acbr_token where id = 1").Scan(&sealed, &expires)
+		conn.Release()
+		if qErr != nil && !errors.Is(qErr, pgx.ErrNoRows) {
+			return "", qErr
+		}
+		if qErr == nil {
+			if token, err := a.sealer.Open(sealed); err == nil && fresh(token, expires) {
+				a.token, a.expires = token, expires
+				return token, nil
+			}
 		}
 	}
+	// Fetch new OAuth token with no DB connection or transaction held
 	token, expires, err := a.newToken(ctx)
 	if err != nil {
 		return "", err
 	}
-	if sealed, err := a.sealer.Seal(token); err == nil {
-		if _, err := tx.Exec(ctx, `insert into acbr_token (id, access_token, expires_at, updated_at) values (1, $1, $2, now())
+	sealed, sealErr := a.sealer.Seal(token)
+	if sealErr != nil {
+		slog.Warn("acbr token seal failed", "err", sealErr)
+	} else {
+		saveCtx := context.WithoutCancel(ctx)
+		conn, err := a.db.Acquire(saveCtx)
+		if err != nil {
+			return "", err
+		}
+		defer conn.Release()
+		tx, err := conn.Begin(saveCtx)
+		if err != nil {
+			return "", err
+		}
+		defer tx.Rollback(saveCtx)
+		if _, err := tx.Exec(saveCtx, "select pg_advisory_xact_lock(hashtext('acbr_token'))"); err != nil {
+			return "", err
+		}
+		if _, err := tx.Exec(saveCtx, `insert into acbr_token (id, access_token, expires_at, updated_at) values (1, $1, $2, now())
 			on conflict (id) do update set access_token = excluded.access_token, expires_at = excluded.expires_at, updated_at = now()`,
 			sealed, expires); err != nil {
 			return "", err
 		}
-		if err := tx.Commit(ctx); err != nil {
+		if err := tx.Commit(saveCtx); err != nil {
 			return "", err
 		}
 	}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/gofiber/fiber/v3"
@@ -35,7 +36,7 @@ type Hooks interface {
 	// After any committed write
 	AfterWrite(app *App)
 	// On every record answered: the URLs of its images, what the caller may not see
-	Present(app *App, caller *Caller, record *Record, view *Object) error
+	Present(ctx context.Context, app *App, caller *Caller, record *Record, view *Object) error
 	// The fields of the users a record belongs to, when the caller sees only those of theirs
 	Owner(app *App, caller *Caller) []string
 	// Conditions of the list from parameters the generic filters do not know (Spec.Extra)
@@ -46,19 +47,19 @@ type Hooks interface {
 // page in one query (into Record.Preloaded) before the Present of each record, instead of a
 // query per record. Present still reads it alone for a record outside a page.
 type Preloader interface {
-	Preload(app *App, caller *Caller, records []*Record) error
+	Preload(ctx context.Context, app *App, caller *Caller, records []*Record) error
 }
 
 type NoHooks struct{}
 
-func (NoHooks) Validate(*Tx, *Caller, *Record, *Record) error { return nil }
-func (NoHooks) Check(*Record, *Errors)                        {}
-func (NoHooks) AfterCreate(*Tx, *Record) error                { return nil }
-func (NoHooks) BeforeDelete(*Tx, *Record) error               { return nil }
-func (NoHooks) AfterWrite(*App)                               {}
-func (NoHooks) Present(*App, *Caller, *Record, *Object) error { return nil }
-func (NoHooks) Owner(*App, *Caller) []string                  { return nil }
-func (NoHooks) Filter(Origin, *Query) error                   { return nil }
+func (NoHooks) Validate(*Tx, *Caller, *Record, *Record) error                  { return nil }
+func (NoHooks) Check(*Record, *Errors)                                         {}
+func (NoHooks) AfterCreate(*Tx, *Record) error                                 { return nil }
+func (NoHooks) BeforeDelete(*Tx, *Record) error                                { return nil }
+func (NoHooks) AfterWrite(*App)                                                {}
+func (NoHooks) Present(context.Context, *App, *Caller, *Record, *Object) error { return nil }
+func (NoHooks) Owner(*App, *Caller) []string                                   { return nil }
+func (NoHooks) Filter(Origin, *Query) error                                    { return nil }
 
 // Spec is a record of the company and its endpoints
 type Spec struct {
@@ -80,11 +81,20 @@ type Spec struct {
 	// A POST with the id of a record the company already has answers 200 with it rather
 	// than 409: a client that creates offline (the desktop, 12 §3.4) sends again safely
 	ClientIDs bool
-	Hooks     Hooks
+	// Optional JSON name of the store field (e.g. "storeId") enforced against Caller.StoreScope()
+	StoreField string
+	Hooks      Hooks
+	// Precomputed JSON field name -> index in Fields (built by Init / Routes)
+	fieldIdx map[string]int
 }
 
+// Init validates field uniqueness and precomputes O(1) JSON-name lookup indexes for the Spec
+// and all of its Children. Called automatically by Routes; safe to call at startup for Specs
+// without generic CRUD routes.
+func (s *Spec) Init() { s.checkNames() }
+
 // checkNames panics on a JSON name used twice in the record or in a child: Record.json adds
-// them without a lookup
+// them without a lookup. Also builds O(1) fieldIdx maps for the Spec and every Child.
 func (s *Spec) checkNames() {
 	unique := func(where string, names []string) {
 		seen := map[string]bool{"id": true}
@@ -96,18 +106,25 @@ func (s *Spec) checkNames() {
 		}
 	}
 	var names []string
-	for _, f := range s.Fields {
+	idx := make(map[string]int, len(s.Fields))
+	for i, f := range s.Fields {
 		names = append(names, f.Name)
+		idx[f.Name] = i
 	}
-	for _, c := range s.Children {
+	for ci := range s.Children {
+		c := &s.Children[ci]
 		names = append(names, c.Name)
 		var fields []string
-		for _, f := range c.Fields {
+		cidx := make(map[string]int, len(c.Fields))
+		for i, f := range c.Fields {
 			fields = append(fields, f.Name)
+			cidx[f.Name] = i
 		}
 		unique(s.Table+"."+c.Name, fields)
+		c.fieldIdx = cidx
 	}
 	unique(s.Table, names)
+	s.fieldIdx = idx
 }
 
 func (s *Spec) Action(action string) string {
@@ -125,6 +142,12 @@ func (s *Spec) trash() string {
 }
 
 func (s *Spec) column(name string) string {
+	if s.fieldIdx != nil {
+		if i, ok := s.fieldIdx[name]; ok {
+			return s.Fields[i].Column
+		}
+		return name
+	}
 	for _, f := range s.Fields {
 		if f.Name == name {
 			return f.Column
@@ -133,10 +156,21 @@ func (s *Spec) column(name string) string {
 	return name
 }
 
-// Columns of the filters and the sort: the id, the fields and the audit columns
-func (s *Spec) Columns() []Column {
+// Columns of the filters and the sort: the id, the visible fields and the audit columns
+func (s *Spec) Columns() []Column { return s.columns(nil) }
+
+// ColumnsFor are the filterable and sortable columns the caller is allowed to see
+func (s *Spec) ColumnsFor(caller *Caller) []Column { return s.columns(caller) }
+
+func (s *Spec) columns(caller *Caller) []Column {
 	columns := []Column{{Name: "id", SQL: "id", Kind: UUID}}
 	for _, f := range s.Fields {
+		if f.Mode == Hidden {
+			continue
+		}
+		if f.ReadPermission != "" && caller != nil && !caller.Can(f.ReadPermission) {
+			continue
+		}
 		columns = append(columns, Column{Name: f.Name, SQL: f.Column, Kind: f.Kind, Nullable: !f.RequiredValue})
 	}
 	return append(columns,
@@ -501,26 +535,26 @@ func Delete(tx *Tx, record *Record) error {
 }
 
 // Present is the record as answered
-func Present(app *App, caller *Caller, record *Record) (*Object, error) {
+func Present(ctx context.Context, app *App, caller *Caller, record *Record) (*Object, error) {
 	view := record.View()
-	if err := record.Spec.Hooks.Present(app, caller, record, view); err != nil {
+	if err := record.Spec.Hooks.Present(ctx, app, caller, record, view); err != nil {
 		return nil, err
 	}
 	return view, nil
 }
 
 // PresentAll is Present of each record, with the Preload of their hooks in one query
-func PresentAll(app *App, caller *Caller, records []*Record) ([]any, error) {
+func PresentAll(ctx context.Context, app *App, caller *Caller, records []*Record) ([]any, error) {
 	if len(records) > 0 {
 		if preloader, ok := records[0].Spec.Hooks.(Preloader); ok {
-			if err := preloader.Preload(app, caller, records); err != nil {
+			if err := preloader.Preload(ctx, app, caller, records); err != nil {
 				return nil, err
 			}
 		}
 	}
 	items := make([]any, 0, len(records))
 	for _, r := range records {
-		v, err := Present(app, caller, r)
+		v, err := Present(ctx, app, caller, r)
 		if err != nil {
 			return nil, err
 		}
@@ -561,9 +595,39 @@ func OwnerFilter(app *App, caller *Caller, spec *Spec, q *Query) {
 	q.Push(")")
 }
 
-// RequireVisible is 404 when the record belongs to another user and the caller sees only
-// their own
+// StoreFilter pushes " and <store_col> = any($N)" when the spec is store-scoped and the caller
+// is restricted to specific stores (membership_store).
+func StoreFilter(caller *Caller, spec *Spec, q *Query) {
+	if spec.StoreField == "" {
+		return
+	}
+	scope := caller.StoreScope()
+	if len(scope) == 0 {
+		return
+	}
+	q.Push(" and " + spec.column(spec.StoreField) + " = any(").Bind(scope).Push(")")
+}
+
+// RequireStoreAccess returns 403 when the caller tries to write a record for a store outside
+// their membership_store restriction.
+func RequireStoreAccess(caller *Caller, record *Record) error {
+	if record.Spec.StoreField == "" {
+		return nil
+	}
+	if storeID, ok := record.UUIDOf(record.Spec.StoreField); ok && !caller.AllowedStore(storeID) {
+		return Forbidden("store_forbidden", "Você não tem acesso a esta loja.")
+	}
+	return nil
+}
+
+// RequireVisible is 404 when the record belongs to another user or disallowed store and the
+// caller has restricted visibility.
 func RequireVisible(app *App, caller *Caller, record *Record) error {
+	if record.Spec.StoreField != "" {
+		if storeID, ok := record.UUIDOf(record.Spec.StoreField); ok && !caller.AllowedStore(storeID) {
+			return NotFound()
+		}
+	}
 	names := record.Spec.Hooks.Owner(app, caller)
 	if names == nil {
 		return nil
@@ -590,7 +654,7 @@ func Answer(ctx context.Context, app *App, caller *Caller, spec *Spec, id uuid.U
 	if record == nil {
 		return nil, NotFound()
 	}
-	return Present(app, caller, record)
+	return Present(ctx, app, caller, record)
 }
 
 // ReplaceImage replaces (or with nil removes) the image of a record, kept in its hidden
@@ -683,39 +747,38 @@ func (r *resource) list(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	columns := spec.Columns()
+	columns := spec.ColumnsFor(caller)
 	var search []string
 	for _, name := range spec.Search {
 		search = append(search, spec.column(name))
 	}
-	filter := func(q *Query) error {
-		q.Push(" where tenant_id = ").Bind(tenant)
-		OwnerFilter(r.app, caller, spec, q)
-		if err := ApplyFilters(q, columns, origin.Params, spec.Extra, search); err != nil {
-			return err
-		}
-		return spec.Hooks.Filter(origin, q)
+	// Build the WHERE clause once and reuse for both COUNT and SELECT.
+	where := NewQuery(" where tenant_id = ").Bind(tenant)
+	where.Tenant = tenant
+	OwnerFilter(r.app, caller, spec, where)
+	StoreFilter(caller, spec, where)
+	if err := ApplyFilters(where, columns, origin.Params, spec.Extra, search); err != nil {
+		return err
 	}
-	count := NewQuery("select count(*) from " + spec.Table)
-	count.Tenant = tenant
-	if err := filter(count); err != nil {
+	if err := spec.Hooks.Filter(origin, where); err != nil {
 		return err
 	}
 	order, err := OrderBy(columns, origin.Params, "id")
 	if err != nil {
 		return err
 	}
+	countSQL := "select count(*) from " + spec.Table + where.SQL()
+	countArgs := slices.Clone(where.Args)
 	sel := NewQuery("select " + strings.Join(append([]string{"id"}, spec.fieldColumns()...), ", ") + " from " + spec.Table)
 	sel.Tenant = tenant
-	if err := filter(sel); err != nil {
-		return err
-	}
+	sel.Push(where.SQL())
+	sel.Args = append(sel.Args, where.Args...)
 	sel.Push(order).Push(" limit ").Bind(size).Push(" offset ").Bind(page * size)
 	var total int64
 	var records []*Record
 	// The total and the page in one round trip
 	batch := &pgx.Batch{}
-	batch.Queue(count.SQL(), count.Args...).QueryRow(func(row pgx.Row) error { return row.Scan(&total) })
+	batch.Queue(countSQL, countArgs...).QueryRow(func(row pgx.Row) error { return row.Scan(&total) })
 	batch.Queue(sel.SQL(), sel.Args...).Query(func(rows pgx.Rows) error {
 		var err error
 		records, err = scanRecords(rows, spec)
@@ -730,7 +793,7 @@ func (r *resource) list(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	items, err := PresentAll(r.app, caller, records)
+	items, err := PresentAll(ctx, r.app, caller, records)
 	if err != nil {
 		return err
 	}
@@ -739,13 +802,17 @@ func (r *resource) list(c fiber.Ctx) error {
 
 func (r *resource) count(c fiber.Ctx) error {
 	ctx := c.Context()
-	_, tenant, err := r.app.Start(c, r.spec.Action("read"))
+	caller, tenant, err := r.app.Start(c, r.spec.Action("read"))
 	if err != nil {
 		return err
 	}
+	q := NewQuery("select count(*) from " + r.spec.Table + " where tenant_id = ").Bind(tenant)
+	q.Tenant = tenant
+	OwnerFilter(r.app, caller, r.spec, q)
+	StoreFilter(caller, r.spec, q)
 	var total int64
-	err = r.app.DB.Read(ctx, tenant, func(q Querier) error {
-		return DBErr(q.QueryRow(ctx, "select count(*) from "+r.spec.Table+" where tenant_id = $1", tenant).Scan(&total))
+	err = r.app.DB.Read(ctx, tenant, func(db Querier) error {
+		return DBErr(db.QueryRow(ctx, q.SQL(), q.Args...).Scan(&total))
 	})
 	if err != nil {
 		return err
@@ -772,7 +839,7 @@ func (r *resource) one(c fiber.Ctx) error {
 	if err := RequireVisible(r.app, caller, record); err != nil {
 		return err
 	}
-	view, err := Present(r.app, caller, record)
+	view, err := Present(ctx, r.app, caller, record)
 	if err != nil {
 		return err
 	}
@@ -823,12 +890,15 @@ func (r *resource) create(c fiber.Ctx) error {
 			if err := RequireVisible(r.app, caller, existing); err != nil {
 				return err
 			}
-			view, err := Present(r.app, caller, existing)
+			view, err := Present(ctx, r.app, caller, existing)
 			if err != nil {
 				return err
 			}
 			return OK(c, view)
 		}
+	}
+	if err := RequireStoreAccess(caller, record); err != nil {
+		return err
 	}
 	if err := spec.Hooks.Validate(tx, caller, record, nil); err != nil {
 		return err
@@ -891,6 +961,9 @@ func (r *resource) put(c fiber.Ctx) error {
 		if err := caller.Require(spec.Action("create")); err != nil {
 			return err
 		}
+		if err := RequireStoreAccess(caller, record); err != nil {
+			return err
+		}
 		if err := spec.Hooks.Validate(tx, caller, record, nil); err != nil {
 			return err
 		}
@@ -909,6 +982,9 @@ func (r *resource) put(c fiber.Ctx) error {
 		}
 		// Kept before validate, which may set what the API keeps (a total, a number)
 		Keep(existing, record)
+		if err := RequireStoreAccess(caller, record); err != nil {
+			return err
+		}
 		if err := spec.Hooks.Validate(tx, caller, record, existing); err != nil {
 			return err
 		}
@@ -989,7 +1065,7 @@ func (r *resource) revisions(c fiber.Ctx) error {
 		return err
 	}
 	var revisions []Revision
-	exists := false
+	var current *Record
 	if err := r.app.DB.Read(ctx, tenant, func(q Querier) error {
 		if revisions, err = Revisions(ctx, q, spec.Entity, id); err != nil {
 			return err
@@ -997,22 +1073,36 @@ func (r *resource) revisions(c fiber.Ctx) error {
 		// A record made without history (the seed of the signup) has none yet; 404 is for an
 		// id that never existed in the company
 		if len(revisions) == 0 {
-			exists, err = Exists(ctx, q, spec, id)
+			current, err = Find(ctx, q, spec, id, false)
 		}
 		return err
 	}); err != nil {
 		return err
 	}
-	if len(revisions) == 0 && !exists {
-		return NotFound()
-	}
-	items := []any{}
-	for _, rev := range revisions {
-		view, err := Present(r.app, caller, RecordFromSnapshot(spec, rev.Data))
-		if err != nil {
+	if len(revisions) == 0 {
+		if current == nil {
+			return NotFound()
+		}
+		if err := RequireVisible(r.app, caller, current); err != nil {
 			return err
 		}
-		items = append(items, rev.JSON(view))
+	} else {
+		latest := RecordFromSnapshot(spec, revisions[len(revisions)-1].Data)
+		if err := RequireVisible(r.app, caller, latest); err != nil {
+			return err
+		}
+	}
+	records := make([]*Record, len(revisions))
+	for i, rev := range revisions {
+		records[i] = RecordFromSnapshot(spec, rev.Data)
+	}
+	views, err := PresentAll(ctx, r.app, caller, records)
+	if err != nil {
+		return err
+	}
+	items := make([]any, len(revisions))
+	for i, rev := range revisions {
+		items[i] = rev.JSON(views[i])
 	}
 	return OK(c, items)
 }
@@ -1038,19 +1128,24 @@ func (r *resource) trashList(c fiber.Ctx) error {
 	}
 	var revisions []Revision
 	var total int64
+	ownerFields := spec.Hooks.Owner(r.app, caller)
 	if err := r.app.DB.Read(ctx, tenant, func(q Querier) error {
-		revisions, total, err = Trash(ctx, q, spec.Entity, page, size)
+		revisions, total, err = TrashFor(ctx, q, spec.Entity, page, size, ownerFields, caller.UserID)
 		return err
 	}); err != nil {
 		return err
 	}
-	items := []any{}
-	for _, rev := range revisions {
-		view, err := Present(r.app, caller, RecordFromSnapshot(spec, rev.Data))
-		if err != nil {
-			return err
-		}
-		items = append(items, rev.JSON(view))
+	records := make([]*Record, len(revisions))
+	for i, rev := range revisions {
+		records[i] = RecordFromSnapshot(spec, rev.Data)
+	}
+	views, err := PresentAll(ctx, r.app, caller, records)
+	if err != nil {
+		return err
+	}
+	items := make([]any, len(revisions))
+	for i, rev := range revisions {
+		items[i] = rev.JSON(views[i])
 	}
 	return Page(c, origin, items, page, size, total)
 }
@@ -1089,6 +1184,12 @@ func (r *resource) restore(c fiber.Ctx) error {
 	}
 	record := RecordFromSnapshot(spec, snapshot)
 	record.ID = &id
+	if err := RequireVisible(r.app, caller, record); err != nil {
+		return err
+	}
+	if err := RequireStoreAccess(caller, record); err != nil {
+		return err
+	}
 	if err := spec.Hooks.Validate(tx, caller, record, nil); err != nil {
 		return err
 	}

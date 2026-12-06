@@ -174,7 +174,9 @@ func TestOneUserWorksForTwoCompanies(t *testing.T) {
 	access := s(t, joined, "accessToken")
 	switched := api.send("POST", "/v1/auth/switch-tenant", M{"tenantId": a.CompanyID}, access).Expect(200)
 	eq(t, s(t, switched, "company.id"), a.CompanyID)
-	api.send("POST", "/v1/auth/switch-tenant", M{"tenantId": cnpj()}, access).Problem(403, "membership_inactive")
+	// The previous session was revoked by switch-tenant and cannot mint another session
+	api.send("POST", "/v1/auth/switch-tenant", M{"tenantId": a.CompanyID}, access).Problem(401, "token_invalid")
+	api.send("POST", "/v1/auth/switch-tenant", M{"tenantId": cnpj()}, s(t, switched, "accessToken")).Problem(403, "membership_inactive")
 	signin := api.post("/v1/auth/signin", M{"email": a.Email, "password": password, "tenantId": b.CompanyID}, nil).Expect(200)
 	eq(t, s(t, signin, "company.id"), b.CompanyID)
 	// Without tenantId, the last one used

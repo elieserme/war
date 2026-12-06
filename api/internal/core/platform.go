@@ -106,10 +106,12 @@ func (a *App) PlatformAuthenticate(c fiber.Ctx) (*PlatformCaller, error) {
 	var status, role string
 	var partner *uuid.UUID
 	var live bool
-	err := a.DB.Pool.QueryRow(c.Context(), `select a.status, a.role, a.partner_id,
-		exists (select 1 from platform_session s where s.family_id = $2 and s.account_id = a.id
-			and s.revoked_at is null and s.expires_at > now())
-		from platform_account a where a.id = $1`, claims.AccountID, claims.SessionID).Scan(&status, &role, &partner, &live)
+	err := a.DB.Global(c.Context(), func(q Querier) error {
+		return q.QueryRow(c.Context(), `select a.status, a.role, a.partner_id,
+			exists (select 1 from platform_session s where s.family_id = $2 and s.account_id = a.id
+				and s.revoked_at is null and s.expires_at > now())
+			from platform_account a where a.id = $1`, claims.AccountID, claims.SessionID).Scan(&status, &role, &partner, &live)
+	})
 	if IsNoRows(err) || err == nil && !live {
 		return nil, Unauthorized("token_invalid", "Sessão encerrada. Entre de novo.")
 	}

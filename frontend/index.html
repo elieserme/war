@@ -20,16 +20,7 @@
         background-color: oklch(0.145 0 0);
       }
     </style>
-    <script>
-      // The theme before React loads (no white flash); the key is THEME_KEY of App.tsx
-      (function () {
-        try {
-          const theme = localStorage.getItem('decisao-theme') || 'system';
-          const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-          if (theme === 'dark' || (theme === 'system' && prefersDark)) document.documentElement.classList.add('dark');
-        } catch (e) {}
-      })();
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
   <body class="min-h-svh font-sans antialiased">
     <div id="root" class="flex min-h-svh"></div>

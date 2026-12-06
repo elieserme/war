@@ -259,6 +259,26 @@ func LockTransaction(tx *core.Tx, id uuid.UUID) (*Transaction, error) {
 	return &t, nil
 }
 
+// LockAccounts locks the given financial_account rows in deterministic id order so multi-account
+// operations (transfers, cash openings) never AB-BA deadlock.
+func LockAccounts(tx *core.Tx, ids ...uuid.UUID) error {
+	sorted := slices.Clone(ids)
+	slices.SortFunc(sorted, func(a, b uuid.UUID) int { return slices.Compare(a[:], b[:]) })
+	sorted = slices.Compact(sorted)
+	if len(sorted) == 0 {
+		return nil
+	}
+	rows, err := tx.Query(tx.Ctx(), "select id from financial_account where tenant_id = $1 and id = any($2) order by id for update",
+		tx.Tenant, sorted)
+	if err != nil {
+		return core.DBErr(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+	}
+	return core.DBErr(rows.Err())
+}
+
 // Reverse posts the opposite transaction (kind reversal), once; a settlement reopens its
 // installment
 func Reverse(tx *core.Tx, original *Transaction, description string) (Transaction, error) {
@@ -267,6 +287,19 @@ func Reverse(tx *core.Tx, original *Transaction, description string) (Transactio
 	}
 	if original.ReversedAt != nil {
 		return Transaction{}, core.Conflict("already_reversed", "Este lançamento já foi estornado.")
+	}
+	// Lock financial_title before financial_account (via Post) to match Settle's global lock order.
+	var existing, title *core.Record
+	var at int
+	if original.InstallmentID != nil && original.Kind == "settlement" {
+		var err error
+		existing, title, at, err = FindTitleOf(tx, *original.InstallmentID)
+		if err != nil {
+			return Transaction{}, err
+		}
+		if existing == nil {
+			return Transaction{}, core.NotFound()
+		}
 	}
 	direction := Credit
 	if original.Direction == Credit {
@@ -287,14 +320,7 @@ func Reverse(tx *core.Tx, original *Transaction, description string) (Transactio
 	if err := tx.X("update financial_transaction set reversed_at = $1 where tenant_id = $3 and id = $2", tx.Now, original.ID, tx.Tenant); err != nil {
 		return reversal, err
 	}
-	if original.InstallmentID != nil && original.Kind == "settlement" {
-		existing, title, at, err := FindTitleOf(tx, *original.InstallmentID)
-		if err != nil {
-			return reversal, err
-		}
-		if existing == nil {
-			return reversal, core.NotFound()
-		}
+	if existing != nil {
 		row := &title.Children[0][at]
 		less := func(name string, by *decimal.Decimal) decimal.Decimal {
 			v := Money(row, name)
@@ -353,11 +379,15 @@ func FindTitleOf(tx *core.Tx, installment uuid.UUID) (*core.Record, *core.Record
 	if err != nil || existing == nil {
 		return nil, nil, 0, err
 	}
-	at := 0
+	at := -1
 	for i, row := range existing.Children[0] {
 		if row.ID != nil && *row.ID == installment {
 			at = i
+			break
 		}
+	}
+	if at < 0 {
+		return nil, nil, 0, nil
 	}
 	return existing, existing.Clone(), at, nil
 }

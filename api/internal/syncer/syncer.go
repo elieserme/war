@@ -402,7 +402,7 @@ func present(ctx context.Context, q core.Querier, s *session, e *entity, ids []u
 	if err != nil {
 		return nil, err
 	}
-	items, err := core.PresentAll(s.app, s.caller, records)
+	items, err := core.PresentAll(ctx, s.app, s.caller, records)
 	if err != nil {
 		return nil, err
 	}
@@ -510,6 +510,9 @@ func deletes(ctx context.Context, q core.Querier, s *session, cur *cursor, horiz
 			alive[id] = true
 		}
 		r.Close()
+		if err := r.Err(); err != nil {
+			return nil, false, core.DBErr(err)
+		}
 	}
 	out := make([]any, 0, len(found))
 	for _, d := range found {

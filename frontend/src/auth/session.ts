@@ -131,6 +131,12 @@ channel?.addEventListener('message', (message: MessageEvent<SessionEvent>) => {
   } else if (event?.type === 'signout') {
     accessToken = null;
     lastAuth = null;
+    // Clear this tab's sessionStorage too (remember=false duplicated tabs).
+    try {
+      globalThis.sessionStorage?.removeItem(REFRESH_KEY);
+    } catch {
+      // ignored
+    }
   }
   emit(event);
 });
@@ -150,10 +156,13 @@ let refreshing: Promise<AuthResponse | null> | null = null;
  * rejected: when another tab already replaced it, its tokens are used without a new refresh.
  */
 export function refreshSession(apiUrl: string, failedToken: string | null = accessToken): Promise<AuthResponse | null> {
+  const seenRefresh = getRefreshToken();
   refreshing ??= exclusive(async () => {
     if (accessToken && accessToken !== failedToken && lastAuth) return lastAuth;
     const refreshToken = getRefreshToken();
     if (!refreshToken) return null;
+    // Another tab rotated localStorage while we waited on Web Locks, before BroadcastChannel delivered.
+    if (seenRefresh && refreshToken !== seenRefresh && lastAuth) return lastAuth;
     let response: Response;
     try {
       response = await fetch(`${apiUrl}/auth/refresh`, {
@@ -166,8 +175,12 @@ export function refreshSession(apiUrl: string, failedToken: string | null = acce
       throw new TypeError('network');
     }
     if (!response.ok) {
-      clearSession('expired');
-      return null;
+      if (response.status === 400 || response.status === 401 || response.status === 403) {
+        clearSession('expired');
+        return null;
+      }
+      // Transient 5xx/429/408: preserve the refresh token instead of forcing logout.
+      throw new TypeError(`refresh_transient_${response.status}`);
     }
     const auth = (await response.json()) as AuthResponse;
     saveSession(auth);

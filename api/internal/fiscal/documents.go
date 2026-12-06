@@ -617,8 +617,42 @@ func following(d *document, now time.Time) *time.Time {
 // check asks the ACBr API about a pending or cancelling document and keeps the answer: the
 // first sending (or a sending again, when it never reached it), the nota, its cancellation.
 // After 24 h without an answer the document is an error (a cancellation goes back to
+type docLock struct {
+	mu   sync.Mutex
+	refs int
+}
+
+var docLocks = struct {
+	mu sync.Mutex
+	m  map[uuid.UUID]*docLock
+}{m: map[uuid.UUID]*docLock{}}
+
+// lockDocument serializes in-process ACBr checks per document without holding a DB transaction.
+func lockDocument(id uuid.UUID) func() {
+	docLocks.mu.Lock()
+	l := docLocks.m[id]
+	if l == nil {
+		l = &docLock{}
+		docLocks.m[id] = l
+	}
+	l.refs++
+	docLocks.mu.Unlock()
+	l.mu.Lock()
+	return func() {
+		l.mu.Unlock()
+		docLocks.mu.Lock()
+		l.refs--
+		if l.refs == 0 {
+			delete(docLocks.m, id)
+		}
+		docLocks.mu.Unlock()
+	}
+}
+
 // authorized). first is the request that created it: an error is answered, not only kept.
 func (h *handlers) check(ctx context.Context, platform bool, tenant string, id uuid.UUID, actor uuid.UUID, now time.Time, first bool) (*document, error) {
+	unlock := lockDocument(id)
+	defer unlock()
 	var d *document
 	if err := h.app.DB.Global(ctx, func(q core.Querier) error {
 		var err error
@@ -697,6 +731,19 @@ func (h *handlers) check(ctx context.Context, platform bool, tenant string, id u
 		return nil, err
 	}
 	defer tx.Close()
+	// Re-load FOR UPDATE to ensure a concurrent transition (e.g. cancel) is not overwritten.
+	var current *document
+	if d.Platform {
+		current, err = loadPlatformDocument(ctx, tx, "", d.ID, true)
+	} else {
+		current, err = loadDocument(ctx, tx, d.Tenant, d.ID, true)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if current.Status != before {
+		return current, nil
+	}
 	tx.Now = now
 	if err := store(tx, d, following(d, now)); err != nil {
 		return nil, err
@@ -795,18 +842,23 @@ func Poll(ctx context.Context, app *core.App, now time.Time) (int, error) {
 		return 0, core.DBErr(err)
 	}
 	h := &handlers{app: app, acbr: acbr}
+	checked := 0
 	for _, d := range list {
 		if d.kind == "event" {
 			if _, err := h.checkEvent(ctx, d.tenant, d.id, uuid.Nil, now); err != nil {
-				return 0, err
+				slog.Warn("Fiscal poll event failed", "event", d.id, "error", err)
+				continue
 			}
+			checked++
 			continue
 		}
 		if _, err := h.check(ctx, d.kind == "platform", d.tenant, d.id, uuid.Nil, now, false); err != nil {
-			return 0, err
+			slog.Warn("Fiscal poll document failed", "document", d.id, "error", err)
+			continue
 		}
+		checked++
 	}
-	return len(list), nil
+	return checked, nil
 }
 
 // ---- the routes of a document
@@ -1089,7 +1141,7 @@ func (h *handlers) file(c fiber.Ctx, d *document, kind string, actor uuid.UUID) 
 	if d.Number != nil {
 		name = d.Kind + "-" + *d.Number
 	}
-	return core.OK(c, core.Obj("url", h.app.Images.Presigned(*path), "fileName", name+"."+kind))
+	return core.OK(c, core.Obj("url", h.app.Images.Presigned(ctx, *path), "fileName", name+"."+kind))
 }
 
 // listDocuments is GET /v1/fiscal-documents: newest first, by kind, status, source and period

@@ -45,9 +45,9 @@ var Product = core.Spec{
 		// Set by PUT/DELETE /{id}/image
 		core.F("imagePath", "image_path", core.Text).In(core.Hidden),
 		// Last purchase cost; null in the answer without products.view_cost
-		core.Dec("costPrice", "cost_price", 4).With(cost...).Or("0"),
+		core.Dec("costPrice", "cost_price", 4).With(cost...).Or("0").Guard("products.view_cost"),
 		// Kept by the stock
-		core.Dec("averageCost", "average_cost", 4).In(core.ReadOnly).Or("0"),
+		core.Dec("averageCost", "average_cost", 4).In(core.ReadOnly).Or("0").Guard("products.view_cost"),
 		core.Dec("salePrice", "sale_price", 2).With(price...).Value("0"),
 		core.Dec("promoPrice", "promo_price", 2).With(price...),
 		core.F("promoStartsAt", "promo_starts_at", core.InstantKind),
@@ -172,14 +172,14 @@ func (productHooks) BeforeDelete(tx *core.Tx, product *core.Record) error {
 	return nil
 }
 
-func (productHooks) Present(app *core.App, caller *core.Caller, record *core.Record, view *core.Object) error {
+func (productHooks) Present(ctx context.Context, app *core.App, caller *core.Caller, record *core.Record, view *core.Object) error {
 	if !caller.Can(ViewCost) {
 		view.Set("costPrice", nil)
 		view.Set("averageCost", nil)
 	}
 	path := record.Get("imagePath")
-	view.Set("imageUrl", app.Images.URLOf(path))
-	view.Set("imageThumbUrl", app.Images.ThumbnailURLOf(path))
+	view.Set("imageUrl", app.Images.URLOf(ctx, path))
+	view.Set("imageThumbUrl", app.Images.ThumbnailURLOf(ctx, path))
 	return nil
 }
 
@@ -223,10 +223,10 @@ var Image = core.Spec{
 
 type imageHooks struct{ core.NoHooks }
 
-func (imageHooks) Present(app *core.App, _ *core.Caller, record *core.Record, view *core.Object) error {
+func (imageHooks) Present(ctx context.Context, app *core.App, _ *core.Caller, record *core.Record, view *core.Object) error {
 	path := record.Get("path")
-	view.Set("url", app.Images.URLOf(path))
-	view.Set("thumbUrl", app.Images.ThumbnailURLOf(path))
+	view.Set("url", app.Images.URLOf(ctx, path))
+	view.Set("thumbUrl", app.Images.ThumbnailURLOf(ctx, path))
 	return nil
 }
 
@@ -260,7 +260,7 @@ func (p products) galleryOf(ctx context.Context, caller *core.Caller, tenant str
 	}
 	list := []any{}
 	for _, image := range images {
-		view, err := core.Present(p.app, caller, image)
+		view, err := core.Present(ctx, p.app, caller, image)
 		if err != nil {
 			return nil, err
 		}
@@ -315,7 +315,7 @@ func (p products) lookup(c fiber.Ctx) error {
 	if len(found) == 0 {
 		return core.NotFound()
 	}
-	view, err := core.Present(p.app, caller, found[0])
+	view, err := core.Present(ctx, p.app, caller, found[0])
 	if err != nil {
 		return err
 	}
@@ -523,7 +523,7 @@ func (p products) orderImages(c fiber.Ctx) error {
 	}
 	defer tx.Close()
 	images, err := core.Records(ctx, tx, &Image, func(q *core.Query) {
-		q.Push(" and product_id = ").Bind(id).Push(" for update")
+		q.Push(" and product_id = ").Bind(id).Push(" order by id for update")
 	})
 	if err != nil {
 		return err
@@ -615,7 +615,7 @@ func (p products) bulkPrice(c fiber.Ctx) error {
 		} else {
 			inCategory(q, *request.CategoryID)
 		}
-		q.Push(" order by sku for update")
+		q.Push(" order by id for update")
 	})
 	if err != nil {
 		return err

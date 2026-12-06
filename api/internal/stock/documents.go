@@ -1,6 +1,7 @@
 package stock
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/gofiber/fiber/v3"
@@ -155,6 +156,21 @@ func (d documents) complete(c fiber.Ctx) error {
 		return err
 	}
 	lines := transferLines(transfer)
+	// Lock both origin and destination balances in deterministic (warehouse_id, product_id) order
+	// so concurrent A->B and B->A transfers never deadlock.
+	products, err := Products(tx, productsOf(lines))
+	if err != nil {
+		return err
+	}
+	var keys []BalanceKey
+	for _, line := range lines {
+		if p := products[line.Product]; p != nil && p.Stocked() {
+			keys = append(keys, BalanceKey{Warehouse: *from, Product: line.Product}, BalanceKey{Warehouse: *to, Product: line.Product})
+		}
+	}
+	if _, err := LockBalanceKeys(tx, keys); err != nil {
+		return err
+	}
 	outs, err := MoveLines(tx, *from, Out, SourceOf("transfer_out", "stock_transfer", transfer.Id()), lines, false)
 	if err != nil {
 		return err
@@ -296,7 +312,7 @@ func (inventoryHooks) BeforeDelete(_ *core.Tx, record *core.Record) error {
 }
 
 // Present adds difference = counted - expected; null while not counted
-func (inventoryHooks) Present(_ *core.App, _ *core.Caller, _ *core.Record, view *core.Object) error {
+func (inventoryHooks) Present(_ context.Context, _ *core.App, _ *core.Caller, _ *core.Record, view *core.Object) error {
 	items, _ := view.Get("items")
 	list, _ := items.([]any)
 	for _, each := range list {
@@ -559,11 +575,23 @@ func (d documents) close(c fiber.Ctx) error {
 	}
 	source := SourceOf("inventory", "inventory_count", count.Id())
 	warehouse := uuidOf(count.Get("warehouseId"))
-	// The count is the truth: it may take the balance below zero
-	if _, err := MoveLines(tx, warehouse, In, source, ins, true); err != nil {
+	// Pre-lock all affected balances in product_id order, then apply Out before In so product
+	// locks (in updateAverageCosts) are only acquired after every stock_balance lock is held.
+	allProducts := make([]uuid.UUID, 0, len(ins)+len(outs))
+	for _, l := range ins {
+		allProducts = append(allProducts, l.Product)
+	}
+	for _, l := range outs {
+		allProducts = append(allProducts, l.Product)
+	}
+	if _, err := LockBalances(tx, allProducts, warehouse); err != nil {
 		return err
 	}
+	// The count is the truth: it may take the balance below zero
 	if _, err := MoveLines(tx, warehouse, Out, source, outs, true); err != nil {
+		return err
+	}
+	if _, err := MoveLines(tx, warehouse, In, source, ins, true); err != nil {
 		return err
 	}
 	count.Set("status", "closed")

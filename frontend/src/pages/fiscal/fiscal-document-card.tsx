@@ -10,6 +10,7 @@ import { AlertTriangle, Ban, ExternalLink, FileCode, FilePen, FileText, LoaderCi
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
+import { openExternalTab, safeExternalUrl } from '@/shared/url';
 import {
   cancelReasonProblem,
   correctionProblem,
@@ -48,12 +49,9 @@ export function DocumentBadge({ document }: { document: Pick<FiscalDocument, 'st
 
 /** Opens the temporary link of the PDF or the XML (the tab opened before the await, or it is blocked). */
 export async function download(id: string, kind: 'pdf' | 'xml', of: 'fiscal-documents' | 'fiscal-events' = 'fiscal-documents') {
-  const tab = window.open('', '_blank');
   try {
-    const file = await api.get<FiscalFile>(`/${of}/${id}/${kind}`);
-    if (tab) tab.location.href = file.url;
+    await openExternalTab(async () => (await api.get<FiscalFile>(`/${of}/${encodeURIComponent(id)}/${kind}`)).url);
   } catch (error) {
-    tab?.close();
     toast.error(errorMessage(error));
   }
 }
@@ -265,9 +263,9 @@ export function FiscalDocumentDetail({ document: d, onChange }: { document: Fisc
             </Button>
           </>
         )}
-        {d.linkUrl && (
+        {safeExternalUrl(d.linkUrl) && (
           <Button asChild size="sm" variant="outline">
-            <a href={d.linkUrl} target="_blank" rel="noreferrer">
+            <a href={safeExternalUrl(d.linkUrl)!} target="_blank" rel="noopener noreferrer">
               <ExternalLink /> Consulta pública
             </a>
           </Button>

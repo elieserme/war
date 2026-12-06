@@ -234,7 +234,7 @@ func (h *handlers) invoiceOf(c fiber.Ctx, tenant string) (*Invoice, *core.Object
 	}
 	var inv *Invoice
 	var view *core.Object
-	if err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
+	if err := h.app.DB.Global(ctx, func(q core.Querier) error {
 		if inv, err = LoadInvoice(ctx, q, id, tenant); err != nil || inv == nil {
 			return err
 		}

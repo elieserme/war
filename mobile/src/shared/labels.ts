@@ -12,11 +12,11 @@ const ROLES: Record<string, string> = {
 /** The label of a role: a custom role of the company (no label here) shows its code. */
 export const roleLabel = (role: string): string => ROLES[role] ?? role;
 
-/** 00.000.000/0000-00 */
+/** 00.000.000/0000-00 (supports numeric and alphanumeric 2026 CNPJ) */
 export function formatCnpj(value: string | null | undefined): string {
-  const digits = (value ?? '').replace(/\D/g, '');
-  if (digits.length !== 14) return value ?? '';
-  return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}/${digits.slice(8, 12)}-${digits.slice(12)}`;
+  const clean = (value ?? '').replace(/[^0-9A-Za-z]/g, '').toUpperCase();
+  if (clean.length !== 14) return value ?? '';
+  return `${clean.slice(0, 2)}.${clean.slice(2, 5)}.${clean.slice(5, 8)}/${clean.slice(8, 12)}-${clean.slice(12)}`;
 }
 
 /** The initials of a name, for an avatar without a photo. */

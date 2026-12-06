@@ -13,7 +13,17 @@ import {useAuth} from '../../hooks/useAuth';
 import {useTheme, useTranslation} from '../../hooks';
 import {isMfaCode} from '../../shared/schemas';
 
-export default function MfaStep({challenge, remember, onBack}: {challenge: MfaChallenge; remember: boolean; onBack: () => void}) {
+export default function MfaStep({
+  challenge,
+  remember,
+  onBack,
+  onSuccess,
+}: {
+  challenge: MfaChallenge;
+  remember: boolean;
+  onBack: () => void;
+  onSuccess?: () => void;
+}) {
   const {t} = useTranslation();
   const {verifyMfa} = useAuth();
   const {gradients, sizes} = useTheme();
@@ -29,6 +39,7 @@ export default function MfaStep({challenge, remember, onBack}: {challenge: MfaCh
     setError(null);
     try {
       await verifyMfa(challenge.challenge, code, remember);
+      onSuccess?.();
     } catch (e) {
       if (e instanceof ApiError && (e.code === 'token_expired' || e.code === 'token_invalid')) {
         onBack();

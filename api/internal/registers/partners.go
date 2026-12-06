@@ -1,6 +1,7 @@
 package registers
 
 import (
+	"context"
 	"slices"
 	"time"
 
@@ -122,7 +123,7 @@ func (partnerHooks) Validate(tx *core.Tx, _ *core.Caller, record, _ *core.Record
 }
 
 // The default address first
-func (partnerHooks) Present(_ *core.App, _ *core.Caller, _ *core.Record, view *core.Object) error {
+func (partnerHooks) Present(_ context.Context, _ *core.App, _ *core.Caller, _ *core.Record, view *core.Object) error {
 	value, _ := view.Get("addresses")
 	addresses, _ := value.([]any)
 	isDefault := func(a any) int {
@@ -170,7 +171,7 @@ func partnerRoutes(app *core.App, e *core.Router) {
 		if len(found) == 0 {
 			return core.NotFound()
 		}
-		view, err := core.Present(app, caller, found[0])
+		view, err := core.Present(ctx, app, caller, found[0])
 		if err != nil {
 			return err
 		}
@@ -189,13 +190,15 @@ func money(d *decimal.Decimal) string {
 
 // summary is what the company did with the partner (04 §5): completed sales, confirmed
 // receipts, what is still to receive and pay (and how much of it is overdue), and the
-// service orders not yet delivered
+// service orders not yet delivered. Each module figure is gated by its read permission,
+// owner visibility, and store scope.
 func summary(app *core.App, c fiber.Ctx) error {
 	ctx := c.Context()
-	_, tenant, id, err := app.StartWithID(c, Partner.Action("read"), "id")
+	caller, tenant, id, err := app.StartWithID(c, Partner.Action("read"), "id")
 	if err != nil {
 		return err
 	}
+	scope := caller.StoreScope()
 	var response *core.Object
 	err = app.DB.Read(ctx, tenant, func(q core.Querier) error {
 		found, err := core.Exists(ctx, q, &Partner, id)
@@ -208,25 +211,51 @@ func summary(app *core.App, c fiber.Ctx) error {
 		var sold, purchased, receivable, overdue, payable *decimal.Decimal
 		var sales, receipts, services int64
 		var lastSale *time.Time
-		if err := q.QueryRow(ctx, `select sum(total), count(*), max(completed_at) from sales_order
-			where tenant_id = $2 and customer_id = $1 and status = 'completed'`, id, tenant).Scan(&sold, &sales, &lastSale); err != nil {
-			return core.DBErr(err)
+		if caller.Can("sales.read") {
+			sq := core.NewQuery("select sum(total), count(*), max(completed_at) from sales_order where tenant_id = ").
+				Bind(tenant).Push(" and customer_id = ").Bind(id).Push(" and status = 'completed'")
+			if !caller.Can("sales.view_all") {
+				sq.Push(" and seller_id = ").Bind(caller.UserID)
+			}
+			if len(scope) > 0 {
+				sq.Push(" and store_id = any(").Bind(scope).Push(")")
+			}
+			if err := q.QueryRow(ctx, sq.SQL(), sq.Args...).Scan(&sold, &sales, &lastSale); err != nil {
+				return core.DBErr(err)
+			}
 		}
-		if err := q.QueryRow(ctx, `select sum(total), count(*) from purchase_receipt
-			where tenant_id = $2 and supplier_id = $1 and status = 'confirmed'`, id, tenant).Scan(&purchased, &receipts); err != nil {
-			return core.DBErr(err)
+		if caller.Can("purchase_receipts.read") {
+			pq := core.NewQuery("select sum(total), count(*) from purchase_receipt where tenant_id = ").
+				Bind(tenant).Push(" and supplier_id = ").Bind(id).Push(" and status = 'confirmed'")
+			if len(scope) > 0 {
+				pq.Push(" and store_id = any(").Bind(scope).Push(")")
+			}
+			if err := q.QueryRow(ctx, pq.SQL(), pq.Args...).Scan(&purchased, &receipts); err != nil {
+				return core.DBErr(err)
+			}
 		}
-		if err := q.QueryRow(ctx, `select sum(i.amount - i.paid_amount) filter (where t.kind = 'receivable'),
-				sum(i.amount - i.paid_amount) filter (where t.kind = 'receivable' and i.due_date < $2),
-				sum(i.amount - i.paid_amount) filter (where t.kind = 'payable')
-			from financial_installment i join financial_title t on t.tenant_id = i.tenant_id and t.id = i.title_id
-			where i.tenant_id = $3 and t.partner_id = $1 and i.status in ('open', 'partial')`, id, core.Today(), tenant).
-			Scan(&receivable, &overdue, &payable); err != nil {
-			return core.DBErr(err)
+		if caller.Can("financial_titles.read") {
+			if err := q.QueryRow(ctx, `select sum(i.amount - i.paid_amount) filter (where t.kind = 'receivable'),
+					sum(i.amount - i.paid_amount) filter (where t.kind = 'receivable' and i.due_date < $2),
+					sum(i.amount - i.paid_amount) filter (where t.kind = 'payable')
+				from financial_installment i join financial_title t on t.tenant_id = i.tenant_id and t.id = i.title_id
+				where i.tenant_id = $3 and t.partner_id = $1 and i.status in ('open', 'partial')`, id, core.Today(), tenant).
+				Scan(&receivable, &overdue, &payable); err != nil {
+				return core.DBErr(err)
+			}
 		}
-		if err := q.QueryRow(ctx, `select count(*) from service_order where tenant_id = $2 and customer_id = $1
-			and status not in ('delivered', 'cancelled')`, id, tenant).Scan(&services); err != nil {
-			return core.DBErr(err)
+		if caller.Can("service_orders.read") {
+			oq := core.NewQuery("select count(*) from service_order where tenant_id = ").
+				Bind(tenant).Push(" and customer_id = ").Bind(id).Push(" and status not in ('delivered', 'cancelled')")
+			if !caller.Can("service_orders.view_all") {
+				oq.Push(" and (technician_id = ").Bind(caller.UserID).Push(" or attendant_id = ").Bind(caller.UserID).Push(")")
+			}
+			if len(scope) > 0 {
+				oq.Push(" and store_id = any(").Bind(scope).Push(")")
+			}
+			if err := q.QueryRow(ctx, oq.SQL(), oq.Args...).Scan(&services); err != nil {
+				return core.DBErr(err)
+			}
 		}
 		response = core.Obj("partnerId", id.String(), "totalSold", money(sold), "salesCount", sales,
 			"lastSaleAt", core.InstantPtr(lastSale), "totalPurchased", money(purchased), "receiptsCount", receipts,

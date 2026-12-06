@@ -1186,7 +1186,7 @@ func (s *seed) bills() error {
 
 // ---- what fell due: card receivables arrive, most store credit and supplier bills are paid
 func (s *seed) settle() error {
-	overdue, err := s.get("/v1/financial-installments?overdue=true&size=10000")
+	overdue, err := s.get("/v1/financial-installments?overdue=true&size=500")
 	if err != nil {
 		return err
 	}
@@ -1284,7 +1284,7 @@ func (s *seed) loadColumns() error {
 // mark is the instant before an operation: the rows created from it on are the operation's
 func (s *seed) mark() time.Time { return core.Now().Add(-time.Millisecond) }
 
-var saoPaulo = time.FixedZone("BRT", -3*3600)
+var saoPaulo = core.SaoPaulo
 
 // moved moves the dates of the rows created since (of these tables, or all) to when
 func (s *seed) moved(since, when time.Time, tables []string) error {

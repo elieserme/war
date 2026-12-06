@@ -5,20 +5,20 @@
  * answers of the questionnaire of the opening, when there are any, follow the reported problem.
  */
 import type {ServiceOrderPrint} from '../api/types';
-import {formatDate, formatDateTime, formatDocument, formatMoney, formatPhone, formatQuantity, toNumber} from './format';
+import {formatDate, formatDateTime, formatMoney, formatPhone, formatQuantity, toNumber} from './format';
+import {documentLabel, escapeHtml as escape} from './html';
 import {LOCATION_LABEL, PRIORITY_LABEL, STATUS_LABEL} from './serviceOrder';
 
-const escape = (text: unknown) =>
-  String(text ?? '')
-    .split('&').join('&amp;')
-    .split('<').join('&lt;')
-    .split('>').join('&gt;')
-    .split('"').join('&quot;');
+const safeImageUrl = (url: string | null | undefined): string | null => {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (/^https:\/\//i.test(trimmed) || /^data:image\/(png|jpeg|jpg|webp);base64,/i.test(trimmed)) {
+    return trimmed;
+  }
+  return null;
+};
 
 type Party = {name: string; document?: string | null; address?: string | null; phone?: string | null; email?: string | null};
-
-const documentLabel = (document: string | null | undefined) =>
-  !document ? '' : document.replace(/[^0-9]/g, '').length === 11 ? `CPF ${formatDocument(document)}` : `CNPJ ${formatDocument(document)}`;
 
 function party(p: Party): string {
   const contact = [p.phone ? formatPhone(p.phone) : '', p.email ?? ''].filter(Boolean).join(' · ');
@@ -32,8 +32,10 @@ function party(p: Party): string {
 
 const section = (title: string, body: string) => `<section><h3>${escape(title)}</h3>${body}</section>`;
 
-const signature = (url: string | null | undefined, label: string) =>
-  `<div class="signature">${url ? `<img src="${escape(url)}">` : '<div class="blank"></div>'}<div class="label">${escape(label)}</div></div>`;
+const signature = (url: string | null | undefined, label: string) => {
+  const safe = safeImageUrl(url);
+  return `<div class="signature">${safe ? `<img src="${escape(safe)}">` : '<div class="blank"></div>'}<div class="label">${escape(label)}</div></div>`;
+};
 
 /** provisional: an order kept on the device, not sent yet; its code changes when it arrives (13 §4.3) */
 export function serviceOrderReceiptHtml(data: ServiceOrderPrint, provisional = false): string {

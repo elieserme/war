@@ -63,6 +63,7 @@ var Order = core.Spec{
 	Entity:     "SalesOrder",
 	Table:      "sales_order",
 	Permission: "sales",
+	StoreField: "storeId",
 	Fields: []core.Field{
 		core.F("number", "number", core.BigInt).In(core.ReadOnly),
 		// PV-000001
@@ -101,7 +102,7 @@ var Order = core.Spec{
 		// subtotal − discountAmount + freightAmount + otherAmount
 		core.Dec("total", "total", 2).In(core.ReadOnly).Value("0.00"),
 		// Σ quantity × unitCost, for the margin; null in the answer without products.view_cost
-		core.Dec("totalCost", "total_cost", 2).In(core.ReadOnly).Value("0.00"),
+		core.Dec("totalCost", "total_cost", 2).In(core.ReadOnly).Value("0.00").Guard("products.view_cost"),
 		core.Dec("paidAmount", "paid_amount", 2).In(core.ReadOnly).Value("0.00"),
 		core.Dec("changeAmount", "change_amount", 2).In(core.ReadOnly).Value("0.00"),
 		core.F("shippingAddress", "shipping_address", core.JSONKind),
@@ -334,9 +335,6 @@ func cancelCompleted(tx *core.Tx, order *core.Record) error {
 		return core.Conflict("cancel_window", fmt.Sprintf("A venda só pode ser cancelada até %d dias depois de concluída.", CancelWindowDays))
 	}
 	code, _ := order.Text("code")
-	if err := Undo(tx, "sales_order", order.Id(), "Cancelamento da venda "+code); err != nil {
-		return err
-	}
 	child := items()
 	back := Lines(order)
 	for i := range back {
@@ -344,8 +342,11 @@ func cancelCompleted(tx *core.Tx, order *core.Record) error {
 			back[i].UnitCost = &cost
 		}
 	}
-	_, err := stock.MoveLines(tx, warehouse(order), stock.In, stock.SourceOf("sale_return", "sales_order", order.Id()), back, false)
-	return err
+	// Return stock first so lock acquisition follows Complete's stock_balance -> financial_* order.
+	if _, err := stock.MoveLines(tx, warehouse(order), stock.In, stock.SourceOf("sale_return", "sales_order", order.Id()), back, false); err != nil {
+		return err
+	}
+	return Undo(tx, "sales_order", order.Id(), "Cancelamento da venda "+code)
 }
 
 // belowZero: the sale left a product of the warehouse with less available than nothing
@@ -392,8 +393,36 @@ func blank(v any) bool {
 // discount (percent of the items' total, or an amount) is apportioned between the items by
 // their totals, the last taking the cents; total = subtotal − discounts + freight + other.
 // Fills the snapshot of each product (description, unit, current price).
-func Compute(tx *core.Tx, order *core.Record) error {
+func Compute(ctx context.Context, q core.Querier, order *core.Record) error {
 	child := items()
+	ids := make([]uuid.UUID, 0, len(order.Children[0]))
+	for i := range order.Children[0] {
+		if id := uuidOf(order.Children[0][i].Get(child, "productId")); id != nil {
+			ids = append(ids, *id)
+		}
+	}
+	byID := make(map[uuid.UUID]soldProduct, len(ids))
+	if len(ids) > 0 {
+		rows, err := q.Query(ctx, `select p.id, p.sku, p.name, p.active, p.allow_fraction, u.code, p.sale_price, p.promo_price,
+			p.promo_starts_at, p.promo_ends_at from product p left join unit u on u.tenant_id = p.tenant_id and u.id = p.unit_id
+			where p.tenant_id = $1 and p.id = any($2)`, q.TenantID(), ids)
+		if err != nil {
+			return core.DBErr(err)
+		}
+		for rows.Next() {
+			var pid uuid.UUID
+			var p soldProduct
+			if err := rows.Scan(&pid, &p.sku, &p.name, &p.active, &p.allowFraction, &p.unitCode, &p.salePrice, &p.promoPrice, &p.promoStarts, &p.promoEnds); err != nil {
+				rows.Close()
+				return core.DBErr(err)
+			}
+			byID[pid] = p
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return core.DBErr(err)
+		}
+	}
 	subtotal, itemsDiscount, itemsTotal := decimal.Zero, decimal.Zero, decimal.Zero
 	for i := range order.Children[0] {
 		field := fmt.Sprintf("items[%d]", i)
@@ -402,16 +431,9 @@ func Compute(tx *core.Tx, order *core.Record) error {
 		if id == nil {
 			return core.Invalid(field+".productId", "Produto não encontrado.")
 		}
-		var p soldProduct
-		err := tx.Row(`select p.sku, p.name, p.active, p.allow_fraction, u.code, p.sale_price, p.promo_price,
-			p.promo_starts_at, p.promo_ends_at from product p left join unit u on u.tenant_id = p.tenant_id and u.id = p.unit_id
-			where p.tenant_id = $2 and p.id = $1`, *id, tx.Tenant).
-			Scan(&p.sku, &p.name, &p.active, &p.allowFraction, &p.unitCode, &p.salePrice, &p.promoPrice, &p.promoStarts, &p.promoEnds)
-		if core.IsNoRows(err) {
+		p, ok := byID[*id]
+		if !ok {
 			return core.Invalid(field+".productId", "Produto não encontrado.")
-		}
-		if err != nil {
-			return core.DBErr(err)
 		}
 		if !p.active {
 			return core.Invalid(field+".productId", p.sku+" está inativo.")
@@ -572,39 +594,8 @@ func (orderHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing *c
 	for i := range record.Children[0] {
 		record.Children[0][i].Set(items(), "unitCost", decimal.New(0, -4))
 	}
-	store := *uuidOf(record.Get("storeId"))
-	found, err := core.Exists(tx.Ctx(), tx, &registers.Store, store)
-	if err != nil {
+	if err := stock.ResolveStoreWarehouse(tx, record, true, "O depósito deve ser da loja da venda."); err != nil {
 		return err
-	}
-	if !found {
-		return core.Invalid("storeId", "Loja não encontrada.")
-	}
-	if record.Get("warehouseId") == nil {
-		var id uuid.UUID
-		err := tx.Row("select id from warehouse where tenant_id = $1 and store_id = $2 and is_default order by id limit 1", tx.Tenant, store).Scan(&id)
-		if core.IsNoRows(err) {
-			return core.Invalid("warehouseId", "A loja não tem depósito padrão.")
-		}
-		if err != nil {
-			return core.DBErr(err)
-		}
-		record.Set("warehouseId", id)
-	}
-	if err := stock.RequireWarehouse(tx, uuidOf(record.Get("warehouseId")), "warehouseId"); err != nil {
-		return err
-	}
-	var ofStore uuid.UUID
-	var allowSale bool
-	if err := tx.Row("select store_id, allow_sale from warehouse where tenant_id = $1 and id = $2", tx.Tenant, record.Get("warehouseId")).
-		Scan(&ofStore, &allowSale); err != nil {
-		return core.DBErr(err)
-	}
-	if ofStore != store {
-		return core.Invalid("warehouseId", "O depósito deve ser da loja da venda.")
-	}
-	if !allowSale {
-		return core.Invalid("warehouseId", "O depósito não permite venda.")
 	}
 	if customer := uuidOf(record.Get("customerId")); customer != nil {
 		var name string
@@ -637,7 +628,7 @@ func (orderHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing *c
 	if issue, ok := record.Get("issueDate").(core.Date); ok && status(record) == "quote" && record.Get("validUntil") == nil {
 		record.Set("validUntil", core.Date{Time: issue.AddDate(0, 0, QuoteValidityDays)})
 	}
-	if err := Compute(tx, record); err != nil {
+	if err := Compute(tx.Ctx(), tx, record); err != nil {
 		return err
 	}
 	if err := approveDiscount(caller, record); err != nil {
@@ -645,10 +636,7 @@ func (orderHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing *c
 	}
 	// A confirmed sale moves its reservation to the new items
 	if existing != nil && status(existing) == "confirmed" {
-		if err := Release(tx, existing); err != nil {
-			return err
-		}
-		if err := Reserve(tx, record); err != nil {
+		if err := stock.RebalanceReservation(tx, warehouse(existing), Lines(existing), warehouse(record), Lines(record)); err != nil {
 			return err
 		}
 	}
@@ -682,7 +670,7 @@ func (orderHooks) BeforeDelete(tx *core.Tx, record *core.Record) error {
 }
 
 // Present: costs need products.view_cost
-func (orderHooks) Present(_ *core.App, caller *core.Caller, _ *core.Record, view *core.Object) error {
+func (orderHooks) Present(_ context.Context, _ *core.App, caller *core.Caller, _ *core.Record, view *core.Object) error {
 	if !caller.Can(ViewCost) {
 		hideCost(view)
 	}
@@ -832,30 +820,9 @@ func (h handlers) completeOrder(c fiber.Ctx) error {
 	return a.Finish(h.app, c)
 }
 
-type cancelRequest struct {
-	Reason *string `json:"reason"`
-}
-
 // ReadReason is the reason of a cancel body: NotBlank, at most 1000
 func ReadReason(c fiber.Ctx) (string, error) {
-	body, err := core.ReadBody(c)
-	if err != nil {
-		return "", err
-	}
-	var r cancelRequest
-	if err := body.Parse("cancel", &r); err != nil {
-		return "", err
-	}
-	var errs core.Errors
-	var reason any
-	if r.Reason != nil {
-		reason = *r.Reason
-	}
-	core.Check(&errs, "reason", reason, []core.Rule{core.NotBlank, core.Max(1000)})
-	if err := errs.Check(); err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(*r.Reason), nil
+	return core.ReadReason(c, "cancel", 1000)
 }
 
 // cancel is -> cancelled, undoing the reservation or the completion
@@ -985,12 +952,9 @@ func (h handlers) calculate(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	tx, err := core.Begin(ctx, h.app, tenant, caller.UserID)
-	if err != nil {
-		return err
-	}
-	err = Compute(tx, order)
-	tx.Close()
+	err = h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
+		return Compute(ctx, q, order)
+	})
 	if err != nil {
 		return err
 	}
@@ -1063,7 +1027,7 @@ func (h handlers) printOrder(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	view, err := core.Present(h.app, caller, order)
+	view, err := core.Present(ctx, h.app, caller, order)
 	if err != nil {
 		return err
 	}
@@ -1160,6 +1124,9 @@ func ExpireQuotes(ctx context.Context, db *core.DB) (int64, error) {
 		companies = append(companies, id)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, core.DBErr(err)
+	}
 	var expired int64
 	for _, company := range companies {
 		// As the day ends in São Paulo

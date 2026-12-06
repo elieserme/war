@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"slices"
 	"strings"
 
@@ -34,14 +35,14 @@ type companyRequest struct {
 	MunicipalRegistration *string `json:"municipalRegistration"`
 }
 
-func (h *handlers) companyDetailView(c *dbq.CompanyDetailRow) *core.Object {
+func (h *handlers) companyDetailView(ctx context.Context, c *dbq.CompanyDetailRow) *core.Object {
 	images := h.app.Images
 	return core.Obj("id", c.ID, "cnpj", c.ID, "legalName", c.LegalName, "tradeName", c.TradeName,
 		"taxRegime", c.TaxRegime, "stateRegistration", c.StateRegistration,
 		"municipalRegistration", c.MunicipalRegistration, "email", c.Email, "phone", c.Phone,
 		"zipCode", c.ZipCode, "street", c.Street, "number", c.Number, "complement", c.Complement,
 		"district", c.District, "city", c.City, "cityIbgeCode", c.CityIbgeCode, "state", c.State,
-		"logoUrl", images.URL(c.LogoPath), "logoThumbUrl", images.ThumbnailURL(c.LogoPath),
+		"logoUrl", images.URL(ctx, c.LogoPath), "logoThumbUrl", images.ThumbnailURL(ctx, c.LogoPath),
 		"createdAt", c.CreatedAt)
 }
 
@@ -59,7 +60,7 @@ func (h *handlers) companyDetail(c fiber.Ctx, tenant string) error {
 	}); err != nil {
 		return err
 	}
-	return core.OK(c, h.companyDetailView(&row))
+	return core.OK(c, h.companyDetailView(ctx, &row))
 }
 
 // getCompany is GET /v1/companies/current

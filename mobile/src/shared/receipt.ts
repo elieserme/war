@@ -4,17 +4,8 @@
  * fiscal document.
  */
 import type {SalesPrint} from '../api/types';
-import {formatDateTime, formatDocument, formatMoney, formatPhone, formatQuantity, toNumber} from './format';
-
-const escape = (text: unknown) =>
-  String(text ?? '')
-    .split('&').join('&amp;')
-    .split('<').join('&lt;')
-    .split('>').join('&gt;')
-    .split('"').join('&quot;');
-
-const documentLabel = (document: string | null | undefined) =>
-  !document ? '' : document.replace(/[^0-9]/g, '').length === 11 ? `CPF ${formatDocument(document)}` : `CNPJ ${formatDocument(document)}`;
+import {formatDateTime, formatMoney, formatPhone, formatQuantity, toNumber} from './format';
+import {documentLabel, escapeHtml as escape} from './html';
 
 const row = (label: string, value: string, bold = false) =>
   `<div class="row${bold ? ' bold' : ''}"><span>${escape(label)}</span><span>${escape(value)}</span></div>`;

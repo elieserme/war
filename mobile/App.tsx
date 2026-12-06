@@ -1,9 +1,7 @@
 import 'react-native-gesture-handler';
-import React from 'react';
+import React, {useEffect} from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {QueryClient} from '@tanstack/react-query';
-import {createAsyncStoragePersister} from '@tanstack/query-async-storage-persister';
-import {PersistQueryClientProvider} from '@tanstack/react-query-persist-client';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 
 import {DataProvider} from './src/hooks';
 import {AuthProvider} from './src/hooks/useAuth';
@@ -13,30 +11,28 @@ import {PhotoQueueProvider} from './src/hooks/usePhotoQueue';
 import {SyncProvider} from './src/hooks/useSync';
 import AppNavigation from './src/navigation/App';
 
-// The data of the API (07 §3); a 4xx is not retried, the screens show it
+// The data of the API (07 §3); offline reads come from the encrypted SQLCipher mirror, never
+// from plaintext AsyncStorage persistence (which would expose PII, costs, and device passwords).
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       retry: (count, error) => count < 2 && !((error as {status?: number})?.status ?? 0).toString().startsWith('4'),
       staleTime: 30_000,
-      // A query kept on the device lives as long as its copy
-      gcTime: 7 * 24 * 60 * 60 * 1000,
+      gcTime: 10 * 60 * 1000,
     },
   },
 });
 
-// The queries marked persist (the product detail, 07 §8.4) are kept on the device for a week, so a
-// product already seen opens offline; signing out clears the cache, and with it this copy
-const persister = createAsyncStoragePersister({storage: AsyncStorage, key: 'decisao.queries'});
-const persistOptions = {
-  persister,
-  maxAge: 7 * 24 * 60 * 60 * 1000,
-  dehydrateOptions: {shouldDehydrateQuery: (query: {meta?: Record<string, unknown>; state: {status: string}}) => query.meta?.persist === true && query.state.status === 'success'},
-};
+const LEGACY_QUERY_CACHE_KEY = 'decisao.queries';
 
 export default function App() {
+  useEffect(() => {
+    // Purge any legacy plaintext TanStack Query cache left from earlier versions.
+    AsyncStorage.removeItem(LEGACY_QUERY_CACHE_KEY).catch(() => undefined);
+  }, []);
+
   return (
-    <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
+    <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <SyncProvider>
           <StoreProvider>
@@ -50,6 +46,6 @@ export default function App() {
           </StoreProvider>
         </SyncProvider>
       </AuthProvider>
-    </PersistQueryClientProvider>
+    </QueryClientProvider>
   );
 }

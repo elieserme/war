@@ -3,10 +3,12 @@ package core
 import (
 	"encoding/binary"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
 )
 
 var (
@@ -77,11 +79,12 @@ func ParseUUID(text string) (uuid.UUID, bool) {
 // is the same
 func Now() time.Time { return time.Now().UTC().Truncate(time.Microsecond) }
 
-var saoPaulo = time.FixedZone("BRT", -3*3600)
+// SaoPaulo is Brazil's Brasília time (UTC-3, without daylight saving since 2019).
+var SaoPaulo = time.FixedZone("BRT", -3*3600)
 
 // Today in São Paulo (UTC-3, without daylight saving since 2019)
 func Today() time.Time {
-	y, m, d := time.Now().In(saoPaulo).Date()
+	y, m, d := time.Now().In(SaoPaulo).Date()
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }
 
@@ -92,6 +95,28 @@ func StartOfDay(date time.Time) time.Time {
 
 // LocalDate is the day of an instant in São Paulo, as a date (midnight UTC, as Today)
 func LocalDate(at time.Time) time.Time {
-	y, m, d := at.In(saoPaulo).Date()
+	y, m, d := at.In(SaoPaulo).Date()
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+}
+
+// FormatBRL formats a decimal as Brazilian reais: "R$ 1.234,56" or "-R$ 1.234,56".
+func FormatBRL(d decimal.Decimal) string {
+	rounded := d.Round(2)
+	text := rounded.Abs().StringFixed(2)
+	whole, cents, _ := strings.Cut(text, ".")
+	var out strings.Builder
+	out.Grow(len(whole) + len(whole)/3 + 8)
+	if rounded.IsNegative() {
+		out.WriteByte('-')
+	}
+	out.WriteString("R$ ")
+	for i := 0; i < len(whole); i++ {
+		if i > 0 && (len(whole)-i)%3 == 0 {
+			out.WriteByte('.')
+		}
+		out.WriteByte(whole[i])
+	}
+	out.WriteByte(',')
+	out.WriteString(cents)
+	return out.String()
 }

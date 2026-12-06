@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 
-import { Alert, Box, Card, Link, MenuItem, TextField } from "@mui/material";
-import { DataGrid, type GridColDef, type GridPaginationModel } from "@mui/x-data-grid";
+import { Alert, Box, Link, MenuItem, TextField } from "@mui/material";
+import { type GridColDef, type GridPaginationModel } from "@mui/x-data-grid";
 
 import { type Account, api } from "../api";
 import { PageHeader } from "../components/Layout";
+import { ServerDataGrid } from "../components/ServerDataGrid";
 import { ACTION_LABEL, formatDateTime } from "../format";
 import { useLoad } from "../useLoad";
 
@@ -77,9 +78,9 @@ export const AuditList = () => {
   const [accountId, setAccountId] = useState("");
   const [targetType, setTargetType] = useState("");
   const [paging, setPaging] = useState<GridPaginationModel>({ page: 0, pageSize: 50 });
-  const accounts = useLoad(() => api.get<Account[]>("/accounts"), []);
+  const accounts = useLoad((signal) => api.get<Account[]>("/accounts", signal), []);
   const { data, error, loading } = useLoad(
-    () => api.page<AuditEntry>("/audit", { accountId, targetType, page: paging.page, size: paging.pageSize }),
+    (signal) => api.page<AuditEntry>("/audit", { accountId, targetType, page: paging.page, size: paging.pageSize }, signal),
     [accountId, targetType, paging.page, paging.pageSize],
   );
   const reset = () => setPaging((p) => ({ ...p, page: 0 }));
@@ -125,22 +126,15 @@ export const AuditList = () => {
         </TextField>
       </Box>
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-      <Card>
-        <DataGrid
-          autoHeight
-          rows={data?.items ?? []}
-          columns={columns}
-          rowCount={data?.total ?? 0}
-          loading={loading}
-          paginationMode="server"
-          paginationModel={paging}
-          onPaginationModelChange={setPaging}
-          pageSizeOptions={[50, 100]}
-          disableColumnMenu
-          disableRowSelectionOnClick
-          sx={{ border: 0 }}
-        />
-      </Card>
+      <ServerDataGrid
+        rows={data?.items ?? []}
+        columns={columns}
+        total={data?.total ?? 0}
+        loading={loading}
+        paging={paging}
+        onPagingChange={setPaging}
+        pageSizeOptions={[50, 100]}
+      />
     </>
   );
 };

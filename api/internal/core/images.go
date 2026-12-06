@@ -142,38 +142,40 @@ func NewImages(storage Storage, s *Settings) *Images {
 
 // Presigned is a link to a private file for a while (S3_PRESIGN_TTL_SECONDS), even where the
 // bucket is public: the attachments of the support tickets
-func (i *Images) Presigned(key string) string { return i.Storage.PresignedGet(key, i.presignTTL) }
+func (i *Images) Presigned(ctx context.Context, key string) string {
+	return i.Storage.PresignedGet(ctx, key, i.presignTTL)
+}
 
 // URL of a key (nil for none)
-func (i *Images) URL(key *string) any {
+func (i *Images) URL(ctx context.Context, key *string) any {
 	if key == nil {
 		return nil
 	}
 	if u, ok := i.Storage.PublicURL(*key); ok {
 		return u
 	}
-	return i.Storage.PresignedGet(*key, i.presignTTL)
+	return i.Storage.PresignedGet(ctx, *key, i.presignTTL)
 }
 
-func (i *Images) ThumbnailURL(key *string) any {
+func (i *Images) ThumbnailURL(ctx context.Context, key *string) any {
 	if key == nil {
 		return nil
 	}
 	thumb := ThumbnailKey(*key)
-	return i.URL(&thumb)
+	return i.URL(ctx, &thumb)
 }
 
 // URLOf and ThumbnailURLOf take the value of a text field
-func (i *Images) URLOf(v any) any {
+func (i *Images) URLOf(ctx context.Context, v any) any {
 	if s, ok := v.(string); ok {
-		return i.URL(&s)
+		return i.URL(ctx, &s)
 	}
 	return nil
 }
 
-func (i *Images) ThumbnailURLOf(v any) any {
+func (i *Images) ThumbnailURLOf(ctx context.Context, v any) any {
 	if s, ok := v.(string); ok {
-		return i.ThumbnailURL(&s)
+		return i.ThumbnailURL(ctx, &s)
 	}
 	return nil
 }
@@ -191,9 +193,15 @@ func (i *Images) upload(ctx context.Context, prefix string, data []byte) (string
 	if err := i.CheckSize(len(data)); err != nil {
 		return "", err
 	}
-	i.permits <- struct{}{}
-	processed, err := ProcessImage(data)
-	<-i.permits
+	select {
+	case i.permits <- struct{}{}:
+	case <-ctx.Done():
+		return "", Unavailable()
+	}
+	processed, err := func() (*Processed, error) {
+		defer func() { <-i.permits }()
+		return ProcessImage(data)
+	}()
 	if err != nil {
 		return "", err
 	}

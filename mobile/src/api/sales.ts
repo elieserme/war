@@ -2,13 +2,13 @@
  * The data of the sale journey (07 §9): the payment methods of the PDV, the cash session, the
  * customers, the totals of the server and the receipt.
  */
-import {useEffect, useState} from 'react';
 import {useInfiniteQuery, useQuery} from '@tanstack/react-query';
 
 import {api} from './client';
 import {ApiError, NetworkError} from './errors';
 import type {CashSession, FinancialAccount, Partner, PaymentMethod, SalesOrder, SalesPrint} from './types';
 import {useAuth} from '../hooks/useAuth';
+import {useDebounced} from '../hooks/useDebounced';
 import {searchCustomers} from '../db/queries';
 import {openSession, posMethods} from '../sync/sale';
 import {LOCAL, useLocalDb} from '../sync/context';
@@ -94,11 +94,7 @@ export function useServerTotals(cart: Cart, storeId: string | null) {
   const {company} = useAuth();
   const body = storeId && cart.lines.length ? cartToBody(cart, storeId) : null;
   const key = JSON.stringify(body);
-  const [debounced, setDebounced] = useState(key);
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(key), 400);
-    return () => clearTimeout(timer);
-  }, [key]);
+  const debounced = useDebounced(key, 400);
   const query = useQuery<SalesOrder>({
     queryKey: ['sales-orders', company?.id, 'calculate', debounced],
     enabled: debounced !== 'null',

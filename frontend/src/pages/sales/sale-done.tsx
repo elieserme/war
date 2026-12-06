@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { api, errorMessage } from '@/api/client';
 import type { SalesOrder, SalesPrint } from '@/api/sales';
 import { formatMoney, formatQuantity, toNumber } from '@/shared/format';
+import { openExternalTab } from '@/shared/url';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Kbd } from '@/components/ui/kbd';
@@ -47,14 +48,13 @@ export function whatsappUrl(data: SalesPrint): string {
 export function WhatsAppButton({ orderId, variant = 'outline' }: { orderId: string; variant?: 'outline' | 'ghost' }) {
   const [loading, setLoading] = useState(false);
   const send = async () => {
-    // Opened before the await: a popup after it is blocked by the browser
-    const tab = window.open('', '_blank');
     setLoading(true);
     try {
-      const data = await api.get<SalesPrint>(`/sales-orders/${orderId}/print`);
-      if (tab) tab.location.href = whatsappUrl(data);
+      await openExternalTab(async () => {
+        const data = await api.get<SalesPrint>(`/sales-orders/${encodeURIComponent(orderId)}/print`);
+        return whatsappUrl(data);
+      });
     } catch (error) {
-      tab?.close();
       toast.error(errorMessage(error));
     } finally {
       setLoading(false);

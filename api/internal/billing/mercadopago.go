@@ -9,7 +9,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -40,8 +43,9 @@ func Unavailable() error {
 }
 
 func providerError(err error) error {
+	slog.Warn("mercadopago request failed", "err", err)
 	return core.NewProblem(http.StatusBadGateway, "payment_provider_error", "Falha no Mercado Pago",
-		"O Mercado Pago não respondeu como esperado. Tente de novo em instantes. ("+err.Error()+")")
+		"O Mercado Pago não respondeu como esperado. Tente de novo em instantes.")
 }
 
 // providerResponse is an answer of Mercado Pago other than 2xx
@@ -164,8 +168,9 @@ func (m *MercadoPago) CreatePayment(ctx context.Context, s *core.Settings, inv *
 		// 400: the data of the payment (the e-mail, the document, the token of the card), not a
 		// failure of Mercado Pago to try again
 		if response, ok := err.(*providerResponse); ok && response.status == http.StatusBadRequest {
+			slog.Warn("mercadopago payment rejected", "err", err)
 			return nil, core.NewProblem(http.StatusUnprocessableEntity, "payment_rejected", "Pagamento recusado",
-				"O Mercado Pago não aceitou os dados do pagamento. Confira o e-mail, o CPF ou CNPJ e o cartão. ("+err.Error()+")")
+				"O Mercado Pago não aceitou os dados do pagamento. Confira o e-mail, o CPF ou CNPJ e o cartão.")
 		}
 		return nil, providerError(err)
 	}
@@ -194,7 +199,7 @@ func (p *Payment) Method() string {
 // GetPayment reads the payment (what a webhook only announces)
 func (m *MercadoPago) GetPayment(ctx context.Context, id string) (*Payment, error) {
 	var p Payment
-	if err := m.do(ctx, http.MethodGet, "/v1/payments/"+id, "", nil, &p); err != nil {
+	if err := m.do(ctx, http.MethodGet, "/v1/payments/"+url.PathEscape(id), "", nil, &p); err != nil {
 		return nil, providerError(err)
 	}
 	return &p, nil
@@ -214,15 +219,22 @@ func (m *MercadoPago) RefundPayment(ctx context.Context, payment string, amount 
 		body["amount"] = json.Number(amount.StringFixed(2))
 	}
 	var r Refund
-	if err := m.do(ctx, http.MethodPost, "/v1/payments/"+payment+"/refunds", key, body, &r); err != nil {
+	if err := m.do(ctx, http.MethodPost, "/v1/payments/"+url.PathEscape(payment)+"/refunds", key, body, &r); err != nil {
 		return nil, providerError(err)
 	}
 	return &r, nil
 }
 
+// WebhookTolerance is the maximum age/skew accepted for x-signature timestamps.
+const WebhookTolerance = 5 * time.Minute
+
 // SignatureValid checks the x-signature of a webhook (ts=...,v1=...): the HMAC-SHA256, with the
-// secret, of "id:{data.id};request-id:{x-request-id};ts:{ts};", leaving out what is missing
+// secret, of "id:{data.id};request-id:{x-request-id};ts:{ts};", leaving out what is missing,
+// and ensures ts is within WebhookTolerance of now.
 func SignatureValid(secret, signature, requestID, dataID string) bool {
+	if secret == "" {
+		return false
+	}
 	var ts, v1 string
 	for _, part := range strings.Split(signature, ",") {
 		key, value, _ := strings.Cut(strings.TrimSpace(part), "=")
@@ -234,6 +246,20 @@ func SignatureValid(secret, signature, requestID, dataID string) bool {
 		}
 	}
 	if ts == "" || v1 == "" {
+		return false
+	}
+	n, err := strconv.ParseInt(ts, 10, 64)
+	if err != nil {
+		return false
+	}
+	var at time.Time
+	if n > 1e12 {
+		at = time.UnixMilli(n)
+	} else {
+		at = time.Unix(n, 0)
+	}
+	delta := core.Now().Sub(at)
+	if delta < -WebhookTolerance || delta > WebhookTolerance {
 		return false
 	}
 	var manifest strings.Builder

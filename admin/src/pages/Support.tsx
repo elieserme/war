@@ -34,13 +34,14 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { DataGrid, type GridColDef, type GridPaginationModel } from "@mui/x-data-grid";
+import { type GridColDef, type GridPaginationModel } from "@mui/x-data-grid";
 
 import { api } from "../api";
 import { ConfirmDialog, errorMessage, useToast } from "../components/common";
 import { PageHeader } from "../components/Layout";
+import { ServerDataGrid } from "../components/ServerDataGrid";
 import { formatCnpj, formatDate, formatDateTime, formatInteger } from "../format";
-import { useLoad } from "../useLoad";
+import { useDebounced, useLoad } from "../useLoad";
 
 /**
  * The support tickets of every company (04 §15): the operator answers and closes them, and opens
@@ -162,14 +163,20 @@ export const SupportList = () => {
   const [params] = useSearchParams();
   const companyId = params.get("companyId") ?? "";
   const [q, setQ] = useState("");
+  const debouncedQ = useDebounced(q);
   const [status, setStatus] = useState("open");
   const [category, setCategory] = useState("");
   const [opening, setOpening] = useState(false);
   const [paging, setPaging] = useState<GridPaginationModel>({ page: 0, pageSize: 25 });
   const first = () => setPaging((p) => ({ ...p, page: 0 }));
   const { data, error, loading } = useLoad(
-    () => api.page<SupportTicket>("/support/tickets", { q, status: status === "all" ? "" : status, category, companyId, page: paging.page, size: paging.pageSize }),
-    [q, status, category, companyId, paging.page, paging.pageSize],
+    (signal) =>
+      api.page<SupportTicket>(
+        "/support/tickets",
+        { q: debouncedQ, status: status === "all" ? "" : status, category, companyId, page: paging.page, size: paging.pageSize },
+        signal,
+      ),
+    [debouncedQ, status, category, companyId, paging.page, paging.pageSize],
   );
 
   return (
@@ -210,24 +217,17 @@ export const SupportList = () => {
         {companyId && <Chip label={`Somente ${data?.items[0]?.companyName ?? "a empresa escolhida"}`} onDelete={() => navigate("/support")} />}
       </Box>
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-      <Card>
-        <DataGrid
-          autoHeight
-          rows={data?.items ?? []}
-          columns={columns}
-          rowCount={data?.total ?? 0}
-          loading={loading}
-          paginationMode="server"
-          paginationModel={paging}
-          onPaginationModelChange={setPaging}
-          pageSizeOptions={[25, 50, 100]}
-          getRowHeight={() => "auto"}
-          disableColumnMenu
-          disableRowSelectionOnClick
-          onRowClick={({ row }) => navigate(`/support/${row.id}`)}
-          sx={{ border: 0, "& .MuiDataGrid-row": { cursor: "pointer" }, "& .MuiDataGrid-cell": { display: "flex", alignItems: "center" } }}
-        />
-      </Card>
+      <ServerDataGrid
+        rows={data?.items ?? []}
+        columns={columns}
+        total={data?.total ?? 0}
+        loading={loading}
+        paging={paging}
+        onPagingChange={setPaging}
+        getRowHeight={() => "auto"}
+        onRowSelect={(row) => navigate(`/support/${row.id}`)}
+        sx={{ "& .MuiDataGrid-cell": { display: "flex", alignItems: "center" } }}
+      />
       {opening && <NewTicketDialog onClose={() => setOpening(false)} onOpened={(ticket) => navigate(`/support/${ticket.id}`)} />}
     </>
   );

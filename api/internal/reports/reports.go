@@ -27,7 +27,7 @@ import (
 // MaxPeriodDays is the period of dateFrom and dateTo (04 §12.2)
 const MaxPeriodDays = 366
 
-var saoPaulo = time.FixedZone("BRT", -3*3600)
+var saoPaulo = core.SaoPaulo
 
 // Type is how a column is formatted
 type Type string
@@ -457,16 +457,22 @@ func (c *Context) fieldOf(table, param, field string) (*string, error) {
 }
 
 // rows is the rows of a query; dates, instants, numbers (integers or decimals), texts,
-// uuids and booleans by the types of the columns
+// uuids and booleans by the types of the columns. Stops early once ReportMaxRows is exceeded
+// (with headroom for reports that aggregate slightly in Go) to prevent unbounded OOM spikes.
 func (c *Context) rows(sql *Sql) ([][]any, error) {
 	rows, err := c.q.Query(c.ctx, sql.text.String(), sql.args...)
 	if err != nil {
 		return nil, core.DBErr(err)
 	}
 	defer rows.Close()
+	limit := c.app.Settings.ReportMaxRows
 	var out [][]any
 	fields := rows.FieldDescriptions()
 	for rows.Next() {
+		if limit > 0 && len(out) >= limit+1 {
+			return nil, core.NewProblem(422, "report_too_large", "Relatório muito grande",
+				fmt.Sprintf("O relatório passa de %d linhas; restrinja os filtros.", limit))
+		}
 		values, err := rows.Values()
 		if err != nil {
 			return nil, core.DBErr(err)
@@ -540,7 +546,9 @@ func (c *Context) userName(id *uuid.UUID) (*string, error) {
 		return &name, nil
 	}
 	var name string
-	err := c.q.QueryRow(c.ctx, "select name from public.custom_user where id = $1", *id).Scan(&name)
+	err := c.q.QueryRow(c.ctx,
+		"select u.name from public.custom_user u join membership m on m.user_id = u.id where m.tenant_id = $1 and u.id = $2",
+		c.tenant, *id).Scan(&name)
 	if err == pgx.ErrNoRows {
 		name = id.String()
 	} else if err != nil {
@@ -639,13 +647,49 @@ func FormatCell(value any, kind Type) string {
 	return CellText(value)
 }
 
+// csvSafe neutralizes spreadsheet formula injection (leading =, +, -, @, \t, \r) while leaving
+// plain signed numbers (e.g. "-123,45") untouched.
+func csvSafe(v string) string {
+	if v == "" {
+		return v
+	}
+	switch v[0] {
+	case '=', '@', '\t', '\r':
+		return "'" + v
+	case '+', '-':
+		if !isPlainSignedNumber(v) {
+			return "'" + v
+		}
+	}
+	return v
+}
+
+func isPlainSignedNumber(s string) bool {
+	if len(s) < 2 {
+		return false
+	}
+	digits := false
+	for i := 1; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c >= '0' && c <= '9':
+			digits = true
+		case c == ',' || c == '.' || (c == '%' && i == len(s)-1):
+		default:
+			return false
+		}
+	}
+	return digits
+}
+
 // csv is the CSV of a report (04 §12.2): ";" separated, UTF-8 with BOM, CRLF
 func csv(report *Report, data *Data) string {
 	var out strings.Builder
 	out.WriteRune(0xFEFF)
 	line := func(values []string) {
 		for i, v := range values {
-			if strings.ContainsAny(v, ";\"\n") {
+			v = csvSafe(v)
+			if strings.ContainsAny(v, ";\"\n\r") {
 				v = `"` + strings.ReplaceAll(v, `"`, `""`) + `"`
 			}
 			if i > 0 {
@@ -869,14 +913,18 @@ func filtersOf(c *Context) []string {
 func (h *handlers) pdfHeader(ctx context.Context, caller *core.Caller, report *Report, filters []string) (*Header, error) {
 	var id, legal, trade string
 	var logoPath, user *string
-	pool := h.app.DB.Pool
-	if err := pool.QueryRow(ctx, "select id, legal_name, trade_name, logo_path from public.company where id = $1",
-		caller.CompanyID).Scan(&id, &legal, &trade, &logoPath); err != nil {
-		return nil, core.DBErr(err)
-	}
-	err := pool.QueryRow(ctx, "select name from public.custom_user where id = $1", caller.UserID).Scan(&user)
-	if err != nil && err != pgx.ErrNoRows {
-		return nil, core.DBErr(err)
+	if err := h.app.DB.Global(ctx, func(q core.Querier) error {
+		if err := q.QueryRow(ctx, "select id, legal_name, trade_name, logo_path from public.company where id = $1",
+			caller.CompanyID).Scan(&id, &legal, &trade, &logoPath); err != nil {
+			return core.DBErr(err)
+		}
+		err := q.QueryRow(ctx, "select name from public.custom_user where id = $1", caller.UserID).Scan(&user)
+		if err != nil && err != pgx.ErrNoRows {
+			return core.DBErr(err)
+		}
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 	var logo []byte
 	if logoPath != nil {
@@ -896,11 +944,15 @@ func (h *handlers) pdfHeader(ctx context.Context, caller *core.Caller, report *R
 }
 
 // render: at most REPORT_MAX_CONCURRENT at once; the others wait up to
-// REPORT_TIMEOUT_SECONDS
-func (h *handlers) render(report *Report, data *Data, totals []Total, header *Header) ([]byte, error) {
+// REPORT_TIMEOUT_SECONDS (or until ctx is cancelled).
+func (h *handlers) render(ctx context.Context, report *Report, data *Data, totals []Total, header *Header) ([]byte, error) {
+	timer := time.NewTimer(time.Duration(h.app.Settings.ReportTimeoutSeconds) * time.Second)
+	defer timer.Stop()
 	select {
 	case h.permits <- struct{}{}:
-	case <-time.After(time.Duration(h.app.Settings.ReportTimeoutSeconds) * time.Second):
+	case <-ctx.Done():
+		return nil, core.Unavailable()
+	case <-timer.C:
 		return nil, core.NewProblem(503, "service_unavailable", "Serviço indisponível",
 			"Muitos relatórios sendo gerados; tente de novo em instantes.")
 	}
@@ -932,7 +984,7 @@ func (h *handlers) emit(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	tenant, err := caller.Company()
+	tenant, err := caller.ActiveCompany()
 	if err != nil {
 		return err
 	}
@@ -963,13 +1015,19 @@ func (h *handlers) emit(c fiber.Ctx) error {
 		return err
 	}
 	clock := time.Now()
+	queryCtx := ctx
+	var cancelQuery context.CancelFunc
+	if h.app.Settings.ReportTimeoutSeconds > 0 {
+		queryCtx, cancelQuery = context.WithTimeout(ctx, time.Duration(h.app.Settings.ReportTimeoutSeconds)*time.Second)
+		defer cancelQuery()
+	}
 	var data *Data
-	var context *Context
-	err = h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
-		context = &Context{ctx: ctx, app: h.app, caller: caller, tenant: tenant, q: q, values: params,
+	var reportCtx *Context
+	err = h.app.DB.Read(queryCtx, tenant, func(q core.Querier) error {
+		reportCtx = &Context{ctx: queryCtx, app: h.app, caller: caller, tenant: tenant, q: q, values: params,
 			names: map[uuid.UUID]string{}}
 		var err error
-		data, err = report.Query(context)
+		data, err = report.Query(reportCtx)
 		return err
 	})
 	if err != nil {
@@ -979,7 +1037,7 @@ func (h *handlers) emit(c fiber.Ctx) error {
 		return core.NewProblem(422, "report_too_large", "Relatório muito grande",
 			fmt.Sprintf("O relatório passa de %d linhas; restrinja os filtros.", h.app.Settings.ReportMaxRows))
 	}
-	filters := filtersOf(context)
+	filters := filtersOf(reportCtx)
 	totals := totalsOf(data)
 	defer func() {
 		slog.Info(fmt.Sprintf("Report %s (%s): %d rows in %d ms, tenant %s, user %s", report.ID, format, len(data.Rows),
@@ -987,18 +1045,18 @@ func (h *handlers) emit(c fiber.Ctx) error {
 	}()
 	switch format {
 	case "csv":
-		return download(c, []byte(csv(report, data)), "text/csv; charset=UTF-8", report, context, "csv")
+		return download(c, []byte(csv(report, data)), "text/csv; charset=UTF-8", report, reportCtx, "csv")
 	case "pdf":
 		header, err := h.pdfHeader(ctx, caller, report, filters)
 		if err != nil {
 			return err
 		}
-		body, err := h.render(report, data, totals, header)
+		body, err := h.render(ctx, report, data, totals, header)
 		if err != nil {
 			c.Set("Retry-After", "1")
 			return err
 		}
-		return download(c, body, "application/pdf", report, context, "pdf")
+		return download(c, body, "application/pdf", report, reportCtx, "pdf")
 	}
 	totalsJSON := core.NewObject()
 	for _, t := range totals {

@@ -256,7 +256,10 @@ func readCode(c fiber.Ctx) (string, error) {
 	}
 	var e core.Errors
 	core.Check(&e, "code", text(request.Code), []core.Rule{core.NotBlank})
-	return *request.Code, e.Check()
+	if err := e.Check(); err != nil {
+		return "", err
+	}
+	return *request.Code, nil
 }
 
 // mfaChange checks the state (pre: a 409), then the code (the code of the app only, with app;

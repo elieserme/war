@@ -177,7 +177,7 @@ func listDevices(app *core.App, c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	tenant, err := caller.Company()
+	tenant, err := caller.ActiveCompany()
 	if err != nil {
 		return err
 	}
@@ -227,7 +227,7 @@ func getDevice(app *core.App, c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	tenant, err := caller.Company()
+	tenant, err := caller.ActiveCompany()
 	if err != nil {
 		return err
 	}
@@ -254,7 +254,7 @@ func deleteDevice(app *core.App, c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	tenant, err := caller.Company()
+	tenant, err := caller.ActiveCompany()
 	if err != nil {
 		return err
 	}

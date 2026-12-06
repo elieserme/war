@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"runtime/debug"
 	"sync"
 	"time"
 
@@ -82,9 +83,16 @@ func (p *Pusher) Start(ctx context.Context) {
 			clear(p.pending)
 			p.mu.Unlock()
 			for _, tenant := range tenants {
-				if _, err := p.Push(ctx, tenant); err != nil {
-					slog.Warn("Push", "tenant", tenant, "error", err)
-				}
+				func(t string) {
+					defer func() {
+						if r := recover(); r != nil {
+							slog.Error("push panic", "tenant", t, "panic", r, "stack", string(debug.Stack()))
+						}
+					}()
+					if _, err := p.Push(ctx, t); err != nil {
+						slog.Warn("Push", "tenant", t, "error", err)
+					}
+				}(tenant)
 			}
 		}
 	}()

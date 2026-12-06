@@ -10,7 +10,7 @@ import { StoreProvider } from '@/providers/store-provider';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { ConfirmProvider } from '@/components/erp/confirm-dialog';
 import { PageFallback } from '@/components/erp/page-fallback';
-import { SubscriptionBanner } from '@/pages/settings/billing-page';
+import { SubscriptionBanner } from '@/components/erp/subscription-banner';
 import { AppSidebar } from './components/app-sidebar';
 import { SearchProvider } from './components/search-dialog';
 import { SiteHeader } from './components/site-header';

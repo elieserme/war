@@ -47,7 +47,7 @@ test('a photo is an outbox item of its order, and back', async () => {
     entityId: 'o1',
     method: 'POST',
     path: '/service-orders/o1/attachments',
-    body: {file: {uri: 'file:///app/photo-queue/p1.jpg', name: 'p1.jpg', type: 'image/jpeg'}, fields: {kind: 'photo', fileName: 'foto-p1.jpg'}},
+    body: {file: {uri: 'file:///app/photo-queue/p1.jpg', name: 'p1.jpg', type: 'image/jpeg'}, fields: {id: 'p1', kind: 'photo', fileName: 'foto-p1.jpg'}},
   });
   const stored = {
     id: 'i1',

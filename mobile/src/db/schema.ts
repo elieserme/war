@@ -63,6 +63,16 @@ export const MIGRATIONS: string[] = [
   `create table service_order_question (id text primary key, position integer, active integer,
      json text not null);
    update sync_state set cursor = null where id = 1;`,
+  // 4: secondary indexes for local mirror filters (catalog, stock balances, orders, cash, outbox)
+  `create index if not exists ix_product_category on product (category_id);
+   create index if not exists ix_product_active_kind on product (active, kind);
+   create index if not exists ix_stock_balance_warehouse_product on stock_balance (warehouse_id, product_id);
+   create index if not exists ix_warehouse_store on warehouse (store_id);
+   create index if not exists ix_sales_order_store_date on sales_order (store_id, issue_date);
+   create index if not exists ix_service_order_store_status on service_order (store_id, status, opened_at);
+   create index if not exists ix_service_order_technician on service_order (technician_id, status);
+   create index if not exists ix_cash_session_store_status on cash_session (store_id, status);
+   create index if not exists ix_outbox_entity on outbox (entity_id, status);`,
 ];
 
 /** Applies the migrations not applied yet, each in its own transaction. */

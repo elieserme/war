@@ -136,16 +136,25 @@ export function useReportCatalog() {
 /** The name of the file in Content-Disposition (filename="..."). */
 export function fileNameOf(disposition: string | null, fallback: string): string {
   const match = disposition?.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
-  return match ? decodeURIComponent(match[1]) : fallback;
+  if (!match) return fallback;
+  try {
+    const decoded = decodeURIComponent(match[1]).replace(/[/\\]/g, '_').trim();
+    return decoded || fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 /** The report as a file (csv or pdf): downloaded, or the PDF opened in a new tab. */
 export async function emitFile(id: string, values: Record<string, string>, format: 'csv' | 'pdf', open = false) {
   // The tab is opened now, in the click: a window.open after the await is blocked
   const tab = open ? window.open('', '_blank') : null;
+  if (tab) tab.opener = null;
   try {
     const response = await rawRequest(`/reports/${id}`, { query: { ...reportQuery(values), format } });
-    const blob = await response.blob();
+    const rawBlob = await response.blob();
+    const expectedType = format === 'pdf' ? 'application/pdf' : 'text/csv;charset=utf-8';
+    const blob = open ? new Blob([rawBlob], { type: expectedType }) : rawBlob;
     const url = URL.createObjectURL(blob);
     if (tab) {
       tab.location.href = url;

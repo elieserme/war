@@ -1,21 +1,63 @@
+import { Component, lazy, Suspense, type ComponentType, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
 
-import { Box, CircularProgress, CssBaseline, ThemeProvider } from "@mui/material";
+import { Alert, Box, Button, CircularProgress, CssBaseline, ThemeProvider } from "@mui/material";
 
 import { AuthProvider, useAuth } from "./auth";
 import { Layout } from "./components/Layout";
 import { ScrollbarsWhileScrolling } from "./components/ScrollbarsWhileScrolling";
-import { AuditList } from "./pages/Audit";
-import { CompanyList, CompanyShow } from "./pages/Companies";
-import { FiscalPage } from "./pages/Fiscal";
-import { InvoiceList } from "./pages/Invoices";
-import { Login } from "./pages/Login";
-import { MyAccount } from "./pages/MyAccount";
-import { OperatorList } from "./pages/Operators";
-import { PlanList } from "./pages/Plans";
-import { SupportList, SupportShow } from "./pages/Support";
-import { UserList, UserShow } from "./pages/Users";
 import { MODE_STORAGE_KEY, theme } from "./theme";
+
+function lazyNamed<K extends string, T extends Record<K, ComponentType>>(
+  load: () => Promise<T>,
+  name: K,
+) {
+  return lazy(async () => ({ default: (await load())[name] }));
+}
+
+const AuditList = lazyNamed(() => import("./pages/Audit"), "AuditList");
+const CompanyList = lazyNamed(() => import("./pages/Companies"), "CompanyList");
+const CompanyShow = lazyNamed(() => import("./pages/Companies"), "CompanyShow");
+const FiscalPage = lazyNamed(() => import("./pages/Fiscal"), "FiscalPage");
+const InvoiceList = lazyNamed(() => import("./pages/Invoices"), "InvoiceList");
+const Login = lazyNamed(() => import("./pages/Login"), "Login");
+const MyAccount = lazyNamed(() => import("./pages/MyAccount"), "MyAccount");
+const OperatorList = lazyNamed(() => import("./pages/Operators"), "OperatorList");
+const PlanList = lazyNamed(() => import("./pages/Plans"), "PlanList");
+const SupportList = lazyNamed(() => import("./pages/Support"), "SupportList");
+const SupportShow = lazyNamed(() => import("./pages/Support"), "SupportShow");
+const UserList = lazyNamed(() => import("./pages/Users"), "UserList");
+const UserShow = lazyNamed(() => import("./pages/Users"), "UserShow");
+
+const PageSpinner = () => (
+  <Box sx={{ minHeight: "40vh", display: "grid", placeItems: "center" }}>
+    <CircularProgress />
+  </Box>
+);
+
+class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <Box sx={{ minHeight: "100vh", display: "grid", placeItems: "center", p: 3 }}>
+        <Alert
+          severity="error"
+          action={
+            <Button color="inherit" size="small" onClick={() => window.location.reload()}>
+              Recarregar
+            </Button>
+          }
+        >
+          Ocorreu um erro inesperado na interface. Recarregue a página para continuar.
+        </Alert>
+      </Box>
+    );
+  }
+}
 
 /** Only a signed-in account goes past; the login only without one. */
 const Guard = ({ signedIn }: { signedIn: boolean }) => {
@@ -32,6 +74,22 @@ const Guard = ({ signedIn }: { signedIn: boolean }) => {
   return <Outlet />;
 };
 
+/** Only platform operators can access operator-only routes (non-operators land on /account). */
+const OperatorGuard = () => {
+  const { account } = useAuth();
+  if (!account) return <Navigate to="/login" replace />;
+  if (account.role !== "operator") {
+    return (
+      <Box sx={{ p: 3 }}>
+        <Alert severity="warning">
+          Esta área é restrita a operadores da plataforma. Acesse <strong>Minha conta</strong> para gerenciar suas credenciais.
+        </Alert>
+      </Box>
+    );
+  }
+  return <Outlet />;
+};
+
 /**
  * The console of the platform (docs/10 §5): who runs the SaaS sees and manages the
  * companies, the user accounts, the operators and the audit. The screens of a company are
@@ -41,32 +99,38 @@ export const App = () => (
   <ThemeProvider theme={theme} defaultMode="system" modeStorageKey={MODE_STORAGE_KEY}>
     <CssBaseline />
     <ScrollbarsWhileScrolling />
-    <AuthProvider>
-      <BrowserRouter>
-        <Routes>
-          <Route element={<Guard signedIn={false} />}>
-            <Route path="/login" element={<Login />} />
-          </Route>
-          <Route element={<Guard signedIn />}>
-            <Route element={<Layout />}>
-              <Route index element={<Navigate to="/companies" replace />} />
-              <Route path="/companies" element={<CompanyList />} />
-              <Route path="/companies/:id" element={<CompanyShow />} />
-              <Route path="/users" element={<UserList />} />
-              <Route path="/users/:id" element={<UserShow />} />
-              <Route path="/invoices" element={<InvoiceList />} />
-              <Route path="/fiscal" element={<FiscalPage />} />
-              <Route path="/support" element={<SupportList />} />
-              <Route path="/support/:id" element={<SupportShow />} />
-              <Route path="/plans" element={<PlanList />} />
-              <Route path="/operators" element={<OperatorList />} />
-              <Route path="/audit" element={<AuditList />} />
-              <Route path="/account" element={<MyAccount />} />
-              <Route path="*" element={<Navigate to="/companies" replace />} />
-            </Route>
-          </Route>
-        </Routes>
-      </BrowserRouter>
-    </AuthProvider>
+    <ErrorBoundary>
+      <AuthProvider>
+        <BrowserRouter>
+          <Suspense fallback={<PageSpinner />}>
+            <Routes>
+              <Route element={<Guard signedIn={false} />}>
+                <Route path="/login" element={<Login />} />
+              </Route>
+              <Route element={<Guard signedIn />}>
+                <Route element={<Layout />}>
+                  <Route path="/account" element={<MyAccount />} />
+                  <Route element={<OperatorGuard />}>
+                    <Route index element={<Navigate to="/companies" replace />} />
+                    <Route path="/companies" element={<CompanyList />} />
+                    <Route path="/companies/:id" element={<CompanyShow />} />
+                    <Route path="/users" element={<UserList />} />
+                    <Route path="/users/:id" element={<UserShow />} />
+                    <Route path="/invoices" element={<InvoiceList />} />
+                    <Route path="/fiscal" element={<FiscalPage />} />
+                    <Route path="/support" element={<SupportList />} />
+                    <Route path="/support/:id" element={<SupportShow />} />
+                    <Route path="/plans" element={<PlanList />} />
+                    <Route path="/operators" element={<OperatorList />} />
+                    <Route path="/audit" element={<AuditList />} />
+                    <Route path="*" element={<Navigate to="/companies" replace />} />
+                  </Route>
+                </Route>
+              </Route>
+            </Routes>
+          </Suspense>
+        </BrowserRouter>
+      </AuthProvider>
+    </ErrorBoundary>
   </ThemeProvider>
 );

@@ -604,7 +604,7 @@ func (h *handlers) eventFile(c fiber.Ctx, kind string) error {
 	} else if e.Kind == "inutilization" {
 		name = fmt.Sprintf("inutilizacao-%d-%d", *e.NumberStart, *e.NumberEnd)
 	}
-	return core.OK(c, core.Obj("url", h.app.Images.Presigned(*path), "fileName", name+"."+kind))
+	return core.OK(c, core.Obj("url", h.app.Images.Presigned(ctx, *path), "fileName", name+"."+kind))
 }
 
 func eventRoutes(h *handlers, e *core.Router) {

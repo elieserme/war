@@ -1,15 +1,17 @@
+import { lazy, Suspense, type ComponentType } from 'react';
 import { Navigate, Route } from 'react-router-dom';
+import { PageFallback } from '@/components/erp/page-fallback';
 import { BrandedLayout } from './layouts/branded';
-import { AcceptInvitationPage, SelectCompanyPage } from './pages/invitation-pages';
-import {
-  ChangePasswordPage,
-  ResetPasswordChangedPage,
-  ResetPasswordCheckEmailPage,
-  ResetPasswordPage,
-} from './pages/reset-password-pages';
-import { SignInPage } from './pages/signin-page';
-import { SignUpPage } from './pages/signup-page';
 import { RequireAuth, RequireGuest } from './require-auth';
+
+function lazyAuth<K extends string, T extends Record<K, ComponentType>>(load: () => Promise<T>, name: K) {
+  const Component = lazy<ComponentType>(async () => ({ default: (await load())[name] }));
+  return (
+    <Suspense fallback={<PageFallback />}>
+      <Component />
+    </Suspense>
+  );
+}
 
 /**
  * /auth/* (06 §5). The e-mails of the API link to /auth/change-password?token= (reset) and
@@ -25,9 +27,12 @@ export function authRoutes() {
           </RequireGuest>
         }
       >
-        <Route path="signin" element={<SignInPage />} />
-        <Route path="reset-password" element={<ResetPasswordPage />} />
-        <Route path="reset-password/check-email" element={<ResetPasswordCheckEmailPage />} />
+        <Route path="signin" element={lazyAuth(() => import('./pages/signin-page'), 'SignInPage')} />
+        <Route path="reset-password" element={lazyAuth(() => import('./pages/reset-password-pages'), 'ResetPasswordPage')} />
+        <Route
+          path="reset-password/check-email"
+          element={lazyAuth(() => import('./pages/reset-password-pages'), 'ResetPasswordCheckEmailPage')}
+        />
       </Route>
       <Route
         element={
@@ -36,18 +41,21 @@ export function authRoutes() {
           </RequireGuest>
         }
       >
-        <Route path="signup" element={<SignUpPage />} />
+        <Route path="signup" element={lazyAuth(() => import('./pages/signup-page'), 'SignUpPage')} />
       </Route>
       {/* Signed in or not: the links of the e-mails (the invitation joins the current user,
           or creates one; the reset of a password works the same signed in) */}
       <Route element={<BrandedLayout />}>
-        <Route path="accept-invite" element={<AcceptInvitationPage />} />
-        <Route path="change-password" element={<ChangePasswordPage />} />
-        <Route path="reset-password/changed" element={<ResetPasswordChangedPage />} />
+        <Route path="accept-invite" element={lazyAuth(() => import('./pages/invitation-pages'), 'AcceptInvitationPage')} />
+        <Route path="change-password" element={lazyAuth(() => import('./pages/reset-password-pages'), 'ChangePasswordPage')} />
+        <Route
+          path="reset-password/changed"
+          element={lazyAuth(() => import('./pages/reset-password-pages'), 'ResetPasswordChangedPage')}
+        />
       </Route>
       <Route element={<RequireAuth />}>
         <Route element={<BrandedLayout />}>
-          <Route path="select-company" element={<SelectCompanyPage />} />
+          <Route path="select-company" element={lazyAuth(() => import('./pages/invitation-pages'), 'SelectCompanyPage')} />
         </Route>
       </Route>
       <Route index element={<Navigate to="signin" replace />} />

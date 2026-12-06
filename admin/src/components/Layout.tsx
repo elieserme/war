@@ -39,15 +39,15 @@ import { ThemeModeButton } from "./ThemeModeButton";
 
 const WIDTH = 240;
 
-const MENU: { to: string; label: string; icon: ReactNode }[] = [
-  { to: "/companies", label: "Empresas", icon: <ApartmentOutlined /> },
-  { to: "/users", label: "Contas de usuário", icon: <PeopleAltOutlined /> },
-  { to: "/support", label: "Suporte", icon: <SupportAgentOutlined /> },
-  { to: "/invoices", label: "Faturas", icon: <ReceiptLongOutlined /> },
-  { to: "/fiscal", label: "Fiscal", icon: <RequestQuoteOutlined /> },
-  { to: "/plans", label: "Planos", icon: <SellOutlined /> },
-  { to: "/operators", label: "Operadores", icon: <ShieldOutlined /> },
-  { to: "/audit", label: "Auditoria", icon: <HistoryOutlined /> },
+const MENU: { to: string; label: string; icon: ReactNode; operatorOnly?: boolean }[] = [
+  { to: "/companies", label: "Empresas", icon: <ApartmentOutlined />, operatorOnly: true },
+  { to: "/users", label: "Contas de usuário", icon: <PeopleAltOutlined />, operatorOnly: true },
+  { to: "/support", label: "Suporte", icon: <SupportAgentOutlined />, operatorOnly: true },
+  { to: "/invoices", label: "Faturas", icon: <ReceiptLongOutlined />, operatorOnly: true },
+  { to: "/fiscal", label: "Fiscal", icon: <RequestQuoteOutlined />, operatorOnly: true },
+  { to: "/plans", label: "Planos", icon: <SellOutlined />, operatorOnly: true },
+  { to: "/operators", label: "Operadores", icon: <ShieldOutlined />, operatorOnly: true },
+  { to: "/audit", label: "Auditoria", icon: <HistoryOutlined />, operatorOnly: true },
 ];
 
 /** The console of the platform: the menu on the side, the account on the top. */
@@ -69,7 +69,7 @@ export const Layout = () => {
       </Toolbar>
       <Divider />
       <List sx={{ px: 1 }}>
-        {MENU.map((item) => (
+        {MENU.filter((item) => !item.operatorOnly || account?.role === "operator").map((item) => (
           <ListItemButton
             key={item.to}
             component={NavLink}

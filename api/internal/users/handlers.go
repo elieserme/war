@@ -193,6 +193,29 @@ func hasOwner(roles []RoleRef) bool {
 	return slices.ContainsFunc(roles, func(r RoleRef) bool { return r.Code == core.OwnerRole })
 }
 
+// requireRoleSubset ensures a non-owner only assigns roles whose permissions the caller already holds.
+func requireRoleSubset(tx *core.Tx, caller *core.Caller, roles []RoleRef) error {
+	if caller.Access().Owner || len(roles) == 0 {
+		return nil
+	}
+	rows, err := tx.Query(tx.Ctx(), "select distinct unnest(permission_codes) from role where tenant_id = $1 and id = any($2)",
+		tx.Tenant, roleIDs(roles))
+	if err != nil {
+		return core.DBErr(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return core.DBErr(err)
+		}
+		if !caller.Can(code) {
+			return core.Forbidden("forbidden", "Você não pode atribuir perfis com permissões que não possui.")
+		}
+	}
+	return core.DBErr(rows.Err())
+}
+
 // update is PUT /v1/users/{id}: the roles, stores, status and work data of a membership (the
 // name and e-mail are the user's own, PUT /v1/auth/me). The roles are replaced as a whole.
 // A suspended member has their sessions in the company ended at once (RevokeUserInCompany);
@@ -243,8 +266,14 @@ func (h *handlers) update(c fiber.Ctx) error {
 		return err
 	}
 	ownerAfter := hasOwner(roles)
+	if !callerOwner && before.HasRole(core.OwnerRole) {
+		return core.Forbidden("forbidden", "Só um proprietário pode alterar um proprietário.")
+	}
 	if before.HasRole(core.OwnerRole) != ownerAfter && !callerOwner {
 		return core.Forbidden("forbidden", "Só um proprietário pode dar ou tirar o perfil owner.")
+	}
+	if err := requireRoleSubset(tx, caller, roles); err != nil {
+		return err
 	}
 	stores, err := Stores(ctx, tx, orEmpty(request.StoreIDs), "storeIds")
 	if err != nil {
@@ -291,7 +320,7 @@ func (h *handlers) update(c fiber.Ctx) error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	h.app.Accesses.Invalidate()
+	h.app.Accesses.InvalidateTenant(tenant)
 	return h.answer(c, tenant, id)
 }
 
@@ -461,6 +490,9 @@ func (h *handlers) invite(c fiber.Ctx) error {
 	if hasOwner(roles) && !callerOwner {
 		return core.Forbidden("forbidden", "Só um proprietário pode convidar outro proprietário.")
 	}
+	if err := requireRoleSubset(tx, caller, roles); err != nil {
+		return err
+	}
 	stores, err := Stores(ctx, tx, orEmpty(request.StoreIDs), "storeIds")
 	if err != nil {
 		return err
@@ -604,6 +636,15 @@ func (h *handlers) resetMFA(c fiber.Ctx) error {
 	}
 	if m.UserID == caller.UserID {
 		return core.Conflict("self", "Para desativar o seu segundo fator, use Minha conta > Segurança.")
+	}
+	var otherCompany bool
+	if err := tx.Row("select exists (select 1 from user_company where user_id = $1 and company_id <> $2 and status = 'active')",
+		m.UserID, tenant).Scan(&otherCompany); err != nil {
+		return core.DBErr(err)
+	}
+	if otherCompany {
+		return core.Forbidden("multi_company_user",
+			"Este usuário pertence a mais de uma empresa; o segundo fator só pode ser redefinido pelo próprio usuário ou pelo suporte da plataforma.")
 	}
 	was, err := core.ResetMFA(tx, m.UserID)
 	if err != nil {

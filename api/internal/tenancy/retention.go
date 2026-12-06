@@ -208,8 +208,11 @@ func DeleteCompany(ctx context.Context, app *core.App, company string, now time.
 	if err != nil {
 		slog.Warn("Could not delete all the files of a deleted company", "company", company, "error", err)
 	}
-	app.DB.Pool.Exec(ctx, "update public.company_deletion set files_deleted = $1 where company_id = $2 and deleted_at = $3",
-		files, company, now)
+	_ = app.DB.Global(ctx, func(q core.Querier) error {
+		_, err := q.Exec(ctx, "update public.company_deletion set files_deleted = $1 where company_id = $2 and deleted_at = $3",
+			files, company, now)
+		return err
+	})
 	slog.Info("Deleted an inactive company", "company", company, "lastAccess", last, "usersLeft", usersLeft, "files", files)
 	return nil
 }

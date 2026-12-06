@@ -58,11 +58,19 @@ export interface ServiceOptions {
 
 const wait = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    signal.addEventListener('abort', () => {
+    if (signal.aborted) {
+      resolve();
+      return;
+    }
+    const onAbort = () => {
       clearTimeout(timer);
       resolve();
-    });
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener('abort', onAbort, {once: true});
   });
 
 export class SyncService {
@@ -192,6 +200,7 @@ export class SyncService {
   /** The stream of the events, connected again until stopped */
   private async listen(source: EventSource, signal: AbortSignal): Promise<void> {
     let delay = 1_000;
+    let consecutive401 = 0;
     while (!signal.aborted) {
       const token = source.token();
       let status = 0;
@@ -201,6 +210,7 @@ export class SyncService {
           ({status} = await readEvents(source.fetch, source.url, token, signal, (event) => {
             // The stream is up: the waits start over, and what changed while it was down is pulled
             delay = 1_000;
+            consecutive401 = 0;
             if (!opened) {
               opened = true;
               this.wake();
@@ -214,8 +224,12 @@ export class SyncService {
       }
       if (signal.aborted) return;
       if (status === 401) {
+        consecutive401++;
         if (!(await source.refresh())) return;
-        continue;
+        // Immediate retry once on token expiry; if 401 persists (e.g. device_revoked), back off cleanly.
+        if (consecutive401 === 1) continue;
+      } else {
+        consecutive401 = 0;
       }
       await wait(delay, signal);
       delay = Math.min(delay * 2, 60_000);

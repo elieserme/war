@@ -4,7 +4,7 @@
  * to it; the quick register takes the name, the CPF/CNPJ and the mobile
  * (POST /partners, with partners.create) and puts the new customer in the sale.
  */
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useMemo, useState} from 'react';
 import {ActivityIndicator, FlatList} from 'react-native';
 import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {StackNavigationProp} from '@react-navigation/stack';
@@ -17,6 +17,7 @@ import {useCustomers} from '../api/sales';
 import type {Partner} from '../api/types';
 import {useAuth} from '../hooks/useAuth';
 import {useCart} from '../hooks/useCart';
+import {useDebounced} from '../hooks/useDebounced';
 import {useTheme, useTranslation} from '../hooks';
 import {useSubmit} from '../hooks/useSubmit';
 import type {AppStackParams} from '../navigation/types';
@@ -40,11 +41,7 @@ export default function CustomerPicker() {
   const ordersWriter = useOfflineWriter('service_orders.offline');
 
   const [text, setText] = useState('');
-  const [q, setQ] = useState('');
-  useEffect(() => {
-    const timer = setTimeout(() => setQ(text.trim()), 350);
-    return () => clearTimeout(timer);
-  }, [text]);
+  const q = useDebounced(text.trim());
   const search = useCustomers(q);
   const partners = useMemo(() => search.data?.pages.flatMap((page) => page.rows) ?? [], [search.data]);
 

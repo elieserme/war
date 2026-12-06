@@ -371,28 +371,10 @@ const (
 	sendBatch     = 20
 )
 
-// SendPending sends the pending e-mails (02 §12). Rows are claimed with FOR UPDATE SKIP
-// LOCKED; a failure is retried with a growing delay (1 min, 2 min, ...), up to 5 attempts.
+// SendPending sends the pending e-mails (02 §12). Rows are claimed in a short transaction by
+// bumping send_after, then delivered via SMTP outside any DB transaction so a failure or
+// shutdown never rolls back already-sent rows.
 func SendPending(ctx context.Context, db *DB, mailer Mailer) (int, error) {
-	conn, err := db.Acquire(ctx)
-	if err != nil {
-		return 0, err
-	}
-	defer conn.Release()
-	tx, err := conn.Begin(ctx)
-	if err != nil {
-		return 0, err
-	}
-	defer tx.Rollback(ctx)
-	var locked bool
-	if err := tx.QueryRow(ctx, "select pg_try_advisory_xact_lock($1)", SendLock).Scan(&locked); err != nil || !locked {
-		return 0, err
-	}
-	rows, err := tx.Query(ctx, `select id, to_email, template, payload, attempts from email_outbox
-		where status = 'pending' and send_after <= now() order by send_after limit $1 for update skip locked`, sendBatch)
-	if err != nil {
-		return 0, err
-	}
 	type pending struct {
 		id           uuid.UUID
 		to, template string
@@ -400,27 +382,73 @@ func SendPending(ctx context.Context, db *DB, mailer Mailer) (int, error) {
 		attempts     int16
 	}
 	var list []pending
-	for rows.Next() {
-		var p pending
-		if err := rows.Scan(&p.id, &p.to, &p.template, &p.payload, &p.attempts); err != nil {
-			rows.Close()
-			return 0, err
+	claim := func() error {
+		conn, err := db.Acquire(ctx)
+		if err != nil {
+			return err
 		}
-		list = append(list, p)
+		defer conn.Release()
+		tx, err := conn.Begin(ctx)
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback(context.WithoutCancel(ctx))
+		var locked bool
+		if err := tx.QueryRow(ctx, "select pg_try_advisory_xact_lock($1)", SendLock).Scan(&locked); err != nil || !locked {
+			return err
+		}
+		rows, err := tx.Query(ctx, `select id, to_email, template, payload, attempts from email_outbox
+			where status = 'pending' and send_after <= now() order by send_after limit $1 for update skip locked`, sendBatch)
+		if err != nil {
+			return err
+		}
+		var ids []uuid.UUID
+		for rows.Next() {
+			var p pending
+			if err := rows.Scan(&p.id, &p.to, &p.template, &p.payload, &p.attempts); err != nil {
+				rows.Close()
+				return err
+			}
+			list = append(list, p)
+			ids = append(ids, p.id)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if len(ids) == 0 {
+			return nil
+		}
+		// Lease claimed rows for 5 minutes so other replicas will not pick them up during SMTP I/O.
+		if _, err := tx.Exec(ctx, "update email_outbox set send_after = now() + interval '5 minutes' where id = any($1)", ids); err != nil {
+			return err
+		}
+		return tx.Commit(ctx)
 	}
-	rows.Close()
+	if err := claim(); err != nil || len(list) == 0 {
+		return 0, err
+	}
 	for _, p := range list {
 		payload := map[string]string{}
-		json.Unmarshal(p.payload, &payload)
-		message, err := Render(p.template, p.to, payload)
+		err := json.Unmarshal(p.payload, &payload)
+		var message MailMessage
+		if err == nil {
+			message, err = Render(p.template, p.to, payload)
+		}
 		if err == nil {
 			err = mailer.Send(ctx, message)
 		}
 		attempt := p.attempts + 1
+		updateCtx := context.WithoutCancel(ctx)
+		conn, acqErr := db.Acquire(updateCtx)
+		if acqErr != nil {
+			return 0, acqErr
+		}
 		if err == nil {
-			_, err = tx.Exec(ctx, "update email_outbox set status = 'sent', sent_at = now(), attempts = $1 where id = $2", attempt, p.id)
-			if err != nil {
-				return 0, err
+			_, execErr := conn.Exec(updateCtx, "update email_outbox set status = 'sent', sent_at = now(), attempts = $1 where id = $2", attempt, p.id)
+			conn.Release()
+			if execErr != nil {
+				return 0, execErr
 			}
 			continue
 		}
@@ -429,12 +457,14 @@ func SendPending(ctx context.Context, db *DB, mailer Mailer) (int, error) {
 		if attempt >= maxAttempts {
 			status = "failed"
 		}
-		if _, err := tx.Exec(ctx, `update email_outbox set status = $1, attempts = $2, last_error = $3,
-			send_after = now() + make_interval(mins => $5) where id = $4`, status, attempt, err.Error(), p.id, int32(attempt)); err != nil {
-			return 0, err
+		_, execErr := conn.Exec(updateCtx, `update email_outbox set status = $1, attempts = $2, last_error = $3,
+			send_after = now() + make_interval(mins => $5) where id = $4`, status, attempt, err.Error(), p.id, int32(attempt))
+		conn.Release()
+		if execErr != nil {
+			return 0, execErr
 		}
 	}
-	return len(list), tx.Commit(ctx)
+	return len(list), nil
 }
 
 // Cleanup deletes tokens and invitations expired for more than 7 days; false when another

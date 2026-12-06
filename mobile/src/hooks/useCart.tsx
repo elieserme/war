@@ -59,7 +59,7 @@ export function CartProvider({children}: {children: React.ReactNode}) {
   useEffect(
     () =>
       onSession((event) => {
-        if (event.type === 'signout' && event.reason === 'signout') {
+        if (event.type === 'signout') {
           setState({key: null, cart: emptyCart()});
           forgetCarts().catch(() => undefined);
         }

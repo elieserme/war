@@ -139,6 +139,56 @@ func RequireWarehouse(tx *core.Tx, id *uuid.UUID, field string) error {
 	return nil
 }
 
+// ResolveStoreWarehouse validates that record's storeId exists, fills warehouseId from the
+// store's default warehouse when omitted, and verifies in one query that the warehouse is
+// active, belongs to the store, and (when requireAllowSale is true) allows sales.
+func ResolveStoreWarehouse(tx *core.Tx, record *core.Record, requireAllowSale bool, wrongStoreMsg string) error {
+	store := record.UUIDPtr("storeId")
+	if store == nil {
+		return core.Invalid("storeId", "Loja não encontrada.")
+	}
+	var storeExists bool
+	if err := tx.Row("select exists (select 1 from store where tenant_id = $1 and id = $2)", tx.Tenant, *store).Scan(&storeExists); err != nil {
+		return core.DBErr(err)
+	}
+	if !storeExists {
+		return core.Invalid("storeId", "Loja não encontrada.")
+	}
+	wid := record.UUIDPtr("warehouseId")
+	if wid == nil {
+		var id uuid.UUID
+		err := tx.Row("select id from warehouse where tenant_id = $1 and store_id = $2 and is_default order by id limit 1", tx.Tenant, *store).Scan(&id)
+		if core.IsNoRows(err) {
+			return core.Invalid("warehouseId", "A loja não tem depósito padrão.")
+		}
+		if err != nil {
+			return core.DBErr(err)
+		}
+		record.Set("warehouseId", id)
+		wid = &id
+	}
+	var active, allowSale bool
+	var ofStore uuid.UUID
+	err := tx.Row("select active, store_id, allow_sale from warehouse where tenant_id = $1 and id = $2", tx.Tenant, *wid).
+		Scan(&active, &ofStore, &allowSale)
+	if core.IsNoRows(err) {
+		return core.Invalid("warehouseId", "Depósito não encontrado.")
+	}
+	if err != nil {
+		return core.DBErr(err)
+	}
+	if !active {
+		return core.Invalid("warehouseId", "O depósito está inativo.")
+	}
+	if ofStore != *store {
+		return core.Invalid("warehouseId", wrongStoreMsg)
+	}
+	if requireAllowSale && !allowSale {
+		return core.Invalid("warehouseId", "O depósito não permite venda.")
+	}
+	return nil
+}
+
 // LockBalance is the balance row, created when missing and locked until the commit
 func LockBalance(tx *core.Tx, product, warehouse uuid.UUID) (*Balance, error) {
 	balances, err := LockBalances(tx, []uuid.UUID{product}, warehouse)
@@ -146,6 +196,97 @@ func LockBalance(tx *core.Tx, product, warehouse uuid.UUID) (*Balance, error) {
 		return nil, err
 	}
 	return balances[product], nil
+}
+
+// BalanceKey identifies a stock_balance row across warehouses for deterministic locking.
+type BalanceKey struct {
+	Warehouse uuid.UUID
+	Product   uuid.UUID
+}
+
+// LockBalanceKeys creates any missing balance rows and locks every requested (warehouse, product)
+// pair in deterministic (warehouse_id, product_id) order so multi-warehouse operations never deadlock.
+func LockBalanceKeys(tx *core.Tx, keys []BalanceKey) (map[BalanceKey]*Balance, error) {
+	sorted := slices.Clone(keys)
+	slices.SortFunc(sorted, func(a, b BalanceKey) int {
+		if c := slices.Compare(a.Warehouse[:], b.Warehouse[:]); c != 0 {
+			return c
+		}
+		return slices.Compare(a.Product[:], b.Product[:])
+	})
+	sorted = slices.Compact(sorted)
+	balances := make(map[BalanceKey]*Balance, len(sorted))
+	if len(sorted) == 0 {
+		return balances, nil
+	}
+	fresh := make([]uuid.UUID, len(sorted))
+	warehouses := make([]uuid.UUID, len(sorted))
+	products := make([]uuid.UUID, len(sorted))
+	for i, k := range sorted {
+		fresh[i] = core.NewID()
+		warehouses[i] = k.Warehouse
+		products[i] = k.Product
+	}
+	if err := tx.X(`insert into stock_balance (tenant_id, id, product_id, warehouse_id, quantity, reserved_quantity, average_cost, updated_at)
+		select $1, n.id, n.product_id, n.warehouse_id, 0, 0, 0, now()
+		from unnest($2::uuid[], $3::uuid[], $4::uuid[]) with ordinality as n(id, product_id, warehouse_id, position)
+		order by n.position
+		on conflict (tenant_id, product_id, warehouse_id) do nothing`, tx.Tenant, fresh, products, warehouses); err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(tx.Ctx(), `select b.id, b.product_id, b.warehouse_id, b.quantity, b.reserved_quantity, b.average_cost
+		from stock_balance b
+		join unnest($2::uuid[], $3::uuid[]) as k(warehouse_id, product_id)
+		  on b.warehouse_id = k.warehouse_id and b.product_id = k.product_id
+		where b.tenant_id = $1
+		order by b.warehouse_id, b.product_id for update`, tx.Tenant, warehouses, products)
+	if err != nil {
+		return nil, core.DBErr(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var b Balance
+		var product uuid.UUID
+		if err := rows.Scan(&b.ID, &product, &b.WarehouseID, &b.Quantity, &b.Reserved, &b.AverageCost); err != nil {
+			return nil, core.DBErr(err)
+		}
+		balances[BalanceKey{Warehouse: b.WarehouseID, Product: product}] = &b
+	}
+	return balances, core.DBErr(rows.Err())
+}
+
+// RebalanceReservation locks the union of old and new stocked balances in deterministic
+// (warehouse_id, product_id) order before releasing oldLines and reserving newLines.
+func RebalanceReservation(tx *core.Tx, oldWarehouse uuid.UUID, oldLines []Line, newWarehouse uuid.UUID, newLines []Line) error {
+	allIDs := make([]uuid.UUID, 0, len(oldLines)+len(newLines))
+	for _, l := range oldLines {
+		allIDs = append(allIDs, l.Product)
+	}
+	for _, l := range newLines {
+		allIDs = append(allIDs, l.Product)
+	}
+	products, err := Products(tx, allIDs)
+	if err != nil {
+		return err
+	}
+	keys := make([]BalanceKey, 0, len(oldLines)+len(newLines))
+	for _, l := range oldLines {
+		if p := products[l.Product]; p != nil && p.Stocked() {
+			keys = append(keys, BalanceKey{Warehouse: oldWarehouse, Product: l.Product})
+		}
+	}
+	for _, l := range newLines {
+		if p := products[l.Product]; p != nil && p.Stocked() {
+			keys = append(keys, BalanceKey{Warehouse: newWarehouse, Product: l.Product})
+		}
+	}
+	if _, err := LockBalanceKeys(tx, keys); err != nil {
+		return err
+	}
+	if err := Release(tx, oldWarehouse, oldLines); err != nil {
+		return err
+	}
+	return Reserve(tx, newWarehouse, newLines)
 }
 
 // LockBalances are the balances of the products in the warehouse, by product: the missing
@@ -354,6 +495,14 @@ func updateAverageCosts(tx *core.Tx, fallbacks map[uuid.UUID]decimal.Decimal) er
 		ids = append(ids, id)
 		averages[id] = fallback
 	}
+	// Lock products in id order before reading cross-warehouse sums so concurrent warehouse
+	// entries serialize on product and never overwrite each other's weighted average cost.
+	existing, err := core.Records(tx.Ctx(), tx, &registers.Product, func(q *core.Query) {
+		q.Push(" and id = any(").Bind(ids).Push(") order by id for update")
+	})
+	if err != nil {
+		return err
+	}
 	rows, err := tx.Query(tx.Ctx(), `select product_id, sum(quantity * average_cost), sum(quantity) from stock_balance
 		where tenant_id = $1 and product_id = any($2) and quantity > 0 group by product_id`, tx.Tenant, ids)
 	if err != nil {
@@ -373,13 +522,6 @@ func updateAverageCosts(tx *core.Tx, fallbacks map[uuid.UUID]decimal.Decimal) er
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return core.DBErr(err)
-	}
-	// Through the records, so the products keep their history; locked in id order
-	existing, err := core.Records(tx.Ctx(), tx, &registers.Product, func(q *core.Query) {
-		q.Push(" and id = any(").Bind(ids).Push(") order by id for update")
-	})
-	if err != nil {
-		return err
 	}
 	for _, record := range existing {
 		changed := record.Clone()

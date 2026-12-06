@@ -11,6 +11,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -34,19 +35,19 @@ var attachmentKinds = map[string]bool{"photo": true, "document": true, "other": 
 func isPDF(data []byte) bool { return bytes.HasPrefix(data, []byte("%PDF-")) }
 
 // attachmentView is an attachment as answered, with its links
-func (h handlers) attachmentView(id uuid.UUID, kind, path string, thumb *string, name, mime string, size int, description *string,
+func (h handlers) attachmentView(ctx context.Context, id uuid.UUID, kind, path string, thumb *string, name, mime string, size int, description *string,
 	createdAt *time.Time, createdBy *uuid.UUID) *core.Object {
 	var thumbURL any
 	if thumb != nil {
-		thumbURL = h.app.Images.Presigned(*thumb)
+		thumbURL = h.app.Images.Presigned(ctx, *thumb)
 	}
 	return core.Obj("id", id, "kind", kind, "fileName", name, "contentType", mime, "size", size, "description", description,
-		"url", h.app.Images.Presigned(path), "thumbUrl", thumbURL, "createdAt", core.InstantPtr(createdAt), "createdBy", createdBy)
+		"url", h.app.Images.Presigned(ctx, path), "thumbUrl", thumbURL, "createdAt", core.InstantPtr(createdAt), "createdBy", createdBy)
 }
 
 const attachmentColumns = `id, kind, path, thumb_path, file_name, mime_type, size_bytes, description, created_at, created_by`
 
-func (h handlers) scanAttachment(row interface{ Scan(...any) error }) (*core.Object, error) {
+func (h handlers) scanAttachment(ctx context.Context, row interface{ Scan(...any) error }) (*core.Object, error) {
 	var id uuid.UUID
 	var kind, path, name, mime string
 	var thumb, description *string
@@ -56,7 +57,7 @@ func (h handlers) scanAttachment(row interface{ Scan(...any) error }) (*core.Obj
 	if err := row.Scan(&id, &kind, &path, &thumb, &name, &mime, &size, &description, &createdAt, &createdBy); err != nil {
 		return nil, core.DBErr(err)
 	}
-	return h.attachmentView(id, kind, path, thumb, name, mime, size, description, createdAt, createdBy), nil
+	return h.attachmentView(ctx, id, kind, path, thumb, name, mime, size, description, createdAt, createdBy), nil
 }
 
 // attachments lists the files of the order, the oldest first
@@ -85,7 +86,7 @@ func (h handlers) attachments(c fiber.Ctx) error {
 		}
 		defer rows.Close()
 		for rows.Next() {
-			view, err := h.scanAttachment(rows)
+			view, err := h.scanAttachment(ctx, rows)
 			if err != nil {
 				return err
 			}
@@ -166,7 +167,49 @@ func (h handlers) addAttachment(c fiber.Ctx) error {
 	}
 	sum := sha256.Sum256(data)
 	name := fileNameOf(fields["fileName"], pdf)
+	// Optional client-supplied UUIDv7 (via multipart field "id" or header "X-Idempotency-Key")
+	// makes offline retries idempotent without creating duplicate S3 objects or rows.
 	attachmentID := core.NewID()
+	clientID := false
+	rawKey := strings.TrimSpace(fields["id"])
+	if rawKey == "" {
+		rawKey = strings.TrimSpace(c.Get("X-Idempotency-Key"))
+	}
+	if rawKey != "" {
+		parsed, ok := core.ParseUUID(rawKey)
+		if !ok || !core.IsV7(parsed) {
+			return core.BadRequest("Chave de idempotência inválida: informe um UUID v7.")
+		}
+		attachmentID = parsed
+		clientID = true
+		var existing *core.Object
+		if err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
+			order, err := core.Find(ctx, q, &Order, id, false)
+			if err != nil {
+				return err
+			}
+			if order == nil {
+				return nil
+			}
+			if err := core.RequireVisible(h.app, caller, order); err != nil {
+				return err
+			}
+			row := q.QueryRow(ctx, `select `+attachmentColumns+` from attachment
+				where tenant_id = $1 and id = $2 and entity_type = $3 and entity_id = $4`,
+				q.TenantID(), attachmentID, entityType, id)
+			v, err := h.scanAttachment(ctx, row)
+			if core.IsNoRows(err) {
+				return nil
+			}
+			existing = v
+			return err
+		}); err != nil {
+			return err
+		}
+		if existing != nil {
+			return core.OK(c, existing)
+		}
+	}
 	prefix := fmt.Sprintf("%s/service-orders/%s/attachments", tenant, id)
 
 	// insert writes the row of the stored file in the transaction that checks the order
@@ -220,11 +263,29 @@ func (h handlers) addAttachment(c fiber.Ctx) error {
 		}
 	}
 	if err != nil {
+		// Handle concurrent duplicate retry cleanly: Images.Replace / removeFile already cleaned up the duplicate object.
+		if clientID && errors.Is(err, core.ErrConflict) {
+			var existing *core.Object
+			readErr := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
+				row := q.QueryRow(ctx, `select `+attachmentColumns+` from attachment
+					where tenant_id = $1 and id = $2 and entity_type = $3 and entity_id = $4`,
+					q.TenantID(), attachmentID, entityType, id)
+				v, err := h.scanAttachment(ctx, row)
+				if core.IsNoRows(err) {
+					return nil
+				}
+				existing = v
+				return err
+			})
+			if readErr == nil && existing != nil {
+				return core.OK(c, existing)
+			}
+		}
 		return err
 	}
 	var view *core.Object
 	err = h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
-		view, err = h.scanAttachment(q.QueryRow(ctx, `select `+attachmentColumns+` from attachment where tenant_id = $1 and id = $2`,
+		view, err = h.scanAttachment(ctx, q.QueryRow(ctx, `select `+attachmentColumns+` from attachment where tenant_id = $1 and id = $2`,
 			q.TenantID(), attachmentID))
 		return err
 	})

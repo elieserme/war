@@ -1,6 +1,7 @@
 package registers
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -151,10 +152,10 @@ func (categoryHooks) Validate(tx *core.Tx, _ *core.Caller, record, existing *cor
 	return nil
 }
 
-func (categoryHooks) Present(app *core.App, _ *core.Caller, record *core.Record, view *core.Object) error {
+func (categoryHooks) Present(ctx context.Context, app *core.App, _ *core.Caller, record *core.Record, view *core.Object) error {
 	path := record.Get("imagePath")
-	view.Set("imageUrl", app.Images.URLOf(path))
-	view.Set("imageThumbUrl", app.Images.ThumbnailURLOf(path))
+	view.Set("imageUrl", app.Images.URLOf(ctx, path))
+	view.Set("imageThumbUrl", app.Images.ThumbnailURLOf(ctx, path))
 	return nil
 }
 
@@ -164,28 +165,36 @@ type node struct {
 	data   any
 }
 
-// buildTree is the nodes {data, children} under parent, in their order; an unknown parent
-// makes a root
-func buildTree(nodes []node, parent *uuid.UUID) []any {
-	known := func(id *uuid.UUID) bool {
-		if id == nil {
-			return false
-		}
-		for _, n := range nodes {
-			if n.id == *id {
-				return true
-			}
-		}
-		return false
-	}
-	out := []any{}
+// buildTree builds {data, children} in O(N) time with a visited guard against malformed cycles;
+// any node whose parent is missing becomes a root.
+func buildTree(nodes []node, _ *uuid.UUID) []any {
+	known := make(map[uuid.UUID]bool, len(nodes))
 	for _, n := range nodes {
-		under := parent == nil && !known(n.parent) || parent != nil && n.parent != nil && *n.parent == *parent
-		if under {
-			out = append(out, core.Obj("data", n.data, "children", buildTree(nodes, &n.id)))
+		known[n.id] = true
+	}
+	byParent := make(map[uuid.UUID][]node)
+	var roots []node
+	for _, n := range nodes {
+		if n.parent == nil || !known[*n.parent] {
+			roots = append(roots, n)
+		} else {
+			byParent[*n.parent] = append(byParent[*n.parent], n)
 		}
 	}
-	return out
+	visited := make(map[uuid.UUID]bool, len(nodes))
+	var walk func([]node) []any
+	walk = func(list []node) []any {
+		out := make([]any, 0, len(list))
+		for _, n := range list {
+			if visited[n.id] {
+				continue
+			}
+			visited[n.id] = true
+			out = append(out, core.Obj("data", n.data, "children", walk(byParent[n.id])))
+		}
+		return out
+	}
+	return walk(roots)
 }
 
 func catalogRoutes(app *core.App, e *core.Router) {
@@ -206,7 +215,7 @@ func catalogRoutes(app *core.App, e *core.Router) {
 		}
 		var nodes []node
 		for _, r := range records {
-			view, err := core.Present(app, caller, r)
+			view, err := core.Present(ctx, app, caller, r)
 			if err != nil {
 				return err
 			}

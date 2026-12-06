@@ -3,16 +3,14 @@
  * and its files (kept on the device for reading, 07 §10.5), the names of the customers and the
  * technicians, and the questionnaire of the opening.
  */
-import {Share} from 'react-native';
-import * as Print from 'expo-print';
-import * as Sharing from 'expo-sharing';
-import {useInfiniteQuery, useQuery} from '@tanstack/react-query';
+import {useInfiniteQuery, useQuery, useQueryClient} from '@tanstack/react-query';
 
 import {api} from './client';
 import {NetworkError} from './errors';
 import {listServiceOrders, partnerNames, serviceOrderQuestions} from '../db/queries';
+import {sharePdf} from '../lib/sharePdf';
 import {LOCAL, useLocalDb, useOffline} from '../sync/context';
-import {read} from '../sync/mirror';
+import {read, upsert} from '../sync/mirror';
 import type {Schema, ServiceOrder, ServiceOrderAttachment, ServiceOrderPrint, ServiceOrderQuestion, ServiceOrderStatus} from './types';
 import {useAuth} from '../hooks/useAuth';
 import {activeQuestions} from '../shared/serviceOrder';
@@ -64,11 +62,24 @@ export function useServiceOrders(filter: OrderFilter) {
 /** An order: the local database's, else (another technician's) the API's */
 export function useServiceOrder(id: string) {
   const db = useLocalDb();
+  const {company} = useAuth();
   return useQuery({
-    queryKey: ['service-orders', 'one', id, db ? LOCAL : 'api'],
+    queryKey: ['service-orders', 'one', company?.id, id, db ? LOCAL : 'api'],
     meta: persist,
     queryFn: async () => (db && (await read<ServiceOrder>(db, 'service_order', id))) || api.get<ServiceOrder>(`/service-orders/${id}`),
   });
+}
+
+/** Updates both the local SQLite mirror and the exact React Query cache entry after an OS mutation. */
+export function useCacheServiceOrder() {
+  const db = useLocalDb();
+  const {company} = useAuth();
+  const queryClient = useQueryClient();
+  return async (order: ServiceOrder) => {
+    if (db) await upsert(db, 'service_order', order as unknown as Record<string, unknown>).catch(() => undefined);
+    queryClient.setQueryData(['service-orders', 'one', company?.id, order.id, db ? LOCAL : 'api'], order);
+    queryClient.invalidateQueries({queryKey: ['service-orders']});
+  };
 }
 
 export function useAttachments(id: string, enabled = true) {
@@ -163,10 +174,5 @@ export async function shareServiceOrderReceipt(id: string, title: string, local?
     data = await serviceOrderPrint(id);
     if (local) await keepHeading(local.db, data).catch(() => undefined);
   }
-  const {uri} = await Print.printToFileAsync({html: serviceOrderReceiptHtml(data, provisional)});
-  if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(uri, {mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: title});
-  } else {
-    await Share.share({url: uri});
-  }
+  await sharePdf(serviceOrderReceiptHtml(data, provisional), title);
 }

@@ -13,10 +13,11 @@ import {useQueryClient} from '@tanstack/react-query';
 import {Block, Button, Input, Modal, Text} from '../components';
 import Notice from '../components/erp/Notice';
 import {api, errorMessage} from '../api/client';
-import {useServiceOrder} from '../api/serviceOrders';
+import {useCacheServiceOrder, useServiceOrder} from '../api/serviceOrders';
 import {lookupProduct, useProducts, type ProductKind} from '../api/stock';
 import type {ServiceOrder} from '../api/types';
 import {useAuth} from '../hooks/useAuth';
+import {useDebounced} from '../hooks/useDebounced';
 import {useTheme, useTranslation} from '../hooks';
 import {useSubmit} from '../hooks/useSubmit';
 import type {AppStackParams} from '../navigation/types';
@@ -41,11 +42,7 @@ export default function ServiceOrderItems() {
 
   const [kind, setKind] = useState<ProductKind | null>(null);
   const [text, setText] = useState('');
-  const [q, setQ] = useState('');
-  useEffect(() => {
-    const timer = setTimeout(() => setQ(text.trim()), 350);
-    return () => clearTimeout(timer);
-  }, [text]);
+  const q = useDebounced(text.trim());
   const search = useProducts(q, kind ?? 'product', kind ? company?.id : undefined);
   const products = useMemo(() => search.data?.pages.flatMap((page) => page.rows) ?? [], [search.data]);
 
@@ -71,11 +68,11 @@ export default function ServiceOrderItems() {
   const patch = (key: string, value: Partial<ItemLine>) => setLines((list) => (list ?? []).map((line) => (line.key === key ? {...line, ...value} : line)));
   const totals = itemTotals(current);
 
+  const cacheOrder = useCacheServiceOrder();
   const save = useSubmit({
     mutationFn: () => api.put<ServiceOrder>(`/service-orders/${id}/items`, {items: itemsBody(current)}),
-    onSuccess: (order) => {
-      queryClient.setQueryData(['service-orders', 'one', id], order);
-      queryClient.invalidateQueries({queryKey: ['service-orders']});
+    onSuccess: async (order) => {
+      await cacheOrder(order);
       navigation.goBack();
     },
   });

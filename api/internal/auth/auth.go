@@ -12,6 +12,7 @@
 package auth
 
 import (
+	"context"
 	"slices"
 	"strconv"
 	"strings"
@@ -109,16 +110,16 @@ func userByID(tx core.Querier, h *core.Tx, id uuid.UUID, lock bool) (user, error
 	return u, core.DBErr(err)
 }
 
-func (h *handlers) userView(u *user) *core.Object {
+func (h *handlers) userView(ctx context.Context, u *user) *core.Object {
 	images := h.app.Images
 	return core.Obj("id", u.ID.String(), "name", u.Name, "email", u.Email, "phone", u.Phone, "locale", u.Locale, "mfaEnabled", u.MfaEnabled,
-		"avatarUrl", images.URL(u.AvatarPath), "avatarThumbUrl", images.ThumbnailURL(u.AvatarPath))
+		"avatarUrl", images.URL(ctx, u.AvatarPath), "avatarThumbUrl", images.ThumbnailURL(ctx, u.AvatarPath))
 }
 
-func (h *handlers) companyView(c *dbq.CompanyByIDRow) *core.Object {
+func (h *handlers) companyView(ctx context.Context, c *dbq.CompanyByIDRow) *core.Object {
 	images := h.app.Images
 	return core.Obj("id", c.ID, "cnpj", c.ID, "legalName", c.LegalName, "tradeName", c.TradeName,
-		"logoUrl", images.URL(c.LogoPath), "logoThumbUrl", images.ThumbnailURL(c.LogoPath))
+		"logoUrl", images.URL(ctx, c.LogoPath), "logoThumbUrl", images.ThumbnailURL(ctx, c.LogoPath))
 }
 
 func companiesView(list []dbq.ActiveCompaniesRow) []any {
@@ -230,7 +231,7 @@ func (h *handlers) issue(tx *core.Tx, u *user, company string, family *uuid.UUID
 	}
 	response := core.Obj("accessToken", token, "accessTokenExpiresAt", core.Instant(accessExpires),
 		"refreshToken", refresh, "refreshTokenExpiresAt", core.Instant(refreshExpires),
-		"user", h.userView(u), "company", h.companyView(&row), "roles", access.Roles,
+		"user", h.userView(ctx, u), "company", h.companyView(ctx, &row), "roles", access.Roles,
 		"permissions", access.VisiblePermissions(), "companies", companiesView(list))
 	return response, refreshID, nil
 }
@@ -839,6 +840,17 @@ func (h *handlers) switchTenant(c fiber.Ctx) error {
 		return err
 	}
 	defer tx.Close()
+	if caller.SessionID == nil {
+		return core.Unauthorized("token_invalid", "Sessão inválida.")
+	}
+	var live bool
+	if err := tx.Row("select exists (select 1 from refresh_token where user_id = $1 and family_id = $2 and revoked_at is null and expires_at > $3)",
+		caller.UserID, *caller.SessionID, tx.Now).Scan(&live); err != nil {
+		return core.DBErr(err)
+	}
+	if !live {
+		return core.Unauthorized("token_invalid", "Sessão encerrada.")
+	}
 	u, err := userByID(tx, tx, caller.UserID, false)
 	if err != nil {
 		return err
@@ -1030,6 +1042,10 @@ func (h *handlers) resetPassword(c fiber.Ctx) error {
 	if err := q.UsePasswordReset(ctx, reset.ID); err != nil {
 		return core.DBErr(err)
 	}
+	if err := tx.X("update password_reset_token set used_at = $1 where user_id = $2 and used_at is null",
+		tx.Now, u.ID); err != nil {
+		return err
+	}
 	if err := revokeUser(tx, u.ID, nil); err != nil {
 		return err
 	}
@@ -1076,7 +1092,7 @@ func (h *handlers) meResponse(c fiber.Ctx, caller *core.Caller) (*core.Object, e
 		for _, s := range access.StoreIDs {
 			stores = append(stores, s.String())
 		}
-		response = core.Obj("user", h.userView(&u), "company", h.companyView(&row), "roles", access.Roles,
+		response = core.Obj("user", h.userView(ctx, &u), "company", h.companyView(ctx, &row), "roles", access.Roles,
 			"permissions", access.VisiblePermissions(), "stores", stores, "companies", companiesView(list))
 		return nil
 	})
@@ -1245,7 +1261,7 @@ func (h *handlers) putLogo(c fiber.Ctx) error {
 	}); err != nil {
 		return err
 	}
-	return core.OK(c, h.companyView(&row))
+	return core.OK(c, h.companyView(ctx, &row))
 }
 
 func (h *handlers) deleteLogo(c fiber.Ctx) error {

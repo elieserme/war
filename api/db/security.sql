@@ -27,6 +27,17 @@ BEGIN
              FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
              WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND pg_has_role(c.relowner, 'USAGE')
     LOOP
+        -- Platform-internal and credential/token tables are never accessible to decisao_tenant.
+        IF t.relname IN ('platform_account', 'platform_session', 'platform_audit', 'platform_fiscal_settings',
+                         'acbr_token', 'company_deletion', 'payment_event', 'password_reset_token') THEN
+            IF has_table_privilege('decisao_tenant', t.oid, 'SELECT')
+               OR has_table_privilege('decisao_tenant', t.oid, 'INSERT')
+               OR has_table_privilege('decisao_tenant', t.oid, 'UPDATE')
+               OR has_table_privilege('decisao_tenant', t.oid, 'DELETE') THEN
+                EXECUTE format('REVOKE ALL ON public.%I FROM decisao_tenant', t.relname);
+            END IF;
+            CONTINUE;
+        END IF;
         IF NOT has_table_privilege('decisao_tenant', t.oid, 'SELECT, INSERT, UPDATE, DELETE') THEN
             EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON public.%I TO decisao_tenant', t.relname);
         END IF;

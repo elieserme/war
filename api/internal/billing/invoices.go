@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -413,26 +412,10 @@ func reminders(tx *core.Tx, company string, grace int) error {
 	return nil
 }
 
-var brt = time.FixedZone("BRT", -3*3600)
-
-func day(t time.Time) string { return t.In(brt).Format("02/01/2006") }
+func day(t time.Time) string { return t.In(core.SaoPaulo).Format("02/01/2006") }
 
 // BRL is a value in reais as people read it (R$ 1.234,56)
-func BRL(d decimal.Decimal) string {
-	text := d.StringFixed(2)
-	sign := ""
-	if strings.HasPrefix(text, "-") {
-		sign, text = "-", text[1:]
-	}
-	whole, cents, _ := strings.Cut(text, ".")
-	var groups []string
-	for len(whole) > 3 {
-		groups = append([]string{whole[len(whole)-3:]}, groups...)
-		whole = whole[:len(whole)-3]
-	}
-	groups = append([]string{whole}, groups...)
-	return sign + "R$ " + strings.Join(groups, ".") + "," + cents
-}
+func BRL(d decimal.Decimal) string { return core.FormatBRL(d) }
 
 // notify e-mails the active owners of the company about the invoice
 func notify(tx *core.Tx, inv *Invoice, template string, grace int) error {

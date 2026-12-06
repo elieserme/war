@@ -112,16 +112,51 @@ function useSessions(enabled: boolean) {
   });
 }
 
+function CategoryParam({ param, value, onChange }: { param: ReportParam; value: string; onChange: (value: string) => void }) {
+  const categories = useCategoryTree();
+  return <ChoiceInput param={param} value={value} onChange={onChange} options={flattenTree(categories.data ?? []).map((each) => ({ value: each.id, label: each.path }))} />;
+}
+
+function WarehouseParam({ param, value, onChange }: { param: ReportParam; value: string; onChange: (value: string) => void }) {
+  const warehouses = useWarehouses();
+  return <ChoiceInput param={param} value={value} onChange={onChange} options={(warehouses.data ?? []).map((each) => ({ value: each.id, label: warehouseLabel(warehouses.data, each.id) }))} />;
+}
+
+function AccountParam({ param, value, onChange }: { param: ReportParam; value: string; onChange: (value: string) => void }) {
+  const accounts = useAccounts();
+  return <ChoiceInput param={param} value={value} onChange={onChange} options={(accounts.data ?? []).map((each) => ({ value: each.id, label: each.name }))} />;
+}
+
+function UserParam({ param, value, onChange }: { param: ReportParam; value: string; onChange: (value: string) => void }) {
+  const users = useUserNames();
+  return <ChoiceInput param={param} value={value} onChange={onChange} options={[...users.entries()].map(([id, name]) => ({ value: id, label: name }))} />;
+}
+
+function CountParam({ param, value, onChange }: { param: ReportParam; value: string; onChange: (value: string) => void }) {
+  const warehouses = useWarehouses();
+  const counts = useCounts(true);
+  return <ChoiceInput param={param} value={value} onChange={onChange} options={(counts.data ?? []).map((each) => ({ value: each.id, label: `${each.code} · ${warehouseLabel(warehouses.data, each.warehouseId)}` }))} />;
+}
+
+function SessionParam({ param, value, onChange }: { param: ReportParam; value: string; onChange: (value: string) => void }) {
+  const { stores } = useStore();
+  const sessions = useSessions(true);
+  return (
+    <ChoiceInput
+      param={param}
+      value={value}
+      onChange={onChange}
+      options={(sessions.data ?? []).map((each) => ({
+        value: each.id,
+        label: `${formatDateTime(each.openedAt)} · ${stores.find((store) => store.id === each.storeId)?.name ?? ''}${each.status === 'open' ? ' (aberto)' : ''}`,
+      }))}
+    />
+  );
+}
+
 /** The input of a filter: by its type, and for the ids, by the name (the register it points at). */
 function ParamInput({ report, param, value, values, onChange }: { report: string; param: ReportParam; value: string; values: Record<string, string>; onChange: (value: string) => void }) {
   const { stores } = useStore();
-  const uuid = param.type === 'uuid';
-  const categories = useCategoryTree();
-  const warehouses = useWarehouses();
-  const accounts = useAccounts();
-  const users = useUserNames();
-  const counts = useCounts(uuid && param.name === 'countId');
-  const sessions = useSessions(uuid && param.name === 'sessionId');
 
   switch (param.type) {
     case 'date':
@@ -144,31 +179,25 @@ function ParamInput({ report, param, value, values, onChange }: { report: string
       return <Input id={`param-${param.name}`} value={value} onChange={(event) => onChange(event.target.value)} />;
   }
 
-  const choose = (options: Choice[]) => <ChoiceInput param={param} value={value} onChange={onChange} options={options} />;
   switch (param.name) {
     case 'categoryId':
-      return choose(flattenTree(categories.data ?? []).map((each) => ({ value: each.id, label: each.path })));
+      return <CategoryParam param={param} value={value} onChange={onChange} />;
     case 'brandId':
       return <BrandPicker id={`param-${param.name}`} value={value || null} onChange={(id) => onChange(id ?? '')} empty={param.required ? 'Escolha a marca' : 'Todas'} />;
     case 'storeId':
-      return choose(stores.map((each) => ({ value: each.id, label: each.name })));
+      return <ChoiceInput param={param} value={value} onChange={onChange} options={stores.map((each) => ({ value: each.id, label: each.name }))} />;
     case 'warehouseId':
-      return choose((warehouses.data ?? []).map((each) => ({ value: each.id, label: warehouseLabel(warehouses.data, each.id) })));
+      return <WarehouseParam param={param} value={value} onChange={onChange} />;
     case 'accountId':
-      return choose((accounts.data ?? []).map((each) => ({ value: each.id, label: each.name })));
+      return <AccountParam param={param} value={value} onChange={onChange} />;
     case 'sellerId':
     case 'userId':
     case 'technicianId':
-      return choose([...users.entries()].map(([id, name]) => ({ value: id, label: name })));
+      return <UserParam param={param} value={value} onChange={onChange} />;
     case 'countId':
-      return choose((counts.data ?? []).map((each) => ({ value: each.id, label: `${each.code} · ${warehouseLabel(warehouses.data, each.warehouseId)}` })));
+      return <CountParam param={param} value={value} onChange={onChange} />;
     case 'sessionId':
-      return choose(
-        (sessions.data ?? []).map((each) => ({
-          value: each.id,
-          label: `${formatDateTime(each.openedAt)} · ${stores.find((store) => store.id === each.storeId)?.name ?? ''}${each.status === 'open' ? ' (aberto)' : ''}`,
-        })),
-      );
+      return <SessionParam param={param} value={value} onChange={onChange} />;
     case 'productId':
       return <ProductInput value={value} onChange={onChange} />;
     case 'customerId':
@@ -179,69 +208,97 @@ function ParamInput({ report, param, value, values, onChange }: { report: string
   }
 }
 
+const REPORT_PAGE_SIZE = 200;
+
 function ResultTable({ result }: { result: ReportResult }) {
   const lines = useMemo(() => withGroups(result.rows), [result.rows]);
+  const [page, setPage] = useState(0);
+  useEffect(() => setPage(0), [result]);
+  const pageCount = Math.max(1, Math.ceil(lines.length / REPORT_PAGE_SIZE));
+  const safePage = Math.min(page, pageCount - 1);
+  const visible = useMemo(
+    () => (lines.length > REPORT_PAGE_SIZE ? lines.slice(safePage * REPORT_PAGE_SIZE, (safePage + 1) * REPORT_PAGE_SIZE) : lines),
+    [lines, safePage],
+  );
   const totals = result.totals && Object.keys(result.totals).length ? result.totals : null;
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          {result.columns.map((column) => (
-            <TableHead key={column.key} className={cn('whitespace-nowrap', numericColumn(column.type) && 'text-end')}>
-              {column.label}
-            </TableHead>
-          ))}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {lines.map((line, index) =>
-          line.kind === 'group' ? (
-            <TableRow key={`g${index}`} className="bg-muted/40 hover:bg-muted/40">
-              <TableCell colSpan={result.columns.length} className="font-semibold text-foreground">
-                {line.title}
-              </TableCell>
-            </TableRow>
-          ) : (
-            <TableRow key={index}>
-              {result.columns.map((column) => {
-                const value = line.row[column.key];
-                return (
-                  <TableCell
-                    key={column.key}
-                    className={cn(
-                      numericColumn(column.type) && 'text-end tabular-nums whitespace-nowrap',
-                      column.type === 'money' && Number(value) < 0 && 'text-red-600',
-                      // The DRE indents its lines with spaces
-                      'whitespace-pre-wrap',
-                    )}
-                  >
-                    {formatCell(column.type, value)}
-                  </TableCell>
-                );
-              })}
-            </TableRow>
-          ),
-        )}
-        {!result.rows.length && (
+    <div>
+      <Table>
+        <TableHeader>
           <TableRow>
-            <TableCell colSpan={result.columns.length} className="py-10 text-center text-muted-foreground">
-              Nada encontrado com estes filtros.
-            </TableCell>
-          </TableRow>
-        )}
-      </TableBody>
-      {totals && result.rows.length > 0 && (
-        <TableFooter>
-          <TableRow>
-            {result.columns.map((column, index) => (
-              <TableCell key={column.key} className={cn('font-semibold', numericColumn(column.type) && 'text-end tabular-nums whitespace-nowrap')}>
-                {column.key in totals ? formatCell(column.type, totals[column.key]) : index === 0 ? 'Total' : ''}
-              </TableCell>
+            {result.columns.map((column) => (
+              <TableHead key={column.key} className={cn('whitespace-nowrap', numericColumn(column.type) && 'text-end')}>
+                {column.label}
+              </TableHead>
             ))}
           </TableRow>
-        </TableFooter>
+        </TableHeader>
+        <TableBody>
+          {visible.map((line, offset) => {
+            const index = safePage * REPORT_PAGE_SIZE + offset;
+            return line.kind === 'group' ? (
+              <TableRow key={`g${index}`} className="bg-muted/40 hover:bg-muted/40">
+                <TableCell colSpan={result.columns.length} className="font-semibold text-foreground">
+                  {line.title}
+                </TableCell>
+              </TableRow>
+            ) : (
+              <TableRow key={index}>
+                {result.columns.map((column) => {
+                  const value = line.row[column.key];
+                  return (
+                    <TableCell
+                      key={column.key}
+                      className={cn(
+                        numericColumn(column.type) && 'text-end tabular-nums whitespace-nowrap',
+                        column.type === 'money' && Number(value) < 0 && 'text-red-600',
+                        // The DRE indents its lines with spaces
+                        'whitespace-pre-wrap',
+                      )}
+                    >
+                      {formatCell(column.type, value)}
+                    </TableCell>
+                  );
+                })}
+              </TableRow>
+            );
+          })}
+          {!result.rows.length && (
+            <TableRow>
+              <TableCell colSpan={result.columns.length} className="py-10 text-center text-muted-foreground">
+                Nada encontrado com estes filtros.
+              </TableCell>
+            </TableRow>
+          )}
+        </TableBody>
+        {totals && result.rows.length > 0 && (
+          <TableFooter>
+            <TableRow>
+              {result.columns.map((column, index) => (
+                <TableCell key={column.key} className={cn('font-semibold', numericColumn(column.type) && 'text-end tabular-nums whitespace-nowrap')}>
+                  {column.key in totals ? formatCell(column.type, totals[column.key]) : index === 0 ? 'Total' : ''}
+                </TableCell>
+              ))}
+            </TableRow>
+          </TableFooter>
+        )}
+      </Table>
+      {pageCount > 1 && (
+        <div className="flex items-center justify-between border-t border-border px-4 py-3 text-sm text-muted-foreground">
+          <span>
+            Página {safePage + 1} de {pageCount} ({lines.length} linhas)
+          </span>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" disabled={safePage === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>
+              Anterior
+            </Button>
+            <Button variant="outline" size="sm" disabled={safePage >= pageCount - 1} onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}>
+              Próxima
+            </Button>
+          </div>
+        </div>
       )}
-    </Table>
+    </div>
   );
 }
 

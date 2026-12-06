@@ -57,7 +57,7 @@ function documentLabel(document: string | null | undefined) {
 export function SearchProvider({ children }: { children: ReactNode }) {
   const t = useT();
   const navigate = useNavigate();
-  const { can } = useAuth();
+  const { can, company } = useAuth();
   const { sidebar } = useErpMenu();
   const [opened, setOpened] = useState(false);
   const [text, setText] = useState('');
@@ -86,12 +86,12 @@ export function SearchProvider({ children }: { children: ReactNode }) {
   }, [sidebar, text]);
 
   const partners = useQuery({
-    queryKey: ['search', 'partners', term],
+    queryKey: ['search', 'partners', company?.id, term],
     queryFn: ({ signal }) => api.page<PartnerHit>('/partners', { q: term, size: 5, page: 0 }, signal),
     enabled: opened && remote && can('partners.read'),
   });
   const products = useQuery({
-    queryKey: ['search', 'products', term],
+    queryKey: ['search', 'products', company?.id, term],
     queryFn: ({ signal }) => api.page<ProductHit>('/products', { q: term, size: 5, page: 0 }, signal),
     enabled: opened && remote && can('products.read'),
   });

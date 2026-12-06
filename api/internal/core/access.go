@@ -10,6 +10,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -62,12 +63,12 @@ func (a *Access) VisiblePermissions() []string {
 	return list
 }
 
-// Accesses caches the access of a membership for 60 s. A write that changes what someone may
-// do calls Invalidate after its commit: it clears this instance and, once Listen runs, the
-// other replicas too (Postgres NOTIFY, accessnotify.go)
+// Accesses caches the access of a membership for 60 s, indexed by tenant so invalidating one
+// company never causes a thundering herd across unrelated tenants.
 type Accesses struct {
-	mu      sync.Mutex
-	entries map[string]accessEntry
+	mu      sync.RWMutex
+	entries map[string]map[uuid.UUID]accessEntry
+	count   int
 	flight  singleflight.Group
 	// This instance, in its notifications (its own are not cleared twice)
 	instance string
@@ -81,33 +82,47 @@ type accessEntry struct {
 }
 
 func NewAccesses() *Accesses {
-	return &Accesses{entries: map[string]accessEntry{}, instance: uuid.NewString()}
+	return &Accesses{entries: map[string]map[uuid.UUID]accessEntry{}, instance: uuid.NewString()}
 }
 
 // Load reads the access, once per key: the requests that miss it together wait for that one
 func (a *Accesses) Load(ctx context.Context, db *DB, company string, membership uuid.UUID) (*Access, error) {
-	key := company + "/" + membership.String()
-	a.mu.Lock()
-	entry, ok := a.entries[key]
-	a.mu.Unlock()
+	a.mu.RLock()
+	var entry accessEntry
+	var ok bool
+	if byTenant := a.entries[company]; byTenant != nil {
+		entry, ok = byTenant[membership]
+	}
+	a.mu.RUnlock()
 	if ok && time.Now().Before(entry.expires) {
 		return entry.access, nil
 	}
+	key := company + "/" + membership.String()
 	v, err, _ := a.flight.Do(key, func() (any, error) {
+		readCtx := context.WithoutCancel(ctx)
 		var access *Access
-		err := db.Read(context.WithoutCancel(ctx), company, func(q Querier) error {
+		err := db.Read(readCtx, company, func(q Querier) error {
 			var err error
-			access, err = ReadAccess(ctx, q, company, membership)
+			access, err = ReadAccess(readCtx, q, company, membership)
 			return err
 		})
 		if err != nil {
 			return nil, err
 		}
 		a.mu.Lock()
-		if len(a.entries) > 100_000 {
-			a.entries = map[string]accessEntry{}
+		if a.count > 100_000 {
+			a.entries = map[string]map[uuid.UUID]accessEntry{}
+			a.count = 0
 		}
-		a.entries[key] = accessEntry{access: access, expires: time.Now().Add(60 * time.Second)}
+		byTenant := a.entries[company]
+		if byTenant == nil {
+			byTenant = map[uuid.UUID]accessEntry{}
+			a.entries[company] = byTenant
+		}
+		if _, existed := byTenant[membership]; !existed {
+			a.count++
+		}
+		byTenant[membership] = accessEntry{access: access, expires: time.Now().Add(60 * time.Second)}
 		a.mu.Unlock()
 		return access, nil
 	})
@@ -120,65 +135,112 @@ func (a *Accesses) Load(ctx context.Context, db *DB, company string, membership 
 // Invalidate forgets every cached access, here and in the other replicas
 func (a *Accesses) Invalidate() {
 	a.clear()
-	a.publish()
+	a.publish("")
+}
+
+// InvalidateTenant forgets cached access for one company only, here and in the other replicas
+func (a *Accesses) InvalidateTenant(tenant string) {
+	if tenant == "" {
+		a.Invalidate()
+		return
+	}
+	a.clearTenant(tenant)
+	a.publish(tenant)
 }
 
 func (a *Accesses) clear() {
 	a.mu.Lock()
-	a.entries = map[string]accessEntry{}
+	a.entries = map[string]map[uuid.UUID]accessEntry{}
+	a.count = 0
 	a.mu.Unlock()
 }
 
-// ReadAccess is the access as stored now, on q (the tables of the company)
+func (a *Accesses) clearTenant(tenant string) {
+	a.mu.Lock()
+	if byTenant := a.entries[tenant]; byTenant != nil {
+		a.count -= len(byTenant)
+		delete(a.entries, tenant)
+	}
+	a.mu.Unlock()
+}
+
+// ReadAccess is the access as stored now, on q (the tables of the company), batched in one round trip
 func ReadAccess(ctx context.Context, q Querier, company string, membership uuid.UUID) (*Access, error) {
-	var active, readOnly bool
-	// Active: the membership, its company (not blocked by the platform) and its user (not blocked)
-	err := q.QueryRow(ctx, `select m.status = 'active' and c.status = 'active' and u.blocked_at is null,
+	var active, readOnly, found bool
+	var roles, perms []string
+	stores := []uuid.UUID{}
+	batch := &pgx.Batch{}
+	batch.Queue(`select m.status = 'active' and c.status = 'active' and u.blocked_at is null,
 		coalesce((select s.status = 'read_only' from public.subscription s where s.company_id = c.id), false)
 		from membership m, public.company c, public.custom_user u
-		where m.tenant_id = $2 and m.id = $1 and c.id = m.tenant_id and u.id = m.user_id`, membership, company).Scan(&active, &readOnly)
-	if IsNoRows(err) {
+		where m.tenant_id = $2 and m.id = $1 and c.id = m.tenant_id and u.id = m.user_id`, membership, company).
+		QueryRow(func(row pgx.Row) error {
+			err := row.Scan(&active, &readOnly)
+			if IsNoRows(err) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			found = true
+			return nil
+		})
+	batch.Queue(`select r.code from membership_role mr join role r on r.tenant_id = mr.tenant_id and r.id = mr.role_id
+		where mr.tenant_id = $2 and mr.membership_id = $1 order by r.code`, membership, company).
+		Query(func(rows pgx.Rows) error {
+			for rows.Next() {
+				var s string
+				if err := rows.Scan(&s); err != nil {
+					return err
+				}
+				roles = append(roles, s)
+			}
+			return rows.Err()
+		})
+	batch.Queue(`select distinct unnest(r.permission_codes) from membership_role mr
+		join role r on r.tenant_id = mr.tenant_id and r.id = mr.role_id where mr.tenant_id = $2 and mr.membership_id = $1`, membership, company).
+		Query(func(rows pgx.Rows) error {
+			for rows.Next() {
+				var s string
+				if err := rows.Scan(&s); err != nil {
+					return err
+				}
+				perms = append(perms, s)
+			}
+			return rows.Err()
+		})
+	batch.Queue("select store_id from membership_store where tenant_id = $2 and membership_id = $1 order by store_id", membership, company).
+		Query(func(rows pgx.Rows) error {
+			for rows.Next() {
+				var id uuid.UUID
+				if err := rows.Scan(&id); err != nil {
+					return err
+				}
+				stores = append(stores, id)
+			}
+			return rows.Err()
+		})
+	if err := DBErr(q.SendBatch(ctx, batch).Close()); err != nil {
+		return nil, err
+	}
+	if !found {
 		return &Access{Permissions: map[string]bool{}}, nil
 	}
-	if err != nil {
-		return nil, DBErr(err)
-	}
-	roles, err := strings1(ctx, q, `select r.code from membership_role mr join role r on r.tenant_id = mr.tenant_id and r.id = mr.role_id
-		where mr.tenant_id = $2 and mr.membership_id = $1 order by r.code`, membership, company)
-	if err != nil {
-		return nil, err
-	}
 	owner := slices.Contains(roles, OwnerRole)
-	var permissions []string
 	if owner {
-		permissions, err = strings1(ctx, q, "select code from public.permission")
-	} else {
-		permissions, err = strings1(ctx, q, `select distinct unnest(r.permission_codes) from membership_role mr
-			join role r on r.tenant_id = mr.tenant_id and r.id = mr.role_id where mr.tenant_id = $2 and mr.membership_id = $1`, membership, company)
-	}
-	if err != nil {
-		return nil, err
-	}
-	access := &Access{Active: active, ReadOnly: readOnly, Owner: owner, Roles: roles, Permissions: map[string]bool{}, StoreIDs: []uuid.UUID{}}
-	for _, p := range permissions {
-		access.Permissions[p] = true
-	}
-	rows, err := q.Query(ctx, "select store_id from membership_store where tenant_id = $2 and membership_id = $1 order by store_id", membership, company)
-	if err != nil {
-		return nil, DBErr(err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, DBErr(err)
+		var err error
+		if perms, err = strings1(ctx, q, "select code from public.permission"); err != nil {
+			return nil, err
 		}
-		access.StoreIDs = append(access.StoreIDs, id)
 	}
 	if roles == nil {
-		access.Roles = []string{}
+		roles = []string{}
 	}
-	return access, DBErr(rows.Err())
+	access := &Access{Active: active, ReadOnly: readOnly, Owner: owner, Roles: roles, Permissions: map[string]bool{}, StoreIDs: stores}
+	for _, p := range perms {
+		access.Permissions[p] = true
+	}
+	return access, nil
 }
 
 func strings1(ctx context.Context, q Querier, sql string, args ...any) ([]string, error) {
@@ -219,6 +281,18 @@ func (c *Caller) Company() (string, error) {
 	return c.CompanyID, nil
 }
 
+// ActiveCompany is the company of the token when the membership is active, else 401/403
+func (c *Caller) ActiveCompany() (string, error) {
+	tenant, err := c.Company()
+	if err != nil {
+		return "", err
+	}
+	if !c.access.Active {
+		return "", Forbidden(Inactive, "O acesso a esta empresa está suspenso.")
+	}
+	return tenant, nil
+}
+
 func (c *Caller) Access() *Access { return c.access }
 
 // Require is 403 membership_inactive, or forbidden without the permission
@@ -244,6 +318,20 @@ func (c *Caller) Can(permission string) bool {
 	return c.access.Active && c.access.Permissions[permission]
 }
 
+// StoreScope returns the allowed store IDs for a store-restricted non-owner member, or nil when unrestricted.
+func (c *Caller) StoreScope() []uuid.UUID {
+	if c == nil || c.access == nil || c.access.Owner || len(c.access.StoreIDs) == 0 {
+		return nil
+	}
+	return c.access.StoreIDs
+}
+
+// AllowedStore reports whether the caller may access or operate in the given store.
+func (c *Caller) AllowedStore(storeID uuid.UUID) bool {
+	scope := c.StoreScope()
+	return scope == nil || slices.Contains(scope, storeID)
+}
+
 func bearer(c fiber.Ctx) string {
 	header := c.Get("Authorization")
 	if len(header) < 7 || !strings.EqualFold(header[:7], "bearer ") {
@@ -252,8 +340,13 @@ func bearer(c fiber.Ctx) string {
 	return strings.TrimSpace(header[7:])
 }
 
+type callerLocalKey struct{}
+
 // Authenticate is the caller of a request with a valid token, else 401
 func (a *App) Authenticate(c fiber.Ctx) (*Caller, error) {
+	if cached, ok := c.Locals(callerLocalKey{}).(*Caller); ok && cached != nil {
+		return cached, nil
+	}
 	token := bearer(c)
 	if token == "" {
 		return nil, Unauthorized("unauthorized", "Autenticação necessária.")
@@ -279,6 +372,7 @@ func (a *App) Authenticate(c fiber.Ctx) (*Caller, error) {
 			return nil, SubscriptionReadOnly()
 		}
 	}
+	c.Locals(callerLocalKey{}, caller)
 	return caller, nil
 }
 

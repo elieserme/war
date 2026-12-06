@@ -289,7 +289,9 @@ export class SyncEngine {
           error instanceof ApiError
             ? {status, code: error.code, message: error.message, errors: error.problem.errors}
             : {status, message: error instanceof Error ? error.message : String(error)};
-        if (error instanceof ApiError && !retriable(status)) {
+        // Non-ApiError local failures (e.g. missing photo file or corrupt payload) and non-retriable
+        // 4xx responses go to 'conflict' so they never permanently head-of-line block newer sales/OS.
+        if (!(error instanceof ApiError) || !retriable(status)) {
           await this.db.run("update outbox set status = 'conflict', attempts = ?, error = ? where id = ?", [
             attempts,
             JSON.stringify(saved),

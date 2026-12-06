@@ -64,8 +64,9 @@ func run() error {
 			return err
 		}
 	}
+	var waitJobs func()
 	if settings.JobsEnabled {
-		server.Jobs(ctx, app)
+		waitJobs = server.Jobs(ctx, app)
 	}
 	// The access cache hears the other replicas until the very end, the drain included
 	listening, stopListening := context.WithCancel(context.Background())
@@ -107,5 +108,9 @@ func run() error {
 	slog.Info("Stopping")
 	shutdown, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	return api.ShutdownWithContext(shutdown)
+	err = api.ShutdownWithContext(shutdown)
+	if waitJobs != nil {
+		waitJobs()
+	}
+	return err
 }

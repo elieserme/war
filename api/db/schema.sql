@@ -461,6 +461,8 @@ CREATE INDEX ix_fiscal_event_document_id ON public.fiscal_event USING btree (ten
 
 CREATE INDEX ix_fiscal_event_kind ON public.fiscal_event USING btree (tenant_id, kind, created_at);
 
+CREATE INDEX ix_fiscal_event_created_at ON public.fiscal_event USING btree (tenant_id, created_at);
+
 CREATE INDEX ix_fiscal_event_next_check_at ON public.fiscal_event USING btree (next_check_at) WHERE ((status)::text = 'pending'::text);
 
 -- The fiscal settings of a company (11 §3), one row: what it issues (NF-e, NFS-e), in which
@@ -1873,6 +1875,8 @@ CREATE INDEX ix_audit_record_rev_type ON public.audit_record USING btree (tenant
 
 CREATE INDEX ix_audit_record_sync_delete ON public.audit_record USING btree (tenant_id, revision_id) WHERE (rev_type = 2);
 
+CREATE INDEX ix_audit_record_trash ON public.audit_record USING btree (tenant_id, entity_type, revision_id DESC) WHERE (rev_type = 2);
+
 CREATE INDEX ix_audit_revision_user_id ON public.audit_revision USING btree (tenant_id, user_id);
 
 CREATE INDEX ix_brand_model_brand_id ON public.brand_model USING btree (tenant_id, brand_id);
@@ -1882,6 +1886,8 @@ CREATE INDEX ix_cash_session_operator_id_status ON public.cash_session USING btr
 CREATE INDEX ix_cash_session_tenant_id_financial_account_id ON public.cash_session USING btree (tenant_id, financial_account_id);
 
 CREATE INDEX ix_cash_session_tenant_id_store_id ON public.cash_session USING btree (tenant_id, store_id);
+
+CREATE INDEX ix_cash_session_sync ON public.cash_session USING btree (tenant_id, updated_at, id);
 
 CREATE INDEX ix_company_last_access_at ON public.company USING btree (last_access_at);
 
@@ -1916,6 +1922,8 @@ CREATE INDEX ix_financial_title_tenant_id_cost_center_id ON public.financial_tit
 CREATE INDEX ix_financial_title_tenant_id_store_id ON public.financial_title USING btree (tenant_id, store_id);
 
 CREATE INDEX ix_financial_transaction_account_id_date ON public.financial_transaction USING btree (tenant_id, account_id, transaction_date DESC);
+
+CREATE INDEX ix_financial_transaction_date ON public.financial_transaction USING btree (tenant_id, transaction_date DESC, id DESC);
 
 CREATE INDEX ix_financial_transaction_cash_session_id ON public.financial_transaction USING btree (tenant_id, cash_session_id);
 
@@ -2037,6 +2045,8 @@ CREATE INDEX ix_sales_order_sync ON public.sales_order USING btree (tenant_id, u
 
 CREATE INDEX ix_sales_order_completed_at ON public.sales_order USING btree (tenant_id, completed_at) WHERE ((status)::text = 'completed'::text);
 
+CREATE INDEX ix_sales_order_quote_valid_until ON public.sales_order USING btree (tenant_id, valid_until) WHERE ((status)::text = 'quote'::text);
+
 CREATE INDEX ix_sales_order_customer_id ON public.sales_order USING btree (tenant_id, customer_id);
 
 CREATE INDEX ix_sales_order_issue_date ON public.sales_order USING btree (tenant_id, issue_date DESC);
@@ -2107,6 +2117,8 @@ CREATE INDEX ix_service_order_status_history_service_order_id ON public.service_
 
 CREATE INDEX ix_service_order_technician_id_status ON public.service_order USING btree (tenant_id, technician_id, status);
 
+CREATE INDEX ix_service_order_attendant_id ON public.service_order USING btree (tenant_id, attendant_id);
+
 CREATE INDEX ix_service_order_tenant_id_payment_term_id ON public.service_order USING btree (tenant_id, payment_term_id);
 
 CREATE INDEX ix_service_order_tenant_id_sales_order_id ON public.service_order USING btree (tenant_id, sales_order_id);
@@ -2122,6 +2134,8 @@ CREATE INDEX ix_stock_movement_product_id_occurred_at ON public.stock_movement U
 CREATE INDEX ix_stock_balance_sync ON public.stock_balance USING btree (tenant_id, updated_at, id);
 
 CREATE INDEX ix_stock_movement_reversal_of ON public.stock_movement USING btree (tenant_id, reversal_of);
+
+CREATE UNIQUE INDEX uq_stock_movement_reversal_of ON public.stock_movement USING btree (tenant_id, reversal_of) WHERE (reversal_of IS NOT NULL);
 
 CREATE INDEX ix_stock_movement_source ON public.stock_movement USING btree (tenant_id, source_type, source_id);
 

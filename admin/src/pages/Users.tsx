@@ -6,7 +6,6 @@ import {
   Alert,
   Box,
   Button,
-  Card,
   Chip,
   FormControlLabel,
   InputAdornment,
@@ -20,13 +19,14 @@ import {
   TableRow,
   TextField,
 } from "@mui/material";
-import { DataGrid, type GridColDef, type GridPaginationModel } from "@mui/x-data-grid";
+import { type GridColDef, type GridPaginationModel } from "@mui/x-data-grid";
 
 import { api } from "../api";
 import { ConfirmDialog, Field, FieldGrid, Section, StatusChip, useToast } from "../components/common";
 import { PageHeader } from "../components/Layout";
+import { ServerDataGrid } from "../components/ServerDataGrid";
 import { formatCnpj, formatDateTime, formatInteger, roleLabel } from "../format";
-import { useLoad } from "../useLoad";
+import { useDebounced, useLoad } from "../useLoad";
 
 interface PlatformUser {
   id: string;
@@ -64,11 +64,12 @@ const columns: GridColDef<PlatformUser>[] = [
 export const UserList = () => {
   const navigate = useNavigate();
   const [q, setQ] = useState("");
+  const debouncedQ = useDebounced(q);
   const [blocked, setBlocked] = useState(false);
   const [paging, setPaging] = useState<GridPaginationModel>({ page: 0, pageSize: 25 });
   const { data, error, loading } = useLoad(
-    () => api.page<PlatformUser>("/users", { q, blocked, page: paging.page, size: paging.pageSize }),
-    [q, blocked, paging.page, paging.pageSize],
+    (signal) => api.page<PlatformUser>("/users", { q: debouncedQ, blocked, page: paging.page, size: paging.pageSize }, signal),
+    [debouncedQ, blocked, paging.page, paging.pageSize],
   );
 
   return (
@@ -99,23 +100,15 @@ export const UserList = () => {
         />
       </Box>
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-      <Card>
-        <DataGrid
-          autoHeight
-          rows={data?.items ?? []}
-          columns={columns}
-          rowCount={data?.total ?? 0}
-          loading={loading}
-          paginationMode="server"
-          paginationModel={paging}
-          onPaginationModelChange={setPaging}
-          pageSizeOptions={[25, 50, 100]}
-          disableColumnMenu
-          disableRowSelectionOnClick
-          onRowClick={({ row }) => navigate(`/users/${row.id}`)}
-          sx={{ border: 0, "& .MuiDataGrid-row": { cursor: "pointer" } }}
-        />
-      </Card>
+      <ServerDataGrid
+        rows={data?.items ?? []}
+        columns={columns}
+        total={data?.total ?? 0}
+        loading={loading}
+        paging={paging}
+        onPagingChange={setPaging}
+        onRowSelect={(row) => navigate(`/users/${row.id}`)}
+      />
     </>
   );
 };

@@ -103,10 +103,16 @@ export function knows(entity: string): boolean {
 
 /** Writes the row as the API answered it (insert or replace) */
 export async function upsert(db: Db, entity: string, row: Json): Promise<void> {
+  if (!knows(entity)) return;
   const mirror = MIRRORS[entity];
-  if (!mirror) return;
+  const id = String(row.id);
+  // Replace any provisional local-* stock_balance row for the same (product, warehouse) when the
+  // server's canonical UUID row arrives, preventing permanent double-deduction in availability().
+  if (entity === 'stock_balance' && !id.startsWith('local-') && row.productId && row.warehouseId) {
+    await db.run('delete from stock_balance where id = ?', [`local-${String(row.productId)}-${String(row.warehouseId)}`]);
+  }
   const columns = ['id', ...mirror.columns, 'json'];
-  const values: Param[] = [String(row.id), ...mirror.values(row), JSON.stringify(row)];
+  const values: Param[] = [id, ...mirror.values(row), JSON.stringify(row)];
   await db.run(
     `insert or replace into ${entity} (${columns.join(', ')}) values (${columns.map(() => '?').join(', ')})`,
     values,
@@ -114,7 +120,7 @@ export async function upsert(db: Db, entity: string, row: Json): Promise<void> {
 }
 
 export async function remove(db: Db, entity: string, id: string): Promise<void> {
-  if (!MIRRORS[entity]) return;
+  if (!knows(entity)) return;
   await db.run(`delete from ${entity} where id = ?`, [id]);
 }
 
@@ -129,7 +135,7 @@ export async function clearMirrors(db: Db, keepQueued = false): Promise<void> {
 
 /** A row of a mirror, as the API answered it */
 export async function read<T = Json>(db: Db, entity: string, id: string): Promise<T | null> {
-  if (!MIRRORS[entity]) return null;
+  if (!knows(entity)) return null;
   const row = await db.first<{json: string}>(`select json from ${entity} where id = ?`, [id]);
   return row ? (JSON.parse(row.json) as T) : null;
 }

@@ -722,6 +722,12 @@ func abcCurve(c *Context) (*Data, error) {
 		sum(i.total - i.apportioned_discount - i.quantity * i.unit_cost) from sales_order o
 		join sales_order_item i on i.tenant_id = o.tenant_id and i.sales_order_id = o.id join product p on p.tenant_id = i.tenant_id and p.id = i.product_id
 		where o.tenant_id = $1 and o.status = 'completed'`)
+	if !c.caller.Can("sales.view_all") {
+		sql.and("o.seller_id = ?", c.caller.UserID)
+	}
+	if scope := c.caller.StoreScope(); len(scope) > 0 {
+		sql.and("o.store_id = any(?)", scope)
+	}
 	sql.and("o.store_id = ?", c.uuid("storeId")).and("p.category_id = any(?)", cats).
 		and("o.completed_at >= ?", c.start()).and("o.completed_at < ?", c.end()).push(" group by p.id, p.sku, p.name")
 	found, err := c.rows(sql)

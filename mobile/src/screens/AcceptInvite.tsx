@@ -73,7 +73,7 @@ export default function AcceptInvite({token, onClose}: {token: string; onClose: 
   if (challenge) {
     return (
       <AuthLayout title={t('auth.mfa.title')}>
-        <MfaStep challenge={challenge} remember onBack={() => setChallenge(null)} />
+        <MfaStep challenge={challenge} remember onBack={() => setChallenge(null)} onSuccess={onClose} />
       </AuthLayout>
     );
   }

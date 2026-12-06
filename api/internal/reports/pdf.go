@@ -16,6 +16,7 @@ import (
 	_ "image/png"
 	"math"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf16"
 
@@ -69,26 +70,29 @@ var high = map[rune]byte{
 	'–': 0x96, '—': 0x97, '˜': 0x98, '™': 0x99, 'š': 0x9A, '›': 0x9B, 'œ': 0x9C, 'ž': 0x9E, 'Ÿ': 0x9F,
 }
 
+func encodeRune(c rune) byte {
+	switch {
+	case c >= ' ' && c <= '~':
+		return byte(c)
+	case c == ' ' || c == '\t' || c == '\n' || c == '\r':
+		return ' '
+	case c == '­' || c == '−' || c == '‐' || c == '‑':
+		return '-'
+	case c >= '¡' && c <= 'ÿ':
+		return byte(c)
+	default:
+		if b, ok := high[c]; ok {
+			return b
+		}
+		return '?'
+	}
+}
+
 // encode is the bytes of the text in WinAnsi; what it lacks becomes a near character or "?"
 func encode(text string) []byte {
 	out := make([]byte, 0, len(text))
 	for _, c := range text {
-		switch {
-		case c >= ' ' && c <= '~':
-			out = append(out, byte(c))
-		case c == ' ' || c == '\t' || c == '\n' || c == '\r':
-			out = append(out, ' ')
-		case c == '­' || c == '−' || c == '‐' || c == '‑':
-			out = append(out, '-')
-		case c >= '¡' && c <= 'ÿ':
-			out = append(out, byte(c))
-		default:
-			if b, ok := high[c]; ok {
-				out = append(out, b)
-			} else {
-				out = append(out, '?')
-			}
-		}
+		out = append(out, encodeRune(c))
 	}
 	return out
 }
@@ -109,7 +113,8 @@ func (f font) width(text string, size float64) float64 {
 		widths = &helveticaBold
 	}
 	units := 0
-	for _, b := range encode(text) {
+	for _, c := range text {
+		b := encodeRune(c)
 		if b < 32 {
 			b = 32
 		}
@@ -448,11 +453,17 @@ func info(text string) string {
 	return out.String()
 }
 
+var zlibPool = sync.Pool{
+	New: func() any { return zlib.NewWriter(nil) },
+}
+
 func deflate(data []byte) []byte {
 	var out bytes.Buffer
-	w := zlib.NewWriter(&out)
+	w := zlibPool.Get().(*zlib.Writer)
+	w.Reset(&out)
 	w.Write(data)
 	w.Close()
+	zlibPool.Put(w)
 	return out.Bytes()
 }
 

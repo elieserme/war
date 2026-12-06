@@ -96,6 +96,9 @@ func BeginAction(app *App, c fiber.Ctx, spec *Spec, permission string) (*Action,
 	if err == nil && existing == nil {
 		err = NotFound()
 	}
+	if err == nil {
+		err = RequireVisible(app, caller, existing)
+	}
 	if err != nil {
 		tx.Close()
 		return nil, err

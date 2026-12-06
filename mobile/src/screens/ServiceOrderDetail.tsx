@@ -17,7 +17,7 @@ import Notice from '../components/erp/Notice';
 import OfflineNotice from '../components/erp/OfflineNotice';
 import StatusChip from '../components/erp/StatusChip';
 import {api, errorMessage, NetworkError} from '../api/client';
-import {shareServiceOrderReceipt, useAttachments, useMembers, usePartnerNames, useServiceOrder} from '../api/serviceOrders';
+import {shareServiceOrderReceipt, useAttachments, useCacheServiceOrder, useMembers, usePartnerNames, useServiceOrder} from '../api/serviceOrders';
 import type {ServiceOrder, ServiceOrderStatus} from '../api/types';
 import {useAuth} from '../hooks/useAuth';
 import {usePhotoQueue} from '../hooks/usePhotoQueue';
@@ -56,14 +56,14 @@ export default function ServiceOrderDetail() {
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState('');
 
+  const cacheOrder = useCacheServiceOrder();
   const refresh = () => {
     queryClient.invalidateQueries({queryKey: ['service-orders']});
   };
   const action = useSubmit({
     mutationFn: ({path, body}: {path: string; body: unknown}) => api.post<ServiceOrder>(`/service-orders/${id}/${path}`, body),
-    onSuccess: (updated) => {
-      queryClient.setQueryData(['service-orders', 'one', id], updated);
-      refresh();
+    onSuccess: async (updated) => {
+      await cacheOrder(updated);
       setApproving(false);
       setCancelling(false);
     },

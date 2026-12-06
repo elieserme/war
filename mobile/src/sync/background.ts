@@ -62,6 +62,7 @@ export async function backgroundSync(deps: BackgroundDeps): Promise<BackgroundOu
   const pull = await deps.unmetered().catch(() => false);
   // The database closes when the sync ends, even after the time is over (the system may still let it)
   const run = engine.sync({pull}).finally(() => close().catch(() => undefined));
+  run.catch(() => undefined);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<'timeout'>((resolve) => {
     timer = setTimeout(() => resolve('timeout'), deps.timeLimit ?? TIME_LIMIT);

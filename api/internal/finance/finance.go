@@ -418,7 +418,7 @@ func remainingAndOverdue(row *core.ChildRecord) (any, bool) {
 }
 
 // Present adds remaining and overdue to each installment
-func (titleHooks) Present(_ *core.App, _ *core.Caller, record *core.Record, view *core.Object) error {
+func (titleHooks) Present(_ context.Context, _ *core.App, _ *core.Caller, record *core.Record, view *core.Object) error {
 	items, _ := view.Get("installments")
 	list, _ := items.([]any)
 	for i, each := range list {
@@ -509,8 +509,15 @@ func (transferHooks) AfterCreate(tx *core.Tx, record *core.Record) error {
 	if !ok {
 		date = core.Today()
 	}
-	for _, side := range []struct{ account, direction string }{{"fromAccountId", Debit}, {"toAccountId", Credit}} {
-		t := NewTransaction(*uuidOf(record, side.account), side.direction, decimalOf(record, "amount"), "transfer", description)
+	fromID, toID := *uuidOf(record, "fromAccountId"), *uuidOf(record, "toAccountId")
+	if err := LockAccounts(tx, fromID, toID); err != nil {
+		return err
+	}
+	for _, side := range []struct {
+		account   uuid.UUID
+		direction string
+	}{{fromID, Debit}, {toID, Credit}} {
+		t := NewTransaction(side.account, side.direction, decimalOf(record, "amount"), "transfer", description)
 		t.TransactionDate = date
 		t.TransferID = record.ID
 		if _, err := Post(tx, t); err != nil {
@@ -536,6 +543,12 @@ func (transferHooks) BeforeDelete(tx *core.Tx, record *core.Record) error {
 		ids = append(ids, id)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return core.DBErr(err)
+	}
+	if err := LockAccounts(tx, *uuidOf(record, "fromAccountId"), *uuidOf(record, "toAccountId")); err != nil {
+		return err
+	}
 	for _, id := range ids {
 		original, err := LockTransaction(tx, id)
 		if err != nil {
@@ -570,7 +583,7 @@ func (h handlers) categoryTree(c fiber.Ctx) error {
 	}
 	var nodes []registers.TreeNode
 	for _, r := range records {
-		view, err := core.Present(h.app, caller, r)
+		view, err := core.Present(ctx, h.app, caller, r)
 		if err != nil {
 			return err
 		}
@@ -579,33 +592,12 @@ func (h handlers) categoryTree(c fiber.Ctx) error {
 	return core.OK(c, registers.Tree(nodes))
 }
 
-type cancelRequest struct {
-	Reason *string `json:"reason"`
-}
-
-func readReason(c fiber.Ctx) (string, error) {
-	body, err := core.ReadBody(c)
-	if err != nil {
-		return "", err
-	}
-	var r cancelRequest
-	if err := body.Parse("cancel", &r); err != nil {
-		return "", err
-	}
-	var errs core.Errors
-	core.Check(&errs, "reason", orNil(r.Reason), []core.Rule{core.NotBlank, core.Max(1000)})
-	if err := errs.Check(); err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(*r.Reason), nil
-}
-
 // cancelTitle cancels a manual title, only without settlements (reverse them first)
 func (h handlers) cancelTitle(c fiber.Ctx) error {
 	if _, err := h.app.Authenticate(c); err != nil {
 		return err
 	}
-	reason, err := readReason(c)
+	reason, err := core.ReadReason(c, "cancel", 1000)
 	if err != nil {
 		return err
 	}
@@ -943,6 +935,24 @@ func (h handlers) settleBatch(c fiber.Ctx) error {
 		return err
 	}
 	defer tx.Close()
+	// Pre-lock all affected financial_title rows in deterministic id order before any
+	// financial_account is locked inside settleInstallment (prevents title <-> account AB-BA deadlocks).
+	instIDs := make([]uuid.UUID, len(items))
+	for i, item := range items {
+		instIDs[i] = *item.InstallmentID
+	}
+	lockRows, err := tx.Query(tx.Ctx(), `select id from financial_title where tenant_id = $1 and id in (
+		select distinct title_id from financial_installment where tenant_id = $1 and id = any($2)
+	) order by id for update`, tx.Tenant, instIDs)
+	if err != nil {
+		return core.DBErr(err)
+	}
+	for lockRows.Next() {
+	}
+	lockRows.Close()
+	if err := lockRows.Err(); err != nil {
+		return core.DBErr(err)
+	}
 	// Locks in id order, as the stock does
 	order := make([]int, len(items))
 	for i := range order {
@@ -962,11 +972,29 @@ func (h handlers) settleBatch(c fiber.Ctx) error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	views := []any{}
+	var list []any
+	if err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
+		var err error
+		list, err = installmentViews(ctx, q, core.NewQuery(installmentColumns+installmentsFrom).Bind(tenant).Push(" and i.id = any(").Bind(instIDs).Push(")"))
+		return err
+	}); err != nil {
+		return err
+	}
+	byID := make(map[uuid.UUID]any, len(list))
+	for _, each := range list {
+		if o, ok := each.(*core.Object); ok {
+			if raw, ok := o.Get("id"); ok {
+				if uid, ok := raw.(uuid.UUID); ok {
+					byID[uid] = each
+				}
+			}
+		}
+	}
+	views := make([]any, 0, len(items))
 	for _, item := range items {
-		view, err := h.installmentView(ctx, tenant, *item.InstallmentID)
-		if err != nil {
-			return err
+		view, ok := byID[*item.InstallmentID]
+		if !ok {
+			return core.NotFound()
 		}
 		views = append(views, view)
 	}

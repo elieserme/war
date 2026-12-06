@@ -112,8 +112,21 @@ export const NFSeChip = ({ status }: { status: string }) => {
 
 /** Opens the PDF or the XML of a nota: the API answers a link to the storage. */
 export const openFile = async (path: string) => {
-  const file = await api.get<{ url: string; fileName: string }>(path);
-  window.open(file.url, "_blank", "noopener");
+  const tab = window.open("", "_blank");
+  if (tab) tab.opener = null;
+  try {
+    const file = await api.get<{ url: string; fileName: string }>(path);
+    const parsed = new URL(file.url);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      tab?.close();
+      return;
+    }
+    if (tab) tab.location.href = parsed.toString();
+    else window.open(parsed.toString(), "_blank", "noopener,noreferrer");
+  } catch (err) {
+    tab?.close();
+    throw err;
+  }
 };
 
 type Form = Record<string, string>;
@@ -461,7 +474,17 @@ const DocumentsSection = () => {
     <Section
       title="NFS-e emitidas"
       action={
-        <TextField select size="small" label="Situação" value={status} onChange={(e) => setStatus(e.target.value)} sx={{ minWidth: 160 }}>
+        <TextField
+          select
+          size="small"
+          label="Situação"
+          value={status}
+          onChange={(e) => {
+            setStatus(e.target.value);
+            setPaging((p) => ({ ...p, page: 0 }));
+          }}
+          sx={{ minWidth: 160 }}
+        >
           <MenuItem value="">Todas</MenuItem>
           {Object.entries(NFSE_STATUS).map(([value, { label }]) => (
             <MenuItem key={value} value={value}>

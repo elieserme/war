@@ -5,7 +5,7 @@
  * stays on the device for reading without connection (07 §10.5), and the photos waiting to go up
  * are counted on top.
  */
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useMemo, useState} from 'react';
 import {ActivityIndicator, FlatList, RefreshControl} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {StackNavigationProp} from '@react-navigation/stack';
@@ -19,6 +19,7 @@ import {errorMessage, NetworkError} from '../api/client';
 import {usePartnerNames, useServiceOrders, type OrderFilter} from '../api/serviceOrders';
 import type {ServiceOrderStatus} from '../api/types';
 import {useAuth} from '../hooks/useAuth';
+import {useDebounced} from '../hooks/useDebounced';
 import {usePhotoQueue} from '../hooks/usePhotoQueue';
 import {useTheme, useTranslation} from '../hooks';
 import type {AppStackParams} from '../navigation/types';
@@ -40,11 +41,7 @@ export default function ServiceOrders() {
   const [scope, setScope] = useState<OrderFilter['scope']>('mine');
   const [situation, setSituation] = useState<Situation>('open');
   const [text, setText] = useState('');
-  const [q, setQ] = useState('');
-  useEffect(() => {
-    const timer = setTimeout(() => setQ(text.trim()), 350);
-    return () => clearTimeout(timer);
-  }, [text]);
+  const q = useDebounced(text.trim());
 
   const list = useServiceOrders({scope, statuses: STATUSES[situation], q});
   const orders = useMemo(() => list.data?.pages.flatMap((page) => page.rows) ?? [], [list.data]);

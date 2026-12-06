@@ -173,17 +173,18 @@ func run(m *testing.M) int {
 
 func baseEnv(stubs string) map[string]string {
 	return map[string]string{
-		"DATABASE_URL":             shared.appURL,
-		"DATABASE_MAX_CONNECTIONS": "5",
-		"JWT_PRIVATE_KEY_LOCATION": shared.private,
-		"JWT_PUBLIC_KEY_LOCATION":  shared.public,
-		"STORAGE_BACKEND":          "memory",
-		"MAIL_MOCK":                "true",
-		"JOBS_ENABLED":             "false",
-		"BRASILAPI_URL":            stubs + "/brasilapi",
-		"VIACEP_URL":               stubs + "/viacep",
-		"IBGE_URL":                 stubs + "/ibge",
-		"EXTERNAL_LOOKUPS_ENABLED": "true",
+		"DATABASE_URL":               shared.appURL,
+		"DATABASE_MAX_CONNECTIONS":   "5",
+		"JWT_PRIVATE_KEY_LOCATION":   shared.private,
+		"JWT_PUBLIC_KEY_LOCATION":    shared.public,
+		"STORAGE_BACKEND":            "memory",
+		"MAIL_MOCK":                  "true",
+		"JOBS_ENABLED":               "false",
+		"BRASILAPI_URL":              stubs + "/brasilapi",
+		"VIACEP_URL":                 stubs + "/viacep",
+		"IBGE_URL":                   stubs + "/ibge",
+		"EXTERNAL_LOOKUPS_ENABLED":   "true",
+		"AUTH_RATE_LIMIT_PER_MINUTE": "0",
 	}
 }
 

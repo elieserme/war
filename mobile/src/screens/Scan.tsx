@@ -5,7 +5,7 @@
  * cart (pick), a product found goes into the sale and the scanner reads the next one. Opened by a
  * service order (returnTo), the code read goes back to it: a serial number, or a part.
  */
-import React, {useRef, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, Linking, StyleSheet, Vibration} from 'react-native';
 import {CameraView, useCameraPermissions, type BarcodeScanningResult} from 'expo-camera';
 import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
@@ -40,6 +40,13 @@ export default function Scan() {
   const [reading, setReading] = useState<Reading>({status: 'idle'});
   // The camera repeats a code many times a second: one read at a time
   const busy = useRef(false);
+  const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (resetTimer.current) clearTimeout(resetTimer.current);
+    },
+    [],
+  );
 
   const onScanned = async ({data}: BarcodeScanningResult) => {
     const code = data.trim();
@@ -59,7 +66,9 @@ export default function Scan() {
         update((cart) => ({...cart, lines: addProduct(cart.lines, product)}));
         setReading({status: 'added', name: product.name});
         // The next code after a moment, so the same one is not read twice
-        setTimeout(() => {
+        if (resetTimer.current) clearTimeout(resetTimer.current);
+        resetTimer.current = setTimeout(() => {
+          resetTimer.current = null;
           busy.current = false;
           setReading({status: 'idle'});
         }, 1200);

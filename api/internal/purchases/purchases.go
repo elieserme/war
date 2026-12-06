@@ -32,6 +32,7 @@ var Order = core.Spec{
 	Entity:     "PurchaseOrder",
 	Table:      "purchase_order",
 	Permission: "purchase_orders",
+	StoreField: "storeId",
 	Fields: []core.Field{
 		core.F("number", "number", core.BigInt).In(core.ReadOnly),
 		// PC-000001
@@ -320,36 +321,8 @@ func (orderHooks) Validate(tx *core.Tx, _ *core.Caller, record, existing *core.R
 	if err := requireSupplier(tx, uuidOf(record.Get("supplierId"))); err != nil {
 		return err
 	}
-	store := *uuidOf(record.Get("storeId"))
-	found, err := core.Exists(tx.Ctx(), tx, &registers.Store, store)
-	if err != nil {
+	if err := stock.ResolveStoreWarehouse(tx, record, false, "O depósito deve ser da loja do pedido."); err != nil {
 		return err
-	}
-	if !found {
-		return core.Invalid("storeId", "Loja não encontrada.")
-	}
-	if record.Get("warehouseId") == nil {
-		var warehouse uuid.UUID
-		err := tx.Row("select id from warehouse where tenant_id = $1 and store_id = $2 and is_default order by id limit 1", tx.Tenant, store).Scan(&warehouse)
-		if core.IsNoRows(err) {
-			return core.Invalid("warehouseId", "A loja não tem depósito padrão.")
-		}
-		if err != nil {
-			return core.DBErr(err)
-		}
-		record.Set("warehouseId", warehouse)
-	}
-	warehouse := uuidOf(record.Get("warehouseId"))
-	if err := stock.RequireWarehouse(tx, warehouse, "warehouseId"); err != nil {
-		return err
-	}
-	var ofStore bool
-	if err := tx.Row("select exists (select 1 from warehouse where tenant_id = $3 and id = $1 and store_id = $2)", *warehouse, store, tx.Tenant).
-		Scan(&ofStore); err != nil {
-		return core.DBErr(err)
-	}
-	if !ofStore {
-		return core.Invalid("warehouseId", "O depósito deve ser da loja do pedido.")
 	}
 	if err := requireTerm(tx, uuidOf(record.Get("paymentTermId"))); err != nil {
 		return err
@@ -396,30 +369,13 @@ func (h handlers) send(c fiber.Ctx) error {
 	return a.Finish(h.app, c)
 }
 
-type cancelRequest struct {
-	Reason *string `json:"reason"`
-}
-
 // cancelOrder: only without confirmed receipts; its draft receipts can no longer be confirmed
 func (h handlers) cancelOrder(c fiber.Ctx) error {
 	if _, err := h.app.Authenticate(c); err != nil {
 		return err
 	}
-	body, err := core.ReadBody(c)
+	reason, err := core.ReadReason(c, "cancel", 1000)
 	if err != nil {
-		return err
-	}
-	var r cancelRequest
-	if err := body.Parse("cancel", &r); err != nil {
-		return err
-	}
-	var errs core.Errors
-	var reason any
-	if r.Reason != nil {
-		reason = *r.Reason
-	}
-	core.Check(&errs, "reason", reason, []core.Rule{core.NotBlank, core.Max(1000)})
-	if err := errs.Check(); err != nil {
 		return err
 	}
 	a, err := core.BeginAction(h.app, c, &Order, "purchase_orders.approve")
@@ -432,7 +388,7 @@ func (h handlers) cancelOrder(c fiber.Ctx) error {
 	}
 	a.Record.Set("status", "cancelled")
 	a.Record.Set("cancelledAt", a.Tx.Now)
-	a.Record.Set("cancelReason", strings.TrimSpace(*r.Reason))
+	a.Record.Set("cancelReason", reason)
 	return a.Finish(h.app, c)
 }
 
@@ -676,6 +632,13 @@ func (h handlers) confirm(c fiber.Ctx) error {
 		}
 	}
 	child := receiptItems()
+	type productPriceUpdate struct {
+		cost            decimal.Decimal
+		updateSalePrice bool
+		newSalePrice    any
+	}
+	updates := map[uuid.UUID]productPriceUpdate{}
+	var productIDs []uuid.UUID
 	var lines []stock.Line
 	for _, row := range receipt.Children[0] {
 		quantity := dec(row.Get(child, "quantity"))
@@ -684,24 +647,39 @@ func (h handlers) confirm(c fiber.Ctx) error {
 		line := stock.NewLine(product, &quantity)
 		line.UnitCost = &cost
 		lines = append(lines, line)
-		existing, err := core.Find(tx.Ctx(), tx, &registers.Product, product, true)
+		update, _ := row.Get(child, "updateSalePrice").(bool)
+		if _, seen := updates[product]; !seen {
+			productIDs = append(productIDs, product)
+		}
+		updates[product] = productPriceUpdate{
+			cost:            cost,
+			updateSalePrice: update,
+			newSalePrice:    row.Get(child, "newSalePrice"),
+		}
+	}
+	// MoveLines first so locks follow global stock_balance -> product order (no AB-BA deadlock).
+	warehouse := *uuidOf(receipt.Get("warehouseId"))
+	if _, err := stock.MoveLines(tx, warehouse, stock.In, stock.SourceOf("purchase", "purchase_receipt", receipt.Id()), lines, false); err != nil {
+		return err
+	}
+	if len(productIDs) > 0 {
+		existingProducts, err := core.Records(tx.Ctx(), tx, &registers.Product, func(q *core.Query) {
+			q.Push(" and id = any(").Bind(productIDs).Push(") order by id for update")
+		})
 		if err != nil {
 			return err
 		}
-		if existing != nil {
+		for _, existing := range existingProducts {
+			u := updates[existing.Id()]
 			updated := existing.Clone()
-			updated.Set("costPrice", cost)
-			if update, _ := row.Get(child, "updateSalePrice").(bool); update {
-				updated.Set("salePrice", row.Get(child, "newSalePrice"))
+			updated.Set("costPrice", u.cost)
+			if u.updateSalePrice {
+				updated.Set("salePrice", u.newSalePrice)
 			}
 			if err := core.Write(tx, existing, updated); err != nil {
 				return err
 			}
 		}
-	}
-	warehouse := *uuidOf(receipt.Get("warehouseId"))
-	if _, err := stock.MoveLines(tx, warehouse, stock.In, stock.SourceOf("purchase", "purchase_receipt", receipt.Id()), lines, false); err != nil {
-		return err
 	}
 	if generate, _ := receipt.Get("generatePayable").(bool); generate {
 		if err := payable(tx, receipt); err != nil {

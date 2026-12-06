@@ -33,7 +33,7 @@ export function useNotices(): { notices: Notice[]; loading: boolean } {
   });
   // The certificate A1 of the fiscal emission, 30 days before it expires (11 §3)
   const fiscal = useQuery({
-    queryKey: ['fiscal', 'settings'],
+    queryKey: ['fiscal', 'settings', company?.id],
     queryFn: ({ signal }) => api.get<FiscalSettings>('/fiscal/settings', undefined, { signal }),
     enabled: can('fiscal.read'),
     staleTime: 5 * 60_000,

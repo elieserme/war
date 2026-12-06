@@ -14,6 +14,9 @@ import {NetworkError} from '../api/errors';
 import type {AuthResponse} from '../api/types';
 
 const REFRESH_KEY = 'decisao.refreshToken';
+const STORE_OPTIONS: SecureStore.SecureStoreOptions = {
+  keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+};
 
 export type SessionEvent = {type: 'tokens'; auth: AuthResponse} | {type: 'signout'; reason: 'signout' | 'expired'};
 
@@ -23,6 +26,7 @@ let accessToken: string | null = null;
 let refreshToken: string | null = null;
 let remembered = false;
 let lastAuth: AuthResponse | null = null;
+let sessionEpoch = 0;
 const listeners = new Set<Listener>();
 
 export function getAccessToken(): string | null {
@@ -52,7 +56,7 @@ export async function loadStoredSession(): Promise<boolean> {
 
 async function store(token: string | null) {
   try {
-    if (token && remembered) await SecureStore.setItemAsync(REFRESH_KEY, token);
+    if (token && remembered) await SecureStore.setItemAsync(REFRESH_KEY, token, STORE_OPTIONS);
     else await SecureStore.deleteItemAsync(REFRESH_KEY);
   } catch {
     // The session lasts while the app is open
@@ -65,6 +69,7 @@ function emit(event: SessionEvent) {
 
 /** Keeps the tokens of a signin, refresh or switch of company. remember undefined: as now. */
 export async function saveSession(auth: AuthResponse, remember = remembered): Promise<void> {
+  sessionEpoch++;
   accessToken = auth.accessToken;
   refreshToken = auth.refreshToken;
   remembered = remember;
@@ -75,6 +80,7 @@ export async function saveSession(auth: AuthResponse, remember = remembered): Pr
 
 /** Ends the session (without calling the API: see signOut in the auth provider). */
 export async function clearSession(reason: 'signout' | 'expired' = 'signout'): Promise<void> {
+  sessionEpoch++;
   accessToken = null;
   refreshToken = null;
   lastAuth = null;
@@ -101,22 +107,31 @@ let refreshing: Promise<AuthResponse | null> | null = null;
 export function refreshSession(failedToken: string | null = accessToken): Promise<AuthResponse | null> {
   refreshing ??= (async () => {
     if (accessToken && accessToken !== failedToken && lastAuth) return lastAuth;
-    if (!refreshToken) return null;
+    const tokenToUse = refreshToken;
+    if (!tokenToUse) return null;
+    const epochAtStart = sessionEpoch;
     let response: Response;
     try {
       response = await fetch(`${API_URL}/auth/refresh`, {
         method: 'POST',
         headers: {'Content-Type': 'application/json', Accept: 'application/json'},
-        body: JSON.stringify({refreshToken}),
+        body: JSON.stringify({refreshToken: tokenToUse}),
       });
     } catch {
       throw new NetworkError();
     }
+    // If signOut or switchCompany ran while refresh was in flight, do not overwrite the new state.
+    if (sessionEpoch !== epochAtStart) return lastAuth;
     if (!response.ok) {
-      await clearSession('expired');
-      return null;
+      if (response.status === 400 || response.status === 401 || response.status === 403) {
+        await clearSession('expired');
+        return null;
+      }
+      // Transient 5xx/429/408: preserve the refresh token for retry.
+      throw new NetworkError();
     }
     const auth = (await response.json()) as AuthResponse;
+    if (sessionEpoch !== epochAtStart) return lastAuth;
     await saveSession(auth);
     return auth;
   })().finally(() => {
@@ -127,6 +142,7 @@ export function refreshSession(failedToken: string | null = accessToken): Promis
 
 /** For the tests: forget the state of the module. */
 export function resetSessionForTests(): void {
+  sessionEpoch = 0;
   accessToken = null;
   refreshToken = null;
   remembered = false;

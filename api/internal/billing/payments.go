@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -52,6 +53,13 @@ func SyncPayment(ctx context.Context, app *core.App, p *Payment) (inv *Invoice, 
 	case "approved":
 		switch {
 		case inv.Status == "open":
+			if p.TransactionAmount.LessThan(inv.Total) {
+				note = fmt.Sprintf("payment %s approved for %s, below invoice %d total %s: ignored",
+					payment, p.TransactionAmount.StringFixed(2), inv.Number, inv.Total.StringFixed(2))
+				slog.Warn("billing underpayment ignored", "payment", payment, "invoice", inv.ID,
+					"paid", p.TransactionAmount.StringFixed(2), "total", inv.Total.StringFixed(2))
+				break
+			}
 			if err := MarkPaid(tx, inv, p.Method(), p.TransactionAmount, &payment, nil); err != nil {
 				return nil, "", err
 			}
@@ -128,10 +136,16 @@ func (h *handlers) webhook(c fiber.Ctx) error {
 		topic, dataID = c.Query("topic"), c.Query("id", dataID)
 	}
 	requestID := c.Get("x-request-id")
-	if secret := h.app.Settings.MercadoPagoWebhookSecret; secret != "" &&
-		!SignatureValid(secret, c.Get("x-signature"), requestID, dataID) {
+	secret := h.app.Settings.MercadoPagoWebhookSecret
+	if secret == "" {
+		return Unavailable()
+	}
+	if !SignatureValid(secret, c.Get("x-signature"), requestID, dataID) {
 		return core.NewProblem(http.StatusUnauthorized, "invalid_signature", "Assinatura inválida",
 			"A assinatura da notificação não confere.")
+	}
+	if topic == "payment" && dataID != "" && !paymentID.MatchString(dataID) {
+		return core.BadRequest("Identificador de pagamento inválido.")
 	}
 	external := text(body["id"])
 	if external == "" {
@@ -140,22 +154,26 @@ func (h *handlers) webhook(c fiber.Ctx) error {
 	if len(raw) == 0 {
 		raw = []byte("{}")
 	}
-	pool := h.app.DB.Pool
 	var event uuid.UUID
-	err := pool.QueryRow(ctx, `insert into public.payment_event (id, provider, external_id, topic, resource_id, payload, received_at)
-		values ($1, 'mercadopago', $2, $3, $4, $5, now()) on conflict (provider, external_id) do nothing returning id`,
-		core.NewID(), external, topic, dataID, string(raw)).Scan(&event)
-	if core.IsNoRows(err) {
-		var processed bool
-		if err := pool.QueryRow(ctx, `select processed_at is not null, id from public.payment_event
-			where provider = 'mercadopago' and external_id = $1`, external).Scan(&processed, &event); err != nil {
-			return core.DBErr(err)
+	var alreadyProcessed bool
+	err := h.app.DB.Global(ctx, func(q core.Querier) error {
+		err := q.QueryRow(ctx, `insert into public.payment_event (id, provider, external_id, topic, resource_id, payload, received_at)
+			values ($1, 'mercadopago', $2, $3, $4, $5, now()) on conflict (provider, external_id) do nothing returning id`,
+			core.NewID(), external, topic, dataID, string(raw)).Scan(&event)
+		if core.IsNoRows(err) {
+			if err := q.QueryRow(ctx, `select processed_at is not null, id from public.payment_event
+				where provider = 'mercadopago' and external_id = $1`, external).Scan(&alreadyProcessed, &event); err != nil {
+				return core.DBErr(err)
+			}
+			return nil
 		}
-		if processed {
-			return core.OK(c, core.Obj("received", true))
-		}
-	} else if err != nil {
 		return core.DBErr(err)
+	})
+	if err != nil {
+		return err
+	}
+	if alreadyProcessed {
+		return core.OK(c, core.Obj("received", true))
 	}
 	done := func(note string, failure error) error {
 		message := note
@@ -166,9 +184,13 @@ func (h *handlers) webhook(c fiber.Ctx) error {
 		if failure == nil {
 			processed = core.Now()
 		}
-		if _, err := pool.Exec(context.WithoutCancel(ctx), `update public.payment_event set processed_at = $2,
-			error = nullif($3, '') where id = $1`, event, processed, message); err != nil {
+		updateCtx := context.WithoutCancel(ctx)
+		if err := h.app.DB.Global(updateCtx, func(q core.Querier) error {
+			_, err := q.Exec(updateCtx, `update public.payment_event set processed_at = $2,
+				error = nullif($3, '') where id = $1`, event, processed, message)
 			return core.DBErr(err)
+		}); err != nil {
+			return err
 		}
 		if failure != nil {
 			return failure

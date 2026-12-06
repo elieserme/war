@@ -16,7 +16,7 @@ import (
 // the date of the print. The sale and the order add their own (sales/print.go,
 // serviceorders.printOrder).
 
-var saoPaulo = time.FixedZone("BRT", -3*3600)
+var saoPaulo = core.SaoPaulo
 
 var months = []string{"janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro",
 	"outubro", "novembro", "dezembro"}
@@ -48,22 +48,7 @@ func Moment(v any) string {
 }
 
 // Money is R$ 1.234,56
-func Money(d decimal.Decimal) string {
-	text := d.Round(2).Abs().StringFixed(2)
-	integer, fraction, _ := strings.Cut(text, ".")
-	var out strings.Builder
-	if d.Round(2).IsNegative() {
-		out.WriteString("-")
-	}
-	out.WriteString("R$ ")
-	for i, c := range integer {
-		if i > 0 && (len(integer)-i)%3 == 0 {
-			out.WriteByte('.')
-		}
-		out.WriteRune(c)
-	}
-	return out.String() + "," + fraction
-}
+func Money(d decimal.Decimal) string { return core.FormatBRL(d) }
 
 // Document is "CPF 123.456.789-09" or "CNPJ 12.345.678/0001-95"; empty without one
 func Document(document string) string {

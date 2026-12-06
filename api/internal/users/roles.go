@@ -35,7 +35,7 @@ var RoleSpec = core.Spec{
 
 type roleHooks struct{ core.NoHooks }
 
-func (roleHooks) Validate(_ *core.Tx, _ *core.Caller, record, existing *core.Record) error {
+func (roleHooks) Validate(_ *core.Tx, caller *core.Caller, record, existing *core.Record) error {
 	code, _ := record.Text("code")
 	if existing != nil {
 		was, _ := existing.Text("code")
@@ -44,6 +44,14 @@ func (roleHooks) Validate(_ *core.Tx, _ *core.Caller, record, existing *core.Rec
 		}
 		if existing.Bool("isSystem") && was != code {
 			return core.Invalid("code", "O código de um perfil de sistema não pode ser alterado.")
+		}
+		if caller != nil && !caller.Access().Owner {
+			prev, _ := existing.Get("permissionCodes").([]string)
+			for _, c := range prev {
+				if !caller.Can(c) {
+					return core.Forbidden("forbidden", "Você não pode alterar um perfil com permissões que não possui.")
+				}
+			}
 		}
 	}
 	if !core.Matches(roleCode, code) {
@@ -64,6 +72,13 @@ func (roleHooks) Validate(_ *core.Tx, _ *core.Caller, record, existing *core.Rec
 	}
 	if len(unknown) > 0 {
 		return core.Invalid("permissionCodes", "Permissões desconhecidas: "+strings.Join(unknown, ", "))
+	}
+	if caller != nil && !caller.Access().Owner {
+		for _, c := range codes {
+			if !caller.Can(c) {
+				return core.Forbidden("forbidden", "Você não pode atribuir permissões que não possui.")
+			}
+		}
 	}
 	if codes == nil {
 		codes = []string{}

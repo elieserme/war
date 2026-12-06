@@ -20,7 +20,7 @@ type Storage interface {
 	Delete(ctx context.Context, key string) error
 	// DeletePrefix removes every object under the prefix; answers how many
 	DeletePrefix(ctx context.Context, prefix string) (int, error)
-	PresignedGet(key string, ttl time.Duration) string
+	PresignedGet(ctx context.Context, key string, ttl time.Duration) string
 	// PublicURL is set when S3_PUBLIC_BASE_URL is
 	PublicURL(key string) (string, bool)
 	Read(ctx context.Context, key string) ([]byte, bool, error)
@@ -61,7 +61,7 @@ func (m *MemoryStorage) DeletePrefix(_ context.Context, prefix string) (int, err
 	return n, nil
 }
 
-func (m *MemoryStorage) PresignedGet(key string, ttl time.Duration) string {
+func (m *MemoryStorage) PresignedGet(_ context.Context, key string, ttl time.Duration) string {
 	return fmt.Sprintf("memory://%s?ttl=%d", key, int64(ttl.Seconds()))
 }
 
@@ -134,8 +134,8 @@ func (s *S3Storage) DeletePrefix(ctx context.Context, prefix string) (int, error
 	return n, nil
 }
 
-func (s *S3Storage) PresignedGet(key string, ttl time.Duration) string {
-	u, err := s.client.PresignedGetObject(context.Background(), s.bucket, key, ttl, nil)
+func (s *S3Storage) PresignedGet(ctx context.Context, key string, ttl time.Duration) string {
+	u, err := s.client.PresignedGetObject(ctx, s.bucket, key, ttl, nil)
 	if err != nil {
 		return ""
 	}

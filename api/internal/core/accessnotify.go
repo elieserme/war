@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -18,14 +19,18 @@ import (
 
 const accessChannel = "decisao_access"
 
-func (a *Accesses) publish() {
+func (a *Accesses) publish(tenant string) {
 	db := a.db.Load()
 	if db == nil {
 		return
 	}
+	payload := a.instance
+	if tenant != "" {
+		payload = a.instance + "|" + tenant
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if _, err := db.Pool.Exec(ctx, "select pg_notify($1, $2)", accessChannel, a.instance); err != nil {
+	if _, err := db.Pool.Exec(ctx, "select pg_notify($1, $2)", accessChannel, payload); err != nil {
 		// The other replicas catch up when their entries expire (60 s)
 		slog.Warn("Access cache: the other replicas were not told", "error", err)
 	}
@@ -71,8 +76,13 @@ func (a *Accesses) listen(ctx context.Context, db *DB) error {
 			}
 			return errors.Join(errors.New("the connection was lost"), err)
 		}
-		if notification.Payload != a.instance {
-			a.clear()
+		sender, tenant, hasTenant := strings.Cut(notification.Payload, "|")
+		if sender != a.instance {
+			if hasTenant && tenant != "" {
+				a.clearTenant(tenant)
+			} else {
+				a.clear()
+			}
 		}
 	}
 }

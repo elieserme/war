@@ -1,6 +1,7 @@
 package core
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -132,6 +133,7 @@ func ErrorHandler(c fiber.Ctx, err error) error {
 
 // Body is the JSON body of a request: Present false when it is empty or null
 type Body struct {
+	Raw     []byte
 	Value   any
 	Present bool
 }
@@ -140,7 +142,7 @@ type Body struct {
 // it does not parse (a body above the limit is refused by the server with 413 before)
 func ReadBody(c fiber.Ctx) (Body, error) {
 	data := c.Body()
-	if strings.TrimSpace(string(data)) == "" {
+	if len(bytes.TrimSpace(data)) == 0 {
 		return Body{}, nil
 	}
 	kind := strings.ToLower(c.Get(fiber.HeaderContentType))
@@ -151,7 +153,7 @@ func ReadBody(c fiber.Ctx) (Body, error) {
 	if err != nil {
 		return Body{}, BadRequest("JSON inválido: " + err.Error())
 	}
-	return Body{Value: v, Present: v != nil}, nil
+	return Body{Raw: data, Value: v, Present: v != nil}, nil
 }
 
 // Required is the body, or 422 naming it as the parameter of the Java API
@@ -169,6 +171,9 @@ func (b Body) Parse(name string, dst any) error {
 	if err != nil {
 		return err
 	}
+	if len(b.Raw) > 0 {
+		return decodeInto(b.Raw, v, dst)
+	}
 	return Into(v, dst)
 }
 
@@ -177,15 +182,22 @@ func (b Body) ParseOptional(dst any) error {
 	if !b.Present {
 		return nil
 	}
+	if len(b.Raw) > 0 {
+		return decodeInto(b.Raw, b.Value, dst)
+	}
 	return Into(b.Value, dst)
 }
 
 // Into converts a decoded JSON value into dst; 400 for a value of another type
 func Into(v any, dst any) error {
+	return decodeInto(Marshal(v), v, dst)
+}
+
+func decodeInto(raw []byte, v any, dst any) error {
 	if _, ok := v.(map[string]any); !ok && reflect.TypeOf(dst).Elem().Kind() == reflect.Struct {
 		return BadRequest("JSON inválido: o corpo deve ser um objeto.")
 	}
-	dec := json.NewDecoder(strings.NewReader(string(Marshal(v))))
+	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	err := dec.Decode(dst)
 	var typeErr *json.UnmarshalTypeError
@@ -196,6 +208,30 @@ func Into(v any, dst any) error {
 		return BadRequest("JSON inválido: " + err.Error())
 	}
 	return nil
+}
+
+// ReadReason reads a JSON body containing a required non-blank "reason" field (up to maxLen runes).
+func ReadReason(c fiber.Ctx, name string, maxLen int) (string, error) {
+	body, err := ReadBody(c)
+	if err != nil {
+		return "", err
+	}
+	var req struct {
+		Reason *string `json:"reason"`
+	}
+	if err := body.Parse(name, &req); err != nil {
+		return "", err
+	}
+	var errs Errors
+	var reason any
+	if req.Reason != nil {
+		reason = *req.Reason
+	}
+	Check(&errs, "reason", reason, []Rule{NotBlank, Max(maxLen)})
+	if err := errs.Check(); err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(*req.Reason), nil
 }
 
 func describe(t reflect.Type) string {
@@ -327,8 +363,11 @@ func (o Origin) Flag(name string) bool {
 	return strings.EqualFold(v, "true")
 }
 
-// Paging is page (from 0) and size (20) of a list; 400 when they are not numbers or out of
-// range
+// MaxPageSize is the upper bound for ?size= on paginated endpoints.
+const MaxPageSize = 500
+
+// Paging is page (from 0) and size (20, up to MaxPageSize) of a list; 400 when they are not
+// numbers or out of range
 func Paging(o Origin) (int64, int64, error) {
 	read := func(name string, fallback int64) (int64, error) {
 		text, ok := o.Param(name)
@@ -349,7 +388,7 @@ func Paging(o Origin) (int64, int64, error) {
 	if err != nil {
 		return 0, 0, err
 	}
-	if page < 0 || size < 1 {
+	if page < 0 || size < 1 || size > MaxPageSize {
 		return 0, 0, BadRequest("page ou size inválido.")
 	}
 	return page, size, nil

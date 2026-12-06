@@ -141,8 +141,14 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
         if (!cancelled) setState(signedOut);
         return;
       }
-      if ((await biometricsEnabled()) && (await biometricsAvailable())) {
-        if (!cancelled) setState({...signedOut, status: 'locked'});
+      if (await biometricsEnabled()) {
+        if (await biometricsAvailable()) {
+          if (!cancelled) setState({...signedOut, status: 'locked'});
+          return;
+        }
+        // Biometrics were required by the user but are no longer available: fail closed to password login.
+        await clearSession('expired');
+        if (!cancelled) setState(signedOut);
         return;
       }
       await resume(() => !cancelled);
@@ -186,12 +192,16 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
   }, [state.offline, state.status, loadMe]);
 
   useEffect(() => {
-    setUnauthorizedHandler(() => setState({...signedOut, endedBy: 'expired'}));
+    setUnauthorizedHandler(() => {
+      queryClient.clear();
+      setState({...signedOut, endedBy: 'expired'});
+    });
     return () => setUnauthorizedHandler(null);
-  }, []);
+  }, [queryClient]);
 
   /** A new session: the tokens, then /auth/me for the stores of the membership. */
   const start = useCallback(async (auth: AuthResponse, remember?: boolean, choosingCompany = false) => {
+    queryClient.clear();
     await saveSession(auth, remember);
     setState((current) => ({...fromAuth(auth, current), choosingCompany}));
     try {
@@ -200,7 +210,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     } catch {
       // The roles and permissions of the signin are enough to go on
     }
-  }, []);
+  }, [queryClient]);
 
   const value = useMemo<AuthContextValue>(() => {
     const can = (permission: string | undefined) =>

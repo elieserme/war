@@ -64,10 +64,10 @@ func conditions(q *core.Query, store *uuid.UUID, status string, operator *uuid.U
 	}
 }
 
-func (h cash) presentAll(caller *core.Caller, records []*core.Record) ([]any, error) {
+func (h cash) presentAll(ctx context.Context, caller *core.Caller, records []*core.Record) ([]any, error) {
 	items := []any{}
 	for _, r := range records {
-		view, err := core.Present(h.app, caller, r)
+		view, err := core.Present(ctx, h.app, caller, r)
 		if err != nil {
 			return nil, err
 		}
@@ -83,7 +83,7 @@ func (h cash) list(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	tenant, err := caller.Company()
+	tenant, err := caller.ActiveCompany()
 	if err != nil {
 		return err
 	}
@@ -105,6 +105,9 @@ func (h cash) list(c fiber.Ctx) error {
 	}
 	count := core.NewQuery("select count(*) from cash_session where tenant_id = ").Bind(tenant)
 	conditions(count, store, status, operator)
+	if scope := caller.StoreScope(); len(scope) > 0 {
+		count.Push(" and store_id = any(").Bind(scope).Push(")")
+	}
 	var total int64
 	var records []*core.Record
 	if err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
@@ -114,13 +117,16 @@ func (h cash) list(c fiber.Ctx) error {
 		var err error
 		records, err = core.Records(ctx, q, &CashSession, func(q *core.Query) {
 			conditions(q, store, status, operator)
+			if scope := caller.StoreScope(); len(scope) > 0 {
+				q.Push(" and store_id = any(").Bind(scope).Push(")")
+			}
 			q.Push(" order by opened_at desc, id desc limit ").Bind(size).Push(" offset ").Bind(page * size)
 		})
 		return err
 	}); err != nil {
 		return err
 	}
-	items, err := h.presentAll(caller, records)
+	items, err := h.presentAll(ctx, caller, records)
 	if err != nil {
 		return err
 	}
@@ -134,7 +140,7 @@ func (h cash) current(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	tenant, err := caller.Company()
+	tenant, err := caller.ActiveCompany()
 	if err != nil {
 		return err
 	}
@@ -144,6 +150,9 @@ func (h cash) current(c fiber.Ctx) error {
 	}
 	if store == nil {
 		return core.Invalid("storeId", "Informe a loja.")
+	}
+	if !caller.AllowedStore(*store) {
+		return core.Forbidden("store_forbidden", "Você não tem acesso a esta loja.")
 	}
 	var found []*core.Record
 	if err := h.app.DB.Read(ctx, tenant, func(q core.Querier) error {
@@ -156,7 +165,7 @@ func (h cash) current(c fiber.Ctx) error {
 	if len(found) == 0 {
 		return core.NotFound()
 	}
-	view, err := core.Present(h.app, caller, found[0])
+	view, err := core.Present(ctx, h.app, caller, found[0])
 	if err != nil {
 		return err
 	}
@@ -166,7 +175,7 @@ func (h cash) current(c fiber.Ctx) error {
 // session is the session, 404 when it is another operator's and the caller cannot see them
 // all
 func (h cash) session(ctx context.Context, caller *core.Caller, id uuid.UUID) (*core.Record, error) {
-	tenant, err := caller.Company()
+	tenant, err := caller.ActiveCompany()
 	if err != nil {
 		return nil, err
 	}
@@ -181,6 +190,9 @@ func (h cash) session(ctx context.Context, caller *core.Caller, id uuid.UUID) (*
 	if found == nil {
 		return nil, core.NotFound()
 	}
+	if storeID, ok := found.UUIDOf("storeId"); ok && !caller.AllowedStore(storeID) {
+		return nil, core.NotFound()
+	}
 	if operator, _ := found.UUIDOf("operatorId"); operator != caller.UserID && !caller.Can(ReadAll) {
 		return nil, core.NotFound()
 	}
@@ -192,7 +204,7 @@ func (h cash) answer(c fiber.Ctx, caller *core.Caller, id uuid.UUID, created boo
 	if err != nil {
 		return err
 	}
-	view, err := core.Present(h.app, caller, session)
+	view, err := core.Present(c.Context(), h.app, caller, session)
 	if err != nil {
 		return err
 	}
@@ -264,6 +276,9 @@ func (h cash) open(c fiber.Ctx) error {
 	}
 	defer tx.Close()
 	store := *r.StoreID
+	if !caller.AllowedStore(store) {
+		return core.Forbidden("store_forbidden", "Você não tem acesso a esta loja.")
+	}
 	found, err := core.Exists(ctx, tx, &registers.Store, store)
 	if err != nil {
 		return err
@@ -311,6 +326,9 @@ func (h cash) open(c fiber.Ctx) error {
 		}
 		if from == account {
 			return core.Invalid("fromAccountId", "A origem deve ser outra conta.")
+		}
+		if err := finance.LockAccounts(tx, from, account); err != nil {
+			return err
 		}
 		for _, side := range []struct {
 			account   uuid.UUID

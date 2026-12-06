@@ -289,12 +289,43 @@ const deleted = ` audit_record r join audit_revision v on v.tenant_id = r.tenant
 
 // Trash is the page of the deleted records, newest first, and how many there are
 func Trash(ctx context.Context, q Querier, entity string, page, size int64) ([]Revision, int64, error) {
+	return TrashFor(ctx, q, entity, page, size, nil, uuid.Nil)
+}
+
+// TrashFor is Trash scoped to records whose deleted JSON snapshot matches ownerID in any of
+// ownerFields (when ownerFields is non-empty).
+func TrashFor(ctx context.Context, q Querier, entity string, page, size int64, ownerFields []string, ownerID uuid.UUID) ([]Revision, int64, error) {
 	tenant, err := TenantOf(q)
 	if err != nil {
 		return nil, 0, err
 	}
-	rows, err := q.Query(ctx, `select r.revision_id, v.timestamp, v.user_id, r.rev_type, r.data from`+
-		deleted+` order by r.revision_id desc offset $3 limit $4`, tenant, entity, page*size, size)
+	sel := NewQuery("select r.revision_id, v.timestamp, v.user_id, r.rev_type, r.data from" +
+		" audit_record r join audit_revision v on v.tenant_id = r.tenant_id and v.id = r.revision_id" +
+		" where r.tenant_id = ").Bind(tenant).
+		Push(" and r.entity_type = ").Bind(entity).
+		Push(" and r.rev_type = 2 and r.revision_id = (select max(x.revision_id) from audit_record x" +
+			" where x.tenant_id = r.tenant_id and x.entity_type = r.entity_type and x.entity_id = r.entity_id)")
+	cnt := NewQuery("select count(*) from" +
+		" audit_record r join audit_revision v on v.tenant_id = r.tenant_id and v.id = r.revision_id" +
+		" where r.tenant_id = ").Bind(tenant).
+		Push(" and r.entity_type = ").Bind(entity).
+		Push(" and r.rev_type = 2 and r.revision_id = (select max(x.revision_id) from audit_record x" +
+			" where x.tenant_id = r.tenant_id and x.entity_type = r.entity_type and x.entity_id = r.entity_id)")
+	if len(ownerFields) > 0 {
+		uid := ownerID.String()
+		for _, qry := range []*Query{sel, cnt} {
+			qry.Push(" and (")
+			for i, name := range ownerFields {
+				if i > 0 {
+					qry.Push(" or ")
+				}
+				qry.Push("r.data->>").Bind(name).Push(" = ").Bind(uid)
+			}
+			qry.Push(")")
+		}
+	}
+	sel.Push(" order by r.revision_id desc offset ").Bind(page * size).Push(" limit ").Bind(size)
+	rows, err := q.Query(ctx, sel.SQL(), sel.Args...)
 	if err != nil {
 		return nil, 0, DBErr(err)
 	}
@@ -303,7 +334,7 @@ func Trash(ctx context.Context, q Querier, entity string, page, size int64) ([]R
 		return nil, 0, err
 	}
 	var total int64
-	if err := q.QueryRow(ctx, "select count(*) from"+deleted, tenant, entity).Scan(&total); err != nil {
+	if err := q.QueryRow(ctx, cnt.SQL(), cnt.Args...).Scan(&total); err != nil {
 		return nil, 0, DBErr(err)
 	}
 	return list, total, nil

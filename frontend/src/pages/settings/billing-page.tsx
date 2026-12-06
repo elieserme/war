@@ -12,18 +12,15 @@ import { formatCnpj } from '@/shared/documents';
 import { formatDateTime, formatMoney } from '@/shared/format';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  AlertTriangle,
   Check,
-  Clock,
   FileText,
   LoaderCircle,
   Printer,
   Receipt,
 } from '@/components/icons';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -51,52 +48,21 @@ import {
 } from '@/components/ui/table';
 import { useConfirm } from '@/components/erp/confirm-dialog';
 import { FormAlert } from '@/components/erp/form-alert';
+import {
+  bannerOf,
+  daysLeft,
+  formatDay,
+  SubscriptionBanner,
+  useSubscription,
+  type Invoice,
+  type Plan,
+  type Subscription,
+} from '@/components/erp/subscription-banner';
+import { openExternalTab } from '@/shared/url';
 import { InvoicePaymentDialog } from './invoice-payment';
 
-export interface Plan {
-  id: string;
-  code: string;
-  name: string;
-  description: string | null;
-  price: string;
-  maxUsers: number | null;
-  maxStores: number | null;
-  maxFiscalDocuments: number | null;
-  isDefault: boolean;
-}
-
-export interface Invoice {
-  id: string;
-  number: number;
-  companyName: string;
-  plan: { id: string; name: string };
-  periodStart: string;
-  periodEnd: string;
-  amount: string;
-  discount: string;
-  creditApplied: string;
-  total: string;
-  refunded: string;
-  paidAmount: string | null;
-  status: 'open' | 'paid' | 'void' | 'refunded';
-  dueAt: string;
-  paidAt: string | null;
-  paymentMethod: string | null;
-  paymentId: string | null;
-  /** The latest NFS-e of the invoice, issued by decisao.net */
-  nfse: {
-    id: string;
-    status:
-      | 'pending'
-      | 'authorized'
-      | 'rejected'
-      | 'error'
-      | 'cancelling'
-      | 'cancelled';
-    number: string | null;
-    environment: 'homologacao' | 'producao';
-  } | null;
-}
+export { bannerOf, daysLeft, SubscriptionBanner, useSubscription };
+export type { Invoice, Plan, Subscription };
 
 const NFSE_LABEL: Record<NonNullable<Invoice['nfse']>['status'], string> = {
   pending: 'em emissão',
@@ -114,28 +80,17 @@ const hasNFSe = (i: Invoice) =>
 /** Opens the PDF or the XML of the NFS-e of the invoice (a link to the storage) */
 async function openNFSe(invoice: Invoice, kind: 'pdf' | 'xml') {
   try {
-    const file = await api.get<{ url: string; fileName: string }>(
-      `/billing/invoices/${invoice.id}/nfse/${kind}`,
+    await openExternalTab(
+      async () =>
+        (
+          await api.get<{ url: string; fileName: string }>(
+            `/billing/invoices/${encodeURIComponent(invoice.id)}/nfse/${kind}`,
+          )
+        ).url,
     );
-    window.open(file.url, '_blank', 'noopener');
   } catch (e) {
     toast.error(errorMessage(e));
   }
-}
-
-export interface Subscription {
-  status: 'trialing' | 'active' | 'past_due' | 'read_only' | 'canceled';
-  readOnly: boolean;
-  plan: Plan;
-  nextPlan: Plan | null;
-  trialEndsAt: string | null;
-  periodStart: string | null;
-  periodEnd: string | null;
-  usage: { users: number; stores: number; fiscalDocuments: number };
-  discountPercent?: string | null;
-  discountUntil?: string | null;
-  credit?: string;
-  openInvoice?: Invoice | null;
 }
 
 export const SUBSCRIPTION_STATUS: Record<
@@ -165,117 +120,8 @@ const PAYMENT_METHOD: Record<string, string> = {
 const methodLabel = (method: string | null) =>
   method ? (PAYMENT_METHOD[method] ?? method) : '—';
 
-const DAY = 24 * 60 * 60 * 1000;
-
-/** The day of an instant (due date, period, trial) in the zone of the browser, not of UTC. */
-const formatDay = (instant: string | null | undefined) =>
-  instant ? new Date(instant).toLocaleDateString('pt-BR') : '—';
-
-/** The whole days left until the instant, never below 0. */
-export const daysLeft = (instant: string | null, now = Date.now()): number =>
-  instant
-    ? Math.max(0, Math.ceil((new Date(instant).getTime() - now) / DAY))
-    : 0;
-
 const limitText = (n: number | null, one: string, many: string) =>
   n === null ? `${many} sem limite` : `até ${n} ${n === 1 ? one : many}`;
-
-/** The subscription of the company, shared by the page and the banner (404: none). */
-export function useSubscription() {
-  return useQuery({
-    queryKey: ['subscription'],
-    queryFn: () => api.get<Subscription>('/billing/subscription'),
-    retry: false,
-    staleTime: 60_000,
-  });
-}
-
-/** What the banner says, or null: the trial in its last 3 days, an invoice past due, read only. */
-export function bannerOf(
-  s: Subscription | undefined,
-  now = Date.now(),
-): { title: string; text: string; danger: boolean; pay: boolean } | null {
-  if (!s) return null;
-  const invoice = s.openInvoice;
-  const owed = invoice
-    ? `A fatura ${invoice.number}, de ${formatMoney(invoice.total)}, `
-    : 'A fatura ';
-  if (s.status === 'read_only') {
-    return {
-      title: 'Empresa somente leitura',
-      text: `${owed}está em aberto: dá para ver e exportar, mas não para gravar até o pagamento.`,
-      danger: true,
-      pay: !!invoice,
-    };
-  }
-  if (s.status === 'past_due') {
-    return {
-      title: 'Fatura vencida',
-      text: `${owed}venceu${invoice ? ` em ${formatDay(invoice.dueAt)}` : ''}. Pague para não perder o acesso de escrita.`,
-      danger: true,
-      pay: !!invoice,
-    };
-  }
-  if (s.status === 'trialing' && s.trialEndsAt) {
-    const left = daysLeft(s.trialEndsAt, now);
-    if (left <= 3) {
-      const when =
-        left === 0 ? 'hoje' : left === 1 ? 'amanhã' : `em ${left} dias`;
-      return {
-        title: `O teste grátis acaba ${when}`,
-        text: invoice
-          ? `${owed}vence em ${formatDay(invoice.dueAt)}. Pague por Pix ou cartão.`
-          : `Plano ${s.plan.name}, ${formatMoney(s.plan.price)} por mês.`,
-        danger: false,
-        pay: !!invoice,
-      };
-    }
-  }
-  return null;
-}
-
-/** The banner on top of every page while the subscription needs attention. */
-export function SubscriptionBanner() {
-  const { can } = useAuth();
-  const { data } = useSubscription();
-  const banner = bannerOf(data);
-  if (!banner) return null;
-  return (
-    <Alert
-      variant={banner.danger ? 'destructive' : 'info'}
-      className="flex flex-wrap items-center justify-between gap-3"
-    >
-      <div className="flex min-w-0 items-start gap-3">
-        {banner.danger ? (
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-        ) : (
-          <Clock className="mt-0.5 size-4 shrink-0" />
-        )}
-        <div className="min-w-0">
-          <AlertTitle>{banner.title}</AlertTitle>
-          <AlertDescription>{banner.text}</AlertDescription>
-        </div>
-      </div>
-      {can('billing.manage') && (
-        <Button
-          asChild
-          size="sm"
-          variant={banner.danger ? 'destructive' : 'default'}
-        >
-          <Link
-            to={
-              banner.pay && data?.openInvoice
-                ? `/settings/billing?pay=${data.openInvoice.id}`
-                : '/settings/billing'
-            }
-          >
-            {banner.pay ? 'Pagar a fatura' : 'Ver assinatura'}
-          </Link>
-        </Button>
-      )}
-    </Alert>
-  );
-}
 
 function Usage({
   label,

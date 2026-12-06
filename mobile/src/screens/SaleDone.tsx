@@ -6,18 +6,17 @@
  * a receipt made here until the sync sends it; then the API's, with the final code.
  */
 import React from 'react';
-import {ActivityIndicator, Share} from 'react-native';
+import {ActivityIndicator} from 'react-native';
 import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {StackNavigationProp} from '@react-navigation/stack';
 import {useMutation, useQuery} from '@tanstack/react-query';
-import * as Print from 'expo-print';
-import * as Sharing from 'expo-sharing';
 
 import {Block, Button, Image, Text} from '../components';
 import Notice from '../components/erp/Notice';
 import {errorMessage} from '../api/client';
 import {salePrint} from '../api/sales';
 import {useTheme, useTranslation} from '../hooks';
+import {sharePdf} from '../lib/sharePdf';
 import type {AppStackParams} from '../navigation/types';
 import {formatMoney, toNumber} from '../shared/format';
 import {receiptHtml} from '../shared/receipt';
@@ -56,12 +55,7 @@ export default function SaleDone() {
     mutationFn: async () => {
       if (!print.data) return;
       // 80 mm at 72 points per inch
-      const {uri} = await Print.printToFileAsync({html: receiptHtml(print.data.data, print.data.provisional), width: 227});
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(uri, {mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: t('saleDone.share')});
-      } else {
-        await Share.share({url: uri});
-      }
+      await sharePdf(receiptHtml(print.data.data, print.data.provisional), t('saleDone.share'), {width: 227});
     },
   });
 

@@ -6,7 +6,6 @@ import {
   Alert,
   Box,
   Button,
-  Card,
   Chip,
   Dialog,
   DialogActions,
@@ -29,8 +28,9 @@ import { api } from "../api";
 import { errorMessage, Field, FieldGrid, useToast } from "../components/common";
 import { endOfDay, FormDialog, moneyInput } from "../components/FormDialog";
 import { PageHeader } from "../components/Layout";
+import { ServerDataGrid } from "../components/ServerDataGrid";
 import { formatDate, formatDateTime, formatInteger, formatMoney, formatPeriod, INVOICE_STATUS, paymentMethod } from "../format";
-import { useLoad } from "../useLoad";
+import { useDebounced, useLoad } from "../useLoad";
 import { DocumentDialog, NFSeChip } from "./Fiscal";
 
 export interface Invoice {
@@ -124,13 +124,15 @@ export const InvoiceTable = ({ invoices, withCompany = false, onChanged }: { inv
 export const InvoiceList = () => {
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState("");
+  const debouncedQ = useDebounced(q);
   const [status, setStatus] = useState("");
   const [paging, setPaging] = useState<GridPaginationModel>({ page: 0, pageSize: 25 });
   const { data, error, loading, reload } = useLoad(
-    () => api.page<Invoice>("/invoices", { q, status, page: paging.page, size: paging.pageSize }),
-    [q, status, paging.page, paging.pageSize],
+    (signal) => api.page<Invoice>("/invoices", { q: debouncedQ, status, page: paging.page, size: paging.pageSize }, signal),
+    [debouncedQ, status, paging.page, paging.pageSize],
   );
-  const open = params.get("open");
+  const rawOpen = params.get("open");
+  const open = rawOpen && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawOpen) ? rawOpen : null;
 
   return (
     <>
@@ -165,24 +167,16 @@ export const InvoiceList = () => {
         </TextField>
       </Box>
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-      <Card>
-        <DataGrid
-          autoHeight
-          rows={data?.items ?? []}
-          columns={columns(true)}
-          rowCount={data?.total ?? 0}
-          loading={loading}
-          paginationMode="server"
-          paginationModel={paging}
-          onPaginationModelChange={setPaging}
-          pageSizeOptions={[25, 50, 100]}
-          disableColumnMenu
-          disableRowSelectionOnClick
-          onRowClick={({ row }) => setParams({ open: row.id })}
-          localeText={{ noRowsLabel: "Nenhuma fatura" }}
-          sx={{ border: 0, "& .MuiDataGrid-row": { cursor: "pointer" } }}
-        />
-      </Card>
+      <ServerDataGrid
+        rows={data?.items ?? []}
+        columns={columns(true)}
+        total={data?.total ?? 0}
+        loading={loading}
+        paging={paging}
+        onPagingChange={setPaging}
+        onRowSelect={(row) => setParams({ open: row.id })}
+        localeText={{ noRowsLabel: "Nenhuma fatura" }}
+      />
       {open && <InvoiceDialog id={open} onClose={() => setParams({})} onChanged={reload} />}
     </>
   );
@@ -190,7 +184,8 @@ export const InvoiceList = () => {
 
 /** One invoice: its values, refunds, and what the operator does with it. */
 export const InvoiceDialog = ({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged?: () => void }) => {
-  const { data, setData, error, loading } = useLoad(() => api.get<InvoiceDetail>(`/invoices/${id}`), [id]);
+  const safeId = encodeURIComponent(id);
+  const { data, setData, error, loading } = useLoad(() => api.get<InvoiceDetail>(`/invoices/${safeId}`), [safeId]);
   const [action, setAction] = useState<"refund" | "paid" | "due" | null>(null);
   const [nfse, setNfse] = useState(false);
   const [issueError, setIssueError] = useState<string | null>(null);
@@ -284,8 +279,8 @@ export const InvoiceDialog = ({ id, onClose, onChanged }: { id: string; onClose:
             onClick={async () => {
               setIssueError(null);
               try {
-                await api.post(`/invoices/${id}/nfse`);
-                setData(await api.get<InvoiceDetail>(`/invoices/${id}`));
+                await api.post(`/invoices/${safeId}/nfse`);
+                setData(await api.get<InvoiceDetail>(`/invoices/${safeId}`));
                 show("NFS-e enviada à prefeitura.");
               } catch (e) {
                 setIssueError(errorMessage(e));
@@ -318,7 +313,7 @@ export const InvoiceDialog = ({ id, onClose, onChanged }: { id: string; onClose:
           confirm="Reembolsar"
           danger
           onClose={() => setAction(null)}
-          onSubmit={async (v) => done("Reembolso registrado.")(await api.post(`/invoices/${id}/refund`, { amount: moneyInput(v.amount) || null, reason: v.reason }))}
+          onSubmit={async (v) => done("Reembolso registrado.")(await api.post(`/invoices/${safeId}/refund`, { amount: moneyInput(v.amount) || null, reason: v.reason }))}
         />
       )}
       {data && action === "paid" && (
@@ -328,7 +323,7 @@ export const InvoiceDialog = ({ id, onClose, onChanged }: { id: string; onClose:
           fields={[{ name: "note", label: "Como foi pago", type: "multiline", required: true, helper: "Ex.: Pix na conta, comprovante 123" }]}
           confirm="Dar baixa"
           onClose={() => setAction(null)}
-          onSubmit={async (v) => done("Fatura paga.")(await api.post(`/invoices/${id}/mark-paid`, { note: v.note }))}
+          onSubmit={async (v) => done("Fatura paga.")(await api.post(`/invoices/${safeId}/mark-paid`, { note: v.note }))}
         />
       )}
       {data && action === "due" && (
@@ -338,14 +333,14 @@ export const InvoiceDialog = ({ id, onClose, onChanged }: { id: string; onClose:
           fields={[{ name: "date", label: "Vence em", type: "date", required: true, initial: inAWeek }]}
           confirm="Alterar"
           onClose={() => setAction(null)}
-          onSubmit={async (v) => done("Vencimento alterado.")(await api.post(`/invoices/${id}/due-date`, { dueAt: endOfDay(v.date) }))}
+          onSubmit={async (v) => done("Vencimento alterado.")(await api.post(`/invoices/${safeId}/due-date`, { dueAt: endOfDay(v.date) }))}
         />
       )}
       {data?.nfse && nfse && (
         <DocumentDialog
           id={data.nfse.id}
           onClose={() => setNfse(false)}
-          onChanged={async () => setData(await api.get<InvoiceDetail>(`/invoices/${id}`))}
+          onChanged={async () => setData(await api.get<InvoiceDetail>(`/invoices/${safeId}`))}
         />
       )}
       {toast}

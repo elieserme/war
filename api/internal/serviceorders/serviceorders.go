@@ -68,6 +68,7 @@ var Order = core.Spec{
 	Entity:     "ServiceOrder",
 	Table:      "service_order",
 	Permission: "service_orders",
+	StoreField: "storeId",
 	Fields: []core.Field{
 		core.F("number", "number", core.BigInt).In(core.ReadOnly),
 		// OS-000001
@@ -246,29 +247,81 @@ func requireMember(tx *core.Tx, user uuid.UUID, field string) error {
 // the general discount
 func totals(tx *core.Tx, order *core.Record) error {
 	child := items()
+	type itemProduct struct {
+		kind, name string
+		price      decimal.Decimal
+		active     bool
+		code       *string
+	}
+	prodIDs := make([]uuid.UUID, 0, len(order.Children[1]))
+	techIDs := make([]uuid.UUID, 0, len(order.Children[1]))
+	for i := range order.Children[1] {
+		row := &order.Children[1][i]
+		if id := uuidOf(row.Get(child, "productId")); id != nil {
+			prodIDs = append(prodIDs, *id)
+		}
+		if tech := uuidOf(row.Get(child, "technicianId")); tech != nil {
+			techIDs = append(techIDs, *tech)
+		}
+	}
+	byProd := make(map[uuid.UUID]itemProduct, len(prodIDs))
+	if len(prodIDs) > 0 {
+		rows, err := tx.Query(tx.Ctx(),
+			"select id, kind, name, sale_price, active, service_code from product where tenant_id = $1 and id = any($2)",
+			tx.Tenant, prodIDs)
+		if err != nil {
+			return core.DBErr(err)
+		}
+		for rows.Next() {
+			var pid uuid.UUID
+			var p itemProduct
+			if err := rows.Scan(&pid, &p.kind, &p.name, &p.price, &p.active, &p.code); err != nil {
+				rows.Close()
+				return core.DBErr(err)
+			}
+			byProd[pid] = p
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return core.DBErr(err)
+		}
+	}
+	activeMembers := make(map[uuid.UUID]bool, len(techIDs))
+	if len(techIDs) > 0 {
+		rows, err := tx.Query(tx.Ctx(),
+			"select user_id from membership where tenant_id = $1 and user_id = any($2) and status = 'active'",
+			tx.Tenant, techIDs)
+		if err != nil {
+			return core.DBErr(err)
+		}
+		for rows.Next() {
+			var uid uuid.UUID
+			if err := rows.Scan(&uid); err != nil {
+				rows.Close()
+				return core.DBErr(err)
+			}
+			activeMembers[uid] = true
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return core.DBErr(err)
+		}
+	}
 	products, services := decimal.Zero, decimal.Zero
 	for i := range order.Children[1] {
 		field := fmt.Sprintf("items[%d]", i)
 		row := &order.Children[1][i]
-		var kind, name string
-		var code *string
-		var price decimal.Decimal
-		active := false
+		var p itemProduct
 		if id := uuidOf(row.Get(child, "productId")); id != nil {
-			err := tx.Row("select kind, name, sale_price, active, service_code from product where tenant_id = $1 and id = $2",
-				tx.Tenant, *id).Scan(&kind, &name, &price, &active, &code)
-			if err != nil && !core.IsNoRows(err) {
-				return core.DBErr(err)
-			}
+			p = byProd[*id]
 		}
-		if !active {
+		if !p.active {
 			return core.Invalid(field+".productId", "Produto não encontrado ou inativo.")
 		}
-		if technician := uuidOf(row.Get(child, "technicianId")); technician != nil {
-			if err := requireMember(tx, *technician, field+".technicianId"); err != nil {
-				return err
-			}
+		if technician := uuidOf(row.Get(child, "technicianId")); technician != nil && !activeMembers[*technician] {
+			return core.Invalid(field+".technicianId", "O usuário não é um membro ativo da empresa.")
 		}
+		kind, name, price, code := p.kind, p.name, p.price, p.code
 		row.Set(child, "line", int64(i+1))
 		if kind != "service" {
 			kind = "product"
@@ -400,34 +453,8 @@ func (orderHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing *c
 	if text, ok := record.Get("contactName").(string); !ok || strings.TrimSpace(text) == "" {
 		record.Set("contactName", name)
 	}
-	store := *uuidOf(record.Get("storeId"))
-	found, err := core.Exists(tx.Ctx(), tx, &registers.Store, store)
-	if err != nil {
+	if err := stock.ResolveStoreWarehouse(tx, record, false, "O depósito deve ser da loja da OS."); err != nil {
 		return err
-	}
-	if !found {
-		return core.Invalid("storeId", "Loja não encontrada.")
-	}
-	if record.Get("warehouseId") == nil {
-		var id uuid.UUID
-		err := tx.Row("select id from warehouse where tenant_id = $1 and store_id = $2 and is_default order by id limit 1", tx.Tenant, store).Scan(&id)
-		if core.IsNoRows(err) {
-			return core.Invalid("warehouseId", "A loja não tem depósito padrão.")
-		}
-		if err != nil {
-			return core.DBErr(err)
-		}
-		record.Set("warehouseId", id)
-	}
-	if err := stock.RequireWarehouse(tx, uuidOf(record.Get("warehouseId")), "warehouseId"); err != nil {
-		return err
-	}
-	var ofStore uuid.UUID
-	if err := tx.Row("select store_id from warehouse where tenant_id = $1 and id = $2", tx.Tenant, record.Get("warehouseId")).Scan(&ofStore); err != nil {
-		return core.DBErr(err)
-	}
-	if ofStore != store {
-		return core.Invalid("warehouseId", "O depósito deve ser da loja da OS.")
 	}
 	if technician := uuidOf(record.Get("technicianId")); technician != nil {
 		if err := requireMember(tx, *technician, "technicianId"); err != nil {
@@ -451,10 +478,7 @@ func (orderHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing *c
 	}
 	// While the work is on, the reservation follows the parts
 	if existing != nil && existing.Bool("stockReserved") {
-		if err := stock.Release(tx, warehouse(existing), parts(existing)); err != nil {
-			return err
-		}
-		return stock.Reserve(tx, warehouse(record), parts(record))
+		return stock.RebalanceReservation(tx, warehouse(existing), parts(existing), warehouse(record), parts(record))
 	}
 	return nil
 }
@@ -476,7 +500,7 @@ func overdue(promised *time.Time, status string) bool {
 
 // Present: passwords only for the technician; costs need view_cost; the history and the
 // signatures
-func (orderHooks) Present(app *core.App, caller *core.Caller, record *core.Record, view *core.Object) error {
+func (orderHooks) Present(ctx context.Context, app *core.App, caller *core.Caller, record *core.Record, view *core.Object) error {
 	technician := caller.Can(ViewAll)
 	if id, ok := record.UUIDOf("technicianId"); ok && id == caller.UserID {
 		technician = true
@@ -498,7 +522,7 @@ func (orderHooks) Present(app *core.App, caller *core.Caller, record *core.Recor
 	}
 	for _, signature := range [][2]string{{"customerSignaturePath", "customerSignatureUrl"},
 		{"technicianSignaturePath", "technicianSignatureUrl"}} {
-		view.Set(signature[1], app.Images.URLOf(record.Get(signature[0])))
+		view.Set(signature[1], app.Images.URLOf(ctx, record.Get(signature[0])))
 	}
 	var promised *time.Time
 	if at, ok := record.Get("promisedAt").(time.Time); ok {
@@ -507,7 +531,7 @@ func (orderHooks) Present(app *core.App, caller *core.Caller, record *core.Recor
 	view.Set("overdue", overdue(promised, status(record)))
 	loaded, ok := record.Preloaded.(preloaded)
 	if !ok {
-		all, err := preload(app, caller, []uuid.UUID{record.Id()})
+		all, err := preload(ctx, app, caller, []uuid.UUID{record.Id()})
 		if err != nil {
 			return err
 		}
@@ -529,12 +553,12 @@ func orEmpty(list []any) []any {
 }
 
 // preload is the history and the payments of the orders
-func preload(app *core.App, caller *core.Caller, ids []uuid.UUID) (map[uuid.UUID]preloaded, error) {
-	histories, err := statusHistories(app, caller, ids)
+func preload(ctx context.Context, app *core.App, caller *core.Caller, ids []uuid.UUID) (map[uuid.UUID]preloaded, error) {
+	histories, err := statusHistories(ctx, app, caller, ids)
 	if err != nil {
 		return nil, err
 	}
-	payments, err := orderPayments(app, caller, ids)
+	payments, err := orderPayments(ctx, app, caller, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -547,9 +571,8 @@ func preload(app *core.App, caller *core.Caller, ids []uuid.UUID) (map[uuid.UUID
 
 // orderPayments are the payments of the delivery of the orders, with the name and the kind of
 // the method
-func orderPayments(app *core.App, caller *core.Caller, orders []uuid.UUID) (map[uuid.UUID][]any, error) {
+func orderPayments(ctx context.Context, app *core.App, caller *core.Caller, orders []uuid.UUID) (map[uuid.UUID][]any, error) {
 	payments := map[uuid.UUID][]any{}
-	ctx := context.Background()
 	err := app.DB.Read(ctx, caller.CompanyID, func(q core.Querier) error {
 		rows, err := q.Query(ctx, `select p.id, p.service_order_id, p.payment_method_id, m.name, m.kind, p.amount, p.installments,
 			p.received_amount, p.authorization_code, p.card_brand, p.pix_txid, p.first_due_date, p.notes
@@ -591,12 +614,12 @@ func orderPayments(app *core.App, caller *core.Caller, orders []uuid.UUID) (map[
 
 // Preload is the status history and the payments of a page of orders, in two queries
 // (core.Preloader)
-func (orderHooks) Preload(app *core.App, caller *core.Caller, records []*core.Record) error {
+func (orderHooks) Preload(ctx context.Context, app *core.App, caller *core.Caller, records []*core.Record) error {
 	ids := make([]uuid.UUID, len(records))
 	for i, r := range records {
 		ids[i] = r.Id()
 	}
-	all, err := preload(app, caller, ids)
+	all, err := preload(ctx, app, caller, ids)
 	if err != nil {
 		return err
 	}
@@ -607,9 +630,8 @@ func (orderHooks) Preload(app *core.App, caller *core.Caller, records []*core.Re
 }
 
 // statusHistories are the status changes of the orders, each in the order they happened
-func statusHistories(app *core.App, caller *core.Caller, orders []uuid.UUID) (map[uuid.UUID][]any, error) {
+func statusHistories(ctx context.Context, app *core.App, caller *core.Caller, orders []uuid.UUID) (map[uuid.UUID][]any, error) {
 	histories := map[uuid.UUID][]any{}
-	ctx := context.Background()
 	err := app.DB.Read(ctx, caller.CompanyID, func(q core.Querier) error {
 		rows, err := q.Query(ctx, `select id, created_at, created_by, service_order_id, from_status, to_status, notes,
 			changed_at from service_order_status_history where tenant_id = $2 and service_order_id = any($1)
@@ -734,10 +756,7 @@ func (h handlers) replace(c fiber.Ctx, child int) error {
 		return err
 	}
 	if a.Record.Bool("stockReserved") {
-		if err := stock.Release(a.Tx, warehouse(a.Record), before); err != nil {
-			return err
-		}
-		if err := stock.Reserve(a.Tx, warehouse(a.Record), parts(a.Record)); err != nil {
+		if err := stock.RebalanceReservation(a.Tx, warehouse(a.Record), before, warehouse(a.Record), parts(a.Record)); err != nil {
 			return err
 		}
 	}
@@ -1339,9 +1358,14 @@ func (h handlers) board(c fiber.Ctx) error {
 		return err
 	}
 	all := caller.Can(ViewAll)
+	storeScope := caller.StoreScope()
 	mine := func(q *core.Query) {
+		q.Push(" and o.status = any(").Bind(board).Push(")")
 		if !all {
 			q.Push(" and (o.technician_id = ").Bind(caller.UserID).Push(" or o.attendant_id = ").Bind(caller.UserID).Push(")")
+		}
+		if len(storeScope) > 0 {
+			q.Push(" and o.store_id = any(").Bind(storeScope).Push(")")
 		}
 	}
 	counts := core.NewQuery("select o.status, count(*) from service_order o where o.tenant_id = ").Bind(tenant)
@@ -1371,6 +1395,9 @@ func (h handlers) board(c fiber.Ctx) error {
 			byStatus[s] = n
 		}
 		rows.Close()
+		if err := rows.Err(); err != nil {
+			return core.DBErr(err)
+		}
 		if rows, err = q.Query(ctx, cards.SQL(), cards.Args...); err != nil {
 			return core.DBErr(err)
 		}
@@ -1464,7 +1491,7 @@ func (h handlers) printOrder(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	view, err := core.Present(h.app, caller, order)
+	view, err := core.Present(ctx, h.app, caller, order)
 	if err != nil {
 		return err
 	}

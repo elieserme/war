@@ -645,7 +645,7 @@ func (h handlers) reverse(c fiber.Ctx) error {
 	var sourceType *string
 	var source *uuid.UUID
 	err = tx.Row(`select product_id, warehouse_id, direction, reason, quantity, unit_cost, source_type, source_id
-		from stock_movement where tenant_id = $1 and id = $2`, tx.Tenant, id).
+		from stock_movement where tenant_id = $1 and id = $2 for update`, tx.Tenant, id).
 		Scan(&product, &warehouse, &direction, &reason, &quantity, &unitCost, &sourceType, &source)
 	if core.IsNoRows(err) {
 		return core.NotFound()

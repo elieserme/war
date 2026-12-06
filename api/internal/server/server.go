@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"runtime/debug"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
@@ -112,7 +114,7 @@ func Fiber(app *core.App) *fiber.App {
 		ReadTimeout: time.Minute, IdleTimeout: 2 * time.Minute,
 	})
 	// compressed is outermost, so it sees the body the error handler wrote
-	f.Use(compressed, requests, core.RequestID, recovered, core.Domain(s.APIDomains))
+	f.Use(compressed, requests, core.RequestID, securityHeaders, recovered, core.Domain(s.APIDomains), core.AuthRateLimit(s.AuthRateLimitPerMinute))
 	if s.TLSCertFile != "" {
 		f.Use(hsts)
 	}
@@ -160,10 +162,25 @@ func Fiber(app *core.App) *fiber.App {
 	return f
 }
 
+// securityHeaders sets baseline HTTP hardening headers on every API response, and disables
+// caching on authentication endpoints.
+func securityHeaders(c fiber.Ctx) error {
+	c.Set("X-Content-Type-Options", "nosniff")
+	c.Set("X-Frame-Options", "DENY")
+	c.Set("Referrer-Policy", "no-referrer")
+	c.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+	path := c.Path()
+	if strings.HasPrefix(path, "/v1/auth/") || strings.HasPrefix(path, "/v1/platform/auth/") {
+		c.Set("Cache-Control", "no-store")
+	}
+	return c.Next()
+}
+
 // recovered answers a panic as 500, with its request id
 func recovered(c fiber.Ctx) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
+			slog.Error("panic recovered", "panic", r, "method", c.Method(), "path", c.Path(), "stack", string(debug.Stack()))
 			err = core.Internalf("panic: %v", r)
 		}
 	}()
@@ -238,18 +255,29 @@ func health(app *core.App, r *core.Router) {
 	r.GET("/health/ready", ready)
 }
 
-// Jobs are the background jobs of every replica: the e-mail outbox every 10 s, the cleanup
-// of expired tokens and the retention of inactive companies every hour. Advisory locks keep
-// a job to one replica at a time.
-func Jobs(ctx context.Context, app *core.App) {
+// Jobs starts the background jobs of every replica and returns a wait function that blocks
+// until every job goroutine has exited after ctx is cancelled. Advisory locks keep a job to
+// one replica at a time.
+func Jobs(ctx context.Context, app *core.App) func() {
+	var wg sync.WaitGroup
+	runSafe := func(name string, job func() error) {
+		defer func() {
+			if r := recover(); r != nil {
+				slog.Error("job panic", "job", name, "panic", r, "stack", string(debug.Stack()))
+			}
+		}()
+		if err := job(); err != nil {
+			slog.Warn(name, "error", err)
+		}
+	}
 	every := func(period time.Duration, name string, job func() error) {
+		wg.Add(1)
 		go func() {
+			defer wg.Done()
 			tick := time.NewTicker(period)
 			defer tick.Stop()
 			for {
-				if err := job(); err != nil {
-					slog.Warn(name, "error", err)
-				}
+				runSafe(name, job)
 				select {
 				case <-ctx.Done():
 					return
@@ -288,4 +316,5 @@ func Jobs(ctx context.Context, app *core.App) {
 			return err
 		})
 	}
+	return wg.Wait
 }

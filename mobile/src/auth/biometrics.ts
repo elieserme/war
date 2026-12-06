@@ -5,8 +5,12 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as LocalAuthentication from 'expo-local-authentication';
+import * as SecureStore from 'expo-secure-store';
 
 const KEY = 'decisao.biometrics';
+const OPTIONS: SecureStore.SecureStoreOptions = {
+  keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+};
 
 export async function biometricsAvailable(): Promise<boolean> {
   try {
@@ -18,15 +22,25 @@ export async function biometricsAvailable(): Promise<boolean> {
 
 export async function biometricsEnabled(): Promise<boolean> {
   try {
-    return (await AsyncStorage.getItem(KEY)) === '1';
+    const secure = await SecureStore.getItemAsync(KEY);
+    if (secure !== null) return secure === '1';
+    // One-time migration from legacy AsyncStorage key
+    const legacy = await AsyncStorage.getItem(KEY);
+    if (legacy === '1') {
+      await SecureStore.setItemAsync(KEY, '1', OPTIONS).catch(() => undefined);
+      await AsyncStorage.removeItem(KEY).catch(() => undefined);
+      return true;
+    }
+    return false;
   } catch {
     return false;
   }
 }
 
 export async function setBiometricsEnabled(enabled: boolean): Promise<void> {
-  if (enabled) await AsyncStorage.setItem(KEY, '1');
-  else await AsyncStorage.removeItem(KEY);
+  await AsyncStorage.removeItem(KEY).catch(() => undefined);
+  if (enabled) await SecureStore.setItemAsync(KEY, '1', OPTIONS);
+  else await SecureStore.deleteItemAsync(KEY).catch(() => undefined);
 }
 
 /** Asks the biometrics (or the PIN of the device); true when the person passed. */
