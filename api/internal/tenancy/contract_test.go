@@ -1,12 +1,15 @@
 package tenancy_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"regexp"
 	"strings"
 	"testing"
 
+	"decisao/internal/core"
 	"decisao/internal/docs"
 )
 
@@ -56,10 +59,10 @@ func TestEveryDocumentedRouteIsServedAndBack(t *testing.T) {
 			}
 		}
 	}
-	// Besides the document: the health checks, the document and its page
+	// Besides the document: the health checks, the document and its page, the favicon
 	for key := range served {
 		if !documented[key] && !strings.Contains(key, " /q/") && !strings.Contains(key, "/docs") &&
-			!strings.Contains(key, "/openapi/") && key != "head /" && !strings.HasPrefix(key, "options ") {
+			!strings.Contains(key, "/openapi/") && key != "head /" && !strings.HasSuffix(key, " /favicon.ico") && !strings.HasPrefix(key, "options ") {
 			t.Errorf("served, not documented: %s", key)
 		}
 	}
@@ -69,5 +72,11 @@ func TestTheDocumentAndItsPageAreServed(t *testing.T) {
 	status, body := call(t, http.MethodGet, "/openapi/v1.json", nil, "")
 	if status != 200 || body["openapi"] != "3.1.1" {
 		t.Fatalf("%d %v", status, body["openapi"])
+	}
+	// The favicon of the website, which a browser asks for by itself
+	recorder := httptest.NewRecorder()
+	api.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/favicon.ico", nil))
+	if recorder.Code != 200 || recorder.Header().Get("Content-Type") != "image/x-icon" || !bytes.Equal(recorder.Body.Bytes(), core.BrandFaviconICO) {
+		t.Fatalf("/favicon.ico: %d %s", recorder.Code, recorder.Header().Get("Content-Type"))
 	}
 }

@@ -253,6 +253,12 @@ func health(app *core.App, r *core.Router) {
 	r.GET("/health", ready)
 	r.GET("/health/live", live)
 	r.GET("/health/ready", ready)
+	// The favicon of the website, which a browser asks for by itself (core.BrandFaviconICO)
+	r.GET("/favicon.ico", func(c fiber.Ctx) error {
+		c.Set(fiber.HeaderContentType, "image/x-icon")
+		c.Set(fiber.HeaderCacheControl, "public, max-age=86400")
+		return c.Send(core.BrandFaviconICO)
+	})
 }
 
 // Jobs starts the background jobs of every replica and returns a wait function that blocks

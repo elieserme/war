@@ -8,12 +8,17 @@ import (
 
 // The marks of decisao.net, the same as the website's and the apps' (docs/branding): the logo
 // drawn in currentColor, its rings (.brand-ring) and name (.brand-word) colored by the page,
-// and the icon of the favicon.
+// and the icon of the favicon (brand-favicon.svg in the pages, brand-favicon.ico at
+// /favicon.ico; website/static and website/assets have the same).
 var (
 	//go:embed brand-logo.svg
 	brandLogo string
 	//go:embed brand-favicon.svg
 	brandFavicon []byte
+	// BrandFaviconICO is the favicon.ico of the website, at /favicon.ico: a browser asks for it
+	// on any page of the API, also a JSON one
+	//go:embed brand-favicon.ico
+	BrandFaviconICO []byte
 )
 
 // BrandLogo is the logo to write inline in an HTML page
