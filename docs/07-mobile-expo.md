@@ -107,9 +107,9 @@ A jornada 3 (§10) está feita, com as regras das OS do web (`frontend/src/pages
 ### 2.8 O convite pelo link e a biometria (2026-11-20)
 
 - **Convite** (`AcceptInvite`): o link do e-mail (`https://app.decisao.net/auth/accept-invite?token=`) e `decisao://accept-invite?token=` abrem o app, que lê o token (`src/hooks/useInviteLink.ts`, aberto pelo link ou já aberto) e mostra o aceite por cima de qualquer estado: sem conta, nome e senha (as regras de 02 §5.2) com a confirmação; com conta, a senha dela; conectado com o mesmo e-mail, só o botão. Como no web; com a verificação em duas etapas, pede o código (`MfaStep`, agora em `components/erp`, o mesmo da entrada). A sessão começa mantida. **Agora não** fecha sem aceitar.
-- **O link https abre o app só com os arquivos de verificação** no domínio `app.decisao.net`, servidos pelo web: `/.well-known/apple-app-site-association` (com o Team ID da Apple) e `/.well-known/assetlinks.json` (com a impressão SHA-256 do certificado de assinatura do Android). Eles dependem das contas da Apple e do Google e entram com o primeiro build do EAS; até lá, o link do e-mail abre o web e `decisao://` abre o app.
+- **O link https abre o app só com os arquivos de verificação** no domínio `app.decisao.net`, servidos pelo web: `/.well-known/apple-app-site-association` (com o Team ID da Apple) e `/.well-known/assetlinks.json` (com a impressão SHA-256 do certificado de assinatura do Android). Eles dependem das contas da Apple e do Google; a impressão do Android sai no resumo de cada release do APK (§3.1). Até lá, o link do e-mail abre o web e `decisao://` abre o app.
 - **Biometria** (`expo-local-authentication`): em Configurações > Preferências, **Desbloquear com biometria** aparece quando o aparelho tem biometria cadastrada e a sessão está mantida; ligar pede a biometria uma vez. Ao abrir o app com a sessão mantida, a tela **Desbloquear** pede a digital, o rosto ou o PIN do aparelho antes do refresh; **Entrar com a senha** esquece a sessão guardada (o carrinho e as fotos ficam). Sair desliga a biometria do aparelho.
-- **Ainda não feito:** os arquivos de verificação dos links, o EAS e abrir no aparelho; bloquear de novo quando o app volta do segundo plano.
+- **Ainda não feito:** os arquivos de verificação dos links e abrir no aparelho; bloquear de novo quando o app volta do segundo plano.
 
 ## 3. Stack (template + dependências adicionadas)
 
@@ -130,7 +130,33 @@ A jornada 3 (§10) está feita, com as regras das OS do web (`frontend/src/pages
 | Biometria | `expo-local-authentication` (desbloqueio do app com o refresh token salvo) |
 | Rede | `@react-native-community/netinfo` |
 | Notificações (v1.1) | `expo-notifications` (OS atribuída, OS atrasada) |
-| Build | `expo-dev-client` (já no template), EAS Build e EAS Update; perfis `development`, `preview`, `production` |
+| Build | `expo-dev-client` (já no template) no desenvolvimento; o APK de release pelo GitHub Actions (§3.1); as lojas depois |
+
+### 3.1 O APK de release (GitHub Actions, 2026-12-06)
+
+Antes das lojas, o app Android sai como APK em [github.com/decisao/app/releases](https://github.com/decisao/app/releases), pelo workflow `.github/workflows/mobile-release.yml`, nos runners Ubuntu do GitHub (o self-hosted é ARM64, onde as ferramentas de build do Android não rodam):
+
+- **Disparo:** o botão **Run workflow** (Actions, mobile-release, na `main`), com patch, minor ou major e as notas; a versão segue a última tag `mobile-v*` (ou o `version` do `app.json`), e o commit recebe a tag depois de publicar. Ou o push de uma tag anotada `mobile-v<versão>`, cuja mensagem são as notas.
+- **O que faz:** os checks do `mobile.yml` (tipos, lint, testes); a versão no `app.json` (`expo.version` e `android.versionCode = major*10000 + minor*100 + patch`, que só cresce, como o Android exige de uma atualização; minor e patch até 99); `expo prebuild` gera o `android/` (fora do git; os plugins do `app.json` valem); o Gradle faz o APK de release para `arm64-v8a`, `armeabi-v7a` e `x86_64`; o `apksigner` o assina com a chave de release; e o `gh` publica `decisao-<versão>.apk` e o seu `.sha256` em `decisao/app`, com a tag `v<versão>` de lá. Sem `EXPO_PUBLIC_*`, o app fala com a produção (`src/config.ts`).
+- **A chave de release é a mesma para sempre.** O Android só instala uma atualização assinada pela chave do app instalado: perdê-la obriga a desinstalar o app para atualizar. Guarde o keystore e as senhas fora do repositório (nunca no git), com cópia. Na Play Store, escolha usar **esta** chave como a chave de assinatura do app (Play App Signing, "usar a minha chave"), para que o APK do GitHub e o da loja se atualizem um ao outro.
+- **Criar a chave** (uma vez, numa pasta fora do repositório; o `keytool` vem com o Android Studio; no PowerShell, com o `&` na frente do caminho entre aspas; pede a senha, a mesma para o keystore e a chave, como num PKCS12):
+
+```powershell
+& "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -genkeypair -v -keystore decisao-release.jks -alias decisao -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=decisao.net, O=decisao.net, C=BR"
+```
+
+- **Os secrets** do repositório (na pasta do keystore; os de senha pedem o valor):
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("decisao-release.jks")) | gh secret set MOBILE_KEYSTORE
+gh secret set MOBILE_KEY_ALIAS --body decisao
+gh secret set MOBILE_KEYSTORE_PASSWORD
+gh secret set MOBILE_KEY_PASSWORD
+gh secret set MOBILE_RELEASES_TOKEN
+```
+
+  O `MOBILE_RELEASES_TOKEN` é um token fine-grained com **Contents: write** só em `decisao/app` (como o `DESKTOP_RELEASES_TOKEN` em `decisao/atende-windows`).
+- **Os links do convite:** o resumo de cada release mostra a impressão SHA-256 do certificado, para o `/.well-known/assetlinks.json` do web (§2.8).
 
 ## 4. Mapeamento de telas (template → ERP)
 

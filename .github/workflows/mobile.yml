@@ -1,7 +1,7 @@
 name: mobile
 
-# The Expo app of decisao.net (docs/07): types, lint and tests. No build here: the builds of the
-# stores are EAS Build (07 §3), outside this repository's runners.
+# The Expo app of decisao.net (docs/07): types, lint and tests. No build here: the release APK is
+# mobile-release.yml (07 §3.1), on its button.
 on:
   push:
     branches:

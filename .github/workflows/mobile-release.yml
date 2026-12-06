@@ -1,0 +1,217 @@
+name: mobile-release
+
+# The Android app (docs/07 §3.1), built here and published as an APK on decisao/app, before the
+# stores. On the Ubuntu runners of GitHub (the self-hosted one is Linux ARM64, where the build
+# tools of Android do not run):
+#   - the "Run workflow" button (Actions, mobile-release, on main): patch, minor or major and the
+#     notes; the next version comes from the last tag mobile-v*, else from app.json, and the
+#     commit gets that tag after publishing
+#   - or pushing a tag mobile-v<version> (annotated: its message is the notes)
+#
+# The checks of mobile.yml run first. The version goes into app.json (expo.version, and
+# android.versionCode = major*10000 + minor*100 + patch, always growing), expo prebuild writes
+# android/ (ignored by git; the plugins of app.json apply), Gradle builds the release APK, and
+# apksigner signs it with the release key: the same key for every version, or Android refuses
+# the update of an installed app.
+#
+# Secrets of this repository:
+#   MOBILE_KEYSTORE           the release keystore, in base64 (docs/07 §3.1)
+#   MOBILE_KEYSTORE_PASSWORD  its password
+#   MOBILE_KEY_ALIAS          the alias of the key in it
+#   MOBILE_KEY_PASSWORD       the password of the key (the keystore's, for a PKCS12 keystore)
+#   MOBILE_RELEASES_TOKEN     a fine-grained token with Contents: write on decisao/app only
+
+on:
+  push:
+    tags:
+      - 'mobile-v*'
+
+  # The release button (Actions, mobile-release, Run workflow)
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Next version: patch (0.1.0 to 0.1.1), minor (0.2.0) or major (1.0.0)'
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+        default: patch
+      notes:
+        description: 'Release notes'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+# One release at a time, never cancelled
+concurrency:
+  group: mobile-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      # The tag mobile-v<version> of a release by the button
+      contents: write
+    defaults:
+      run:
+        shell: bash
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version of the release
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+          BUMP: ${{ inputs.bump }}
+          INPUT_NOTES: ${{ inputs.notes }}
+        run: |
+          set -euo pipefail
+          git fetch --force --tags origin
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            if [ "$GITHUB_REF" != refs/heads/main ]; then echo '::error::Releases are made from main.'; exit 1; fi
+            # The last released version (the tags mobile-v*), else the one of app.json
+            last=$(git tag -l 'mobile-v*' | sed -n 's/^mobile-v\([0-9]*\.[0-9]*\.[0-9]*\)$/\1/p' | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)
+            [ -n "$last" ] || last=$(node -p "require('./app.json').expo.version")
+            IFS=. read -r major minor patch <<< "$last"
+            case "$BUMP" in
+              major) version="$((major + 1)).0.0" ;;
+              minor) version="$major.$((minor + 1)).0" ;;
+              *) version="$major.$minor.$((patch + 1))" ;;
+            esac
+            if [ -n "$(git tag -l "mobile-v$version")" ]; then echo "::error::The tag mobile-v$version already exists."; exit 1; fi
+            notes=$(echo "$INPUT_NOTES" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+            echo "tag=mobile-v$version" >> "$GITHUB_OUTPUT"
+          else
+            if ! [[ "$TAG" =~ ^mobile-v[0-9]{1,2}\.[0-9]{1,2}\.[0-9]{1,2}$ ]]; then echo "::error::The tag $TAG is not mobile-v<major.minor.patch>"; exit 1; fi
+            version=${TAG#mobile-v}
+            # The notes are the message of the annotated tag
+            notes=$(git tag -l --format='%(contents)' "$TAG")
+          fi
+          IFS=. read -r major minor patch <<< "$version"
+          # android.versionCode: grows with the version, as Android requires of an update
+          if [ "$minor" -gt 99 ] || [ "$patch" -gt 99 ]; then echo '::error::minor and patch go up to 99 (versionCode).'; exit 1; fi
+          [ -n "$notes" ] || notes="decisao.net $version"
+          echo "Release $version, versionCode $((major * 10000 + minor * 100 + patch))"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "code=$((major * 10000 + minor * 100 + patch))" >> "$GITHUB_OUTPUT"
+          delimiter=$(uuidgen)
+          { echo "notes<<$delimiter"; echo "$notes"; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Install Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Cache Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install dependencies
+        run: npm ci
+
+      # The checks of mobile.yml: a release is never of a commit they would refuse
+      - name: Types
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test -- --ci
+
+      - name: The version in app.json
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          CODE: ${{ steps.version.outputs.code }}
+        run: |
+          node -e "
+            const fs = require('fs');
+            const app = JSON.parse(fs.readFileSync('app.json', 'utf8'));
+            app.expo.version = process.env.VERSION;
+            app.expo.android.versionCode = Number(process.env.CODE);
+            fs.writeFileSync('app.json', JSON.stringify(app, null, 2) + '\n');
+          "
+
+      # android/ is generated (ignored by git); no EXPO_PUBLIC_* here, so the app talks to
+      # production (src/config.ts)
+      - name: Generate the Android project
+        env:
+          CI: 1
+        run: npx expo prebuild --platform android --no-install
+
+      # The phones (arm64-v8a, armeabi-v7a) and the emulators of x86_64; not x86 (32-bit
+      # emulators only). Signed with the debug key by the generated project: re-signed below.
+      - name: Build the release APK
+        working-directory: mobile/android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86_64
+
+      - name: Sign the APK
+        env:
+          KEYSTORE: ${{ secrets.MOBILE_KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.MOBILE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.MOBILE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.MOBILE_KEY_PASSWORD }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then echo "::error::The secret MOBILE_$name is missing"; exit 1; fi
+          done
+          keystore="$RUNNER_TEMP/release.keystore"
+          trap 'rm -f "$keystore"' EXIT
+          echo "$KEYSTORE" | base64 -d > "$keystore"
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          mkdir -p ../release
+          apk="../release/decisao-$VERSION.apk"
+          "$tools/apksigner" sign --ks "$keystore" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
+            --out "$apk" android/app/build/outputs/apk/release/app-release.apk
+          "$tools/apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/certs.txt"
+          (cd ../release && sha256sum "decisao-$VERSION.apk" > "decisao-$VERSION.apk.sha256")
+          # The SHA-256 of the certificate, for /.well-known/assetlinks.json (docs/07 §1)
+          {
+            echo "### decisao.net $VERSION"
+            echo
+            echo "Signing certificate: \`$(grep -m1 'SHA-256 digest' "$RUNNER_TEMP/certs.txt" | sed 's/.*: //')\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish on decisao/app
+        env:
+          GH_TOKEN: ${{ secrets.MOBILE_RELEASES_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+          NOTES: ${{ steps.version.outputs.notes }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then echo '::error::The secret MOBILE_RELEASES_TOKEN is missing'; exit 1; fi
+          gh release create "v$VERSION" --repo decisao/app --title "decisao.net $VERSION" --notes "$NOTES" \
+            "../release/decisao-$VERSION.apk" "../release/decisao-$VERSION.apk.sha256"
+
+      - name: Tag the commit
+        if: steps.version.outputs.tag != ''
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          NOTES: ${{ steps.version.outputs.notes }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag -a "$TAG" -m "$NOTES" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+
+      - name: Keep the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: decisao-${{ steps.version.outputs.version }}
+          path: release/
