@@ -113,9 +113,15 @@ function Section({icon, title, subtitle, children}: {icon: ImageSourcePropType; 
           gradient={gradients.primary}>
           <Image source={icon} color={colors.white} radius={0} />
         </Block>
+        {/* Two tight lines (18 and 16, not the 22 of the text), about as tall as the icon and
+            centered on it */}
         <Block>
-          <Text semibold>{title}</Text>
-          <Text size={12}>{subtitle}</Text>
+          <Text semibold lineHeight={18}>
+            {title}
+          </Text>
+          <Text size={12} lineHeight={16}>
+            {subtitle}
+          </Text>
         </Block>
       </Block>
       {children}

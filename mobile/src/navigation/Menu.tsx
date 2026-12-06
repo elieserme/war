@@ -111,11 +111,12 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
       <Block paddingHorizontal={sizes.padding}>
         <Block flex={0} row align="center" marginBottom={sizes.l}>
           <Image radius={0} width={33} height={33} color={colors.text} source={assets.logo} marginRight={sizes.sm} />
+          {/* Two tight lines (16, not the 22 of the text), as tall as the logo and centered on it */}
           <Block>
-            <Text size={12} semibold>
+            <Text size={12} lineHeight={16} semibold>
               {t('app.name')}
             </Text>
-            <Text size={12} numberOfLines={1}>
+            <Text size={12} lineHeight={16} numberOfLines={1}>
               {company?.tradeName}
             </Text>
           </Block>
