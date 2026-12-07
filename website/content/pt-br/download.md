@@ -2,22 +2,38 @@
 title: "Acesso e aplicativos"
 seoTitle: "Acesso e aplicativos || decisao.net"
 description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
-keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
+keywords:
+  [
+    "ERP",
+    "ERP para pequenas empresas",
+    "sistema de gestão",
+    "controle de estoque",
+    "PDV",
+    "ordem de serviço",
+    "contas a pagar e receber",
+    "fluxo de caixa",
+    "MEI",
+    "Simples Nacional",
+    "decisao.net",
+  ]
 layout: "static"
 url: "/br/download.html"
 bodyClass: "dark:bg-background-7 bg-white"
 ---
 
       <section class="xl:pt-[170px] pt-[140px] xl:pb-20 lg:pb-16 pb-12">
+
   <div class="main-container">
     <div class="mx-auto max-w-[652px] space-y-4 text-center">
       <h1 data-ns-animate data-delay="0.1" class="font-normal">Downloads</h1>
       <p data-ns-animate data-delay="0.2">No computador, no MacOS ou no tablet, use no navegador, sem instalar nada. Para o balcão e em deslocamento, use os apps.</p>
+      <p>&nbsp;</p>
     </div>
   </div>
 </section>
 
       <section class="pb-16 lg:pb-20 xl:pb-28">
+
   <div class="main-container">
     <div class="mx-auto w-full max-w-[652px] space-y-2">
       <div
@@ -36,7 +52,6 @@ bodyClass: "dark:bg-background-7 bg-white"
           </figure>
           <div>
             <p class="text-secondary dark:text-accent">decisao.net para Windows</p>
-            <p class="text-tagline-2">O app do balcão para vendas e OS</p>
             <p class="text-tagline-3 mt-1 opacity-70" data-release-version="decisao/atende-windows"></p>
           </div>
         </div>
@@ -158,7 +173,6 @@ bodyClass: "dark:bg-background-7 bg-white"
           </figure>
           <div>
             <p class="text-secondary dark:text-accent">decisao.net para Android</p>
-            <p class="text-tagline-2">Baixe o aplicativo diretamente para seu telefone. Permissões adicionais podem ser necessárias.</p>
             <p class="text-tagline-3 mt-1 opacity-70" data-release-version="decisao/app"></p>
           </div>
         </div>
@@ -214,5 +228,3 @@ bodyClass: "dark:bg-background-7 bg-white"
     }
   });
 </script>
-
-    
