@@ -1,3 +1,6 @@
 [tasks.hooks]
 description = "Use the git hooks of .githooks (checks before a commit, tests before a push)"
 run = "git config core.hooksPath .githooks"
+
+[tools]
+node = "22"

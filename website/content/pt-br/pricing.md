@@ -34,7 +34,7 @@ Preços section
   >
     <div class="max-w-2xl mx-auto text-center space-y-3">
       <span data-ns-animate data-delay="0.2" class="badge badge-cyan-v2">Nossos planos</span>
-      <h2 data-ns-animate data-delay="0.3">Escolha o plano que combina com o tamanho da sua empresa. Teste grátis por 14 dias, sem cartão de crédito.</h2>
+      <h2 data-ns-animate data-delay="0.3">Escolha o plano que combina com o tamanho da sua empresa</h2>
     </div>
     <div class="grid grid-cols-12 gap-y-8">
       <!--Column 1-->
@@ -137,7 +137,7 @@ Preços section
                   Essencial
                 </p>
                 <h3 class="text-heading-5 font-normal text-secondary dark:text-accent/60">Grátis</h3>
-                <p class="text-secondary/60 dark:text-accent/60">Para o MEI que está começando</p>
+                <p class="text-secondary/60 dark:text-accent/60">Pequenas Empresas</p>
               </div>
               <a
                 href="{{< app-signup >}}"
@@ -478,9 +478,9 @@ Preços section
               </div>
               <div class="relative z-30 space-y-8">
                 <div>
-                  <p class="text-tagline-1 text-accent/60 font-medium mb-3">Profissional</p>
-                  <h3 class="text-heading-5 font-normal text-accent">R$ 99<span class="text-tagline-2">/mês</span></h3>
-                  <p class="text-accent/60">Para a pequena empresa em crescimento</p>
+                  <p class="text-tagline-1 text-accent/60 font-medium mb-3">Empresarial</p>
+                  <h3 class="text-heading-5 font-normal text-accent">R$ 499<span class="text-tagline-2">/mês</span></h3>
+                  <p class="text-accent/60">Empresas em crescimento</p>
                 </div>
                 <a
                   href="{{< app-signup >}}"
@@ -807,12 +807,12 @@ Preços section
             <div class="rounded-[20px] py-8 px-6 bg-background-3 dark:bg-background-8 space-y-8">
               <div>
                 <p class="text-tagline-1 text-secondary/60 dark:text-accent/60 font-medium mb-3">
-                  Empresarial
+                  Enterprise
                 </p>
                 <h3 class="text-heading-5 font-normal text-secondary dark:text-accent/60">
                   Sob consulta
                 </h3>
-                <p class="text-secondary/60 dark:text-accent/60">Fale conosco para redes com várias lojas</p>
+                <p class="text-secondary/60 dark:text-accent/60">Fale conosco</p>
               </div>
               <a
                 href="{{< app-signup >}}"
@@ -1343,7 +1343,7 @@ Accordian Icon
             <div class="accordion-content">
               <div class="border-t border-t-stroke-3 dark:border-t-stroke-7 pt-6 pb-6">
                 <p>
-                  Você cria a conta e usa todos os recursos do plano Profissional por 14 dias, sem informar cartão de crédito. No fim do teste, escolhe o plano que faz sentido para a sua empresa — inclusive o Essencial, que é gratuito.
+                  Você cria a conta e usa todos os recursos do plano Empresarial por 14 dias, sem informar cartão de crédito. No fim do teste, escolhe o plano que faz sentido para a sua empresa — inclusive o Essencial, que é gratuito.
                 </p>
               </div>
             </div>
