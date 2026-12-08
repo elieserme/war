@@ -219,7 +219,7 @@ bodyClass: "dark:bg-background-7 bg-white"
       }
       if (!response.ok) return;
       const release = await response.json();
-      const asset = (release.assets • []).find((a) => new RegExp(link.dataset.asset).test(a.name));
+      const asset = (release.assets || []).find((a) => new RegExp(link.dataset.asset).test(a.name));
       if (!asset) return;
       link.href = asset.browser_download_url;
       if (version) version.textContent = 'Versión ' + release.tag_name.replace(/^v/, '') + ' · ' + (asset.size / 1048576).toFixed(0) + ' MB';
