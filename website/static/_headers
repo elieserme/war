@@ -1,0 +1,26 @@
+# Cloudflare Pages cache rules
+# HTML pages and sitemaps revalidate on every request so deploys take effect immediately.
+/
+  Cache-Control: public, max-age=0, must-revalidate
+
+/*.html
+  Cache-Control: public, max-age=0, must-revalidate
+
+/en/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+/br/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+/es/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+/sitemap.xml
+  Cache-Control: public, max-age=0, must-revalidate
+
+/robots.txt
+  Cache-Control: public, max-age=0, must-revalidate
+
+# Fingerprinted CSS, JS, fonts, and images under /cache/ can be cached long-term.
+/cache/*
+  Cache-Control: public, max-age=31536000, immutable
