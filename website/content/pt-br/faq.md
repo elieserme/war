@@ -12,7 +12,7 @@ cta:
   aria: Visão Geral de Caso de Uso
   badge: cyan
   badgeText: Começar
-  headline: Organize a gestão da sua empresa com a decisao.net
+  headline: Organize a gestão da sua empresa
   highlight: false
   lead: Crie sua conta e comece a controlar estoque, vendas e financeiro em poucos minutos.
   button: Começar
