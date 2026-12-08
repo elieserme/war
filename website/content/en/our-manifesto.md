@@ -1,8 +1,8 @@
 ---
 title: "Our Manifesto"
-seoTitle: "Our Manifesto - Insurance || Nexsas"
-description: "Nexsas - the ultimate collection of 35+ premium HTML templates for SaaS businesses and startups. Built with Tailwind CSS, featuring responsive design, authentication flows, pricing pages, and modern UI components. Perfect for web applications and digital products."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Our Manifesto || decisao.net"
+description: "decisao.net - Online ERP for micro and small businesses: inventory, sales and POS, purchasing, work orders, finance, and reports all in one place, right in your browser."
+keywords: ["ERP", "small business ERP", "management system", "inventory control", "POS", "work order", "accounts payable and receivable", "cash flow", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/en/our-manifesto.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
@@ -12,7 +12,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
   <div class="main-container">
     <div class="space-y-6 text-center">
       <span data-ns-animate data-delay="0.1" class="badge badge-green-v2  mb-5">
-        Our Manifesto
+        Our manifesto
       </span>
       <h1 data-ns-animate data-delay="0.2" class="font-normal">Our manifesto</h1>
     </div>
@@ -24,20 +24,16 @@ bodyClass: "bg-background-3 dark:bg-background-7"
     <div class="mx-auto max-w-[1100px] space-y-[42px]">
       <div data-ns-animate data-delay="0.2" class="space-y-2">
         <h2 class="lg:text-heading-5 sm:text-heading-6 text-lg">
-          Built for the makers, dreamers, and doers
+          Built for those who make small businesses happen
         </h2>
         <p class="w-full max-w-[590px]">
-          We believe great products start with bold ideas and the courage to bring them to life.
-          Nexsas exists to empower creators, startups, and teams to launch faster, scale smarter,
-          and design experiences that matter.
+          We believe every business, from a solo MEI to a multi-branch store, deserves organized management. decisao.net exists to give small business owners the control over inventory, sales, and cash that used to belong only to large enterprises—without complexity and without high costs.
         </p>
       </div>
       <div data-ns-animate data-delay="0.3" class="space-y-2">
-        <h2 class="lg:text-heading-5 sm:text-heading-6 text-lg">Clarity over complexity</h2>
+        <h2 class="lg:text-heading-5 sm:text-heading-6 text-lg">Simplicity over complexity</h2>
         <p class="w-full max-w-[750px]">
-          Software should simplify, not overwhelm. Every line of code, every pixel, and every
-          interaction in Nexsas is designed to make your workflow smoother and your decisions
-          clearer.
+          A management system should make your day easier, not get in the way. Every screen in decisao.net is designed so that counter sales, receiving goods, and closing the register take seconds, not minutes.
         </p>
       </div>
       <div data-ns-animate data-delay="0.4" class="space-y-6">
@@ -60,7 +56,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                 />
               </svg>
             </span>
-            <p>Creativity fosters growth and connection.</p>
+            <p>Organized information leads to good decisions.</p>
           </li>
           <li class="flex items-center gap-2.5">
             <span
@@ -79,7 +75,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                 />
               </svg>
             </span>
-            <p>Transparency builds trust and accountability.</p>
+            <p>Transparency builds trust: the data belongs to your business, not to us.</p>
           </li>
           <li class="flex items-center gap-2.5">
             <span
@@ -98,7 +94,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                 />
               </svg>
             </span>
-            <p>Sustainability is essential for lasting impact.</p>
+            <p>A fast system respects the time of the people serving customers.</p>
           </li>
           <li class="flex items-center gap-2.5">
             <span
@@ -117,12 +113,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                 />
               </svg>
             </span>
-            <p>Collaboration leads to stronger communities.</p>
+            <p>We grow alongside our customers.</p>
           </li>
         </ul>
       </div>
       <div data-ns-animate data-delay="0.5" class="space-y-6">
-        <h2 class="lg:text-heading-5 sm:text-heading-6 text-lg">What we aim to achieve</h2>
+        <h2 class="lg:text-heading-5 sm:text-heading-6 text-lg">What we strive for</h2>
         <ul class="space-y-3">
           <li class="flex items-center gap-2.5">
             <span
@@ -141,7 +137,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                 />
               </svg>
             </span>
-            <p>Deliver groundbreaking solutions with integrity.</p>
+            <p>Deliver a simple, reliable, and affordable ERP.</p>
           </li>
           <li class="flex items-center gap-2.5">
             <span
@@ -160,7 +156,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                 />
               </svg>
             </span>
-            <p>Empower individuals and teams to think boldly.</p>
+            <p>Help business owners make decisions based on numbers, not guesswork.</p>
           </li>
           <li class="flex items-center gap-2.5">
             <span
@@ -179,26 +175,22 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                 />
               </svg>
             </span>
-            <p>Champion environmental responsibility in all projects.</p>
+            <p>Protect every company's data seriously and in compliance with the LGPD.</p>
           </li>
         </ul>
       </div>
       <div data-ns-animate data-delay="0.6" class="space-y-2">
-        <h2 class="lg:text-heading-5 sm:text-heading-6 text-lg">Built for the future</h2>
+        <h2 class="lg:text-heading-5 sm:text-heading-6 text-lg">Built to grow with you</h2>
         <p class="w-full max-w-[590px]">
-          We design for what’s next. As technology evolves, Nexsas evolves too ensuring you always
-          stay ahead, never behind.
+          Your business will evolve, and decisao.net evolves with it: new stores, new users, new modules. We start with the essentials and keep improving by listening to the people who use the system every day.
         </p>
       </div>
       <div data-ns-animate data-delay="0.7" class="space-y-2">
-        <h2 class="lg:text-heading-5 sm:text-heading-6 text-lg">Together, we create impact</h2>
+        <h2 class="lg:text-heading-5 sm:text-heading-6 text-lg">Together, we make a difference</h2>
         <p class="w-full max-w-[590px]">
-          This isn’t just a theme it’s a movement. A toolkit for builders who believe that digital
-          products can change how we work, connect, and grow.
+          This isn't just software—it's a commitment to Brazilian small business owners: less time with spreadsheets, more time with customers.
         </p>
       </div>
     </div>
   </div>
 </section>
-
-    

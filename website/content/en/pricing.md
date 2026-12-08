@@ -1,8 +1,8 @@
 ---
 title: "Pricing"
-seoTitle: "Pricing - Insurance || Nexsas"
-description: "Nexsas - the ultimate collection of 35+ premium HTML templates for SaaS businesses and startups. Built with Tailwind CSS, featuring responsive design, authentication flows, pricing pages, and modern UI components. Perfect for web applications and digital products."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Pricing || decisao.net"
+description: "decisao.net - Online ERP for micro and small businesses: inventory, sales and POS, purchasing, work orders, finances, and reports all in one place, right in your browser."
+keywords: ["ERP", "small business ERP", "business management software", "inventory management", "POS", "work orders", "accounts payable and receivable", "cash flow", "sole proprietors", "small business", "decisao.net"]
 layout: "static"
 url: "/en/pricing.html"
 bodyClass: "bg-background-1 dark:bg-background-6"
@@ -12,12 +12,12 @@ cta:
   aria: Use Case Overview
   badge: cyan
   badgeText: Get started
-  headline: Build a complete website using the assistance
+  headline: Streamline your business management with decisao.net
   highlight: false
-  lead: Start your free trial today and see your ideas come to life easily and creatively.
+  lead: Create your account and start managing inventory, sales, and finances in just a few minutes.
   button: Get started
   point1: No credit card required
-  point2: 14-Day free trial
+  point2: 14-day free trial
   placeholder: Enter your email
 ---
 
@@ -33,8 +33,8 @@ Pricing section
     class="max-w-[1440px] w-full mx-auto rounded-2xl space-y-[70px] bg-background-1 dark:bg-black py-[100px] px-5 md:px-6 lg:px-10 xl:px-16"
   >
     <div class="max-w-2xl mx-auto text-center space-y-3">
-      <span data-ns-animate data-delay="0.2" class="badge badge-cyan-v2">Our pricing</span>
-      <h2 data-ns-animate data-delay="0.3">Select the pricing plan that best suits your needs.</h2>
+      <span data-ns-animate data-delay="0.2" class="badge badge-cyan-v2">Our plans</span>
+      <h2 data-ns-animate data-delay="0.3">Choose the plan that fits the size of your business</h2>
     </div>
     <div class="grid grid-cols-12 gap-y-8">
       <!--Column 1-->
@@ -42,86 +42,86 @@ Pricing section
         <div>
           <div class="h-[201px] w-[290px] hidden md:block"></div>
           <div class="space-y-[10px]">
-            <h3 class="text-heading-6">What’s included</h3>
+            <h3 class="text-heading-6">What's included</h3>
             <ul>
               <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
                 <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
-                  Pages included
+                  Included users
                 </p>
               </li>
               <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
                 <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
-                  Customized branding services
+                  Product, customer, and supplier records
                 </p>
               </li>
               <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
                 <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
-                  Custom design
+                  Sales, quotes, and POS
                 </p>
               </li>
               <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
                 <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
-                  Comprehensive branding solutions
+                  Inventory control with average cost
                 </p>
               </li>
               <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
                 <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
-                  SEO optimization
+                  Cash register opening and closing
                 </p>
               </li>
               <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
                 <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
-                  Branding support
+                  Purchasing and goods receiving
                 </p>
               </li>
               <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
                 <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
-                  Tailored branding assistance
+                  Accounts payable and receivable
                 </p>
               </li>
               <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
                 <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
-                  Expert branding guidance
+                  Work orders
                 </p>
               </li>
               <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
                 <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
-                  Strategic branding support
+                  Cash flow and simplified income statement
                 </p>
               </li>
               <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
                 <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
-                  Professional branding help
+                  CSV and PDF reports
                 </p>
               </li>
               <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
                 <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
-                  Innovative branding strategies
+                  Multiple stores and warehouses
                 </p>
               </li>
               <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
                 <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
-                  Effective branding solutions
+                  Role-based user permissions
                 </p>
               </li>
               <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
                 <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
-                  Holistic branding support
+                  Change history and trash
                 </p>
               </li>
               <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
                 <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
-                  Dynamic branding options
+                  Salesperson commissions
                 </p>
               </li>
               <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
                 <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
-                  Insightful branding advice
+                  Chat and email support
                 </p>
               </li>
               <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
                 <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
-                  Value-driven branding support
+                  Assisted onboarding and priority support
                 </p>
               </li>
             </ul>
@@ -137,10 +137,10 @@ Pricing section
                   Essential
                 </p>
                 <h3 class="text-heading-5 font-normal text-secondary dark:text-accent/60">Free</h3>
-                <p class="text-secondary/60 dark:text-accent/60">Free plan for all users</p>
+                <p class="text-secondary/60 dark:text-accent/60">Small Businesses</p>
               </div>
               <a
-                href="/en/contact.html"
+                href="{{< app-signup >}}"
                 class="btn btn-white hover:btn-primary dark:btn-white-dark btn-md w-full before:content-none first-letter:uppercase"
                 >Get started</a
               >
@@ -152,7 +152,7 @@ Pricing section
               <li
                 class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7"
               >
-                <p class="font-medium text-secondary/60 dark:text-accent/60">Up to 5</p>
+                <p class="font-medium text-secondary/60 dark:text-accent/60">Up to 2 users</p>
               </li>
               <li
                 class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center"
@@ -463,7 +463,7 @@ Pricing section
             <div
               class="btn btn-primary hover:btn-white-dark dark:hover:btn-accent btn-md w-fit mx-auto"
             >
-              <a href="/en/contact.html"> <span>Get started </span> </a>
+              <a href="{{< app-signup >}}"> <span>Get started </span> </a>
             </div>
           </div>
         </div>
@@ -474,16 +474,16 @@ Pricing section
           <div class="px-4 relative z-10">
             <div class="rounded-[20px] relative py-8 px-6 bg-secondary overflow-hidden">
               <div class="absolute z-20 h-full w-full -top-28 -right-20">
-                <img src="/cache/images/ns-img-496.png" alt="pricing bg" />
+                <img src="/cache/images/ns-img-496.png" alt="Pricing plans background" />
               </div>
               <div class="relative z-30 space-y-8">
                 <div>
-                  <p class="text-tagline-1 text-accent/60 font-medium mb-3">Advanced</p>
-                  <h3 class="text-heading-5 font-normal text-accent">$99</h3>
-                  <p class="text-accent/60">Plans for advanced users</p>
+                  <p class="text-tagline-1 text-accent/60 font-medium mb-3">Business</p>
+                  <h3 class="text-heading-5 font-normal text-accent">R$ 499<span class="text-tagline-2">/mo</span></h3>
+                  <p class="text-accent/60">Growing businesses</p>
                 </div>
                 <a
-                  href="/en/contact.html"
+                  href="{{< app-signup >}}"
                   class="btn btn-primary hover:btn-white dark:hover:btn-accent btn-md w-full before:content-none first-letter:uppercase"
                   >Get started</a
                 >
@@ -496,7 +496,7 @@ Pricing section
               <li
                 class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7"
               >
-                <p class="font-medium text-secondary/60 dark:text-accent/60">Up to 10</p>
+                <p class="font-medium text-secondary/60 dark:text-accent/60">Up to 10 users</p>
               </li>
               <li
                 class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center"
@@ -795,7 +795,7 @@ Pricing section
             <div
               class="btn btn-primary hover:btn-white-dark dark:hover:btn-accent text-center btn-md w-fit mx-auto"
             >
-              <a href="/en/contact.html"> <span>Get started </span> </a>
+              <a href="{{< app-signup >}}"> <span>Get started </span> </a>
             </div>
           </div>
         </div>
@@ -810,12 +810,12 @@ Pricing section
                   Enterprise
                 </p>
                 <h3 class="text-heading-5 font-normal text-secondary dark:text-accent/60">
-                  Enterprise
+                  Custom pricing
                 </h3>
-                <p class="text-secondary/60 dark:text-accent/60">Contact us for enterprise users</p>
+                <p class="text-secondary/60 dark:text-accent/60">Contact us</p>
               </div>
               <a
-                href="/en/contact.html"
+                href="{{< app-signup >}}"
                 class="btn dark:btn-white-dark hover:btn-primary btn-white btn-md w-full before:content-none first-letter:uppercase"
                 >Get started
               </a>
@@ -826,7 +826,7 @@ Pricing section
               <li
                 class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7"
               >
-                <p class="font-medium text-secondary/60 dark:text-accent/60">Unlimited</p>
+                <p class="font-medium text-secondary/60 dark:text-accent/60">Unlimited users</p>
               </li>
               <li
                 class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center"
@@ -1103,7 +1103,7 @@ Pricing section
             <div
               class="btn btn-primary hover:btn-white-dark dark:hover:btn-accent btn-md w-fit mx-auto"
             >
-              <a href="/en/contact.html"> <span>Get started </span> </a>
+              <a href="/en/contact.html"> <span>Talk to sales </span> </a>
             </div>
           </div>
         </div>
@@ -1127,7 +1127,7 @@ Client Feedback section
     >
       <img
         src="/cache/images/ns-img-498.png"
-        alt="Decorative gradient background overlay"
+        alt="Decorative detail"
         class="scale-[60%]"
       />
     </div>
@@ -1143,21 +1143,21 @@ Client Feedback section
         <img
           class="inline-block size-[38px] rounded-full ring-2 ring-accent dark:ring-black bg-ns-yellow"
           src="/cache/images/ns-avatar-1.png"
-          alt="Customer avatar 1"
+          alt="Customer 1"
           width="38"
           height="38"
         />
         <img
           class="inline-block size-[38px] rounded-full ring-2 ring-accent dark:ring-black bg-ns-red"
           src="/cache/images/ns-avatar-2.png"
-          alt="Customer avatar 2"
+          alt="Customer 2"
           width="38"
           height="38"
         />
         <img
           class="inline-block size-[38px] rounded-full relative z-0 ring-2 ring-accent dark:ring-black bg-ns-green"
           src="/cache/images/ns-avatar-3.png"
-          alt="Customer avatar 3"
+          alt="Customer 3"
           width="38"
           height="38"
         />
@@ -1170,8 +1170,8 @@ Client Feedback section
 
       <!-- Trust Metrics -->
       <div>
-        <p class="text-tagline-2 text-secondary dark:text-accent font-medium">Tushed by 20k+</p>
-        <p class="text-tagline-3">Customers Across the Globe</p>
+        <p class="text-tagline-2 text-secondary dark:text-accent font-medium">Built for micro and</p>
+        <p class="text-tagline-3">small businesses in Brazil</p>
       </div>
     </article>
 
@@ -1192,7 +1192,7 @@ Client Feedback section
           <figure class="min-w-[140px] md:min-w-[201px] ml-8">
             <img
               src="/cache/images/icons/client-logo-6.svg"
-              alt="Client company logo 1"
+              alt="Client logo"
               class="lg:w-auto inline-block dark:hidden"
               width="120"
               height="40"
@@ -1200,7 +1200,7 @@ Client Feedback section
 
             <img
               src="/cache/images/icons/client-logo-6-dark.svg"
-              alt="Client company logo 1"
+              alt="Client logo"
               class="lg:w-auto hidden dark:block"
               width="120"
               height="40"
@@ -1209,14 +1209,14 @@ Client Feedback section
           <figure class="min-w-[140px] md:min-w-[201px]">
             <img
               src="/cache/images/icons/client-logo-7.svg"
-              alt="Client company logo 2"
+              alt="Client logo"
               class="lg:w-auto inline-block dark:hidden"
               width="120"
               height="40"
             />
             <img
               src="/cache/images/icons/client-logo-7-dark.svg"
-              alt="Client company logo 2"
+              alt="Client logo"
               class="lg:w-auto hidden dark:block"
               width="120"
               height="40"
@@ -1225,14 +1225,14 @@ Client Feedback section
           <figure class="min-w-[140px] md:min-w-[201px]">
             <img
               src="/cache/images/icons/client-logo-8.svg"
-              alt="Client company logo 3"
+              alt="Client logo"
               class="lg:w-auto inline-block dark:hidden"
               width="120"
               height="40"
             />
             <img
               src="/cache/images/icons/client-logo-8-dark.svg"
-              alt="Client company logo 3"
+              alt="Client logo"
               class="lg:w-auto hidden dark:block"
               width="120"
               height="40"
@@ -1241,14 +1241,14 @@ Client Feedback section
           <figure class="min-w-[140px] md:min-w-[201px]">
             <img
               src="/cache/images/icons/client-logo-9.svg"
-              alt="Client company logo 4"
+              alt="Client logo"
               class="lg:w-auto inline-block dark:hidden"
               width="120"
               height="40"
             />
             <img
               src="/cache/images/icons/client-logo-9-dark.svg"
-              alt="Client company logo 4"
+              alt="Client logo"
               class="lg:w-auto hidden dark:block"
               width="120"
               height="40"
@@ -1257,14 +1257,14 @@ Client Feedback section
           <figure class="min-w-[140px] md:min-w-[201px]">
             <img
               src="/cache/images/icons/client-logo-10.svg"
-              alt="Client company logo 5"
+              alt="Client logo"
               class="lg:w-auto inline-block dark:hidden"
               width="120"
               height="40"
             />
             <img
               src="/cache/images/icons/client-logo-10-dark.svg"
-              alt="Client company logo 5"
+              alt="Client logo"
               class="lg:w-auto hidden dark:block"
               width="120"
               height="40"
@@ -1281,7 +1281,7 @@ FAQ section
 ===========================-->
 <section
   class="py-[50px] md:py-[70px] lg:py-[85px] xl:pb-[100px] xl:pt-[200px]"
-  aria-label="Frequently Asked Questions"
+  aria-label="Frequently asked questions"
 >
   <div class="main-container">
     <div class="flex items-center flex-col gap-8 lg:gap-0 lg:flex-row justify-between">
@@ -1296,7 +1296,7 @@ FAQ section
             class="lg:max-w-[439px] mx-auto lg:mx-0"
             id="faq-heading"
           >
-            Common inquiries from clients
+            Common questions about our plans
           </h2>
         </div>
 
@@ -1314,7 +1314,7 @@ FAQ section
               <span
                 class="flex-1 text-left xl:text-heading-6 text-tagline-1 font-normal text-secondary dark:text-accent"
               >
-                What is the primary role of a business agency?
+                How does the free trial work?
               </span>
               <!-- =========================
 Accordian Icon
@@ -1343,11 +1343,7 @@ Accordian Icon
             <div class="accordion-content">
               <div class="border-t border-t-stroke-3 dark:border-t-stroke-7 pt-6 pb-6">
                 <p>
-                  When collaborating with a business agency, you can generally expect an extensive
-                  array of services designed to not only support your current operations but also to
-                  foster growth and innovation within your business. These services often include
-                  strategic planning, marketing solutions, financial consulting, and operational
-                  improvements.
+                  You create an account and get full access to all Business plan features for 14 days, with no credit card required. At the end of the trial, you choose the plan that best fits your business — including the Essential plan, which is free.
                 </p>
               </div>
             </div>
@@ -1359,7 +1355,7 @@ Accordian Icon
               <span
                 class="flex-1 text-left xl:text-heading-6 text-tagline-1 font-normal text-secondary dark:text-accent"
               >
-                What kinds of services should I anticipate ?
+                Can I change plans later?
               </span>
               <!-- =========================
 Accordian Icon
@@ -1388,8 +1384,7 @@ Accordian Icon
             <div class="accordion-content">
               <div class="border-t border-t-stroke-3 dark:border-t-stroke-7 pt-6 pb-6">
                 <p>
-                  When working with a business agency, you can typically anticipate a wide range of
-                  services tailored to support and grow your business.
+                  Yes. You can upgrade or downgrade your plan whenever you want, and the change takes effect on your next billing cycle.
                 </p>
               </div>
             </div>
@@ -1401,7 +1396,7 @@ Accordian Icon
               <span
                 class="flex-1 text-left xl:text-heading-6 text-tagline-1 font-normal text-secondary dark:text-accent"
               >
-                How often should I consider updating my website?
+                What payment methods are accepted?
               </span>
               <!-- =========================
 Accordian Icon
@@ -1430,11 +1425,7 @@ Accordian Icon
             <div class="accordion-content">
               <div class="border-t border-t-stroke-3 dark:border-t-stroke-7 pt-6 pb-6">
                 <p>
-                  When collaborating with a business agency, you can generally expect an extensive
-                  array of services designed to not only support your current operations but also to
-                  foster growth and innovation within your business. These services often include
-                  strategic planning, marketing solutions, financial consulting, and operational
-                  improvements.
+                  Subscriptions can be paid monthly by credit card, Pix, or bank slip (boleto). You receive your invoice by email and can also view it anytime in your account dashboard.
                 </p>
               </div>
             </div>
@@ -1446,7 +1437,7 @@ Accordian Icon
               <span
                 class="flex-1 text-left xl:text-heading-6 text-tagline-1 font-normal text-secondary dark:text-accent"
               >
-                How often is it recommended to refresh my website?
+                Is there a lock-in contract or cancellation fee?
               </span>
               <!-- =========================
 Accordian Icon
@@ -1475,11 +1466,7 @@ Accordian Icon
             <div class="accordion-content">
               <div class="border-t border-t-stroke-3 dark:border-t-stroke-7 pt-6 pb-6">
                 <p>
-                  When collaborating with a business agency, you can generally expect an extensive
-                  array of services designed to not only support your current operations but also to
-                  foster growth and innovation within your business. These services often include
-                  strategic planning, marketing solutions, financial consulting, and operational
-                  improvements.
+                  No. You can cancel anytime with no penalty, and your data remains available for export. If you cancel within 7 days of subscribing, we refund the full amount.
                 </p>
               </div>
             </div>
@@ -1496,13 +1483,13 @@ Accordian Icon
         <img
           class="size-full object-cover dark:hidden"
           src="/cache/images/ns-img-52.png"
-          alt="Business agency services illustration"
+          alt="decisao.net plans"
           loading="lazy"
         />
         <img
           class="size-full object-cover dark:inline-block hidden"
           src="/cache/images/ns-img-52.png"
-          alt="Business agency services illustration"
+          alt="decisao.net plans"
           loading="lazy"
         />
       </figure>

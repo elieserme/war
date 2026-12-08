@@ -1,8 +1,8 @@
 ---
 title: "Press"
-seoTitle: "Press - Insurance || Nexsas"
-description: "Nexsas - the ultimate collection of 35+ premium HTML templates for SaaS businesses and startups. Built with Tailwind CSS, featuring responsive design, authentication flows, pricing pages, and modern UI components. Perfect for web applications and digital products."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Press || decisao.net"
+description: "decisao.net - Online ERP for micro and small businesses: inventory, sales and POS, purchasing, work orders, finance, and reports all in one place, right in your browser."
+keywords: ["ERP", "small business ERP", "management system", "inventory control", "POS", "work order", "accounts payable and receivable", "cash flow", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/en/press.html"
 bodyClass: "bg-background-12 dark:bg-background-5"
@@ -14,12 +14,12 @@ bodyClass: "bg-background-12 dark:bg-background-5"
       <span data-ns-animate data-delay="0.1" class="badge badge-green-v2 mb-5"> Press </span>
       <div class="mt-5 mb-14 space-y-4 text-center">
         <h1 data-ns-animate data-delay="0.2" class="font-normal">
-          Stay <span class="text-primary-500">updated</span> with the latest <br />
-          from Nexsas
+          Stay <span class="text-primary-500">up to date</span> with the latest <br />
+          news from decisao.net
         </h1>
         <p data-ns-animate data-delay="0.3">
-          Explore official press releases, product announcements,<br />
-          and media coverage all in one place.
+          Official announcements, module releases,<br />
+          and press resources, all in one place.
         </p>
       </div>
       <div class="flex flex-col items-center justify-center gap-x-4 gap-y-3 md:flex-row md:gap-y-0">
@@ -37,7 +37,7 @@ bodyClass: "bg-background-12 dark:bg-background-5"
             href="/en/pricing.html"
             class="btn btn-white hover:btn-secondary dark:hover:btn-primary dark:btn-accent btn-lg md:btn-xl mx-auto w-full md:mx-0 md:w-auto"
           >
-            <span>Build Ai</span>
+            <span>Contact press office</span>
           </a>
         </div>
       </div>
@@ -337,20 +337,18 @@ bodyClass: "bg-background-12 dark:bg-background-5"
       >
       <div class="space-y-3">
         <h2 data-ns-animate data-delay="0.2" class="text-heading-3">
-          A trusted name in SaaS innovation
+          Simple management for those who keep the economy moving
         </h2>
         <p data-ns-animate data-delay="0.3">
-          Nexsas empowers creators, teams, and enterprises to scale smarter with AI-powered tools
-          and seamless integrations.<br />
-          Our mission is to redefine digital productivity through design, automation, and
-          simplicity.
+          decisao.net is an online ERP for Brazilian micro and small businesses: integrated inventory, sales, work orders, and finances, on desktop and mobile browsers.<br />
+          Our mission is to bring small businesses the level of control once reserved for large enterprises, with a system that is simple, fast, and accessible.
         </p>
       </div>
     </div>
     <figure data-ns-animate data-delay="0.4" class="w-full max-w-full">
       <img
         src="/cache/images/ns-img-390.jpg"
-        alt="saas-innovation"
+        alt="ERP for small businesses"
         class="h-full w-full rounded-3xl object-cover"
       />
     </figure>
@@ -360,7 +358,7 @@ bodyClass: "bg-background-12 dark:bg-background-5"
       <section class="xl:pb-28 lg:pb-20 pb-16">
   <div class="main-container">
     <div class="space-y-[70px] text-center">
-      <h2 data-ns-animate data-delay="0.1">G2 <span class="text-primary-500">awards</span></h2>
+      <h2 data-ns-animate data-delay="0.1">Our <span class="text-primary-500">highlights</span></h2>
       <div
         class="flex items-center justify-center xl:gap-x-9.5 gap-x-5 md:flex-nowrap flex-wrap md:gap-y-0 gap-y-5"
       >
@@ -368,35 +366,35 @@ bodyClass: "bg-background-12 dark:bg-background-5"
           <img
             class="w-full h-full object-cover"
             src="/cache/images/badge/badge-1.svg"
-            alt="g2-award-1"
+            alt="Badge 1"
           />
         </figure>
         <figure data-ns-animate data-delay="0.3" class="max-w-[120px] w-full">
           <img
             class="w-full h-full object-cover"
             src="/cache/images/badge/badge-2.svg"
-            alt="g2-award-2"
+            alt="Badge 2"
           />
         </figure>
         <figure data-ns-animate data-delay="0.4" class="max-w-[120px] w-full">
           <img
             class="w-full h-full object-cover"
             src="/cache/images/badge/badge-3.svg"
-            alt="g2-award-3"
+            alt="Badge 3"
           />
         </figure>
         <figure data-ns-animate data-delay="0.5" class="max-w-[120px] w-full">
           <img
             class="w-full h-full object-cover"
             src="/cache/images/badge/badge-4.svg"
-            alt="g2-award-4"
+            alt="Badge 4"
           />
         </figure>
         <figure data-ns-animate data-delay="0.6" class="max-w-[120px] w-full">
           <img
             class="w-full h-full object-cover"
             src="/cache/images/badge/badge-5.svg"
-            alt="g2-award-5"
+            alt="Badge 5"
           />
         </figure>
       </div>

@@ -30,7 +30,7 @@ bodyClass: "bg-background-2 dark:bg-background-7"
     >
       <div data-ns-animate data-delay="0.2" class="flex items-center gap-x-3">
         <p class="flex items-center gap-x-1 text-secondary dark:text-accent font-medium">
-          <a href="/br/glossary-page-02.html">Glossário</a>
+          <a href="/br/glossario.html">Glossário</a>
           <span class="size-[22px] flex items-center justify-center shrink-0">
             <svg
               xmlns="http://www.w3.org/2000/svg"

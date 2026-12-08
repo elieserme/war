@@ -9,6 +9,7 @@ image: "/cache/images/ns-img-453.png"
 readTime: 5
 description: "Como montar e acompanhar o fluxo de caixa da pequena empresa, prever os meses apertados e tomar decisões com antecedência."
 keywords: ["fluxo de caixa", "contas a pagar", "contas a receber", "capital de giro", "DRE"]
+translationKey: "blog-cash-flow-in-practice"
 ---
 
 ### Introdução

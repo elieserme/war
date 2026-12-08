@@ -1,8 +1,8 @@
 ---
 title: "Glossary"
-seoTitle: "Glossary - Insurance || Nexsas"
-description: "Nexsas - the ultimate collection of 35+ premium HTML templates for SaaS businesses and startups. Built with Tailwind CSS, featuring responsive design, authentication flows, pricing pages, and modern UI components. Perfect for web applications and digital products."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Glossary || decisao.net"
+description: "decisao.net - Online ERP for micro and small businesses: inventory, sales and POS, purchasing, work orders, finance, and reports all in one place, right in your browser."
+keywords: ["ERP", "small business ERP", "management system", "inventory control", "POS", "work order", "accounts payable and receivable", "cash flow", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/en/glossary.html"
 bodyClass: "bg-background-2 dark:bg-background-7"
@@ -16,10 +16,10 @@ Glossary heading section
   <div class="main-container">
     <div class="space-y-4 text-center lg:text-left">
       <h1 data-ns-animate data-delay="0.1" class="md:text-heading-2 text-heading-3 font-normal">
-        Compliance glossary
+        Business management glossary
       </h1>
       <p data-ns-animate data-delay="0.2">
-        Glossary of productivity, time management, & work-life balance terms.
+        The inventory, sales, finance, and tax terms every small business owner encounters day to day.
       </p>
     </div>
   </div>
@@ -172,490 +172,346 @@ Glossary cards section
 
 
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 md:gap-2 gap-4">
-        <!-- card one  -->
+        <div
+  data-letter="a"
+  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
+>
+  <div class="space-y-6">
+    <h3 class="text-heading-5 font-normal">ABC analysis</h3>
+    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
+      Classification of products by their share of revenue: a small number of items (A) usually account for the majority of sales.
+    </p>
+  </div>
+  <div>
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
+    >
+  </div>
+</div>
+
 <div
   data-letter="a"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">A/B Testing</h3>
+    <h3 class="text-heading-5 font-normal">Accounts payable</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A method of comparing two versions of a webpage, email, or feature to determine which performs
-      better based on user behavior.
+      The company's obligations to suppliers, taxes, and expenses, organized by due date.
     </p>
   </div>
-
   <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
     >
-      <span>Learn more</span>
-    </a>
   </div>
 </div>
 
-<!-- card two  -->
 <div
   data-letter="a"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Acquisition cost (CAC)</h3>
+    <h3 class="text-heading-5 font-normal">Accounts receivable</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The total cost of acquiring a new customer, including marketing and sales expenses, divided by
-      the number of customers acquired in a given period.
+      Amounts customers owe the company for credit sales or services rendered, organized by due date.
     </p>
   </div>
-
   <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
     >
-      <span>Learn more</span>
-    </a>
   </div>
 </div>
 
-<!-- card three  -->
 <div
   data-letter="a"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Agile development</h3>
+    <h3 class="text-heading-5 font-normal">Alphanumeric CNPJ</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      An iterative approach to software development that promotes collaboration, adaptability, and
-      continuous delivery.
+      The new format of Brazil's National Registry of Legal Entities (CNPJ), issued starting July 2026, using letters and numbers in the first 12 characters.
     </p>
   </div>
-
   <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
     >
-      <span>Learn more</span>
-    </a>
   </div>
 </div>
 
-<!-- card four  -->
 <div
   data-letter="a"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">API</h3>
+    <h3 class="text-heading-5 font-normal">Asset</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A set of protocols and tools that allow different software applications to communicate and
-      share data.
+      Everything the company owns that has value: cash on hand and in the bank, inventory, accounts receivable, and equipment.
     </p>
   </div>
-
   <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
     >
-      <span>Learn more</span>
-    </a>
   </div>
 </div>
 
-<!-- card five  -->
 <div
   data-letter="a"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Analytics</h3>
+    <h3 class="text-heading-5 font-normal">Audit trail</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The systematic computational analysis of data or statistics to discover meaningful patterns,
-      trends, and insights that inform business decisions and improve performance.
+      A log of who changed each piece of information in the system and when, making it possible to review history and restore deleted records.
     </p>
   </div>
-
   <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
     >
-      <span>Learn more</span>
-    </a>
   </div>
 </div>
 
-<!-- card six  -->
 <div
   data-letter="a"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Authentication</h3>
+    <h3 class="text-heading-5 font-normal">Average cost</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The process of verifying the identity of a user, system, or application attempting to access a
-      resource or service.
+      Average amount paid per unit of a product in inventory, recalculated with each new incoming shipment.
     </p>
   </div>
-
   <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
     >
-      <span>Learn more</span>
-    </a>
   </div>
 </div>
 
-<!-- card seven  -->
 <div
   data-letter="a"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Automation</h3>
+    <h3 class="text-heading-5 font-normal">Average ticket</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The use of technology to perform tasks with minimal human intervention, often increasing
-      efficiency and reducing errors.
+      The average value of each sale, calculated by dividing revenue by the number of sales.
     </p>
   </div>
-
   <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
     >
-      <span>Learn more</span>
-    </a>
   </div>
 </div>
 
-        <!-- card eight  -->
 <div
   data-letter="b"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Backlog</h3>
+    <h3 class="text-heading-5 font-normal">Balance sheet</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A prioritized list of tasks, features, or bugs waiting to be developed or addressed in future
-      sprints.
+      A financial statement showing, as of a specific date, the company's assets, liabilities, and equity.
     </p>
   </div>
-
   <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
     >
-      <span>Learn more</span>
-    </a>
   </div>
 </div>
 
-<!-- card six  -->
 <div
   data-letter="b"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Beta release</h3>
+    <h3 class="text-heading-5 font-normal">Boleto</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A pre-launch version of a software product released to selected users for testing and
-      feedback.
+      A Brazilian bank payment slip payable at banks, lottery outlets, and banking apps, specifying an amount and due date.
     </p>
   </div>
-
   <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
     >
-      <span>Learn more</span>
-    </a>
   </div>
 </div>
 
-<!-- card seven  -->
 <div
   data-letter="b"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Bootstrapping</h3>
+    <h3 class="text-heading-5 font-normal">Break-even point</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      Building and growing a company using personal savings or internal revenue rather than external
-      funding.
+      The minimum revenue needed to cover all costs and expenses, with neither profit nor loss.
     </p>
   </div>
-
   <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
     >
-      <span>Learn more</span>
-    </a>
   </div>
 </div>
 
-<!-- card eight  -->
-<div
-  data-letter="b"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Business Intelligence (BI)</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      Technologies and strategies used to analyze business data and provide actionable insights for
-      decision-making.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card nine  -->
-<div
-  data-letter="b"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Bug tracking</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The process of identifying, documenting, and managing software defects throughout the
-      development lifecycle.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card ten  -->
-<div
-  data-letter="b"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Build automation</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The practice of automating the compilation, testing, and deployment of software to reduce
-      manual work and errors.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card eleven  -->
-<div
-  data-letter="b"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Burn rate</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The rate at which a company spends its available capital, typically measured monthly,
-      indicating cash flow sustainability.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-        <!-- card twelve  -->
 <div
   data-letter="c"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Churn rate</h3>
+    <h3 class="text-heading-5 font-normal">Cash drop</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The percentage of customers who cancel or stop using a subscription service during a given
-      period.
+      Removal of cash from the register during the day to store it safely or deposit it at the bank.
     </p>
   </div>
-
   <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
     >
-      <span>Learn more</span>
-    </a>
   </div>
 </div>
 
-<!-- card nine  -->
 <div
   data-letter="c"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Cloud computing</h3>
+    <h3 class="text-heading-5 font-normal">Cash float</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The delivery of computing services including servers, storage, databases, and software over
-      the internet instead of local infrastructure.
+      Cash added to the register, such as change placed in the drawer at opening.
     </p>
   </div>
-
   <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
     >
-      <span>Learn more</span>
-    </a>
   </div>
 </div>
 
-<!-- card ten  -->
 <div
   data-letter="c"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Conversion rate</h3>
+    <h3 class="text-heading-5 font-normal">Cash flow</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The percentage of users who complete a desired action (such as signing up, purchasing, or
-      upgrading) out of the total number of visitors.
+      Tracking of cash inflows and outflows over time, showing the projected balance for each day.
     </p>
   </div>
-
   <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
     >
-      <span>Learn more</span>
-    </a>
   </div>
 </div>
 
-<!-- card eleven  -->
 <div
   data-letter="c"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">CRM</h3>
+    <h3 class="text-heading-5 font-normal">Cash register (register session)</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      Software that helps businesses manage interactions with existing and potential customers to
-      improve relationships and retention.
+      The period during which an operator records sales at a store, from opening to closing, reconciling totals by payment method.
     </p>
   </div>
-
   <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
     >
-      <span>Learn more</span>
-    </a>
   </div>
 </div>
 
-<!-- card twelve  -->
 <div
   data-letter="c"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Customer lifetime value</h3>
+    <h3 class="text-heading-5 font-normal">Chart of accounts</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The total revenue a business can expect from a customer over the entire duration of their
-      relationship.
+      An organized list of revenue and expense categories used to classify financial entries.
     </p>
   </div>
-
   <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
     >
-      <span>Learn more</span>
-    </a>
   </div>
 </div>
 
-<!-- card thirteen  -->
 <div
   data-letter="c"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">CI/CD Pipeline</h3>
+    <h3 class="text-heading-5 font-normal">Commission</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      Continuous Integration and Continuous Deployment processes that automate code testing,
-      building, and deployment.
+      Amount paid to a salesperson on the sales they closed, calculated using a percentage set by the company.
     </p>
   </div>
-
   <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
     >
-      <span>Learn more</span>
-    </a>
   </div>
 </div>
 
-<!-- card fourteen  -->
 <div
   data-letter="c"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Code repository</h3>
+    <h3 class="text-heading-5 font-normal">Contribution margin</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A storage location where software source code and related files are kept, typically using
-      version control systems like Git.
+      What remains from each sale after paying the product cost and variable expenses, to help cover fixed expenses.
     </p>
   </div>
-
   <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
     >
-      <span>Learn more</span>
-    </a>
   </div>
 </div>
 
-        <!-- card fifteen  -->
+<div
+  data-letter="c"
+  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
+>
+  <div class="space-y-6">
+    <h3 class="text-heading-5 font-normal">Cost center</h3>
+    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
+      A division of the company (store, department, or project) used to separate revenues and expenses and see where money is made and spent.
+    </p>
+  </div>
+  <div>
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
+    >
+  </div>
+</div>
+
+<div
+  data-letter="c"
+  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
+>
+  <div class="space-y-6">
+    <h3 class="text-heading-5 font-normal">Credit sale</h3>
+    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
+      A sale where the customer pays later, in a lump sum or in installments, generating accounts receivable.
+    </p>
+  </div>
+  <div>
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
+    >
+  </div>
+</div>
+
 <div
   data-letter="d"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
@@ -663,1352 +519,7 @@ Glossary cards section
   <div class="space-y-6">
     <h3 class="text-heading-5 font-normal">Dashboard</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A visual interface that displays key metrics, analytics, and performance indicators in real
-      time for easy monitoring and decision-making.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card sixteen  -->
-<div
-  data-letter="d"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Data analytics</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The process of collecting, analyzing, and interpreting data to uncover patterns, trends, and
-      insights that guide business decisions.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card seventeen  -->
-<div
-  data-letter="d"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Data migration</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The process of transferring data from one system, platform, or storage type to another, often
-      during upgrades or software transitions.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card eighteen  -->
-<div
-  data-letter="d"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Database</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      An organized collection of structured data stored electronically, designed for efficient
-      retrieval, management, and updating.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card nineteen  -->
-<div
-  data-letter="d"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">DevOps</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A set of practices that combines software development and IT operations to shorten the
-      development lifecycle and deliver high-quality software.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card twenty  -->
-<div
-  data-letter="d"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Documentation</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      Written materials that explain how software works, including user guides, API references, and
-      technical specifications.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-        <!-- card twenty-one  -->
-<div
-  data-letter="e"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Engagement rate</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A metric that measures how actively users interact with your product, content, or platform,
-      often through clicks, time spent, or feature usage.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card twenty-two  -->
-<div
-  data-letter="e"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">End-to-end testing</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A testing methodology that validates the complete flow of an application from start to finish
-      to ensure all components work together correctly.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card twenty-three  -->
-<div
-  data-letter="e"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Error handling</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The process of anticipating, detecting, and responding to errors in software applications to
-      maintain functionality and user experience.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card twenty-four  -->
-<div
-  data-letter="e"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Event-driven architecture</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A software design pattern where components communicate through events, enabling decoupled and
-      scalable systems.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card twenty-five  -->
-<div
-  data-letter="e"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Extensibility</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The ability of software to be extended with new features or functionality without modifying
-      existing code.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card twenty-six  -->
-<div
-  data-letter="e"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Extract, Transform, Load (ETL)</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A data integration process that extracts data from sources, transforms it to fit operational
-      needs, and loads it into a target database.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card twenty-seven  -->
-<div
-  data-letter="e"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Encryption</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The process of converting readable data into encoded format to protect sensitive information
-      from unauthorized access.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card twenty-eight  -->
-<div
-  data-letter="e"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Enterprise software</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      Large-scale software solutions designed to meet the needs of organizations rather than
-      individual users, typically offering extensive features and scalability.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-        <!-- card twenty-nine  -->
-<div
-  data-letter="f"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Feature flag</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A technique that allows developers to enable or disable features remotely without deploying
-      new code, enabling safer releases and A/B testing.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card thirty  -->
-<div
-  data-letter="f"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Frontend</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The part of a software application that users interact with directly, including the user
-      interface and user experience components.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card thirty-one  -->
-<div
-  data-letter="f"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Framework</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A reusable platform or structure that provides foundational code and functionality to build
-      software applications more efficiently.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card thirty-two  -->
-<div
-  data-letter="f"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Full-stack development</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The practice of developing both frontend and backend components of a software application,
-      covering the complete technology stack.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card thirty-three  -->
-<div
-  data-letter="f"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Function as a Service (FaaS)</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A cloud computing model where developers can execute code in response to events without
-      managing server infrastructure.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card thirty-four  -->
-<div
-  data-letter="f"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Funnel analysis</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A method of analyzing the conversion process by tracking users through a series of steps to
-      identify where drop-offs occur.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-        <!-- card thirty-five  -->
-<div
-  data-letter="g"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Git</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A distributed version control system that tracks changes in source code during software
-      development, enabling collaboration and code history management.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card thirty-six  -->
-<div
-  data-letter="g"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">GraphQL</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A query language and runtime for APIs that allows clients to request exactly the data they
-      need, reducing over-fetching and under-fetching.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card thirty-seven  -->
-<div
-  data-letter="g"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">GitHub</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A web-based platform that provides Git repository hosting, collaboration features, and project
-      management tools for software development.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card thirty-eight  -->
-<div
-  data-letter="g"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Growth hacking</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A marketing approach that focuses on rapid experimentation across marketing channels to
-      identify the most effective ways to grow a business.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card thirty-nine  -->
-<div
-  data-letter="g"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Gamification</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The application of game-design elements and principles in non-game contexts to enhance user
-      engagement and motivation.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-        <!-- card forty  -->
-<div
-  data-letter="h"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Hosting</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The service of providing storage space and access for websites, applications, and data on
-      servers connected to the internet.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card forty-one  -->
-<div
-  data-letter="h"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">HTTP/HTTPS</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      Protocols for transferring data over the internet, with HTTPS providing encrypted and secure
-      communication between web browsers and servers.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card forty-two  -->
-<div
-  data-letter="h"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Hybrid app</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A mobile application that combines web technologies with native app features, allowing it to
-      run on multiple platforms from a single codebase.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card forty-three  -->
-<div
-  data-letter="h"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Hotfix</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      An urgent patch or update deployed to fix critical bugs or security vulnerabilities in
-      production software without following the normal release cycle.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card forty-four  -->
-<div
-  data-letter="h"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Hashing</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The process of converting input data into a fixed-size string of characters using a
-      mathematical function, commonly used for data integrity and password storage.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card forty-five  -->
-<div
-  data-letter="h"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Headless architecture</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A software architecture pattern where the frontend presentation layer is decoupled from the
-      backend, allowing flexible content delivery across multiple channels.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card forty-six  -->
-<div
-  data-letter="h"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Horizontal scaling</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The practice of increasing system capacity by adding more machines or servers rather than
-      upgrading existing hardware, improving performance through distribution.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card forty-seven  -->
-<div
-  data-letter="h"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">High availability</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A system design approach that ensures services remain operational and accessible for extended
-      periods, minimizing downtime through redundancy and failover mechanisms.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-        <!-- card forty-eight  -->
-<div
-  data-letter="i"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Infrastructure as Code (IaC)</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The practice of managing and provisioning computing infrastructure through machine-readable
-      definition files rather than physical hardware configuration or interactive tools.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card forty-nine  -->
-<div
-  data-letter="i"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Integration</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The process of combining different software systems and applications to work together,
-      enabling data sharing and coordinated functionality across platforms.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card fifty  -->
-<div
-  data-letter="i"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Iteration</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A single development cycle in an iterative process where software is built, tested, and
-      refined incrementally to improve quality and functionality over time.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card fifty-one  -->
-<div
-  data-letter="i"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">IaaS (Infrastructure as a Service)</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A cloud computing model that provides virtualized computing resources over the internet,
-      including servers, storage, and networking infrastructure.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card fifty-two  -->
-<div
-  data-letter="i"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">IDE (Integrated Development Environment)</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A software application that provides comprehensive tools for software development, including
-      code editor, debugger, and build automation in a single interface.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card fifty-three  -->
-<div
-  data-letter="i"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">In-memory database</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A database management system that primarily relies on main memory for data storage, providing
-      faster data access compared to disk-based databases.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-        <!-- card fifty-four -->
-<div
-  data-letter="b"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Backlink</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A link from one website to another, often used by search engines to measure a site’s authority
-      and relevance.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card fifty-five -->
-<div
-  data-letter="c"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">CTA (Call to Action)</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A prompt on a webpage or ad that encourages users to take a specific action, such as “Buy Now”
-      or “Sign Up.”
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card fifty-six -->
-<div
-  data-letter="d"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Dashboard</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A visual interface that displays key data metrics and insights to help users monitor
-      performance or activities.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card fifty-seven -->
-<div
-  data-letter="e"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Engagement Rate</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The percentage of users who interact with content, such as liking, sharing, or commenting on a
-      post.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card fifty-eight -->
-<div
-  data-letter="f"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Funnel</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A model that represents the stages customers go through before making a purchase or taking a
-      desired action.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card fifty-nine -->
-<div
-  data-letter="g"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Growth Hacking</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A strategy focused on rapid experimentation across marketing channels to identify the most
-      effective ways to grow a business.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card sixty -->
-<div
-  data-letter="j"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Journey Mapping</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A visual representation of a customer’s experience with a brand, showing each step and touch
-      point across their journey.
-    </p>
-  </div>
-
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-        <!-- card sixty-one -->
-<div
-  data-letter="k"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Keyword Research</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The process of discovering search terms that people use in search engines to inform SEO and
-      content strategy.
-    </p>
-  </div>
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card sixty-two -->
-<div
-  data-letter="k"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">KPI (Key Performance Indicator)</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A measurable value that indicates how effectively a company is achieving key business
-      objectives.
-    </p>
-  </div>
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card sixty-three -->
-<div
-  data-letter="k"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Knowledge Base</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A centralized repository of information that helps users find answers to common questions
-      about a product or service.
-    </p>
-  </div>
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card sixty-four -->
-<div
-  data-letter="k"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Kanban Board</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A visual workflow management tool used to visualize tasks, identify bottlenecks, and improve
-      productivity in projects.
-    </p>
-  </div>
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card sixty-five -->
-<div
-  data-letter="k"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Knowledge Graph</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A system that connects information using relationships between concepts, improving data
-      organization and understanding.
-    </p>
-  </div>
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card sixty-six -->
-<div
-  data-letter="k"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">K-Factor</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A metric used in viral marketing to measure how many additional users each existing user
-      brings to a product or service.
-    </p>
-  </div>
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card sixty-seven -->
-<div
-  data-letter="k"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Knowledge Management</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The process of capturing, organizing, and sharing knowledge within an organization to enhance
-      efficiency and decision-making.
-    </p>
-  </div>
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-        <!-- card sixty-eight -->
-<div
-  data-letter="l"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Landing Page</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A focused web page designed to convert visitors into leads or customers, often tied to
-      marketing campaigns.
-    </p>
-  </div>
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card sixty-nine -->
-<div
-  data-letter="l"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Lead Generation</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The process of attracting and converting potential customers into leads who show interest in a
-      company’s product or service.
-    </p>
-  </div>
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card seventy -->
-<div
-  data-letter="l"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Lifetime Value (LTV)</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The total revenue a business can expect from a single customer over the entire duration of
-      their relationship.
-    </p>
-  </div>
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card seventy-one -->
-<div
-  data-letter="l"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Link Building</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The process of acquiring hyperlinks from other websites to improve your own site’s search
-      engine visibility and authority.
-    </p>
-  </div>
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card seventy-two -->
-<div
-  data-letter="l"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Local SEO</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      An optimization strategy focused on increasing visibility for businesses in local search
-      results, maps, and directories.
-    </p>
-  </div>
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-<!-- card seventy-three -->
-<div
-  data-letter="l"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Lead Nurturing</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The process of developing relationships with potential customers through personalized
-      communication to move them toward a purchase.
-    </p>
-  </div>
-  <div>
-    <a
-      href="/en/glossary-details.html"
-      class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-    >
-      <span>Learn more</span>
-    </a>
-  </div>
-</div>
-
-        <!-- card seventy-four -->
-<div
-  data-letter="m"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Market Segmentation</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The process of dividing a target market into smaller groups based on shared characteristics
-      such as behavior or demographics.
+      A panel bringing together the company's key numbers—sales, inventory, and accounts—on a single screen.
     </p>
   </div>
   <div>
@@ -2018,16 +529,14 @@ Glossary cards section
   </div>
 </div>
 
-<!-- card seventy-five -->
 <div
-  data-letter="m"
+  data-letter="d"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Metadata</h3>
+    <h3 class="text-heading-5 font-normal">Delinquency</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      Descriptive data that provides information about other data, often used in SEO and content
-      organization.
+      A situation in which a customer fails to pay a bill by its due date.
     </p>
   </div>
   <div>
@@ -2037,16 +546,14 @@ Glossary cards section
   </div>
 </div>
 
-<!-- card seventy-six -->
 <div
-  data-letter="m"
+  data-letter="d"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Marketing Automation</h3>
+    <h3 class="text-heading-5 font-normal">Discount</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      Software that automates repetitive marketing tasks such as email campaigns, lead scoring, and
-      social media posting.
+      A reduction in a product's price or in the total sale, by a fixed amount or percentage, which may require manager approval.
     </p>
   </div>
   <div>
@@ -2056,16 +563,14 @@ Glossary cards section
   </div>
 </div>
 
-<!-- card seventy-seven -->
 <div
-  data-letter="m"
+  data-letter="e"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Microcopy</h3>
+    <h3 class="text-heading-5 font-normal">ERP</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      Small pieces of text on digital interfaces that guide users or improve user experience, such
-      as button labels or error messages.
+      Enterprise Resource Planning: a system that integrates all areas of the business—inventory, sales, purchasing, and finance—in a single database.
     </p>
   </div>
   <div>
@@ -2075,16 +580,235 @@ Glossary cards section
   </div>
 </div>
 
-        <!-- card seventy-eight -->
+<div
+  data-letter="g"
+  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
+>
+  <div class="space-y-6">
+    <h3 class="text-heading-5 font-normal">Gross profit</h3>
+    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
+      The difference between revenue and the cost of goods sold, before operating expenses.
+    </p>
+  </div>
+  <div>
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
+    >
+  </div>
+</div>
+
+<div
+  data-letter="g"
+  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
+>
+  <div class="space-y-6">
+    <h3 class="text-heading-5 font-normal">GTIN</h3>
+    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
+      Global product barcode (such as EAN-13), used to identify an item during sales, purchasing, and inventory counts.
+    </p>
+  </div>
+  <div>
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
+    >
+  </div>
+</div>
+
+<div
+  data-letter="i"
+  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
+>
+  <div class="space-y-6">
+    <h3 class="text-heading-5 font-normal">Income statement (DRE)</h3>
+    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
+      Statement of profit and loss: shows revenues, costs, and expenses for a period and whether the business made a profit or a loss.
+    </p>
+  </div>
+  <div>
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
+    >
+  </div>
+</div>
+
+<div
+  data-letter="i"
+  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
+>
+  <div class="space-y-6">
+    <h3 class="text-heading-5 font-normal">Installment</h3>
+    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
+      Each of the portions into which an amount is divided for payment or collection on different dates.
+    </p>
+  </div>
+  <div>
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
+    >
+  </div>
+</div>
+
+<div
+  data-letter="i"
+  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
+>
+  <div class="space-y-6">
+    <h3 class="text-heading-5 font-normal">Inventory adjustment</h3>
+    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
+      An entry that corrects a product's balance when the quantity in the system does not match the shelf, recording the reason and the user.
+    </p>
+  </div>
+  <div>
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
+    >
+  </div>
+</div>
+
+<div
+  data-letter="i"
+  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
+>
+  <div class="space-y-6">
+    <h3 class="text-heading-5 font-normal">Inventory count</h3>
+    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
+      Physical count of products in a warehouse to verify and correct the balances recorded in the system.
+    </p>
+  </div>
+  <div>
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
+    >
+  </div>
+</div>
+
+<div
+  data-letter="i"
+  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
+>
+  <div class="space-y-6">
+    <h3 class="text-heading-5 font-normal">Inventory turnover</h3>
+    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
+      How many times inventory is sold and replenished in a period. High turnover indicates a strong-selling product.
+    </p>
+  </div>
+  <div>
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
+    >
+  </div>
+</div>
+
+<div
+  data-letter="i"
+  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
+>
+  <div class="space-y-6">
+    <h3 class="text-heading-5 font-normal">Inventory valuation</h3>
+    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
+      Total value of inventory, calculated by multiplying the quantity of each product by its average cost.
+    </p>
+  </div>
+  <div>
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
+    >
+  </div>
+</div>
+
+<div
+  data-letter="k"
+  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
+>
+  <div class="space-y-6">
+    <h3 class="text-heading-5 font-normal">Kardex</h3>
+    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
+      A product movement ledger showing all inflows and outflows, balances, and costs over time.
+    </p>
+  </div>
+  <div>
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
+    >
+  </div>
+</div>
+
+<div
+  data-letter="l"
+  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
+>
+  <div class="space-y-6">
+    <h3 class="text-heading-5 font-normal">LGPD</h3>
+    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
+      Brazil's General Data Protection Law (Law No. 13,709/2018), which regulates the processing of personal data in Brazil.
+    </p>
+  </div>
+  <div>
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
+    >
+  </div>
+</div>
+
+<div
+  data-letter="m"
+  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
+>
+  <div class="space-y-6">
+    <h3 class="text-heading-5 font-normal">Markup</h3>
+    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
+      An index applied to a product's cost to set its selling price, covering expenses and profit.
+    </p>
+  </div>
+  <div>
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
+    >
+  </div>
+</div>
+
+<div
+  data-letter="m"
+  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
+>
+  <div class="space-y-6">
+    <h3 class="text-heading-5 font-normal">MEI</h3>
+    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
+      Individual Microentrepreneur (Microempreendedor Individual): a Brazilian business category with capped revenue, simplified taxation, and up to one employee.
+    </p>
+  </div>
+  <div>
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
+    >
+  </div>
+</div>
+
+<div
+  data-letter="m"
+  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
+>
+  <div class="space-y-6">
+    <h3 class="text-heading-5 font-normal">Minimum stock</h3>
+    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
+      The quantity below which the system alerts you that it is time to restock a product, preventing stockouts.
+    </p>
+  </div>
+  <div>
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
+    >
+  </div>
+</div>
+
 <div
   data-letter="n"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Newsletter</h3>
+    <h3 class="text-heading-5 font-normal">NF-e</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A regularly distributed email that shares updates, tips, or news to engage subscribers and
-      promote brand awareness.
+      Electronic Invoice (Nota Fiscal Eletrônica), a digital tax document in Brazil that records the sale of goods between businesses.
     </p>
   </div>
   <div>
@@ -2094,16 +818,14 @@ Glossary cards section
   </div>
 </div>
 
-<!-- card seventy-nine -->
 <div
   data-letter="n"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Niche Market</h3>
+    <h3 class="text-heading-5 font-normal">NFC-e</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A specialized segment of the market focused on a specific need, interest, or demographic
-      group.
+      Electronic Consumer Invoice (Nota Fiscal de Consumidor Eletrônica), used in Brazilian retail sales to the end consumer.
     </p>
   </div>
   <div>
@@ -2113,16 +835,14 @@ Glossary cards section
   </div>
 </div>
 
-<!-- card eighty -->
 <div
   data-letter="n"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Net Promoter Score (NPS)</h3>
+    <h3 class="text-heading-5 font-normal">NFS-e</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A customer loyalty metric that measures how likely users are to recommend a product or service
-      to others.
+      Electronic Service Invoice (Nota Fiscal de Serviço Eletrônica), issued when providing services and regulated by each municipality in Brazil.
     </p>
   </div>
   <div>
@@ -2132,52 +852,14 @@ Glossary cards section
   </div>
 </div>
 
-        <!-- card eighty-one -->
-<div
-  data-letter="o"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Onboarding</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The process of welcoming and educating new users or customers about a product to ensure
-      successful adoption.
-    </p>
-  </div>
-  <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-      ><span>Learn more</span></a
-    >
-  </div>
-</div>
-
-<!-- card eighty-two -->
-<div
-  data-letter="o"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Organic Traffic</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      Visitors who come to a website through unpaid search results rather than paid advertisements.
-    </p>
-  </div>
-  <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-      ><span>Learn more</span></a
-    >
-  </div>
-</div>
-
-        <!-- card eighty-three -->
 <div
   data-letter="p"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Persona</h3>
+    <h3 class="text-heading-5 font-normal">Payment method</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A semi-fictional representation of an ideal customer based on research and real data.
+      The means used by a customer to pay: cash, PIX, debit card, credit card, boleto, or store credit.
     </p>
   </div>
   <div>
@@ -2187,15 +869,14 @@ Glossary cards section
   </div>
 </div>
 
-<!-- card eighty-four -->
 <div
   data-letter="p"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Pay-Per-Click (PPC)</h3>
+    <h3 class="text-heading-5 font-normal">Payment settlement</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      An online advertising model where advertisers pay each time a user clicks on their ad.
+      Recording the full or partial payment or receipt of a bill, updating the bank account or cash register balance.
     </p>
   </div>
   <div>
@@ -2205,15 +886,14 @@ Glossary cards section
   </div>
 </div>
 
-<!-- card eighty-five -->
 <div
   data-letter="p"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Product Roadmap</h3>
+    <h3 class="text-heading-5 font-normal">Permission</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A strategic plan that outlines the vision, direction, and progress of a product over time.
+      Authorization that defines what a user can view and do in the system according to their role.
     </p>
   </div>
   <div>
@@ -2223,16 +903,82 @@ Glossary cards section
   </div>
 </div>
 
-        <!-- card eighty-six -->
+<div
+  data-letter="p"
+  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
+>
+  <div class="space-y-6">
+    <h3 class="text-heading-5 font-normal">PIX</h3>
+    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
+      The Central Bank of Brazil's instant payment system, available every day, around the clock.
+    </p>
+  </div>
+  <div>
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
+    >
+  </div>
+</div>
+
+<div
+  data-letter="p"
+  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
+>
+  <div class="space-y-6">
+    <h3 class="text-heading-5 font-normal">POS</h3>
+    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
+      Point of Sale: the screen used at the counter to record quick sales, with multiple payment methods and an open cash register.
+    </p>
+  </div>
+  <div>
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
+    >
+  </div>
+</div>
+
+<div
+  data-letter="p"
+  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
+>
+  <div class="space-y-6">
+    <h3 class="text-heading-5 font-normal">Purchase order</h3>
+    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
+      Document sent to a supplier listing the agreed products, quantities, and prices, later received into inventory.
+    </p>
+  </div>
+  <div>
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
+    >
+  </div>
+</div>
+
+<div
+  data-letter="p"
+  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
+>
+  <div class="space-y-6">
+    <h3 class="text-heading-5 font-normal">Purchase receipt</h3>
+    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
+      Verification and inventory entry of goods from a purchase order, which also generates the corresponding account payable.
+    </p>
+  </div>
+  <div>
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
+    >
+  </div>
+</div>
+
 <div
   data-letter="q"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Quality Score</h3>
+    <h3 class="text-heading-5 font-normal">Quote</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A rating used by search engines to measure the relevance and quality of ads, keywords, and
-      landing pages.
+      A sales proposal listing products, services, prices, and validity period that can be converted into an order once the customer approves it.
     </p>
   </div>
   <div>
@@ -2242,16 +988,14 @@ Glossary cards section
   </div>
 </div>
 
-        <!-- card eighty-seven -->
 <div
   data-letter="r"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Retargeting</h3>
+    <h3 class="text-heading-5 font-normal">Report</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A digital marketing tactic that displays ads to users who previously interacted with your
-      website or app.
+      An organized view of company data—on screen, in CSV, or in PDF—such as sales by period or overdue bills.
     </p>
   </div>
   <div>
@@ -2261,16 +1005,14 @@ Glossary cards section
   </div>
 </div>
 
-<!-- card eighty-eight -->
 <div
   data-letter="r"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">ROI (Return on Investment)</h3>
+    <h3 class="text-heading-5 font-normal">Revenue</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A performance measure used to evaluate the efficiency of an investment or compare
-      profitability.
+      The sum of a company's product and service sales in a given period, before deducting costs and expenses.
     </p>
   </div>
   <div>
@@ -2280,16 +1022,31 @@ Glossary cards section
   </div>
 </div>
 
-        <!-- card eighty-nine -->
+<div
+  data-letter="r"
+  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
+>
+  <div class="space-y-6">
+    <h3 class="text-heading-5 font-normal">Reversal</h3>
+    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
+      An entry that reverses a financial transaction recorded by mistake while preserving the audit trail of what happened.
+    </p>
+  </div>
+  <div>
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
+    >
+  </div>
+</div>
+
 <div
   data-letter="s"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">SEO (Search Engine Optimization)</h3>
+    <h3 class="text-heading-5 font-normal">SaaS</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The practice of improving website visibility on search engines through content and technical
-      optimization.
+      Software as a Service: a system used over the internet by subscription, with no local installation or in-house server required.
     </p>
   </div>
   <div>
@@ -2299,16 +1056,14 @@ Glossary cards section
   </div>
 </div>
 
-<!-- card ninety -->
 <div
   data-letter="s"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Social Proof</h3>
+    <h3 class="text-heading-5 font-normal">Salesperson</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The concept that people are influenced by the actions and opinions of others, often shown
-      through reviews or testimonials.
+      The user responsible for sales, who may earn commission and view only their own sales, depending on permissions.
     </p>
   </div>
   <div>
@@ -2318,16 +1073,14 @@ Glossary cards section
   </div>
 </div>
 
-<!-- card ninety-one -->
 <div
   data-letter="s"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">SaaS (Software as a Service)</h3>
+    <h3 class="text-heading-5 font-normal">Simples Nacional</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A software delivery model where applications are hosted online and accessed via a
-      subscription.
+      A simplified Brazilian tax regime for micro and small businesses that combines multiple taxes into a single payment slip (DAS).
     </p>
   </div>
   <div>
@@ -2337,15 +1090,65 @@ Glossary cards section
   </div>
 </div>
 
-        <!-- Card eighty-nine -->
+<div
+  data-letter="s"
+  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
+>
+  <div class="space-y-6">
+    <h3 class="text-heading-5 font-normal">Stock movement</h3>
+    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
+      Any inflow or outflow of products: purchase, sale, return, transfer, or adjustment.
+    </p>
+  </div>
+  <div>
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
+    >
+  </div>
+</div>
+
+<div
+  data-letter="s"
+  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
+>
+  <div class="space-y-6">
+    <h3 class="text-heading-5 font-normal">Stock transfer</h3>
+    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
+      Moving products from one warehouse to another without changing the company's total inventory balance.
+    </p>
+  </div>
+  <div>
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
+    >
+  </div>
+</div>
+
+<div
+  data-letter="s"
+  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
+>
+  <div class="space-y-6">
+    <h3 class="text-heading-5 font-normal">Supplier</h3>
+    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
+      A company or individual that sells products or provides services to your business.
+    </p>
+  </div>
+  <div>
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
+    >
+  </div>
+</div>
+
 <div
   data-letter="t"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Target Audience</h3>
+    <h3 class="text-heading-5 font-normal">Trash</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A defined group of people most likely to be interested in a product or service.
+      The area where deleted records are kept and can be restored along with their full history.
     </p>
   </div>
   <div>
@@ -2355,34 +1158,14 @@ Glossary cards section
   </div>
 </div>
 
-<!-- Card ninety -->
-<div
-  data-letter="t"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Touchpoint</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      Any interaction or communication between a business and its customers throughout the customer
-      journey.
-    </p>
-  </div>
-  <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-      ><span>Learn more</span></a
-    >
-  </div>
-</div>
-
-        <!-- Card ninety-one -->
 <div
   data-letter="u"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">UI (User Interface)</h3>
+    <h3 class="text-heading-5 font-normal">Unit of measure</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The visual layout of elements that users interact with in a digital product.
+      How a product is counted or sold: unit, kilogram, meter, liter, box, and more.
     </p>
   </div>
   <div>
@@ -2392,53 +1175,14 @@ Glossary cards section
   </div>
 </div>
 
-<!-- Card ninety-two -->
-<div
-  data-letter="u"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">UX (User Experience)</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The overall experience a user has while interacting with a product or service, focusing on
-      ease of use and satisfaction.
-    </p>
-  </div>
-  <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-      ><span>Learn more</span></a
-    >
-  </div>
-</div>
-
-        <!-- Card ninety-three -->
-<div
-  data-letter="v"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Viral Marketing</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A strategy that encourages users to share a marketing message rapidly across their networks.
-    </p>
-  </div>
-  <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-      ><span>Learn more</span></a
-    >
-  </div>
-</div>
-
-        <!-- Card ninety-four -->
 <div
   data-letter="w"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Workflow Automation</h3>
+    <h3 class="text-heading-5 font-normal">Warehouse</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      The use of software to automate business processes, reducing manual effort and increasing
-      efficiency.
+      Physical location where inventory is stored. A company can have multiple warehouses across one or more stores.
     </p>
   </div>
   <div>
@@ -2448,16 +1192,14 @@ Glossary cards section
   </div>
 </div>
 
-<!-- Card ninety-five -->
 <div
   data-letter="w"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Wireframe</h3>
+    <h3 class="text-heading-5 font-normal">Work order (WO)</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A simplified visual guide that outlines the structure of a webpage or app before design and
-      development.
+      A document that tracks a service from start to finish: equipment, issue, parts, labor, status, and delivery.
     </p>
   </div>
   <div>
@@ -2467,16 +1209,31 @@ Glossary cards section
   </div>
 </div>
 
-        <!-- Card ninety-six -->
+<div
+  data-letter="w"
+  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
+>
+  <div class="space-y-6">
+    <h3 class="text-heading-5 font-normal">Working capital</h3>
+    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
+      Cash needed to keep operations running—paying suppliers, payroll, and bills while waiting to collect on sales.
+    </p>
+  </div>
+  <div>
+    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+      ><span>Learn more</span></a
+    >
+  </div>
+</div>
+
 <div
   data-letter="x"
   class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
 >
   <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">XML (Extensible Markup Language)</h3>
+    <h3 class="text-heading-5 font-normal">XML (NF-e)</h3>
     <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A markup language that defines a set of rules for encoding documents in a human- and
-      machine-readable format.
+      Electronic file containing the data of a Brazilian NF-e invoice, which can be imported to speed up purchase entry.
     </p>
   </div>
   <div>
@@ -2486,42 +1243,6 @@ Glossary cards section
   </div>
 </div>
 
-        <!-- Card ninety-seven -->
-<div
-  data-letter="y"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Yield Management</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A strategy used to maximize revenue by adjusting prices based on consumer behavior and demand.
-    </p>
-  </div>
-  <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-      ><span>Learn more</span></a
-    >
-  </div>
-</div>
-
-        <!-- Card ninety-eight -->
-<div
-  data-letter="z"
-  class="glossary-card flex flex-col justify-between gap-y-9 p-8 rounded-[20px] bg-white dark:bg-background-8"
->
-  <div class="space-y-6">
-    <h3 class="text-heading-5 font-normal">Zero-Click Search</h3>
-    <p class="text-tagline-1 line-clamp-4 text-secondary/80 dark:text-accent/80">
-      A search result where the user finds the answer directly on the search results page without
-      clicking a link.
-    </p>
-  </div>
-  <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
-      ><span>Learn more</span></a
-    >
-  </div>
-</div>
 
       </div>
     </div>

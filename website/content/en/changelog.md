@@ -1,8 +1,8 @@
 ---
 title: "Changelog"
-seoTitle: "Changelog - Insurance || Nexsas"
-description: "Nexsas - the ultimate collection of 35+ premium HTML templates for SaaS businesses and startups. Built with Tailwind CSS, featuring responsive design, authentication flows, pricing pages, and modern UI components. Perfect for web applications and digital products."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Changelog || decisao.net"
+description: "decisao.net - Online ERP for micro and small businesses: inventory, sales and POS, purchasing, work orders, finance, and reports all in one place, right in your browser."
+keywords: ["ERP", "small business ERP", "business management software", "inventory control", "POS", "work orders", "accounts payable and receivable", "cash flow", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/en/changelog.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
@@ -11,15 +11,15 @@ bodyClass: "bg-background-3 dark:bg-background-7"
       <section class="xl:pt-[170px] pt-[140px] xl:pb-28 lg:pb-20 pb-16">
   <div class="main-container">
     <div class="space-y-4 text-center lg:text-left">
-      <h1 data-ns-animate data-delay="0.1" class="font-normal">Changelog</h1>
+      <h1 data-ns-animate data-delay="0.1" class="font-normal">What's New</h1>
       <p
         data-ns-animate
         data-delay="0.2"
         class="lg:max-w-full sm:max-w-[550px] max-w-full mx-auto lg:mx-0"
       >
-        Automatically track product updates, bug fixes, and release notes so your team
+        Follow the latest releases, improvements, and fixes in decisao.net, so you and your team
         <br class="hidden lg:block" />
-        and customers stay informed.
+        always know what's new in the system.
       </p>
     </div>
   </div>
@@ -37,106 +37,106 @@ bodyClass: "bg-background-3 dark:bg-background-7"
           <p class="text-tagline-2 text-secondary dark:text-accent font-medium">Jump to month</p>
           <div class="relative z-0 space-y-1">
             <a
-              href="#june-2025"
-              data-month-link="june-2025"
+              href="#maio-2026"
+              data-month-link="maio-2026"
               class="month-link group text-secondary text-tagline-1 dark:text-accent bg-background-12 dark:!bg-background-6 relative z-0 flex items-center justify-start rounded-[10px] px-6 py-3.5 font-normal"
             >
               <div
   class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 group-hover:bg-background-12 dark:group-hover:!bg-background-6"
 ></div>
 
-              <span class="relative z-10">June 2025</span>
+              <span class="relative z-10">May 2026</span>
             </a>
             <a
-              href="#july-2025"
-              data-month-link="july-2025"
+              href="#junho-2026"
+              data-month-link="junho-2026"
               class="month-link group text-secondary text-tagline-1 dark:text-accent relative z-0 flex items-center justify-start rounded-[10px] px-6 py-3.5 font-normal"
             >
               <div
   class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 group-hover:bg-background-12 dark:group-hover:!bg-background-6"
 ></div>
 
-              <span class="relative z-10">July 2025</span>
+              <span class="relative z-10">June 2026</span>
             </a>
             <a
-              href="#august-2025"
-              data-month-link="august-2025"
+              href="#julho-2026"
+              data-month-link="julho-2026"
               class="month-link group text-secondary text-tagline-1 dark:text-accent relative z-0 flex items-center justify-start rounded-[10px] px-6 py-3.5 font-normal"
             >
               <div
   class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 group-hover:bg-background-12 dark:group-hover:!bg-background-6"
 ></div>
 
-              <span class="relative z-10">August 2025</span>
+              <span class="relative z-10">July 2026</span>
             </a>
             <a
-              href="#september-2025"
-              data-month-link="september-2025"
+              href="#agosto-2026"
+              data-month-link="agosto-2026"
               class="month-link group text-secondary text-tagline-1 dark:text-accent relative z-0 flex items-center justify-start rounded-[10px] px-6 py-3.5 font-normal"
             >
               <div
   class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 group-hover:bg-background-12 dark:group-hover:!bg-background-6"
 ></div>
 
-              <span class="relative z-10">September 2025</span>
+              <span class="relative z-10">August 2026</span>
             </a>
             <a
-              href="#october-2025"
-              data-month-link="october-2025"
+              href="#setembro-2026"
+              data-month-link="setembro-2026"
               class="month-link group text-secondary text-tagline-1 dark:text-accent relative z-0 flex items-center justify-start rounded-[10px] px-6 py-3.5 font-normal"
             >
               <div
   class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 group-hover:bg-background-12 dark:group-hover:!bg-background-6"
 ></div>
 
-              <span class="relative z-10">October 2025</span>
+              <span class="relative z-10">September 2026</span>
             </a>
             <a
-              href="#november-2025"
-              data-month-link="november-2025"
+              href="#outubro-2026"
+              data-month-link="outubro-2026"
               class="month-link group text-secondary text-tagline-1 dark:text-accent relative z-0 flex items-center justify-start rounded-[10px] px-6 py-3.5 font-normal"
             >
               <div
   class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 group-hover:bg-background-12 dark:group-hover:!bg-background-6"
 ></div>
 
-              <span class="relative z-10">November 2025</span>
+              <span class="relative z-10">October 2026</span>
             </a>
             <a
-              href="#january-2026"
-              data-month-link="january-2026"
+              href="#novembro-2026"
+              data-month-link="novembro-2026"
               class="month-link group text-secondary text-tagline-1 dark:text-accent relative z-0 flex items-center justify-start rounded-[10px] px-6 py-3.5 font-normal"
             >
               <div
   class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 group-hover:bg-background-12 dark:group-hover:!bg-background-6"
 ></div>
 
-              <span class="relative z-10">December 2025</span>
+              <span class="relative z-10">November 2026</span>
             </a>
           </div>
         </div>
       </div>
       <div class="col-span-12 space-y-2 lg:col-span-9">
         <div
-          id="june-2025"
-          data-month="june-2025"
+          id="maio-2026"
+          data-month="maio-2026"
           data-ns-animate
           data-delay="0.1"
           class="month-card bg-background-2 dark:bg-background-6 border-stroke-1 dark:border-background-7 rounded-[20px] border p-5 lg:p-8"
         >
           <div class="mb-14 space-y-4">
             <h3>
-              June 2025 UI & performance <br />
-              improvements
+              May 2026: company, users <br />
+              and permissions
             </h3>
             <span
               class="bg-background-12 dark:bg-background-7 border-stroke-1 dark:border-background-7 text-tagline-1 text-secondary dark:text-accent inline-flex rounded-full border px-5 py-2 font-normal"
-              >UX Refresh</span
+              >Foundation</span
             >
           </div>
           <div>
             <p class="text-heading-5 text-secondary dark:text-accent mb-3 font-normal">Released</p>
-            <p>Small but impactful changes across the app to improve speed and clarity.</p>
+            <p>The foundation of decisao.net: company accounts, users, and access control.</p>
             <p class="text-heading-6 text-secondary dark:text-accent mt-6 mb-4 font-normal">
               Highlights
             </p>
@@ -159,7 +159,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                   </svg>
                 </span>
                 <p class="text-secondary/80 dark:text-accent/80">
-                  Redesigned navigation with grouped pages to reduce clicks.
+                  Company registration with automatic CNPJ lookup.
                 </p>
               </li>
               <li class="flex items-center gap-x-2">
@@ -180,7 +180,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                   </svg>
                 </span>
                 <p class="text-secondary/80 dark:text-accent/80">
-                  Faster dashboard load times (reduced first-load by ~30%).
+                  Email invitations for your team with ready-to-use roles.
                 </p>
               </li>
               <li class="flex items-center gap-x-2">
@@ -201,7 +201,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                   </svg>
                 </span>
                 <p class="text-secondary/80 dark:text-accent/80">
-                  New helper text and microcopy across onboarding flows.
+                  Customizable permissions for each user role.
                 </p>
               </li>
               <li class="flex items-center gap-x-2">
@@ -222,39 +222,39 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                   </svg>
                 </span>
                 <p class="text-secondary/80 dark:text-accent/80">
-                  Fixed several styling inconsistencies on small screens.
+                  Secure password reset and password changes.
                 </p>
               </li>
             </ul>
             <figure class="overflow-hidden rounded-[20px]">
               <img
                 src="/cache/images/ns-img-381.jpg"
-                alt="changelog"
+                alt="What's new"
                 class="h-full w-full object-cover"
               />
             </figure>
           </div>
         </div>
         <div
-          id="july-2025"
-          data-month="july-2025"
+          id="junho-2026"
+          data-month="junho-2026"
           data-ns-animate
           data-delay="0.2"
           class="month-card bg-background-2 dark:bg-background-6 border-stroke-1 dark:border-background-7 rounded-[20px] border p-5 lg:p-8"
         >
           <div class="mb-14 space-y-4">
             <h3>
-              July 2025 <br />
-              Integrations & API
+              June 2026 <br />
+              Records
             </h3>
             <span
               class="bg-background-12 dark:bg-background-7 border-stroke-1 dark:border-background-7 text-tagline-1 text-secondary dark:text-accent inline-flex rounded-full border px-5 py-2 font-normal"
-              >API v2.0</span
+              >Records 1.0</span
             >
           </div>
           <div>
-            <p class="text-heading-5 text-secondary dark:text-accent mb-3 font-normal">Beta</p>
-            <p>New integration endpoints and Webhook controls to simplify automation.</p>
+            <p class="text-heading-5 text-secondary dark:text-accent mb-3 font-normal">Released</p>
+            <p>The core records that power daily operations, with less manual typing.</p>
             <p class="text-heading-6 text-secondary dark:text-accent mt-6 mb-4 font-normal">
               Highlights
             </p>
@@ -276,7 +276,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                     />
                   </svg>
                 </span>
-                <p class="text-secondary/80 dark:text-accent/80">Public API v2</p>
+                <p class="text-secondary/80 dark:text-accent/80">Customers and suppliers with addresses and contacts</p>
               </li>
               <li class="flex items-center gap-x-2">
                 <span
@@ -296,7 +296,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                   </svg>
                 </span>
                 <p class="text-secondary/80 dark:text-accent/80">
-                  OAuth2 flow tightened with token rotation support.
+                  ZIP code (CEP) lookup to auto-fill addresses.
                 </p>
               </li>
               <li class="flex items-center gap-x-2">
@@ -317,7 +317,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                   </svg>
                 </span>
                 <p class="text-secondary/80 dark:text-accent/80">
-                  New integration for common call storage providers.
+                  Products and services with images, galleries, and barcodes.
                 </p>
               </li>
               <li class="flex items-center gap-x-2">
@@ -338,11 +338,11 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                   </svg>
                 </span>
                 <p class="text-secondary/80 dark:text-accent/80">
-                  Expanded webhook retry policy and dead-letter queue.
+                  Brands, categories with images, and units of measurement.
                 </p>
               </li>
             </ul>
-            <p class="text-heading-5 text-secondary dark:text-accent mb-3 font-normal">Migration</p>
+            <p class="text-heading-5 text-secondary dark:text-accent mb-3 font-normal">Also</p>
             <ul class="mb-8">
               <li class="flex items-center gap-x-2">
                 <span
@@ -362,7 +362,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                   </svg>
                 </span>
                 <p class="text-secondary/80 dark:text-accent/80">
-                  v1 endpoints remain available for 90 days plan migration for automated exports.
+                  Trash bin and change history across all records.
                 </p>
               </li>
             </ul>
@@ -370,32 +370,32 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             <figure class="overflow-hidden rounded-[12px]">
               <img
                 src="/cache/images/ns-img-382.jpg"
-                alt="changelog"
+                alt="What's new"
                 class="h-full w-full object-cover"
               />
             </figure>
           </div>
         </div>
         <div
-          id="august-2025"
-          data-month="august-2025"
+          id="julho-2026"
+          data-month="julho-2026"
           data-ns-animate
           data-delay="0.3"
           class="month-card bg-background-2 dark:bg-background-6 border-stroke-1 dark:border-background-7 rounded-[20px] border p-5 lg:p-8"
         >
           <div class="mb-14 space-y-4">
             <h3>
-              August 2025 <br />
-              security & reliability
+              July 2026 <br />
+              inventory and purchasing
             </h3>
             <span
               class="bg-background-12 dark:bg-background-7 border-stroke-1 dark:border-background-7 text-tagline-1 text-secondary dark:text-accent inline-flex rounded-full border px-5 py-2 font-normal"
-              >Security update</span
+              >Inventory &amp; purchasing</span
             >
           </div>
           <div>
             <p class="text-heading-5 text-secondary dark:text-accent mb-3 font-normal">Released</p>
-            <p>Focused on hardening and reliability.</p>
+            <p>Inventory control by warehouse, integrated with purchasing.</p>
             <p class="text-heading-6 text-secondary dark:text-accent mt-6 mb-4 font-normal">
               Highlights
             </p>
@@ -418,7 +418,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                   </svg>
                 </span>
                 <p class="text-secondary/80 dark:text-accent/80">
-                  Emergency patch for session timeout edge-case.
+                  Stock balances by warehouse with weighted average cost.
                 </p>
               </li>
               <li class="flex items-center gap-x-2">
@@ -439,7 +439,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                   </svg>
                 </span>
                 <p class="text-secondary/80 dark:text-accent/80">
-                  Improved database failover testing and monitoring.
+                  Transfers, adjustments, and stocktaking with full history.
                 </p>
               </li>
               <li class="flex items-center gap-x-2">
@@ -460,7 +460,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                   </svg>
                 </span>
                 <p class="text-secondary/80 dark:text-accent/80">
-                  New account recovery flow with device verification.
+                  Purchase orders and goods receiving.
                 </p>
               </li>
               <li class="flex items-center gap-x-2">
@@ -481,7 +481,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                   </svg>
                 </span>
                 <p class="text-secondary/80 dark:text-accent/80">
-                  Expanded SSO logging for enterprise customers.
+                  Accounts payable created automatically when a purchase is received.
                 </p>
               </li>
             </ul>
@@ -489,32 +489,32 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             <figure class="overflow-hidden rounded-[12px]">
               <img
                 src="/cache/images/ns-img-383.jpg"
-                alt="changelog"
+                alt="What's new"
                 class="h-full w-full object-cover"
               />
             </figure>
           </div>
         </div>
         <div
-          id="september-2025"
-          data-month="september-2025"
+          id="agosto-2026"
+          data-month="agosto-2026"
           data-ns-animate
           data-delay="0.1"
           class="month-card bg-background-2 dark:bg-background-6 border-stroke-1 dark:border-background-7 rounded-[20px] border p-5 lg:p-8"
         >
           <div class="mb-14 space-y-4">
             <h3>
-              September 2025 UI & performance <br />
-              improvements
+              August 2026: sales, POS <br />
+              and cash register
             </h3>
             <span
               class="bg-background-12 dark:bg-background-7 border-stroke-1 dark:border-background-7 text-tagline-1 text-secondary dark:text-accent inline-flex rounded-full border px-5 py-2 font-normal"
-              >UX Refresh</span
+              >Sales</span
             >
           </div>
           <div>
             <p class="text-heading-5 text-secondary dark:text-accent mb-3 font-normal">Released</p>
-            <p>Small but impactful changes across the app to improve speed and clarity.</p>
+            <p>From quote to completed sale, with each store's cash register.</p>
             <p class="text-heading-6 text-secondary dark:text-accent mt-6 mb-4 font-normal">
               Highlights
             </p>
@@ -537,7 +537,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                   </svg>
                 </span>
                 <p class="text-secondary/80 dark:text-accent/80">
-                  Redesigned navigation with grouped pages to reduce clicks.
+                  Quotes with expiration dates that convert into orders.
                 </p>
               </li>
               <li class="flex items-center gap-x-2">
@@ -558,7 +558,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                   </svg>
                 </span>
                 <p class="text-secondary/80 dark:text-accent/80">
-                  Faster dashboard load times (reduced first-load by ~30%).
+                  Fast POS checkout with multiple payment methods.
                 </p>
               </li>
               <li class="flex items-center gap-x-2">
@@ -579,7 +579,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                   </svg>
                 </span>
                 <p class="text-secondary/80 dark:text-accent/80">
-                  New helper text and microcopy across onboarding flows.
+                  Cash register opening and closing per store.
                 </p>
               </li>
               <li class="flex items-center gap-x-2">
@@ -600,39 +600,39 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                   </svg>
                 </span>
                 <p class="text-secondary/80 dark:text-accent/80">
-                  Fixed several styling inconsistencies on small screens.
+                  Simple sales commissions by salesperson.
                 </p>
               </li>
             </ul>
             <figure class="overflow-hidden rounded-[20px]">
               <img
                 src="/cache/images/ns-img-381.jpg"
-                alt="changelog"
+                alt="What's new"
                 class="h-full w-full object-cover"
               />
             </figure>
           </div>
         </div>
         <div
-          id="october-2025"
-          data-month="october-2025"
+          id="setembro-2026"
+          data-month="setembro-2026"
           data-ns-animate
           data-delay="0.2"
           class="month-card bg-background-2 dark:bg-background-6 border-stroke-1 dark:border-background-7 rounded-[20px] border p-5 lg:p-8"
         >
           <div class="mb-14 space-y-4">
             <h3>
-              October 2025 <br />
-              Integrations & API
+              September 2026 <br />
+              Finance
             </h3>
             <span
               class="bg-background-12 dark:bg-background-7 border-stroke-1 dark:border-background-7 text-tagline-1 text-secondary dark:text-accent inline-flex rounded-full border px-5 py-2 font-normal"
-              >API v2.0</span
+              >Finance 1.0</span
             >
           </div>
           <div>
-            <p class="text-heading-5 text-secondary dark:text-accent mb-3 font-normal">Beta</p>
-            <p>New integration endpoints and Webhook controls to simplify automation.</p>
+            <p class="text-heading-5 text-secondary dark:text-accent mb-3 font-normal">Released</p>
+            <p>Accounts payable and receivable, installments, and your company's cash flow.</p>
             <p class="text-heading-6 text-secondary dark:text-accent mt-6 mb-4 font-normal">
               Highlights
             </p>
@@ -654,7 +654,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                     />
                   </svg>
                 </span>
-                <p class="text-secondary/80 dark:text-accent/80">Public API v2</p>
+                <p class="text-secondary/80 dark:text-accent/80">Accounts payable and receivable with installments</p>
               </li>
               <li class="flex items-center gap-x-2">
                 <span
@@ -674,7 +674,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                   </svg>
                 </span>
                 <p class="text-secondary/80 dark:text-accent/80">
-                  OAuth2 flow tightened with token rotation support.
+                  Partial and full settlements, with interest and discounts.
                 </p>
               </li>
               <li class="flex items-center gap-x-2">
@@ -695,7 +695,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                   </svg>
                 </span>
                 <p class="text-secondary/80 dark:text-accent/80">
-                  New integration for common call storage providers.
+                  Bank accounts, cash registers, and transfers.
                 </p>
               </li>
               <li class="flex items-center gap-x-2">
@@ -716,11 +716,11 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                   </svg>
                 </span>
                 <p class="text-secondary/80 dark:text-accent/80">
-                  Expanded webhook retry policy and dead-letter queue.
+                  Ready-to-use chart of accounts and cost centers.
                 </p>
               </li>
             </ul>
-            <p class="text-heading-5 text-secondary dark:text-accent mb-3 font-normal">Migration</p>
+            <p class="text-heading-5 text-secondary dark:text-accent mb-3 font-normal">Also</p>
             <ul class="mb-8">
               <li class="flex items-center gap-x-2">
                 <span
@@ -740,7 +740,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                   </svg>
                 </span>
                 <p class="text-secondary/80 dark:text-accent/80">
-                  v1 endpoints remain available for 90 days plan migration for automated exports.
+                  Account statements and entry reversals.
                 </p>
               </li>
             </ul>
@@ -748,32 +748,32 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             <figure class="overflow-hidden rounded-[12px]">
               <img
                 src="/cache/images/ns-img-382.jpg"
-                alt="changelog"
+                alt="What's new"
                 class="h-full w-full object-cover"
               />
             </figure>
           </div>
         </div>
         <div
-          id="november-2025"
-          data-month="november-2025"
+          id="outubro-2026"
+          data-month="outubro-2026"
           data-ns-animate
           data-delay="0.3"
           class="month-card bg-background-2 dark:bg-background-6 border-stroke-1 dark:border-background-7 rounded-[20px] border p-5 lg:p-8"
         >
           <div class="mb-14 space-y-4">
             <h3>
-              November 2025 <br />
-              security & reliability
+              October 2026 <br />
+              work orders
             </h3>
             <span
               class="bg-background-12 dark:bg-background-7 border-stroke-1 dark:border-background-7 text-tagline-1 text-secondary dark:text-accent inline-flex rounded-full border px-5 py-2 font-normal"
-              >Security update</span
+              >Work orders</span
             >
           </div>
           <div>
             <p class="text-heading-5 text-secondary dark:text-accent mb-3 font-normal">Released</p>
-            <p>Focused on hardening and reliability.</p>
+            <p>Technical service tracking from intake to delivery.</p>
             <p class="text-heading-6 text-secondary dark:text-accent mt-6 mb-4 font-normal">
               Highlights
             </p>
@@ -796,7 +796,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                   </svg>
                 </span>
                 <p class="text-secondary/80 dark:text-accent/80">
-                  Emergency patch for session timeout edge-case.
+                  Equipment tracking with reported issue and serial number.
                 </p>
               </li>
               <li class="flex items-center gap-x-2">
@@ -817,7 +817,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                   </svg>
                 </span>
                 <p class="text-secondary/80 dark:text-accent/80">
-                  Improved database failover testing and monitoring.
+                  Status workflow with customer approval.
                 </p>
               </li>
               <li class="flex items-center gap-x-2">
@@ -838,7 +838,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                   </svg>
                 </span>
                 <p class="text-secondary/80 dark:text-accent/80">
-                  New account recovery flow with device verification.
+                  Parts automatically deducted from inventory.
                 </p>
               </li>
               <li class="flex items-center gap-x-2">
@@ -859,7 +859,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                   </svg>
                 </span>
                 <p class="text-secondary/80 dark:text-accent/80">
-                  Expanded SSO logging for enterprise customers.
+                  Delivery with accounts receivable automatically posted.
                 </p>
               </li>
             </ul>
@@ -867,32 +867,32 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             <figure class="overflow-hidden rounded-[12px]">
               <img
                 src="/cache/images/ns-img-383.jpg"
-                alt="changelog"
+                alt="What's new"
                 class="h-full w-full object-cover"
               />
             </figure>
           </div>
         </div>
         <div
-          id="january-2026"
-          data-month="january-2026"
+          id="novembro-2026"
+          data-month="novembro-2026"
           data-ns-animate
           data-delay="0.1"
           class="month-card bg-background-2 dark:bg-background-6 border-stroke-1 dark:border-background-7 rounded-[20px] border p-5 lg:p-8"
         >
           <div class="mb-14 space-y-4">
             <h3>
-              December 2025 UI & performance <br />
-              improvements
+              November 2026: reports <br />
+              and performance
             </h3>
             <span
               class="bg-background-12 dark:bg-background-7 border-stroke-1 dark:border-background-7 text-tagline-1 text-secondary dark:text-accent inline-flex rounded-full border px-5 py-2 font-normal"
-              >UX Refresh</span
+              >Reports</span
             >
           </div>
           <div>
             <p class="text-heading-5 text-secondary dark:text-accent mb-3 font-normal">Released</p>
-            <p>Small but impactful changes across the app to improve speed and clarity.</p>
+            <p>Your company's dashboard and reports, plus a faster system.</p>
             <p class="text-heading-6 text-secondary dark:text-accent mt-6 mb-4 font-normal">
               Highlights
             </p>
@@ -915,7 +915,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                   </svg>
                 </span>
                 <p class="text-secondary/80 dark:text-accent/80">
-                  Redesigned navigation with grouped pages to reduce clicks.
+                  Sales, inventory, and finance dashboard.
                 </p>
               </li>
               <li class="flex items-center gap-x-2">
@@ -936,7 +936,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                   </svg>
                 </span>
                 <p class="text-secondary/80 dark:text-accent/80">
-                  Faster dashboard load times (reduced first-load by ~30%).
+                  16 reports on screen, CSV, and PDF, including ABC curve and stock ledger (kardex).
                 </p>
               </li>
               <li class="flex items-center gap-x-2">
@@ -957,7 +957,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                   </svg>
                 </span>
                 <p class="text-secondary/80 dark:text-accent/80">
-                  New helper text and microcopy across onboarding flows.
+                  Case- and accent-insensitive search.
                 </p>
               </li>
               <li class="flex items-center gap-x-2">
@@ -978,14 +978,14 @@ bodyClass: "bg-background-3 dark:bg-background-7"
                   </svg>
                 </span>
                 <p class="text-secondary/80 dark:text-accent/80">
-                  Fixed several styling inconsistencies on small screens.
+                  Support for the new alphanumeric CNPJ format.
                 </p>
               </li>
             </ul>
             <figure class="overflow-hidden rounded-[20px]">
               <img
                 src="/cache/images/ns-img-381.jpg"
-                alt="changelog"
+                alt="What's new"
                 class="h-full w-full object-cover"
               />
             </figure>
@@ -995,5 +995,3 @@ bodyClass: "bg-background-3 dark:bg-background-7"
     </div>
   </div>
 </section>
-
-    

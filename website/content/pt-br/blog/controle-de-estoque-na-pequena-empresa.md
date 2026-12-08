@@ -9,6 +9,7 @@ image: "/cache/images/ns-img-453.png"
 readTime: 5
 description: "Um passo a passo simples para organizar o estoque da pequena empresa: cadastro, saldo inicial, estoque mínimo, inventário e custo médio."
 keywords: ["controle de estoque", "inventário", "estoque mínimo", "custo médio", "pequena empresa"]
+translationKey: "blog-small-business-inventory-control"
 ---
 
 ### Introdução

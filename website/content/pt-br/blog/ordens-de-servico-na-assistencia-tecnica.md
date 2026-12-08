@@ -9,6 +9,7 @@ image: "/cache/images/ns-img-453.png"
 readTime: 5
 description: "Da abertura à entrega: um roteiro para assistências técnicas e oficinas organizarem as ordens de serviço, cobrarem tudo o que usam e entregarem no prazo."
 keywords: ["ordem de serviço", "assistência técnica", "oficina", "OS", "gestão de serviços"]
+translationKey: "blog-service-orders-repair-shop"
 ---
 
 ### Introdução

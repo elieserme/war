@@ -1,23 +1,23 @@
 ---
-title: "Career"
-seoTitle: "Career - Insurance || Nexsas"
-description: "Nexsas - the ultimate collection of 35+ premium HTML templates for SaaS businesses and startups. Built with Tailwind CSS, featuring responsive design, authentication flows, pricing pages, and modern UI components. Perfect for web applications and digital products."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+title: "Careers"
+seoTitle: "Careers || decisao.net"
+description: "decisao.net - Online ERP for micro and small businesses: inventory, sales and POS, purchasing, work orders, finance, and reports all in one place, right in your browser."
+keywords: ["ERP", "small business ERP", "business management software", "inventory control", "POS", "work orders", "accounts payable and receivable", "cash flow", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/en/career.html"
 bodyClass: "bg-background-3 dark:bg-background-5"
 cta:
   darkBg: '6'
   bg: white
-  aria: Use Case Overview
+  aria: Usage overview
   badge: green
   badgeText: Get started
-  headline: Build a complete website using the assistance
+  headline: Streamline your business management with decisao.net
   highlight: false
-  lead: Start your free trial today and see your ideas come to life easily and creatively.
+  lead: Create your account and start managing inventory, sales, and finances in just a few minutes.
   button: Get started
   point1: No credit card required
-  point2: 14-Day free trial
+  point2: 14-day free trial
   placeholder: Enter your email
 ---
 
@@ -28,54 +28,39 @@ Career section
   <div class="main-container">
     <div class="mb-[70px] space-y-3 text-center">
       <h2 data-ns-animate data-delay="0.3">
-        We're building the ruture of Nexsas— <br class="hidden md:block" />
-        come build It with us.
+        We're building the ERP for Brazilian small businesses — <br class="hidden md:block" />
+        come build it with us.
       </h2>
     </div>
     <figure class="mb-18" data-ns-animate data-delay="0.4">
-      <img src="/cache/images/ns-img-379.png" alt="banner-image" class="rounded-2xl" />
+      <img src="/cache/images/ns-img-379.png" alt="Careers at decisao.net" class="rounded-2xl" />
     </figure>
     <div data-ns-animate data-delay="0.5" class="mx-auto max-w-[840px] space-y-8">
-      <h4>Become part of a passionate community fueled by common interests.</h4>
+      <h4>Join a team solving real problems for entrepreneurs.</h4>
 
       <p>
-        Lorem ipsum dolor sit amet consectetur. Nullam blandit dui gravida aliquam enim eu.
-        Adipiscing viverra vulputate curabitur est.
-      </p>
-
-      <p>
-        Morbi lorem proin morbi tempor risus. Nisl lobortis diam id faucibus pretium vitae
-        suspendisse sed accumsan. Sodales morbi tristique elit cursus gravida. Ullamcorper commodo
-        eget pulvinar pretium. Condimentum rhoncus commodo amet nec auctor nibh vel mi blandit.
-      </p>
-      <p>
-        Neque ultrices nunc condimentum morbi risus tincidunt. Vel arcu lacus non ornare. Porttitor
-        in rhoncus magna augue adipiscing.Ullamcorper commodo eget pulvinar pretium. Condimentum
-        rhoncus commodo amet nec auctor nibh vel mi blandit. Lorem ipsum dolor sit amet consectetur.
-        Nullam blandit dui gravida aliquam enim eu. Adipiscing viverra vulputate curabitur est.
+        At decisao.net, every line of code and every support interaction helps a small business owner sell, buy, and get paid with greater control.
       </p>
 
       <p>
-        Morbi lorem proin morbi tempor risus. Nisl lobortis diam id faucibus pretium vitae
-        suspendisse sed accumsan. Sodales morbi tristique elit cursus gravida. Ullamcorper commodo
-        eget pulvinar pretium. Condimentum rhoncus commodo amet nec auctor nibh vel mi blandit.
+        We're a lean team that builds, operates, and supports our own product. Here, you see the impact of your work up close: a store closing the register without discrepancies, a repair shop delivering on time, a distributor stopping double data entry on invoices.
       </p>
       <p>
-        Neque ultrices nunc condimentum morbi risus tincidunt. Vel arcu lacus non ornare. Porttitor
-        in rhoncus magna augue adipiscing.Ullamcorper commodo eget pulvinar pretium. Condimentum
-        rhoncus commodo amet nec auctor nibh vel mi blandit. Lorem ipsum dolor sit amet consectetur.
-        Nullam blandit dui gravida aliquam enim eu. Adipiscing viverra vulputate curabitur est.
+        We work with modern technology — a Go API with PostgreSQL, React web interfaces, and a mobile app on the way — and a straightforward way of working: tested code, documented decisions, and direct conversations with customers.
       </p>
 
       <p>
-        Morbi lorem proin morbi tempor risus. Nisl lobortis diam id faucibus pretium vitae
-        suspendisse sed accumsan. Sodales morbi tristique elit cursus gravida. Ullamcorper commodo
-        eget pulvinar pretium. Condimentum rhoncus commodo amet nec auctor nibh vel mi blandit.
+        We value autonomy, ownership, and curiosity. Everyone on the team knows the product end to end and takes part in deciding what we build next.
       </p>
       <p>
-        Neque ultrices nunc condimentum morbi risus tincidunt. Vel arcu lacus non ornare. Porttitor
-        in rhoncus magna augue adipiscing.Ullamcorper commodo eget pulvinar pretium. Condimentum
-        rhoncus commodo amet nec auctor nibh vel mi blandit.
+        We offer remote work across Brazil, flexible hours, and room to learn, with support for courses and industry events.
+      </p>
+
+      <p>
+        If you enjoy solving problems with simplicity and want to see your work make a difference for thousands of small businesses, we'd love to meet you.
+      </p>
+      <p>
+        Didn't find a role that matches your profile? Send your resume to info@decisao.net and tell us how you can contribute.
       </p>
     </div>
   </div>
@@ -87,11 +72,11 @@ Feature section
 <section class="bg-white dark:bg-background-6 py-[100px] xl:py-[200px]">
   <div class="main-container">
     <div class="text-center mb-8 md:mb-[52px]">
-      <span data-ns-animate data-delay="0.1" class="badge badge-green mb-5"> More Features </span>
+      <span data-ns-animate data-delay="0.1" class="badge badge-green mb-5"> Why work here </span>
       <h2 data-ns-animate data-delay="0.2">
-        Managing your money has
+        Building an ERP for small businesses
         <br class="hidden md:block" />
-        never been easier
+        is work that makes a difference
       </h2>
     </div>
 
@@ -104,21 +89,21 @@ Feature section
         <figure>
           <img
             src="/cache/images/ns-img-67.png"
-            alt="feature"
+            alt="Benefit"
             class="w-full h-full object-cover rounded-2xl block dark:hidden"
           />
           <img
             src="/cache/images/ns-img-67.png"
-            alt="feature"
+            alt="Benefit"
             class="w-full h-full object-cover rounded-2xl hidden dark:block"
           />
         </figure>
         <div>
           <h3 class="text-heading-6 sm:text-heading-5 mb-1 sm:mb-3 font-normal">
-            Smart expense tracking
+            Remote work
           </h3>
           <p class="mb-2">
-            Lorem ipsum dolor sit amet consectetur. quis sed duis duis purus quisque.
+            Work from anywhere in Brazil, with in-person team gatherings throughout the year.
           </p>
         </div>
       </div>
@@ -130,21 +115,21 @@ Feature section
         <figure>
           <img
             src="/cache/images/ns-img-68.png"
-            alt="feature"
+            alt="Benefit"
             class="w-full h-full object-cover rounded-2xl block dark:hidden"
           />
           <img
             src="/cache/images/ns-img-dark-45.png"
-            alt="feature"
+            alt="Benefit"
             class="w-full h-full object-cover rounded-2xl hidden dark:block"
           />
         </figure>
         <div>
           <h3 class="text-heading-6 sm:text-heading-5 mb-1 sm:mb-3 font-normal">
-            Real-time analytics
+            Flexible hours
           </h3>
           <p class="mb-2">
-            Lorem ipsum dolor sit amet consectetur. quis sed duis duis purus quisque.
+            Organize your schedule with autonomy, aligning your hours with the team.
           </p>
         </div>
       </div>
@@ -156,21 +141,21 @@ Feature section
         <figure>
           <img
             src="/cache/images/ns-img-69.png"
-            alt="feature"
+            alt="Benefit"
             class="w-full h-full object-cover rounded-2xl block dark:hidden"
           />
           <img
             src="/cache/images/ns-img-dark-46.png"
-            alt="feature"
+            alt="Benefit"
             class="w-full h-full object-cover rounded-2xl hidden dark:block"
           />
         </figure>
         <div>
           <h3 class="text-heading-6 sm:text-heading-5 mb-1 sm:mb-3 font-normal">
-            Secure payment processing
+            Continuous learning
           </h3>
           <p class="mb-2">
-            Lorem ipsum dolor sit amet consectetur. quis sed duis duis purus quisque.
+            Support for courses, books, and events that help you grow.
           </p>
         </div>
       </div>
@@ -182,21 +167,21 @@ Feature section
         <figure>
           <img
             src="/cache/images/ns-img-70.png"
-            alt="feature"
+            alt="Benefit"
             class="w-full h-full object-cover rounded-2xl block dark:hidden"
           />
           <img
             src="/cache/images/ns-img-dark-47.png"
-            alt="feature"
+            alt="Benefit"
             class="w-full h-full object-cover rounded-2xl hidden dark:block"
           />
         </figure>
         <div>
           <h3 class="text-heading-6 sm:text-heading-5 mb-1 sm:mb-3 font-normal">
-            Automated budgeting tools
+            Direct customer contact
           </h3>
           <p class="mb-2">
-            Lorem ipsum dolor sit amet consectetur. quis sed duis duis purus quisque.
+            The entire team stays close to support and knows firsthand the people who use the system.
           </p>
         </div>
       </div>
@@ -208,21 +193,21 @@ Feature section
         <figure>
           <img
             src="/cache/images/ns-img-71.png"
-            alt="feature"
+            alt="Benefit"
             class="w-full h-full object-cover rounded-2xl block dark:hidden"
           />
           <img
             src="/cache/images/ns-img-dark-48.png"
-            alt="feature"
+            alt="Benefit"
             class="w-full h-full object-cover rounded-2xl hidden dark:block"
           />
         </figure>
         <div>
           <h3 class="text-heading-6 sm:text-heading-5 mb-1 sm:mb-3 font-normal">
-            Multi-currency support
+            Modern technology
           </h3>
           <p class="mb-2">
-            Lorem ipsum dolor sit amet consectetur. quis sed duis duis purus quisque.
+            Go, PostgreSQL, React, and cloud infrastructure, backed by automated tests.
           </p>
         </div>
       </div>
@@ -234,21 +219,21 @@ Feature section
         <figure>
           <img
             src="/cache/images/ns-img-72.png"
-            alt="feature"
+            alt="Benefit"
             class="w-full h-full object-cover rounded-2xl block dark:hidden"
           />
           <img
             src="/cache/images/ns-img-dark-49.png"
-            alt="feature"
+            alt="Benefit"
             class="w-full h-full object-cover rounded-2xl hidden dark:block"
           />
         </figure>
         <div>
           <h3 class="text-heading-6 sm:text-heading-5 mb-1 sm:mb-3 font-normal">
-            Investment portfolio tracking
+            Real impact
           </h3>
           <p class="mb-2">
-            Lorem ipsum dolor sit amet consectetur. quis sed duis duis purus quisque.
+            What you build reaches small businesses across the entire country.
           </p>
         </div>
       </div>
@@ -262,11 +247,11 @@ Career Positions section
 <section class="py-[100px] xl:py-[200px]">
   <div class="main-container">
     <div class="text-center mb-14">
-      <span data-ns-animate data-delay="0.1" class="badge badge-green mb-5">Open Positions </span>
+      <span data-ns-animate data-delay="0.1" class="badge badge-green mb-5">Open positions </span>
       <h2 data-ns-animate data-delay="0.2">
-        Become part of the
+        Be part of
         <br class="hidden md:block" />
-        dream-team
+        our team
       </h2>
     </div>
 
@@ -277,16 +262,15 @@ Career Positions section
           class="bg-background-1 dark:bg-background-6 space-y-8 p-11 rounded-[20px] hover:scale-[100.5%] hover:shadow-md transition-all duration-[400ms]"
         >
           <div class="flex items-center gap-2">
-            <span class="badge badge-gray-light">New york</span>
+            <span class="badge badge-gray-light">Remote (Brazil)</span>
             <span class="badge badge-gray-light">Full-time</span>
           </div>
           <div>
             <h3 class="text-heading-5 mb-3 font-normal">
-              Digital is making place in funds back-office
+              Go Backend Developer
             </h3>
             <p>
-              Lorem ipsum dolor sit amet consectetur. Nullam blandit dui gravida aliquam enim eu.
-              Adipiscing viverra vulputate curabitur est.
+              Evolve the decisao.net API in Go and PostgreSQL: new modules, reports, and integrations, with automated tests.
             </p>
           </div>
           <div>
@@ -305,14 +289,13 @@ Career Positions section
           class="bg-background-1 dark:bg-background-6 space-y-8 p-11 rounded-[20px] hover:scale-[100.5%] hover:shadow-md transition-all duration-[400ms]"
         >
           <div class="flex items-center gap-2">
-            <span class="badge badge-gray-light">Germany</span>
+            <span class="badge badge-gray-light">Remote (Brazil)</span>
             <span class="badge badge-gray-light">Full-time</span>
           </div>
           <div>
-            <h3 class="text-heading-5 mb-3 font-normal">Systems administrator</h3>
+            <h3 class="text-heading-5 mb-3 font-normal">React Frontend Developer</h3>
             <p>
-              Lorem ipsum dolor sit amet consectetur. Nullam blandit dui gravida aliquam enim eu.
-              Adipiscing viverra vulputate curabitur est.
+              Build the web ERP screens with React, TypeScript, and Tailwind, from POS to the dashboard.
             </p>
           </div>
           <div class="">
@@ -331,14 +314,13 @@ Career Positions section
           class="bg-background-1 dark:bg-background-6 space-y-8 p-11 rounded-[20px] hover:scale-[100.5%] hover:shadow-md transition-all duration-[400ms]"
         >
           <div class="flex items-center gap-2">
-            <span class="badge badge-gray-light">Australia</span>
-            <span class="badge badge-gray-light">Remote</span>
+            <span class="badge badge-gray-light">Remote (Brazil)</span>
+            <span class="badge badge-gray-light">Full-time</span>
           </div>
           <div>
-            <h3 class="text-heading-5 mb-3 font-normal">Technical project manager</h3>
+            <h3 class="text-heading-5 mb-3 font-normal">Support and Onboarding Specialist</h3>
             <p>
-              Lorem ipsum dolor sit amet consectetur. Nullam blandit dui gravida aliquam enim eu.
-              Adipiscing viverra vulputate curabitur est.
+              Help new customers set up their company, import records, and answer day-to-day questions.
             </p>
           </div>
           <div class="">
@@ -357,14 +339,13 @@ Career Positions section
           class="bg-background-1 dark:bg-background-6 space-y-8 p-11 rounded-[20px] hover:scale-[100.5%] hover:shadow-md transition-all duration-[400ms]"
         >
           <div class="flex items-center gap-2">
-            <span class="badge badge-gray-light">Canada</span>
-            <span class="badge badge-gray-light">Remote</span>
+            <span class="badge badge-gray-light">Remote (Brazil)</span>
+            <span class="badge badge-gray-light">Full-time</span>
           </div>
           <div>
-            <h3 class="text-heading-5 mb-3 font-normal">Marketing lead</h3>
+            <h3 class="text-heading-5 mb-3 font-normal">Product Designer</h3>
             <p>
-              Lorem ipsum dolor sit amet consectetur. Nullam blandit dui gravida aliquam enim eu.
-              Adipiscing viverra vulputate curabitur est.
+              Design simple flows for sales, inventory, and work orders by talking directly with the people who use the system.
             </p>
           </div>
           <div class="">
@@ -383,14 +364,13 @@ Career Positions section
           class="bg-background-1 dark:bg-background-6 space-y-8 p-11 rounded-[20px] hover:scale-[100.5%] hover:shadow-md transition-all duration-[400ms]"
         >
           <div class="flex items-center gap-2">
-            <span class="badge badge-gray-light">London</span>
-            <span class="badge badge-gray-light">Part-time</span>
+            <span class="badge badge-gray-light">São Paulo, SP</span>
+            <span class="badge badge-gray-light">Hybrid</span>
           </div>
           <div>
-            <h3 class="text-heading-5 mb-3 font-normal">Cybersecurity analyst</h3>
+            <h3 class="text-heading-5 mb-3 font-normal">Partnerships Executive</h3>
             <p>
-              Lorem ipsum dolor sit amet consectetur. Nullam blandit dui gravida aliquam enim eu.
-              Adipiscing viverra vulputate curabitur est.
+              Grow our partner program with accountants and small business consultants.
             </p>
           </div>
           <div class="">
@@ -409,14 +389,13 @@ Career Positions section
           class="bg-background-1 dark:bg-background-6 space-y-8 p-11 rounded-[20px] hover:scale-[100.5%] hover:shadow-md transition-all duration-[400ms]"
         >
           <div class="flex items-center gap-2">
-            <span class="badge badge-gray-light">New york</span>
-            <span class="badge badge-gray-light">Full-time</span>
+            <span class="badge badge-gray-light">Remote (Brazil)</span>
+            <span class="badge badge-gray-light">Part-time</span>
           </div>
           <div>
-            <h3 class="text-heading-5 mb-3 font-normal">Information security specialist</h3>
+            <h3 class="text-heading-5 mb-3 font-normal">Content Writer</h3>
             <p>
-              Lorem ipsum dolor sit amet consectetur. Nullam blandit dui gravida aliquam enim eu.
-              Adipiscing viverra vulputate curabitur est.
+              Write guides, articles, and documentation for decisao.net aimed at small business owners.
             </p>
           </div>
           <div class="">

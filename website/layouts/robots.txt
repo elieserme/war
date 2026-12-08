@@ -4,7 +4,7 @@ User-agent: *
 Allow: /
 
 # Sitemap
-# One sitemap covering every page in every language: English under /en/ and
-# Brazilian Portuguese under /br/. Translation pairs are linked with
+# One sitemap covering every page in every language: English under /en/,
+# Brazilian Portuguese under /br/, and Spanish under /es/. Translation sets are linked with
 # <xhtml:link rel="alternate" hreflang="..."> inside the sitemap.
 Sitemap: {{ "sitemap.xml" | absURL }}

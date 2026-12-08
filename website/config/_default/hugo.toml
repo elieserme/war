@@ -19,7 +19,7 @@ defaultContentLanguageInSubdir = true
   tag = "tags"
 
 [params]
-  keywords = "insurance, SaaS, Nexsas, blog, fintech, growth"
+  keywords = "ERP, small business ERP, business management software, inventory control, POS, work orders, cash flow, decisao.net"
   author = "decisao.net"
   ogImage = "/cache/images/shared/og-image.png"
   defaultImage = "/cache/images/ns-img-453.png"
@@ -36,11 +36,12 @@ defaultContentLanguageInSubdir = true
   label = "English"
   weight = 1
   locale = "en-us"
-  title = "Insurance || Nexsas"
+  title = "ERP for small businesses || decisao.net"
   contentDir = "content/en"
   [languages.en.params]
-    description = "Nexsas - flexible insurance plans for your health, home, car, and future. Get smart, personalized coverage fast."
-    blogIntro = "Our recent news and insights highlight the latest developments, achievements, and thought leadership shaping our journey forward. From product innovations and strategic partnerships to industry trends"
+    keywords = "ERP, small business ERP, business management software, inventory control, POS, work orders, cash flow, decisao.net"
+    description = "decisao.net - Online ERP for micro and small businesses: inventory, sales and POS, purchasing, work orders, finance, and reports in one place, in your browser."
+    blogIntro = "Practical articles on inventory, sales, finance, and taxes for small business owners, plus the latest updates from decisao.net."
 
 [languages.br]
   label = "Português (Brasil)"
@@ -52,3 +53,14 @@ defaultContentLanguageInSubdir = true
     keywords = "ERP, ERP para pequenas empresas, sistema de gestão, controle de estoque, PDV, ordem de serviço, fluxo de caixa, MEI, decisao.net"
     description = "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
     blogIntro = "Artigos práticos sobre estoque, vendas, finanças e tributos para quem toca uma micro ou pequena empresa, e as novidades da decisao.net."
+
+[languages.es]
+  label = "Español"
+  weight = 3
+  locale = "es"
+  title = "ERP para pequeñas empresas || decisao.net"
+  contentDir = "content/es"
+  [languages.es.params]
+    keywords = "ERP, ERP para pequeñas empresas, sistema de gestión, control de inventario, punto de venta, PDV, órdenes de servicio, flujo de caja, decisao.net"
+    description = "decisao.net - ERP en línea para micro y pequeñas empresas: inventario, ventas y punto de venta, compras, órdenes de servicio, finanzas e informes en un solo lugar, desde el navegador."
+    blogIntro = "Artículos prácticos sobre inventario, ventas, finanzas e impuestos para quienes dirigen una micro o pequeña empresa, junto con las novedades de decisao.net."

@@ -1,8 +1,8 @@
 ---
 title: "Security"
-seoTitle: "Security - Insurance || Nexsas"
-description: "Nexsas - the ultimate collection of 35+ premium HTML templates for SaaS businesses and startups. Built with Tailwind CSS, featuring responsive design, authentication flows, pricing pages, and modern UI components. Perfect for web applications and digital products."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Security || decisao.net"
+description: "decisao.net - Online ERP for micro and small businesses: inventory, sales and POS, purchasing, work orders, finance, and reports all in one place, right in your browser."
+keywords: ["ERP", "small business ERP", "management system", "inventory control", "POS", "work orders", "accounts payable and receivable", "cash flow", "micro business", "SMB", "decisao.net"]
 layout: "static"
 url: "/en/security.html"
 bodyClass: "dark:bg-background-7 bg-white"
@@ -11,7 +11,7 @@ bodyClass: "dark:bg-background-7 bg-white"
       <section class="pt-[140px] pb-16 lg:pb-20 xl:pt-[200px] xl:pb-28">
   <div class="main-container">
     <h1 data-ns-animate data-delay="0.1" class="text-center font-normal">
-      Security and compliance at Nexsas
+      Security and privacy at decisao.net
     </h1>
   </div>
 </section>
@@ -22,29 +22,25 @@ bodyClass: "dark:bg-background-7 bg-white"
       class="mx-auto flex w-full max-w-[1100px] flex-col items-start gap-y-5 lg:flex-row lg:gap-x-5"
     >
       <div data-ns-animate data-delay="0.1" class="sticky top-28 w-full max-w-[350px] space-y-2">
-        <p class="text-secondary dark:text-accent">Customer trust comes first</p>
-        <p>Form 8937</p>
+        <p class="text-secondary dark:text-accent">Your company's data comes first</p>
+        <p>LGPD</p>
       </div>
       <div class="space-y-6">
         <div data-ns-animate data-delay="0.2" class="space-y-2">
-          <h2 class="text-heading-5 font-normal">Customer trust comes first</h2>
+          <h2 class="text-heading-5 font-normal">Your company's data comes first</h2>
           <p>
-            At Nexsas, protecting your data is more than a promise it’s a foundation. Every product
-            decision starts with one question: Is this secure for our customers? We take your
-            privacy, integrity, and business data protection seriously.
+            At decisao.net, safeguarding your business data is part of the product, not an add-on. Sales, customers, inventory, and finances are sensitive information, and every engineering decision starts with one question: does this keep customer data safe?
           </p>
         </div>
         <div data-ns-animate data-delay="0.3" class="space-y-2">
-          <h2 class="text-heading-5 font-normal">Built for enterprise-grade security</h2>
+          <h2 class="text-heading-5 font-normal">Each company has its own isolated data</h2>
           <p>
-            Our infrastructure is designed with end-to-end encryption, zero-trust access, and
-            multi-layer defense systems that meet modern compliance standards. Whether you’re a
-            startup or global enterprise, Nexsas ensures your operations run safely and confidently.
+            Every company's records are separated by a dedicated tenant identifier, and every system query is filtered by it—one company can never see another's data. All connections use encrypted HTTPS, passwords are hashed with Argon2id, and sessions expire and renew securely.
           </p>
         </div>
         <div data-ns-animate data-delay="0.4">
-          <h2 class="text-heading-5 mb-2 font-normal">Our Commitment to Security</h2>
-          <p>We continuously improve our systems through:</p>
+          <h2 class="text-heading-5 mb-2 font-normal">Our commitment to security</h2>
+          <p>We keep the system protected with:</p>
           <ul class="mt-4 mb-6 space-y-3">
             <li class="flex items-center gap-x-2">
               <span
@@ -64,7 +60,7 @@ bodyClass: "dark:bg-background-7 bg-white"
                 </svg>
               </span>
               <p class="text-secondary/80 dark:text-accent/80">
-                Dedicated Security Experts monitoring and managing platform integrity 24/7.
+                Role-based permissions: each user sees and does only what their role allows.
               </p>
             </li>
             <li class="flex items-center gap-x-2">
@@ -85,8 +81,7 @@ bodyClass: "dark:bg-background-7 bg-white"
                 </svg>
               </span>
               <p class="text-secondary/80 dark:text-accent/80">
-                Regular Compliance Audits aligned with industry standards such as ISO 27001, SOC 2,
-                and GDPR.
+                Change history and trash bin: you know who changed what and when, and you can restore deleted records.
               </p>
             </li>
             <li class="flex items-center gap-x-2">
@@ -107,30 +102,24 @@ bodyClass: "dark:bg-background-7 bg-white"
                 </svg>
               </span>
               <p class="text-secondary/80 dark:text-accent/80">
-                Advanced Threat Detection powered by AI to identify and neutralize risks before they
-                escalate.
+                Automated tests that verify tenant isolation between companies on every change to the system.
               </p>
             </li>
           </ul>
           <p>
-            Our cloud platform’s infrastructure and operations are certified compliant with the
-            following industry best practice standards and frameworks:
+            The decisao.net infrastructure follows industry best practices and the requirements of Brazil's General Data Protection Law (LGPD):
           </p>
         </div>
         <div data-ns-animate data-delay="0.5" class="space-y-2">
-          <h2 class="text-heading-5 font-normal">Transparency & trust</h2>
+          <h2 class="text-heading-5 font-normal">Transparency and trust</h2>
           <p>
-            We believe in full transparency. Every customer gets access to our updated security
-            whitepapers, audit results, and incident response procedures—so you always know how your
-            data is protected.
+            Your data belongs to your company. You can export your reports and records whenever you want, and we clearly explain how information is handled in our Privacy Policy.
           </p>
         </div>
         <div data-ns-animate data-delay="0.6" class="space-y-2">
-          <h2 class="text-heading-5 font-normal">Secure cloud Infrastructure</h2>
+          <h2 class="text-heading-5 font-normal">Cloud infrastructure</h2>
           <p>
-            Nexsas operates on trusted global cloud partners with built-in redundancy, encrypted
-            backups, and continuous uptime monitoring. Our team ensures operational resilience, no
-            matter the scale or complexity of your business.
+            decisao.net runs in the cloud on a PostgreSQL database, S3-compatible file storage, and continuous uptime monitoring. You don't need your own server or have to worry about updates.
           </p>
         </div>
       </div>

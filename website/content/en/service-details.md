@@ -1,8 +1,8 @@
 ---
-title: "Service details"
-seoTitle: "Service details - Insurance || Nexsas"
-description: "Nexsas - the ultimate collection of 35+ premium HTML templates for SaaS businesses and startups. Built with Tailwind CSS, featuring responsive design, authentication flows, pricing pages, and modern UI components. Perfect for web applications and digital products."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+title: "Work Orders"
+seoTitle: "Work Orders || decisao.net"
+description: "decisao.net - Online ERP for micro and small businesses: inventory, sales and POS, purchasing, work orders, finance, and reports all in one place, right in your browser."
+keywords: ["ERP", "small business ERP", "management system", "inventory control", "POS", "work orders", "accounts payable and receivable", "cash flow", "micro business", "SMB", "decisao.net"]
 layout: "static"
 url: "/en/service-details.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
@@ -12,12 +12,12 @@ cta:
   aria: Use Case Overview
   badge: hidden
   badgeText: ''
-  headline: Build a complete website using the assistance
+  headline: Organize your business management with decisao.net
   highlight: true
-  lead: Start your free trial today and see your ideas come to life easily and creatively.
+  lead: Create your account and start managing inventory, sales, and finances in minutes.
   button: Get started
   point1: No credit card required
-  point2: 14-Day free trial
+  point2: 14-day free trial
   placeholder: Enter your email
 ---
 
@@ -29,20 +29,15 @@ Content  section
     <div class="flex items-start lg:gap-[72px]">
       <div class="w-full max-w-full lg:max-w-[767px]">
         <div class="services-details-content mb-[72px]">
-          <h2 data-ns-animate data-delay="0.3" id="track-conversions">Track conversions</h2>
+          <h2 data-ns-animate data-delay="0.3" id="track-conversions">Work orders</h2>
           <p data-ns-animate data-delay="0.4">
-            Lorem ipsum dolor sit amet consectetur. Nullam blandit dui gravida aliquam enim eu.
-            Adipiscing viverra vulputate curabitur est.
+            From intake to delivery, every piece of equipment tracked in one place—with parts, labor, customer approval, and finances fully integrated.
           </p>
           <p data-ns-animate data-delay="0.5">
-            Morbi lorem proin morbi tempor risus. Nisl lobortis diam id faucibus pretium vitae
-            suspendisse sed accumsan. Sodales morbi tristique elit cursus gravida. Ullamcorper
-            commodo eget pulvinar pretium. Condimentum rhoncus commodo amet nec auctor nibh vel mi
-            blandit.
+            Repair shops, garages, and service providers lose time and money when work orders stay on paper: equipment gets forgotten on the bench, used parts aren't deducted from stock, and agreed prices get lost. In decisao.net, every work order is a living record with status, assignee, and full history.
           </p>
           <p data-ns-animate data-delay="0.6">
-            Neque ultrices nunc condimentum morbi risus tincidunt. Vel arcu lacus non ornare.
-            Porttitor in rhoncus magna augue adipiscing.
+            Each work order has its own number, customer, equipment with reported issue, assigned technician, and estimated delivery date—accessible at any time from the front desk or the workbench.
           </p>
           <figure
             data-ns-animate
@@ -52,21 +47,17 @@ Content  section
           >
             <img
               src="/cache/images/ns-img-397.png"
-              alt="service-details"
+              alt="Work order in decisao.net"
               class="size-full object-cover"
             />
           </figure>
 
-          <h2 data-ns-animate data-delay="0.1" id="sales-management">What’s included</h2>
+          <h2 data-ns-animate data-delay="0.1" id="sales-management">What's included</h2>
           <p data-ns-animate data-delay="0.2">
-            Morbi lorem proin morbi tempor risus. Nisl lobortis diam id faucibus pretium vitae
-            suspendisse sed accumsan. Sodales morbi tristique elit cursus gravida. Ullamcorper
-            commodo eget pulvinar pretium. Condimentum rhoncus commodo amet nec auctor nibh vel mi
-            blandit.
+            The module covers the entire technical service lifecycle: intake at the counter, diagnostics, customer quote approval, execution with parts and services, and delivery with payment posted straight to finance.
           </p>
           <p data-ns-animate data-delay="0.3">
-            Neque ultrices nunc condimentum morbi risus tincidunt. Vel arcu lacus non ornare.
-            Porttitor in rhoncus magna augue adipiscing.
+            Used parts are automatically deducted from inventory, and the work order total generates the receivable—paid upfront or in installments.
           </p>
 
           <!-- =========================
@@ -90,7 +81,7 @@ Content list section
       </svg>
     </span>
     <span class="text-tagline-1 font-normal text-secondary dark:text-accent">
-      Drag-and-drop automation builder
+      Equipment records with brand, model, serial number, and reported issue
     </span>
   </li>
   <li data-ns-animate data-delay="0.2" class="flex items-center gap-3">
@@ -111,7 +102,7 @@ Content list section
     </span>
 
     <span class="text-tagline-1 font-normal text-secondary dark:text-accent">
-      Trigger-based Actions
+      Status workflow: open, in diagnostics, awaiting approval, awaiting parts, in progress, completed, and delivered
     </span>
   </li>
   <li data-ns-animate data-delay="0.3" class="flex items-center gap-3">
@@ -132,7 +123,7 @@ Content list section
     </span>
 
     <span class="text-tagline-1 font-normal text-secondary dark:text-accent">
-      Multi-step workflows
+      Parts and service line items with pricing, discounts, and assigned technician
     </span>
   </li>
   <li data-ns-animate data-delay="0.4" class="flex items-center gap-3">
@@ -153,7 +144,7 @@ Content list section
     </span>
 
     <span class="text-tagline-1 font-normal text-secondary dark:text-accent">
-      Pre-built templates
+      Customer quote approval and signature on delivery
     </span>
   </li>
   <li data-ns-animate data-delay="0.5" class="flex items-center gap-3">
@@ -174,7 +165,7 @@ Content list section
     </span>
 
     <span class="text-tagline-1 font-normal text-secondary dark:text-accent">
-      Real-time logs & error handling
+      Status and change history &amp; work order printing
     </span>
   </li>
 </ul>
@@ -183,21 +174,17 @@ Content list section
           <figure data-ns-animate data-delay="0.3" class="max-w-[767px] overflow-hidden rounded-xl">
             <img
               src="/cache/images/ns-img-398.png"
-              alt="service-details"
+              alt="Work order workflow"
               class="size-full object-cover"
             />
           </figure>
 
           <h2 data-ns-animate data-delay="0.2" id="use-cases">Use cases</h2>
           <p data-ns-animate data-delay="0.3">
-            Morbi lorem proin morbi tempor risus. Nisl lobortis diam id faucibus pretium vitae
-            suspendisse sed accumsan. Sodales morbi tristique elit cursus gravida. Ullamcorper
-            commodo eget pulvinar pretium. Condimentum rhoncus commodo amet nec auctor nibh vel mi
-            blandit.
+            Any business that takes in equipment, a vehicle, or a service request and needs to track it through delivery benefits from the work orders module.
           </p>
           <p data-ns-animate data-delay="0.4">
-            Neque ultrices nunc condimentum morbi risus tincidunt. Vel arcu lacus non ornare.
-            Porttitor in rhoncus magna augue adipiscing.
+            Here are a few examples of how companies use work orders day to day:
           </p>
 
           <!-- =========================
@@ -209,53 +196,49 @@ Content list v2  section
     data-delay="0.5"
     class="text-secondary/60 dark:text-accent/60 font-normal text-tagline-1"
   >
-    Automatically send onboarding emails after a new user signs up
+    Phone, computer, and electronics repair shops
   </li>
   <li
     data-ns-animate
     data-delay="0.6"
     class="text-secondary/60 dark:text-accent/60 font-normal text-tagline-1"
   >
-    Trigger invoice generation when a deal closes in your CRM
+    Auto and motorcycle repair shops, with parts and labor on the same work order
   </li>
   <li
     data-ns-animate
     data-delay="0.8"
     class="text-secondary/60 dark:text-accent/60 font-normal text-tagline-1"
   >
-    Update dashboards when new data is uploaded
+    Machinery and equipment maintenance with field technicians
   </li>
   <li
     data-ns-animate
     data-delay="0.9"
     class="text-secondary/60 dark:text-accent/60 font-normal text-tagline-1"
   >
-    Assign tasks to the right team members based on project status
+    Service providers who need quote approval before starting a job
   </li>
 </ul>
 
 
           <figure data-ns-animate data-delay="0.4" class="max-w-[767px] overflow-hidden rounded-xl">
-            <img src="/cache/images/ns-img-399.jpg" alt="service-details" class="block dark:hidden" />
+            <img src="/cache/images/ns-img-399.jpg" alt="Work order in decisao.net" class="block dark:hidden" />
             <img
               src="/cache/images/ns-img-dark-216.jpg"
-              alt="service-details"
+              alt="Work order in decisao.net"
               class="hidden dark:block"
             />
           </figure>
 
           <h2 data-ns-animate data-delay="0.2" id="real-time-analytics">
-            Built-in security & controls
+            Control and security
           </h2>
           <p data-ns-animate data-delay="0.3">
-            Morbi lorem proin morbi tempor risus. Nisl lobortis diam id faucibus pretium vitae
-            suspendisse sed accumsan. Sodales morbi tristique elit cursus gravida. Ullamcorper
-            commodo eget pulvinar pretium. Condimentum rhoncus commodo amet nec auctor nibh vel mi
-            blandit.
+            Each technician sees the work orders assigned to them, and every status update is logged with the user and timestamp. Managers track deadlines and see what is held up at every stage.
           </p>
           <p data-ns-animate data-delay="0.4">
-            Neque ultrices nunc condimentum morbi risus tincidunt. Vel arcu lacus non ornare.
-            Porttitor in rhoncus magna augue adipiscing.
+            Nothing gets lost: a deleted work order goes to the trash bin and can be restored along with its complete history.
           </p>
 
           <!-- =========================
@@ -267,7 +250,7 @@ Content list v3  section
       <span class="ns-shape-7 text-[36px] text-secondary dark:text-accent"></span>
     </div>
     <span class="text-tagline-1 font-medium text-secondary dark:text-accent">
-      Role-based permissions
+      Role-based permissions (technician, salesperson, manager)
     </span>
   </li>
   <li data-ns-animate data-delay="0.2" class="flex items-center gap-3">
@@ -275,7 +258,7 @@ Content list v3  section
       <span class="ns-shape-14 text-[36px] text-secondary dark:text-accent"></span>
     </div>
     <span class="text-tagline-1 font-medium text-secondary dark:text-accent">
-      Encrypted data processing
+      Automatic deduction of parts from inventory
     </span>
   </li>
   <li data-ns-animate data-delay="0.3" class="flex items-center gap-3">
@@ -283,7 +266,7 @@ Content list v3  section
       <span class="ns-shape-11 text-[36px] text-secondary dark:text-accent"></span>
     </div>
     <span class="text-tagline-1 font-medium text-secondary dark:text-accent">
-      Full audit logs
+      Complete change history
     </span>
   </li>
   <li data-ns-animate data-delay="0.4" class="flex items-center gap-3">
@@ -291,7 +274,7 @@ Content list v3  section
       <span class="ns-shape-32 text-[36px] text-secondary dark:text-accent"></span>
     </div>
     <span class="text-tagline-1 font-medium text-secondary dark:text-accent">
-      GDPR & SOC 2 compliant
+      Account receivable generated upon delivery
     </span>
   </li>
 </ul>
@@ -299,10 +282,9 @@ Content list v3  section
         </div>
         <div class="mt-[70px] space-y-14" id="live-data-insights">
           <div class="space-y-3">
-            <h4 data-ns-animate data-delay="0.1" class="text-heading-2">What our users say</h4>
+            <h4 data-ns-animate data-delay="0.1" class="text-heading-2">What our customers say</h4>
             <p data-ns-animate data-delay="0.2" class="text-tagline-1">
-              “Nexsas delivered our entire platform ahead of schedule—flawless execution and real
-              partnership.”
+              “Before, devices would get lost on the workbench. Today every single one has its own work order, and customers know exactly what stage their repair is in.”
             </p>
           </div>
           <div data-ns-animate data-delay="0.1" class="bg-secondary space-y-6 rounded-[20px] p-8">
@@ -313,8 +295,7 @@ Content list v3  section
             </figure>
             <blockquote>
               <p data-ns-animate data-delay="0.3" class="text-white">
-                “Workflow Automation helped us eliminate hours of manual work each week. Now, our
-                ops team can focus on strategic initiatives instead of button-clicking.”
+                “With parts automatically deducted from stock right inside the work order, we stopped losing money on components we used and forgot to bill. And finance receives the receivable ready to go.”
               </p>
             </blockquote>
             <div>
@@ -322,7 +303,7 @@ Content list v3  section
                 John Smith
               </p>
               <p data-ns-animate data-delay="0.5" class="text-tagline-2 text-accent/60 font-normal">
-                Lorem ipsum
+                Repair shop owner
               </p>
             </div>
           </div>
@@ -335,7 +316,7 @@ Content list v3  section
         data-delay="0.3"
       >
         <div class="bg-background-1 dark:bg-background-6 w-full space-y-4 rounded-[20px] p-11">
-          <h3 class="text-heading-5">Categories</h3>
+          <h3 class="text-heading-5">Modules</h3>
           <ul class="table-of-list w-full">
             <li>
               <a
@@ -343,7 +324,7 @@ Content list v3  section
                 class="lenis-scroll-to border-b-stroke-4 dark:border-b-stroke-7 flex items-center justify-between border-b py-4"
               >
                 <span class="text-secondary dark:text-accent text-lg leading-[27px] font-medium">
-                  Track conversions
+                  Work orders
                 </span>
 
                 <span>
@@ -374,7 +355,7 @@ Content list v3  section
                 <span
                   class="text-secondary/60 dark:text-accent/60 text-lg leading-[27px] font-normal"
                 >
-                  Sales management
+                  Sales and POS
                 </span>
                 <span class="invisible">
                   <svg
@@ -404,7 +385,7 @@ Content list v3  section
                 <span
                   class="text-secondary/60 dark:text-accent/60 text-lg leading-[27px] font-normal"
                 >
-                  Use cases
+                  Inventory and purchasing
                 </span>
                 <span class="invisible">
                   <svg
@@ -434,7 +415,7 @@ Content list v3  section
                 <span
                   class="text-secondary/60 dark:text-accent/60 text-lg leading-[27px] font-normal"
                 >
-                  Real-time analytics
+                  Finance
                 </span>
                 <span class="invisible">
                   <svg
@@ -464,7 +445,7 @@ Content list v3  section
                 <span
                   class="text-secondary/60 dark:text-accent/60 text-lg leading-[27px] font-normal"
                 >
-                  Live data insights
+                  Reports and dashboard
                 </span>
                 <span class="invisible">
                   <svg

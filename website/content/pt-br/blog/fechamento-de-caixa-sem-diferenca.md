@@ -9,6 +9,7 @@ image: "/cache/images/ns-img-453.png"
 readTime: 4
 description: "Sete hábitos simples para fechar o caixa da loja todos os dias, conferir os valores por forma de pagamento e acabar com as diferenças."
 keywords: ["fechamento de caixa", "PDV", "sangria", "suprimento", "varejo"]
+translationKey: "blog-cash-register-closing"
 ---
 
 ### Introdução

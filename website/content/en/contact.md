@@ -1,8 +1,8 @@
 ---
 title: "Contact"
-seoTitle: "Contact - Insurance || Nexsas"
-description: "Nexsas - the ultimate collection of 35+ premium HTML templates for SaaS businesses and startups. Built with Tailwind CSS, featuring responsive design, authentication flows, pricing pages, and modern UI components. Perfect for web applications and digital products."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Contact || decisao.net"
+description: "decisao.net - Online ERP for micro and small businesses: inventory, sales and POS, purchasing, work orders, finance, and reports all in one place, right in your browser."
+keywords: ["ERP", "small business ERP", "management system", "inventory control", "POS", "work orders", "accounts payable and receivable", "cash flow", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/en/contact.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
@@ -12,12 +12,12 @@ cta:
   aria: Use Case Overview
   badge: yellow
   badgeText: Get started
-  headline: Build a complete website using the assistance
+  headline: "Organize your business management with decisao.net"
   highlight: false
-  lead: Start your free trial today and see your ideas come to life easily and creatively.
+  lead: Create your account and start tracking inventory, sales, and finances in just a few minutes.
   button: Get started
   point1: No credit card required
-  point2: 14-Day free trial
+  point2: 14-day free trial
   placeholder: Enter your email
 ---
 
@@ -26,17 +26,15 @@ Contact
 ===========================-->
 <section
   class="pt-32 pb-14 sm:pt-36 md:pt-42 md:pb-16 lg:pb-20 xl:pt-[180px] xl:pb-[100px]"
-  aria-label="Contact Information and Form"
+  aria-label="Contact information and form"
 >
   <div class="main-container">
     <div class="space-y-[70px]">
       <!-- heading  -->
       <div class="mx-auto max-w-[680px] space-y-3 text-center">
-        <h2 data-ns-animate data-delay="0.2">Reach out to our support team for help.</h2>
+        <h2 data-ns-animate data-delay="0.2">Talk to the decisao.net team.</h2>
         <p data-ns-animate data-delay="0.3">
-          Whether you have a question, need technical assistance, or just want some guidance, our
-          support team is here to help. We're available around the clock to provide quick and
-          friendly support.
+          Want to see the system in action, ask a question about plans, or need help setting up your company? Send us a message: we reply on business days, in Portuguese, with people who understand small businesses.
         </p>
       </div>
 
@@ -55,21 +53,21 @@ Contact
             >
               <img
                 src="/cache/images/ns-img-510.png"
-                alt="Decorative gradient overlay"
+                alt="Decorative detail"
                 class="size-full object-cover"
               />
             </figure>
             <figure class="mx-auto size-10 overflow-hidden">
               <img
                 src="/cache/images/icons/home.svg"
-                alt="Office location icon"
+                alt="Address icon"
                 class="size-full object-cover"
               />
             </figure>
 
             <div class="space-y-2.5">
-              <p class="text-heading-6 text-accent">Our Address</p>
-              <p class="text-accent/60">2464 Royal Ln. Mesa, New Jersey 45463</p>
+              <p class="text-heading-6 text-accent">Our address</p>
+              <p class="text-accent/60">São Paulo, SP — Brazil</p>
             </div>
           </div>
 
@@ -83,7 +81,7 @@ Contact
             >
               <img
                 src="/cache/images/ns-img-509.png"
-                alt="Decorative gradient overlay"
+                alt="Decorative detail"
                 class="size-full object-cover"
               />
             </figure>
@@ -98,9 +96,9 @@ Contact
               </figure>
 
               <div class="space-y-2.5">
-                <p class="text-heading-6 text-accent">Email Us</p>
+                <p class="text-heading-6 text-accent">Email us</p>
                 <p class="text-accent/60">
-                  <a href="mailto:hello@Nexsas.com">hello@Nexsas.com</a>
+                  <a href="mailto:info@decisao.net">info@decisao.net</a>
                 </p>
               </div>
             </div>
@@ -114,7 +112,7 @@ Contact
             <figure
               class="pointer-events-none absolute top-[-264px] left-[-255px] size-[450px] select-none"
             >
-              <img src="/cache/images/ns-img-498.png" alt="Decorative gradient overlay" />
+              <img src="/cache/images/ns-img-498.png" alt="Decorative detail" />
             </figure>
 
             <div class="space-y-6">
@@ -127,9 +125,9 @@ Contact
               </figure>
 
               <div class="space-y-2.5">
-                <p class="text-heading-6 text-accent">Call Us</p>
+                <p class="text-heading-6 text-accent">Call us</p>
                 <p class="text-accent/60">
-                  <a href="tel:+391035256845933">+391 (0)35 2568 4593</a>
+                  <a href="tel:+5511966010101">+55 11 966 010101</a>
                 </p>
               </div>
             </div>
@@ -142,7 +140,7 @@ Contact
           data-delay="0.3"
           class="dark:bg-background-6 mx-auto w-full max-w-[847px] rounded-4xl bg-white p-6 md:p-8 lg:p-11"
         >
-          <form action="/index.html" method="POST" class="space-y-8">
+          <form action="/en/index.html" method="POST" class="space-y-8">
             <!-- name and phone number  -->
             <div class="flex flex-col items-center justify-between gap-8 md:flex-row">
               <!--  name -->
@@ -168,13 +166,13 @@ Contact
                 <label
                   for="number"
                   class="text-tagline-2 text-secondary dark:text-accent block font-medium"
-                  >Your number</label
+                  >Your phone or WhatsApp</label
                 >
                 <input
                   type="text"
                   id="number"
                   name="number"
-                  placeholder="Enter your number"
+                  placeholder="Enter your phone number"
                   required
                   autocomplete="tel"
                   class="dark:focus-visible:border-stroke-4/20 dark:border-stroke-7 dark:bg-background-6 border-stroke-3 bg-background-1 text-tagline-2 placeholder:text-secondary/60 focus:border-secondary placeholder:text-tagline-2 dark:placeholder:text-accent/60 dark:text-accent h-[48px] w-full rounded-full border px-[18px] py-3 font-normal placeholder:font-normal focus:outline-none xl:h-[41px]"
@@ -222,13 +220,13 @@ Contact
               <label
                 for="message"
                 class="text-tagline-2 text-secondary dark:text-accent block font-medium"
-                >Write message</label
+                >Write your message</label
               >
               <textarea
                 id="message"
                 name="message"
                 rows="7"
-                placeholder="Enter your messages"
+                placeholder="Enter your message"
                 required
                 class="dark:bg-background-6 dark:border-stroke-7 border-stroke-3 bg-background-1 text-tagline-2 placeholder:text-secondary/60 focus:border-secondary dark:focus-visible:border-stroke-4/20 placeholder:text-tagline-2 dark:placeholder:text-accent/60 dark:text-accent w-full rounded-xl border px-[18px] py-3 font-normal placeholder:font-normal focus:outline-none"
               ></textarea>
@@ -246,7 +244,7 @@ Contact
                 for="terms"
                 class="text-tagline-3 text-secondary/60 dark:text-accent/60 cursor-pointer"
               >
-                I agree with the
+                I agree to the
                 <a href="#" class="text-primary-500 text-tagline-3 underline"
                   >terms and conditions</a
                 >
@@ -258,7 +256,7 @@ Contact
               type="submit"
               class="btn btn-md btn-secondary hover:btn-primary dark:btn-accent w-full first-letter:uppercase before:content-none"
             >
-              Submit
+              Send
             </button>
           </form>
         </div>
@@ -272,7 +270,7 @@ Conatct Map
 ===========================-->
 <section
   class="md:pt-[80px] lg:pt-[100px] pb-[100px] md:pb-[150px] lg:pb-[200px]"
-  aria-label="Location Map"
+  aria-label="Location map"
 >
   <div class="main-container">
     <div

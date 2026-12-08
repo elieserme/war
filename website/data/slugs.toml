@@ -1,5 +1,5 @@
-# Portuguese slug translations for navigation links
-# Used in header.html, footer.html, etc. to generate translated URLs
+# Localized slug translations for navigation links
+# Used by layouts/partials/page-url.html in header.html, footer.html, etc.
 
 [pt-br]
 404 = "404"
@@ -32,3 +32,35 @@ support = "suporte"
 terms-conditions = "termos-condicoes"
 use-cases = "casos-uso"
 why-choose-us = "por-que-escolher-nos"
+
+[es]
+404 = "404"
+about = "nosotros"
+affiliate-policy = "politica-afiliados"
+analytics = "analisis"
+brandkit = "brandkit"
+career = "carreras"
+career-details = "detalles-carrera"
+changelog = "changelog"
+contact = "contacto"
+download = "descargas"
+faq = "faq"
+features = "funciones"
+gdpr = "rgpd"
+glossary = "glosario"
+glossary-details = "detalles-glosario"
+legal = "legal"
+our-manifesto = "nuestro-manifiesto"
+press = "prensa"
+pricing = "precios"
+privacy-policy = "politica-privacidad"
+process = "proceso"
+referral-program = "programa-referidos"
+refund-policy = "politica-reembolso"
+security = "seguridad"
+service-details = "detalles-servicio"
+services = "servicios"
+support = "soporte"
+terms-conditions = "terminos-condiciones"
+use-cases = "casos-uso"
+why-choose-us = "por-que-elegirnos"

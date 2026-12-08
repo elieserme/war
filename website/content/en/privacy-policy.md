@@ -1,23 +1,23 @@
 ---
 title: "Privacy Policy"
-seoTitle: "Privacy Policy - Insurance || Nexsas"
-description: "Nexsas - the ultimate collection of 35+ premium HTML templates for SaaS businesses and startups. Built with Tailwind CSS, featuring responsive design, authentication flows, pricing pages, and modern UI components. Perfect for web applications and digital products."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Privacy Policy || decisao.net"
+description: "decisao.net - Online ERP for micro and small businesses: inventory, sales and POS, purchasing, work orders, finance, and reports all in one place, right in your browser."
+keywords: ["ERP", "small business ERP", "management system", "inventory control", "POS", "work orders", "accounts payable and receivable", "cash flow", "micro business", "SMB", "decisao.net"]
 layout: "static"
 url: "/en/privacy-policy.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
 cta:
   darkBg: '5'
   bg: white
-  aria: Use Case Overview
+  aria: Usage overview
   badge: yellow
   badgeText: Get started
-  headline: Ready to start earning with Nexsas?
+  headline: Ready to organize your business?
   highlight: false
-  lead: If you have any questions, feel free to reach out to our team.
+  lead: "Have any questions? Talk to our team."
   button: Get started
   point1: No credit card required
-  point2: 14-Day free trial
+  point2: 14-day free trial
   placeholder: Enter your email
 ---
 
@@ -28,37 +28,28 @@ Privacy section
   <div class="main-container">
     <div class="privacy-policy space-y-[75px]">
       <div class="space-y-2">
-        <h2 data-ns-animate data-delay="0.1">Data protection guidelines</h2>
+        <h2 data-ns-animate data-delay="0.1">Personal data protection</h2>
         <p data-ns-animate data-delay="0.2">
-          <span class="text-secondary dark:text-accent">Nexsas</span> is a product operated by
-          <span class="text-secondary dark:text-accent">Nexsas Technologies LLC</span>. We
-          specialize in property management solutions, empowering businesses worldwide to streamline
-          their operations efficiently. We are committed to protecting your privacy and handling
-          your information transparently.
+          <span class="text-secondary dark:text-accent">decisao.net</span> is a product operated by
+          <span class="text-secondary dark:text-accent">[to be filled: legal entity name]</span>. We provide an online ERP for Brazilian micro and small businesses, and we take the protection of personal data seriously, in compliance with the Brazilian General Data Protection Law (Law No. 13.709/2018 — LGPD).
         </p>
       </div>
       <div data-ns-animate data-delay="0.3" class="space-y-2">
-        <h4>Nexsas privacy policy</h4>
+        <h4>decisao.net Privacy Policy</h4>
         <p>
-          This Privacy Policy describes how your personal information is collected, used, and shared
-          when you visit, subscribe, register, or make a purchase from
-          <a href="https://Nexsas.com" class="text-secondary dark:text-accent">
-            https://Nexsas.com
+          This Privacy Policy describes how personal data is collected, used, and shared when you visit the website, create an account, use the system, or subscribe to a plan at
+          <a href="https://decisao.net" class="text-secondary dark:text-accent">
+            https://decisao.net
           </a>
-          (the "Site").
+          (the "Site" and the "System").
         </p>
       </div>
       <div data-ns-animate data-delay="0.4" class="space-y-6">
         <div class="space-y-2">
-          <h4>Personal information we collect</h4>
+          <h4>Data we collect</h4>
           <p>
-            When you visit the Site, we automatically collect certain information about your device,
-            including information about your web browser, IP address, time zone, and cookies
-            installed on your device. Additionally, as you browse the Site, we collect information
-            about the individual pages you view, what websites or search terms referred you to the
-            Site, and how you interact with the Site. We call this automatically-collected
-            information
-            <span class="text-secondary dark:text-accent">"Device Information." </span>
+            When you visit the Site, we automatically collect certain information about your device, such as your browser, IP address, time zone, and installed cookies. We also record the pages you visit and how you reached the Site. We refer to this data as
+            <span class="text-secondary dark:text-accent">"Browsing information." </span>
           </p>
         </div>
 
@@ -69,7 +60,7 @@ Privacy section
         >
           <li>
             <strong class="text-secondary dark:text-accent font-normal">Cookies – </strong>
-            Data files placed on your device, often including an anonymous unique identifier. <br />
+            Small files stored on your device, usually containing an anonymous identifier, used to maintain your session and remember preferences. <br />
             ( Learn more about cookies and how to disable them:
             <a href="http://www.allaboutcookies.org" class="text-secondary">
               http://www.allaboutcookies.org
@@ -77,21 +68,20 @@ Privacy section
             )
           </li>
           <li>
-            <strong class="text-secondary dark:text-accent font-normal"> Log Files – </strong>
-            Track actions on the Site and collect IP address, browser type, ISP, referring/exit
-            pages, and timestamps.
+            <strong class="text-secondary dark:text-accent font-normal"> Access logs – </strong>
+            Record actions on the Site and in the System, including IP address, browser, date, and time, as required by Brazil's Internet Civil Rights Framework (Marco Civil da Internet).
           </li>
           <li>
             <strong class="text-secondary dark:text-accent font-normal">
-              Web Beacons, Tags, and Pixels –
+              Change history –
             </strong>
-            Electronic files to monitor site usage and interaction.
+            In the System, every record change stores the user and timestamp for your own company's audit trail.
           </li>
           <li>
             <strong class="text-secondary dark:text-accent font-normal">
-              Google Analytics and Pixels –
+              Analytics tools –
             </strong>
-            Collect traffic-related information and interaction behavior.
+            May collect information about Site traffic and usage to help us improve our pages.
           </li>
         </ul>
       </div>
@@ -101,9 +91,7 @@ Privacy section
           <div class="col-span-12 lg:col-span-6">
             <div data-ns-animate data-delay="0.6" class="mb-[70px] text-left">
               <p class="max-w-[550px]">
-                When you make or attempt to purchase through the Site, we collect information such
-                as your name, email address, billing address, shipping address, payment details, and
-                any other relevant data necessary to process your order.
+                When you create an account or subscribe to a plan, we collect your name, email, phone number, company details (CNPJ or CPF, legal name, address), and the details required for billing. The data your company enters into the System (customers, suppliers, sales) is processed by us solely as a data processor, on behalf of your company.
               </p>
             </div>
             <figure
@@ -114,7 +102,7 @@ Privacy section
               <img
                 src="/cache/images/ns-img-391.png"
                 class="size-full object-cover"
-                alt="support-contact"
+                alt="Privacy contact"
               />
             </figure>
           </div>
@@ -140,13 +128,13 @@ Privacy section
                   for="billing-shipping-addresses"
                   class="text-tagline-1 text-secondary dark:text-accent block font-medium"
                 >
-                  Billing and shipping addresses
+                  Company address
                 </label>
                 <input
                   type="text"
                   name="billing-shipping-addresses"
                   id="billing-shipping-addresses"
-                  placeholder="Billing and shipping addresses"
+                  placeholder="Company address"
                   class="dark:text-accent dark:bg-background-6 border-stroke-3 dark:border-stroke-7 bg-background-1 focus-visible:outline-primary-500 placeholder:text-tagline-1 placeholder:text-secondary/60 dark:placeholder:text-accent/60 shadow-1 block h-12 w-full rounded-full border px-[18px] py-3 font-normal placeholder:font-normal focus-visible:outline"
                 />
               </fieldset>
@@ -155,13 +143,13 @@ Privacy section
                   for="payment-information"
                   class="text-tagline-1 text-secondary dark:text-accent block font-medium"
                 >
-                  Payment information
+                  Payment details
                 </label>
                 <input
                   type="text"
                   name="payment-information"
                   id="payment-information"
-                  placeholder="credit card, PayPal, or bank details"
+                  placeholder="Credit card, PIX, or boleto"
                   class="dark:text-accent dark:bg-background-6 border-stroke-3 dark:border-stroke-7 bg-background-1 focus-visible:outline-primary-500 placeholder:text-tagline-1 placeholder:text-secondary/60 dark:placeholder:text-accent/60 shadow-1 block h-12 w-full rounded-full border px-[18px] py-3 font-normal placeholder:font-normal focus-visible:outline"
                 />
               </fieldset>
@@ -192,7 +180,7 @@ Privacy section
                   for="agree-terms"
                   class="text-tagline-3 text-secondary/60 dark:text-accent/60 cursor-pointer"
                 >
-                  I agree with the
+                  I agree to the
                   <a href="#" class="text-primary-500 text-tagline-3 underline"
                     >terms and conditions</a
                   >
@@ -211,59 +199,55 @@ Privacy section
 
       <div data-ns-animate data-delay="0.5" class="space-y-6">
         <div class="space-y-2">
-          <h4>How we use your personal information</h4>
-          <p>We use the collected Order Information to:</p>
+          <h4>How we use personal data</h4>
+          <p>We use account data to:</p>
         </div>
         <ul
           class="text-tagline-1 text-secondary/60 dark:text-accent/60 list-inside space-y-3 font-normal"
         >
-          <li>Process your orders, payments, and generate invoices</li>
-          <li>Communicate with you</li>
-          <li>Screen for potential fraud or risks</li>
+          <li>Provide the service, bill your subscription, and issue invoices</li>
+          <li>Send account, system, and support notifications</li>
+          <li>Prevent fraud and protect account security</li>
           <li>
-            Provide you with information or promotions related to our services, when aligned with
-            your preferences
+            Send decisao.net updates and news, when you opt in
           </li>
         </ul>
         <div class="space-y-2">
-          <p class="text-secondary dark:text-accent">We use the collected Order Information to:</p>
+          <p class="text-secondary dark:text-accent">We use browsing information to:</p>
 
           <ul
             class="text-tagline-1 text-secondary/60 dark:text-accent/60 list-inside space-y-3 font-normal"
           >
-            <li>Improve and optimize the Site experience</li>
-            <li>Analyze customer interactions for performance tracking</li>
-            <li>Screen for potential risk and fraud</li>
+            <li>Improve the Site and the System</li>
+            <li>Measure service performance and availability</li>
+            <li>Detect suspicious access and security risks</li>
           </ul>
         </div>
       </div>
 
       <div data-ns-animate data-delay="0.6" class="space-y-6">
         <div class="space-y-2">
-          <h4>Sharing your personal information</h4>
+          <h4>Data sharing</h4>
           <p>
-            We share your Personal Information with trusted third-party service providers to help us
-            operate effectively:
+            We share data only with providers necessary to operate the service, who process data on our behalf:
           </p>
         </div>
         <ul
           class="text-tagline-1 text-secondary/60 dark:text-accent/60 list-inside space-y-3 font-normal"
         >
           <li>
-            Google Analytics: To understand customer interactions and optimize experience (Learn
-            more:
-            <a href="#" class="text-secondary dark:text-accent"> Google Privacy Policy </a>)
+            Cloud hosting, database, and file storage, as well as our email delivery service (Learn more on
+            <a href="#" class="text-secondary dark:text-accent"> our Security page </a>)
           </li>
-          <li>Payment processors (PayPal, Stripe)</li>
+          <li>Subscription payment processor: [to be filled]</li>
         </ul>
       </div>
 
       <div data-ns-animate data-delay="0.7" class="space-y-6">
         <div class="space-y-2">
-          <h4>Do not track</h4>
+          <h4>Public lookups</h4>
           <p>
-            Please note, we do not alter our Site’s data collection practices when we detect a "Do
-            Not Track" signal from your browser.
+            To pre-fill records, the System looks up public CNPJ and postal code (CEP) data through services such as BrasilAPI and ViaCEP. Only the queried number is sent.
           </p>
         </div>
       </div>
@@ -271,16 +255,16 @@ Privacy section
       <div data-ns-animate data-delay="0.8" class="space-y-6">
         <div class="space-y-2">
           <h4>Your rights</h4>
-          <p>If you are a resident of the European Economic Area (EEA):</p>
+          <p>As a data subject under the LGPD, you may:</p>
         </div>
         <ul
           class="text-tagline-1 text-secondary/60 dark:text-accent/60 list-inside space-y-3 font-normal"
         >
-          <li>You have the right to access, update, or delete your personal information.</li>
+          <li>Confirm processing, access, correct, port, or request deletion of your personal data, as well as revoke consent.</li>
           <li>
-            If you wish to exercise these rights, please contact us at
-            <a href="mailto:support@Nexsas.com" class="text-secondary dark:text-accent">
-              support@Nexsas.com
+            To exercise these rights, contact our Data Protection Officer at
+            <a href="mailto:privacidade@decisao.net" class="text-secondary dark:text-accent">
+              privacidade@decisao.net
             </a>
           </li>
         </ul>
@@ -290,8 +274,7 @@ Privacy section
         <div class="space-y-2">
           <h4>Data retention</h4>
           <p>
-            We will retain your Order Information for our records unless you ask us to delete this
-            information.
+            We retain data while your account is active and for the period required by law. Companies with no logins for 90 days are deleted, following two prior email notices.
           </p>
         </div>
       </div>
@@ -299,7 +282,7 @@ Privacy section
       <div data-ns-animate data-delay="1" class="space-y-6">
         <div class="space-y-2">
           <h4>Minors</h4>
-          <p>Our Site is not intended for individuals under the age of 18.</p>
+          <p>The Site and the System are not intended for individuals under 18 years of age.</p>
         </div>
       </div>
 
@@ -307,8 +290,7 @@ Privacy section
         <div class="space-y-2">
           <h4>Changes</h4>
           <p>
-            We may update this Privacy Policy periodically to reflect changes to our practices or
-            for other operational, legal, or regulatory reasons.
+            We may update this Privacy Policy to reflect changes in our practices or for legal and regulatory reasons. We will notify customers by email of any material changes.
           </p>
         </div>
       </div>

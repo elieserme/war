@@ -1,23 +1,23 @@
 ---
 title: "Process"
-seoTitle: "Process - Insurance || Nexsas"
-description: "Nexsas - the ultimate collection of 35+ premium HTML templates for SaaS businesses and startups. Built with Tailwind CSS, featuring responsive design, authentication flows, pricing pages, and modern UI components. Perfect for web applications and digital products."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Process || decisao.net"
+description: "decisao.net - Online ERP for micro and small businesses: inventory, sales and POS, purchasing, work orders, finance, and reports all in one place, right in your browser."
+keywords: ["ERP", "small business ERP", "management system", "inventory control", "POS", "work orders", "accounts payable and receivable", "cash flow", "micro business", "SMB", "decisao.net"]
 layout: "static"
 url: "/en/process.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
 cta:
   darkBg: '5'
   bg: white
-  aria: Use Case Overview
+  aria: Use cases overview
   badge: yellow
   badgeText: Get started
-  headline: Build a complete website using the assistance
+  headline: Organize your business management with decisao.net
   highlight: false
-  lead: Start your free trial today and see your ideas come to life easily and creatively.
+  lead: Create your account and start managing inventory, sales, and finances in minutes.
   button: Get started
   point1: No credit card required
-  point2: 14-Day free trial
+  point2: 14-day free trial
   placeholder: Enter your email
 ---
 
@@ -28,11 +28,10 @@ process Steps section
   <div class="main-container">
     <div class="mb-[72px] space-y-3 text-center">
       <h2 data-ns-animate data-delay="0.3" class="mx-auto max-w-[552px]">
-        From sign-up to success in just a few steps
+        From signup to an organized business in a few steps
       </h2>
       <p data-ns-animate data-delay="0.4" class="mx-auto max-w-[692px]">
-        We make it easy to Get started, simple to scale, and seamless to succeed. Whether you're
-        using one feature or the full suite, Nexsas is built to support you every step of the way.
+        Getting started is fast, setup is simple, and scaling comes naturally. Use one module or all of them: decisao.net grows with your company at every stage.
       </p>
     </div>
     <div class="grid grid-cols-12 gap-y-5 md:gap-8">
@@ -50,14 +49,14 @@ process Steps section
           <div class="flex-1 space-y-4">
             <h3 class="sm:text-heading-5 text-heading-6 font-normal">Create your account</h3>
             <p>
-              Choose a plan that fits your needs and start exploring the platform with a free trial.
+              Enter your details and your company's CNPJ or CPF: your legal name and address are filled in automatically via public lookup, and your free trial starts right away.
             </p>
             <ul
               class="text-tagline-1 text-secondary/60 dark:text-accent/60 list-inside list-disc space-y-2 font-normal"
             >
-              <li>Quick signup process</li>
-              <li>No setup fees</li>
-              <li>Instant access to your dashboard</li>
+              <li>Sign up in just a few minutes</li>
+              <li>No setup fee</li>
+              <li>Immediate access to the dashboard</li>
             </ul>
           </div>
         </div>
@@ -73,14 +72,14 @@ process Steps section
             <span class="ns-shape-8 text-secondary dark:text-accent text-[52px]"></span>
           </div>
           <div class="flex-1 space-y-4">
-            <h3 class="sm:text-heading-5 text-heading-6 font-normal">Customize your workspace</h3>
-            <p>Use templates to set up your team, workflows, integrations, and brand.</p>
+            <h3 class="sm:text-heading-5 text-heading-6 font-normal">Set up your company</h3>
+            <p>Add your stores, warehouses, payment methods, and logo. Your chart of accounts, cost centers, and categories come ready to use.</p>
             <ul
               class="text-tagline-1 text-secondary/60 dark:text-accent/60 list-inside list-disc space-y-2 font-normal"
             >
-              <li>Choose what to track</li>
-              <li>Add users and set permissions</li>
-              <li>Connect your favorite tools</li>
+              <li>Stores, branches, and warehouses</li>
+              <li>Invite your team and assign roles</li>
+              <li>Fine-tune permissions for each role</li>
             </ul>
           </div>
         </div>
@@ -96,16 +95,16 @@ process Steps section
             <span class="ns-shape-2 text-secondary dark:text-accent text-[52px]"></span>
           </div>
           <div class="flex-1 space-y-4">
-            <h3 class="sm:text-heading-5 text-heading-6 font-normal">Automate &amp; collaborate</h3>
+            <h3 class="sm:text-heading-5 text-heading-6 font-normal">Add products &amp; customers</h3>
             <p>
-              Choose a plan that fits your needs and start exploring the platform with a free trial.
+              Register products and services with prices, costs, and images, and add customers and suppliers with automatic CNPJ and postal code lookup.
             </p>
             <ul
               class="text-tagline-1 text-secondary/60 dark:text-accent/60 list-inside list-disc space-y-2 font-normal"
             >
-              <li>Drag-and-drop automation</li>
-              <li>Task routing & approvals</li>
-              <li>Notifications & real-time sync</li>
+              <li>Products with barcodes and categories</li>
+              <li>Customers and suppliers with addresses &amp; contacts</li>
+              <li>Opening stock balance per warehouse</li>
             </ul>
           </div>
         </div>
@@ -122,16 +121,16 @@ process Steps section
             <span class="ns-shape-36 text-secondary dark:text-accent text-[52px]"></span>
           </div>
           <div class="flex-1 space-y-4">
-            <h3 class="sm:text-heading-5 text-heading-6 font-normal">Create your account</h3>
+            <h3 class="sm:text-heading-5 text-heading-6 font-normal">Start selling</h3>
             <p>
-              Choose a plan that fits your needs and start exploring the platform with a free trial.
+              Open the register, ring up sales at the POS or via orders, issue quotes, and open work orders. Inventory and finances update automatically.
             </p>
             <ul
               class="text-tagline-1 text-secondary/60 dark:text-accent/60 list-inside list-disc space-y-2 font-normal"
             >
-              <li>Quick signup process</li>
-              <li>No setup fees</li>
-              <li>Instant access to your dashboard</li>
+              <li>Fast checkout with split payments</li>
+              <li>Quotes that turn into orders in one click</li>
+              <li>Work orders from drop-off to delivery</li>
             </ul>
           </div>
         </div>
@@ -147,16 +146,16 @@ process Steps section
             <span class="ns-shape-8 text-secondary dark:text-accent text-[52px]"></span>
           </div>
           <div class="flex-1 space-y-4">
-            <h3 class="sm:text-heading-5 text-heading-6 font-normal">Customize your workspace</h3>
+            <h3 class="sm:text-heading-5 text-heading-6 font-normal">Track your results</h3>
             <p>
-              Use templates or build your own dashboards, workflows, and integrations that reflect
+              Use the dashboard and reports to monitor sales, inventory, and accounts, and share clean numbers with your accountant.
             </p>
             <ul
               class="text-tagline-1 text-secondary/60 dark:text-accent/60 list-inside list-disc space-y-2 font-normal"
             >
-              <li>Choose what to track</li>
-              <li>Add users and set permissions</li>
-              <li>Connect your favorite tools</li>
+              <li>Sales by period, product, and salesperson</li>
+              <li>Inventory valuation and low-stock alerts</li>
+              <li>Overdue accounts, cash flow, and P&amp;L</li>
             </ul>
           </div>
         </div>
@@ -173,10 +172,9 @@ FAQ section
     <div class="text-center space-y-5 max-w-[620px] mx-auto mb-[70px]">
       <span data-ns-animate data-delay="0.1" class="badge badge-cyan">FAQ</span>
       <div class="space-y-3">
-        <h2 data-ns-animate data-delay="0.2">Commonly asked questions</h2>
+        <h2 data-ns-animate data-delay="0.2">Frequently asked questions</h2>
         <p data-ns-animate data-delay="0.3">
-          By offering concise and informative responses, this section helps users find solutions
-          without the need to contact customer support, saving time
+          Quick answers for teams getting started with decisao.net.
         </p>
       </div>
     </div>
@@ -188,7 +186,7 @@ FAQ section
           <span
             class="flex-1 text-left sm:text-heading-6 text-tagline-1 font-normal text-secondary dark:text-accent"
           >
-            What is the primary role of a business agency?
+            How long does it take to get started?
           </span>
           <!-- =========================
 Accordian Icon
@@ -217,10 +215,7 @@ Accordian Icon
         <div class="accordion-content">
           <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
             <p>
-              When collaborating with a business agency, you can generally expect an extensive array
-              of services designed to not only support your current operations but also to foster
-              growth and innovation within your business. These services often include strategic
-              planning, marketing solutions, financial consulting, and operational improvements.
+              Your account is ready in minutes. A small store can usually add its main products and make its first sales the very same day; if you have a large catalog, our team helps you import your records.
             </p>
           </div>
         </div>
@@ -232,7 +227,7 @@ Accordian Icon
           <span
             class="flex-1 text-left sm:text-heading-6 text-tagline-1 font-normal text-secondary dark:text-accent"
           >
-            What kinds of services should I anticipate from a business agency?
+            Do I need to add all my products before I start selling?
           </span>
           <!-- =========================
 Accordian Icon
@@ -261,10 +256,7 @@ Accordian Icon
         <div class="accordion-content">
           <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
             <p>
-              When collaborating with a business agency, you can generally expect an extensive array
-              of services designed to not only support your current operations but also to foster
-              growth and innovation within your business. These services often include strategic
-              planning, marketing solutions, financial consulting, and operational improvements.
+              No. You can start with your best-selling products and fill in the rest of your catalog over time. Opening stock balances can be entered per warehouse at any time through a stock adjustment or inventory count.
             </p>
           </div>
         </div>
@@ -276,7 +268,7 @@ Accordian Icon
           <span
             class="flex-1 text-left sm:text-heading-6 text-tagline-1 font-normal text-secondary dark:text-accent"
           >
-            How often should I consider updating my website?
+            Can I bring over data from spreadsheets or my old system?
           </span>
           <!-- =========================
 Accordian Icon
@@ -305,10 +297,7 @@ Accordian Icon
         <div class="accordion-content">
           <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
             <p>
-              When collaborating with a business agency, you can generally expect an extensive array
-              of services designed to not only support your current operations but also to foster
-              growth and innovation within your business. These services often include strategic
-              planning, marketing solutions, financial consulting, and operational improvements.
+              Yes. Products, customers, and suppliers can be imported from a spreadsheet. Reach out to support to get the template and help reviewing your data.
             </p>
           </div>
         </div>
@@ -320,7 +309,7 @@ Accordian Icon
           <span
             class="flex-1 text-left sm:text-heading-6 text-tagline-1 font-normal text-secondary dark:text-accent"
           >
-            How often is it recommended to refresh my website?
+            Does my team need training?
           </span>
           <!-- =========================
 Accordian Icon
@@ -349,10 +338,7 @@ Accordian Icon
         <div class="accordion-content">
           <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
             <p>
-              When collaborating with a business agency, you can generally expect an extensive array
-              of services designed to not only support your current operations but also to foster
-              growth and innovation within your business. These services often include strategic
-              planning, marketing solutions, financial consulting, and operational improvements.
+              The system is designed to be intuitive, and each role sees only the screens they need. Our documentation offers step-by-step guides, and our support team stays with you during your first days.
             </p>
           </div>
         </div>

@@ -1,8 +1,8 @@
 ---
 title: "Refund Policy"
-seoTitle: "Refund Policy - Insurance || Nexsas"
-description: "Nexsas - the ultimate collection of 35+ premium HTML templates for SaaS businesses and startups. Built with Tailwind CSS, featuring responsive design, authentication flows, pricing pages, and modern UI components. Perfect for web applications and digital products."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Refund Policy || decisao.net"
+description: "decisao.net - Online ERP for micro and small businesses: inventory, sales and POS, purchasing, work orders, finance, and reports all in one place, right in your browser."
+keywords: ["ERP", "small business ERP", "management system", "inventory control", "POS", "work orders", "accounts payable and receivable", "cash flow", "micro business", "SMB", "decisao.net"]
 layout: "static"
 url: "/en/refund-policy.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
@@ -12,12 +12,12 @@ cta:
   aria: Use Case Overview
   badge: yellow
   badgeText: Get started
-  headline: Ready to start earning with Nexsas?
+  headline: Ready to organize your business?
   highlight: false
-  lead: If you have any questions, feel free to reach out to our team.
+  lead: "Have any questions? Talk to our team."
   button: Get started
   point1: No credit card required
-  point2: 14-Day free trial
+  point2: 14-day free trial
   placeholder: Enter your email
 ---
 
@@ -28,38 +28,35 @@ Refund guidelines section
   <div class="main-container">
     <div class="refund-policy space-y-[70px]">
       <div data-ns-animate data-delay="0.3" class="space-y-3">
-        <h2>Return and refund guidelines</h2>
+        <h2>Cancellation and refund</h2>
         <p>
-          At Nexsas, we are committed to providing you with the best possible service and
-          experience. However, if for any reason our platform does not meet your expectations, we
-          offer a simple and hassle-free refund policy.
+          At decisao.net, we want you to subscribe because the system truly helps your business. That's why you can try it free before paying, and if you change your mind shortly after subscribing, we'll refund your payment.
         </p>
       </div>
       <div data-ns-animate data-delay="0.4" class="space-y-3">
-        <h2>14-Day money-back guarantee</h2>
+        <h2>7-day right of withdrawal</h2>
         <p>
-          We are confident that you will love using Nexsas. <br />
-          Still, if you are not fully satisfied, we offer a full refund within 14 days of your
-          original purchase — no questions asked.
+          Before subscribing, you can use decisao.net for free during the trial period. <br />
+          After subscribing, you may cancel within 7 days of purchase and receive a full refund, in accordance with Article 49 of the Brazilian Consumer Protection Code.
         </p>
       </div>
       <div data-ns-animate data-delay="0.5" class="space-y-3">
-        <h2>Conditions for refund</h2>
-        <p>You are eligible for a full refund if</p>
+        <h2>Refund conditions</h2>
+        <p>You are eligible for a full refund if you</p>
         <ul
           class="text-tagline-1 text-secondary/60 dark:text-accent/60 mt-6 list-inside space-y-3 font-normal"
         >
-          <li>You request a refund within 14 days from the date of purchase.</li>
-          <li>You can provide a valid reason if requested (optional but helps us improve).</li>
-          <li>You request a refund after the 14-day period.</li>
-          <li>You have violated our Terms and Conditions.</li>
-          <li>You simply decide not to use the product anymore without a valid issue.</li>
-          <li>You requested a refund for issues already resolved by our support team.</li>
+          <li>Request cancellation within 7 days from the subscription date.</li>
+          <li>Share the reason if you wish (optional, though it helps us improve).</li>
+          <li>Request a refund for monthly fees already used, after the 7-day window.</li>
+          <li>Violate our Terms and Conditions.</li>
+          <li>Request a refund for billing periods prior to cancellation.</li>
+          <li>Request a prorated refund for a billing month that has already started.</li>
         </ul>
       </div>
       <div data-ns-animate data-delay="0.4" class="space-y-3">
         <h2>How to request a refund</h2>
-        <p>Simply follow these easy steps</p>
+        <p>Follow these simple steps</p>
         <ol class="mt-8 mb-6 space-y-8">
           <li data-ns-animate data-delay="0.5">
             <div
@@ -74,12 +71,10 @@ Refund guidelines section
                 <p
                   class="text-tagline-1 text-secondary dark:text-accent leading-[27px] font-medium sm:text-lg"
                 >
-                  Submit a support ticket through our [Contact Page].
+                  Open a ticket through our [Contact Page].
                 </p>
                 <p>
-                  If you're experiencing any issues or need assistance, our support team is here to
-                  help. Simply visit our [Contact Page] and fill out the support ticket form with
-                  the relevant details.
+                  Visit our [Contact Page] and fill out the form with your account details, or email info@decisao.net.
                 </p>
               </div>
             </div>
@@ -97,11 +92,10 @@ Refund guidelines section
                 <p
                   class="text-tagline-1 text-secondary dark:text-accent leading-[27px] font-medium sm:text-lg"
                 >
-                  Share your order ID, email, and a quick description.
+                  Provide the account's CNPJ or CPF, the owner's email, and the reason, if you'd like.
                 </p>
                 <p>
-                  Once we receive this information, our team will review it and get back to you as
-                  soon as possible. Thank you for your cooperation!
+                  With those details, our team verifies your subscription and gets back to you as quickly as possible.
                 </p>
               </div>
             </div>
@@ -119,48 +113,44 @@ Refund guidelines section
                 <p
                   class="text-tagline-1 text-secondary dark:text-accent leading-[27px] font-medium sm:text-lg"
                 >
-                  Our team will review and process your refund request.
+                  Our team reviews and processes your request.
                 </p>
                 <p>
-                  Thank you for reaching out. We’ve received your refund request and our team is
-                  currently reviewing the details.
+                  You will receive an email confirmation as soon as your refund is approved.
                 </p>
               </div>
             </div>
           </li>
         </ol>
         <p data-ns-animate data-delay="0.7">
-          Refunds will be issued to the
-          <span class="text-secondary dark:text-accent">original payment method</span>
-          used at checkout.
+          Refunds are issued via the
+          <span class="text-secondary dark:text-accent">same payment method</span>
+          used at the time of subscription.
         </p>
       </div>
       <div data-ns-animate data-delay="0.8" class="space-y-3">
         <h2>Refund processing time</h2>
         <p>
-          Once your refund is approved, it may take 5–10 business days for the amount to reflect in
-          your bank statement, depending on your payment provider.
+          Once approved, it may take 5 to 10 business days for the amount to appear on your credit card statement or bank account, depending on your payment institution.
         </p>
       </div>
       <div data-ns-animate data-delay="0.9" class="space-y-3">
         <h2>Non-refundable situations</h2>
         <p>
-          Nexsas reserves the right to suspend or terminate any user account without prior notice
-          for reasons including but not limited to
+          decisao.net may suspend or terminate accounts without a refund in cases including, but not limited to
         </p>
         <ul
           class="text-tagline-1 text-secondary/60 dark:text-accent/60 mt-6 list-inside space-y-3 font-normal"
         >
-          <li>Purchases made through unauthorized sources.</li>
-          <li>Requests based on lack of features not available in the product description.</li>
-          <li>Downgrades from a higher-tier plan after extensive usage.</li>
+          <li>Subscriptions made through unauthorized or fraudulent means.</li>
+          <li>Use of the system in violation of our Terms and Conditions.</li>
+          <li>Refund requests for monthly fees prior to cancellation.</li>
         </ul>
       </div>
       <div data-ns-animate data-delay="0.8" class="space-y-3">
-        <h2>We appreciate your feedback</h2>
+        <h2>Your feedback matters</h2>
         <p>
-          If you choose to request a refund, we would be grateful if you could let us know why. Your
-          feedback helps us improve Nexsas for future users!
+          If you decide to cancel, let us know why. Your feedback helps us make decisao.net better for every business.
         </p>
       </div>
     </div>

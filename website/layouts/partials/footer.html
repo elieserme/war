@@ -217,45 +217,22 @@
             </p>
             <ul class="space-y-5">
               <li>
-                {{ $slug := index (index hugo.Data.slugs "pt-br") "about" |
-                default "about" }} {{ $url := printf "/%s.html" $slug }} {{
-                $href := cond (eq site.Language.Lang "br") (relLangURL $url)
-                (relLangURL "/about.html") }}
-                <a href="{{ $href }}" class="footer-link-v2">
+                <a href="{{ partial "page-url.html" "about" }}" class="footer-link-v2">
                   {{ i18n "nav_about" }}
                 </a>
               </li>
               <li>
-                {{ $slug := index (index hugo.Data.slugs "pt-br") "career" |
-                default "career" }} {{ $url := printf "/%s.html" $slug }} {{
-                $href := cond (eq site.Language.Lang "br") (relLangURL $url)
-                (relLangURL "/career.html") }}
-                <a href="{{ $href }}" class="footer-link-v2">
+                <a href="{{ partial "page-url.html" "career" }}" class="footer-link-v2">
                   {{ i18n "nav_career" }}
                 </a>
               </li>
               <li>
-                {{ $slug := index (index hugo.Data.slugs "pt-br")
-                "why-choose-us" | default "why-choose-us" }} {{ $url := printf
-                "/%s.html" $slug }} {{ $href := cond (eq site.Language.Lang
-                "br") (relLangURL $url) (relLangURL "/why-choose-us.html") }}
-                <a href="{{ $href }}" class="footer-link-v2">
+                <a href="{{ partial "page-url.html" "why-choose-us" }}" class="footer-link-v2">
                   {{ i18n "footer_why_choose_us" }}
                 </a>
               </li>
-              {{ if ne site.Language.Lang "br" }}
               <li>
-                <a href="{{ relLangURL "/case-study.html" }}" class="footer-link-v2">
-                  {{ i18n "nav_case_studies" }}
-                </a>
-              </li>
-              {{ end }}
-              <li>
-                {{ $slug := index (index hugo.Data.slugs "pt-br") "contact" |
-                default "contact" }} {{ $url := printf "/%s.html" $slug }} {{
-                $href := cond (eq site.Language.Lang "br") (relLangURL $url)
-                (relLangURL "/contact.html") }}
-                <a href="{{ $href }}" class="footer-link-v2">
+                <a href="{{ partial "page-url.html" "contact" }}" class="footer-link-v2">
                   {{ i18n "footer_contact_us" }}
                 </a>
               </li>
@@ -299,45 +276,22 @@
             </p>
             <ul class="space-y-5">
               <li>
-                {{ $slug := index (index hugo.Data.slugs "pt-br") "faq" |
-                default "faq" }} {{ $url := printf "/%s.html" $slug }} {{ $href
-                := cond (eq site.Language.Lang "br") (relLangURL $url)
-                (relLangURL "/faq.html") }}
-                <a href="{{ $href }}" class="footer-link-v2">
+                <a href="{{ partial "page-url.html" "faq" }}" class="footer-link-v2">
                   {{ i18n "nav_faq" }}
                 </a>
               </li>
-              {{ if ne site.Language.Lang "br" }}
               <li>
-                <a href="{{ relLangURL "/documentation.html" }}" class="footer-link-v2">
-                  {{ i18n "nav_documentation" }}
-                </a>
-              </li>
-              {{ end }}
-              <li>
-                {{ $slug := index (index hugo.Data.slugs "pt-br") "brandkit" |
-                default "brandkit" }} {{ $url := printf "/%s.html" $slug }} {{
-                $href := cond (eq site.Language.Lang "br") (relLangURL $url)
-                (relLangURL "/brandkit.html") }}
-                <a href="{{ $href }}" class="footer-link-v2">
+                <a href="{{ partial "page-url.html" "brandkit" }}" class="footer-link-v2">
                   {{ i18n "footer_brandkit" }}
                 </a>
               </li>
               <li>
-                {{ $slug := index (index hugo.Data.slugs "pt-br")
-                "our-manifesto" | default "our-manifesto" }} {{ $url := printf
-                "/%s.html" $slug }} {{ $href := cond (eq site.Language.Lang
-                "br") (relLangURL $url) (relLangURL "/our-manifesto.html") }}
-                <a href="{{ $href }}" class="footer-link-v2">
+                <a href="{{ partial "page-url.html" "our-manifesto" }}" class="footer-link-v2">
                   {{ i18n "footer_manifesto" }}
                 </a>
               </li>
               <li>
-                {{ $slug := index (index hugo.Data.slugs "pt-br") "support" |
-                default "support" }} {{ $url := printf "/%s.html" $slug }} {{
-                $href := cond (eq site.Language.Lang "br") (relLangURL $url)
-                (relLangURL "/support.html") }}
-                <a href="{{ $href }}" class="footer-link-v2">
+                <a href="{{ partial "page-url.html" "support" }}" class="footer-link-v2">
                   {{ i18n "nav_support" }}
                 </a>
               </li>
@@ -355,50 +309,27 @@
             </p>
             <ul class="space-y-5">
               <li>
-                {{ $slug := index (index hugo.Data.slugs "pt-br")
-                "terms-conditions" | default "terms-conditions" }} {{ $url :=
-                printf "/%s.html" $slug }} {{ $href := cond (eq
-                site.Language.Lang "br") (relLangURL $url) (relLangURL
-                "/terms-conditions.html") }}
-                <a href="{{ $href }}" class="footer-link-v2">
+                <a href="{{ partial "page-url.html" "terms-conditions" }}" class="footer-link-v2">
                   {{ i18n "nav_terms" }}
                 </a>
               </li>
               <li>
-                {{ $slug := index (index hugo.Data.slugs "pt-br")
-                "privacy-policy" | default "privacy-policy" }} {{ $url := printf
-                "/%s.html" $slug }} {{ $href := cond (eq site.Language.Lang
-                "br") (relLangURL $url) (relLangURL "/privacy-policy.html")
-                }}
-                <a href="{{ $href }}" class="footer-link-v2">
+                <a href="{{ partial "page-url.html" "privacy-policy" }}" class="footer-link-v2">
                   {{ i18n "nav_privacy" }}
                 </a>
               </li>
               <li>
-                {{ $slug := index (index hugo.Data.slugs "pt-br")
-                "refund-policy" | default "refund-policy" }} {{ $url := printf
-                "/%s.html" $slug }} {{ $href := cond (eq site.Language.Lang
-                "br") (relLangURL $url) (relLangURL "/refund-policy.html") }}
-                <a href="{{ $href }}" class="footer-link-v2">
+                <a href="{{ partial "page-url.html" "refund-policy" }}" class="footer-link-v2">
                   {{ i18n "nav_refund" }}
                 </a>
               </li>
               <li>
-                {{ $slug := index (index hugo.Data.slugs "pt-br") "gdpr" |
-                default "gdpr" }} {{ $url := printf "/%s.html" $slug }} {{ $href
-                := cond (eq site.Language.Lang "br") (relLangURL $url)
-                (relLangURL "/gdpr.html") }}
-                <a href="{{ $href }}" class="footer-link-v2">
+                <a href="{{ partial "page-url.html" "gdpr" }}" class="footer-link-v2">
                   {{ i18n "nav_gdpr" }}
                 </a>
               </li>
               <li>
-                {{ $slug := index (index hugo.Data.slugs "pt-br")
-                "affiliate-policy" | default "affiliate-policy" }} {{ $url :=
-                printf "/%s.html" $slug }} {{ $href := cond (eq
-                site.Language.Lang "br") (relLangURL $url) (relLangURL
-                "/affiliate-policy.html") }}
-                <a href="{{ $href }}" class="footer-link-v2">
+                <a href="{{ partial "page-url.html" "affiliate-policy" }}" class="footer-link-v2">
                   {{ i18n "nav_affiliate_policy" }}
                 </a>
               </li>

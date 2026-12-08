@@ -9,6 +9,7 @@ image: "/cache/images/ns-img-453.png"
 readTime: 4
 description: "Planilhas ajudam no começo, mas cobram um preço quando a empresa cresce. Veja os sinais de que chegou a hora de usar um ERP."
 keywords: ["ERP", "planilha", "sistema de gestão", "pequena empresa", "MEI"]
+translationKey: "blog-erp-or-spreadsheet"
 ---
 
 ### Introdução

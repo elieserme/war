@@ -1,8 +1,8 @@
 ---
 title: "Features"
-seoTitle: "Features - Insurance || Nexsas"
-description: "Nexsas - the ultimate collection of 35+ premium HTML templates for SaaS businesses and startups. Built with Tailwind CSS, featuring responsive design, authentication flows, pricing pages, and modern UI components. Perfect for web applications and digital products."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+seoTitle: "Features || decisao.net"
+description: "decisao.net - Online ERP for micro and small businesses: inventory, sales and POS, purchasing, work orders, finance, and reports all in one place, right in your browser."
+keywords: ["ERP", "small business ERP", "management system", "inventory control", "POS", "work order", "accounts payable and receivable", "cash flow", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
 url: "/en/features.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
@@ -12,30 +12,28 @@ cta:
   aria: Use Case Overview
   badge: hidden
   badgeText: ''
-  headline: Build a complete website using the assistance
+  headline: Organize your business management with decisao.net
   highlight: true
-  lead: Start your free trial today and see your ideas come to life easily and creatively.
+  lead: Create your account and start controlling inventory, sales, and finances in just a few minutes.
   button: Get started
   point1: No credit card required
-  point2: 14-Day free trial
+  point2: 14-day free trial
   placeholder: Enter your email
 ---
 
       <!-- =========================
 Feature v1 section
 ===========================-->
-<section class="pt-32 pb-[200px] sm:pt-36 md:pt-42 xl:pt-[180px]" aria-label="Features">
+<section class="pt-32 pb-[200px] sm:pt-36 md:pt-42 xl:pt-[180px]" aria-label="decisao.net features">
   <div class="main-container">
     <div class="space-y-[70px]">
       <!-- feature heading  -->
       <div class="space-y-3 text-center">
         <h2 data-ns-animate data-delay="0.3" class="mx-auto max-w-[814px]">
-          Everything you need to manage money smarter
+          Everything you need to run your business with greater control
         </h2>
         <p data-ns-animate data-delay="0.4" class="mx-auto max-w-[734px]">
-          Nexsas simplifies finance with powerful tools designed for clarity, speed, and growth.
-          Whether you’re budgeting, forecasting, or tracking cash flow—our platform keeps you in
-          control.
+          decisao.net brings inventory, sales, purchasing, work orders, and finances together in one system, with tools designed for clarity, speed, and growth. From the counter to month-end closing, you always know what is happening in your business.
         </p>
       </div>
 
@@ -49,13 +47,13 @@ Feature v1 section
             <figure class="bg-background-3 dark:bg-background-7 overflow-hidden rounded-2xl p-4">
               <img
                 src="/cache/images/ns-img-90.png"
-                alt="Fast and secure cloud upload feature"
+                alt="Feature: in the cloud, from anywhere"
                 class="h-full w-full object-cover dark:hidden"
                 loading="lazy"
               />
               <img
                 src="/cache/images/ns-img-dark-63.png"
-                alt="Fast and secure cloud upload feature"
+                alt="Feature: in the cloud, from anywhere"
                 class="hidden h-full w-full object-cover dark:block"
                 loading="lazy"
               />
@@ -64,8 +62,8 @@ Feature v1 section
 
           <!-- card content  -->
           <div class="space-y-1">
-            <h3 class="text-heading-5">Fast & secure cloud upload</h3>
-            <p>Store, access, and manage data from anywhere.</p>
+            <h3 class="text-heading-5">In the cloud, from anywhere</h3>
+            <p>Access your business from your browser on desktop, tablet, or mobile—with nothing to install.</p>
           </div>
         </div>
 
@@ -76,13 +74,13 @@ Feature v1 section
             <figure class="bg-background-3 dark:bg-background-7 overflow-hidden rounded-2xl p-4">
               <img
                 src="/cache/images/ns-img-91.png"
-                alt="Automated workflows feature"
+                alt="Feature: integrated operations"
                 class="h-full w-full object-cover dark:hidden"
                 loading="lazy"
               />
               <img
                 src="/cache/images/ns-img-dark-64.png"
-                alt="Automated workflows feature"
+                alt="Feature: integrated operations"
                 class="hidden h-full w-full object-cover dark:block"
                 loading="lazy"
               />
@@ -91,8 +89,8 @@ Feature v1 section
 
           <!-- card content  -->
           <div class="space-y-1">
-            <h3 class="text-heading-5">Automated workflows</h3>
-            <p>Store, access, and manage data from anywhere.</p>
+            <h3 class="text-heading-5">Integrated operations</h3>
+            <p>Sales deduct inventory, purchase receipts generate accounts payable, and work orders turn into billing.</p>
           </div>
         </div>
 
@@ -103,13 +101,13 @@ Feature v1 section
             <figure class="bg-background-3 dark:bg-background-7 overflow-hidden rounded-2xl p-4">
               <img
                 src="/cache/images/ns-img-92.png"
-                alt="Smart search and AI insights feature"
+                alt="Feature: fast search"
                 class="h-full w-full object-cover dark:hidden"
                 loading="lazy"
               />
               <img
                 src="/cache/images/ns-img-dark-65.png"
-                alt="Smart search and AI insights feature"
+                alt="Feature: fast search"
                 class="hidden h-full w-full object-cover dark:block"
                 loading="lazy"
               />
@@ -118,8 +116,8 @@ Feature v1 section
 
           <!-- card content  -->
           <div class="space-y-1">
-            <h3 class="text-heading-5">Smart search & AI insights</h3>
-            <p>Store, access, and manage data from anywhere.</p>
+            <h3 class="text-heading-5">Fast search across everything</h3>
+            <p>Find products, customers, and sales by name, code, or tax ID—even without accents.</p>
           </div>
         </div>
       </div>
@@ -133,13 +131,13 @@ Feature v1 section
             <figure class="bg-background-3 dark:bg-background-7 overflow-hidden rounded-2xl p-4">
               <img
                 src="/cache/images/ns-img-93.png"
-                alt="Teamwork and leadership feature"
+                alt="Feature: team and permissions"
                 class="h-full w-full object-cover dark:hidden"
                 loading="lazy"
               />
               <img
                 src="/cache/images/ns-img-dark-66.png"
-                alt="Teamwork and leadership feature"
+                alt="Feature: team and permissions"
                 class="hidden h-full w-full object-cover dark:block"
                 loading="lazy"
               />
@@ -148,8 +146,8 @@ Feature v1 section
 
           <!-- card content  -->
           <div class="space-y-1">
-            <h3 class="text-heading-5">Teamwork & leadership</h3>
-            <p>Store, access, and manage data from anywhere.</p>
+            <h3 class="text-heading-5">Team and permissions</h3>
+            <p>Invite your team and define what each role can view and do, store by store.</p>
           </div>
         </div>
 
@@ -160,13 +158,13 @@ Feature v1 section
             <figure class="bg-background-3 dark:bg-background-7 overflow-hidden rounded-2xl p-4">
               <img
                 src="/cache/images/ns-img-94.png"
-                alt="Custom dashboards feature"
+                alt="Feature: dashboard"
                 class="h-full w-full object-cover dark:hidden"
                 loading="lazy"
               />
               <img
                 src="/cache/images/ns-img-dark-67.png"
-                alt="Custom dashboards feature"
+                alt="Feature: dashboard"
                 class="hidden h-full w-full object-cover dark:block"
                 loading="lazy"
               />
@@ -175,8 +173,8 @@ Feature v1 section
 
           <!-- card content  -->
           <div class="space-y-1">
-            <h3 class="text-heading-5">Custom dashboards</h3>
-            <p>Store, access, and manage data from anywhere.</p>
+            <h3 class="text-heading-5">Dashboard and reports</h3>
+            <p>Sales, inventory, and accounts on screen, in CSV, or in PDF—ready for your accountant.</p>
           </div>
         </div>
       </div>
@@ -191,16 +189,15 @@ Feature section
   <div class="main-container" data-ns-animate data-delay="0.2">
     <div class="relative z-10">
       <div class="absolute top-0 left-0 right-0 bottom-0 -z-10 rounded-[20px] overflow-hidden">
-        <img src="/cache/images/ns-img-14.png" alt="about bg" class="w-full h-full object-cover" />
+        <img src="/cache/images/ns-img-14.png" alt="Background" class="w-full h-full object-cover" />
       </div>
 
       <div class="py-14 lg:px-11 px-6 grid max-lg:grid-cols-1 grid-cols-2 max-sm:gap-10 gap-5">
         <div class="max-w-[500px]">
           <h2 class="text-accent mb-8 sm:text-heading-5 text-heading-6">
-            We appreciate our valued clients and strive to provide them with the best service
-            possible.
+            We care for every customer so managing your business keeps getting simpler.
           </h2>
-          <a href="/en/process.html" class="section-button btn-accent dark:btn-dark hover:btn-primary border-0 btn-md btn">
+          <a href="{{< app-signup >}}" class="section-button btn-accent dark:btn-dark hover:btn-primary border-0 btn-md btn">
             <span> Get started </span>
           </a>
         </div>
@@ -227,7 +224,7 @@ Feature section
                 />
               </svg>
               <span class="text-accent">
-                Innovative startups and ambitious scale-ups are redefining
+                MEIs getting their business organized for the first time
               </span>
             </li>
             <li class="flex items-center gap-2">
@@ -251,7 +248,7 @@ Feature section
                 />
               </svg>
               <span class="text-accent">
-                Enterprise teams are the backbone of large organizations
+                Stores with headquarters and branches that need unified control
               </span>
             </li>
             <li class="flex items-center gap-2">
@@ -275,7 +272,7 @@ Feature section
                 />
               </svg>
               <span class="text-accent">
-                Agencies and consultants play a crucial role in helping businesses
+                Repair shops and service centers with multiple technicians
               </span>
             </li>
             <li class="flex items-center gap-2">
@@ -299,7 +296,7 @@ Feature section
                 />
               </svg>
               <span class="text-accent">
-                Finance, marketing, and product teams collaborate to create
+                Accountants and consultants supporting small businesses
               </span>
             </li>
           </ul>
@@ -316,44 +313,40 @@ Why Choose Us section
   <div class="main-container flex flex-col lg:flex-row justify-between gap-12 items-center">
     <div>
       <span data-ns-animate data-delay="0.1" class="badge badge-green mb-5">
-        Reasons to select us
+        Reasons to choose us
       </span>
       <h2 data-ns-animate data-delay="0.2" class="mb-3">
-        Easily manage your
-
-        <br class="hidden lg:block" />
-        cash flow.
+        Easily stay on top of your cash flow.
       </h2>
       <p data-ns-animate data-delay="0.3" class="lg:max-w-[536px]">
-        Until recently, the prevailing view assumed lorem ipsum was born as a nonsense text nothing
-        Before & After magazine.
+        Accounts payable and receivable with installments, settlements, and transfers between accounts: cash flow shows what comes in and goes out day by day, and the simplified income statement (DRE) shows whether the month turned a profit.
       </p>
       <ul class="space-y-1 mt-8 lg:mt-14">
         <li data-ns-animate data-delay="0.4" class="flex items-center gap-4 list-none py-2">
           <span class="ns-shape-8 text-[36px] text-secondary dark:text-accent"> </span>
           <strong class="text-tagline-1 font-medium text-secondary dark:text-accent"
-            >A version for offline use is available.</strong
+            >POS cash register reconciled at the close of every day.</strong
           >
         </li>
         <li data-ns-animate data-delay="0.5" class="flex items-center gap-4 list-none py-2">
           <span class="ns-shape-9 text-[36px] text-secondary dark:text-accent"> </span>
 
           <strong class="text-tagline-1 font-medium text-secondary dark:text-accent"
-            >Designed to be both scalable and secure.</strong
+            >Installments and due dates under control, with overdue bill alerts.</strong
           >
         </li>
         <li data-ns-animate data-delay="0.6" class="flex items-center gap-4 list-none py-2">
           <span class="ns-shape-12 text-[36px] text-secondary dark:text-accent"> </span>
 
           <strong class="text-tagline-1 font-medium text-secondary dark:text-accent"
-            >Feature powered by artificial intelligence.</strong
+            >Cost centers and chart of accounts pre-configured out of the box.</strong
           >
         </li>
         <li data-ns-animate data-delay="0.7" class="flex items-center gap-4 list-none py-2">
           <span class="ns-shape-21 text-[36px] text-secondary dark:text-accent"> </span>
 
           <strong class="text-tagline-1 font-medium text-secondary dark:text-accent"
-            >It offers both scalability and robust security.</strong
+            >Simplified income statement (DRE) to see your monthly results clearly.</strong
           >
         </li>
       </ul>
@@ -368,12 +361,12 @@ Why Choose Us section
       >
         <img
           src="/cache/images/ns-img-74.png"
-          alt="transaction-statistics"
+          alt="Sales and finance chart"
           class="block dark:hidden size-full object-cover"
         />
         <img
           src="/cache/images/ns-img-dark-50.png"
-          alt="transaction-statistics"
+          alt="Sales and finance chart"
           class="hidden dark:block size-full object-cover"
         />
       </figure>
@@ -388,12 +381,12 @@ Why Choose Us section
       >
         <img
           src="/cache/images/ns-img-235.svg"
-          alt="features"
+          alt="decisao.net features"
           class="w-full h-full object-cover inline-block dark:hidden"
         />
         <img
           src="/cache/images/ns-img-dark-157.svg"
-          alt="features"
+          alt="decisao.net features"
           class="w-full h-full object-cover hidden dark:block"
         />
       </figure>
@@ -431,178 +424,15 @@ Why Choose Us section
       >
         <img
           src="/cache/images/ns-img-240.png"
-          alt="features"
+          alt="decisao.net features"
           class="w-full h-full dark:hidden"
         />
         <img
           src="/cache/images/ns-img-dark-161.png"
-          alt="features"
+          alt="decisao.net features"
           class="w-full h-full hidden dark:block"
         />
       </figure>
-    </div>
-  </div>
-</section>
-
-      <!-- =========================
-Reviews section
-===========================-->
-<section class="space-y-[70px] pt-[100px] pb-[200px] overflow-hidden">
-  <div class="main-container">
-    <div class="mx-auto mb-10 max-w-[804px] space-y-5 text-center md:mb-8 lg:mb-14">
-      <span data-ns-animate data-delay="0.1" class="badge badge-cyan">Reviews</span>
-      <div class="space-y-3">
-        <h2 data-ns-animate data-delay="0.2">
-          Hear from our customers about their experiences with us
-        </h2>
-        <p data-ns-animate data-delay="0.3">
-          Hear from our customers about their experiences with us and discover the impact we’ve made
-          through their own words. From seamless onboarding to exceptional support and tangible
-          results
-        </p>
-      </div>
-    </div>
-  </div>
-  <div>
-    <div data-ns-animate data-delay="0.4" class="cards-marquee-container">
-      <div class="flex items-center gap-8">
-        <!-- card one  -->
-        <div
-          class="bg-background-1/90 hover:shadow-1  ml-8 w-full max-w-[358px] min-w-[358px] shrink-0 rounded-[20px] p-8 transition-colors duration-300 ease-linear hover:bg-white"
-        >
-          <p class="line-clamp-4 text-wrap">
-            Our website uptime has been 99.9% since switching. The support team responds in minutes,
-            and the server performance is outstanding. Best hosting decision we've made!
-          </p>
-          <div class="bg-stroke-4 my-8 h-px w-full"></div>
-
-          <div>
-            <div class="flex items-center gap-3">
-              <figure class="size-12 overflow-hidden rounded-full">
-                <img
-                  src="/cache/images/ns-avatar-1.png"
-                  alt="avatar"
-                  class=" h-full w-full bg-linear-[156deg,#83E7EE_2.92%,#C6F56F_91%]"
-                />
-              </figure>
-              <div>
-                <h3 class="text-tagline-1 text-secondary font-medium">Sarah Johnson</h3>
-                <p class="text-tagline-2 text-secondary/60 font-normal">CTO, TechStartup</p>
-              </div>
-            </div>
-          </div>
-        </div>
-        <!-- card two  -->
-        <div
-          class="bg-background-1/90 hover:shadow-1  w-full max-w-[358px] min-w-[358px] shrink-0 rounded-[20px] p-8 transition-colors duration-300 ease-linear hover:bg-white"
-        >
-          <p class="line-clamp-4 text-wrap">
-            The migration was seamless, and our site loads 3x faster now. SSL certificates are free,
-            and the one-click WordPress installation saved us hours. Highly recommend!
-          </p>
-          <div class="bg-stroke-4 my-8 h-px w-full"></div>
-
-          <div>
-            <div class="flex items-center gap-3">
-              <figure class="size-12 overflow-hidden rounded-full">
-                <img
-                  src="/cache/images/ns-avatar-3.png"
-                  alt="avatar"
-                  class=" h-full w-full bg-linear-[156deg,#83E7EE_2.92%,#C6F56F_91%]"
-                />
-              </figure>
-              <div>
-                <h3 class="text-tagline-1 text-secondary font-medium">Michael Chen</h3>
-                <p class="text-tagline-2 text-secondary/60 font-normal">Web Developer, DesignCo</p>
-              </div>
-            </div>
-          </div>
-        </div>
-        <!-- card three  -->
-        <div
-          class="bg-background-1/90 hover:shadow-1  w-full max-w-[358px] min-w-[358px] shrink-0 rounded-[20px] p-8 transition-colors duration-300 ease-linear hover:bg-white"
-        >
-          <p class="line-clamp-4 text-wrap">
-            We host 50+ client sites here. The control panel is intuitive, backups are automatic,
-            and the pricing is transparent. No hidden fees, just reliable hosting that scales with
-            our business.
-          </p>
-          <div class="bg-stroke-4 my-8 h-px w-full"></div>
-
-          <div>
-            <div class="flex items-center gap-3">
-              <figure class="size-12 overflow-hidden rounded-full">
-                <img
-                  src="/cache/images/ns-avatar-4.png"
-                  alt="avatar"
-                  class=" h-full w-full bg-linear-[156deg,#83E7EE_2.92%,#C6F56F_91%]"
-                />
-              </figure>
-              <div>
-                <h3 class="text-tagline-1 text-secondary font-medium">Emily Rodriguez</h3>
-                <p class="text-tagline-2 text-secondary/60 font-normal">
-                  Agency Owner, WebSolutions
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-        <!-- card four  -->
-        <div
-          class="bg-background-1/90 hover:shadow-1  w-full max-w-[358px] min-w-[358px] shrink-0 rounded-[20px] p-8 transition-colors duration-300 ease-linear hover:bg-white"
-        >
-          <p class="line-clamp-4 text-wrap">
-            Our e-commerce site handles Black Friday traffic without breaking a sweat. The CDN
-            integration and database optimization features are game-changers for our online store.
-          </p>
-          <div class="bg-stroke-4 my-8 h-px w-full"></div>
-
-          <div>
-            <div class="flex items-center gap-3">
-              <figure class="size-12 overflow-hidden rounded-full">
-                <img
-                  src="/cache/images/ns-avatar-5.png"
-                  alt="avatar"
-                  class=" h-full w-full bg-linear-[156deg,#83E7EE_2.92%,#C6F56F_91%]"
-                />
-              </figure>
-              <div>
-                <h3 class="text-tagline-1 text-secondary font-medium">David Kim</h3>
-                <p class="text-tagline-2 text-secondary/60 font-normal">
-                  E-commerce Manager, ShopHub
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-        <!-- card five  -->
-        <div
-          class="bg-background-1/90 hover:shadow-1  w-full max-w-[358px] min-w-[358px] shrink-0 rounded-[20px] p-8 transition-colors duration-300 ease-linear hover:bg-white"
-        >
-          <p class="line-clamp-4 text-wrap">
-            The security features give us peace of mind. Daily malware scans, DDoS protection, and
-            24/7 monitoring. Our previous host had constant issues—this has been rock solid for 2
-            years.
-          </p>
-          <div class="bg-stroke-4 my-8 h-px w-full"></div>
-
-          <div>
-            <div class="flex items-center gap-3">
-              <figure class="size-12 overflow-hidden rounded-full">
-                <img
-                  src="/cache/images/ns-avatar-6.png"
-                  alt="avatar"
-                  class=" h-full w-full bg-linear-[156deg,#83E7EE_2.92%,#C6F56F_91%]"
-                />
-              </figure>
-              <div>
-                <h3 class="text-tagline-1 text-secondary font-medium">Rachel Thompson</h3>
-                <p class="text-tagline-2 text-secondary/60 font-normal">IT Director, SecureCorp</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
     </div>
   </div>
 </section>

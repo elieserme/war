@@ -32,7 +32,7 @@
 {{- $buttonText := $cta.button | default (i18n "nav_get_started") -}}
 {{- $point1 := $cta.point1 | default (i18n "cta_no_card") -}}
 {{- $point2 := $cta.point2 | default (i18n "cta_trial") -}}
-{{- $placeholder := $cta.placeholder | default "Enter your email" -}}
+{{- $placeholder := $cta.placeholder | default (i18n "blog_placeholder_email") -}}
 
 {{- /* Button class: legacy callers keep their exact classes. */ -}}
 {{- $btnClass := "btn btn-md btn-primary h-12 w-full sm:w-[28%] lg:w-auto hover:btn-secondary dark:hover:btn-accent" -}}
@@ -81,13 +81,11 @@ CTA v1 section
       <div
         class="lg:basis-[466px] space-y-6 md:ml-0 xl:ml-[100px] pt-[40px] lg:pt-[67px] w-full sm:w-[80%] md:w-[60%]"
       >
-        {{- /* pt-br: to the signup of the ERP, with the e-mail typed (?email=); the English page stays */ -}}
-        {{- $br := eq site.Language.Lang "br" -}}
         <form
           data-ns-animate
           data-delay="0.6"
-          action="{{ if $br }}{{ partial "app-signup-url.html" . }}{{ else }}#{{ end }}"
-          method="{{ if $br }}get{{ else }}post{{ end }}"
+          action="{{ partial "app-signup-url.html" . }}"
+          method="get"
           class="flex items-center flex-col gap-5 sm:flex-row justify-start lg:gap-3"
         >
           <input

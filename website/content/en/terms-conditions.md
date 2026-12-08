@@ -1,8 +1,8 @@
 ---
-title: "Terms Conditions"
-seoTitle: "Terms Conditions - Insurance || Nexsas"
-description: "Nexsas - the ultimate collection of 35+ premium HTML templates for SaaS businesses and startups. Built with Tailwind CSS, featuring responsive design, authentication flows, pricing pages, and modern UI components. Perfect for web applications and digital products."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+title: "Terms & Conditions"
+seoTitle: "Terms & Conditions || decisao.net"
+description: "decisao.net - Online ERP for micro and small businesses: inventory, sales and POS, purchasing, work orders, finance, and reports all in one place, right in your browser."
+keywords: ["ERP", "small business ERP", "management system", "inventory control", "POS", "work orders", "accounts payable and receivable", "cash flow", "micro business", "SMB", "decisao.net"]
 layout: "static"
 url: "/en/terms-conditions.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
@@ -12,12 +12,12 @@ cta:
   aria: Use Case Overview
   badge: yellow
   badgeText: Get started
-  headline: Ready to start earning with Nexsas?
+  headline: Ready to organize your business?
   highlight: false
-  lead: If you have any questions, feel free to reach out to our team.
+  lead: Have any questions? Talk to our team.
   button: Get started
   point1: No credit card required
-  point2: 14-Day free trial
+  point2: 14-day free trial
   placeholder: Enter your email
 ---
 
@@ -28,20 +28,16 @@ cta:
 <section class="pt-32 pb-14 sm:pt-36 md:pt-42 md:pb-16 lg:pb-[88px] xl:pt-[180px] xl:pb-[200px]">
   <div class="main-container">
     <div data-ns-animate data-delay="0.3" class="space-y-3">
-      <h2>Terms & conditions</h2>
+      <h2>Terms and conditions of use</h2>
       <div class="space-y-7">
         <p>
-          This site, Nexsas.com (hereafter referred to as Nexsas, site, or website) is owned and
-          operated by Nexsas Technologies LLC (hereafter referred to as Nexsas, we, or company).
+          This website, decisao.net (hereinafter referred to as decisao.net, the site, or the system), and the ERP offered on it are owned and operated by [to be filled: legal entity name], registered under CNPJ No. [to be filled: CNPJ] (hereinafter referred to as decisao.net, we, or the company).
         </p>
         <p>
-          Please carefully read, review, and understand our Terms and Conditions before using any
-          services or products from Nexsas.com. Your access to and use of this website and its
-          products indicate that you accept and agree to be bound by these terms and conditions.
+          Please read these Terms and Conditions carefully before creating an account or using the system. By accessing the site or using decisao.net, you acknowledge that you have read, understood, and agree to these terms on your own behalf and on behalf of the company you register.
         </p>
         <p>
-          If you do not agree with these terms, you should leave the site immediately and not use
-          any of the materials or services available here.
+          If you do not agree to these terms, do not create an account or use the system.
         </p>
       </div>
     </div>
@@ -50,57 +46,40 @@ cta:
       <div data-ns-animate data-delay="0.4" class="space-y-6">
         <h3>1. Limitation of liability</h3>
         <p>
-          Under no circumstances shall Nexsas be liable for any direct, indirect, incidental,
-          special, or consequential damages, including but not limited to loss of data, profits, or
-          business interruption, arising out of the use, or inability to use, the materials on this
-          site, even if Nexsas or an authorized representative has been advised of the possibility
-          of such damages.
+          decisao.net is a management tool: the information entered into the system—such as prices, inventory, sales, and accounts—is the responsibility of the user company. Under no circumstances shall decisao.net be liable for indirect damages, lost profits, or loss of business arising from the use or inability to use the system, to the fullest extent permitted by Brazilian law.
         </p>
         <p>
-          If your use of materials from this site results in the need for servicing, repair, or
-          correction of equipment or data, you assume all associated costs.
+          decisao.net does not replace your accountant: reports assist with management, but your company's tax and accounting obligations remain the responsibility of the company and its professionals.
         </p>
       </div>
       <div data-ns-animate data-delay="0.5" class="space-y-6">
-        <h3>2. License</h3>
+        <h3>2. Subscription</h3>
         <p>
-          Nexsas services, platforms, and tools are provided under a commercial license agreement.
-          Each subscription or license purchased includes access to updates and support for 365 days
-          from the completion of the order.
+          decisao.net is offered as a subscription service (SaaS). Each plan entitles you to use the system, receive updates, and access support during the contracted period, within the user and store limits of your plan.
         </p>
         <p>
-          License activation is necessary to receive updates and premium support. You are not
-          permitted to resell, redistribute, or offer Nexsas products or services, modified or
-          unmodified, without our written consent.
+          The subscription is dedicated to the subscribing company. You may not resell, sublicense, or provide system access to third parties without our written authorization.
         </p>
       </div>
       <div data-ns-animate data-delay="0.6" class="space-y-6">
-        <h3>3. Ownership and liability</h3>
+        <h3>3. Ownership and responsibility</h3>
         <p>
-          All Nexsas products, solutions, and materials remain the intellectual property of Nexsas
-          Technologies LLC. You may not claim ownership of our services, whether modified or
-          unmodified.
+          The software, trademark, and materials of decisao.net are the intellectual property of the company. The data you enter (products, customers, sales, accounts) remains the property of your company, and you can export it through reports at any time.
         </p>
 
         <p>
-          Our products and services are provided “as is” without warranty of any kind, expressed or
-          implied. Nexsas is not liable for any losses or damages resulting from the use or
-          inability to use its products.
+          We work to keep the system available and running properly, but we do not guarantee it will be free from errors or interruptions. Whenever possible, we give advance notice of scheduled maintenance.
         </p>
         <p>
-          User accounts and product licenses are
-          <strong class="!text-secondary dark:!text-accent font-bold"> non-transferable </strong>
-          . For agencies and development partners: Please ensure your clients purchase their own
-          licenses if they require direct support access.
+          User accounts are
+          <strong class="!text-secondary dark:!text-accent font-bold"> personal and non-transferable </strong>
+          . Each team member must have their own user account with permissions matching their role, and must not share their password.
         </p>
       </div>
       <div data-ns-animate data-delay="0.3" class="space-y-6">
-        <h3>4. Refund policy</h3>
+        <h3>4. Cancellation and refund</h3>
         <p>
-          We believe you’ll love Nexsas! Still, if you're not satisfied, we offer a 14-day
-          no-questions-asked refund policy. Simply contact our support team within 14 days of your
-          original purchase, and we’ll issue a full refund. We might ask for feedback to help us
-          improve, but you’re under no obligation to share.
+          You can try decisao.net free before subscribing and cancel your subscription whenever you wish, with no penalty. After subscribing, you may withdraw within 7 days and receive a full refund, in accordance with Article 49 of the Brazilian Consumer Protection Code.
         </p>
       </div>
 
@@ -114,45 +93,39 @@ cta:
       </div>
 
       <div data-ns-animate data-delay="0.5" class="space-y-6">
-        <h3>5. Warranty</h3>
+        <h3>5. Compatibility</h3>
         <p>
-          Nexsas services are provided without any warranty, either expressed or implied. We do not
-          guarantee full compatibility with all browsers, devices, third-party plugins, or external
-          systems. Before purchasing, you may review demos or contact our support team to verify
-          compatibility with your setup.
+          decisao.net works on current versions of major browsers (Chrome, Edge, Firefox, and Safari). We do not guarantee compatibility with outdated browsers, third-party extensions, or specific hardware. If in doubt, use the trial period or contact our support team before subscribing.
         </p>
       </div>
       <div data-ns-animate data-delay="0.6" class="space-y-6">
-        <h3>6. Account termination and suspension</h3>
+        <h3>6. Termination, suspension, and inactivity</h3>
         <p>
-          Nexsas reserves the right to suspend or terminate any user account without prior notice
-          for reasons including but not limited to
+          decisao.net may suspend or terminate accounts without prior notice for reasons including, but not limited to
         </p>
         <ul>
-          <li>Abusive, defamatory, or malicious behavior towards Nexsas staff or customers</li>
-          <li>Spreading false information or misleading reviews</li>
-          <li>Unauthorized resale, distribution, or promotion of competitor products</li>
-          <li>Involvement in hacking, spamming, piracy, or illegal activities</li>
-          <li>Security threats due to account compromise or unauthorized sharing</li>
+          <li>Abusive or offensive behavior toward the decisao.net team or other customers</li>
+          <li>Using the system to record or facilitate illegal activities</li>
+          <li>Attempts to access another company's data or bypass system permissions</li>
+          <li>Sending spam, launching attacks, or any use that disrupts system operation</li>
+          <li>Security risks resulting from compromised accounts or shared passwords</li>
         </ul>
       </div>
       <div data-ns-animate data-delay="0.3" class="space-y-6">
-        <h3>7. Privacy policy</h3>
+        <h3>7. Privacy and inactivity</h3>
         <p>
-          We value your privacy. Nexsas does not sell, rent, or share your personal information with
-          third parties. Your data is used solely for purposes such as
+          We respect your privacy and handle data in compliance with the LGPD. decisao.net does not sell or rent your company's or your customers' data. We use data solely to
         </p>
         <ul>
-          <li>Order processing</li>
-          <li>Account management</li>
-          <li>Billing disputes</li>
-          <li>Fraudulent activities</li>
-          <li>Legal compliance</li>
+          <li>Deliver the contracted service</li>
+          <li>Manage your account and users</li>
+          <li>Bill your subscription</li>
+          <li>Prevent fraud and maintain security</li>
+          <li>Comply with legal obligations</li>
         </ul>
 
         <p>
-          By using Nexsas services, you consent to the collection and use of your data by our
-          Privacy Policy.
+          Companies with no logins for 90 days are deleted along with their data, following two email notices sent 14 and 7 days in advance. By using decisao.net, you agree to the data handling practices described in our Privacy Policy.
         </p>
       </div>
 
@@ -161,7 +134,7 @@ cta:
           href="/en/privacy-policy.html"
           class="section-button btn btn-xl dark:btn-accent hover:btn-primary btn-secondary"
         >
-          <span>Read our detailed privacy policy</span>
+          <span>Read our full privacy policy</span>
         </a>
       </div>
     </article>

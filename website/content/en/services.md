@@ -1,8 +1,8 @@
 ---
-title: "Services"
-seoTitle: "Services - Insurance || Nexsas"
-description: "Nexsas - the ultimate collection of 35+ premium HTML templates for SaaS businesses and startups. Built with Tailwind CSS, featuring responsive design, authentication flows, pricing pages, and modern UI components. Perfect for web applications and digital products."
-keywords: ["SaaS templates", "HTML templates", "Tailwind CSS templates", "startup templates", "web application templates", "responsive design", "authentication pages", "pricing pages", "modern UI", "Nexsas", "business templates", "landing page templates", "React templates"]
+title: "Modules"
+seoTitle: "ERP Modules || decisao.net"
+description: "decisao.net - Online ERP for micro and small businesses: inventory, sales and POS, purchasing, work orders, finance, and reports all in one place, right in your browser."
+keywords: ["ERP", "small business ERP", "management system", "inventory control", "POS", "work orders", "accounts payable and receivable", "cash flow", "micro business", "SMB", "decisao.net"]
 layout: "static"
 url: "/en/services.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
@@ -12,12 +12,12 @@ cta:
   aria: Use Case Overview
   badge: hidden
   badgeText: ''
-  headline: Build a complete website using the assistance
+  headline: Organize your business management with decisao.net
   highlight: true
-  lead: Start your free trial today and see your ideas come to life easily and creatively.
+  lead: Create your account and start managing inventory, sales, and finances in minutes.
   button: Get started
   point1: No credit card required
-  point2: 14-Day free trial
+  point2: 14-day free trial
   placeholder: Enter your email
 ---
 
@@ -29,13 +29,12 @@ Service section
 >
   <div class="main-container">
     <div class="text-center space-y-3 mb-[70px]">
-      <span data-ns-animate data-delay="0.2" class="badge badge-green">Our services</span>
+      <span data-ns-animate data-delay="0.2" class="badge badge-green">Our modules</span>
       <h2 data-ns-animate data-delay="0.3" class="xl:max-w-[878px] max-w-[600px] mx-auto">
-        Leading companies around the globe rely on nexSaas.
+        Everything a small business needs, integrated.
       </h2>
       <p data-ns-animate data-delay="0.4" class="xl:max-w-[700px] max-w-[500px] mx-auto">
-        Until recently, the prevailing view assumed lorem ipsum was born as a nonsense text. It's
-        not Latin, though it looks like it
+        Each module handles one part of your routine and talks to the others: what happens in a sale shows up in inventory and finance automatically, with zero rework.
       </p>
     </div>
     <div class="grid grid-cols-12 gap-y-12 md:gap-14 lg:gap-[72px]">
@@ -45,14 +44,14 @@ Service section
             <span class="ns-shape-2 text-[52px] text-secondary dark:text-accent"></span>
           </div>
           <div class="space-y-2 md:text-left text-center">
-            <h3 class="text-heading-5">Real-time analytics</h3>
-            <p>Gain deep insights into your contacts at a glance and easily track.</p>
+            <h3 class="text-heading-5">Sales and quotes</h3>
+            <p>Quotes with expiration dates, orders, and completed sales, with discounts, commissions, and multiple payment methods on the same sale.</p>
           </div>
           <div class="md:text-left text-center">
             <a
               href="/en/service-details.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
-              ><span>Sign up free</span></a
+              ><span>Start for free</span></a
             >
           </div>
         </div>
@@ -63,14 +62,14 @@ Service section
             <span class="ns-shape-3 text-[52px] text-secondary dark:text-accent"></span>
           </div>
           <div class="space-y-2 md:text-left text-center">
-            <h3 class="text-heading-5">Track conversions</h3>
-            <p>Gain deep insights into your contacts at a glance and easily track.</p>
+            <h3 class="text-heading-5">POS and cash register</h3>
+            <p>Fast counter checkout, register opening and closing per store, cash drops, top-ups, and end-of-day reconciliation.</p>
           </div>
           <div class="md:text-left text-center">
             <a
               href="/en/service-details.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
-              ><span>Read more</span></a
+              ><span>Learn more</span></a
             >
           </div>
         </div>
@@ -81,14 +80,14 @@ Service section
             <span class="ns-shape-4 text-[52px] text-secondary dark:text-accent"></span>
           </div>
           <div class="space-y-2 md:text-left text-center">
-            <h3 class="text-heading-5">Sales management</h3>
-            <p>Gain deep insights into your contacts at a glance and easily track.</p>
+            <h3 class="text-heading-5">Inventory</h3>
+            <p>Stock balances per warehouse, transfers, adjustments, and stock counts, with moving average cost and low-stock alerts.</p>
           </div>
           <div class="md:text-left text-center">
             <a
               href="/en/service-details.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
-              ><span>Read more</span></a
+              ><span>Learn more</span></a
             >
           </div>
         </div>
@@ -99,14 +98,14 @@ Service section
             <span class="ns-shape-5 text-[52px] text-secondary dark:text-accent"></span>
           </div>
           <div class="space-y-2 md:text-left text-center">
-            <h3 class="text-heading-5">Track conversions</h3>
-            <p>Gain deep insights into your contacts at a glance and easily track.</p>
+            <h3 class="text-heading-5">Purchasing</h3>
+            <p>Purchase orders and goods receiving, updating inventory and generating accounts payable immediately.</p>
           </div>
           <div class="md:text-left text-center">
             <a
               href="/en/service-details.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
-              ><span>Read more</span></a
+              ><span>Learn more</span></a
             >
           </div>
         </div>
@@ -117,14 +116,14 @@ Service section
             <span class="ns-shape-6 text-[52px] text-secondary dark:text-accent"></span>
           </div>
           <div class="space-y-2 md:text-left text-center">
-            <h3 class="text-heading-5">Real-time analytics</h3>
-            <p>Gain deep insights into your contacts at a glance and easily track.</p>
+            <h3 class="text-heading-5">Work orders</h3>
+            <p>Equipment tracking, diagnostics, parts and labor, customer approval, status workflow, and delivery tied straight to finance.</p>
           </div>
           <div class="md:text-left text-center">
             <a
               href="/en/service-details.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
-              ><span>Read more</span></a
+              ><span>Learn more</span></a
             >
           </div>
         </div>
@@ -135,14 +134,14 @@ Service section
             <span class="ns-shape-7 text-[52px] text-secondary dark:text-accent"></span>
           </div>
           <div class="space-y-2 md:text-left text-center">
-            <h3 class="text-heading-5">Track conversions</h3>
-            <p>Gain deep insights into your contacts at a glance and easily track.</p>
+            <h3 class="text-heading-5">Finance</h3>
+            <p>Accounts payable and receivable with installments, settlements, bank accounts, transfers, cost centers, and cash flow.</p>
           </div>
           <div class="md:text-left text-center">
             <a
               href="/en/service-details.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
-              ><span>Read more</span></a
+              ><span>Learn more</span></a
             >
           </div>
         </div>
@@ -153,14 +152,14 @@ Service section
             <span class="ns-shape-8 text-[52px] text-secondary dark:text-accent"></span>
           </div>
           <div class="space-y-2 md:text-left text-center">
-            <h3 class="text-heading-5">Monitor conversion rates</h3>
-            <p>Gain deep insights into your contacts at a glance and easily track.</p>
+            <h3 class="text-heading-5">Reports and dashboard</h3>
+            <p>Sales by period, product, and salesperson, inventory valuation, ABC analysis, overdue accounts, and simplified P&amp;L—on screen, CSV, or PDF.</p>
           </div>
           <div class="md:text-left text-center">
             <a
               href="/en/service-details.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
-              ><span>Read more</span></a
+              ><span>Learn more</span></a
             >
           </div>
         </div>
@@ -171,14 +170,14 @@ Service section
             <span class="ns-shape-9 text-[52px] text-secondary dark:text-accent"></span>
           </div>
           <div class="space-y-2 md:text-left text-center">
-            <h3 class="text-heading-5">Live data insights</h3>
-            <p>Gain deep insights into your contacts at a glance and easily track.</p>
+            <h3 class="text-heading-5">Records &amp; catalogs</h3>
+            <p>Customers and suppliers with CNPJ and postal code lookup, plus products and services with images, brands, categories, and units.</p>
           </div>
           <div class="md:text-left text-center">
             <a
               href="/en/service-details.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
-              ><span>Read more</span></a
+              ><span>Learn more</span></a
             >
           </div>
         </div>
@@ -189,14 +188,14 @@ Service section
             <span class="ns-shape-10 text-[52px] text-secondary dark:text-accent"></span>
           </div>
           <div class="space-y-2 md:text-left text-center">
-            <h3 class="text-heading-5">Measure conversion metrics</h3>
-            <p>Gain deep insights into your contacts at a glance and easily track.</p>
+            <h3 class="text-heading-5">Users and permissions</h3>
+            <p>Ready-made roles for owner, manager, salesperson, technician, stock clerk, and finance, with customizable permissions and change history.</p>
           </div>
           <div class="md:text-left text-center">
             <a
               href="/en/service-details.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
-              ><span>Read more</span></a
+              ><span>Learn more</span></a
             >
           </div>
         </div>
@@ -221,12 +220,12 @@ Integration section
           <figure data-ns-animate data-delay="0.2" class="max-w-[358px] rounded-[20px]">
             <img
               src="/cache/images/ns-img-57.png"
-              alt="about-data-integration"
+              alt="Module integration"
               class="size-full dark:hidden rounded-[20px] object-cover"
             />
             <img
               src="/cache/images/ns-img-dark-35.png"
-              alt="about-data-integration"
+              alt="Module integration"
               class="size-full hidden dark:inline-block rounded-[20px] object-cover"
             />
           </figure>
@@ -238,12 +237,12 @@ Integration section
           >
             <img
               src="/cache/images/ns-img-58.svg"
-              alt="about-data-integration"
+              alt="Module integration"
               class="size-full object-cover block dark:hidden"
             />
             <img
               src="/cache/images/ns-img-dark-36.svg"
-              alt="about-data"
+              alt="Company data"
               class="size-full object-cover hidden dark:block"
             />
           </figure>
@@ -255,12 +254,12 @@ Integration section
           >
             <img
               src="/cache/images/ns-img-59.svg"
-              alt="about-data-integration"
+              alt="Module integration"
               class="size-full object-cover block dark:hidden"
             />
             <img
               src="/cache/images/ns-img-dark-37.svg"
-              alt="about-data-integration"
+              alt="Module integration"
               class="size-full object-cover hidden dark:inline-block"
             />
           </figure>
@@ -271,15 +270,14 @@ Integration section
         <div class="max-w-[592px] mx-auto lg:mx-0 lg:text-left text-center lg:max-w-full">
           <div class="space-y-5 mb-8">
             <span data-ns-animate data-delay="0.2" class="badge badge-green mb-5">
-              Data integrations
+              All integrated
             </span>
             <div class="space-y-3 mb-8">
               <h2 data-ns-animate data-delay="0.3" class="max-w-[592px] mx-auto lg:mx-0">
-                A clear vision is essential for understanding wealth dynamics.
+                Enter information once, and it flows through the entire system.
               </h2>
               <p data-ns-animate data-delay="0.4">
-                A clear vision is essential for understanding wealth dynamics because it provides
-                direction, purpose, and clarity in navigating financial growth and sustainability.
+                When your modules work together, your team stops typing the same data in multiple places and starts trusting the numbers: inventory matches the shelf and the register matches your sales.
               </p>
             </div>
           </div>
@@ -302,7 +300,7 @@ Integration section
                 />
               </svg>
               <span class="text-secondary font-medium text-tagline-1 dark:text-accent/60"
-                >On demand support</span
+                >Support in Portuguese</span
               >
             </li>
             <li data-ns-animate data-delay="0.6" class="flex items-center gap-2">
@@ -323,7 +321,7 @@ Integration section
                 />
               </svg>
               <span class="text-secondary font-medium text-tagline-1 dark:text-accent/60"
-                >Information Sharing</span
+                >Multiple stores and warehouses</span
               >
             </li>
             <li data-ns-animate data-delay="0.7" class="flex items-center gap-2">
@@ -344,16 +342,16 @@ Integration section
                 />
               </svg>
               <span class="text-secondary font-medium text-tagline-1 dark:text-accent/60"
-                >Cloud Technology</span
+                >Cloud-based, no installation</span
               >
             </li>
           </ul>
           <div data-ns-animate data-delay="0.8">
             <a
-              href="/en/integration.html"
+              href="{{< app-signup >}}"
               class="btn hover:btn-primary btn-xl btn-secondary dark:btn-accent"
             >
-              <span>Start Your Journey</span>
+              <span>Get started</span>
             </a>
           </div>
         </div>
@@ -372,18 +370,16 @@ Use Case section
     >
       <div class="flex-1 lg:text-left text-center">
         <div class="space-y-3">
-          <span data-ns-animate data-delay="0.1" class="badge badge-green">Use cases</span>
+          <span data-ns-animate data-delay="0.1" class="badge badge-green">Who it's for</span>
           <h2 data-ns-animate data-delay="0.2" class="max-w-[518px]">
-            How We Connect with Customers
+            Built for the daily routine of small businesses
           </h2>
         </div>
       </div>
       <div class="flex-1 lg:text-left text-center">
         <div>
           <p data-ns-animate data-delay="0.3" class="max-w-[518px] lg:mx-0 mx-auto">
-            Explore the ways our innovative solutions improve communication and boost efficiency in
-            your organization. From streamlined workflows to enhanced collaboration tools, we
-            provide everything you need to succeed.
+            Retail stores, repair shops, garages, and distributors use decisao.net to organize their operations, from the sales counter to finance.
           </p>
         </div>
       </div>
@@ -395,16 +391,16 @@ Use Case section
             <span class="ns-shape-32 text-[52px] text-secondary dark:text-accent"></span>
           </div>
           <div class="space-y-1 lg:text-left text-center">
-            <h3 class="text-heading-5">Web & mobile apps</h3>
+            <h3 class="text-heading-5">Stores and retail</h3>
             <p class="max-w-[337px] lg:mx-0 mx-auto">
-              Engage visitors with real-time chat on your website and mobile apps.
+              Sell at the counter with POS, manage stock for every store, and keep track of daily cash flow.
             </p>
           </div>
           <div class="lg:text-left text-center">
             <a
               href="/en/use-cases.html"
               class="btn btn-md btn-white hover:btn-primary dark:btn-transparent"
-              ><span>Read more</span></a
+              ><span>Learn more</span></a
             >
           </div>
         </div>
@@ -415,16 +411,16 @@ Use Case section
             <span class="ns-shape-35 text-[52px] text-secondary dark:text-accent"></span>
           </div>
           <div class="space-y-1 lg:text-left text-center">
-            <h3 class="text-heading-5">Social media</h3>
+            <h3 class="text-heading-5">Repair shops and workshops</h3>
             <p class="max-w-[338px] lg:mx-0 mx-auto">
-              Provide instant support on WhatsApp, Facebook Messenger, Instagram
+              Open work orders, log equipment, parts, and services, and deliver with payment posted automatically.
             </p>
           </div>
           <div class="lg:text-left text-center">
             <a
               href="/en/use-cases.html"
               class="btn btn-md btn-white hover:btn-primary dark:btn-transparent"
-              ><span>Read more</span></a
+              ><span>Learn more</span></a
             >
           </div>
         </div>
@@ -435,16 +431,16 @@ Use Case section
             <span class="ns-shape-52 text-[52px] text-secondary dark:text-accent"></span>
           </div>
           <div class="space-y-1 lg:text-left text-center">
-            <h3 class="text-heading-5">Business tools</h3>
+            <h3 class="text-heading-5">Distributors and wholesale</h3>
             <p class="max-w-[313px] lg:mx-0 mx-auto">
-              Connect messaging with Slack, Microsoft Teams, and CRM platforms for seamless
+              Buy from multiple suppliers, receive goods into stock, and sell on credit with installments and receivables.
             </p>
           </div>
           <div class="lg:text-left text-center">
             <a
               href="/en/use-cases.html"
               class="btn btn-md btn-white hover:btn-primary dark:btn-transparent"
-              ><span>Read more</span></a
+              ><span>Learn more</span></a
             >
           </div>
         </div>
@@ -460,14 +456,13 @@ Feature section
   <div class="main-container" data-ns-animate data-delay="0.2">
     <div class="relative z-10">
       <div class="absolute top-0 left-0 right-0 bottom-0 -z-10 rounded-[20px] overflow-hidden">
-        <img src="/cache/images/ns-img-14.png" alt="about bg" class="w-full h-full object-cover" />
+        <img src="/cache/images/ns-img-14.png" alt="Background" class="w-full h-full object-cover" />
       </div>
 
       <div class="py-14 lg:px-11 px-6 grid max-lg:grid-cols-1 grid-cols-2 max-sm:gap-10 gap-5">
         <div class="max-w-[500px]">
           <h2 class="text-accent mb-8 sm:text-heading-5 text-heading-6">
-            We appreciate our valued clients and strive to provide them with the best service
-            possible.
+            We look after every customer so managing your business gets simpler every day.
           </h2>
           <a href="/en/features.html" class="section-button btn btn-md hover:btn-primary btn-white">
             <span> Get started </span>
@@ -496,7 +491,7 @@ Feature section
                 />
               </svg>
               <span class="text-accent">
-                Innovative startups and ambitious scale-ups are redefining
+                Solo micro-entrepreneurs (MEIs) organizing their business for the first time
               </span>
             </li>
             <li class="flex items-center gap-2">
@@ -520,7 +515,7 @@ Feature section
                 />
               </svg>
               <span class="text-accent">
-                Enterprise teams are the backbone of large organizations
+                Multi-location stores that need unified headquarters and branch control
               </span>
             </li>
             <li class="flex items-center gap-2">
@@ -544,7 +539,7 @@ Feature section
                 />
               </svg>
               <span class="text-accent">
-                Agencies and consultants play a crucial role in helping businesses
+                Repair shops and workshops with multiple technicians
               </span>
             </li>
             <li class="flex items-center gap-2">
@@ -568,7 +563,7 @@ Feature section
                 />
               </svg>
               <span class="text-accent">
-                Finance, marketing, and product teams collaborate to create
+                Accountants and consultants advising small businesses
               </span>
             </li>
           </ul>

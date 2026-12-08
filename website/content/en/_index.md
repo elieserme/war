@@ -1,8 +1,7 @@
 ---
 title: "Home"
-seoTitle: "Insurance || Nexsas"
+seoTitle: "ERP for small businesses || decisao.net"
 layout: "static"
-url: "/en/"
 ---
       <!-- =========================
 Hero section
@@ -17,15 +16,14 @@ Hero section
         data-delay="0.1"
         class="mb-4 max-w-[450px] font-medium sm:max-w-[580px] md:max-w-[650px] lg:max-w-[850px] xl:max-w-[1000px]"
       >
-        Flexible insurance plans for your health, home, car, and future.
+        The simple ERP for small businesses to buy, stock, sell, and get paid.
       </h1>
       <p
         data-ns-animate
         data-delay="0.2"
         class="mb-7 max-w-[450px] sm:max-w-[500px] md:mb-14 md:max-w-[500px] lg:max-w-[650px] xl:max-w-[850px]"
       >
-        At Nexsas, we help individuals and families secure financial protection with smart,
-        personalized insurance coverage—fast, simple, and built around your life.
+        With decisao.net, sole proprietors (MEI) and small businesses manage inventory, sales, work orders, and finances in one place — right in the browser, with nothing to install and no scattered spreadsheets.
       </p>
       <ul
         class="mb-7 flex w-full flex-col items-center justify-center gap-y-4 sm:flex-row sm:gap-4 md:mb-14"
@@ -41,7 +39,7 @@ Hero section
             href="/en/pricing.html"
             class="btn btn-secondary btn-lg md:btn-xl hover:btn-primary dark:btn-accent w-[90%] sm:w-auto"
           >
-            <span>Get a quote</span>
+            <span>Start for free</span>
           </a>
         </li>
         <li
@@ -55,7 +53,7 @@ Hero section
             href="/en/services.html"
             class="btn btn-light btn-lg md:btn-xl hover:btn-secondary dark:btn-white-dark dark:hover:btn-accent w-[90%] sm:w-auto"
           >
-            <span>Explore Coverage</span>
+            <span>Explore modules</span>
           </a>
         </li>
       </ul>
@@ -110,8 +108,8 @@ Hero section
         data-offset="50"
         class="text-left max-[400px]:text-center"
       >
-        <p class="text-tagline-2 text-accent font-medium">Trusted by 20k+</p>
-        <p class="text-tagline-3 text-accent/60 font-normal">Customers across the globe</p>
+        <p class="text-tagline-2 text-accent font-medium">Built for MEI and</p>
+        <p class="text-tagline-3 text-accent/60 font-normal">small businesses in Brazil</p>
       </div>
     </div>
     <!--Hero Main Image-->
@@ -120,11 +118,11 @@ Hero section
       data-delay="0.8"
       class="lp:max-w-[1240px] mx-auto w-full max-w-[320px] min-[425px]:max-w-[350px] min-[475px]:max-w-[450px] sm:max-w-[600px] md:max-w-[700px] lg:max-w-[980px] xl:max-w-[1140px]"
     >
-      <img src="/cache/images/ns-img-222.png" alt="hero-image" class="dark:hidden" />
-      <img src="/cache/images/ns-img-dark-150.png" alt="hero-image" class="hidden dark:block" />
+      <img src="/cache/images/ns-img-222.png" alt="decisao.net ERP screen" class="dark:hidden" />
+      <img src="/cache/images/ns-img-dark-150.png" alt="decisao.net ERP screen" class="hidden dark:block" />
     </figure>
     <div class="space-y-4 py-[50px] text-center md:space-y-8 md:py-[100px]">
-      <h5 data-ns-animate data-delay="0.1">Trusted by thousands</h5>
+      <h5 data-ns-animate data-delay="0.1">Businesses already organizing their operations with decisao.net</h5>
       <!-- Client Logos -->
       <div data-ns-animate data-delay="0.2" class="relative mx-auto max-w-[1100px]">
         <div
@@ -228,8 +226,7 @@ Hero section
                 data-delay="0.1"
                 class="lg:text-heading-5 md:text-heading-6 text-tagline-1 mb-3 sm:mb-5 md:mb-7"
               >
-                Join thousands of people who trust Nexsas to protect what matters most—affordably
-                and efficiently.
+                Join the small businesses that traded notebooks and spreadsheets for decisao.net — and started making decisions with real numbers.
               </h5>
               <p
                 data-ns-animate
@@ -239,7 +236,7 @@ Hero section
                 Jessica Lee
               </p>
               <p data-ns-animate data-delay="0.2" class="text-tagline-2">
-                Head of customer Success
+                Director of Customer Success
               </p>
             </div>
             <div data-ns-animate data-delay="0.3" class="text-center sm:text-left">
@@ -247,7 +244,7 @@ Hero section
                 href="/en/services.html"
                 class="text-tagline-2 btn btn-primary hover:btn-secondary dark:hover:btn-accent btn-md mx-auto w-[90%] font-medium md:mx-0 md:w-auto"
               >
-                <span>Learn More</span>
+                <span>Learn more</span>
               </a>
             </div>
           </div>
@@ -278,14 +275,13 @@ Services section
 >
   <div class="main-container">
     <div class="text-center space-y-4 md:space-y-5 max-w-[850px] mx-auto lg:mb-14 mb-10">
-      <span data-ns-animate data-delay="0.1" class="badge badge-cyan">Services</span>
+      <span data-ns-animate data-delay="0.1" class="badge badge-cyan">Modules</span>
       <div>
         <h2 data-ns-animate data-delay="0.2" class="mb-3">
-          One platform, multiple protections, personalized for you.
+          One system for your entire business cycle.
         </h2>
         <p data-ns-animate data-delay="0.3" class="max-w-[520px] mx-auto">
-          Our platform offers a wide range of insurance solutions designed to adapt to your
-          lifestyle and provide peace of mind.
+          From product registration to money in the register: every module talks to the others, so a sale automatically deducts inventory and creates the receivable.
         </p>
       </div>
     </div>
@@ -304,9 +300,9 @@ Services section
         </div>
 
         <div class="space-y-1">
-          <h5 class="md:text-heading-5 text-heading-6">Health insurance</h5>
+          <h5 class="md:text-heading-5 text-heading-6">Sales &amp; POS</h5>
           <p class="text-secondary/60 dark:text-accent/60">
-            Tailored health plans that evolve with your needs—individual or family coverage.
+            Quotes, orders, and fast counter sales, with split payments on the same sale and cash register sessions per store.
           </p>
         </div>
       </div>
@@ -322,9 +318,9 @@ Services section
           ></span>
         </div>
         <div class="space-y-1">
-          <h5 class="md:text-heading-5 text-heading-6">Life insurance</h5>
+          <h5 class="md:text-heading-5 text-heading-6">Inventory</h5>
           <p class="text-secondary/60 dark:text-accent/60">
-            Secure your loved ones’ future with competitive policies and dependable support.
+            Balances by warehouse, transfers, stock counts, average cost, and minimum stock alerts.
           </p>
         </div>
       </div>
@@ -340,9 +336,9 @@ Services section
           ></span>
         </div>
         <div class="space-y-1">
-          <h5 class="md:text-heading-5 text-heading-6">Auto insurance</h5>
+          <h5 class="md:text-heading-5 text-heading-6">Purchasing</h5>
           <p class="text-secondary/60 dark:text-accent/60">
-            Protect your vehicle with comprehensive coverage options that suit your driving habits.
+            Purchase orders and receiving that stock your inventory and automatically generate the account payable.
           </p>
         </div>
       </div>
@@ -358,9 +354,9 @@ Services section
           ></span>
         </div>
         <div class="space-y-1">
-          <h5 class="md:text-heading-5 text-heading-6">Home insurance</h5>
+          <h5 class="md:text-heading-5 text-heading-6">Work Orders</h5>
           <p class="text-secondary/60 dark:text-accent/60">
-            Protect your property and possessions with fast claims and flexible plans.
+            Intake, equipment tracking, parts and labor, status workflow, customer approval, and delivery tied straight into finance.
           </p>
         </div>
       </div>
@@ -376,9 +372,9 @@ Services section
           ></span>
         </div>
         <div class="space-y-1">
-          <h5 class="md:text-heading-5 text-heading-6">Auto insurance</h5>
+          <h5 class="md:text-heading-5 text-heading-6">Finance</h5>
           <p class="text-secondary/60 dark:text-accent/60">
-            Reliable coverage with expert support and easy claims—get back on the road quickly.
+            Accounts payable and receivable with installments, settlements, cash flow, cost centers, and simplified income statement (P&amp;L).
           </p>
         </div>
       </div>
@@ -394,10 +390,9 @@ Services section
           ></span>
         </div>
         <div class="space-y-1">
-          <h5 class="md:text-heading-5 text-heading-6">Life insurance</h5>
+          <h5 class="md:text-heading-5 text-heading-6">Reports</h5>
           <p class="text-secondary/60 dark:text-accent/60">
-            Provide financial security for your loved ones with comprehensive policies tailored to
-            your needs.
+            Dashboard and sales, inventory, and financial reports on screen, CSV, or PDF — ready to share with your accountant.
           </p>
         </div>
       </div>
@@ -407,7 +402,7 @@ Services section
         href="/en/contact.html"
         class="btn btn-secondary btn-md inline-block hover:btn-primary dark:btn-transparent w-[85%] md:w-auto mx-auto md:mx-0"
       >
-        <span>Talk to an expert</span>
+        <span>Talk to a specialist</span>
       </a>
     </div>
   </div>
@@ -436,9 +431,9 @@ Why Us section
       <div class="col-span-12 space-y-10 md:space-y-14 lg:col-span-6 xl:col-span-5">
         <div class="space-y-4 md:space-y-8">
           <div class="space-y-1.5 sm:space-y-3">
-            <h2 data-ns-animate data-delay="0.1" class="text-white">Why Choose Nexsas?</h2>
+            <h2 data-ns-animate data-delay="0.1" class="text-white">Why choose decisao.net?</h2>
             <p data-ns-animate data-delay="0.2" class="text-accent/60">
-              Track key indicators, spot trends early, and turn data into action.
+              Track sales, inventory, and cash flow in real time, catch issues early, and turn data into decisions.
             </p>
           </div>
           <ul
@@ -462,7 +457,7 @@ Why Us section
                 </svg>
               </span>
               <span class="text-accent/60 sm:text-tagline-1 text-tagline-2"
-                >Fast, paperless quotes and digital claims</span
+                >Sales, inventory, and finance integrated, without typing anything twice</span
               >
             </li>
             <li data-ns-animate data-delay="0.4" class="flex items-center gap-2 sm:gap-3">
@@ -483,7 +478,7 @@ Why Us section
                 </svg>
               </span>
               <span class="text-accent/60 sm:text-tagline-1 text-tagline-2"
-                >Expert advisors, real-time support</span
+                >Built for Brazil: CPF, CNPJ (including alphanumeric), CEP postal codes, and BRL</span
               >
             </li>
             <li data-ns-animate data-delay="0.5" class="flex items-center gap-2 sm:gap-3">
@@ -504,17 +499,17 @@ Why Us section
                 </svg>
               </span>
               <span class="text-accent/60 sm:text-tagline-1 text-tagline-2"
-                >Affordable rates tailored to your life</span
+                >Affordable pricing for businesses just getting started</span
               >
             </li>
           </ul>
         </div>
         <div data-ns-animate data-delay="0.6" class="text-center lg:text-left">
           <a
-            href="/en/documentation.html"
+            href="/en/contact.html"
             class="btn btn-dark btn-base hover:btn-primary mx-auto inline-block w-[85%] border-0 font-medium md:mx-0 md:w-auto"
           >
-            <span>Talk to an Advisor</span>
+            <span>Talk to us</span>
           </a>
         </div>
       </div>
@@ -525,8 +520,16 @@ Why Us section
           data-offset="100"
           class="mx-auto flex w-full max-w-[350px] items-center justify-center lg:max-w-[595px]"
         >
-          <img src="/cache/images/ns-img-209.png" alt="whyUs-image" class="h-full w-full dark:hidden" />
-          <img src="/cache/images/ns-img-dark-142.png" alt="whyUs-image" class="hidden dark:block" />
+          <img
+            src="/cache/images/ns-img-209.png"
+            alt="decisao.net dashboard"
+            class="h-full w-full dark:hidden"
+          />
+          <img
+            src="/cache/images/ns-img-dark-142.png"
+            alt="decisao.net dashboard"
+            class="hidden dark:block"
+          />
         </figure>
       </div>
     </div>
@@ -548,12 +551,12 @@ Feature section
         >
           <img
             src="/cache/images/ns-img-208.png"
-            alt="select-us-reason"
+            alt="Reason to choose decisao.net"
             class="size-full dark:hidden"
           />
           <img
             src="/cache/images/ns-img-208.png"
-            alt="select-us-reason"
+            alt="Reason to choose decisao.net"
             class="size-full dark:block hidden"
           />
         </figure>
@@ -562,14 +565,12 @@ Feature section
         <div class="sm:space-y-8 space-y-5 lg:mx-0 mx-auto lg:max-w-full max-w-[500px]">
           <div class="space-y-5">
             <span data-ns-animate data-delay="0.1" class="badge badge-cyan"
-              >Reasons to select us</span
+              >Reasons to choose us</span
             >
             <div class="space-y-3">
-              <h2 data-ns-animate data-delay="0.2">Personalized coverage that makes sense</h2>
+              <h2 data-ns-animate data-delay="0.2">Management that fits a small business routine</h2>
               <p data-ns-animate data-delay="0.3">
-                Your lifestyle is unique—your insurance should be too. Our team helps you find the
-                perfect policy by analyzing your needs, explaining your options, and guiding you
-                through every step.
+                You don't need an IT department to run an ERP. decisao.net starts with what your business already does — selling, buying, serving customers — and takes care of the rest: up-to-date inventory, bills on track, and instant reports.
               </p>
             </div>
           </div>
@@ -579,25 +580,25 @@ Feature section
                 <span class="ns-shape-10 text-[36px] text-secondary dark:text-accent"></span>
 
                 <span class="text-tagline-1 font-medium text-secondary dark:text-accent">
-                  Understand your options clearly
+                  Register products and customers in minutes with automatic CNPJ and CEP lookup
                 </span>
               </li>
               <li data-ns-animate data-delay="0.5" class="p-2 flex items-center gap-4">
                 <span class="ns-shape-12 text-[36px] text-secondary dark:text-accent"></span>
                 <span class="text-tagline-1 font-medium text-secondary dark:text-accent">
-                  Choose your own coverage limits
+                  Control what each employee can see and do
                 </span>
               </li>
               <li data-ns-animate data-delay="0.6" class="p-2 flex items-center gap-4">
                 <span class="ns-shape-14 text-[36px] text-secondary dark:text-accent"></span>
                 <span class="text-tagline-1 font-medium text-secondary dark:text-accent">
-                  File claims in minutes, not days
+                  Close the daily register without doing math on paper
                 </span>
               </li>
               <li data-ns-animate data-delay="0.7" class="p-2 flex items-center gap-4">
                 <span class="ns-shape-16 text-[36px] text-secondary dark:text-accent"></span>
                 <span class="text-tagline-1 font-medium text-secondary dark:text-accent">
-                  Access support from any device
+                  Access from any computer, tablet, or smartphone
                 </span>
               </li>
             </ul>
@@ -624,16 +625,15 @@ Testimonial section
           class="inline-block badge badge-cyan"
           id="testimonial-badge"
         >
-          What our users say
+          What our customers say
         </span>
         <div class="space-y-3">
           <h2 data-ns-animate data-delay="0.2" id="testimonial-heading">
-            People's
-            <span class="text-primary-500"> share love </span>
+            Business owners
+            <span class="text-primary-500"> who recommend us </span>
           </h2>
           <p data-ns-animate data-delay="0.3" class="lg:max-w-[628px] max-w-[400px] w-full mx-auto">
-            At the heart of our approach lies a commitment to delivering smart, tailored financial
-            solutions that align with your unique goals.
+            Owners of retail stores, workshops, and repair shops share how decisao.net transformed their daily operations.
           </p>
         </div>
       </div>
@@ -734,15 +734,15 @@ FAQ section
     <div class="grid grid-cols-12 gap-y-14 lg:gap-20 xl:gap-[100px]">
       <div class="col-span-12 lg:col-span-5">
         <div class="mb-8 space-y-3 text-center lg:text-left">
-          <h2 data-ns-animate data-delay="0.1">Frequently Asked Questions</h2>
-          <p data-ns-animate data-delay="0.2">Have questions? just ask</p>
+          <h2 data-ns-animate data-delay="0.1">Frequently asked questions</h2>
+          <p data-ns-animate data-delay="0.2">Have questions? Just ask</p>
         </div>
         <div data-ns-animate data-delay="0.3" class="text-center lg:text-left">
           <a
             href="/en/faq.html"
             class="btn btn-secondary btn-md hover:btn-primary dark:btn-accent mx-auto w-[85%] md:mx-0 md:w-auto"
           >
-            <span>Read more</span>
+            <span>See all</span>
           </a>
         </div>
       </div>
@@ -763,7 +763,7 @@ FAQ section
               <span
                 class="sm:text-heading-6 text-tagline-1 text-secondary dark:text-accent flex-1 text-left font-normal"
               >
-                What types of insurance does Nexsas offer?
+                What does decisao.net do?
               </span>
               <span class="accordion-plus-icon ml-auto block">
                 <span class="bg-secondary dark:bg-accent block h-0.5 w-4"></span>
@@ -773,8 +773,7 @@ FAQ section
             <div class="accordion-content">
               <div class="border-t-stroke-4 dark:border-stroke-8 border-t pt-6 pb-8">
                 <p>
-                  We tailor policies to your needs, so prices vary. Request a quick quote to see
-                  what fits.
+                  It's an online ERP for micro and small businesses: records, inventory, purchasing, sales and POS, work orders, finance, and reports — all integrated in one place.
                 </p>
               </div>
             </div>
@@ -794,7 +793,7 @@ FAQ section
               <span
                 class="sm:text-heading-6 text-tagline-1 text-secondary dark:text-accent flex-1 text-left font-normal"
               >
-                How much does insurance cost?
+                How much does it cost?
               </span>
               <span class="accordion-plus-icon ml-auto block">
                 <span class="bg-secondary dark:bg-accent block h-0.5 w-4"></span>
@@ -804,8 +803,7 @@ FAQ section
             <div class="accordion-content">
               <div class="border-t-stroke-4 dark:border-stroke-8 border-t pt-6 pb-8">
                 <p>
-                  We tailor policies to your needs, so prices vary. Request a quick quote to see
-                  what fits.
+                  You can try it free for 14 days, no credit card required, and then choose a plan based on your number of users and stores. See full details on the pricing page.
                 </p>
               </div>
             </div>
@@ -825,7 +823,7 @@ FAQ section
               <span
                 class="sm:text-heading-6 text-tagline-1 text-secondary dark:text-accent flex-1 text-left font-normal"
               >
-                Can I file claims online?
+                Do I need to install anything?
               </span>
               <span class="accordion-plus-icon ml-auto block">
                 <span class="bg-secondary dark:bg-accent block h-0.5 w-4"></span>
@@ -835,8 +833,7 @@ FAQ section
             <div class="accordion-content">
               <div class="border-t-stroke-4 dark:border-stroke-8 border-t pt-6 pb-8">
                 <p>
-                  We tailor policies to your needs, so prices vary. Request a quick quote to see
-                  what fits.
+                  No. decisao.net runs right in the browser on any computer, tablet, or smartphone. Your data is safely stored in the cloud, accessible from wherever you are.
                 </p>
               </div>
             </div>
@@ -856,7 +853,7 @@ FAQ section
               <span
                 class="sm:text-heading-6 text-tagline-1 text-secondary dark:text-accent flex-1 text-left font-normal"
               >
-                Can I customize my policy?
+                Can I manage more than one store?
               </span>
               <span class="accordion-plus-icon ml-auto block">
                 <span class="bg-secondary dark:bg-accent block h-0.5 w-4"></span>
@@ -866,8 +863,7 @@ FAQ section
             <div class="accordion-content">
               <div class="border-t-stroke-4 dark:border-stroke-8 border-t pt-6 pb-8">
                 <p>
-                  We tailor policies to your needs, so prices vary. Request a quick quote to see
-                  what fits.
+                  Yes. You can register headquarters and branches, each with its own warehouses and cash registers, and monitor everything from the same dashboard.
                 </p>
               </div>
             </div>
@@ -887,7 +883,7 @@ FAQ section
               <span
                 class="sm:text-heading-6 text-tagline-1 text-secondary dark:text-accent flex-1 text-left font-normal"
               >
-                What makes Nexsas different?
+                Does decisao.net issue tax invoices (Nota Fiscal)?
               </span>
               <span class="accordion-plus-icon ml-auto block">
                 <span class="bg-secondary dark:bg-accent block h-0.5 w-4"></span>
@@ -897,8 +893,7 @@ FAQ section
             <div class="accordion-content">
               <div class="border-t-stroke-4 dark:border-stroke-8 border-t pt-6 pb-8">
                 <p>
-                  We tailor policies to your needs, so prices vary. Request a quick quote to see
-                  what fits.
+                  Not yet. Issuing NF-e, NFC-e, and NFS-e electronic tax invoices is on our roadmap; today you manage sales, inventory, and finances and export ready-to-use reports for your accountant.
                 </p>
               </div>
             </div>
@@ -926,7 +921,7 @@ Contact section
               Need more help?
             </h2>
             <p data-ns-animate data-delay="0.2" class="max-w-[372px]">
-              Our support team is here to guide you—whether you're picking a plan or filing a claim.
+              Our team helps you set up your company, import your records, and answer day-to-day questions.
             </p>
           </div>
           <div data-ns-animate data-delay="0.3">
@@ -938,7 +933,7 @@ Contact section
             </a>
           </div>
         </div>
-        <ul class="flex-1 space-y-3 md:space-y-6" aria-label="Contact Information">
+        <ul class="flex-1 space-y-3 md:space-y-6" aria-label="Contact information">
           <li data-ns-animate data-delay="0.4" class="flex items-center gap-2">
             <span
               class="dark:bg-background-8 flex size-10 items-center justify-center rounded-full bg-white"
@@ -968,8 +963,8 @@ Contact section
               </svg>
             </span>
             <p>
-              <a href="mailto:hello@Nexsas.com" aria-label="Email us at hello@Nexsas.com"
-                >hello@Nexsas.com</a
+              <a href="mailto:info@decisao.net" aria-label="Send an email to info@decisao.net"
+                >info@decisao.net</a
               >
             </p>
           </li>
@@ -995,7 +990,7 @@ Contact section
               </svg>
             </span>
             <p>
-              <a href="tel:2395550108" aria-label="Call us at (239) 555-0108"> (239) 555-0108 </a>
+              <a href="tel:+5511966010101" aria-label="Call +55 11 966 010101">+55 11 966 010101</a>
             </p>
           </li>
           <li data-ns-animate data-delay="0.6" class="flex items-center gap-2">
@@ -1026,7 +1021,7 @@ Contact section
                 />
               </svg>
             </span>
-            <p>4140 Parker Rd, Allentown, NM 31134</p>
+            <p>São Paulo, SP — Brazil</p>
           </li>
         </ul>
       </div>
@@ -1044,7 +1039,7 @@ Contact section
               for="fullName"
               class="text-tagline-1 text-secondary dark:text-accent font-medium"
             >
-              Full Name
+              Full name
             </label>
             <input
               type="text"
@@ -1106,8 +1101,10 @@ Contact section
               for="agree-terms"
               class="text-tagline-3 text-secondary/60 dark:text-accent/60 cursor-pointer"
             >
-              I agree with the
-              <a href="#" class="text-primary-500 text-tagline-3 underline">terms and conditions</a>
+              I agree to the
+              <a href="#" class="text-primary-500 text-tagline-3 underline"
+                >terms and conditions</a
+              >
             </label>
           </fieldset>
 
@@ -1117,7 +1114,7 @@ Contact section
             class="btn btn-secondary dark:btn-accent btn-md hover:btn-primary w-full first-letter:uppercase before:content-none"
             aria-label="Submit contact form"
           >
-            Submit
+            Send
           </button>
         </form>
       </div>
@@ -1142,7 +1139,7 @@ CTA section
         data-offset="100"
         class="absolute top-[-83%] left-[-132%] -z-10 max-w-[700px] rotate-[276deg] max-[376px]:left-[-152%] md:top-[-77%] md:left-[-73%] lg:left-[-51%] xl:-top-[65%] xl:left-[-39%] 2xl:-left-[34%]"
       >
-        <img src="/cache/images/ns-img-510.png" alt="cta-bg.png" />
+        <img src="/cache/images/ns-img-510.png" alt="cta-background" />
       </figure>
       <div class="space-y-5 text-center">
         <span data-ns-animate data-delay="0.1" class="badge badge-blur text-ns-green"
@@ -1155,10 +1152,10 @@ CTA section
               data-ns-animate
               data-delay="0.2"
             >
-              Control all devices from one dashboard!
+              Your entire business management in a single dashboard!
             </h2>
             <p class="text-accent/60 max-md:px-2" data-ns-animate data-delay="0.3">
-              Join thousands of businesses securing their mobile ecosystems with Nexsas.
+              Join the small businesses that sell, buy, and get paid with decisao.net.
             </p>
           </div>
           <div data-ns-animate data-delay="0.4">
@@ -1166,7 +1163,7 @@ CTA section
               href="/en/pricing.html"
               class="btn btn-primary btn-md hover:btn-white mx-auto w-[85%] border-0 md:mx-0 md:w-auto"
             >
-              <span>Book a demo</span>
+              <span>Schedule a demo</span>
             </a>
           </div>
         </div>
@@ -1174,4 +1171,3 @@ CTA section
     </div>
   </div>
 </section>
-

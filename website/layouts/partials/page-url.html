@@ -1,0 +1,12 @@
+{{- /*
+  Returns the localized relative URL for a static page key (e.g. "about", "pricing").
+  Looks up the slug in data/slugs.toml under site.Language.Locale ("pt-br", "es"),
+  falling back to the key itself (used for English).
+*/ -}}
+{{- $key := . -}}
+{{- $slugMap := index hugo.Data.slugs site.Language.Locale -}}
+{{- $slug := $key -}}
+{{- if $slugMap -}}
+  {{- $slug = index $slugMap $key | default $key -}}
+{{- end -}}
+{{- return (relLangURL (printf "/%s.html" $slug)) -}}
