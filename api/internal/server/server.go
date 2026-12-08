@@ -19,6 +19,7 @@ import (
 
 	"decisao/internal/auth"
 	"decisao/internal/billing"
+	"decisao/internal/contact"
 	"decisao/internal/contracts"
 	"decisao/internal/core"
 	"decisao/internal/dashboard"
@@ -120,9 +121,11 @@ func Fiber(app *core.App) *fiber.App {
 	}
 	if s.CORSEnabled {
 		var origins []string
-		for _, url := range []string{s.AdminURL, s.WebURL} {
-			if url = strings.TrimRight(url, "/"); url != "" {
-				origins = append(origins, url)
+		for _, raw := range []string{s.AdminURL, s.WebURL, s.WebsiteURL} {
+			for _, url := range strings.Split(raw, ",") {
+				if url = strings.TrimRight(strings.TrimSpace(url), "/"); url != "" {
+					origins = append(origins, url)
+				}
 			}
 		}
 		// Without origins no browser is let in (fiber would take none as any origin)
@@ -150,6 +153,7 @@ func Fiber(app *core.App) *fiber.App {
 	fiscal.Routes(app, r)
 	dashboard.Routes(app, r)
 	support.Routes(app, r)
+	contact.Routes(app, r)
 	docs.Routes(r)
 	util.Routes(app, util.NewLookups(s), r)
 	health(app, r)

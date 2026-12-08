@@ -1245,6 +1245,59 @@ CREATE TABLE public.support_attachment (
 
 CREATE INDEX ix_support_attachment_message_id ON public.support_attachment USING btree (message_id);
 
+-- Public contact form entries from the marketing website: global and platform-internal (never
+-- accessible to decisao_tenant). Operators view, reply by e-mail and close them in the admin.
+CREATE TABLE public.contact_message (
+    id uuid NOT NULL,
+    number bigint NOT NULL,
+    name character varying(255) NOT NULL,
+    email character varying(255) NOT NULL,
+    phone character varying(40),
+    subject character varying(200) NOT NULL,
+    message text NOT NULL,
+    locale character varying(10) DEFAULT 'pt-br'::character varying NOT NULL,
+    status character varying(20) DEFAULT 'open'::character varying NOT NULL,
+    ip character varying(45),
+    last_activity_at timestamp with time zone NOT NULL,
+    replied_at timestamp with time zone,
+    closed_at timestamp with time zone,
+    closed_by uuid,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone,
+    CONSTRAINT pk_contact_message PRIMARY KEY (id),
+    CONSTRAINT ck_contact_message_locale CHECK (((locale)::text = ANY (ARRAY[('pt-br'::character varying)::text, ('en'::character varying)::text, ('es'::character varying)::text]))),
+    CONSTRAINT ck_contact_message_status CHECK (((status)::text = ANY (ARRAY[('open'::character varying)::text, ('replied'::character varying)::text, ('closed'::character varying)::text])))
+);
+
+ALTER TABLE public.contact_message ALTER COLUMN number ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.contact_message_number_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+CREATE UNIQUE INDEX uq_contact_message_number ON public.contact_message USING btree (number);
+
+CREATE INDEX ix_contact_message_status ON public.contact_message USING btree (status, last_activity_at);
+
+CREATE INDEX ix_contact_message_created_at ON public.contact_message USING btree (created_at);
+
+CREATE TABLE public.contact_reply (
+    id uuid NOT NULL,
+    contact_id uuid NOT NULL,
+    account_id uuid,
+    author_name character varying(255) NOT NULL,
+    body text NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    CONSTRAINT pk_contact_reply PRIMARY KEY (id)
+);
+
+CREATE INDEX ix_contact_reply_contact_id ON public.contact_reply USING btree (contact_id, created_at);
+
+CREATE INDEX ix_contact_reply_account_id ON public.contact_reply USING btree (account_id);
+
 CREATE TABLE public.platform_session (
     id uuid NOT NULL,
     account_id uuid NOT NULL,
@@ -2727,3 +2780,12 @@ ALTER TABLE ONLY public.support_message
 
 ALTER TABLE ONLY public.support_attachment
     ADD CONSTRAINT fk_support_attachment_message_id FOREIGN KEY (message_id) REFERENCES public.support_message(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.contact_message
+    ADD CONSTRAINT fk_contact_message_closed_by FOREIGN KEY (closed_by) REFERENCES public.platform_account(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.contact_reply
+    ADD CONSTRAINT fk_contact_reply_contact_id FOREIGN KEY (contact_id) REFERENCES public.contact_message(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.contact_reply
+    ADD CONSTRAINT fk_contact_reply_account_id FOREIGN KEY (account_id) REFERENCES public.platform_account(id) ON DELETE SET NULL;

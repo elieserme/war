@@ -26,6 +26,7 @@ type Settings struct {
 	PasswordResetTTLMinutes    int64
 	WebURL                     string
 	AdminURL                   string
+	WebsiteURL                 string
 	CORSEnabled                bool
 	ExternalLookupsEnabled     bool
 	BrasilAPIURL               string
@@ -166,6 +167,7 @@ func SettingsFrom(get func(string) string) (*Settings, error) {
 		PasswordResetTTLMinutes:    number("PASSWORD_RESET_TTL_MINUTES", 30),
 		WebURL:                     text("WEB_URL", "http://localhost:5174"),
 		AdminURL:                   text("ADMIN_URL", "http://localhost:5173"),
+		WebsiteURL:                 text("WEBSITE_URL", "http://localhost:1313"),
 		CORSEnabled:                flag("CORS_ENABLED", false),
 		ExternalLookupsEnabled:     flag("EXTERNAL_LOOKUPS_ENABLED", true),
 		BrasilAPIURL:               text("BRASILAPI_URL", "https://brasilapi.com.br/api"),

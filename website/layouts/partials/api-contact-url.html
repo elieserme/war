@@ -1,0 +1,2 @@
+{{- /* The public contact endpoint of the API: params.apiURL of the environment, http://localhost:8080 in development, https://api.decisao.net in production */ -}}
+{{- return printf "%s/v1/contact" (strings.TrimSuffix "/" (site.Params.apiURL | default "https://api.decisao.net")) -}}

@@ -18,6 +18,8 @@ function lazyNamed<K extends string, T extends Record<K, ComponentType>>(
 const AuditList = lazyNamed(() => import("./pages/Audit"), "AuditList");
 const CompanyList = lazyNamed(() => import("./pages/Companies"), "CompanyList");
 const CompanyShow = lazyNamed(() => import("./pages/Companies"), "CompanyShow");
+const ContactList = lazyNamed(() => import("./pages/Contacts"), "ContactList");
+const ContactShow = lazyNamed(() => import("./pages/Contacts"), "ContactShow");
 const FiscalPage = lazyNamed(() => import("./pages/Fiscal"), "FiscalPage");
 const InvoiceList = lazyNamed(() => import("./pages/Invoices"), "InvoiceList");
 const Login = lazyNamed(() => import("./pages/Login"), "Login");
@@ -120,6 +122,8 @@ export const App = () => (
                     <Route path="/fiscal" element={<FiscalPage />} />
                     <Route path="/support" element={<SupportList />} />
                     <Route path="/support/:id" element={<SupportShow />} />
+                    <Route path="/contacts" element={<ContactList />} />
+                    <Route path="/contacts/:id" element={<ContactShow />} />
                     <Route path="/plans" element={<PlanList />} />
                     <Route path="/operators" element={<OperatorList />} />
                     <Route path="/audit" element={<AuditList />} />

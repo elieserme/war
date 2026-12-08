@@ -19,7 +19,8 @@
   (Tailwind background images such as `ns-img-221.png` use `/images/...` class
   names and therefore do not match the `/cache/` pattern here.)
 
-  4. Replaces {{< app-signup >}} with the signup URL of the ERP (params.appURL).
+  4. Replaces {{< app-signup >}} with the signup URL of the ERP (params.appURL)
+     and {{< api-contact >}} with the public contact endpoint (params.apiURL).
 
   Usage: {{ partial "fingerprint-content.html" . | safeHTML }}
 */ -}}
@@ -72,6 +73,7 @@
     {{- end -}}
   {{- end -}}
 {{- end -}}
-{{- /* 4. The links to the signup of the ERP: {{< app-signup >}} (shortcodes do not run in .RawContent). */ -}}
+{{- /* 4. The links to the signup of the ERP and contact endpoint (shortcodes do not run in .RawContent). */ -}}
 {{- $html = replace $html "{{< app-signup >}}" (partial "app-signup-url.html" .) -}}
+{{- $html = replace $html "{{< api-contact >}}" (partial "api-contact-url.html" .) -}}
 {{- return $html -}}

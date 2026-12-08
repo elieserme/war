@@ -76,6 +76,9 @@ export const ACTION_LABEL: Record<string, string> = {
   "support.ticket_opened": "Chamado aberto",
   "support.ticket_replied": "Chamado respondido",
   "support.ticket_closed": "Chamado encerrado",
+  "contact.replied": "Contato respondido",
+  "contact.closed": "Contato encerrado",
+  "contact.reopened": "Contato reaberto",
 };
 
 const money = new Intl.NumberFormat(LOCALE, { style: "currency", currency: "BRL" });

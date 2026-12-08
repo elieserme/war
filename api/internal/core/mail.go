@@ -233,6 +233,25 @@ func Render(name, to string, payload map[string]string) (MailMessage, error) {
 			heading:    get("subject"),
 			paragraphs: []string{fmt.Sprintf("A equipe de suporte encerrou o chamado #%s. Esperamos ter ajudado!", get("number"))},
 			action:     "Ver o chamado", note: "Se ainda precisar de ajuda, responda ao chamado em até 7 dias para reabri-lo; depois disso, abra um novo."}
+	// Public website contact form: contact_received notifies SUPPORT_EMAIL; contact_reply sends the
+	// operator's full answer to the visitor.
+	case "contact_received":
+		c = mailContent{subject: fmt.Sprintf("Novo contato #%s: %s", get("number"), get("subject")), eyebrow: "Formulário de contato", tone: "info",
+			heading:    get("subject"),
+			paragraphs: []string{fmt.Sprintf("%s (%s) enviou uma mensagem pelo formulário de contato do site.", get("sender"), get("email"))},
+			callout:    get("excerpt"),
+			details:    rows("Contato", "#"+get("number"), "Nome", get("sender"), "E-mail", get("email"), "Telefone", get("phone")),
+			action:     "Abrir no painel"}
+	case "contact_reply":
+		replyEmail := get("replyEmail")
+		if replyEmail == "" {
+			replyEmail = "info@decisao.net"
+		}
+		c = mailContent{subject: fmt.Sprintf("Re: %s (Contato #%s)", get("subject"), get("number")), eyebrow: "Resposta ao seu contato", tone: "info",
+			heading:    get("subject"),
+			paragraphs: []string{fmt.Sprintf("%s, da equipe decisao.net, respondeu à sua mensagem (#%s):", get("author"), get("number"))},
+			callout:    get("reply"),
+			note:       fmt.Sprintf("Se quiser continuar a conversa, escreva para %s ou envie uma nova mensagem em decisao.net.", replyEmail)}
 	// The second factor of the user (02 §5.6): mfa_disabled says by whom (by), mfa_recovery_used
 	// how many recovery codes are left (left)
 	// The certificate A1 of the fiscal emission (11 §3): days, validUntil

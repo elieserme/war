@@ -140,7 +140,11 @@ Contact
           data-delay="0.3"
           class="dark:bg-background-6 mx-auto w-full max-w-[847px] rounded-4xl bg-white p-6 md:p-8 lg:p-11"
         >
-          <form action="/en/index.html" method="POST" class="space-y-8">
+          <form action="{{< api-contact >}}" method="POST" data-contact-form data-locale="en" class="space-y-8">
+            <div class="hidden" aria-hidden="true">
+              <label for="website">Website</label>
+              <input type="text" id="website" name="website" tabindex="-1" autocomplete="off" />
+            </div>
             <!-- name and phone number  -->
             <div class="flex flex-col items-center justify-between gap-8 md:flex-row">
               <!--  name -->
@@ -245,11 +249,23 @@ Contact
                 class="text-tagline-3 text-secondary/60 dark:text-accent/60 cursor-pointer"
               >
                 I agree to the
-                <a href="#" class="text-primary-500 text-tagline-3 underline"
+                <a
+                  href="/en/terms-conditions.html"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="text-primary-500 text-tagline-3 underline"
                   >terms and conditions</a
                 >
               </label>
             </fieldset>
+
+            <!-- status feedback -->
+            <div
+              data-contact-feedback
+              role="status"
+              aria-live="polite"
+              class="hidden rounded-2xl border px-4 py-3 text-tagline-2"
+            ></div>
 
             <!-- submit button -->
             <button

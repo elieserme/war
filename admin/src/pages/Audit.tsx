@@ -30,6 +30,7 @@ const TARGET: Record<string, { label: string; path?: string }> = {
   plan: { label: "Plano" },
   invoice: { label: "Fatura", path: "/invoices?open=" },
   support_ticket: { label: "Chamado", path: "/support/" },
+  contact_message: { label: "Contato", path: "/contacts/" },
 };
 
 const columns: GridColDef<AuditEntry>[] = [
@@ -123,6 +124,7 @@ export const AuditList = () => {
           <MenuItem value="plan">Planos</MenuItem>
           <MenuItem value="invoice">Faturas</MenuItem>
           <MenuItem value="support_ticket">Chamados</MenuItem>
+          <MenuItem value="contact_message">Contatos</MenuItem>
         </TextField>
       </Box>
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}

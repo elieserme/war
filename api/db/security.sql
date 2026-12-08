@@ -29,7 +29,8 @@ BEGIN
     LOOP
         -- Platform-internal and credential/token tables are never accessible to decisao_tenant.
         IF t.relname IN ('platform_account', 'platform_session', 'platform_audit', 'platform_fiscal_settings',
-                         'acbr_token', 'company_deletion', 'payment_event', 'password_reset_token') THEN
+                         'acbr_token', 'company_deletion', 'payment_event', 'password_reset_token',
+                         'contact_message', 'contact_reply') THEN
             IF has_table_privilege('decisao_tenant', t.oid, 'SELECT')
                OR has_table_privilege('decisao_tenant', t.oid, 'INSERT')
                OR has_table_privilege('decisao_tenant', t.oid, 'UPDATE')

@@ -37,6 +37,8 @@ func authRateTier(method, path string) (tier string, multiplier int) {
 	case "/v1/auth/refresh",
 		"/v1/platform/auth/refresh":
 		return "refresh", 2
+	case "/v1/contact":
+		return "contact", 1
 	}
 	if strings.HasPrefix(path, "/v1/auth/invitations/") && strings.HasSuffix(path, "/accept") {
 		return "auth", 1

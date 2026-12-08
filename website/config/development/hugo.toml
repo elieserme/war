@@ -4,3 +4,5 @@ baseURL = "http://localhost:1313/"
 [params]
   # The ERP (frontend): where "Começar" leads, to its signup (layouts/shortcodes/app-signup.html)
   appURL = "http://localhost:5174"
+  # The API: where the public contact form posts (layouts/shortcodes/api-contact.html)
+  apiURL = "http://localhost:8080"

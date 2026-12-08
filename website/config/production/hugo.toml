@@ -4,3 +4,5 @@ baseURL = "https://decisao.net/"
 [params]
   # The ERP (frontend): where "Começar" leads, to its signup (layouts/shortcodes/app-signup.html)
   appURL = "https://app.decisao.net"
+  # The API: where the public contact form posts (layouts/shortcodes/api-contact.html)
+  apiURL = "https://api.decisao.net"
