@@ -243,15 +243,13 @@
                   {{ i18n "footer_why_choose_us" }}
                 </a>
               </li>
+              {{ if ne site.Language.Lang "br" }}
               <li>
-                {{ $slug := index (index hugo.Data.slugs "pt-br") "case-study" |
-                default "case-study" }} {{ $url := printf "/%s.html" $slug }} {{
-                $href := cond (eq site.Language.Lang "br") (relLangURL $url)
-                (relLangURL "/case-study.html") }}
-                <a href="{{ $href }}" class="footer-link-v2">
+                <a href="{{ relLangURL "/case-study.html" }}" class="footer-link-v2">
                   {{ i18n "nav_case_studies" }}
                 </a>
               </li>
+              {{ end }}
               <li>
                 {{ $slug := index (index hugo.Data.slugs "pt-br") "contact" |
                 default "contact" }} {{ $url := printf "/%s.html" $slug }} {{

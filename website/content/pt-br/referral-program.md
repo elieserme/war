@@ -27,10 +27,10 @@ bodyClass: "dark:bg-background-8 bg-white"
         class="group mx-auto w-[90%] list-none pt-7 pb-6 md:inline-block md:w-auto lg:pt-14"
       >
         <a
-          href="/br/clientes.html"
+          href="{{< app-signup >}}"
           class="btn btn-secondary hover:btn-primary dark:btn-white btn-lg md:btn-xl dark:hover:btn-primary mx-auto w-full md:mx-0 md:w-auto"
         >
-          <span>Leia histórias de clientes</span>
+          <span>Comece agora</span>
         </a>
       </div>
       <p data-ns-animate data-delay="0.3" class="text-secondary dark:text-accent">

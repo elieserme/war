@@ -348,7 +348,7 @@ Integration section
           </ul>
           <div data-ns-animate data-delay="0.8">
             <a
-              href="/br/integracao.html"
+              href="{{< app-signup >}}"
               class="btn hover:btn-primary btn-xl btn-secondary dark:btn-accent"
             >
               <span>Comece agora</span>

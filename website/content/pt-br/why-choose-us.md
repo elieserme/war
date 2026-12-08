@@ -231,7 +231,7 @@ bodyClass: "dark:bg-background-5 bg-white"
           class="list-none w-[90%] sm:w-auto"
         >
           <a
-            href="/br/cadastro.html"
+            href="{{< app-signup >}}"
             class="btn btn-secondary hover:btn-primary dark:hover:btn-primary dark:btn-accent btn-lg md:btn-xl w-full md:w-auto mx-auto md:mx-0"
           >
             <span>Começar grátis</span>
