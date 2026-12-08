@@ -32,7 +32,7 @@ Contact
     <div class="space-y-[70px]">
       <!-- heading  -->
       <div class="mx-auto max-w-[680px] space-y-3 text-center">
-        <h2 data-ns-animate data-delay="0.2">Fale com a equipe da decisao.net.</h2>
+        <h2 data-ns-animate data-delay="0.2">Fale com a nossa equipe</h2>
         <p data-ns-animate data-delay="0.3">
           Quer conhecer o sistema, tirar uma dúvida sobre os planos ou precisa de ajuda para configurar a sua empresa? Mande uma mensagem: respondemos em dias úteis, em português, com gente que entende de pequena empresa.
         </p>
@@ -261,24 +261,6 @@ Contact
           </form>
         </div>
       </div>
-    </div>
-  </div>
-</section>
-
-      <!-- =========================
-Conatct Map
-===========================-->
-<section
-  class="md:pt-[80px] lg:pt-[100px] pb-[100px] md:pb-[150px] lg:pb-[200px]"
-  aria-label="Mapa de localização"
->
-  <div class="main-container">
-    <div
-      data-ns-animate
-      data-delay="0.1"
-      class="rounded-[20px] bg-white dark:bg-background-6 p-2.5"
-    >
-      <div id="map" class="w-full min-h-[300px] overflow-hidden rounded-2xl lg:min-h-[566px]"></div>
     </div>
   </div>
 </section>
