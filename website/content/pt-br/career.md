@@ -60,7 +60,7 @@ Career section
         Se você gosta de resolver problemas com simplicidade e quer ver o seu trabalho fazendo diferença para milhares de pequenas empresas, queremos conhecer você.
       </p>
       <p>
-        Não encontrou uma vaga para o seu perfil? Mande o seu currículo para contato@decisao.net e conte como você pode contribuir.
+        Não encontrou uma vaga para o seu perfil? Mande o seu currículo para info@decisao.net e conte como você pode contribuir.
       </p>
     </div>
   </div>

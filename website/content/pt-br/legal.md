@@ -29,8 +29,8 @@ bodyClass: "dark:bg-background-7 bg-white"
           Sede: [preencher: endereço completo] – [cidade], [UF], Brasil <br />
           Inscrição estadual/municipal: [preencher] <br />
           Endereço de e-mail:
-          <a href="mailto:contato@decisao.net" class="text-primary-500 "
-            >contato@decisao.net</a
+          <a href="mailto:info@decisao.net" class="text-primary-500 "
+            >info@decisao.net</a
           >
         </p>
       </div>

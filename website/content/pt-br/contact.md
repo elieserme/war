@@ -98,7 +98,7 @@ Contact
               <div class="space-y-2.5">
                 <p class="text-heading-6 text-accent">Envie um e-mail</p>
                 <p class="text-accent/60">
-                  <a href="mailto:contato@decisao.net">contato@decisao.net</a>
+                  <a href="mailto:info@decisao.net">info@decisao.net</a>
                 </p>
               </div>
             </div>
@@ -127,7 +127,7 @@ Contact
               <div class="space-y-2.5">
                 <p class="text-heading-6 text-accent">Ligue para nós</p>
                 <p class="text-accent/60">
-                  <a href="tel:+391035256845933">+391 (0)35 2568 4593</a>
+                  <a href="tel:+5511966010101">+55 11 966 010101</a>
                 </p>
               </div>
             </div>

@@ -439,7 +439,7 @@ Finance and Operation section
             ></span>
             <p>
               Conte para nós como funciona a sua empresa e mostramos como o sistema pode ajudar:
-              <span class="text-secondary">contato@decisao.net</span>
+              <span class="text-secondary">info@decisao.net</span>
             </p>
           </li>
         </ul>

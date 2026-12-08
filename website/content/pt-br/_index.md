@@ -963,8 +963,8 @@ Contact section
               </svg>
             </span>
             <p>
-              <a href="mailto:contato@decisao.net" aria-label="Envie um e-mail para contato@decisao.net"
-                >contato@decisao.net</a
+              <a href="mailto:info@decisao.net" aria-label="Envie um e-mail para info@decisao.net"
+                >info@decisao.net</a
               >
             </p>
           </li>
@@ -990,7 +990,7 @@ Contact section
               </svg>
             </span>
             <p>
-              <a href="tel:2395550108" aria-label="Ligue para (239) 555-0108"> (239) 555-0108 </a>
+              <a href="tel:+5511966010101" aria-label="Ligue para +55 11 966 010101">+55 11 966 010101</a>
             </p>
           </li>
           <li data-ns-animate data-delay="0.6" class="flex items-center gap-2">

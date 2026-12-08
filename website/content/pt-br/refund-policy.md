@@ -74,7 +74,7 @@ Refund guidelines section
                   Abra um chamado pela nossa [Página de Contato].
                 </p>
                 <p>
-                  Acesse a [Página de Contato] e preencha o formulário com os dados da conta, ou escreva para contato@decisao.net.
+                  Acesse a [Página de Contato] e preencha o formulário com os dados da conta, ou escreva para info@decisao.net.
                 </p>
               </div>
             </div>
