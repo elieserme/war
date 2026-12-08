@@ -506,7 +506,7 @@ Why Us section
         </div>
         <div data-ns-animate data-delay="0.6" class="text-center lg:text-left">
           <a
-            href="/br/documentacao.html"
+            href="/br/contato.html"
             class="btn btn-dark btn-base hover:btn-primary mx-auto inline-block w-[85%] border-0 font-medium md:mx-0 md:w-auto"
           >
             <span>Fale com a gente</span>

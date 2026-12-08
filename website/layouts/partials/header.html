@@ -321,6 +321,7 @@
  </div>
  </a>
  </li>
+ {{ if ne site.Language.Lang "br" }}
  <li>
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "referral-program" | default "referral-program" }}
@@ -366,6 +367,7 @@
  </div>
  </a>
  </li>
+ {{ end }}
  <li>
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "login" | default "login" }}
@@ -448,10 +450,9 @@
  </div>
  </a>
  </li>
+ {{ if ne site.Language.Lang "br" }}
  <li>
  <a
- {{ $slug := index (index hugo.Data.slugs "pt-br") "download" | default "download" }}
- {{ $url := printf "/%s.html" $slug }}
  {{ $slug := index (index hugo.Data.slugs "pt-br") "download" | default "download" }}
  {{ $url := printf "/%s.html" $slug }}
  {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/download.html") }}
@@ -495,6 +496,7 @@
  </div>
  </a>
  </li>
+ {{ end }}
  <li>
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "integration" | default "integration" }}
@@ -577,10 +579,50 @@
  </p>
  <ul>
  <li>
- {{ $slug := index (index hugo.Data.slugs "pt-br") "documentation" | default "documentation" }}
+ {{ if eq site.Language.Lang "br" }}
+ {{ $slug := index (index hugo.Data.slugs "pt-br") "referral-program" | default "referral-program" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/documentation.html") }}
- <a href="{{ $href }}" class="flex items-start gap-2 p-3 relative group">
+ <a href="{{ relLangURL $url }}" class="flex items-start gap-2 p-3 relative group">
+ <div
+ class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 "
+></div>
+
+ <div
+ class="mt-1 size-7 shrink-0 rounded-lg p-1 border border-stroke-1 dark:border-white/10 flex items-center justify-center relative z-10"
+ >
+ <svg xmlns="http://www.w3.org/2000/svg" width="16" height="14" viewBox="0 0 16 14" fill="none">
+ <path
+ d="M11.75 8L15.5 4.25L11.75 0.5"
+ class="stroke-secondary dark:stroke-accent "
+ stroke-linecap="round"
+ stroke-linejoin="round"
+ />
+ <path
+ d="M13 13H1.125C0.95924 13 0.800269 12.9342 0.683058 12.8169C0.565848 12.6997 0.5 12.5408 0.5 12.375V3"
+ class="stroke-secondary dark:stroke-accent "
+ stroke-linecap="round"
+ stroke-linejoin="round"
+ />
+ <path
+ d="M3.86133 9.87497C4.27758 8.26502 5.21687 6.83895 6.53164 5.82081C7.8464 4.80266 9.46214 4.25013 11.125 4.25H15.5"
+ class="stroke-secondary dark:stroke-accent "
+ stroke-linecap="round"
+ stroke-linejoin="round"
+ />
+</svg>
+
+ </div>
+ <div class="relative z-10">
+ <p class="text-tagline-1 font-normal text-secondary dark:text-accent">
+ {{ i18n "nav_referral" }}
+ </p>
+ <p class="text-tagline-2 font-normal text-secondary/60 dark:text-accent/60">
+ {{ i18n "nav_referral_desc" }}
+ </p>
+ </div>
+ </a>
+ {{ else }}
+ <a href="{{ relLangURL "/documentation.html" }}" class="flex items-start gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 "
 ></div>
@@ -619,11 +661,10 @@
  </p>
  </div>
  </a>
+ {{ end }}
  </li>
  <li>
- <a {{ $slug := index (index hugo.Data.slugs "pt-br") "documentation" | default "documentation" }}
- {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "br") (relLangURL (printf "%s#getting-started" $url)) (relLangURL "/documentation.html#getting-started") }}
+ <a {{ $href := cond (eq site.Language.Lang "br") (relLangURL "/blog/") (relLangURL "/documentation.html#getting-started") }}
  href="{{ $href }}" class="flex items-start gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 "
@@ -741,10 +782,50 @@
  </a>
  </li>
  <li>
- {{ $slug := index (index hugo.Data.slugs "pt-br") "whitepaper" | default "whitepaper" }}
+ {{ if eq site.Language.Lang "br" }}
+ {{ $slug := index (index hugo.Data.slugs "pt-br") "download" | default "download" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/whitepaper.html") }}
- <a href="{{ $href }}" class="flex items-start gap-2 p-3 relative group">
+ <a href="{{ relLangURL $url }}" class="flex items-start gap-2 p-3 relative group">
+ <div
+ class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 "
+></div>
+
+ <div
+ class="mt-1 size-7 shrink-0 rounded-lg p-1 border border-stroke-1 dark:border-white/10 flex items-center justify-center relative z-10"
+ >
+ <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none">
+ <path
+ d="M17.5 12.5V15.8333C17.5 16.2754 17.3244 16.6993 17.0118 17.0118C16.6993 17.3244 16.2754 17.5 15.8333 17.5H4.16667C3.72464 17.5 3.30072 17.3244 2.98816 17.0118C2.67559 16.6993 2.5 16.2754 2.5 15.8333V12.5"
+ class="stroke-secondary dark:stroke-accent "
+ stroke-linecap="round"
+ stroke-linejoin="round"
+ />
+ <path
+ d="M5.83301 8.33331L9.99967 12.5L14.1663 8.33331"
+ class="stroke-secondary dark:stroke-accent "
+ stroke-linecap="round"
+ stroke-linejoin="round"
+ />
+ <path
+ d="M10 12.5V2.5"
+ class="stroke-secondary dark:stroke-accent "
+ stroke-linecap="round"
+ stroke-linejoin="round"
+ />
+</svg>
+
+ </div>
+ <div class="relative z-10">
+ <p class="text-tagline-1 font-normal text-secondary dark:text-accent">
+ {{ i18n "nav_download" }}
+ </p>
+ <p class="text-tagline-2 font-normal text-secondary/60 dark:text-accent/60">
+ {{ i18n "nav_download_desc" }}
+ </p>
+ </div>
+ </a>
+ {{ else }}
+ <a href="{{ relLangURL "/whitepaper.html" }}" class="flex items-start gap-2 p-3 relative group">
  <div
  class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 "
 ></div>
@@ -789,6 +870,7 @@
  </p>
  </div>
  </a>
+ {{ end }}
  </li>
  <li>
  {{ $slug := index (index hugo.Data.slugs "pt-br") "support" | default "support" }}
@@ -1595,6 +1677,7 @@
  </div>
  </a>
  </li>
+ {{ if ne site.Language.Lang "br" }}
  <li>
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "contact" | default "contact" }}
@@ -1635,6 +1718,7 @@
  </div>
  </a>
  </li>
+ {{ end }}
  </ul>
 </div>
 
@@ -1651,6 +1735,18 @@
  <span>{{ i18n "nav_pricing" }}</span>
  </a>
  </li>
+ {{ if eq site.Language.Lang "br" }}
+ <li class="nav-item relative cursor-pointer py-2.5">
+ <a
+ {{ $slug := index (index hugo.Data.slugs "pt-br") "contact" | default "contact" }}
+ {{ $url := printf "/%s.html" $slug }}
+ href="{{ relLangURL $url }}"
+ class="hover:border-stroke-2 dark:hover:border-stroke-7 text-tagline-1 text-secondary/60 hover:text-secondary dark:text-accent/60 dark:hover:text-accent flex items-center gap-1 rounded-full border border-transparent px-4 py-2 font-normal transition-all duration-200"
+ >
+ <span>{{ i18n "nav_contact" }}</span>
+ </a>
+ </li>
+ {{ end }}
  </ul>
  </nav>
 
@@ -1813,6 +1909,7 @@ Mobile {{ i18n "nav_menu" }}
  >{{ i18n "nav_affiliate" }}</a
  >
  </li>
+ {{ if ne site.Language.Lang "br" }}
  <li>
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "referral-program" | default "referral-program" }}
@@ -1823,6 +1920,7 @@ Mobile {{ i18n "nav_menu" }}
  >{{ i18n "nav_referral" }}</a
  >
  </li>
+ {{ end }}
  <li>
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "login" | default "login" }}
@@ -1843,10 +1941,9 @@ Mobile {{ i18n "nav_menu" }}
  >{{ i18n "nav_signup" }}</a
  >
  </li>
+ {{ if ne site.Language.Lang "br" }}
  <li>
  <a
- {{ $slug := index (index hugo.Data.slugs "pt-br") "download" | default "download" }}
- {{ $url := printf "/%s.html" $slug }}
  {{ $slug := index (index hugo.Data.slugs "pt-br") "download" | default "download" }}
  {{ $url := printf "/%s.html" $slug }}
  {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/download.html") }}
@@ -1855,6 +1952,7 @@ Mobile {{ i18n "nav_menu" }}
  >{{ i18n "nav_download" }}</a
  >
  </li>
+ {{ end }}
  <li>
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "integration" | default "integration" }}
@@ -1897,20 +1995,25 @@ Mobile {{ i18n "nav_menu" }}
  </button>
  <ul class="mobile-submenu hidden" data-submenu="resources">
  <li>
- <a
- {{ $slug := index (index hugo.Data.slugs "pt-br") "documentation" | default "documentation" }}
+ {{ if eq site.Language.Lang "br" }}
+ {{ $slug := index (index hugo.Data.slugs "pt-br") "referral-program" | default "referral-program" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/documentation.html") }}
- href="{{ $href }}"
+ <a
+ href="{{ relLangURL $url }}"
+ class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
+ >{{ i18n "nav_referral" }}</a
+ >
+ {{ else }}
+ <a
+ href="{{ relLangURL "/documentation.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_documentation" }}</a
  >
+ {{ end }}
  </li>
  <li>
  <a
- {{ $slug := index (index hugo.Data.slugs "pt-br") "documentation" | default "documentation" }}
- {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "br") (relLangURL (printf "%s#getting-started" $url)) (relLangURL "/documentation.html#getting-started") }}
+ {{ $href := cond (eq site.Language.Lang "br") (relLangURL "/blog/") (relLangURL "/documentation.html#getting-started") }}
  href="{{ $href }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_tutorials" }}</a
@@ -1937,14 +2040,21 @@ Mobile {{ i18n "nav_menu" }}
  >
  </li>
  <li>
- <a
- {{ $slug := index (index hugo.Data.slugs "pt-br") "whitepaper" | default "whitepaper" }}
+ {{ if eq site.Language.Lang "br" }}
+ {{ $slug := index (index hugo.Data.slugs "pt-br") "download" | default "download" }}
  {{ $url := printf "/%s.html" $slug }}
- {{ $href := cond (eq site.Language.Lang "br") (relLangURL $url) (relLangURL "/whitepaper.html") }}
- href="{{ $href }}"
+ <a
+ href="{{ relLangURL $url }}"
+ class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
+ >{{ i18n "nav_download" }}</a
+ >
+ {{ else }}
+ <a
+ href="{{ relLangURL "/whitepaper.html" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_whitepapers" }}</a
  >
+ {{ end }}
  </li>
  <li>
  <a
@@ -2167,6 +2277,7 @@ Mobile {{ i18n "nav_menu" }}
  >{{ i18n "nav_customers" }}</a
  >
  </li>
+ {{ if ne site.Language.Lang "br" }}
  <li>
  <a
  {{ $slug := index (index hugo.Data.slugs "pt-br") "contact" | default "contact" }}
@@ -2187,8 +2298,29 @@ Mobile {{ i18n "nav_menu" }}
  >{{ i18n "nav_pricing" }}</a
  >
  </li>
+ {{ end }}
  </ul>
  </li>
+ {{ if eq site.Language.Lang "br" }}
+ <li>
+ <a
+ {{ $slug := index (index hugo.Data.slugs "pt-br") "pricing" | default "pricing" }}
+ {{ $url := printf "/%s.html" $slug }}
+ href="{{ relLangURL $url }}"
+ class="text-secondary/60 dark:text-accent/60 text-tagline-1 block py-2.5 text-left font-normal transition-all duration-200"
+ >{{ i18n "nav_pricing" }}</a
+ >
+ </li>
+ <li>
+ <a
+ {{ $slug := index (index hugo.Data.slugs "pt-br") "contact" | default "contact" }}
+ {{ $url := printf "/%s.html" $slug }}
+ href="{{ relLangURL $url }}"
+ class="text-secondary/60 dark:text-accent/60 text-tagline-1 block py-2.5 text-left font-normal transition-all duration-200"
+ >{{ i18n "nav_contact" }}</a
+ >
+ </li>
+ {{ end }}
  </ul>
  </div>
  </div>

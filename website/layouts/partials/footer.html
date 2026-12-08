@@ -309,15 +309,13 @@
                   {{ i18n "nav_faq" }}
                 </a>
               </li>
+              {{ if ne site.Language.Lang "br" }}
               <li>
-                {{ $slug := index (index hugo.Data.slugs "pt-br")
-                "documentation" | default "documentation" }} {{ $url := printf
-                "/%s.html" $slug }} {{ $href := cond (eq site.Language.Lang
-                "br") (relLangURL $url) (relLangURL "/documentation.html") }}
-                <a href="{{ $href }}" class="footer-link-v2">
+                <a href="{{ relLangURL "/documentation.html" }}" class="footer-link-v2">
                   {{ i18n "nav_documentation" }}
                 </a>
               </li>
+              {{ end }}
               <li>
                 {{ $slug := index (index hugo.Data.slugs "pt-br") "brandkit" |
                 default "brandkit" }} {{ $url := printf "/%s.html" $slug }} {{
