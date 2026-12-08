@@ -1,6 +1,6 @@
 ---
 title: "Contact"
-seoTitle: "Contact || decisao.net"
+seoTitle: "Contact • decisao.net"
 description: "decisao.net - Online ERP for micro and small businesses: inventory, sales and POS, purchasing, work orders, finance, and reports all in one place, right in your browser."
 keywords: ["ERP", "small business ERP", "management system", "inventory control", "POS", "work orders", "accounts payable and receivable", "cash flow", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"

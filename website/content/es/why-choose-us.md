@@ -1,6 +1,6 @@
 ---
 title: "Por Qué Elegirnos"
-seoTitle: "Por Qué Elegirnos || decisao.net"
+seoTitle: "Por Qué Elegirnos • decisao.net"
 description: "decisao.net - ERP en línea para micro y pequeñas empresas: inventario, ventas y PDV, compras, órdenes de servicio, finanzas e informes en un solo lugar, en el navegador."
 keywords: ["ERP", "ERP para pequeñas empresas", "sistema de gestión", "control de inventario", "PDV", "orden de servicio", "cuentas por pagar y cobrar", "flujo de caja", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"

@@ -1,6 +1,6 @@
 ---
 title: "Início"
-seoTitle: "ERP para pequenas empresas || decisao.net"
+seoTitle: "ERP para pequenas empresas • decisao.net"
 layout: "static"
 ---
       <!-- =========================

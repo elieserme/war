@@ -89,7 +89,7 @@ defaultContentLanguageInSubdir = true
   label = "English"
   weight = 1
   locale = "en-us"
-  title = "Insurance || Nexsas"
+  title = "Insurance • Nexsas"
   contentDir = "content/en"
   [languages.en.params]
     description = "..."
@@ -98,7 +98,7 @@ defaultContentLanguageInSubdir = true
   label = "Português (Brasil)"
   weight = 2
   locale = "pt-br"
-  title = "Seguros || Nexsas"
+  title = "Seguros • Nexsas"
   contentDir = "content/pt-br"
   [languages.br.params]
     description = "..."

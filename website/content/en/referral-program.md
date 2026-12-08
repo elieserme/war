@@ -1,6 +1,6 @@
 ---
 title: "Referral Program"
-seoTitle: "Referral Program || decisao.net"
+seoTitle: "Referral Program • decisao.net"
 description: "decisao.net - Online ERP for micro and small businesses: inventory, sales and POS, purchasing, work orders, finances, and reports all in one place, right in your browser."
 keywords: ["ERP", "small business ERP", "business management software", "inventory management", "POS", "work orders", "accounts payable and receivable", "cash flow", "sole proprietors", "small business", "decisao.net"]
 layout: "static"

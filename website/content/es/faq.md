@@ -1,6 +1,6 @@
 ---
 title: "FAQ"
-seoTitle: "FAQ || decisao.net"
+seoTitle: "FAQ • decisao.net"
 description: "decisao.net - ERP online para micro y pequeñas empresas: inventario, ventas y PDV, compras, órdenes de servicio, finanzas e informes en un solo lugar, desde el navegador."
 keywords: ["ERP", "ERP para pequeñas empresas", "sistema de gestión", "control de inventario", "PDV", "orden de servicio", "cuentas por pagar y por cobrar", "flujo de caja", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
