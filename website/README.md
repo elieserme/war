@@ -73,7 +73,7 @@ hugo/
 ## Multilingual configuration
 
 `params.appURL` is the ERP (the frontend). The pt-br "Começar" / "Comece agora" buttons lead to its signup
-(`<appURL>/auth/signup`): the header and "Criar Conta" links and the CTA form (`layouts/partials/cta.html`, a GET
+(`<appURL>/auth/signin`): the header and "Criar Conta" links and the CTA form (`layouts/partials/cta.html`, a GET
 with `?email=`, which the signup fills in) through `layouts/partials/app-signup-url.html`; in the content, write
 `href="{{< app-signup >}}"` (a shortcode in rendered pages; replaced by `fingerprint-content.html` in the static
 pages, which print `.RawContent`). The English pages keep their links.

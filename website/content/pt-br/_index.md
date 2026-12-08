@@ -36,7 +36,7 @@ Hero section
           class="w-full sm:w-auto"
         >
           <a
-            href="/br/precos.html"
+            href="{{< app-signup >}}"
             class="btn btn-secondary btn-lg md:btn-xl hover:btn-primary dark:btn-accent w-[90%] sm:w-auto"
           >
             <span>Comece grátis</span>
@@ -121,82 +121,6 @@ Hero section
       <img src="/cache/images/ns-img-222.png" alt="Tela do ERP decisao.net" class="dark:hidden" />
       <img src="/cache/images/ns-img-dark-150.png" alt="Tela do ERP decisao.net" class="hidden dark:block" />
     </figure>
-    <div class="space-y-4 py-[50px] text-center md:space-y-8 md:py-[100px]">
-      <h5 data-ns-animate data-delay="0.1">Empresas que já organizam a gestão com a decisao.net</h5>
-      <!-- Client Logos -->
-      <div data-ns-animate data-delay="0.2" class="relative mx-auto max-w-[1100px]">
-        <div
-          class="from-background-3 dark:!from-background-7 absolute top-0 left-0 z-40 hidden h-full w-[10%] bg-gradient-to-r to-transparent sm:block"
-        ></div>
-        <div
-          class="from-background-3 dark:!from-background-7 absolute top-0 right-0 z-40 hidden h-full w-[10%] bg-gradient-to-l to-transparent sm:block"
-        ></div>
-        <div class="logos-marquee-container">
-          <div class="flex items-center justify-center gap-8">
-            <figure class="ml-8 min-w-[140px] md:min-w-[201px]">
-              <img
-                src="/cache/images/icons/client-logo-6.svg"
-                alt="Logotipo do cliente"
-                class="lg:w-auto dark:hidden"
-              />
-              <img
-                src="/cache/images/icons/client-logo-6-dark.svg"
-                alt="Logotipo do cliente"
-                class="hidden lg:w-auto dark:block"
-              />
-            </figure>
-            <figure class="min-w-[140px] md:min-w-[201px]">
-              <img
-                src="/cache/images/icons/client-logo-7.svg"
-                alt="Logotipo do cliente"
-                class="lg:w-auto dark:hidden"
-              />
-              <img
-                src="/cache/images/icons/client-logo-7-dark.svg"
-                alt="Logotipo do cliente"
-                class="hidden lg:w-auto dark:block"
-              />
-            </figure>
-            <figure class="min-w-[140px] md:min-w-[201px]">
-              <img
-                src="/cache/images/icons/client-logo-8.svg"
-                alt="Logotipo do cliente"
-                class="lg:w-auto dark:hidden"
-              />
-              <img
-                src="/cache/images/icons/client-logo-8-dark.svg"
-                alt="Logotipo do cliente"
-                class="hidden lg:w-auto dark:block"
-              />
-            </figure>
-            <figure class="min-w-[140px] md:min-w-[201px]">
-              <img
-                src="/cache/images/icons/client-logo-9.svg"
-                alt="Logotipo do cliente"
-                class="lg:w-auto dark:hidden"
-              />
-              <img
-                src="/cache/images/icons/client-logo-9-dark.svg"
-                alt="Logotipo do cliente"
-                class="hidden lg:w-auto dark:block"
-              />
-            </figure>
-            <figure class="min-w-[140px] md:min-w-[201px]">
-              <img
-                src="/cache/images/icons/client-logo-10.svg"
-                alt="Logotipo do cliente"
-                class="lg:w-auto dark:hidden"
-              />
-              <img
-                src="/cache/images/icons/client-logo-10-dark.svg"
-                alt="Logotipo do cliente"
-                class="hidden lg:w-auto dark:block"
-              />
-            </figure>
-          </div>
-        </div>
-      </div>
-    </div>
 
     <!--Hero Bottom item-->
 
@@ -616,7 +540,7 @@ Testimonial section
   class="lg:pt-[100px] pt-16 md:pt-20 lg:pb-[200px] md:pb-[100px] pb-16 bg-background-2 dark:bg-background-5"
 >
   <div class="main-container">
-    <div class="space-y-10 md:space-y-[70px]">
+    <div class="space-y-10">
       <!-- heading text area  -->
       <div class="text-center space-y-4 md:space-y-5">
         <span
@@ -625,7 +549,7 @@ Testimonial section
           class="inline-block badge badge-cyan"
           id="testimonial-badge"
         >
-          O que nossos clientes dizem
+          Nossos clientes aprovam
         </span>
         <div class="space-y-3">
           <h2 data-ns-animate data-delay="0.2" id="testimonial-heading">
@@ -633,92 +557,10 @@ Testimonial section
             <span class="text-primary-500"> que recomendam </span>
           </h2>
           <p data-ns-animate data-delay="0.3" class="lg:max-w-[628px] max-w-[400px] w-full mx-auto">
-            Donos de lojas, oficinas e assistências técnicas contam como a decisao.net mudou a rotina da empresa.
+            Donos de lojas, oficinas e assistências técnicas experimentaram como nossa plataforma mudou a rotina da empresa.
           </p>
         </div>
       </div>
-
-      <!-- review area  -->
-      <!-- =========================
-Testimonial card v2
-===========================-->
-<div
-  data-ns-animate
-  data-delay="0.3"
-  data-offset="100"
-  id="testimonial"
-  class="max-w-[740px] mx-auto px-4 sm:px-8 md:px-11 py-6 sm:py-10 md:py-14 rounded-[20px] bg-white dark:bg-background-6"
-  role="region"
-  aria-label="Depoimento de cliente"
->
-  <!-- testimonial quote -->
-  <blockquote id="testimonial-quote" class="mb-8 sm:mb-12 md:mb-16 text-center">
-    <h3 class="text-lg md:text-heading-5">"..."</h3>
-  </blockquote>
-
-  <!-- avatar + info -->
-  <div class="space-y-2 text-center">
-    <!-- avatar group -->
-    <div class="flex items-center justify-center" id="avatar-group" aria-hidden="true">
-      <figure
-        class="size-7 sm:size-8 md:size-9 overflow-hidden rounded-full bg-white ring-2 ring-stroke-1 -mr-2 cursor-pointer z-0"
-      >
-        <img
-          src="/cache/images/ns-avatar-11.png"
-          alt="Avatar do depoimento de cliente"
-          data-avatar-index="0"
-          class="testimonial-avatar size-full object-cover transition-opacity duration-300"
-        />
-      </figure>
-      <figure
-        class="size-8 sm:size-10 md:size-11 overflow-hidden rounded-full bg-white ring-2 ring-stroke-1 -mr-2 cursor-pointer transition-all z-10"
-      >
-        <img
-          src="/cache/images/ns-avatar-10.png"
-          alt="Avatar do depoimento de cliente"
-          data-avatar-index="1"
-          class="testimonial-avatar size-full object-cover transition-opacity duration-300"
-        />
-      </figure>
-      <figure
-        class="size-12 sm:size-16 md:size-[72px] overflow-hidden rounded-full bg-primary-500 ring-2 ring-white relative z-10 cursor-pointer transition-all"
-      >
-        <img
-          src="/cache/images/ns-avatar-9.png"
-          alt="Avatar do depoimento de cliente"
-          data-avatar-index="2"
-          class="testimonial-avatar size-full object-cover transition-opacity duration-300"
-        />
-      </figure>
-      <figure
-        class="size-8 sm:size-10 md:size-11 overflow-hidden rounded-full bg-white ring-2 ring-stroke-1 -ml-2 z-[2] cursor-pointer transition-all"
-      >
-        <img
-          src="/cache/images/ns-avatar-13.png"
-          alt="Avatar do depoimento de cliente"
-          data-avatar-index="3"
-          class="testimonial-avatar size-full object-cover transition-opacity duration-300"
-        />
-      </figure>
-      <figure
-        class="size-7 sm:size-8 md:size-9 overflow-hidden rounded-full bg-white ring-2 ring-stroke-1 -ml-2 z-0 cursor-pointer transition-all"
-      >
-        <img
-          src="/cache/images/ns-avatar-11.png"
-          alt="Avatar do depoimento de cliente"
-          data-avatar-index="4"
-          class="testimonial-avatar size-full object-cover transition-opacity duration-300"
-        />
-      </figure>
-    </div>
-
-    <!-- name & role -->
-    <div id="testimonial-info">
-      <h4 class="text-tagline-1 font-medium">...</h4>
-      <p class="text-tagline-2">...</p>
-    </div>
-  </div>
-</div>
 
     </div>
   </div>

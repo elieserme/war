@@ -36,7 +36,7 @@ Hero section
           class="w-full sm:w-auto"
         >
           <a
-            href="/en/pricing.html"
+            href="{{< app-signup >}}"
             class="btn btn-secondary btn-lg md:btn-xl hover:btn-primary dark:btn-accent w-[90%] sm:w-auto"
           >
             <span>Start for free</span>
