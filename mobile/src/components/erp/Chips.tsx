@@ -4,9 +4,9 @@ import {ScrollView, StyleSheet, TouchableOpacity, View} from 'react-native';
 import {LinearGradient, type LinearGradientProps} from 'expo-linear-gradient';
 
 import {Text} from '..';
-import {useData, useTheme} from '../../hooks';
+import {useTheme} from '../../hooks';
 
-const HEIGHT = 32;
+const HEIGHT = 36;
 
 export default function Chips<T extends string>({
   options,
@@ -21,13 +21,9 @@ export default function Chips<T extends string>({
   label?: string;
 }) {
   const {colors, gradients, sizes} = useTheme();
-  const {isDark} = useData();
-  // Drawn here, not with Button: its gradient repeats the padding and the margin of the button
-  // inside it (uneven gaps), and its minimum height is 48. The others are a quiet tint of the
-  // background with the text of the theme (colors.light stays light in the dark theme).
   const idle = {
-    backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : colors.light,
-    borderColor: isDark ? 'rgba(255,255,255,0.16)' : 'transparent',
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
   };
   return (
     <ScrollView
@@ -45,7 +41,7 @@ export default function Chips<T extends string>({
         return (
           <TouchableOpacity
             key={option.value}
-            activeOpacity={0.7}
+            activeOpacity={0.75}
             onPress={() => onChange(option.value)}
             accessibilityRole="radio"
             accessibilityState={{selected: active}}>
@@ -69,5 +65,5 @@ export default function Chips<T extends string>({
 
 const styles = StyleSheet.create({
   chip: {height: HEIGHT, borderRadius: HEIGHT / 2, alignItems: 'center', justifyContent: 'center'},
-  idle: {borderWidth: StyleSheet.hairlineWidth},
+  idle: {borderWidth: 1},
 });

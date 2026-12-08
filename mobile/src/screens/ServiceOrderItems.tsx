@@ -105,8 +105,8 @@ export default function ServiceOrderItems() {
                   {line.kind === 'service' ? t('stock.services') : t('stock.products')}
                 </Text>
               </Block>
-              <Button flex={0} onPress={() => setLines((list) => (list ?? []).filter((l) => l.key !== line.key))}>
-                <Text danger semibold>
+              <Button flex={0} shadow={false} height={32} onPress={() => setLines((list) => (list ?? []).filter((l) => l.key !== line.key))}>
+                <Text size={13} danger semibold>
                   {t('payment.remove')}
                 </Text>
               </Button>
@@ -144,12 +144,12 @@ export default function ServiceOrderItems() {
         </Button>
       </Block>
 
-      <Block flex={0} color={colors.card} padding={sizes.padding}>
-        <Block row flex={0} justify="space-between" marginBottom={sizes.s}>
-          <Text gray>
+      <Block flex={0} color={colors.card} padding={sizes.padding} style={{borderTopWidth: 1, borderTopColor: String(colors.border)}}>
+        <Block row flex={0} align="center" justify="space-between" marginBottom={sizes.sm}>
+          <Text size={13} color={colors.muted}>
             {t('order.products')} {formatMoney(fromCents(totals.products))} · {t('order.services')} {formatMoney(fromCents(totals.services))}
           </Text>
-          <Text semibold>{formatMoney(fromCents(totals.total))}</Text>
+          <Text h5 bold primary>{formatMoney(fromCents(totals.total))}</Text>
         </Block>
         <Notice message={save.isError ? errorMessage(save.error) : null} />
         <Button gradient={gradients.primary} disabled={save.isPending} onPress={() => save.mutate()}>
@@ -175,7 +175,11 @@ export default function ServiceOrderItems() {
           renderItem={({item}) => (
             <Button
               row
+              shadow={false}
               justify="space-between"
+              paddingHorizontal={sizes.sm}
+              radius={12}
+              color="rgba(255,255,255,0.06)"
               marginBottom={sizes.s}
               onPress={() => {
                 setLines((list) => addItem(list ?? [], item));

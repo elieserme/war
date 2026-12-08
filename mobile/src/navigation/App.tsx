@@ -76,7 +76,7 @@ export default function AppNavigation() {
     dark: isDark,
     colors: {
       ...DefaultTheme.colors,
-      border: 'rgba(0,0,0,0)',
+      border: String(theme.colors.border),
       text: String(theme.colors.text),
       card: String(theme.colors.card),
       primary: String(theme.colors.primary),

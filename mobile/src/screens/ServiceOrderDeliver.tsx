@@ -6,7 +6,7 @@
  * /service-orders/{id}/deliver; then the order opens with the receipt of delivery.
  */
 import React, {useRef, useState} from 'react';
-import {ActivityIndicator, Modal as NativeModal} from 'react-native';
+import {ActivityIndicator, Modal as NativeModal, StyleSheet} from 'react-native';
 import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {StackNavigationProp} from '@react-navigation/stack';
 import {useQueryClient} from '@tanstack/react-query';
@@ -90,17 +90,21 @@ export default function ServiceOrderDeliver() {
   return (
     <Block>
       <Block scroll padding={sizes.padding} keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingBottom: sizes.xxl}}>
-        <Block card row flex={0} marginBottom={sizes.sm}>
+        <Block card row flex={0} paddingVertical={sizes.s + 2} marginBottom={sizes.sm}>
           {[
             [t('order.total'), total, undefined],
             [t('order.remaining'), remaining, remaining > 0 ? String(colors.danger) : undefined],
             [t('payment.change'), change, String(colors.success)],
-          ].map(([label, value, color]) => (
-            <Block key={String(label)} align="center">
-              <Text size={12} gray>
+          ].map(([label, value, color], index) => (
+            <Block
+              key={String(label)}
+              align="center"
+              paddingVertical={sizes.xs}
+              style={index > 0 ? {borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: String(colors.border)} : undefined}>
+              <Text size={12} color={colors.muted}>
                 {label}
               </Text>
-              <Text p semibold color={color as string | undefined}>
+              <Text p bold color={color as string | undefined} marginTop={2}>
                 {formatMoney(fromCents(value as number))}
               </Text>
             </Block>
@@ -139,8 +143,8 @@ export default function ServiceOrderDeliver() {
                   <Text p semibold>
                     {row.method.name}
                   </Text>
-                  <Button flex={0} onPress={() => setRows((list) => list.filter((r) => r.key !== row.key))}>
-                    <Text danger semibold>
+                  <Button flex={0} shadow={false} height={32} onPress={() => setRows((list) => list.filter((r) => r.key !== row.key))}>
+                    <Text size={13} danger semibold>
                       {t('payment.remove')}
                     </Text>
                   </Button>
@@ -211,7 +215,7 @@ export default function ServiceOrderDeliver() {
         </Button>
       </Block>
 
-      <Block flex={0} color={colors.card} padding={sizes.padding}>
+      <Block flex={0} color={colors.card} padding={sizes.padding} style={{borderTopWidth: 1, borderTopColor: String(colors.border)}}>
         <Notice message={deliver.isError ? errorMessage(deliver.error) : null} />
         <Button gradient={gradients.primary} disabled={!ready || deliver.isPending} style={{opacity: ready ? 1 : 0.5}} onPress={() => deliver.mutate()}>
           {deliver.isPending ? (
@@ -230,8 +234,17 @@ export default function ServiceOrderDeliver() {
         </Text>
         <Block flex={0} style={{maxHeight: sizes.height * 0.5}} scroll>
           {(methods.data ?? []).map((method) => (
-            <Button key={method.id} row justify="flex-start" marginBottom={sizes.sm} onPress={() => add(method)}>
-              <Text p white>
+            <Button
+              key={method.id}
+              row
+              shadow={false}
+              justify="flex-start"
+              paddingHorizontal={sizes.sm}
+              radius={12}
+              color="rgba(255,255,255,0.06)"
+              marginBottom={sizes.s}
+              onPress={() => add(method)}>
+              <Text p semibold white>
                 {method.name}
               </Text>
             </Button>

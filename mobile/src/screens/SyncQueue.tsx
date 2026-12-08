@@ -80,33 +80,41 @@ export default function SyncQueue() {
     const statusColor = String(refused ? colors.danger : item.status === 'sent' ? colors.success : colors.warning);
     return (
       <Block key={item.id} flex={0} card padding={sizes.sm} marginBottom={sizes.sm}>
-        <Block row flex={0} justify="space-between" align="center">
-          <Text p semibold numberOfLines={1} style={{flex: 1}}>
+        <Block row flex={0} justify="space-between" align="center" marginBottom={sizes.xs}>
+          <Text p semibold numberOfLines={1} style={{flex: 1, marginRight: sizes.s}}>
             {titleOf(item, t(`sync.kind.${item.kind}`, {defaultValue: item.kind}))}
           </Text>
-          <Text size={12} semibold color={statusColor}>
-            {t(`sync.status.${item.status}`)}
-          </Text>
+          <Block
+            flex={0}
+            radius={999}
+            paddingHorizontal={sizes.s + 2}
+            paddingVertical={3}
+            color={`${statusColor}1A`}
+            style={{borderWidth: 1, borderColor: `${statusColor}40`}}>
+            <Text size={11} semibold color={statusColor}>
+              {t(`sync.status.${item.status}`)}
+            </Text>
+          </Block>
         </Block>
-        <Text size={12} gray>
+        <Text size={12} color={colors.muted}>
           {t('sync.madeAt', {time: formatTime(Date.parse(item.created_at))})}
           {item.next_try_at && !refused ? ` · ${t('sync.retryAt', {time: formatTime(Date.parse(item.next_try_at))})}` : ''}
         </Text>
         {error && item.status !== 'sent' ? (
-          <Block flex={0} marginTop={sizes.xs}>
+          <Block flex={0} marginTop={sizes.s}>
             <Notice tone={refused ? 'danger' : 'warning'} message={error.message} />
           </Block>
         ) : null}
         {item.status !== 'sent' ? (
           <Block row flex={0} justify="flex-end" marginTop={sizes.xs}>
             {refused ? (
-              <Button paddingHorizontal={sizes.sm} onPress={() => void retry(item)}>
+              <Button shadow={false} paddingHorizontal={sizes.sm} onPress={() => void retry(item)}>
                 <Text semibold primary>
                   {t('sync.retry')}
                 </Text>
               </Button>
             ) : null}
-            <Button paddingHorizontal={sizes.sm} onPress={() => discard(item)}>
+            <Button shadow={false} paddingHorizontal={sizes.sm} onPress={() => discard(item)}>
               <Text semibold danger>
                 {t('sync.discard')}
               </Text>

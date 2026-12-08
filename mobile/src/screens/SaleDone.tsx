@@ -62,20 +62,20 @@ export default function SaleDone() {
   return (
     <Block safe padding={sizes.padding} justify="center">
       <Block card flex={0} align="center" padding={sizes.m}>
-        <Block flex={0} align="center" justify="center" width={64} height={64} radius={32} gradient={gradients.success} marginBottom={sizes.sm}>
-          <Image source={assets.check} color={colors.white} radius={0} />
+        <Block flex={0} align="center" justify="center" width={68} height={68} radius={34} gradient={gradients.success} marginBottom={sizes.sm + 4}>
+          <Image source={assets.check} color={colors.white} radius={0} width={26} height={20} />
         </Block>
-        <Text h5 semibold center>
+        <Text h4 bold center>
           {quote ? t('saleDone.quoteTitle') : t('saleDone.title')}
         </Text>
-        {print.isPending ? <ActivityIndicator color={String(colors.primary)} /> : null}
+        {print.isPending ? <ActivityIndicator color={String(colors.primary)} style={{marginTop: sizes.sm}} /> : null}
         <Notice message={print.isError ? errorMessage(print.error) : null} />
         {order ? (
           <Block flex={0} align="center" marginTop={sizes.s}>
-            <Text p gray>
+            <Text size={14} gray>
               {quote ? t('saleDone.quoteNumber', {code: order.code}) : t('saleDone.number', {code: order.code})}
             </Text>
-            <Text h3 semibold primary marginVertical={sizes.s}>
+            <Text h2 bold primary marginVertical={sizes.s + 2}>
               {formatMoney(order.total)}
             </Text>
             {provisional ? (
@@ -84,9 +84,17 @@ export default function SaleDone() {
               </Text>
             ) : null}
             {toNumber(change) > 0 ? (
-              <Text p semibold success>
-                {t('saleDone.change', {value: formatMoney(change)})}
-              </Text>
+              <Block
+                flex={0}
+                radius={999}
+                paddingHorizontal={sizes.sm}
+                paddingVertical={4}
+                color={`${String(colors.success)}1A`}
+                style={{borderWidth: 1, borderColor: `${String(colors.success)}38`}}>
+                <Text size={14} semibold success>
+                  {t('saleDone.change', {value: formatMoney(change)})}
+                </Text>
+              </Block>
             ) : null}
           </Block>
         ) : null}
@@ -107,7 +115,7 @@ export default function SaleDone() {
           {t('saleDone.newSale')}
         </Text>
       </Button>
-      <Button marginTop={sizes.s} onPress={() => navigation.reset({index: 0, routes: [{name: 'Home'}]})}>
+      <Button shadow={false} marginTop={sizes.s} onPress={() => navigation.reset({index: 0, routes: [{name: 'Home'}]})}>
         <Text primary semibold>
           {t('saleDone.home')}
         </Text>

@@ -65,20 +65,25 @@ export default function Stock() {
   const tab = (value: ProductKind, label: string) => {
     const active = kind === value;
     return (
-      <Button onPress={() => setKind(value)} accessibilityRole="tab" accessibilityState={{selected: active}}>
-        <Block row flex={0} align="center">
-          <Block
-            flex={0}
-            radius={6}
-            align="center"
-            justify="center"
+      <Button
+        flex={1}
+        shadow={false}
+        height={38}
+        radius={10}
+        gradient={active ? gradients.primary : undefined}
+        onPress={() => setKind(value)}
+        accessibilityRole="tab"
+        accessibilityState={{selected: active}}>
+        <Block row flex={0} align="center" justify="center">
+          <Image
+            source={value === 'product' ? assets.basket : assets.settings}
+            color={active ? colors.white : colors.icon}
+            radius={0}
+            width={14}
+            height={14}
             marginRight={sizes.s}
-            width={sizes.socialIconSize}
-            height={sizes.socialIconSize}
-            gradient={gradients[active ? 'primary' : 'secondary']}>
-            <Image source={value === 'product' ? assets.basket : assets.settings} color={colors.white} radius={0} width={14} height={14} />
-          </Block>
-          <Text p font={fonts[active ? 'medium' : 'normal']}>
+          />
+          <Text size={14} font={fonts[active ? 'semibold' : 'normal']} color={active ? colors.white : colors.text}>
             {label}
           </Text>
         </Block>
@@ -88,35 +93,50 @@ export default function Stock() {
 
   return (
     <Block>
-      <Block row flex={0} align="center" color={colors.card} paddingHorizontal={sizes.padding} paddingTop={sizes.s}>
-        <Block>
-          <Input
-            search
-            value={text}
-            placeholder={t('stock.search')}
-            onChangeText={setText}
-            autoCorrect={false}
-            autoCapitalize="none"
-            returnKeyType="search"
-            accessibilityLabel={t('stock.search')}
-          />
+      <Block
+        flex={0}
+        color={colors.card}
+        paddingHorizontal={sizes.padding}
+        paddingTop={sizes.s + 2}
+        paddingBottom={sizes.sm}
+        style={{borderBottomWidth: 1, borderBottomColor: colors.border}}>
+        <Block row flex={0} align="center">
+          <Block>
+            <Input
+              search
+              value={text}
+              placeholder={t('stock.search')}
+              onChangeText={setText}
+              autoCorrect={false}
+              autoCapitalize="none"
+              returnKeyType="search"
+              accessibilityLabel={t('stock.search')}
+            />
+          </Block>
+          <Button
+            gradient={gradients.primary}
+            marginLeft={sizes.s}
+            width={sizes.inputHeight}
+            height={sizes.inputHeight}
+            onPress={() => (pick ? navigation.replace('Scan', {pick}) : navigation.navigate('Scan'))}
+            accessibilityRole="button"
+            accessibilityLabel={t('stock.scan')}>
+            <Image source={assets.search} color={colors.white} radius={0} />
+          </Button>
         </Block>
-        <Button
-          gradient={gradients.primary}
-          marginLeft={sizes.s}
-          width={sizes.inputHeight}
-          height={sizes.inputHeight}
-          onPress={() => (pick ? navigation.replace('Scan', {pick}) : navigation.navigate('Scan'))}
-          accessibilityRole="button"
-          accessibilityLabel={t('stock.scan')}>
-          <Image source={assets.search} color={colors.white} radius={0} />
-        </Button>
-      </Block>
 
-      <Block row flex={0} align="center" justify="center" color={colors.card} paddingVertical={sizes.sm}>
-        {tab('product', t('stock.products'))}
-        <Block gray flex={0} width={1} marginHorizontal={sizes.sm} height={sizes.socialIconSize} />
-        {tab('service', t('stock.services'))}
+        <Block
+          row
+          flex={0}
+          align="center"
+          marginTop={sizes.s + 4}
+          padding={4}
+          radius={13}
+          color={colors.surface}
+          style={{borderWidth: 1, borderColor: colors.border}}>
+          {tab('product', t('stock.products'))}
+          {tab('service', t('stock.services'))}
+        </Block>
       </Block>
 
       <FlatList

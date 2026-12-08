@@ -56,7 +56,7 @@ export default function ForgotPassword() {
             {t('auth.backToSignin')}
           </Text>
         </Button>
-        <Button onPress={() => setSentTo(null)}>
+        <Button shadow={false} onPress={() => setSentTo(null)}>
           <Text semibold primary center>
             {t('auth.reset.checkEmail.again')}
           </Text>
@@ -74,7 +74,7 @@ export default function ForgotPassword() {
         autoCapitalize="none"
         autoComplete="email"
         keyboardType="email-address"
-        marginBottom={sizes.m}
+        marginBottom={sizes.sm}
         placeholder={t('auth.fields.emailPlaceholder')}
         value={email}
         onChangeText={setEmail}

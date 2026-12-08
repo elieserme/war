@@ -6,7 +6,7 @@
  * on; Salvar como orçamento saves it as a quote (07 §9.6).
  */
 import React, {useState} from 'react';
-import {ActivityIndicator, Alert, FlatList} from 'react-native';
+import {ActivityIndicator, Alert, FlatList, StyleSheet} from 'react-native';
 import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {StackNavigationProp} from '@react-navigation/stack';
 import {useQueryClient} from '@tanstack/react-query';
@@ -92,8 +92,8 @@ export default function Cart() {
             {cart.customer?.name ?? t('cart.finalConsumer')}
           </Text>
         </Block>
-        <Button flex={0} paddingHorizontal={sizes.sm} onPress={() => navigation.navigate('CustomerPicker')}>
-          <Text primary semibold>
+        <Button flex={0} shadow={false} paddingHorizontal={sizes.s + 4} height={36} radius={10} color={colors.primarySoft} onPress={() => navigation.navigate('CustomerPicker')}>
+          <Text size={13} primary semibold>
             {t('cart.change')}
           </Text>
         </Button>
@@ -127,18 +127,28 @@ export default function Cart() {
               {item.sku}
             </Text>
           </Block>
-          <Button flex={0} padding={sizes.xs} onPress={() => update((c) => ({...c, lines: c.lines.filter((l) => l.key !== item.key)}))} accessibilityLabel={t('cart.remove')}>
-            <Image source={assets.close} color={colors.gray} radius={0} width={12} height={12} />
+          <Button flex={0} shadow={false} width={32} height={32} radius={8} color={colors.surface} onPress={() => update((c) => ({...c, lines: c.lines.filter((l) => l.key !== item.key)}))} accessibilityLabel={t('cart.remove')}>
+            <Image source={assets.close} color={colors.muted} radius={0} width={11} height={11} />
           </Button>
         </Block>
         {short[item.key] ? <Notice message={`${t('cart.short')}: ${short[item.key]}`} /> : null}
-        <Block row flex={0} align="flex-end" marginTop={sizes.s}>
-          <Block flex={0} width={128} marginRight={sizes.s}>
-            <Text size={12} gray>
+        <Block row flex={0} align="flex-end" marginTop={sizes.s + 4}>
+          <Block flex={0} width={136} marginRight={sizes.s}>
+            <Text size={12} color={colors.muted} marginBottom={4}>
               {t('cart.quantity')}
             </Text>
             <Block row flex={0} align="center">
-              <Button flex={0} width={32} height={sizes.inputHeight} onPress={() => update((c) => ({...c, lines: stepQuantity(c.lines, item.key, -1)}))} accessibilityLabel="−1">
+              <Button
+                flex={0}
+                shadow={false}
+                width={34}
+                height={sizes.inputHeight}
+                radius={10}
+                color={colors.surface}
+                style={{borderWidth: 1, borderColor: String(colors.border)}}
+                marginRight={4}
+                onPress={() => update((c) => ({...c, lines: stepQuantity(c.lines, item.key, -1)}))}
+                accessibilityLabel="−1">
                 <Text h5 primary>
                   −
                 </Text>
@@ -152,7 +162,17 @@ export default function Cart() {
                   accessibilityLabel={t('cart.quantity')}
                 />
               </Block>
-              <Button flex={0} width={32} height={sizes.inputHeight} onPress={() => update((c) => ({...c, lines: stepQuantity(c.lines, item.key, 1)}))} accessibilityLabel="+1">
+              <Button
+                flex={0}
+                shadow={false}
+                width={34}
+                height={sizes.inputHeight}
+                radius={10}
+                color={colors.surface}
+                style={{borderWidth: 1, borderColor: String(colors.border)}}
+                marginLeft={4}
+                onPress={() => update((c) => ({...c, lines: stepQuantity(c.lines, item.key, 1)}))}
+                accessibilityLabel="+1">
                 <Text h5 primary>
                   +
                 </Text>
@@ -160,7 +180,7 @@ export default function Cart() {
             </Block>
           </Block>
           <Block marginRight={sizes.s}>
-            <Text size={12} gray>
+            <Text size={12} color={colors.muted} marginBottom={4}>
               {t('cart.unitPrice')}
             </Text>
             <Input
@@ -172,7 +192,7 @@ export default function Cart() {
             />
           </Block>
           <Block flex={0} width={72}>
-            <Text size={12} gray>
+            <Text size={12} color={colors.muted} marginBottom={4}>
               {t('cart.discount')}
             </Text>
             <Input
@@ -194,11 +214,18 @@ export default function Cart() {
   };
 
   const row = (label: string, value: number, bold = false) => (
-    <Block row flex={0} justify="space-between">
-      <Text semibold={bold} p={bold}>
+    <Block
+      row
+      flex={0}
+      align="center"
+      justify="space-between"
+      paddingVertical={bold ? sizes.xs + 2 : 2}
+      marginTop={bold ? sizes.xs : 0}
+      style={bold ? {borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: String(colors.border)} : undefined}>
+      <Text semibold={bold} p={bold} color={bold ? colors.text : colors.muted}>
         {label}
       </Text>
-      <Text semibold={bold} p={bold}>
+      <Text bold={bold} h5={bold} primary={bold} color={bold ? undefined : colors.text}>
         {formatMoney(fromCents(value))}
       </Text>
     </Block>
@@ -225,7 +252,7 @@ export default function Cart() {
         }
       />
       {cart.lines.length ? (
-        <Block flex={0} color={colors.card} padding={sizes.padding} style={{borderTopWidth: 1, borderTopColor: String(colors.light)}}>
+        <Block flex={0} color={colors.card} padding={sizes.padding} style={{borderTopWidth: 1, borderTopColor: String(colors.border)}}>
           {offline ? (
             <Notice tone="warning" message={offlineSale ? t('cart.offlineSale') : t('cart.offline')} />
           ) : error ? (
@@ -263,12 +290,12 @@ export default function Cart() {
             </Text>
           </Button>
           <Block row flex={0} justify="space-between" marginTop={sizes.xs}>
-            <Button flex={0} disabled={!quoteReady || quote.isPending} onPress={() => quote.mutate()}>
+            <Button flex={0} shadow={false} height={38} disabled={!quoteReady || quote.isPending} onPress={() => quote.mutate()}>
               <Text primary semibold style={{opacity: quoteReady ? 1 : 0.5}}>
                 {quote.isPending ? '…' : t('cart.saveQuote')}
               </Text>
             </Button>
-            <Button flex={0} onPress={askClear}>
+            <Button flex={0} shadow={false} height={38} onPress={askClear}>
               <Text danger semibold>
                 {t('cart.clear')}
               </Text>

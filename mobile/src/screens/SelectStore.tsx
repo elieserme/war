@@ -29,10 +29,10 @@ export default function SelectStore() {
     // Before the app there is no header, and SafeAreaView does nothing on Android
     <Block paddingTop={choosing ? insets.top : 0}>
       <Block scroll padding={sizes.padding} contentContainerStyle={{paddingBottom: sizes.xxl}}>
-        <Text h5 semibold marginBottom={sizes.xs}>
+        <Text h4 bold marginBottom={sizes.xs}>
           {t('choose.store.title')}
         </Text>
-        <Text marginBottom={sizes.m}>{t('choose.store.subtitle', {company: company?.tradeName ?? ''})}</Text>
+        <Text gray marginBottom={sizes.m}>{t('choose.store.subtitle', {company: company?.tradeName ?? ''})}</Text>
         {error ? (
           <>
             <Notice message={errorMessage(error)} />

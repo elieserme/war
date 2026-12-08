@@ -93,7 +93,7 @@ function PasswordStep({
         autoComplete="email"
         textContentType="username"
         keyboardType="email-address"
-        marginBottom={sizes.m}
+        marginBottom={sizes.sm}
         placeholder={t('auth.fields.emailPlaceholder')}
         value={email}
         onChangeText={setEmail}
@@ -105,34 +105,35 @@ function PasswordStep({
         autoCapitalize="none"
         autoComplete="current-password"
         textContentType="password"
-        marginBottom={sizes.m}
+        marginBottom={sizes.sm}
         placeholder={t('auth.fields.passwordPlaceholder')}
         value={password}
         onChangeText={setPassword}
         returnKeyType="go"
         onSubmitEditing={submit}
       />
-      <Block row flex={0} align="center">
-        <Checkbox marginRight={sizes.sm} checked={remember} onPress={setRemember} />
-        <Text onPress={() => setRemember(!remember)}>{t('auth.signin.remember')}</Text>
+      <Block row flex={0} align="center" marginBottom={sizes.sm}>
+        <Checkbox marginRight={sizes.s + 4} checked={remember} onPress={setRemember} />
+        <Text size={14} onPress={() => setRemember(!remember)}>{t('auth.signin.remember')}</Text>
       </Block>
       <Button
         onPress={submit}
-        marginVertical={sizes.s}
+        marginTop={sizes.xs}
+        marginBottom={sizes.s}
         gradient={gradients.primary}
         disabled={!valid || busy}>
         <Text bold white transform="uppercase">
           {busy ? t('common.wait') : t('auth.signin.submit')}
         </Text>
       </Button>
-      <Button onPress={() => navigation.navigate('ForgotPassword', {email})}>
-        <Text p semibold primary>
+      <Button shadow={false} onPress={() => navigation.navigate('ForgotPassword', {email})}>
+        <Text size={14} semibold primary>
           {t('auth.signin.forgot')}
         </Text>
       </Button>
-      <Block row flex={0} justify="center" marginTop={sizes.s}>
-        <Text>{t('auth.signin.noAccount')} </Text>
-        <Text semibold primary onPress={() => Linking.openURL(`${WEB_URL}/auth/signup`)}>
+      <Block row flex={0} justify="center" marginTop={sizes.xs}>
+        <Text size={14} gray>{t('auth.signin.noAccount')} </Text>
+        <Text size={14} semibold primary onPress={() => Linking.openURL(`${WEB_URL}/auth/signup`)}>
           {t('auth.signin.signup')}
         </Text>
       </Block>

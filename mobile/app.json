@@ -3,7 +3,7 @@
     "name": "decisao.net",
     "slug": "decisao",
     "description": "O app da decisao.net: estoque, venda e ordens de serviço",
-    "primaryColor": "#784cd6",
+    "primaryColor": "#864FFE",
     "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",

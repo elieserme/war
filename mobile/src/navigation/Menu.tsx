@@ -32,7 +32,7 @@ const ScreensStack = () => {
 
   const borderRadius = animation.interpolate({
     inputRange: [0, 1],
-    outputRange: [0, 16],
+    outputRange: [0, 20],
   });
 
   const animatedStyle = {
@@ -55,7 +55,7 @@ const ScreensStack = () => {
         {
           flex: 1,
           overflow: 'hidden',
-          borderColor: colors.card,
+          borderColor: colors.border,
           borderWidth: isDrawerOpen ? 1 : 0,
         },
       ])}>
@@ -65,9 +65,7 @@ const ScreensStack = () => {
 };
 
 /*
- * The drawer of the template with the items of the ERP (07 §6); each journey joins it with its
- * phase, hidden without its permission (stock.read, sales.create, service_orders.read,
- * cash_sessions.open).
+ * The drawer of the app with the ERP journeys; items without permission are hidden.
  */
 const DrawerContent = (props: DrawerContentComponentProps) => {
   const {navigation, state} = props;
@@ -108,15 +106,24 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
       scrollEnabled
       renderToHardwareTextureAndroid
       contentContainerStyle={{paddingBottom: sizes.padding}}>
-      <Block paddingHorizontal={sizes.padding}>
-        <Block flex={0} row align="center" marginBottom={sizes.l}>
-          <Image radius={0} width={33} height={33} color={colors.text} source={assets.logo} marginRight={sizes.sm} />
-          {/* Two tight lines (16, not the 22 of the text), as tall as the logo and centered on it */}
+      <Block paddingHorizontal={sizes.sm}>
+        <Block flex={0} row align="center" marginBottom={sizes.m} paddingHorizontal={sizes.s} paddingTop={sizes.s}>
+          <Block
+            flex={0}
+            width={40}
+            height={40}
+            radius={12}
+            align="center"
+            justify="center"
+            gradient={gradients.primary}
+            marginRight={sizes.s + 4}>
+            <Image radius={0} width={22} height={22} color={colors.white} source={assets.logo} />
+          </Block>
           <Block>
-            <Text size={12} lineHeight={16} semibold>
+            <Text size={15} lineHeight={20} bold color={labelColor}>
               {t('app.name')}
             </Text>
-            <Text size={12} lineHeight={16} numberOfLines={1}>
+            <Text size={12} lineHeight={16} color={colors.muted} numberOfLines={1}>
               {company?.tradeName}
             </Text>
           </Block>
@@ -127,36 +134,62 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
           return (
             <Button
               row
+              shadow={false}
               justify="flex-start"
-              marginBottom={sizes.s}
+              radius={12}
+              paddingHorizontal={sizes.s}
+              marginBottom={sizes.xs}
+              color={isActive ? colors.primarySoft : 'transparent'}
               key={screen.to}
               onPress={() => handleNavigation(screen.to)}
               accessibilityRole="button"
               accessibilityState={{selected: isActive}}>
-              <Block
-                flex={0}
-                radius={6}
-                align="center"
-                justify="center"
-                width={sizes.md}
-                height={sizes.md}
-                marginRight={sizes.s}
-                gradient={gradients[isActive ? 'primary' : 'white']}>
-                <Image radius={0} width={14} height={14} source={screen.icon} color={colors[isActive ? 'white' : 'black']} />
-              </Block>
-              <Text p semibold={isActive} color={labelColor}>
+              {isActive ? (
+                <Block
+                  flex={0}
+                  radius={10}
+                  align="center"
+                  justify="center"
+                  width={34}
+                  height={34}
+                  marginRight={sizes.s + 2}
+                  gradient={gradients.primary}>
+                  <Image radius={0} width={15} height={15} source={screen.icon} color={colors.white} />
+                </Block>
+              ) : (
+                <Block
+                  flex={0}
+                  radius={10}
+                  align="center"
+                  justify="center"
+                  width={34}
+                  height={34}
+                  marginRight={sizes.s + 2}
+                  color={isDark ? colors.surface : colors.card}
+                  style={{borderWidth: 1, borderColor: colors.border}}>
+                  <Image radius={0} width={15} height={15} source={screen.icon} color={colors.icon} />
+                </Block>
+              )}
+              <Text p semibold={isActive} color={isActive ? colors.primary : labelColor}>
                 {screen.name}
               </Text>
             </Button>
           );
         })}
 
-        <Block flex={0} height={1} marginRight={sizes.md} marginVertical={sizes.sm} gradient={gradients.menu} />
+        <Block flex={0} height={1} marginHorizontal={sizes.s} marginVertical={sizes.sm} gradient={gradients.menu} />
 
         {db ? (
-          <Button row justify="flex-start" marginBottom={sizes.s} onPress={() => handleNavigation('SyncQueue')} accessibilityRole="button">
+          <Button
+            row
+            shadow={false}
+            justify="flex-start"
+            paddingHorizontal={sizes.s}
+            marginBottom={sizes.xs}
+            onPress={() => handleNavigation('SyncQueue')}
+            accessibilityRole="button">
             <Block>
-              <Text color={labelColor} semibold={active === 'SyncQueue'}>
+              <Text color={active === 'SyncQueue' ? colors.primary : labelColor} semibold={active === 'SyncQueue'}>
                 {t('menu.syncQueue')}
               </Text>
               <SyncLine state={sync} />
@@ -167,8 +200,10 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
         {store ? (
           <Button
             row
+            shadow={false}
             justify="flex-start"
-            marginBottom={sizes.s}
+            paddingHorizontal={sizes.s}
+            marginBottom={sizes.xs}
             disabled={stores.length < 2}
             onPress={() => handleNavigation('SelectStore')}>
             <Text color={labelColor} numberOfLines={1}>
@@ -177,13 +212,13 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
           </Button>
         ) : null}
 
-        <Block row flex={0} justify="space-between" marginTop={sizes.s} marginBottom={sizes.sm}>
+        <Block row flex={0} align="center" justify="space-between" paddingHorizontal={sizes.s} marginTop={sizes.s} marginBottom={sizes.sm}>
           <Text color={labelColor}>{t('menu.darkMode')}</Text>
           <Switch checked={isDark} onPress={(checked) => handleIsDark(checked)} />
         </Block>
 
-        <Button row justify="flex-start" onPress={() => void signOut()}>
-          <Text p semibold color={labelColor}>
+        <Button row shadow={false} justify="flex-start" paddingHorizontal={sizes.s} onPress={() => void signOut()}>
+          <Text p semibold color={colors.danger}>
             {t('menu.signOut')}
           </Text>
         </Button>
@@ -205,7 +240,7 @@ export default function Menu() {
           overlayColor: 'transparent',
           drawerStyle: {
             flex: 1,
-            width: '60%',
+            width: '66%',
             borderRightWidth: 0,
             backgroundColor: 'transparent',
           },

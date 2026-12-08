@@ -91,13 +91,13 @@ export const FONTS: ThemeFonts = {
 };
 
 export const LINE_HEIGHTS: ThemeLineHeights = {
-  // font lineHeight
-  text: 22,
-  h1: 60,
-  h2: 55,
-  h3: 43,
-  h4: 33,
-  h5: 24,
+  // Balanced typographic line heights matching modern mobile scale
+  text: 20,
+  h1: 44,
+  h2: 38,
+  h3: 33,
+  h4: 29,
+  h5: 25,
   p: 22,
 };
 

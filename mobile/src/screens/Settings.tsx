@@ -6,7 +6,7 @@
  * factor come with their phases (v1.1).
  */
 import React, {useEffect, useState} from 'react';
-import {Alert, ImageSourcePropType, Linking} from 'react-native';
+import {Alert, ImageSourcePropType, Linking, StyleSheet} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {StackNavigationProp} from '@react-navigation/stack';
 
@@ -27,7 +27,7 @@ export default function Settings() {
   const {companies, company} = useAuth();
   const signOut = useSignOut();
   const {stores, store} = useStore();
-  const {assets, sizes} = useTheme();
+  const {assets, colors, sizes} = useTheme();
 
   // null while unknown; false without biometrics on the device
   const [biometrics, setBiometrics] = useState<{available: boolean; enabled: boolean} | null>(null);
@@ -58,18 +58,18 @@ export default function Settings() {
   return (
     <Block scroll padding={sizes.padding} showsVerticalScrollIndicator={false} contentContainerStyle={{paddingBottom: sizes.xxl}}>
       <Section icon={assets.settings} title={t('settings.preferences.title')} subtitle={t('settings.preferences.subtitle')}>
-        <Block row flex={0} align="center" justify="space-between" marginBottom={sizes.s}>
-          <Text>{t('settings.preferences.darkMode')}</Text>
+        <Block row flex={0} align="center" justify="space-between" paddingVertical={sizes.s}>
+          <Text p>{t('settings.preferences.darkMode')}</Text>
           <Switch checked={isDark} onPress={(checked) => handleIsDark(checked)} />
         </Block>
         {biometrics?.available ? (
-          <Block flex={0} marginBottom={sizes.s}>
-            <Block row flex={0} align="center" justify="space-between">
-              <Text>{t('settings.preferences.biometrics')}</Text>
+          <Block flex={0} paddingTop={sizes.s} style={{borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: String(colors.border)}}>
+            <Block row flex={0} align="center" justify="space-between" paddingVertical={sizes.xs}>
+              <Text p>{t('settings.preferences.biometrics')}</Text>
               {remembered ? <Switch checked={biometrics.enabled} onPress={(checked) => void toggleBiometrics(checked)} /> : null}
             </Block>
             {!remembered ? (
-              <Text size={12} gray>
+              <Text size={12} gray marginTop={4}>
                 {t('settings.preferences.biometricsHint')}
               </Text>
             ) : null}
@@ -85,13 +85,13 @@ export default function Settings() {
           <Row label={t('settings.account.store')} value={store?.name} onPress={() => navigation.navigate('SelectStore')} />
         ) : null}
         <Row label={t('settings.account.signOut')} onPress={() => confirmSignOut(false)} />
-        <Row label={t('settings.account.signOutAll')} onPress={() => confirmSignOut(true)} />
+        <Row label={t('settings.account.signOutAll')} danger last onPress={() => confirmSignOut(true)} />
       </Section>
 
       <Section icon={assets.document} title={t('settings.privacy.title')} subtitle={t('settings.privacy.subtitle')}>
         <Row label={t('settings.privacy.terms')} onPress={() => Linking.openURL(TERMS_URL)} />
         <Row label={t('settings.privacy.privacy')} onPress={() => Linking.openURL(PRIVACY_URL)} />
-        <Row label={t('settings.privacy.about')} onPress={() => navigation.navigate('About')} />
+        <Row label={t('settings.privacy.about')} last onPress={() => navigation.navigate('About')} />
       </Section>
     </Block>
   );
@@ -100,26 +100,30 @@ export default function Settings() {
 function Section({icon, title, subtitle, children}: {icon: ImageSourcePropType; title: string; subtitle: string; children: React.ReactNode}) {
   const {colors, gradients, sizes} = useTheme();
   return (
-    <Block card flex={0} padding={sizes.sm} marginBottom={sizes.sm}>
-      <Block row flex={0} align="center" marginBottom={sizes.s}>
+    <Block card flex={0} padding={sizes.sm + 2} marginBottom={sizes.sm + 2}>
+      <Block
+        row
+        flex={0}
+        align="center"
+        paddingBottom={sizes.s + 4}
+        marginBottom={sizes.xs}
+        style={{borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: String(colors.border)}}>
         <Block
           flex={0}
           align="center"
           justify="center"
-          radius={sizes.s}
-          width={sizes.md}
-          height={sizes.md}
-          marginRight={sizes.s}
+          radius={10}
+          width={36}
+          height={36}
+          marginRight={sizes.s + 4}
           gradient={gradients.primary}>
-          <Image source={icon} color={colors.white} radius={0} />
+          <Image source={icon} color={colors.white} radius={0} width={16} height={16} />
         </Block>
-        {/* Two tight lines (18 and 16, not the 22 of the text), about as tall as the icon and
-            centered on it */}
         <Block>
-          <Text semibold lineHeight={18}>
+          <Text p semibold>
             {title}
           </Text>
-          <Text size={12} lineHeight={16}>
+          <Text size={12} color={colors.muted}>
             {subtitle}
           </Text>
         </Block>
@@ -129,18 +133,29 @@ function Section({icon, title, subtitle, children}: {icon: ImageSourcePropType; 
   );
 }
 
-function Row({label, value, onPress}: {label: string; value?: string; onPress: () => void}) {
+function Row({label, value, danger, last, onPress}: {label: string; value?: string; danger?: boolean; last?: boolean; onPress: () => void}) {
   const {assets, colors, sizes} = useTheme();
   return (
-    <Button row align="center" justify="space-between" onPress={onPress} accessibilityRole="button">
-      <Text>{label}</Text>
-      <Block row flex={0} align="center">
+    <Button
+      row
+      shadow={false}
+      align="center"
+      justify="space-between"
+      height={46}
+      radius={0}
+      style={last ? undefined : {borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: String(colors.border)}}
+      onPress={onPress}
+      accessibilityRole="button">
+      <Text p color={danger ? colors.danger : colors.text}>
+        {label}
+      </Text>
+      <Block row flex={0} align="center" style={{maxWidth: '50%'}}>
         {value ? (
-          <Text size={12} gray marginRight={sizes.s} numberOfLines={1}>
+          <Text size={13} color={colors.muted} marginRight={sizes.s} numberOfLines={1}>
             {value}
           </Text>
         ) : null}
-        <Image source={assets.arrow} color={colors.icon} radius={0} height={18} width={10} />
+        <Image source={assets.arrow} color={colors.icon} radius={0} height={15} width={8} />
       </Block>
     </Button>
   );

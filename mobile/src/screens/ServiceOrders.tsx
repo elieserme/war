@@ -50,7 +50,7 @@ export default function ServiceOrders() {
 
   return (
     <Block>
-      <Block flex={0} color={colors.card} paddingHorizontal={sizes.padding} paddingTop={sizes.s} paddingBottom={sizes.xs}>
+      <Block flex={0} color={colors.card} paddingHorizontal={sizes.padding} paddingTop={sizes.s + 2} paddingBottom={sizes.s} style={{borderBottomWidth: 1, borderBottomColor: colors.border}}>
         <Block row flex={0} align="center">
           <Block>
             <Input search value={text} placeholder={t('orders.search')} onChangeText={setText} autoCorrect={false} autoCapitalize="none" />
@@ -93,31 +93,31 @@ export default function ServiceOrders() {
         onEndReached={() => list.hasNextPage && !list.isFetchingNextPage && list.fetchNextPage()}
         refreshControl={<RefreshControl refreshing={list.isRefetching && !list.isFetchingNextPage} onRefresh={() => void list.refetch()} />}
         renderItem={({item}) => (
-          <Block card flex={0} padding={0} marginBottom={sizes.sm}>
-            <Button flex={0} align="flex-start" padding={sizes.sm} onPress={() => navigation.navigate('ServiceOrder', {id: item.id, code: item.code})}>
-              <Block row flex={0} width="100%" justify="space-between" align="center" marginBottom={sizes.xs}>
-                <Text p semibold>
+          <Block card flex={0} padding={0} marginBottom={sizes.sm} overflow="hidden">
+            <Button flex={0} shadow={false} align="flex-start" padding={sizes.sm + 2} onPress={() => navigation.navigate('ServiceOrder', {id: item.id, code: item.code})}>
+              <Block row flex={0} width="100%" justify="space-between" align="center" marginBottom={sizes.s}>
+                <Text p bold>
                   {item.code}
                 </Text>
                 <StatusChip status={item.status} />
               </Block>
-              <Text semibold numberOfLines={1}>
+              <Text p semibold numberOfLines={1}>
                 {names.get(item.customerId) ?? item.contactName ?? ''}
               </Text>
               {equipmentSummary(item) ? (
-                <Text size={13} gray numberOfLines={1}>
+                <Text size={13} color={colors.muted} marginTop={2} numberOfLines={1}>
                   {equipmentSummary(item)}
                 </Text>
               ) : null}
-              <Text size={13} gray numberOfLines={1}>
+              <Text size={13} color={colors.muted} marginTop={2} numberOfLines={1}>
                 {item.reportedIssue}
               </Text>
-              <Block row flex={0} marginTop={sizes.xs}>
-                <Text size={12} semibold color={item.priority === 'urgent' || item.priority === 'high' ? colors.warning : colors.gray}>
+              <Block row flex={0} align="center" marginTop={sizes.s}>
+                <Text size={12} semibold color={item.priority === 'urgent' || item.priority === 'high' ? colors.warning : colors.muted}>
                   {PRIORITY_LABEL[item.priority]}
                 </Text>
                 {item.promisedAt ? (
-                  <Text size={12} marginLeft={sizes.sm} semibold={item.overdue} color={item.overdue ? colors.danger : colors.gray}>
+                  <Text size={12} marginLeft={sizes.sm} semibold={item.overdue} color={item.overdue ? colors.danger : colors.muted}>
                     {item.overdue ? `${t('orders.overdue')} · ` : ''}
                     {t('orders.promised', {date: formatDate(item.promisedAt)})}
                   </Text>
@@ -133,7 +133,7 @@ export default function ServiceOrders() {
                 <Block>
                   <Notice tone="info" message={t('orders.queued', {count: waiting.length})} />
                 </Block>
-                <Button flex={0} marginLeft={sizes.s} disabled={sending} onPress={() => void flush()}>
+                <Button flex={0} shadow={false} marginLeft={sizes.s} disabled={sending} onPress={() => void flush()}>
                   <Text primary semibold>
                     {sending ? t('orders.sending') : t('orders.sendNow')}
                   </Text>

@@ -64,7 +64,7 @@ const Typography = (props: ITextProps) => {
     paddingLeft,
     ...rest
   } = props;
-  const {colors, sizes, lines, weights, fonts} = useTheme();
+  const {colors, sizes, lines, fonts} = useTheme();
 
   const colorIndex = primary
     ? 'primary'
@@ -93,63 +93,72 @@ const Typography = (props: ITextProps) => {
     ? colors?.[colorIndex]
     : undefined;
 
+  // Derive proportional lineHeight whenever custom `size` is set without an explicit `lineHeight`,
+  // avoiding oversized 22px lineHeight on 11-12px captions/badges or cramped lineHeight on larger sizes.
+  const computedLineHeight =
+    lineHeight !== undefined
+      ? lineHeight
+      : typeof size === 'number'
+      ? Math.round(size * 1.38)
+      : undefined;
+
+  // Dedicated static OpenSans TTF files encode each weight directly in `fontFamily`.
+  // Omitting conflicting `fontWeight` ensures crisp, identical rendering across iOS and Android.
   const textStyles = StyleSheet.flatten([
     style,
     {
       color: colors.text,
       fontSize: sizes.text,
       lineHeight: lines.text,
-      fontWeight: weights.text,
       fontFamily: fonts.text,
       ...(textColor && {color: textColor}),
       ...(h1 && {
         fontSize: sizes.h1,
         lineHeight: lines.h1,
-        fontWeight: weights.h1,
         fontFamily: fonts.h1,
+        letterSpacing: -0.7,
       }),
       ...(h2 && {
         fontSize: sizes.h2,
         lineHeight: lines.h2,
-        fontWeight: weights.h2,
         fontFamily: fonts.h2,
+        letterSpacing: -0.5,
       }),
       ...(h3 && {
         fontSize: sizes.h3,
         lineHeight: lines.h3,
-        fontWeight: weights.h3,
         fontFamily: fonts.h3,
+        letterSpacing: -0.4,
       }),
       ...(h4 && {
         fontSize: sizes.h4,
         lineHeight: lines.h4,
-        fontWeight: weights.h4,
         fontFamily: fonts.h4,
+        letterSpacing: -0.3,
       }),
       ...(h5 && {
         fontSize: sizes.h5,
         lineHeight: lines.h5,
-        fontWeight: weights.h5,
         fontFamily: fonts.h5,
+        letterSpacing: -0.2,
       }),
       ...(p && {
         fontSize: sizes.p,
         lineHeight: lines.p,
-        fontWeight: weights.p,
         fontFamily: fonts.p,
       }),
-      ...(marginBottom && {marginBottom}),
-      ...(marginTop && {marginTop}),
-      ...(marginHorizontal && {marginHorizontal}),
-      ...(marginVertical && {marginVertical}),
-      ...(marginRight && {marginRight}),
-      ...(marginLeft && {marginLeft}),
-      ...(paddingBottom && {paddingBottom}),
-      ...(paddingTop && {paddingTop}),
-      ...(paddingHorizontal && {paddingHorizontal}),
-      ...(paddingVertical && {paddingVertical}),
-      ...(paddingRight && {paddingRight}),
-      ...(paddingLeft && {paddingLeft}),
+      ...(marginBottom !== undefined && {marginBottom}),
+      ...(marginTop !== undefined && {marginTop}),
+      ...(marginHorizontal !== undefined && {marginHorizontal}),
+      ...(marginVertical !== undefined && {marginVertical}),
+      ...(marginRight !== undefined && {marginRight}),
+      ...(marginLeft !== undefined && {marginLeft}),
+      ...(paddingBottom !== undefined && {paddingBottom}),
+      ...(paddingTop !== undefined && {paddingTop}),
+      ...(paddingHorizontal !== undefined && {paddingHorizontal}),
+      ...(paddingVertical !== undefined && {paddingVertical}),
+      ...(paddingRight !== undefined && {paddingRight}),
+      ...(paddingLeft !== undefined && {paddingLeft}),
       ...(center && {textAlign: 'center'}),
       ...(align && {textAlign: align}),
       ...(bold && {fontFamily: fonts.bold}),
@@ -157,10 +166,10 @@ const Typography = (props: ITextProps) => {
       ...(weight && {fontWeight: weight}),
       ...(transform && {textTransform: transform}),
       ...(font && {fontFamily: font}),
-      ...(size && {fontSize: size}),
+      ...(size !== undefined && {fontSize: size}),
       ...(color && {color}),
-      ...(opacity && {opacity}),
-      ...(lineHeight && {lineHeight}),
+      ...(opacity !== undefined && {opacity}),
+      ...(computedLineHeight !== undefined && {lineHeight: computedLineHeight}),
       ...(position && {position}),
       ...(right !== undefined && {right}),
       ...(left !== undefined && {left}),

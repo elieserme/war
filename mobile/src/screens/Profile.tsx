@@ -1,8 +1,8 @@
 /**
- * Perfil (07 §4, from the template's Profile.tsx): avatar, name, e-mail, the company and store
- * of now, and the roles. The template's posts, followers and album are gone.
+ * Perfil: avatar, name, e-mail, current company/store, and assigned roles.
  */
 import React from 'react';
+import {StyleSheet, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {StackNavigationProp} from '@react-navigation/stack';
 
@@ -29,6 +29,7 @@ export default function Profile() {
     [t('profile.roles'), roles.map(roleLabel).join(', ')],
     [t('profile.mfa'), user?.mfaEnabled ? t('profile.mfaOn') : t('profile.mfaOff')],
   ];
+  const visibleRows = rows.filter(([, value]) => Boolean(value));
 
   return (
     <Block safe marginTop={sizes.md}>
@@ -37,14 +38,19 @@ export default function Profile() {
         paddingHorizontal={sizes.s}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{paddingBottom: sizes.padding}}>
-        <Image
-          background
-          resizeMode="cover"
+        <Block
+          flex={0}
+          gradient={['#864FFE', '#5B21B6', '#181D26']}
+          start={[0, 0]}
+          end={[1, 1]}
           padding={sizes.sm}
-          paddingBottom={sizes.l}
-          radius={sizes.cardRadius}
-          source={assets.background}>
-          <Button row flex={0} justify="flex-start" onPress={() => navigation.goBack()}>
+          paddingBottom={sizes.xl}
+          radius={22}
+          overflow="hidden">
+          <View pointerEvents="none" style={[styles.ringLarge, {borderColor: 'rgba(255,255,255,0.12)'}]} />
+          <View pointerEvents="none" style={[styles.ringSmall, {borderColor: 'rgba(255,255,255,0.16)'}]} />
+
+          <Button row flex={0} shadow={false} justify="flex-start" onPress={() => navigation.goBack()}>
             <Image
               radius={0}
               width={10}
@@ -53,63 +59,76 @@ export default function Profile() {
               source={assets.arrow}
               transform={[{rotate: '180deg'}]}
             />
-            <Text p white marginLeft={sizes.s}>
+            <Text p white semibold marginLeft={sizes.s}>
               {t('profile.title')}
             </Text>
           </Button>
           <Block flex={0} align="center" marginVertical={sizes.sm}>
             {avatar ? (
-              <Image width={64} height={64} marginBottom={sizes.sm} source={{uri: avatar}} />
+              <Image
+                width={72}
+                height={72}
+                radius={36}
+                marginBottom={sizes.s + 4}
+                source={{uri: avatar}}
+                style={{borderWidth: 2, borderColor: 'rgba(255,255,255,0.45)'}}
+              />
             ) : (
               <Block
                 flex={0}
-                width={64}
-                height={64}
-                radius={sizes.sm}
+                width={72}
+                height={72}
+                radius={36}
                 align="center"
                 justify="center"
-                marginBottom={sizes.sm}
-                color="rgba(255,255,255,0.2)">
-                <Text h5 white>
+                marginBottom={sizes.s + 4}
+                color="rgba(255,255,255,0.2)"
+                style={{borderWidth: 2, borderColor: 'rgba(255,255,255,0.35)'}}>
+                <Text h4 bold white>
                   {initials(user?.name)}
                 </Text>
               </Block>
             )}
-            <Text h5 center white>
+            <Text h5 bold center white>
               {user?.name}
             </Text>
-            <Text p center white>
+            <Text size={14} center white opacity={0.85}>
               {company?.tradeName}
             </Text>
           </Block>
-        </Image>
+        </Block>
 
         <Block
           flex={0}
-          radius={sizes.sm}
+          radius={20}
           shadow
           marginTop={-sizes.l}
-          marginHorizontal="8%"
-          color={colors.card}>
-          <Block
-            flex={0}
-            radius={sizes.sm}
-            overflow="hidden"
-            padding={sizes.sm}>
-            {rows
-              .filter(([, value]) => value)
-              .map(([label, value]) => (
-                <Block key={label} flex={0} marginBottom={sizes.s}>
-                  <Text size={12} opacity={0.7}>
-                    {label}
-                  </Text>
-                  <Text p>{value}</Text>
-                </Block>
-              ))}
+          marginHorizontal="6%"
+          color={colors.card}
+          style={{borderWidth: 1, borderColor: colors.border}}>
+          <Block flex={0} radius={20} overflow="hidden" padding={sizes.sm + 4}>
+            {visibleRows.map(([label, value], index) => (
+              <Block
+                key={label}
+                flex={0}
+                paddingVertical={sizes.s}
+                style={
+                  index < visibleRows.length - 1
+                    ? {borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border}
+                    : undefined
+                }>
+                <Text size={12} color={colors.muted}>
+                  {label}
+                </Text>
+                <Text p semibold marginTop={2}>
+                  {value}
+                </Text>
+              </Block>
+            ))}
           </Block>
         </Block>
 
-        <Block paddingHorizontal={sizes.sm} marginTop={sizes.sm}>
+        <Block paddingHorizontal={sizes.sm} marginTop={sizes.m}>
           <Button gradient={gradients.primary} onPress={() => navigation.navigate('Settings')}>
             <Text white bold transform="uppercase">
               {t('profile.settings')}
@@ -120,3 +139,24 @@ export default function Profile() {
     </Block>
   );
 }
+
+const styles = StyleSheet.create({
+  ringLarge: {
+    position: 'absolute',
+    width: 160,
+    height: 160,
+    borderRadius: 80,
+    borderWidth: 20,
+    right: -34,
+    top: -34,
+  },
+  ringSmall: {
+    position: 'absolute',
+    width: 66,
+    height: 66,
+    borderRadius: 33,
+    borderWidth: 9,
+    left: -14,
+    bottom: 18,
+  },
+});

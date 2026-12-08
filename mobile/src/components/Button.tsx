@@ -108,8 +108,8 @@ const Button = ({
   const buttonStyles: {-readonly [K in keyof ViewStyle]: ViewStyle[K]} = {...StyleSheet.flatten([
     style,
     {
-      minHeight: sizes.xl,
-      minWidth: sizes.xl,
+      minHeight: height ?? sizes.xl,
+      minWidth: width ?? sizes.xl,
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: buttonColor,
@@ -210,6 +210,13 @@ const Button = ({
     {
       flex: 1,
       width: '100%',
+      margin: 0,
+      marginTop: 0,
+      marginBottom: 0,
+      marginLeft: 0,
+      marginRight: 0,
+      marginHorizontal: 0,
+      marginVertical: 0,
       ...(round && {maxWidth: buttonStyles.maxWidth}),
     },
   ]) as ViewStyle;

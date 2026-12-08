@@ -1,7 +1,6 @@
 /**
- * The card of a product in the stock search (07 §4: the template's horizontal Product card): the
- * thumb, the name, the SKU, the price of now and the quantity available in the store, green or red
- * like the inStock/outStock of the template's cart.
+ * The card of a product in the stock search: thumbnail, name, SKU, current price,
+ * and a tinted pill badge for store availability.
  */
 import React from 'react';
 
@@ -25,40 +24,77 @@ export default function ProductCard({
   const {price, promo} = currentPrice(product);
   const thumb = product.imageThumbUrl ?? product.imageUrl;
   const stocked = product.kind === 'product' && product.controlsStock;
+  const inStockColor = String(colors.success);
+  const outStockColor = String(colors.danger);
 
   return (
-    <Block card flex={0} marginBottom={sizes.sm} padding={0}>
-      <Button row flex={0} justify="flex-start" align="stretch" onPress={onPress} accessibilityRole="button" accessibilityLabel={product.name}>
+    <Block card flex={0} marginBottom={sizes.sm} padding={0} overflow="hidden">
+      <Button
+        row
+        flex={0}
+        shadow={false}
+        justify="flex-start"
+        align="stretch"
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={product.name}>
         {thumb ? (
-          <Image resizeMode="cover" source={{uri: thumb}} width={88} height={88} radius={sizes.cardRadius} />
+          <Image resizeMode="cover" source={{uri: thumb}} width={92} height={92} radius={0} />
         ) : (
-          <Block flex={0} width={88} height={88} radius={sizes.cardRadius} align="center" justify="center" color={colors.light}>
-            <Image source={assets.image} color={colors.gray} radius={0} />
+          <Block
+            flex={0}
+            width={92}
+            height={92}
+            align="center"
+            justify="center"
+            color={colors.surface}
+            style={{borderRightWidth: 1, borderRightColor: colors.border}}>
+            <Image source={assets.image} color={colors.muted} radius={0} />
           </Block>
         )}
-        <Block paddingHorizontal={sizes.sm} paddingVertical={sizes.s} justify="space-between">
-          <Text p semibold numberOfLines={2}>
-            {product.name}
-          </Text>
-          <Text size={12} gray numberOfLines={1}>
-            {t('product.sku')} {product.sku}
-          </Text>
-          <Block row flex={0} align="center" justify="space-between">
-            <Text p semibold primary={promo}>
+        <Block paddingHorizontal={sizes.sm} paddingVertical={sizes.s + 2} justify="space-between">
+          <Block flex={0}>
+            <Text p semibold numberOfLines={2}>
+              {product.name}
+            </Text>
+            <Text size={12} color={colors.muted} numberOfLines={1}>
+              {t('product.sku')} {product.sku}
+            </Text>
+          </Block>
+          <Block row flex={0} align="center" justify="space-between" marginTop={sizes.xs}>
+            <Text p bold color={promo ? colors.primary : colors.text}>
               {formatMoney(price)}
             </Text>
             {!stocked ? (
-              <Text size={12} gray>
-                {product.kind === 'service' ? t('product.service') : t('stock.noControl')}
-              </Text>
+              <Block flex={0} radius={999} paddingHorizontal={sizes.s} paddingVertical={2} color={colors.surface}>
+                <Text size={11} semibold color={colors.muted}>
+                  {product.kind === 'service' ? t('product.service') : t('stock.noControl')}
+                </Text>
+              </Block>
             ) : available === undefined ? null : available > 0 ? (
-              <Text size={12} semibold success>
-                {t('stock.available', {qty: formatQuantity(available)})}
-              </Text>
+              <Block
+                flex={0}
+                radius={999}
+                paddingHorizontal={sizes.s}
+                paddingVertical={2}
+                color={`${inStockColor}1A`}
+                style={{borderWidth: 1, borderColor: `${inStockColor}38`}}>
+                <Text size={11} semibold color={inStockColor}>
+                  {t('stock.available', {qty: formatQuantity(available)})}
+                </Text>
+              </Block>
             ) : (
-              <Text size={12} semibold danger>
-                {t('stock.outOfStock')}
-              </Text>
+              <Block
+                flex={0}
+                radius={999}
+                paddingHorizontal={sizes.s}
+                paddingVertical={2}
+                color={`${outStockColor}1A`}
+                style={{borderWidth: 1, borderColor: `${outStockColor}38`}}>
+                <Text size={11} semibold color={outStockColor}>
+                  {t('stock.outOfStock')}
+                </Text>
+              </Block>
             )}
           </Block>
         </Block>

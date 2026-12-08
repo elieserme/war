@@ -112,26 +112,26 @@ export default function AcceptInvite({token, onClose}: {token: string; onClose: 
 
   return (
     <AuthLayout title={t('invite.title')} subtitle={t('invite.subtitle', {company: preview.companyName})}>
-      <Block card flex={0} marginBottom={sizes.m}>
+      <Block card flex={0} marginBottom={sizes.sm}>
         <Text p semibold>
           {preview.companyName}
         </Text>
-        <Text size={13}>{preview.email}</Text>
-        <Text size={12} gray>
+        <Text size={13} marginTop={2}>{preview.email}</Text>
+        <Text size={12} gray marginTop={4}>
           {t('invite.expires', {date: formatDateTime(preview.expiresAt)})}
         </Text>
       </Block>
       <Notice message={error} />
       {mode === 'new' ? (
         <>
-          <Input label={t('invite.name')} autoComplete="name" autoCapitalize="words" marginBottom={sizes.m} value={name} onChangeText={setName} />
+          <Input label={t('invite.name')} autoComplete="name" autoCapitalize="words" marginBottom={sizes.sm} value={name} onChangeText={setName} />
           <Input
             secureTextEntry
             label={t('invite.createPassword')}
             autoCapitalize="none"
             autoComplete="new-password"
             textContentType="newPassword"
-            marginBottom={sizes.m}
+            marginBottom={sizes.sm}
             value={password}
             onChangeText={setPassword}
           />
@@ -141,7 +141,7 @@ export default function AcceptInvite({token, onClose}: {token: string; onClose: 
             autoCapitalize="none"
             autoComplete="new-password"
             textContentType="newPassword"
-            marginBottom={sizes.s}
+            marginBottom={sizes.sm}
             value={confirmation}
             onChangeText={setConfirmation}
             returnKeyType="go"
@@ -150,14 +150,14 @@ export default function AcceptInvite({token, onClose}: {token: string; onClose: 
         </>
       ) : mode === 'password' ? (
         <>
-          <Text marginBottom={sizes.s}>{t('invite.hasAccount', {email: preview.email})}</Text>
+          <Text marginBottom={sizes.sm}>{t('invite.hasAccount', {email: preview.email})}</Text>
           <Input
             secureTextEntry
             label={t('auth.fields.password')}
             autoCapitalize="none"
             autoComplete="current-password"
             textContentType="password"
-            marginBottom={sizes.s}
+            marginBottom={sizes.sm}
             value={password}
             onChangeText={setPassword}
             returnKeyType="go"
@@ -165,19 +165,19 @@ export default function AcceptInvite({token, onClose}: {token: string; onClose: 
           />
         </>
       ) : (
-        <Text marginBottom={sizes.s}>{t('invite.signedIn', {email: preview.email})}</Text>
+        <Text marginBottom={sizes.sm}>{t('invite.signedIn', {email: preview.email})}</Text>
       )}
       {problem && (password || name || confirmation) ? (
         <Text size={12} danger marginBottom={sizes.s}>
           {problem}
         </Text>
       ) : null}
-      <Button onPress={submit} marginVertical={sizes.s} gradient={gradients.primary} disabled={!!problem || busy} style={{opacity: problem ? 0.5 : 1}}>
+      <Button onPress={submit} marginTop={sizes.xs} marginBottom={sizes.s} gradient={gradients.primary} disabled={!!problem || busy} style={{opacity: problem ? 0.5 : 1}}>
         <Text bold white transform="uppercase">
           {busy ? t('common.wait') : t('invite.accept')}
         </Text>
       </Button>
-      <Button onPress={onClose}>
+      <Button shadow={false} onPress={onClose}>
         <Text gray center>
           {t('invite.later')}
         </Text>

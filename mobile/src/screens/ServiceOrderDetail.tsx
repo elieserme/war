@@ -148,8 +148,8 @@ export default function ServiceOrderDetail() {
           </Block>
           {line(t('order.customer'), names.get(order.customerId) ?? order.contactName ?? '')}
           {order.contactPhone ? (
-            <Button flex={0} align="flex-start" marginBottom={sizes.s} onPress={() => Linking.openURL(`tel:${order.contactPhone}`)}>
-              <Text size={12} gray>
+            <Button flex={0} shadow={false} align="flex-start" height={40} marginBottom={sizes.s} onPress={() => Linking.openURL(`tel:${order.contactPhone}`)}>
+              <Text size={12} color={colors.muted}>
                 {t('order.contact')}
               </Text>
               <Text primary semibold>
@@ -197,7 +197,7 @@ export default function ServiceOrderDetail() {
               </Button>
             ))}
             {can('service_orders.cancel') && editable && !offline ? (
-              <Button flex={0} onPress={() => setCancelling(true)}>
+              <Button flex={0} shadow={false} onPress={() => setCancelling(true)}>
                 <Text danger semibold>
                   {t('order.cancel')}
                 </Text>
@@ -312,7 +312,7 @@ export default function ServiceOrderDetail() {
               {file.thumbUrl ? (
                 <Image source={{uri: file.thumbUrl}} width={88} height={88} radius={sizes.s} />
               ) : (
-                <Block flex={0} width={88} height={88} radius={sizes.s} color={colors.light} align="center" justify="center" padding={sizes.xs}>
+                <Block flex={0} width={88} height={88} radius={sizes.s} color={colors.surface} align="center" justify="center" padding={sizes.xs} style={{borderWidth: 1, borderColor: colors.border}}>
                   <Text size={11} center numberOfLines={3}>
                     {file.fileName}
                   </Text>

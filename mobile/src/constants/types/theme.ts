@@ -90,6 +90,10 @@ export interface ThemeColors {
   info: ColorValue;
   card: ColorValue;
   background: ColorValue;
+  surface: ColorValue;
+  border: ColorValue;
+  muted: ColorValue;
+  primarySoft: ColorValue;
   shadow: ColorValue;
   overlay: ColorValue;
   focus: ColorValue;

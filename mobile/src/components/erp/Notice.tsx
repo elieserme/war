@@ -13,16 +13,18 @@ export default function Notice({
 }) {
   const {colors, sizes} = useTheme();
   if (!message) return null;
+  const color = String(colors[tone]);
   return (
     <Block
       flex={0}
-      radius={sizes.s}
-      padding={sizes.s}
+      radius={12}
+      padding={sizes.s + 4}
       marginBottom={sizes.sm}
-      color={`${String(colors[tone])}1F`}
+      color={`${color}18`}
+      style={{borderWidth: 1, borderColor: `${color}38`, borderLeftWidth: 3, borderLeftColor: color}}
       accessibilityRole="alert"
       accessibilityLiveRegion="polite">
-      <Text size={13} color={colors[tone]} semibold>
+      <Text size={13} color={color} semibold>
         {message}
       </Text>
     </Block>

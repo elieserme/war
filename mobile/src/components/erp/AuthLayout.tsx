@@ -1,9 +1,9 @@
 /**
- * The frame of the auth screens (07 §4, from the template's Login.tsx): the header image with
- * the title, and the solid card over it with the form.
+ * The frame of the auth screens: a crisp brand gradient header with the title,
+ * and an elevated bordered card overlapping it with the form.
  */
 import React from 'react';
-import {Platform} from 'react-native';
+import {Platform, StyleSheet, View} from 'react-native';
 
 import {Block, Button, Image, Text} from '..';
 import {useTheme, useTranslation} from '../../hooks';
@@ -29,15 +29,20 @@ export default function AuthLayout({
     <Block safe marginTop={sizes.md}>
       <Block paddingHorizontal={sizes.s}>
         <Block flex={0} style={{zIndex: 0}}>
-          <Image
-            background
-            resizeMode="cover"
-            padding={sizes.sm}
-            radius={sizes.cardRadius}
-            source={assets.background}
-            height={sizes.height * 0.3}>
+          <Block
+            flex={0}
+            gradient={['#864FFE', '#5B21B6', '#181D26']}
+            start={[0, 0]}
+            end={[1, 1]}
+            padding={sizes.m}
+            radius={22}
+            overflow="hidden"
+            height={196}>
+            <View pointerEvents="none" style={[styles.ringLarge, {borderColor: 'rgba(255,255,255,0.12)'}]} />
+            <View pointerEvents="none" style={[styles.ringSmall, {borderColor: 'rgba(255,255,255,0.16)'}]} />
+
             {onBack ? (
-              <Button row flex={0} justify="flex-start" onPress={onBack}>
+              <Button row flex={0} shadow={false} justify="flex-start" onPress={onBack}>
                 <Image
                   radius={0}
                   width={10}
@@ -52,36 +57,46 @@ export default function AuthLayout({
               </Button>
             ) : (
               <Block row flex={0} align="center">
-                <Image radius={0} width={28} height={28} color={colors.white} source={assets.logo} />
-                <Text p white semibold marginLeft={sizes.s}>
+                <Block
+                  flex={0}
+                  width={34}
+                  height={34}
+                  radius={10}
+                  align="center"
+                  justify="center"
+                  color="rgba(255,255,255,0.18)">
+                  <Image radius={0} width={20} height={20} color={colors.white} source={assets.logo} />
+                </Block>
+                <Text p white bold marginLeft={sizes.s + 2}>
                   {t('app.name')}
                 </Text>
               </Block>
             )}
-            <Text h4 center white marginTop={sizes.md}>
+            <Text h4 bold center white marginTop={sizes.m}>
               {title}
             </Text>
-          </Image>
+          </Block>
         </Block>
-        <Block keyboard marginTop={-(sizes.height * 0.2 - sizes.l)} behavior={!isAndroid ? 'padding' : 'height'}>
+        <Block keyboard marginTop={-44} behavior={!isAndroid ? 'padding' : 'height'}>
           <Block
             flex={0}
-            radius={sizes.sm}
-            marginHorizontal="8%"
+            radius={20}
+            marginHorizontal="4%"
             shadow
-            color={colors.card}>
+            color={colors.card}
+            style={{borderWidth: 1, borderColor: colors.border}}>
             <Block
               flex={0}
-              radius={sizes.sm}
+              radius={20}
               overflow="hidden"
               justify="space-evenly"
-              paddingVertical={sizes.sm}>
+              paddingVertical={sizes.m}>
               {subtitle ? (
-                <Text p semibold center marginBottom={sizes.m} paddingHorizontal={sizes.sm}>
+                <Text size={14} center color={colors.muted} marginBottom={sizes.m} paddingHorizontal={sizes.m}>
                   {subtitle}
                 </Text>
               ) : null}
-              <Block flex={0} paddingHorizontal={sizes.sm}>
+              <Block flex={0} paddingHorizontal={sizes.m}>
                 {children}
               </Block>
             </Block>
@@ -91,3 +106,24 @@ export default function AuthLayout({
     </Block>
   );
 }
+
+const styles = StyleSheet.create({
+  ringLarge: {
+    position: 'absolute',
+    width: 170,
+    height: 170,
+    borderRadius: 85,
+    borderWidth: 22,
+    right: -40,
+    top: -36,
+  },
+  ringSmall: {
+    position: 'absolute',
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    borderWidth: 10,
+    left: -18,
+    bottom: 12,
+  },
+});

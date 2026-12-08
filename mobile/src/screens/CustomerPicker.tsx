@@ -123,7 +123,7 @@ export default function CustomerPicker() {
             </Text>
           )}
         </Button>
-        <Button marginTop={sizes.s} onPress={() => setCreating(false)}>
+        <Button shadow={false} marginTop={sizes.s} onPress={() => setCreating(false)}>
           <Text primary semibold>
             {t('cart.cancel')}
           </Text>
@@ -134,9 +134,9 @@ export default function CustomerPicker() {
 
   return (
     <Block>
-      <Block flex={0} color={colors.card} padding={sizes.padding} paddingBottom={sizes.s}>
+      <Block flex={0} color={colors.card} padding={sizes.padding} paddingBottom={sizes.sm} style={{borderBottomWidth: 1, borderBottomColor: String(colors.border)}}>
         <Input search value={text} placeholder={t('customer.search')} onChangeText={setText} autoCorrect={false} />
-        <Block row flex={0} marginTop={sizes.s}>
+        <Block row flex={0} marginTop={sizes.s + 2}>
           {returnTo ? null : (
             <Button flex={1} gray marginRight={can('partners.create') ? sizes.s : 0} onPress={() => choose(null)}>
               <Text white semibold>
@@ -162,16 +162,20 @@ export default function CustomerPicker() {
           onEndReachedThreshold={0.4}
           onEndReached={() => search.hasNextPage && !search.isFetchingNextPage && search.fetchNextPage()}
           renderItem={({item}) => (
-            <Block card flex={0} marginBottom={sizes.s} padding={0}>
-              <Button flex={0} align="flex-start" padding={sizes.sm} onPress={() => choose(customerOf(item))}>
+            <Block card flex={0} marginBottom={sizes.s + 2} padding={0} overflow="hidden">
+              <Button flex={0} shadow={false} align="flex-start" padding={sizes.sm} onPress={() => choose(customerOf(item))}>
                 <Text p semibold>
                   {item.name}
                 </Text>
-                <Text size={12} gray>
-                  {[item.document ? formatDocument(item.document) : null, item.mobile || item.phone ? formatPhone(item.mobile ?? item.phone) : null]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </Text>
+                {[item.document ? formatDocument(item.document) : null, item.mobile || item.phone ? formatPhone(item.mobile ?? item.phone) : null]
+                  .filter(Boolean)
+                  .join(' · ') ? (
+                  <Text size={12} color={colors.muted} marginTop={2}>
+                    {[item.document ? formatDocument(item.document) : null, item.mobile || item.phone ? formatPhone(item.mobile ?? item.phone) : null]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </Text>
+                ) : null}
               </Button>
             </Block>
           )}

@@ -8,7 +8,7 @@
  * provisional code and sent by the sync; the same when the connection drops while sending.
  */
 import React, {useState} from 'react';
-import {ActivityIndicator} from 'react-native';
+import {ActivityIndicator, StyleSheet} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {StackNavigationProp} from '@react-navigation/stack';
 import {useQueryClient} from '@tanstack/react-query';
@@ -126,12 +126,15 @@ export default function Payment() {
     },
   });
 
-  const summary = (label: string, value: number, color?: string) => (
-    <Block align="center">
-      <Text size={12} gray>
+  const summary = (label: string, value: number, color?: string, divider = false) => (
+    <Block
+      align="center"
+      paddingVertical={sizes.xs}
+      style={divider ? {borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: String(colors.border)} : undefined}>
+      <Text size={12} color={colors.muted}>
         {label}
       </Text>
-      <Text p semibold color={color}>
+      <Text p bold color={color} marginTop={2}>
         {formatMoney(fromCents(value))}
       </Text>
     </Block>
@@ -140,10 +143,10 @@ export default function Payment() {
   return (
     <Block>
       <Block scroll padding={sizes.padding} keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingBottom: sizes.xxl}}>
-        <Block card row flex={0} marginBottom={sizes.sm}>
+        <Block card row flex={0} paddingVertical={sizes.s + 2} marginBottom={sizes.sm}>
           {summary(t('payment.total'), total)}
-          {summary(t('payment.remaining'), remaining, remaining > 0 ? String(colors.danger) : remaining < 0 ? String(colors.warning) : undefined)}
-          {summary(t('payment.change'), change, String(colors.success))}
+          {summary(t('payment.remaining'), remaining, remaining > 0 ? String(colors.danger) : remaining < 0 ? String(colors.warning) : undefined, true)}
+          {summary(t('payment.change'), change, String(colors.success), true)}
         </Block>
 
         {offline ? <Notice tone="warning" message={offlineSale ? t('cart.offlineSale') : t('cart.offline')} /> : null}
@@ -167,12 +170,12 @@ export default function Payment() {
 
         {rows.map((row) => (
           <Block key={row.key} card flex={0} marginBottom={sizes.sm}>
-            <Block row flex={0} justify="space-between" align="center" marginBottom={sizes.xs}>
+            <Block row flex={0} justify="space-between" align="center" marginBottom={sizes.s}>
               <Text p semibold>
                 {row.method.name}
               </Text>
-              <Button flex={0} onPress={() => setRows((list) => list.filter((r) => r.key !== row.key))}>
-                <Text danger semibold>
+              <Button flex={0} shadow={false} height={32} onPress={() => setRows((list) => list.filter((r) => r.key !== row.key))}>
+                <Text size={13} danger semibold>
                   {t('payment.remove')}
                 </Text>
               </Button>
@@ -195,19 +198,33 @@ export default function Payment() {
             ) : null}
             {row.method.maxInstallments > 1 ? (
               <Block row flex={0} align="center" justify="space-between" marginBottom={sizes.s}>
-                <Text>{t('payment.installments')}</Text>
+                <Text size={13} semibold>{t('payment.installments')}</Text>
                 <Block row flex={0} align="center">
-                  <Button flex={0} width={36} onPress={() => patch(row.key, {installments: Math.max(1, row.installments - 1)})} accessibilityLabel="−1">
+                  <Button
+                    flex={0}
+                    shadow={false}
+                    width={36}
+                    height={36}
+                    radius={10}
+                    color={colors.surface}
+                    style={{borderWidth: 1, borderColor: String(colors.border)}}
+                    onPress={() => patch(row.key, {installments: Math.max(1, row.installments - 1)})}
+                    accessibilityLabel="−1">
                     <Text h5 primary>
                       −
                     </Text>
                   </Button>
-                  <Text p semibold>
+                  <Text p semibold marginHorizontal={sizes.s + 2}>
                     {row.installments}x {formatMoney(fromCents(Math.round(cents(parseDecimal(row.amount)) / row.installments)))}
                   </Text>
                   <Button
                     flex={0}
+                    shadow={false}
                     width={36}
+                    height={36}
+                    radius={10}
+                    color={colors.surface}
+                    style={{borderWidth: 1, borderColor: String(colors.border)}}
                     onPress={() => patch(row.key, {installments: Math.min(row.method.maxInstallments, row.installments + 1)})}
                     accessibilityLabel="+1">
                     <Text h5 primary>
@@ -254,7 +271,7 @@ export default function Payment() {
         </Button>
       </Block>
 
-      <Block flex={0} color={colors.card} padding={sizes.padding}>
+      <Block flex={0} color={colors.card} padding={sizes.padding} style={{borderTopWidth: 1, borderTopColor: String(colors.border)}}>
         <Notice message={finish.isError ? errorMessage(finish.error) : null} />
         <Button gradient={gradients.primary} disabled={!ready || finish.isPending} style={{opacity: ready ? 1 : 0.5}} onPress={() => finish.mutate()}>
           {finish.isPending ? (
@@ -278,8 +295,17 @@ export default function Payment() {
         ) : null}
         <Block flex={0} style={{maxHeight: sizes.height * 0.5}} scroll>
           {(methods.data ?? []).map((method) => (
-            <Button key={method.id} row justify="flex-start" marginBottom={sizes.sm} onPress={() => add(method)}>
-              <Text p white>
+            <Button
+              key={method.id}
+              row
+              shadow={false}
+              justify="flex-start"
+              paddingHorizontal={sizes.sm}
+              radius={12}
+              color="rgba(255,255,255,0.06)"
+              marginBottom={sizes.s}
+              onPress={() => add(method)}>
+              <Text p semibold white>
                 {method.name}
               </Text>
             </Button>

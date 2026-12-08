@@ -120,6 +120,8 @@ const Block = (props: IBlockProps) => {
         backgroundColor: colors.card,
         borderRadius: sizes.cardRadius,
         padding: sizes.cardPadding,
+        borderWidth: 1,
+        borderColor: colors.border,
         shadowColor: colors.shadow,
         shadowOffset: {
           width: sizes.shadowOffsetWidth,

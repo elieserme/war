@@ -49,7 +49,7 @@ export default function Unlock() {
           </Text>
         )}
       </Button>
-      <Button disabled={busy} onPress={() => void forgetLocked()}>
+      <Button shadow={false} disabled={busy} onPress={() => void forgetLocked()}>
         <Text semibold primary center>
           {t('unlock.password')}
         </Text>

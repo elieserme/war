@@ -5,7 +5,7 @@
  * already seen opens offline, with "dados de HH:MM".
  */
 import React from 'react';
-import {ActivityIndicator, ScrollView, Share} from 'react-native';
+import {ActivityIndicator, ScrollView, Share, StyleSheet} from 'react-native';
 import {useRoute, type RouteProp} from '@react-navigation/native';
 import {useQuery} from '@tanstack/react-query';
 
@@ -78,7 +78,7 @@ export default function ProductDetail() {
           ))}
         </ScrollView>
       ) : (
-        <Block flex={0} height={sizes.width * 0.4} align="center" justify="center" color={colors.light}>
+        <Block flex={0} height={sizes.width * 0.4} align="center" justify="center" color={colors.surface}>
           <Image source={assets.image} color={colors.gray} radius={0} width={32} height={32} />
         </Block>
       )}
@@ -86,7 +86,7 @@ export default function ProductDetail() {
       <Block padding={sizes.padding}>
         <OfflineNotice error={product.error} updatedAt={product.dataUpdatedAt} />
 
-        <Text h5 semibold marginBottom={sizes.xs}>
+        <Text h4 bold marginBottom={sizes.xs}>
           {p.name}
         </Text>
         {!p.active || p.kind === 'service' ? (
@@ -95,18 +95,18 @@ export default function ProductDetail() {
           </Text>
         ) : null}
 
-        <Block row flex={0} align="flex-end" marginBottom={sizes.sm}>
-          <Text h4 semibold primary>
+        <Block row flex={0} align="flex-end" marginBottom={promo ? sizes.xs : sizes.sm + 2}>
+          <Text h3 bold primary>
             {formatMoney(price)}
           </Text>
           {promo ? (
-            <Text gray marginLeft={sizes.s} marginBottom={4} style={{textDecorationLine: 'line-through'}}>
+            <Text size={14} gray marginLeft={sizes.s} marginBottom={4} style={{textDecorationLine: 'line-through'}}>
               {formatMoney(p.salePrice)}
             </Text>
           ) : null}
         </Block>
         {promo ? (
-          <Text size={12} primary semibold marginBottom={sizes.sm}>
+          <Text size={12} primary semibold marginBottom={sizes.sm + 2}>
             {t('product.promo')}
             {p.promoEndsAt ? ` · ${formatDateTime(p.promoEndsAt)}` : ''}
           </Text>
@@ -115,9 +115,16 @@ export default function ProductDetail() {
         <Block card flex={0} marginBottom={sizes.sm}>
           {info
             .filter(([, value]) => !!value)
-            .map(([label, value]) => (
-              <Block key={label} row flex={0} justify="space-between" paddingVertical={sizes.xs}>
-                <Text gray>{label}</Text>
+            .map(([label, value], index, list) => (
+              <Block
+                key={label}
+                row
+                flex={0}
+                justify="space-between"
+                align="center"
+                paddingVertical={sizes.s}
+                style={index < list.length - 1 ? {borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: String(colors.border)} : undefined}>
+                <Text color={colors.muted}>{label}</Text>
                 <Text semibold style={{flexShrink: 1, textAlign: 'right'}} marginLeft={sizes.sm}>
                   {value}
                 </Text>
@@ -132,19 +139,26 @@ export default function ProductDetail() {
             </Text>
             {stock.isError && !stock.data ? <Notice message={errorMessage(stock.error)} /> : null}
             {stock.data?.length === 0 ? <Text gray>{t('product.noStock')}</Text> : null}
-            {sortBalances(stock.data ?? [], storeId).map((row) => {
+            {sortBalances(stock.data ?? [], storeId).map((row, index, list) => {
               const here = row.storeId === storeId;
               return (
-                <Block key={row.warehouseId} flex={0} paddingVertical={sizes.xs} style={{opacity: here ? 1 : 0.7}}>
-                  <Text semibold>
+                <Block
+                  key={row.warehouseId}
+                  flex={0}
+                  paddingVertical={sizes.s}
+                  style={[
+                    {opacity: here ? 1 : 0.72},
+                    index < list.length - 1 ? {borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: String(colors.border)} : undefined,
+                  ]}>
+                  <Text semibold marginBottom={4}>
                     {row.warehouseCode} · {row.warehouseName}
                     {here ? <Text size={12} primary>{`  ${t('product.thisStore')}`}</Text> : null}
                   </Text>
                   <Block row flex={0} justify="space-between">
-                    <Text size={12} gray>
+                    <Text size={12} color={colors.muted}>
                       {t('product.physical')} {formatQuantity(row.quantity)}
                     </Text>
-                    <Text size={12} gray>
+                    <Text size={12} color={colors.muted}>
                       {t('product.reserved')} {formatQuantity(row.reserved)}
                     </Text>
                     <Text size={12} semibold success={toNumber(row.available) > 0} danger={toNumber(row.available) <= 0}>
@@ -158,20 +172,27 @@ export default function ProductDetail() {
         ) : null}
 
         {seeStock && stocked ? (
-          <Block card flex={0} marginBottom={sizes.sm}>
+          <Block card flex={0} marginBottom={sizes.m}>
             <Text p semibold marginBottom={sizes.s}>
               {t('product.movements')}
             </Text>
             {movements.data?.length === 0 ? <Text gray>{t('product.noMovements')}</Text> : null}
-            {(movements.data ?? []).map((m) => (
-              <Block key={m.id} row flex={0} justify="space-between" paddingVertical={sizes.xs}>
-                <Block>
+            {(movements.data ?? []).map((m, index, list) => (
+              <Block
+                key={m.id}
+                row
+                flex={0}
+                align="center"
+                justify="space-between"
+                paddingVertical={sizes.s}
+                style={index < list.length - 1 ? {borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: String(colors.border)} : undefined}>
+                <Block marginRight={sizes.s}>
                   <Text semibold>{MOVEMENT_REASON[m.reason] ?? m.reason}</Text>
-                  <Text size={12} gray>
+                  <Text size={12} color={colors.muted} marginTop={2}>
                     {formatDateTime(m.occurredAt)} · {m.warehouseCode}
                   </Text>
                 </Block>
-                <Text semibold success={m.direction === 'in'} danger={m.direction === 'out'}>
+                <Text p semibold success={m.direction === 'in'} danger={m.direction === 'out'}>
                   {m.direction === 'in' ? '+' : '−'}
                   {formatQuantity(m.quantity)}
                 </Text>

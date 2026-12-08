@@ -1,11 +1,8 @@
 /**
- * The headers of the stack (07 §6, from the template): `stack` opens the drawer, `back` goes
- * back, `profile` shows the avatar. The template's bell and basket come back with their phases
- * (the basket counts the items of the sale in progress; the bell is v1.1). Each is a function of
- * the stack's own navigation (the drawer's would not reach the stack's screens).
+ * Stack headers: `stack` opens the drawer, `back` goes back, `profile` shows the avatar.
  */
 import React from 'react';
-import {TouchableOpacity} from 'react-native';
+import {StyleSheet, TouchableOpacity} from 'react-native';
 import {DrawerActions, type ParamListBase} from '@react-navigation/native';
 import {CardStyleInterpolators, type StackNavigationOptions, type StackNavigationProp} from '@react-navigation/stack';
 
@@ -25,15 +22,25 @@ export default function useScreenOptions() {
   type Options = (props: {navigation: StackNavigationProp<ParamListBase>}) => StackNavigationOptions;
 
   const stack: Options = ({navigation}) => ({
-    headerStyle: {elevation: 0},
+    headerStyle: {
+      elevation: 0,
+      shadowOpacity: 0,
+      backgroundColor: String(colors.card),
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: String(colors.border),
+    },
     headerTitleAlign: 'left',
     headerTitleContainerStyle: {marginLeft: -sizes.s},
     headerLeftContainerStyle: {paddingLeft: sizes.s},
     headerRightContainerStyle: {paddingRight: sizes.s},
     cardStyleInterpolator: CardStyleInterpolators.forHorizontalIOS,
-    headerTitle: ({children}) => <Text p>{children}</Text>,
+    headerTitle: ({children}) => (
+      <Text size={17} semibold color={colors.text}>
+        {children}
+      </Text>
+    ),
     headerLeft: () => (
-      <Button onPress={() => navigation.dispatch(DrawerActions.toggleDrawer())} accessibilityLabel="Menu">
+      <Button shadow={false} onPress={() => navigation.dispatch(DrawerActions.toggleDrawer())} accessibilityLabel="Menu">
         <Image source={icons.menu} radius={0} color={colors.icon} />
       </Button>
     ),
@@ -43,7 +50,7 @@ export default function useScreenOptions() {
   const back: Options = (props) => ({
     ...stack(props),
     headerLeft: () => (
-      <Button onPress={() => props.navigation.goBack()} accessibilityLabel="Voltar">
+      <Button shadow={false} onPress={() => props.navigation.goBack()} accessibilityLabel="Voltar">
         <Image
           radius={0}
           width={10}
@@ -59,13 +66,19 @@ export default function useScreenOptions() {
   const profile: Options = (props) => ({
     ...stack(props),
     headerRight: () => (
-      <Block row flex={0} align="center" marginRight={sizes.padding}>
-        <TouchableOpacity onPress={() => props.navigation.navigate('Profile')} accessibilityLabel="Perfil">
+      <Block row flex={0} align="center" marginRight={sizes.sm}>
+        <TouchableOpacity onPress={() => props.navigation.navigate('Profile')} accessibilityLabel="Perfil" activeOpacity={0.75}>
           {avatar ? (
-            <Image radius={6} width={24} height={24} source={{uri: avatar}} />
+            <Image
+              radius={16}
+              width={32}
+              height={32}
+              source={{uri: avatar}}
+              style={{borderWidth: 1.5, borderColor: colors.primary}}
+            />
           ) : (
-            <Block flex={0} width={24} height={24} radius={6} align="center" justify="center" gradient={gradients.primary}>
-              <Text white bold size={10}>
+            <Block flex={0} width={32} height={32} radius={16} align="center" justify="center" gradient={gradients.primary}>
+              <Text white bold size={12}>
                 {initials(user?.name)}
               </Text>
             </Block>

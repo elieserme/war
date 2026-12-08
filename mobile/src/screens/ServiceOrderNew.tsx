@@ -420,7 +420,7 @@ export default function ServiceOrderNew() {
 
   return (
     <Block>
-      <Block flex={0} color={colors.card} paddingHorizontal={sizes.padding} paddingVertical={sizes.s}>
+      <Block flex={0} color={colors.card} paddingHorizontal={sizes.padding} paddingVertical={sizes.s + 2} style={{borderBottomWidth: 1, borderBottomColor: colors.border}}>
         <Text size={12} gray>
           {step + 1}/{LAST + 1}
         </Text>
@@ -429,14 +429,14 @@ export default function ServiceOrderNew() {
         </Text>
         <Block row flex={0} marginTop={sizes.xs}>
           {visible.map((id, index) => (
-            <Block key={id} height={4} radius={2} marginRight={index < LAST ? 4 : 0} color={index <= step ? colors.primary : colors.light} />
+            <Block key={id} height={4} radius={2} marginRight={index < LAST ? 4 : 0} color={index <= step ? colors.primary : colors.border} />
           ))}
         </Block>
       </Block>
       <Block scroll padding={sizes.padding} keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingBottom: sizes.xxl}}>
         {steps[STEPS.indexOf(current)]}
       </Block>
-      <Block flex={0} color={colors.card} padding={sizes.padding}>
+      <Block flex={0} color={colors.card} padding={sizes.padding} style={{borderTopWidth: 1, borderTopColor: colors.border}}>
         {noConnection && writer ? <Notice tone="warning" message={t('wizard.offline')} /> : null}
         <Notice message={failure ?? (tried && problem ? problem : null)} />
         <Block row flex={0}>

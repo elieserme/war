@@ -42,7 +42,7 @@ const Input = ({
   onBlur,
   ...props
 }: IInputProps) => {
-  const {assets, colors, sizes} = useTheme();
+  const {assets, colors, fonts, sizes} = useTheme();
   const [isFocused, setFocused] = useState(false);
 
   const handleFocus = useCallback(
@@ -79,7 +79,7 @@ const Input = ({
     ? color
     : colorIndex
     ? colors?.[colorIndex]
-    : colors.gray;
+    : colors.border;
 
   const inputBoxStyles = StyleSheet.flatten([
     style,
@@ -98,8 +98,9 @@ const Input = ({
     {
       minHeight: sizes.inputHeight,
       borderRadius: sizes.inputRadius,
-      borderWidth: isFocused ? 2 : sizes.inputBorder,
+      borderWidth: isFocused ? 1.5 : sizes.inputBorder,
       borderColor: isFocused ? colors.focus : inputColor,
+      backgroundColor: isFocused ? colors.card : colors.surface,
     },
   ]) as ViewStyle;
 
@@ -107,10 +108,13 @@ const Input = ({
     {
       flex: 1,
       zIndex: 2,
-      height: '100%',
+      height: props.multiline ? undefined : '100%',
+      minHeight: props.multiline ? sizes.inputHeight : undefined,
+      fontFamily: fonts.text,
       fontSize: sizes.p,
       color: colors.input,
       paddingHorizontal: sizes.inputPadding,
+      ...(props.multiline && {paddingVertical: 12}),
     },
   ]) as TextStyle;
 
@@ -121,7 +125,7 @@ const Input = ({
   return (
     <Block flex={0} style={inputBoxStyles}>
       {label && (
-        <Text bold marginBottom={sizes.s}>
+        <Text size={13} semibold color={colors.text} marginBottom={6}>
           {label}
         </Text>
       )}
@@ -143,7 +147,7 @@ const Input = ({
           {...props}
           style={inputStyles}
           editable={!disabled}
-          placeholderTextColor={inputColor}
+          placeholderTextColor={colors.muted}
           onFocus={(event) => handleFocus(event, true)}
           onBlur={(event) => handleFocus(event, false)}
         />

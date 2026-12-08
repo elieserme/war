@@ -9,56 +9,55 @@ import {
 import {THEME as commonTheme} from './theme';
 
 export const COLORS: ThemeColors = {
-  // default text color
-  text: '#FFFFFF',
+  // Website dark palette (--color-accent, --color-primary-400, --color-background-6/7/9, --color-stroke-7)
+  text: '#FCFCFC',
 
-  // base colors
-  /** UI color for #primary */
-  primary: '#A388F8',
-  /** UI color for #secondary */
-  secondary: '#627594', // '#8392AB',
-  /** UI color for #tertiary */
-  tertiary: '#E8AE4C',
+  // base brand colors
+  /** Website --color-primary-400 (luminous on dark obsidian) */
+  primary: '#A585FF',
+  /** Balanced slate for dark surfaces */
+  secondary: '#94A3B8',
+  /** Warm amber accent */
+  tertiary: '#FBBF24',
 
   // non-colors
-  black: '#252F40',
+  black: '#0F1217',
   white: '#FFFFFF',
 
-  dark: '#252F40',
-  light: '#E9ECEF',
+  dark: '#070B10',
+  light: '#1F252F',
 
-  // gray variations
-  /** UI color for #gray */
-  gray: '#A7A8AE',
+  // muted neutral text on obsidian dark
+  gray: '#94A3B8',
 
-  // colors variations
-  /** UI color for #danger */
-  danger: '#EA0606',
-  /** UI color for #warning */
-  warning: '#FFC107',
-  /** UI color for #success */
-  success: '#82D616',
-  /** UI color for #info */
-  info: '#17C1E8',
+  // luminous semantic colors readable on #181D26 cards
+  danger: '#FB7185',
+  warning: '#FBBF24',
+  success: '#4ADE80',
+  info: '#38BDF8',
 
-  /** UI colors for navigation & card */
-  card: '#292C3A',
-  background: '#1B1D22',
+  /** UI surfaces & hairlines (website --color-background-6/7/9 & --color-stroke-7) */
+  card: '#181D26',
+  background: '#0F1217',
+  surface: '#1F252F',
+  border: '#2A333E',
+  muted: '#94A3B8',
+  primarySoft: 'rgba(134, 79, 254, 0.20)',
 
   /** UI color for shadowColor */
-  shadow: '#627594',
-  overlay: 'rgba(0,0,0,0.3)',
+  shadow: '#000000',
+  overlay: 'rgba(7, 11, 16, 0.65)',
 
   /** UI color for input borderColor on focus */
-  focus: '#B9A2F0',
-  input: '#FFFFFF',
+  focus: '#A585FF',
+  input: '#FCFCFC',
 
   /** UI color for switch checked/active color */
-  switchOn: '#784CD6',
-  switchOff: '#181A1F',
+  switchOn: '#864FFE',
+  switchOff: '#2A333E',
 
   /** UI color for checkbox icon checked/active color */
-  checkbox: ['#2E3F8A', '#223170'],
+  checkbox: ['#A585FF', '#7C31F6'],
   checkboxIcon: '#FFFFFF',
 
   /** social colors */
@@ -67,33 +66,34 @@ export const COLORS: ThemeColors = {
   dribbble: '#EA4C89',
 
   /** icon tint color */
-  icon: '#FFFFFF',
+  icon: '#E2E8F0',
 
   /** blur tint color */
   blurTint: 'dark',
 
-  /** product link color */
-  link: '#FFFFFF',
+  /** link color */
+  link: '#A585FF',
 };
 
 export const GRADIENTS: ThemeGradients = {
-  primary: ['#9577EC', '#5F2DB7'],
-  secondary: ['#A8B8D8', '#627594'],
-  info: ['#21D4FD', '#2152FF'],
-  success: ['#98EC2D', '#17AD37'],
-  warning: ['#FBCF33', '#F53939'],
-  danger: ['#FF667C', '#EA0606'],
+  // Website --color-primary-400 -> --color-primary-600
+  primary: ['#A585FF', '#7C31F6'],
+  secondary: ['#334155', '#1E293B'],
+  info: ['#38BDF8', '#0284C7'],
+  success: ['#34D399', '#059669'],
+  warning: ['#FBBF24', '#EA580C'],
+  danger: ['#FB7185', '#E11D48'],
 
-  light: ['#EBEFF4', '#CED4DA'],
-  dark: ['#2E3F8A', '#223170'],
+  light: ['#2A333E', '#1F252F'],
+  dark: ['#181D26', '#070B10'],
 
-  white: [String(COLORS.white), '#EBEFF4'],
-  black: [String(COLORS.black), '#141727'],
+  white: ['#2A333E', '#1F252F'],
+  black: ['#181D26', '#070B10'],
 
-  divider: ['rgba(255,255,255,0)', 'rgba(102, 116, 142, 0.6)'],
+  divider: ['rgba(42, 51, 62, 0)', 'rgba(48, 59, 73, 0.85)'],
   menu: [
     'rgba(255, 255, 255, 0.0)',
-    'rgba(255, 255, 255, 0.5)',
+    'rgba(165, 133, 255, 0.30)',
     'rgba(255, 255, 255, 0.0)',
   ],
 };
@@ -102,55 +102,55 @@ export const SIZES: ThemeSizes = {
   // global sizes
   base: 8,
   text: 14,
-  radius: 4,
+  radius: 6,
   padding: 20,
 
-  // font sizes
-  h1: 44,
-  h2: 40,
-  h3: 32,
-  h4: 24,
+  // font sizes (balanced mobile scale)
+  h1: 36,
+  h2: 30,
+  h3: 26,
+  h4: 22,
   h5: 18,
-  p: 16,
+  p: 15,
 
   // button sizes
   buttonBorder: 1,
-  buttonRadius: 8,
+  buttonRadius: 12,
   socialSize: 64,
   socialRadius: 16,
   socialIconSize: 26,
 
-  // button shadow
+  // refined dark shadow
   shadowOffsetWidth: 0,
-  shadowOffsetHeight: 7,
-  shadowOpacity: 0.07,
-  shadowRadius: 4,
-  elevation: 2,
+  shadowOffsetHeight: 4,
+  shadowOpacity: 0.28,
+  shadowRadius: 12,
+  elevation: 3,
 
   // input sizes
-  inputHeight: 46,
+  inputHeight: 48,
   inputBorder: 1,
-  inputRadius: 8,
-  inputPadding: 12,
+  inputRadius: 12,
+  inputPadding: 14,
 
   // card sizes
-  cardRadius: 16,
-  cardPadding: 10,
+  cardRadius: 18,
+  cardPadding: 14,
 
   // image sizes
   imageRadius: 14,
   avatarSize: 32,
-  avatarRadius: 8,
+  avatarRadius: 16,
 
   // switch sizes
   switchWidth: 50,
-  switchHeight: 24,
-  switchThumb: 20,
+  switchHeight: 26,
+  switchThumb: 22,
 
   // checkbox sizes
-  checkboxWidth: 18,
-  checkboxHeight: 18,
-  checkboxRadius: 5,
+  checkboxWidth: 20,
+  checkboxHeight: 20,
+  checkboxRadius: 6,
   checkboxIconWidth: 10,
   checkboxIconHeight: 8,
 

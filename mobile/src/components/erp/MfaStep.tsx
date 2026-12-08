@@ -79,6 +79,7 @@ export default function MfaStep({
         </Text>
       </Button>
       <Button
+        shadow={false}
         onPress={() => {
           setRecovery(!recovery);
           setCode('');
@@ -88,7 +89,7 @@ export default function MfaStep({
           {recovery ? t('auth.mfa.useApp') : t('auth.mfa.useRecovery')}
         </Text>
       </Button>
-      <Button onPress={onBack}>
+      <Button shadow={false} onPress={onBack}>
         <Text gray center>
           {t('auth.mfa.back')}
         </Text>

@@ -43,10 +43,10 @@ export default function SelectCompany() {
     // Before the app there is no header, and SafeAreaView does nothing on Android
     <Block paddingTop={choosingCompany ? insets.top : 0}>
       <Block scroll padding={sizes.padding} contentContainerStyle={{paddingBottom: sizes.xxl}}>
-        <Text h5 semibold marginBottom={sizes.xs}>
+        <Text h4 bold marginBottom={sizes.xs}>
           {t('choose.company.title')}
         </Text>
-        <Text marginBottom={sizes.m}>{t('choose.company.subtitle')}</Text>
+        <Text gray marginBottom={sizes.m}>{t('choose.company.subtitle')}</Text>
         <Notice message={error} />
         {companies.map((item) => (
           <ChoiceItem
