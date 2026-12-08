@@ -158,6 +158,34 @@ type CompanyDeletion struct {
 	FilesDeleted int32
 }
 
+type ContactMessage struct {
+	ID             uuid.UUID
+	Number         int64
+	Name           string
+	Email          string
+	Phone          *string
+	Subject        string
+	Message        string
+	Locale         string
+	Status         string
+	Ip             *string
+	LastActivityAt time.Time
+	RepliedAt      *time.Time
+	ClosedAt       *time.Time
+	ClosedBy       *uuid.UUID
+	CreatedAt      time.Time
+	UpdatedAt      *time.Time
+}
+
+type ContactReply struct {
+	ID         uuid.UUID
+	ContactID  uuid.UUID
+	AccountID  *uuid.UUID
+	AuthorName string
+	Body       string
+	CreatedAt  time.Time
+}
+
 type ContractTemplate struct {
 	TenantID  string
 	ID        uuid.UUID

@@ -16,7 +16,7 @@ cta:
   highlight: false
   lead: Crie sua conta e comece a controlar estoque, vendas e financeiro em poucos minutos.
   button: Começar
-  point1: Sem cartão de crédito necessário
+  point1: Não precisa de cartão de crédito
   point2: Teste grátis de 14 dias
   placeholder: Digite seu e-mail
 ---
