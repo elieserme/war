@@ -1002,7 +1002,7 @@ CTA section
           </div>
           <div data-ns-animate data-delay="0.4">
             <a
-              href="/br/precos.html"
+              href="{{< app-signup >}}"
               class="btn btn-primary btn-md hover:btn-white mx-auto w-[85%] border-0 md:mx-0 md:w-auto"
             >
               <span>Agende uma demonstração</span>
