@@ -1,0 +1,17 @@
+{{- /*
+  Results area for the offline blog search (filled by blog-search.js).
+  Usage: {{ partial "blog-search-results.html" . }}
+*/ -}}
+<div data-blog-search-results hidden style="scroll-margin-top: 120px" class="space-y-14 md:space-y-[70px]">
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    <p role="status" aria-live="polite" data-blog-search-status class="text-tagline-1 text-secondary dark:text-accent"></p>
+    <button
+      type="button"
+      data-blog-search-clear
+      class="btn btn-md btn-white hover:btn-primary dark:btn-transparent inline-block cursor-pointer"
+    >
+      <span>{{ i18n "blog_search_clear" }}</span>
+    </button>
+  </div>
+  <div data-blog-search-list class="space-y-14 md:space-y-[70px]"></div>
+</div>

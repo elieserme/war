@@ -20,7 +20,16 @@
         </p>
       </div>
 
-      <div class="flex flex-wrap items-center justify-center gap-4">
+      <!-- Offline blog search (same box as the blog sidebar) -->
+      <div class="max-w-[410px] mx-auto mb-14">
+        {{ partial "blog-search-form.html" . }}
+      </div>
+
+      <div class="max-w-[793px] mx-auto">
+        {{ partial "blog-search-results.html" . }}
+      </div>
+
+      <div data-blog-posts class="flex flex-wrap items-center justify-center gap-4">
         {{ range .Data.Terms.Alphabetical }}
         <a href="{{ .Page.RelPermalink }}">
           <span
