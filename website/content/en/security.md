@@ -21,7 +21,7 @@ bodyClass: "dark:bg-background-7 bg-white"
     <div
       class="mx-auto flex w-full max-w-[1100px] flex-col items-start gap-y-5 lg:flex-row lg:gap-x-5"
     >
-      <div data-ns-animate data-delay="0.1" class="sticky top-28 w-full max-w-[350px] space-y-2">
+      <div data-ns-animate data-delay="0.1" class="top-28 hidden w-full max-w-[350px] space-y-2 lg:sticky lg:block">
         <p class="text-secondary dark:text-accent">Your company's data comes first</p>
         <p>LGPD</p>
       </div>
