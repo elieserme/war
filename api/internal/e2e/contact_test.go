@@ -137,3 +137,56 @@ func TestContactFormLifecycle(t *testing.T) {
 	eq(t, s(t, reopenedByReply, "status"), "replied")
 	eq(t, size(t, at(reopenedByReply, "replies")), 2)
 }
+
+// The hourly cleanup applies the retention of the privacy policy: the IP goes after 6 months,
+// and a message 12 months after its last activity, with its replies, its e-mails and the
+// address in its audit rows; newer messages keep everything.
+func TestCleanupAppliesTheContactRetention(t *testing.T) {
+	api := start(t)
+	api.app.Settings.SupportEmail = "suporte@e2e.test"
+	op, _ := api.operator()
+	send := func(name string) (string, string) {
+		address := email(name)
+		created := api.post("/v1/contact", M{
+			"name": "Visitante " + name, "email": address, "subject": "Assunto", "message": "Mensagem de " + name,
+		}, nil).Expect(201)
+		id := s(t, created, "id")
+		api.post("/v1/platform/contacts/"+id+"/replies", M{"body": "Resposta para " + name}, op).Expect(201)
+		api.action("/v1/platform/contacts/"+id+"/close", op).Expect(200)
+		return id, address
+	}
+	// The IP is recorded only when the request carries one
+	oldID, oldEmail := send("antigo")
+	middleID, _ := send("meio")
+	freshID, freshEmail := send("recente")
+	exec(t, "", "update public.contact_message set ip = '203.0.113.7' where id = any($1::uuid[])",
+		[]string{oldID, middleID, freshID})
+
+	age := func(id string, months int) {
+		exec(t, "", `update public.contact_message set created_at = now() - make_interval(months => $2),
+			last_activity_at = now() - make_interval(months => $2), closed_at = now() - make_interval(months => $2)
+			where id = $1`, id, months)
+		exec(t, "", `update public.email_outbox set created_at = now() - make_interval(months => $2)
+			where template in ('contact_received', 'contact_reply') and payload->>'number' =
+			(select number::text from public.contact_message where id = $1)`, id, months)
+	}
+	age(oldID, 13)
+	age(middleID, 7)
+	// The e-mails of the old message are no longer pending
+	exec(t, "", `update public.email_outbox set status = 'sent' where to_email = $1 or payload->>'email' = $1`, oldEmail)
+	cleaned(t, api)
+
+	count := func(sql string, args ...any) int64 { return scalar[int64](t, "", sql, args...) }
+	// 13 months: the message, its replies, its e-mails and the address in the audit are gone
+	eq(t, count("select count(*) from public.contact_message where id = $1", oldID), int64(0))
+	eq(t, count("select count(*) from public.contact_reply where contact_id = $1", oldID), int64(0))
+	eq(t, count("select count(*) from public.email_outbox where to_email = $1 or payload->>'email' = $1", oldEmail), int64(0))
+	eq(t, count("select count(*) from public.platform_audit where target_id = $1", oldID), int64(2))
+	eq(t, count("select count(*) from public.platform_audit where target_id = $1 and data ? 'email'", oldID), int64(0))
+	// 7 months: kept, without the IP
+	eq(t, count("select count(*) from public.contact_message where id = $1 and ip is null", middleID), int64(1))
+	// Recent: kept whole
+	eq(t, count("select count(*) from public.contact_message where id = $1 and ip is not null", freshID), int64(1))
+	eq(t, count("select count(*) from public.email_outbox where to_email = $1", freshEmail), int64(1))
+	eq(t, count("select count(*) from public.platform_audit where target_id = $1 and data ? 'email'", freshID), int64(2))
+}

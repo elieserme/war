@@ -689,7 +689,7 @@ O `seeder` (`internal/auth/seeder.go`) grava, na transação do signup, sem hist
 | Job | Frequência | Ação |
 |-----|-----------|------|
 | Envio de e-mails (`core.SendPending`) | 10 s | envia o `email_outbox` pendente, 20 por vez; uma falha é tentada de novo depois de 1, 2, 3 e 4 min, e na 5ª vira `failed` |
-| Limpeza de tokens (`core.Cleanup`) | 1 h | apaga refresh/reset/convites expirados há mais de 7 dias |
+| Limpeza (`core.Cleanup`) | 1 h | apaga refresh/reset/convites expirados há mais de 7 dias; retenção do formulário de contato da política de privacidade (LGPD/GDPR): apaga o IP de quem enviou depois de 6 meses e a mensagem 12 meses depois da última atividade (resposta ou encerramento), com as respostas, os e-mails dela já enviados (`contact_received`, `contact_reply`) e o e-mail do remetente nas linhas de `platform_audit` |
 | Parcelas vencidas | — | **não existe:** a parcela vencida não muda de status; `overdue` é calculado na leitura (`overdue: true`, filtro `overdue=true`) |
 | Expiração de orçamentos (`sales.ExpireQuotes`) | 1 h | orçamentos com `valid_until` antes de hoje → `expired`, empresa por empresa, por `UPDATE` direto (sem revisão) |
 | Avisos do certificado digital (`fiscal.Run`) | 1 h | e-mail aos donos 30, 7 e 1 dia antes do vencimento e ao vencer (11 §3) |

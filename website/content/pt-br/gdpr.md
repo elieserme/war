@@ -26,7 +26,7 @@ LGPD / GDPR details
 ===========================-->
 <section class="pt-32 pb-[200px] sm:pt-36 md:pt-42 xl:pt-[180px]">
   <div class="main-container">
-    <div class="space-y-[70px]">
+    <div class="legal-body space-y-[70px]">
       <div data-ns-animate data-delay="0.3" class="space-y-3">
         <h2>A decisao.net, a LGPD e a GDPR</h2>
         <p>
@@ -110,7 +110,7 @@ LGPD / GDPR details
         <ul class="space-y-3">
           <li class="flex items-start justify-start gap-2">
             <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
-            <p><span class="text-secondary dark:text-accent">Mensagens de contato: </span>até 12 meses depois de encerradas, com o IP apagado depois de 6 meses.</p>
+            <p><span class="text-secondary dark:text-accent">Mensagens de contato: </span>até 12 meses depois da última resposta ou do encerramento, com o IP apagado depois de 6 meses.</p>
           </li>
           <li class="flex items-start justify-start gap-2">
             <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>

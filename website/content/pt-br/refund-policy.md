@@ -26,7 +26,7 @@ Refund guidelines section
 ===========================-->
 <section class="pt-32 pb-[100px] sm:pt-36 md:pt-42 md:pb-[200px] xl:pt-[180px]">
   <div class="main-container">
-    <div class="refund-policy space-y-[70px]">
+    <div class="refund-policy legal-body space-y-[70px]">
       <div data-ns-animate data-delay="0.3" class="space-y-3">
         <h2>Cancelamento e reembolso</h2>
         <p>

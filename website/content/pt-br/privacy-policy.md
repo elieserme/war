@@ -26,7 +26,7 @@ Privacy section
 ===========================-->
 <section class="pt-32 pb-[100px] sm:pt-36 md:pt-42 xl:pt-[180px]">
   <div class="main-container">
-    <div class="privacy-policy space-y-[75px]">
+    <div class="privacy-policy legal-body space-y-[75px]">
       <div class="space-y-2">
         <h2 data-ns-animate data-delay="0.1">Proteção de dados pessoais</h2>
         <p data-ns-animate data-delay="0.2">
@@ -79,15 +79,15 @@ Privacy section
 
 
       <div>
-        <div class="grid grid-cols-12 items-center gap-y-[100px] lg:gap-[100px]">
-          <div class="col-span-12 lg:col-span-6">
+        <div class="grid grid-cols-1 items-center gap-10 lg:grid-cols-2 lg:gap-16">
+          <div>
             <div data-ns-animate data-delay="0.6" class="text-left">
               <p class="max-w-[550px]">
                 Os dados que a sua empresa cadastra no Sistema (clientes, fornecedores, vendas, ordens de serviço e contas) são dela. Nesses dados, a sua empresa é a controladora e a decisao.net é a operadora: tratamos esses dados apenas para prestar o serviço, conforme as instruções da sua empresa, e nunca para outros fins.
               </p>
             </div>
           </div>
-          <div class="col-span-12 lg:col-span-6">
+          <div>
             <figure
               data-ns-animate
               data-delay="0.7"
@@ -189,7 +189,7 @@ Privacy section
         >
           <li>
             <strong class="text-secondary dark:text-accent font-normal">Mensagens de contato e suporte – </strong>
-            até 12 meses depois de encerradas. O endereço IP de quem enviou é apagado depois de 6 meses.
+            até 12 meses depois da última resposta ou do encerramento. O endereço IP de quem enviou é apagado depois de 6 meses.
           </li>
           <li>
             <strong class="text-secondary dark:text-accent font-normal">Registros de acesso – </strong>

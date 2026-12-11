@@ -486,7 +486,10 @@ func SendPending(ctx context.Context, db *DB, mailer Mailer) (int, error) {
 	return len(list), nil
 }
 
-// Cleanup deletes tokens and invitations expired for more than 7 days; false when another
+// Cleanup deletes tokens and invitations expired for more than 7 days, and applies the
+// retention of the contact form promised by the privacy policy (LGPD/GDPR): the sender's IP
+// goes after 6 months, and a message 12 months after its last activity (reply or close), with
+// its replies, the e-mails about it and the e-mail address in its audit rows; false when another
 // replica holds the lock
 func Cleanup(ctx context.Context, db *DB) (bool, error) {
 	conn, err := db.Acquire(ctx)
@@ -510,6 +513,17 @@ func Cleanup(ctx context.Context, db *DB) (bool, error) {
 			"update invitation set status = 'expired' where status = 'pending' and expires_at < now()",
 			// Accepted and revoked invitations stay, as the record of who joined or was turned away
 			"delete from invitation where status = 'expired' and expires_at < now() - interval '7 days'",
+			// Contact form retention: the IP after 6 months, the message (its replies cascade)
+			// 12 months after it was last answered or closed
+			"update contact_message set ip = null where ip is not null and created_at < now() - interval '6 months'",
+			`delete from contact_message
+				where greatest(last_activity_at, coalesce(closed_at, last_activity_at)) < now() - interval '12 months'`,
+			`delete from email_outbox where template in ('contact_received', 'contact_reply')
+				and status <> 'pending' and created_at < now() - interval '12 months'`,
+			// The audit rows stay, as the record of what the operators did, without the address
+			`update platform_audit a set data = a.data - 'email'
+				where a.target_type = 'contact_message' and a.data ? 'email'
+				and not exists (select 1 from contact_message c where c.id::text = a.target_id)`,
 		} {
 			if _, err := tx.Exec(ctx, sql); err != nil {
 				return false, err

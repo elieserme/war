@@ -26,7 +26,7 @@ Privacy section
 ===========================-->
 <section class="pt-32 pb-[100px] sm:pt-36 md:pt-42 xl:pt-[180px]">
   <div class="main-container">
-    <div class="privacy-policy space-y-[75px]">
+    <div class="privacy-policy legal-body space-y-[75px]">
       <div class="space-y-2">
         <h2 data-ns-animate data-delay="0.1">Personal data protection</h2>
         <p data-ns-animate data-delay="0.2">
@@ -79,15 +79,15 @@ Privacy section
 
 
       <div>
-        <div class="grid grid-cols-12 items-center gap-y-[100px] lg:gap-[100px]">
-          <div class="col-span-12 lg:col-span-6">
+        <div class="grid grid-cols-1 items-center gap-10 lg:grid-cols-2 lg:gap-16">
+          <div>
             <div data-ns-animate data-delay="0.6" class="text-left">
               <p class="max-w-[550px]">
                 The data your company enters into the System (customers, suppliers, sales, service orders and accounts) belongs to your company. For that data, your company is the controller and decisao.net is the processor: we process it only to provide the service, following your company's instructions, and never for any other purpose.
               </p>
             </div>
           </div>
-          <div class="col-span-12 lg:col-span-6">
+          <div>
             <figure
               data-ns-animate
               data-delay="0.7"
@@ -189,7 +189,7 @@ Privacy section
         >
           <li>
             <strong class="text-secondary dark:text-accent font-normal">Contact and support messages – </strong>
-            up to 12 months after they are closed. The sender's IP address is deleted after 6 months.
+            up to 12 months after the last reply or after they are closed. The sender's IP address is deleted after 6 months.
           </li>
           <li>
             <strong class="text-secondary dark:text-accent font-normal">Access logs – </strong>

@@ -26,7 +26,7 @@ Privacy section
 ===========================-->
 <section class="pt-32 pb-[100px] sm:pt-36 md:pt-42 xl:pt-[180px]">
   <div class="main-container">
-    <div class="privacy-policy space-y-[75px]">
+    <div class="privacy-policy legal-body space-y-[75px]">
       <div class="space-y-2">
         <h2 data-ns-animate data-delay="0.1">Protección de datos personales</h2>
         <p data-ns-animate data-delay="0.2">
@@ -79,15 +79,15 @@ Privacy section
 
 
       <div>
-        <div class="grid grid-cols-12 items-center gap-y-[100px] lg:gap-[100px]">
-          <div class="col-span-12 lg:col-span-6">
+        <div class="grid grid-cols-1 items-center gap-10 lg:grid-cols-2 lg:gap-16">
+          <div>
             <div data-ns-animate data-delay="0.6" class="text-left">
               <p class="max-w-[550px]">
                 Los datos que tu empresa registra en el Sistema (clientes, proveedores, ventas, órdenes de servicio y cuentas) son de tu empresa. Sobre esos datos, tu empresa es la responsable del tratamiento y decisao.net es la encargada: los tratamos solo para prestar el servicio, según las instrucciones de tu empresa, y nunca para otros fines.
               </p>
             </div>
           </div>
-          <div class="col-span-12 lg:col-span-6">
+          <div>
             <figure
               data-ns-animate
               data-delay="0.7"
@@ -189,7 +189,7 @@ Privacy section
         >
           <li>
             <strong class="text-secondary dark:text-accent font-normal">Mensajes de contacto y soporte – </strong>
-            hasta 12 meses después de cerrados. La dirección IP de quien envió se borra a los 6 meses.
+            hasta 12 meses después de la última respuesta o del cierre. La dirección IP de quien envió se borra a los 6 meses.
           </li>
           <li>
             <strong class="text-secondary dark:text-accent font-normal">Registros de acceso – </strong>
