@@ -7,7 +7,7 @@ layout: "static"
 Hero section
 ===========================-->
 <section
-  class="hero-section relative bg-[url('/images/ns-img-221.png')] bg-top bg-no-repeat pt-[150px] pb-[100px] md:pt-[180px] lg:pt-[200px] 2xl:pt-[230px]"
+  class="hero-section relative bg-[url('/images/ns-img-221.png')] bg-top bg-no-repeat pt-[150px] pb-16 md:pt-[180px] lg:pt-[200px] 2xl:pt-[230px] md:pb-20 lg:pb-[100px]"
 >
   <div class="main-container z-10">
     <div class="flex flex-col items-center text-center">
@@ -463,7 +463,7 @@ Why Us section
       <!-- =========================
 Feature section
 ===========================-->
-<section class="lg:py-[100px] pt-16 md:pt-20 lg:pb-[200px] md:pb-[100px] pb-16">
+<section class="lg:py-[100px] pt-16 md:pt-20 lg:pb-28 md:pb-[100px] pb-16">
   <div class="main-container">
     <div class="grid grid-cols-12 xl:gap-[100px] lg:gap-20 gap-y-16 items-center">
       <div class="col-span-12 lg:col-span-6">
@@ -537,7 +537,7 @@ Feature section
 Testimonial section
 ===========================-->
 <section
-  class="lg:pt-[100px] pt-16 md:pt-20 lg:pb-[200px] md:pb-[100px] pb-16 bg-background-2 dark:bg-background-5"
+  class="lg:pt-[100px] pt-16 md:pt-20 lg:pb-28 md:pb-[100px] pb-16 bg-background-2 dark:bg-background-5"
 >
   <div class="main-container">
     <div class="space-y-10">
@@ -570,7 +570,7 @@ Testimonial section
 FAQ section
 ===========================-->
 <section
-  class="dark:bg-background-6 bg-white pt-16 pb-16 md:pt-20 md:pb-[100px] lg:pt-[100px] lg:pb-[200px]"
+  class="dark:bg-background-6 bg-white pt-16 pb-16 md:pt-20 md:pb-[100px] lg:pt-[100px] lg:pb-28"
 >
   <div class="main-container">
     <div class="grid grid-cols-12 gap-y-14 lg:gap-20 xl:gap-[100px]">
@@ -749,7 +749,7 @@ FAQ section
       <!-- =========================
 Contact section
 ===========================-->
-<section class="lg:-py-[100px] py-16 md:py-20 xl:py-[200px]">
+<section class="lg:-py-[100px] py-16 md:py-20 xl:py-28">
   <div class="main-container">
     <div
       class="flex flex-col items-center space-y-18 sm:items-start md:items-center lg:flex-row lg:justify-between lg:gap-10 lg:space-y-0"

@@ -24,7 +24,7 @@ cta:
       <!-- =========================
 Need Help section
 ===========================-->
-<section class="pt-32 pb-[100px] sm:pt-36 md:pt-42 lg:pb-[200px] xl:pt-[180px]">
+<section class="pt-32 pb-16 sm:pt-36 md:pt-42 lg:pb-28 xl:pt-[180px] md:pb-20">
   <div class="main-container">
     <div class="mb-[70px] space-y-14 text-center">
       <div class="space-y-3">
@@ -53,7 +53,7 @@ Need Help section
       <!-- =========================
 Services section
 ===========================-->
-<section class="py-[100px]">
+<section class="py-16 md:py-20 lg:py-[100px]">
   <div class="main-container">
     <div class="mb-[70px] space-y-5 text-center">
       <span data-ns-animate data-delay="0.1" class="badge badge-green"> Cómo podemos ayudar </span>
@@ -166,7 +166,7 @@ Services section
       <!-- =========================
 Support section
 ===========================-->
-<section class="pt-[100px] pb-[100px] md:pb-[200px]">
+<section class="pt-16 pb-16 md:pb-24 md:pt-20 lg:pt-[100px] lg:pb-[100px]">
   <div class="main-container">
     <div class="grid grid-cols-12 gap-y-12 lg:gap-x-10 lg:gap-y-0 xl:gap-x-[100px]">
       <div class="col-span-12 lg:col-span-6">

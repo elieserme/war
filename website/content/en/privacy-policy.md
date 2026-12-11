@@ -24,7 +24,7 @@ cta:
       <!-- =========================
 Privacy section
 ===========================-->
-<section class="pt-32 pb-[100px] sm:pt-36 md:pt-42 xl:pt-[180px]">
+<section class="pt-32 pb-16 sm:pt-36 md:pt-42 xl:pt-[180px] md:pb-20 lg:pb-[100px]">
   <div class="main-container">
     <div class="privacy-policy legal-body space-y-[75px]">
       <div class="space-y-2">

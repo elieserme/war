@@ -208,7 +208,7 @@ Service section
 Integration section
 ===========================-->
 <section
-  class="bg-background-2 dark:bg-background-5 pt-[100px] lg:pt-[200px] pb-[100px] overflow-hidden"
+  class="bg-background-2 dark:bg-background-5 pt-16 lg:pt-[100px] pb-16 overflow-hidden md:pt-20 md:pb-20 lg:pb-[100px]"
 >
   <div class="main-container">
     <div
@@ -363,7 +363,7 @@ Integration section
       <!-- =========================
 Use Case section
 ===========================-->
-<section class="pt-[100px] pb-[100px] xl:pb-[200px] bg-background-2 dark:bg-background-5">
+<section class="pt-16 pb-16 xl:pb-28 bg-background-2 dark:bg-background-5 md:pt-20 lg:pt-[100px] md:pb-20">
   <div class="main-container">
     <div
       class="flex lg:items-end items-center lg:flex-row flex-col lg:gap-0 gap-4 justify-between mb-[70px]"
@@ -452,7 +452,7 @@ Use Case section
       <!-- =========================
 Feature section
 ===========================-->
-<section class="bg-background-3 dark:bg-background-7 py-[100px] lg:py-[200px]">
+<section class="bg-background-3 dark:bg-background-7 py-16 lg:py-28 md:py-20">
   <div class="main-container" data-ns-animate data-delay="0.2">
     <div class="relative z-10">
       <div class="absolute top-0 left-0 right-0 bottom-0 -z-10 rounded-[20px] overflow-hidden">

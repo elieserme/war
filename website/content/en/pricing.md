@@ -27,7 +27,7 @@ Plans section
 <section
   data-ns-animate
   data-delay="0.1"
-  class="pb-20 md:pb-[100px] lg:pb-[150px] xl:pb-[200px] xl:pt-[180px] md:pt-42 sm:pt-36 pt-32"
+  class="pb-20 md:pb-[100px] lg:pb-28 xl:pb-28 xl:pt-[180px] md:pt-42 sm:pt-36 pt-32"
 >
   <div
     class="max-w-[1440px] w-full mx-auto rounded-2xl space-y-[70px] bg-background-1 dark:bg-black py-[100px] px-5 md:px-6 lg:px-10 xl:px-16"
@@ -1280,7 +1280,7 @@ Client Feedback section
 FAQ section
 ===========================-->
 <section
-  class="py-[50px] md:py-[70px] lg:py-[85px] xl:pb-[100px] xl:pt-[200px]"
+  class="py-[50px] md:py-[70px] lg:py-[85px] xl:pb-[100px] xl:pt-[100px]"
   aria-label="Frequently asked questions"
 >
   <div class="main-container">

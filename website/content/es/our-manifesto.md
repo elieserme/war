@@ -19,7 +19,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
   </div>
 </section>
 
-      <section class="pb-28">
+      <section class="pb-16 md:pb-20 lg:pb-[100px]">
   <div class="main-container">
     <div class="mx-auto max-w-[1100px] space-y-[42px]">
       <div data-ns-animate data-delay="0.2" class="space-y-2">

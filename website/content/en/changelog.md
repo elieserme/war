@@ -18,7 +18,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
         class="lg:max-w-full sm:max-w-[550px] max-w-full mx-auto lg:mx-0"
       >
         Follow the latest releases, improvements, and fixes in decisao.net, so you and your team
-        <br class="hidden lg:block" />
+ <span class="hidden lg:block"></span>
         always know what's new in the system.
       </p>
     </div>
@@ -31,15 +31,15 @@ bodyClass: "bg-background-3 dark:bg-background-7"
       <div
         data-ns-animate
         data-delay="0.1"
-        class="sticky top-28 col-span-12 space-y-8 lg:col-span-3"
+        class="top-28 col-span-12 space-y-8 lg:sticky lg:col-span-3"
       >
         <div class="relative z-0 space-y-3">
           <p class="text-tagline-2 text-secondary dark:text-accent font-medium">Jump to month</p>
-          <div class="relative z-0 space-y-1">
+          <div class="relative z-0 flex-wrap gap-2 space-y-1 max-lg:flex">
             <a
               href="#maio-2026"
               data-month-link="maio-2026"
-              class="month-link group text-secondary text-tagline-1 dark:text-accent bg-background-12 dark:!bg-background-6 relative z-0 flex items-center justify-start rounded-[10px] px-6 py-3.5 font-normal"
+              class="month-link group text-secondary text-tagline-1 dark:text-accent bg-background-12 dark:!bg-background-6 relative z-0 flex items-center justify-start rounded-[10px] px-4 py-2.5 md:px-6 md:py-3.5 font-normal"
             >
               <div
   class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 group-hover:bg-background-12 dark:group-hover:!bg-background-6"
@@ -50,7 +50,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             <a
               href="#junho-2026"
               data-month-link="junho-2026"
-              class="month-link group text-secondary text-tagline-1 dark:text-accent relative z-0 flex items-center justify-start rounded-[10px] px-6 py-3.5 font-normal"
+              class="month-link group text-secondary text-tagline-1 dark:text-accent relative z-0 flex items-center justify-start rounded-[10px] px-4 py-2.5 md:px-6 md:py-3.5 font-normal"
             >
               <div
   class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 group-hover:bg-background-12 dark:group-hover:!bg-background-6"
@@ -61,7 +61,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             <a
               href="#julho-2026"
               data-month-link="julho-2026"
-              class="month-link group text-secondary text-tagline-1 dark:text-accent relative z-0 flex items-center justify-start rounded-[10px] px-6 py-3.5 font-normal"
+              class="month-link group text-secondary text-tagline-1 dark:text-accent relative z-0 flex items-center justify-start rounded-[10px] px-4 py-2.5 md:px-6 md:py-3.5 font-normal"
             >
               <div
   class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 group-hover:bg-background-12 dark:group-hover:!bg-background-6"
@@ -72,7 +72,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             <a
               href="#agosto-2026"
               data-month-link="agosto-2026"
-              class="month-link group text-secondary text-tagline-1 dark:text-accent relative z-0 flex items-center justify-start rounded-[10px] px-6 py-3.5 font-normal"
+              class="month-link group text-secondary text-tagline-1 dark:text-accent relative z-0 flex items-center justify-start rounded-[10px] px-4 py-2.5 md:px-6 md:py-3.5 font-normal"
             >
               <div
   class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 group-hover:bg-background-12 dark:group-hover:!bg-background-6"
@@ -83,7 +83,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             <a
               href="#setembro-2026"
               data-month-link="setembro-2026"
-              class="month-link group text-secondary text-tagline-1 dark:text-accent relative z-0 flex items-center justify-start rounded-[10px] px-6 py-3.5 font-normal"
+              class="month-link group text-secondary text-tagline-1 dark:text-accent relative z-0 flex items-center justify-start rounded-[10px] px-4 py-2.5 md:px-6 md:py-3.5 font-normal"
             >
               <div
   class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 group-hover:bg-background-12 dark:group-hover:!bg-background-6"
@@ -94,7 +94,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             <a
               href="#outubro-2026"
               data-month-link="outubro-2026"
-              class="month-link group text-secondary text-tagline-1 dark:text-accent relative z-0 flex items-center justify-start rounded-[10px] px-6 py-3.5 font-normal"
+              class="month-link group text-secondary text-tagline-1 dark:text-accent relative z-0 flex items-center justify-start rounded-[10px] px-4 py-2.5 md:px-6 md:py-3.5 font-normal"
             >
               <div
   class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 group-hover:bg-background-12 dark:group-hover:!bg-background-6"
@@ -105,7 +105,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
             <a
               href="#novembro-2026"
               data-month-link="novembro-2026"
-              class="month-link group text-secondary text-tagline-1 dark:text-accent relative z-0 flex items-center justify-start rounded-[10px] px-6 py-3.5 font-normal"
+              class="month-link group text-secondary text-tagline-1 dark:text-accent relative z-0 flex items-center justify-start rounded-[10px] px-4 py-2.5 md:px-6 md:py-3.5 font-normal"
             >
               <div
   class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 group-hover:bg-background-12 dark:group-hover:!bg-background-6"

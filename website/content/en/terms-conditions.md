@@ -25,7 +25,7 @@ cta:
   Terms & Conditions
   ==================== -->
 
-<section class="pt-32 pb-14 sm:pt-36 md:pt-42 md:pb-16 lg:pb-[88px] xl:pt-[180px] xl:pb-[200px]">
+<section class="pt-32 pb-14 sm:pt-36 md:pt-42 md:pb-16 lg:pb-[88px] xl:pt-[180px] xl:pb-28">
   <div class="main-container">
     <div class="legal-body">
       <div data-ns-animate data-delay="0.3" class="space-y-3">

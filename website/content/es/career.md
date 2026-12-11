@@ -24,11 +24,11 @@ cta:
       <!-- =========================
 Career section
 ===========================-->
-<section class="pt-32 pb-[100px] sm:pt-36 md:pt-42 xl:pt-[180px] xl:pb-[100px]">
+<section class="pt-32 pb-16 sm:pt-36 md:pt-42 xl:pt-[180px] xl:pb-[100px] md:pb-20">
   <div class="main-container">
     <div class="mb-[70px] space-y-3 text-center">
       <h2 data-ns-animate data-delay="0.3">
-        Estamos construyendo el ERP de la pequeña empresa brasileña — <br class="hidden md:block" />
+        Estamos construyendo el ERP de la pequeña empresa brasileña — <span class="hidden md:block"></span>
         ven a construirlo con nosotros.
       </h2>
     </div>
@@ -69,13 +69,13 @@ Career section
       <!-- =========================
 Feature section
 ===========================-->
-<section class="bg-white dark:bg-background-6 py-[100px] xl:py-[200px]">
+<section class="bg-white dark:bg-background-6 py-16 xl:py-28 md:py-20">
   <div class="main-container">
     <div class="text-center mb-8 md:mb-[52px]">
       <span data-ns-animate data-delay="0.1" class="badge badge-green mb-5"> Por qué trabajar aquí </span>
       <h2 data-ns-animate data-delay="0.2">
         Construir un ERP para la pequeña empresa
-        <br class="hidden md:block" />
+ <span class="hidden md:block"></span>
         es un trabajo que marca la diferencia
       </h2>
     </div>
@@ -244,13 +244,13 @@ Feature section
       <!-- =========================
 Career Positions section
 ===========================-->
-<section class="py-[100px] xl:py-[200px]">
+<section class="py-16 xl:py-28 md:py-20">
   <div class="main-container">
     <div class="text-center mb-14">
       <span data-ns-animate data-delay="0.1" class="badge badge-green mb-5">Vacantes abiertas </span>
       <h2 data-ns-animate data-delay="0.2">
         Forma parte de
-        <br class="hidden md:block" />
+ <span class="hidden md:block"></span>
         nuestro equipo
       </h2>
     </div>

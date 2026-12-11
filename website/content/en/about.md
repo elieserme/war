@@ -243,7 +243,7 @@ Feature  section
 Our Mission Section
 ======================== -->
 
-<section class="pb-20 pt-14 md:pb-28 md:pt-16 lg:pb-44 lg:pt-[88px] xl:pb-[200px] xl:pt-[100px]">
+<section class="pb-20 pt-14 md:pb-24 md:pt-16 lg:pb-28 lg:pt-[88px] xl:pb-28 xl:pt-[100px]">
   <div class="main-container">
     <div class="grid grid-cols-12 gap-y-14 xl:gap-x-28 items-center">
       <div class="col-span-12 lg:col-span-6 mx-4 xl:mx-0">
@@ -623,7 +623,7 @@ Innovation Section
       <!-- =========================
 Teams section
 ===========================-->
-<section class="xl:py-[160px] lg:py-[90px] md:py-20 py-16">
+<section class="xl:py-28 lg:py-[90px] md:py-20 py-16">
   <div class="main-container md:space-y-[70px] space-y-10">
     <div class="text-center space-y-5">
       <span data-ns-animate data-delay="0.1" class="badge badge-cyan">Our team</span>
