@@ -195,19 +195,30 @@ Support section
         <form
           data-ns-animate
           data-delay="0.5"
+          action="{{< api-contact >}}"
+          method="POST"
+          data-contact-form
+          data-locale="pt-br"
+          data-subject="Chamado de suporte"
           class="dark:bg-background-8 rounded-[20px] bg-white p-6 lg:p-[42px]"
         >
+          <div class="hidden" aria-hidden="true">
+            <label for="website">Website</label>
+            <input type="text" id="website" name="website" tabindex="-1" autocomplete="off" />
+          </div>
           <fieldset class="mb-8 space-y-2">
             <label
-              for="name"
+              for="fullname"
               class="text-tagline-1 text-secondary dark:text-accent block font-medium"
             >
               Seu nome
             </label>
             <input
+              autocomplete="name"
+              required
               type="text"
-              name="name"
-              id="name"
+              name="fullname"
+              id="fullname"
               placeholder="Digite seu nome"
               class="border-stroke-3 bg-background-1 dark:border-stroke-7 dark:bg-background-6 placeholder:text-tagline-1 placeholder:text-secondary/60 dark:placeholder:text-accent/60 dark:text-accent shadow-1 block h-12 w-full rounded-full border px-[18px] py-3 font-normal placeholder:font-normal focus:ring-0 focus:ring-offset-0 focus:outline-none"
             />
@@ -220,7 +231,9 @@ Support section
               Endereço de e-mail
             </label>
             <input
-              type="text"
+              autocomplete="email"
+              required
+              type="email"
               name="email"
               id="email"
               placeholder="Digite seu e-mail"
@@ -229,14 +242,15 @@ Support section
           </fieldset>
           <fieldset class="space-y-2">
             <label
-              for="comment"
+              for="message"
               class="text-tagline-1 text-secondary dark:text-accent block font-medium"
             >
               Mensagem
             </label>
             <textarea
-              name="comment"
-              id="comment"
+              required
+              name="message"
+              id="message"
               placeholder="Descreva sua dúvida ou problema"
               class="border-stroke-3 bg-background-1 dark:border-stroke-7 dark:bg-background-6 placeholder:text-tagline-1 placeholder:text-secondary/60 dark:placeholder:text-accent/60 dark:text-accent shadow-1 block min-h-[115px] w-full rounded-xl border px-[18px] py-3 font-normal placeholder:font-normal focus:ring-0 focus:ring-offset-0 focus:outline-none"
             ></textarea>
@@ -256,6 +270,14 @@ Support section
               <a href="#" class="text-primary-500 text-tagline-3 underline">termos e condições</a>
             </label>
           </fieldset>
+
+          <!-- status feedback -->
+          <div
+            data-contact-feedback
+            role="status"
+            aria-live="polite"
+            class="hidden rounded-2xl border px-4 py-3 text-tagline-2 mb-4"
+          ></div>
 
           <button
             type="submit"

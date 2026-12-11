@@ -1212,7 +1212,17 @@ Contact section
         data-delay="0.5"
         class="contact-form max-w-[850px] md:w-full mx-auto bg-white dark:bg-background-6 rounded-[20px] p-5 sm:p-[42px]"
       >
-        <form action="/es/index.html" method="POST">
+        <form
+          action="{{< api-contact >}}"
+          method="POST"
+          data-contact-form
+          data-locale="es"
+          data-subject="Pregunta desde la página de preguntas frecuentes"
+        >
+          <div class="hidden" aria-hidden="true">
+            <label for="website">Website</label>
+            <input type="text" id="website" name="website" tabindex="-1" autocomplete="off" />
+          </div>
           <!-- full name -->
           <div class="space-y-2 mb-8">
             <label
@@ -1282,6 +1292,14 @@ Contact section
               <a href="#" class="text-primary-500 underline text-tagline-3">términos y condiciones</a>
             </label>
           </fieldset>
+
+          <!-- status feedback -->
+          <div
+            data-contact-feedback
+            role="status"
+            aria-live="polite"
+            class="hidden rounded-2xl border px-4 py-3 text-tagline-2 mb-4"
+          ></div>
 
           <!-- submit button -->
           <button
