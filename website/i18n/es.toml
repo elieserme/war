@@ -99,6 +99,7 @@ pag_prev = "Página anterior"
 pag_next = "Página siguiente"
 tax_article = "artículo"
 tax_articles = "artículos"
+tax_under_one = "archivado en"
 tax_under = "archivados en"
 
 blog_placeholder_name = "Ingresa tu nombre"
