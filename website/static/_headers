@@ -1,3 +1,11 @@
+# Security headers (applied to all routes; merged with the Cache-Control rules below)
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: accelerometer=(), autoplay=(), camera=(), display-capture=(), encrypted-media=(), fullscreen=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), midi=(), payment=(), picture-in-picture=(), publickey-credentials-get=(), usb=()
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self' https://api.decisao.net https://api.github.com https://cloudflareinsights.com; form-action 'self' https://app.decisao.net https://api.decisao.net; frame-src 'none'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'
+
 # Cloudflare Pages cache rules
 # HTML pages and sitemaps revalidate on every request so deploys take effect immediately.
 /

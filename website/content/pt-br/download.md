@@ -250,34 +250,3 @@ bodyClass: "dark:bg-background-7 bg-white"
     </div>
   </div>
 </section>
-
-<script>
-  // Each link goes to the latest release on GitHub; when its file is there, straight to the file,
-  // with the version beside the name. Without the API (offline, its limit), the release page stays.
-  // Windows takes decisao.appinstaller (the app installs and updates itself), Linux the AppImage.
-  document.querySelectorAll('a[data-release]').forEach(async (link) => {
-    const repo = link.dataset.release;
-    const version = link.closest('[data-ns-animate]')?.querySelector('[data-release-version]');
-    try {
-      const response = await fetch('https://api.github.com/repos/' + repo + '/releases/latest', {
-        headers: {Accept: 'application/vnd.github+json'},
-      });
-      if (response.status === 404) {
-        if (version) version.textContent = 'Em breve';
-        return;
-      }
-      if (!response.ok) return;
-      const release = await response.json();
-      const asset = (release.assets || []).find((a) => new RegExp(link.dataset.asset).test(a.name));
-      if (!asset) {
-        if (version && 'soon' in link.dataset) version.textContent = 'Em breve';
-        return;
-      }
-      link.href = asset.browser_download_url;
-      if (version) version.textContent = 'Versão ' + release.tag_name.replace(/^v/, '') +
-          (asset.size >= 1048576 ? ' · ' + (asset.size / 1048576).toFixed(0) + ' MB' : '');
-    } catch (e) {
-      // the release page
-    }
-  });
-</script>

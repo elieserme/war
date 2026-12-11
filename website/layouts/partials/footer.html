@@ -403,4 +403,7 @@ Theme Toggle Button
 
   {{ partial "asset-js.html" "cache/assets/main.js" }}
   {{ partial "asset-js.html" "cache/assets/contact-form.js" }}
+  {{ if strings.Contains .RawContent "data-release" }}
+  {{ partial "asset-js.html" "cache/assets/download-releases.js" }}
+  {{ end }}
 </footer>
