@@ -23,7 +23,7 @@ bodyClass: "dark:bg-background-7 bg-white"
         <h2 class="text-heading-4 font-normal">Editor:</h2>
         <p>
           El sitio web
-          <a href="#" class="text-primary-500 ">https://decisao.net</a>
+          <a href="https://decisao.net" class="text-primary-500 ">https://decisao.net</a>
           es publicado por: <br />
           12.606.808 IZELI HELENA CINTRA REIS, inscrita en el CNPJ con el número 12.606.808/0001-04. <br />
           Sede: Av. Luiz Eduardo Toledo Prado, 777 – Ribeirão Preto, São Paulo, Brasil, código postal 14027-250 <br />
@@ -55,7 +55,7 @@ bodyClass: "dark:bg-background-7 bg-white"
         <p>
           Este sitio web y el ERP decisao.net son desarrollados por el propio equipo de decisao.net. <br />
           Sitio web:
-          <a href="#" class="text-primary-500 ">https://decisao.net</a>
+          <a href="https://decisao.net" class="text-primary-500 ">https://decisao.net</a>
         </p>
       </div>
     </div>

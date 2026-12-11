@@ -71,10 +71,10 @@ Refund guidelines section
                 <p
                   class="text-tagline-1 text-secondary dark:text-accent leading-[27px] font-medium sm:text-lg"
                 >
-                  Abra um chamado pela nossa [Página de Contato].
+                  Abra um chamado pela nossa <a href="/br/contato.html" class="text-secondary dark:text-accent" style="text-decoration: underline">Página de Contato</a>.
                 </p>
                 <p>
-                  Acesse a [Página de Contato] e preencha o formulário com os dados da conta, ou escreva para info@decisao.net.
+                  Acesse a <a href="/br/contato.html" class="text-secondary dark:text-accent" style="text-decoration: underline">Página de Contato</a> e preencha o formulário com os dados da conta, ou escreva para <a href="mailto:info@decisao.net" class="text-secondary dark:text-accent" style="text-decoration: underline">info@decisao.net</a>.
                 </p>
               </div>
             </div>
