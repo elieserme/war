@@ -40,6 +40,8 @@ hugo/
 │       ├── blog-card.html
 │       ├── blog-sidebar.html
 │       ├── blog-search-index.html # builds the offline search index (JSON) for the blog
+│       ├── blog-search-form.html  # search box + script (blog sidebar, /tags/ and /categories/)
+│       ├── blog-search-results.html # results area the search fills in
 │       ├── blog-share.html
 │       ├── blog-comments.html
 │       ├── pagination.html
@@ -344,6 +346,9 @@ The search box in the blog sidebar works entirely in the browser, without any se
 - `assets/cache/assets/blog-search.js` downloads the index the first time the search box gets focus (or
   when the page is opened with `?q=...`) and matches it locally. Matching ignores case and accents, every
   word must appear in the post, and results are ranked title > tags/categories/keywords > description > body.
+- The search box (`blog-search-form.html`) appears in the blog sidebar (blog, tag and category pages) and
+  above the term cloud on the `/tags/` and `/categories/` index pages. Any page that includes it also needs
+  `blog-search-results.html` and an element marked `data-blog-posts` (the content the results replace).
 - Results replace the listing in place, and the query is kept in the URL (`?q=estoque`), so a search can be
   shared as a link. Escape or "Clear search" restores the listing. UI strings live in `i18n/*.toml`
   (`blog_search_*`).
