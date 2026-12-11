@@ -1,0 +1,30 @@
+{{- /*
+  Builds the offline blog search index for the current language and returns
+  a dict with its fingerprinted URL and SRI hash.
+
+  Usage: {{ $idx := partialCached "blog-search-index.html" . site.Language.Lang }}
+
+  The index is a static JSON file published under /cache/search/ (long-term
+  cacheable, see static/_headers). Each entry carries the searchable fields
+  plus the post card pre-rendered by blog-card.html, so search results look
+  exactly like the regular listing and only use CSS classes that already
+  exist in the compiled stylesheet. No server or worker is involved: the
+  browser downloads this file and matches it locally (assets/cache/assets/blog-search.js).
+*/ -}}
+{{- $items := slice -}}
+{{- range where site.RegularPages "Section" "blog" -}}
+  {{- $card := partial "blog-card.html" . | replaceRE `\s+` " " | strings.TrimSpace -}}
+  {{- $items = $items | append (dict
+      "t" .Title
+      "d" (.Description | default .Summary | plainify)
+      "c" (delimit (.Params.categories | default slice) " ")
+      "g" (delimit (.Params.tags | default slice) " ")
+      "k" (delimit (.Params.keywords | default slice) " ")
+      "b" .Plain
+      "p" (.Date.Format "2006-01-02")
+      "h" $card
+    ) -}}
+{{- end -}}
+{{- $json := resources.FromString (printf "cache/search/blog-%s.json" site.Language.Lang) (jsonify $items) -}}
+{{- $json = $json | fingerprint "sha256" -}}
+{{- return (dict "url" $json.RelPermalink "integrity" $json.Data.Integrity) -}}

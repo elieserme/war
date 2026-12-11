@@ -3,19 +3,30 @@
   data-delay="0.3"
   class="max-md:col-span-full max-lg:col-span-5 lg:col-span-4 max-md:order-1 blog-item bg-background-2 dark:bg-background-6 rounded-[20px] shadow-1 self-start space-y-[52px] max-w-full md:max-w-[410px] px-8 py-[44px]"
 >
+  {{ $index := partialCached "blog-search-index.html" . site.Language.Lang }}
+  {{ $blog := site.GetPage "/blog" }}
   <form
-    action="#"
-    method="post"
+    action="{{ with $blog }}{{ .RelPermalink }}{{ end }}"
+    method="get"
     role="search"
     aria-label="{{ i18n "blog_search" }}"
+    data-blog-search
+    data-index="{{ $index.url }}"
+    data-integrity="{{ $index.integrity }}"
+    data-text-one="{{ i18n "blog_search_results_one" }}"
+    data-text-other="{{ i18n "blog_search_results_other" }}"
+    data-text-none="{{ i18n "blog_search_no_results" }}"
+    data-text-error="{{ i18n "blog_search_error" }}"
     class="flex items-center justify-start gap-3 relative"
   >
     <input
       type="search"
-      name="search"
+      name="q"
       id="searchArticles"
       placeholder="{{ i18n "blog_search" }}"
-      required
+      autocomplete="off"
+      enterkeyhint="search"
+      style="padding-right: 3.25rem"
       aria-label="{{ i18n "blog_search" }}"
       class="px-[18px] h-11 py-3 placeholder:text-secondary/60 rounded-[360px] focus:outline-1 focus:outline-primary-500 font-normal border placeholder:font-normal border-stroke-3 dark:border-stroke-7 dark:placeholder:text-accent/60 bg-background-1 dark:bg-background-6 shadow-1 max-md:max-w-full w-full dark:text-accent"
     />
@@ -47,6 +58,7 @@
       </svg>
     </button>
   </form>
+  {{ partial "asset-js.html" "cache/assets/blog-search.js" }}
 
   {{ with site.Taxonomies.categories }}
   <div>
