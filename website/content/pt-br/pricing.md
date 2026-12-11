@@ -1,10 +1,10 @@
 ---
-title: "Preços"
-seoTitle: "Preços • decisao.net"
+title: "Planos"
+seoTitle: "Planos • decisao.net"
 description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
 keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
-url: "/br/precos.html"
+url: "/br/planos.html"
 bodyClass: "bg-background-1 dark:bg-background-6"
 cta:
   darkBg: '7'
@@ -22,7 +22,7 @@ cta:
 ---
 
       <!-- =========================
-Preços section
+Planos section
 ===========================-->
 <section
   data-ns-animate
@@ -1289,7 +1289,7 @@ FAQ section
       <div class="space-y-14 text-center lg:text-left flex-1">
         <!-- faq heading  -->
         <div class="space-y-5">
-          <span data-ns-animate data-delay="0.2" class="badge badge-yellow-v2">FAQ</span>
+          <span data-ns-animate data-delay="0.2" class="badge badge-yellow-v2">Dúvidas</span>
           <h2
             data-ns-animate
             data-delay="0.3"

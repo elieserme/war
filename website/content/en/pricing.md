@@ -1,10 +1,10 @@
 ---
-title: "Pricing"
-seoTitle: "Pricing • decisao.net"
+title: "Plans"
+seoTitle: "Plans • decisao.net"
 description: "decisao.net - Online ERP for micro and small businesses: inventory, sales and POS, purchasing, work orders, finances, and reports all in one place, right in your browser."
 keywords: ["ERP", "small business ERP", "business management software", "inventory management", "POS", "work orders", "accounts payable and receivable", "cash flow", "sole proprietors", "small business", "decisao.net"]
 layout: "static"
-url: "/en/pricing.html"
+url: "/en/plans.html"
 bodyClass: "bg-background-1 dark:bg-background-6"
 cta:
   darkBg: '7'
@@ -22,7 +22,7 @@ cta:
 ---
 
       <!-- =========================
-Pricing section
+Plans section
 ===========================-->
 <section
   data-ns-animate

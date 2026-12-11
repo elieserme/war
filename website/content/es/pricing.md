@@ -1,10 +1,10 @@
 ---
-title: "Precios"
-seoTitle: "Precios • decisao.net"
+title: "Planes"
+seoTitle: "Planes • decisao.net"
 description: "decisao.net - ERP en línea para micro y pequeñas empresas: inventario, ventas y PDV, compras, órdenes de servicio, finanzas e informes en un solo lugar, en el navegador."
 keywords: ["ERP", "ERP para pequeñas empresas", "sistema de gestión", "control de inventario", "PDV", "orden de servicio", "cuentas por pagar y por cobrar", "flujo de caja", "microempresas", "pymes", "decisao.net"]
 layout: "static"
-url: "/es/precios.html"
+url: "/es/planes.html"
 bodyClass: "bg-background-1 dark:bg-background-6"
 cta:
   darkBg: '7'
@@ -22,7 +22,7 @@ cta:
 ---
 
       <!-- =========================
-Precios section
+Planes section
 ===========================-->
 <section
   data-ns-animate
@@ -1289,7 +1289,7 @@ FAQ section
       <div class="space-y-14 text-center lg:text-left flex-1">
         <!-- faq heading  -->
         <div class="space-y-5">
-          <span data-ns-animate data-delay="0.2" class="badge badge-yellow-v2">FAQ</span>
+          <span data-ns-animate data-delay="0.2" class="badge badge-yellow-v2">Dudas</span>
           <h2
             data-ns-animate
             data-delay="0.3"

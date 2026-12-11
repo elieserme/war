@@ -34,7 +34,7 @@ bodyClass: "bg-background-12 dark:bg-background-5"
 
         <div data-ns-animate data-delay="0.5" data-direction="left" data-offset="50" data-instant>
           <a
-            href="/es/precios.html"
+            href="/es/planes.html"
             class="btn btn-white hover:btn-secondary dark:hover:btn-primary dark:btn-accent btn-lg md:btn-xl mx-auto w-full md:mx-0 md:w-auto"
           >
             <span>Contactar con prensa</span>

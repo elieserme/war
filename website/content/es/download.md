@@ -25,7 +25,7 @@ bodyClass: "dark:bg-background-7 bg-white"
 
   <div class="main-container">
     <div class="mx-auto max-w-[652px] space-y-4 text-center">
-      <h1 data-ns-animate data-delay="0.1" class="font-normal">Descargas</h1>
+      <h1 data-ns-animate data-delay="0.1" class="font-normal">Acceso</h1>
       <p data-ns-animate data-delay="0.2">En la computadora, en macOS o en la tableta, úsalo desde el navegador sin instalar nada. Para el mostrador y en movimiento, usa las aplicaciones.</p>
       <p>&nbsp;</p>
     </div>

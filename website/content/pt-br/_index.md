@@ -554,10 +554,10 @@ Testimonial section
         <div class="space-y-3">
           <h2 data-ns-animate data-delay="0.2" id="testimonial-heading">
             Empresários
-            <span class="text-primary-500"> que recomendam </span>
+            <span class="text-primary-500"> recomendam </span>
           </h2>
           <p data-ns-animate data-delay="0.3" class="lg:max-w-[628px] max-w-[400px] w-full mx-auto">
-            Donos de lojas, oficinas e assistências técnicas experimentaram como nossa plataforma mudou a rotina da empresa.
+            Donos de lojas, oficinas e assistências técnicas contam como a decisao.net mudou a rotina da empresa.
           </p>
         </div>
       </div>
@@ -645,7 +645,7 @@ FAQ section
             <div class="accordion-content">
               <div class="border-t-stroke-4 dark:border-stroke-8 border-t pt-6 pb-8">
                 <p>
-                  Você testa grátis por 14 dias, sem cartão de crédito, e depois escolhe o plano conforme o número de usuários e lojas. Veja os detalhes na página de preços.
+                  Você testa grátis por 14 dias, sem cartão de crédito, e depois escolhe o plano conforme o número de usuários e lojas. Veja os detalhes na <a href="/br/planos.html" class="text-secondary dark:text-accent" style="text-decoration: underline">página de planos</a>.
                 </p>
               </div>
             </div>
@@ -1012,7 +1012,7 @@ CTA section
               href="{{< app-signup >}}"
               class="btn btn-primary btn-md hover:btn-white mx-auto w-[85%] border-0 md:mx-0 md:w-auto"
             >
-              <span>Agende uma demonstração</span>
+              <span>Comece grátis</span>
             </a>
           </div>
         </div>
