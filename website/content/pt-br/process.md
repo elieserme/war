@@ -1,6 +1,6 @@
 ---
-title: "Processo"
-seoTitle: "Processo • decisao.net"
+title: "Como funciona"
+seoTitle: "Como funciona • decisao.net"
 description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
 keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
@@ -170,7 +170,7 @@ FAQ section
 <section class="md:pt-[100px] pt-[50px] md:pb-[200px] pb-[100px]">
   <div class="main-container">
     <div class="text-center space-y-5 max-w-[620px] mx-auto mb-[70px]">
-      <span data-ns-animate data-delay="0.1" class="badge badge-cyan">FAQ</span>
+      <span data-ns-animate data-delay="0.1" class="badge badge-cyan">Dúvidas</span>
       <div class="space-y-3">
         <h2 data-ns-animate data-delay="0.2">Perguntas frequentes</h2>
         <p data-ns-animate data-delay="0.3">

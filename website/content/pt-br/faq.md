@@ -1,6 +1,6 @@
 ---
-title: "FAQ"
-seoTitle: "FAQ • decisao.net"
+title: "Perguntas frequentes"
+seoTitle: "Perguntas frequentes • decisao.net"
 description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
 keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
@@ -28,7 +28,7 @@ FAQ section
   <div class="main-container">
     <!-- HEADING  -->
     <div class="space-y-5 text-center">
-      <span data-ns-animate data-delay="0.2" class="badge badge-cyan ">FAQ</span>
+      <span data-ns-animate data-delay="0.2" class="badge badge-cyan ">Dúvidas</span>
       <div class="space-y-3 text-center">
         <h2 data-ns-animate data-delay="0.3">Perguntas frequentes</h2>
         <p data-ns-animate data-delay="0.4" class="mx-auto max-w-[600px]">

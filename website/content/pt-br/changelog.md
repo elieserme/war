@@ -1,6 +1,6 @@
 ---
-title: "Changelog"
-seoTitle: "Changelog • decisao.net"
+title: "Novidades do sistema"
+seoTitle: "Novidades do sistema • decisao.net"
 description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
 keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
@@ -11,7 +11,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
       <section class="xl:pt-[170px] pt-[140px] xl:pb-28 lg:pb-20 pb-16">
   <div class="main-container">
     <div class="space-y-4 text-center lg:text-left">
-      <h1 data-ns-animate data-delay="0.1" class="font-normal">Novidades</h1>
+      <h1 data-ns-animate data-delay="0.1" class="font-normal">Novidades do sistema</h1>
       <p
         data-ns-animate
         data-delay="0.2"

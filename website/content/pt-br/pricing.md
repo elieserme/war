@@ -1289,7 +1289,7 @@ FAQ section
       <div class="space-y-14 text-center lg:text-left flex-1">
         <!-- faq heading  -->
         <div class="space-y-5">
-          <span data-ns-animate data-delay="0.2" class="badge badge-yellow-v2">FAQ</span>
+          <span data-ns-animate data-delay="0.2" class="badge badge-yellow-v2">Dúvidas</span>
           <h2
             data-ns-animate
             data-delay="0.3"

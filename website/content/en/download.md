@@ -25,7 +25,7 @@ bodyClass: "dark:bg-background-7 bg-white"
 
   <div class="main-container">
     <div class="mx-auto max-w-[652px] space-y-4 text-center">
-      <h1 data-ns-animate data-delay="0.1" class="font-normal">Downloads</h1>
+      <h1 data-ns-animate data-delay="0.1" class="font-normal">Access</h1>
       <p data-ns-animate data-delay="0.2">On your PC, macOS, or tablet, use it right in your browser with nothing to install. For the counter and on the go, use the apps.</p>
       <p>&nbsp;</p>
     </div>
