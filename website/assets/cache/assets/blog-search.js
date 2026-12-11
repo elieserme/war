@@ -218,7 +218,14 @@
       input.value = "";
       clearTimeout(timer);
       run("");
-      input.focus();
+      // On small screens the field sits above the list and is off-screen at
+      // this point: bring it back below the fixed header, then focus it so a
+      // new search can be typed right away.
+      var top = form.getBoundingClientRect().top;
+      if (top < 120 || top > window.innerHeight * 0.6) {
+        form.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      input.focus({ preventScroll: true });
     });
   }
 
