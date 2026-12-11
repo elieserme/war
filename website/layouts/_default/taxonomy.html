@@ -5,7 +5,8 @@
   {{ $articleWord := cond (eq $count 1) (i18n "tax_article") (i18n "tax_articles") }}
   {{ $underWord := cond (eq $count 1) (i18n "tax_under_one") (i18n "tax_under") }}
   {{ $intro := printf "%d %s %s %s" $count $articleWord $underWord .Title }}
-  {{ partial "blog-listing.html" (dict "Page" . "heading" .Title "accent" (i18n "tax_articles") "intro" $intro) }}
+  {{/* "Artigos sobre <Financeiro>": the term name is the highlighted part. */}}
+  {{ partial "blog-listing.html" (dict "Page" . "heading" (i18n "tax_heading") "accent" .Title "intro" $intro) }}
 {{ else }}
   <!-- Taxonomy index page: /categories/ or /tags/ -->
   <section class="pt-32 pb-14 sm:pt-36 md:pt-42 md:pb-16 lg:pb-[88px] xl:pt-[180px] xl:pb-[200px]">
