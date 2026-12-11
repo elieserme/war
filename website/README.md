@@ -54,7 +54,7 @@ hugo/
 │       └── images/              # *.svg and *.png/jpg/jpeg (→ WebP q90)
 ├── static/                      # verbatim static files + the two blog redirect stubs
 │   ├── cache/                   # served as-is from /cache/...
-│   │   ├── fonts/               # next-sass.woff only (legacy eot/ttf/svg removed)
+│   │   ├── fonts/               # next-sass.woff and the self-hosted Inter Tight (inter-tight-<version>/)
 │   │   └── images/              # checkmark-white.svg, ns-img-221.png, ns-img-501.png
 │   ├── blog.html                # redirect stub → /en/blog/
 │   └── blog-details.html        # redirect stub → /en/blog/
@@ -190,8 +190,13 @@ compiled Tailwind CSS and cannot be rehashed without rebuilding it:
 
 `favicon-96x96.png` and `apple-touch-icon.png` (plus `site.webmanifest` icons)
 are also left untouched, since PWA/browser icons are requested by convention
-rather than through the pipeline. `cache/fonts/` keeps only `next-sass.woff`
-(the legacy `.eot`/`.ttf`/`.svg` formats were removed). The unreferenced
+rather than through the pipeline. `cache/fonts/` keeps `next-sass.woff` (the
+legacy `.eot`/`.ttf`/`.svg` formats were removed) and Inter Tight under
+`inter-tight-<version>/` (SIL OFL, from `@fontsource-variable/inter-tight`: Latin
+and Latin Extended, normal and italic). The font is served from the site, not
+Google Fonts, so no visitor IP address goes to a third party (LGPD/GDPR); its
+`@font-face` rules are at the top of `main.css`, and a new version goes in a new
+folder because `/cache/*` is cached as immutable. The unreferenced
 `video/` and `audio/` files were moved to `media/` so they are no longer
 published on every build.
 

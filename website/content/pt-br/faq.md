@@ -1276,22 +1276,11 @@ Contact section
             ></textarea>
           </div>
 
-          <!-- terms checkbox -->
-          <fieldset class="flex items-center gap-2 mb-4">
-            <label for="terms" class="flex items-center gap-x-3">
-              <input id="terms" type="checkbox" class="sr-only peer" required />
-              <span
-                class="size-4 rounded-full border border-stroke-3 dark:border-stroke-7 relative after:absolute after:size-2.5 after:bg-primary-500 after:rounded-full after:top-1/2 after:left-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:opacity-0 peer-checked:after:opacity-100 peer-checked:border-primary-500 cursor-pointer"
-              ></span>
-            </label>
-            <label
-              for="terms"
-              class="text-tagline-3 text-secondary/60 dark:text-accent/60 cursor-pointer"
-            >
-              Concordo com os
-              <a href="/br/termos-condicoes.html" class="text-primary-500 underline text-tagline-3">termos e condições</a>
-            </label>
-          </fieldset>
+          <!-- privacy notice: the message is answered on a legitimate-interest basis, so no consent box -->
+          <p class="mb-4 text-tagline-3 text-secondary/60 dark:text-accent/60">
+            Usaremos seus dados apenas para responder à sua mensagem. Saiba mais na
+            <a href="/br/politica-privacidade.html" class="text-primary-500 text-tagline-3 underline">Política de Privacidade</a>.
+          </p>
 
           <!-- status feedback -->
           <div
