@@ -255,21 +255,11 @@ Support section
               class="border-stroke-3 bg-background-1 dark:border-stroke-7 dark:bg-background-6 placeholder:text-tagline-1 placeholder:text-secondary/60 dark:placeholder:text-accent/60 dark:text-accent shadow-1 block min-h-[115px] w-full rounded-xl border px-[18px] py-3 font-normal placeholder:font-normal focus:ring-0 focus:ring-offset-0 focus:outline-none"
             ></textarea>
           </fieldset>
-          <fieldset class="mt-4 mb-4 flex items-center gap-2">
-            <label for="agree-terms" class="flex items-center gap-x-3">
-              <input id="agree-terms" type="checkbox" class="peer sr-only" required />
-              <span
-                class="border-stroke-3 dark:border-stroke-7 after:bg-primary-500 peer-checked:border-primary-500 relative size-4 cursor-pointer rounded-full border after:absolute after:top-1/2 after:left-1/2 after:size-2.5 after:-translate-x-1/2 after:-translate-y-1/2 after:rounded-full after:opacity-0 peer-checked:after:opacity-100"
-              ></span>
-            </label>
-            <label
-              for="agree-terms"
-              class="text-tagline-3 text-secondary/60 dark:text-accent/60 cursor-pointer"
-            >
-              Acepto los
-              <a href="/es/terminos-condiciones.html" class="text-primary-500 text-tagline-3 underline">términos y condiciones</a>
-            </label>
-          </fieldset>
+          <!-- privacy notice: the message is answered on a legitimate-interest basis, so no consent box -->
+          <p class="mt-4 mb-4 text-tagline-3 text-secondary/60 dark:text-accent/60">
+            Usaremos tus datos solo para responder a tu mensaje. Más información en nuestra
+            <a href="/es/politica-privacidad.html" class="text-primary-500 text-tagline-3 underline">Política de Privacidad</a>.
+          </p>
 
           <!-- status feedback -->
           <div

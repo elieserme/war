@@ -943,24 +943,11 @@ Contact section
             ></textarea>
           </fieldset>
 
-          <!-- terms and conditions checkbox -->
-          <fieldset class="mb-4 flex items-center gap-2">
-            <label for="agree-terms" class="flex items-center gap-x-3">
-              <input id="agree-terms" type="checkbox" class="peer sr-only" required />
-              <span
-                class="border-stroke-3 dark:border-stroke-7 after:bg-primary-500 peer-checked:border-primary-500 relative size-4 cursor-pointer rounded-full border after:absolute after:top-1/2 after:left-1/2 after:size-2.5 after:-translate-x-1/2 after:-translate-y-1/2 after:rounded-full after:opacity-0 peer-checked:after:opacity-100"
-              ></span>
-            </label>
-            <label
-              for="agree-terms"
-              class="text-tagline-3 text-secondary/60 dark:text-accent/60 cursor-pointer"
-            >
-              Concordo com os
-              <a href="/br/termos-condicoes.html" class="text-primary-500 text-tagline-3 underline"
-                >termos e condições</a
-              >
-            </label>
-          </fieldset>
+          <!-- privacy notice: the message is answered on a legitimate-interest basis, so no consent box -->
+          <p class="mb-4 text-tagline-3 text-secondary/60 dark:text-accent/60">
+            Usaremos seus dados apenas para responder à sua mensagem. Saiba mais na
+            <a href="/br/politica-privacidade.html" class="text-primary-500 text-tagline-3 underline">Política de Privacidade</a>.
+          </p>
 
           <!-- status feedback -->
           <div

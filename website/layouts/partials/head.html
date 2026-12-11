@@ -73,11 +73,13 @@ Head links
 <link rel="shortcut icon" href="/favicon.ico" />
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
 <link rel="manifest" href="/site.webmanifest" />
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<!-- Inter Tight is self-hosted (see @font-face in main.css): no request goes to Google Fonts. -->
 <link
-  href="https://fonts.googleapis.com/css2?family=Inter+Tight:ital,wght@0,100..900;1,100..900&display=swap"
-  rel="stylesheet"
+  rel="preload"
+  href="/cache/fonts/inter-tight-5.3.1/inter-tight-latin-wght-normal.woff2"
+  as="font"
+  type="font/woff2"
+  crossorigin
 />
 {{ $css := resources.Get "cache/assets/main.css" | minify | fingerprint "sha256" }}
 <link rel="stylesheet" href="{{ $css.RelPermalink }}" integrity="{{ $css.Data.Integrity }}" />
