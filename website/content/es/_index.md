@@ -1032,19 +1032,30 @@ Contact section
         data-offset="100"
         class="dark:bg-background-6 w-full flex-1 rounded-[20px] bg-white p-7 md:p-[42px] lg:max-w-[605px]"
       >
-        <form method="post">
+        <form
+          action="{{< api-contact >}}"
+          method="POST"
+          data-contact-form
+          data-locale="es"
+          data-subject="Contacto desde el sitio (página de inicio)"
+        >
+          <div class="hidden" aria-hidden="true">
+            <label for="website">Website</label>
+            <input type="text" id="website" name="website" tabindex="-1" autocomplete="off" />
+          </div>
           <!-- name field  -->
           <fieldset class="mb-5 flex w-full flex-col items-start justify-start gap-2 md:mb-8">
             <label
-              for="fullName"
+              for="fullname"
               class="text-tagline-1 text-secondary dark:text-accent font-medium"
             >
               Nombre completo
             </label>
             <input
+              autocomplete="name"
               type="text"
-              name="fullName"
-              id="fullName"
+              name="fullname"
+              id="fullname"
               required
               placeholder="Ingresa tu nombre"
               class="placeholder:text-tagline-1 border-stroke-3 dark:border-stroke-7 dark:bg-background-6 dark:placeholder:text-accent/60 dark:text-accent focus-visible:outline-primary-500 w-full rounded-full border px-[18px] py-3 font-normal placeholder:font-normal focus-visible:outline"
@@ -1055,16 +1066,17 @@ Contact section
           <!-- email field  -->
           <fieldset class="mb-5 flex w-full flex-col items-start justify-start gap-2 md:mb-8">
             <label
-              for="emailAddress"
+              for="email"
               class="text-tagline-1 text-secondary dark:text-accent font-medium"
             >
               Correo electrónico
             </label>
             <input
+              autocomplete="email"
               type="email"
               required
-              name="emailAddress"
-              id="emailAddress"
+              name="email"
+              id="email"
               placeholder="Ingresa tu correo electrónico"
               class="placeholder:text-tagline-1 border-stroke-3 dark:border-stroke-7 dark:bg-background-6 dark:placeholder:text-accent/60 dark:text-accent focus-visible:outline-primary-500 w-full rounded-full border px-[18px] py-3 font-normal placeholder:font-normal focus-visible:outline"
               aria-required="true"
@@ -1074,14 +1086,14 @@ Contact section
           <!-- message field  -->
           <fieldset class="mb-4 flex w-full flex-col items-start justify-start gap-2">
             <label
-              for="messages"
+              for="message"
               class="text-tagline-1 text-secondary dark:text-accent font-medium"
             >
               Mensaje
             </label>
             <textarea
-              name="messages"
-              id="messages"
+              name="message"
+              id="message"
               required
               placeholder="Ingresa tu mensaje"
               class="placeholder:text-tagline-1 border-stroke-3 dark:border-stroke-7 dark:bg-background-6 dark:placeholder:text-accent/60 dark:text-accent focus-visible:outline-primary-500 min-h-[120px] w-full resize-none rounded-xl border px-[18px] py-3 font-normal placeholder:font-normal focus-visible:outline"
@@ -1102,11 +1114,19 @@ Contact section
               class="text-tagline-3 text-secondary/60 dark:text-accent/60 cursor-pointer"
             >
               Acepto los
-              <a href="#" class="text-primary-500 text-tagline-3 underline"
+              <a href="/es/terminos-condiciones.html" class="text-primary-500 text-tagline-3 underline"
                 >términos y condiciones</a
               >
             </label>
           </fieldset>
+
+          <!-- status feedback -->
+          <div
+            data-contact-feedback
+            role="status"
+            aria-live="polite"
+            class="hidden rounded-2xl border px-4 py-3 text-tagline-2 mb-4"
+          ></div>
 
           <!-- submit button -->
           <button

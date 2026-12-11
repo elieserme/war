@@ -26,7 +26,7 @@ defaultContentLanguageInSubdir = true
   authorImage = "/cache/images/ns-avatar-6.png"
 
   [params.comments]
-    enabled = true
+    enabled = false
 
 [markup.goldmark.renderer]
   unsafe = true

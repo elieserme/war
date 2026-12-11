@@ -673,16 +673,22 @@ CTA section
       <form
         data-ns-animate
         data-delay="0.4"
+        action="{{< app-signup >}}"
+        method="get"
         class="md:max-w-[585px] max-w-[400px] mx-auto flex items-center md:flex-row flex-col md:gap-3 gap-y-5"
       >
         <fieldset class="md:max-w-[371px] w-full">
           <input
-            type="text"
+            type="email"
+            name="email"
+            required
+            autocomplete="email"
+            aria-label="Email"
             placeholder="Enter your email"
             class="h-12 rounded-full px-[18px] py-3 bg-accent/10 border border-accent/20 shadow-1 ring-[0.7px] ring-accent/20 focus:ring-1 focus:ring-primary-600 placeholder:text-accent/60 block w-full outline-none text-white placeholder:font-normal font-normal"
           />
         </fieldset>
-        <button class="h-12 btn btn-primary hover:btn-accent btn-md md:w-auto w-full border-0">
+        <button type="submit" class="h-12 btn btn-primary hover:btn-accent btn-md md:w-auto w-full border-0">
           <span>Start for free</span>
         </button>
       </form>

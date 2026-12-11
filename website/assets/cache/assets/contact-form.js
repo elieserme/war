@@ -75,7 +75,8 @@
         name: String(data.get("fullname") || "").trim(),
         phone: String(data.get("number") || "").trim(),
         email: String(data.get("email") || "").trim(),
-        subject: String(data.get("subject") || "").trim(),
+        // Forms without a subject field (home, FAQ, support) send a fixed one from data-subject.
+        subject: String(data.get("subject") || form.dataset.subject || "").trim(),
         message: String(data.get("message") || "").trim(),
         locale,
         website: String(data.get("website") || ""),

@@ -1212,7 +1212,17 @@ Contact section
         data-delay="0.5"
         class="contact-form max-w-[850px] md:w-full mx-auto bg-white dark:bg-background-6 rounded-[20px] p-5 sm:p-[42px]"
       >
-        <form action="/br/index.html" method="POST">
+        <form
+          action="{{< api-contact >}}"
+          method="POST"
+          data-contact-form
+          data-locale="pt-br"
+          data-subject="Dúvida enviada pela página de perguntas frequentes"
+        >
+          <div class="hidden" aria-hidden="true">
+            <label for="website">Website</label>
+            <input type="text" id="website" name="website" tabindex="-1" autocomplete="off" />
+          </div>
           <!-- full name -->
           <div class="space-y-2 mb-8">
             <label
@@ -1279,9 +1289,17 @@ Contact section
               class="text-tagline-3 text-secondary/60 dark:text-accent/60 cursor-pointer"
             >
               Concordo com os
-              <a href="#" class="text-primary-500 underline text-tagline-3">termos e condições</a>
+              <a href="/br/termos-condicoes.html" class="text-primary-500 underline text-tagline-3">termos e condições</a>
             </label>
           </fieldset>
+
+          <!-- status feedback -->
+          <div
+            data-contact-feedback
+            role="status"
+            aria-live="polite"
+            class="hidden rounded-2xl border px-4 py-3 text-tagline-2 mb-4"
+          ></div>
 
           <!-- submit button -->
           <button
