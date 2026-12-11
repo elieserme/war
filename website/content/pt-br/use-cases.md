@@ -46,7 +46,7 @@ Feature Intro section
       <!-- =========================
 Finance and Operation section
 ===========================-->
-<section class="md:pt[50px] pt-[20px] pb-[100px] md:pb-[150px] lg:pt-[70px] lg:pb-[200px]">
+<section class="md:pt[50px] pt-[20px] pb-16 md:pb-24 lg:pt-[70px] lg:pb-28">
   <div class="main-container">
     <div class="space-y-[70px]">
       <!-- finance and operation  -->

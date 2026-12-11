@@ -12,7 +12,7 @@ bodyClass: "dark:bg-background-5 bg-white"
   <div class="main-container">
     <div class="space-y-4 text-center">
       <h1 data-ns-animate data-delay="0.2" class="font-normal">
-        Gestión completa para la pequeña empresa. <br class="max-md:hidden" />
+        Gestión completa para la pequeña empresa. <span class="block max-md:hidden"></span>
         Sencilla desde el primer día.
       </h1>
       <p data-ns-animate data-delay="0.3">
@@ -22,7 +22,7 @@ bodyClass: "dark:bg-background-5 bg-white"
   </div>
 </section>
 
-      <section class="xl:py-[140px] lg:py-[100px] py-14">
+      <section class="xl:py-28 lg:py-[100px] py-14">
   <div class="main-container">
     <div
       data-ns-animate
@@ -85,7 +85,7 @@ bodyClass: "dark:bg-background-5 bg-white"
   </div>
 </section>
 
-      <section class="lg:py-[100px] pt-16 md:pt-20 lg:pb-[200px] md:pb-[100px] pb-16">
+      <section class="lg:py-[100px] pt-16 md:pt-20 lg:pb-28 md:pb-[100px] pb-16">
   <div class="main-container">
     <div class="grid grid-cols-12 xl:gap-[100px] lg:gap-20 gap-y-16 items-center">
       <div class="col-span-12 lg:col-span-6">
@@ -154,7 +154,7 @@ bodyClass: "dark:bg-background-5 bg-white"
   <div class="main-container">
     <div class="space-y-2 mb-[70px]">
       <h2 data-ns-animate data-delay="0.1" class="text-heading-4 lg:text-heading-3">
-        Un ERP completo que organiza <br class="max-md:hidden" />
+        Un ERP completo que organiza <span class="block max-md:hidden"></span>
         la rutina, reduce errores y libera tiempo para vender.
       </h2>
       <p data-ns-animate data-delay="0.2">
@@ -210,12 +210,12 @@ bodyClass: "dark:bg-background-5 bg-white"
       </figure>
       <div class="space-y-2">
         <h2 data-ns-animate data-delay="0.1">
-          Organiza la gestión y <br class="max-md:hidden" />
+          Organiza la gestión y <span class="block max-md:hidden"></span>
           haz crecer tu empresa
         </h2>
         <p data-ns-animate data-delay="0.2">
           Empieza hoy con decisao.net y ten inventario, ventas y finanzas
-          <br class="lg:block hidden" />
+ <span class="hidden lg:block"></span>
           bajo control en pocos minutos.
         </p>
       </div>

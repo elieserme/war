@@ -12,7 +12,7 @@ bodyClass: "bg-background-2 dark:bg-background-7"
 Glossário heading section
 ===========================-->
 
-<section class="md:pt-[192px] pt-[150px] md:pb-28 pb-14">
+<section class="md:pt-[192px] pt-[150px] md:pb-24 pb-14">
   <div class="main-container">
     <div class="space-y-4 text-center lg:text-left">
       <h1 data-ns-animate data-delay="0.1" class="md:text-heading-2 text-heading-3 font-normal">
@@ -29,7 +29,7 @@ Glossário heading section
 Glossário cards section
 ===========================-->
 
-<section class="md:pb-28 pb-14">
+<section class="md:pb-24 pb-14">
   <div class="main-container">
     <div class="space-y-18">
       <!-- filters btn  -->

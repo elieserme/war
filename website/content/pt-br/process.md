@@ -24,7 +24,7 @@ cta:
       <!-- =========================
 process Steps section
 ===========================-->
-<section class="pt-32 pb-[100px] sm:pt-36 md:pt-42 xl:pt-[180px]">
+<section class="pt-32 pb-16 sm:pt-36 md:pt-42 xl:pt-[180px] md:pb-20 lg:pb-[100px]">
   <div class="main-container">
     <div class="mb-[72px] space-y-3 text-center">
       <h2 data-ns-animate data-delay="0.3" class="mx-auto max-w-[552px]">
@@ -167,7 +167,7 @@ process Steps section
       <!-- =========================
 FAQ section
 ===========================-->
-<section class="md:pt-[100px] pt-[50px] md:pb-[200px] pb-[100px]">
+<section class="md:pt-[100px] pt-[50px] md:pb-24 pb-16 lg:pb-[100px]">
   <div class="main-container">
     <div class="text-center space-y-5 max-w-[620px] mx-auto mb-[70px]">
       <span data-ns-animate data-delay="0.1" class="badge badge-cyan">Dúvidas</span>

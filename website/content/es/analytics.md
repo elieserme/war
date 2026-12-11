@@ -24,12 +24,12 @@ cta:
       <!-- =========================
 Hero section
 ===========================-->
-<section class="hero-section relative pt-32 pb-[100px] sm:pt-36 md:pt-42 xl:pt-[180px]">
+<section class="hero-section relative pt-32 pb-16 sm:pt-36 md:pt-42 xl:pt-[180px] md:pb-20 lg:pb-[100px]">
   <div class="main-container">
     <div class="mb-[72px] flex flex-col items-center justify-center">
       <div class="mx-auto w-[95%] max-w-[850px] space-y-4 text-center">
         <h2 data-ns-animate data-delay="0.3">
-          Tu empresa. Tus números. <br class="hidden md:block" />
+          Tu empresa. Tus números. <span class="hidden md:block"></span>
           Todo en una sola vista.
         </h2>
         <p data-ns-animate data-delay="0.4">
@@ -88,7 +88,7 @@ Hero section
       <!-- =========================
 Analytics Details section
 ===========================-->
-<section class="analytics pt-[70px] pb-[100px]">
+<section class="analytics pt-[70px] pb-16 md:pb-20 lg:pb-[100px]">
   <div class="mx-auto flex w-[95%] max-w-[950px] flex-col space-y-18">
     <div class="space-y-6">
       <div class="space-y-1">
@@ -325,7 +325,7 @@ Analytics Details section
       <!-- =========================
 Testimonial section
 ===========================-->
-<section class="pt-[100px] pb-[200px]">
+<section class="pt-16 pb-16 md:pt-20 lg:pt-[100px] md:pb-20 lg:pb-[100px]">
   <div class="mx-auto flex w-[95%] max-w-[950px] flex-col space-y-14">
     <div class="space-y-3">
       <h2 data-ns-animate data-delay="0.1">Lo que dicen nuestros clientes</h2>

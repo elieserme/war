@@ -24,7 +24,7 @@ cta:
       <!-- =========================
 FAQ section
 ===========================-->
-<section class="pt-32 pb-[100px] sm:pt-36 md:pt-42 xl:pt-[180px]">
+<section class="pt-32 pb-16 sm:pt-36 md:pt-42 xl:pt-[180px] md:pb-20 lg:pb-[100px]">
   <div class="main-container">
     <!-- HEADING  -->
     <div class="space-y-5 text-center">
@@ -1192,7 +1192,7 @@ Accordian Icon
       <!-- =========================
 Contact section
 ===========================-->
-<section class="pt-[100px] pb-[200px]">
+<section class="pt-16 pb-16 md:pt-20 lg:pt-[100px] md:pb-20 lg:pb-[100px]">
   <div class="main-container">
     <div class="space-y-[70px]">
       <!-- heading  -->

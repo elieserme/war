@@ -8,7 +8,7 @@ url: "/es/detalles-glosario.html"
 bodyClass: "bg-background-2 dark:bg-background-7"
 ---
 
-      <section class="md:pt-[192px] pt-[140px] md:pb-28 pb-14">
+      <section class="md:pt-[192px] pt-[140px] md:pb-24 pb-14">
   <div class="main-container">
     <div class="space-y-4 text-center">
       <h1 data-ns-animate data-delay="0.1" class="md:text-heading-2 text-heading-3 font-normal">
@@ -21,7 +21,7 @@ bodyClass: "bg-background-2 dark:bg-background-7"
   </div>
 </section>
 
-      <section class="md:pb-28 pb-14">
+      <section class="md:pb-24 pb-14">
   <div class="main-container">
     <div
       data-ns-animate

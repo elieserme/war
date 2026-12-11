@@ -18,7 +18,7 @@ bodyClass: "dark:bg-background-8 bg-white"
   <div class="main-container space-y-10 lg:space-y-16">
     <div class="text-center">
       <h1 class="lg:text-heading-2" data-ns-animate data-delay="0.1">
-        Get a free month for every business <br class="hidden lg:block" />
+        Get a free month for every business <span class="hidden lg:block"></span>
         you refer that subscribes to decisao.net.
       </h1>
       <div
@@ -2017,7 +2017,7 @@ bodyClass: "dark:bg-background-8 bg-white"
 <section class="py-14 md:py-20 lg:py-28">
   <div class="main-container">
     <h2 class="text-center" data-ns-animate data-delay="0.1">
-      Frequently asked questions about the <br class="hidden lg:block" />
+      Frequently asked questions about the <span class="hidden lg:block"></span>
       decisao.net referral program
     </h2>
 

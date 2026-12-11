@@ -25,7 +25,7 @@ cta:
 Affiliate Guidelines section
 ===========================-->
 
-<section class="pt-32 pb-28 sm:pt-36 md:pt-42 md:pb-36 lg:pb-44 xl:pt-[180px] 2xl:pb-[200px]">
+<section class="pt-32 pb-16 sm:pt-36 md:pt-42 md:pb-24 lg:pb-28 xl:pt-[180px]">
   <div class="main-container">
     <div class="space-y-14 md:space-y-20 lg:space-y-[100px]">
       <div class="mx-auto max-w-[780px] space-y-3 text-center">
@@ -58,7 +58,7 @@ Affiliate Guidelines section
       <!-- ====================
   Affiliate Body
   ==================== -->
-<section class="bg-background-1 dark:bg-background-6 py-28 md:py-36 lg:py-44 2xl:py-[200px]">
+<section class="bg-background-1 dark:bg-background-6 py-16 md:py-20 lg:py-28">
   <div class="main-container">
     <div class="mx-auto max-w-[848px] space-y-[70px]">
       <div data-ns-animate data-delay="0.1" class="space-y-3">

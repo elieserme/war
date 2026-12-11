@@ -24,11 +24,11 @@ cta:
       <!-- =========================
 Career Details section
 ===========================-->
-<section class="pt-32 pb-[200px] sm:pt-36 md:pt-42 xl:pt-[180px]">
+<section class="pt-32 pb-16 sm:pt-36 md:pt-42 xl:pt-[180px] md:pb-20 lg:pb-[100px]">
   <div class="main-container">
     <div class="mb-[70px] space-y-3 text-center">
       <h2 data-ns-animate data-delay="0.3">
-        Go Backend Developer — <br class="hidden md:block" />
+        Go Backend Developer — <span class="hidden md:block"></span>
         come build the ERP with us.
       </h2>
     </div>

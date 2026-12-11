@@ -268,7 +268,7 @@ Contact
 Conatct Map
 ===========================-->
 <section
-  class="md:pt-[80px] lg:pt-[100px] pb-[100px] md:pb-[150px] lg:pb-[200px]"
+  class="md:pt-[80px] lg:pt-[100px] pb-16 md:pb-24 lg:pb-28"
   aria-label="Mapa de ubicación"
 >
   <div class="main-container">

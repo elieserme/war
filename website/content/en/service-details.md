@@ -24,7 +24,7 @@ cta:
       <!-- =========================
 Content  section
 ===========================-->
-<section class="pt-32 pb-24 sm:pt-36 md:pt-42 md:pb-36 lg:pb-44 xl:pt-[180px] xl:pb-[200px]">
+<section class="pt-32 pb-24 sm:pt-36 md:pt-42 md:pb-24 lg:pb-28 xl:pt-[180px] xl:pb-28">
   <div class="main-container">
     <div class="flex items-start lg:gap-[72px]">
       <div class="w-full max-w-full lg:max-w-[767px]">

@@ -24,7 +24,7 @@ cta:
       <!-- =========================
 Feature v1 section
 ===========================-->
-<section class="pt-32 pb-[200px] sm:pt-36 md:pt-42 xl:pt-[180px]" aria-label="Funciones de decisao.net">
+<section class="pt-32 pb-16 sm:pt-36 md:pt-42 xl:pt-[180px] md:pb-20 lg:pb-[100px]" aria-label="Funciones de decisao.net">
   <div class="main-container">
     <div class="space-y-[70px]">
       <!-- feature heading  -->
@@ -309,7 +309,7 @@ Feature section
       <!-- =========================
 Why Choose Us section
 ===========================-->
-<section class="py-20 lg:py-[120px] bg-background-3 dark:bg-background-5 overflow-hidden">
+<section class="py-20 lg:py-28 bg-background-3 dark:bg-background-5 overflow-hidden">
   <div class="main-container flex flex-col lg:flex-row justify-between gap-12 items-center">
     <div>
       <span data-ns-animate data-delay="0.1" class="badge badge-green mb-5">
