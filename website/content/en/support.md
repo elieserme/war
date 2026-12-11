@@ -283,7 +283,7 @@ Support section
             type="submit"
             class="btn btn-md btn-secondary hover:btn-primary dark:btn-accent w-full first-letter:uppercase before:content-none"
           >
-            Submit
+            Send
           </button>
         </form>
       </div>
