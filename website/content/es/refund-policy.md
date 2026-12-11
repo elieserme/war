@@ -71,10 +71,10 @@ Refund guidelines section
                 <p
                   class="text-tagline-1 text-secondary dark:text-accent leading-[27px] font-medium sm:text-lg"
                 >
-                  Abre una solicitud desde nuestra [Página de Contacto].
+                  Abre una solicitud desde nuestra <a href="/es/contacto.html" class="text-secondary dark:text-accent" style="text-decoration: underline">Página de Contacto</a>.
                 </p>
                 <p>
-                  Accede a la [Página de Contacto] y completa el formulario con los datos de la cuenta, o escribe a info@decisao.net.
+                  Accede a la <a href="/es/contacto.html" class="text-secondary dark:text-accent" style="text-decoration: underline">Página de Contacto</a> y completa el formulario con los datos de la cuenta, o escribe a <a href="mailto:info@decisao.net" class="text-secondary dark:text-accent" style="text-decoration: underline">info@decisao.net</a>.
                 </p>
               </div>
             </div>

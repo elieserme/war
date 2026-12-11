@@ -71,10 +71,10 @@ Refund guidelines section
                 <p
                   class="text-tagline-1 text-secondary dark:text-accent leading-[27px] font-medium sm:text-lg"
                 >
-                  Open a ticket through our [Contact Page].
+                  Open a ticket through our <a href="/en/contact.html" class="text-secondary dark:text-accent" style="text-decoration: underline">Contact Page</a>.
                 </p>
                 <p>
-                  Visit our [Contact Page] and fill out the form with your account details, or email info@decisao.net.
+                  Visit our <a href="/en/contact.html" class="text-secondary dark:text-accent" style="text-decoration: underline">Contact Page</a> and fill out the form with your account details, or email <a href="mailto:info@decisao.net" class="text-secondary dark:text-accent" style="text-decoration: underline">info@decisao.net</a>.
                 </p>
               </div>
             </div>
