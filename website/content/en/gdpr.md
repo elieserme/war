@@ -42,7 +42,7 @@ LGPD / GDPR details
         <ul class="space-y-3">
           <li class="flex items-start justify-start gap-2">
             <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
-            <p><span class="text-secondary dark:text-accent">Controller: </span>[to be filled: legal entity name], CNPJ [to be filled: CNPJ]. Decides how account, Site form and browsing data are processed.</p>
+            <p><span class="text-secondary dark:text-accent">Controller: </span>12.606.808 IZELI HELENA CINTRA REIS, CNPJ 12.606.808/0001-04. Decides how account, Site form and browsing data are processed.</p>
           </li>
           <li class="flex items-start justify-start gap-2">
             <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
@@ -50,7 +50,7 @@ LGPD / GDPR details
           </li>
           <li class="flex items-start justify-start gap-2">
             <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
-            <p><span class="text-secondary dark:text-accent">Data Protection Officer: </span>[to be filled: DPO name], <a href="mailto:privacidade@decisao.net" class="text-secondary dark:text-accent" style="text-decoration: underline">privacidade@decisao.net</a>.</p>
+            <p><span class="text-secondary dark:text-accent">Data Protection Officer: </span>Izéli Helena Cintra Reis, <a href="mailto:info@decisao.net" class="text-secondary dark:text-accent" style="text-decoration: underline">info@decisao.net</a>.</p>
           </li>
         </ul>
       </div>
@@ -138,7 +138,7 @@ LGPD / GDPR details
           </li>
           <li class="flex items-start justify-start gap-2">
             <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
-            <p><span class="text-secondary dark:text-accent">System infrastructure: </span>API hosting, database, storage and email: [to be filled: providers and countries].</p>
+            <p><span class="text-secondary dark:text-accent">System infrastructure: </span>API hosting, database, storage and email: Oracle Cloud Infrastructure (OCI), Vinhedo (São Paulo) region, Brazil.</p>
           </li>
           <li class="flex items-start justify-start gap-2">
             <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
@@ -206,7 +206,7 @@ LGPD / GDPR details
           </li>
           <li class="flex items-start justify-start gap-2">
             <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
-            <p>To ask for a copy, erasure or any other right, write to <a href="mailto:privacidade@decisao.net" class="text-secondary dark:text-accent" style="text-decoration: underline">privacidade@decisao.net</a>. We reply within 15 days (within one month for requests made under the GDPR).</p>
+            <p>To ask for a copy, erasure or any other right, write to <a href="mailto:info@decisao.net" class="text-secondary dark:text-accent" style="text-decoration: underline">info@decisao.net</a>. We reply within 15 days (within one month for requests made under the GDPR).</p>
           </li>
           <li class="flex items-start justify-start gap-2">
             <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>

@@ -30,7 +30,7 @@ Privacy section
       <div class="space-y-2">
         <h2 data-ns-animate data-delay="0.1">Personal data protection</h2>
         <p data-ns-animate data-delay="0.2">
-          <span class="text-secondary dark:text-accent">decisao.net</span> is a product operated by <span class="text-secondary dark:text-accent">[to be filled: legal entity name]</span>, registered under CNPJ [to be filled: CNPJ], with its registered office at [to be filled: full address]. We offer an online ERP for micro and small businesses and process personal data in accordance with Brazil's General Data Protection Law (Law No. 13,709/2018 — LGPD) and, for people in the European Union, the General Data Protection Regulation (Regulation (EU) 2016/679 — GDPR).
+          <span class="text-secondary dark:text-accent">decisao.net</span> is a product operated by <span class="text-secondary dark:text-accent">12.606.808 IZELI HELENA CINTRA REIS</span>, registered under CNPJ 12.606.808/0001-04, with its registered office at Av. Luiz Eduardo Toledo Prado, 777, Ribeirão Preto, São Paulo, Brazil, postal code 14027-250. We offer an online ERP for micro and small businesses and process personal data in accordance with Brazil's General Data Protection Law (Law No. 13,709/2018 — LGPD) and, for people in the European Union, the General Data Protection Regulation (Regulation (EU) 2016/679 — GDPR).
         </p>
         <p data-ns-animate data-delay="0.2" class="text-tagline-2">Last updated: December 11, 2026</p>
       </div>
@@ -155,7 +155,7 @@ Privacy section
           </li>
           <li>
             <strong class="text-secondary dark:text-accent font-normal">System infrastructure – </strong>
-            API hosting, database, file storage and email delivery: [to be filled: providers and countries]. Learn more on <a href="/en/security.html" class="text-secondary dark:text-accent" style="text-decoration: underline">our Security page</a>.
+            API hosting, database, file storage and email delivery: Oracle Cloud Infrastructure (OCI), in the Vinhedo (São Paulo) region, Brazil. Learn more on <a href="/en/security.html" class="text-secondary dark:text-accent" style="text-decoration: underline">our Security page</a>.
           </li>
           <li>
             <strong class="text-secondary dark:text-accent font-normal">Mercado Pago – </strong>
@@ -229,7 +229,7 @@ Privacy section
           <li>Lodge a complaint with Brazil's National Data Protection Authority (<a href="https://www.gov.br/anpd" class="text-secondary dark:text-accent" style="text-decoration: underline" target="_blank" rel="noopener noreferrer">ANPD</a>) or, in the European Union, with <a href="https://www.edpb.europa.eu/about-edpb/about-edpb/members_en" class="text-secondary dark:text-accent" style="text-decoration: underline" target="_blank" rel="noopener noreferrer">the data protection authority of your country</a></li>
         </ul>
         <p>
-          To exercise these rights, write to our Data Protection Officer, [to be filled: DPO name], at <a href="mailto:privacidade@decisao.net" class="text-secondary dark:text-accent" style="text-decoration: underline">privacidade@decisao.net</a>. We reply within 15 days and, for requests made under the GDPR, within one month.
+          To exercise these rights, write to our Data Protection Officer, Izéli Helena Cintra Reis, at <a href="mailto:info@decisao.net" class="text-secondary dark:text-accent" style="text-decoration: underline">info@decisao.net</a>. We reply within 15 days and, for requests made under the GDPR, within one month.
         </p>
         <p>
           If your data was entered into the System by a client company (for example, you are a customer of a shop that uses decisao.net), please make your request to that company, which is the controller. We help the company handle it.

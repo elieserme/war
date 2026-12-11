@@ -33,7 +33,7 @@ cta:
         <p class="text-tagline-2">Última actualización: 11 de diciembre de 2026</p>
         <div class="space-y-7">
           <p>
-            Este sitio, decisao.net (en adelante denominado decisao.net, sitio o sistema), y el ERP ofrecido en él son propiedad y están operados por [completar: razón social], inscrita en el CNPJ bajo el número [completar: CNPJ] (en adelante denominada decisao.net, nosotros o empresa).
+            Este sitio, decisao.net (en adelante denominado decisao.net, sitio o sistema), y el ERP ofrecido en él son propiedad y están operados por 12.606.808 IZELI HELENA CINTRA REIS, inscrita en el CNPJ bajo el número 12.606.808/0001-04 (en adelante denominada decisao.net, nosotros o empresa).
           </p>
           <p>
             Lee atentamente estos Términos y Condiciones antes de crear una cuenta o usar el sistema. Al acceder al sitio o usar decisao.net, declaras que has leído, comprendido y aceptado estos términos, en nombre propio y en el de la empresa que registres.

@@ -30,7 +30,7 @@ Privacy section
       <div class="space-y-2">
         <h2 data-ns-animate data-delay="0.1">Proteção de dados pessoais</h2>
         <p data-ns-animate data-delay="0.2">
-          <span class="text-secondary dark:text-accent">decisao.net</span> é um produto operado por <span class="text-secondary dark:text-accent">[preencher: razão social]</span>, inscrita no CNPJ sob o número [preencher: CNPJ], com sede em [preencher: endereço completo]. Oferecemos um ERP online para micro e pequenas empresas e tratamos os dados pessoais de acordo com a Lei Geral de Proteção de Dados (Lei nº 13.709/2018 — LGPD) e, para pessoas na União Europeia, com o Regulamento Geral sobre a Proteção de Dados (Regulamento (UE) 2016/679 — GDPR).
+          <span class="text-secondary dark:text-accent">decisao.net</span> é um produto operado por <span class="text-secondary dark:text-accent">12.606.808 IZELI HELENA CINTRA REIS</span>, inscrita no CNPJ sob o número 12.606.808/0001-04, com sede em Av. Luiz Eduardo Toledo Prado, 777, Ribeirão Preto (SP), CEP 14027-250. Oferecemos um ERP online para micro e pequenas empresas e tratamos os dados pessoais de acordo com a Lei Geral de Proteção de Dados (Lei nº 13.709/2018 — LGPD) e, para pessoas na União Europeia, com o Regulamento Geral sobre a Proteção de Dados (Regulamento (UE) 2016/679 — GDPR).
         </p>
         <p data-ns-animate data-delay="0.2" class="text-tagline-2">Última atualização: 11 de dezembro de 2026</p>
       </div>
@@ -155,7 +155,7 @@ Privacy section
           </li>
           <li>
             <strong class="text-secondary dark:text-accent font-normal">Infraestrutura do Sistema – </strong>
-            hospedagem da API, banco de dados, armazenamento de arquivos e envio de e-mails: [preencher: fornecedores e países]. Saiba mais na <a href="/br/seguranca.html" class="text-secondary dark:text-accent" style="text-decoration: underline">nossa página de Segurança</a>.
+            hospedagem da API, banco de dados, armazenamento de arquivos e envio de e-mails: Oracle Cloud Infrastructure (OCI), na região de Vinhedo (SP), Brasil. Saiba mais na <a href="/br/seguranca.html" class="text-secondary dark:text-accent" style="text-decoration: underline">nossa página de Segurança</a>.
           </li>
           <li>
             <strong class="text-secondary dark:text-accent font-normal">Mercado Pago – </strong>
@@ -229,7 +229,7 @@ Privacy section
           <li>Apresentar reclamação à Autoridade Nacional de Proteção de Dados (<a href="https://www.gov.br/anpd" class="text-secondary dark:text-accent" style="text-decoration: underline" target="_blank" rel="noopener noreferrer">ANPD</a>) ou, na União Europeia, à <a href="https://www.edpb.europa.eu/about-edpb/about-edpb/members_en" class="text-secondary dark:text-accent" style="text-decoration: underline" target="_blank" rel="noopener noreferrer">autoridade de proteção de dados do seu país</a></li>
         </ul>
         <p>
-          Para exercer esses direitos, escreva para o nosso encarregado de dados, [preencher: nome do encarregado], em <a href="mailto:privacidade@decisao.net" class="text-secondary dark:text-accent" style="text-decoration: underline">privacidade@decisao.net</a>. Respondemos em até 15 dias e, para pedidos feitos com base na GDPR, em até um mês.
+          Para exercer esses direitos, escreva para o nosso encarregado de dados, Izéli Helena Cintra Reis, em <a href="mailto:info@decisao.net" class="text-secondary dark:text-accent" style="text-decoration: underline">info@decisao.net</a>. Respondemos em até 15 dias e, para pedidos feitos com base na GDPR, em até um mês.
         </p>
         <p>
           Se os seus dados foram cadastrados no Sistema por uma empresa cliente (por exemplo, você é cliente de uma loja que usa a decisao.net), o pedido deve ser feito a essa empresa, que é a controladora. Ajudamos a empresa a atendê-lo.

@@ -33,7 +33,7 @@ cta:
         <p class="text-tagline-2">Last updated: December 11, 2026</p>
         <div class="space-y-7">
           <p>
-            This website, decisao.net (hereinafter referred to as decisao.net, the site, or the system), and the ERP offered on it are owned and operated by [to be filled: legal entity name], registered under CNPJ No. [to be filled: CNPJ] (hereinafter referred to as decisao.net, we, or the company).
+            This website, decisao.net (hereinafter referred to as decisao.net, the site, or the system), and the ERP offered on it are owned and operated by 12.606.808 IZELI HELENA CINTRA REIS, registered under CNPJ No. 12.606.808/0001-04 (hereinafter referred to as decisao.net, we, or the company).
           </p>
           <p>
             Please read these Terms and Conditions carefully before creating an account or using the system. By accessing the site or using decisao.net, you acknowledge that you have read, understood, and agree to these terms on your own behalf and on behalf of the company you register.

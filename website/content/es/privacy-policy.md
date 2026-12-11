@@ -30,7 +30,7 @@ Privacy section
       <div class="space-y-2">
         <h2 data-ns-animate data-delay="0.1">Protección de datos personales</h2>
         <p data-ns-animate data-delay="0.2">
-          <span class="text-secondary dark:text-accent">decisao.net</span> es un producto operado por <span class="text-secondary dark:text-accent">[completar: razón social]</span>, inscrita en el CNPJ con el número [completar: CNPJ], con domicilio en [completar: dirección completa]. Ofrecemos un ERP en línea para micro y pequeñas empresas y tratamos los datos personales de acuerdo con la Ley General de Protección de Datos de Brasil (Ley n.º 13.709/2018 — LGPD) y, para las personas en la Unión Europea, con el Reglamento General de Protección de Datos (Reglamento (UE) 2016/679 — RGPD).
+          <span class="text-secondary dark:text-accent">decisao.net</span> es un producto operado por <span class="text-secondary dark:text-accent">12.606.808 IZELI HELENA CINTRA REIS</span>, inscrita en el CNPJ con el número 12.606.808/0001-04, con domicilio en Av. Luiz Eduardo Toledo Prado, 777, Ribeirão Preto, São Paulo, Brasil, código postal 14027-250. Ofrecemos un ERP en línea para micro y pequeñas empresas y tratamos los datos personales de acuerdo con la Ley General de Protección de Datos de Brasil (Ley n.º 13.709/2018 — LGPD) y, para las personas en la Unión Europea, con el Reglamento General de Protección de Datos (Reglamento (UE) 2016/679 — RGPD).
         </p>
         <p data-ns-animate data-delay="0.2" class="text-tagline-2">Última actualización: 11 de diciembre de 2026</p>
       </div>
@@ -155,7 +155,7 @@ Privacy section
           </li>
           <li>
             <strong class="text-secondary dark:text-accent font-normal">Infraestructura del Sistema – </strong>
-            alojamiento de la API, base de datos, almacenamiento de archivos y envío de correos: [completar: proveedores y países]. Más información en <a href="/es/seguridad.html" class="text-secondary dark:text-accent" style="text-decoration: underline">nuestra página de Seguridad</a>.
+            alojamiento de la API, base de datos, almacenamiento de archivos y envío de correos: Oracle Cloud Infrastructure (OCI), en la región de Vinhedo (São Paulo), Brasil. Más información en <a href="/es/seguridad.html" class="text-secondary dark:text-accent" style="text-decoration: underline">nuestra página de Seguridad</a>.
           </li>
           <li>
             <strong class="text-secondary dark:text-accent font-normal">Mercado Pago – </strong>
@@ -229,7 +229,7 @@ Privacy section
           <li>Presentar una reclamación ante la Autoridad Nacional de Protección de Datos de Brasil (<a href="https://www.gov.br/anpd" class="text-secondary dark:text-accent" style="text-decoration: underline" target="_blank" rel="noopener noreferrer">ANPD</a>) o, en la Unión Europea, ante <a href="https://www.edpb.europa.eu/about-edpb/about-edpb/members_en" class="text-secondary dark:text-accent" style="text-decoration: underline" target="_blank" rel="noopener noreferrer">la autoridad de protección de datos de tu país</a></li>
         </ul>
         <p>
-          Para ejercer estos derechos, escribe a nuestro delegado de protección de datos, [completar: nombre del delegado], en <a href="mailto:privacidade@decisao.net" class="text-secondary dark:text-accent" style="text-decoration: underline">privacidade@decisao.net</a>. Respondemos en un plazo de 15 días y, para solicitudes basadas en el RGPD, de un mes.
+          Para ejercer estos derechos, escribe a nuestro delegado de protección de datos, Izéli Helena Cintra Reis, en <a href="mailto:info@decisao.net" class="text-secondary dark:text-accent" style="text-decoration: underline">info@decisao.net</a>. Respondemos en un plazo de 15 días y, para solicitudes basadas en el RGPD, de un mes.
         </p>
         <p>
           Si tus datos fueron registrados en el Sistema por una empresa cliente (por ejemplo, eres cliente de una tienda que usa decisao.net), haz la solicitud a esa empresa, que es la responsable. Nosotros la ayudamos a atenderla.
