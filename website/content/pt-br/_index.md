@@ -554,7 +554,7 @@ Testimonial section
         <div class="space-y-3">
           <h2 data-ns-animate data-delay="0.2" id="testimonial-heading">
             Empresários
-            <span class="text-primary-500"> que recomendam </span>
+            <span class="text-primary-500"> recomendam </span>
           </h2>
           <p data-ns-animate data-delay="0.3" class="lg:max-w-[628px] max-w-[400px] w-full mx-auto">
             Donos de lojas, oficinas e assistências técnicas experimentaram como nossa plataforma mudou a rotina da empresa.
