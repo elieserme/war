@@ -3,6 +3,23 @@
   data-delay="0.3"
   class="max-md:col-span-full max-lg:col-span-5 lg:col-span-4 max-md:order-1 blog-item bg-background-2 dark:bg-background-6 rounded-[20px] shadow-1 self-start space-y-[52px] max-w-full md:max-w-[410px] px-8 py-[44px]"
 >
+  {{/* Native "clear" (x) of the search field, drawn in the field's text color
+       so it follows the light/dark theme instead of the browser's default blue. */}}
+  <style>
+    #searchArticles::-webkit-search-cancel-button {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      margin-left: 6px;
+      cursor: pointer;
+      opacity: 0.6;
+      background-color: currentColor;
+      -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 6l12 12M18 6L6 18' stroke='black' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 6l12 12M18 6L6 18' stroke='black' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+    #searchArticles::-webkit-search-cancel-button:hover { opacity: 1; }
+  </style>
   {{ $index := partialCached "blog-search-index.html" . site.Language.Lang }}
   {{ $blog := site.GetPage "/blog" }}
   <form
