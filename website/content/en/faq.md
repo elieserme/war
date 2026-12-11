@@ -1306,7 +1306,7 @@ Contact section
             type="submit"
             class="btn btn-md btn-secondary dark:btn-accent w-full before:content-none first-letter:uppercase hover:btn-primary"
           >
-            Submit
+            Send
           </button>
         </form>
       </div>
