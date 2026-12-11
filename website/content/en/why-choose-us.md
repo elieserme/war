@@ -194,7 +194,7 @@ bodyClass: "dark:bg-background-5 bg-white"
         />
       </figure>
       <figure
-        class="absolute -right-[16%] select-none pointer-events-none md:-right-[10%] lg:right-0 top-0"
+        class="absolute -right-[16%] select-none pointer-events-none max-md:hidden md:-right-[10%] lg:right-0 top-0"
         data-ns-animate
         data-delay="0.3"
         data-direction="right"
