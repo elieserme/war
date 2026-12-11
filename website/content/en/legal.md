@@ -25,9 +25,8 @@ bodyClass: "dark:bg-background-7 bg-white"
           The website
           <a href="#" class="text-primary-500 ">https://decisao.net</a>
           is published by: <br />
-          [to be completed: legal name], registered under CNPJ No. [to be completed: CNPJ]. <br />
-          Headquarters: [to be completed: full address] – [city], [state], Brazil <br />
-          State/municipal registration: [to be completed] <br />
+          12.606.808 IZELI HELENA CINTRA REIS, registered under CNPJ No. 12.606.808/0001-04. <br />
+          Headquarters: Av. Luiz Eduardo Toledo Prado, 777 – Ribeirão Preto, São Paulo, Brazil, postal code 14027-250 <br />
           Email address:
           <a href="mailto:info@decisao.net" class="text-primary-500 "
             >info@decisao.net</a
@@ -36,7 +35,7 @@ bodyClass: "dark:bg-background-7 bg-white"
       </div>
       <div data-ns-animate data-delay="0.2" class="space-y-3 py-8">
         <h2 class="text-heading-4 font-normal">Publication director:</h2>
-        <p>[to be completed: name and title]</p>
+        <p>Eliéser Morais dos Reis, Administrator</p>
       </div>
       <div data-ns-animate data-delay="0.3" class="space-y-3 py-8">
         <h2 class="text-heading-4 font-normal">Hosting provider:</h2>

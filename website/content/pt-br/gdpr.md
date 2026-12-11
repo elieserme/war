@@ -1,6 +1,6 @@
 ---
-title: "LGPD"
-seoTitle: "LGPD • decisao.net"
+title: "LGPD e GDPR"
+seoTitle: "LGPD e GDPR • decisao.net"
 description: "decisao.net - ERP online para micro e pequenas empresas: estoque, vendas e PDV, compras, ordens de serviço, financeiro e relatórios em um só lugar, no navegador."
 keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle de estoque", "PDV", "ordem de serviço", "contas a pagar e receber", "fluxo de caixa", "MEI", "Simples Nacional", "decisao.net"]
 layout: "static"
@@ -22,250 +22,199 @@ cta:
 ---
 
       <!-- =========================
-GDPR Details
+LGPD / GDPR details
 ===========================-->
 <section class="pt-32 pb-[200px] sm:pt-36 md:pt-42 xl:pt-[180px]">
   <div class="main-container">
-    <div class="space-y-[70px]">
-      <!-- gdrp  -->
+    <div class="legal-body space-y-[70px]">
       <div data-ns-animate data-delay="0.3" class="space-y-3">
-        <h2>A decisao.net e a Lei Geral de Proteção de Dados (LGPD)</h2>
+        <h2>A decisao.net, a LGPD e a GDPR</h2>
         <p>
-          A Lei Geral de Proteção de Dados Pessoais (Lei nº 13.709/2018 — LGPD) regula o tratamento de dados pessoais no Brasil, por empresas e órgãos públicos, para proteger a liberdade e a privacidade das pessoas. Está em vigor desde setembro de 2020 e é fiscalizada pela Autoridade Nacional de Proteção de Dados (ANPD).
-          <br />
-          <br />
-          Esta página explica como a decisao.net aplica os princípios da LGPD e como os dados da sua empresa e dos seus clientes são tratados com transparência e segurança.
+          A Lei Geral de Proteção de Dados Pessoais (Lei nº 13.709/2018 — LGPD) regula o tratamento de dados pessoais no Brasil e é fiscalizada pela Autoridade Nacional de Proteção de Dados (ANPD). O Regulamento Geral sobre a Proteção de Dados (Regulamento (UE) 2016/679 — GDPR) protege as pessoas que estão na União Europeia.<br /><br />Esta página resume como a decisao.net cumpre as duas leis. Os detalhes estão na <a href="/br/politica-privacidade.html" class="text-secondary dark:text-accent" style="text-decoration: underline">Política de Privacidade</a>.
         </p>
-      </div>
-      <!-- purpose  -->
-      <div data-ns-animate data-delay="0.4" class="space-y-6">
-        <div class="space-y-3">
-          <h3 class="text-heading-4">Objetivo deste documento</h3>
-          <p>
-            Na decisao.net, respeitar a privacidade faz parte do produto. Esta página mostra de forma clara:
-          </p>
-        </div>
-        <ul class="space-y-3">
-          <li class="flex items-center justify-start gap-2">
-            <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span
-            ><span class="text-tagline-1 text-secondary/60 dark:text-accent/60"> Quem somos </span>
-          </li>
-          <li class="flex items-center justify-start gap-2">
-            <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span
-            ><span class="text-tagline-1 text-secondary/60 dark:text-accent/60"
-              >Quais dados tratamos
-            </span>
-          </li>
-          <li class="flex items-center justify-start gap-2">
-            <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span
-            ><span class="text-tagline-1 text-secondary/60 dark:text-accent/60">
-              Por que tratamos esses dados</span
-            >
-          </li>
-          <li class="flex items-center justify-start gap-2">
-            <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span
-            ><span class="text-tagline-1 text-secondary/60 dark:text-accent/60"
-              >Por quanto tempo os mantemos
-            </span>
-          </li>
-          <li class="flex items-center justify-start gap-2">
-            <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span
-            ><span class="text-tagline-1 text-secondary/60 dark:text-accent/60"
-              >Quais fornecedores utilizamos
-            </span>
-          </li>
-          <li class="flex items-center justify-start gap-2">
-            <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span
-            ><span class="text-tagline-1 text-secondary/60 dark:text-accent/60">
-              Quais são os seus direitos</span
-            >
-          </li>
-          <li class="flex items-center justify-start gap-2">
-            <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span
-            ><span class="text-tagline-1 text-secondary/60 dark:text-accent/60">
-              Como atualizar, exportar ou excluir informações
-            </span>
-          </li>
-          <li class="flex items-center justify-start gap-2">
-            <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span
-            ><span class="text-tagline-1 text-secondary/60 dark:text-accent/60">
-              Como falar com o nosso encarregado de dados
-            </span>
-          </li>
-        </ul>
+        <p class="text-tagline-2">Última atualização: 11 de dezembro de 2026</p>
       </div>
 
-      <!-- what is gdpr  -->
-      <div data-ns-animate data-delay="0.5" class="space-y-3">
-        <h3 class="text-heading-4">O que é a LGPD?</h3>
-        <p>
-          Em termos simples, a LGPD dá às pessoas mais controle sobre os seus dados pessoais. Quem trata dados (como a decisao.net) precisa explicar quais dados coleta, para que os usa e com quem os compartilha — e os titulares têm o direito de acessar, corrigir ou pedir a exclusão desses dados.
-          <br />
-          <br />
-          A LGPD também vale para a sua empresa: os dados dos seus clientes cadastrados no ERP são de responsabilidade dela, como controladora, e a decisao.net atua como operadora, tratando esses dados apenas para prestar o serviço.
-        </p>
-      </div>
-
-      <!-- How decisao.net implements LGPD -->
-      <div data-ns-animate data-delay="0.3" class="space-y-3">
-        <h3 class="text-heading-4">Como a decisao.net aplica a LGPD</h3>
-        <p>
-          A decisao.net foi projetada desde o início para proteger os dados: cada empresa só acessa os próprios registros, cada usuário só vê o que o seu perfil permite e toda alteração fica registrada no histórico.
-        </p>
-
-        <div class="space-y-3">
-          <h4 class="text-tagline-1 text-secondary dark:text-accent">Mantemos atualizados os nossos:</h4>
-          <ul class="space-y-1">
-            <li class="flex items-center justify-start gap-2">
-              <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span
-              ><span class="text-tagline-1 text-secondary/60 dark:text-accent/60">
-                Termos e condições
-              </span>
-            </li>
-            <li class="flex items-center justify-start gap-2">
-              <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span
-              ><span class="text-tagline-1 text-secondary/60 dark:text-accent/60">
-                Política de privacidade
-              </span>
-            </li>
-          </ul>
-        </div>
-      </div>
-
-      <!-- Data we collect -->
-      <div data-ns-animate data-delay="0.5" class="space-y-6">
-        <h3 class="text-heading-4">Dados que tratamos</h3>
-        <ul class="space-y-3">
-          <li class="flex items-center justify-start gap-2">
-            <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span>
-            <p>
-              <span class="text-secondary dark:text-accent">Dados da conta: </span>
-              nome, e-mail e telefone dos usuários, e os dados cadastrais da empresa (CNPJ ou CPF, razão social e endereço).
-            </p>
-          </li>
-          <li class="flex items-center justify-start gap-2">
-            <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span>
-            <p>
-              <span class="text-secondary dark:text-accent">Dados de cobrança e acesso: </span>endereço IP, navegador, forma de pagamento da assinatura e registros de acesso exigidos pelo Marco Civil da Internet.
-            </p>
-          </li>
-
-          <li class="flex items-center justify-start gap-2">
-            <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span>
-            <p>
-              <span class="text-secondary dark:text-accent">Dados cadastrados pela sua empresa: </span>clientes, fornecedores, vendas, ordens de serviço e contas, tratados em nome da sua empresa e nunca usados para outros fins.
-            </p>
-          </li>
-        </ul>
-      </div>
-
-      <!-- Why we collect your data -->
-      <div data-ns-animate data-delay="0.5" class="space-y-6">
-        <h3 class="text-heading-4" id="data-purpose">Por que tratamos esses dados</h3>
-        <ul class="space-y-3">
-          <li class="flex items-center justify-start gap-2">
-            <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span
-            ><span class="text-tagline-1 text-secondary/60 dark:text-accent/60">
-              Para criar e gerenciar a sua conta e os seus usuários
-            </span>
-          </li>
-          <li class="flex items-center justify-start gap-2">
-            <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span
-            ><span class="text-tagline-1 text-secondary/60 dark:text-accent/60">
-              Para cobrar a assinatura e prevenir fraudes
-            </span>
-          </li>
-          <li class="flex items-center justify-start gap-2">
-            <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span
-            ><span class="text-tagline-1 text-secondary/60 dark:text-accent/60">
-              Para prestar o suporte e enviar avisos importantes do sistema
-            </span>
-          </li>
-          <li class="flex items-center justify-start gap-2">
-            <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span
-            ><span class="text-tagline-1 text-secondary/60 dark:text-accent/60">
-              Para melhorar o site e o sistema a partir de dados de uso agregados
-            </span>
-          </li>
-        </ul>
-      </div>
-
-      <!-- Third-Party services we use -->
       <div data-ns-animate data-delay="0.3" class="space-y-6">
-        <h3 class="text-heading-4" id="third-party">Fornecedores que utilizamos</h3>
+        <div class="space-y-3">
+          <h3 class="text-heading-4">Quem somos</h3>
+        </div>
         <ul class="space-y-3">
-          <li class="flex items-center justify-start gap-2">
-            <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span>
-            <p>
-              <span class="text-secondary dark:text-accent">Infraestrutura em nuvem: </span>hospedagem, banco de dados, armazenamento de arquivos e envio de e-mails.
-            </p>
+          <li class="flex items-start justify-start gap-2">
+            <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
+            <p><span class="text-secondary dark:text-accent">Controladora: </span>12.606.808 IZELI HELENA CINTRA REIS, CNPJ 12.606.808/0001-04. Decide como são tratados os dados das contas, dos formulários do Site e da navegação.</p>
           </li>
-          <li class="flex items-center justify-start gap-2">
-            <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span>
-            <p>
-              <span class="text-secondary dark:text-accent">Consultas públicas: </span>BrasilAPI e ViaCEP, para preencher dados de CNPJ e endereço a partir do número consultado.
-            </p>
+          <li class="flex items-start justify-start gap-2">
+            <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
+            <p><span class="text-secondary dark:text-accent">Operadora: </span>nos dados que cada empresa cadastra no Sistema (clientes, fornecedores, vendas), a empresa é a controladora e a decisao.net trata esses dados apenas em nome dela.</p>
+          </li>
+          <li class="flex items-start justify-start gap-2">
+            <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
+            <p><span class="text-secondary dark:text-accent">Encarregado de dados: </span>Izéli Helena Cintra Reis, <a href="mailto:info@decisao.net" class="text-secondary dark:text-accent" style="text-decoration: underline">info@decisao.net</a>.</p>
           </li>
         </ul>
       </div>
 
-      <!-- Your data rights -->
-      <div data-ns-animate data-delay="0.4" class="space-y-6">
-        <h3 class="text-heading-4" id="data-rights">Seus direitos como titular</h3>
+      <div data-ns-animate data-delay="0.3" class="space-y-6">
+        <div class="space-y-3">
+          <h3 class="text-heading-4">Dados que tratamos</h3>
+        </div>
         <ul class="space-y-3">
-          <li class="flex items-center justify-start gap-2">
-            <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span>
-            <p>
-              <span class="text-secondary dark:text-accent">Acessar</span> os seus dados pessoais
-            </p>
+          <li class="flex items-start justify-start gap-2">
+            <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
+            <p><span class="text-secondary dark:text-accent">Conta: </span>nome, e-mail e telefone dos usuários e os dados cadastrais da empresa (CNPJ ou CPF, razão social e endereço).</p>
           </li>
-          <li class="flex items-center justify-start gap-2">
-            <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span>
-            <p>
-              <span class="text-secondary dark:text-accent">Corrigir</span> dados incompletos ou desatualizados
-            </p>
+          <li class="flex items-start justify-start gap-2">
+            <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
+            <p><span class="text-secondary dark:text-accent">Contato e suporte: </span>nome, e-mail, telefone (opcional), assunto, mensagem e o endereço IP de quem envia.</p>
           </li>
-          <li class="flex items-center justify-start gap-2">
-            <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span>
-            <p>
-              <span class="text-secondary dark:text-accent">Solicitar</span> a exclusão dos seus dados
-            </p>
+          <li class="flex items-start justify-start gap-2">
+            <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
+            <p><span class="text-secondary dark:text-accent">Cobrança e acesso: </span>dados da assinatura e dos pagamentos e os registros de acesso exigidos pelo Marco Civil da Internet.</p>
           </li>
-          <li class="flex items-center justify-start gap-2">
-            <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span>
-            <p>
-              <span class="text-secondary dark:text-accent">Revogar</span>
-              o consentimento, quando o tratamento depender dele
-            </p>
-          </li>
-          <li class="flex items-center justify-start gap-2">
-            <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span>
-            <p>
-              <span class="text-secondary dark:text-accent">Portar</span> os seus dados, com a exportação dos relatórios e cadastros
-            </p>
+          <li class="flex items-start justify-start gap-2">
+            <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
+            <p><span class="text-secondary dark:text-accent">Dados cadastrados pela sua empresa: </span>clientes, fornecedores, vendas, ordens de serviço e contas, tratados em nome da sua empresa e nunca usados para outros fins.</p>
           </li>
         </ul>
       </div>
 
-      <!--How to manage or delete your data-->
-      <div data-ns-animate data-delay="0.5" class="space-y-6">
-        <h3 class="text-heading-4" id="data-management">Como atualizar ou excluir seus dados</h3>
+      <div data-ns-animate data-delay="0.3" class="space-y-6">
+        <div class="space-y-3">
+          <h3 class="text-heading-4" id="data-purpose">Por que tratamos esses dados</h3>
+        </div>
         <ul class="space-y-3">
-          <li class="flex items-center justify-start gap-2">
-            <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span
-            ><span class="text-tagline-1 text-secondary/60 dark:text-accent/60">
-              Você pode atualizar os seus dados e os da empresa a qualquer momento nas configurações da conta.
-            </span>
+          <li class="flex items-start justify-start gap-2">
+            <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
+            <p><span class="text-secondary dark:text-accent">Prestar o serviço contratado: </span>execução do contrato.</p>
           </li>
-          <li class="flex items-center justify-start gap-2">
-            <span class="bg-secondary dark:bg-accent inline-block size-1.5 rounded-full"></span
-            ><span class="text-tagline-1 text-secondary/60 dark:text-accent/60">
-              Para pedir a exclusão completa ou uma cópia dos seus dados, envie um e-mail para:
-              <span class="text-secondary dark:text-accent">privacidade@decisao.net </span>
-            </span>
+          <li class="flex items-start justify-start gap-2">
+            <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
+            <p><span class="text-secondary dark:text-accent">Cobrar a assinatura e guardar os registros de acesso: </span>obrigação legal.</p>
+          </li>
+          <li class="flex items-start justify-start gap-2">
+            <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
+            <p><span class="text-secondary dark:text-accent">Responder às mensagens, proteger o Sistema e prevenir fraudes: </span>legítimo interesse.</p>
+          </li>
+          <li class="flex items-start justify-start gap-2">
+            <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
+            <p><span class="text-secondary dark:text-accent">Marketing: </span>só com o seu consentimento. Hoje não enviamos.</p>
           </li>
         </ul>
       </div>
+
+      <div data-ns-animate data-delay="0.3" class="space-y-6">
+        <div class="space-y-3">
+          <h3 class="text-heading-4">Por quanto tempo mantemos os dados</h3>
+        </div>
+        <ul class="space-y-3">
+          <li class="flex items-start justify-start gap-2">
+            <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
+            <p><span class="text-secondary dark:text-accent">Mensagens de contato: </span>até 12 meses depois da última resposta ou do encerramento, com o IP apagado depois de 6 meses.</p>
+          </li>
+          <li class="flex items-start justify-start gap-2">
+            <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
+            <p><span class="text-secondary dark:text-accent">Registros de acesso: </span>6 meses.</p>
+          </li>
+          <li class="flex items-start justify-start gap-2">
+            <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
+            <p><span class="text-secondary dark:text-accent">Conta: </span>enquanto estiver ativa. Empresas sem uso por 90 dias são excluídas após dois avisos por e-mail.</p>
+          </li>
+          <li class="flex items-start justify-start gap-2">
+            <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
+            <p><span class="text-secondary dark:text-accent">Cobrança e documentos fiscais: </span>pelo prazo da legislação fiscal, em geral 5 anos.</p>
+          </li>
+        </ul>
+      </div>
+
+      <div data-ns-animate data-delay="0.3" class="space-y-6">
+        <div class="space-y-3">
+          <h3 class="text-heading-4" id="third-party">Fornecedores e transferência internacional</h3>
+        </div>
+        <ul class="space-y-3">
+          <li class="flex items-start justify-start gap-2">
+            <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
+            <p><span class="text-secondary dark:text-accent">Cloudflare: </span>hospedagem do Site (Estados Unidos e rede global).</p>
+          </li>
+          <li class="flex items-start justify-start gap-2">
+            <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
+            <p><span class="text-secondary dark:text-accent">Infraestrutura do Sistema: </span>hospedagem da API, banco de dados, armazenamento e e-mails: Oracle Cloud Infrastructure (OCI), região de Vinhedo (SP), Brasil.</p>
+          </li>
+          <li class="flex items-start justify-start gap-2">
+            <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
+            <p><span class="text-secondary dark:text-accent">Mercado Pago: </span>pagamentos da assinatura.</p>
+          </li>
+          <li class="flex items-start justify-start gap-2">
+            <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
+            <p><span class="text-secondary dark:text-accent">BrasilAPI e ViaCEP: </span>consultas públicas de CNPJ e CEP.</p>
+          </li>
+          <li class="flex items-start justify-start gap-2">
+            <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
+            <p>Transferências para fora do Brasil e da União Europeia usam cláusulas-padrão contratuais (LGPD art. 33; GDPR art. 46) ou decisões de adequação.</p>
+          </li>
+        </ul>
+      </div>
+
+      <div data-ns-animate data-delay="0.3" class="space-y-6">
+        <div class="space-y-3">
+          <h3 class="text-heading-4" id="data-rights">Seus direitos como titular</h3>
+        </div>
+        <ul class="space-y-3">
+          <li class="flex items-start justify-start gap-2">
+            <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
+            <p><span class="text-secondary dark:text-accent">Acessar: </span>os seus dados e confirmar que os tratamos</p>
+          </li>
+          <li class="flex items-start justify-start gap-2">
+            <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
+            <p><span class="text-secondary dark:text-accent">Corrigir: </span>dados incompletos ou desatualizados</p>
+          </li>
+          <li class="flex items-start justify-start gap-2">
+            <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
+            <p><span class="text-secondary dark:text-accent">Excluir, anonimizar ou bloquear: </span>dados desnecessários ou tratados com consentimento, e limitar o tratamento</p>
+          </li>
+          <li class="flex items-start justify-start gap-2">
+            <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
+            <p><span class="text-secondary dark:text-accent">Portar: </span>os seus dados, com a exportação dos relatórios e cadastros</p>
+          </li>
+          <li class="flex items-start justify-start gap-2">
+            <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
+            <p><span class="text-secondary dark:text-accent">Opor-se: </span>a um tratamento baseado no legítimo interesse</p>
+          </li>
+          <li class="flex items-start justify-start gap-2">
+            <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
+            <p><span class="text-secondary dark:text-accent">Revogar: </span>o consentimento, quando o tratamento depender dele</p>
+          </li>
+          <li class="flex items-start justify-start gap-2">
+            <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
+            <p><span class="text-secondary dark:text-accent">Saber: </span>com quem compartilhamos os seus dados</p>
+          </li>
+          <li class="flex items-start justify-start gap-2">
+            <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
+            <p><span class="text-secondary dark:text-accent">Reclamar: </span>à <a href="https://www.gov.br/anpd" class="text-secondary dark:text-accent" style="text-decoration: underline" target="_blank" rel="noopener noreferrer">ANPD</a> ou, na União Europeia, à <a href="https://www.edpb.europa.eu/about-edpb/about-edpb/members_en" class="text-secondary dark:text-accent" style="text-decoration: underline" target="_blank" rel="noopener noreferrer">autoridade de proteção de dados do seu país</a></p>
+          </li>
+        </ul>
+      </div>
+
+      <div data-ns-animate data-delay="0.3" class="space-y-6">
+        <div class="space-y-3">
+          <h3 class="text-heading-4" id="data-management">Como exercer os seus direitos</h3>
+        </div>
+        <ul class="space-y-3">
+          <li class="flex items-start justify-start gap-2">
+            <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
+            <p>Você pode atualizar os seus dados e os da empresa a qualquer momento nas configurações da conta.</p>
+          </li>
+          <li class="flex items-start justify-start gap-2">
+            <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
+            <p>Para pedir uma cópia, a exclusão ou qualquer outro direito, escreva para <a href="mailto:info@decisao.net" class="text-secondary dark:text-accent" style="text-decoration: underline">info@decisao.net</a>. Respondemos em até 15 dias (em até um mês para pedidos feitos com base na GDPR).</p>
+          </li>
+          <li class="flex items-start justify-start gap-2">
+            <span class="bg-secondary dark:bg-accent inline-block size-1.5 shrink-0 rounded-full mt-2.5"></span>
+            <p>Se você é cliente de uma empresa que usa a decisao.net, faça o pedido a essa empresa. Nós a ajudamos a atendê-lo.</p>
+          </li>
+        </ul>
+      </div>
+
     </div>
   </div>
 </section>

@@ -25,9 +25,8 @@ bodyClass: "dark:bg-background-7 bg-white"
           O site
           <a href="#" class="text-primary-500 ">https://decisao.net</a>
           é publicado por: <br />
-          [preencher: razão social], inscrita no CNPJ sob o número [preencher: CNPJ]. <br />
-          Sede: [preencher: endereço completo] – [cidade], [UF], Brasil <br />
-          Inscrição estadual/municipal: [preencher] <br />
+          12.606.808 IZELI HELENA CINTRA REIS, inscrita no CNPJ sob o número 12.606.808/0001-04. <br />
+          Sede: Av. Luiz Eduardo Toledo Prado, 777 – Ribeirão Preto, SP, Brasil, CEP 14027-250 <br />
           Endereço de e-mail:
           <a href="mailto:info@decisao.net" class="text-primary-500 "
             >info@decisao.net</a
@@ -36,7 +35,7 @@ bodyClass: "dark:bg-background-7 bg-white"
       </div>
       <div data-ns-animate data-delay="0.2" class="space-y-3 py-8">
         <h2 class="text-heading-4 font-normal">Responsável pela publicação:</h2>
-        <p>[preencher: nome e cargo]</p>
+        <p>Eliéser Morais dos Reis, Administrador</p>
       </div>
       <div data-ns-animate data-delay="0.3" class="space-y-3 py-8">
         <h2 class="text-heading-4 font-normal">Provedor de hospedagem:</h2>

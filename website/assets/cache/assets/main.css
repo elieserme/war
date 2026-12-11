@@ -910,6 +910,20 @@ body {
   margin-inline: auto;
 }
 
+/* Legal pages (privacy, LGPD/GDPR, terms, refund): the same centred reading column as a blog article */
+.legal-body {
+  max-width: 950px;
+  margin-inline: auto;
+}
+
+/* Long button labels (e.g. "Saiba mais sobre a nossa política de reembolso") wrap on phones */
+.legal-body .section-button {
+  max-width: 100%;
+  white-space: normal;
+  text-wrap: wrap;
+  text-align: center;
+}
+
 .details-body h3 {
   margin-bottom: calc(var(--spacing) * 3);
   font-size: var(--text-heading-5);

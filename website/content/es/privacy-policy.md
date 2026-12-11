@@ -26,76 +26,68 @@ Privacy section
 ===========================-->
 <section class="pt-32 pb-[100px] sm:pt-36 md:pt-42 xl:pt-[180px]">
   <div class="main-container">
-    <div class="privacy-policy space-y-[75px]">
+    <div class="privacy-policy legal-body space-y-[75px]">
       <div class="space-y-2">
         <h2 data-ns-animate data-delay="0.1">Protección de datos personales</h2>
         <p data-ns-animate data-delay="0.2">
-          <span class="text-secondary dark:text-accent">decisao.net</span> es un producto operado por
-          <span class="text-secondary dark:text-accent">[completar: razón social]</span>. Ofrecemos un ERP en línea para micro y pequeñas empresas brasileñas, y nos tomamos muy en serio la protección de los datos personales, de conformidad con la Ley General de Protección de Datos (Ley n.º 13.709/2018 — LGPD).
+          <span class="text-secondary dark:text-accent">decisao.net</span> es un producto operado por <span class="text-secondary dark:text-accent">12.606.808 IZELI HELENA CINTRA REIS</span>, inscrita en el CNPJ con el número 12.606.808/0001-04, con domicilio en Av. Luiz Eduardo Toledo Prado, 777, Ribeirão Preto, São Paulo, Brasil, código postal 14027-250. Ofrecemos un ERP en línea para micro y pequeñas empresas y tratamos los datos personales de acuerdo con la Ley General de Protección de Datos de Brasil (Ley n.º 13.709/2018 — LGPD) y, para las personas en la Unión Europea, con el Reglamento General de Protección de Datos (Reglamento (UE) 2016/679 — RGPD).
         </p>
+        <p data-ns-animate data-delay="0.2" class="text-tagline-2">Última actualización: 11 de diciembre de 2026</p>
       </div>
-      <div data-ns-animate data-delay="0.3" class="space-y-2">
-        <h4>Política de privacidad de decisao.net</h4>
-        <p>
-          Esta Política de Privacidad describe cómo se recopilan, utilizan y comparten los datos personales cuando visitas el sitio, creas una cuenta, utilizas el sistema o contratas un plan en
-          <a href="https://decisao.net" class="text-secondary dark:text-accent">
-            https://decisao.net
-          </a>
-          (el "Sitio" y el "Sistema").
-        </p>
-      </div>
-      <div data-ns-animate data-delay="0.4" class="space-y-6">
+
+      <div data-ns-animate data-delay="0.3" class="space-y-6">
         <div class="space-y-2">
-          <h4>Datos que recopilamos</h4>
+          <h4>Sobre esta política</h4>
           <p>
-            Cuando visitas el Sitio, recopilamos automáticamente cierta información sobre tu dispositivo, como el navegador, la dirección IP, la zona horaria y las cookies instaladas. También registramos las páginas que visitas y cómo llegaste al Sitio. Llamamos a estos datos
-            <span class="text-secondary dark:text-accent">"Información de navegación." </span>
+            Esta Política de Privacidad explica qué datos personales tratamos, para qué, con quién los compartimos, cuánto tiempo los conservamos y cuáles son tus derechos cuando visitas el sitio <a href="https://decisao.net" class="text-secondary dark:text-accent" style="text-decoration: underline">decisao.net</a>, nos escribes por los formularios, creas una cuenta, usas el sistema o contratas un plan (el "Sitio" y el "Sistema").
+          </p>
+          <p>
+            Para los datos de tu cuenta, de los formularios y de la navegación en el Sitio, decisao.net es la responsable del tratamiento: es quien decide cómo se tratan esos datos.
           </p>
         </div>
+      </div>
 
+      <div data-ns-animate data-delay="0.3" class="space-y-6">
+        <div class="space-y-2">
+          <h4>Datos que recopilamos</h4>
+        </div>
         <ul
-          data-ns-animate
-          data-delay="0.5"
           class="text-tagline-1 text-secondary/60 dark:text-accent/60 list-inside space-y-3 font-normal"
         >
           <li>
-            <strong class="text-secondary dark:text-accent font-normal">Cookies – </strong>
-            Pequeños archivos guardados en tu dispositivo, generalmente con un identificador anónimo, utilizados para mantener la sesión y recordar preferencias. <br />
-            ( Más información sobre cookies y cómo desactivarlas:
-            <a href="http://www.allaboutcookies.org" class="text-secondary">
-              http://www.allaboutcookies.org
-            </a>
-            )
+            <strong class="text-secondary dark:text-accent font-normal">Navegación en el Sitio – </strong>
+            Los servidores del alojamiento registran datos técnicos de cada acceso (dirección IP, navegador, fecha, hora y página) para entregar las páginas y protegerlas contra abusos. El Sitio no usa cookies publicitarias, herramientas de analítica ni servicios de seguimiento de terceros, y las fuentes se sirven desde el propio Sitio.
           </li>
           <li>
-            <strong class="text-secondary dark:text-accent font-normal"> Registros de acceso – </strong>
-            Guardan acciones en el Sitio y en el Sistema, con dirección IP, navegador, fecha y hora, tal como exige el Marco Civil de Internet.
+            <strong class="text-secondary dark:text-accent font-normal">Preferencias en el navegador – </strong>
+            El Sitio solo guarda en tu navegador el tema elegido (claro u oscuro) y si cerraste un aviso. Esa información no te identifica y no sale de tu dispositivo, por eso no pedimos consentimiento para ella.
           </li>
           <li>
-            <strong class="text-secondary dark:text-accent font-normal">
-              Historial de cambios –
-            </strong>
-            En el Sistema, cada modificación de un registro guarda el usuario y el momento, para la auditoría de la propia empresa.
+            <strong class="text-secondary dark:text-accent font-normal">Formularios de contacto y soporte – </strong>
+            Nombre, correo electrónico, teléfono (opcional), asunto, mensaje, idioma de la página y la dirección IP de quien envía.
           </li>
           <li>
-            <strong class="text-secondary dark:text-accent font-normal">
-              Herramientas de análisis –
-            </strong>
-            Pueden recopilar información sobre el tráfico y el uso del Sitio para mejorar nuestras páginas.
+            <strong class="text-secondary dark:text-accent font-normal">Cuenta y suscripción – </strong>
+            Nombre, correo y teléfono de los usuarios, datos de la empresa (CNPJ o CPF, razón social y dirección) y los datos de facturación. La tarjeta se escribe en los campos de Mercado Pago y no pasa por nuestros servidores.
+          </li>
+          <li>
+            <strong class="text-secondary dark:text-accent font-normal">Uso del Sistema – </strong>
+            Registros de acceso (dirección IP, fecha y hora), como exige el Marco Civil de Internet de Brasil, y el historial de cambios de cada registro, con el usuario y el momento, para la auditoría de la propia empresa.
           </li>
         </ul>
       </div>
 
+
       <div>
-        <div class="grid grid-cols-12 items-center gap-y-[100px] lg:gap-[100px]">
-          <div class="col-span-12 lg:col-span-6">
+        <div class="grid grid-cols-1 items-center gap-10 lg:grid-cols-2 lg:gap-16">
+          <div>
             <div data-ns-animate data-delay="0.6" class="text-left">
               <p class="max-w-[550px]">
-                Cuando creas una cuenta o contratas un plan, recopilamos tu nombre, correo electrónico, teléfono, los datos de la empresa (CNPJ o CPF, razón social, dirección) y los datos necesarios para el cobro. Los datos que tu empresa registra en el Sistema (clientes, proveedores, ventas) son tratados por nosotros únicamente como operadores, en nombre de tu empresa.
+                Los datos que tu empresa registra en el Sistema (clientes, proveedores, ventas, órdenes de servicio y cuentas) son de tu empresa. Sobre esos datos, tu empresa es la responsable del tratamiento y decisao.net es la encargada: los tratamos solo para prestar el servicio, según las instrucciones de tu empresa, y nunca para otros fines.
               </p>
             </div>
           </div>
-          <div class="col-span-12 lg:col-span-6">
+          <div>
             <figure
               data-ns-animate
               data-delay="0.7"
@@ -111,103 +103,166 @@ Privacy section
         </div>
       </div>
 
-      <div data-ns-animate data-delay="0.5" class="space-y-6">
+      <div data-ns-animate data-delay="0.3" class="space-y-6">
         <div class="space-y-2">
-          <h4>Cómo usamos los datos personales</h4>
-          <p>Usamos los datos de la cuenta para:</p>
-        </div>
-        <ul
-          class="text-tagline-1 text-secondary/60 dark:text-accent/60 list-inside space-y-3 font-normal"
-        >
-          <li>Prestar el servicio, cobrar la suscripción y emitir las facturas</li>
-          <li>Comunicar avisos de la cuenta, del sistema y del soporte</li>
-          <li>Prevenir fraudes y proteger la seguridad de las cuentas</li>
-          <li>
-            Enviar novedades de decisao.net, cuando lo autorices
-          </li>
-        </ul>
-        <div class="space-y-2">
-          <p class="text-secondary dark:text-accent">Usamos la información de navegación para:</p>
-
-          <ul
-            class="text-tagline-1 text-secondary/60 dark:text-accent/60 list-inside space-y-3 font-normal"
-          >
-            <li>Mejorar el Sitio y el Sistema</li>
-            <li>Medir el rendimiento y la disponibilidad del servicio</li>
-            <li>Detectar accesos sospechosos y riesgos de seguridad</li>
-          </ul>
-        </div>
-      </div>
-
-      <div data-ns-animate data-delay="0.6" class="space-y-6">
-        <div class="space-y-2">
-          <h4>Compartición de datos</h4>
+          <h4>Para qué usamos los datos y con qué base legal</h4>
           <p>
-            Compartimos datos únicamente con proveedores necesarios para operar el servicio, que tratan los datos en nuestro nombre:
+            Cada uso tiene una base legal en la LGPD (art. 7) y en el RGPD (art. 6):
           </p>
         </div>
         <ul
           class="text-tagline-1 text-secondary/60 dark:text-accent/60 list-inside space-y-3 font-normal"
         >
           <li>
-            Alojamiento, base de datos y almacenamiento de archivos en la nube, así como el servicio de envío de correos electrónicos (Más información en
-            <a href="#" class="text-secondary dark:text-accent"> nuestra página de Seguridad </a>)
+            <strong class="text-secondary dark:text-accent font-normal">Responder a los mensajes de contacto y soporte – </strong>
+            interés legítimo (LGPD art. 7, IX; RGPD art. 6.1.f) o, cuando pides contratar, medidas precontractuales (LGPD art. 7, V; RGPD art. 6.1.b).
           </li>
-          <li>Procesador de pagos de la suscripción: [completar]</li>
+          <li>
+            <strong class="text-secondary dark:text-accent font-normal">Crear y mantener la cuenta, prestar el servicio, dar soporte y enviar avisos del Sistema – </strong>
+            ejecución del contrato (LGPD art. 7, V; RGPD art. 6.1.b).
+          </li>
+          <li>
+            <strong class="text-secondary dark:text-accent font-normal">Cobrar la suscripción, emitir documentos fiscales y conservar los registros de acceso – </strong>
+            cumplimiento de una obligación legal (LGPD art. 7, II; RGPD art. 6.1.c).
+          </li>
+          <li>
+            <strong class="text-secondary dark:text-accent font-normal">Proteger el Sitio y el Sistema, prevenir fraudes y mejorar el servicio con datos agregados – </strong>
+            interés legítimo (LGPD art. 7, IX; RGPD art. 6.1.f).
+          </li>
+          <li>
+            <strong class="text-secondary dark:text-accent font-normal">Comunicaciones de marketing – </strong>
+            hoy no enviamos. Si empezamos a enviarlas, será solo con tu consentimiento (LGPD art. 7, I; RGPD art. 6.1.a), que podrás retirar en cualquier momento.
+          </li>
         </ul>
+        <p>
+          No tomamos decisiones automatizadas que produzcan efectos jurídicos sobre ti ni elaboramos perfiles de comportamiento.
+        </p>
       </div>
 
-      <div data-ns-animate data-delay="0.7" class="space-y-6">
+      <div data-ns-animate data-delay="0.3" class="space-y-6">
         <div class="space-y-2">
-          <h4>Consultas públicas</h4>
+          <h4>Comunicación de datos</h4>
           <p>
-            Para completar registros, el Sistema consulta datos públicos de CNPJ y CEP en servicios como BrasilAPI y ViaCEP. Solo se envía el número consultado.
+            No vendemos ni alquilamos datos personales. Solo compartimos datos con proveedores que los tratan en nuestro nombre, bajo contrato, y con autoridades cuando la ley lo exige:
           </p>
-        </div>
-      </div>
-
-      <div data-ns-animate data-delay="0.8" class="space-y-6">
-        <div class="space-y-2">
-          <h4>Tus derechos</h4>
-          <p>Como titular de datos, en virtud de la LGPD, puedes:</p>
         </div>
         <ul
           class="text-tagline-1 text-secondary/60 dark:text-accent/60 list-inside space-y-3 font-normal"
         >
-          <li>Confirmar el tratamiento, acceder, corregir, portar o solicitar la eliminación de tus datos personales, además de revocar consentimientos.</li>
           <li>
-            Para ejercer estos derechos, comunícate con nuestro encargado de protección de datos en
-            <a href="mailto:privacidade@decisao.net" class="text-secondary dark:text-accent">
-              privacidade@decisao.net
-            </a>
+            <strong class="text-secondary dark:text-accent font-normal">Cloudflare, Inc. – </strong>
+            alojamiento del Sitio y red de distribución de contenidos.
+          </li>
+          <li>
+            <strong class="text-secondary dark:text-accent font-normal">Infraestructura del Sistema – </strong>
+            alojamiento de la API, base de datos, almacenamiento de archivos y envío de correos: Oracle Cloud Infrastructure (OCI), en la región de Vinhedo (São Paulo), Brasil. Más información en <a href="/es/seguridad.html" class="text-secondary dark:text-accent" style="text-decoration: underline">nuestra página de Seguridad</a>.
+          </li>
+          <li>
+            <strong class="text-secondary dark:text-accent font-normal">Mercado Pago – </strong>
+            procesamiento de los pagos de la suscripción (Pix y tarjeta).
+          </li>
+          <li>
+            <strong class="text-secondary dark:text-accent font-normal">BrasilAPI y ViaCEP – </strong>
+            consultas públicas de CNPJ y código postal (CEP) para completar registros. Solo se envía el número consultado.
           </li>
         </ul>
       </div>
 
-      <div data-ns-animate data-delay="0.9" class="space-y-6">
+      <div data-ns-animate data-delay="0.3" class="space-y-6">
         <div class="space-y-2">
-          <h4>Retención de datos</h4>
+          <h4>Transferencias internacionales</h4>
           <p>
-            Conservamos los datos mientras la cuenta esté activa y durante el plazo exigido por la ley. Las empresas sin acceso durante 90 días se eliminan, previo envío de dos avisos por correo electrónico.
+            Algunos proveedores, como Cloudflare, tratan datos en servidores fuera de Brasil y de la Unión Europea, incluso en Estados Unidos.
+          </p>
+          <p>
+            En esos casos usamos las garantías previstas en la ley: cláusulas contractuales tipo aprobadas por la ANPD (LGPD art. 33, II, y Resolución CD/ANPD n.º 19/2024) y por la Comisión Europea (RGPD art. 46), o decisiones de adecuación cuando existan. Puedes pedir más información sobre estas garantías escribiendo a nuestro delegado de protección de datos.
           </p>
         </div>
       </div>
 
-      <div data-ns-animate data-delay="1" class="space-y-6">
+      <div data-ns-animate data-delay="0.3" class="space-y-6">
+        <div class="space-y-2">
+          <h4>Cuánto tiempo conservamos los datos</h4>
+        </div>
+        <ul
+          class="text-tagline-1 text-secondary/60 dark:text-accent/60 list-inside space-y-3 font-normal"
+        >
+          <li>
+            <strong class="text-secondary dark:text-accent font-normal">Mensajes de contacto y soporte – </strong>
+            hasta 12 meses después de la última respuesta o del cierre. La dirección IP de quien envió se borra a los 6 meses.
+          </li>
+          <li>
+            <strong class="text-secondary dark:text-accent font-normal">Registros de acceso – </strong>
+            6 meses, como exige el Marco Civil de Internet (art. 15).
+          </li>
+          <li>
+            <strong class="text-secondary dark:text-accent font-normal">Cuenta y datos de la empresa – </strong>
+            mientras la cuenta esté activa. Las empresas sin uso durante 90 días se eliminan con sus datos, tras dos avisos por correo.
+          </li>
+          <li>
+            <strong class="text-secondary dark:text-accent font-normal">Datos de facturación y documentos fiscales – </strong>
+            durante el plazo exigido por la legislación fiscal, en general 5 años.
+          </li>
+        </ul>
+        <p>
+          Pasados esos plazos, los datos se eliminan o se anonimizan.
+        </p>
+      </div>
+
+      <div data-ns-animate data-delay="0.3" class="space-y-6">
+        <div class="space-y-2">
+          <h4 id="derechos">Tus derechos</h4>
+          <p>
+            Según la LGPD (art. 18) y el RGPD (arts. 15 a 22), puedes en cualquier momento:
+          </p>
+        </div>
+        <ul
+          class="text-tagline-1 text-secondary/60 dark:text-accent/60 list-inside space-y-3 font-normal"
+        >
+          <li>Confirmar si tratamos tus datos y acceder a ellos</li>
+          <li>Rectificar datos incompletos, inexactos o desactualizados</li>
+          <li>Pedir la anonimización, el bloqueo o la supresión de datos innecesarios, excesivos o tratados de forma ilícita, y la limitación del tratamiento</li>
+          <li>Pedir la portabilidad de tus datos</li>
+          <li>Pedir la supresión de los datos tratados con tu consentimiento y retirar el consentimiento</li>
+          <li>Saber con qué entidades compartimos tus datos y qué consecuencias tiene no dar el consentimiento</li>
+          <li>Oponerte a un tratamiento basado en el interés legítimo</li>
+          <li>Presentar una reclamación ante la Autoridad Nacional de Protección de Datos de Brasil (<a href="https://www.gov.br/anpd" class="text-secondary dark:text-accent" style="text-decoration: underline" target="_blank" rel="noopener noreferrer">ANPD</a>) o, en la Unión Europea, ante <a href="https://www.edpb.europa.eu/about-edpb/about-edpb/members_en" class="text-secondary dark:text-accent" style="text-decoration: underline" target="_blank" rel="noopener noreferrer">la autoridad de protección de datos de tu país</a></li>
+        </ul>
+        <p>
+          Para ejercer estos derechos, escribe a nuestro delegado de protección de datos, Izéli Helena Cintra Reis, en <a href="mailto:info@decisao.net" class="text-secondary dark:text-accent" style="text-decoration: underline">info@decisao.net</a>. Respondemos en un plazo de 15 días y, para solicitudes basadas en el RGPD, de un mes.
+        </p>
+        <p>
+          Si tus datos fueron registrados en el Sistema por una empresa cliente (por ejemplo, eres cliente de una tienda que usa decisao.net), haz la solicitud a esa empresa, que es la responsable. Nosotros la ayudamos a atenderla.
+        </p>
+      </div>
+
+      <div data-ns-animate data-delay="0.3" class="space-y-6">
+        <div class="space-y-2">
+          <h4>Seguridad</h4>
+          <p>
+            Los datos viajan por conexiones cifradas (HTTPS), cada empresa solo accede a sus propios registros y las contraseñas se guardan con Argon2id. Más información en <a href="/es/seguridad.html" class="text-secondary dark:text-accent" style="text-decoration: underline">nuestra página de Seguridad</a>.
+          </p>
+        </div>
+      </div>
+
+      <div data-ns-animate data-delay="0.3" class="space-y-6">
         <div class="space-y-2">
           <h4>Menores de edad</h4>
-          <p>El Sitio y el Sistema no están destinados a menores de 18 años.</p>
+          <p>
+            El Sitio y el Sistema no están destinados a menores de 18 años.
+          </p>
         </div>
       </div>
 
-      <div data-ns-animate data-delay="1.1" class="space-y-6">
+      <div data-ns-animate data-delay="0.3" class="space-y-6">
         <div class="space-y-2">
           <h4>Cambios</h4>
           <p>
-            Podemos actualizar esta Política de Privacidad para reflejar cambios en nuestras prácticas o por motivos legales y regulatorios. Avisaremos a los clientes por correo electrónico sobre los cambios relevantes.
+            Podemos actualizar esta Política de Privacidad para reflejar cambios en nuestras prácticas o por motivos legales y regulatorios. La fecha de la última actualización aparece al inicio de la página, y avisamos a los clientes por correo sobre los cambios relevantes.
           </p>
         </div>
       </div>
+
     </div>
   </div>
 </section>
