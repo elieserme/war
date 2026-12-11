@@ -126,7 +126,7 @@ Privacy section
             compliance with a legal obligation (LGPD art. 7, II; GDPR art. 6(1)(c)).
           </li>
           <li>
-            <strong class="text-secondary dark:text-accent font-normal">Protecting the Site and the System, preventing fraud and improving the service with aggregated data – </strong>
+            <strong class="text-secondary dark:text-accent font-normal">Protecting the Site and the System, preventing fraud and improving the service with anonymous, aggregated usage statistics – </strong>
             legitimate interests (LGPD art. 7, IX; GDPR art. 6(1)(f)).
           </li>
           <li>

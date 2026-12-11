@@ -126,7 +126,7 @@ Privacy section
             cumplimiento de una obligación legal (LGPD art. 7, II; RGPD art. 6.1.c).
           </li>
           <li>
-            <strong class="text-secondary dark:text-accent font-normal">Proteger el Sitio y el Sistema, prevenir fraudes y mejorar el servicio con datos agregados – </strong>
+            <strong class="text-secondary dark:text-accent font-normal">Proteger el Sitio y el Sistema, prevenir fraudes y mejorar el servicio con estadísticas de uso anónimas y agregadas – </strong>
             interés legítimo (LGPD art. 7, IX; RGPD art. 6.1.f).
           </li>
           <li>
