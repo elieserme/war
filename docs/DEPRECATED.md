@@ -90,6 +90,15 @@ O frontend atual nasceu do zero em `6c35e786`. A pasta `examples/` mantém só o
 | `docs/06-frontend-metronic.md` | Adaptação da template Metronic (demo 6) e o mapeamento das telas | `2512b055^` (renomeado para `06-frontend.md` e reescrito em `2512b055`) |
 | `docs/10-entrega-api-f4-a-f10.md` | Entrega das fases F4 a F10 na API Quarkus | `2512b055^` |
 | `docs/DECISIONS.md` antigo | O histórico das trocas de stack e os seus benchmarks (Quarkus → ASP.NET Core, ASP.NET Core → Rust → Go), as decisões de cada API e do frontend Metronic | `2512b055^` |
+| `docs/12-desktop-lazarus.md` | O plano e as decisões do app desktop Lazarus (FPC, LCL, DLLs, TLS do OpenSSL, high DPI em 96 DPI, Inno Setup) | tag `archive/desktop-lazarus-2026-12-10` (substituído por `12-desktop.md`) |
 | `docs/02`, `03`, `04`, `05`, `07`, `08`, `09` e `README.md` antigos | As versões com `tenant_id` em toda tabela (FKs compostas, `TenantModel`), a API Rust (sqlx, `cargo test`, HAProxy na compressão), as pastas `templates/` e o Metronic | `2512b055` |
 
 O modelo com `tenant_id` como discriminador (Quarkus, ASP.NET Core e Rust) foi trocado pelo schema por empresa da API Go (`t_<cnpj>`, `02-api.md` §6.1).
+
+## 5. App desktop Lazarus
+
+| O quê | Período | Onde estava | Último estado | Removido em |
+|-------|---------|-------------|---------------|-------------|
+| **App desktop Lazarus** (Free Pascal 3.2.2, LCL win32, 32 bits; SQLdb + SQLite, fphttpclient + OpenSSL 3, fpjson; instalador Inno Setup 6 e atualização pelo GitHub com manifesto Ed25519) | 2026-11-23 a 2026-12-10 | `desktop/`, `.github/workflows/desktop.yml` e `docs/12-desktop-lazarus.md`; as releases em `decisao/atende-windows` (v0.2.0) | `8b95d4b2`, tag `archive/desktop-lazarus-2026-12-10` | trocado pelo app C# e Avalonia (12), para sair na Microsoft Store e no Linux (DECISIONS.md "Desktop em C# e Avalonia") |
+
+Para recuperar: `git checkout archive/desktop-lazarus-2026-12-10 -- desktop .github/workflows/desktop.yml docs/12-desktop-lazarus.md`. Compila com o Lazarus 4.8 32 bits em `C:\lazarus` (`lazbuild decisao.lpi`), 67 testes FPCUnit em `desktop/tests`. As funções (fases F12.1 a F12.6 e o instalador) são as que o app C# refaz; o desenho da sincronização, das regras offline e do banco local (12 §3 a §5, §7) continua valendo. Os computadores com o v0.2.0 instalado não migram: o app novo começa com um banco local vazio (a primeira sincronização carrega tudo) e as releases do app C# continuam em `decisao/atende-windows`, a partir da 0.3.0 (o v0.2.0 recusa o `latest.json` delas, assinado com outra chave, e não se atualiza sozinho: o app novo se instala à parte).

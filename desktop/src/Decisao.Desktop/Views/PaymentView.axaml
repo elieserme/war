@@ -1,0 +1,78 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Decisao.Desktop.ViewModels"
+             x:Class="Decisao.Desktop.Views.PaymentView"
+             x:DataType="vm:PaymentViewModel">
+  <!-- The payment (docs/12 §4.1): Alt+1..9 picks the method, Enter adds the value or finishes. -->
+  <UserControl.KeyBindings>
+    <KeyBinding Gesture="Alt+D1" Command="{Binding PickMethodCommand}" CommandParameter="1" />
+    <KeyBinding Gesture="Alt+D2" Command="{Binding PickMethodCommand}" CommandParameter="2" />
+    <KeyBinding Gesture="Alt+D3" Command="{Binding PickMethodCommand}" CommandParameter="3" />
+    <KeyBinding Gesture="Alt+D4" Command="{Binding PickMethodCommand}" CommandParameter="4" />
+    <KeyBinding Gesture="Alt+D5" Command="{Binding PickMethodCommand}" CommandParameter="5" />
+    <KeyBinding Gesture="Alt+D6" Command="{Binding PickMethodCommand}" CommandParameter="6" />
+    <KeyBinding Gesture="Alt+D7" Command="{Binding PickMethodCommand}" CommandParameter="7" />
+    <KeyBinding Gesture="Alt+D8" Command="{Binding PickMethodCommand}" CommandParameter="8" />
+    <KeyBinding Gesture="Alt+D9" Command="{Binding PickMethodCommand}" CommandParameter="9" />
+  </UserControl.KeyBindings>
+  <Grid ColumnDefinitions="200,16,*" RowDefinitions="Auto,*,Auto">
+    <TextBlock Grid.ColumnSpan="3" Classes="total" Text="{Binding TotalText}" Margin="0,0,0,12" />
+    <StackPanel Grid.Row="1" Spacing="6">
+      <TextBlock Text="Forma (Alt+número)" Classes="small muted" />
+      <ListBox ItemsSource="{Binding Methods}" SelectedItem="{Binding SelectedMethod}" Classes="rows">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:MethodView">
+            <TextBlock Text="{Binding Label}" />
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </StackPanel>
+    <StackPanel Grid.Row="1" Grid.Column="2" Spacing="8">
+      <Grid ColumnDefinitions="*,10,*,10,90" RowDefinitions="Auto,Auto">
+        <TextBlock Text="Valor" Classes="small muted" />
+        <TextBox Grid.Row="1" Text="{Binding AmountText}" FontSize="16">
+          <TextBox.KeyBindings>
+            <KeyBinding Gesture="Enter" Command="{Binding EnterCommand}" />
+          </TextBox.KeyBindings>
+        </TextBox>
+        <TextBlock Grid.Column="2" Text="Recebido (troco)" Classes="small muted" IsEnabled="{Binding TakesChange}" />
+        <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding ReceivedText}" FontSize="16" IsEnabled="{Binding TakesChange}">
+          <TextBox.KeyBindings>
+            <KeyBinding Gesture="Enter" Command="{Binding EnterCommand}" />
+          </TextBox.KeyBindings>
+        </TextBox>
+        <TextBlock Grid.Column="4" Text="Parcelas" Classes="small muted" />
+        <NumericUpDown Grid.Row="1" Grid.Column="4" Value="{Binding Installments}" Minimum="1" Maximum="{Binding MaxInstallments}"
+                       Increment="1" FormatString="0" IsEnabled="{Binding TakesInstallments}" />
+      </Grid>
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Content="Adicionar" Command="{Binding AddCommand}" IsEnabled="{Binding CanAdd}" />
+        <Button Content="Remover" Command="{Binding RemovePaymentCommand}" />
+      </StackPanel>
+      <Border Classes="card" Padding="4" MinHeight="120">
+        <ListBox ItemsSource="{Binding Payments}" SelectedItem="{Binding SelectedPayment}" Classes="rows">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:PaymentRowView">
+              <Grid ColumnDefinitions="*,110,110">
+                <TextBlock Text="{Binding Method}" />
+                <TextBlock Grid.Column="1" Text="{Binding Amount}" HorizontalAlignment="Right" />
+                <TextBlock Grid.Column="2" Text="{Binding Received}" HorizontalAlignment="Right" Classes="muted" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Border>
+      <TextBlock Classes="error" Text="{Binding Error}" />
+    </StackPanel>
+    <DockPanel Grid.Row="2" Grid.ColumnSpan="3" Margin="0,14,0,0">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+        <Button Content="Voltar (Esc)" Command="{Binding CancelCommand}" />
+        <Button Classes="accent" Content="Concluir a venda" Command="{Binding FinishCommand}" IsEnabled="{Binding CanFinish}" />
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
+        <TextBlock Classes="h2" Text="{Binding RemainingText}" />
+        <TextBlock Classes="h2" Text="{Binding ChangeText}" Foreground="{DynamicResource Brand.Primary}" />
+      </StackPanel>
+    </DockPanel>
+  </Grid>
+</UserControl>

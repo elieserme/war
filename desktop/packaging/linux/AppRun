@@ -1,0 +1,4 @@
+#!/bin/sh
+# The entry of the AppImage (docs/12 §11): the app published self-contained in usr/bin.
+here="$(dirname "$(readlink -f "$0")")"
+exec "$here/usr/bin/decisao" "$@"

@@ -1,0 +1,64 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Decisao.Desktop.ViewModels"
+             xmlns:c="using:Decisao.Desktop.Controls"
+             x:Class="Decisao.Desktop.Views.ServiceOrdersView"
+             x:DataType="vm:ServiceOrdersViewModel">
+  <!-- The service orders (docs/12 §5.1): F2 new, F3 search. -->
+  <UserControl.KeyBindings>
+    <KeyBinding Gesture="F2" Command="{Binding NewCommand}" />
+    <KeyBinding Gesture="F3" Command="{Binding GoSearchCommand}" />
+  </UserControl.KeyBindings>
+  <Grid ColumnDefinitions="*,16,320">
+    <DockPanel>
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="*,10,200,10,Auto" Margin="0,0,0,10">
+        <TextBox Name="SearchBox" Text="{Binding Search}" PlaceholderText="Código, cliente, equipamento, série ou IMEI (F3)">
+          <TextBox.InnerLeftContent>
+            <c:Icon Kind="Search" Width="18" Height="18" Margin="8,0,0,0" />
+          </TextBox.InnerLeftContent>
+        </TextBox>
+        <ComboBox Grid.Column="2" ItemsSource="{Binding StatusNames}" SelectedIndex="{Binding StatusIndex}"
+                  HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
+        <Button Grid.Column="4" Classes="accent" Command="{Binding NewCommand}" IsEnabled="{Binding CanCreate}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <c:Icon Kind="Plus" Width="16" Height="16" Foreground="White" />
+            <TextBlock Text="Nova OS (F2)" />
+          </StackPanel>
+        </Button>
+      </Grid>
+      <Border Classes="card" Padding="4">
+        <DockPanel>
+          <Border DockPanel.Dock="Top" Classes="header">
+            <Grid ColumnDefinitions="120,110,76,*,*,96">
+              <TextBlock Text="Código" />
+              <TextBlock Grid.Column="1" Text="Situação" />
+              <TextBlock Grid.Column="2" Text="Prioridade" />
+              <TextBlock Grid.Column="3" Text="Cliente" />
+              <TextBlock Grid.Column="4" Text="Equipamento" />
+              <TextBlock Grid.Column="5" Text="Aberta" />
+            </Grid>
+          </Border>
+          <ListBox Classes="rows" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:OrderRowView">
+                <Grid ColumnDefinitions="120,110,76,*,*,96">
+                  <TextBlock Text="{Binding Code}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="1" Text="{Binding Status}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="2" Text="{Binding Priority}" Classes.error="{Binding Urgent}" />
+                  <TextBlock Grid.Column="3" Text="{Binding Customer}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+                  <TextBlock Grid.Column="4" Text="{Binding Equipment}" TextTrimming="CharacterEllipsis" Classes="muted" Margin="0,0,8,0" />
+                  <TextBlock Grid.Column="5" Text="{Binding OpenedAt}" Classes="small muted" VerticalAlignment="Center" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+    </DockPanel>
+    <Border Grid.Column="2" Classes="card">
+      <ScrollViewer>
+        <SelectableTextBlock Text="{Binding Detail}" TextWrapping="Wrap" />
+      </ScrollViewer>
+    </Border>
+  </Grid>
+</UserControl>

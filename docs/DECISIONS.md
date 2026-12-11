@@ -2,8 +2,17 @@
 
 Decisões tomadas durante a implementação que não estavam na especificação ou que se afastam dela.
 Cada item cita a seção afetada. Só entra aqui o que vale para o código em uso; as stacks e decisões
-abandonadas (APIs Quarkus, ASP.NET Core, Rust e Django, frontend Metronic, PgBouncer) estão em
+abandonadas (APIs Quarkus, ASP.NET Core, Rust e Django, frontend Metronic, PgBouncer, app desktop Lazarus) estão em
 [DEPRECATED.md](DEPRECATED.md).
+
+## Desktop em C# e Avalonia (2026-12-10; 12)
+
+O app desktop Lazarus (só Windows, 32 bits, instalador próprio) foi **arquivado** e refeito em
+**C# (.NET 10) com Avalonia 12**, com as mesmas funções, para sair na **Microsoft Store** (MSIX) e
+ter uma versão **Linux** (AppImage) para baixar. MVVM com o CommunityToolkit.Mvvm e o banco local no
+**EF Core com SQLite** (as migrações do EF no lugar das numeradas à mão); o resto do desenho (o sync,
+as regras offline, a fila) não muda, nem as rotas da API. Os computadores com o app Lazarus não
+migram (não havia uso real): o app novo começa vazio. Como recuperar o Lazarus: DEPRECATED.md §5.
 
 ## API Django arquivada (2026-12-05)
 

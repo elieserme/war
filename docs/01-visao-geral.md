@@ -82,7 +82,7 @@ erp/
 ├── frontend/                # web: React 19, Vite, Tailwind 4 e shadcn/ui, npm (06)
 ├── website/                 # site institucional (Hugo)
 ├── mobile/                  # app Expo da decisao.net, a partir de examples/mobile/, npm (07)
-├── desktop/                 # app Lazarus (Windows) da decisao.net, offline first com SQLite (12)
+├── desktop/                 # app C#/Avalonia (Windows e Linux) da decisao.net, offline first com SQLite (12)
 ├── examples/                # referências fora do build (somente leitura)
 │   ├── mobile/              # template Soft UI Pro React Native (base do mobile/)
 │   ├── website/             # template de origem do website/
@@ -124,7 +124,7 @@ Usar a **versão estável mais recente** de cada item na data de geração, resp
 | Frontend admin | React 18, MUI 6, MUI X Data Grid, React Router 6 (05) | O painel da plataforma, sem refine desde a P2 (10) |
 | Frontend web | React 19, Vite 7, TypeScript, Tailwind 4, shadcn/ui (Radix), React Router 7, TanStack Table, react-intl, layout do exemplo dashboard do shadcn (06) | — |
 | Mobile (`mobile/`, decisao.net) | Template Soft UI Pro React Native (`examples/mobile/`): Expo, React Native, React Navigation 7 (drawer + stack) | Expo SDK 58, React Native 0.88 (New Architecture, sempre ligada), React 19.3, Reanimated 4 (07 §2.3) |
-| Desktop (`desktop/`, decisao.net) | Lazarus/LCL, só as bibliotecas do FPC: SQLdb + SQLite, fphttpclient + OpenSSL 3, fpjson (12) | Lazarus 4.8, FPC 3.2.2, por ora 32 bits; SQLite 3.54, OpenSSL 3.5 LTS |
+| Desktop (`desktop/`, decisao.net) | C# com Avalonia (MVVM: CommunityToolkit.Mvvm), EF Core + SQLite, HttpClient (12) | .NET 10, Avalonia 12, EF Core 10; MSIX (Microsoft Store) e AppImage |
 | Estado servidor (web/mobile) | TanStack Query | 5 |
 | Formulários | react-hook-form + zod | 7 / 3+ |
 | Node | Node.js LTS | 22 |

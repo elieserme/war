@@ -1,0 +1,68 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Decisao.Desktop.ViewModels"
+             xmlns:views="using:Decisao.Desktop.Views"
+             x:Class="Decisao.Desktop.App"
+             RequestedThemeVariant="Default">
+  <!-- The look of the app (docs/12 §6): the Fluent theme with the violet of the brand (the primary of
+       the frontend, oklch 0.541 0.2 293 in the light theme and 0.7 0.16 293 in the dark one). -->
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://decisao/Assets/Icons.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="Brand.Primary" Color="#784cd6" />
+          <SolidColorBrush x:Key="Brand.Panel" Color="#f7f5fc" />
+          <SolidColorBrush x:Key="Brand.Card" Color="#ffffff" />
+          <SolidColorBrush x:Key="Brand.Border" Color="#e6e1f2" />
+          <SolidColorBrush x:Key="Brand.Muted" Color="#6b6680" />
+          <SolidColorBrush x:Key="Brand.Text" Color="#1f1b2e" />
+          <SolidColorBrush x:Key="Brand.Warning" Color="#b45309" />
+          <SolidColorBrush x:Key="Brand.Danger" Color="#c2410c" />
+          <SolidColorBrush x:Key="Brand.Selected" Color="#ece6fb" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="Brand.Primary" Color="#a388f8" />
+          <SolidColorBrush x:Key="Brand.Panel" Color="#120f1e" />
+          <SolidColorBrush x:Key="Brand.Card" Color="#1b1729" />
+          <SolidColorBrush x:Key="Brand.Border" Color="#2e2843" />
+          <SolidColorBrush x:Key="Brand.Muted" Color="#a39fb5" />
+          <SolidColorBrush x:Key="Brand.Text" Color="#f1eff7" />
+          <SolidColorBrush x:Key="Brand.Warning" Color="#fbbf24" />
+          <SolidColorBrush x:Key="Brand.Danger" Color="#fb923c" />
+          <SolidColorBrush x:Key="Brand.Selected" Color="#2a2342" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+
+  <Application.Styles>
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Light" Accent="#784cd6" RegionColor="#ffffff" />
+        <ColorPaletteResources x:Key="Dark" Accent="#8b6cf0" RegionColor="#141120" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
+    <StyleInclude Source="avares://decisao/Styles.axaml" />
+  </Application.Styles>
+
+  <Application.DataTemplates>
+    <DataTemplate DataType="vm:StartingViewModel">
+      <TextBlock Text="Abrindo..." HorizontalAlignment="Center" VerticalAlignment="Center" Classes="muted" />
+    </DataTemplate>
+    <DataTemplate DataType="vm:LoginViewModel"><views:LoginView /></DataTemplate>
+    <DataTemplate DataType="vm:ShellViewModel"><views:ShellView /></DataTemplate>
+    <DataTemplate DataType="vm:PosViewModel"><views:PosView /></DataTemplate>
+    <DataTemplate DataType="vm:ServiceOrdersViewModel"><views:ServiceOrdersView /></DataTemplate>
+    <DataTemplate DataType="vm:ProductsViewModel"><views:ProductsView /></DataTemplate>
+    <DataTemplate DataType="vm:QueueViewModel"><views:QueueView /></DataTemplate>
+    <DataTemplate DataType="vm:SettingsViewModel"><views:SettingsView /></DataTemplate>
+    <DataTemplate DataType="vm:MessageViewModel"><views:MessageView /></DataTemplate>
+    <DataTemplate DataType="vm:InputViewModel"><views:InputView /></DataTemplate>
+    <DataTemplate DataType="vm:PaymentViewModel"><views:PaymentView /></DataTemplate>
+    <DataTemplate DataType="vm:CustomerPickerViewModel"><views:CustomerPickerView /></DataTemplate>
+    <DataTemplate DataType="vm:NewServiceOrderViewModel"><views:NewServiceOrderView /></DataTemplate>
+  </Application.DataTemplates>
+</Application>

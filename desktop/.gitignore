@@ -1,16 +1,6 @@
-# Build output (lazbuild)
 bin/
-build/
-lib/
-tests/bin/
-*.res
-*.lps
-*.compiled
-backup/
-*.bak
-*.dbg
-
-# The releases (tools/release.mjs) and, never, a signing key
-release/
-*.pem
-!res/cacert.pem
+obj/
+artifacts/
+*.user
+.vs/
+TestResults/

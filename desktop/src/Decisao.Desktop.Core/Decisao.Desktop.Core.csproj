@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Everything that is not a screen (docs/12 §2): the API, the local database, the sync, the sale
+       and the service orders. No Avalonia here: the tests run it without a window. -->
+  <PropertyGroup>
+    <RootNamespace>Decisao.Desktop.Core</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" />
+    <PackageReference Include="System.Drawing.Common" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Decisao.Desktop.Tests" />
+  </ItemGroup>
+</Project>

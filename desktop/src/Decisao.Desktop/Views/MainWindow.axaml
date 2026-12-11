@@ -1,0 +1,11 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Decisao.Desktop.ViewModels"
+        x:Class="Decisao.Desktop.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="{Binding Title}"
+        Icon="avares://decisao/Assets/decisao.ico"
+        Width="1280" Height="800" MinWidth="960" MinHeight="620"
+        WindowStartupLocation="CenterScreen">
+  <ContentControl Content="{Binding Content}" />
+</Window>

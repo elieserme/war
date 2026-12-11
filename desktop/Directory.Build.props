@@ -1,0 +1,17 @@
+<Project>
+  <!-- What every project of the desktop shares (docs/12 §1, §2). The version is the one of the
+       release: the CI passes -p:Version=x.y.z from the tag desktop-v*. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <Version>0.3.0</Version>
+    <Company>decisao.net</Company>
+    <Product>decisao.net</Product>
+    <Copyright>decisao.net</Copyright>
+    <NeutralLanguage>pt-BR</NeutralLanguage>
+    <SatelliteResourceLanguages>pt-BR</SatelliteResourceLanguages>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+</Project>

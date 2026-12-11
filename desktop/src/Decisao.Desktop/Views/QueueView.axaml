@@ -1,0 +1,45 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Decisao.Desktop.ViewModels"
+             xmlns:c="using:Decisao.Desktop.Controls"
+             x:Class="Decisao.Desktop.Views.QueueView"
+             x:DataType="vm:QueueViewModel">
+  <DockPanel>
+    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,10">
+      <Button Command="{Binding SyncNowCommand}">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <c:Icon Kind="Refresh" Width="16" Height="16" />
+          <TextBlock Text="Sincronizar agora" />
+        </StackPanel>
+      </Button>
+      <Button Content="Reenviar" Command="{Binding RetryCommand}" />
+      <Button Content="Descartar" Command="{Binding DiscardCommand}" />
+    </StackPanel>
+    <Border Classes="card" Padding="4">
+      <DockPanel>
+        <Border DockPanel.Dock="Top" Classes="header">
+          <Grid ColumnDefinitions="100,150,110,70,*">
+            <TextBlock Text="Situação" />
+            <TextBlock Grid.Column="1" Text="Tipo" />
+            <TextBlock Grid.Column="2" Text="Criado" />
+            <TextBlock Grid.Column="3" Text="Tentativas" />
+            <TextBlock Grid.Column="4" Text="Motivo" />
+          </Grid>
+        </Border>
+        <ListBox Classes="rows" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:QueueRowView">
+              <Grid ColumnDefinitions="100,150,110,70,*">
+                <TextBlock Text="{Binding Status}" Classes.error="{Binding Conflict}" FontWeight="SemiBold" />
+                <TextBlock Grid.Column="1" Text="{Binding Kind}" />
+                <TextBlock Grid.Column="2" Text="{Binding CreatedAt}" Classes="muted" />
+                <TextBlock Grid.Column="3" Text="{Binding Attempts}" Classes="muted" />
+                <TextBlock Grid.Column="4" Text="{Binding Error}" TextWrapping="Wrap" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+  </DockPanel>
+</UserControl>

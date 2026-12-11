@@ -1,0 +1,35 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Decisao.Desktop.ViewModels"
+             xmlns:sales="using:Decisao.Desktop.Core.Sales"
+             x:Class="Decisao.Desktop.Views.CustomerPickerView"
+             x:DataType="vm:CustomerPickerViewModel">
+  <StackPanel Spacing="10">
+    <TextBox Text="{Binding Search}" PlaceholderText="Nome, CPF ou CNPJ">
+      <TextBox.KeyBindings>
+        <KeyBinding Gesture="Enter" Command="{Binding OkCommand}" />
+        <KeyBinding Gesture="Down" Command="{Binding DownCommand}" />
+        <KeyBinding Gesture="Up" Command="{Binding UpCommand}" />
+      </TextBox.KeyBindings>
+    </TextBox>
+    <Border Classes="card" Padding="4" Height="300">
+      <ListBox ItemsSource="{Binding Results}" SelectedItem="{Binding Selected}" Classes="rows" DoubleTapped="Picked">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="sales:CustomerInfo">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Right" Text="{Binding Document}" Classes="small muted" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding Name}" />
+            </DockPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Border>
+    <DockPanel>
+      <Button DockPanel.Dock="Left" Content="Sem cliente" Command="{Binding NoCustomerCommand}" />
+      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+        <Button Content="Cancelar" Command="{Binding CancelCommand}" />
+        <Button Classes="accent" Content="Escolher" Command="{Binding OkCommand}" />
+      </StackPanel>
+    </DockPanel>
+  </StackPanel>
+</UserControl>

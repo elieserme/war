@@ -1,0 +1,95 @@
+using System.Globalization;
+using static Decisao.Desktop.Core.Sales.SaleMath;
+
+namespace Decisao.Desktop.Core.Sales;
+
+public sealed record ReceiptInfo(string Company, string Document, string Store, string OperatorName, string Code, bool Provisional,
+    DateTimeOffset At);
+
+/// <summary>
+/// The receipt of a sale on a printer of 80 mm (or any other, the text is the same): the company, the
+/// code (provisional while the sale has not reached the API: "D03-000124 (provisório)"), the items,
+/// the totals, the payments and the change. It is not a fiscal document, and says so; the NFC-e of
+/// the desktop comes later (docs/11 §12). The lines are built apart from the printing, so the tests
+/// read them.
+/// </summary>
+public static class Receipt
+{
+    /// <summary>The characters of a line of 80 mm in a monospaced font at 8 pt.</summary>
+    public const int Width = 42;
+
+    public static string Rule => new('-', Width);
+
+    static string Center(string text)
+    {
+        var room = Width - text.Length;
+        return room > 1 ? new string(' ', room / 2) + text : text;
+    }
+
+    /// <summary>Text on the left and value on the right of one line.</summary>
+    public static string Spread(string text, string value) =>
+        text + new string(' ', Math.Max(1, Width - text.Length - value.Length)) + value;
+
+    /// <summary>The text in lines of the width, cut at the spaces.</summary>
+    public static void Wrap(List<string> lines, string text)
+    {
+        var rest = text.TrimEnd(); // the indent of a detail line stays
+        while (rest.Length > Width)
+        {
+            var cut = Width;
+            while (cut > 1 && rest[cut] != ' ')
+                cut--;
+            if (cut <= 1)
+                cut = Width;
+            lines.Add(rest[..cut]);
+            rest = rest[cut..].TrimStart();
+        }
+        if (rest.Length > 0)
+            lines.Add(rest);
+    }
+
+    public static List<string> Lines(ReceiptInfo info, SaleDraft draft)
+    {
+        var lines = new List<string>();
+        var totals = draft.Totals();
+        lines.Add(Center(info.Company));
+        if (info.Document.Length > 0)
+            lines.Add(Center(info.Document));
+        if (info.Store.Length > 0)
+            lines.Add(Center(info.Store));
+        lines.Add(Rule);
+        lines.Add("Venda " + info.Code + (info.Provisional ? " (provisório)" : ""));
+        lines.Add(info.At.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture) + "  " + info.OperatorName);
+        if (draft.Customer.Name.Length > 0)
+            Wrap(lines, "Cliente: " + draft.Customer.Name);
+        lines.Add(Rule);
+        for (var i = 0; i < draft.Count; i++)
+        {
+            var item = draft[i];
+            Wrap(lines, item.Name);
+            lines.Add(Spread("  " + FormatQuantity(item.Quantity) + " x " + FormatMoney(item.UnitPrice, false),
+                FormatMoney(totals.Lines[i].Total, false)));
+            if (totals.Lines[i].Discount > 0)
+                lines.Add("  desconto " + FormatPercent(item.DiscountPercent) + ": -" + FormatMoney(totals.Lines[i].Discount, false));
+        }
+        lines.Add(Rule);
+        lines.Add(Spread("Subtotal", FormatMoney(totals.Subtotal)));
+        if (totals.Discount > 0)
+            lines.Add(Spread("Desconto", "-" + FormatMoney(totals.Discount)));
+        lines.Add(Spread("TOTAL", FormatMoney(totals.Total)));
+        lines.Add(Rule);
+        foreach (var pay in draft.Payments)
+        {
+            lines.Add(Spread(pay.Installments > 1 ? $"{pay.MethodName} {pay.Installments}x" : pay.MethodName, FormatMoney(pay.Amount)));
+            if (pay.Received > 0)
+                lines.Add(Spread("  recebido", FormatMoney(pay.Received)));
+        }
+        if (draft.Change > 0)
+            lines.Add(Spread("Troco", FormatMoney(draft.Change)));
+        lines.Add(Rule);
+        lines.Add(Center("Não é documento fiscal"));
+        if (info.Provisional)
+            Wrap(lines, "O código definitivo da venda sai quando ela chega no sistema.");
+        return lines;
+    }
+}

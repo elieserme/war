@@ -1,0 +1,73 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Decisao.Desktop.ViewModels"
+             xmlns:so="using:Decisao.Desktop.Core.ServiceOrders"
+             xmlns:c="using:Decisao.Desktop.Controls"
+             x:Class="Decisao.Desktop.Views.ProductsView"
+             x:DataType="vm:ProductsViewModel">
+  <UserControl.KeyBindings>
+    <KeyBinding Gesture="F2" Command="{Binding GoSearchCommand}" />
+  </UserControl.KeyBindings>
+  <Grid ColumnDefinitions="*,16,380">
+    <DockPanel>
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="*,10,220" Margin="0,0,0,10">
+        <TextBox Name="SearchBox" Text="{Binding Search}" PlaceholderText="Nome, SKU ou código de barras (F2)">
+          <TextBox.InnerLeftContent>
+            <c:Icon Kind="Search" Width="18" Height="18" Margin="8,0,0,0" />
+          </TextBox.InnerLeftContent>
+        </TextBox>
+        <ComboBox Grid.Column="2" ItemsSource="{Binding CategoryNames}" SelectedIndex="{Binding CategoryIndex}"
+                  HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
+      </Grid>
+      <Border Classes="card" Padding="4">
+        <DockPanel>
+          <Border DockPanel.Dock="Top" Classes="header">
+            <Grid ColumnDefinitions="*,170,150,90">
+              <TextBlock Text="Produto" />
+              <TextBlock Grid.Column="1" Text="Código" />
+              <TextBlock Grid.Column="2" Text="Preço" HorizontalAlignment="Right" />
+              <TextBlock Grid.Column="3" Text="Disponível" HorizontalAlignment="Right" />
+            </Grid>
+          </Border>
+          <ListBox Classes="rows" ItemsSource="{Binding Products}" SelectedItem="{Binding Selected}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:ProductRowView">
+                <Grid ColumnDefinitions="*,170,150,90">
+                  <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="1" Text="{Binding Codes}" Classes="small muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="2" Text="{Binding Price}" HorizontalAlignment="Right" />
+                  <TextBlock Grid.Column="3" Text="{Binding Available}" HorizontalAlignment="Right" Classes="muted" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+    </DockPanel>
+    <Border Grid.Column="2" Classes="card">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Classes="h2" Text="{Binding StockTitle}" TextWrapping="Wrap" Margin="0,0,0,10" />
+        <Border DockPanel.Dock="Top" Classes="header">
+          <Grid ColumnDefinitions="*,80,80,80">
+            <TextBlock Text="Depósito" />
+            <TextBlock Grid.Column="1" Text="Saldo" HorizontalAlignment="Right" />
+            <TextBlock Grid.Column="2" Text="Reservado" HorizontalAlignment="Right" />
+            <TextBlock Grid.Column="3" Text="Disponível" HorizontalAlignment="Right" />
+          </Grid>
+        </Border>
+        <ItemsControl ItemsSource="{Binding Stock}" Margin="10,6">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="so:StockRow">
+              <Grid ColumnDefinitions="*,80,80,80" Margin="0,4">
+                <TextBlock Text="{Binding Warehouse}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="1" Text="{Binding Quantity}" HorizontalAlignment="Right" />
+                <TextBlock Grid.Column="2" Text="{Binding Reserved}" HorizontalAlignment="Right" Classes="muted" />
+                <TextBlock Grid.Column="3" Text="{Binding Available}" HorizontalAlignment="Right" FontWeight="SemiBold" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </DockPanel>
+    </Border>
+  </Grid>
+</UserControl>

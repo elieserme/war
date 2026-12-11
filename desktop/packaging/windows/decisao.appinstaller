@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The updates of the MSIX of the GitHub (docs/12 §11): the App Installer of Windows opens this file,
+     installs the bundle and, at each start of the app (at most every 8 hours), looks here for a newer
+     one. The CI fills the fields in braces and publishes it with each release. -->
+<AppInstaller xmlns="http://schemas.microsoft.com/appx/appinstaller/2018"
+              Version="{VERSION}.0"
+              Uri="https://github.com/decisao/atende-windows/releases/latest/download/decisao.appinstaller">
+  <MainBundle Name="{IDENTITY}" Publisher="{PUBLISHER}" Version="{VERSION}.0"
+              Uri="https://github.com/decisao/atende-windows/releases/download/v{VERSION}/decisao-{VERSION}.msixbundle" />
+  <UpdateSettings>
+    <OnLaunch HoursBetweenUpdateChecks="8" ShowPrompt="false" UpdateBlocksActivation="false" />
+    <AutomaticBackgroundTask />
+  </UpdateSettings>
+</AppInstaller>

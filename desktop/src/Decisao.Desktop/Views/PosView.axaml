@@ -1,0 +1,135 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Decisao.Desktop.ViewModels"
+             xmlns:c="using:Decisao.Desktop.Controls"
+             x:Class="Decisao.Desktop.Views.PosView"
+             x:DataType="vm:PosViewModel">
+  <!-- The PDV (docs/12 §5.1): the products on the left, the cart and the totals on the right.
+       F2 search, F3 quantity, F4 customer, F6 discount, F9 pay, Esc cancel, Del removes the line. -->
+  <UserControl.KeyBindings>
+    <KeyBinding Gesture="F2" Command="{Binding GoSearchCommand}" />
+    <KeyBinding Gesture="F3" Command="{Binding QuantityCommand}" />
+    <KeyBinding Gesture="F4" Command="{Binding CustomerCommand}" />
+    <KeyBinding Gesture="F6" Command="{Binding DiscountCommand}" />
+    <KeyBinding Gesture="F9" Command="{Binding PayCommand}" />
+    <KeyBinding Gesture="Escape" Command="{Binding CancelSaleCommand}" />
+  </UserControl.KeyBindings>
+  <Grid ColumnDefinitions="*,16,420">
+    <DockPanel>
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="*,10,220" Margin="0,0,0,10">
+        <TextBox Name="SearchBox" Text="{Binding Search}" FontSize="16"
+                 PlaceholderText="Nome, SKU ou código de barras (F2)">
+          <TextBox.InnerLeftContent>
+            <c:Icon Kind="Search" Width="18" Height="18" Margin="8,0,0,0" />
+          </TextBox.InnerLeftContent>
+          <TextBox.KeyBindings>
+            <KeyBinding Gesture="Enter" Command="{Binding AddByCodeCommand}" />
+          </TextBox.KeyBindings>
+        </TextBox>
+        <ComboBox Grid.Column="2" ItemsSource="{Binding CategoryNames}" SelectedIndex="{Binding CategoryIndex}"
+                  HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
+      </Grid>
+      <Border Classes="card" Padding="4">
+        <DockPanel>
+          <Border DockPanel.Dock="Top" Classes="header">
+            <Grid ColumnDefinitions="*,170,150,90">
+              <TextBlock Text="Produto" />
+              <TextBlock Grid.Column="1" Text="Código" />
+              <TextBlock Grid.Column="2" Text="Preço" HorizontalAlignment="Right" />
+              <TextBlock Grid.Column="3" Text="Disponível" HorizontalAlignment="Right" />
+            </Grid>
+          </Border>
+          <ListBox Name="ProductsList" Classes="rows" ItemsSource="{Binding Products}" SelectedItem="{Binding SelectedProduct}"
+                   DoubleTapped="ProductsDoubleTapped">
+            <ListBox.KeyBindings>
+              <KeyBinding Gesture="Enter" Command="{Binding AddSelectedCommand}" />
+            </ListBox.KeyBindings>
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:ProductRowView">
+                <Grid ColumnDefinitions="*,170,150,90">
+                  <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="1" Text="{Binding Codes}" Classes="small muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="2" Text="{Binding Price}" HorizontalAlignment="Right" />
+                  <TextBlock Grid.Column="3" Text="{Binding Available}" HorizontalAlignment="Right" Classes="muted" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+    </DockPanel>
+
+    <Border Grid.Column="2" Classes="card">
+      <DockPanel>
+        <Border DockPanel.Dock="Top" CornerRadius="8" Padding="10,8" Margin="0,0,0,10"
+                Background="{DynamicResource Brand.Panel}">
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Content="Abrir caixa" Command="{Binding OpenCashCommand}"
+                    IsVisible="{Binding CanOpenCash}" Classes="accent" />
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <c:Icon Kind="Cash" Width="18" Height="18" />
+              <TextBlock Text="{Binding CashText}" VerticalAlignment="Center" />
+            </StackPanel>
+          </DockPanel>
+        </Border>
+        <Button DockPanel.Dock="Top" HorizontalAlignment="Stretch" Command="{Binding CustomerCommand}" Margin="0,0,0,10">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Right" Text="F4" Classes="small muted" VerticalAlignment="Center" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <c:Icon Kind="User" Width="18" Height="18" />
+              <TextBlock Text="{Binding CustomerText}" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </DockPanel>
+        </Button>
+
+        <StackPanel DockPanel.Dock="Bottom" Spacing="8">
+          <Grid ColumnDefinitions="*,*,*,*" Margin="0,8,0,0">
+            <Button Classes="key" Content="Qtd. F3" Command="{Binding QuantityCommand}" HorizontalAlignment="Stretch" Margin="0,0,4,0" />
+            <Button Grid.Column="1" Classes="key" Content="Desc. F6" Command="{Binding DiscountCommand}" HorizontalAlignment="Stretch" Margin="2,0" />
+            <Button Grid.Column="2" Classes="key" Content="Remover" Command="{Binding RemoveCommand}" HorizontalAlignment="Stretch" Margin="2,0" />
+            <Button Grid.Column="3" Classes="key" Content="Cancelar" Command="{Binding CancelSaleCommand}" HorizontalAlignment="Stretch" Margin="4,0,0,0"
+                    ToolTip.Tip="Cancelar a venda (Esc)" />
+          </Grid>
+          <Separator />
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Right" Text="{Binding SubtotalText}" />
+            <TextBlock Text="Subtotal" Classes="muted" />
+          </DockPanel>
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Right" Text="{Binding DiscountText}" />
+            <TextBlock Text="Desconto" Classes="muted" />
+          </DockPanel>
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Right" Classes="total" Text="{Binding TotalText}" />
+            <TextBlock Text="Total" Classes="h2" VerticalAlignment="Center" />
+          </DockPanel>
+          <Button Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="12"
+                  FontSize="18" Command="{Binding PayCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <c:Icon Kind="Money" Width="22" Height="22" Foreground="White" Tone="White" />
+              <TextBlock Text="Pagar (F9)" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+
+        <ListBox Name="CartList" Classes="rows" ItemsSource="{Binding Cart}" SelectedItem="{Binding SelectedLine}"
+                 DoubleTapped="CartDoubleTapped">
+          <ListBox.KeyBindings>
+            <KeyBinding Gesture="Delete" Command="{Binding RemoveCommand}" />
+          </ListBox.KeyBindings>
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:CartRowView">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding Total}" VerticalAlignment="Center" FontWeight="SemiBold" />
+                <StackPanel Spacing="2">
+                  <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding Quantity}" Classes="small muted" />
+                </StackPanel>
+              </DockPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+  </Grid>
+</UserControl>

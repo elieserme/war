@@ -1,0 +1,73 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Decisao.Desktop.ViewModels"
+             xmlns:core="using:Decisao.Desktop.Core"
+             x:Class="Decisao.Desktop.Views.LoginView"
+             x:DataType="vm:LoginViewModel">
+  <!-- The sign in (docs/12 §5.1): one card, one step at a time. -->
+  <Grid>
+    <Border Classes="card" Width="420" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="32">
+      <StackPanel Spacing="14">
+        <Image Source="avares://decisao/Assets/decisao.png" Width="56" Height="56" HorizontalAlignment="Left" />
+        <StackPanel Spacing="4">
+          <TextBlock Classes="h1" Text="{Binding Heading}" />
+          <TextBlock Classes="muted" Text="{Binding Subheading}" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <StackPanel Spacing="10" IsVisible="{Binding IsCredentials}">
+          <TextBlock Text="E-mail" />
+          <TextBox Name="EmailBox" Text="{Binding Email}" PlaceholderText="voce@empresa.com.br" />
+          <TextBlock Text="Senha" />
+          <TextBox Text="{Binding Password}" PasswordChar="•" RevealPassword="False">
+            <TextBox.KeyBindings>
+              <KeyBinding Gesture="Enter" Command="{Binding SignInCommand}" />
+            </TextBox.KeyBindings>
+          </TextBox>
+          <Button Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                  Content="Entrar" Command="{Binding SignInCommand}" IsDefault="True" />
+        </StackPanel>
+
+        <StackPanel Spacing="10" IsVisible="{Binding IsMfa}">
+          <TextBox Text="{Binding MfaCode}" PlaceholderText="Código" FontSize="18">
+            <TextBox.KeyBindings>
+              <KeyBinding Gesture="Enter" Command="{Binding VerifyCommand}" />
+            </TextBox.KeyBindings>
+          </TextBox>
+          <Button Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                  Content="Verificar" Command="{Binding VerifyCommand}" />
+        </StackPanel>
+
+        <StackPanel Spacing="10" IsVisible="{Binding IsCompany}">
+          <ListBox ItemsSource="{Binding Companies}" SelectedItem="{Binding SelectedCompany}" MaxHeight="260" Classes="rows">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="core:CompanyInfo">
+                <TextBlock Text="{Binding Name}" />
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <Button Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                  Content="Continuar" Command="{Binding ChooseCompanyCommand}" />
+        </StackPanel>
+
+        <StackPanel Spacing="10" IsVisible="{Binding IsStore}">
+          <TextBlock Text="Loja deste caixa" />
+          <ListBox ItemsSource="{Binding Stores}" SelectedItem="{Binding SelectedStore}" MaxHeight="260" Classes="rows">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="core:StoreInfo">
+                <TextBlock Text="{Binding Name}" />
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <Button Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                  Content="Continuar" Command="{Binding ChooseStoreCommand}" />
+        </StackPanel>
+
+        <TextBlock Classes="error" Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <ProgressBar IsIndeterminate="True" IsVisible="{Binding Busy}" />
+        <Button Classes="link" Command="{Binding ChangeServerCommand}" IsVisible="{Binding IsCredentials}">
+          <TextBlock Classes="small muted" Text="{Binding Server}" TextDecorations="Underline" />
+        </Button>
+      </StackPanel>
+    </Border>
+  </Grid>
+</UserControl>

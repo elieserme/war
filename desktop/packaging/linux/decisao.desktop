@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=decisao.net
+Comment=PDV e ordens de serviço do decisao.net, online e offline
+Exec=decisao
+Icon=decisao
+Terminal=false
+Categories=Office;Finance;
+StartupWMClass=decisao

@@ -1,0 +1,77 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Decisao.Desktop.ViewModels"
+             xmlns:c="using:Decisao.Desktop.Controls"
+             x:Class="Decisao.Desktop.Views.ShellView"
+             x:DataType="vm:ShellViewModel">
+  <!-- The shell (docs/12 §5.1): the menu on the left, the page, and the bar of the sync at the bottom. -->
+  <DockPanel>
+    <Border DockPanel.Dock="Left" Width="232" Background="{DynamicResource Brand.Card}"
+            BorderBrush="{DynamicResource Brand.Border}" BorderThickness="0,0,1,0">
+      <DockPanel Margin="12">
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="6,6,6,18">
+          <Image Source="avares://decisao/Assets/decisao.png" Width="34" Height="34" />
+          <StackPanel VerticalAlignment="Center" Spacing="0">
+            <TextBlock Text="decisao.net" FontWeight="SemiBold" LineHeight="17" />
+            <TextBlock Text="{Binding CompanyName}" Classes="small muted" TextTrimming="CharacterEllipsis" MaxWidth="160" LineHeight="15" />
+          </StackPanel>
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Bottom" Spacing="8">
+          <StackPanel Orientation="Horizontal" Spacing="8" Margin="6,0">
+            <c:Icon Kind="Store" Width="16" Height="16" />
+            <TextBlock Text="{Binding StoreName}" Classes="small" TextTrimming="CharacterEllipsis" MaxWidth="170" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="8" Margin="6,0">
+            <c:Icon Kind="User" Width="16" Height="16" />
+            <TextBlock Text="{Binding UserName}" Classes="small" TextTrimming="CharacterEllipsis" MaxWidth="170" />
+          </StackPanel>
+          <Button HorizontalAlignment="Stretch" Command="{Binding SignOutCommand}" Margin="0,6,0,0">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <c:Icon Kind="SignOut" Width="18" Height="18" />
+              <TextBlock Text="Sair" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+        <ListBox Classes="nav" ItemsSource="{Binding Nav}" SelectedItem="{Binding Selected}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:NavItem">
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <c:Icon Kind="{Binding Icon}" Width="22" Height="22" />
+                <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+
+    <Border DockPanel.Dock="Bottom" Background="{DynamicResource Brand.Card}" BorderBrush="{DynamicResource Brand.Border}"
+            BorderThickness="0,1,0,0" Padding="10,4">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Right" Text="{Binding Version}" Classes="small muted" VerticalAlignment="Center" Margin="12,0,4,0" />
+        <Button DockPanel.Dock="Right" Classes="accent" IsVisible="{Binding UpdateVisible}" Command="{Binding UpdateCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <c:Icon Kind="Download" Width="16" Height="16" Foreground="White" />
+            <TextBlock Text="{Binding UpdateText}" />
+          </StackPanel>
+        </Button>
+        <Button Classes="link" Command="{Binding OpenQueueCommand}" HorizontalAlignment="Left">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <c:Icon Kind="{Binding StatusIcon}" Width="18" Height="18" />
+            <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center" Classes="small"
+                       Foreground="{DynamicResource Brand.Text}" />
+          </StackPanel>
+        </Button>
+      </DockPanel>
+    </Border>
+
+    <DockPanel Margin="20,16,20,12">
+      <StackPanel DockPanel.Dock="Top" Spacing="2" Margin="0,0,0,12">
+        <TextBlock Classes="h1" Text="{Binding Page.Title}" />
+        <TextBlock Classes="muted" Text="{Binding Page.Info}" TextWrapping="Wrap"
+                   IsVisible="{Binding Page.Info, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      </StackPanel>
+      <ContentControl Content="{Binding Page}" />
+    </DockPanel>
+  </DockPanel>
+</UserControl>

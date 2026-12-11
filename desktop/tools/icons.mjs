@@ -1,14 +1,13 @@
-// The icons of the desktop app (docs/12 §6): the Phosphor duotone icons of the frontend, as PNG in
-// each size the image lists use, and res/icons.lrs, the Lazarus resource the app loads them from.
+// The icons of the desktop app (docs/12 §6): the Phosphor duotone icons of the frontend, as vector
+// geometries in src/Decisao.Desktop/Assets/Icons.axaml (one StreamGeometry for the stroke and one for
+// the second tone of each icon, drawn by the Icon control). Vectors: sharp at any scale.
 //
-//   node desktop/tools/icons.mjs        (needs `npm install` in frontend/ and Microsoft Edge)
+//   node desktop/tools/icons.mjs        (needs `npm install` in frontend/)
 //
-// It uses the frontend's node_modules (@phosphor-icons/react, react-dom, @playwright/test), so the
-// desktop has no packages of its own. The stroke is the gray of the text and the second tone is the
-// primary violet, as in the frontend's menu (frontend/src/styles/globals.css).
+// It uses the frontend's node_modules (@phosphor-icons/react, react-dom), so the desktop has no
+// packages of its own for it.
 import { createRequire } from 'node:module';
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -19,53 +18,57 @@ const require = createRequire(join(frontend, 'package.json'));
 
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
-const { chromium } = require('@playwright/test');
 const phosphor = await import(pathToFileURL(join(frontend, 'node_modules/@phosphor-icons/react/dist/index.es.js')).href);
 
-/** The name in the app (uIcons) → the Phosphor icon. */
+/** The name in the app (Icon.Kind) → the Phosphor icon. */
 const ICONS = {
-  cart: 'ShoppingCartIcon',
-  wrench: 'WrenchIcon',
-  package: 'PackageIcon',
-  queue: 'CloudArrowUpIcon',
-  synced: 'CloudCheckIcon',
-  offline: 'CloudSlashIcon',
-  warning: 'WarningIcon',
-  signout: 'SignOutIcon',
-  store: 'StorefrontIcon',
-  user: 'UserCircleIcon',
-  refresh: 'ArrowsClockwiseIcon',
-  building: 'BuildingsIcon',
-  key: 'KeyIcon',
-};
-const SIZES = [16, 20, 24, 32, 40, 48, 64];
-const STROKE = '#374151';
-const TONE = 'oklch(0.541 0.2 293)';
-
-const out = join(desktop, 'res/icons');
-rmSync(out, { recursive: true, force: true });
-mkdirSync(out, { recursive: true });
-
-const svg = (name, size) => {
-  const Icon = phosphor[ICONS[name]];
-  if (!Icon) throw new Error(`no Phosphor icon ${ICONS[name]}`);
-  return renderToStaticMarkup(React.createElement(Icon, { weight: 'duotone', size, color: STROKE })).replace(
-    /opacity="0.2"/g,
-    `style="fill:${TONE};opacity:0.35"`,
-  );
+  Cart: 'ShoppingCartIcon',
+  Wrench: 'WrenchIcon',
+  Package: 'PackageIcon',
+  Queue: 'CloudArrowUpIcon',
+  Synced: 'CloudCheckIcon',
+  Offline: 'CloudSlashIcon',
+  Warning: 'WarningIcon',
+  SignOut: 'SignOutIcon',
+  Store: 'StorefrontIcon',
+  User: 'UserCircleIcon',
+  Refresh: 'ArrowsClockwiseIcon',
+  Building: 'BuildingsIcon',
+  Key: 'KeyIcon',
+  Gear: 'GearIcon',
+  Search: 'MagnifyingGlassIcon',
+  Plus: 'PlusIcon',
+  Trash: 'TrashIcon',
+  Printer: 'PrinterIcon',
+  Download: 'DownloadSimpleIcon',
+  Money: 'MoneyIcon',
+  Tag: 'TagIcon',
+  Cash: 'CashRegisterIcon',
 };
 
-const browser = await chromium.launch({ channel: 'msedge' });
-const page = await browser.newPage({ deviceScaleFactor: 1 });
-for (const name of Object.keys(ICONS)) {
-  for (const size of SIZES) {
-    await page.setContent(`<body style="margin:0;background:transparent"><div id="i" style="display:inline-block;width:${size}px;height:${size}px">${svg(name, size)}</div></body>`);
-    await page.locator('#i').screenshot({ path: join(out, `${name}_${size}.png`), omitBackground: true });
-  }
+const entries = [];
+for (const [name, component] of Object.entries(ICONS)) {
+  const Icon = phosphor[component];
+  if (!Icon) throw new Error(`no Phosphor icon ${component}`);
+  const svg = renderToStaticMarkup(React.createElement(Icon, { weight: 'duotone', size: 256 }));
+  const paths = [...svg.matchAll(/<path([^>]*?)\sd="([^"]+)"([^>]*)>/g)].map((m) => ({
+    d: m[2],
+    tone: /opacity="0\.2"/.test(m[1] + m[3]),
+  }));
+  const tone = paths.filter((p) => p.tone).map((p) => p.d).join(' ');
+  const stroke = paths.filter((p) => !p.tone).map((p) => p.d).join(' ');
+  if (!stroke) throw new Error(`${component}: no stroke path`);
+  entries.push(`  <StreamGeometry x:Key="Icon.${name}">F1 ${stroke}</StreamGeometry>`);
+  entries.push(`  <StreamGeometry x:Key="Icon.${name}.Tone">F1 ${tone || 'M0 0'}</StreamGeometry>`);
 }
-await browser.close();
 
-// The Lazarus resource: lazres names each one by its file name without the extension
-const files = readdirSync(out).filter((file) => file.endsWith('.png')).sort();
-execFileSync(process.env.LAZRES ?? 'C:/lazarus/tools/lazres.exe', [join(desktop, 'res/icons.lrs'), ...files.map((file) => join(out, file))], { stdio: 'inherit' });
-console.log(`${files.length} icons`);
+const out = join(desktop, 'src/Decisao.Desktop/Assets/Icons.axaml');
+writeFileSync(
+  out,
+  `<!-- Generated by desktop/tools/icons.mjs from the Phosphor duotone icons (256 x 256): do not edit. -->
+<ResourceDictionary xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+${entries.join('\n')}
+</ResourceDictionary>
+`,
+);
+console.log(`${Object.keys(ICONS).length} icons → ${out}`);

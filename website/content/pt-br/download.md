@@ -59,10 +59,58 @@ bodyClass: "dark:bg-background-7 bg-white"
           <a
             href="https://github.com/decisao/atende-windows/releases/latest"
             data-release="decisao/atende-windows"
-            data-asset="^decisao-setup-[0-9.]+\.exe$"
+            data-asset="^decisao\.appinstaller$|^decisao-setup-[0-9.]+\.exe$"
             class="flex size-10 shrink-0 items-center justify-center p-2.5 sm:size-11"
           >
             <span class="sr-only">Baixar o instalador para Windows</span>
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+            >
+              <path
+                d="M21 14.25V19.5C21 19.8978 20.842 20.2794 20.5607 20.5607C20.2794 20.842 19.8978 21 19.5 21H4.5C4.10218 21 3.72064 20.842 3.43934 20.5607C3.15804 20.2794 3 19.8978 3 19.5V14.25C3 14.0511 3.07902 13.8603 3.21967 13.7197C3.36032 13.579 3.55109 13.5 3.75 13.5C3.94891 13.5 4.13968 13.579 4.28033 13.7197C4.42098 13.8603 4.5 14.0511 4.5 14.25V19.5H19.5V14.25C19.5 14.0511 19.579 13.8603 19.7197 13.7197C19.8603 13.579 20.0511 13.5 20.25 13.5C20.4489 13.5 20.6397 13.579 20.7803 13.7197C20.921 13.8603 21 14.0511 21 14.25ZM11.4694 14.7806C11.539 14.8504 11.6217 14.9057 11.7128 14.9434C11.8038 14.9812 11.9014 15.0006 12 15.0006C12.0986 15.0006 12.1962 14.9812 12.2872 14.9434C12.3783 14.9057 12.461 14.8504 12.5306 14.7806L16.2806 11.0306C16.3503 10.9609 16.4056 10.8782 16.4433 10.7872C16.481 10.6961 16.5004 10.5985 16.5004 10.5C16.5004 10.4015 16.481 10.3039 16.4433 10.2128C16.4056 10.1218 16.3503 10.0391 16.2806 9.96937C16.2109 9.89969 16.1282 9.84442 16.0372 9.8067C15.9461 9.76899 15.8485 9.74958 15.75 9.74958C15.6515 9.74958 15.5539 9.76899 15.4628 9.8067C15.3718 9.84442 15.2891 9.89969 15.2194 9.96937L12.75 12.4397V3.75C12.75 3.55109 12.671 3.36032 12.5303 3.21967C12.3897 3.07902 12.1989 3 12 3C11.8011 3 11.6103 3.07902 11.4697 3.21967C11.329 3.36032 11.25 3.55109 11.25 3.75V12.4397L8.78063 9.96937C8.63989 9.82864 8.44902 9.74958 8.25 9.74958C8.05098 9.74958 7.86011 9.82864 7.71937 9.96937C7.57864 10.1101 7.49958 10.301 7.49958 10.5C7.49958 10.699 7.57864 10.8899 7.71937 11.0306L11.4694 14.7806Z"
+                class="fill-secondary dark:fill-accent"
+              />
+            </svg>
+          </a>
+        </div>
+      </div>
+      <div
+        data-ns-animate
+        data-delay="0.15"
+        class="bg-background-3  dark:bg-background-6 flex items-center justify-between gap-x-4 rounded-xl p-5 sm:p-6"
+      >
+        <div class="flex items-center gap-x-3">
+          <figure class="flex size-13 shrink-0 items-center justify-center rounded-lg bg-white p-2">
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <ellipse cx="12" cy="13.5" rx="6.5" ry="8.5" fill="#1F1F1F" />
+              <ellipse cx="12" cy="15.5" rx="4.3" ry="5.8" fill="#FFFFFF" />
+              <circle cx="10.3" cy="8.6" r="1.3" fill="#FFFFFF" />
+              <circle cx="13.7" cy="8.6" r="1.3" fill="#FFFFFF" />
+              <circle cx="10.5" cy="8.8" r="0.6" fill="#1F1F1F" />
+              <circle cx="13.5" cy="8.8" r="0.6" fill="#1F1F1F" />
+              <path d="M10.3 10.6 12 12.2 13.7 10.6 12 9.9Z" fill="#F5B400" />
+              <ellipse cx="8.4" cy="21.6" rx="2.6" ry="1.2" fill="#F5B400" />
+              <ellipse cx="15.6" cy="21.6" rx="2.6" ry="1.2" fill="#F5B400" />
+            </svg>
+          </figure>
+          <div>
+            <p class="text-secondary dark:text-accent">decisao.net para Linux</p>
+            <p class="text-tagline-3 mt-1 opacity-70" data-release-version="decisao/atende-windows"></p>
+          </div>
+        </div>
+        <div>
+          <a
+            href="https://github.com/decisao/atende-windows/releases/latest"
+            data-release="decisao/atende-windows"
+            data-asset="^decisao-[0-9.]+-x86_64\.AppImage$"
+            data-soon
+            class="flex size-10 shrink-0 items-center justify-center p-2.5 sm:size-11"
+          >
+            <span class="sr-only">Baixar o AppImage para Linux</span>
             <svg
               xmlns="http://www.w3.org/2000/svg"
               width="24"
@@ -206,9 +254,10 @@ bodyClass: "dark:bg-background-7 bg-white"
 <script>
   // Each link goes to the latest release on GitHub; when its file is there, straight to the file,
   // with the version beside the name. Without the API (offline, its limit), the release page stays.
+  // Windows takes decisao.appinstaller (the app installs and updates itself), Linux the AppImage.
   document.querySelectorAll('a[data-release]').forEach(async (link) => {
     const repo = link.dataset.release;
-    const version = document.querySelector('[data-release-version="' + repo + '"]');
+    const version = link.closest('[data-ns-animate]')?.querySelector('[data-release-version]');
     try {
       const response = await fetch('https://api.github.com/repos/' + repo + '/releases/latest', {
         headers: {Accept: 'application/vnd.github+json'},
@@ -220,9 +269,13 @@ bodyClass: "dark:bg-background-7 bg-white"
       if (!response.ok) return;
       const release = await response.json();
       const asset = (release.assets || []).find((a) => new RegExp(link.dataset.asset).test(a.name));
-      if (!asset) return;
+      if (!asset) {
+        if (version && 'soon' in link.dataset) version.textContent = 'Em breve';
+        return;
+      }
       link.href = asset.browser_download_url;
-      if (version) version.textContent = 'Versão ' + release.tag_name.replace(/^v/, '') + ' · ' + (asset.size / 1048576).toFixed(0) + ' MB';
+      if (version) version.textContent = 'Versão ' + release.tag_name.replace(/^v/, '') +
+          (asset.size >= 1048576 ? ' · ' + (asset.size / 1048576).toFixed(0) + ' MB' : '');
     } catch (e) {
       // the release page
     }

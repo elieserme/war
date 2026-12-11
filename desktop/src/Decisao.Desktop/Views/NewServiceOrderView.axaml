@@ -1,0 +1,95 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Decisao.Desktop.ViewModels"
+             x:Class="Decisao.Desktop.Views.NewServiceOrderView"
+             x:DataType="vm:NewServiceOrderViewModel">
+  <!-- The opening of an order (docs/12 §4.3): F4 picks a customer, Ctrl+Enter saves and prints. -->
+  <UserControl.KeyBindings>
+    <KeyBinding Gesture="F4" Command="{Binding ChooseCommand}" />
+    <KeyBinding Gesture="Ctrl+Enter" Command="{Binding SaveCommand}" />
+  </UserControl.KeyBindings>
+  <StackPanel Spacing="12">
+    <Grid ColumnDefinitions="*,16,*">
+      <Border Classes="card">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="h2" Text="Cliente" />
+          <RadioButton GroupName="customer" Content="Cadastrado" IsChecked="{Binding UseKnown}" />
+          <StackPanel Orientation="Horizontal" Spacing="8" Margin="28,0,0,0" IsEnabled="{Binding UseKnown}">
+            <Button Content="Escolher (F4)" Command="{Binding ChooseCommand}" />
+            <TextBlock Text="{Binding KnownName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="200" />
+          </StackPanel>
+          <RadioButton GroupName="customer" Content="Novo" IsChecked="{Binding UseNew}" />
+          <Grid ColumnDefinitions="*,8,*" RowDefinitions="Auto,Auto,Auto,Auto" Margin="28,0,0,0" IsEnabled="{Binding UseNew}">
+            <TextBlock Grid.ColumnSpan="3" Text="Nome *" Classes="small muted" />
+            <TextBox Grid.Row="1" Grid.ColumnSpan="3" Text="{Binding Name}" />
+            <TextBlock Grid.Row="2" Text="CPF ou CNPJ" Classes="small muted" Margin="0,6,0,0" />
+            <TextBox Grid.Row="3" Text="{Binding Document}" />
+            <TextBlock Grid.Row="2" Grid.Column="2" Text="Celular" Classes="small muted" Margin="0,6,0,0" />
+            <TextBox Grid.Row="3" Grid.Column="2" Text="{Binding Phone}" />
+          </Grid>
+        </StackPanel>
+      </Border>
+      <Border Grid.Column="2" Classes="card">
+        <StackPanel Spacing="6">
+          <TextBlock Classes="h2" Text="Atendimento" />
+          <TextBlock Text="Telefone de contato" Classes="small muted" />
+          <TextBox Text="{Binding ContactPhone}" />
+          <Grid ColumnDefinitions="*,8,*">
+            <StackPanel Spacing="6">
+              <TextBlock Text="Prioridade" Classes="small muted" />
+              <ComboBox ItemsSource="{Binding PriorityNames}" SelectedIndex="{Binding PriorityIndex}" HorizontalAlignment="Stretch" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Spacing="6">
+              <TextBlock Text="Prazo (dd/mm/aaaa hh:mm)" Classes="small muted" />
+              <TextBox Text="{Binding Promised}" PlaceholderText="25/11/2026 18:00" />
+            </StackPanel>
+          </Grid>
+        </StackPanel>
+      </Border>
+    </Grid>
+    <StackPanel Spacing="6">
+      <TextBlock Text="Defeito relatado *" Classes="small muted" />
+      <TextBox Text="{Binding Issue}" AcceptsReturn="True" TextWrapping="Wrap" Height="80" />
+    </StackPanel>
+    <StackPanel Spacing="6">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Content="+ Equipamento" Command="{Binding AddEquipmentCommand}" />
+        <TextBlock Text="Equipamentos" Classes="h2" VerticalAlignment="Center" />
+      </DockPanel>
+      <Grid ColumnDefinitions="120,100,100,110,130,*,*,32" Margin="0,0,0,0">
+        <TextBlock Text="Tipo *" Classes="small muted" />
+        <TextBlock Grid.Column="1" Text="Marca" Classes="small muted" />
+        <TextBlock Grid.Column="2" Text="Modelo" Classes="small muted" />
+        <TextBlock Grid.Column="3" Text="Nº de série" Classes="small muted" />
+        <TextBlock Grid.Column="4" Text="IMEI" Classes="small muted" />
+        <TextBlock Grid.Column="5" Text="Acessórios" Classes="small muted" />
+        <TextBlock Grid.Column="6" Text="Estado" Classes="small muted" />
+      </Grid>
+      <ScrollViewer MaxHeight="180">
+        <ItemsControl ItemsSource="{Binding Equipments}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:EquipmentRow">
+              <Grid ColumnDefinitions="120,100,100,110,130,*,*,32" Margin="0,0,0,4">
+                <TextBox Text="{Binding EquipmentType}" PlaceholderText="Celular" Margin="0,0,4,0" />
+                <TextBox Grid.Column="1" Text="{Binding Brand}" Margin="0,0,4,0" />
+                <TextBox Grid.Column="2" Text="{Binding Model}" Margin="0,0,4,0" />
+                <TextBox Grid.Column="3" Text="{Binding SerialNumber}" Margin="0,0,4,0" />
+                <TextBox Grid.Column="4" Text="{Binding Imei}" Margin="0,0,4,0" />
+                <TextBox Grid.Column="5" Text="{Binding Accessories}" Margin="0,0,4,0" />
+                <TextBox Grid.Column="6" Text="{Binding Condition}" Margin="0,0,4,0" />
+                <Button Grid.Column="7" Content="×" Padding="8,4"
+                        Command="{Binding $parent[ItemsControl].((vm:NewServiceOrderViewModel)DataContext).RemoveEquipmentCommand}"
+                        CommandParameter="{Binding}" ToolTip.Tip="Tirar a linha" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </StackPanel>
+    <TextBlock Classes="error" Text="{Binding Error}" />
+    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <Button Content="Voltar (Esc)" Command="{Binding CancelCommand}" />
+      <Button Classes="accent" Content="Abrir OS e imprimir (Ctrl+Enter)" Command="{Binding SaveCommand}" />
+    </StackPanel>
+  </StackPanel>
+</UserControl>
