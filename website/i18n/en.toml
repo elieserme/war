@@ -99,6 +99,7 @@ pag_prev = "Previous page"
 pag_next = "Next page"
 tax_article = "article"
 tax_articles = "articles"
+tax_under_one = "filed under"
 tax_under = "filed under"
 
 blog_placeholder_name = "Enter your name"

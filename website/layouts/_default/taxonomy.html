@@ -3,7 +3,8 @@
   <!-- Term page: posts filed under a category or tag -->
   {{ $count := len .Pages }}
   {{ $articleWord := cond (eq $count 1) (i18n "tax_article") (i18n "tax_articles") }}
-  {{ $intro := printf "%d %s %s %s" $count $articleWord (i18n "tax_under") .Title }}
+  {{ $underWord := cond (eq $count 1) (i18n "tax_under_one") (i18n "tax_under") }}
+  {{ $intro := printf "%d %s %s %s" $count $articleWord $underWord .Title }}
   {{ partial "blog-listing.html" (dict "Page" . "heading" .Title "accent" (i18n "tax_articles") "intro" $intro) }}
 {{ else }}
   <!-- Taxonomy index page: /categories/ or /tags/ -->
