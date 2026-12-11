@@ -6,3 +6,11 @@
 /en/gdpr        /en/privacy-policy.html         301
 /es/rgpd.html   /es/politica-privacidad.html    301
 /es/rgpd        /es/politica-privacidad.html    301
+
+# The pricing page is called "plans" (Planos / Planes)
+/br/precos.html   /br/planos.html   301
+/br/precos        /br/planos.html   301
+/en/pricing.html  /en/plans.html    301
+/en/pricing       /en/plans.html    301
+/es/precios.html  /es/planes.html   301
+/es/precios       /es/planes.html   301

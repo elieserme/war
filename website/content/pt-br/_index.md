@@ -645,7 +645,7 @@ FAQ section
             <div class="accordion-content">
               <div class="border-t-stroke-4 dark:border-stroke-8 border-t pt-6 pb-8">
                 <p>
-                  Você testa grátis por 14 dias, sem cartão de crédito, e depois escolhe o plano conforme o número de usuários e lojas. Veja os detalhes na página de preços.
+                  Você testa grátis por 14 dias, sem cartão de crédito, e depois escolhe o plano conforme o número de usuários e lojas. Veja os detalhes na <a href="/br/planos.html" class="text-secondary dark:text-accent" style="text-decoration: underline">página de planos</a>.
                 </p>
               </div>
             </div>

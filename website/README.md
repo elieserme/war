@@ -119,7 +119,7 @@ defaultContentLanguageInSubdir = true
 
 ## Static content pages
 
-Every marketing page (`services.html`, `pricing.html`, …) is a child of
+Every marketing page (`services.html`, `plans.html`, …) is a child of
 `layouts/_default/baseof.html`. Each language stores its own copy:
 
 - Front matter carries `title`, `seoTitle`, `description`, `keywords`,

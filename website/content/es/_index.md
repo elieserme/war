@@ -803,7 +803,7 @@ FAQ section
             <div class="accordion-content">
               <div class="border-t-stroke-4 dark:border-stroke-8 border-t pt-6 pb-8">
                 <p>
-                  Pruebas gratis durante 14 días, sin tarjeta de crédito, y luego eliges el plan según la cantidad de usuarios y tiendas. Consulta los detalles en la página de precios.
+                  Pruebas gratis durante 14 días, sin tarjeta de crédito, y luego eliges el plan según la cantidad de usuarios y tiendas. Consulta los detalles en la <a href="/es/planes.html" class="text-secondary dark:text-accent" style="text-decoration: underline">página de planes</a>.
                 </p>
               </div>
             </div>
@@ -1167,7 +1167,7 @@ CTA section
           </div>
           <div data-ns-animate data-delay="0.4">
             <a
-              href="/es/precios.html"
+              href="/es/planes.html"
               class="btn btn-primary btn-md hover:btn-white mx-auto w-[85%] border-0 md:mx-0 md:w-auto"
             >
               <span>Agenda una demostración</span>

@@ -803,7 +803,7 @@ FAQ section
             <div class="accordion-content">
               <div class="border-t-stroke-4 dark:border-stroke-8 border-t pt-6 pb-8">
                 <p>
-                  You can try it free for 14 days, no credit card required, and then choose a plan based on your number of users and stores. See full details on the pricing page.
+                  You can try it free for 14 days, no credit card required, and then choose a plan based on your number of users and stores. See full details on the <a href="/en/plans.html" class="text-secondary dark:text-accent" style="text-decoration: underline">plans page</a>.
                 </p>
               </div>
             </div>
@@ -1167,7 +1167,7 @@ CTA section
           </div>
           <div data-ns-animate data-delay="0.4">
             <a
-              href="/en/pricing.html"
+              href="/en/plans.html"
               class="btn btn-primary btn-md hover:btn-white mx-auto w-[85%] border-0 md:mx-0 md:w-auto"
             >
               <span>Schedule a demo</span>
