@@ -99,6 +99,7 @@ pag_prev = "Previous page"
 pag_next = "Next page"
 tax_article = "article"
 tax_articles = "articles"
+tax_heading = "Articles on"
 tax_under_one = "filed under"
 tax_under = "filed under"
 
