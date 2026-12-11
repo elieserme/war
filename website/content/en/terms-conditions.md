@@ -29,6 +29,7 @@ cta:
   <div class="main-container">
     <div data-ns-animate data-delay="0.3" class="space-y-3">
       <h2>Terms and conditions of use</h2>
+      <p class="text-tagline-2">Last updated: December 11, 2026</p>
       <div class="space-y-7">
         <p>
           This website, decisao.net (hereinafter referred to as decisao.net, the site, or the system), and the ERP offered on it are owned and operated by [to be filled: legal entity name], registered under CNPJ No. [to be filled: CNPJ] (hereinafter referred to as decisao.net, we, or the company).

@@ -29,6 +29,7 @@ cta:
   <div class="main-container">
     <div data-ns-animate data-delay="0.3" class="space-y-3">
       <h2>Termos e condições de uso</h2>
+      <p class="text-tagline-2">Última atualização: 11 de dezembro de 2026</p>
       <div class="space-y-7">
         <p>
           Este site, decisao.net (doravante denominado decisao.net, site ou sistema), e o ERP oferecido nele são de propriedade e operados por [preencher: razão social], inscrita no CNPJ sob o número [preencher: CNPJ] (doravante denominada decisao.net, nós ou empresa).
