@@ -1114,7 +1114,7 @@ Contact section
               class="text-tagline-3 text-secondary/60 dark:text-accent/60 cursor-pointer"
             >
               Acepto los
-              <a href="#" class="text-primary-500 text-tagline-3 underline"
+              <a href="/es/terminos-condiciones.html" class="text-primary-500 text-tagline-3 underline"
                 >términos y condiciones</a
               >
             </label>

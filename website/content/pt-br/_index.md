@@ -956,7 +956,7 @@ Contact section
               class="text-tagline-3 text-secondary/60 dark:text-accent/60 cursor-pointer"
             >
               Concordo com os
-              <a href="#" class="text-primary-500 text-tagline-3 underline"
+              <a href="/br/termos-condicoes.html" class="text-primary-500 text-tagline-3 underline"
                 >termos e condições</a
               >
             </label>

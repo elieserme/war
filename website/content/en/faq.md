@@ -1289,7 +1289,7 @@ Contact section
               class="text-tagline-3 text-secondary/60 dark:text-accent/60 cursor-pointer"
             >
               I agree to the
-              <a href="#" class="text-primary-500 underline text-tagline-3">terms and conditions</a>
+              <a href="/en/terms-conditions.html" class="text-primary-500 underline text-tagline-3">terms and conditions</a>
             </label>
           </fieldset>
 

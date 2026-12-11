@@ -87,13 +87,15 @@ Privacy section
       </div>
 
       <div>
-        <div class="grid grid-cols-12 gap-y-[100px] lg:gap-[100px]">
+        <div class="grid grid-cols-12 items-center gap-y-[100px] lg:gap-[100px]">
           <div class="col-span-12 lg:col-span-6">
-            <div data-ns-animate data-delay="0.6" class="mb-[70px] text-left">
+            <div data-ns-animate data-delay="0.6" class="text-left">
               <p class="max-w-[550px]">
                 When you create an account or subscribe to a plan, we collect your name, email, phone number, company details (CNPJ or CPF, legal name, address), and the details required for billing. The data your company enters into the System (customers, suppliers, sales) is processed by us solely as a data processor, on behalf of your company.
               </p>
             </div>
+          </div>
+          <div class="col-span-12 lg:col-span-6">
             <figure
               data-ns-animate
               data-delay="0.7"
@@ -105,94 +107,6 @@ Privacy section
                 alt="Privacy contact"
               />
             </figure>
-          </div>
-          <div data-ns-animate data-delay="0.8" class="col-span-12 lg:col-span-6">
-            <form class="dark:bg-background-8 rounded-[20px] bg-white p-6 lg:p-[42px]">
-              <fieldset class="mb-8 space-y-2">
-                <label
-                  for="name"
-                  class="text-tagline-1 text-secondary dark:text-accent block font-medium"
-                >
-                  Your name
-                </label>
-                <input
-                  type="text"
-                  name="name"
-                  id="name"
-                  placeholder="Enter your name"
-                  class="dark:text-accent dark:bg-background-6 border-stroke-3 dark:border-stroke-7 bg-background-1 focus-visible:outline-primary-500 placeholder:text-tagline-1 placeholder:text-secondary/60 dark:placeholder:text-accent/60 shadow-1 block h-12 w-full rounded-full border px-[18px] py-3 font-normal placeholder:font-normal focus-visible:outline"
-                />
-              </fieldset>
-              <fieldset class="mb-8 space-y-2">
-                <label
-                  for="billing-shipping-addresses"
-                  class="text-tagline-1 text-secondary dark:text-accent block font-medium"
-                >
-                  Company address
-                </label>
-                <input
-                  type="text"
-                  name="billing-shipping-addresses"
-                  id="billing-shipping-addresses"
-                  placeholder="Company address"
-                  class="dark:text-accent dark:bg-background-6 border-stroke-3 dark:border-stroke-7 bg-background-1 focus-visible:outline-primary-500 placeholder:text-tagline-1 placeholder:text-secondary/60 dark:placeholder:text-accent/60 shadow-1 block h-12 w-full rounded-full border px-[18px] py-3 font-normal placeholder:font-normal focus-visible:outline"
-                />
-              </fieldset>
-              <fieldset class="mb-8 space-y-2">
-                <label
-                  for="payment-information"
-                  class="text-tagline-1 text-secondary dark:text-accent block font-medium"
-                >
-                  Payment details
-                </label>
-                <input
-                  type="text"
-                  name="payment-information"
-                  id="payment-information"
-                  placeholder="Credit card, PIX, or boleto"
-                  class="dark:text-accent dark:bg-background-6 border-stroke-3 dark:border-stroke-7 bg-background-1 focus-visible:outline-primary-500 placeholder:text-tagline-1 placeholder:text-secondary/60 dark:placeholder:text-accent/60 shadow-1 block h-12 w-full rounded-full border px-[18px] py-3 font-normal placeholder:font-normal focus-visible:outline"
-                />
-              </fieldset>
-              <fieldset class="space-y-2">
-                <label
-                  for="email"
-                  class="text-tagline-1 text-secondary dark:text-accent block font-medium"
-                >
-                  Email address
-                </label>
-                <input
-                  type="text"
-                  name="email"
-                  id="email"
-                  placeholder="Enter your email address"
-                  class="dark:text-accent dark:bg-background-6 border-stroke-3 dark:border-stroke-7 bg-background-1 focus-visible:outline-primary-500 placeholder:text-tagline-1 placeholder:text-secondary/60 dark:placeholder:text-accent/60 shadow-1 block h-12 w-full rounded-full border px-[18px] py-3 font-normal placeholder:font-normal focus-visible:outline"
-                />
-              </fieldset>
-
-              <fieldset class="mt-4 mb-4 flex items-center gap-2">
-                <label for="agree-terms" class="flex items-center gap-x-3">
-                  <input id="agree-terms" type="checkbox" class="peer sr-only" required />
-                  <span
-                    class="border-stroke-3 dark:border-stroke-7 after:bg-primary-500 peer-checked:border-primary-500 relative size-4 cursor-pointer rounded-full border after:absolute after:top-1/2 after:left-1/2 after:size-2.5 after:-translate-x-1/2 after:-translate-y-1/2 after:rounded-full after:opacity-0 peer-checked:after:opacity-100"
-                  ></span>
-                </label>
-                <label
-                  for="agree-terms"
-                  class="text-tagline-3 text-secondary/60 dark:text-accent/60 cursor-pointer"
-                >
-                  I agree to the
-                  <a href="#" class="text-primary-500 text-tagline-3 underline"
-                    >terms and conditions</a
-                  >
-                </label>
-              </fieldset>
-              <button
-                type="submit"
-                class="btn dark:btn-accent btn-md btn-secondary hover:btn-primary w-full first-letter:uppercase before:content-none"
-              >
-                Submit
-              </button>
-            </form>
           </div>
         </div>
       </div>

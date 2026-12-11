@@ -267,7 +267,7 @@ Support section
               class="text-tagline-3 text-secondary/60 dark:text-accent/60 cursor-pointer"
             >
               I agree to the
-              <a href="#" class="text-primary-500 text-tagline-3 underline">terms and conditions</a>
+              <a href="/en/terms-conditions.html" class="text-primary-500 text-tagline-3 underline">terms and conditions</a>
             </label>
           </fieldset>
 

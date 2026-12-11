@@ -1289,7 +1289,7 @@ Contact section
               class="text-tagline-3 text-secondary/60 dark:text-accent/60 cursor-pointer"
             >
               Concordo com os
-              <a href="#" class="text-primary-500 underline text-tagline-3">termos e condições</a>
+              <a href="/br/termos-condicoes.html" class="text-primary-500 underline text-tagline-3">termos e condições</a>
             </label>
           </fieldset>
 
