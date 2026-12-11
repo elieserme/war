@@ -1,0 +1,8 @@
+# Cloudflare Pages redirects
+# The LGPD/GDPR summary page was folded into the privacy policy, which covers both laws
+/br/lgpd.html   /br/politica-privacidade.html   301
+/br/lgpd        /br/politica-privacidade.html   301
+/en/gdpr.html   /en/privacy-policy.html         301
+/en/gdpr        /en/privacy-policy.html         301
+/es/rgpd.html   /es/politica-privacidad.html    301
+/es/rgpd        /es/politica-privacidad.html    301
