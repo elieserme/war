@@ -39,6 +39,7 @@ hugo/
 │       ├── blog-listing.html
 │       ├── blog-card.html
 │       ├── blog-sidebar.html
+│       ├── blog-search-index.html # builds the offline search index (JSON) for the blog
 │       ├── blog-share.html
 │       ├── blog-comments.html
 │       ├── pagination.html
@@ -332,3 +333,17 @@ hugo --gc --minify
   build; `scripts/clean-placeholders.py` strips them (run automatically by `scripts/migrate.sh`).
 - The theme toggle reads `localStorage` and system preferences via `cache/assets/main.js` (source: `assets/cache/assets/main.js`); no forced
   theme attribute is emitted, so the toggle stays functional.
+
+## Blog search (offline)
+
+The search box in the blog sidebar works entirely in the browser, without any server or worker:
+
+- At build time `layouts/partials/blog-search-index.html` writes one JSON index per language to
+  `/cache/search/blog-<lang>.<hash>.json` (fingerprinted, so it is cached long-term). Each entry holds the
+  title, description, categories, tags, keywords, plain text and the card pre-rendered by `blog-card.html`.
+- `assets/cache/assets/blog-search.js` downloads the index the first time the search box gets focus (or
+  when the page is opened with `?q=...`) and matches it locally. Matching ignores case and accents, every
+  word must appear in the post, and results are ranked title > tags/categories/keywords > description > body.
+- Results replace the listing in place, and the query is kept in the URL (`?q=estoque`), so a search can be
+  shared as a link. Escape or "Clear search" restores the listing. UI strings live in `i18n/*.toml`
+  (`blog_search_*`).
