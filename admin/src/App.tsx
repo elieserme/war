@@ -26,6 +26,8 @@ const Login = lazyNamed(() => import("./pages/Login"), "Login");
 const MyAccount = lazyNamed(() => import("./pages/MyAccount"), "MyAccount");
 const OperatorList = lazyNamed(() => import("./pages/Operators"), "OperatorList");
 const PlanList = lazyNamed(() => import("./pages/Plans"), "PlanList");
+const Dashboard = lazyNamed(() => import("./pages/Dashboard"), "Dashboard");
+const Reports = lazyNamed(() => import("./pages/Reports"), "Reports");
 const PartnerList = lazyNamed(() => import("./pages/Partners"), "PartnerList");
 const PartnerShow = lazyNamed(() => import("./pages/Partners"), "PartnerShow");
 const PartnerPortal = lazyNamed(() => import("./pages/Partners"), "PartnerPortal");
@@ -82,7 +84,7 @@ const Guard = ({ signedIn }: { signedIn: boolean }) => {
 /** The home of the account: the companies for an operator, the portal for a partner. */
 const Home = () => {
   const { account } = useAuth();
-  return <Navigate to={account?.role === "partner" ? "/partner" : "/companies"} replace />;
+  return <Navigate to={account?.role === "partner" ? "/partner" : "/dashboard"} replace />;
 };
 
 /** The portal: only a partner's account. */
@@ -145,11 +147,13 @@ export const App = () => (
                     <Route path="/contacts" element={<ContactList />} />
                     <Route path="/contacts/:id" element={<ContactShow />} />
                     <Route path="/plans" element={<PlanList />} />
+                    <Route path="/dashboard" element={<Dashboard />} />
+                    <Route path="/reports" element={<Reports />} />
                     <Route path="/partners" element={<PartnerList />} />
                     <Route path="/partners/:id" element={<PartnerShow />} />
                     <Route path="/operators" element={<OperatorList />} />
                     <Route path="/audit" element={<AuditList />} />
-                    <Route path="*" element={<Navigate to="/companies" replace />} />
+                    <Route path="*" element={<Navigate to="/" replace />} />
                   </Route>
                 </Route>
               </Route>

@@ -18308,6 +18308,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/platform/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Os indicadores do painel */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description AAAA-MM; padrão: o mês atual */
+                    month?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlatformDashboard"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem acesso */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Mês inválido */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/platform/fiscal-documents": {
         parameters: {
             query?: never;
@@ -20859,6 +20934,97 @@ export interface paths {
                 };
             };
         };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/reports/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Um relatório da plataforma */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description AAAA-MM; padrão: 11 meses antes de to */
+                    from?: string;
+                    /** @description AAAA-MM; padrão: o mês atual */
+                    to?: string;
+                    /** @description csv: o relatório em CSV */
+                    format?: "csv";
+                };
+                header?: never;
+                path: {
+                    name: "revenue" | "mrr" | "plans" | "partners" | "overdue" | "cancellations";
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description O relatório; em CSV com format=csv */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlatformReport"];
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem acesso */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Relatório desconhecido */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Período inválido (no máximo 36 meses) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -39197,6 +39363,40 @@ export interface components {
             /** Format: date-time */
             since: string | null;
         } | null;
+        PlatformDashboard: {
+            cancellations: number;
+            companies: {
+                active: number;
+                blocked: number;
+                canceled: number;
+                pastDue: number;
+                readOnly: number;
+                total: number;
+                trialing: number;
+                withoutSubscription: number;
+            };
+            month: string;
+            /** @description O preço mensal das assinaturas pagantes, com desconto */
+            mrr: string;
+            overdue: {
+                amount: string;
+                companies: number;
+            };
+            payingCompanies: number;
+            revenue: {
+                commissions: string;
+                net: string;
+                received: string;
+                refunded: string;
+            };
+            signups: number;
+            trialConversion: {
+                converted: number;
+                ended: number;
+                /** @description Percentual; nulo sem testes encerrados no mês */
+                rate: string | null;
+            };
+        };
         /** @description Uma NFS-e da plataforma: a fatura é a origem (sourceCode é o número dela) */
         PlatformFiscalDocument: {
             /** @description A chave de acesso (NF-e) */
@@ -39420,6 +39620,25 @@ export interface components {
             price: string;
             public: boolean;
             sortOrder: number;
+        };
+        PlatformReport: {
+            columns: {
+                key: string;
+                label: string;
+                /** @enum {string} */
+                type: "text" | "money" | "integer" | "percent" | "date" | "instant" | "month";
+            }[];
+            from: string | null;
+            name: string;
+            rows: {
+                [key: string]: unknown;
+            }[];
+            title: string;
+            to: string | null;
+            /** @description A soma do dinheiro e das contagens; nulo sem totais */
+            totals: {
+                [key: string]: unknown;
+            } | null;
         };
         PlatformSigninInput: {
             email: string;

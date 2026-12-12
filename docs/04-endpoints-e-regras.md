@@ -694,6 +694,8 @@ waiting_support ──(o suporte responde)──▶ waiting_user ──(a empres
 | `GET/POST /platform/partners`, `GET/PUT /platform/partners/{id}` | parceiros (operador): cadastro com `kind`, `referralCode` (vazio: gerado), `commissionPercent`, `commissionMonths`, `status`; código repetido → `409 referral_code_taken` (10 §3.5.1) |
 | `GET /platform/partners/{id}/companies`, `/commissions?unpaid=`, `/payouts`; `POST /platform/partners/{id}/payouts` | empresas, comissões e repasses do parceiro; o repasse quita o saldo (`409 nothing_to_pay`) |
 | `PUT /platform/companies/{id}/partner` | `{ partnerId \| null }`: liga (só parceiro ativo), troca ou tira; auditado |
+| `GET /platform/dashboard?month=AAAA-MM` | os indicadores do painel: empresas por situação, MRR, receita do mês, cadastros, conversão do teste, cancelamentos, inadimplência (10 §4.2.1) |
+| `GET /platform/reports/{name}?from=&to=&format=csv` | `revenue`, `mrr`, `plans`, `partners`, `overdue`, `cancellations`: colunas, linhas e totais, ou o CSV; desconhecido → `404`; mais de 36 meses → `422` |
 | `GET /platform/partner`, `/partner/companies`, `/partner/commissions`, `/partner/payouts` | o portal da conta de parceiro (papel `partner`); as outras rotas → `403` |
 | `POST /platform/support/tickets/{id}/close` | encerra; já encerrado → `409 ticket_closed` |
 

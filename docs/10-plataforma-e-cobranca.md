@@ -230,6 +230,28 @@ Colunas novas: `company.status` (que já aceita `active`, `suspended` e `cancell
 | Operadores | Contas da plataforma e auditoria |
 | Portal do parceiro | Com o papel `partner`: suas empresas, comissões, repasses e link de indicação |
 
+#### 4.2.1 Painel e relatórios: como ficaram (P6, 2026-12-12)
+
+`GET /platform/dashboard?month=AAAA-MM` e `GET /platform/reports/{name}?from=&to=&format=csv`, só para operadores.
+Os meses são os de São Paulo; um relatório com período cobre por padrão os 12 meses até o atual, no máximo 36.
+
+- **Pagante**: assinatura `active` ou `past_due`, ou ainda em teste com o primeiro mês já pago (ela só vira
+  `active` quando esse mês começa). `read_only` não conta.
+- **MRR (agora)**: a soma do preço do plano das pagantes, com o desconto enquanto vale.
+- **Receita do mês**: `paid_amount` das faturas pagas no mês (por `paid_at`) menos os reembolsos feitos no
+  mês; as comissões do mês ao lado.
+- **Conversão do teste**: dos testes que terminaram no mês (até agora), quantos têm uma fatura paga.
+- **Cancelamentos**: as empresas excluídas pela retenção no mês (`company_deletion`) mais as assinaturas
+  `canceled` (nada as cancela hoje; o operador bloqueia ou a retenção exclui).
+- **Inadimplência**: faturas `open` vencidas, com o total e as empresas.
+- **Relatórios** (`name`): `revenue` (faturado pelo mês do período, recebido, reembolsado, líquido, comissões,
+  pagantes), `mrr` (pelo mês do período das faturas pagas, valor menos desconto, e o tíquete médio: as
+  assinaturas não guardam o histórico dos preços), `plans` (por plano: em teste, pagantes, só leitura, MRR,
+  recebido no período), `partners` (empresas, receita líquida, comissões, repassado, saldo de hoje),
+  `overdue` (as faturas vencidas, sem período) e `cancellations`. A resposta traz as colunas (chave, título,
+  tipo), as linhas e, quando faz sentido, os totais; `format=csv` dá o CSV com `;`, decimais com vírgula e a
+  linha Total. As faturas guardam `company_name`, então as empresas já excluídas continuam nos números.
+
 ## 5. Configuração (env)
 
 | Variável | Padrão | Uso |
@@ -256,7 +278,7 @@ Sem `MERCADOPAGO_ACCESS_TOKEN`, a cobrança fica desligada: as faturas são gera
 | **P3 — Planos e assinatura** (feita) | Planos (API e admin), assinatura no signup com teste, limites, troca de plano, `read_only`, retenção que poupa quem paga; tela Assinatura no frontend (sem pagar ainda) | Limites e somente leitura cobertos por testes e2e |
 | **P4 — Cobrança Mercado Pago** (feita; falta o pagamento real no sandbox: as credenciais de teste respondem `401 Unauthorized use of live credentials` até em um pagamento mínimo direto no Mercado Pago) | Job de faturas, Checkout Transparente (Pix e cartão), webhook assinado, e-mails, faixa de aviso, pagar no frontend; no admin, faturas com reembolso, baixa manual, prorrogação, descontos e créditos | Fluxo completo contra o servidor falso; um pagamento real no sandbox |
 | **P5 — Parceiros** (feita, §3.5.1) | Cadastro, indicação no signup, ligação pelo operador, comissões e estornos, repasses, portal do parceiro | Comissão e estorno conferidos em testes |
-| **P6 — Painel e relatórios** | Indicadores do painel e relatórios com CSV | Números conferidos contra uma base de demonstração |
+| **P6 — Painel e relatórios** (feita, §4.2.1) | Indicadores do painel e relatórios com CSV | Números conferidos contra uma base de demonstração |
 
 Cada fase fecha com testes (API e2e, Vitest), documentação (`04`, `05`, `06`, `DECISIONS.md`) e a
 verificação no navegador.

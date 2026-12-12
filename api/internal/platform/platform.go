@@ -74,6 +74,9 @@ func Routes(app *core.App, r *core.Router) {
 	g.GET("/partner/companies", h.ofCaller((*handlers).partnerCompanies))
 	g.GET("/partner/commissions", h.ofCaller((*handlers).partnerCommissions))
 	g.GET("/partner/payouts", h.ofCaller((*handlers).partnerPayouts))
+	// The dashboard and the reports (P6)
+	g.GET("/dashboard", h.dashboard)
+	g.GET("/reports/:name", h.platformReport)
 }
 
 // operator is the caller when it is an operator

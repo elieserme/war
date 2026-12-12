@@ -6,7 +6,7 @@ O admin é o painel de quem **opera o SaaS**: os operadores do decisao.net e, a 
 parceiros. Ele não repete o frontend: as telas de uma empresa (cadastro, lojas, usuários, perfis,
 configurações) ficam no frontend (06), e o dono as usa lá. O admin vê **todas** as empresas e contas,
 bloqueia e desbloqueia, mantém os planos, a assinatura e as faturas de cada empresa, administra os
-operadores e mostra a auditoria. Os parceiros, com o seu portal, entraram na fase P5 (10 §3.5.1); painel e relatórios entram na P6 (10 §6).
+operadores e mostra a auditoria. Os parceiros, com o seu portal, entraram na fase P5 (10 §3.5.1); o painel e os relatórios com CSV, na P6 (10 §4.2.1).
 
 ## 2. Acesso
 
