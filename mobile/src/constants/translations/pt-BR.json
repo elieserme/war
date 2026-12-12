@@ -79,7 +79,8 @@
     "serviceOrderItems": "Peças e serviços",
     "serviceOrderComplete": "Concluir OS",
     "serviceOrderDeliver": "Entregar OS",
-    "syncQueue": "Fila de envio"
+    "syncQueue": "Fila de envio",
+    "cash": "Caixa"
   },
   "menu": {
     "store": "Loja: {{name}}",
@@ -318,7 +319,22 @@
     "opening": "Troco inicial",
     "open": "Abrir caixa",
     "noAccount": "Nenhuma conta de caixa nesta loja. Cadastre no decisao.net.",
-    "noPermission": "Você não pode abrir o caixa. Peça a quem pode."
+    "noPermission": "Você não pode abrir o caixa. Peça a quem pode.",
+    "none": "Nenhum caixa aberto nesta loja.",
+    "openedAt": "Aberto em {{when}}",
+    "cashSales": "Vendas em dinheiro",
+    "supplies": "Suprimentos",
+    "withdrawals": "Sangrias",
+    "expected": "Esperado em dinheiro",
+    "withdrawal": "Sangria",
+    "supply": "Suprimento",
+    "close": "Fechar caixa",
+    "amount": "Valor",
+    "counted": "Dinheiro contado",
+    "description": "Motivo",
+    "notes": "Observações",
+    "closeConfirm": "Fechar o caixa com {{amount}} contados?",
+    "pendingWarning": "Há {{count}} venda(s) deste operador na fila de algum aparelho. Feche depois que forem enviadas, ou elas entram como lançamento tardio. Fechar mesmo assim?"
   },
   "saleDone": {
     "title": "Venda concluída",

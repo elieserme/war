@@ -6,6 +6,7 @@ export {default as CustomerPicker} from './CustomerPicker';
 export {default as ForgotPassword} from './ForgotPassword';
 export {default as Home} from './Home';
 export {default as OpenCash} from './OpenCash';
+export {default as CashSession} from './CashSession';
 export {default as Payment} from './Payment';
 export {default as Product} from './ProductDetail';
 export {default as Profile} from './Profile';

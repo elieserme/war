@@ -181,7 +181,7 @@ gh secret set MOBILE_RELEASES_TOKEN
 | Itens da OS | `ServiceOrderItems` | `screens/Shopping.tsx` | mesmo padrão do carrinho |
 | Concluir / Entregar OS | `ServiceOrderComplete`, `ServiceOrderDeliver` | `screens/Booking.tsx` + `screens/Shopping.tsx` (resumo de valores) | laudo, solução, garantia; pagamento e assinatura |
 | Assinatura | `Signature` | — (tela nova) | canvas em tela cheia, horizontal |
-| Caixa | `CashSession` | `screens/Settings.tsx` (seções em cards) | abrir, sangria, suprimento, fechar |
+| Caixa | `CashSession`, `OpenCash` | `screens/Settings.tsx` (seções em cards) | o caixa aberto com os totais (`/summary`), sangria, suprimento e fechar com o contado (avisa das vendas na fila dos aparelhos); sem caixa, abrir. Só online |
 | Perfil | `Profile` | `screens/Profile.tsx` | avatar, nome, e-mail, empresa e loja atuais, roles. Remover posts/seguidores/álbum |
 | Configurações | `Settings` | `screens/Settings.tsx` | **Preferências:** modo escuro, idioma, biometria (o "Face ID" do template), notificações. **Conta:** trocar senha, trocar empresa, trocar loja, sessões, sair. **Privacidade:** termos, política de privacidade, sobre. Remover a seção de pagamento do template |
 | Notificações (v1.1) | `Notifications`, `NotificationsSettings` | `screens/Notifications.tsx`, `screens/NotificationsSettings.tsx` | OS atribuídas, OS atrasadas |
@@ -239,7 +239,7 @@ Início
 Estoque
 Nova venda
 Ordens de serviço
-Caixa                (se requireCashSession e permissão)
+Caixa                (com cash_sessions.open)
 Perfil
 Configurações
 ──────────
