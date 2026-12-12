@@ -157,9 +157,10 @@ func run(m *testing.M) int {
 	if err := server.Migrate(ctx, app); err != nil {
 		panic(err)
 	}
-	// The plan of the signup without limits: the tests of the limits give a company a plan of
-	// their own (platform_test, billing_test)
-	if _, err := shared.admin.Exec(ctx, "update public.plan set max_users = null, max_stores = null where is_default"); err != nil {
+	// The plan of the signup without limits, the tests of the limits give a company a plan of
+	// their own (platform_test, billing_test); and paid, for the tests of the invoices (the real
+	// Essencial is free: its invoices are paid at once)
+	if _, err := shared.admin.Exec(ctx, "update public.plan set max_users = null, max_stores = null, price = 79.90 where is_default"); err != nil {
 		panic(err)
 	}
 	server.Fiber(app)

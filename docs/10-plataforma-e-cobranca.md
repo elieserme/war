@@ -89,8 +89,16 @@ Colunas novas: `company.status` (que já aceita `active`, `suspended` e `cancell
   do mês seguinte já sai com o plano agendado, e ele vale quando o mês pago começa.
 - Planos publicados no site (`website/content/*/pricing.md`): **Essencial** Grátis (até 2 usuários),
   **Empresarial** R$ 499,00/mês (até 10 usuários) e **Enterprise** sob consulta (usuários ilimitados),
-  com 14 dias de teste grátis. *(A migração inicial `20261117010727_plans.sql` semeou valores provisórios
-  de desenvolvimento antes da tabela comercial do site; ajustar no painel de Planos em produção.)*
+  com 14 dias de teste grátis. A migração `20261212210000_website_plans.sql` deixa a tabela assim:
+  `essencial` R$ 0 (2 usuários, 1 loja; o plano do signup), `empresarial` R$ 499,00 (10 usuários, lojas
+  sem limite), `enterprise` não público (sem limites; preço base R$ 499,00, o contrato se ajusta no
+  painel e com o desconto da assinatura) e `profissional` inativo (quem já está nele segue pagando o seu
+  preço até o operador trocar). A fatura de R$ 0 do Essencial nasce paga; o web mostra "Grátis" e não
+  mostra o teste nesse plano.
+- **Ainda não feito:** os demais itens da tabela do site por plano (permissões por perfil e comissões
+  só no Empresarial) não são travados: hoje só usuários, lojas e notas fiscais têm limite. E o teste de
+  14 dias não é do Empresarial: começa no Essencial (grátis); testar o Empresarial e voltar sozinho ao
+  Essencial no fim do teste ficaria para depois.
 
 ### 3.4 Faturas e Mercado Pago
 

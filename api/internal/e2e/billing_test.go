@@ -24,7 +24,8 @@ func TestASignupStartsATrial(t *testing.T) {
 	ends, err := time.Parse(time.RFC3339, s(t, sub, "trialEndsAt"))
 	truth(t, err == nil && ends.Sub(time.Now()) > 13*24*time.Hour && ends.Sub(time.Now()) < 15*24*time.Hour, "trial end", ends)
 	plans := api.get("/v1/billing/plans", o).Expect(200)
-	truth(t, size(t, plans) >= 3, "plans")
+	// Essencial and Empresarial; Enterprise is assigned by the operator and Profissional left the list
+	truth(t, size(t, plans) >= 2, "plans")
 	seller := api.member(o, "seller")
 	api.get("/v1/billing/subscription", seller).Expect(200)
 	api.put("/v1/billing/subscription/plan", M{"planId": s(t, plans, "[1].id")}, seller).Problem(403, "forbidden")

@@ -361,6 +361,9 @@ function Invoices({ manage }: { manage: boolean }) {
   );
 }
 
+/** The price of a plan: "Grátis" for the free one (Essencial), else the month's. */
+export const planPrice = (price: string) => (Number(price) === 0 ? 'Grátis' : `${formatMoney(price)} por mês`);
+
 export function BillingPage() {
   const { can } = useAuth();
   const confirm = useConfirm();
@@ -430,12 +433,12 @@ export function BillingPage() {
                 </Badge>
               </div>
               <CardDescription>
-                {formatMoney(s.plan.price)} por mês
+                {planPrice(s.plan.price)}
                 {s.plan.description ? ` · ${s.plan.description}` : ''}
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-4 text-sm">
-              {s.status === 'trialing' && s.trialEndsAt && (
+              {s.status === 'trialing' && s.trialEndsAt && Number(s.plan.price) > 0 && (
                 <p>
                   Teste grátis até <strong>{formatDay(s.trialEndsAt)}</strong> (
                   {daysLeft(s.trialEndsAt) === 1
@@ -454,7 +457,7 @@ export function BillingPage() {
                 <p className="text-muted-foreground">
                   No fim do período, a empresa passa para o plano{' '}
                   <strong>{s.nextPlan.name}</strong> (
-                  {formatMoney(s.nextPlan.price)} por mês).
+                  {planPrice(s.nextPlan.price)}).
                 </p>
               )}
               {s.discountPercent && (
@@ -531,9 +534,9 @@ export function BillingPage() {
               <CardContent className="flex flex-1 flex-col gap-4">
                 <p>
                   <span className="text-2xl font-semibold tabular-nums">
-                    {formatMoney(plan.price)}
+                    {Number(plan.price) === 0 ? 'Grátis' : formatMoney(plan.price)}
                   </span>
-                  <span className="text-sm text-muted-foreground"> /mês</span>
+                  {Number(plan.price) > 0 && <span className="text-sm text-muted-foreground"> /mês</span>}
                 </p>
                 <ul className="flex flex-col gap-1.5 text-sm">
                   <li className="flex items-center gap-2">
