@@ -38,89 +38,89 @@ Planes section
     </div>
     <div class="grid grid-cols-12 gap-y-8">
       <!--Column 1-->
-      <div data-ns-animate data-delay="0.4" class="col-span-12 md:col-span-6 xl:col-span-3">
+      <div data-ns-animate data-delay="0.4" class="hidden xl:block col-span-12 md:col-span-6 xl:col-span-3">
         <div>
           <div class="h-[201px] w-[290px] hidden md:block"></div>
           <div class="space-y-[10px]">
             <h3 class="text-heading-6">Qué está incluido</h3>
             <ul>
-              <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
-                <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
+              <li class="h-14 px-0 flex items-center border-b border-b-stroke-4 dark:border-stroke-7">
+                <p class="font-normal leading-tight text-secondary/60 dark:text-accent/60 text-tagline-1">
                   Usuarios incluidos
                 </p>
               </li>
-              <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
-                <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
+              <li class="h-14 px-0 flex items-center border-b border-b-stroke-4 dark:border-stroke-7">
+                <p class="font-normal leading-tight text-secondary/60 dark:text-accent/60 text-tagline-1">
                   Registro de productos, clientes y proveedores
                 </p>
               </li>
-              <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
-                <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
+              <li class="h-14 px-0 flex items-center border-b border-b-stroke-4 dark:border-stroke-7">
+                <p class="font-normal leading-tight text-secondary/60 dark:text-accent/60 text-tagline-1">
                   Ventas, presupuestos y PDV
                 </p>
               </li>
-              <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
-                <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
+              <li class="h-14 px-0 flex items-center border-b border-b-stroke-4 dark:border-stroke-7">
+                <p class="font-normal leading-tight text-secondary/60 dark:text-accent/60 text-tagline-1">
                   Control de inventario con costo promedio
                 </p>
               </li>
-              <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
-                <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
+              <li class="h-14 px-0 flex items-center border-b border-b-stroke-4 dark:border-stroke-7">
+                <p class="font-normal leading-tight text-secondary/60 dark:text-accent/60 text-tagline-1">
                   Apertura y cierre de caja
                 </p>
               </li>
-              <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
-                <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
+              <li class="h-14 px-0 flex items-center border-b border-b-stroke-4 dark:border-stroke-7">
+                <p class="font-normal leading-tight text-secondary/60 dark:text-accent/60 text-tagline-1">
                   Compras y recepción de mercancías
                 </p>
               </li>
-              <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
-                <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
+              <li class="h-14 px-0 flex items-center border-b border-b-stroke-4 dark:border-stroke-7">
+                <p class="font-normal leading-tight text-secondary/60 dark:text-accent/60 text-tagline-1">
                   Cuentas por pagar y por cobrar
                 </p>
               </li>
-              <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
-                <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
+              <li class="h-14 px-0 flex items-center border-b border-b-stroke-4 dark:border-stroke-7">
+                <p class="font-normal leading-tight text-secondary/60 dark:text-accent/60 text-tagline-1">
                   Órdenes de servicio
                 </p>
               </li>
-              <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
-                <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
+              <li class="h-14 px-0 flex items-center border-b border-b-stroke-4 dark:border-stroke-7">
+                <p class="font-normal leading-tight text-secondary/60 dark:text-accent/60 text-tagline-1">
                   Flujo de caja y estado de resultados simplificado
                 </p>
               </li>
-              <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
-                <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
+              <li class="h-14 px-0 flex items-center border-b border-b-stroke-4 dark:border-stroke-7">
+                <p class="font-normal leading-tight text-secondary/60 dark:text-accent/60 text-tagline-1">
                   Informes en CSV y PDF
                 </p>
               </li>
-              <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
-                <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
+              <li class="h-14 px-0 flex items-center border-b border-b-stroke-4 dark:border-stroke-7">
+                <p class="font-normal leading-tight text-secondary/60 dark:text-accent/60 text-tagline-1">
                   Múltiples tiendas y almacenes
                 </p>
               </li>
-              <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
-                <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
+              <li class="h-14 px-0 flex items-center border-b border-b-stroke-4 dark:border-stroke-7">
+                <p class="font-normal leading-tight text-secondary/60 dark:text-accent/60 text-tagline-1">
                   Permisos por perfil de usuario
                 </p>
               </li>
-              <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
-                <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
+              <li class="h-14 px-0 flex items-center border-b border-b-stroke-4 dark:border-stroke-7">
+                <p class="font-normal leading-tight text-secondary/60 dark:text-accent/60 text-tagline-1">
                   Historial de cambios y papelera
                 </p>
               </li>
-              <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
-                <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
+              <li class="h-14 px-0 flex items-center border-b border-b-stroke-4 dark:border-stroke-7">
+                <p class="font-normal leading-tight text-secondary/60 dark:text-accent/60 text-tagline-1">
                   Comisiones de vendedores
                 </p>
               </li>
-              <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
-                <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
+              <li class="h-14 px-0 flex items-center border-b border-b-stroke-4 dark:border-stroke-7">
+                <p class="font-normal leading-tight text-secondary/60 dark:text-accent/60 text-tagline-1">
                   Soporte por correo y ticket (portugués de Brasil)
                 </p>
               </li>
-              <li class="h-14 px-0 py-4 border-b border-b-stroke-4 dark:border-stroke-7">
-                <p class="font-normal text-secondary/60 dark:text-accent/60 text-tagline-1">
+              <li class="h-14 px-0 flex items-center border-b border-b-stroke-4 dark:border-stroke-7">
+                <p class="font-normal leading-tight text-secondary/60 dark:text-accent/60 text-tagline-1">
                   Implementación asistida y atención prioritaria
                 </p>
               </li>
@@ -150,109 +150,125 @@ Planes section
 
           <div class="rounded-[20px] flex flex-col space-y-8">
             <ul>
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Usuarios incluidos</span>
                 <p class="font-medium text-secondary/60 dark:text-accent/60">Hasta 2 usuarios</p>
               </li>
               <!-- 1. Registro: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Registro de productos, clientes y proveedores</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 2. Ventas, presupuestos y PDV: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Ventas, presupuestos y PDV</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 3. Control de inventario con costo promedio: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Control de inventario con costo promedio</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 4. Apertura y cierre de caja: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Apertura y cierre de caja</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 5. Compras y recepción de mercancías: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Compras y recepción de mercancías</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 6. Cuentas por pagar y por cobrar: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Cuentas por pagar y por cobrar</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 7. Órdenes de servicio: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Órdenes de servicio</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 8. Flujo de caja y estado de resultados simplificado: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Flujo de caja y estado de resultados simplificado</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 9. Informes en CSV y PDF: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Informes en CSV y PDF</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 10. Múltiples tiendas y almacenes: NO -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Múltiples tiendas y almacenes</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="No incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary/20 dark:fill-accent/20" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 11. Permisos por perfil de usuario: NO -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Permisos por perfil de usuario</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="No incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary/20 dark:fill-accent/20" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 12. Historial de cambios y papelera: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Historial de cambios y papelera</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 13. Comisiones de vendedores: NO -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Comisiones de vendedores</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="No incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary/20 dark:fill-accent/20" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 14. Soporte por correo y ticket: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Soporte por correo y ticket (portugués de Brasil)</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 15. Implementación asistida y atención prioritaria: NO -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Implementación asistida y atención prioritaria</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="No incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary/20 dark:fill-accent/20" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
@@ -293,109 +309,125 @@ Planes section
 
           <div class="rounded-[20px] flex flex-col space-y-8">
             <ul>
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Usuarios incluidos</span>
                 <p class="font-medium text-secondary/60 dark:text-accent/60">Hasta 10 usuarios</p>
               </li>
               <!-- 1. Registro: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Registro de productos, clientes y proveedores</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 2. Ventas, presupuestos y PDV: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Ventas, presupuestos y PDV</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 3. Control de inventario con costo promedio: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Control de inventario con costo promedio</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 4. Apertura y cierre de caja: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Apertura y cierre de caja</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 5. Compras y recepción de mercancías: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Compras y recepción de mercancías</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 6. Cuentas por pagar y por cobrar: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Cuentas por pagar y por cobrar</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 7. Órdenes de servicio: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Órdenes de servicio</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 8. Flujo de caja y estado de resultados simplificado: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Flujo de caja y estado de resultados simplificado</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 9. Informes en CSV y PDF: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Informes en CSV y PDF</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 10. Múltiples tiendas y almacenes: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Múltiples tiendas y almacenes</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 11. Permisos por perfil de usuario: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Permisos por perfil de usuario</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 12. Historial de cambios y papelera: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Historial de cambios y papelera</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 13. Comisiones de vendedores: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Comisiones de vendedores</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 14. Soporte por correo y ticket: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Soporte por correo y ticket (portugués de Brasil)</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 15. Implementación asistida y atención prioritaria: NO -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Implementación asistida y atención prioritaria</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="No incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary/20 dark:fill-accent/20" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
@@ -434,109 +466,125 @@ Planes section
           </div>
           <div class="rounded-[20px] flex flex-col space-y-8">
             <ul>
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Usuarios incluidos</span>
                 <p class="font-medium text-secondary/60 dark:text-accent/60">Usuarios ilimitados</p>
               </li>
               <!-- 1. Registro: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Registro de productos, clientes y proveedores</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 2. Ventas, presupuestos y PDV: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Ventas, presupuestos y PDV</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 3. Control de inventario con costo promedio: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Control de inventario con costo promedio</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 4. Apertura y cierre de caja: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Apertura y cierre de caja</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 5. Compras y recepción de mercancías: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Compras y recepción de mercancías</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 6. Cuentas por pagar y por cobrar: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Cuentas por pagar y por cobrar</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 7. Órdenes de servicio: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Órdenes de servicio</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 8. Flujo de caja y estado de resultados simplificado: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Flujo de caja y estado de resultados simplificado</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 9. Informes en CSV y PDF: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Informes en CSV y PDF</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 10. Múltiples tiendas y almacenes: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Múltiples tiendas y almacenes</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 11. Permisos por perfil de usuario: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Permisos por perfil de usuario</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 12. Historial de cambios y papelera: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Historial de cambios y papelera</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 13. Comisiones de vendedores: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Comisiones de vendedores</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 14. Soporte por correo y ticket: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Soporte por correo y ticket (portugués de Brasil)</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />
                 </svg>
               </li>
               <!-- 15. Implementación asistida y atención prioritaria: SÍ -->
-              <li class="h-14 px-6 py-4 text-center border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-center">
+              <li class="min-h-14 xl:h-14 px-2 xl:px-6 py-4 border-b border-b-stroke-4 dark:border-stroke-7 flex items-center justify-between xl:justify-center gap-4">
+                <span class="xl:hidden text-left text-tagline-1 text-secondary/60 dark:text-accent/60">Implementación asistida y atención prioritaria</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" aria-label="Incluido">
                   <rect width="18" height="18" rx="9" class="fill-secondary dark:fill-accent" />
                   <path d="M8.31661 12.7561L13.7491 7.42144C14.0836 7.0959 14.0836 6.5697 13.7491 6.24416C13.4145 5.91861 12.8736 5.91861 12.539 6.24416L7.7116 10.9901L5.46096 8.78807C5.12636 8.46253 4.58554 8.46253 4.25095 8.78807C3.91635 9.11362 3.91635 9.63982 4.25095 9.96536L7.1066 12.7561C7.27347 12.9184 7.49253 13 7.7116 13C7.93067 13 8.14974 12.9184 8.31661 12.7561Z" class="fill-white dark:fill-black" />

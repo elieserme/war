@@ -13169,6 +13169,8 @@ svg.leaflet-zoom-animated {
   :where(.pb-12) { padding-bottom: calc(var(--spacing) * 12); }
   :where(.mt-0\.5) { margin-top: calc(var(--spacing) * .5); }
   :where(.h-20) { height: calc(var(--spacing) * 20); }
+  :where(.min-h-14) { min-height: calc(var(--spacing) * 14); }
+  :where(.leading-tight) { --tw-leading: var(--leading-tight, 1.25); line-height: var(--leading-tight, 1.25); }
   :where(.text-right) { text-align: right; }
   :where(.text-base) { font-size: 1rem; line-height: var(--tw-leading, 1.5); }
   :where(.text-\[32px\]) { font-size: 32px; }
@@ -13207,6 +13209,10 @@ svg.leaflet-zoom-animated {
   }
   @media (min-width: 80rem) {
     .xl\:pb-20 { padding-bottom: calc(var(--spacing) * 20); }
+    .xl\:block { display: block; }
+    .xl\:h-14 { height: calc(var(--spacing) * 14); }
+    .xl\:px-6 { padding-inline: calc(var(--spacing) * 6); }
+    .xl\:justify-center { justify-content: center; }
   }
 
   .dark\:text-accent\/70:where(.dark, .dark *) { color: #fcfcfcb3; }
