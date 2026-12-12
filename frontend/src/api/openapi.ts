@@ -36722,6 +36722,15 @@ export interface components {
             readonly paidAmount: string;
             /** Format: uuid */
             partnerId: string | null;
+            /** @description O título de uma série (repeat) */
+            readonly recurrence: {
+                count: number;
+                /** Format: uuid */
+                firstTitleId: string;
+                /** @enum {string} */
+                frequency: "weekly" | "monthly" | "yearly";
+                number: number;
+            } | null;
             /** Format: uuid */
             readonly sourceId: string | null;
             /** @default manual */
@@ -36771,6 +36780,12 @@ export interface components {
              * @description Divide o total pela condição
              */
             paymentTermId?: string;
+            /** @description Na criação: repete o título (este e count-1 cópias), cada um uma frequência depois do outro */
+            repeat?: {
+                count: number;
+                /** @enum {string} */
+                frequency: "weekly" | "monthly" | "yearly";
+            };
             /** Format: uuid */
             storeId?: string | null;
             /**

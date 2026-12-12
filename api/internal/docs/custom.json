@@ -19674,6 +19674,64 @@
             "format": "date",
             "writeOnly": true,
             "description": "Primeiro vencimento da condição"
+          },
+          "repeat": {
+            "type": "object",
+            "writeOnly": true,
+            "description": "Na criação: repete o título (este e count-1 cópias), cada um uma frequência depois do outro",
+            "properties": {
+              "frequency": {
+                "type": "string",
+                "enum": [
+                  "weekly",
+                  "monthly",
+                  "yearly"
+                ]
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 60
+              }
+            },
+            "required": [
+              "frequency",
+              "count"
+            ]
+          },
+          "recurrence": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "readOnly": true,
+            "description": "O título de uma série (repeat)",
+            "properties": {
+              "frequency": {
+                "type": "string",
+                "enum": [
+                  "weekly",
+                  "monthly",
+                  "yearly"
+                ]
+              },
+              "count": {
+                "type": "integer"
+              },
+              "number": {
+                "type": "integer"
+              },
+              "firstTitleId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [
+              "frequency",
+              "count",
+              "number",
+              "firstTitleId"
+            ]
           }
         }
       },

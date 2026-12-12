@@ -345,6 +345,7 @@ type FinancialTitle struct {
 	Notes          *string
 	CancelledAt    *time.Time
 	CancelReason   *string
+	Recurrence     []byte
 	CreatedAt      *time.Time
 	CreatedBy      *uuid.UUID
 	UpdatedAt      *time.Time

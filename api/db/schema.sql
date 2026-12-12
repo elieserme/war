@@ -334,6 +334,7 @@ CREATE TABLE public.financial_title (
     notes character varying(5000),
     cancelled_at timestamp with time zone,
     cancel_reason character varying(1000),
+    recurrence jsonb,
     created_at timestamp with time zone,
     created_by uuid,
     updated_at timestamp with time zone,

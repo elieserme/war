@@ -200,3 +200,66 @@ func TestFinanceNeedsItsPermissions(t *testing.T) {
 		"categoryId": category(api, o, "2.07"), "totalAmount": "10"})
 	eq(t, s(t, api.get("/v1/financial-titles/"+id, finance).Expect(200), "totalAmount"), "10.00")
 }
+
+func TestARepeatedTitleCreatesItsSeries(t *testing.T) {
+	api := start(t)
+	o := api.signup("Loja A")
+	rent := M{"kind": "payable", "description": "Aluguel", "categoryId": category(api, o, "2.05"), "totalAmount": "1500",
+		"issueDate": "2027-01-31", "installments": A{M{"dueDate": "2027-01-31", "amount": "1500"}}}
+	// The repeat is checked
+	for field, repeat := range map[string]M{"repeat.frequency": {"frequency": "daily", "count": 3},
+		"repeat.count": {"frequency": "monthly", "count": 1}, "repeat": nil} {
+		body := obj(t, clone(rent))
+		body["repeat"] = repeat
+		if repeat == nil {
+			body["repeat"] = "mensal"
+		}
+		api.post("/v1/financial-titles", body, o).Invalid(field)
+	}
+	body := obj(t, clone(rent))
+	body["repeat"] = M{"frequency": "monthly", "count": 3}
+	first := api.create(o, "/v1/financial-titles", body)
+	series := func(search string) map[string]any {
+		list := api.get("/v1/financial-titles?q="+search, o).Expect(200)
+		byNumber := map[string]any{}
+		for _, id := range all(t, list, "id") {
+			title := api.get("/v1/financial-titles/"+id, o).Expect(200)
+			byNumber[s(t, title, "recurrence.number")] = title
+		}
+		return byNumber
+	}
+	byNumber := series("Aluguel")
+	eq(t, len(byNumber), 3)
+	eq(t, s(t, byNumber["1"], "id"), first)
+	eq(t, s(t, byNumber["1"], "code"), "TIT-000001")
+	eq(t, s(t, byNumber["3"], "code"), "TIT-000003")
+	// Each one is a month after the other (the 31st falls on the last day of a shorter month)
+	eq(t, s(t, byNumber["2"], "installments[0].dueDate"), "2027-02-28")
+	eq(t, s(t, byNumber["3"], "installments[0].dueDate"), "2027-03-31")
+	eq(t, s(t, byNumber["3"], "issueDate"), "2027-03-31")
+	eq(t, s(t, byNumber["3"], "competenceDate"), "2027-03-31")
+	for _, n := range []string{"1", "2", "3"} {
+		eq(t, s(t, byNumber[n], "recurrence.firstTitleId"), first)
+		eq(t, s(t, byNumber[n], "recurrence.count"), "3")
+		eq(t, s(t, byNumber[n], "sourceType"), "manual")
+		eq(t, s(t, byNumber[n], "totalAmount"), "1500.00")
+	}
+	// Each one changes and is cancelled on its own; a PUT does not repeat it again
+	third := s(t, byNumber["3"], "id")
+	api.post("/v1/financial-titles/"+third+"/cancel", M{"reason": "Mudou de imóvel"}, o).Expect(200)
+	eq(t, s(t, api.get("/v1/financial-titles/"+s(t, byNumber["2"], "id"), o).Expect(200), "status"), "open")
+	changed := obj(t, clone(api.get("/v1/financial-titles/"+first, o).Expect(200)))
+	changed["description"] = "Aluguel da loja"
+	changed["repeat"] = M{"frequency": "monthly", "count": 5}
+	api.put("/v1/financial-titles/"+first, changed, o).Expect(204)
+	eq(t, len(arr(t, api.get("/v1/financial-titles?q=Aluguel", o).Expect(200))), 3)
+	// Weekly and yearly
+	body["repeat"] = M{"frequency": "weekly", "count": 2}
+	body["description"] = "Faxina"
+	api.create(o, "/v1/financial-titles", body)
+	eq(t, s(t, series("Faxina")["2"], "installments[0].dueDate"), "2027-02-07")
+	body["repeat"] = M{"frequency": "yearly", "count": 2}
+	body["description"] = "IPTU"
+	api.create(o, "/v1/financial-titles", body)
+	eq(t, s(t, series("IPTU")["2"], "installments[0].dueDate"), "2028-01-31")
+}

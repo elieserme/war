@@ -26,6 +26,7 @@
 - **Vendas e financeiro da F6**: seguem as §8 e §10, com estas diferenças:
   - `sales_order.general_discount_amount` guarda o desconto geral informado; `discount_amount` é o total (itens + geral), calculado; `sales_order_item.apportioned_discount` guarda o rateio do geral; as colunas fiscais (`fiscal_*`) ainda não existem;
   - `financial_installment.status` não tem `overdue`: o vencimento é calculado na leitura;
+  - `financial_title.recurrence` (desde 2026-12-12) guarda `{frequency, count, number, firstTitleId}` em cada título da série criada pelo `repeat` (04): os títulos futuros são criados de uma vez, como títulos manuais (`source_type = 'manual'`, não `'recurrence'`), para cada um se alterar e cancelar sozinho;
   - `financial_transaction` ganha `principal_amount`, `interest_amount`, `fine_amount` e `discount_amount` da baixa, para o estorno devolver à parcela o que ela recebeu; `transfer_id` não tem FK, porque excluir a transferência é o que estorna os seus lançamentos;
   - `financial_account.current_balance` não é auditado (o extrato é a sua história);
   - um só caixa aberto por operador e loja (`operator_id, store_id`, parcial).
