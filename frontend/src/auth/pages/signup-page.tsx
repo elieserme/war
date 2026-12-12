@@ -140,6 +140,18 @@ export function toSignUpRequest(values: Values): SignUpRequest {
   };
 }
 
+/**
+ * The blur of a field validates it (mode onTouched), but not while it is still empty: the error
+ * that appeared then pushed the page down under the pointer, so a click on a link (Entrar) that
+ * took the focus from the field landed elsewhere and did nothing. Next and submit still check
+ * the empty fields.
+ */
+function blurIfFilled(field: { value: unknown; onBlur: () => void }) {
+  return () => {
+    if (String(field.value ?? '').trim()) field.onBlur();
+  };
+}
+
 /** Criar conta: Empresa → Endereço → Seus dados (06 §5). */
 export function SignUpPage() {
   const t = useT();
@@ -288,6 +300,7 @@ export function SignUpPage() {
               {...field}
               value={String(field.value ?? '')}
               onChange={(event) => field.onChange(mask ? mask(event.target.value) : event.target.value)}
+              onBlur={blurIfFilled(field)}
             />
           </FormControl>
           {description && <FormDescription>{description}</FormDescription>}
@@ -400,6 +413,7 @@ export function SignUpPage() {
                           form.setValue('cityIbgeCode', '');
                           field.onChange(event.target.value);
                         }}
+                        onBlur={blurIfFilled(field)}
                       />
                     </FormControl>
                     <FormMessage />
@@ -448,7 +462,7 @@ export function SignUpPage() {
                 <FormItem>
                   <FormLabel>{t('auth.fields.password')}</FormLabel>
                   <FormControl>
-                    <PasswordInput autoComplete="new-password" {...field} />
+                    <PasswordInput autoComplete="new-password" {...field} onBlur={blurIfFilled(field)} />
                   </FormControl>
                   <PasswordStrength password={field.value} />
                   <FormMessage />
@@ -462,7 +476,7 @@ export function SignUpPage() {
                 <FormItem>
                   <FormLabel>{t('auth.fields.confirmation')}</FormLabel>
                   <FormControl>
-                    <PasswordInput autoComplete="new-password" {...field} />
+                    <PasswordInput autoComplete="new-password" {...field} onBlur={blurIfFilled(field)} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
