@@ -450,7 +450,7 @@ Efeitos:
 
 | Pedido | Transição |
 |--------|-----------|
-| `draft → sent` | registra `sent_at` (envio por e-mail ao fornecedor fica para v1.1; v1 gera dados para PDF) |
+| `draft → sent` | registra `sent_at` (envio por e-mail ao fornecedor fica para v1.1; v1 imprime: `GET /purchase-orders/{id}/print`, `purchase_orders.read`, devolve empresa, loja, fornecedor com o endereço padrão, o pedido, a condição de pagamento e o total por extenso, e o web imprime em A4 ou salva em PDF em `/print/purchase-orders/:id`) |
 | `sent → partially_received/received` | automática ao confirmar recebimentos (`received_quantity` acumulado) |
 | `draft/sent → cancelled` | sem recebimentos confirmados |
 

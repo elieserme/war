@@ -23962,6 +23962,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/purchase-orders/{id}/print": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Os dados do pedido de compra impresso, para enviar ao fornecedor (purchase_orders.read) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description O documento */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PurchasePrint"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Não encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/purchase-orders/{id}/receive": {
         parameters: {
             query?: never;
@@ -38515,6 +38589,36 @@ export interface components {
              * @description No mínimo 0
              */
             unitCost: string;
+        };
+        PurchasePrint: {
+            company: {
+                address: string | null;
+                document: string;
+                email: string | null;
+                name: string;
+                phone: string | null;
+            };
+            order: components["schemas"]["PurchaseOrder"];
+            /** @description A condição de pagamento */
+            paymentTerm: string | null;
+            store: {
+                address: string | null;
+                document: string | null;
+                email: string | null;
+                name: string;
+                /** @description O horário de funcionamento da loja, como foi digitado */
+                openingHours: string | null;
+                phone: string | null;
+            };
+            /** @description null se o fornecedor foi excluído */
+            supplier: {
+                address: string | null;
+                document: string | null;
+                email: string | null;
+                name: string;
+                phone: string | null;
+            } | null;
+            totalInWords: string;
         };
         PurchaseReceipt: {
             readonly code: string;

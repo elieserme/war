@@ -813,6 +813,7 @@ func Routes(app *core.App, e *core.Router) {
 	orders.POST("/:id/send", h.send)
 	orders.POST("/:id/cancel", h.cancelOrder)
 	orders.POST("/:id/receive", h.receive)
+	orders.GET("/:id/print", h.printOrder)
 	core.Routes(app, orders, &Order)
 	receipts := e.Group("/v1/purchase-receipts")
 	receipts.POST("/:id/confirm", h.confirm)

@@ -9618,6 +9618,72 @@
         ]
       }
     },
+    "/v1/purchase-orders/{id}/print": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "O documento",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchasePrint"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PurchaseOrders"
+        ],
+        "summary": "Os dados do pedido de compra impresso, para enviar ao fornecedor (purchase_orders.read)",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
     "/v1/purchase-orders/{id}/send": {
       "post": {
         "responses": {
@@ -18469,6 +18535,158 @@
             "format": "date-time"
           }
         }
+      },
+      "PurchasePrint": {
+        "type": "object",
+        "properties": {
+          "company": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "document": {
+                "type": "string"
+              },
+              "email": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "phone": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "address": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "document",
+              "email",
+              "phone",
+              "address"
+            ]
+          },
+          "store": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "document": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "email": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "phone": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "address": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "openingHours": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "O horário de funcionamento da loja, como foi digitado"
+              }
+            },
+            "required": [
+              "name",
+              "document",
+              "email",
+              "phone",
+              "address",
+              "openingHours"
+            ]
+          },
+          "supplier": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "document": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "email": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "phone": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "address": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "document",
+              "email",
+              "phone",
+              "address"
+            ],
+            "description": "null se o fornecedor foi excluído"
+          },
+          "order": {
+            "$ref": "#/components/schemas/PurchaseOrder"
+          },
+          "paymentTerm": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A condição de pagamento"
+          },
+          "totalInWords": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "company",
+          "store",
+          "supplier",
+          "order",
+          "paymentTerm",
+          "totalInWords"
+        ]
       },
       "CompanyDetail": {
         "type": "object",

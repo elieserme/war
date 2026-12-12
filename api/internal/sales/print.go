@@ -233,3 +233,25 @@ func hundredsOf(value int64) string {
 	}
 	return strings.Join(parts, " e ")
 }
+
+// PartnerParty is a partner as a party of a document (the supplier of a purchase order): the
+// name, document, e-mail, phone and the default address (the main one when none is default)
+func PartnerParty(ctx context.Context, q core.Querier, partner *uuid.UUID) (any, error) {
+	if partner == nil {
+		return nil, nil
+	}
+	var name string
+	var document, email, phone, street, number, district, city, state *string
+	err := q.QueryRow(ctx, `select p.name, p.document, p.email, p.phone, a.street, a.number, a.district, a.city, a.state
+		from partner p left join lateral (select street, number, district, city, state from partner_address
+		    where tenant_id = p.tenant_id and partner_id = p.id order by is_default desc, kind = 'main' desc, created_at limit 1) a on true
+		where p.tenant_id = $1 and p.id = $2`, q.TenantID(), *partner).
+		Scan(&name, &document, &email, &phone, &street, &number, &district, &city, &state)
+	if core.IsNoRows(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, core.DBErr(err)
+	}
+	return party(name, orNil(document), orNil(email), orNil(phone), address(street, number, district, city, state)), nil
+}

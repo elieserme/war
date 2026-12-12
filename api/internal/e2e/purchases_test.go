@@ -259,3 +259,20 @@ func TestParallelReceiptsKeepTheAverageCost(t *testing.T) {
 		eq(t, size(t, api.get("/v1/financial-titles?sourceType=purchase_receipt&size=50", o).Expect(200)), 2*(round+1))
 	}
 }
+
+// The printed purchase order (04 §11.5): the data the web prints and sends to the supplier
+func TestThePurchaseOrderPrints(t *testing.T) {
+	api := start(t)
+	o := api.signup("Loja A")
+	sup := supplier(api, o)
+	a := purchaseProduct(api, o, "A")
+	id := api.create(o, "/v1/purchase-orders", purchaseOrder(sup, api.store(o), A{M{"productId": a, "quantity": "2", "unitCost": "5"}}))
+	printed := api.get("/v1/purchase-orders/"+id+"/print", o).Expect(200)
+	eq(t, s(t, printed, "supplier.name"), "Fornecedor")
+	eq(t, s(t, printed, "order.total"), "20.00")
+	eq(t, s(t, printed, "totalInWords"), "vinte reais")
+	eq(t, s(t, printed, "order.items[0].description"), "Produto A")
+	// Of another company: not found
+	other := api.signup("Loja B")
+	api.get("/v1/purchase-orders/"+id+"/print", other).Expect(404)
+}
