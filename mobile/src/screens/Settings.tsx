@@ -84,6 +84,8 @@ export default function Settings() {
         {stores.length > 1 ? (
           <Row label={t('settings.account.store')} value={store?.name} onPress={() => navigation.navigate('SelectStore')} />
         ) : null}
+        <Row label={t('settings.account.password')} onPress={() => navigation.navigate('ChangePassword')} />
+        <Row label={t('settings.account.sessions')} onPress={() => navigation.navigate('Sessions')} />
         <Row label={t('settings.account.signOut')} onPress={() => confirmSignOut(false)} />
         <Row label={t('settings.account.signOutAll')} danger last onPress={() => confirmSignOut(true)} />
       </Section>

@@ -80,7 +80,9 @@
     "serviceOrderComplete": "Concluir OS",
     "serviceOrderDeliver": "Entregar OS",
     "syncQueue": "Fila de envio",
-    "cash": "Caixa"
+    "cash": "Caixa",
+    "password": "Trocar senha",
+    "sessions": "Sessões"
   },
   "menu": {
     "store": "Loja: {{name}}",
@@ -183,7 +185,9 @@
       "signOutText": "Você sai deste aparelho.",
       "signOutAll": "Sair de todos os aparelhos",
       "signOutAllText": "Você sai deste aparelho, do navegador e de todos os outros.",
-      "confirm": "Sair"
+      "confirm": "Sair",
+      "password": "Trocar senha",
+      "sessions": "Sessões ativas"
     },
     "privacy": {
       "title": "Privacidade",
@@ -548,5 +552,21 @@
     "signOutSureTitle": "Perder o que não chegou?",
     "signOutSureText": "Ao sair, o que ainda não chegou é apagado deste aparelho e não pode ser recuperado.",
     "signOutDiscard": "Apagar e sair"
+  },
+  "password": {
+    "title": "Trocar senha",
+    "intro": "As outras sessões da conta terminam; este aparelho continua conectado.",
+    "current": "Senha atual",
+    "new": "Nova senha",
+    "again": "Repita a nova senha",
+    "mismatch": "As duas senhas novas não são iguais.",
+    "submit": "Trocar senha",
+    "done": "Senha trocada. As outras sessões foram encerradas."
+  },
+  "sessions": {
+    "current": "Este aparelho",
+    "end": "Encerrar",
+    "endText": "Encerrar a sessão de {{device}}? Lá será preciso entrar de novo.",
+    "lastUsed": "Último uso em {{when}}"
   }
 }
