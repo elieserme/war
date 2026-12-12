@@ -198,9 +198,12 @@ func recovered(c fiber.Ctx) (err error) {
 // status and time
 func requests(c fiber.Ctx) error {
 	start := time.Now()
+	processMetrics.inFlight.Add(1)
+	defer processMetrics.inFlight.Add(-1)
 	if err := c.Next(); err != nil {
 		_ = core.ErrorHandler(c, err)
 	}
+	processMetrics.observe(c.Method(), c.Route().Path, c.Response().StatusCode(), time.Since(start))
 	slog.Debug("request", "method", c.Method(), "path", c.Path(), "status", c.Response().StatusCode(),
 		"ms", time.Since(start).Milliseconds(), "requestId", c.GetRespHeader("X-Request-Id"))
 	return nil

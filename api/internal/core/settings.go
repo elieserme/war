@@ -66,6 +66,8 @@ type Settings struct {
 	TenantInactiveDays    int
 	TenantRetentionEnable bool
 	Port                  int
+	// The internal listener of /metrics (host:port); empty serves none
+	MetricsAddr string
 	// HTTPS (HTTP/1.1) when both are set (the PEM files of the certificate chain and its key);
 	// otherwise clear text HTTP/1.1, for a proxy in front that terminates TLS
 	TLSCertFile string
@@ -206,6 +208,7 @@ func SettingsFrom(get func(string) string) (*Settings, error) {
 		TenantInactiveDays:         atLeastOne("TENANT_INACTIVE_DAYS", 90),
 		TenantRetentionEnable:      flag("TENANT_RETENTION_ENABLED", true),
 		Port:                       int(number("PORT", 8080)),
+		MetricsAddr:                strings.TrimSpace(get("METRICS_ADDR")),
 		TLSCertFile:                strings.TrimSpace(get("TLS_CERT_FILE")),
 		TLSKeyFile:                 strings.TrimSpace(get("TLS_KEY_FILE")),
 		TLSClientCAFile:            strings.TrimSpace(get("TLS_CLIENT_CA_FILE")),

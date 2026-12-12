@@ -145,6 +145,7 @@ DATABASE_URL=postgres://decisao:decisao@localhost:5432/decisao   # o dono do dat
 DATABASE_MAX_CONNECTIONS=20                 # o pool único, de todas as empresas (§3.2, §6.1)
 DATABASE_ACQUISITION_TIMEOUT=5S             # espera por conexão do pool antes de 503 (5S, 500MS, 2M, 1H)
 MIGRATE_AT_START=true                       # aplica db/migrations ao subir (§18.1)
+METRICS_ADDR=                               # /metrics (Prometheus) num listener à parte, ex.: 127.0.0.1:9090 ou a rede interna das réplicas; vazio não serve (§13)
 SHUTDOWN_DELAY=0S                           # no SIGTERM, serve ainda por este tempo com o /health/ready em 503, para o proxy das réplicas tirá-la da roda (§18.5); produção: 5S
 
 WEB_URL=http://localhost:5174               # links de e-mail (convite, reset) e origem do CORS
@@ -711,7 +712,7 @@ Cada e-mail vai em texto e em HTML (`multipart/alternative`), montado por `core.
   - O Caddy da produção consulta o `/health/ready` de cada réplica a cada 2 s.
   - O `HEALTHCHECK` da imagem usa `/health/live`.
 - **Logs:** `log/slog` em texto no stderr, com o nível de `LOG_LEVEL` (padrão `info`; `debug` registra cada requisição). Os erros `5xx` levam `request_id`, método e caminho; cada relatório registra linhas, tempo, empresa e usuário. Não há log JSON nem span por requisição com `tenantId` e `userId` (previsto).
-- **Métricas:** não há `/metrics`. Previsto, exposto só na rede interna (OpenTelemetry ou `metrics` com exportador Prometheus).
+- **Métricas** (desde 2026-12-12): `GET /metrics` no formato texto do Prometheus, num listener próprio em `METRICS_ADDR` (vazio, o padrão, não serve), nunca na porta pública. Sem dependência nova: `http_requests_total{method,route,status}` (a rota é o padrão, `/v1/stores/:id`, e o status a classe, `2xx`; o que não casa com rota é `unmatched`), o histograma `http_request_duration_seconds`, `http_requests_in_flight`, o pool do banco (`db_pool_*`: conexões, aquisições, esperas e desistências) e o runtime (`go_goroutines`, `go_memstats_*`, `go_gc_cycles_total`, `process_start_time_seconds`). Cada réplica expõe as suas.
 
 ## 14. Testes da API
 
