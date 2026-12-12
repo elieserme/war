@@ -18741,6 +18741,14 @@
               "null"
             ]
           },
+          "cnae": {
+            "type": ["string", "null"],
+            "description": "CNAE principal, 7 dígitos (4751201)"
+          },
+          "website": {
+            "type": ["string", "null"],
+            "description": "O site, com http(s)://"
+          },
           "email": {
             "type": [
               "string",
@@ -18864,6 +18872,15 @@
               "null"
             ],
             "maxLength": 50
+          },
+          "cnae": {
+            "type": ["string", "null"],
+            "description": "7 dígitos; a máscara (4751-2/01) é aceita"
+          },
+          "website": {
+            "type": ["string", "null"],
+            "maxLength": 255,
+            "description": "Sem esquema, ganha https://"
           },
           "email": {
             "type": [

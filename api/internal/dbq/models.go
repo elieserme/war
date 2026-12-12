@@ -137,6 +137,9 @@ type Company struct {
 	BlockedReason         *string
 	BlockedAt             *time.Time
 	MunicipalRegistration *string
+	Settings              []byte
+	Cnae                  *string
+	Website               *string
 }
 
 type CompanyCredit struct {

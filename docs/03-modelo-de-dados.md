@@ -111,7 +111,9 @@ CREATE TABLE company (
   updated_by         UUID
 );
 -- settings JSONB NOT NULL DEFAULT '{}' (02 §11; as chaves ausentes valem o padrão).
--- Previstos e ainda não implementados: cnae, website, timezone.
+-- cnae VARCHAR(7) (CNAE principal, só dígitos) e website VARCHAR(255) (com http(s)://).
+-- Previsto e ainda não implementado: timezone (hoje todo dia e horário é o de Brasília,
+-- America/Sao_Paulo; um fuso por empresa mudaria os limites de dia de relatórios, caixa e prazos).
 
 -- Usuário global (pode pertencer a várias empresas). Sem histórico de password_hash
 -- nem os campos de login.

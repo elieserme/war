@@ -37,6 +37,8 @@ export interface Company {
   taxRegime: string;
   stateRegistration: string | null;
   municipalRegistration: string | null;
+  cnae: string | null;
+  website: string | null;
   email: string | null;
   phone: string | null;
   zipCode: string | null;
@@ -54,12 +56,29 @@ export interface Company {
 const digits = (text: string) => text.replace(/\D/g, '');
 const shown = (text: string) => (text === '—' ? '' : text);
 
+/** The CNAE as written on the cartão CNPJ: 4751-2/01. */
+export const formatCnae = (cnae: string) => (/^\d{7}$/.test(cnae) ? `${cnae.slice(0, 4)}-${cnae.slice(4, 5)}/${cnae.slice(5)}` : cnae);
+
+/** The site with its scheme: "loja.com.br" is https://loja.com.br. */
+export const withScheme = (site: string) => (site === '' || /^https?:\/\//i.test(site) ? site : `https://${site}`);
+
+const validSite = (site: string) => {
+  try {
+    const url = new URL(withScheme(site));
+    return /^https?:$/.test(url.protocol) && url.hostname.includes('.');
+  } catch {
+    return false;
+  }
+};
+
 const schema = z.object({
   legalName: z.string().trim().min(1, 'Informe a razão social.').max(255),
   tradeName: z.string().trim().min(1, 'Informe o nome fantasia.').max(255),
   taxRegime: z.string().min(1),
   stateRegistration: z.string().max(255),
   municipalRegistration: z.string().max(50),
+  cnae: z.string().refine((value) => value === '' || digits(value).length === 7, 'CNAE com 7 dígitos (4751-2/01).'),
+  website: z.string().trim().max(255).refine((value) => value === '' || validSite(value), 'Endereço inválido (ex.: loja.com.br).'),
   email: z.union([
     z.literal(''),
     z.string().trim().email('E-mail inválido.').max(255),
@@ -98,6 +117,8 @@ export function companyValues(company: Company): Values {
     taxRegime: company.taxRegime,
     stateRegistration: company.stateRegistration ?? '',
     municipalRegistration: company.municipalRegistration ?? '',
+    cnae: company.cnae ? formatCnae(company.cnae) : '',
+    website: company.website ?? '',
     email: company.email ?? '',
     phone: company.phone ? shown(formatPhone(company.phone)) : '',
     zipCode: company.zipCode ? shown(formatCep(company.zipCode)) : '',
@@ -120,6 +141,8 @@ export function companyBody(values: Values) {
     taxRegime: values.taxRegime,
     stateRegistration: text(values.stateRegistration),
     municipalRegistration: text(values.municipalRegistration),
+    cnae: digits(values.cnae) || null,
+    website: text(withScheme(values.website.trim())),
     email: text(values.email),
     phone: digits(values.phone) || null,
     zipCode: digits(values.zipCode) || null,
@@ -348,6 +371,14 @@ function CompanyForm({ company }: { company: Company }) {
                 description="Da NFS-e."
                 disabled={disabled}
               />
+              <TextField
+                control={control}
+                name="cnae"
+                label="CNAE principal"
+                description="A atividade do cartão CNPJ, como 4751-2/01."
+                inputMode="numeric"
+                disabled={disabled}
+              />
             </FormSection>
             <FormSection
               title="Contato"
@@ -366,6 +397,14 @@ function CompanyForm({ company }: { company: Company }) {
                 label="Telefone"
                 mask={maskPhone}
                 inputMode="tel"
+                disabled={disabled}
+              />
+              <TextField
+                control={control}
+                name="website"
+                label="Site"
+                inputMode="url"
+                placeholder="loja.com.br"
                 disabled={disabled}
               />
             </FormSection>

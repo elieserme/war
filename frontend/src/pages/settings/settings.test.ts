@@ -9,6 +9,8 @@ const company: Company = {
   taxRegime: 'simples_nacional',
   stateRegistration: null,
   municipalRegistration: '12345',
+  cnae: '4751201',
+  website: null,
   email: 'contato@loja.com.br',
   phone: '11999990000',
   zipCode: '01001000',
@@ -30,6 +32,8 @@ describe('the company form', () => {
     expect(values.zipCode).toBe('01001-000');
     expect(values.stateRegistration).toBe('');
     expect(values.municipalRegistration).toBe('12345');
+    expect(values.cnae).toBe('4751-2/01');
+    expect(values.website).toBe('');
   });
 
   it('sends the masks out, blank fields as null and the UF in capitals', () => {
@@ -38,6 +42,7 @@ describe('the company form', () => {
       complement: '  ',
       state: 'sp',
       email: ' contato@loja.com.br ',
+      website: ' loja.com.br ',
     });
     expect(body).toMatchObject({
       phone: '11999990000',
@@ -47,6 +52,8 @@ describe('the company form', () => {
       municipalRegistration: '12345',
       state: 'SP',
       email: 'contato@loja.com.br',
+      cnae: '4751201',
+      website: 'https://loja.com.br',
     });
     expect(body).not.toHaveProperty('cnpj');
   });

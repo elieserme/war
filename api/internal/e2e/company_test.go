@@ -14,6 +14,7 @@ func TestTheCompanyIsReadAndEditedWithoutItsCNPJ(t *testing.T) {
 		"cnpj": "11222333000181", "legalName": " Loja A Ltda ", "tradeName": "Loja Nova", "taxRegime": "lucro_presumido",
 		"email": " CONTATO@LOJA.COM.BR ", "phone": "11999990000", "zipCode": "01001000", "street": "Praça da Sé",
 		"number": "1", "district": "Sé", "city": "São Paulo", "cityIbgeCode": "3550308", "state": "sp",
+		"cnae": "4751-2/01", "website": "loja.com.br",
 	}, o).Expect(200)
 	eq(t, s(t, edited, "cnpj"), cnpj)
 	eq(t, s(t, edited, "legalName"), "Loja A Ltda")
@@ -21,6 +22,8 @@ func TestTheCompanyIsReadAndEditedWithoutItsCNPJ(t *testing.T) {
 	eq(t, s(t, edited, "taxRegime"), "lucro_presumido")
 	eq(t, s(t, edited, "email"), "contato@loja.com.br")
 	eq(t, s(t, edited, "state"), "SP")
+	eq(t, s(t, edited, "cnae"), "4751201")
+	eq(t, s(t, edited, "website"), "https://loja.com.br")
 	eqJSON(t, at(api.get("/v1/companies/current", o).Expect(200), "city"), `"São Paulo"`)
 	// The whole registration: what is left out is emptied
 	eqJSON(t, at(api.put("/v1/companies/current", M{"legalName": "Loja A Ltda", "tradeName": "Loja Nova"}, o).Expect(200), "city"), `null`)
@@ -29,6 +32,8 @@ func TestTheCompanyIsReadAndEditedWithoutItsCNPJ(t *testing.T) {
 		"taxRegime": {"legalName": "X", "tradeName": "Y", "taxRegime": "imposto"},
 		"email":     {"legalName": "X", "tradeName": "Y", "email": "nope"},
 		"state":     {"legalName": "X", "tradeName": "Y", "state": "SPP"},
+		"cnae":      {"legalName": "X", "tradeName": "Y", "cnae": "47512"},
+		"website":   {"legalName": "X", "tradeName": "Y", "website": "ftp://loja.com.br"},
 	} {
 		api.put("/v1/companies/current", body, o).Invalid(field)
 	}

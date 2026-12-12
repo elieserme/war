@@ -36281,6 +36281,8 @@ export interface components {
         CompanyDetail: {
             city?: string | null;
             cityIbgeCode?: string | null;
+            /** @description CNAE principal, 7 dígitos (4751201) */
+            cnae?: string | null;
             cnpj: string;
             complement?: string | null;
             /** Format: date-time */
@@ -36300,11 +36302,15 @@ export interface components {
             /** @enum {string} */
             taxRegime: "mei" | "simples_nacional" | "simples_excesso" | "lucro_presumido" | "lucro_real";
             tradeName: string;
+            /** @description O site, com http(s):// */
+            website?: string | null;
             zipCode?: string | null;
         };
         CompanyInput: {
             city?: string | null;
             cityIbgeCode?: string | null;
+            /** @description 7 dígitos; a máscara (4751-2/01) é aceita */
+            cnae?: string | null;
             complement?: string | null;
             district?: string | null;
             email?: string | null;
@@ -36318,6 +36324,8 @@ export interface components {
             /** @enum {string} */
             taxRegime?: "mei" | "simples_nacional" | "simples_excesso" | "lucro_presumido" | "lucro_real";
             tradeName: string;
+            /** @description Sem esquema, ganha https:// */
+            website?: string | null;
             zipCode?: string | null;
         };
         CompanySettings: {

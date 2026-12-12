@@ -148,7 +148,7 @@ Exemplo `POST /auth/signup`:
 | Rota | Permissão | Observações |
 |------|-----------|-------------|
 | `GET /companies/current` | `company.read` | o cadastro da empresa do token: `cnpj`, `legalName`, `tradeName`, `taxRegime`, `stateRegistration`, `email`, `phone`, endereço (`zipCode`, `street`, `number`, `complement`, `district`, `city`, `cityIbgeCode`, `state`), `logoUrl`, `logoThumbUrl` |
-| `PUT /companies/current` | `company.update` | o cadastro inteiro (o que fica de fora é esvaziado), respondido como o `GET`; o CNPJ **não** muda (é o tenant; alteração cadastral exige suporte); e-mail em minúsculas, UF em maiúsculas |
+| `PUT /companies/current` | `company.update` | o cadastro inteiro (o que fica de fora é esvaziado), respondido como o `GET`; o CNPJ **não** muda (é o tenant; alteração cadastral exige suporte); e-mail em minúsculas, UF em maiúsculas; `cnae` com 7 dígitos (a máscara `4751-2/01` é aceita e tirada), `website` http(s) com domínio (sem esquema ganha `https://`), senão `422` |
 | `PUT/DELETE /companies/current/logo` | `company.update` | imagem |
 | `GET /companies/current/settings` | qualquer membro ativo (os clientes aplicam as regras) | `maxDiscountPercentWithoutApproval` (texto, 2 casas), `quoteValidityDays`, `defaultWarrantyDays`, `allowNegativeStock`, `requireCashSession` (02 §11) |
 | `PUT /companies/current/settings` | `settings.update` | só os campos enviados mudam: percentual de 0 a 100 com até 2 casas, validade de 1 a 365 dias, garantia de 0 a 3650 dias (`422`), os dois booleanos; respondido como o `GET` |
