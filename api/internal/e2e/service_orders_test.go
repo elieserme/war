@@ -199,6 +199,12 @@ func TestOrdersAreSearchedByTheEquipment(t *testing.T) {
 	eq(t, s(t, print, "customer.name"), "Carlos")
 	eq(t, s(t, print, "order.code"), "OS-000001")
 	eq(t, s(t, print, "store.openingHours"), "Seg a sex, 8h às 18h")
+	eqJSON(t, at(print, "store.address"), `null`)
+	// The store's own address and phone go on its documents
+	api.put("/v1/stores/"+store, M{"name": "Matriz", "phone": "1133334444", "street": "Rua A", "number": "10", "city": "Campinas", "state": "SP"}, o).Expect(204)
+	print = api.get("/v1/service-orders/"+id+"/print", o).Expect(200)
+	eq(t, s(t, print, "store.address"), "Rua A, 10 — Campinas/SP")
+	eq(t, s(t, print, "store.phone"), "1133334444")
 }
 
 func TestTheCustomerSignsOnDelivery(t *testing.T) {

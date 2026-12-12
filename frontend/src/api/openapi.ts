@@ -32006,6 +32006,8 @@ export interface paths {
                     size?: number;
                     /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em name, cnpj, city */
+                    q?: string;
                     /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
                     filters?: {
                         [key: string]: string;
@@ -32211,6 +32213,8 @@ export interface paths {
                     format?: "csv";
                     /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
                     sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em name, cnpj, city */
+                    q?: string;
                     /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
                     filters?: {
                         [key: string]: string;
@@ -32552,6 +32556,161 @@ export interface paths {
                 };
                 /** @description Em uso */
                 409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/stores/{id}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Troca a imagem (stores.update) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /** Format: binary */
+                        file?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Com a imagem */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Store"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Não encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Não é multipart */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Imagem inválida */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Remove a imagem (stores.update) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Removida */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Não encontrado */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -40466,21 +40625,51 @@ export interface components {
             quantity: string;
         };
         Store: {
+            city: string | null;
+            cityIbgeCode: string | null;
             cnpj: string | null;
+            complement: string | null;
+            district: string | null;
+            /** Format: email */
+            email: string | null;
             /** Format: uuid */
             id: string;
+            readonly imageThumbUrl: string | null;
+            readonly imageUrl: string | null;
+            /** @default false */
+            isHeadquarters: boolean;
             name: string;
+            number: string | null;
             openingHours: string | null;
+            phone: string | null;
+            state: string | null;
+            stateRegistration: string | null;
+            street: string | null;
+            zipCode: string | null;
         };
         StoreInput: {
+            city?: string | null;
+            cityIbgeCode?: string | null;
             cnpj?: string | null;
+            complement?: string | null;
+            district?: string | null;
+            /** Format: email */
+            email?: string | null;
             /**
              * Format: uuid
              * @description Opcional: o id v7 do registro novo
              */
             id?: string;
+            /** @default false */
+            isHeadquarters?: boolean;
             name: string;
+            number?: string | null;
             openingHours?: string | null;
+            phone?: string | null;
+            state?: string | null;
+            stateRegistration?: string | null;
+            street?: string | null;
+            zipCode?: string | null;
         };
         Subscription: {
             /** Format: date-time */

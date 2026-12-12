@@ -1671,6 +1671,19 @@ CREATE TABLE public.store (
     name character varying(255) NOT NULL,
     cnpj character varying(14),
     opening_hours character varying(500),
+    state_registration character varying(30),
+    email character varying(255),
+    phone character varying(20),
+    zip_code character varying(8),
+    street character varying(255),
+    number character varying(20),
+    complement character varying(255),
+    district character varying(255),
+    city character varying(255),
+    city_ibge_code character varying(7),
+    state character varying(2),
+    image_path character varying(500),
+    is_headquarters boolean DEFAULT false NOT NULL,
     created_at timestamp with time zone,
     created_by uuid,
     updated_at timestamp with time zone,
@@ -2276,6 +2289,8 @@ CREATE UNIQUE INDEX uq_service_order_number ON public.service_order USING btree 
 CREATE UNIQUE INDEX uq_stock_balance_product_id_warehouse_id ON public.stock_balance USING btree (tenant_id, product_id, warehouse_id);
 
 CREATE UNIQUE INDEX uq_stock_transfer_number ON public.stock_transfer USING btree (tenant_id, number);
+
+CREATE UNIQUE INDEX uq_store_headquarters ON public.store USING btree (tenant_id) WHERE is_headquarters;
 
 CREATE UNIQUE INDEX uq_store_name ON public.store USING btree (tenant_id, name);
 

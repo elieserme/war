@@ -3,7 +3,7 @@
  * its logo (PUT/DELETE /companies/current/logo). The CNPJ is the company itself and is never
  * edited; the CEP fills the address. Editing asks company.update; company.read only reads.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { api, errorMessage } from '@/api/client';
 import { useAuth } from '@/auth/auth-context';
 import { PageToolbar } from '@/layouts/app/components/page-header';
@@ -14,7 +14,7 @@ import { maskCep, maskPhone } from '@/shared/masks';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Building2, ImagePlus, LoaderCircle, Trash2 } from '@/components/icons';
-import { useForm, UseFormReturn } from 'react-hook-form';
+import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { applyApiErrors } from '@/lib/forms';
@@ -28,6 +28,7 @@ import { useConfirm } from '@/components/erp/confirm-dialog';
 import { FormSection, SelectField, TextField } from '@/components/erp/fields';
 import { FormAlert } from '@/components/erp/form-alert';
 import { CompanyRules } from './company-rules';
+import { useCepLookup } from '@/components/erp/address-fields';
 
 export interface Company {
   id: string;
@@ -156,47 +157,6 @@ export function companyBody(values: Values) {
   };
 }
 
-/** The CEP fills street, district, city and UF. */
-function useCepLookup(form: UseFormReturn<Values>) {
-  const zipCode = digits(form.watch('zipCode'));
-  const looked = useRef(zipCode);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (zipCode.length !== 8 || looked.current === zipCode) return;
-    looked.current = zipCode;
-    setBusy(true);
-    api
-      .get<{
-        street: string;
-        district: string;
-        city: string;
-        cityIbgeCode: string;
-        state: string;
-      }>(`/utils/cep/${zipCode}`, undefined, { auth: false })
-      .then((found) => {
-        for (const field of [
-          'street',
-          'district',
-          'city',
-          'state',
-          'cityIbgeCode',
-        ] as const) {
-          form.setValue(field, found[field] ?? '', {
-            shouldValidate: !!found[field],
-            shouldDirty: true,
-          });
-        }
-      })
-      .catch(() =>
-        form.setError('zipCode', {
-          type: 'server',
-          message: 'CEP não encontrado. Preencha o endereço.',
-        }),
-      )
-      .finally(() => setBusy(false));
-  }, [zipCode, form]);
-  return busy;
-}
 
 function Logo({ company, editable }: { company: Company; editable: boolean }) {
   const queryClient = useQueryClient();

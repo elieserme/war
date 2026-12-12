@@ -227,41 +227,7 @@ func catalogRoutes(app *core.App, e *core.Router) {
 		}
 		return core.OK(c, buildTree(nodes, nil))
 	})
-	image := func(remove bool) fiber.Handler {
-		return func(c fiber.Ctx) error {
-			ctx := c.Context()
-			caller, err := app.Authenticate(c)
-			if err != nil {
-				return err
-			}
-			var data []byte
-			if !remove {
-				if data, _, err = core.Upload(c); err != nil {
-					return err
-				}
-			}
-			id, err := core.PathID(c, "id")
-			if err != nil {
-				return err
-			}
-			if err := caller.Require(Category.Action("update")); err != nil {
-				return err
-			}
-			if err := core.ReplaceImage(ctx, app, caller, &Category, "imagePath", "categories", id, data); err != nil {
-				return err
-			}
-			if remove {
-				return core.NoContent(c)
-			}
-			view, err := core.Answer(ctx, app, caller, &Category, id)
-			if err != nil {
-				return err
-			}
-			return core.OK(c, view)
-		}
-	}
-	g.PUT("/:id/image", image(false))
-	g.DELETE("/:id/image", image(true))
+	imageRoutes(app, g, &Category, "categories")
 	core.Routes(app, g, &Category)
 	core.Routes(app, e.Group("/v1/payment-methods"), &PaymentMethod)
 	core.Routes(app, e.Group("/v1/payment-terms"), &PaymentTerm)
@@ -436,4 +402,43 @@ func Tree(list []TreeNode) []any {
 		nodes[i] = node{id: n.ID, parent: n.Parent, data: n.Data}
 	}
 	return buildTree(nodes, nil)
+}
+
+// imageRoutes are PUT and DELETE /{id}/image of a register with one image in imagePath (02 §9.4)
+func imageRoutes(app *core.App, g *core.Router, spec *core.Spec, folder string) {
+	image := func(remove bool) fiber.Handler {
+		return func(c fiber.Ctx) error {
+			ctx := c.Context()
+			caller, err := app.Authenticate(c)
+			if err != nil {
+				return err
+			}
+			var data []byte
+			if !remove {
+				if data, _, err = core.Upload(c); err != nil {
+					return err
+				}
+			}
+			id, err := core.PathID(c, "id")
+			if err != nil {
+				return err
+			}
+			if err := caller.Require(spec.Action("update")); err != nil {
+				return err
+			}
+			if err := core.ReplaceImage(ctx, app, caller, spec, "imagePath", folder, id, data); err != nil {
+				return err
+			}
+			if remove {
+				return core.NoContent(c)
+			}
+			view, err := core.Answer(ctx, app, caller, spec, id)
+			if err != nil {
+				return err
+			}
+			return core.OK(c, view)
+		}
+	}
+	g.PUT("/:id/image", image(false))
+	g.DELETE("/:id/image", image(true))
 }

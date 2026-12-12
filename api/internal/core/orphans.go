@@ -64,6 +64,7 @@ const companyReferencesSQL = `select k from (
 	union all select pdf_path from fiscal_event where tenant_id = $1
 	union all select image_path from product where tenant_id = $1
 	union all select image_path from product_category where tenant_id = $1
+	union all select image_path from store where tenant_id = $1
 	union all select path from product_image where tenant_id = $1
 	union all select customer_signature_path from service_order where tenant_id = $1
 	union all select technician_signature_path from service_order where tenant_id = $1

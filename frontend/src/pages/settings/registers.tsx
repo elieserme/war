@@ -7,9 +7,11 @@ import { useMemo } from 'react';
 import { api } from '@/api/client';
 import { useAuth } from '@/auth/auth-context';
 import { formatCnpj, isValidCnpj, normalizeCnpj } from '@/shared/documents';
-import { decimalText, formatPercent, parseDecimal } from '@/shared/format';
+import { decimalText, formatPercent, formatPhone, parseDecimal } from '@/shared/format';
+import type { Schema } from '@/api/types';
+import { AddressFields, addressBody, addressShape, addressValues } from '@/components/erp/address-fields';
 import { DRE_GROUP, optionsOf, PAYMENT_METHOD_KIND } from '@/shared/labels';
-import { maskCnpj } from '@/shared/masks';
+import { maskCnpj, maskPhone } from '@/shared/masks';
 import { useQuery } from '@tanstack/react-query';
 import { ColumnDef, HeaderContext } from '@tanstack/react-table';
 import { Plus, X } from '@/components/icons';
@@ -49,12 +51,7 @@ const head =
 
 // ---- Lojas
 
-export interface Store {
-  id: string;
-  name: string;
-  cnpj: string | null;
-  openingHours: string | null;
-}
+export type Store = Schema<'Store'>;
 
 const storeSchema = z.object({
   name: z.string().trim().min(1, 'Informe o nome.').max(255),
@@ -65,6 +62,11 @@ const storeSchema = z.object({
       'CNPJ inválido.',
     ),
   openingHours: z.string().max(500, 'Até 500 caracteres.'),
+  isHeadquarters: z.boolean(),
+  stateRegistration: z.string().max(30),
+  email: z.string().trim().refine((value) => value === '' || z.email().safeParse(value).success, 'E-mail inválido.'),
+  phone: z.string().max(20),
+  ...addressShape,
 });
 
 const storeColumns: ColumnDef<Store>[] = [
@@ -106,11 +108,21 @@ export function StoresPage() {
         name: store?.name ?? '',
         cnpj: store?.cnpj ? formatCnpj(store.cnpj) : '',
         openingHours: store?.openingHours ?? '',
+        isHeadquarters: store?.isHeadquarters ?? false,
+        stateRegistration: store?.stateRegistration ?? '',
+        email: store?.email ?? '',
+        phone: store?.phone ? formatPhone(store.phone) : '',
+        ...addressValues(store),
       })}
       body={(values) => ({
         name: values.name.trim(),
         cnpj: values.cnpj.trim() ? normalizeCnpj(values.cnpj) : null,
         openingHours: text(values.openingHours),
+        isHeadquarters: values.isHeadquarters,
+        stateRegistration: text(values.stateRegistration),
+        email: text(values.email),
+        phone: values.phone.replace(/\D/g, '') || null,
+        ...addressBody(values),
       })}
       fields={(form) => (
         <>
@@ -135,6 +147,21 @@ export function StoresPage() {
             rows={3}
             description="Sai impresso na ordem de serviço e no orçamento. Ex.: Seg a sex, 8h às 18h · Sáb, 8h às 12h"
           />
+          <SwitchField
+            control={form.control}
+            name="isHeadquarters"
+            label="Matriz"
+            description="Só uma loja é a matriz: marcar esta tira a marca da outra."
+          />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <TextField control={form.control} name="stateRegistration" label="Inscrição estadual" />
+            <TextField control={form.control} name="phone" label="Telefone" mask={maskPhone} inputMode="tel" />
+            <TextField className="sm:col-span-2" control={form.control} name="email" label="E-mail" inputMode="email" />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Endereço da loja: sai nos documentos dela. Em branco, eles trazem só o da empresa.
+          </p>
+          <AddressFields form={form} />
         </>
       )}
       nameOf={(store) => store.name}

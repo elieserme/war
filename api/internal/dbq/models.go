@@ -1361,15 +1361,28 @@ type StockTransferItem struct {
 }
 
 type Store struct {
-	TenantID     string
-	ID           uuid.UUID
-	Name         string
-	Cnpj         *string
-	OpeningHours *string
-	CreatedAt    *time.Time
-	CreatedBy    *uuid.UUID
-	UpdatedAt    *time.Time
-	UpdatedBy    *uuid.UUID
+	TenantID          string
+	ID                uuid.UUID
+	Name              string
+	Cnpj              *string
+	OpeningHours      *string
+	StateRegistration *string
+	Email             *string
+	Phone             *string
+	ZipCode           *string
+	Street            *string
+	Number            *string
+	Complement        *string
+	District          *string
+	City              *string
+	CityIbgeCode      *string
+	State             *string
+	ImagePath         *string
+	IsHeadquarters    bool
+	CreatedAt         *time.Time
+	CreatedBy         *uuid.UUID
+	UpdatedAt         *time.Time
+	UpdatedBy         *uuid.UUID
 }
 
 type Subscription struct {

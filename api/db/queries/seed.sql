@@ -32,8 +32,8 @@ values (@tenant_id, @id, @now, @actor, @now, @actor, @parent_id, @code, @name, @
 insert into document_sequence (tenant_id, key, prefix, padding, next_value) values (@tenant_id, @key, @prefix, 6, 1);
 
 -- name: SeedStore :exec
-insert into store (tenant_id, id, created_at, created_by, updated_at, updated_by, name, cnpj)
-values (@tenant_id, @id, @now, @actor, @now, @actor, 'MATRIZ', @cnpj);
+insert into store (tenant_id, id, created_at, created_by, updated_at, updated_by, name, cnpj, is_headquarters)
+values (@tenant_id, @id, @now, @actor, @now, @actor, 'MATRIZ', @cnpj, true);
 
 -- name: SeedWarehouse :exec
 insert into warehouse (tenant_id, id, created_at, created_by, updated_at, updated_by, store_id, code, name, is_default, allow_sale, active)

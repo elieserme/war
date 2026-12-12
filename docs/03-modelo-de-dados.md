@@ -285,7 +285,9 @@ CREATE TABLE stores (
 );
 CREATE UNIQUE INDEX ux_stores_code ON stores (code);
 CREATE UNIQUE INDEX ux_stores_hq ON stores (is_headquarters) WHERE is_headquarters;   -- uma matriz por empresa
--- Hoje a tabela store tem só id, name, cnpj, opening_hours e as colunas padrão; as demais colunas são previstas.
+-- Desde 2026-12-12 a tabela store tem também state_registration, email, phone, o endereço, image_path e
+-- is_headquarters (índice único parcial uq_store_headquarters por empresa; a migração marcou a loja mais antiga
+-- de cada empresa); code e active seguem previstos.
 -- opening_hours VARCHAR(500): o horário de funcionamento, texto livre (ex.: "Seg a sex, 8h às 18h"),
 -- impresso nas OS, nos orçamentos e nos comprovantes de venda.
 ```

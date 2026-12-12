@@ -12,7 +12,7 @@ import { useParams, useSearchParams } from 'react-router-dom';
 import { api, errorMessage } from '@/api/client';
 import { LOCATIONS, PRIORITY_LABEL, type ServiceOrderPrint, STATUS_LABEL } from '@/api/service-orders';
 import type { PrintParty } from '@/api/sales';
-import { OpeningHours } from '@/pages/sales/sale-print-page';
+import { StorePlace } from '@/pages/sales/sale-print-page';
 import { formatCnpj } from '@/shared/documents';
 import { formatCpf, formatDate, formatDateTime, formatMoney, formatPhone, formatQuantity, toNumber } from '@/shared/format';
 import { Button } from '@/components/ui/button';
@@ -89,7 +89,7 @@ export function ServiceOrderPrintPage() {
         <header className="flex items-start justify-between gap-6 border-b-2 border-black pb-3">
           <div>
             <Party party={company} />
-            <OpeningHours hours={store.openingHours} />
+            <StorePlace store={store} />
           </div>
           <div className="text-end">
             <div className="text-lg font-bold">Ordem de serviço</div>

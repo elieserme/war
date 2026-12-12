@@ -533,7 +533,7 @@ Go. Como recuperar a `one/`, a sua stack e as diferenças conhecidas: DEPRECATED
 
 ## Pendente
 
-- Funcionalidades da especificação ainda sem implementação: a imagem e os demais campos da loja, anexos (02 §9.4) e o fuso por empresa
+- Funcionalidades da especificação ainda sem implementação: o código e o ativo da loja (a foto só na API, sem tela, como a das categorias), anexos (02 §9.4) e o fuso por empresa
   (as configurações da empresa, o token de aprovação de desconto, a limpeza de órfãos do storage, CNAE e site e a
   recorrência de títulos existem desde 2026-12-12), `parse-nfe-xml` (v1.1), conciliação e
   a NFC-e e o regime normal na emissão fiscal (11 §12).

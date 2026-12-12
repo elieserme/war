@@ -166,7 +166,7 @@ Exemplo `POST /auth/signup`:
 | `DELETE /users/invitations/{id}` | `users.invite` | revoga |
 | `GET /permissions` | `roles.read` | catálogo agrupado por módulo |
 | `/roles` | CRUD padrão (`roles`); lixeira e restauração com `roles.delete` (o catálogo não tem `roles.trash`) | corpo `{ code, name, description, permissionCodes[] }`; roles `is_system` não podem ser excluídas; permissões de `owner` não são editáveis |
-| `/stores` | CRUD padrão (`stores`) + imagem | ao criar loja, cria depósito padrão; `name` (obrigatório) é gravado e devolvido em maiúsculas; `cnpj` opcional, validado e guardado sem pontuação (02 §7.1); `openingHours` opcional, texto livre até 500 caracteres (o horário de funcionamento, impresso nos documentos) |
+| `/stores` | CRUD padrão (`stores`) + imagem | ao criar loja, cria depósito padrão; `name` (obrigatório) é gravado e devolvido em maiúsculas; `cnpj` opcional, validado e guardado sem pontuação (02 §7.1); `openingHours` opcional, texto livre até 500 caracteres (o horário de funcionamento, impresso nos documentos). Desde 2026-12-12: `stateRegistration`, `email`, `phone` e o endereço (`zipCode` de 8 dígitos, `street`, `number`, `complement`, `district`, `city`, `cityIbgeCode`, `state` UF), que saem na impressão da venda, do orçamento e da OS (`store.address`, `store.phone`) quando a loja os tem; `isHeadquarters` (a loja do cadastro é a matriz; marcar outra tira a marca da anterior; um PUT sem o campo a mantém); a foto em `PUT/DELETE /stores/{id}/image` (`stores.update`), devolvida em `imageUrl`/`imageThumbUrl` |
 
 ## 5. Cadastros
 

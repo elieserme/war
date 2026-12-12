@@ -46,16 +46,21 @@ func StoreParty(ctx context.Context, q core.Querier, store *uuid.UUID) (any, err
 		return nil, nil
 	}
 	var name string
-	var cnpj, hours *string
-	err := q.QueryRow(ctx, "select name, cnpj, opening_hours from store where tenant_id = $1 and id = $2", q.TenantID(), *store).
-		Scan(&name, &cnpj, &hours)
+	var cnpj, hours, email, phone, street, number, district, city, state *string
+	err := q.QueryRow(ctx, "select name, cnpj, opening_hours, email, phone, street, number, district, city, state from store "+
+		"where tenant_id = $1 and id = $2", q.TenantID(), *store).Scan(&name, &cnpj, &hours, &email, &phone, &street, &number, &district, &city, &state)
 	if core.IsNoRows(err) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, core.DBErr(err)
 	}
-	result := party(name, orNil(cnpj), nil, nil, nil)
+	// The store's own contact and address, when it has them (its documents print them)
+	var where any
+	if street != nil || city != nil {
+		where = address(street, number, district, city, state)
+	}
+	result := party(name, orNil(cnpj), orNil(email), orNil(phone), where)
 	result.Set("openingHours", orNil(hours))
 	return result, nil
 }
