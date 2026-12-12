@@ -38,7 +38,7 @@ bodyClass: "dark:bg-background-5 bg-white"
                 data-number="6"
                 data-speed="2000"
                 data-interval="100"
-                data-rooms="3"
+                data-rooms="1"
                 >6</span
               >
               <span>+</span>
@@ -54,7 +54,7 @@ bodyClass: "dark:bg-background-5 bg-white"
                 data-number="7"
                 data-speed="2000"
                 data-interval="100"
-                data-rooms="2"
+                data-rooms="1"
                 >7</span
               >
               <span>+</span>
