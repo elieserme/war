@@ -13158,3 +13158,62 @@ svg.leaflet-zoom-animated {
   syntax: "*";
   inherits: false
 }
+
+/* Utilities used by site templates that the prebuilt Tailwind build above does
+   not include. Same output as Tailwind v4. Base utilities are wrapped in :where()
+   (zero specificity) so that responsive, dark and hover variants defined earlier
+   in this file still win over them on the same element. */
+@layer utilities {
+  :where(.pt-4) { padding-top: calc(var(--spacing) * 4); }
+  :where(.pb-1) { padding-bottom: calc(var(--spacing) * 1); }
+  :where(.pb-12) { padding-bottom: calc(var(--spacing) * 12); }
+  :where(.mt-0\.5) { margin-top: calc(var(--spacing) * .5); }
+  :where(.h-20) { height: calc(var(--spacing) * 20); }
+  :where(.text-right) { text-align: right; }
+  :where(.text-base) { font-size: 1rem; line-height: var(--tw-leading, 1.5); }
+  :where(.text-\[32px\]) { font-size: 32px; }
+  :where(.leading-\[1\.5\]) { --tw-leading: 1.5; line-height: 1.5; }
+  :where(.opacity-60) { opacity: .6; }
+  :where(.cursor-default) { cursor: default; }
+  :where(.underline-offset-4) { text-underline-offset: 4px; }
+  :where(.stroke-current) { stroke: currentcolor; }
+  :where(.text-secondary\/70) { color: #1a1a1cb3; }
+  :where(.text-accent\/80) { color: #fcfcfccc; }
+  :where(.text-white\/80) { color: #fffc; }
+  :where(.bg-primary-500\/10) { background-color: #864ffe1a; }
+  @supports (color: color-mix(in lab, red, red)) {
+    :where(.text-secondary\/70) { color: color-mix(in oklab, var(--color-secondary) 70%, transparent); }
+    :where(.text-accent\/80) { color: color-mix(in oklab, var(--color-accent) 80%, transparent); }
+    :where(.text-white\/80) { color: color-mix(in oklab, var(--color-white) 80%, transparent); }
+    :where(.bg-primary-500\/10) { background-color: color-mix(in oklab, var(--color-primary-500) 10%, transparent); }
+  }
+
+  @media (hover: hover) {
+    .hover\:text-white:hover { color: var(--color-white); }
+    .hover\:bg-background-3:hover { background-color: var(--color-background-3); }
+  }
+
+  @media (min-width: 40rem) {
+    .sm\:items-center { align-items: center; }
+    .sm\:grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (min-width: 48rem) {
+    .md\:grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (min-width: 64rem) {
+    .lg\:top-28 { top: calc(var(--spacing) * 28); }
+    .lg\:w-\[360px\] { width: 360px; }
+    .lg\:pb-16 { padding-bottom: calc(var(--spacing) * 16); }
+  }
+  @media (min-width: 80rem) {
+    .xl\:pb-20 { padding-bottom: calc(var(--spacing) * 20); }
+  }
+
+  .dark\:text-accent\/70:where(.dark, .dark *) { color: #fcfcfcb3; }
+  @supports (color: color-mix(in lab, red, red)) {
+    .dark\:text-accent\/70:where(.dark, .dark *) { color: color-mix(in oklab, var(--color-accent) 70%, transparent); }
+  }
+  @media (hover: hover) {
+    .dark\:hover\:bg-background-7:where(.dark, .dark *):hover { background-color: var(--color-background-7); }
+  }
+}
