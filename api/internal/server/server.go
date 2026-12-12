@@ -348,6 +348,11 @@ func Jobs(ctx context.Context, app *core.App) func() {
 		_, err := core.Cleanup(ctx, app.DB)
 		return err
 	})
+	// Daily, and at each start of the process: the lock keeps the replicas from running it twice
+	every(24*time.Hour, "Storage cleanup", func() error {
+		_, _, err := core.DeleteOrphans(ctx, app, core.Now())
+		return err
+	})
 	every(time.Hour, "Quote expiry", func() error {
 		_, err := sales.ExpireQuotes(ctx, app.DB)
 		return err

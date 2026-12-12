@@ -662,7 +662,7 @@ ex.: 12ABC34501DE35/products/0192f5e0-.../0192f6aa-....jpg
 
 ### 9.5 Limpeza
 
-Job diário compara objetos do bucket com caminhos referenciados no banco (por prefixo de tenant), **incluindo os snapshots de registros na lixeira** (revisões `DEL` sem restauração), e remove órfãos com mais de 24 h.
+Job diário (`core.DeleteOrphans`, trava `1007`) compara objetos do bucket com caminhos referenciados no banco, **incluindo os snapshots de registros na lixeira** (os textos com `/` das revisões `DEL`), e remove órfãos com mais de 24 h (a miniatura de uma chave referenciada conta como referenciada). Só toca os prefixos de dono conhecido: uma empresa que existe (`{cnpj}/…`, lida no contexto dela), os avatares (`users/…`) e as notas da plataforma (`platform/…`); os de uma empresa removida vão com ela (§18.2) e um prefixo desconhecido fica. **Trava de segurança:** se os órfãos de um dono passam de metade dos arquivos dele (e são 20 ou mais), nada dele é apagado e o job registra um aviso: um defeito nas referências nunca esvazia o bucket. O job roda ao subir o processo e a cada 24 h.
 
 ## 10. Numeração de documentos
 
@@ -687,7 +687,7 @@ O `seeder` (`internal/auth/seeder.go`) grava, na transação do signup, sem hist
 
 ## 12. Tarefas em segundo plano
 
-`server.Jobs` (`internal/server/server.go`) sobe uma goroutine por job, cada uma com o seu intervalo: e-mails a cada 10 s; limpeza, expiração de orçamentos e retenção das empresas (§18.2) a cada hora. Uma falha vai para o log (`warn`) e não para o laço. Com várias réplicas, todas rodam os laços; cada execução pega `pg_try_advisory_xact_lock(<id do job>)` e sai se não conseguir (`core.SendLock` = 1001, `core.CleanupLock` = 1002, `core.RetentionLock` = 1003, `core.FiscalLock` = 1005, `sales.ExpiryLock` = 1101). Jobs por empresa passam por cada uma, na transação dela (`core.Begin` com o seu `tenant_id`). `JOBS_ENABLED=false` desliga todos (testes, que chamam os jobs direto).
+`server.Jobs` (`internal/server/server.go`) sobe uma goroutine por job, cada uma com o seu intervalo: e-mails a cada 10 s; limpeza, expiração de orçamentos e retenção das empresas (§18.2) a cada hora. Uma falha vai para o log (`warn`) e não para o laço. Com várias réplicas, todas rodam os laços; cada execução pega `pg_try_advisory_xact_lock(<id do job>)` e sai se não conseguir (`core.SendLock` = 1001, `core.CleanupLock` = 1002, `core.RetentionLock` = 1003, `core.FiscalLock` = 1005, `core.StorageLock` = 1007, `sales.ExpiryLock` = 1101). Jobs por empresa passam por cada uma, na transação dela (`core.Begin` com o seu `tenant_id`). `JOBS_ENABLED=false` desliga todos (testes, que chamam os jobs direto).
 
 | Job | Frequência | Ação |
 |-----|-----------|------|
@@ -697,7 +697,7 @@ O `seeder` (`internal/auth/seeder.go`) grava, na transação do signup, sem hist
 | Expiração de orçamentos (`sales.ExpireQuotes`) | 1 h | orçamentos com `valid_until` antes de hoje → `expired`, empresa por empresa, por `UPDATE` direto (sem revisão) |
 | Avisos do certificado digital (`fiscal.Run`) | 1 h | e-mail aos donos 30, 7 e 1 dia antes do vencimento e ao vencer (11 §3) |
 | Documentos fiscais (`fiscal.Poll`, trava `1006`) | 30 s | consulta na ACBr as notas `pending`/`cancelling` cuja hora chegou, das empresas e da plataforma (`platform_fiscal_document`, 11 §8), 50 por vez; guarda o XML da autorizada; `error` após 24 h sem resposta (11 §4). |
-| Arquivos órfãos | diário | **previsto** (§9.5) |
+| Arquivos órfãos (`core.DeleteOrphans`) | 24 h (e ao subir) | apaga do storage o que nenhuma linha nem snapshot da lixeira referencia, com mais de 24 h, com a trava de segurança (§9.5) |
 
 E-mails são gravados em `email_outbox` na transação de negócio (`core.Enqueue`) e enviados pelo job com o `net/smtp` (`SMTPMailer`; com `MAIL_MOCK=true`, o `MockMailer` só registra no log; as linhas são tomadas com `FOR UPDATE SKIP LOCKED`). O outbox é commitado junto com o negócio, o que garante o envio mesmo se o SMTP falhar no momento.
 

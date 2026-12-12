@@ -26,26 +26,69 @@ type Storage interface {
 	Read(ctx context.Context, key string) ([]byte, bool, error)
 	// Ping says whether the bucket answers (the storage check of /health)
 	Ping(ctx context.Context) error
+	// List calls fn with every object under the prefix and when it was last written (the
+	// cleanup of orphans, 02 §9.5); an error of fn stops it
+	List(ctx context.Context, prefix string, fn func(key string, modified time.Time) error) error
 }
 
 // MemoryStorage is for tests (STORAGE_BACKEND=memory); URLs point nowhere
 type MemoryStorage struct {
 	mu      sync.Mutex
 	Objects map[string][]byte
+	// When each object was written (a test ages one by changing it); missing is the zero time
+	Modified map[string]time.Time
 }
 
-func NewMemoryStorage() *MemoryStorage { return &MemoryStorage{Objects: map[string][]byte{}} }
+func NewMemoryStorage() *MemoryStorage {
+	return &MemoryStorage{Objects: map[string][]byte{}, Modified: map[string]time.Time{}}
+}
 
 func (m *MemoryStorage) Put(_ context.Context, key string, data []byte, _, _ string) error {
 	m.mu.Lock()
 	m.Objects[key] = data
+	if m.Modified == nil {
+		m.Modified = map[string]time.Time{}
+	}
+	m.Modified[key] = time.Now()
 	m.mu.Unlock()
+	return nil
+}
+
+// SetModified ages an object, for the tests of the cleanup
+func (m *MemoryStorage) SetModified(key string, at time.Time) {
+	m.mu.Lock()
+	if m.Modified == nil {
+		m.Modified = map[string]time.Time{}
+	}
+	m.Modified[key] = at
+	m.mu.Unlock()
+}
+
+func (m *MemoryStorage) List(_ context.Context, prefix string, fn func(key string, modified time.Time) error) error {
+	m.mu.Lock()
+	type object struct {
+		key      string
+		modified time.Time
+	}
+	var objects []object
+	for key := range m.Objects {
+		if strings.HasPrefix(key, prefix) {
+			objects = append(objects, object{key, m.Modified[key]})
+		}
+	}
+	m.mu.Unlock()
+	for _, o := range objects {
+		if err := fn(o.key, o.modified); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
 func (m *MemoryStorage) Delete(_ context.Context, key string) error {
 	m.mu.Lock()
 	delete(m.Objects, key)
+	delete(m.Modified, key)
 	m.mu.Unlock()
 	return nil
 }
@@ -142,6 +185,20 @@ func (s *S3Storage) DeletePrefix(ctx context.Context, prefix string) (int, error
 		n++
 	}
 	return n, nil
+}
+
+func (s *S3Storage) List(ctx context.Context, prefix string, fn func(key string, modified time.Time) error) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	for object := range s.client.ListObjects(ctx, s.bucket, minio.ListObjectsOptions{Prefix: prefix, Recursive: true}) {
+		if object.Err != nil {
+			return fmt.Errorf("S3 list %s: %w", prefix, object.Err)
+		}
+		if err := fn(object.Key, object.LastModified); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // PresignedGet links a private file as a download (response-content-disposition): an

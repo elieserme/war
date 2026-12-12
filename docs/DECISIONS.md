@@ -533,9 +533,8 @@ Go. Como recuperar a `one/`, a sua stack e as diferenças conhecidas: DEPRECATED
 
 ## Pendente
 
-- Funcionalidades da especificação ainda sem implementação: a imagem e os demais campos da loja, anexos (02 §9.4), a limpeza de órfãos do storage
-  (02 §9.5), as configurações de estoque negativo e de caixa obrigatório
-  (as de desconto, validade do orçamento e garantia da OS existem desde 2026-12-12, como o token de aprovação de desconto do gerente,
-  `POST /auth/verify-approval`, no web), `parse-nfe-xml` (v1.1), recorrência de títulos, conciliação e
+- Funcionalidades da especificação ainda sem implementação: a imagem e os demais campos da loja, anexos (02 §9.4) e o fuso por empresa
+  (as configurações da empresa, o token de aprovação de desconto, a limpeza de órfãos do storage, CNAE e site existem desde
+  2026-12-12), `parse-nfe-xml` (v1.1), recorrência de títulos, conciliação e
   a NFC-e e o regime normal na emissão fiscal (11 §12).
 - O app mobile (07): no SDK 58, limpo, com a entrada, a consulta de estoque, a venda e as OS (07 §2.4 a §2.8), o convite pelo link e a biometria; faltam o EAS, os arquivos de verificação dos links e o teste em aparelho.
