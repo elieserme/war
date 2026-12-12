@@ -152,7 +152,7 @@ Cada fase vale na API, com os testes de contrato e os e2e contra o stub, e atual
 
 ## 10. Em aberto
 
-- **Cidades sem homologação**: algumas prefeituras não têm ambiente de homologação na ACBr (erro `X999`); a tela avisa e só deixa produção.
+- **Cidades sem homologação** (feito em 2026-12-12): algumas prefeituras não têm ambiente de homologação na ACBr (erro `X999`). Depois da primeira sincronização a API conhece os ambientes da cidade (`nfse.cityEnvironments`): com a NFS-e ligada, salvar em homologação numa cidade sem ele dá `422` em `nfse.environment`; a tela só oferece produção e avisa quando o ambiente salvo ainda é homologação. Antes da primeira sincronização (cidade desconhecida) os dois valem.
 - **Validação do layout com um contador** antes da primeira nota em produção (CFOP, CSOSN, textos legais).
 
 ## 11. Segunda etapa (F11.5 a F11.8)

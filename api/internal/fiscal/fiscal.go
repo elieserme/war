@@ -10,6 +10,7 @@ import (
 	"math"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -495,6 +496,11 @@ func (h *handlers) putSettings(c fiber.Ctx) error {
 	before := *s
 	var e core.Errors
 	apply(s, &r, &e)
+	// A prefecture without homologação at the ACBr API (11 §10): only produção, once the city is
+	// known (the first sync brings its environments)
+	if s.NFSeEnabled && s.NFSeEnvironment == Homologation && !offers(s.NFSeCityEnvironments, Homologation) {
+		e.Add("nfse.environment", "A prefeitura da cidade não tem ambiente de homologação: emita a NFS-e em produção.")
+	}
 	if err := e.Check(); err != nil {
 		return err
 	}
@@ -514,6 +520,11 @@ func (h *handlers) putSettings(c fiber.Ctx) error {
 		return err
 	}
 	return h.answer(c, tenant)
+}
+
+// offers says whether the city has the environment; unknown (not synced yet) offers both
+func offers(environments []string, environment string) bool {
+	return len(environments) == 0 || slices.Contains(environments, environment)
 }
 
 // errIncomplete is a company the ACBr API does not take yet (no e-mail or address): its

@@ -61,6 +61,16 @@ import { ServiceCodeField } from '@/components/erp/service-code-field';
 
 const KEY = ['fiscal', 'settings'];
 const environments = Object.entries(ENVIRONMENT_LABEL).map(([value, label]) => ({ value, label }));
+
+/**
+ * The environments of the NFS-e the city offers (11 §10): a prefecture without homologação at the
+ * ACBr API leaves only produção; unknown (not synced yet), both.
+ */
+export function nfseEnvironments(cityEnvironments: string[]) {
+  return cityEnvironments.length > 0 && !cityEnvironments.includes('homologacao')
+    ? environments.filter((option) => option.value === 'producao')
+    : environments;
+}
 const integer = (low: number, high: number, message: string) =>
   z
     .string()
@@ -372,6 +382,9 @@ function FiscalForm({ settings }: { settings: FiscalSettings }) {
   const disabled = !editable;
   const nfeOn = form.watch('nfe.enabled');
   const nfseOn = form.watch('nfse.enabled');
+  const nfseOptions = nfseEnvironments(settings.nfse.cityEnvironments);
+  const noHomologation = nfseOptions.length === 1;
+  const nfseEnvironment = form.watch('nfse.environment');
   return (
     <Form {...form}>
       <form onSubmit={form.handleSubmit(submit)} noValidate>
@@ -488,16 +501,19 @@ function FiscalForm({ settings }: { settings: FiscalSettings }) {
               />
               {nfseOn && (
                 <>
+                  {noHomologation && nfseEnvironment === 'homologacao' && (
+                    <FormAlert
+                      variant="info"
+                      message="A prefeitura da sua cidade não tem ambiente de homologação na ACBr: as NFS-e só podem ser emitidas em produção, com valor fiscal. Escolha Produção para emitir."
+                    />
+                  )}
                   <SelectField
                     control={control}
                     name="nfse.environment"
                     label="Ambiente"
-                    options={environments}
-                    description={
-                      settings.nfse.cityEnvironments.length === 1 && settings.nfse.cityEnvironments[0] === 'producao'
-                        ? 'A prefeitura da cidade não tem ambiente de homologação.'
-                        : undefined
-                    }
+                    options={nfseOptions}
+                    placeholder={noHomologation ? 'Produção' : undefined}
+                    description={noHomologation ? 'A prefeitura da cidade não tem ambiente de homologação: só produção.' : undefined}
                     disabled={disabled}
                   />
                   <SelectField
