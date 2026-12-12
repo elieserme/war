@@ -27,6 +27,7 @@ import { ServerDataGrid } from "../components/ServerDataGrid";
 import { formatCnpj, formatDateTime, formatInteger, roleLabel, SUBSCRIPTION_STATUS } from "../format";
 import { type Invoice, InvoiceTable } from "./Invoices";
 import { NewTicketDialog } from "./Support";
+import { CompanyPartner } from "./Partners";
 import { type Subscription, SubscriptionChip, SubscriptionSection } from "./SubscriptionSection";
 import { useDebounced, useLoad } from "../useLoad";
 
@@ -46,6 +47,7 @@ export interface PlatformCompany {
   plan: string | null;
   subscriptionStatus: string | null;
   trialEndsAt: string | null;
+  partner: { id: string; name: string; since: string | null } | null;
 }
 
 interface CompanyDetail extends PlatformCompany {
@@ -212,6 +214,7 @@ export const CompanyShow = () => {
             </FieldGrid>
           </Section>
           {data.subscription && <SubscriptionSection company={data.id} subscription={data.subscription} onChanged={(d) => setData(d as CompanyDetail)} />}
+          {data.subscription && <CompanyPartner company={data.id} partner={data.partner} onChanged={reload} />}
           {data.subscription && (
             <Section title="Faturas">
               <InvoiceTable invoices={data.invoices} onChanged={reload} />

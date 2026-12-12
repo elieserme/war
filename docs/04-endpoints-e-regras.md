@@ -691,6 +691,10 @@ waiting_support ──(o suporte responde)──▶ waiting_user ──(a empres
 | `POST /platform/support/tickets` | `{ companyId, userId, subject, category, body }` e os arquivos: abre para um usuário da empresa (`422 userId` se não for), esperando o usuário |
 | `GET /platform/support/tickets/{id}` | o chamado com as mensagens |
 | `POST /platform/support/tickets/{id}/messages` | `{ body }` e os arquivos: espera o usuário (reaberto, se estava encerrado) |
+| `GET/POST /platform/partners`, `GET/PUT /platform/partners/{id}` | parceiros (operador): cadastro com `kind`, `referralCode` (vazio: gerado), `commissionPercent`, `commissionMonths`, `status`; código repetido → `409 referral_code_taken` (10 §3.5.1) |
+| `GET /platform/partners/{id}/companies`, `/commissions?unpaid=`, `/payouts`; `POST /platform/partners/{id}/payouts` | empresas, comissões e repasses do parceiro; o repasse quita o saldo (`409 nothing_to_pay`) |
+| `PUT /platform/companies/{id}/partner` | `{ partnerId \| null }`: liga (só parceiro ativo), troca ou tira; auditado |
+| `GET /platform/partner`, `/partner/companies`, `/partner/commissions`, `/partner/payouts` | o portal da conta de parceiro (papel `partner`); as outras rotas → `403` |
 | `POST /platform/support/tickets/{id}/close` | encerra; já encerrado → `409 ticket_closed` |
 
 As escritas do operador vão para a auditoria (`support.ticket_opened`, `support.ticket_replied`,

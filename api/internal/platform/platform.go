@@ -59,6 +59,21 @@ func Routes(app *core.App, r *core.Router) {
 	g.POST("/invoices/:id/refund", h.refund)
 	g.POST("/invoices/:id/mark-paid", h.markPaid)
 	g.POST("/invoices/:id/due-date", h.dueDate)
+	// The partners (P5): the operator's
+	g.GET("/partners", h.partners)
+	g.POST("/partners", h.createPartner)
+	g.GET("/partners/:id", h.partner)
+	g.PUT("/partners/:id", h.updatePartner)
+	g.GET("/partners/:id/companies", h.byPartner((*handlers).partnerCompanies))
+	g.GET("/partners/:id/commissions", h.byPartner((*handlers).partnerCommissions))
+	g.GET("/partners/:id/payouts", h.byPartner((*handlers).partnerPayouts))
+	g.POST("/partners/:id/payouts", h.createPayout)
+	g.PUT("/companies/:id/partner", h.setCompanyPartner)
+	// The portal of a partner's account
+	g.GET("/partner", h.partnerMe)
+	g.GET("/partner/companies", h.ofCaller((*handlers).partnerCompanies))
+	g.GET("/partner/commissions", h.ofCaller((*handlers).partnerCommissions))
+	g.GET("/partner/payouts", h.ofCaller((*handlers).partnerPayouts))
 }
 
 // operator is the caller when it is an operator

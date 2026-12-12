@@ -654,6 +654,19 @@ type PartnerAddress struct {
 	UpdatedBy    *uuid.UUID
 }
 
+type PartnerCommission struct {
+	ID          uuid.UUID
+	PartnerID   uuid.UUID
+	CompanyID   string
+	CompanyName string
+	InvoiceID   uuid.UUID
+	Base        decimal.Decimal
+	Percent     decimal.Decimal
+	Amount      decimal.Decimal
+	PayoutID    *uuid.UUID
+	CreatedAt   time.Time
+}
+
 type PartnerContact struct {
 	TenantID  string
 	ID        uuid.UUID
@@ -667,6 +680,17 @@ type PartnerContact struct {
 	CreatedBy *uuid.UUID
 	UpdatedAt *time.Time
 	UpdatedBy *uuid.UUID
+}
+
+type PartnerPayout struct {
+	ID        uuid.UUID
+	PartnerID uuid.UUID
+	Amount    decimal.Decimal
+	PaidAt    time.Time
+	Method    string
+	Reference *string
+	AccountID *uuid.UUID
+	CreatedAt time.Time
 }
 
 type PasswordResetToken struct {
@@ -847,6 +871,24 @@ type PlatformFiscalSetting struct {
 	AcbrSyncedAt          *time.Time
 	UpdatedAt             *time.Time
 	UpdatedBy             *uuid.UUID
+}
+
+type PlatformPartner struct {
+	ID                uuid.UUID
+	Kind              string
+	Name              string
+	Document          *string
+	Email             *string
+	Phone             *string
+	ReferralCode      string
+	CommissionPercent decimal.Decimal
+	CommissionMonths  *int32
+	PixKey            *string
+	Status            string
+	Notes             *string
+	CreatedAt         time.Time
+	CreatedBy         *uuid.UUID
+	UpdatedAt         *time.Time
 }
 
 type PlatformSession struct {
@@ -1398,6 +1440,8 @@ type Subscription struct {
 	DiscountUntil   *time.Time
 	CreatedAt       time.Time
 	UpdatedAt       *time.Time
+	PartnerID       *uuid.UUID
+	PartnerSince    *time.Time
 }
 
 type SupportAttachment struct {

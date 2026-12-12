@@ -169,7 +169,7 @@ Colunas novas: `company.status` (que já aceita `active`, `suspended` e `cancell
 - **Prorrogar o teste** (só de quem nunca pagou um mês) cancela (`void`) a fatura em aberto; o job faz a
   do novo fim. Cancelar uma fatura avulsa não existe: o operador reprecifica (desconto, crédito, plano),
   muda o vencimento ou dá baixa.
-- Comissões entram na P5.
+- Comissões: §3.5.
 
 ### 3.5 Parceiros e comissões
 
@@ -179,6 +179,30 @@ Colunas novas: `company.status` (que já aceita `active`, `suspended` e `cancell
 - Reembolso: `commission` negativa, na proporção do reembolso.
 - Repasse: o operador escolhe o parceiro, vê o saldo (comissões sem `payout_id`), registra o
   pagamento feito fora, e as comissões ficam ligadas ao `payout`.
+
+#### 3.5.1 Como ficou (P5, 2026-12-12)
+
+- **Tabelas**: `platform_partner` (o nome `partner` já é o cadastro de clientes e fornecedores das
+  empresas), `partner_commission` e `partner_payout`, com os campos do §2; `subscription.partner_id` e
+  `partner_since`; `platform_account.partner_id` com FK e a regra "papel `partner` ⇔ tem parceiro".
+- **Código de indicação**: maiúsculas, 3 a 30 letras, números ou hífens, único; vazio no cadastro, gerado
+  do nome (`CONTA-4821`). O signup aceita `referralCode` (o frontend lê `?ref=` do link e o guarda na
+  sessão do navegador); um código desconhecido ou de parceiro inativo é ignorado, sem atrapalhar o cadastro.
+- **Comissão**: na baixa da fatura (Mercado Pago, manual), com o valor pago > 0: `base` = o pago,
+  `amount` = `base` × `commission_percent` / 100 arredondado em centavos, se o parceiro está ativo e o
+  `period_start` da fatura é anterior a `partner_since` + `commission_months` (nulo: sempre). Uma por
+  fatura (índice único parcial). Fatura paga só com créditos (zero) não gera.
+- **Reembolso**: uma comissão negativa = reembolso × o percentual da comissão original, nunca mais do que
+  a fatura ainda rende; depois de um repasse ela entra no saldo seguinte.
+- **Repasse**: `POST /platform/partners/{id}/payouts` `{ method, reference?, paidAt? }` quita o saldo
+  inteiro (`409 nothing_to_pay` sem saldo positivo). Não há mínimo na API; o site fala em R$ 100,00 de
+  repasse mínimo, que o operador observa ao registrar.
+- **Portal**: a conta do parceiro (criada pelo operador em `POST /platform/accounts` com
+  `role: partner` e `partnerId`) entra com senha e TOTP como os operadores e só alcança
+  `/platform/partner`, `/partner/companies`, `/partner/commissions` e `/partner/payouts` (sem as
+  observações do operador); as demais rotas da plataforma respondem `403`.
+- **Admin**: Parceiros (lista, cadastro, contas de acesso, empresas, comissões, repasses), o parceiro no
+  detalhe da empresa (ligar, trocar, tirar) e o Portal do parceiro.
 
 ## 4. Telas
 
@@ -231,7 +255,7 @@ Sem `MERCADOPAGO_ACCESS_TOKEN`, a cobrança fica desligada: as faturas são gera
 | **P2 — Base da plataforma** (feita) | `platform_account`, login com TOTP, auditoria, CLI do primeiro operador; bloqueio de empresa e de conta; o admin reescrito como painel da plataforma (login, empresas, contas, operadores), sem as telas de empresa | Um operador entra com 2FA, bloqueia e desbloqueia empresa e conta; um token de empresa não entra em `/v1/platform` |
 | **P3 — Planos e assinatura** (feita) | Planos (API e admin), assinatura no signup com teste, limites, troca de plano, `read_only`, retenção que poupa quem paga; tela Assinatura no frontend (sem pagar ainda) | Limites e somente leitura cobertos por testes e2e |
 | **P4 — Cobrança Mercado Pago** (feita; falta o pagamento real no sandbox: as credenciais de teste respondem `401 Unauthorized use of live credentials` até em um pagamento mínimo direto no Mercado Pago) | Job de faturas, Checkout Transparente (Pix e cartão), webhook assinado, e-mails, faixa de aviso, pagar no frontend; no admin, faturas com reembolso, baixa manual, prorrogação, descontos e créditos | Fluxo completo contra o servidor falso; um pagamento real no sandbox |
-| **P5 — Parceiros** | Cadastro, indicação no signup, ligação pelo operador, comissões e estornos, repasses, portal do parceiro | Comissão e estorno conferidos em testes |
+| **P5 — Parceiros** (feita, §3.5.1) | Cadastro, indicação no signup, ligação pelo operador, comissões e estornos, repasses, portal do parceiro | Comissão e estorno conferidos em testes |
 | **P6 — Painel e relatórios** | Indicadores do painel e relatórios com CSV | Números conferidos contra uma base de demonstração |
 
 Cada fase fecha com testes (API e2e, Vitest), documentação (`04`, `05`, `06`, `DECISIONS.md`) e a

@@ -925,10 +925,14 @@ CREATE TABLE public.subscription (
     discount_until timestamp with time zone,
     created_at timestamp with time zone NOT NULL,
     updated_at timestamp with time zone,
+    partner_id uuid,
+    partner_since timestamp with time zone,
     CONSTRAINT pk_subscription PRIMARY KEY (company_id),
     CONSTRAINT ck_subscription_discount CHECK (((discount_percent IS NULL) OR ((discount_percent > (0)::numeric) AND (discount_percent <= (100)::numeric)))),
     CONSTRAINT ck_subscription_status CHECK (((status)::text = ANY (ARRAY[('trialing'::character varying)::text, ('active'::character varying)::text, ('past_due'::character varying)::text, ('read_only'::character varying)::text, ('canceled'::character varying)::text])))
 );
+
+CREATE INDEX ix_subscription_partner_id ON public.subscription USING btree (partner_id);
 
 CREATE INDEX ix_subscription_plan_id ON public.subscription USING btree (plan_id);
 
@@ -1150,11 +1154,81 @@ CREATE TABLE public.platform_account (
     created_by uuid,
     updated_at timestamp with time zone,
     CONSTRAINT pk_platform_account PRIMARY KEY (id),
+    CONSTRAINT ck_platform_account_partner CHECK ((((role)::text = 'partner'::text) = (partner_id IS NOT NULL))),
     CONSTRAINT ck_platform_account_role CHECK (((role)::text = ANY (ARRAY[('operator'::character varying)::text, ('partner'::character varying)::text]))),
     CONSTRAINT ck_platform_account_status CHECK (((status)::text = ANY (ARRAY[('active'::character varying)::text, ('blocked'::character varying)::text])))
 );
 
 CREATE UNIQUE INDEX uq_platform_account_email ON public.platform_account USING btree (email);
+
+CREATE INDEX ix_platform_account_partner_id ON public.platform_account USING btree (partner_id);
+
+-- The partners of the platform (10 §3.5): consultants, accountants and others who bring companies
+-- and earn a share of their paid invoices; public.partner is the customers and suppliers of a company
+CREATE TABLE public.platform_partner (
+    id uuid NOT NULL,
+    kind character varying(20) DEFAULT 'other'::character varying NOT NULL,
+    name character varying(255) NOT NULL,
+    document character varying(14),
+    email character varying(255),
+    phone character varying(20),
+    referral_code character varying(30) NOT NULL,
+    commission_percent numeric(5,2) DEFAULT 0 NOT NULL,
+    commission_months integer,
+    pix_key character varying(255),
+    status character varying(20) DEFAULT 'active'::character varying NOT NULL,
+    notes character varying(2000),
+    created_at timestamp with time zone NOT NULL,
+    created_by uuid,
+    updated_at timestamp with time zone,
+    CONSTRAINT pk_platform_partner PRIMARY KEY (id),
+    CONSTRAINT ck_platform_partner_commission_months CHECK (((commission_months IS NULL) OR (commission_months > 0))),
+    CONSTRAINT ck_platform_partner_commission_percent CHECK (((commission_percent >= (0)::numeric) AND (commission_percent <= (100)::numeric))),
+    CONSTRAINT ck_platform_partner_kind CHECK (((kind)::text = ANY ((ARRAY['consultant'::character varying, 'accountant'::character varying, 'other'::character varying])::text[]))),
+    CONSTRAINT ck_platform_partner_status CHECK (((status)::text = ANY ((ARRAY['active'::character varying, 'inactive'::character varying])::text[])))
+);
+
+CREATE UNIQUE INDEX uq_platform_partner_referral_code ON public.platform_partner USING btree (referral_code);
+
+-- What the partner earned on a paid invoice (negative: the share of a refund); payout_id once paid
+CREATE TABLE public.partner_commission (
+    id uuid NOT NULL,
+    partner_id uuid NOT NULL,
+    company_id character varying(14) NOT NULL,
+    company_name character varying(255) NOT NULL,
+    invoice_id uuid NOT NULL,
+    base numeric(12,2) NOT NULL,
+    percent numeric(5,2) NOT NULL,
+    amount numeric(12,2) NOT NULL,
+    payout_id uuid,
+    created_at timestamp with time zone NOT NULL,
+    CONSTRAINT pk_partner_commission PRIMARY KEY (id),
+    CONSTRAINT ck_partner_commission_amount CHECK ((amount <> (0)::numeric))
+);
+
+CREATE INDEX ix_partner_commission_invoice_id ON public.partner_commission USING btree (invoice_id);
+
+CREATE INDEX ix_partner_commission_partner_id ON public.partner_commission USING btree (partner_id, payout_id);
+
+CREATE INDEX ix_partner_commission_payout_id ON public.partner_commission USING btree (payout_id);
+
+CREATE UNIQUE INDEX uq_partner_commission_invoice ON public.partner_commission USING btree (invoice_id) WHERE (amount > (0)::numeric);
+
+-- A payment made to the partner outside the system, of the commissions it settles
+CREATE TABLE public.partner_payout (
+    id uuid NOT NULL,
+    partner_id uuid NOT NULL,
+    amount numeric(12,2) NOT NULL,
+    paid_at date NOT NULL,
+    method character varying(30) NOT NULL,
+    reference character varying(255),
+    account_id uuid,
+    created_at timestamp with time zone NOT NULL,
+    CONSTRAINT pk_partner_payout PRIMARY KEY (id),
+    CONSTRAINT ck_partner_payout_amount CHECK ((amount > (0)::numeric))
+);
+
+CREATE INDEX ix_partner_payout_partner_id ON public.partner_payout USING btree (partner_id);
 
 CREATE TABLE public.platform_audit (
     id uuid NOT NULL,
@@ -2760,6 +2834,27 @@ ALTER TABLE ONLY public.subscription
 
 ALTER TABLE ONLY public.invoice
     ADD CONSTRAINT fk_invoice_plan_id FOREIGN KEY (plan_id) REFERENCES public.plan(id);
+
+ALTER TABLE ONLY public.subscription
+    ADD CONSTRAINT fk_subscription_partner_id FOREIGN KEY (partner_id) REFERENCES public.platform_partner(id);
+
+ALTER TABLE ONLY public.platform_account
+    ADD CONSTRAINT fk_platform_account_partner_id FOREIGN KEY (partner_id) REFERENCES public.platform_partner(id);
+
+ALTER TABLE ONLY public.partner_commission
+    ADD CONSTRAINT fk_partner_commission_partner_id FOREIGN KEY (partner_id) REFERENCES public.platform_partner(id);
+
+ALTER TABLE ONLY public.partner_commission
+    ADD CONSTRAINT fk_partner_commission_invoice_id FOREIGN KEY (invoice_id) REFERENCES public.invoice(id);
+
+ALTER TABLE ONLY public.partner_commission
+    ADD CONSTRAINT fk_partner_commission_payout_id FOREIGN KEY (payout_id) REFERENCES public.partner_payout(id);
+
+ALTER TABLE ONLY public.partner_payout
+    ADD CONSTRAINT fk_partner_payout_partner_id FOREIGN KEY (partner_id) REFERENCES public.platform_partner(id);
+
+ALTER TABLE ONLY public.partner_payout
+    ADD CONSTRAINT fk_partner_payout_account_id FOREIGN KEY (account_id) REFERENCES public.platform_account(id);
 
 ALTER TABLE ONLY public.invoice_refund
     ADD CONSTRAINT fk_invoice_refund_invoice_id FOREIGN KEY (invoice_id) REFERENCES public.invoice(id) ON DELETE CASCADE;

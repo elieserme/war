@@ -293,6 +293,9 @@ type signupCompany struct {
 type signupRequest struct {
 	User    *signupUser    `json:"user"`
 	Company *signupCompany `json:"company"`
+	// The code of the partner who referred the company (?ref= of the site, 10 §3.5); an unknown
+	// or inactive one is ignored, never in the way of the signup
+	ReferralCode *string `json:"referralCode"`
 }
 
 var (
@@ -425,6 +428,11 @@ func (h *handlers) signup(c fiber.Ctx) error {
 	// The free trial of the default plan (10 §3.3)
 	if err := billing.Start(tx, cnpj, h.app.Settings.BillingTrialDays); err != nil {
 		return err
+	}
+	if request.ReferralCode != nil {
+		if err := billing.Refer(tx, cnpj, *request.ReferralCode); err != nil {
+			return err
+		}
 	}
 	tx.Auditing = false
 	owner, err := Seed(tx, cnpj)

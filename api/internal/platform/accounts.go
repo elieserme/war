@@ -46,10 +46,13 @@ type accountRequest struct {
 	Email    *string `json:"email"`
 	Name     *string `json:"name"`
 	Password *string `json:"password"`
+	// operator (default) or partner, with the partner it is of (10 §3.5)
+	Role      *string `json:"role"`
+	PartnerID *string `json:"partnerId"`
 }
 
 // CreateAccount writes a platform account (the CLI makes the first operator with it)
-func CreateAccount(tx *core.Tx, caller *core.PlatformCaller, passwords *core.Passwords, email, name, password, role string) (uuid.UUID, error) {
+func CreateAccount(tx *core.Tx, caller *core.PlatformCaller, passwords *core.Passwords, email, name, password, role string, partner ...uuid.UUID) (uuid.UUID, error) {
 	var taken bool
 	if err := tx.Row("select exists (select 1 from platform_account where email = $1)", email).Scan(&taken); err != nil {
 		return uuid.Nil, core.DBErr(err)
@@ -62,11 +65,16 @@ func CreateAccount(tx *core.Tx, caller *core.PlatformCaller, passwords *core.Pas
 	if caller != nil {
 		creator = &caller.AccountID
 	}
-	if err := tx.X(`insert into platform_account (id, email, name, password_hash, role, created_at, created_by)
-		values ($1, $2, $3, $4, $5, $6, $7)`, id, email, name, passwords.Hash(tx.Ctx(), password), role, tx.Now, creator); err != nil {
+	var partnerID *uuid.UUID
+	if len(partner) > 0 {
+		partnerID = &partner[0]
+	}
+	if err := tx.X(`insert into platform_account (id, email, name, password_hash, role, partner_id, created_at, created_by)
+		values ($1, $2, $3, $4, $5, $6, $7, $8)`, id, email, name, passwords.Hash(tx.Ctx(), password), role, partnerID, tx.Now, creator); err != nil {
 		return uuid.Nil, err
 	}
-	return id, core.PlatformAudit(tx, caller, "account.created", "account", id.String(), map[string]any{"email": email, "role": role})
+	return id, core.PlatformAudit(tx, caller, "account.created", "account", id.String(),
+		map[string]any{"email": email, "role": role, "partnerId": partnerID})
 }
 
 // createAccount is POST /v1/platform/accounts: an operator
@@ -87,6 +95,22 @@ func (h *handlers) createAccount(c fiber.Ctx) error {
 	core.Check(&e, "email", text(request.Email), []core.Rule{core.NotBlank, core.Email, core.Max(255)})
 	core.Check(&e, "name", text(request.Name), []core.Rule{core.NotBlank, core.Max(255)})
 	core.Check(&e, "password", text(request.Password), []core.Rule{core.NotNull})
+	role := core.PlatformOperator
+	var partner []uuid.UUID
+	if request.Role != nil && *request.Role == core.PlatformPartner {
+		role = core.PlatformPartner
+		id, ok := uuid.UUID{}, false
+		if request.PartnerID != nil {
+			id, ok = core.ParseUUID(*request.PartnerID)
+		}
+		if !ok {
+			e.Add("partnerId", "Informe o parceiro da conta.")
+		} else {
+			partner = []uuid.UUID{id}
+		}
+	} else if request.Role != nil && *request.Role != core.PlatformOperator {
+		e.Add("role", "operator ou partner")
+	}
 	if err := e.Check(); err != nil {
 		return err
 	}
@@ -102,7 +126,16 @@ func (h *handlers) createAccount(c fiber.Ctx) error {
 		return err
 	}
 	defer tx.Close()
-	id, err := CreateAccount(tx, caller, h.app.Passwords, email, strings.TrimSpace(*request.Name), *request.Password, core.PlatformOperator)
+	if len(partner) > 0 {
+		var found bool
+		if err := tx.Row("select exists (select 1 from platform_partner where id = $1)", partner[0]).Scan(&found); err != nil {
+			return core.DBErr(err)
+		}
+		if !found {
+			return core.Invalid("partnerId", "Parceiro não encontrado.")
+		}
+	}
+	id, err := CreateAccount(tx, caller, h.app.Passwords, email, strings.TrimSpace(*request.Name), *request.Password, role, partner...)
 	if err != nil {
 		return err
 	}

@@ -279,6 +279,10 @@ func MarkPaid(tx *core.Tx, inv *Invoice, method string, amount decimal.Decimal, 
 		if err := fiscal.QueueInvoiceNFSe(tx, inv.ID); err != nil {
 			return err
 		}
+		// The partner's share (10 §3.5)
+		if err := commission(tx, inv, amount); err != nil {
+			return err
+		}
 	}
 	return notify(tx, inv, "invoice_paid", 0)
 }
@@ -287,6 +291,9 @@ func MarkPaid(tx *core.Tx, inv *Invoice, method string, amount decimal.Decimal, 
 func RecordRefund(tx *core.Tx, inv *Invoice, amount decimal.Decimal, reason string, refund *string, account *uuid.UUID) error {
 	if err := tx.X(`insert into public.invoice_refund (id, invoice_id, amount, reason, mp_refund_id, account_id, created_at)
 		values ($1, $2, $3, $4, $5, $6, $7)`, core.NewID(), inv.ID, amount, reason, refund, account, tx.Now); err != nil {
+		return err
+	}
+	if err := takeBack(tx, inv, amount); err != nil {
 		return err
 	}
 	inv.Refunded = inv.Refunded.Add(amount)
