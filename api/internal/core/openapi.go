@@ -230,7 +230,7 @@ func TagOf(entity string) string {
 	return entity + "s"
 }
 
-// docs are the operations of the nine routes of Routes, and the schemas of the record, of
+// docs are the operations of the ten routes of Routes, and the schemas of the record, of
 // its children and of its revisions
 func (s *Spec) docs() map[string]Doc {
 	tag := TagOf(s.Entity)
@@ -260,6 +260,15 @@ func (s *Spec) docs() map[string]Doc {
 		"description": "Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ...",
 		"schema":      JSONObject{"type": "object", "additionalProperties": JSONObject{"type": "string"}}})
 	list["parameters"] = parameters
+	export := s.operation(tag, "Exporta a lista filtrada em CSV ("+s.Action("read")+")", false, JSONObject{
+		"200": JSONObject{"description": "CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista",
+			"content": JSONObject{"text/csv": JSONObject{"schema": JSONObject{"type": "string", "format": "binary"}}}},
+		"422": problem("Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows)"),
+	})
+	exportParameters := slices.Clone(parameters[3:])
+	exportParameters = append([]JSONObject{{"name": "format", "in": "query", "schema": JSONObject{"type": "string", "enum": []string{"csv"}}},
+		pageParameters[2]}, exportParameters...)
+	export["parameters"] = exportParameters
 	trash := s.operation(tag, "Lixeira ("+s.trash()+")", false, JSONObject{"200": pageAnswer(revision)})
 	trash["parameters"] = slices.Clone(pageParameters)
 	create := s.operation(tag, "Cria ("+s.Action("create")+")", false, JSONObject{
@@ -281,6 +290,7 @@ func (s *Spec) docs() map[string]Doc {
 		"GET ":               at(list),
 		"POST ":              {Op: create, Schemas: schemas},
 		"GET /count":         at(s.operation(tag, "Total ("+s.Action("read")+")", false, JSONObject{"200": answered("O total", JSONObject{"type": "integer", "format": "int64"})})),
+		"GET /export":        at(export),
 		"GET /trash":         at(trash),
 		"GET /:id":           at(s.operation(tag, "Um registro ("+s.Action("read")+")", true, JSONObject{"200": answered("O registro", record), "404": problem("Não encontrado")})),
 		"PUT /:id":           at(put),

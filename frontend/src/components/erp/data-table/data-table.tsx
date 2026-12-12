@@ -5,7 +5,8 @@
 import { ReactNode, useEffect, useMemo, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ColumnDef, flexRender, getCoreRowModel, PaginationState, SortingState, useReactTable } from '@tanstack/react-table';
-import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Search, X } from '@/components/icons';
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Download, LoaderCircle, Search, X } from '@/components/icons';
+import { toast } from 'sonner';
 import { useSearchParams } from 'react-router-dom';
 import { api, errorMessage } from '@/api/client';
 import { useAuth } from '@/auth/auth-context';
@@ -18,6 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { listQuery, readListState, SIZES, sortingToSort, sortToSorting, writeListState } from './url-state';
+import { canExport, downloadExport } from './export';
 
 export interface DataTableProps<T extends object> {
   /** The resource of the API ("/partners"). */
@@ -84,6 +86,19 @@ export function DataTable<T extends object>({ resource, columns, defaultSort = '
     getCoreRowModel: getCoreRowModel(),
   });
 
+  const [exporting, setExporting] = useState(false);
+  const exportable = canExport(resource);
+  const exportCsv = async () => {
+    setExporting(true);
+    try {
+      await downloadExport(resource, { ...listQuery(state), ...baseFilters });
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const rows = table.getRowModel().rows;
   const empty = query.isError ? errorMessage(query.error) : state.q || Object.keys(state.filters).length ? t('table.noMatch') : t('table.empty');
   const from = total === 0 ? 0 : state.page * state.size + 1;
@@ -91,7 +106,7 @@ export function DataTable<T extends object>({ resource, columns, defaultSort = '
 
   return (
     <div className="flex flex-col gap-4">
-      {(search || toolbar) && (
+      {(search || toolbar || exportable) && (
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           {search && (
             <InputGroup className="w-full sm:w-72">
@@ -108,7 +123,16 @@ export function DataTable<T extends object>({ resource, columns, defaultSort = '
               )}
             </InputGroup>
           )}
-          {toolbar && <div className="flex flex-wrap items-center gap-2.5">{toolbar}</div>}
+          {(toolbar || exportable) && (
+            <div className="flex flex-wrap items-center gap-2.5">
+              {toolbar}
+              {exportable && (
+                <Button type="button" variant="outline" size="sm" onClick={exportCsv} disabled={exporting || total === 0} title="Exporta a lista filtrada, todas as páginas">
+                  {exporting ? <LoaderCircle className="animate-spin" /> : <Download />} Exportar CSV
+                </Button>
+              )}
+            </div>
+          )}
         </div>
       )}
 

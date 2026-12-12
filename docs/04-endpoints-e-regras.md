@@ -17,7 +17,7 @@ Para um recurso `{r}` com permissão base `{p}`:
 | `GET /{r}/trash` | `{p}.trash` | Lixeira: revisões `delete` vigentes, mais recentes primeiro, paginadas (02 §7.3) |
 | `POST /{r}/{id}/restore` | `{p}.trash` | Restaurar (mesmo id) |
 | `GET /{r}/{id}/revisions` | `{p}.audit` | Histórico de revisões, mais antigo primeiro, sem paginação (02 §7.2) |
-| `GET /{r}/export?format=csv` | `{p}.read` | **Prevista:** exporta a lista filtrada (CSV `;`, UTF-8 com BOM) |
+| `GET /{r}/export?format=csv` | `{p}.read` | exporta a lista filtrada, todas as páginas (CSV `;`, UTF-8 com BOM; 02 §8.1); acima de `REPORT_MAX_ROWS` linhas, `422 too_many_rows` |
 
 Não há `PATCH` nem `/search`. `GET /{r}` é a lista das telas: filtros `campo=valor` ou `campo:operador=valor` nos campos de texto, `sort`, `page`/`size` e total em `X-Total-Count` (arquivo 02 §8.1). Documentos com fluxo (vendas, compras, OS, títulos) usam resources próprios com as mesmas rotas.
 

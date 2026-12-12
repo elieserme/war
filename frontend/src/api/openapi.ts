@@ -2831,6 +2831,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/brands/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (brands.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/brands/trash": {
         parameters: {
             query?: never;
@@ -4177,6 +4257,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/colors/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (colors.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/colors/trash": {
         parameters: {
             query?: never;
@@ -5348,6 +5508,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/contract-templates/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (contract_templates.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em name */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/contract-templates/trash": {
         parameters: {
             query?: never;
@@ -5987,6 +6229,88 @@ export interface paths {
                 };
                 /** @description Sem a permissão */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cost-centers/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (cost_centers.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em code, name */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -6915,6 +7239,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/financial-accounts/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (financial_accounts.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em name, bankName */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/financial-accounts/trash": {
         parameters: {
             query?: never;
@@ -7642,6 +8048,88 @@ export interface paths {
                 };
                 /** @description Sem a permissão */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/financial-categories/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (financial_categories.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em code, name */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -8744,6 +9232,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/financial-titles/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (financial_titles.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em code, description, documentNumber */
+                    q?: string;
+                    dueFrom?: string;
+                    dueTo?: string;
+                    overdue?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/financial-titles/trash": {
         parameters: {
             query?: never;
@@ -9786,6 +10359,88 @@ export interface paths {
                 };
                 /** @description Sem a permissão */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/financial-transfers/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (financial_transfers.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em description */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -12228,6 +12883,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/inventory-counts/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (stock.inventory) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em code, notes */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/inventory-counts/trash": {
         parameters: {
             query?: never;
@@ -13229,6 +13966,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/partners/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (partners.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em name, tradeName, document, email, phone, mobile */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/partners/lookup": {
         parameters: {
             query?: never;
@@ -14052,6 +14871,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/payment-methods/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (payment_methods.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em name */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/payment-methods/trash": {
         parameters: {
             query?: never;
@@ -14691,6 +15592,88 @@ export interface paths {
                 };
                 /** @description Sem a permissão */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payment-terms/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (payment_terms.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em name */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -20021,6 +21004,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/product-categories/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (categories.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em name, slug */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/product-categories/trash": {
         parameters: {
             query?: never;
@@ -20959,6 +22024,91 @@ export interface paths {
                 };
                 /** @description Sem a permissão */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/products/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (products.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em name, sku, barcode */
+                    q?: string;
+                    categoryId?: string;
+                    lowStock?: string;
+                    storeId?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -22345,6 +23495,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/purchase-orders/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (purchase_orders.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em code, notes */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/purchase-orders/trash": {
         parameters: {
             query?: never;
@@ -23237,6 +24469,88 @@ export interface paths {
                 };
                 /** @description Sem a permissão */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/purchase-receipts/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (purchase_receipts.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em code, invoiceNumber, invoiceKey */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -24254,6 +25568,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/roles/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (roles.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em code, name */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/roles/trash": {
         parameters: {
             query?: never;
@@ -24971,6 +26367,90 @@ export interface paths {
                 };
                 /** @description Sem a permissão */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sales-orders/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (sales.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em code, customerName, customerDocument */
+                    q?: string;
+                    dateFrom?: string;
+                    dateTo?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -26391,6 +27871,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/service-order-questions/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (service_order_questions.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em question */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/service-order-questions/trash": {
         parameters: {
             query?: never;
@@ -27098,6 +28660,93 @@ export interface paths {
                 };
                 /** @description Sem a permissão */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/service-orders/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (service_orders.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos */
+                    q?: string;
+                    openedFrom?: string;
+                    openedTo?: string;
+                    promisedFrom?: string;
+                    promisedTo?: string;
+                    overdue?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -29563,6 +31212,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/stock/transfers/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (stock.transfer) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em code, notes */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/stock/transfers/trash": {
         parameters: {
             query?: never;
@@ -30366,6 +32097,86 @@ export interface paths {
                 };
                 /** @description Sem a permissão */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/stores/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (stores.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -31866,6 +33677,88 @@ export interface paths {
                 };
                 /** @description Sem a permissão */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/units/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (units.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em code, description */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -33540,6 +35433,88 @@ export interface paths {
                 };
                 /** @description Sem a permissão */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/warehouses/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exporta a lista filtrada em CSV (warehouses.read) */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "csv";
+                    /** @description Campos da ordenação separados por vírgula, com - na frente para decrescente (ex.: name,-createdAt); pode repetir */
+                    sort?: string;
+                    /** @description Busca por texto, sem diferenciar maiúsculas nem acentos, em code, name */
+                    q?: string;
+                    /** @description Filtros por campo: campo=valor, campo:contains=, campo:in=a&campo:in=b, campo:gte=, campo:null=true ... */
+                    filters?: {
+                        [key: string]: string;
+                    };
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV (; e UTF-8 com BOM) de todas as páginas, com os campos da lista */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Sem a permissão */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Filtro inválido, ou mais linhas que REPORT_MAX_ROWS (too_many_rows) */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };

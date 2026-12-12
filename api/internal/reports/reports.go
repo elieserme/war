@@ -647,57 +647,12 @@ func FormatCell(value any, kind Type) string {
 	return CellText(value)
 }
 
-// csvSafe neutralizes spreadsheet formula injection (leading =, +, -, @, \t, \r) while leaving
-// plain signed numbers (e.g. "-123,45") untouched.
-func csvSafe(v string) string {
-	if v == "" {
-		return v
-	}
-	switch v[0] {
-	case '=', '@', '\t', '\r':
-		return "'" + v
-	case '+', '-':
-		if !isPlainSignedNumber(v) {
-			return "'" + v
-		}
-	}
-	return v
-}
-
-func isPlainSignedNumber(s string) bool {
-	if len(s) < 2 {
-		return false
-	}
-	digits := false
-	for i := 1; i < len(s); i++ {
-		c := s[i]
-		switch {
-		case c >= '0' && c <= '9':
-			digits = true
-		case c == ',' || c == '.' || (c == '%' && i == len(s)-1):
-		default:
-			return false
-		}
-	}
-	return digits
-}
-
 // csv is the CSV of a report (04 §12.2): ";" separated, UTF-8 with BOM, CRLF
 func csv(report *Report, data *Data) string {
 	var out strings.Builder
 	out.WriteRune(0xFEFF)
 	line := func(values []string) {
-		for i, v := range values {
-			v = csvSafe(v)
-			if strings.ContainsAny(v, ";\"\n\r") {
-				v = `"` + strings.ReplaceAll(v, `"`, `""`) + `"`
-			}
-			if i > 0 {
-				out.WriteByte(';')
-			}
-			out.WriteString(v)
-		}
-		out.WriteString("\r\n")
+		core.CSVLine(&out, values)
 	}
 	var header []string
 	if report.Group != "" {
