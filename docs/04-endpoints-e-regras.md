@@ -91,6 +91,7 @@ Formato `modulo.recurso.acao` simplificado para `recurso.acao`. Ações: `read`,
 | `POST /auth/recover-password` | público | `{ email }` → `202` |
 | `POST /auth/reset-password` | público | `{ token, newPassword }` → `204` |
 | `POST /auth/change-password` | autenticado | `{ currentPassword, newPassword }` → `204` |
+| `POST /auth/verify-approval` | membro ativo | `{ email, password }` de um membro ativo com `sales.discount_override` (ou o dono) → `{ approvalToken, approvedBy, approverName, expiresAt }`, token de 5 min para o vendedor que pediu; qualquer recusa é `403 approval_denied` (nunca `401`); senhas erradas contam no bloqueio da conta do aprovador, como no signin |
 | `GET /auth/me` | autenticado | usuário, empresa atual, roles, permissões, lojas, empresas disponíveis |
 | `PUT /auth/me` | autenticado | `{ name, phone, locale }` |
 | `PUT /auth/me/avatar` / `DELETE` | autenticado | multipart |
@@ -242,7 +243,7 @@ Implementado na F5, exceto `parse-nfe-xml` (v1.1), os anexos e o título a pagar
 
 Implementado na F6:
 - Criação com `status: "quote"` ou rascunho; `complete: true` exige também `sales.complete`. `generalDiscountAmount` (ou `discountPercent`) é o desconto geral; `discountAmount` volta como o total dos descontos. `unitPrice` ausente = preço atual (promoção vigente). `sellerId` é o usuário, salvo para quem tem `sales.view_all`.
-- Desconto total acima de `settings.maxDiscountPercentWithoutApproval` (padrão 10%) do subtotal sem `sales.discount_override` → `403 discount_requires_approval`; um preço unitário abaixo do preço de referência (o atual, ou o que o item já tinha na venda, ou numa venda offline o menor desde ela) conta como desconto (API-14); quem aprova fica em `approvedDiscountBy`. O token de aprovação do gerente (`/auth/verify-approval`) segue previsto.
+- Desconto total acima de `settings.maxDiscountPercentWithoutApproval` (padrão 10%) do subtotal sem `sales.discount_override` → `403 discount_requires_approval`; um preço unitário abaixo do preço de referência (o atual, ou o que o item já tinha na venda, ou numa venda offline o menor desde ela) conta como desconto (API-14); quem aprova fica em `approvedDiscountBy`. Sem a permissão, o `approvalToken` do corpo aprova: o token de um gerente, de `POST /auth/verify-approval`, dado a este vendedor nesta empresa (vencido ou inválido → `403 approval_expired`/`approval_invalid`).
 - Sem `sales.view_all`, a venda de outro vendedor responde `404`; `totalCost` e `unitCost` voltam `null` sem `products.view_cost`.
 - `GET /cash-sessions` mostra só as do operador sem `cash_sessions.read_all`. `POST /cash-sessions/open` aceita `fromAccountId`, que transfere a abertura de outra conta (`cash_opening`). A venda entra na sessão aberta do operador na loja; o dinheiro cai na conta da sessão. A venda com `offlineAt` entra na sessão do operador na loja que estava aberta naquela hora (a mais nova, se houver duas); se ela já foi fechada, a venda fica com `lateEntry`, o esperado do fechamento cresce pelo dinheiro dela, a diferença é refeita, o ajuste do fechamento é corrigido pelo mesmo valor (a conta fica com o contado) e `lateCash` da sessão soma esse dinheiro. Sem sessão que cubra o `offlineAt`, a aberta agora; sem nenhuma, `409 cash_session_required` (13 §3.3).
 

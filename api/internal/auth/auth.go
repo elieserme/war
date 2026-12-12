@@ -51,6 +51,7 @@ func Routes(app *core.App, e *core.Router) {
 	g.POST("/recover-password", h.recoverPassword)
 	g.POST("/reset-password", h.resetPassword)
 	g.POST("/change-password", h.changePassword)
+	g.POST("/verify-approval", h.verifyApproval)
 	g.GET("/me", h.me)
 	g.PUT("/me", h.updateMe)
 	g.PUT("/me/avatar", h.putAvatar)

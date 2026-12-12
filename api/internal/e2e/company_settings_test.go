@@ -35,3 +35,30 @@ func TestCompanySettingsChangeTheRules(t *testing.T) {
 	order = api.create(o, "/v1/service-orders", own)
 	eq(t, s(t, api.get("/v1/service-orders/"+order, o).Expect(200), "warrantyDays"), "180")
 }
+
+// A manager approves a seller's discount with their e-mail and password (04 §11.1): the token
+// is for that seller in that company, and the sale records the manager
+func TestAManagerApprovesTheDiscount(t *testing.T) {
+	api := start(t)
+	o := api.signup("Loja A")
+	seller := api.member(o, "seller")
+	manager := api.member(o, "manager")
+	other := api.member(o, "stock_keeper")
+	a := stocked(api, o, "A", "100")
+	body := saleBody(api, o, A{M{"productId": a, "quantity": "1"}})
+	body["generalDiscountAmount"] = "30"
+	api.post("/v1/sales-orders", body, seller).Problem(403, "discount_requires_approval")
+	// A wrong password, an unknown e-mail or someone without the permission: denied, not a 401
+	api.post("/v1/auth/verify-approval", M{"email": manager.Email, "password": "errada-123"}, seller).Problem(403, "approval_denied")
+	api.post("/v1/auth/verify-approval", M{"email": "ninguem@example.com", "password": password}, seller).Problem(403, "approval_denied")
+	api.post("/v1/auth/verify-approval", M{"email": other.Email, "password": password}, seller).Problem(403, "approval_denied")
+	approved := api.post("/v1/auth/verify-approval", M{"email": manager.Email, "password": password}, seller).Expect(200)
+	eq(t, s(t, approved, "approvedBy"), manager.UserID)
+	body["approvalToken"] = s(t, approved, "approvalToken")
+	id := api.create(seller, "/v1/sales-orders", body)
+	eq(t, s(t, api.get("/v1/sales-orders/"+id, o).Expect(200), "approvedDiscountBy"), manager.UserID)
+	// The token is the seller's: another member cannot use it
+	api.post("/v1/sales-orders", body, other).Expect(403)
+	body["approvalToken"] = "garbage"
+	api.post("/v1/sales-orders", body, seller).Problem(403, "approval_invalid")
+}

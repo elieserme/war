@@ -4703,6 +4703,71 @@
         "security": []
       }
     },
+    "/v1/auth/verify-approval": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Aprovação negada (approval_denied)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Aprovação de desconto por um gerente: o e-mail e a senha dele dão um token de 5 minutos para a venda",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
     "/v1/auth/change-password": {
       "post": {
         "requestBody": {
@@ -18363,6 +18428,48 @@
           }
         }
       },
+      "ApprovalRequest": {
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "password": {
+            "type": "string"
+          }
+        }
+      },
+      "ApprovalResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "approvalToken",
+          "approvedBy",
+          "approverName",
+          "expiresAt"
+        ],
+        "properties": {
+          "approvalToken": {
+            "type": "string"
+          },
+          "approvedBy": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "approverName": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "CompanyDetail": {
         "type": "object",
         "properties": {
@@ -19321,6 +19428,11 @@
       },
       "SalesOrder": {
         "properties": {
+          "approvalToken": {
+            "type": "string",
+            "writeOnly": true,
+            "description": "A aprovação do gerente (POST /v1/auth/verify-approval) para o desconto acima do limite"
+          },
           "complete": {
             "type": "boolean",
             "writeOnly": true,

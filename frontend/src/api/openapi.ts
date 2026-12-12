@@ -1560,6 +1560,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/verify-approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Aprovação de desconto por um gerente: o e-mail e a senha dele dão um token de 5 minutos para a venda */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApprovalResponse"];
+                    };
+                };
+                /** @description Autenticação necessária */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Aprovação negada (approval_denied) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Dados inválidos */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Erro (problem+json, 02 §8.2) */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/billing/invoices": {
         parameters: {
             query?: never;
@@ -33971,6 +34047,19 @@ export interface components {
             quantity?: string;
             unitCost?: string;
         };
+        ApprovalRequest: {
+            /** Format: email */
+            email: string;
+            password: string;
+        };
+        ApprovalResponse: {
+            approvalToken: string;
+            /** Format: uuid */
+            approvedBy: string;
+            approverName: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
         AuthResponse: {
             accessToken: string;
             /** Format: date-time */
@@ -37208,6 +37297,8 @@ export interface components {
             warehouseId: string | null;
         };
         SalesOrderInput: {
+            /** @description A aprovação do gerente (POST /v1/auth/verify-approval) para o desconto acima do limite */
+            approvalToken?: string;
             /**
              * @default counter
              * @enum {string}

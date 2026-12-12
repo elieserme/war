@@ -577,8 +577,9 @@ func compute(ctx context.Context, q core.Querier, order *core.Record, previous m
 // approveDiscount: a discount above the limit needs sales.discount_override (04 §11.1); who
 // grants it is recorded. The discount counts the markdown (prices typed below the
 // reference, see compute) over the subtotal at the reference prices, so lowering the unit
-// price is no way around the limit (API-14). The manager's approval token is still to come.
-func approveDiscount(caller *core.Caller, order *core.Record, markdown, limit decimal.Decimal) error {
+// price is no way around the limit (API-14). Without the permission, the approvalToken of the
+// body (a manager's, from POST /v1/auth/verify-approval, for this seller) approves it.
+func approveDiscount(jwt *core.JWT, caller *core.Caller, order *core.Record, markdown, limit decimal.Decimal) error {
 	base := dec(order.Get("subtotal")).Add(markdown)
 	percent := decimal.Zero
 	if !base.IsZero() {
@@ -588,12 +589,23 @@ func approveDiscount(caller *core.Caller, order *core.Record, markdown, limit de
 		order.Set("approvedDiscountBy", nil)
 		return nil
 	}
-	if !caller.Can("sales.discount_override") {
-		return core.Forbidden("discount_requires_approval",
-			fmt.Sprintf("Desconto acima de %s%% exige aprovação.", limit.String()))
+	if caller.Can("sales.discount_override") {
+		order.Set("approvedDiscountBy", caller.UserID)
+		return nil
 	}
-	order.Set("approvedDiscountBy", caller.UserID)
-	return nil
+	// The approval of a manager (POST /v1/auth/verify-approval), given to this seller here
+	if text, ok := order.Body["approvalToken"].(string); ok && text != "" && jwt != nil {
+		claims, code := jwt.ValidateApproval(text)
+		if claims == nil {
+			return core.Forbidden("approval_"+strings.TrimPrefix(code, "token_"), "A aprovação do gerente expirou ou é inválida. Peça de novo.")
+		}
+		if claims.Tenant == caller.CompanyID && claims.Seller == caller.UserID {
+			order.Set("approvedDiscountBy", claims.Manager)
+			return nil
+		}
+	}
+	return core.Forbidden("discount_requires_approval",
+		fmt.Sprintf("Desconto acima de %s%% exige aprovação.", limit.String()))
 }
 
 // previousPrices is the lowest unit price of each product in the sale before the edit
@@ -719,7 +731,7 @@ func (orderHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing *c
 	if err := compute(tx.Ctx(), tx, record, previousPrices(existing), &markdown); err != nil {
 		return err
 	}
-	if err := approveDiscount(caller, record, markdown, settings.MaxDiscountPercentWithoutApproval); err != nil {
+	if err := approveDiscount(tx.App.JWT, caller, record, markdown, settings.MaxDiscountPercentWithoutApproval); err != nil {
 		return err
 	}
 	// A confirmed sale moves its reservation to the new items
