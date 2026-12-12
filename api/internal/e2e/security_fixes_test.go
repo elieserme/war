@@ -416,3 +416,27 @@ func TestServiceOrderAttachmentIdempotentRetry(t *testing.T) {
 	list := api.get(path, o).Expect(200)
 	eq(t, size(t, list), 1)
 }
+
+// API-14: a unit price typed below the catalog price is a discount, so the seller cannot
+// get around the approval by lowering the price instead of giving a discount
+func TestALoweredUnitPriceCountsAsDiscount(t *testing.T) {
+	api := start(t)
+	o := api.signup("Loja A")
+	seller := api.member(o, "seller")
+	a := stocked(api, o, "A", "100")
+	// 5% below the catalog: within the limit
+	api.create(seller, "/v1/sales-orders", saleBody(api, o, A{M{"productId": a, "quantity": "1", "unitPrice": "95"}}))
+	// 50% below the catalog, with no discount: needs sales.discount_override
+	cheap := saleBody(api, o, A{M{"productId": a, "quantity": "1", "unitPrice": "50"}})
+	api.post("/v1/sales-orders", cheap, seller).Problem(403, "discount_requires_approval")
+	// A price above the catalog asks nothing
+	api.create(seller, "/v1/sales-orders", saleBody(api, o, A{M{"productId": a, "quantity": "1", "unitPrice": "120"}}))
+	// The owner may, and the approval is recorded
+	id := api.create(o, "/v1/sales-orders", cheap)
+	eq(t, s(t, api.get("/v1/sales-orders/"+id, o).Expect(200), "approvedDiscountBy"), o.UserID)
+	// A price raised after the sale was made does not block editing it
+	api.put("/v1/products/"+a, M{"sku": "A", "name": "Produto A", "unitId": api.unitID(o, "UN"), "salePrice": "200"}, o).Expect(204)
+	old := api.create(seller, "/v1/sales-orders", saleBody(api, o, A{M{"productId": a, "quantity": "1"}}))
+	api.put("/v1/products/"+a, M{"sku": "A", "name": "Produto A", "unitId": api.unitID(o, "UN"), "salePrice": "300"}, o).Expect(204)
+	api.put("/v1/sales-orders/"+old, saleBody(api, o, A{M{"productId": a, "quantity": "2", "unitPrice": "200"}}), seller).Expect(204)
+}

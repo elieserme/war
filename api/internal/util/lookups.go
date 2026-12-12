@@ -76,6 +76,9 @@ func (l *Lookups) requireEnabled() error {
 	return nil
 }
 
+// maxLookupBytes is the most read of an answer of the CEP and CNPJ services
+const maxLookupBytes = 1 << 20
+
 // errNotFound is a 404 of the service; any other failure is an error with its message
 var errNotFound = fmt.Errorf("not found")
 
@@ -95,7 +98,8 @@ func (l *Lookups) get(ctx context.Context, url string, dst any) error {
 	if response.StatusCode < 200 || response.StatusCode > 299 {
 		return fmt.Errorf("%s answered %s", url, response.Status)
 	}
-	data, err := io.ReadAll(response.Body)
+	// The answers are a few KB; a server that sends more is cut (API-26)
+	data, err := io.ReadAll(io.LimitReader(response.Body, maxLookupBytes))
 	if err != nil {
 		return err
 	}

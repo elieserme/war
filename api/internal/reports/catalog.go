@@ -1074,12 +1074,16 @@ func (e *earned) add(document *uuid.UUID, amount, percent decimal.Decimal) {
 // commissions is, of the sellers, over the net items of their completed sales (the item's
 // percentage, or the member's when the item has none); of the technicians, over the service
 // items of the orders delivered, with the member's percentage. Without sales.view_all, only
-// the user's own
+// the user's own sales; without service_orders.view_all, only the user's own orders (API-15)
 func commissions(c *Context) (*Data, error) {
-	person := c.uuid("userId")
+	seller, technician := c.uuid("userId"), c.uuid("userId")
 	if !c.can(salesViewAll) {
 		id := c.userID()
-		person = &id
+		seller = &id
+	}
+	if !c.can("service_orders.view_all") {
+		id := c.userID()
+		technician = &id
 	}
 	name, err := c.userName(c.uuid("userId"))
 	if err != nil {
@@ -1115,7 +1119,7 @@ func commissions(c *Context) (*Data, error) {
 	salesSQL := c.newSQL(`select o.seller_id, o.id, i.total - i.apportioned_discount, i.commission_percent
 		from sales_order o join sales_order_item i on i.tenant_id = o.tenant_id and i.sales_order_id = o.id
 		where o.tenant_id = $1 and o.status = 'completed' and o.seller_id is not null`)
-	salesSQL.and("o.completed_at >= ?", c.start()).and("o.completed_at < ?", c.end()).and("o.seller_id = ?", person)
+	salesSQL.and("o.completed_at >= ?", c.start()).and("o.completed_at < ?", c.end()).and("o.seller_id = ?", seller)
 	found, err := c.rows(salesSQL)
 	if err != nil {
 		return nil, err
@@ -1136,7 +1140,7 @@ func commissions(c *Context) (*Data, error) {
 		join service_order_item i on i.tenant_id = o.tenant_id and i.service_order_id = o.id where o.tenant_id = $1
 		and o.status = 'delivered' and i.kind = 'service' and coalesce(i.technician_id, o.technician_id) is not null`)
 	services.and("o.delivered_at >= ?", c.start()).and("o.delivered_at < ?", c.end()).
-		and("coalesce(i.technician_id, o.technician_id) = ?", person)
+		and("coalesce(i.technician_id, o.technician_id) = ?", technician)
 	if found, err = c.rows(services); err != nil {
 		return nil, err
 	}

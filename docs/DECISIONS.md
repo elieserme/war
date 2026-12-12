@@ -296,7 +296,7 @@ Go. Como recuperar a `one/`, a sua stack e as diferenças conhecidas: DEPRECATED
   (`STORAGE_BACKEND=memory`, para testes).
 - **Avatar e logo** (`PUT/DELETE /auth/me/avatar`, `PUT/DELETE /companies/current/logo` com
   `company.update`), multipart com o campo `file`. O processamento (`core/images.go`) segue 02 §9.3:
-  JPEG, PNG ou WebP pelo conteúdo, até 8000×8000, orientação EXIF, sem metadados, 1600 px e miniatura
+  JPEG, PNG ou WebP pelo conteúdo, até 8000 px de lado e 24 megapixels, orientação EXIF, sem metadados, 1600 px e miniatura
   de 320 px, JPEG com qualidade 82 ou PNG com transparência. As respostas trazem
   `avatarUrl`/`avatarThumbUrl` e `logoUrl`/`logoThumbUrl`.
 - **Chave do avatar sem empresa:** `users/{userId}/avatar/{uuid}.{ext}`, porque o usuário é global. O

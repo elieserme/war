@@ -3,6 +3,8 @@ package sales
 import (
 	"context"
 	"fmt"
+	"math"
+	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
@@ -116,7 +118,8 @@ var (
 	tens     = []string{"", "", "vinte", "trinta", "quarenta", "cinquenta", "sessenta", "setenta", "oitenta", "noventa"}
 	hundreds = []string{"", "cento", "duzentos", "trezentos", "quatrocentos", "quinhentos", "seiscentos", "setecentos",
 		"oitocentos", "novecentos"}
-	scales = [][2]string{{"", ""}, {"mil", "mil"}, {"milhão", "milhões"}, {"bilhão", "bilhões"}}
+	scales = [][2]string{{"", ""}, {"mil", "mil"}, {"milhão", "milhões"}, {"bilhão", "bilhões"}, {"trilhão", "trilhões"},
+		{"quatrilhão", "quatrilhões"}, {"quintilhão", "quintilhões"}}
 )
 
 // InWords is "cento e oitenta reais e trinta e cinco centavos"
@@ -151,9 +154,17 @@ func InWords(amount decimal.Decimal) string {
 	return words.String()
 }
 
+// Integer is the number in words, up to the quintillions (all of an int64; API-24). A
+// negative number is its absolute value preceded by "menos".
 func Integer(value int64) string {
 	if value == 0 {
 		return units[0]
+	}
+	if value < 0 {
+		if value == math.MinInt64 {
+			return strconv.FormatInt(value, 10) // has no positive counterpart; never an amount
+		}
+		return "menos " + Integer(-value)
 	}
 	var groups []*string
 	var numbers []int64

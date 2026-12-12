@@ -104,9 +104,15 @@ func NewS3Storage(s *Settings) (*S3Storage, error) {
 	return &S3Storage{client: client, bucket: s.S3Bucket, publicBase: s.S3PublicBaseURL}, nil
 }
 
+// Put writes the object. A private one (cache control "private…": the PDFs, XMLs and the
+// files of the support) is sent as a download, never shown by the browser in the API's
+// or the bucket's origin (API-18)
 func (s *S3Storage) Put(ctx context.Context, key string, data []byte, contentType, cacheControl string) error {
-	_, err := s.client.PutObject(ctx, s.bucket, key, bytes.NewReader(data), int64(len(data)),
-		minio.PutObjectOptions{ContentType: contentType, CacheControl: cacheControl})
+	options := minio.PutObjectOptions{ContentType: contentType, CacheControl: cacheControl}
+	if strings.HasPrefix(cacheControl, "private") {
+		options.ContentDisposition = "attachment"
+	}
+	_, err := s.client.PutObject(ctx, s.bucket, key, bytes.NewReader(data), int64(len(data)), options)
 	if err != nil {
 		return fmt.Errorf("S3 put %s: %w", key, err)
 	}
@@ -134,8 +140,13 @@ func (s *S3Storage) DeletePrefix(ctx context.Context, prefix string) (int, error
 	return n, nil
 }
 
+// PresignedGet links a private file as a download (response-content-disposition): an
+// <img> still shows it, but opening the link never renders an uploaded PDF or HTML in the
+// browser (API-18)
 func (s *S3Storage) PresignedGet(ctx context.Context, key string, ttl time.Duration) string {
-	u, err := s.client.PresignedGetObject(ctx, s.bucket, key, ttl, nil)
+	params := url.Values{}
+	params.Set("response-content-disposition", "attachment")
+	u, err := s.client.PresignedGetObject(ctx, s.bucket, key, ttl, params)
 	if err != nil {
 		return ""
 	}

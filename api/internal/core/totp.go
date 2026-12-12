@@ -12,6 +12,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"os"
 	"strings"
@@ -91,36 +92,48 @@ func CheckTOTP(secret, code string, now time.Time, last int64) (int64, bool) {
 
 // Sealer keeps the TOTP secrets encrypted in the database (AES-256-GCM): a copy of the
 // database alone does not give the second factor
-type Sealer struct{ aead cipher.AEAD }
+type Sealer struct {
+	aead cipher.AEAD
+	// The key derived from the JWT private key, of before PLATFORM_TOTP_KEY was set: Open
+	// still reads what it sealed, so setting the key locks nobody out (API-25)
+	legacy cipher.AEAD
+}
 
 // NewSealer takes PLATFORM_TOTP_KEY (32 bytes in base64), or derives the key from the JWT
-// private key when it is empty
+// private key when it is empty, with a warning: a leak of the JWT key would then also open
+// the second factors (API-25). With the key set, what the derived key sealed still opens.
 func NewSealer(s *Settings) (*Sealer, error) {
-	var key []byte
-	if s.PlatformTOTPKey != "" {
-		decoded, err := base64.StdEncoding.DecodeString(s.PlatformTOTPKey)
-		if err != nil || len(decoded) != 32 {
-			return nil, errors.New("PLATFORM_TOTP_KEY must be 32 bytes in base64 (openssl rand -base64 32)")
-		}
-		key = decoded
-	} else {
-		private, err := os.ReadFile(s.JWTPrivateKeyLocation)
-		if err != nil {
-			// A replica that only validates tokens does not sign in platform accounts either
-			return &Sealer{}, nil
-		}
+	var derived cipher.AEAD
+	if private, err := os.ReadFile(s.JWTPrivateKeyLocation); err == nil {
 		sum := sha256.Sum256(append([]byte("decisao/platform-totp/"), private...))
-		key = sum[:]
+		if derived, err = newAEAD(sum[:]); err != nil {
+			return nil, err
+		}
 	}
+	if s.PlatformTOTPKey == "" {
+		if derived != nil {
+			slog.Warn("PLATFORM_TOTP_KEY is not set: the secrets of the second factor are sealed with a key derived from the JWT private key; set an independent one (openssl rand -base64 32)")
+		}
+		// Without the JWT key, a replica that only validates tokens does not sign in either
+		return &Sealer{aead: derived}, nil
+	}
+	decoded, err := base64.StdEncoding.DecodeString(s.PlatformTOTPKey)
+	if err != nil || len(decoded) != 32 {
+		return nil, errors.New("PLATFORM_TOTP_KEY must be 32 bytes in base64 (openssl rand -base64 32)")
+	}
+	aead, err := newAEAD(decoded)
+	if err != nil {
+		return nil, err
+	}
+	return &Sealer{aead: aead, legacy: derived}, nil
+}
+
+func newAEAD(key []byte) (cipher.AEAD, error) {
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, err
 	}
-	aead, err := cipher.NewGCM(block)
-	if err != nil {
-		return nil, err
-	}
-	return &Sealer{aead: aead}, nil
+	return cipher.NewGCM(block)
 }
 
 var errNoSealer = errors.New("no key for the TOTP secrets")
@@ -147,6 +160,9 @@ func (s *Sealer) Open(sealed string) (string, error) {
 		return "", errors.New("sealed secret: bad text")
 	}
 	plain, err := s.aead.Open(nil, raw[:s.aead.NonceSize()], raw[s.aead.NonceSize():], nil)
+	if err != nil && s.legacy != nil {
+		plain, err = s.legacy.Open(nil, raw[:s.legacy.NonceSize()], raw[s.legacy.NonceSize():], nil)
+	}
 	if err != nil {
 		return "", err
 	}

@@ -2,7 +2,7 @@
 
 - **Date:** 2026-11-21
 - **Scope:** `api/` (Go), `frontend/` (React/Vite), `admin/` (React/MUI), `website/` (Hugo), and `.github/workflows/`
-- **Status:** Open (baseline audit — no remediations applied yet)
+- **Status:** In remediation. The API findings fixed so far are ticked; the e2e tests for them are in `api/internal/e2e/security_fixes_test.go` (2026-12-12: API-14, API-15, API-17, API-18, API-19, API-24, API-25, API-26). Partial on 2026-12-12: API-18 serves every private file as a download, but support images are still stored as sent (GIF is accepted, which `ProcessImage` does not take); API-25 warns at startup and keeps opening what the derived key sealed, but does not refuse to start without `PLATFORM_TOTP_KEY`; API-26 limits the read to 1 MB, without a per-IP limit or `singleflight` on `/utils/*`.
 
 > **Positive Security Controls Verified:**
 > - **SQL Injection:** No SQL injection found across the Go API's dynamic CRUD/filter engine (`api/internal/core/filters.go`, `resource.go`) or hand-written queries; columns/operators are whitelisted and all user values are parameterized.
@@ -166,12 +166,12 @@
   - **Issue:** `core.Paging` accepts `size` up to `2,147,483,647` (OOM risk in 512 MiB containers; `int32(page*size)` overflows in `members.go:152`); `reports` enforces `ReportMaxRows` only *after* loading all rows into RAM and does not apply `ReportTimeoutSeconds` or `h.permits` to SQL/JSON/CSV; `/statement` has no date-range cap or pagination.
   - **Remediation:** Enforce `MaxPageSize` (e.g., 200) and overflow checks in `core.Paging`; apply semaphore + `context.WithTimeout` + early row-cap abort in `reports`; cap `/statement` date span or paginate.
 
-- [ ] **`API-14` — Seller Can Bypass 10% Discount Limit (`sales.discount_override`) via `unitPrice`**
+- [x] **`API-14` — Seller Can Bypass 10% Discount Limit (`sales.discount_override`) via `unitPrice`**
   - **Locations:** [`api/internal/sales/sales.go#L126`](../api/internal/sales/sales.go#L126), [`#L389-L394`](../api/internal/sales/sales.go#L389-L394), [`#L452-L468`](../api/internal/sales/sales.go#L452-L468)
   - **Issue:** `approveDiscount` only checks `discountAmount / subtotal` against 10%, while `unitPrice` is client-writable (`>= 0`). Lowering `unitPrice` directly sets `discountAmount = 0.00` (0% discount) and bypasses approval completely.
   - **Remediation:** Compare `unitPrice` against `p.currentPrice()` and either require `sales.discount_override` for any price below catalog or include `(p.currentPrice() - unitPrice) * quantity` in the effective discount ratio.
 
-- [ ] **`API-15` — Missing `sales.view_all` in ABC Curve Report & Misaligned Scope in Commissions Report**
+- [x] **`API-15` — Missing `sales.view_all` in ABC Curve Report & Misaligned Scope in Commissions Report**
   - **Locations:** [`api/internal/reports/catalog.go#L688-L727`](../api/internal/reports/catalog.go#L688-L727), [`#L1072-L1136`](../api/internal/reports/catalog.go#L1072-L1136)
   - **Issue:** `abcCurve` omits `completedSales(c, sql)`, allowing sellers without `sales.view_all` to view company-wide sales revenue/quantities; `commissions` gates technician service-order rows using `sales.view_all` instead of `service_orders.view_all`.
   - **Remediation:** Apply `completedSales(c, sql)` in `abcCurve`, and gate `service_order` queries in `commissions` using `service_orders.view_all`.
@@ -181,17 +181,17 @@
   - **Issue:** User-controlled text fields (partner names, product names, SKUs, notes) are written directly without neutralizing leading `=`, `+`, `-`, `@`, `\t`, `\r`, and `\r` is omitted from `strings.ContainsAny(v, ";\"\n")`.
   - **Remediation:** Prefix text cells starting with `=`, `+`, `-`, `@`, `\t`, or `\r` with `'` (excluding formatted numeric columns) and include `\r` in the CSV quoting check.
 
-- [ ] **`API-17` — Image Decompression Bomb / Memory Exhaustion in `ProcessImage`**
+- [x] **`API-17` — Image Decompression Bomb / Memory Exhaustion in `ProcessImage`**
   - **Locations:** [`api/internal/core/images.go#L27`](../api/internal/core/images.go#L27), [`#L54-L72`](../api/internal/core/images.go#L54-L72), [`#L190-L209`](../api/internal/core/images.go#L190-L209)
   - **Issue:** `maxInputSide = 8000` (64 MP) allows tiny compressed PNGs to decompress into 256–512+ MB per upload (×4 concurrent) and OOM-kill the API; `i.permits` blocks without checking `ctx.Done()`.
   - **Remediation:** Cap total pixels (`int64(Width)*int64(Height) <= 16_000_000`, plus `> 0` check) and select on `ctx.Done()` / bounded timeout when acquiring `i.permits`.
 
-- [ ] **`API-18` — Inline Serving of Untrusted PDFs & Unsanitized Support Attachments via S3 Presigned URLs**
+- [x] **`API-18` — Inline Serving of Untrusted PDFs & Unsanitized Support Attachments via S3 Presigned URLs**
   - **Locations:** [`api/internal/core/storage.go#L107-L143`](../api/internal/core/storage.go#L107-L143), [`api/internal/support/files.go#L131-L191`](../api/internal/support/files.go#L131-L191), [`api/internal/serviceorders/attachments.go#L147-L217`](../api/internal/serviceorders/attachments.go#L147-L217)
   - **Issue:** Neither `PutObject` nor `PresignedGetObject` sets `Content-Disposition: attachment`, so untrusted `%PDF-`-prefixed payloads render inline in browsers; support images are stored raw (retaining EXIF/polyglots and user extensions).
   - **Remediation:** Set `Content-Disposition: attachment` on private uploads and presigned GET URLs, process support images through `core.ProcessImage`, and derive object extensions strictly from validated MIME types.
 
-- [ ] **`API-19` — Unconditional Trust of `X-Forwarded-Host`, `X-Forwarded-Proto`, `CF-Connecting-IP`, & `X-Forwarded-For`**
+- [x] **`API-19` — Unconditional Trust of `X-Forwarded-Host`, `X-Forwarded-Proto`, `CF-Connecting-IP`, & `X-Forwarded-For`**
   - **Locations:** [`api/internal/core/http.go#L237-L269`](../api/internal/core/http.go#L237-L269), [`api/internal/core/clientip.go#L17-L31`](../api/internal/core/clientip.go#L17-L31)
   - **Issue:** `OriginOf` reflects untrusted `X-Forwarded-Host`/`X-Forwarded-Proto` into `Location` and `Link` headers; `ClientIP` trusts proxy headers without checking trusted proxy CIDRs.
   - **Remediation:** Use validated `Host` / canonical `API_PUBLIC_URL` in `OriginOf`, and honor forwarding headers only from configured trusted proxy CIDRs or mTLS peers.
@@ -206,9 +206,9 @@
 - [ ] **`API-21` — `public.attachment` Missing from `core.TenantGuard`:** Add `"attachment"` to `companyTables` in [`api/internal/core/guard.go#L15-L26`](../api/internal/core/guard.go#L15-L26) and assert schema parity in tests.
 - [ ] **`API-22` — Always-On Public OpenAPI/Scalar Docs (Including `/v1/platform/*`), Missing SRI, & Missing API Security Headers:** Gate `/docs` and `/openapi/v1.json` in production (or strip `/v1/platform/*`), add SRI to [`api/internal/docs/docs.go#L85`](../api/internal/docs/docs.go#L85), and set `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: no-referrer` in [`api/internal/server/server.go#L93-L154`](../api/internal/server/server.go#L93-L154).
 - [ ] **`API-23` — Nil Pointer Panic in `auth/mfa.go:readCode`:** Check `e.Check()` before dereferencing `*request.Code` at [`api/internal/auth/mfa.go#L248-L260`](../api/internal/auth/mfa.go#L248-L260).
-- [ ] **`API-24` — Out-of-Bounds Panic on Orders ≥ 1 Trillion in `sales.Integer`:** Add trillion/quadrillion scales and bounds-check `scale` in [`api/internal/sales/print.go#L119`](../api/internal/sales/print.go#L119), [`#L171-L177`](../api/internal/sales/print.go#L171-L177).
-- [ ] **`API-25` — TOTP Sealer Key Derived from JWT Private Key by Default:** Require an explicit, independent `PLATFORM_TOTP_KEY` in production ([`api/internal/core/totp.go#L98-L114`](../api/internal/core/totp.go#L98-L114), [`api/docker-compose.prod.yml#L89`](../api/docker-compose.prod.yml#L89)).
-- [ ] **`API-26` — Unthrottled `/v1/utils/cep` & `/v1/utils/cnpj` + Unbounded `io.ReadAll`:** Add per-IP rate limiting, `singleflight` deduplication, and `io.LimitReader` in [`api/internal/util/lookups.go#L82-L105`](../api/internal/util/lookups.go#L82-L105).
+- [x] **`API-24` — Out-of-Bounds Panic on Orders ≥ 1 Trillion in `sales.Integer`:** Add trillion/quadrillion scales and bounds-check `scale` in [`api/internal/sales/print.go#L119`](../api/internal/sales/print.go#L119), [`#L171-L177`](../api/internal/sales/print.go#L171-L177).
+- [x] **`API-25` — TOTP Sealer Key Derived from JWT Private Key by Default:** Require an explicit, independent `PLATFORM_TOTP_KEY` in production ([`api/internal/core/totp.go#L98-L114`](../api/internal/core/totp.go#L98-L114), [`api/docker-compose.prod.yml#L89`](../api/docker-compose.prod.yml#L89)).
+- [x] **`API-26` — Unthrottled `/v1/utils/cep` & `/v1/utils/cnpj` + Unbounded `io.ReadAll`:** Add per-IP rate limiting, `singleflight` deduplication, and `io.LimitReader` in [`api/internal/util/lookups.go#L82-L105`](../api/internal/util/lookups.go#L82-L105).
 - [ ] **`API-27` — Production Container, Auto-Update, & `pprof` Hardening:** Bind `127.0.0.1:${API_PORT:-8081}:8080` when behind a local proxy, add `read_only: true`, `cap_drop: [ALL]`, and `no-new-privileges` in [`api/docker-compose.prod.yml#L30-L86`](../api/docker-compose.prod.yml#L30-L86), verify image signatures/digests in [`api/docker/update.sh#L30-L38`](../api/docker/update.sh#L30-L38), and bind [`api/cmd/decisao/pprof.go#L13`](../api/cmd/decisao/pprof.go#L13) to `127.0.0.1:6060`.
 
 ---

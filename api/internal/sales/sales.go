@@ -372,6 +372,41 @@ type soldProduct struct {
 	salePrice              decimal.Decimal
 	promoPrice             decimal.NullDecimal
 	promoStarts, promoEnds *time.Time
+	// The lowest price since an offline sale (sale or promotional), from the history
+	lowest decimal.NullDecimal
+}
+
+// lowestSince fills the lowest price each product had from at (the moment of an offline
+// sale) to now: the version in force at that moment and every later one, read from the
+// history (audit_record of Product). A product with no history keeps its current price.
+func lowestSince(ctx context.Context, q core.Querier, at time.Time, byID map[uuid.UUID]soldProduct) error {
+	ids := make([]uuid.UUID, 0, len(byID))
+	for id := range byID {
+		ids = append(ids, id)
+	}
+	rows, err := q.Query(ctx, `select r.entity_id, min(least((r.data->>'salePrice')::numeric,
+			coalesce((r.data->>'promoPrice')::numeric, (r.data->>'salePrice')::numeric)))
+		from audit_record r join audit_revision v on v.tenant_id = r.tenant_id and v.id = r.revision_id
+		where r.tenant_id = $1 and r.entity_type = 'Product' and r.entity_id = any($2) and r.rev_type <> 2
+		  and (v.timestamp >= $3 or r.revision_id = (select max(r2.revision_id) from audit_record r2
+		      join audit_revision v2 on v2.tenant_id = r2.tenant_id and v2.id = r2.revision_id
+		      where r2.tenant_id = $1 and r2.entity_type = 'Product' and r2.entity_id = r.entity_id and v2.timestamp < $3))
+		group by r.entity_id`, q.TenantID(), ids, at.UnixMilli())
+	if err != nil {
+		return core.DBErr(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id uuid.UUID
+		var lowest decimal.NullDecimal
+		if err := rows.Scan(&id, &lowest); err != nil {
+			return core.DBErr(err)
+		}
+		p := byID[id]
+		p.lowest = lowest
+		byID[id] = p
+	}
+	return core.DBErr(rows.Err())
 }
 
 // currentPrice is the promotional price while it runs, else the sale price
@@ -394,6 +429,18 @@ func blank(v any) bool {
 // their totals, the last taking the cents; total = subtotal − discounts + freight + other.
 // Fills the snapshot of each product (description, unit, current price).
 func Compute(ctx context.Context, q core.Querier, order *core.Record) error {
+	var markdown decimal.Decimal
+	return compute(ctx, q, order, nil, &markdown)
+}
+
+// compute is Compute, also giving the markdown: how much the items' prices are below the
+// reference price, Σ round2(quantity × (reference − unit price)). The reference is the
+// current price (promotional while it runs); on an edit, the lower of it and the price the
+// item already had in the sale (a price raised after the sale was made asks no approval);
+// on a sale made offline, the lowest price the product had since the sale (the device sold
+// at the price it knew). A price typed below the reference is a discount (API-14).
+func compute(ctx context.Context, q core.Querier, order *core.Record, previous map[uuid.UUID]decimal.Decimal, markdown *decimal.Decimal) error {
+	*markdown = decimal.Zero
 	child := items()
 	ids := make([]uuid.UUID, 0, len(order.Children[0]))
 	for i := range order.Children[0] {
@@ -421,6 +468,11 @@ func Compute(ctx context.Context, q core.Querier, order *core.Record) error {
 		rows.Close()
 		if err := rows.Err(); err != nil {
 			return core.DBErr(err)
+		}
+		if at, ok := order.Get("offlineAt").(time.Time); ok {
+			if err := lowestSince(ctx, q, at, byID); err != nil {
+				return err
+			}
 		}
 	}
 	subtotal, itemsDiscount, itemsTotal := decimal.Zero, decimal.Zero, decimal.Zero
@@ -457,8 +509,19 @@ func Compute(ctx context.Context, q core.Querier, order *core.Record) error {
 		if !ok {
 			price = p.currentPrice()
 		}
-		row.Set(child, "unitPrice", price.Round(2))
+		price = price.Round(2)
+		row.Set(child, "unitPrice", price)
 		gross := quantity.Mul(price).Round(2)
+		reference := p.currentPrice()
+		if p.lowest.Valid && p.lowest.Decimal.LessThan(reference) {
+			reference = p.lowest.Decimal
+		}
+		if before, ok := previous[*id]; ok && before.LessThan(reference) {
+			reference = before
+		}
+		if price.LessThan(reference) {
+			*markdown = markdown.Add(quantity.Mul(reference.Sub(price)).Round(2))
+		}
 		percent := dec(row.Get(child, "discountPercent"))
 		var discount decimal.Decimal
 		if percent.IsPositive() {
@@ -515,12 +578,14 @@ func Compute(ctx context.Context, q core.Querier, order *core.Record) error {
 }
 
 // approveDiscount: a discount above the limit needs sales.discount_override (04 §11.1); who
-// grants it is recorded. The manager's approval token is still to come.
-func approveDiscount(caller *core.Caller, order *core.Record) error {
-	subtotal := dec(order.Get("subtotal"))
+// grants it is recorded. The discount counts the markdown (prices typed below the
+// reference, see compute) over the subtotal at the reference prices, so lowering the unit
+// price is no way around the limit (API-14). The manager's approval token is still to come.
+func approveDiscount(caller *core.Caller, order *core.Record, markdown decimal.Decimal) error {
+	base := dec(order.Get("subtotal")).Add(markdown)
 	percent := decimal.Zero
-	if !subtotal.IsZero() {
-		percent = dec(order.Get("discountAmount")).Shift(2).Div(subtotal).RoundBank(4)
+	if !base.IsZero() {
+		percent = dec(order.Get("discountAmount")).Add(markdown).Shift(2).Div(base).RoundBank(4)
 	}
 	if !percent.GreaterThan(MaxDiscountPercentWithoutApproval) {
 		order.Set("approvedDiscountBy", nil)
@@ -532,6 +597,27 @@ func approveDiscount(caller *core.Caller, order *core.Record) error {
 	}
 	order.Set("approvedDiscountBy", caller.UserID)
 	return nil
+}
+
+// previousPrices is the lowest unit price of each product in the sale before the edit
+func previousPrices(existing *core.Record) map[uuid.UUID]decimal.Decimal {
+	if existing == nil {
+		return nil
+	}
+	child := items()
+	prices := map[uuid.UUID]decimal.Decimal{}
+	for i := range existing.Children[0] {
+		row := &existing.Children[0][i]
+		id := uuidOf(row.Get(child, "productId"))
+		price, ok := row.Get(child, "unitPrice").(decimal.Decimal)
+		if id == nil || !ok {
+			continue
+		}
+		if before, seen := prices[*id]; !seen || price.LessThan(before) {
+			prices[*id] = price
+		}
+	}
+	return prices
 }
 
 type orderHooks struct{ core.NoHooks }
@@ -628,10 +714,11 @@ func (orderHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing *c
 	if issue, ok := record.Get("issueDate").(core.Date); ok && status(record) == "quote" && record.Get("validUntil") == nil {
 		record.Set("validUntil", core.Date{Time: issue.AddDate(0, 0, QuoteValidityDays)})
 	}
-	if err := Compute(tx.Ctx(), tx, record); err != nil {
+	var markdown decimal.Decimal
+	if err := compute(tx.Ctx(), tx, record, previousPrices(existing), &markdown); err != nil {
 		return err
 	}
-	if err := approveDiscount(caller, record); err != nil {
+	if err := approveDiscount(caller, record, markdown); err != nil {
 		return err
 	}
 	// A confirmed sale moves its reservation to the new items
