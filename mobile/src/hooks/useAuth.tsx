@@ -3,12 +3,14 @@
  * permissions and stores; and the calls of /v1/auth. The same rules as the web's auth-context.
  */
 import React, {createContext, useCallback, useContext, useEffect, useMemo, useState} from 'react';
+import {AppState} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {useQueryClient} from '@tanstack/react-query';
 
 import {api, setUnauthorizedHandler} from '../api/client';
 import type {AuthResponse, CompanyAccess, CompanyView, InvitationPreview, MeResponse, MfaChallenge, SignInResult, UserView} from '../api/types';
 import {biometricsAvailable, biometricsEnabled, setBiometricsEnabled} from '../auth/biometrics';
+import {RELOCK_AFTER_MS, shouldRelock} from '../auth/relock';
 import {clearSession, getRefreshToken, isRemembered, loadStoredSession, onSession, refreshSession, saveSession} from '../auth/session';
 import {NetworkError} from '../api/errors';
 
@@ -36,6 +38,11 @@ export interface AuthState {
 }
 
 export interface AuthContextValue extends AuthState {
+  /**
+   * Signed in, but back from the background after RELOCK_AFTER_MS with the biometrics on: the
+   * lock covers the app, which stays as it was (the cart, a form) until the biometrics pass.
+   */
+  relocked: boolean;
   /** Whether the user has the permission (the owner has "*", 04 §3). */
   can: (permission: string | undefined) => boolean;
   /** The challenge of the second factor when the account has it (then verifyMfa), else null. */
@@ -107,6 +114,7 @@ function fromAuth(auth: AuthResponse | MeResponse, current?: AuthState): AuthSta
 
 export function AuthProvider({children}: {children: React.ReactNode}) {
   const [state, setState] = useState<AuthState>({...signedOut, status: 'loading'});
+  const [relocked, setRelocked] = useState(false);
   const queryClient = useQueryClient();
 
   const loadMe = useCallback(async () => {
@@ -158,6 +166,27 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     };
   }, [resume]);
 
+  // Back from the background: the lock again, when the biometrics are on and it was away long
+  // enough (a quick trip to the camera or the share sheet does not lock)
+  const signedIn = state.status === 'signedIn';
+  useEffect(() => {
+    if (!signedIn) return;
+    let away: number | null = null;
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'background') away = Date.now();
+      else if (next === 'active' && away !== null) {
+        const awayMs = Date.now() - away;
+        away = null;
+        if (awayMs < RELOCK_AFTER_MS) return;
+        (async () => {
+          const on = (await biometricsEnabled()) && (await biometricsAvailable());
+          if (shouldRelock(awayMs, on)) setRelocked(true);
+        })().catch(() => undefined);
+      }
+    });
+    return () => subscription.remove();
+  }, [signedIn]);
+
   // A refresh (new tokens) or its refusal (the session is over: the data of the API go too)
   useEffect(
     () =>
@@ -202,6 +231,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
   /** A new session: the tokens, then /auth/me for the stores of the membership. */
   const start = useCallback(async (auth: AuthResponse, remember?: boolean, choosingCompany = false) => {
     queryClient.clear();
+    setRelocked(false);
     await saveSession(auth, remember);
     setState((current) => ({...fromAuth(auth, current), choosingCompany}));
     try {
@@ -217,6 +247,8 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
       !permission || state.permissions.includes('*') || state.permissions.includes(permission);
     return {
       ...state,
+      // Only over a session: one that ended while locked does not lock the next
+      relocked: relocked && state.status === 'signedIn',
       can,
       async signIn(email, password, remember) {
         const result = await api.post<SignInResult>('/auth/signin', {email: email.trim(), password}, {auth: false});
@@ -261,16 +293,22 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
         return null;
       },
       async unlock() {
+        // Locked again on the way back: the session in memory goes on as it was
+        if (relocked && state.status === 'signedIn') {
+          setRelocked(false);
+          return;
+        }
         // The lock screen shows its own wait (the splash is gone)
         await resume();
       },
       async forgetLocked() {
+        setRelocked(false);
         await clearSession('expired');
         setState(signedOut);
       },
       reload: loadMe,
     };
-  }, [state, start, loadMe, resume]);
+  }, [state, relocked, start, loadMe, resume]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
