@@ -23,6 +23,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DataTableColumnHeader, DataTable } from '@/components/erp/data-table';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { HistorySection } from '@/components/erp/audit-timeline';
 import { Form } from '@/components/ui/form';
 import { useConfirm } from '@/components/erp/confirm-dialog';
 import { DecimalField, SelectField, SwitchField, TextField } from '@/components/erp/fields';
@@ -154,6 +155,7 @@ function AccountDialog({ account, onClose }: { account: FinancialAccount | null;
                 <TextField control={form.control} name="color" label="Cor" type="color" className="w-24" />
               </div>
               <SwitchField control={form.control} name="active" label="Ativa" description="Inativa não aparece para lançar." />
+              {account && <HistorySection className="sm:col-span-2" resource="/financial-accounts" id={account.id} />}
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={onClose}>
@@ -336,6 +338,7 @@ function CostCenterDialog({ center, onClose }: { center: CostCenter | null; onCl
                 <TextField className="sm:col-span-2" control={form.control} name="name" label="Nome" autoFocus />
               </div>
               <SwitchField control={form.control} name="active" label="Ativo" />
+              {center && <HistorySection resource="/cost-centers" id={center.id} />}
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={onClose}>

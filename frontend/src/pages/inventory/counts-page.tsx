@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils';
 import { decimalText, formatDate, formatDateTime, formatQuantity, parseDecimal, toNumber } from '@/shared/format';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { HistorySection } from '@/components/erp/audit-timeline';
 import { DataTableColumnHeader, DataTable } from '@/components/erp/data-table';
 import { Input } from '@/components/ui/input';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
@@ -424,6 +425,7 @@ export function CountPage() {
         )}
       </Card>
       {count.notes && <p className="mt-4 whitespace-pre-line text-sm text-muted-foreground">{count.notes}</p>}
+      <HistorySection className="mt-5" resource="/inventory-counts" id={count.id!} />
     </div>
   );
 }

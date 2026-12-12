@@ -156,7 +156,7 @@ Os ícones são do Phosphor (`@phosphor-icons/react`), sempre importados de `src
 
 - Lista com paginação no servidor (`page` a partir de 0, `size`, total em `X-Total-Count`; 02 §8.1),
   ordenação por coluna, busca com debounce, filtros e estado na URL para links compartilháveis.
-- Toda tela de detalhe tem a aba **Histórico** (`GET /{r}/{id}/revisions`).
+- Toda tela de detalhe tem o **Histórico** (`GET /{r}/{id}/revisions`): aba nas telas com abas (cliente, produto, venda, OS, título, compra); seção recolhível (`HistorySection`, carregada só ao abrir) nas outras: transferência, inventário e o diálogo de edição dos cadastros (lojas, depósitos, unidades, marcas, cores, perguntas da OS, perfis, contas financeiras, centros de custo e o acesso do usuário, este só com `users.audit`). Caixa e extrato não têm revisões (são o próprio registro dos movimentos).
 - Toda lista de cadastro tem o botão **Lixeira** (restaurar) para quem tem permissão.
 
 ## 6. Padrões visuais
