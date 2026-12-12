@@ -108,8 +108,8 @@ Hero section
         data-offset="50"
         class="text-left max-[400px]:text-center"
       >
-        <p class="text-tagline-2 text-accent font-medium">Built for MEI and</p>
-        <p class="text-tagline-3 text-accent/60 font-normal">small businesses in Brazil</p>
+        <p class="text-tagline-2 text-secondary dark:text-accent font-medium">Built for MEI and</p>
+        <p class="text-tagline-3 text-secondary/60 dark:text-accent/60 font-normal">small businesses in Brazil</p>
       </div>
     </div>
     <!--Hero Main Image-->
