@@ -236,9 +236,29 @@ func compressed(c fiber.Ctx) error {
 	return nil
 }
 
-// health: live always answers UP; ready (and the whole /health) also asks the database, and
-// is DOWN while the replica drains before shutting down (core.App.Draining)
+// health: live always answers UP; ready also asks the database, and is DOWN while the
+// replica drains before shutting down (core.App.Draining): it decides whether Caddy sends the
+// replica requests. The whole /health also asks the storage (the bucket answering, checked at
+// most every 30 s): a storage outage is shown there, for monitoring, without taking every
+// replica out of the rotation, since most routes work without it.
 func health(app *core.App, r *core.Router) {
+	var storageMu sync.Mutex
+	var storageAt time.Time
+	var storageErr error
+	storage := func(ctx context.Context) error {
+		storageMu.Lock()
+		defer storageMu.Unlock()
+		if time.Since(storageAt) < 30*time.Second {
+			return storageErr
+		}
+		ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		storageErr, storageAt = app.Images.Storage.Ping(ctx), time.Now()
+		if storageErr != nil {
+			slog.Warn("storage health check", "error", storageErr)
+		}
+		return storageErr
+	}
 	live := func(c fiber.Ctx) error {
 		return core.OK(c, core.Obj("status", "UP", "checks", []any{}))
 	}
@@ -257,7 +277,28 @@ func health(app *core.App, r *core.Router) {
 		return core.JSONStatus(c, code, core.Obj("status", status,
 			"checks", []any{core.Obj("name", "Database connections health check", "status", status)}))
 	}
-	r.GET("/health", ready)
+	full := func(c fiber.Ctx) error {
+		if app.Draining.Load() {
+			return ready(c)
+		}
+		ctx, cancel := context.WithTimeout(c.Context(), 5*time.Second)
+		defer cancel()
+		database, files := "UP", "UP"
+		if _, err := app.DB.Pool.Exec(ctx, "select 1"); err != nil {
+			database = "DOWN"
+		}
+		if storage(c.Context()) != nil {
+			files = "DOWN"
+		}
+		status, code := "UP", http.StatusOK
+		if database == "DOWN" || files == "DOWN" {
+			status, code = "DOWN", http.StatusServiceUnavailable
+		}
+		return core.JSONStatus(c, code, core.Obj("status", status, "checks", []any{
+			core.Obj("name", "Database connections health check", "status", database),
+			core.Obj("name", "Storage health check", "status", files)}))
+	}
+	r.GET("/health", full)
 	r.GET("/health/live", live)
 	r.GET("/health/ready", ready)
 	// The favicon of the website, which a browser asks for by itself (core.BrandFaviconICO)

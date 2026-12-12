@@ -705,7 +705,8 @@ Cada e-mail vai em texto e em HTML (`multipart/alternative`), montado por `core.
 ## 13. Observabilidade
 
 - **Health**: `GET /health`, `GET /health/live` e `GET /health/ready`, com o JSON `status` e `checks`.
-  - O live responde `UP` sem consultar nada; o ready e o `/health` fazem `select 1` no banco e respondem `503` com `DOWN` se falhar, e também durante o `SHUTDOWN_DELAY` de uma réplica que vai parar (o check `Shutting down`, §18.5). **Não** há check do storage.
+  - O live responde `UP` sem consultar nada; o ready faz `select 1` no banco e responde `503` com `DOWN` se falhar, e também durante o `SHUTDOWN_DELAY` de uma réplica que vai parar (o check `Shutting down`, §18.5).
+  - O `/health` (para o monitoramento) traz também o check `Storage health check`: o bucket responde (`Storage.Ping`, no máximo a cada 30 s, com 3 s de prazo); com o storage fora, só o `/health` fica `503`: o ready não, para uma queda do S3 não tirar todas as réplicas da roda.
   - O Caddy da produção consulta o `/health/ready` de cada réplica a cada 2 s.
   - O `HEALTHCHECK` da imagem usa `/health/live`.
 - **Logs:** `log/slog` em texto no stderr, com o nível de `LOG_LEVEL` (padrão `info`; `debug` registra cada requisição). Os erros `5xx` levam `request_id`, método e caminho; cada relatório registra linhas, tempo, empresa e usuário. Não há log JSON nem span por requisição com `tenantId` e `userId` (previsto).

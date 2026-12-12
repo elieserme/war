@@ -24,6 +24,8 @@ type Storage interface {
 	// PublicURL is set when S3_PUBLIC_BASE_URL is
 	PublicURL(key string) (string, bool)
 	Read(ctx context.Context, key string) ([]byte, bool, error)
+	// Ping says whether the bucket answers (the storage check of /health)
+	Ping(ctx context.Context) error
 }
 
 // MemoryStorage is for tests (STORAGE_BACKEND=memory); URLs point nowhere
@@ -66,6 +68,8 @@ func (m *MemoryStorage) PresignedGet(_ context.Context, key string, ttl time.Dur
 }
 
 func (m *MemoryStorage) PublicURL(string) (string, bool) { return "", false }
+
+func (m *MemoryStorage) Ping(context.Context) error { return nil }
 
 func (m *MemoryStorage) Read(_ context.Context, key string) ([]byte, bool, error) {
 	m.mu.Lock()
@@ -158,6 +162,17 @@ func (s *S3Storage) PublicURL(key string) (string, bool) {
 		return "", false
 	}
 	return s.publicBase + "/" + key, true
+}
+
+func (s *S3Storage) Ping(ctx context.Context) error {
+	exists, err := s.client.BucketExists(ctx, s.bucket)
+	if err != nil {
+		return fmt.Errorf("S3 bucket %s: %w", s.bucket, err)
+	}
+	if !exists {
+		return fmt.Errorf("S3 bucket %s does not exist", s.bucket)
+	}
+	return nil
 }
 
 func (s *S3Storage) Read(ctx context.Context, key string) ([]byte, bool, error) {

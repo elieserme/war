@@ -52,6 +52,10 @@ func TestHealth(t *testing.T) {
 	ready := api.get("/health/ready", nil).Expect(200)
 	eq(t, s(t, ready, "status"), "UP")
 	eq(t, s(t, ready, "checks[0].name"), "Database connections health check")
+	// The whole /health also asks the storage
+	full := api.get("/health", nil).Expect(200)
+	eq(t, s(t, full, "checks[1].name"), "Storage health check")
+	eq(t, s(t, full, "checks[1].status"), "UP")
 	// Draining before the shutdown (SHUTDOWN_DELAY): not ready, though still live and serving
 	api.app.Draining.Store(true)
 	draining := api.get("/health/ready", nil).Expect(503)

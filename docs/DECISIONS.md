@@ -530,7 +530,7 @@ Go. Como recuperar a `one/`, a sua stack e as diferenças conhecidas: DEPRECATED
 ## Pendente
 
 - Funcionalidades da especificação ainda sem implementação: a imagem e os demais campos da loja, anexos (02 §9.4), a limpeza de órfãos do storage
-  (02 §9.5), o health check do storage, as configurações de estoque negativo e de caixa obrigatório
+  (02 §9.5), as configurações de estoque negativo e de caixa obrigatório
   (as de desconto, validade do orçamento e garantia da OS existem desde 2026-12-12, como o token de aprovação de desconto do gerente,
   `POST /auth/verify-approval`, no web), `parse-nfe-xml` (v1.1), recorrência de títulos, conciliação e
   a NFC-e e o regime normal na emissão fiscal (11 §12).
