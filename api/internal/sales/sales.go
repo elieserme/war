@@ -7,7 +7,7 @@
 // The status of a sale moves only by its actions (POST /v1/sales-orders/{id}/<action>):
 //
 //	action    from                              to         what else happens
-//	quote     draft                             quote      validUntil set (QuoteValidityDays)
+//	quote     draft                             quote      validUntil set (settings.quoteValidityDays)
 //	confirm   draft, quote                      confirmed  the stock is reserved (stock.Reserve)
 //	complete  draft, quote, confirmed           completed  the stock goes out and the payments
 //	                                                       are taken (Complete)
@@ -45,18 +45,15 @@ const (
 	ViewAll  = "sales.view_all"
 	ViewCost = "products.view_cost"
 	// Who sells without connection (the desktop, the mobile): sends offlineAt
-	Offline = "sales.offline"
-	// Until the company settings exist (02 §11)
-	QuoteValidityDays = 15
-	CancelWindowDays  = 7
+	Offline          = "sales.offline"
+	CancelWindowDays = 7
 )
 
 var (
-	MaxDiscountPercentWithoutApproval = decimal.NewFromInt(10)
-	editable                          = []string{"draft", "quote", "confirmed"}
-	moneyRules                        = []core.Rule{core.NotNull, core.DecimalMin("0", true), core.DigitsRule(13, 2)}
-	optionalMoney                     = []core.Rule{core.DecimalMin("0", true), core.DigitsRule(13, 2)}
-	percentRules                      = []core.Rule{core.DecimalMin("0", true), core.DecimalMax("100", true), core.DigitsRule(3, 4)}
+	editable      = []string{"draft", "quote", "confirmed"}
+	moneyRules    = []core.Rule{core.NotNull, core.DecimalMin("0", true), core.DigitsRule(13, 2)}
+	optionalMoney = []core.Rule{core.DecimalMin("0", true), core.DigitsRule(13, 2)}
+	percentRules  = []core.Rule{core.DecimalMin("0", true), core.DecimalMax("100", true), core.DigitsRule(3, 4)}
 )
 
 var Order = core.Spec{
@@ -581,19 +578,19 @@ func compute(ctx context.Context, q core.Querier, order *core.Record, previous m
 // grants it is recorded. The discount counts the markdown (prices typed below the
 // reference, see compute) over the subtotal at the reference prices, so lowering the unit
 // price is no way around the limit (API-14). The manager's approval token is still to come.
-func approveDiscount(caller *core.Caller, order *core.Record, markdown decimal.Decimal) error {
+func approveDiscount(caller *core.Caller, order *core.Record, markdown, limit decimal.Decimal) error {
 	base := dec(order.Get("subtotal")).Add(markdown)
 	percent := decimal.Zero
 	if !base.IsZero() {
 		percent = dec(order.Get("discountAmount")).Add(markdown).Shift(2).Div(base).RoundBank(4)
 	}
-	if !percent.GreaterThan(MaxDiscountPercentWithoutApproval) {
+	if !percent.GreaterThan(limit) {
 		order.Set("approvedDiscountBy", nil)
 		return nil
 	}
 	if !caller.Can("sales.discount_override") {
 		return core.Forbidden("discount_requires_approval",
-			fmt.Sprintf("Desconto acima de %s%% exige aprovação.", MaxDiscountPercentWithoutApproval.String()))
+			fmt.Sprintf("Desconto acima de %s%% exige aprovação.", limit.String()))
 	}
 	order.Set("approvedDiscountBy", caller.UserID)
 	return nil
@@ -711,14 +708,18 @@ func (orderHooks) Validate(tx *core.Tx, caller *core.Caller, record, existing *c
 			return core.Invalid("paymentTermId", "Condição de pagamento não encontrada.")
 		}
 	}
+	settings, err := core.LoadCompanySettings(tx.Ctx(), tx, tx.Tenant)
+	if err != nil {
+		return err
+	}
 	if issue, ok := record.Get("issueDate").(core.Date); ok && status(record) == "quote" && record.Get("validUntil") == nil {
-		record.Set("validUntil", core.Date{Time: issue.AddDate(0, 0, QuoteValidityDays)})
+		record.Set("validUntil", core.Date{Time: issue.AddDate(0, 0, settings.QuoteValidityDays)})
 	}
 	var markdown decimal.Decimal
 	if err := compute(tx.Ctx(), tx, record, previousPrices(existing), &markdown); err != nil {
 		return err
 	}
-	if err := approveDiscount(caller, record, markdown); err != nil {
+	if err := approveDiscount(caller, record, markdown, settings.MaxDiscountPercentWithoutApproval); err != nil {
 		return err
 	}
 	// A confirmed sale moves its reservation to the new items
@@ -827,7 +828,11 @@ func (h handlers) quote(c fiber.Ctx) error {
 	}
 	a.Record.Set("status", "quote")
 	if a.Record.Get("validUntil") == nil {
-		a.Record.Set("validUntil", core.Date{Time: core.Today().AddDate(0, 0, QuoteValidityDays)})
+		settings, err := core.LoadCompanySettings(a.Tx.Ctx(), a.Tx, a.Tx.Tenant)
+		if err != nil {
+			return err
+		}
+		a.Record.Set("validUntil", core.Date{Time: core.Today().AddDate(0, 0, settings.QuoteValidityDays)})
 	}
 	return a.Finish(h.app, c)
 }

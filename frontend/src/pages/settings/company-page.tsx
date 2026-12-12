@@ -27,6 +27,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useConfirm } from '@/components/erp/confirm-dialog';
 import { FormSection, SelectField, TextField } from '@/components/erp/fields';
 import { FormAlert } from '@/components/erp/form-alert';
+import { CompanyRules } from './company-rules';
 
 export interface Company {
   id: string;
@@ -432,5 +433,10 @@ export function CompanyPage() {
   });
   if (query.isError) return <FormAlert message={errorMessage(query.error)} />;
   if (!query.data) return <Skeleton className="h-96 w-full" />;
-  return <CompanyForm key={query.data.id} company={query.data} />;
+  return (
+    <>
+      <CompanyForm key={query.data.id} company={query.data} />
+      <CompanyRules />
+    </>
+  );
 }

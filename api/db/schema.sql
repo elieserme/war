@@ -156,6 +156,7 @@ CREATE TABLE public.company (
     blocked_reason character varying(500),
     blocked_at timestamp with time zone,
     municipal_registration character varying(50),
+    settings jsonb DEFAULT '{}'::jsonb NOT NULL,
     CONSTRAINT ck_company_status CHECK (((status)::text = ANY (ARRAY[('active'::character varying)::text, ('suspended'::character varying)::text, ('cancelled'::character varying)::text]))),
     CONSTRAINT ck_company_tax_regime CHECK (((tax_regime)::text = ANY (ARRAY[('mei'::character varying)::text, ('simples_nacional'::character varying)::text, ('simples_excesso'::character varying)::text, ('lucro_presumido'::character varying)::text, ('lucro_real'::character varying)::text])))
 );

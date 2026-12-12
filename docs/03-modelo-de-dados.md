@@ -110,7 +110,8 @@ CREATE TABLE company (
   updated_at         TIMESTAMPTZ,
   updated_by         UUID
 );
--- Previstos e ainda não implementados: municipal_registration, cnae, website, timezone, settings (JSONB).
+-- settings JSONB NOT NULL DEFAULT '{}' (02 §11; as chaves ausentes valem o padrão).
+-- Previstos e ainda não implementados: cnae, website, timezone.
 
 -- Usuário global (pode pertencer a várias empresas). Sem histórico de password_hash
 -- nem os campos de login.

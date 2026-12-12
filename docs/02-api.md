@@ -681,7 +681,7 @@ O `seeder` (`internal/auth/seeder.go`) grava, na transação do signup, sem hist
 - Condições de pagamento: À vista; 30 dias; 30/60; 30/60/90.
 - Plano de contas padrão, com as raízes `1 Receitas` e `2 Despesas` (receitas: 1.01 Vendas de mercadorias, 1.02 Prestação de serviços, 1.03 Outras receitas; despesas: 2.01 Compras de mercadorias, 2.02 Fornecedores, Salários, Pró-labore, Aluguel, Energia, Água, Internet/Telefone, Impostos (DAS), Tarifas bancárias, Taxas de cartão, Marketing, Manutenção, 2.14 Outras despesas), com o grupo da DRE de cada uma.
 - Sequências de documentos com `next_value = 1` e prefixos: `PV-` (pedido de venda), `ORC-`, `PC-`, `REC-`, `OS-`, `TIT-`, `TRF-`, `INV-`.
-- **(previsto)** Configurações (`companies.settings`): `{ "allowNegativeStock": false, "requireCashSession": true, "maxDiscountPercentWithoutApproval": "10", "defaultWarrantyDays": 90, "quoteValidityDays": 15 }`.
+- Configurações (`company.settings`, JSONB, `core/companysettings.go`): nascem vazias e cada chave ausente vale o padrão: `{ "maxDiscountPercentWithoutApproval": "10", "quoteValidityDays": 15, "defaultWarrantyDays": 90 }`; usadas na aprovação do desconto e na validade do orçamento (vendas) e na garantia de uma OS nova que não diz a sua. **Previstas:** `allowNegativeStock` e `requireCashSession`.
 
 ## 12. Tarefas em segundo plano
 

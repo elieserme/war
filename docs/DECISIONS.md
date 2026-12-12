@@ -530,8 +530,8 @@ Go. Como recuperar a `one/`, a sua stack e as diferenças conhecidas: DEPRECATED
 ## Pendente
 
 - Funcionalidades da especificação ainda sem implementação: a imagem e os demais campos da loja, anexos (02 §9.4), a limpeza de órfãos do storage
-  (02 §9.5), o health check do storage, as configurações da empresa (`settings`: estoque negativo,
-  caixa obrigatório, limite de desconto), o token de aprovação de desconto do gerente (hoje é a
+  (02 §9.5), o health check do storage, as configurações de estoque negativo e de caixa obrigatório
+  (as de desconto, validade do orçamento e garantia da OS existem desde 2026-12-12), o token de aprovação de desconto do gerente (hoje é a
   permissão `sales.discount_override`), `parse-nfe-xml` (v1.1), recorrência de títulos, conciliação e
   a emissão de documentos fiscais (D04; ver `examples/dfe`).
 - Filtro por loja (`membership_store`) nos dados: as lojas do vínculo já vêm em `/auth/me`, mas nenhum

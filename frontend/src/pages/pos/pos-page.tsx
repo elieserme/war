@@ -10,7 +10,8 @@ import { BrandMark } from '@/components/erp/brand';
 import { Link } from 'react-router-dom';
 import { api, ApiError, errorMessage } from '@/api/client';
 import { flattenTree, useCategoryTree } from '@/api/registers';
-import { discountPercentOf, fromCents, MAX_DISCOUNT_WITHOUT_APPROVAL, type SalesOrder, type SalesPayment } from '@/api/sales';
+import { discountPercentOf, fromCents, type SalesOrder, type SalesPayment } from '@/api/sales';
+import { useMaxDiscountWithoutApproval } from '@/api/company-settings';
 import { useAuth } from '@/auth/auth-context';
 import { useStore } from '@/providers/store-provider';
 import { decimalText, formatDateTime, formatMoney, parseDecimal } from '@/shared/format';
@@ -100,7 +101,8 @@ export function PosPage() {
   const { local, server, error: calcError, calculating } = useSaleTotals(draft, storeId, 'pos');
   const total = server ? Math.round(Number(server.total) * 100) : local.total;
   const discountPercent = discountPercentOf(local);
-  const overLimit = discountPercent > MAX_DISCOUNT_WITHOUT_APPROVAL + 1e-9 && !can('sales.discount_override');
+  const maxDiscount = useMaxDiscountWithoutApproval();
+  const overLimit = discountPercent > maxDiscount + 1e-9 && !can('sales.discount_override');
 
   // Without an open session the operator is asked once to open one
   const asked = useRef<string | null>(null);
@@ -339,7 +341,7 @@ export function PosPage() {
                 onChange={(event) => setDraft((current) => ({ ...current, discountMode: 'amount', discount: event.target.value }))}
               />
             </div>
-            {overLimit && <FormAlert message={`Desconto acima de ${MAX_DISCOUNT_WITHOUT_APPROVAL}% exige a aprovação de um gerente.`} />}
+            {overLimit && <FormAlert message={`Desconto acima de ${maxDiscount.toLocaleString('pt-BR')}% exige a aprovação de um gerente.`} />}
             {calcError && <FormAlert message={errorMessage(calcError)} />}
             <div className="flex items-end justify-between border-t border-dashed border-border pt-3">
               <span className="text-sm font-medium text-foreground">Total</span>

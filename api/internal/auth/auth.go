@@ -70,6 +70,8 @@ func Routes(app *core.App, e *core.Router) {
 	e.PUT("/v1/companies/current", h.putCompany)
 	e.PUT("/v1/companies/current/logo", h.putLogo)
 	e.DELETE("/v1/companies/current/logo", h.deleteLogo)
+	e.GET("/v1/companies/current/settings", h.getSettings)
+	e.PUT("/v1/companies/current/settings", h.putSettings)
 }
 
 // client is where a request comes from, kept with its session

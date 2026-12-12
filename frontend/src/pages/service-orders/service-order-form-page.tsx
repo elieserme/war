@@ -14,6 +14,7 @@ import { toast } from 'sonner';
 import { api, ApiError, errorMessage } from '@/api/client';
 import { answersBody, EDITABLE, LOCATIONS, missingAnswers, PRIORITIES, type ServiceOrder, useServiceOrderQuestions } from '@/api/service-orders';
 import { fromCents, usePaymentTerms } from '@/api/sales';
+import { useLoadedCompanySettings } from '@/api/company-settings';
 import { useAuth } from '@/auth/auth-context';
 import { useStore } from '@/providers/store-provider';
 import { formatMoney } from '@/shared/format';
@@ -82,7 +83,9 @@ export function ServiceOrderFormPage() {
     queryFn: ({ signal }) => api.get<PartnerRow>(`/partners/${existing.data!.customerId}`, undefined, { signal }),
     enabled: !!existing.data?.customerId,
   });
-  const [draft, setDraft] = useState<ServiceOrderDraft | null>(() => (id ? null : emptyServiceOrder()));
+  // A new order waits for the company settings (its default warranty)
+  const settings = useLoadedCompanySettings();
+  const [draft, setDraft] = useState<ServiceOrderDraft | null>(() => (id || !settings ? null : emptyServiceOrder(settings.defaultWarrantyDays)));
   const { allowLeave } = useUnsavedChanges(useDraftChanged(draft));
   const [storeId, setStoreId] = useState<string | null>(chosenStore ?? (stores.length === 1 ? stores[0].id : null));
 
@@ -92,6 +95,9 @@ export function ServiceOrderFormPage() {
       setStoreId(existing.data.storeId);
     }
   }, [existing.data, customer.data, draft]);
+  useEffect(() => {
+    if (!id && !draft && settings) setDraft(emptyServiceOrder(settings.defaultWarrantyDays));
+  }, [id, draft, settings]);
   useEffect(() => {
     if (!id && !storeId && chosenStore) setStoreId(chosenStore);
   }, [id, storeId, chosenStore]);

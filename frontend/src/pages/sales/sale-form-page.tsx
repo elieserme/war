@@ -10,7 +10,8 @@ import { LoaderCircle, Save, Send, Trash2, Wallet } from '@/components/icons';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api, ApiError, errorMessage } from '@/api/client';
-import { discountPercentOf, EDITABLE, fromCents, MAX_DISCOUNT_WITHOUT_APPROVAL, type SalesOrder, type SalesPayment, usePaymentTerms } from '@/api/sales';
+import { discountPercentOf, EDITABLE, fromCents, type SalesOrder, type SalesPayment, usePaymentTerms } from '@/api/sales';
+import { useLoadedCompanySettings, useMaxDiscountWithoutApproval } from '@/api/company-settings';
 import { useAuth } from '@/auth/auth-context';
 import { useStore } from '@/providers/store-provider';
 import { formatMoney, parseDecimal, today } from '@/shared/format';
@@ -78,7 +79,10 @@ export function SaleFormPage() {
     enabled: !!id,
   });
   const order = existing.data;
-  const [draft, setDraft] = useState<SaleDraft | null>(() => (id ? null : { ...emptyDraft(), validUntil: quote ? addDays(15) : '' }));
+  // A new quote waits for the company settings (its validity)
+  const settings = useLoadedCompanySettings();
+  const newDraft = (days: number): SaleDraft => ({ ...emptyDraft(), validUntil: quote ? addDays(days) : '' });
+  const [draft, setDraft] = useState<SaleDraft | null>(() => (id || !settings ? null : newDraft(settings.quoteValidityDays)));
   const { allowLeave } = useUnsavedChanges(useDraftChanged(draft));
   const [storeId, setStoreId] = useState<string | null>(chosenStore ?? (stores.length === 1 ? stores[0].id : null));
   const [paying, setPaying] = useState(false);
@@ -90,6 +94,10 @@ export function SaleFormPage() {
     }
   }, [order, draft]);
   useEffect(() => {
+    if (!id && !draft && settings) setDraft(newDraft(settings.quoteValidityDays));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- newDraft follows quote, fixed per page
+  }, [id, draft, settings]);
+  useEffect(() => {
     if (!id && !storeId && chosenStore) setStoreId(chosenStore);
   }, [id, storeId, chosenStore]);
 
@@ -100,7 +108,8 @@ export function SaleFormPage() {
     ? { subtotal: server.subtotal, discount: server.discountAmount, freight: server.freightAmount, other: server.otherAmount, total: server.total }
     : { subtotal: fromCents(local.subtotal), discount: fromCents(local.discount), freight: safeDraft.freight || '0', other: safeDraft.other || '0', total: fromCents(local.total) };
   const totalCents = Math.round(Number(totals.total) * 100);
-  const overLimit = discountPercentOf(local) > MAX_DISCOUNT_WITHOUT_APPROVAL + 1e-9 && !can('sales.discount_override');
+  const maxDiscount = useMaxDiscountWithoutApproval();
+  const overLimit = discountPercentOf(local) > maxDiscount + 1e-9 && !can('sales.discount_override');
 
   const set = <K extends keyof SaleDraft>(key: K, value: SaleDraft[K]) => setDraft((current) => (current ? { ...current, [key]: value } : current));
   const setItem = (key: string, patch: Partial<DraftItem>) => set('items', safeDraft.items.map((item) => (item.key === key ? { ...item, ...patch } : item)));
@@ -376,7 +385,7 @@ export function SaleFormPage() {
                 {formatMoney(totals.total)}
               </span>
             </div>
-            {overLimit && <FormAlert message={`Desconto acima de ${MAX_DISCOUNT_WITHOUT_APPROVAL}% exige a aprovação de um gerente.`} />}
+            {overLimit && <FormAlert message={`Desconto acima de ${maxDiscount.toLocaleString('pt-BR')}% exige a aprovação de um gerente.`} />}
             {errors.general && <FormAlert message={errors.general} />}
             {!storeId && <p className="text-xs text-muted-foreground">Escolha a loja da venda.</p>}
           </CardContent>

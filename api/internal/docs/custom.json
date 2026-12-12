@@ -5539,6 +5539,114 @@
         ]
       }
     },
+    "/v1/companies/current/settings": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanySettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acesso suspenso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Companies"
+        ],
+        "summary": "As configurações da empresa (qualquer membro ativo)",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      },
+      "put": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanySettingsInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanySettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dados inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Companies"
+        ],
+        "summary": "Altera as configurações enviadas (settings.update)",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
     "/v1/companies/current": {
       "get": {
         "responses": {
@@ -18202,6 +18310,58 @@
           "avatarUrl",
           "avatarThumbUrl"
         ]
+      },
+      "CompanySettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "maxDiscountPercentWithoutApproval",
+          "quoteValidityDays",
+          "defaultWarrantyDays"
+        ],
+        "properties": {
+          "maxDiscountPercentWithoutApproval": {
+            "type": "string",
+            "description": "Percentual (decimal em texto) acima do qual o desconto exige sales.discount_override",
+            "example": "10.00"
+          },
+          "quoteValidityDays": {
+            "type": "integer",
+            "description": "Validade do orçamento, em dias"
+          },
+          "defaultWarrantyDays": {
+            "type": "integer",
+            "description": "Garantia padrão da OS, em dias"
+          }
+        }
+      },
+      "CompanySettingsInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Só os campos enviados mudam",
+        "properties": {
+          "maxDiscountPercentWithoutApproval": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "description": "0 a 100, até 2 casas"
+          },
+          "quoteValidityDays": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
+          },
+          "defaultWarrantyDays": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3650
+          }
+        }
       },
       "CompanyDetail": {
         "type": "object",

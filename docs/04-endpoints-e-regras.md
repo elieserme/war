@@ -149,7 +149,8 @@ Exemplo `POST /auth/signup`:
 | `GET /companies/current` | `company.read` | o cadastro da empresa do token: `cnpj`, `legalName`, `tradeName`, `taxRegime`, `stateRegistration`, `email`, `phone`, endereço (`zipCode`, `street`, `number`, `complement`, `district`, `city`, `cityIbgeCode`, `state`), `logoUrl`, `logoThumbUrl` |
 | `PUT /companies/current` | `company.update` | o cadastro inteiro (o que fica de fora é esvaziado), respondido como o `GET`; o CNPJ **não** muda (é o tenant; alteração cadastral exige suporte); e-mail em minúsculas, UF em maiúsculas |
 | `PUT/DELETE /companies/current/logo` | `company.update` | imagem |
-| `GET/PUT /companies/current/settings` | `settings.update` | **Prevista:** `settings` JSON validado por schema |
+| `GET /companies/current/settings` | qualquer membro ativo (os clientes aplicam as regras) | `maxDiscountPercentWithoutApproval` (texto, 2 casas), `quoteValidityDays`, `defaultWarrantyDays` (02 §11) |
+| `PUT /companies/current/settings` | `settings.update` | só os campos enviados mudam: percentual de 0 a 100 com até 2 casas, validade de 1 a 365 dias, garantia de 0 a 3650 dias (`422`); respondido como o `GET` |
 | `GET/PUT /companies/current/sequences` | `settings.update` | **Prevista:** numeração de documentos |
 | `GET /companies/current/revisions` | `company.read` | **Prevista:** histórico |
 | `GET /users` | `users.read` | memberships do tenant (`id`, `user { id, name, email, mfaEnabled }`, `roles [{ id, code, name }]`, `storeIds`, `status`, `isOwner`, `jobTitle`, `commissionPercent`, `defaultStoreId`, `joinedAt`). Paginado (`page`, `size`, `X-Total-Count`, `Link`), sempre ordenado por `joinedAt`; **não** aceita filtros nem `sort` |
@@ -241,7 +242,7 @@ Implementado na F5, exceto `parse-nfe-xml` (v1.1), os anexos e o título a pagar
 
 Implementado na F6:
 - Criação com `status: "quote"` ou rascunho; `complete: true` exige também `sales.complete`. `generalDiscountAmount` (ou `discountPercent`) é o desconto geral; `discountAmount` volta como o total dos descontos. `unitPrice` ausente = preço atual (promoção vigente). `sellerId` é o usuário, salvo para quem tem `sales.view_all`.
-- Desconto total acima de 10% do subtotal sem `sales.discount_override` → `403 discount_requires_approval`; quem aprova fica em `approvedDiscountBy`. O token de aprovação do gerente (`/auth/verify-approval`) segue previsto.
+- Desconto total acima de `settings.maxDiscountPercentWithoutApproval` (padrão 10%) do subtotal sem `sales.discount_override` → `403 discount_requires_approval`; um preço unitário abaixo do preço de referência (o atual, ou o que o item já tinha na venda, ou numa venda offline o menor desde ela) conta como desconto (API-14); quem aprova fica em `approvedDiscountBy`. O token de aprovação do gerente (`/auth/verify-approval`) segue previsto.
 - Sem `sales.view_all`, a venda de outro vendedor responde `404`; `totalCost` e `unitCost` voltam `null` sem `products.view_cost`.
 - `GET /cash-sessions` mostra só as do operador sem `cash_sessions.read_all`. `POST /cash-sessions/open` aceita `fromAccountId`, que transfere a abertura de outra conta (`cash_opening`). A venda entra na sessão aberta do operador na loja; o dinheiro cai na conta da sessão. A venda com `offlineAt` entra na sessão do operador na loja que estava aberta naquela hora (a mais nova, se houver duas); se ela já foi fechada, a venda fica com `lateEntry`, o esperado do fechamento cresce pelo dinheiro dela, a diferença é refeita, o ajuste do fechamento é corrigido pelo mesmo valor (a conta fica com o contado) e `lateCash` da sessão soma esse dinheiro. Sem sessão que cubra o `offlineAt`, a aberta agora; sem nenhuma, `409 cash_session_required` (13 §3.3).
 

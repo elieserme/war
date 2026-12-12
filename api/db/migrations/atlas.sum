@@ -1,4 +1,4 @@
-h1:sqRdMdgkuHdHdJQtiCLIz3WcB5VcgsL++eK9RinWp3U=
+h1:eNhyD7uXR3hPkgOx21Ve40rnscoJ+/IvACY9Tpoz2AU=
 20261114051359_baseline.sql h1:osqnc89Ui9GH0kEfVdhH513prxEATWWcOBcvAwtCcSg=
 20261116210000_users_no_delete.sql h1:AOiLjNaoivIp7CM46YvWCKXkgMnKy7q4GXkP8aJ1LeY=
 20261117001227_platform.sql h1:YYw6gWGIpJU9zE1k0ugowLRMJ/uZfeDYWrR7cCc6Rd4=
@@ -26,3 +26,4 @@ h1:sqRdMdgkuHdHdJQtiCLIz3WcB5VcgsL++eK9RinWp3U=
 20261203120000_contract_templates.sql h1:SudzU/h0uaoKdbCg14xED7ejSBOsygXf32PXa9rfzyY=
 20261205153500_perf_and_integrity_indexes.sql h1:ynGgNyvU7IGP0BZwftLmCwnU0c4cNoFqMyrexv6nMHs=
 20261208213000_contact_messages.sql h1:S2qm/UQAl/Q02YumIlPPdNw//dzXIFYiSfm96J+hD3o=
+20261212150000_company_settings.sql h1:u41R+rbVPKTUqd24/lwvoqboGMbMCZDGsD7rnLvCfWE=
