@@ -2,7 +2,7 @@
 title: "Carreras"
 seoTitle: "Carreras • decisao.net"
 description: "decisao.net - ERP online para micro y pequeñas empresas: inventario, ventas y PDV, compras, órdenes de servicio, finanzas e informes en un solo lugar, desde el navegador."
-keywords: ["ERP", "ERP para pequeñas empresas", "sistema de gestión", "control de inventario", "PDV", "orden de servicio", "cuentas por pagar y por cobrar", "flujo de caja", "MEI", "Simples Nacional", "decisao.net"]
+keywords: ["ERP", "ERP para pequeñas empresas", "sistema de gestión", "control de inventario", "PDV", "orden de servicio", "cuentas por pagar y por cobrar", "flujo de caja", "decisao.net"]
 layout: "static"
 url: "/es/carreras.html"
 bodyClass: "bg-background-3 dark:bg-background-5"
@@ -27,10 +27,10 @@ Career section
 <section class="pt-32 pb-16 sm:pt-36 md:pt-42 xl:pt-[180px] xl:pb-[100px] md:pb-20">
   <div class="main-container">
     <div class="mb-[70px] space-y-3 text-center">
-      <h2 data-ns-animate data-delay="0.3">
+      <h1 data-ns-animate data-delay="0.3">
         Estamos construyendo el ERP de la pequeña empresa brasileña — <span class="hidden md:block"></span>
         ven a construirlo con nosotros.
-      </h2>
+      </h1>
     </div>
     <figure class="mb-18" data-ns-animate data-delay="0.4">
       <img src="/cache/images/ns-img-379.png" alt="Carreras en decisao.net" class="rounded-2xl" />
@@ -46,7 +46,7 @@ Career section
         Somos un equipo ágil que desarrolla, opera y da soporte a su propio producto. Aquí ves de cerca el resultado de tu trabajo: una tienda que cierra la caja sin diferencias, un servicio técnico que entrega a tiempo, una distribuidora que deja de ingresar facturas por duplicado.
       </p>
       <p>
-        Trabajamos con tecnología moderna — una API en Go con PostgreSQL, interfaces web en React y una aplicación móvil en camino — y con una forma sencilla de hacer las cosas: código probado, decisiones documentadas y conversación directa con los clientes.
+        Trabajamos con tecnología moderna — una API en Go con PostgreSQL, interfaces web en React además de aplicaciones para Windows y Android — y con una forma sencilla de hacer las cosas: código probado, decisiones documentadas y conversación directa con los clientes.
       </p>
 
       <p>
@@ -275,7 +275,7 @@ Career Positions section
           </div>
           <div>
             <a
-              href="/es/detalles-carrera.html"
+              href="/es/carreras/desarrollador-backend-go.html"
               class="btn hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md btn-white"
             >
               <span>Leer más</span>
@@ -300,7 +300,7 @@ Career Positions section
           </div>
           <div class="">
             <a
-              href="/es/detalles-carrera.html"
+              href="/es/carreras/desarrollador-frontend-react.html"
               class="btn hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md btn-white"
             >
               <span>Leer más</span>
@@ -325,7 +325,7 @@ Career Positions section
           </div>
           <div class="">
             <a
-              href="/es/detalles-carrera.html"
+              href="/es/carreras/analista-soporte-implementacion.html"
               class="btn hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md btn-white"
             >
               <span>Leer más</span>
@@ -350,7 +350,7 @@ Career Positions section
           </div>
           <div class="">
             <a
-              href="/es/detalles-carrera.html"
+              href="/es/carreras/disenador-de-producto.html"
               class="btn hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md btn-white"
             >
               <span>Leer más</span>
@@ -375,7 +375,7 @@ Career Positions section
           </div>
           <div class="">
             <a
-              href="/es/detalles-carrera.html"
+              href="/es/carreras/ejecutivo-de-alianzas.html"
               class="btn hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md btn-white"
             >
               <span>Leer más</span>
@@ -400,7 +400,7 @@ Career Positions section
           </div>
           <div class="">
             <a
-              href="/es/detalles-carrera.html"
+              href="/es/carreras/redactor-de-contenido.html"
               class="btn hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md btn-white"
             >
               <span>Leer más</span>

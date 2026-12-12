@@ -18,7 +18,10 @@
 
 {{- $darkBg := $cta.darkBg | default "7" -}}
 {{- $bg := $cta.bg | default "white" -}}
-{{- $aria := $cta.aria | default "Use Case Overview" -}}
+{{- $aria := $cta.aria | default (i18n "cta_aria") -}}
+{{- if or (eq $aria "Use Case Overview") (eq $aria "Visão Geral de Caso de Uso") (eq $aria "Resumen de casos de uso") (eq $aria "Usage overview") (eq $aria "Visão geral de uso") -}}
+  {{- $aria = i18n "cta_aria" -}}
+{{- end -}}
 {{- $badgeMap := dict
   "yellow" "badge badge-green badge-yellow-v2"
   "cyan"   "badge badge-green badge-cyan"

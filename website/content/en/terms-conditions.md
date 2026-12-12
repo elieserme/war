@@ -9,12 +9,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
 cta:
   darkBg: '5'
   bg: white
-  aria: Use Case Overview
+  aria: Start free trial
   badge: yellow
   badgeText: Get started
   headline: Ready to organize your business?
   highlight: false
-  lead: Have any questions? Talk to our team.
+  lead: "Create your account and try decisao.net free for 14 days."
   button: Get started
   point1: No credit card required
   point2: 14-day free trial
@@ -29,11 +29,11 @@ cta:
   <div class="main-container">
     <div class="legal-body">
       <div data-ns-animate data-delay="0.3" class="space-y-3">
-        <h2>Terms and conditions of use</h2>
+        <h1 class="text-heading-3 md:text-heading-2 font-normal">Terms and conditions of use</h1>
         <p class="text-tagline-2">Last updated: December 11, 2026</p>
         <div class="space-y-7">
           <p>
-            This website, decisao.net (hereinafter referred to as decisao.net, the site, or the system), and the ERP offered on it are owned and operated by 12.606.808 IZELI HELENA CINTRA REIS, registered under CNPJ No. 12.606.808/0001-04 (hereinafter referred to as decisao.net, we, or the company).
+            This website, decisao.net (hereinafter referred to as decisao.net, the site, or the system), and the ERP offered on it are owned and operated by 12.606.808 IZELI HELENA CINTRA REIS, registered under CNPJ No. 12.606.808/0001-04, with its registered office at Av. Luiz Eduardo Toledo Prado, 777, Ribeirão Preto, São Paulo, Brazil, postal code 14027-250 (hereinafter referred to as decisao.net, we, or the company).
           </p>
           <p>
             Please read these Terms and Conditions carefully before creating an account or using the system. By accessing the site or using decisao.net, you acknowledge that you have read, understood, and agree to these terms on your own behalf and on behalf of the company you register.
@@ -101,9 +101,9 @@ cta:
           </p>
         </div>
         <div data-ns-animate data-delay="0.6" class="space-y-6">
-          <h3>6. Termination, suspension, and inactivity</h3>
+          <h3>6. Termination and suspension</h3>
           <p>
-            decisao.net may suspend or terminate accounts without prior notice for reasons including, but not limited to
+            decisao.net may suspend or terminate accounts without prior notice for reasons including, but not limited to:
           </p>
           <ul>
             <li>Abusive or offensive behavior toward the decisao.net team or other customers</li>
@@ -116,7 +116,7 @@ cta:
         <div data-ns-animate data-delay="0.3" class="space-y-6">
           <h3>7. Privacy and inactivity</h3>
           <p>
-            We respect your privacy and handle data in compliance with the LGPD. decisao.net does not sell or rent your company's or your customers' data. We use data solely to
+            We respect your privacy and handle data in compliance with Brazil's General Data Protection Law (LGPD) and, for users in the European Union, the General Data Protection Regulation (GDPR). decisao.net does not sell or rent your company's or your customers' data. We use data solely to:
           </p>
           <ul>
             <li>Deliver the contracted service</li>
@@ -127,7 +127,7 @@ cta:
           </ul>
 
           <p>
-            Companies with no logins for 90 days are deleted along with their data, following two email notices sent 14 and 7 days in advance. By using decisao.net, you agree to the data handling practices described in our Privacy Policy.
+            Companies with no logins for 90 days are deleted along with their data, following two email notices sent 14 and 7 days in advance. Companies with a paid invoice in the last 90 days are never deleted for inactivity. By using decisao.net, you agree to the data handling practices described in our Privacy Policy.
           </p>
         </div>
 
@@ -138,6 +138,37 @@ cta:
           >
             <span>Read our full privacy policy</span>
           </a>
+        </div>
+
+        <div data-ns-animate data-delay="0.5" class="space-y-6">
+          <h3>8. Billing, plan changes, and grace period</h3>
+          <p>
+            decisao.net offers a free Essential plan for up to 2 users, as well as paid plans with a 14-day free trial. Subscription payments are processed via Pix or credit card through Mercado Pago.
+          </p>
+          <p>
+            Plan upgrades take effect immediately, while downgrades take effect at the start of the next billing cycle. If a paid invoice is not settled by its due date, your account enters a 7-day grace period; after those 7 days, the system switches to read-only mode until payment is confirmed.
+          </p>
+        </div>
+
+        <div data-ns-animate data-delay="0.5" class="space-y-6">
+          <h3>9. Changes to these terms</h3>
+          <p>
+            We may update these Terms and Conditions from time to time. For material changes, we will notify account administrators in advance by email or via an in-app notice before the new terms take effect. Continued use of the system after the effective date constitutes acceptance of the updated terms.
+          </p>
+        </div>
+
+        <div data-ns-animate data-delay="0.5" class="space-y-6">
+          <h3>10. Governing law and jurisdiction</h3>
+          <p>
+            These Terms and Conditions are governed by the laws of the Federative Republic of Brazil. Any disputes arising from them shall be submitted to the courts of Ribeirão Preto, State of São Paulo, Brazil, without prejudice to mandatory consumer protection venue rules where applicable.
+          </p>
+        </div>
+
+        <div data-ns-animate data-delay="0.5" class="space-y-6">
+          <h3>11. Contact</h3>
+          <p>
+            If you have any questions about these Terms and Conditions, please contact us at <a href="mailto:info@decisao.net" class="text-secondary dark:text-accent" style="text-decoration: underline">info@decisao.net</a>.
+          </p>
         </div>
       </article>
     </div>

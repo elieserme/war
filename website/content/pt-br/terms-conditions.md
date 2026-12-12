@@ -9,12 +9,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
 cta:
   darkBg: '5'
   bg: white
-  aria: Visão Geral de Caso de Uso
+  aria: Começar teste grátis
   badge: yellow
   badgeText: Começar
   headline: Pronto para organizar a sua empresa?
   highlight: false
-  lead: Ficou com alguma dúvida? Fale com a nossa equipe.
+  lead: "Crie a sua conta e teste a decisao.net grátis por 14 dias."
   button: Começar
   point1: Sem necessidade de cartão de crédito
   point2: Teste gratuito de 14 dias
@@ -29,11 +29,11 @@ cta:
   <div class="main-container">
     <div class="legal-body">
       <div data-ns-animate data-delay="0.3" class="space-y-3">
-        <h2>Termos e condições de uso</h2>
+        <h1 class="text-heading-3 md:text-heading-2 font-normal">Termos e condições de uso</h1>
         <p class="text-tagline-2">Última atualização: 11 de dezembro de 2026</p>
         <div class="space-y-7">
           <p>
-            Este site, decisao.net (doravante denominado decisao.net, site ou sistema), e o ERP oferecido nele são de propriedade e operados por 12.606.808 IZELI HELENA CINTRA REIS, inscrita no CNPJ sob o número 12.606.808/0001-04 (doravante denominada decisao.net, nós ou empresa).
+            Este site, decisao.net (doravante denominado decisao.net, site ou sistema), e o ERP oferecido nele são de propriedade e operados por 12.606.808 IZELI HELENA CINTRA REIS, inscrita no CNPJ sob o número 12.606.808/0001-04, com sede em Av. Luiz Eduardo Toledo Prado, 777, Ribeirão Preto (SP), Brasil, CEP 14027-250 (doravante denominada decisao.net, nós ou empresa).
           </p>
           <p>
             Leia com atenção estes Termos e Condições antes de criar uma conta ou usar o sistema. Ao acessar o site ou usar a decisao.net, você declara que leu, entendeu e concorda com estes termos, em nome próprio e da empresa que cadastrar.
@@ -101,9 +101,9 @@ cta:
           </p>
         </div>
         <div data-ns-animate data-delay="0.6" class="space-y-6">
-          <h3>6. Encerramento, suspensão e inatividade</h3>
+          <h3>6. Encerramento e suspensão</h3>
           <p>
-            A decisao.net pode suspender ou encerrar contas, sem aviso prévio, por motivos que incluem, mas não se limitam a
+            A decisao.net pode suspender ou encerrar contas, sem aviso prévio, por motivos que incluem, mas não se limitam a:
           </p>
           <ul>
             <li>Comportamento abusivo ou ofensivo com a equipe ou com outros clientes da decisao.net</li>
@@ -116,7 +116,7 @@ cta:
         <div data-ns-animate data-delay="0.3" class="space-y-6">
           <h3>7. Privacidade e inatividade</h3>
           <p>
-            Respeitamos a sua privacidade e tratamos os dados conforme a LGPD. A decisao.net não vende nem aluga os dados da sua empresa ou dos seus clientes. Usamos os dados apenas para
+            Respeitamos a sua privacidade e tratamos os dados conforme a Lei Geral de Proteção de Dados (LGPD) e, para usuários na União Europeia, conforme o Regulamento Geral sobre a Proteção de Dados (GDPR). A decisao.net não vende nem aluga os dados da sua empresa ou dos seus clientes. Usamos os dados apenas para:
           </p>
           <ul>
             <li>Prestar o serviço contratado</li>
@@ -127,7 +127,7 @@ cta:
           </ul>
 
           <p>
-            Empresas sem nenhum acesso por 90 dias são excluídas com os seus dados, após dois avisos por e-mail, 14 e 7 dias antes. Ao usar a decisao.net, você concorda com o tratamento dos dados descrito na nossa Política de Privacidade.
+            Empresas sem nenhum acesso por 90 dias são excluídas com os seus dados, após dois avisos por e-mail, 14 e 7 dias antes. Empresas com fatura paga nos últimos 90 dias nunca são excluídas por inatividade. Ao usar a decisao.net, você concorda com o tratamento dos dados descrito na nossa Política de Privacidade.
           </p>
         </div>
 
@@ -138,6 +138,37 @@ cta:
           >
             <span>Leia a nossa política de privacidade completa</span>
           </a>
+        </div>
+
+        <div data-ns-animate data-delay="0.5" class="space-y-6">
+          <h3>8. Cobrança, mudanças de plano e carência</h3>
+          <p>
+            A decisao.net oferece o plano gratuito Essencial para até 2 usuários, além de planos pagos com teste gratuito de 14 dias. Os pagamentos das assinaturas são realizados via Pix ou cartão de crédito por meio do Mercado Pago.
+          </p>
+          <p>
+            Upgrades de plano entram em vigor imediatamente, enquanto downgrades passam a valer no início do próximo ciclo de cobrança. Caso uma fatura paga não seja quitada até o vencimento, a conta entra em um período de carência de 7 dias; após esse prazo, o sistema passa para o modo somente leitura até a confirmação do pagamento.
+          </p>
+        </div>
+
+        <div data-ns-animate data-delay="0.5" class="space-y-6">
+          <h3>9. Alterações nestes termos</h3>
+          <p>
+            Podemos atualizar estes Termos e Condições periodicamente. Para mudanças relevantes, avisaremos os administradores da conta com antecedência por e-mail ou por aviso dentro do sistema antes que os novos termos entrem em vigor. O uso continuado do sistema após a data de vigência representa a aceitação dos termos atualizados.
+          </p>
+        </div>
+
+        <div data-ns-animate data-delay="0.5" class="space-y-6">
+          <h3>10. Lei aplicável e foro</h3>
+          <p>
+            Estes Termos e Condições são regidos pelas leis da República Federativa do Brasil. Fica eleito o foro da comarca de Ribeirão Preto, Estado de São Paulo, para dirimir quaisquer controvérsias decorrentes destes termos, respeitadas as regras legais de foro previstas na legislação de defesa do consumidor quando aplicáveis.
+          </p>
+        </div>
+
+        <div data-ns-animate data-delay="0.5" class="space-y-6">
+          <h3>11. Contato</h3>
+          <p>
+            Em caso de dúvidas sobre estes Termos e Condições, entre em contato pelo e-mail <a href="mailto:info@decisao.net" class="text-secondary dark:text-accent" style="text-decoration: underline">info@decisao.net</a>.
+          </p>
         </div>
       </article>
     </div>

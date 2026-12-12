@@ -1,7 +1,7 @@
 name: desktop
 
 # The desktop app in C# and Avalonia (docs/12):
-#   - each push or PR that touches desktop/: build and tests on Linux and Windows
+#   - each push or PR that touches desktop/: build and tests on Linux, Windows and macOS
 #   - the release button (Actions, desktop, Run workflow, on main): patch, minor or major and the
 #     notes; the next version comes from the last tag desktop-v*, else from Directory.Build.props,
 #     and the commit gets the tag desktop-v<version> after publishing
@@ -14,7 +14,13 @@ name: desktop
 #     an artifact of the run, sent by hand in the Partner Center) when the identity of the Store is
 #     set, and the .msixbundle signed for the GitHub with decisao.appinstaller when the certificate
 #     is set (without a trusted signature Windows does not install an MSIX outside the Store)
-# and publishes them as the release v<version> of decisao/atende-windows (the public repository of the desktop releases; v0.1.0 and v0.2.0 there are of the archived Lazarus app).
+#   - macOS: decisao.app for Apple Silicon and Intel, signed ad hoc, in zips kept as an artifact of
+#     the run (to try it on a Mac; not published), and, when the certificates of Apple are set, the
+#     .pkg of the Mac App Store (Apple Silicon only), sent to App Store Connect when its API key is
+#     set; the version is then chosen for review there, by hand
+# and publishes the Linux and Windows files as the release v<version> of decisao/atende-windows
+# (the public repository of the desktop releases; v0.1.0 and v0.2.0 there are of the archived
+# Lazarus app).
 #
 # Secrets of this repository:
 #   DESKTOP_UPDATE_KEY        the PEM of the key that signs latest.json (desktop/tools/release.mjs
@@ -22,11 +28,19 @@ name: desktop
 #   DESKTOP_RELEASES_TOKEN    a fine-grained token with Contents: write on decisao/atende-windows only
 #   DESKTOP_SIGN_CERT         optional: the code signing certificate (.pfx) in base64
 #   DESKTOP_SIGN_PASSWORD     its password
+#   DESKTOP_MAC_APP_CERT      optional: the .p12 of "Apple Distribution" in base64
+#   DESKTOP_MAC_INSTALLER_CERT  the .p12 of "Mac Installer Distribution" in base64
+#   DESKTOP_MAC_CERT_PASSWORD the password of the two .p12
+#   DESKTOP_MAC_PROFILE       the provisioning profile "Mac App Store" of net.decisao.desktop, in base64
+#   DESKTOP_MAC_API_KEY       optional: the .p8 of an App Store Connect API key (role App Manager)
 # Variables of this repository (Settings, Secrets and variables, Variables):
 #   DESKTOP_STORE_IDENTITY        Package/Identity/Name given by the Partner Center
 #   DESKTOP_STORE_PUBLISHER       Package/Identity/Publisher given by the Partner Center (CN=...)
 #   DESKTOP_STORE_PUBLISHER_NAME  the name of the publisher shown in the Store
 #   DESKTOP_SIGN_PUBLISHER        the subject of the certificate (CN=..., O=..., ...), when signed
+#   DESKTOP_MAC_TEAM_ID           the Team ID of the Apple Developer account
+#   DESKTOP_MAC_API_KEY_ID        the Key ID of DESKTOP_MAC_API_KEY
+#   DESKTOP_MAC_API_ISSUER        the Issuer ID of the API keys of App Store Connect
 
 on:
   push:
@@ -74,7 +88,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     defaults:
@@ -213,6 +227,111 @@ jobs:
         with:
           name: linux
           path: desktop/artifacts/release/
+
+  macos:
+    needs: version
+    runs-on: macos-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: decisao.app for Apple Silicon and Intel
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          for arch in arm64 x64; do
+            dotnet publish src/Decisao.Desktop -c Release -r "osx-$arch" --self-contained \
+              -p:Version="$VERSION" -p:PublishReadyToRun=true -o "artifacts/publish/osx-$arch"
+            mkdir -p "artifacts/macos-$arch"
+            bash packaging/macos/bundle.sh "$VERSION" "artifacts/publish/osx-$arch" "artifacts/macos-$arch" "$arch"
+            mkdir -p artifacts/macos
+            mv "artifacts/macos-$arch/decisao-$VERSION-macos-$arch.zip" artifacts/macos/
+          done
+          ls -la artifacts/macos
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: desktop/artifacts/macos/
+
+      # The Mac App Store: the app of Apple Silicon in the sandbox, signed with the certificates of the
+      # account, in the .pkg App Store Connect takes. The keychain is a temporary one of this runner.
+      - name: Package for the Mac App Store
+        id: appstore
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          APP_CERT: ${{ secrets.DESKTOP_MAC_APP_CERT }}
+          INSTALLER_CERT: ${{ secrets.DESKTOP_MAC_INSTALLER_CERT }}
+          CERT_PASSWORD: ${{ secrets.DESKTOP_MAC_CERT_PASSWORD }}
+          PROFILE_B64: ${{ secrets.DESKTOP_MAC_PROFILE }}
+          TEAM_ID: ${{ vars.DESKTOP_MAC_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "$APP_CERT" ]; then
+            echo '::notice::No DESKTOP_MAC_APP_CERT: no package for the Mac App Store.'
+            exit 0
+          fi
+          for name in INSTALLER_CERT CERT_PASSWORD PROFILE_B64 TEAM_ID; do
+            if [ -z "${!name}" ]; then echo "::error::$name (DESKTOP_MAC_*) is missing"; exit 1; fi
+          done
+          keychain="$RUNNER_TEMP/sign.keychain-db"
+          password=$(uuidgen)
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          for cert in APP_CERT INSTALLER_CERT; do
+            echo "${!cert}" | base64 --decode > "$RUNNER_TEMP/$cert.p12"
+            security import "$RUNNER_TEMP/$cert.p12" -k "$keychain" -P "$CERT_PASSWORD" \
+              -T /usr/bin/codesign -T /usr/bin/productbuild
+            rm -f "$RUNNER_TEMP/$cert.p12"
+          done
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          identities=$(security find-identity -v "$keychain")
+          export APP_IDENTITY=$(echo "$identities" | grep -o '"\(Apple Distribution\|3rd Party Mac Developer Application\): [^"]*"' | head -1 | tr -d '"')
+          export INSTALLER_IDENTITY=$(echo "$identities" | grep -o '"\(Mac Installer Distribution\|3rd Party Mac Developer Installer\): [^"]*"' | head -1 | tr -d '"')
+          if [ -z "$APP_IDENTITY" ] || [ -z "$INSTALLER_IDENTITY" ]; then echo "::error::Certificates not found: $identities"; exit 1; fi
+          export PROFILE="$RUNNER_TEMP/decisao.provisionprofile"
+          echo "$PROFILE_B64" | base64 --decode > "$PROFILE"
+          bash packaging/macos/appstore.sh artifacts/macos-arm64/decisao.app "artifacts/decisao-$VERSION-macos.pkg"
+          security delete-keychain "$keychain"
+          echo "pkg=desktop/artifacts/decisao-$VERSION-macos.pkg" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.appstore.outputs.pkg != ''
+        with:
+          name: mac-app-store
+          path: ${{ steps.appstore.outputs.pkg }}
+
+      # The upload to App Store Connect; the build is then submitted for review there
+      - name: Upload to App Store Connect
+        if: steps.appstore.outputs.pkg != ''
+        env:
+          API_KEY: ${{ secrets.DESKTOP_MAC_API_KEY }}
+          API_KEY_ID: ${{ vars.DESKTOP_MAC_API_KEY_ID }}
+          API_ISSUER: ${{ vars.DESKTOP_MAC_API_ISSUER }}
+          PKG: ${{ steps.appstore.outputs.pkg }}
+        working-directory: .
+        run: |
+          set -euo pipefail
+          if [ -z "$API_KEY" ]; then
+            echo '::notice::No DESKTOP_MAC_API_KEY: upload the .pkg (artifact mac-app-store) with the Transporter app.'
+            exit 0
+          fi
+          mkdir -p ~/.appstoreconnect/private_keys
+          key=~/.appstoreconnect/private_keys/AuthKey_$API_KEY_ID.p8
+          trap 'rm -f "$key"' EXIT
+          echo "$API_KEY" > "$key"
+          xcrun altool --upload-app --type macos --file "$PKG" --apiKey "$API_KEY_ID" --apiIssuer "$API_ISSUER"
 
   windows:
     needs: version

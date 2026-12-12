@@ -18,7 +18,7 @@
           {{ range .Params.categories }}
           <span
             class="badge badge-white font-medium dark:!bg-accent/10 dark:!text-accent/60 dark:backdrop-blur-[17px]"
-            aria-label="Article category"
+            aria-label="{{ i18n "blog_article_category" }}"
             >{{ . }}</span
           >
           {{ end }}
@@ -30,7 +30,7 @@
             datetime="{{ .Date.Format "2006-01-02" }}"
           >
             {{ partial "icon-calendar.html" . }}
-            {{ .Date.Format "02.01.2006" }}
+            {{ .Date | time.Format ":date_medium" }}
           </time>
 
           <div
@@ -48,7 +48,7 @@
         </div>
 
         <h3 class="font-normal sm:text-heading-5 text-tagline-1 line-clamp-2 mb-4">
-          <a href="{{ .RelPermalink }}" aria-label="Read full article about {{ .Title }}">
+          <a href="{{ .RelPermalink }}" aria-label="{{ i18n "blog_read_full" }} {{ .Title }}">
             {{ .Title }}
           </a>
         </h3>
@@ -57,7 +57,7 @@
           <a
             href="{{ .RelPermalink }}"
             class="btn btn-md btn-white hover:btn-primary dark:btn-transparent inline-block"
-            aria-label="Read full article about {{ .Title }}"
+            aria-label="{{ i18n "blog_read_full" }} {{ .Title }}"
           >
             <span>{{ i18n "blog_read_more" }}</span>
           </a>

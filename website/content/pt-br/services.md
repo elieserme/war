@@ -12,7 +12,7 @@ cta:
   aria: Use Case Overview
   badge: hidden
   badgeText: ''
-  headline: Organize a gestão da sua empresa
+  headline: Organize a gestão da sua empresa com a decisao.net
   highlight: true
   lead: Crie sua conta e comece a controlar estoque, vendas e financeiro em poucos minutos.
   button: Começar
@@ -30,9 +30,9 @@ Service section
   <div class="main-container">
     <div class="text-center space-y-3 mb-[70px]">
       <span data-ns-animate data-delay="0.2" class="badge badge-green">Nossos módulos</span>
-      <h2 data-ns-animate data-delay="0.3" class="xl:max-w-[878px] max-w-[600px] mx-auto">
+      <h1 data-ns-animate data-delay="0.3" class="xl:max-w-[878px] max-w-[600px] mx-auto">
         Tudo o que a pequena empresa precisa, integrado.
-      </h2>
+      </h1>
       <p data-ns-animate data-delay="0.4" class="xl:max-w-[700px] max-w-[500px] mx-auto">
         Cada módulo resolve uma parte da rotina e conversa com os outros: o que acontece na venda aparece no estoque e no financeiro, sem retrabalho.
       </p>
@@ -49,9 +49,9 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="/br/detalhes-servico.html"
+              href="/br/servicos/vendas-e-orcamentos.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
-              ><span>Comece grátis</span></a
+              ><span>Saiba mais</span></a
             >
           </div>
         </div>
@@ -67,7 +67,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="/br/detalhes-servico.html"
+              href="/br/servicos/pdv-e-caixa.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Saiba mais</span></a
             >
@@ -85,7 +85,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="/br/detalhes-servico.html"
+              href="/br/servicos/estoque.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Saiba mais</span></a
             >
@@ -103,7 +103,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="/br/detalhes-servico.html"
+              href="/br/servicos/compras.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Saiba mais</span></a
             >
@@ -121,7 +121,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="/br/detalhes-servico.html"
+              href="/br/servicos/ordens-de-servico.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Saiba mais</span></a
             >
@@ -139,7 +139,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="/br/detalhes-servico.html"
+              href="/br/servicos/financeiro.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Saiba mais</span></a
             >
@@ -157,7 +157,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="/br/detalhes-servico.html"
+              href="/br/servicos/relatorios-e-dashboard.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Saiba mais</span></a
             >
@@ -175,7 +175,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="/br/detalhes-servico.html"
+              href="/br/servicos/cadastros.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Saiba mais</span></a
             >
@@ -193,7 +193,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="/br/detalhes-servico.html"
+              href="/br/servicos/usuarios-e-permissoes.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Saiba mais</span></a
             >
@@ -273,9 +273,9 @@ Integration section
               Tudo integrado
             </span>
             <div class="space-y-3 mb-8">
-              <h2 data-ns-animate data-delay="0.3" class="max-w-[592px] mx-auto lg:mx-0">
+              <h1 data-ns-animate data-delay="0.3" class="max-w-[592px] mx-auto lg:mx-0">
                 Uma informação, lançada uma vez, chega a todo o sistema.
-              </h2>
+              </h1>
               <p data-ns-animate data-delay="0.4">
                 Quando os módulos trabalham juntos, a empresa para de digitar a mesma coisa em vários lugares e passa a confiar nos números: o estoque bate com a prateleira e o caixa bate com as vendas.
               </p>
@@ -300,7 +300,7 @@ Integration section
                 />
               </svg>
               <span class="text-secondary font-medium text-tagline-1 dark:text-accent/60"
-                >Suporte em português</span
+                >Suporte em português brasileiro</span
               >
             </li>
             <li data-ns-animate data-delay="0.6" class="flex items-center gap-2">
@@ -464,7 +464,7 @@ Feature section
           <h2 class="text-accent mb-8 sm:text-heading-5 text-heading-6">
             Cuidamos de cada cliente para que a gestão da sua empresa fique cada vez mais simples.
           </h2>
-          <a href="/br/recursos.html" class="section-button btn btn-md hover:btn-primary btn-white">
+          <a href="{{< app-signup >}}" class="section-button btn btn-md hover:btn-primary btn-white">
             <span> Começar </span>
           </a>
         </div>

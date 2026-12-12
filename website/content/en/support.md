@@ -9,12 +9,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
 cta:
   darkBg: '5'
   bg: white
-  aria: Use cases overview
+  aria: Get started with decisao.net
   badge: green
   badgeText: Get started
   headline: Ready to organize your business?
   highlight: false
-  lead: Have any questions? Talk to our team.
+  lead: Try decisao.net free for 14 days — organize inventory, sales, and finances in minutes.
   button: Get started
   point1: No credit card required
   point2: 14-day free trial
@@ -28,14 +28,14 @@ Need Help section
   <div class="main-container">
     <div class="mb-[70px] space-y-14 text-center">
       <div class="space-y-3">
-        <h2 data-ns-animate data-delay="0.3">Need help with decisao.net?</h2>
+        <h1 data-ns-animate data-delay="0.3" class="text-heading-2">Need help with decisao.net?</h1>
         <p data-ns-animate data-delay="0.4">
           Welcome to the decisao.net Support Center! We're ready to help with any question—from setting up your company to closing the register.
         </p>
       </div>
       <div data-ns-animate data-delay="0.5" class="section-button">
         <a
-          href="/en/contact.html"
+          href="#support-ticket"
           class="btn btn-xl hover:btn-secondary dark:hover:btn-accent btn-primary"
         >
           <span>Get help</span>
@@ -59,10 +59,10 @@ Services section
       <span data-ns-animate data-delay="0.1" class="badge badge-green"> How we can help </span>
       <div class="space-y-3">
         <h2 data-ns-animate data-delay="0.2" class="mx-auto max-w-[810px]">
-          Support in Portuguese, from people who understand small businesses.
+          Support in Brazilian Portuguese, from people who understand small businesses.
         </h2>
         <p data-ns-animate data-delay="0.3" class="mx-auto max-w-[542px]">
-          Choose the channel that fits your question: a quick pre-sales inquiry, an issue while using the system, or a step-by-step guide to learn a new module.
+          Choose the channel that fits your question: send us an email, open a support ticket below, or browse the FAQ for quick answers.
         </p>
       </div>
     </div>
@@ -83,17 +83,17 @@ Services section
             </div>
           </div>
           <div class="space-y-2 text-center">
-            <h3 class="text-heading-5">Chat</h3>
+            <h3 class="text-heading-5">Email support</h3>
             <p class="line-clamp-2">
-              Quick questions about plans, modules, and getting started: chat with our team on business days.
+              Write to our team directly on business days. Support is provided in Brazilian Portuguese.
             </p>
           </div>
           <div class="text-center">
             <a
-              href="/en/services.html"
+              href="mailto:info@decisao.net"
               class="btn btn-white hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md"
             >
-              <span>Check the bottom-right corner</span>
+              <span>info@decisao.net</span>
             </a>
           </div>
         </div>
@@ -120,7 +120,7 @@ Services section
           </div>
           <div class="text-center">
             <a
-              href="/en/services.html"
+              href="#support-ticket"
               class="btn btn-white hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md"
             >
               <span>Open a ticket</span>
@@ -144,17 +144,17 @@ Services section
             </div>
           </div>
           <div class="space-y-2 text-center">
-            <h3 class="text-heading-5">Knowledge base</h3>
+            <h3 class="text-heading-5">FAQ &amp; Knowledge base</h3>
             <p class="line-clamp-2">
-              Step-by-step guides for catalogs, inventory, sales, work orders, and finance, with answers to the most common questions.
+              Answers to the most common questions about plans, modules, security, and getting started.
             </p>
           </div>
           <div class="text-center">
             <a
-              href="/en/services.html"
+              href="/en/faq.html"
               class="btn btn-white hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md"
             >
-              <span>Visit the knowledge base</span>
+              <span>Browse the FAQ</span>
             </a>
           </div>
         </div>
@@ -166,7 +166,7 @@ Services section
       <!-- =========================
 Support section
 ===========================-->
-<section class="pt-16 pb-16 md:pb-24 md:pt-20 lg:pt-[100px] lg:pb-[100px]">
+<section id="support-ticket" class="pt-16 pb-16 md:pb-24 md:pt-20 lg:pt-[100px] lg:pb-[100px]">
   <div class="main-container">
     <div class="grid grid-cols-12 gap-y-12 lg:gap-x-10 lg:gap-y-0 xl:gap-x-[100px]">
       <div class="col-span-12 lg:col-span-6">

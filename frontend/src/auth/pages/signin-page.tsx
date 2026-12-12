@@ -140,7 +140,10 @@ export function SignInPage() {
 
         <div className="text-center text-sm text-muted-foreground">
           {t('auth.signin.noAccount')}{' '}
-          <Link to="/auth/signup" className="text-sm font-semibold text-foreground hover:text-primary">
+          <Link
+            to={params.get('email') ? `/auth/signup?email=${encodeURIComponent(params.get('email')!)}` : '/auth/signup'}
+            className="text-sm font-semibold text-foreground hover:text-primary"
+          >
             {t('auth.signin.signup')}
           </Link>
         </div>

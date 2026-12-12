@@ -9,11 +9,11 @@ bodyClass: "bg-background-3 dark:bg-background-7"
 cta:
   darkBg: '5'
   bg: white
-  aria: Use Case Overview
+  aria: Começar com a decisao.net
   badge: yellow
   badgeText: Começar
-  headline: "Organize a gestão da sua empresa"
-  highlight: false
+  headline: "Organize a gestão da sua empresa com a decisao.net"
+  highlight: true
   lead: Crie sua conta e comece a controlar estoque, vendas e financeiro em poucos minutos.
   button: Começar
   point1: Não precisa de cartão de crédito
@@ -32,7 +32,7 @@ Contact
     <div class="space-y-[70px]">
       <!-- heading  -->
       <div class="mx-auto max-w-[680px] space-y-3 text-center">
-        <h2 data-ns-animate data-delay="0.2">Fale com a nossa equipe</h2>
+        <h1 data-ns-animate data-delay="0.2" class="text-heading-2">Fale com a nossa equipe</h1>
         <p data-ns-animate data-delay="0.3">
           Quer conhecer o sistema, tirar uma dúvida sobre os planos ou precisa de ajuda para configurar a sua empresa? Mande uma mensagem: respondemos em dias úteis, em português, com gente que entende de pequena empresa.
         </p>

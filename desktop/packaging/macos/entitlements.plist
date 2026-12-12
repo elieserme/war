@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- What decisao.app may do in the App Sandbox of the Mac App Store (docs/12 §11); appstore.sh fills
+     {TEAM_ID}. Network: the API and the SSE. Print: the receipts through CUPS (lp). The data stays in
+     the container of the app (~/Library/Containers/net.decisao.desktop). JIT: the .NET runtime. -->
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.app-sandbox</key>
+  <true/>
+  <key>com.apple.security.network.client</key>
+  <true/>
+  <key>com.apple.security.print</key>
+  <true/>
+  <key>com.apple.security.cs.allow-jit</key>
+  <true/>
+  <key>com.apple.application-identifier</key>
+  <string>{TEAM_ID}.net.decisao.desktop</string>
+  <key>com.apple.developer.team-identifier</key>
+  <string>{TEAM_ID}</string>
+</dict>
+</plist>

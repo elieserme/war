@@ -2,7 +2,7 @@
 title: "Brandkit"
 seoTitle: "Brandkit • decisao.net"
 description: "decisao.net - Online ERP for micro and small businesses: inventory, sales and POS, purchasing, work orders, finance, and reports all in one place, right in your browser."
-keywords: ["ERP", "small business ERP", "management system", "inventory control", "POS", "work orders", "accounts payable and receivable", "cash flow", "MEI", "Simples Nacional", "decisao.net"]
+keywords: ["ERP", "small business ERP", "management system", "inventory control", "POS", "work orders", "accounts payable and receivable", "cash flow", "decisao.net"]
 layout: "static"
 url: "/en/brandkit.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
@@ -32,7 +32,7 @@ bodyClass: "bg-background-3 dark:bg-background-7"
               download
               href="/cache/images/shared/main-logo-dark.svg"
               class="text-tagline-1 text-secondary dark:text-accent px-5 font-normal underline underline-offset-2"
-              >Download (SVG + PNG)</a
+              >Download SVG</a
             >
           </div>
           <div class="w-full space-y-4">
@@ -45,9 +45,42 @@ bodyClass: "bg-background-3 dark:bg-background-7"
               download
               href="/cache/images/shared/main-logo-light.svg"
               class="text-tagline-1 text-secondary dark:text-accent px-5 font-normal underline underline-offset-2"
-              >Download (SVG + PNG)</a
+              >Download SVG</a
             >
           </div>
+        </div>
+      </div>
+      <div data-ns-animate data-delay="0.15" class="space-y-6">
+        <h2 class="text-heading-4 font-normal">Color palette &amp; typography</h2>
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div class="border-stroke-1 dark:border-stroke-7 bg-background-1 dark:bg-background-6 rounded-[20px] border p-4 space-y-3">
+            <div class="h-20 w-full rounded-xl" style="background-color: #223170;"></div>
+            <div>
+              <p class="text-tagline-1 text-secondary dark:text-accent font-medium">Primary Navy</p>
+              <p class="text-tagline-2 text-secondary/60 dark:text-accent/60">#223170</p>
+            </div>
+          </div>
+          <div class="border-stroke-1 dark:border-stroke-7 bg-background-1 dark:bg-background-6 rounded-[20px] border p-4 space-y-3">
+            <div class="h-20 w-full rounded-xl" style="background-color: #1A1A1C;"></div>
+            <div>
+              <p class="text-tagline-1 text-secondary dark:text-accent font-medium">Dark</p>
+              <p class="text-tagline-2 text-secondary/60 dark:text-accent/60">#1A1A1C</p>
+            </div>
+          </div>
+          <div class="border-stroke-1 dark:border-stroke-7 bg-background-1 dark:bg-background-6 rounded-[20px] border p-4 space-y-3">
+            <div class="h-20 w-full rounded-xl border border-stroke-1" style="background-color: #FFFFFF;"></div>
+            <div>
+              <p class="text-tagline-1 text-secondary dark:text-accent font-medium">Light</p>
+              <p class="text-tagline-2 text-secondary/60 dark:text-accent/60">#FFFFFF</p>
+            </div>
+          </div>
+        </div>
+        <div class="border-stroke-1 dark:border-stroke-7 bg-background-1 dark:bg-background-6 rounded-[20px] border p-6 space-y-2">
+          <p class="text-tagline-2 text-secondary/60 dark:text-accent/60">Primary typeface</p>
+          <p class="text-heading-4 text-secondary dark:text-accent font-normal">Inter Tight</p>
+          <p class="text-tagline-1 text-secondary/80 dark:text-accent/80">
+            Used across all headings, interface elements, and marketing copy. Always write the brand name in lowercase as <strong>decisao.net</strong>.
+          </p>
         </div>
       </div>
       <div data-ns-animate data-delay="0.2" class="space-y-6">

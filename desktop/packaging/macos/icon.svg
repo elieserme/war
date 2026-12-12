@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
+  <!-- The icon of the Mac (docs/branding/favicon.svg on the grid of macOS: a tile of 824 in 1024). Rendered to icon-1024.png by desktop/tools/macicon.ps1. -->
+  <g transform="translate(100 100) scale(12.875)">
+    <rect width="64" height="64" rx="14" fill="#223170" />
+    <circle cx="30.16" cy="15.77" r="2.92" stroke="#F5F5F7" stroke-width="1.42" />
+    <circle cx="37" cy="31.27" r="10.15" stroke="#F5F5F7" stroke-width="4.92" />
+    <circle cx="21.51" cy="44.6" r="5.81" stroke="#F5F5F7" stroke-width="2.81" />
+  </g>
+</svg>

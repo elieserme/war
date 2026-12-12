@@ -2,14 +2,14 @@
 title: "Contacto"
 seoTitle: "Contacto • decisao.net"
 description: "decisao.net - ERP en línea para micro y pequeñas empresas: inventario, ventas y PDV, compras, órdenes de servicio, finanzas y reportes en un solo lugar, desde el navegador."
-keywords: ["ERP", "ERP para pequeñas empresas", "sistema de gestión", "control de inventario", "PDV", "orden de servicio", "cuentas por pagar y por cobrar", "flujo de caja", "MEI", "Simples Nacional", "decisao.net"]
+keywords: ["ERP", "ERP para pequeñas empresas", "sistema de gestión", "control de inventario", "PDV", "orden de servicio", "cuentas por pagar y por cobrar", "flujo de caja", "decisao.net"]
 layout: "static"
 url: "/es/contacto.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
 cta:
   darkBg: '5'
   bg: white
-  aria: Resumen de casos de uso
+  aria: Comenzar con decisao.net
   badge: yellow
   badgeText: Comenzar
   headline: "Organiza la gestión de tu empresa con decisao.net"
@@ -32,9 +32,9 @@ Contact
     <div class="space-y-[70px]">
       <!-- heading  -->
       <div class="mx-auto max-w-[680px] space-y-3 text-center">
-        <h2 data-ns-animate data-delay="0.2">Habla con el equipo de decisao.net.</h2>
+        <h1 data-ns-animate data-delay="0.2" class="text-heading-2">Habla con el equipo de decisao.net.</h1>
         <p data-ns-animate data-delay="0.3">
-          ¿Quieres conocer el sistema, resolver una duda sobre los planes o necesitas ayuda para configurar tu empresa? Envíanos un mensaje: respondemos en días hábiles, en español, con personas que entienden de pequeñas empresas.
+          ¿Quieres conocer el sistema, resolver una duda sobre los planes o necesitas ayuda para configurar tu empresa? Envíanos un mensaje: respondemos en días hábiles, en portugués de Brasil, con personas que entienden de pequeñas empresas.
         </p>
       </div>
 
@@ -260,24 +260,6 @@ Contact
           </form>
         </div>
       </div>
-    </div>
-  </div>
-</section>
-
-      <!-- =========================
-Conatct Map
-===========================-->
-<section
-  class="md:pt-[80px] lg:pt-[100px] pb-16 md:pb-24 lg:pb-28"
-  aria-label="Mapa de ubicación"
->
-  <div class="main-container">
-    <div
-      data-ns-animate
-      data-delay="0.1"
-      class="rounded-[20px] bg-white dark:bg-background-6 p-2.5"
-    >
-      <div id="map" class="w-full min-h-[300px] overflow-hidden rounded-2xl lg:min-h-[566px]"></div>
     </div>
   </div>
 </section>

@@ -2,19 +2,19 @@
 title: "Política de Privacidad"
 seoTitle: "Política de Privacidad • decisao.net"
 description: "decisao.net - ERP en línea para micro y pequeñas empresas: inventario, ventas y PDV, compras, órdenes de servicio, finanzas e informes en un solo lugar, en el navegador."
-keywords: ["ERP", "ERP para pequeñas empresas", "sistema de gestión", "control de inventario", "PDV", "orden de servicio", "cuentas por pagar y cobrar", "flujo de caja", "MEI", "Simples Nacional", "decisao.net"]
+keywords: ["ERP", "ERP para pequeñas empresas", "sistema de gestión", "control de inventario", "PDV", "orden de servicio", "cuentas por pagar y cobrar", "flujo de caja", "microempresa", "pymes", "decisao.net"]
 layout: "static"
 url: "/es/politica-privacidad.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
 cta:
   darkBg: '5'
   bg: white
-  aria: Resumen de uso
+  aria: Comenzar prueba gratis
   badge: yellow
   badgeText: Empieza ahora
   headline: ¿Listo para organizar tu empresa?
   highlight: false
-  lead: "¿Tienes alguna duda? Habla con nuestro equipo."
+  lead: "Crea tu cuenta y prueba decisao.net gratis durante 14 días."
   button: Empieza ahora
   point1: Sin necesidad de tarjeta de crédito
   point2: Prueba gratis de 14 días
@@ -28,7 +28,7 @@ Privacy section
   <div class="main-container">
     <div class="privacy-policy legal-body space-y-[75px]">
       <div class="space-y-2">
-        <h2 data-ns-animate data-delay="0.1">Protección de datos personales</h2>
+        <h1 data-ns-animate data-delay="0.1" class="text-heading-3 md:text-heading-2 font-normal">Protección de datos personales</h1>
         <p data-ns-animate data-delay="0.2">
           <span class="text-secondary dark:text-accent">decisao.net</span> es un producto operado por <span class="text-secondary dark:text-accent">12.606.808 IZELI HELENA CINTRA REIS</span>, inscrita en el CNPJ con el número 12.606.808/0001-04, con domicilio en Av. Luiz Eduardo Toledo Prado, 777, Ribeirão Preto, São Paulo, Brasil, código postal 14027-250. Ofrecemos un ERP en línea para micro y pequeñas empresas y tratamos los datos personales de acuerdo con la Ley General de Protección de Datos de Brasil (Ley n.º 13.709/2018 — LGPD) y, para las personas en la Unión Europea, con el Reglamento General de Protección de Datos (Reglamento (UE) 2016/679 — RGPD).
         </p>
@@ -56,11 +56,11 @@ Privacy section
         >
           <li>
             <strong class="text-secondary dark:text-accent font-normal">Navegación en el Sitio – </strong>
-            Los servidores del alojamiento registran datos técnicos de cada acceso (dirección IP, navegador, fecha, hora y página) para entregar las páginas y protegerlas contra abusos. El Sitio no usa cookies publicitarias, herramientas de analítica ni servicios de seguimiento de terceros, y las fuentes se sirven desde el propio Sitio.
+            Los servidores del alojamiento registran datos técnicos de cada acceso (dirección IP, navegador, fecha, hora y página) para entregar las páginas y protegerlas contra abusos. Para la medición agregada de audiencia, el Sitio utiliza Cloudflare Web Analytics, un servicio sin cookies y respetuoso con la privacidad que no realiza seguimiento entre sitios ni emplea cookies publicitarias. Las fuentes se sirven desde el propio Sitio.
           </li>
           <li>
-            <strong class="text-secondary dark:text-accent font-normal">Preferencias en el navegador – </strong>
-            El Sitio solo guarda en tu navegador el tema elegido (claro u oscuro) y si cerraste un aviso. Esa información no te identifica y no sale de tu dispositivo, por eso no pedimos consentimiento para ella.
+            <strong class="text-secondary dark:text-accent font-normal">Preferencias y sesión en el navegador – </strong>
+            El Sitio solo guarda en el almacenamiento de tu navegador (<code>localStorage</code>) el tema elegido (claro u oscuro), información que no te identifica y no sale de tu dispositivo. En el Sistema ERP (<code>app.decisao.net</code>), el almacenamiento del navegador (<code>localStorage</code>) también se utiliza para guardar tokens de sesión de autenticación y mantener tu sesión iniciada de forma segura.
           </li>
           <li>
             <strong class="text-secondary dark:text-accent font-normal">Formularios de contacto y soporte – </strong>
@@ -151,7 +151,11 @@ Privacy section
         >
           <li>
             <strong class="text-secondary dark:text-accent font-normal">Cloudflare, Inc. – </strong>
-            alojamiento del Sitio y red de distribución de contenidos.
+            alojamiento del Sitio, red de distribución de contenidos y medición agregada de audiencia sin cookies (Cloudflare Web Analytics).
+          </li>
+          <li>
+            <strong class="text-secondary dark:text-accent font-normal">GitHub, Inc. – </strong>
+            entrega de metadatos de versiones a través de <code>api.github.com</code> y alojamiento de los instaladores de escritorio y móviles en nuestra página de Descarga.
           </li>
           <li>
             <strong class="text-secondary dark:text-accent font-normal">Infraestructura del Sistema – </strong>
@@ -172,7 +176,7 @@ Privacy section
         <div class="space-y-2">
           <h4>Transferencias internacionales</h4>
           <p>
-            Algunos proveedores, como Cloudflare, tratan datos en servidores fuera de Brasil y de la Unión Europea, incluso en Estados Unidos.
+            Algunos proveedores, como Cloudflare y GitHub, tratan datos en servidores fuera de Brasil y de la Unión Europea, incluso en Estados Unidos.
           </p>
           <p>
             En esos casos usamos las garantías previstas en la ley: cláusulas contractuales tipo aprobadas por la ANPD (LGPD art. 33, II, y Resolución CD/ANPD n.º 19/2024) y por la Comisión Europea (RGPD art. 46), o decisiones de adecuación cuando existan. Puedes pedir más información sobre estas garantías escribiendo a nuestro delegado de protección de datos.
@@ -197,11 +201,15 @@ Privacy section
           </li>
           <li>
             <strong class="text-secondary dark:text-accent font-normal">Cuenta y datos de la empresa – </strong>
-            mientras la cuenta esté activa. Las empresas sin uso durante 90 días se eliminan con sus datos, tras dos avisos por correo.
+            mientras la cuenta esté activa. Las empresas sin actividad durante 90 días se eliminan junto con sus datos, tras dos avisos por correo enviados con 14 y 7 días de antelación. Las empresas con una factura pagada en los últimos 90 días nunca se eliminan por inactividad. Las cuentas individuales de usuario permanecen activas si están asociadas a otras empresas o hasta que se solicite su eliminación.
           </li>
           <li>
             <strong class="text-secondary dark:text-accent font-normal">Datos de facturación y documentos fiscales – </strong>
             durante el plazo exigido por la legislación fiscal, en general 5 años.
+          </li>
+          <li>
+            <strong class="text-secondary dark:text-accent font-normal">Copias de seguridad cifradas – </strong>
+            los datos eliminados caducan automáticamente de las copias de seguridad cifradas en un plazo de 30 días.
           </li>
         </ul>
         <p>
@@ -238,9 +246,12 @@ Privacy section
 
       <div data-ns-animate data-delay="0.3" class="space-y-6">
         <div class="space-y-2">
-          <h4>Seguridad</h4>
+          <h4>Seguridad y notificación de incidentes</h4>
           <p>
             Los datos viajan por conexiones cifradas (HTTPS), cada empresa solo accede a sus propios registros y las contraseñas se guardan con Argon2id. Más información en <a href="/es/seguridad.html" class="text-secondary dark:text-accent" style="text-decoration: underline">nuestra página de Seguridad</a>.
+          </p>
+          <p>
+            En caso de un incidente de seguridad que pueda generar un riesgo o daño relevante para los datos personales, nos comprometemos a notificar a los usuarios afectados y a las autoridades de control competentes (como la ANPD y las autoridades de la Unión Europea) dentro de los plazos legales establecidos por la LGPD (art. 48) y el RGPD (art. 33).
           </p>
         </div>
       </div>

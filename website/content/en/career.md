@@ -2,7 +2,7 @@
 title: "Careers"
 seoTitle: "Careers • decisao.net"
 description: "decisao.net - Online ERP for micro and small businesses: inventory, sales and POS, purchasing, work orders, finance, and reports all in one place, right in your browser."
-keywords: ["ERP", "small business ERP", "business management software", "inventory control", "POS", "work orders", "accounts payable and receivable", "cash flow", "MEI", "Simples Nacional", "decisao.net"]
+keywords: ["ERP", "small business ERP", "business management software", "inventory control", "POS", "work orders", "accounts payable and receivable", "cash flow", "decisao.net"]
 layout: "static"
 url: "/en/career.html"
 bodyClass: "bg-background-3 dark:bg-background-5"
@@ -27,10 +27,10 @@ Career section
 <section class="pt-32 pb-16 sm:pt-36 md:pt-42 xl:pt-[180px] xl:pb-[100px] md:pb-20">
   <div class="main-container">
     <div class="mb-[70px] space-y-3 text-center">
-      <h2 data-ns-animate data-delay="0.3">
+      <h1 data-ns-animate data-delay="0.3">
         We're building the ERP for Brazilian small businesses — <span class="hidden md:block"></span>
         come build it with us.
-      </h2>
+      </h1>
     </div>
     <figure class="mb-18" data-ns-animate data-delay="0.4">
       <img src="/cache/images/ns-img-379.png" alt="Careers at decisao.net" class="rounded-2xl" />
@@ -46,7 +46,7 @@ Career section
         We're a lean team that builds, operates, and supports our own product. Here, you see the impact of your work up close: a store closing the register without discrepancies, a repair shop delivering on time, a distributor stopping double data entry on invoices.
       </p>
       <p>
-        We work with modern technology — a Go API with PostgreSQL, React web interfaces, and a mobile app on the way — and a straightforward way of working: tested code, documented decisions, and direct conversations with customers.
+        We work with modern technology — a Go API with PostgreSQL, React web interfaces, plus desktop and Android apps — and a straightforward way of working: tested code, documented decisions, and direct conversations with customers.
       </p>
 
       <p>
@@ -275,7 +275,7 @@ Career Positions section
           </div>
           <div>
             <a
-              href="/en/career-details.html"
+              href="/en/careers/go-backend-developer.html"
               class="btn hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md btn-white"
             >
               <span>Read more</span>
@@ -300,7 +300,7 @@ Career Positions section
           </div>
           <div class="">
             <a
-              href="/en/career-details.html"
+              href="/en/careers/react-frontend-developer.html"
               class="btn hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md btn-white"
             >
               <span>Read more</span>
@@ -325,7 +325,7 @@ Career Positions section
           </div>
           <div class="">
             <a
-              href="/en/career-details.html"
+              href="/en/careers/support-onboarding-specialist.html"
               class="btn hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md btn-white"
             >
               <span>Read more</span>
@@ -350,7 +350,7 @@ Career Positions section
           </div>
           <div class="">
             <a
-              href="/en/career-details.html"
+              href="/en/careers/product-designer.html"
               class="btn hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md btn-white"
             >
               <span>Read more</span>
@@ -375,7 +375,7 @@ Career Positions section
           </div>
           <div class="">
             <a
-              href="/en/career-details.html"
+              href="/en/careers/partnerships-executive.html"
               class="btn hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md btn-white"
             >
               <span>Read more</span>
@@ -400,7 +400,7 @@ Career Positions section
           </div>
           <div class="">
             <a
-              href="/en/career-details.html"
+              href="/en/careers/content-writer.html"
               class="btn hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md btn-white"
             >
               <span>Read more</span>

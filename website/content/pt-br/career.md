@@ -12,7 +12,7 @@ cta:
   aria: Visão geral de uso
   badge: green
   badgeText: Comece agora
-  headline: Organize a gestão da sua empresa
+  headline: Organize a gestão da sua empresa com a decisao.net
   highlight: false
   lead: Crie sua conta e comece a controlar estoque, vendas e financeiro em poucos minutos.
   button: Comece agora
@@ -27,10 +27,10 @@ Career section
 <section class="pt-32 pb-16 sm:pt-36 md:pt-42 xl:pt-[180px] xl:pb-[100px] md:pb-20">
   <div class="main-container">
     <div class="mb-[70px] space-y-3 text-center">
-      <h2 data-ns-animate data-delay="0.3">
+      <h1 data-ns-animate data-delay="0.3">
         Estamos construindo o ERP da pequena empresa brasileira — <span class="hidden md:block"></span>
         venha construir com a gente.
-      </h2>
+      </h1>
     </div>
     <figure class="mb-18" data-ns-animate data-delay="0.4">
       <img src="/cache/images/ns-img-379.png" alt="Carreiras na decisao.net" class="rounded-2xl" />
@@ -275,7 +275,7 @@ Career Positions section
           </div>
           <div>
             <a
-              href="/br/detalhes-carreira.html"
+              href="/br/carreiras/desenvolvedor-backend-go.html"
               class="btn hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md btn-white"
             >
               <span>Ler mais</span>
@@ -300,7 +300,7 @@ Career Positions section
           </div>
           <div class="">
             <a
-              href="/br/detalhes-carreira.html"
+              href="/br/carreiras/desenvolvedor-frontend-react.html"
               class="btn hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md btn-white"
             >
               <span>Ler mais</span>
@@ -325,7 +325,7 @@ Career Positions section
           </div>
           <div class="">
             <a
-              href="/br/detalhes-carreira.html"
+              href="/br/carreiras/analista-suporte-implantacao.html"
               class="btn hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md btn-white"
             >
               <span>Ler mais</span>
@@ -350,7 +350,7 @@ Career Positions section
           </div>
           <div class="">
             <a
-              href="/br/detalhes-carreira.html"
+              href="/br/carreiras/designer-de-produto.html"
               class="btn hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md btn-white"
             >
               <span>Ler mais</span>
@@ -375,7 +375,7 @@ Career Positions section
           </div>
           <div class="">
             <a
-              href="/br/detalhes-carreira.html"
+              href="/br/carreiras/executivo-de-parcerias.html"
               class="btn hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md btn-white"
             >
               <span>Ler mais</span>
@@ -400,7 +400,7 @@ Career Positions section
           </div>
           <div class="">
             <a
-              href="/br/detalhes-carreira.html"
+              href="/br/carreiras/redator-de-conteudo.html"
               class="btn hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md btn-white"
             >
               <span>Ler mais</span>

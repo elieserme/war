@@ -2,19 +2,19 @@
 title: "Soporte"
 seoTitle: "Soporte • decisao.net"
 description: "decisao.net - ERP en línea para micro y pequeñas empresas: inventario, ventas y PDV, compras, órdenes de servicio, finanzas e informes en un solo lugar, en el navegador."
-keywords: ["ERP", "ERP para pequeñas empresas", "sistema de gestión", "control de inventario", "PDV", "orden de servicio", "cuentas por pagar y cobrar", "flujo de caja", "MEI", "Simples Nacional", "decisao.net"]
+keywords: ["ERP", "ERP para pequeñas empresas", "sistema de gestión", "control de inventario", "PDV", "orden de servicio", "cuentas por pagar y cobrar", "flujo de caja", "decisao.net"]
 layout: "static"
 url: "/es/soporte.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
 cta:
   darkBg: '5'
   bg: white
-  aria: Resumen de casos de uso
+  aria: Comenzar con decisao.net
   badge: green
   badgeText: Empieza ahora
   headline: ¿Listo para organizar tu empresa?
   highlight: false
-  lead: ¿Tienes alguna duda? Habla con nuestro equipo.
+  lead: Prueba decisao.net gratis durante 14 días — organiza inventario, ventas y finanzas en minutos.
   button: Empieza ahora
   point1: No se requiere tarjeta de crédito
   point2: Prueba gratis de 14 días
@@ -28,14 +28,14 @@ Need Help section
   <div class="main-container">
     <div class="mb-[70px] space-y-14 text-center">
       <div class="space-y-3">
-        <h2 data-ns-animate data-delay="0.3">¿Necesitas ayuda con decisao.net?</h2>
+        <h1 data-ns-animate data-delay="0.3" class="text-heading-2">¿Necesitas ayuda con decisao.net?</h1>
         <p data-ns-animate data-delay="0.4">
           ¡Bienvenido(a) al Centro de Soporte de decisao.net! Estamos listos para ayudarte con cualquier duda, desde la configuración de la empresa hasta el cierre de caja.
         </p>
       </div>
       <div data-ns-animate data-delay="0.5" class="section-button">
         <a
-          href="/es/contacto.html"
+          href="#support-ticket"
           class="btn btn-xl hover:btn-secondary dark:hover:btn-accent btn-primary"
         >
           <span>Obtener ayuda</span>
@@ -59,10 +59,10 @@ Services section
       <span data-ns-animate data-delay="0.1" class="badge badge-green"> Cómo podemos ayudar </span>
       <div class="space-y-3">
         <h2 data-ns-animate data-delay="0.2" class="mx-auto max-w-[810px]">
-          Atención en español, por quienes entienden de pequeñas empresas.
+          Atención en portugués de Brasil, por un equipo que entiende el día a día de las pequeñas empresas.
         </h2>
         <p data-ns-animate data-delay="0.3" class="mx-auto max-w-[542px]">
-          Elige el canal que mejor se adapte a tu consulta: una pregunta rápida antes de suscribirte, un problema en el uso del sistema o un paso a paso para aprender un módulo nuevo.
+          Elige el canal que mejor se adapte a tu consulta: envíanos un correo, abre un ticket abajo o consulta las preguntas frecuentes.
         </p>
       </div>
     </div>
@@ -83,17 +83,17 @@ Services section
             </div>
           </div>
           <div class="space-y-2 text-center">
-            <h3 class="text-heading-5">Chat</h3>
+            <h3 class="text-heading-5">Soporte por correo</h3>
             <p class="line-clamp-2">
-              Dudas rápidas sobre planes, módulos y primeros pasos: habla con nuestro equipo por chat en días hábiles.
+              Escríbenos directamente en días hábiles. La atención se brinda en portugués de Brasil.
             </p>
           </div>
           <div class="text-center">
             <a
-              href="/es/servicios.html"
+              href="mailto:info@decisao.net"
               class="btn btn-white hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md"
             >
-              <span>Mira la esquina inferior derecha</span>
+              <span>info@decisao.net</span>
             </a>
           </div>
         </div>
@@ -120,7 +120,7 @@ Services section
           </div>
           <div class="text-center">
             <a
-              href="/es/servicios.html"
+              href="#support-ticket"
               class="btn btn-white hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md"
             >
               <span>Abrir un ticket</span>
@@ -144,17 +144,17 @@ Services section
             </div>
           </div>
           <div class="space-y-2 text-center">
-            <h3 class="text-heading-5">Base de conocimiento</h3>
+            <h3 class="text-heading-5">FAQ y base de conocimiento</h3>
             <p class="line-clamp-2">
-              Guías paso a paso de registros, inventario, ventas, órdenes de servicio y finanzas, con respuestas a las dudas más frecuentes.
+              Respuestas a las dudas más frecuentes sobre planes, módulos, seguridad y primeros pasos.
             </p>
           </div>
           <div class="text-center">
             <a
-              href="/es/servicios.html"
+              href="/es/faq.html"
               class="btn btn-white hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md"
             >
-              <span>Visitar la base de conocimiento</span>
+              <span>Ir a las FAQ</span>
             </a>
           </div>
         </div>
@@ -166,7 +166,7 @@ Services section
       <!-- =========================
 Support section
 ===========================-->
-<section class="pt-16 pb-16 md:pb-24 md:pt-20 lg:pt-[100px] lg:pb-[100px]">
+<section id="support-ticket" class="pt-16 pb-16 md:pb-24 md:pt-20 lg:pt-[100px] lg:pb-[100px]">
   <div class="main-container">
     <div class="grid grid-cols-12 gap-y-12 lg:gap-x-10 lg:gap-y-0 xl:gap-x-[100px]">
       <div class="col-span-12 lg:col-span-6">

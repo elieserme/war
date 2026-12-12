@@ -9,13 +9,13 @@ bodyClass: "bg-background-3 dark:bg-background-7"
 cta:
   darkBg: '5'
   bg: white
-  aria: Visão geral dos casos de uso
+  aria: Começar teste grátis
   badge: yellow
   badgeText: Comece agora
   headline: Pronto para organizar a sua empresa?
   highlight: false
-  lead: Ficou com alguma dúvida? Fale com a nossa equipe.
-  button: Participe agora
+  lead: "Crie a sua conta e teste a decisao.net grátis por 14 dias."
+  button: Comece agora
   point1: Não é necessário cartão de crédito
   point2: Teste grátis de 14 dias
   placeholder: Digite seu e-mail
@@ -32,10 +32,13 @@ Affiliate Guidelines section
         <span data-ns-animate data-delay="0.3" class="badge badge-cyan  mb-5">
           Parceria que gera resultado
         </span>
-        <h2 data-ns-animate data-delay="0.4">Termos &amp; condições do programa de parceiros</h2>
+        <h1 data-ns-animate data-delay="0.4" class="text-heading-3 md:text-heading-2 font-normal">Termos &amp; condições do programa de parceiros</h1>
         <p data-ns-animate data-delay="0.5">
           Bem-vindo(a) ao Programa de Parceiros da decisao.net! <br />
           Leia estes termos com atenção para entender como o programa funciona e o que esperamos dos parceiros.
+        </p>
+        <p data-ns-animate data-delay="0.5" class="text-tagline-2">
+          Última atualização: 11 de dezembro de 2026
         </p>
       </div>
 
@@ -64,9 +67,15 @@ Affiliate Guidelines section
       <div data-ns-animate data-delay="0.1" class="space-y-3">
         <h2 class="text-heading-4">Como funciona?</h2>
         <p class="">
+          O Programa de Parceiros da decisao.net é operado por <span class="text-secondary dark:text-accent">12.606.808 IZELI HELENA CINTRA REIS</span>, inscrita no CNPJ sob o número 12.606.808/0001-04, com sede em Av. Luiz Eduardo Toledo Prado, 777, Ribeirão Preto (SP), Brasil, CEP 14027-250.
+        </p>
+        <p class="">
           Como parceiro da decisao.net — contador, consultor ou agência — você indica o ERP para as empresas que atende.
           <br />
-          Para cada empresa indicada que assinar um plano pago, você recebe uma comissão recorrente. Quanto mais empresas indicar, mais você ganha.
+          Para cada empresa indicada que assinar um plano pago, você recebe uma comissão recorrente via PIX (valor mínimo de R$ 100,00 para pagamento). Quanto mais empresas indicar, mais você ganha. Para se cadastrar como parceiro, fale conosco pela nossa <a href="/br/contato.html" class="text-secondary dark:text-accent" style="text-decoration: underline">Página de Contato</a>.
+        </p>
+        <p class="">
+          <strong>Programa de Parceiros x Programa de Indicação de Clientes:</strong> esta política vale para parceiros profissionais (contadores, consultores e agências) que recebem comissões recorrentes em dinheiro. Se você já é cliente da decisao.net e quer ganhar mensalidades grátis indicando outras empresas, conheça o nosso <a href="/br/programa-indicacao.html" class="text-secondary dark:text-accent" style="text-decoration: underline">Programa de Indicação</a>.
         </p>
       </div>
 
@@ -120,9 +129,51 @@ Affiliate Guidelines section
       </div>
 
       <div data-ns-animate data-delay="0.5" class="mt-10 space-y-3">
-        <h2 class="text-heading-4">Duração do cookie</h2>
+        <h2 class="text-heading-4">Como as indicações são atribuídas</h2>
         <p class="">
-          Quando alguém clica no seu link, um cookie de 30 dias é gravado. Se a empresa criar a conta e assinar nesse período, a indicação é sua — a menos que o link de outro parceiro seja usado depois.
+          As indicações são atribuídas pelo seu link exclusivo de cadastro (<code>?ref=CODIGO</code>) ou pelo código de parceiro informado no momento da criação da conta, sem uso de cookies de rastreamento de terceiros. Caso uma empresa atendida por você crie a conta sem usar o link, a nossa equipe também pode vincular a conta ao seu perfil de parceiro mediante confirmação do responsável pela empresa.
+        </p>
+      </div>
+
+      <div data-ns-animate data-delay="0.5" class="mt-10 space-y-3">
+        <h2 class="text-heading-4">Reembolsos e estornos (chargebacks)</h2>
+        <p class="">
+          As comissões incidem apenas sobre faturas efetivamente pagas e não reembolsadas. Em caso de reembolso ou estorno (chargeback) de uma fatura de cliente indicado, a comissão correspondente é cancelada ou descontada proporcionalmente do saldo do parceiro ou do próximo pagamento.
+        </p>
+      </div>
+
+      <div data-ns-animate data-delay="0.5" class="mt-10 space-y-3">
+        <h2 class="text-heading-4">Práticas proibidas</h2>
+        <ul class="space-y-2">
+          <li
+            class="text-tagline-1 text-secondary/60 dark:text-accent/60 before:bg-secondary dark:before:bg-accent font-normal before:relative before:left-0 before:mr-1 before:inline-block before:h-1.5 before:w-1.5 before:-translate-y-1/2 before:rounded-full before:content-['']"
+          >
+            Envio de mensagens em massa não solicitadas (spam) ou práticas enganosas de divulgação.
+          </li>
+          <li
+            class="text-tagline-1 text-secondary/60 dark:text-accent/60 before:bg-secondary dark:before:bg-accent font-normal before:relative before:left-0 before:mr-1 before:inline-block before:h-1.5 before:w-1.5 before:-translate-y-1/2 before:rounded-full before:content-['']"
+          >
+            Promessas falsas ou informações enganosas sobre recursos, preços ou garantias da decisao.net.
+          </li>
+          <li
+            class="text-tagline-1 text-secondary/60 dark:text-accent/60 before:bg-secondary dark:before:bg-accent font-normal before:relative before:left-0 before:mr-1 before:inline-block before:h-1.5 before:w-1.5 before:-translate-y-1/2 before:rounded-full before:content-['']"
+          >
+            Compra de palavras-chave com a marca decisao.net ou variações do domínio em anúncios patrocinados (brand bidding).
+          </li>
+        </ul>
+      </div>
+
+      <div data-ns-animate data-delay="0.5" class="mt-10 space-y-3">
+        <h2 class="text-heading-4">Tributos e emissão de notas fiscais</h2>
+        <p class="">
+          Os parceiros atuam de forma independente, sem vínculo empregatício ou representação legal da decisao.net. Cada parceiro é integralmente responsável pela declaração dos valores recebidos, pelo recolhimento dos tributos aplicáveis e pela emissão de notas fiscais conforme o seu regime tributário.
+        </p>
+      </div>
+
+      <div data-ns-animate data-delay="0.5" class="mt-10 space-y-3">
+        <h2 class="text-heading-4">Suspensão e encerramento</h2>
+        <p class="">
+          Qualquer uma das partes pode encerrar a participação no Programa de Parceiros a qualquer momento, mediante aviso por escrito. A decisao.net reserva-se o direito de suspender ou encerrar imediatamente a conta de um parceiro — e reter comissões obtidas de forma irregular — em casos de fraude, violação destes termos ou conduta que prejudique a marca decisao.net. Em caso de dúvidas ou para solicitar adesão, acesse a nossa <a href="/br/contato.html" class="text-secondary dark:text-accent" style="text-decoration: underline">Página de Contato</a> ou escreva para <a href="mailto:info@decisao.net" class="text-secondary dark:text-accent" style="text-decoration: underline">info@decisao.net</a>.
         </p>
       </div>
     </div>

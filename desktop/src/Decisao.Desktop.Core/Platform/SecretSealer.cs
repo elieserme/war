@@ -21,9 +21,12 @@ public interface ISecretSealer
 
 public static class SecretSealer
 {
-    /// <summary>The one of this system: DPAPI on Windows; the Secret Service on Linux, or the folder of the user without it.</summary>
+    /// <summary>The one of this system: DPAPI on Windows; the Keychain on macOS; the Secret Service on Linux;
+    /// the folder of the user when there is no keyring.</summary>
     public static ISecretSealer ForThisSystem() =>
-        OperatingSystem.IsWindows() ? new DpapiSealer() : new SecretServiceSealer();
+        OperatingSystem.IsWindows() ? new DpapiSealer()
+        : OperatingSystem.IsMacOS() ? new KeychainSealer()
+        : new SecretServiceSealer();
 }
 
 /// <summary>Windows: CryptProtectData for the current user (only that user of Windows opens it).</summary>
@@ -58,7 +61,7 @@ public sealed class SecretServiceSealer : ISecretSealer
     public string Seal(string secret, string slot)
     {
         var key = slot;
-        return Run(["store", "--label=decisao.net", "service", "decisao.net-desktop", "key", key], secret) is not null
+        return Run("secret-tool", ["store", "--label=decisao.net", "service", "decisao.net-desktop", "key", key], secret) is not null
             ? KeyringPrefix + key
             : FolderPrefix + Convert.ToBase64String(Encoding.UTF8.GetBytes(secret));
     }
@@ -69,16 +72,16 @@ public sealed class SecretServiceSealer : ISecretSealer
             return Encoding.UTF8.GetString(Convert.FromBase64String(sealedText[FolderPrefix.Length..]));
         if (!sealedText.StartsWith(KeyringPrefix, StringComparison.Ordinal))
             throw new CryptographicException("Selado de outra forma.");
-        var secret = Run(["lookup", "service", "decisao.net-desktop", "key", sealedText[KeyringPrefix.Length..]], null);
+        var secret = Run("secret-tool", ["lookup", "service", "decisao.net-desktop", "key", sealedText[KeyringPrefix.Length..]], null);
         return string.IsNullOrEmpty(secret) ? throw new CryptographicException("O chaveiro não tem a sessão.") : secret.TrimEnd('\n');
     }
 
-    /// <summary>The output of secret-tool, or null when it is missing or failed.</summary>
-    static string? Run(string[] args, string? input)
+    /// <summary>The output of the tool (secret-tool, security), or null when it is missing or failed.</summary>
+    internal static string? Run(string tool, string[] args, string? input)
     {
         try
         {
-            var start = new ProcessStartInfo("secret-tool")
+            var start = new ProcessStartInfo(tool)
             {
                 RedirectStandardInput = true,
                 RedirectStandardOutput = true,
@@ -103,7 +106,7 @@ public sealed class SecretServiceSealer : ISecretSealer
         }
         catch (System.ComponentModel.Win32Exception)
         {
-            return null; // secret-tool is not installed
+            return null; // the tool is not installed
         }
     }
 }

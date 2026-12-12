@@ -13,6 +13,9 @@ ter uma versão **Linux** (AppImage) para baixar. MVVM com o CommunityToolkit.Mv
 **EF Core com SQLite** (as migrações do EF no lugar das numeradas à mão); o resto do desenho (o sync,
 as regras offline, a fila) não muda, nem as rotas da API. Os computadores com o app Lazarus não
 migram (não havia uso real): o app novo começa vazio. Como recuperar o Lazarus: DEPRECATED.md §5.
+As releases do GitHub continuam em `decisao/atende-windows` (a página de downloads do site aponta
+para lá), a partir da 0.3.0. Em 2026-12-11 entrou o **macOS**, distribuído pela **Mac App Store**
+(App Sandbox, o segredo no Keychain pelo Security.framework, só Apple Silicon na loja).
 
 ## API Django arquivada (2026-12-05)
 

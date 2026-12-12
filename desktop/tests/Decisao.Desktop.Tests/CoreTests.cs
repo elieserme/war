@@ -247,6 +247,7 @@ public class UpdaterTests
 public class SealerTests
 {
     [Fact]
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     public void TheDpapiOfThisUserOpensWhatItSealed()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "DPAPI is of Windows");
@@ -257,5 +258,36 @@ public class SealerTests
         Assert.Equal("r1-segredo", sealer.Unseal(sealedText));
         Assert.Throws<CryptographicException>(() => sealer.Unseal("plain:r1"));
         Assert.IsType<DpapiSealer>(SecretSealer.ForThisSystem());
+    }
+
+    /// <summary>The Keychain where there is one (a runner of the CI may have none: then the folder).</summary>
+    [Fact]
+    [System.Runtime.Versioning.SupportedOSPlatform("macos")]
+    public void TheKeychainOfTheMacOpensWhatItSealed()
+    {
+        Assert.SkipUnless(OperatingSystem.IsMacOS(), "the Keychain is of macOS");
+        RoundTrip(new KeychainSealer(), "keychain:", "folder:");
+        Assert.IsType<KeychainSealer>(SecretSealer.ForThisSystem());
+    }
+
+    [Fact]
+    public void TheSecretServiceOfLinuxOpensWhatItSealed()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "the Secret Service is of Linux");
+        RoundTrip(new SecretServiceSealer(), "keyring:", "folder:");
+        Assert.IsType<SecretServiceSealer>(SecretSealer.ForThisSystem());
+    }
+
+    static void RoundTrip(ISecretSealer sealer, string keyring, string folder)
+    {
+        // A slot of its own: the test does not touch the session of a real company
+        var slot = "test-" + Guid.NewGuid().ToString("N");
+        var secret = "r1.\"aspas\" e \\barras\\";
+        var sealedText = sealer.Seal(secret, slot);
+        Assert.True(sealedText.StartsWith(keyring, StringComparison.Ordinal) || sealedText.StartsWith(folder, StringComparison.Ordinal), sealedText);
+        Assert.Equal(secret, sealer.Unseal(sealedText));
+        // Sealing again replaces it
+        Assert.Equal("r2", sealer.Unseal(sealer.Seal("r2", slot)));
+        Assert.Throws<CryptographicException>(() => sealer.Unseal("dpapi:AAAA"));
     }
 }

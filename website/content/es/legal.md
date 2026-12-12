@@ -2,7 +2,7 @@
 title: "Aviso legal"
 seoTitle: "Aviso legal • decisao.net"
 description: "decisao.net - ERP en línea para micro y pequeñas empresas: inventario, ventas y punto de venta, compras, órdenes de servicio, finanzas e informes en un solo lugar, desde el navegador."
-keywords: ["ERP", "ERP para pequeñas empresas", "sistema de gestión", "control de inventario", "PDV", "orden de servicio", "cuentas por pagar y cobrar", "flujo de caja", "MEI", "Simples Nacional", "decisao.net"]
+keywords: ["ERP", "ERP para pequeñas empresas", "sistema de gestión", "control de inventario", "PDV", "orden de servicio", "cuentas por pagar y cobrar", "flujo de caja", "microempresa", "pymes", "decisao.net"]
 layout: "static"
 url: "/es/legal.html"
 bodyClass: "dark:bg-background-7 bg-white"
@@ -12,6 +12,7 @@ bodyClass: "dark:bg-background-7 bg-white"
   <div class="main-container">
     <div class="text-center">
       <h1 data-ns-animate data-delay="0.2" class="font-normal">Aviso legal</h1>
+      <p data-ns-animate data-delay="0.3" class="text-tagline-2 mt-4">Última actualización: 11 de diciembre de 2026</p>
     </div>
   </div>
 </section>
@@ -38,15 +39,24 @@ bodyClass: "dark:bg-background-7 bg-white"
         <p>Eliéser Morais dos Reis, Administrador</p>
       </div>
       <div data-ns-animate data-delay="0.3" class="space-y-3 py-8">
-        <h2 class="text-heading-4 font-normal">Proveedor de alojamiento:</h2>
+        <h2 class="text-heading-4 font-normal">Proveedores de alojamiento:</h2>
         <p>
-          El sitio web <a href="https://decisao.net" class="text-primary-500 ">https://decisao.net</a>
+          <strong>Sitio web institucional (<a href="https://decisao.net" class="text-primary-500 ">https://decisao.net</a>):</strong>
           <br />
-          está alojado por: Cloudflare, Inc. (Cloudflare Pages) <br />
+          Alojado por: Cloudflare, Inc. (Cloudflare Pages) <br />
           Sede: 101 Townsend St, San Francisco, CA 94107, EE. UU.<br />
           Sitio web:
-          <a href="https://www.cloudflare.com" class="text-primary-500 "
+          <a href="https://www.cloudflare.com" class="text-primary-500 " target="_blank" rel="noopener noreferrer"
             >https://www.cloudflare.com</a
+          >
+        </p>
+        <p>
+          <strong>Aplicación ERP y API (app.decisao.net):</strong>
+          <br />
+          Alojados en: Oracle Cloud Infrastructure (OCI) — región de Vinhedo (São Paulo), Brasil <br />
+          Sitio web:
+          <a href="https://www.oracle.com/cloud/" class="text-primary-500 " target="_blank" rel="noopener noreferrer"
+            >https://www.oracle.com/cloud/</a
           >
         </p>
       </div>

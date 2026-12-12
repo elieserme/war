@@ -23,6 +23,9 @@ Head links
 <meta name="geo.placename" content="{{ i18n "meta_geo_place" }}" />
 
 <link rel="canonical" href="{{ .Permalink }}" />
+{{ if .IsTranslated }}{{ range .AllTranslations }}
+<link rel="alternate" hreflang="{{ .Language.Locale }}" href="{{ .Permalink }}" />{{ if eq .Language.Lang "en" }}
+<link rel="alternate" hreflang="x-default" href="{{ .Permalink }}" />{{ end }}{{ end }}{{ end }}
 
 <!-- Additional SEO Meta Tags -->
 <meta name="rating" content="General" />
@@ -33,7 +36,7 @@ Head links
 <!-- Open Graph / Facebook -->
 <meta property="og:type" content="{{ if .IsPage }}article{{ else }}website{{ end }}" />
 <meta property="og:url" content="{{ .Permalink }}" />
-<meta property="og:title" content="{{ with .Title }}{{ . }} - {{ end }}{{ site.Title }}" />
+<meta property="og:title" content="{{ with .Params.seoTitle }}{{ . }}{{ else }}{{ with .Title }}{{ . }} - {{ end }}{{ site.Title }}{{ end }}" />
 <meta property="og:description" content="{{ partial "meta-description.html" . }}" />
 <meta
   property="og:image"
@@ -50,7 +53,7 @@ Head links
 <!-- Twitter -->
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:url" content="{{ .Permalink }}" />
-<meta name="twitter:title" content="{{ with .Title }}{{ . }} - {{ end }}{{ site.Title }}" />
+<meta name="twitter:title" content="{{ with .Params.seoTitle }}{{ . }}{{ else }}{{ with .Title }}{{ . }} - {{ end }}{{ site.Title }}{{ end }}" />
 <meta name="twitter:description" content="{{ partial "meta-description.html" . }}" />
 <meta
   name="twitter:image"

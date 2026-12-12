@@ -2,10 +2,23 @@
 title: "Prensa"
 seoTitle: "Prensa • decisao.net"
 description: "decisao.net - ERP en línea para micro y pequeñas empresas: inventario, ventas y punto de venta, compras, órdenes de servicio, finanzas e informes en un solo lugar, desde el navegador."
-keywords: ["ERP", "ERP para pequeñas empresas", "sistema de gestión", "control de inventario", "PDV", "orden de servicio", "cuentas por pagar y cobrar", "flujo de caja", "MEI", "Simples Nacional", "decisao.net"]
+keywords: ["ERP", "ERP para pequeñas empresas", "sistema de gestión", "control de inventario", "PDV", "orden de servicio", "cuentas por pagar y cobrar", "flujo de caja", "decisao.net"]
 layout: "static"
 url: "/es/prensa.html"
 bodyClass: "bg-background-12 dark:bg-background-5"
+cta:
+  darkBg: '7'
+  bg: white
+  aria: Comenzar con decisao.net
+  badge: yellow
+  badgeText: Comenzar
+  headline: "Organiza la gestión de tu empresa con decisao.net"
+  highlight: true
+  lead: Crea tu cuenta y comienza a controlar inventario, ventas y finanzas en pocos minutos.
+  button: Comenzar
+  point1: Sin tarjeta de crédito necesaria
+  point2: Prueba gratis de 14 días
+  placeholder: Ingresa tu correo electrónico
 ---
 
       <section class="pt-[100px] pb-16 lg:pt-[140px] lg:pb-20 xl:pt-[170px] xl:pb-28">
@@ -34,7 +47,7 @@ bodyClass: "bg-background-12 dark:bg-background-5"
 
         <div data-ns-animate data-delay="0.5" data-direction="left" data-offset="50" data-instant>
           <a
-            href="/es/planes.html"
+            href="/es/contacto.html"
             class="btn btn-white hover:btn-secondary dark:hover:btn-primary dark:btn-accent btn-lg md:btn-xl mx-auto w-full md:mx-0 md:w-auto"
           >
             <span>Contactar con prensa</span>

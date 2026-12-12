@@ -43,7 +43,7 @@
             <a href="{{ .RelPermalink }}">{{ .Title }}</a>
           </h4>
 
-          <p class="text-tagline-3">{{ .Date.Format "2 Jan 2006" }}</p>
+          <p class="text-tagline-3">{{ .Date | time.Format ":date_medium" }}</p>
         </div>
       </div>
       {{ end }}
@@ -67,20 +67,4 @@
   </div>
   {{ end }}
 
-  {{ with .Pages.GroupByDate "January 2006" }}
-  <div>
-    <h3 class="text-heading-5">{{ i18n "blog_past_records" }}</h3>
-    <div class="space-y-2 mt-2.5">
-      {{ range .Reverse }}
-      <a
-        href="#"
-        class="flex items-center justify-between py-1.5 text-tagline-1 hover:text-primary-500 dark:text-accent transition-colors duration-300"
-      >
-        <span>{{ .Key }}</span>
-        <span>({{ len .Pages }})</span>
-      </a>
-      {{ end }}
-    </div>
-  </div>
-  {{ end }}
 </div>

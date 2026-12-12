@@ -3,6 +3,7 @@
              xmlns:vm="using:Decisao.Desktop.ViewModels"
              xmlns:views="using:Decisao.Desktop.Views"
              x:Class="Decisao.Desktop.App"
+             Name="decisao.net"
              RequestedThemeVariant="Default">
   <!-- The look of the app (docs/12 §6): the Fluent theme with the violet of the brand (the primary of
        the frontend, oklch 0.541 0.2 293 in the light theme and 0.7 0.16 293 in the dark one). -->

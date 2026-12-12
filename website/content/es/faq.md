@@ -2,14 +2,14 @@
 title: "Preguntas frecuentes"
 seoTitle: "Preguntas frecuentes • decisao.net"
 description: "decisao.net - ERP online para micro y pequeñas empresas: inventario, ventas y PDV, compras, órdenes de servicio, finanzas e informes en un solo lugar, desde el navegador."
-keywords: ["ERP", "ERP para pequeñas empresas", "sistema de gestión", "control de inventario", "PDV", "orden de servicio", "cuentas por pagar y por cobrar", "flujo de caja", "MEI", "Simples Nacional", "decisao.net"]
+keywords: ["ERP", "ERP para pequeñas empresas", "sistema de gestión", "control de inventario", "PDV", "orden de servicio", "cuentas por pagar y por cobrar", "flujo de caja", "decisao.net"]
 layout: "static"
 url: "/es/faq.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
 cta:
   darkBg: '6'
   bg: white
-  aria: Visión general de casos de uso
+  aria: Comenzar con decisao.net
   badge: cyan
   badgeText: Comenzar
   headline: Organiza la gestión de tu empresa con decisao.net
@@ -30,7 +30,7 @@ FAQ section
     <div class="space-y-5 text-center">
       <span data-ns-animate data-delay="0.2" class="badge badge-cyan ">Dudas</span>
       <div class="space-y-3 text-center">
-        <h2 data-ns-animate data-delay="0.3">Preguntas frecuentes</h2>
+        <h1 data-ns-animate data-delay="0.3" class="text-heading-2">Preguntas frecuentes</h1>
         <p data-ns-animate data-delay="0.4" class="mx-auto max-w-[600px]">
           Respuestas rápidas sobre decisao.net, para que encuentres la solución sin tener que esperar al soporte.
         </p>
@@ -243,7 +243,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
           <p>
-            No. decisao.net funciona en el navegador de tu computadora, tableta o teléfono móvil. No hay instalador, servidor ni actualizaciones que gestionar: las novedades llegan automáticamente.
+            No. decisao.net funciona directamente en cualquier navegador en tu computadora, tableta o teléfono móvil sin instalar nada y con actualizaciones automáticas. Si prefieres una aplicación dedicada para el mostrador o el celular, también ofrecemos aplicaciones opcionales para Windows y Android en nuestra <a href="/es/descargas.html" class="text-primary-500 underline">página de descargas</a>.
           </p>
         </div>
       </div>
@@ -329,7 +329,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
           <p>
-            El sistema ya funciona en el navegador del celular. Una aplicación para iPhone y Android, con consulta de inventario mediante la cámara, ventas y órdenes de servicio, está en desarrollo.
+            Sí. decisao.net funciona en el navegador de cualquier teléfono móvil sin instalar nada, y también ofrecemos una aplicación opcional para Android y una app de escritorio para Windows en nuestra <a href="/es/descargas.html" class="text-primary-500 underline">página de descargas</a>.
           </p>
         </div>
       </div>
@@ -737,7 +737,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
           <p>
-            Tarjeta de crédito, PIX o boleto, de forma mensual. La factura llega por correo electrónico y queda disponible en el panel de la cuenta.
+            Tarjeta de crédito y Pix (procesados mediante Mercado Pago), con cobro mensual. La factura llega por correo electrónico y queda disponible en el panel de la cuenta.
           </p>
         </div>
       </div>
@@ -780,7 +780,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
           <p>
-            Sí, cuando quieras. El cambio aplica a partir del próximo cobro y tus datos siguen siendo los mismos.
+            Sí, cuando quieras. Las mejoras de plan entran en vigor de inmediato; los cambios a un plan inferior aplican en el próximo ciclo de facturación (siempre que el uso esté dentro de los límites del nuevo plan), y tus datos siguen siendo los mismos.
           </p>
         </div>
       </div>
@@ -866,7 +866,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
           <p>
-            Puedes exportar los informes y registros antes de cancelar. Las empresas sin acceso durante 90 días se eliminan junto con sus datos, tras dos avisos por correo electrónico.
+            Puedes exportar los informes y registros antes de cancelar. Las empresas inactivas sin acceso durante 90 días se eliminan junto con sus datos tras dos avisos por correo electrónico enviados con 14 y 7 días de anticipación; las empresas con una factura pagada en los últimos 90 días nunca se eliminan.
           </p>
         </div>
       </div>
@@ -1092,7 +1092,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t-stroke-2 dark:border-t-stroke-6 border-t pt-6 pb-8">
           <p>
-            Sí. Tratamos los datos conforme a la LGPD, actuando como encargados del tratamiento de los datos que tu empresa registra. Consulta los detalles en nuestra página sobre la LGPD y en la Política de Privacidad.
+            Sí. Tratamos los datos conforme a la LGPD, actuando como encargados del tratamiento de los datos que tu empresa registra. Consulta los detalles en nuestra <a href="/es/politica-privacidad.html" class="text-primary-500 underline">Política de Privacidad</a> y en la página de <a href="/es/seguridad.html" class="text-primary-500 underline">Seguridad</a>.
           </p>
         </div>
       </div>
@@ -1201,7 +1201,7 @@ Contact section
         <div class="space-y-3">
           <h2 id="contact-heading" data-ns-animate data-delay="0.3">¿Todavía tienes dudas?</h2>
           <p data-ns-animate data-delay="0.4" class="max-w-[442px] sm:w-full mx-auto">
-            Si tu pregunta no está aquí, habla con nuestro equipo mediante el formulario o por el chat.
+            Si tu pregunta no está aquí, habla con nuestro equipo mediante el formulario de abajo o por correo electrónico a <a href="mailto:info@decisao.net" class="text-primary-500 underline">info@decisao.net</a>.
           </p>
         </div>
       </div>

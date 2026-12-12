@@ -2,20 +2,20 @@
 title: "Affiliate Policy"
 seoTitle: "Affiliate Policy • decisao.net"
 description: "decisao.net - Online ERP for micro and small businesses: inventory, sales and POS, purchasing, work orders, finance, and reports all in one place, right in your browser."
-keywords: ["ERP", "small business ERP", "management system", "inventory control", "POS", "work orders", "accounts payable and receivable", "cash flow", "MEI", "Simples Nacional", "decisao.net"]
+keywords: ["ERP", "small business ERP", "management system", "inventory control", "POS", "work orders", "accounts payable and receivable", "cash flow", "micro business", "SMB", "decisao.net"]
 layout: "static"
 url: "/en/affiliate-policy.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
 cta:
   darkBg: '5'
   bg: white
-  aria: Use Case Overview
+  aria: Start free trial
   badge: yellow
   badgeText: Get started
   headline: Ready to organize your business?
   highlight: false
-  lead: Have a question? Talk to our team.
-  button: Join now
+  lead: "Create your account and try decisao.net free for 14 days."
+  button: Get started
   point1: No credit card required
   point2: 14-day free trial
   placeholder: Enter your email
@@ -32,10 +32,13 @@ Affiliate Guidelines section
         <span data-ns-animate data-delay="0.3" class="badge badge-cyan  mb-5">
           Partnerships that deliver results
         </span>
-        <h2 data-ns-animate data-delay="0.4">Partner program terms &amp; conditions</h2>
+        <h1 data-ns-animate data-delay="0.4" class="text-heading-3 md:text-heading-2 font-normal">Partner program terms &amp; conditions</h1>
         <p data-ns-animate data-delay="0.5">
           Welcome to the decisao.net Partner Program! <br />
           Please read these terms carefully to understand how the program works and what we expect from our partners.
+        </p>
+        <p data-ns-animate data-delay="0.5" class="text-tagline-2">
+          Last updated: December 11, 2026
         </p>
       </div>
 
@@ -64,9 +67,15 @@ Affiliate Guidelines section
       <div data-ns-animate data-delay="0.1" class="space-y-3">
         <h2 class="text-heading-4">How does it work?</h2>
         <p class="">
+          The decisao.net Partner Program is operated by <span class="text-secondary dark:text-accent">12.606.808 IZELI HELENA CINTRA REIS</span>, registered under CNPJ 12.606.808/0001-04, with its registered office at Av. Luiz Eduardo Toledo Prado, 777, Ribeirão Preto, São Paulo, Brazil, postal code 14027-250.
+        </p>
+        <p class="">
           As a decisao.net partner — accountant, consultant, or agency — you recommend the ERP to the businesses you serve.
           <br />
-          For every referred business that subscribes to a paid plan, you earn a recurring commission. The more businesses you refer, the more you earn.
+          For every referred business that subscribes to a paid plan, you earn a recurring commission paid via PIX (R$ 100.00 minimum payout). The more businesses you refer, the more you earn. To apply as a partner, reach out through our <a href="/en/contact.html" class="text-secondary dark:text-accent" style="text-decoration: underline">Contact Page</a>.
+        </p>
+        <p class="">
+          <strong>Partner Program vs. Customer Referral Program:</strong> this policy applies to professional partners (accountants, consultants, and agencies) earning recurring cash commissions. If you are already a decisao.net customer looking to earn a free subscription month for each business you refer, see our <a href="/en/referral-program.html" class="text-secondary dark:text-accent" style="text-decoration: underline">Customer Referral Program</a>.
         </p>
       </div>
 
@@ -120,9 +129,51 @@ Affiliate Guidelines section
       </div>
 
       <div data-ns-animate data-delay="0.5" class="mt-10 space-y-3">
-        <h2 class="text-heading-4">Cookie duration</h2>
+        <h2 class="text-heading-4">How referrals are attributed</h2>
         <p class="">
-          When someone clicks your link, a 30-day cookie is saved. If the business creates an account and subscribes within that window, the referral is yours — unless another partner's link is used afterward.
+          Referrals are attributed through your unique partner signup link (<code>?ref=CODE</code>) or partner code entered at account creation, without relying on third-party tracking cookies. If a business you serve signs up without using your link, our team can also link the account to your partner profile upon confirmation from the business owner.
+        </p>
+      </div>
+
+      <div data-ns-animate data-delay="0.5" class="mt-10 space-y-3">
+        <h2 class="text-heading-4">Refunds and chargebacks</h2>
+        <p class="">
+          Commissions apply only to settled and non-refunded subscription invoices. If a referred customer receives a refund or initiates a chargeback, the corresponding commission is canceled or deducted proportionally from your partner balance or next payout.
+        </p>
+      </div>
+
+      <div data-ns-animate data-delay="0.5" class="mt-10 space-y-3">
+        <h2 class="text-heading-4">Prohibited practices</h2>
+        <ul class="space-y-2">
+          <li
+            class="text-tagline-1 text-secondary/60 dark:text-accent/60 before:bg-secondary dark:before:bg-accent font-normal before:relative before:left-0 before:mr-1 before:inline-block before:h-1.5 before:w-1.5 before:-translate-y-1/2 before:rounded-full before:content-['']"
+          >
+            Sending unsolicited bulk messages (spam) or using deceptive promotion methods.
+          </li>
+          <li
+            class="text-tagline-1 text-secondary/60 dark:text-accent/60 before:bg-secondary dark:before:bg-accent font-normal before:relative before:left-0 before:mr-1 before:inline-block before:h-1.5 before:w-1.5 before:-translate-y-1/2 before:rounded-full before:content-['']"
+          >
+            Making misleading claims about decisao.net features, pricing, or guarantees.
+          </li>
+          <li
+            class="text-tagline-1 text-secondary/60 dark:text-accent/60 before:bg-secondary dark:before:bg-accent font-normal before:relative before:left-0 before:mr-1 before:inline-block before:h-1.5 before:w-1.5 before:-translate-y-1/2 before:rounded-full before:content-['']"
+          >
+            Bidding on decisao.net brand terms or domain variations in paid search campaigns (brand bidding).
+          </li>
+        </ul>
+      </div>
+
+      <div data-ns-animate data-delay="0.5" class="mt-10 space-y-3">
+        <h2 class="text-heading-4">Taxes and invoicing</h2>
+        <p class="">
+          Partners act as independent contractors, not employees or legal representatives of decisao.net. Each partner is solely responsible for reporting commission income, paying any applicable taxes, and issuing required tax invoices according to their tax regime.
+        </p>
+      </div>
+
+      <div data-ns-animate data-delay="0.5" class="mt-10 space-y-3">
+        <h2 class="text-heading-4">Suspension and termination</h2>
+        <p class="">
+          Either party may end participation in the Partner Program at any time by written notice. decisao.net reserves the right to suspend or terminate a partner account immediately—and withhold unpaid commissions obtained improperly—in cases of fraud, violation of these terms, or conduct that harms the decisao.net brand. For questions or to apply, visit our <a href="/en/contact.html" class="text-secondary dark:text-accent" style="text-decoration: underline">Contact Page</a> or email <a href="mailto:info@decisao.net" class="text-secondary dark:text-accent" style="text-decoration: underline">info@decisao.net</a>.
         </p>
       </div>
     </div>

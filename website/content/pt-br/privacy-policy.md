@@ -9,12 +9,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
 cta:
   darkBg: '5'
   bg: white
-  aria: Visão geral de uso
+  aria: Começar teste grátis
   badge: yellow
   badgeText: Comece agora
   headline: Pronto para organizar a sua empresa?
   highlight: false
-  lead: "Ficou com alguma dúvida? Fale com a nossa equipe."
+  lead: "Crie a sua conta e teste a decisao.net grátis por 14 dias."
   button: Comece agora
   point1: Sem necessidade de cartão de crédito
   point2: Teste grátis de 14 dias
@@ -28,7 +28,7 @@ Privacy section
   <div class="main-container">
     <div class="privacy-policy legal-body space-y-[75px]">
       <div class="space-y-2">
-        <h2 data-ns-animate data-delay="0.1">Proteção de dados pessoais</h2>
+        <h1 data-ns-animate data-delay="0.1" class="text-heading-3 md:text-heading-2 font-normal">Proteção de dados pessoais</h1>
         <p data-ns-animate data-delay="0.2">
           <span class="text-secondary dark:text-accent">decisao.net</span> é um produto operado por <span class="text-secondary dark:text-accent">12.606.808 IZELI HELENA CINTRA REIS</span>, inscrita no CNPJ sob o número 12.606.808/0001-04, com sede em Av. Luiz Eduardo Toledo Prado, 777, Ribeirão Preto (SP), CEP 14027-250. Oferecemos um ERP online para micro e pequenas empresas e tratamos os dados pessoais de acordo com a Lei Geral de Proteção de Dados (Lei nº 13.709/2018 — LGPD) e, para pessoas na União Europeia, com o Regulamento Geral sobre a Proteção de Dados (Regulamento (UE) 2016/679 — GDPR).
         </p>
@@ -56,11 +56,11 @@ Privacy section
         >
           <li>
             <strong class="text-secondary dark:text-accent font-normal">Navegação no Site – </strong>
-            Os servidores da hospedagem registram dados técnicos de cada acesso (endereço IP, navegador, data, hora e página) para entregar as páginas e protegê-las contra abusos. O Site não usa cookies de publicidade, ferramentas de análise nem serviços de rastreamento de terceiros, e as fontes são servidas pelo próprio Site.
+            Os servidores da hospedagem registram dados técnicos de cada acesso (endereço IP, navegador, data, hora e página) para entregar as páginas e protegê-las contra abusos. Para medição agregada de audiência, o Site utiliza o Cloudflare Web Analytics, um serviço sem cookies e voltado à privacidade, que não realiza rastreamento entre sites nem utiliza cookies de publicidade. As fontes são servidas pelo próprio Site.
           </li>
           <li>
-            <strong class="text-secondary dark:text-accent font-normal">Preferências no navegador – </strong>
-            O Site guarda no seu navegador apenas o tema escolhido (claro ou escuro) e se você fechou um aviso. Essas informações não identificam você e não saem do seu dispositivo, por isso não pedimos consentimento para elas.
+            <strong class="text-secondary dark:text-accent font-normal">Preferências e sessão no navegador – </strong>
+            O Site guarda no armazenamento do seu navegador (<code>localStorage</code>) apenas o tema escolhido (claro ou escuro), informação que não identifica você e não sai do seu dispositivo. No Sistema ERP (<code>app.decisao.net</code>), o armazenamento do navegador (<code>localStorage</code>) também é utilizado para guardar tokens de sessão de autenticação, mantendo você conectado com segurança.
           </li>
           <li>
             <strong class="text-secondary dark:text-accent font-normal">Formulários de contato e suporte – </strong>
@@ -151,7 +151,11 @@ Privacy section
         >
           <li>
             <strong class="text-secondary dark:text-accent font-normal">Cloudflare, Inc. – </strong>
-            hospedagem do Site e rede de entrega de conteúdo.
+            hospedagem do Site, rede de entrega de conteúdo e medição agregada de audiência sem cookies (Cloudflare Web Analytics).
+          </li>
+          <li>
+            <strong class="text-secondary dark:text-accent font-normal">GitHub, Inc. – </strong>
+            entrega de metadados de versões via <code>api.github.com</code> e hospedagem dos instaladores para desktop e celular na página de Download.
           </li>
           <li>
             <strong class="text-secondary dark:text-accent font-normal">Infraestrutura do Sistema – </strong>
@@ -172,7 +176,7 @@ Privacy section
         <div class="space-y-2">
           <h4>Transferência internacional</h4>
           <p>
-            Alguns fornecedores, como a Cloudflare, tratam dados em servidores fora do Brasil e da União Europeia, inclusive nos Estados Unidos.
+            Alguns fornecedores, como a Cloudflare e o GitHub, tratam dados em servidores fora do Brasil e da União Europeia, inclusive nos Estados Unidos.
           </p>
           <p>
             Nesses casos, usamos as garantias previstas em lei: cláusulas-padrão contratuais aprovadas pela ANPD (LGPD art. 33, II, e Resolução CD/ANPD nº 19/2024) e pela Comissão Europeia (GDPR art. 46), ou decisões de adequação quando existirem. Você pode pedir mais informações sobre essas garantias pelo e-mail do encarregado.
@@ -197,11 +201,15 @@ Privacy section
           </li>
           <li>
             <strong class="text-secondary dark:text-accent font-normal">Conta e dados da empresa – </strong>
-            enquanto a conta estiver ativa. Empresas sem uso por 90 dias são excluídas com os seus dados, após dois avisos por e-mail.
+            enquanto a conta estiver ativa. Empresas sem atividade por 90 dias são excluídas com os seus dados, após dois avisos por e-mail enviados com 14 e 7 dias de antecedência. Empresas com fatura paga nos últimos 90 dias nunca são excluídas por inatividade. Contas individuais de usuários permanecem ativas se estiverem associadas a outras empresas ou até que a exclusão seja solicitada.
           </li>
           <li>
             <strong class="text-secondary dark:text-accent font-normal">Dados de cobrança e documentos fiscais – </strong>
             pelo prazo exigido pela legislação fiscal, em geral 5 anos.
+          </li>
+          <li>
+            <strong class="text-secondary dark:text-accent font-normal">Backups criptografados – </strong>
+            dados excluídos expiram automaticamente dos backups criptografados em até 30 dias.
           </li>
         </ul>
         <p>
@@ -238,9 +246,12 @@ Privacy section
 
       <div data-ns-animate data-delay="0.3" class="space-y-6">
         <div class="space-y-2">
-          <h4>Segurança</h4>
+          <h4>Segurança e notificação de incidentes</h4>
           <p>
             Os dados trafegam por conexões criptografadas (HTTPS), cada empresa só acessa os próprios registros e as senhas são guardadas com Argon2id. Saiba mais na <a href="/br/seguranca.html" class="text-secondary dark:text-accent" style="text-decoration: underline">nossa página de Segurança</a>.
+          </p>
+          <p>
+            Em caso de incidente de segurança que possa acarretar risco ou dano relevante aos dados pessoais, comprometemo-nos a notificar os usuários afetados e as autoridades competentes (como a ANPD e autoridades supervisoras da União Europeia) dentro dos prazos legais previstos na LGPD (art. 48) e na GDPR (art. 33).
           </p>
         </div>
       </div>

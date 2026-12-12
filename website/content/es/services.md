@@ -30,9 +30,9 @@ Service section
   <div class="main-container">
     <div class="text-center space-y-3 mb-[70px]">
       <span data-ns-animate data-delay="0.2" class="badge badge-green">Nuestros módulos</span>
-      <h2 data-ns-animate data-delay="0.3" class="xl:max-w-[878px] max-w-[600px] mx-auto">
+      <h1 data-ns-animate data-delay="0.3" class="xl:max-w-[878px] max-w-[600px] mx-auto">
         Todo lo que la pequeña empresa necesita, integrado.
-      </h2>
+      </h1>
       <p data-ns-animate data-delay="0.4" class="xl:max-w-[700px] max-w-[500px] mx-auto">
         Cada módulo resuelve una parte de la rutina y se comunica con los demás: lo que sucede en la venta aparece en el inventario y en finanzas, sin retrabajo.
       </p>
@@ -49,9 +49,9 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="/es/detalles-servicio.html"
+              href="/es/servicios/ventas-y-presupuestos.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
-              ><span>Empieza gratis</span></a
+              ><span>Saber más</span></a
             >
           </div>
         </div>
@@ -67,7 +67,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="/es/detalles-servicio.html"
+              href="/es/servicios/pdv-y-caja.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Saber más</span></a
             >
@@ -85,7 +85,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="/es/detalles-servicio.html"
+              href="/es/servicios/inventario.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Saber más</span></a
             >
@@ -103,7 +103,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="/es/detalles-servicio.html"
+              href="/es/servicios/compras.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Saber más</span></a
             >
@@ -121,7 +121,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="/es/detalles-servicio.html"
+              href="/es/servicios/ordenes-de-servicio.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Saber más</span></a
             >
@@ -139,7 +139,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="/es/detalles-servicio.html"
+              href="/es/servicios/finanzas.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Saber más</span></a
             >
@@ -157,7 +157,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="/es/detalles-servicio.html"
+              href="/es/servicios/informes-y-dashboard.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Saber más</span></a
             >
@@ -175,7 +175,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="/es/detalles-servicio.html"
+              href="/es/servicios/registros.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Saber más</span></a
             >
@@ -193,7 +193,7 @@ Service section
           </div>
           <div class="md:text-left text-center">
             <a
-              href="/es/detalles-servicio.html"
+              href="/es/servicios/usuarios-y-permisos.html"
               class="btn btn-white dark:btn-transparent dark:hover:btn-accent hover:btn-secondary btn-md"
               ><span>Saber más</span></a
             >
@@ -273,9 +273,9 @@ Integration section
               Todo integrado
             </span>
             <div class="space-y-3 mb-8">
-              <h2 data-ns-animate data-delay="0.3" class="max-w-[592px] mx-auto lg:mx-0">
+              <h1 data-ns-animate data-delay="0.3" class="max-w-[592px] mx-auto lg:mx-0">
                 Un dato registrado una vez llega a todo el sistema.
-              </h2>
+              </h1>
               <p data-ns-animate data-delay="0.4">
                 Cuando los módulos trabajan juntos, la empresa deja de ingresar lo mismo en varios lugares y pasa a confiar en sus números: el inventario coincide con la estantería y la caja cuadra con las ventas.
               </p>
@@ -300,7 +300,7 @@ Integration section
                 />
               </svg>
               <span class="text-secondary font-medium text-tagline-1 dark:text-accent/60"
-                >Soporte en español</span
+                >Soporte en portugués de Brasil</span
               >
             </li>
             <li data-ns-animate data-delay="0.6" class="flex items-center gap-2">
@@ -464,7 +464,7 @@ Feature section
           <h2 class="text-accent mb-8 sm:text-heading-5 text-heading-6">
             Cuidamos de cada cliente para que la gestión de tu empresa sea cada vez más sencilla.
           </h2>
-          <a href="/es/funciones.html" class="section-button btn btn-md hover:btn-primary btn-white">
+          <a href="{{< app-signup >}}" class="section-button btn btn-md hover:btn-primary btn-white">
             <span> Empezar </span>
           </a>
         </div>

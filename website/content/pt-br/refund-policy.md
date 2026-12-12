@@ -9,12 +9,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
 cta:
   darkBg: '5'
   bg: white
-  aria: Visão Geral de Caso de Uso
+  aria: Começar teste grátis
   badge: yellow
   badgeText: Começar
   headline: Pronto para organizar a sua empresa?
   highlight: false
-  lead: "Ficou com alguma dúvida? Fale com a nossa equipe."
+  lead: "Crie a sua conta e teste a decisao.net grátis por 14 dias."
   button: Começar
   point1: Sem necessidade de cartão de crédito
   point2: Teste gratuito de 14 dias
@@ -28,7 +28,11 @@ Refund guidelines section
   <div class="main-container">
     <div class="refund-policy legal-body space-y-[70px]">
       <div data-ns-animate data-delay="0.3" class="space-y-3">
-        <h2>Cancelamento e reembolso</h2>
+        <h1 class="text-heading-3 md:text-heading-2 font-normal">Cancelamento e reembolso</h1>
+        <p class="text-tagline-2">Última atualização: 11 de dezembro de 2026</p>
+        <p>
+          <span class="text-secondary dark:text-accent">decisao.net</span> é um produto operado por <span class="text-secondary dark:text-accent">12.606.808 IZELI HELENA CINTRA REIS</span>, inscrita no CNPJ sob o número 12.606.808/0001-04, com sede em Av. Luiz Eduardo Toledo Prado, 777, Ribeirão Preto (SP), CEP 14027-250.
+        </p>
         <p>
           Na decisao.net, queremos que você assine porque o sistema ajuda o seu negócio. Por isso, você testa grátis antes de pagar e, se mudar de ideia logo após assinar, devolvemos o valor.
         </p>
@@ -42,21 +46,17 @@ Refund guidelines section
       </div>
       <div data-ns-animate data-delay="0.5" class="space-y-3">
         <h2>Condições para reembolso</h2>
-        <p>Você tem direito ao reembolso integral se</p>
+        <p>Você tem direito ao reembolso integral se:</p>
         <ul
           class="text-tagline-1 text-secondary/60 dark:text-accent/60 mt-6 list-inside space-y-3 font-normal"
         >
-          <li>Solicitar o cancelamento em até 7 dias a partir da data da contratação.</li>
+          <li>Solicitar o cancelamento em até 7 dias a partir da data da contratação inicial, conforme o artigo 49 do Código de Defesa do Consumidor.</li>
           <li>Informar o motivo, se quiser (é opcional, mas nos ajuda a melhorar).</li>
-          <li>Solicitar o reembolso de mensalidades já utilizadas, após os 7 dias.</li>
-          <li>Violar os nossos Termos e Condições.</li>
-          <li>Pedir reembolso de períodos anteriores ao cancelamento.</li>
-          <li>Pedir reembolso proporcional de um mês já iniciado.</li>
         </ul>
       </div>
       <div data-ns-animate data-delay="0.4" class="space-y-3">
         <h2>Como solicitar um reembolso</h2>
-        <p>Siga estes passos simples</p>
+        <p>Siga estes passos simples:</p>
         <ol class="mt-8 mb-6 space-y-8">
           <li data-ns-animate data-delay="0.5">
             <div
@@ -123,9 +123,9 @@ Refund guidelines section
           </li>
         </ol>
         <p data-ns-animate data-delay="0.7">
-          O reembolso é feito pela
+          O reembolso é feito na
           <span class="text-secondary dark:text-accent">mesma forma de pagamento</span>
-          usada na contratação.
+          usada na contratação (Pix ou cartão de crédito), por meio do Mercado Pago.
         </p>
       </div>
       <div data-ns-animate data-delay="0.8" class="space-y-3">
@@ -137,14 +137,16 @@ Refund guidelines section
       <div data-ns-animate data-delay="0.9" class="space-y-3">
         <h2>Situações sem direito a reembolso</h2>
         <p>
-          A decisao.net pode suspender ou encerrar contas, sem reembolso, em casos que incluem, mas não se limitam a
+          O reembolso não se aplica, e a decisao.net pode suspender ou encerrar contas sem reembolso, em casos que incluem, mas não se limitam a:
         </p>
         <ul
           class="text-tagline-1 text-secondary/60 dark:text-accent/60 mt-6 list-inside space-y-3 font-normal"
         >
+          <li>Pedidos de cancelamento feitos após o prazo de 7 dias da contratação inicial.</li>
+          <li>Mensalidades de ciclos anteriores já utilizados antes do cancelamento.</li>
+          <li>Pedidos de reembolso proporcional do mês de cobrança em andamento.</li>
           <li>Contratações feitas por meios não autorizados ou fraudulentos.</li>
           <li>Uso do sistema em desacordo com os Termos e Condições.</li>
-          <li>Pedidos de reembolso de mensalidades anteriores ao cancelamento.</li>
         </ul>
       </div>
       <div data-ns-animate data-delay="0.8" class="space-y-3">

@@ -157,10 +157,10 @@ Hero section
                 data-delay="0.2"
                 class="text-secondary dark:text-accent font-medium"
               >
-                Jessica Lee
+                decisao.net
               </p>
               <p data-ns-animate data-delay="0.2" class="text-tagline-2">
-                Diretora de Sucesso do Cliente
+                ERP online para micro e pequenas empresas · Plano Essencial grátis e 14 dias de teste
               </p>
             </div>
             <div data-ns-animate data-delay="0.3" class="text-center sm:text-left">
@@ -529,39 +529,6 @@ Feature section
           </div>
         </div>
       </div>
-    </div>
-  </div>
-</section>
-
-      <!-- =========================
-Testimonial section
-===========================-->
-<section
-  class="lg:pt-[100px] pt-16 md:pt-20 lg:pb-28 md:pb-[100px] pb-16 bg-background-2 dark:bg-background-5"
->
-  <div class="main-container">
-    <div class="space-y-10">
-      <!-- heading text area  -->
-      <div class="text-center space-y-4 md:space-y-5">
-        <span
-          data-ns-animate
-          data-delay="0.1"
-          class="inline-block badge badge-cyan"
-          id="testimonial-badge"
-        >
-          Nossos clientes aprovam
-        </span>
-        <div class="space-y-3">
-          <h2 data-ns-animate data-delay="0.2" id="testimonial-heading">
-            Empresários
-            <span class="text-primary-500"> recomendam </span>
-          </h2>
-          <p data-ns-animate data-delay="0.3" class="lg:max-w-[628px] max-w-[400px] w-full mx-auto">
-            Donos de lojas, oficinas e assistências técnicas contam como a decisao.net mudou a rotina da empresa.
-          </p>
-        </div>
-      </div>
-
     </div>
   </div>
 </section>

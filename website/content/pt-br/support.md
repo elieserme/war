@@ -9,12 +9,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
 cta:
   darkBg: '5'
   bg: white
-  aria: Visão geral dos casos de uso
+  aria: Começar com a decisao.net
   badge: green
   badgeText: Comece agora
   headline: Pronto para organizar a sua empresa?
   highlight: false
-  lead: Ficou com alguma dúvida? Fale com a nossa equipe.
+  lead: Teste a decisao.net grátis por 14 dias — organize estoque, vendas e financeiro em poucos minutos.
   button: Comece agora
   point1: Não é necessário cartão de crédito
   point2: Teste grátis de 14 dias
@@ -28,14 +28,14 @@ Need Help section
   <div class="main-container">
     <div class="mb-[70px] space-y-14 text-center">
       <div class="space-y-3">
-        <h2 data-ns-animate data-delay="0.3">Precisa de ajuda com a decisao.net?</h2>
+        <h1 data-ns-animate data-delay="0.3" class="text-heading-2">Precisa de ajuda com a decisao.net?</h1>
         <p data-ns-animate data-delay="0.4">
           Bem-vindo(a) à Central de Suporte da decisao.net! Estamos prontos para ajudar com qualquer dúvida, da configuração da empresa ao fechamento do caixa.
         </p>
       </div>
       <div data-ns-animate data-delay="0.5" class="section-button">
         <a
-          href="/br/contato.html"
+          href="#support-ticket"
           class="btn btn-xl hover:btn-secondary dark:hover:btn-accent btn-primary"
         >
           <span>Obter ajuda</span>
@@ -59,10 +59,10 @@ Services section
       <span data-ns-animate data-delay="0.1" class="badge badge-green"> Como podemos ajudar </span>
       <div class="space-y-3">
         <h2 data-ns-animate data-delay="0.2" class="mx-auto max-w-[810px]">
-          Atendimento em português, por quem entende de pequena empresa.
+          Atendimento em português do Brasil, por quem entende de pequena empresa.
         </h2>
         <p data-ns-animate data-delay="0.3" class="mx-auto max-w-[542px]">
-          Escolha o canal que combina com a sua dúvida: uma pergunta rápida antes de assinar, um problema no uso do sistema ou um passo a passo para aprender um módulo novo.
+          Escolha o canal que combina com a sua dúvida: envie um e-mail, abra um chamado abaixo ou consulte as perguntas frequentes.
         </p>
       </div>
     </div>
@@ -83,17 +83,17 @@ Services section
             </div>
           </div>
           <div class="space-y-2 text-center">
-            <h3 class="text-heading-5">Chat</h3>
+            <h3 class="text-heading-5">Suporte por e-mail</h3>
             <p class="line-clamp-2">
-              Dúvidas rápidas sobre planos, módulos e primeiros passos: fale com a nossa equipe pelo chat, em dias úteis.
+              Escreva direto para a nossa equipe em dias úteis, com atendimento em português do Brasil.
             </p>
           </div>
           <div class="text-center">
             <a
-              href="/br/servicos.html"
+              href="mailto:info@decisao.net"
               class="btn btn-white hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md"
             >
-              <span>Veja o canto inferior direito</span>
+              <span>info@decisao.net</span>
             </a>
           </div>
         </div>
@@ -120,7 +120,7 @@ Services section
           </div>
           <div class="text-center">
             <a
-              href="/br/servicos.html"
+              href="#support-ticket"
               class="btn btn-white hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md"
             >
               <span>Abrir um chamado</span>
@@ -144,17 +144,17 @@ Services section
             </div>
           </div>
           <div class="space-y-2 text-center">
-            <h3 class="text-heading-5">Base de conhecimento</h3>
+            <h3 class="text-heading-5">FAQ e base de conhecimento</h3>
             <p class="line-clamp-2">
-              Guias passo a passo de cadastros, estoque, vendas, ordens de serviço e financeiro, com respostas para as dúvidas mais comuns.
+              Respostas para as dúvidas mais comuns sobre planos, módulos, segurança e primeiros passos.
             </p>
           </div>
           <div class="text-center">
             <a
-              href="/br/servicos.html"
+              href="/br/faq.html"
               class="btn btn-white hover:btn-secondary dark:btn-transparent dark:hover:btn-accent btn-md"
             >
-              <span>Visitar a base de conhecimento</span>
+              <span>Acessar o FAQ</span>
             </a>
           </div>
         </div>
@@ -166,7 +166,7 @@ Services section
       <!-- =========================
 Support section
 ===========================-->
-<section class="pt-16 pb-16 md:pb-24 md:pt-20 lg:pt-[100px] lg:pb-[100px]">
+<section id="support-ticket" class="pt-16 pb-16 md:pb-24 md:pt-20 lg:pt-[100px] lg:pb-[100px]">
   <div class="main-container">
     <div class="grid grid-cols-12 gap-y-12 lg:gap-x-10 lg:gap-y-0 xl:gap-x-[100px]">
       <div class="col-span-12 lg:col-span-6">

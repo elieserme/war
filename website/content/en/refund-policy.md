@@ -9,12 +9,12 @@ bodyClass: "bg-background-3 dark:bg-background-7"
 cta:
   darkBg: '5'
   bg: white
-  aria: Use Case Overview
+  aria: Start free trial
   badge: yellow
   badgeText: Get started
   headline: Ready to organize your business?
   highlight: false
-  lead: "Have any questions? Talk to our team."
+  lead: "Create your account and try decisao.net free for 14 days."
   button: Get started
   point1: No credit card required
   point2: 14-day free trial
@@ -28,7 +28,11 @@ Refund guidelines section
   <div class="main-container">
     <div class="refund-policy legal-body space-y-[70px]">
       <div data-ns-animate data-delay="0.3" class="space-y-3">
-        <h2>Cancellation and refund</h2>
+        <h1 class="text-heading-3 md:text-heading-2 font-normal">Cancellation and refund</h1>
+        <p class="text-tagline-2">Last updated: December 11, 2026</p>
+        <p>
+          <span class="text-secondary dark:text-accent">decisao.net</span> is operated by <span class="text-secondary dark:text-accent">12.606.808 IZELI HELENA CINTRA REIS</span>, registered under CNPJ 12.606.808/0001-04, with its registered office at Av. Luiz Eduardo Toledo Prado, 777, Ribeirão Preto, São Paulo, Brazil, postal code 14027-250.
+        </p>
         <p>
           At decisao.net, we want you to subscribe because the system truly helps your business. That's why you can try it free before paying, and if you change your mind shortly after subscribing, we'll refund your payment.
         </p>
@@ -42,21 +46,17 @@ Refund guidelines section
       </div>
       <div data-ns-animate data-delay="0.5" class="space-y-3">
         <h2>Refund conditions</h2>
-        <p>You are eligible for a full refund if you</p>
+        <p>You are eligible for a full refund if you:</p>
         <ul
           class="text-tagline-1 text-secondary/60 dark:text-accent/60 mt-6 list-inside space-y-3 font-normal"
         >
-          <li>Request cancellation within 7 days from the subscription date.</li>
-          <li>Share the reason if you wish (optional, though it helps us improve).</li>
-          <li>Request a refund for monthly fees already used, after the 7-day window.</li>
-          <li>Violate our Terms and Conditions.</li>
-          <li>Request a refund for billing periods prior to cancellation.</li>
-          <li>Request a prorated refund for a billing month that has already started.</li>
+          <li>Request cancellation within 7 days from the initial subscription date, in accordance with Article 49 of the Brazilian Consumer Protection Code.</li>
+          <li>Optionally share the reason for cancelling (not required, though it helps us improve).</li>
         </ul>
       </div>
       <div data-ns-animate data-delay="0.4" class="space-y-3">
         <h2>How to request a refund</h2>
-        <p>Follow these simple steps</p>
+        <p>Follow these simple steps:</p>
         <ol class="mt-8 mb-6 space-y-8">
           <li data-ns-animate data-delay="0.5">
             <div
@@ -123,9 +123,9 @@ Refund guidelines section
           </li>
         </ol>
         <p data-ns-animate data-delay="0.7">
-          Refunds are issued via the
-          <span class="text-secondary dark:text-accent">same payment method</span>
-          used at the time of subscription.
+          Refunds are issued to the
+          <span class="text-secondary dark:text-accent">original payment method</span>
+          (Pix or credit card) via Mercado Pago.
         </p>
       </div>
       <div data-ns-animate data-delay="0.8" class="space-y-3">
@@ -137,14 +137,16 @@ Refund guidelines section
       <div data-ns-animate data-delay="0.9" class="space-y-3">
         <h2>Non-refundable situations</h2>
         <p>
-          decisao.net may suspend or terminate accounts without a refund in cases including, but not limited to
+          Refunds do not apply, and decisao.net may suspend or terminate accounts without a refund, in situations including, but not limited to:
         </p>
         <ul
           class="text-tagline-1 text-secondary/60 dark:text-accent/60 mt-6 list-inside space-y-3 font-normal"
         >
+          <li>Cancellation requests made after the 7-day withdrawal window from the initial subscription.</li>
+          <li>Prior billing cycles already used before cancellation.</li>
+          <li>Prorated refund requests for a current billing month that has already started.</li>
           <li>Subscriptions made through unauthorized or fraudulent means.</li>
           <li>Use of the system in violation of our Terms and Conditions.</li>
-          <li>Refund requests for monthly fees prior to cancellation.</li>
         </ul>
       </div>
       <div data-ns-animate data-delay="0.8" class="space-y-3">

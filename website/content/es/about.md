@@ -2,7 +2,7 @@
 title: "Nosotros"
 seoTitle: "Nosotros • decisao.net"
 description: "decisao.net - ERP en línea para micro y pequeñas empresas: inventario, ventas y PDV, compras, órdenes de servicio, finanzas y reportes en un solo lugar, desde el navegador."
-keywords: ["ERP", "ERP para pequeñas empresas", "sistema de gestión", "control de inventario", "PDV", "orden de servicio", "cuentas por pagar y por cobrar", "flujo de caja", "MEI", "Simples Nacional", "decisao.net"]
+keywords: ["ERP", "ERP para pequeñas empresas", "sistema de gestión", "control de inventario", "PDV", "orden de servicio", "cuentas por pagar y por cobrar", "flujo de caja", "decisao.net"]
 layout: "static"
 url: "/es/nosotros.html"
 bodyClass: "bg-background-3 dark:bg-background-5"
@@ -20,13 +20,13 @@ Feature  section
       <span data-ns-animate data-delay="0.2" class="badge badge-cyan mb-5"
         >Gestión con sentido</span
       >
-      <h2
+      <h1
         data-ns-animate
         data-delay="0.3"
         class="xl:text-heading-1 mx-auto font-medium lg:max-w-[980px]"
       >
         Hecha para organizar. Pensada para crecer.
-      </h2>
+      </h1>
       <p data-ns-animate data-delay="0.4" class="mx-auto lg:max-w-[904px]">
         Creamos un ERP que simplifica el día a día de la pequeña empresa, crece junto con ella y aporta claridad a los números. Desde el primer registro hasta el reporte del mes, el sistema acompaña toda la trayectoria: desde el MEI hasta la empresa con varias tiendas.
       </p>
@@ -139,61 +139,21 @@ Feature  section
         >
           <div class="text-left">
             <span class="text-tagline-2 text-secondary dark:text-accent font-normal">Saldo</span>
-            <h3 class="mt-2 mb-[30px] flex items-center text-[40px] leading-[1.2] font-normal">
-              $<span
+            <h3 class="mt-2 mb-[30px] flex items-center text-[32px] leading-[1.2] font-normal">
+              R$&nbsp;<span
                 data-counter
-                data-number="45324"
+                data-number="45679"
                 data-speed="1000"
                 data-interval="180"
                 data-rooms="5"
                 data-height-space="2.2"
-                >45,324</span
+                >45.679</span
               >
             </h3>
           </div>
 
           <div class="flex gap-3">
             <!-- Income Card -->
-            <div
-              class="bg-background-4 dark:bg-background-9 flex-1 space-y-2 rounded-xl p-4 text-left"
-            >
-              <div
-                class="text-tagline-2 text-secondary dark:text-accent flex items-center justify-start gap-2"
-              >
-                <span
-                  class="bg-ns-red flex size-[18px] items-center justify-center rounded-full p-1"
-                >
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="8"
-                    height="9"
-                    viewBox="0 0 8 9"
-                    fill="none"
-                    aria-hidden="true"
-                    focusable="false"
-                  >
-                    <path
-                      d="M7.8842 4.49692C7.81538 4.42054 7.72089 4.37564 7.62101 4.37185C7.51393 4.36976 7.41095 4.41514 7.33717 4.49692L4.39555 7.59633L4.39555 0.407818C4.39277 0.18381 4.2211 0.00292873 4.0085 0C3.79589 0.00292873 3.62422 0.18381 3.62144 0.407818L3.62144 7.59633L0.679823 4.49692C0.581182 4.39007 0.435935 4.34679 0.298794 4.38337C0.161654 4.41996 0.0534544 4.53085 0.0149541 4.67428C-0.0235462 4.81771 0.0135021 4.97189 0.112143 5.07873L3.72465 8.88503C3.87798 9.03832 4.11836 9.03832 4.27169 8.88503L7.8842 5.07873C7.95828 5.00206 8 4.89724 8 4.78783C8 4.67841 7.95828 4.57359 7.8842 4.49692Z"
-                      fill="#1A1A1C"
-                    />
-                  </svg>
-                </span>
-                Ingresos
-              </div>
-              <div class="dark:text-accent flex items-center text-lg leading-[1.5] font-medium">
-                $<span
-                  data-counter
-                  data-number="48000"
-                  data-speed="1000"
-                  data-interval="180"
-                  data-rooms="5"
-                  data-height-space="2.5"
-                  >48,000</span
-                >
-              </div>
-            </div>
-
-            <!-- Expenses Card -->
             <div
               class="bg-background-4 dark:bg-background-9 flex-1 space-y-2 rounded-xl p-4 text-left"
             >
@@ -218,17 +178,57 @@ Feature  section
                     />
                   </svg>
                 </span>
-                Gastos
+                Ingresos
               </div>
-              <div class="dark:text-accent flex items-center text-lg leading-[1.5] font-medium">
-                $<span
+              <div class="dark:text-accent flex items-center text-base leading-[1.5] font-medium">
+                R$&nbsp;<span
                   data-counter
-                  data-number="2321"
+                  data-number="48000"
                   data-speed="1000"
                   data-interval="180"
                   data-rooms="5"
                   data-height-space="2.5"
-                  >2,321</span
+                  >48.000</span
+                >
+              </div>
+            </div>
+
+            <!-- Expenses Card -->
+            <div
+              class="bg-background-4 dark:bg-background-9 flex-1 space-y-2 rounded-xl p-4 text-left"
+            >
+              <div
+                class="text-tagline-2 text-secondary dark:text-accent flex items-center justify-start gap-2"
+              >
+                <span
+                  class="bg-ns-red flex size-[18px] items-center justify-center rounded-full p-1"
+                >
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="8"
+                    height="9"
+                    viewBox="0 0 8 9"
+                    fill="none"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <path
+                      d="M7.8842 4.49692C7.81538 4.42054 7.72089 4.37564 7.62101 4.37185C7.51393 4.36976 7.41095 4.41514 7.33717 4.49692L4.39555 7.59633L4.39555 0.407818C4.39277 0.18381 4.2211 0.00292873 4.0085 0C3.79589 0.00292873 3.62422 0.18381 3.62144 0.407818L3.62144 7.59633L0.679823 4.49692C0.581182 4.39007 0.435935 4.34679 0.298794 4.38337C0.161654 4.41996 0.0534544 4.53085 0.0149541 4.67428C-0.0235462 4.81771 0.0135021 4.97189 0.112143 5.07873L3.72465 8.88503C3.87798 9.03832 4.11836 9.03832 4.27169 8.88503L7.8842 5.07873C7.95828 5.00206 8 4.89724 8 4.78783C8 4.67841 7.95828 4.57359 7.8842 4.49692Z"
+                      fill="#1A1A1C"
+                    />
+                  </svg>
+                </span>
+                Gastos
+              </div>
+              <div class="dark:text-accent flex items-center text-base leading-[1.5] font-medium">
+                R$&nbsp;<span
+                  data-counter
+                  data-number="2321"
+                  data-speed="1000"
+                  data-interval="180"
+                  data-rooms="4"
+                  data-height-space="2.5"
+                  >2.321</span
                 >
               </div>
             </div>
@@ -630,11 +630,43 @@ Teams section
       <div class="max-w-[620px] mx-auto space-y-3">
         <h2 data-ns-animate data-delay="0.2">Un equipo pequeño, cercano y dedicado</h2>
         <p data-ns-animate data-delay="0.3">
-          Desarrollamos, brindamos soporte y hacemos evolucionar la plataforma con atención a cada cliente. Cada integrante del equipo aporta una experiencia distinta, y todos comparten el mismo objetivo: facilitar la gestión de la pequeña empresa.
+          Desarrollamos, brindamos soporte y hacemos evolucionar decisao.net con atención a cada cliente. Nuestro objetivo es claro: hacer que la gestión de la pequeña empresa sea práctica, confiable y fácil de usar cada día.
         </p>
       </div>
     </div>
-  </div>  
+    <div class="grid grid-cols-1 gap-6 md:grid-cols-3">
+      <div
+        data-ns-animate
+        data-delay="0.2"
+        class="bg-white dark:bg-background-6 rounded-[20px] p-8 space-y-3"
+      >
+        <h3 class="text-heading-5 font-normal">Desarrollado en Ribeirão Preto, SP</h3>
+        <p class="text-secondary/70 dark:text-accent/70">
+          Creado y operado en Brasil por <strong>12.606.808 IZELI HELENA CINTRA REIS</strong>, moldeado por la rutina real de tiendas, talleres y prestadores de servicios.
+        </p>
+      </div>
+      <div
+        data-ns-animate
+        data-delay="0.3"
+        class="bg-white dark:bg-background-6 rounded-[20px] p-8 space-y-3"
+      >
+        <h3 class="text-heading-5 font-normal">Enfocado en micro y pequeñas empresas</h3>
+        <p class="text-secondary/70 dark:text-accent/70">
+          Cada módulo — del PDV e inventario a las órdenes de servicio y finanzas — está pensado para ser rápido e intuitivo, sin complejidad innecesaria ni cargos ocultos.
+        </p>
+      </div>
+      <div
+        data-ns-animate
+        data-delay="0.4"
+        class="bg-white dark:bg-background-6 rounded-[20px] p-8 space-y-3"
+      >
+        <h3 class="text-heading-5 font-normal">Soporte directo con el equipo técnico</h3>
+        <p class="text-secondary/70 dark:text-accent/70">
+          Al abrir un ticket o enviar un correo, hablas con quienes construyen y conocen el sistema por dentro — en portugués de Brasil, en días hábiles.
+        </p>
+      </div>
+    </div>
+  </div>
 </section>
 
 
@@ -692,6 +724,24 @@ CTA section
           <span>Comienza gratis</span>
         </button>
       </form>
+      <ul class="mt-6 flex flex-row flex-wrap items-center justify-center gap-x-6 gap-y-3">
+        <li data-ns-animate data-delay="0.5" class="flex items-center justify-center gap-2">
+          <span class="size-[18px] bg-accent rounded-full flex items-center justify-center shrink-0">
+            <svg xmlns="http://www.w3.org/2000/svg" width="10" height="7" viewBox="0 0 10 7" fill="none" aria-hidden="true" class="fill-secondary">
+              <path d="M4.31661 6.75605L9.74905 1.42144C10.0836 1.0959 10.0836 0.569702 9.74905 0.244158C9.41446 -0.081386 8.87363 -0.081386 8.53904 0.244158L3.7116 4.99012L1.46096 2.78807C1.12636 2.46253 0.585538 2.46253 0.250945 2.78807C-0.0836483 3.11362 -0.0836483 3.63982 0.250945 3.96536L3.1066 6.75605C3.27347 6.91841 3.49253 7 3.7116 7C3.93067 7 4.14974 6.91841 4.31661 6.75605Z" />
+            </svg>
+          </span>
+          <p class="text-tagline-3 sm:text-tagline-2 text-accent/80">Sin tarjeta de crédito necesaria</p>
+        </li>
+        <li data-ns-animate data-delay="0.6" class="flex items-center justify-center gap-2">
+          <span class="size-[18px] bg-accent rounded-full flex items-center justify-center shrink-0">
+            <svg xmlns="http://www.w3.org/2000/svg" width="10" height="7" viewBox="0 0 10 7" fill="none" aria-hidden="true" class="fill-secondary">
+              <path d="M4.31661 6.75605L9.74905 1.42144C10.0836 1.0959 10.0836 0.569702 9.74905 0.244158C9.41446 -0.081386 8.87363 -0.081386 8.53904 0.244158L3.7116 4.99012L1.46096 2.78807C1.12636 2.46253 0.585538 2.46253 0.250945 2.78807C-0.0836483 3.11362 -0.0836483 3.63982 0.250945 3.96536L3.1066 6.75605C3.27347 6.91841 3.49253 7 3.7116 7C3.93067 7 4.14974 6.91841 4.31661 6.75605Z" />
+            </svg>
+          </span>
+          <p class="text-tagline-3 sm:text-tagline-2 text-accent/80">Prueba gratis de 14 días</p>
+        </li>
+      </ul>
     </div>
   </div>
 </section>

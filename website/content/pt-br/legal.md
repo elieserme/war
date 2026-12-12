@@ -12,6 +12,7 @@ bodyClass: "dark:bg-background-7 bg-white"
   <div class="main-container">
     <div class="text-center">
       <h1 data-ns-animate data-delay="0.2" class="font-normal">Aviso legal</h1>
+      <p data-ns-animate data-delay="0.3" class="text-tagline-2 mt-4">Última atualização: 11 de dezembro de 2026</p>
     </div>
   </div>
 </section>
@@ -38,15 +39,24 @@ bodyClass: "dark:bg-background-7 bg-white"
         <p>Eliéser Morais dos Reis, Administrador</p>
       </div>
       <div data-ns-animate data-delay="0.3" class="space-y-3 py-8">
-        <h2 class="text-heading-4 font-normal">Provedor de hospedagem:</h2>
+        <h2 class="text-heading-4 font-normal">Provedores de hospedagem:</h2>
         <p>
-          O site <a href="https://decisao.net" class="text-primary-500 ">https://decisao.net</a>
+          <strong>Site institucional (<a href="https://decisao.net" class="text-primary-500 ">https://decisao.net</a>):</strong>
           <br />
-          é hospedado por: Cloudflare, Inc. (Cloudflare Pages) <br />
+          Hospedado por: Cloudflare, Inc. (Cloudflare Pages) <br />
           Sede: 101 Townsend St, San Francisco, CA 94107, EUA<br />
           Site:
-          <a href="https://www.cloudflare.com" class="text-primary-500 "
+          <a href="https://www.cloudflare.com" class="text-primary-500 " target="_blank" rel="noopener noreferrer"
             >https://www.cloudflare.com</a
+          >
+        </p>
+        <p>
+          <strong>Aplicação ERP e API (app.decisao.net):</strong>
+          <br />
+          Hospedados na: Oracle Cloud Infrastructure (OCI) — região de Vinhedo (SP), Brasil <br />
+          Site:
+          <a href="https://www.oracle.com/cloud/" class="text-primary-500 " target="_blank" rel="noopener noreferrer"
+            >https://www.oracle.com/cloud/</a
           >
         </p>
       </div>

@@ -5,9 +5,9 @@ Details Body
 <section class="pt-32 pb-14 sm:pt-36 md:pt-42 md:pb-16 lg:pb-[88px] xl:pt-[180px] xl:pb-28">
   <div class="main-container">
     <div class="mx-auto max-w-[1209px] space-y-3">
-      <h2 data-ns-animate data-delay="0.1" class="max-w-[884px]">
+      <h1 data-ns-animate data-delay="0.1" class="max-w-[884px] text-heading-3 md:text-heading-2 font-normal">
         {{ .Title }}
-      </h2>
+      </h1>
 
       {{ with .Params.author }}
       <div class="flex items-center gap-3">
@@ -19,7 +19,7 @@ Details Body
           <img
             src="{{ with $.Params.authorImage }}{{ partial "asset-url.html" . }}{{ else }}{{ partial "asset-url.html" site.Params.authorImage }}{{ end }}"
             class="object-cover object-center"
-            alt="{{ . }}'s avatar"
+            alt="{{ . }}"
             width="48"
             height="48"
             loading="lazy"
@@ -33,7 +33,7 @@ Details Body
             data-delay="0.4"
             class="text-tagline-2 text-secondary/60 dark:text-accent/60 flex items-center gap-2 font-normal"
           >
-            {{ $.Date.Format "January 2, 2006" }} <span>•</span> {{ with $.Params.readTime }}{{ . }}{{ else }}4{{ end }} {{ i18n "blog_min_read" }}
+            {{ $.Date | time.Format ":date_long" }} <span>•</span> {{ with $.Params.readTime }}{{ . }}{{ else }}4{{ end }} {{ i18n "blog_min_read" }}
           </time>
         </div>
       </div>

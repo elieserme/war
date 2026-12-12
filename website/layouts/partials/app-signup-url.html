@@ -1,2 +1,2 @@
 {{- /* The signup page of the ERP (the frontend): params.appURL of the environment, http://localhost:5174 in development, https://app.decisao.net in production */ -}}
-{{- return printf "%s/auth/signin" (strings.TrimSuffix "/" (site.Params.appURL | default "https://app.decisao.net")) -}}
+{{- return printf "%s/auth/signup" (strings.TrimSuffix "/" (site.Params.appURL | default "https://app.decisao.net")) -}}

@@ -9,11 +9,11 @@ bodyClass: "bg-background-3 dark:bg-background-7"
 cta:
   darkBg: '6'
   bg: white
-  aria: Visão Geral de Caso de Uso
+  aria: Começar com a decisao.net
   badge: cyan
   badgeText: Começar
-  headline: Organize a gestão da sua empresa
-  highlight: false
+  headline: Organize a gestão da sua empresa com a decisao.net
+  highlight: true
   lead: Crie sua conta e comece a controlar estoque, vendas e financeiro em poucos minutos.
   button: Começar
   point1: Sem necessidade de cartão de crédito
@@ -30,7 +30,7 @@ FAQ section
     <div class="space-y-5 text-center">
       <span data-ns-animate data-delay="0.2" class="badge badge-cyan ">Dúvidas</span>
       <div class="space-y-3 text-center">
-        <h2 data-ns-animate data-delay="0.3">Perguntas frequentes</h2>
+        <h1 data-ns-animate data-delay="0.3" class="text-heading-2">Perguntas frequentes</h1>
         <p data-ns-animate data-delay="0.4" class="mx-auto max-w-[600px]">
           Respostas rápidas sobre a decisao.net, para você encontrar a solução sem precisar esperar o suporte.
         </p>
@@ -243,7 +243,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
           <p>
-            Não. A decisao.net funciona no navegador do computador, do tablet ou do celular. Não há instalador, servidor ou atualização para fazer: as novidades chegam sozinhas.
+            Não. A decisao.net funciona direto em qualquer navegador no computador, tablet ou celular, sem instalar nada e com atualizações automáticas. Se preferir um aplicativo dedicado para o balcão ou celular, também oferecemos aplicativos opcionais para Windows e Android na nossa <a href="/br/download.html" class="text-primary-500 underline">página de download</a>.
           </p>
         </div>
       </div>
@@ -329,7 +329,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
           <p>
-            O sistema já funciona no navegador do celular. Um aplicativo para iPhone e Android, com consulta de estoque pela câmera, vendas e ordens de serviço, está em desenvolvimento.
+            Sim. A decisao.net funciona no navegador de qualquer celular sem instalar nada, e também oferecemos um aplicativo opcional para Android e um app desktop para Windows na nossa <a href="/br/download.html" class="text-primary-500 underline">página de download</a>.
           </p>
         </div>
       </div>
@@ -737,7 +737,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
           <p>
-            Cartão de crédito, PIX ou boleto, de forma mensal. A fatura chega por e-mail e fica disponível no painel da conta.
+            Cartão de crédito e Pix (processados via Mercado Pago), com cobrança mensal. A fatura chega por e-mail e fica disponível no painel da conta.
           </p>
         </div>
       </div>
@@ -780,7 +780,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
           <p>
-            Sim, quando quiser. A mudança vale a partir da próxima cobrança, e os seus dados continuam os mesmos.
+            Sim, quando quiser. Upgrades entram em vigor imediatamente; downgrades passam a valer no próximo ciclo de cobrança (desde que o uso esteja dentro dos limites do novo plano), e os seus dados continuam os mesmos.
           </p>
         </div>
       </div>
@@ -866,7 +866,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
           <p>
-            Você pode exportar os relatórios e cadastros antes de cancelar. Empresas sem acesso por 90 dias são excluídas com os seus dados, após dois avisos por e-mail.
+            Você pode exportar os relatórios e cadastros antes de cancelar. Empresas inativas sem acesso por 90 dias são excluídas com os seus dados após dois avisos por e-mail enviados com 14 e 7 dias de antecedência — empresas com fatura paga nos últimos 90 dias nunca são excluídas.
           </p>
         </div>
       </div>
@@ -1092,7 +1092,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t-stroke-2 dark:border-t-stroke-6 border-t pt-6 pb-8">
           <p>
-            Sim. Tratamos os dados conforme a LGPD, atuando como operadora dos dados que a sua empresa cadastra. Veja os detalhes na nossa página sobre a LGPD e na Política de Privacidade.
+            Sim. Tratamos os dados conforme a LGPD, atuando como operadora dos dados que a sua empresa cadastra. Veja os detalhes na nossa <a href="/br/politica-privacidade.html" class="text-primary-500 underline">Política de Privacidade</a> e na página de <a href="/br/seguranca.html" class="text-primary-500 underline">Segurança</a>.
           </p>
         </div>
       </div>
@@ -1201,7 +1201,7 @@ Contact section
         <div class="space-y-3">
           <h2 id="contact-heading" data-ns-animate data-delay="0.3">Ainda tem dúvidas?</h2>
           <p data-ns-animate data-delay="0.4" class="max-w-[442px] sm:w-full mx-auto">
-            Se a sua pergunta não estiver aqui, fale com a nossa equipe pelo formulário ou pelo chat.
+            Se a sua pergunta não estiver aqui, fale com a nossa equipe pelo formulário abaixo ou pelo e-mail <a href="mailto:info@decisao.net" class="text-primary-500 underline">info@decisao.net</a>.
           </p>
         </div>
       </div>

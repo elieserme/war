@@ -6,6 +6,19 @@ keywords: ["ERP", "ERP para pequenas empresas", "sistema de gestão", "controle 
 layout: "static"
 url: "/br/imprensa.html"
 bodyClass: "bg-background-12 dark:bg-background-5"
+cta:
+  darkBg: '7'
+  bg: white
+  aria: Comece com a decisao.net
+  badge: yellow
+  badgeText: Começar
+  headline: "Organize a gestão da sua empresa com a decisao.net"
+  highlight: true
+  lead: Crie sua conta e comece a controlar estoque, vendas e financeiro em poucos minutos.
+  button: Começar
+  point1: Não precisa de cartão de crédito
+  point2: Teste grátis de 14 dias
+  placeholder: Digite seu e-mail
 ---
 
       <section class="pt-[100px] pb-16 lg:pt-[140px] lg:pb-20 xl:pt-[170px] xl:pb-28">
@@ -34,7 +47,7 @@ bodyClass: "bg-background-12 dark:bg-background-5"
 
         <div data-ns-animate data-delay="0.5" data-direction="left" data-offset="50" data-instant>
           <a
-            href="/br/planos.html"
+            href="/br/contato.html"
             class="btn btn-white hover:btn-secondary dark:hover:btn-primary dark:btn-accent btn-lg md:btn-xl mx-auto w-full md:mx-0 md:w-auto"
           >
             <span>Falar com a assessoria</span>

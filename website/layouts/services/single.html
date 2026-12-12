@@ -1,0 +1,101 @@
+{{ define "main" }}
+<section class="pt-32 pb-24 sm:pt-36 md:pt-42 md:pb-24 lg:pb-28 xl:pt-[180px] xl:pb-28">
+  <div class="main-container">
+    <div class="flex flex-col lg:flex-row items-start lg:gap-[72px] gap-12">
+      <div class="w-full max-w-full lg:max-w-[767px]">
+        <div class="mb-6">
+          <a
+            href="{{ partial "page-url.html" "services" }}"
+            class="inline-flex items-center gap-2 text-tagline-2 text-secondary/70 hover:text-primary-500 dark:text-accent/70 dark:hover:text-accent transition-colors"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true" class="stroke-current">
+              <path d="M12.5 15L7.5 10L12.5 5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span>{{ i18n "service_back" }}</span>
+          </a>
+        </div>
+
+        <div class="services-details-content space-y-6">
+          <h1 data-ns-animate data-delay="0.1" class="text-heading-3 md:text-heading-2 font-normal text-secondary dark:text-accent">
+            {{ .Title }}
+          </h1>
+          {{ with .Params.lead }}
+          <p data-ns-animate data-delay="0.2" class="text-tagline-1 text-secondary/80 dark:text-accent/80">
+            {{ . }}
+          </p>
+          {{ end }}
+          {{ range .Params.intro }}
+          <p data-ns-animate data-delay="0.3">{{ . }}</p>
+          {{ end }}
+
+          {{ with .Params.highlights }}
+          <div class="pt-4 space-y-4">
+            <h2 data-ns-animate data-delay="0.1" class="text-heading-4 font-normal text-secondary dark:text-accent">
+              {{ i18n "service_whats_included" }}
+            </h2>
+            <ul class="space-y-4 pt-2">
+              {{ range . }}
+              <li data-ns-animate data-delay="0.1" class="flex items-start gap-3">
+                <span class="size-5 mt-0.5 shrink-0 bg-secondary dark:bg-accent rounded-full flex items-center justify-center">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="10" height="7" viewBox="0 0 10 7" fill="none" aria-hidden="true" class="fill-white dark:fill-secondary">
+                    <path d="M4.31661 6.75605L9.74905 1.42144C10.0836 1.0959 10.0836 0.569702 9.74905 0.244158C9.41446 -0.081386 8.87363 -0.081386 8.53904 0.244158L3.7116 4.99012L1.46096 2.78807C1.12636 2.46253 0.585538 2.46253 0.250945 2.78807C-0.0836483 3.11362 -0.0836483 3.63982 0.250945 3.96536L3.1066 6.75605C3.27347 6.91841 3.49253 7 3.7116 7C3.93067 7 4.14974 6.91841 4.31661 6.75605Z" />
+                  </svg>
+                </span>
+                <span class="text-tagline-1 font-normal text-secondary dark:text-accent">{{ . }}</span>
+              </li>
+              {{ end }}
+            </ul>
+          </div>
+          {{ end }}
+
+          {{ with .Params.practice }}
+          <div class="pt-4 space-y-4">
+            <h2 data-ns-animate data-delay="0.1" class="text-heading-4 font-normal text-secondary dark:text-accent">
+              {{ i18n "service_how_it_helps" }}
+            </h2>
+            {{ range . }}
+            <p data-ns-animate data-delay="0.2">{{ . }}</p>
+            {{ end }}
+          </div>
+          {{ end }}
+
+          <div class="pt-6 flex flex-wrap gap-4">
+            <a href="{{ partial "app-signup-url.html" . }}" class="btn btn-primary hover:btn-secondary dark:hover:btn-accent btn-md">
+              <span>{{ i18n "nav_get_started" }}</span>
+            </a>
+            <a href="{{ partial "page-url.html" "plans" }}" class="btn btn-white hover:btn-secondary dark:btn-transparent btn-md">
+              <span>{{ i18n "nav_plans" }}</span>
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <aside class="w-full lg:w-[360px] shrink-0 lg:sticky lg:top-28">
+        <div class="bg-background-2 dark:bg-background-6 rounded-[20px] p-6 sm:p-8 space-y-5">
+          <h2 class="text-heading-5 font-normal text-secondary dark:text-accent">
+            {{ i18n "service_other_modules" }}
+          </h2>
+          <ul class="space-y-2">
+            {{ $current := .RelPermalink }}
+            {{ range (where site.RegularPages "Type" "services").ByWeight }}
+            <li>
+              <a
+                href="{{ .RelPermalink }}"
+                class="flex items-center justify-between py-2.5 px-3 rounded-lg text-tagline-1 transition-colors {{ if eq .RelPermalink $current }}bg-primary-500/10 text-primary-500 dark:text-accent font-medium{{ else }}text-secondary/70 hover:text-secondary dark:text-accent/70 dark:hover:text-accent hover:bg-background-3 dark:hover:bg-background-7{{ end }}"
+              >
+                <span>{{ .Title }}</span>
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true" class="stroke-current shrink-0">
+                  <path d="M7.5 15L12.5 10L7.5 5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </a>
+            </li>
+            {{ end }}
+          </ul>
+        </div>
+      </aside>
+    </div>
+  </div>
+</section>
+
+{{ partial "cta.html" . }}
+{{ end }}

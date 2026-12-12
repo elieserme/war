@@ -6,7 +6,8 @@ namespace Decisao.Desktop.Core.Platform;
 
 /// <summary>
 /// Where the app keeps its files and its few settings (docs/12 §7): the data folder (Windows
-/// %LOCALAPPDATA%\decisao.net\desktop, Linux $XDG_DATA_HOME/decisao.net/desktop), with settings.json and one
+/// %LOCALAPPDATA%\decisao.net\desktop, macOS ~/Library/Application Support/decisao.net/desktop, Linux
+/// $XDG_DATA_HOME/decisao.net/desktop), with settings.json and one
 /// SQLite file per company. Not decisao\desktop: that one is of the archived Lazarus app, whose databases
 /// have the same names and another schema (DEPRECATED.md §5). DECISAO_DATA_DIR moves it (the tests, a second station on one computer).
 /// </summary>
@@ -33,6 +34,9 @@ public sealed class AppSettings
     {
         if (OperatingSystem.IsWindows())
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "decisao.net", "desktop");
+        // ~/Library/Application Support, where the apps of the Mac keep their data
+        if (OperatingSystem.IsMacOS())
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "decisao.net", "desktop");
         var xdg = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
         if (string.IsNullOrEmpty(xdg))
             xdg = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share");

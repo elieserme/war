@@ -1,0 +1,88 @@
+{{ define "main" }}
+<section class="md:pt-[192px] pt-[140px] md:pb-16 pb-10">
+  <div class="main-container">
+    <div class="space-y-4 text-center">
+      <h1 data-ns-animate data-delay="0.1" class="md:text-heading-2 text-heading-3 font-normal text-secondary dark:text-accent">
+        {{ .Title }}
+      </h1>
+      {{ with .Params.summary }}
+      <p data-ns-animate data-delay="0.2" class="max-w-[680px] text-center mx-auto">
+        {{ . }}
+      </p>
+      {{ end }}
+    </div>
+  </div>
+</section>
+
+<section class="md:pb-24 pb-14">
+  <div class="main-container">
+    <div
+      data-ns-animate
+      data-delay="0.1"
+      class="md:p-14 p-8 space-y-8 rounded-4xl bg-background-3 dark:bg-background-8 max-w-[950px] mx-auto"
+    >
+      <nav aria-label="Breadcrumb" class="flex items-center gap-x-2 text-tagline-2">
+        <a
+          href="{{ partial "page-url.html" "glossary" }}"
+          class="text-secondary dark:text-accent font-medium hover:text-primary-500 transition-colors"
+        >
+          {{ i18n "glossary_back" }}
+        </a>
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true" class="stroke-secondary/60 dark:stroke-accent/60 shrink-0">
+          <path d="M7.5 15L12.5 10L7.5 5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <span class="text-secondary/60 dark:text-accent/60">{{ .Title }}</span>
+      </nav>
+
+      <div class="space-y-3">
+        <h2 class="text-heading-5 font-normal text-secondary dark:text-accent">
+          {{ if eq site.Language.Lang "es" }}¿{{ end }}{{ i18n "glossary_what_is" }} {{ .Title }}?
+        </h2>
+        {{ with .Params.definition }}
+        <p class="text-tagline-1 text-secondary/80 dark:text-accent/80">{{ . }}</p>
+        {{ end }}
+      </div>
+
+      {{ with .Params.example }}
+      <div class="space-y-2 border-t border-stroke-4 dark:border-stroke-7 pt-6">
+        <h3 class="text-heading-6 font-normal text-secondary dark:text-accent">
+          {{ i18n "glossary_example" }}
+        </h3>
+        <p class="text-tagline-1 text-secondary/80 dark:text-accent/80">{{ . }}</p>
+      </div>
+      {{ end }}
+
+      {{ with .Params.inDecisao }}
+      <div class="space-y-2 border-t border-stroke-4 dark:border-stroke-7 pt-6">
+        <h3 class="text-heading-6 font-normal text-secondary dark:text-accent">
+          {{ i18n "glossary_in_decisao" }}
+        </h3>
+        <p class="text-tagline-1 text-secondary/80 dark:text-accent/80">{{ . }}</p>
+      </div>
+      {{ end }}
+
+      {{ with .Params.related }}
+      <div class="space-y-3 border-t border-stroke-4 dark:border-stroke-7 pt-6">
+        <h3 class="text-heading-6 font-normal text-secondary dark:text-accent">
+          {{ i18n "glossary_related" }}
+        </h3>
+        <div class="flex flex-wrap gap-2">
+          {{ range . }}
+          {{ with site.GetPage (printf "/terms/%s" .) }}
+          <a
+            href="{{ .RelPermalink }}"
+            class="badge badge-white hover:bg-primary-500 hover:text-white dark:bg-background-6 transition-colors"
+          >
+            {{ .Title }}
+          </a>
+          {{ end }}
+          {{ end }}
+        </div>
+      </div>
+      {{ end }}
+    </div>
+  </div>
+</section>
+
+{{ partial "cta.html" . }}
+{{ end }}

@@ -9,3 +9,5 @@ go.sum text eol=lf
 .githooks/* text eol=lf
 # cron refuses a crontab line ending in CR
 *.cron text eol=lf
+# The entry of the AppImage runs under sh: LF
+desktop/packaging/linux/AppRun text eol=lf

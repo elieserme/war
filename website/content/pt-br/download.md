@@ -26,7 +26,7 @@ bodyClass: "dark:bg-background-7 bg-white"
   <div class="main-container">
     <div class="mx-auto max-w-[652px] space-y-4 text-center">
       <h1 data-ns-animate data-delay="0.1" class="font-normal">Acesso</h1>
-      <p data-ns-animate data-delay="0.2">No computador, no MacOS ou no tablet, use no navegador, sem instalar nada. Para o balcão e em deslocamento, use os apps.</p>
+      <p data-ns-animate data-delay="0.2">No computador, no macOS ou no tablet, use no navegador, sem instalar nada. Para o balcão e em deslocamento, use os apps.</p>
       <p>&nbsp;</p>
     </div>
   </div>
@@ -36,6 +36,33 @@ bodyClass: "dark:bg-background-7 bg-white"
 
   <div class="main-container">
     <div class="mx-auto w-full max-w-[652px] space-y-2">
+      <div
+        data-ns-animate
+        data-delay="0.05"
+        class="bg-background-3 dark:bg-background-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 rounded-xl p-5 sm:p-6"
+      >
+        <div class="flex items-center gap-x-3">
+          <figure class="flex size-13 shrink-0 items-center justify-center rounded-lg bg-white p-2">
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" stroke="#223170" stroke-width="1.8" />
+              <ellipse cx="12" cy="12" rx="4" ry="9" stroke="#223170" stroke-width="1.8" />
+              <path d="M3.5 9H20.5M3.5 15H20.5" stroke="#223170" stroke-width="1.8" />
+            </svg>
+          </figure>
+          <div>
+            <p class="text-secondary dark:text-accent font-medium">decisao.net no navegador</p>
+            <p class="text-tagline-3 mt-1 opacity-70">Funciona no Windows, macOS, Linux e tablets — sem instalar nada</p>
+          </div>
+        </div>
+        <div class="shrink-0">
+          <a
+            href="{{< app-signup >}}"
+            class="btn btn-primary btn-md hover:btn-secondary dark:hover:btn-accent"
+          >
+            <span>Abrir no navegador</span>
+          </a>
+        </div>
+      </div>
       <div
         data-ns-animate
         data-delay="0.1"

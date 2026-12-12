@@ -2,10 +2,23 @@
 title: "Press"
 seoTitle: "Press • decisao.net"
 description: "decisao.net - Online ERP for micro and small businesses: inventory, sales and POS, purchasing, work orders, finance, and reports all in one place, right in your browser."
-keywords: ["ERP", "small business ERP", "management system", "inventory control", "POS", "work order", "accounts payable and receivable", "cash flow", "MEI", "Simples Nacional", "decisao.net"]
+keywords: ["ERP", "small business ERP", "management system", "inventory control", "POS", "work order", "accounts payable and receivable", "cash flow", "decisao.net"]
 layout: "static"
 url: "/en/press.html"
 bodyClass: "bg-background-12 dark:bg-background-5"
+cta:
+  darkBg: '7'
+  bg: white
+  aria: Get started with decisao.net
+  badge: yellow
+  badgeText: Get started
+  headline: "Organize your business management with decisao.net"
+  highlight: true
+  lead: Create your account and start tracking inventory, sales, and finances in just a few minutes.
+  button: Get started
+  point1: No credit card required
+  point2: 14-day free trial
+  placeholder: Enter your email
 ---
 
       <section class="pt-[100px] pb-16 lg:pt-[140px] lg:pb-20 xl:pt-[170px] xl:pb-28">
@@ -34,7 +47,7 @@ bodyClass: "bg-background-12 dark:bg-background-5"
 
         <div data-ns-animate data-delay="0.5" data-direction="left" data-offset="50" data-instant>
           <a
-            href="/en/plans.html"
+            href="/en/contact.html"
             class="btn btn-white hover:btn-secondary dark:hover:btn-primary dark:btn-accent btn-lg md:btn-xl mx-auto w-full md:mx-0 md:w-auto"
           >
             <span>Contact press office</span>

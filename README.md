@@ -34,7 +34,7 @@ O ERP é a **decisao.net**: a API Go (`api/`), a web (`frontend/`), o painel da 
 - **Admin:** refine.dev + MUI, acesso restrito a usuários com role `admin` (ou `owner`) no tenant.
 - **Web:** `frontend/`, React 19 + Vite + Tailwind 4 + shadcn/ui (layout dashboard-01), TanStack Query/Table, react-intl e zod.
 - **Mobile (`mobile/`, da decisao.net, em início):** Expo SDK 58 a partir do template Soft UI Pro React Native (`examples/mobile/`, React Navigation drawer + stack), com as jornadas de consulta de estoque, venda rápida e abertura/fechamento de OS.
-- **Desktop (`desktop/`, da decisao.net):** app C# (.NET 10) com Avalonia para Windows (Microsoft Store) e Linux (AppImage), offline first: SQLite local pelo EF Core, vendas e OS sem conexão e sincronização em segundo plano com a API (`docs/12-desktop.md`). Substitui o app Lazarus, arquivado em 2026-12-10 ([DEPRECATED.md](docs/DEPRECATED.md) §5).
+- **Desktop (`desktop/`, da decisao.net):** app C# (.NET 10) com Avalonia para Windows (Microsoft Store), Linux (AppImage) e macOS (Mac App Store), offline first: SQLite local pelo EF Core, vendas e OS sem conexão e sincronização em segundo plano com a API (`docs/12-desktop.md`). Substitui o app Lazarus, arquivado em 2026-12-10 ([DEPRECATED.md](docs/DEPRECATED.md) §5).
 
 ## Decisões assumidas (revisar)
 

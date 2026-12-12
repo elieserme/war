@@ -87,9 +87,10 @@ Colunas novas: `company.status` (que já aceita `active`, `suspended` e `cancell
   ao teste.
 - O job das faturas (§3.4) leva a assinatura a `past_due` e `read_only` e aplica o `next_plan_id`: a fatura
   do mês seguinte já sai com o plano agendado, e ele vale quando o mês pago começa.
-- Planos iniciais (migração `20261117010727_plans.sql`, preços provisórios): Essencial R$ 79,90
-  (3 usuários, 1 loja, padrão), Profissional R$ 149,90 (10, 3), Empresarial R$ 299,90 (sem limite).
-  As empresas que já existiam ganharam 14 dias de teste no Essencial.
+- Planos publicados no site (`website/content/*/pricing.md`): **Essencial** Grátis (até 2 usuários),
+  **Empresarial** R$ 499,00/mês (até 10 usuários) e **Enterprise** sob consulta (usuários ilimitados),
+  com 14 dias de teste grátis. *(A migração inicial `20261117010727_plans.sql` semeou valores provisórios
+  de desenvolvimento antes da tabela comercial do site; ajustar no painel de Planos em produção.)*
 
 ### 3.4 Faturas e Mercado Pago
 

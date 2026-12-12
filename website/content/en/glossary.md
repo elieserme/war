@@ -2,7 +2,7 @@
 title: "Glossary"
 seoTitle: "Glossary • decisao.net"
 description: "decisao.net - Online ERP for micro and small businesses: inventory, sales and POS, purchasing, work orders, finance, and reports all in one place, right in your browser."
-keywords: ["ERP", "small business ERP", "management system", "inventory control", "POS", "work order", "accounts payable and receivable", "cash flow", "MEI", "Simples Nacional", "decisao.net"]
+keywords: ["ERP", "small business ERP", "management system", "inventory control", "POS", "work order", "accounts payable and receivable", "cash flow", "decisao.net"]
 layout: "static"
 url: "/en/glossary.html"
 bodyClass: "bg-background-2 dark:bg-background-7"
@@ -183,7 +183,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/abc-analysis.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -200,7 +200,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/accounts-payable.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -217,7 +217,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/accounts-receivable.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -234,7 +234,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/alphanumeric-cnpj.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -251,7 +251,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/asset.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -268,7 +268,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/audit-trail.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -285,7 +285,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/average-cost.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -302,7 +302,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/average-ticket.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -319,7 +319,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/balance-sheet.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -336,7 +336,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/boleto.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -353,7 +353,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/break-even-point.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -370,7 +370,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/cash-drop.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -387,7 +387,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/cash-float.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -404,7 +404,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/cash-flow.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -421,7 +421,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/cash-register-session.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -438,7 +438,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/chart-of-accounts.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -455,7 +455,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/commission.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -472,7 +472,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/contribution-margin.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -489,7 +489,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/cost-center.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -506,7 +506,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/credit-sale.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -523,7 +523,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/dashboard.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -540,7 +540,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/delinquency.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -557,7 +557,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/discount.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -574,7 +574,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/erp.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -591,7 +591,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/gross-profit.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -608,7 +608,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/gtin.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -625,7 +625,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/income-statement-dre.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -642,7 +642,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/installment.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -659,7 +659,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/inventory-adjustment.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -676,7 +676,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/inventory-count.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -693,7 +693,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/inventory-turnover.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -710,7 +710,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/inventory-valuation.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -727,7 +727,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/kardex.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -744,7 +744,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/lgpd.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -761,7 +761,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/markup.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -778,7 +778,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/mei.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -795,7 +795,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/minimum-stock.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -812,7 +812,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/nf-e.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -829,7 +829,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/nfc-e.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -846,7 +846,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/nfs-e.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -863,7 +863,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/payment-method.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -880,7 +880,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/payment-settlement.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -897,7 +897,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/permission.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -914,7 +914,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/pix.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -931,7 +931,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/pos.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -948,7 +948,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/purchase-order.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -965,7 +965,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/purchase-receipt.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -982,7 +982,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/quote.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -999,7 +999,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/report.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -1016,7 +1016,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/revenue.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -1033,7 +1033,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/reversal.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -1050,7 +1050,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/saas.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -1067,7 +1067,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/salesperson.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -1084,7 +1084,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/simples-nacional.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -1101,7 +1101,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/stock-movement.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -1118,7 +1118,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/stock-transfer.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -1135,7 +1135,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/supplier.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -1152,7 +1152,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/trash.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -1169,7 +1169,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/unit-of-measure.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -1186,7 +1186,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/warehouse.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -1203,7 +1203,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/work-order.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -1220,7 +1220,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/working-capital.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>
@@ -1237,7 +1237,7 @@ Glossary cards section
     </p>
   </div>
   <div>
-    <a href="/en/glossary-details.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
+    <a href="/en/glossary/xml-nf-e.html" class="btn btn-md btn-accent hover:btn-secondary dark:hover:btn-primary"
       ><span>Learn more</span></a
     >
   </div>

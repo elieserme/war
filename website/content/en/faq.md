@@ -2,14 +2,14 @@
 title: "FAQ"
 seoTitle: "FAQ • decisao.net"
 description: "decisao.net - Online ERP for micro and small businesses: inventory, sales and POS, purchasing, work orders, finance, and reports all in one place, right in your browser."
-keywords: ["ERP", "small business ERP", "business management software", "inventory control", "POS", "work orders", "accounts payable and receivable", "cash flow", "MEI", "Simples Nacional", "decisao.net"]
+keywords: ["ERP", "small business ERP", "business management software", "inventory control", "POS", "work orders", "accounts payable and receivable", "cash flow", "decisao.net"]
 layout: "static"
 url: "/en/faq.html"
 bodyClass: "bg-background-3 dark:bg-background-7"
 cta:
   darkBg: '6'
   bg: white
-  aria: Use Case Overview
+  aria: Get started with decisao.net
   badge: cyan
   badgeText: Get started
   headline: Streamline your business management with decisao.net
@@ -30,7 +30,7 @@ FAQ section
     <div class="space-y-5 text-center">
       <span data-ns-animate data-delay="0.2" class="badge badge-cyan ">FAQ</span>
       <div class="space-y-3 text-center">
-        <h2 data-ns-animate data-delay="0.3">Frequently asked questions</h2>
+        <h1 data-ns-animate data-delay="0.3" class="text-heading-2">Frequently asked questions</h1>
         <p data-ns-animate data-delay="0.4" class="mx-auto max-w-[600px]">
           Quick answers about decisao.net, so you can find what you need without waiting for support.
         </p>
@@ -243,7 +243,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
           <p>
-            No. decisao.net runs in the browser on your computer, tablet, or phone. There's no installer, server, or manual updating required — new updates arrive automatically.
+            No. decisao.net runs right in any browser on your computer, tablet, or phone with nothing to install and automatic updates. If you prefer a dedicated app for the counter or mobile use, optional Windows desktop and Android apps are also available on our <a href="/en/download.html" class="text-primary-500 underline">Download page</a>.
           </p>
         </div>
       </div>
@@ -329,7 +329,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
           <p>
-            The system already works in your phone's browser. A dedicated app for iPhone and Android — with camera-based inventory lookup, sales, and work orders — is currently in development.
+            Yes. decisao.net works in any mobile browser with nothing to install, and we also offer an optional Android app and Windows desktop app on our <a href="/en/download.html" class="text-primary-500 underline">Download page</a>.
           </p>
         </div>
       </div>
@@ -737,7 +737,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
           <p>
-            Credit card, PIX, or boleto, billed monthly. Invoices are sent by email and remain available in your account panel.
+            Credit card and Pix (processed via Mercado Pago), billed monthly. Invoices are sent by email and remain available in your account panel.
           </p>
         </div>
       </div>
@@ -780,7 +780,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
           <p>
-            Yes, whenever you want. The change takes effect on your next billing cycle, and all of your data stays intact.
+            Yes, whenever you want. Plan upgrades take effect immediately; downgrades take effect on your next billing cycle (provided your usage fits within the new plan's limits), and all of your data stays intact.
           </p>
         </div>
       </div>
@@ -866,7 +866,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t border-t-stroke-2 dark:border-t-stroke-6 pt-6 pb-8">
           <p>
-            You can export your reports and records before canceling. Companies with no activity for 90 days are deleted along with their data, after two advance email notices.
+            You can export your reports and records before canceling. Inactive companies with no activity for 90 days are deleted along with their data after two advance email notices sent 14 and 7 days ahead — companies with a paid invoice in the last 90 days are never deleted.
           </p>
         </div>
       </div>
@@ -1092,7 +1092,7 @@ Accordian Icon
       <div class="accordion-content">
         <div class="border-t-stroke-2 dark:border-t-stroke-6 border-t pt-6 pb-8">
           <p>
-            Yes. We process data in accordance with Brazil's LGPD, acting as data processor for the records your company enters. See full details on our LGPD page and in our Privacy Policy.
+            Yes. We process data in accordance with Brazil's LGPD, acting as data processor for the records your company enters. See full details in our <a href="/en/privacy-policy.html" class="text-primary-500 underline">Privacy Policy</a> and on our <a href="/en/security.html" class="text-primary-500 underline">Security</a> page.
           </p>
         </div>
       </div>
@@ -1201,7 +1201,7 @@ Contact section
         <div class="space-y-3">
           <h2 id="contact-heading" data-ns-animate data-delay="0.3">Still have questions?</h2>
           <p data-ns-animate data-delay="0.4" class="max-w-[442px] sm:w-full mx-auto">
-            If your question isn't listed here, reach out to our team through the form or live chat.
+            If your question isn't listed here, reach out to our team through the form below or by email at <a href="mailto:info@decisao.net" class="text-primary-500 underline">info@decisao.net</a>.
           </p>
         </div>
       </div>
