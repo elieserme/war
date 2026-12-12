@@ -272,6 +272,7 @@ Não há um objeto de contexto com usuário, tenant, papéis e IP. Cada parte ve
 
 - **Usuário, membership e empresa:** das claims do token, lidas por `app.Authenticate(c)`, que devolve o `Caller` (`sub`, `mid`, `tid`, `sid`).
 - **Permissões:** o `Caller` carrega o `Access` da membership pelo `Accesses` (perfis, permissões e lojas, em cache de 60 s). O handler testa com `caller.Require("colors.create")` (`403 forbidden` se faltar); o dono passa em todas.
+- **Lojas do vínculo:** um membro (não o dono) com lojas em `membership_store` só vê e opera documentos dessas lojas (`caller.StoreScope()`, `caller.AllowedStore()`), nas listas, nos detalhes, nos relatórios e no painel; sem lojas, vê todas (`TestStoreScopeEnforcedAcrossRestEndpoints`).
 - **Empresa:** `caller.Company()` dá a empresa do `tid`, que abre o `Tx` da escrita e entra como parâmetro em todo SQL de tabela de empresa (§6). Nos fluxos sem token da empresa, o service abre o `Tx` com a empresa que acabou de resolver (§6.2).
 - **Request id, IP e user agent:** não ficam em contexto. O request id está no header `X-Request-Id` da resposta (§3). O IP e o user agent são lidos da requisição pelo serviço de auth e gravados só no `refresh_token` (o IP também no `password_reset_token`).
 

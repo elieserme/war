@@ -37,7 +37,7 @@ O ERP é a **decisao.net**: a API Go (`api/`) e os clientes separados (`frontend
 
 ```
                 ┌──────────────────────┐   ┌──────────────────────┐   ┌──────────────────────┐
-                │ Admin (refine + MUI) │   │ Web (shadcn/ui)      │   │ Mobile (Expo / RN)   │
+                │ Admin (MUI)          │   │ Web (shadcn/ui)      │   │ Mobile (Expo / RN)   │
                 │ admin.decisao.net    │   │ app.decisao.net      │   │ iOS / Android        │
                 └──────────┬───────────┘   └──────────┬───────────┘   └──────────┬───────────┘
                            │ HTTPS + JWT (CORS)       │ HTTPS + JWT (CORS)       │ HTTPS + JWT
@@ -78,7 +78,7 @@ erp/
 │   ├── Dockerfile           # build no golang:trixie, execução no debian:trixie-slim
 │   ├── docker-compose.yml   # local: PostgreSQL 18 e a API (§6)
 │   └── docker-compose.prod.yml  # produção: PostgreSQL 18 e a API, S3 externo (§6)
-├── admin/                   # refine.dev + React + MUI (Vite), npm (05)
+├── admin/                   # o painel da plataforma: React + MUI (Vite), npm (05)
 ├── frontend/                # web: React 19, Vite, Tailwind 4 e shadcn/ui, npm (06)
 ├── website/                 # site institucional (Hugo)
 ├── mobile/                  # app Expo da decisao.net, a partir de examples/mobile/, npm (07)
