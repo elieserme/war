@@ -367,9 +367,13 @@ Go. Como recuperar a `one/`, a sua stack e as diferenças conhecidas: DEPRECATED
   `occurred_at` (`clock_timestamp()`) **depois** do lock: dois documentos que esperam um pelo outro
   entram no histórico e no kardex na ordem em que mudaram o saldo, com os `balanceAfter` em sequência
   (`created_at` segue sendo a hora da transação).
-- **Estoque negativo bloqueado** (`409 insufficient_stock` com `errors.items[i]`): a empresa ainda não
-  tem configurações; só o fechamento do inventário pode deixar o saldo negativo, porque a contagem é a
-  verdade.
+- **Estoque negativo bloqueado** (`409 insufficient_stock` com `errors.items[i]`) salvo
+  `settings.allowNegativeStock`, que vale para toda saída e reserva (venda, transferência, ajuste,
+  peças da OS); o fechamento do inventário e a venda offline sempre podem deixar o saldo negativo (a
+  contagem é a verdade; a venda já aconteceu).
+- **Caixa para dinheiro:** `settings.requireCashSession` (padrão ligado) exige o caixa aberto do
+  operador; desligado, a venda sem caixa lança o dinheiro na conta da forma de pagamento (sem conta,
+  `422`), e com caixa aberto entra nele. O desktop segue exigindo o caixa (o PDV offline depende dele).
 - **Documentos numerados:** `number`/`code` vêm de `document_sequence` (trava da linha) na criação
   (`core/document.go`); `status`, totais e datas são somente leitura; só o rascunho (`open` no
   inventário) é alterado ou excluído (`409 invalid_status`); as ações (`send`, `complete`, `confirm`,

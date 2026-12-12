@@ -69,7 +69,7 @@ O `Core` não referencia o Avalonia nem APIs de um sistema só: o que muda entre
 | `sales_order` | as dos últimos 90 dias que o usuário vê (sem `sales.view_all`, as dele), com itens e pagamentos |
 | `service_order` | as abertas (até `completed`) e as dos últimos 90 dias que o usuário vê, com equipamentos, itens e pagamentos |
 | `cash_session` | as sessões do usuário (operador) nas lojas dele: as abertas e as abertas nos últimos 90 dias |
-| `settings` | `allowNegativeStock`, o desconto máximo sem aprovação e o que o PDV precisa. **Adiado** até as configurações da empresa existirem (02 §11): hoje são constantes, iguais no app |
+| `settings` | `allowNegativeStock`, o desconto máximo sem aprovação e o que o PDV precisa. **Pendente:** a API já tem as configurações (`GET /companies/current/settings`, 02 §11), mas o desktop ainda usa as constantes de antes (10% e o caixa sempre exigido) |
 
 Cada linha desce no mesmo formato do `GET /{recurso}/{id}` (o JSON da API), para o app reaproveitar a leitura.
 

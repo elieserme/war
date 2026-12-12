@@ -36321,6 +36321,8 @@ export interface components {
             zipCode?: string | null;
         };
         CompanySettings: {
+            /** @description Uma saída maior que o disponível passa, deixando o saldo negativo; false: 409 insufficient_stock */
+            allowNegativeStock: boolean;
             /** @description Garantia padrão da OS, em dias */
             defaultWarrantyDays: number;
             /**
@@ -36330,13 +36332,17 @@ export interface components {
             maxDiscountPercentWithoutApproval: string;
             /** @description Validade do orçamento, em dias */
             quoteValidityDays: number;
+            /** @description Receber em dinheiro exige o caixa aberto do operador na loja; false: sem caixa aberto, o dinheiro vai à conta da forma de pagamento */
+            requireCashSession: boolean;
         };
         /** @description Só os campos enviados mudam */
         CompanySettingsInput: {
+            allowNegativeStock?: boolean;
             defaultWarrantyDays?: number;
             /** @description 0 a 100, até 2 casas */
             maxDiscountPercentWithoutApproval?: string | number;
             quoteValidityDays?: number;
+            requireCashSession?: boolean;
         };
         CompanyView: {
             cnpj: string;

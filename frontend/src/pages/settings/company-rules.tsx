@@ -1,7 +1,8 @@
 /**
  * Configurações > Empresa > Regras: the settings of the company (GET/PUT
  * /companies/current/settings, 02 §11): the discount a seller gives without a manager, the
- * validity of a quote and the default warranty of a service order. Every member reads them;
+ * validity of a quote, the default warranty of a service order, negative stock and the cash
+ * session for cash payments. Every member reads them;
  * changing them asks settings.update.
  */
 import { useState } from 'react';
@@ -19,7 +20,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Form } from '@/components/ui/form';
 import { Skeleton } from '@/components/ui/skeleton';
-import { FormSection, TextField } from '@/components/erp/fields';
+import { FormSection, SwitchField, TextField } from '@/components/erp/fields';
 import { FormAlert } from '@/components/erp/form-alert';
 
 const whole = (min: number, max: number, message: string) =>
@@ -33,6 +34,8 @@ const schema = z.object({
     .refine((text) => Number(text.replace(',', '.')) <= 100, 'Informe um percentual de 0 a 100, com até 2 casas.'),
   quoteValidityDays: whole(1, 365, 'Informe de 1 a 365 dias.'),
   defaultWarrantyDays: whole(0, 3650, 'Informe de 0 a 3650 dias.'),
+  allowNegativeStock: z.boolean(),
+  requireCashSession: z.boolean(),
 });
 
 type Values = z.infer<typeof schema>;
@@ -43,6 +46,8 @@ export function rulesValues(settings: CompanySettings): Values {
     maxDiscountPercentWithoutApproval: String(Number(settings.maxDiscountPercentWithoutApproval)).replace('.', ','),
     quoteValidityDays: String(settings.quoteValidityDays),
     defaultWarrantyDays: String(settings.defaultWarrantyDays),
+    allowNegativeStock: settings.allowNegativeStock,
+    requireCashSession: settings.requireCashSession,
   };
 }
 
@@ -52,6 +57,8 @@ export function rulesBody(values: Values) {
     maxDiscountPercentWithoutApproval: values.maxDiscountPercentWithoutApproval.trim().replace(',', '.'),
     quoteValidityDays: Number(values.quoteValidityDays),
     defaultWarrantyDays: Number(values.defaultWarrantyDays),
+    allowNegativeStock: values.allowNegativeStock,
+    requireCashSession: values.requireCashSession,
   };
 }
 
@@ -109,6 +116,20 @@ function RulesForm({ settings }: { settings: CompanySettings }) {
                 label="Garantia padrão da OS (dias)"
                 description="Sugerida ao abrir uma OS; cada OS pode ter a sua."
                 inputMode="numeric"
+                disabled={!editable}
+              />
+              <SwitchField
+                control={control}
+                name="allowNegativeStock"
+                label="Permitir estoque negativo"
+                description="Vende e transfere mesmo sem saldo disponível; o saldo fica negativo até a próxima entrada."
+                disabled={!editable}
+              />
+              <SwitchField
+                control={control}
+                name="requireCashSession"
+                label="Exigir caixa aberto para receber em dinheiro"
+                description="Desligado, uma venda sem caixa aberto lança o dinheiro na conta da forma de pagamento."
                 disabled={!editable}
               />
             </FormSection>

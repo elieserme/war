@@ -62,3 +62,32 @@ func TestAManagerApprovesTheDiscount(t *testing.T) {
 	body["approvalToken"] = "garbage"
 	api.post("/v1/sales-orders", body, seller).Problem(403, "approval_invalid")
 }
+
+// allowNegativeStock and requireCashSession (02 §11): off and on by default, as before the
+// settings; the company changes them
+func TestTheCompanyChoosesNegativeStockAndTheCashSession(t *testing.T) {
+	api := start(t)
+	o := api.signup("Loja A")
+	defaults := api.get("/v1/companies/current/settings", o).Expect(200)
+	eq(t, at(defaults, "allowNegativeStock"), any(false))
+	eq(t, at(defaults, "requireCashSession"), any(true))
+	a := stocked(api, o, "A", "10")
+	sale := func(quantity string, amount string) M {
+		body := saleBody(api, o, A{M{"productId": a, "quantity": quantity}})
+		body["complete"] = true
+		body["payments"] = A{M{"paymentMethodId": methodID(api, o, "cash"), "amount": amount}}
+		return body
+	}
+	// Cash without an open session
+	api.post("/v1/sales-orders", sale("1", "10.00"), o).Problem(409, "cash_session_required")
+	api.put("/v1/companies/current/settings", M{"requireCashSession": false}, o).Expect(200)
+	done := api.post("/v1/sales-orders", sale("1", "10.00"), o).Expect(201)
+	eq(t, at(done, "cashSessionId"), nil)
+	// 9 left: 12 is short, unless the company allows negative stock
+	api.post("/v1/sales-orders", sale("12", "120.00"), o).Problem(409, "insufficient_stock")
+	changed := api.put("/v1/companies/current/settings", M{"allowNegativeStock": true}, o).Expect(200)
+	eq(t, at(changed, "allowNegativeStock"), any(true))
+	eq(t, at(changed, "requireCashSession"), any(false))
+	api.post("/v1/sales-orders", sale("12", "120.00"), o).Expect(201)
+	eq(t, available(api, o, a), "-3.0000")
+}

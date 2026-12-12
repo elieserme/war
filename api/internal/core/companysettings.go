@@ -17,13 +17,19 @@ type CompanySettings struct {
 	QuoteValidityDays int `json:"quoteValidityDays"`
 	// The warranty of a new service order
 	DefaultWarrantyDays int `json:"defaultWarrantyDays"`
+	// An exit larger than the available quantity goes through, leaving the balance negative
+	// (04 §11.2); false: 409 insufficient_stock
+	AllowNegativeStock bool `json:"allowNegativeStock"`
+	// A cash payment needs the operator's open cash session in the store (04 §11.3); false: a
+	// sale without a session takes its cash to the account of the payment method
+	RequireCashSession bool `json:"requireCashSession"`
 }
 
 // DefaultCompanySettings are the values of a company that set nothing (the constants of
 // before the settings)
 func DefaultCompanySettings() CompanySettings {
 	return CompanySettings{MaxDiscountPercentWithoutApproval: decimal.NewFromInt(10), QuoteValidityDays: 15,
-		DefaultWarrantyDays: 90}
+		DefaultWarrantyDays: 90, RequireCashSession: true}
 }
 
 // storedSettings is the JSON of the column: pointers, so a missing key keeps the default
@@ -31,6 +37,8 @@ type storedSettings struct {
 	MaxDiscountPercentWithoutApproval *decimal.Decimal `json:"maxDiscountPercentWithoutApproval"`
 	QuoteValidityDays                 *int             `json:"quoteValidityDays"`
 	DefaultWarrantyDays               *int             `json:"defaultWarrantyDays"`
+	AllowNegativeStock                *bool            `json:"allowNegativeStock"`
+	RequireCashSession                *bool            `json:"requireCashSession"`
 }
 
 // ParseCompanySettings reads the column over the defaults; what does not parse is ignored
@@ -48,6 +56,12 @@ func ParseCompanySettings(raw []byte) CompanySettings {
 	}
 	if v := stored.DefaultWarrantyDays; v != nil && *v >= 0 && *v <= 3650 {
 		s.DefaultWarrantyDays = *v
+	}
+	if v := stored.AllowNegativeStock; v != nil {
+		s.AllowNegativeStock = *v
+	}
+	if v := stored.RequireCashSession; v != nil {
+		s.RequireCashSession = *v
 	}
 	return s
 }
@@ -69,11 +83,13 @@ func LoadCompanySettings(ctx context.Context, q Querier, tenant string) (Company
 // View is the settings as the API answers them
 func (s CompanySettings) View() *Object {
 	return Obj("maxDiscountPercentWithoutApproval", s.MaxDiscountPercentWithoutApproval.StringFixed(2),
-		"quoteValidityDays", s.QuoteValidityDays, "defaultWarrantyDays", s.DefaultWarrantyDays)
+		"quoteValidityDays", s.QuoteValidityDays, "defaultWarrantyDays", s.DefaultWarrantyDays,
+		"allowNegativeStock", s.AllowNegativeStock, "requireCashSession", s.RequireCashSession)
 }
 
 // JSON is the settings as the column keeps them
 func (s CompanySettings) JSON() []byte {
 	return Marshal(storedSettings{MaxDiscountPercentWithoutApproval: &s.MaxDiscountPercentWithoutApproval,
-		QuoteValidityDays: &s.QuoteValidityDays, DefaultWarrantyDays: &s.DefaultWarrantyDays})
+		QuoteValidityDays: &s.QuoteValidityDays, DefaultWarrantyDays: &s.DefaultWarrantyDays,
+		AllowNegativeStock: &s.AllowNegativeStock, RequireCashSession: &s.RequireCashSession})
 }

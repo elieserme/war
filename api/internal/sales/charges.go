@@ -69,9 +69,6 @@ type Checked struct {
 	Session *Session
 }
 
-// Until the company settings exist (02 §11)
-const RequireCashSession = true
-
 func FindMethod(tx *core.Tx, id uuid.UUID) (*Method, error) {
 	var m Method
 	err := tx.Row(`select id, name, kind, financial_account_id, fee_percent, days_to_settle, max_installments,
@@ -135,7 +132,17 @@ func CheckPayments(tx *core.Tx, charge *Charge, payments []Payment) (*Checked, e
 		session, err = SessionAt(tx, charge.Store, *charge.OfflineAt)
 	}
 	if err == nil && session == nil {
-		if cash && RequireCashSession {
+		required := false
+		if cash {
+			// The company's requireCashSession (02 §11, 04 §11.3); without it, a sale with no open
+			// session takes its cash to the account of the payment method
+			var settings core.CompanySettings
+			if settings, err = core.LoadCompanySettings(tx.Ctx(), tx, tx.Tenant); err != nil {
+				return nil, err
+			}
+			required = settings.RequireCashSession
+		}
+		if required {
 			session, err = OpenSession(tx, charge.Store)
 		} else {
 			session, err = FindSession(tx, charge.Store)

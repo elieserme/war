@@ -18448,7 +18448,9 @@
         "required": [
           "maxDiscountPercentWithoutApproval",
           "quoteValidityDays",
-          "defaultWarrantyDays"
+          "defaultWarrantyDays",
+          "allowNegativeStock",
+          "requireCashSession"
         ],
         "properties": {
           "maxDiscountPercentWithoutApproval": {
@@ -18463,6 +18465,14 @@
           "defaultWarrantyDays": {
             "type": "integer",
             "description": "Garantia padrão da OS, em dias"
+          },
+          "allowNegativeStock": {
+            "type": "boolean",
+            "description": "Uma saída maior que o disponível passa, deixando o saldo negativo; false: 409 insufficient_stock"
+          },
+          "requireCashSession": {
+            "type": "boolean",
+            "description": "Receber em dinheiro exige o caixa aberto do operador na loja; false: sem caixa aberto, o dinheiro vai à conta da forma de pagamento"
           }
         }
       },
@@ -18491,6 +18501,12 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 3650
+          },
+          "allowNegativeStock": {
+            "type": "boolean"
+          },
+          "requireCashSession": {
+            "type": "boolean"
           }
         }
       },

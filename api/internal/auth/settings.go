@@ -15,6 +15,8 @@ type settingsRequest struct {
 	MaxDiscountPercentWithoutApproval *decimal.Decimal `json:"maxDiscountPercentWithoutApproval"`
 	QuoteValidityDays                 *int64           `json:"quoteValidityDays"`
 	DefaultWarrantyDays               *int64           `json:"defaultWarrantyDays"`
+	AllowNegativeStock                *bool            `json:"allowNegativeStock"`
+	RequireCashSession                *bool            `json:"requireCashSession"`
 }
 
 func (h *handlers) settingsOf(c fiber.Ctx, tenant string) error {
@@ -93,6 +95,12 @@ func (h *handlers) putSettings(c fiber.Ctx) error {
 	}
 	if v := r.DefaultWarrantyDays; v != nil {
 		settings.DefaultWarrantyDays = int(*v)
+	}
+	if v := r.AllowNegativeStock; v != nil {
+		settings.AllowNegativeStock = *v
+	}
+	if v := r.RequireCashSession; v != nil {
+		settings.RequireCashSession = *v
 	}
 	if err := tx.X("update company set settings = $2, updated_at = $3, updated_by = $4 where id = $1",
 		tenant, string(settings.JSON()), tx.Now, caller.UserID); err != nil {

@@ -20,8 +20,12 @@ import (
 	"decisao/internal/registers"
 )
 
-// Until the company settings exist (02 §11), negative stock is never allowed
-const AllowNegativeStock = false
+// NegativeAllowed is the company's allowNegativeStock (02 §11, 04 §11.2): an exit larger than
+// the available quantity goes through, leaving the balance negative
+func NegativeAllowed(tx *core.Tx) (bool, error) {
+	settings, err := core.LoadCompanySettings(tx.Ctx(), tx, tx.Tenant)
+	return settings.AllowNegativeStock, err
+}
 
 const (
 	In  = "in"
@@ -363,7 +367,8 @@ func productsOf(lines []Line) []uuid.UUID {
 
 // MoveLines moves the lines in or out of the warehouse. An exit larger than the available
 // quantity is a 409 insufficient_stock listing every short line ("items[i]"), unless
-// allowNegative (inventory and reversals of entries that were already used). Answers the
+// allowNegative (inventory and reversals of entries that were already used) or the company
+// allows negative stock. Answers the
 // movements made, in the order of the lines (nil for lines without stock control).
 //
 // The round trips do not grow with the lines: the products in one query, the balances
@@ -391,6 +396,11 @@ func MoveLines(tx *core.Tx, warehouse uuid.UUID, direction string, source Source
 		}
 		stocked = append(stocked, product.ID)
 	}
+	if direction == Out && !allowNegative && len(stocked) > 0 {
+		if allowNegative, err = NegativeAllowed(tx); err != nil {
+			return nil, err
+		}
+	}
 	balances, err := LockBalances(tx, stocked, warehouse)
 	if err != nil {
 		return nil, err
@@ -407,7 +417,7 @@ func MoveLines(tx *core.Tx, warehouse uuid.UUID, direction string, source Source
 		}
 		quantity := *line.Quantity
 		balance := balances[product.ID]
-		if direction == Out && !(allowNegative || AllowNegativeStock) && balance.Available().LessThan(quantity) {
+		if direction == Out && !allowNegative && balance.Available().LessThan(quantity) {
 			shortages[fmt.Sprintf("items[%d]", i)] = []string{shortage(product, balance, quantity)}
 			continue
 		}
@@ -558,6 +568,10 @@ func Reserve(tx *core.Tx, warehouse uuid.UUID, lines []Line) error {
 	if err != nil {
 		return err
 	}
+	negative, err := NegativeAllowed(tx)
+	if err != nil {
+		return err
+	}
 	shortages := map[string][]string{}
 	for _, i := range productOrder(lines) {
 		line := lines[i]
@@ -570,7 +584,7 @@ func Reserve(tx *core.Tx, warehouse uuid.UUID, lines []Line) error {
 		if line.Quantity != nil {
 			quantity = *line.Quantity
 		}
-		if !AllowNegativeStock && balance.Available().LessThan(quantity) {
+		if !negative && balance.Available().LessThan(quantity) {
 			shortages[fmt.Sprintf("items[%d]", i)] = []string{shortage(product, balance, quantity)}
 			continue
 		}
