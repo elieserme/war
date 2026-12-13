@@ -799,7 +799,7 @@ Contact section
               </svg>
             </span>
             <p>
-              <a href="tel:+5511966010101" aria-label="Llama al +55 11 966 010101">+55 11 966 010101</a>
+              <a href="https://wa.me/5511966010101" target="_blank" rel="noopener" aria-label="WhatsApp +55 11 966 010101 (abre WhatsApp)">+55 11 966 010101</a>
             </p>
           </li>
           <li data-ns-animate data-delay="0.6" class="flex items-center gap-2">

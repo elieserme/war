@@ -125,9 +125,9 @@ Contact
               </figure>
 
               <div class="space-y-2.5">
-                <p class="text-heading-6 text-accent">Call us</p>
+                <p class="text-heading-6 text-accent">WhatsApp</p>
                 <p class="text-accent/60">
-                  <a href="tel:+5511966010101">+55 11 966 010101</a>
+                  <a href="https://wa.me/5511966010101" target="_blank" rel="noopener">+55 11 966 010101</a>
                 </p>
               </div>
             </div>
