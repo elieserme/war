@@ -20,7 +20,7 @@ cp -R "$publish"/. "$app/Contents/MacOS/"
 chmod +x "$app/Contents/MacOS/decisao"
 sed "s/{VERSION}/$version/g" "$here/Info.plist" > "$app/Contents/Info.plist"
 
-# The icon: every size of the iconset, from the 1024 px one (desktop/tools/macicon.ps1)
+# The icon: every size of the iconset, from the 1024 px one (docs/branding/app-icons.mjs)
 iconset=$(mktemp -d)/decisao.iconset
 mkdir -p "$iconset"
 for size in 16 32 128 256 512; do

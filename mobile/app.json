@@ -18,13 +18,20 @@
       "bundleIdentifier": "net.decisao.app",
       "associatedDomains": [
         "applinks:app.decisao.net"
-      ]
+      ],
+      "icon": {
+        "light": "./assets/icon.png",
+        "dark": "./assets/icon-dark.png",
+        "tinted": "./assets/icon-tinted.png"
+      }
     },
     "android": {
       "package": "net.decisao.app",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#223170"
+        "backgroundImage": "./assets/adaptive-background.png",
+        "monochromeImage": "./assets/adaptive-monochrome.png",
+        "backgroundColor": "#2b2f86"
       },
       "intentFilters": [
         {
