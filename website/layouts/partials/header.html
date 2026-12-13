@@ -146,36 +146,6 @@
  </li>
  <li>
  <a
- href="{{ partial "page-url.html" "features" }}"
- class="p-3 rounded-[10px] flex items-start gap-3 transition-all duration-300 relative group"
- >
- <div
- class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 "
-></div>
-
- <div class="mt-1 relative z-10">
- <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none">
- <path
- d="M10.0003 1.66669L12.5753 6.88335L18.3337 7.72502L14.167 11.7834L15.1503 17.5167L10.0003 14.8084L4.85033 17.5167L5.83366 11.7834L1.66699 7.72502L7.42533 6.88335L10.0003 1.66669Z"
- class="stroke-secondary dark:stroke-accent "
- stroke-linecap="round"
- stroke-linejoin="round"
- />
-</svg>
-
- </div>
- <div class="relative z-10 space-y-0.5">
- <p class="text-tagline-1 font-normal text-secondary dark:text-accent">
- {{ i18n "nav_features" }}
- </p>
- <p class="text-tagline-3 font-normal text-secondary/60 dark:text-accent/60">
- {{ i18n "nav_features_desc" }}
- </p>
- </div>
- </a>
- </li>
- <li>
- <a
  href="{{ relLangURL "/blog/" }}"
  class="p-3 rounded-[10px] flex items-start gap-3 transition-all duration-300 relative group"
  >
@@ -500,6 +470,32 @@
  {{ i18n "nav_knowledge" }}
  </p>
  <ul>
+ <li>
+ <a href="{{ partial "page-url.html" "features" }}" class="flex items-start gap-2 p-3 relative group">
+ <div
+ class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-background-3 dark:bg-background-7 opacity-0 group-hover:opacity-100 rounded-[10px] z-0 transition-all duration-400 "
+></div>
+
+ <div
+ class="mt-1 size-7 shrink-0 rounded-lg p-1 border border-stroke-1 dark:border-white/10 flex items-center justify-center relative z-10"
+ >
+ <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 20 20" fill="none">
+ <path
+ d="M10.0003 1.66669L12.5753 6.88335L18.3337 7.72502L14.167 11.7834L15.1503 17.5167L10.0003 14.8084L4.85033 17.5167L5.83366 11.7834L1.66699 7.72502L7.42533 6.88335L10.0003 1.66669Z"
+ class="stroke-secondary dark:stroke-accent "
+ stroke-linecap="round"
+ stroke-linejoin="round"
+ />
+</svg>
+ </div>
+ <div class="relative z-10">
+ <p class="text-tagline-1 font-normal text-secondary dark:text-accent">{{ i18n "nav_features" }}</p>
+ <p class="text-tagline-2 font-normal text-secondary/60 dark:text-accent/60">
+ {{ i18n "nav_features_desc" }}
+ </p>
+ </div>
+ </a>
+ </li>
  <li>
  <a href="{{ partial "page-url.html" "use-cases" }}" class="flex items-start gap-2 p-3 relative group">
  <div
@@ -1064,13 +1060,6 @@ Mobile {{ i18n "nav_menu" }}
  </li>
  <li>
  <a
- href="{{ partial "page-url.html" "features" }}"
- class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
- >{{ i18n "nav_features" }}</a
- >
- </li>
- <li>
- <a
  href="{{ relLangURL "/blog/" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_blog" }}</a
@@ -1147,6 +1136,13 @@ Mobile {{ i18n "nav_menu" }}
  href="{{ partial "page-url.html" "support" }}"
  class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
  >{{ i18n "nav_support" }}</a
+ >
+ </li>
+ <li>
+ <a
+ href="{{ partial "page-url.html" "features" }}"
+ class="text-tagline-1 text-secondary dark:text-accent ml-4 block py-2.5 text-left font-normal transition-all duration-200"
+ >{{ i18n "nav_features" }}</a
  >
  </li>
  <li>
