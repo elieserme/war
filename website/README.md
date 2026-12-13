@@ -343,8 +343,9 @@ hugo --gc --minify
   (1900×1100: viewport 1520×880 at 1.25×), `decisao-report-dre.png` and `decisao-dashboard-chart.png`
   (analytics, 900×1100: viewport 640 wide at 900/640). They come from the demo company of
   `go run ./cmd/dev seed` (Loja Demo), with the theme tab hidden; retake them when the screens change.
-  Social proof is only what is true: no stock faces as customers or authors (the blog author image is
-  the brand mark, `shared/mark.svg`).
+  Social proof is only what is true: no stock faces as authors (the blog author image is the brand
+  mark, `shared/mark.svg`). The one exception, by the owner's choice, is the home hero's three faces
+  (`ns-avatar-1..3`) beside "Feito para MEI e pequenas empresas do Brasil", with a "1+" badge.
 - None of the template's art is left: the `ns-img-*` files keep their names (and sizes, so no layout
   moved) but hold our own drawings. Stock photos became brand art (the three circles of the mark over the
   palette, with short product chips) or screens of the app (changelog, support, use cases, about,

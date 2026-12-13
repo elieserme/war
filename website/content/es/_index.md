@@ -59,10 +59,48 @@ Hero section
       </ul>
     </div>
 
-    <!-- Who it is for -->
+    <!-- Avatars and Trust Indicator -->
     <div
       class="mb-[50px] flex flex-row items-center justify-center gap-4 max-[400px]:flex-col md:mb-[100px]"
     >
+      <div class="flex -space-x-3.5">
+        <img
+          data-ns-animate
+          data-delay="0.3"
+          data-direction="right"
+          data-offset="50"
+          class="inline-block size-12 rounded-full bg-[#98AAC3] ring-2 ring-white max-[400px]:size-10 dark:ring-black"
+          src="/cache/images/ns-avatar-1.png"
+          alt="Avatar 1"
+        />
+        <img
+          data-ns-animate
+          data-delay="0.4"
+          data-direction="right"
+          data-offset="50"
+          class="inline-block size-12 rounded-full bg-[#98AAC3] ring-2 ring-white max-[400px]:size-10 dark:ring-black"
+          src="/cache/images/ns-avatar-2.png"
+          alt="Avatar 2"
+        />
+        <img
+          data-ns-animate
+          data-delay="0.5"
+          data-direction="right"
+          data-offset="50"
+          class="inline-block size-12 rounded-full bg-[#98AAC3] ring-2 ring-white max-[400px]:size-10 dark:ring-black"
+          src="/cache/images/ns-avatar-3.png"
+          alt="Avatar 3"
+        />
+        <div
+          data-ns-animate
+          data-delay="0.6"
+          data-direction="right"
+          data-offset="50"
+          class="text-secondary/80 dark:text-accent/80 text-tagline-3 inline-flex size-12 items-center justify-center rounded-full bg-white font-medium ring-2 ring-white max-[400px]:size-10 dark:bg-black dark:ring-black"
+        >
+          1+
+        </div>
+      </div>
       <div
         data-ns-animate
         data-delay="0.7"
