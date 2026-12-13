@@ -352,7 +352,9 @@ hugo --gc --minify
   analytics); the template's English widgets became small cards in Portuguese with the demo company's
   values or plain feature names, no made-up numbers of customers or users; the gradient shapes use the
   site's palette. They were drawn in HTML and rendered at 2× by a headless browser; the `.svg` ones wrap
-  a PNG. Redraw rather than download stock images when one changes.
+  a PNG. Redraw rather than download stock images when one changes. The exception, by the owner's
+  choice, is `ns-img-171.png` (home, beside "Junte-se às pequenas empresas..."): the template's photo,
+  with our two chips ("Ordem de serviço aberta", "Peça reservada") drawn over it.
 - The theme toggle reads `localStorage` and system preferences via `cache/assets/main.js` (source: `assets/cache/assets/main.js`); no forced
   theme attribute is emitted, so the toggle stays functional.
 
