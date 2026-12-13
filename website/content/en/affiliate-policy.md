@@ -50,7 +50,12 @@ Affiliate Guidelines section
       >
         <img
           src="/cache/images/ns-img-370.png"
-          class="h-full w-full object-cover object-center"
+          class="h-full w-full object-cover object-center dark:hidden"
+          alt="decisao.net Partner Program"
+        />
+        <img
+          src="/cache/images/ns-img-dark-370.png"
+          class="h-full w-full object-cover object-center hidden dark:block"
           alt="decisao.net Partner Program"
         />
       </figure>
