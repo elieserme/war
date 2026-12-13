@@ -84,5 +84,16 @@ Head links
   type="font/woff2"
   crossorigin
 />
-{{ $css := resources.Get "cache/assets/main.css" | minify | fingerprint "sha256" }}
+{{- /* Background images in the CSS (e.g. url("../images/ns-img-221.png")) go through the same pipeline as
+     the page images: PNG/JPG become WebP with a fingerprinted URL. SVGs (checkmark-white.svg) keep
+     their path, see fingerprint-content.html. */ -}}
+{{- $cssText := (resources.Get "cache/assets/main.css").Content -}}
+{{- range findRESubmatch `url\("\.\./images/([^")]+\.(?:png|jpe?g))"\)` $cssText -}}
+  {{- $ref := index . 0 -}}
+  {{- with resources.Get (printf "cache/images/%s" (index . 1)) -}}
+    {{- $img := .Process "webp q90" | fingerprint "sha256" -}}
+    {{- $cssText = replace $cssText $ref (printf `url("%s")` $img.RelPermalink) -}}
+  {{- end -}}
+{{- end -}}
+{{ $css := resources.FromString "cache/assets/main.css" $cssText | minify | fingerprint "sha256" }}
 <link rel="stylesheet" href="{{ $css.RelPermalink }}" integrity="{{ $css.Data.Integrity }}" />
