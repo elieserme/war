@@ -49,7 +49,8 @@ desktop/
                                   decisao.app assinado ad hoc e o .zip), entitlements.plist e
                                   appstore.sh (o sandbox, a assinatura e o .pkg da Mac App Store)
   tools/                          icons.mjs (as geometrias dos ícones do Phosphor), release.mjs (a
-                                  chave e o latest.json assinado), logos.ps1 (os logos dos pacotes)
+                                  chave e o latest.json assinado); o ícone do app, os logos dos
+                                  pacotes e o .ico saem de docs/branding/app-icons.mjs
 ```
 
 O `Core` não referencia o Avalonia nem APIs de um sistema só: o que muda entre Windows e Linux (segredos, impressão, atualização) é uma interface no `Core` com uma implementação por sistema, escolhida ao abrir (`OperatingSystem.IsWindows()`).
