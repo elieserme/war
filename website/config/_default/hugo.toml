@@ -5,6 +5,12 @@
 #   config/production/hugo.toml   -> https://decisao.net/ (hugo build / CI)
 enableRobotsTXT = true
 
+# The first build turns every image into WebP (layouts/partials/asset-url.html), the large screenshots
+# included; with an empty resources/ (a fresh clone, or after deleting it) that takes about 30 s and,
+# on a slower machine, went past Hugo's default limit ("context deadline exceeded"). Later builds
+# reuse resources/_gen and take a few seconds.
+timeout = "300s"
+
 defaultContentLanguage = "en"
 defaultContentLanguageInSubdir = true
 
