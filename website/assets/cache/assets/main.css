@@ -13223,4 +13223,10 @@ svg.leaflet-zoom-animated {
   @media (hover: hover) {
     .dark\:hover\:bg-background-7:where(.dark, .dark *):hover { background-color: var(--color-background-7); }
   }
+
+  /* The header is translucent in dark mode too (60%, as bg-accent/60 in light), over its backdrop blur */
+  .dark\:bg-background-9\/60:where(.dark, .dark *) { background-color: #1f252f99; }
+  @supports (color: color-mix(in lab, red, red)) {
+    .dark\:bg-background-9\/60:where(.dark, .dark *) { background-color: color-mix(in oklab, var(--color-background-9) 60%, transparent); }
+  }
 }
